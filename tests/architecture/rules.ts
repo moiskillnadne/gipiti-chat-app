@@ -158,6 +158,80 @@ const serverCallerReadOnly: EdgeRule = (module, edge) => {
     : null;
 };
 
+const INDEX_SUFFIX_PATTERN = /\/index$/;
+
+const normalizedKey = (path: string): string =>
+  withoutExtension(path).replace(INDEX_SUFFIX_PATTERN, "");
+
+const isEntryPointModule = (module: SourceModule): boolean =>
+  module.hasUseServerDirective ||
+  ROUTE_HANDLER_PATTERN.test(withoutExtension(module.path));
+
+/**
+ * The same rule, followed through value imports: a route handler or a
+ * `"use server"` module that imports a loader which uses the caller reaches
+ * it too. One reverse walk from the caller module over the value-import
+ * edges of production code; the direct importers are the edge rule's.
+ */
+const findTransitiveCallerUsers = (modules: SourceModule[]): Violation[] => {
+  const importersOf = new Map<string, string[]>();
+  for (const module of modules) {
+    if (isTestFile(module.path)) {
+      continue;
+    }
+    for (const edge of module.edges) {
+      if (edge.to === null || edge.isTypeOnly || edge.isMock) {
+        continue;
+      }
+      const target = edge.to.replace(INDEX_SUFFIX_PATTERN, "");
+      importersOf.set(target, [
+        ...(importersOf.get(target) ?? []),
+        module.path,
+      ]);
+    }
+  }
+
+  const modulesByPath = new Map(
+    modules.map((module) => [normalizedKey(module.path), module])
+  );
+  // The module one step closer to the caller, for each module reached.
+  const nextHop = new Map<string, string>();
+  const queue = [SERVER_CALLER_MODULE];
+  for (const current of queue) {
+    for (const importer of importersOf.get(current) ?? []) {
+      const key = normalizedKey(importer);
+      if (key !== SERVER_CALLER_MODULE && !nextHop.has(key)) {
+        nextHop.set(key, current);
+        queue.push(key);
+      }
+    }
+  }
+
+  return [...nextHop.entries()].flatMap(([key, hop]): Violation[] => {
+    const module = modulesByPath.get(key);
+    if (
+      !module ||
+      hop === SERVER_CALLER_MODULE ||
+      !isEntryPointModule(module)
+    ) {
+      return [];
+    }
+    const chain = [key];
+    for (let step = nextHop.get(key); step; step = nextHop.get(step)) {
+      chain.push(step);
+    }
+
+    return [
+      {
+        rule: "server-caller-read-only",
+        from: module.path,
+        to: SERVER_CALLER_MODULE,
+        message: `route handlers and "use server" modules must not reach the in-process caller, even through other modules: ${[...chain, SERVER_CALLER_MODULE].join(" -> ")}`,
+      },
+    ];
+  });
+};
+
 const targetStructureMessage = (
   from: string,
   edge: ImportEdge
@@ -275,8 +349,9 @@ export const findViolations = (
   modules: SourceModule[],
   context: RuleContext
 ): Violation[] =>
-  modules
-    .flatMap((module) => {
+  [
+    ...findTransitiveCallerUsers(modules),
+    ...modules.flatMap((module) => {
       const rules = isTestFile(module.path)
         ? UNIVERSAL_RULES
         : [...BOUNDARY_RULES, ...UNIVERSAL_RULES];
@@ -295,9 +370,9 @@ export const findViolations = (
             : [];
         })
       );
-    })
-    .sort((first, second) =>
-      `${first.rule} ${first.from} ${first.to}`.localeCompare(
-        `${second.rule} ${second.from} ${second.to}`
-      )
-    );
+    }),
+  ].sort((first, second) =>
+    `${first.rule} ${first.from} ${first.to}`.localeCompare(
+      `${second.rule} ${second.from} ${second.to}`
+    )
+  );

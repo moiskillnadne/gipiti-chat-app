@@ -1,3 +1,4 @@
+import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
 import {
   getTransactionsWithChats,
@@ -10,6 +11,8 @@ export async function GET(request: Request) {
   if (!session?.user?.id) {
     return new Response("Unauthorized", { status: 401 });
   }
+
+  recordLegacyHit("GET /api/transactions");
 
   const { searchParams } = new URL(request.url);
   const limit = Math.min(50, Number(searchParams.get("limit")) || 20);

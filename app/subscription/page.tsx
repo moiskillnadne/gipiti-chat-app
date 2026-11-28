@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import {
+  DEFAULT_CURRENCY_CODE,
   EMAIL_CONFIRM_BONUS_MAJOR_UNITS,
   ONBOARDING_QUIZ_BONUS_MAJOR_UNITS,
   WELCOME_GRANT_MAJOR_UNITS,
@@ -7,55 +8,30 @@ import {
 import { formatCurrency, majorToMinorUnits } from "@/lib/billing/money";
 import { getTranslations } from "@/lib/i18n/translate";
 import { ONBOARDING_QUIZ_KEY } from "@/lib/quiz/types";
-import {
-  formatRelativeRu,
-  formatRuDateTime,
-  formatRuDayMonth,
-  formatRuDayMonthShort,
-  formatRuDayTime,
-} from "@/lib/utils/format-billing";
+import { formatRelativeRu, formatRuDateTime } from "@/lib/utils/format-billing";
 import { auth } from "@/server/modules/auth/next-auth";
-import { getBalance } from "@/server/modules/billing/balance";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
-import {
-  getChatSpendHistory,
-  getRecentSpendMinor,
-} from "@/server/modules/billing/spend";
-import { priceForCurrency } from "@/server/modules/billing/subscriptions";
 import { getQuizResponse } from "@/server/modules/quiz/queries/get-quiz-response";
-import {
-  type BillingPeriodKey,
-  getLatestSubscription,
-} from "@/server/modules/subscription/get-latest-subscription";
-import {
-  type BalanceViewState,
-  deriveBalanceViewState,
-  deriveSubscriptionUiState,
-} from "@/server/modules/subscription/subscription-state";
 import { BalanceHero } from "./_components/balance-hero";
 import styles from "./_components/dashboard.module.css";
 import { FreeSideCard } from "./_components/free-side-card";
-import { PlanCard, type PlanCardData } from "./_components/plan-card";
+import { PlanCard } from "./_components/plan-card";
 import { QuizRewardBanner } from "./_components/quiz-reward-banner";
 import { RewardBanner } from "./_components/reward-banner";
 import { StatusBanner } from "./_components/status-banner";
 import { SubscriptionHeader } from "./_components/subscription-header";
 import { SubscriptionTopNav } from "./_components/subscription-top-nav";
 import { TransactionHistoryCard } from "./_components/transaction-history-card";
+import {
+  isPaidState,
+  resolveBalanceViewState,
+} from "./_lib/balance-view-state";
+import { buildPlanCardData } from "./_lib/build-plan-card-data";
+import { formatMoneyOrDash } from "./_lib/format-money";
+import { loadBalancePageData } from "./_lib/load-balance-page-data";
+import { resolveHeroReset } from "./_lib/resolve-hero-reset";
 
-const PRICE_SUFFIX_BY_PERIOD: Record<BillingPeriodKey, string> = {
-  daily: "/день",
-  weekly: "/нед",
-  monthly: "/мес",
-  annual: "/год",
-};
-
-const PAID_STATES = new Set<BalanceViewState>([
-  "active",
-  "low",
-  "cancelled",
-  "past_due",
-]);
+const DEFAULT_MINOR_UNITS = 2;
 
 export default async function SubscriptionPage() {
   const session = await auth();
@@ -64,121 +40,67 @@ export default async function SubscriptionPage() {
     redirect("/login");
   }
 
-  const [
-    latest,
-    balanceSummary,
-    chatHistory,
-    recentSpendMinor,
-    onboardingQuizResponse,
-  ] = await Promise.all([
-    getLatestSubscription(session.user.id),
-    getBalance(session.user.id),
-    getChatSpendHistory(session.user.id),
-    getRecentSpendMinor(session.user.id),
+  const [data, onboardingQuizResponse] = await Promise.all([
+    loadBalancePageData(),
     getQuizResponse({
       userId: session.user.id,
       quizKey: ONBOARDING_QUIZ_KEY,
     }),
   ]);
+  const { balance, subscription, spendHistory, topup } = data;
 
   const t = await getTranslations("auth.subscription.balance");
   const now = new Date();
-  const subscriptionRow = latest?.subscription ?? null;
-  const periodKey: BillingPeriodKey = latest?.billingPeriod ?? "monthly";
 
-  const currencyCode = balanceSummary?.currencyCode ?? "RUB";
-  const minorUnits = balanceSummary ? await getMinorUnits(currencyCode) : 2;
-  const subscriptionAmount = balanceSummary?.subscriptionAmount ?? 0;
-  const topupAmount = balanceSummary?.topupAmount ?? 0;
-  const total = balanceSummary?.total ?? 0;
+  const currencyCode = balance?.total.currencyCode ?? DEFAULT_CURRENCY_CODE;
+  // The API sends amounts in minor units, not the currency's exponent, so the
+  // page still reads it (as it always did) to format them. The top-up minimum
+  // is in the currency the widget charges, which may not be the balance's.
+  const [minorUnits, topupMinorUnits] = await Promise.all([
+    balance ? getMinorUnits(currencyCode) : DEFAULT_MINOR_UNITS,
+    topup ? getMinorUnits(topup.min.currencyCode) : DEFAULT_MINOR_UNITS,
+  ]);
+  const subscriptionAmount = balance?.subscription.amountMinor ?? 0;
+  const topupAmount = balance?.topup.amountMinor ?? 0;
+  const total = balance?.total.amountMinor ?? 0;
 
-  const uiState = deriveSubscriptionUiState({
-    subscription: subscriptionRow,
-    plan: null,
-    now,
-  });
-  const state = deriveBalanceViewState({ uiState, balanceTotal: total });
-  const isFree = !PAID_STATES.has(state);
+  const state = resolveBalanceViewState(subscription, total);
+  const isFree = !isPaidState(state);
 
-  const periodStart = subscriptionRow?.currentPeriodStart ?? null;
-  const periodEnd = subscriptionRow?.currentPeriodEnd ?? null;
-
-  const planPriceMinor = subscriptionRow
-    ? await priceForCurrency(subscriptionRow.subscriptionId, currencyCode)
+  const periodStart = subscription
+    ? new Date(subscription.currentPeriodStart)
     : null;
-  const planPriceText =
-    planPriceMinor == null
-      ? "—"
-      : formatCurrency(planPriceMinor, currencyCode, minorUnits);
+  const periodEnd = subscription
+    ? new Date(subscription.currentPeriodEnd)
+    : null;
   const pastDueRetryIn =
-    state === "past_due" && subscriptionRow?.nextBillingDate
-      ? formatRelativeRu(subscriptionRow.nextBillingDate, now)
+    state === "past_due" && subscription?.nextPayment
+      ? formatRelativeRu(new Date(subscription.nextPayment.date), now)
       : null;
+  const heroReset = resolveHeroReset({ state, periodEnd, t });
 
-  // Hero pool reset tag + caption, per state.
-  let subResetTag = "—";
-  let subResetText = t("resetText.noSub");
-  if (state === "active" || state === "low") {
-    subResetTag = periodEnd ? formatRuDayMonthShort(periodEnd) : "—";
-    subResetText = t("resetText.onRenewal");
-  } else if (state === "cancelled") {
-    subResetTag = periodEnd ? formatRuDayMonthShort(periodEnd) : "—";
-    subResetText = t("resetText.burnsOn", {
-      date: periodEnd ? formatRuDayMonth(periodEnd) : "—",
-    });
-  } else if (state === "past_due") {
-    subResetTag = t("resetText.pausedTag");
-    subResetText = t("resetText.nothing");
-  }
-
-  const planCardData: PlanCardData | null =
-    isFree || !subscriptionRow
+  const planCardData =
+    isFree || !subscription
       ? null
-      : {
-          displayName: latest?.displayName ?? "",
-          planTag: t(`plan.period.${periodKey}`),
-          formattedPrice: `${planPriceText}${PRICE_SUFFIX_BY_PERIOD[periodKey]}`,
-          nextPaymentLabel:
-            state === "past_due" ? t("plan.nextRetry") : t("plan.nextPayment"),
-          nextPaymentDate: resolveNextPaymentDate(state, {
-            now,
-            periodEnd,
-            nextBillingDate: subscriptionRow.nextBillingDate ?? null,
-          }),
-          nextPaymentAmount:
-            state === "past_due" || planPriceMinor == null
-              ? null
-              : planPriceText,
-          cardMask: subscriptionRow.cardMask ?? null,
-        };
+      : buildPlanCardData({ subscription, state, minorUnits, now, t });
 
-  const welcomeAmount = formatCurrency(
-    majorToMinorUnits(WELCOME_GRANT_MAJOR_UNITS, minorUnits),
-    currencyCode,
-    minorUnits
-  );
-  const dimmed = state === "cancelled" || state === "past_due";
+  const formatBonus = (majorUnits: number): string =>
+    formatCurrency(
+      majorToMinorUnits(majorUnits, minorUnits),
+      currencyCode,
+      minorUnits
+    );
 
   // Reward banner: invites users who have not confirmed their email to do so
   // in exchange for a one-time bonus. Hidden once the email is verified.
   const userEmail = session.user.email ?? null;
   const showRewardBanner = !session.user.emailVerified && userEmail !== null;
-  const emailBonusAmount = formatCurrency(
-    majorToMinorUnits(EMAIL_CONFIRM_BONUS_MAJOR_UNITS, minorUnits),
-    currencyCode,
-    minorUnits
-  );
 
   // Quiz banner: once the email is verified, invite the user to complete the
   // onboarding quiz for a one-time bonus. Mutually exclusive with the email
   // banner; hidden once the quiz is completed.
   const showQuizBanner =
     session.user.emailVerified && onboardingQuizResponse === null;
-  const quizBonusAmount = formatCurrency(
-    majorToMinorUnits(ONBOARDING_QUIZ_BONUS_MAJOR_UNITS, minorUnits),
-    currencyCode,
-    minorUnits
-  );
 
   return (
     <>
@@ -203,8 +125,11 @@ export default async function SubscriptionPage() {
             currencyCode,
             minorUnits
           )}
-          pastDueCardMask={subscriptionRow?.cardMask ?? null}
-          pastDuePrice={planPriceText}
+          pastDueCardMask={subscription?.cardMask ?? null}
+          pastDuePrice={formatMoneyOrDash(
+            subscription?.price ?? null,
+            minorUnits
+          )}
           pastDueRetryIn={pastDueRetryIn}
           state={state}
         />
@@ -215,38 +140,45 @@ export default async function SubscriptionPage() {
               currencyCode={currencyCode}
               minorUnits={minorUnits}
               state={state}
-              subResetTag={subResetTag}
-              subResetText={subResetText}
+              subResetTag={heroReset.tag}
+              subResetText={heroReset.text}
               subscriptionAmount={subscriptionAmount}
               topupAmount={topupAmount}
               total={total}
             />
 
-            {isFree || !planCardData ? (
-              <FreeSideCard welcomeAmount={welcomeAmount} />
-            ) : (
+            {planCardData ? (
               <PlanCard
                 data={planCardData}
-                dimmed={dimmed}
+                dimmed={state === "cancelled" || state === "past_due"}
                 state={state}
-                userId={session.user.id}
+                topupMin={topup?.min ?? null}
+                topupMinorUnits={topupMinorUnits}
+              />
+            ) : (
+              <FreeSideCard
+                welcomeAmount={formatBonus(WELCOME_GRANT_MAJOR_UNITS)}
               />
             )}
           </div>
 
           {showRewardBanner && userEmail ? (
-            <RewardBanner bonusAmount={emailBonusAmount} email={userEmail} />
+            <RewardBanner
+              bonusAmount={formatBonus(EMAIL_CONFIRM_BONUS_MAJOR_UNITS)}
+              email={userEmail}
+            />
           ) : null}
 
           {showQuizBanner ? (
-            <QuizRewardBanner bonusAmount={quizBonusAmount} />
+            <QuizRewardBanner
+              bonusAmount={formatBonus(ONBOARDING_QUIZ_BONUS_MAJOR_UNITS)}
+            />
           ) : null}
 
           <TransactionHistoryCard
-            chats={chatHistory}
-            currencyCode={currencyCode}
+            chats={spendHistory.items}
             minorUnits={minorUnits}
-            recentSpendMinor={recentSpendMinor}
+            recentSpend={spendHistory.recentSpend}
           />
 
           <div className={styles.footnote}>{t("footnote")}</div>
@@ -254,26 +186,4 @@ export default async function SubscriptionPage() {
       </main>
     </>
   );
-}
-
-function resolveNextPaymentDate(
-  state: BalanceViewState,
-  dates: {
-    now: Date;
-    periodEnd: Date | null;
-    nextBillingDate: Date | null;
-  }
-): string | null {
-  if (state === "cancelled") {
-    return null;
-  }
-  if (state === "past_due") {
-    return dates.nextBillingDate
-      ? formatRuDayTime(dates.nextBillingDate, dates.now)
-      : null;
-  }
-  if (dates.nextBillingDate) {
-    return formatRuDateTime(dates.nextBillingDate);
-  }
-  return dates.periodEnd ? formatRuDateTime(dates.periodEnd) : null;
 }

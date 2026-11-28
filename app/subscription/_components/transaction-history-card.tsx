@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { formatCurrency } from "@/lib/billing/money";
+import type { ChatSpendDto, MoneyDto } from "@/client/shared/api/types";
 import { getTranslations } from "@/lib/i18n/translate";
 import { pluralRu, type RuPluralForms } from "@/lib/utils/format-billing";
-import type { ChatSpendRow } from "@/server/modules/billing/spend";
+import { formatMoney } from "../_lib/format-money";
 import styles from "./dashboard.module.css";
 import { ArrowRightIcon } from "./icons";
 
@@ -13,7 +13,7 @@ const VIDEO_FORMS: RuPluralForms = ["видео", "видео", "видео"];
 
 const DETAILS_HREF = "/subscription/usage";
 
-function buildSubline(chat: ChatSpendRow): string {
+function buildSubline(chat: ChatSpendDto): string {
   const parts: string[] = [];
   if (chat.model) {
     parts.push(chat.model);
@@ -32,16 +32,14 @@ function buildSubline(chat: ChatSpendRow): string {
 }
 
 export type TransactionHistoryCardProps = {
-  chats: ChatSpendRow[];
-  recentSpendMinor: number;
-  currencyCode: string;
+  chats: ChatSpendDto[];
+  recentSpend: MoneyDto;
   minorUnits: number;
 };
 
 export async function TransactionHistoryCard({
   chats,
-  recentSpendMinor,
-  currencyCode,
+  recentSpend,
   minorUnits,
 }: TransactionHistoryCardProps) {
   const t = await getTranslations("auth.subscription.balance.history");
@@ -68,7 +66,7 @@ export async function TransactionHistoryCard({
               </div>
               <div className={styles.histAmt}>
                 {"−"}
-                {formatCurrency(chat.totalMinor, currencyCode, minorUnits)}
+                {formatMoney(chat.total, minorUnits)}
               </div>
             </div>
           ))}
@@ -80,7 +78,7 @@ export async function TransactionHistoryCard({
           {t("last7days")}
           <b>
             {"−"}
-            {formatCurrency(recentSpendMinor, currencyCode, minorUnits)}
+            {formatMoney(recentSpend, minorUnits)}
           </b>
         </span>
         <Link className={styles.histFootLink} href={DETAILS_HREF}>

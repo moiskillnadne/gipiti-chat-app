@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { type Transaction, toHistoryRow } from "@/components/token-history-row";
+import type { TransactionDto } from "@/client/shared/api/types";
+import { toHistoryRow } from "@/components/token-history-row";
 
 const DATE_LABEL_PATTERN = /^Nov 20, 2026 \d{2}:\d{2}$/;
 
-const baseTransaction: Transaction = {
+const baseTransaction: TransactionDto = {
   id: "tx-1",
   type: "usage_debit",
   pool: "topup",
-  currencyCode: "RUB",
-  amount: -13_722,
+  amount: { amountMinor: -13_722, currencyCode: "RUB" },
   createdAt: "2026-11-20T12:10:00.000Z",
   modelId: "openai/gpt-5",
   chatTitle: "Бумажный кораблик",
@@ -28,7 +28,7 @@ describe("toHistoryRow", () => {
     const row = toHistoryRow({
       ...baseTransaction,
       type: "topup_purchase",
-      amount: 50_000,
+      amount: { amountMinor: 50_000, currencyCode: "RUB" },
     });
 
     expect(row.amountLabel).toBe("+500 ₽");
@@ -36,7 +36,10 @@ describe("toHistoryRow", () => {
   });
 
   it("formats a zero amount without a sign in the neutral colour", () => {
-    const row = toHistoryRow({ ...baseTransaction, amount: 0 });
+    const row = toHistoryRow({
+      ...baseTransaction,
+      amount: { amountMinor: 0, currencyCode: "RUB" },
+    });
 
     expect(row.amountLabel).toBe("0 ₽");
     expect(row.amountClassName).toBe("text-ink");
@@ -58,5 +61,19 @@ describe("toHistoryRow", () => {
 
     expect(row.createdAt).toBe(baseTransaction.createdAt);
     expect(row.dateLabel).toMatch(DATE_LABEL_PATTERN);
+  });
+
+  it("shows a type a newer server sends as an adjustment, not as a missing label", () => {
+    // Arrange
+    const unknownType: TransactionDto = {
+      ...baseTransaction,
+      type: "gift_from_the_future",
+    };
+
+    // Act
+    const row = toHistoryRow(unknownType);
+
+    // Assert
+    expect(row.type).toBe("adjustment");
   });
 });

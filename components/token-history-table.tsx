@@ -4,33 +4,52 @@ import { useReducedMotion } from "framer-motion";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import useSWR from "swr";
-import { type Transaction, toHistoryRow } from "@/components/token-history-row";
+import { getApiErrorMessageKey } from "@/client/shared/api/errors";
+import { api } from "@/client/shared/api/orpc-client";
+import {
+  getTransactionPageKey,
+  TRANSACTION_PAGE_SIZE,
+  type TransactionPageKey,
+} from "@/client/shared/api/swr-keys";
+import type { TransactionListDto } from "@/client/shared/api/types";
+import {
+  type CursorStack,
+  EMPTY_CURSOR_STACK,
+  getCurrentCursor,
+  getPageIndex,
+  getPageRange,
+  popCursor,
+  pushCursor,
+} from "@/components/token-history-pager";
+import { toHistoryRow } from "@/components/token-history-row";
 import { TokenHistorySkeleton } from "@/components/token-history-skeleton";
 import { HistoryList, HistoryTable } from "@/components/token-history-views";
 import { Button } from "@/components/ui/button";
 import { resolveScrollBehavior } from "@/lib/dom/scroll-behavior";
 import { useTranslations } from "@/lib/i18n/translate";
-import { fetcher } from "@/lib/utils";
 
-type TransactionsApiResponse = {
-  transactions: Transaction[];
-  total: number;
-  hasMore: boolean;
-};
-
-const PAGE_SIZE = 20;
+const fetchTransactionPage = ([
+  ,
+  ,
+  ,
+  ,
+  limit,
+  cursor,
+]: TransactionPageKey): Promise<TransactionListDto> =>
+  api.me.billing.transactions.list({ limit, cursor: cursor ?? undefined });
 
 export function TokenHistoryTable() {
   const t = useTranslations("auth.subscription.history");
-  const [page, setPage] = useState(0);
-  const offset = page * PAGE_SIZE;
+  const tErrors = useTranslations("errors");
+  const [cursorStack, setCursorStack] =
+    useState<CursorStack>(EMPTY_CURSOR_STACK);
   const rootRef = useRef<HTMLDivElement>(null);
   const shouldReduceMotion = useReducedMotion();
 
-  const { data, isLoading } = useSWR<TransactionsApiResponse>(
-    `/api/transactions?limit=${PAGE_SIZE}&offset=${offset}`,
-    fetcher,
-    { revalidateOnFocus: false }
+  const { data, error, isLoading } = useSWR(
+    getTransactionPageKey(getCurrentCursor(cursorStack)),
+    fetchTransactionPage,
+    { revalidateOnFocus: false, shouldRetryOnError: false }
   );
 
   if (isLoading) {
@@ -38,8 +57,8 @@ export function TokenHistoryTable() {
   }
 
   /** Changes the page and, if the history card's top has scrolled away, brings it back. */
-  const goToPage = (nextPage: number) => {
-    setPage(nextPage);
+  const goToPage = (nextStack: CursorStack) => {
+    setCursorStack(nextStack);
     const card =
       rootRef.current?.closest("[data-history-card]") ?? rootRef.current;
     if (!card || card.getBoundingClientRect().top >= 0) {
@@ -51,30 +70,48 @@ export function TokenHistoryTable() {
     });
   };
 
-  const rows = (data?.transactions ?? []).map(toHistoryRow);
-  const total = data?.total ?? 0;
-  const totalPages = Math.ceil(total / PAGE_SIZE);
+  const items = data?.items ?? [];
+  const rows = items.map(toHistoryRow);
+  const total = data?.totalCount ?? 0;
+  const nextCursor = data?.nextCursor ?? null;
+  const pageIndex = getPageIndex(cursorStack);
+  const range = getPageRange({
+    pageIndex,
+    pageSize: TRANSACTION_PAGE_SIZE,
+    itemCount: items.length,
+  });
+  // A failed read with nothing to show says why, instead of "no transactions".
+  const loadError = data ? null : (error ?? null);
+  // The pager stays while the user is past the first page, even if deletions
+  // brought the total under one page, so they can still go back.
+  const hasPager = total > TRANSACTION_PAGE_SIZE || pageIndex > 0;
 
   return (
     <div className="space-y-4" ref={rootRef}>
       {/* The five columns need ~770px, so below lg each row becomes a two-line list item */}
-      <HistoryList rows={rows} />
-      <HistoryTable rows={rows} />
+      {loadError ? (
+        <p className="py-8 text-center text-destructive text-sm" role="alert">
+          {tErrors(getApiErrorMessageKey(loadError) ?? "api.unknown")}
+        </p>
+      ) : (
+        <>
+          <HistoryList rows={rows} />
+          <HistoryTable rows={rows} />
+        </>
+      )}
 
-      {totalPages > 1 && (
+      {hasPager && (
         <div className="flex items-center justify-between gap-4">
-          <p className="text-muted-foreground text-sm">
-            {t("pagination.showing", {
-              start: offset + 1,
-              end: Math.min(offset + PAGE_SIZE, total),
-              total,
-            })}
-          </p>
-          <div className="flex gap-2">
+          {range && (
+            <p className="text-muted-foreground text-sm">
+              {t("pagination.showing", { ...range, total })}
+            </p>
+          )}
+          <div className="ml-auto flex gap-2">
             <Button
               aria-label={t("pagination.previousPage")}
-              disabled={page === 0}
-              onClick={() => goToPage(Math.max(0, page - 1))}
+              disabled={pageIndex === 0}
+              onClick={() => goToPage(popCursor(cursorStack))}
               size="sm"
               variant="outline"
             >
@@ -82,8 +119,12 @@ export function TokenHistoryTable() {
             </Button>
             <Button
               aria-label={t("pagination.nextPage")}
-              disabled={!data?.hasMore}
-              onClick={() => goToPage(page + 1)}
+              disabled={nextCursor === null}
+              onClick={() => {
+                if (nextCursor !== null) {
+                  goToPage(pushCursor(cursorStack, nextCursor));
+                }
+              }}
               size="sm"
               variant="outline"
             >

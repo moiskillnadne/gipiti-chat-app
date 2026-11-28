@@ -316,6 +316,33 @@ describe("target structure rules", () => {
     ]);
   });
 
+  it("reports a route handler or a use-server module that reaches the caller through other modules", () => {
+    // Arrange / Act
+    const keys = violationKeys({
+      "server/api/_kit/server-caller.ts":
+        "export const createServerCaller = 1;",
+      "app/page-data/load-data.ts":
+        'import { createServerCaller } from "@/server/api/_kit/server-caller";',
+      "app/page-data/index.ts":
+        'import { loadData } from "@/app/page-data/load-data";',
+      "app/api/thing/route.ts": 'import { loadData } from "@/app/page-data";',
+      "app/(chat)/actions.ts": [
+        '"use server";',
+        'import { loadData } from "@/app/page-data/load-data";',
+      ].join("\n"),
+      "app/(chat)/page.tsx":
+        'import { loadData } from "@/app/page-data/load-data";',
+      "app/api/typed/route.ts":
+        'import type { loadData } from "@/app/page-data/load-data";',
+    });
+
+    // Assert
+    expect(keys).toEqual([
+      "server-caller-read-only: app/(chat)/actions.ts -> server/api/_kit/server-caller",
+      "server-caller-read-only: app/api/thing/route.ts -> server/api/_kit/server-caller",
+    ]);
+  });
+
   it("reports ResponseValidationPlugin wherever it is imported", () => {
     // Act
     const keys = violationKeys({

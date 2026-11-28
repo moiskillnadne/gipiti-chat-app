@@ -6,9 +6,13 @@ const mocks = vi.hoisted(() => ({
   getMinorUnits: vi.fn(),
   getSpendProgress: vi.fn(),
   getActiveStatusSubscription: vi.fn(),
+  recordLegacyHit: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/server/http/legacy-hit", () => ({
+  recordLegacyHit: mocks.recordLegacyHit,
+}));
 vi.mock("@/server/modules/auth/next-auth", () => ({ auth: mocks.auth }));
 vi.mock("@/server/modules/billing/balance", () => ({
   getBalance: mocks.getBalance,
@@ -127,5 +131,22 @@ describe("GET /api/usage", () => {
     expect(mocks.getActiveStatusSubscription).not.toHaveBeenCalled();
     expect(leakedSecrets(await withBalance.json())).toEqual([]);
     expect(leakedSecrets(await withoutBalance.json())).toEqual([]);
+  });
+
+  it("counts a signed-in call as one legacy hit and a signed-out one as none", async () => {
+    // Arrange
+    // (signed in by default in beforeEach)
+
+    // Act
+    await GET();
+    expect(mocks.recordLegacyHit).toHaveBeenCalledExactlyOnceWith(
+      "GET /api/usage"
+    );
+    vi.clearAllMocks();
+    mocks.auth.mockResolvedValue(null);
+    await GET();
+
+    // Assert
+    expect(mocks.recordLegacyHit).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,6 @@
 
 import { ExternalLinkIcon } from "lucide-react";
 import Link from "next/link";
-import useSWR from "swr";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -12,18 +11,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useBillingBalance } from "@/hooks/use-billing-balance";
 import { formatCurrency } from "@/lib/billing/money";
 import { useTranslations } from "@/lib/i18n/translate";
-import { fetcher } from "@/lib/utils";
-
-type BalanceSummary = {
-  balance: number;
-  currencyCode: string;
-};
-
-type TransactionsApiResponse = {
-  summary: BalanceSummary | null;
-};
 
 type TokenUsageSummaryProps = {
   showHistoryButton?: boolean;
@@ -33,20 +23,16 @@ export function TokenUsageSummary({
   showHistoryButton = true,
 }: TokenUsageSummaryProps) {
   const t = useTranslations("auth.subscription.usage");
-  const { data, isLoading } = useSWR<TransactionsApiResponse>(
-    "/api/transactions?limit=0",
-    fetcher,
-    {
-      revalidateOnFocus: false,
-    }
-  );
+  const { data, isLoading } = useBillingBalance({
+    revalidateOnFocus: false,
+  });
 
   if (isLoading) {
     return <TokenUsageSummarySkeleton />;
   }
 
-  const summary = data?.summary;
-  if (!summary) {
+  const total = data?.balance?.total;
+  if (!total) {
     return null;
   }
 
@@ -62,7 +48,7 @@ export function TokenUsageSummary({
             {t("balance")}
           </p>
           <p className="font-semibold text-3xl">
-            {formatCurrency(summary.balance, summary.currencyCode)}
+            {formatCurrency(total.amountMinor, total.currencyCode)}
           </p>
         </div>
 
