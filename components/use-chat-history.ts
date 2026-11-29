@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import useSWRInfinite from "swr/infinite";
 import {
@@ -15,6 +15,7 @@ import {
 import type { ChatListDto } from "@/client/shared/api/types";
 import { useTranslations } from "@/lib/i18n/translate";
 import { findChat, withChatRestored, withoutChat } from "./chat-history-cache";
+import { shouldLoadNextPage } from "./chat-history-paging";
 
 type ChatHistory = {
   pages: ChatListDto[];
@@ -23,7 +24,7 @@ type ChatHistory = {
   isLoading: boolean;
   isValidating: boolean;
   hasReachedEnd: boolean;
-  loadMore: () => void;
+  setSentinelInView: (isInView: boolean) => void;
   deleteChat: (chatId: string) => Promise<void>;
 };
 
@@ -48,7 +49,6 @@ export const useChatHistory = (): ChatHistory => {
   const {
     data,
     error: readError,
-    size: requestedSize,
     setSize,
     isValidating,
     isLoading,
@@ -56,42 +56,37 @@ export const useChatHistory = (): ChatHistory => {
   } = useSWRInfinite(getChatHistoryKey, fetchChatPage, { fallbackData: [] });
   // A second delete of a chat whose request is in flight is ignored.
   const inFlightIds = useRef<Set<string>>(new Set());
+  const [isSentinelInView, setSentinelInView] = useState(false);
   const pages = data ?? [];
 
   const hasReachedEnd = pages.some((page) => page.nextCursor === null);
 
   const hasNoChats = pages.every((page) => page.items.length === 0);
 
-  // The sentinel loads a page only when it comes into view. If every loaded
-  // chat is gone and older pages remain, it may already be in view, so ask
-  // for the next page here. It fires again only once the requested page has
-  // arrived (`size` equals the pages held), and stops at the last page.
+  // One place decides when to ask for the next page (see the predicate). Known,
+  // bounded: when a page arrives this can run before the observer reports the
+  // sentinel gone, so one arrival may request one extra page; it stops there.
   useEffect(() => {
-    const isNextPageNeeded =
-      pages.length > 0 &&
-      hasNoChats &&
-      !hasReachedEnd &&
-      !isValidating &&
-      !readError &&
-      requestedSize <= pages.length;
+    const isNextPageNeeded = shouldLoadNextPage({
+      pageCount: pages.length,
+      hasNoChats,
+      isSentinelInView,
+      hasReachedEnd,
+      isValidating,
+      hasReadError: Boolean(readError),
+    });
     if (isNextPageNeeded) {
       setSize(pages.length + 1);
     }
   }, [
     hasNoChats,
     hasReachedEnd,
+    isSentinelInView,
     isValidating,
     pages.length,
     readError,
-    requestedSize,
     setSize,
   ]);
-
-  const loadMore = useCallback(() => {
-    if (!(isValidating || hasReachedEnd)) {
-      setSize((current) => current + 1);
-    }
-  }, [hasReachedEnd, isValidating, setSize]);
 
   const deleteChat = useCallback(
     async (chatId: string): Promise<void> => {
@@ -151,7 +146,7 @@ export const useChatHistory = (): ChatHistory => {
     isLoading,
     isValidating,
     hasReachedEnd,
-    loadMore,
+    setSentinelInView,
     deleteChat,
   };
 };

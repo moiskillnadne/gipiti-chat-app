@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { useParams, useRouter } from "next/navigation";
 import type { User } from "next-auth";
 import { useMemo, useState } from "react";
@@ -22,6 +21,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useTranslations } from "@/lib/i18n/translate";
+import { HistorySentinel } from "./history-sentinel";
 import { LoaderIcon } from "./icons";
 import { CHAT_GROUPS, groupChatsByDate } from "./sidebar-history-groups";
 import { ChatItem } from "./sidebar-history-item";
@@ -40,14 +40,19 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
   const { id } = useParams();
   const router = useRouter();
   const stableNow = useMemo(() => new Date(), []);
-  const { pages, loadError, isLoading, hasReachedEnd, loadMore, deleteChat } =
-    useChatHistory();
+  const {
+    pages,
+    loadError,
+    isLoading,
+    hasReachedEnd,
+    setSentinelInView,
+    deleteChat,
+  } = useChatHistory();
 
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
-  // Empty only when nothing is left to load: with a next cursor the list
-  // stays, so its sentinel can load the older pages.
+  // Empty only when nothing is left to load: older pages keep the list.
   const hasEmptyChatHistory =
     pages.every((page) => page.items.length === 0) && hasReachedEnd;
 
@@ -66,7 +71,6 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
     }
 
     setShowDeleteDialog(false);
-
     if (deleteId === id) {
       router.push("/");
     }
@@ -159,7 +163,7 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
             </div>
           </SidebarMenu>
 
-          <motion.div onViewportEnter={loadMore} />
+          <HistorySentinel onInViewChange={setSentinelInView} />
 
           {hasReachedEnd ? (
             <div className={`mt-8 ${MESSAGE_CLASS}`}>{t("endOfHistory")}</div>

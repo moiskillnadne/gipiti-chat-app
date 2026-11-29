@@ -18,6 +18,7 @@ const SEEDED_CHAT_COUNT = PAGE_SIZE * 2 + 1;
 const CHAT_LINK_SELECTOR = 'a[href^="/chat/"]';
 const SHOW_SIDEBAR_LABEL = "Показать боковую панель";
 const END_OF_HISTORY_TEXT = "Вы достигли конца истории чатов.";
+const LOADING_HISTORY_TEXT = "Загрузка чатов...";
 const EMPTY_HISTORY_TEXT = "Ваши разговоры появятся здесь";
 const DELETE_ERROR_TEXT = "Не удалось удалить чат";
 const SERVER_ERROR_TEXT = "На нашей стороне что-то пошло не так";
@@ -111,6 +112,19 @@ async function openHistory(page: Page, path: string): Promise<void> {
   }
 }
 
+const requestedCursors = (requests: RecordedRequest[]): string[] =>
+  requests
+    .filter(
+      ({ method, pathname, search }) =>
+        method === "GET" &&
+        pathname === V1_CHATS_PATH &&
+        search.includes("cursor=")
+    )
+    .map(({ search }) => new URLSearchParams(search).get("cursor") ?? "");
+
+const requestedCursorCount = (requests: RecordedRequest[]): number =>
+  requestedCursors(requests).length;
+
 const chatLinkOf = (page: Page, title: string) =>
   page.getByRole("link", { name: title, exact: true });
 
@@ -122,15 +136,13 @@ const sidebarChatHrefs = (page: Page): Promise<string[]> =>
     );
 
 /**
- * Scrolls the history down until its end-of-list text shows. A page loads when
- * the sentinel below the list enters the viewport, so each round leaves the
- * bottom and comes back to it.
+ * Scrolls the history down until its end-of-list text shows. A page loads
+ * whenever the sentinel below the list is in view and nothing is in flight, so
+ * scrolling to the bottom is enough; each round only repeats it for the page
+ * that has just arrived to push the sentinel out of view again.
  */
 async function loadWholeHistory(page: Page): Promise<void> {
   await expect(async () => {
-    await page.locator('[data-sidebar="content"]').evaluate((element) => {
-      element.scrollTop = 0;
-    });
     await page.locator('[data-sidebar="content"]').evaluate((element) => {
       element.scrollTop = element.scrollHeight;
     });
@@ -195,6 +207,10 @@ test.describe("Chat history on /api/v1", () => {
     const allHrefs = await sidebarChatHrefs(page);
     expect(allHrefs).toEqual(seeded.map(({ id }) => `/chat/${id}`));
     expect(new Set(allHrefs).size).toBe(SEEDED_CHAT_COUNT);
+    // Dropping the in-flight guard must never ask for one page twice.
+    const cursors = requestedCursors(requests);
+    expect(cursors.length).toBeGreaterThan(0);
+    expect(new Set(cursors).size).toBe(cursors.length);
 
     // One chat: gone at once, and still gone after a reload.
     await deleteChatFromMenu(page, fifthChat.title);
@@ -339,6 +355,105 @@ test.describe("Chat history on /api/v1", () => {
 
     await expect(chatLinkOf(page, olderChat.title)).toBeVisible();
     await expect(page.getByText(END_OF_HISTORY_TEXT)).toBeVisible();
+  });
+
+  test("loads the next page when the sentinel came into view during a revalidation", async ({
+    page,
+  }) => {
+    await openHistory(page, "/");
+    await expect(chatLinkOf(page, seeded[0].title)).toBeVisible();
+    // The sentinel is below the fold, so nothing loads the second page yet.
+    await expect(chatLinkOf(page, seeded[PAGE_SIZE].title)).toHaveCount(0);
+
+    // Hold the revalidation of the first page that a window focus starts.
+    const revalidationGate = createGate();
+    let hasRevalidationStarted = false;
+    await page.route(
+      (url) =>
+        url.pathname === V1_CHATS_PATH && !url.searchParams.has("cursor"),
+      async (route) => {
+        hasRevalidationStarted = true;
+        await revalidationGate.opened;
+        await route.fallback();
+      }
+    );
+
+    try {
+      // SWR ignores focus events for its first seconds after mounting, so the
+      // event is repeated until a revalidation is seen.
+      await expect
+        .poll(
+          async () => {
+            await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+            return hasRevalidationStarted;
+          },
+          { intervals: [500], timeout: 20_000 }
+        )
+        .toBe(true);
+
+      // The sentinel enters the view while the revalidation is in flight.
+      await page.locator('[data-sidebar="content"]').evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      await expect(chatLinkOf(page, seeded[PAGE_SIZE].title)).toHaveCount(0);
+      // Playwright's check is an IntersectionObserver too, so the sentinel's own
+      // "enter" has been delivered by the time it passes.
+      await expect(page.getByText(LOADING_HISTORY_TEXT)).toBeInViewport();
+
+      revalidationGate.open();
+
+      // No scrolling away and back: the held request must not be forgotten.
+      await expect(chatLinkOf(page, seeded[PAGE_SIZE].title)).toBeAttached({
+        timeout: 10_000,
+      });
+    } finally {
+      revalidationGate.open();
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
+  });
+
+  test("loads the next page when a delete made SWR discard the held request", async ({
+    page,
+  }) => {
+    const requests = recordRequests(page);
+    await openHistory(page, "/");
+    await expect(chatLinkOf(page, seeded[0].title)).toBeVisible();
+    const deletedChat = seeded[PAGE_SIZE - 1];
+
+    // Hold the request for the second page, which the sentinel makes.
+    const nextPageGate = createGate();
+    await page.route(
+      (url) => url.pathname === V1_CHATS_PATH && url.searchParams.has("cursor"),
+      async (route) => {
+        await nextPageGate.opened;
+        await route.fallback();
+      }
+    );
+
+    try {
+      await page.locator('[data-sidebar="content"]').evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      await expect(page.getByText(LOADING_HISTORY_TEXT)).toBeInViewport();
+      await expect
+        .poll(() => requestedCursorCount(requests))
+        .toBeGreaterThan(0);
+
+      // The delete answers while the page is held, so SWR drops that result.
+      await deleteChatFromMenu(page, deletedChat.title);
+      await expect(chatLinkOf(page, deletedChat.title)).toHaveCount(0);
+      await waitForToast(page, "Чат успешно удалён");
+
+      nextPageGate.open();
+
+      // No scrolling: the sentinel is still in view and must ask again.
+      await expect(chatLinkOf(page, seeded[PAGE_SIZE].title)).toBeAttached({
+        timeout: 10_000,
+      });
+    } finally {
+      nextPageGate.open();
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
   });
 
   test("shows an error line when the first page fails, then the list", async ({
