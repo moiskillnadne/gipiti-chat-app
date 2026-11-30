@@ -4,6 +4,7 @@ import type { PaymentIntentResponse } from "@/lib/types";
 import { createSubscriptionIntentRequestSchema } from "@/lib/validation/subscription-intent";
 import { db } from "@/server/db/connection";
 import { paymentIntent } from "@/server/db/schema";
+import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
 import {
   getSubscriptionByCode,
@@ -27,6 +28,8 @@ export async function POST(request: Request) {
   if (!session?.user) {
     return new Response("Unauthorized", { status: 401 });
   }
+
+  recordLegacyHit("POST /api/payment/create-intent");
 
   let requestBody: unknown;
   try {
