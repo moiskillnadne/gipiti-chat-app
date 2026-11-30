@@ -121,7 +121,7 @@ describe("decideRecovery", () => {
     expect(decision).toEqual({ action: "ignore" });
   });
 
-  it("ignores an expired payment", () => {
+  it("discards an expired payment", () => {
     // Act
     const decision = decideRecovery({
       search: "",
@@ -130,7 +130,7 @@ describe("decideRecovery", () => {
     });
 
     // Assert
-    expect(decision).toEqual({ action: "ignore" });
+    expect(decision).toEqual({ action: "discard" });
   });
 
   it("ignores a payment whose widget never opened", () => {

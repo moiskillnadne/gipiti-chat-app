@@ -7,7 +7,10 @@ import {
 } from "./payment-utils";
 
 export type RecoveryDecision =
+  /** Not followed; whatever is stored stays (it may be another tab's live payment). */
   | { action: "ignore" }
+  /** Not followed, and the stored entry is dead: the caller removes it. */
+  | { action: "discard" }
   | { action: "resume"; intent: StoredPaymentIntent };
 
 type DecideRecoveryInput = {
@@ -17,17 +20,16 @@ type DecideRecoveryInput = {
   now?: Date;
 };
 
-const IGNORE: RecoveryDecision = { action: "ignore" };
-
 /**
  * Whether a payment started earlier is to be followed again when the page
- * opens (after a reload or a redirect back from a bank). `ignore` means the
- * caller clears whatever is stored.
+ * opens or the tab comes back (after a reload or a redirect from a bank).
  *
  * Only a payment this browser stored counts: a return URL alone (another
- * browser, a pasted link) has no expiry and no proof the widget was opened.
- * A URL in the old shape (`?sessionId=`) or a different intent than the
- * stored one is never followed.
+ * browser, a pasted link) has no expiry. A URL in the old shape
+ * (`?sessionId=`), a URL naming another intent than the stored one, and an
+ * entry whose widget was not opened yet (another tab may be about to open
+ * it) are `ignore`: nothing is removed, because the entry may be live in
+ * another tab. Only an expired entry is `discard`.
  */
 export const decideRecovery = ({
   search,
@@ -36,18 +38,17 @@ export const decideRecovery = ({
 }: DecideRecoveryInput): RecoveryDecision => {
   const params = new URLSearchParams(search);
   if (params.has(LEGACY_SESSION_QUERY_PARAM) || stored === null) {
-    return IGNORE;
+    return { action: "ignore" };
   }
   const intentIdInUrl = params.get(INTENT_QUERY_PARAM);
   if (intentIdInUrl !== null && intentIdInUrl !== stored.intentId) {
-    return IGNORE;
+    return { action: "ignore" };
   }
   if (isPaymentSessionExpired(stored.expiresAt, now)) {
-    return IGNORE;
+    return { action: "discard" };
   }
-  // Reloaded before `widget.pay()` ran: the payment was never started.
   if (stored.widgetOpenedAt === null) {
-    return IGNORE;
+    return { action: "ignore" };
   }
 
   return { action: "resume", intent: stored };

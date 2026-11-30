@@ -8,7 +8,6 @@ import { getPaymentIntentErrorMessage } from "@/client/shared/api/payment-error-
 import {
   createIdempotencyKey,
   fetchPaymentIntentStatus,
-  getRateLimitWaitMs,
   PAYMENT_POLL_INTERVAL_MS,
   startPaymentIntent,
 } from "@/client/shared/api/payment-intent";
@@ -17,6 +16,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import { loadCloudPaymentsScript } from "@/lib/payments/cloudpayments-widget";
 import { openPaymentWidget } from "@/lib/payments/open-payment-widget";
 import { toast } from "../../../../components/toast";
+import { followPayment } from "../utils/follow-payment";
 import {
   decideRecovery,
   getPaymentFailureTextKey,
@@ -24,10 +24,10 @@ import {
 } from "../utils/payment-recovery";
 import {
   buildReturnUrl,
-  clearLegacyPaymentSession,
   clearPaymentSession,
+  clearStoredPaymentOf,
   getStoredPaymentIntent,
-  isPaymentSessionExpired,
+  removeStaleLegacyPaymentSession,
   storePaymentIntent,
   storeWidgetOpened,
 } from "../utils/payment-utils";
@@ -73,8 +73,9 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
 
   const [state, dispatch] = useReducer(paymentReducer, initialPaymentState);
 
-  // Polling guard to prevent concurrent polling loops
+  // Guards: one poll at a time, and no recovery while one runs or is polling.
   const isPollingRef = useRef(false);
+  const isRecoveringRef = useRef(false);
   // Aborts the polling when the page is left
   const unmountControllerRef = useRef<AbortController | null>(null);
 
@@ -97,77 +98,77 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
     toast({ type: "error", description: message });
   }, []);
 
-  const pollPaymentStatus = useCallback(
-    async (intentId: string, abortSignal?: AbortSignal) => {
+  /**
+   * Follows one payment to its end and shows the outcome. The expiry is the
+   * intent's own (`expiresAt`), so what other tabs do to localStorage cannot
+   * make a paid payment look failed here.
+   */
+  const followIntent = useCallback(
+    async (intentId: string, expiresAt: string, abortSignal?: AbortSignal) => {
       if (isPollingRef.current) {
         clientLog.info("[Payment] Polling already in progress, skipping");
         return;
       }
       isPollingRef.current = true;
-      const signal = abortSignal ?? unmountControllerRef.current?.signal;
 
       try {
         dispatch({ type: "SET_STATUS", status: "verifying" });
-        const deadline = Date.now() + POLL_DEADLINE_MS;
+        const outcome = await followPayment({
+          fetchStatus: fetchPaymentIntentStatus,
+          intentId,
+          expiresAt,
+          deadlineMs: POLL_DEADLINE_MS,
+          pollIntervalMs: PAYMENT_POLL_INTERVAL_MS,
+          signal: abortSignal ?? unmountControllerRef.current?.signal,
+          onStatus: (status) => {
+            const known = readPaymentStatus(status);
+            if (known) {
+              dispatch({ type: "SET_STATUS", status: known });
+            }
+          },
+          onError: (error) =>
+            clientLog.error("[Payment] Polling error", {
+              code: getApiErrorCode(error),
+            }),
+        });
 
-        while (Date.now() < deadline) {
-          if (signal?.aborted) {
+        switch (outcome.kind) {
+          case "succeeded": {
+            dispatch({ type: "SET_STATUS", status: "activating" });
+            await pause(SUCCESS_STEP_DELAY_MS);
+
+            dispatch({ type: "PAYMENT_SUCCEEDED" });
+            toast({ type: "success", description: t("success") });
+            clearStoredPaymentOf(intentId);
+
+            await pause(SUCCESS_STEP_DELAY_MS);
+            await handleSessionUpdate();
             return;
           }
-
-          const stored = getStoredPaymentIntent();
-          if (!stored || isPaymentSessionExpired(stored.expiresAt)) {
+          case "failed": {
+            failPayment(t(getPaymentFailureTextKey(outcome.failureCode)));
+            clearStoredPaymentOf(intentId);
+            return;
+          }
+          case "expired": {
             dispatch({ type: "SET_STATUS", status: "expired" });
-            dispatch({ type: "PAYMENT_FAILED", error: t("error") });
-            clearPaymentSession();
+            failPayment(t("error"));
+            clearStoredPaymentOf(intentId);
             return;
           }
-
-          let waitMs = PAYMENT_POLL_INTERVAL_MS;
-          try {
-            const data = await fetchPaymentIntentStatus(intentId, signal);
-            const status = readPaymentStatus(data.status);
-            if (status) {
-              dispatch({ type: "SET_STATUS", status });
-            }
-
-            if (data.status === "succeeded") {
-              dispatch({ type: "SET_STATUS", status: "activating" });
-              await pause(SUCCESS_STEP_DELAY_MS);
-
-              dispatch({ type: "PAYMENT_SUCCEEDED" });
-              toast({ type: "success", description: t("success") });
-              clearPaymentSession();
-
-              await pause(SUCCESS_STEP_DELAY_MS);
-              await handleSessionUpdate();
-              return;
-            }
-
-            if (data.status === "failed" || data.status === "expired") {
-              failPayment(t(getPaymentFailureTextKey(data.failureCode)));
-              clearPaymentSession();
-              return;
-            }
-          } catch (error) {
-            if (isAbortError(error)) {
-              return;
-            }
-            const rateLimitWaitMs = getRateLimitWaitMs(error);
-            if (rateLimitWaitMs === null) {
-              clientLog.error("[Payment] Polling error", {
-                code: getApiErrorCode(error),
-              });
-            } else {
-              waitMs = rateLimitWaitMs;
-            }
+          case "timed_out": {
+            // Show the error with a retry option
+            dispatch({ type: "PAYMENT_FAILED", error: t("error") });
+            return;
           }
-
-          await pause(waitMs);
+          case "aborted": {
+            return;
+          }
+          default: {
+            const unhandled: never = outcome;
+            throw new Error(`Unhandled outcome: ${JSON.stringify(unhandled)}`);
+          }
         }
-
-        // Timeout: show error with retry option
-        dispatch({ type: "PAYMENT_FAILED", error: t("error") });
       } finally {
         isPollingRef.current = false;
       }
@@ -175,67 +176,89 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
     [t, handleSessionUpdate, failPayment]
   );
 
-  // Store latest pollPaymentStatus ref to avoid useEffect re-triggers
-  const pollPaymentStatusRef = useRef(pollPaymentStatus);
-  pollPaymentStatusRef.current = pollPaymentStatus;
+  // Store the latest function to avoid useEffect re-triggers
+  const followIntentRef = useRef(followIntent);
+  followIntentRef.current = followIntent;
 
-  // Follow a payment started earlier (reload, or a redirect back from a bank)
+  // Follow a payment started earlier: when the page opens (reload, redirect
+  // back from a bank) and whenever the tab becomes visible again.
   useEffect(() => {
     if (sessionStatus === "loading" || !userId) {
       return;
     }
     const abortController = new AbortController();
+    const { signal } = abortController;
 
     const recover = async () => {
-      // Whatever an old tab left (the legacy session id) can no longer be followed.
-      clearLegacyPaymentSession();
-      const decision = decideRecovery({
-        search: window.location.search,
-        stored: getStoredPaymentIntent(),
-      });
-      if (decision.action === "ignore") {
-        clearPaymentSession();
+      if (isRecoveringRef.current || isPollingRef.current) {
         return;
       }
-      const { intentId } = decision.intent;
+      isRecoveringRef.current = true;
 
-      // A payment that is still pending after the widget was opened and the
-      // page reloaded was never paid: do not show a verifying dialog for it.
       try {
-        const data = await fetchPaymentIntentStatus(
-          intentId,
-          abortController.signal
-        );
-        if (data.status === "pending") {
-          clearPaymentSession();
-          return;
-        }
-      } catch (error) {
-        if (isAbortError(error)) {
-          return;
-        }
-        if (getApiErrorCode(error) === "NOT_FOUND") {
-          clearPaymentSession();
-          return;
-        }
-        // Any other failure: follow the payment anyway, it may recover.
-        clientLog.info("[Payment] Could not read the stored payment once", {
-          code: getApiErrorCode(error),
+        // A legacy entry is never followed, and is removed once it is stale.
+        removeStaleLegacyPaymentSession();
+        const decision = decideRecovery({
+          search: window.location.search,
+          stored: getStoredPaymentIntent(),
         });
-      }
+        if (decision.action === "discard") {
+          clearPaymentSession();
+          return;
+        }
+        if (decision.action === "ignore") {
+          return;
+        }
+        const { intentId, expiresAt } = decision.intent;
 
-      dispatch({ type: "START_PAYMENT" });
-      await pollPaymentStatusRef.current(intentId, abortController.signal);
+        try {
+          const data = await fetchPaymentIntentStatus(intentId, signal);
+          // Still waiting for the payment: show nothing and keep the entry.
+          // It dies by its own expiry, and a payment finished in a bank app
+          // is picked up the next time the tab comes back.
+          if (data.status === "pending") {
+            return;
+          }
+        } catch (error) {
+          if (isAbortError(error)) {
+            return;
+          }
+          if (getApiErrorCode(error) === "NOT_FOUND") {
+            clearStoredPaymentOf(intentId);
+            return;
+          }
+          // Any other failure: follow the payment anyway, it may recover.
+          clientLog.info("[Payment] Could not read the stored payment once", {
+            code: getApiErrorCode(error),
+          });
+        }
+
+        dispatch({ type: "START_PAYMENT" });
+        await followIntentRef.current(intentId, expiresAt, signal);
+      } finally {
+        isRecoveringRef.current = false;
+      }
     };
 
-    recover().catch((error: unknown) => {
-      clientLog.error("[Payment] Recovery failed", {
-        message: error instanceof Error ? error.message : "unknown",
+    const recoverAndLog = () => {
+      recover().catch((error: unknown) => {
+        clientLog.error("[Payment] Recovery failed", {
+          message: error instanceof Error ? error.message : "unknown",
+        });
       });
-    });
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        recoverAndLog();
+      }
+    };
+
+    recoverAndLog();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     // Cleanup: abort ongoing polling on unmount
     return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       abortController.abort();
     };
   }, [sessionStatus, userId]);
@@ -262,10 +285,10 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
           returnUrl: buildReturnUrl(intent.id),
           callbacks: {
             onSuccess: async () => {
-              await pollPaymentStatus(intent.id);
+              await followIntent(intent.id, intent.expiresAt);
             },
             onFail: (reason) => {
-              clearPaymentSession();
+              clearStoredPaymentOf(intent.id);
               clientLog.error("[CloudPayments] Payment failed", { reason });
               failPayment(t("error"));
             },
@@ -281,7 +304,7 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
         });
 
         // Mark that widget.pay() was called - this is the checkpoint for session recovery.
-        // If user refreshes before this point, the session will be cleared as stale.
+        // A reload before it leaves an entry recovery ignores.
         storeWidgetOpened();
       } catch (error) {
         clientLog.error("[Payment] Could not start a subscription payment", {
@@ -295,7 +318,7 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
         failPayment(tErrors(message.key, message.values));
       }
     },
-    [t, tErrors, pollPaymentStatus, failPayment]
+    [t, tErrors, followIntent, failPayment]
   );
 
   const reset = useCallback(() => {

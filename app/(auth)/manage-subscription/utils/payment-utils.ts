@@ -9,9 +9,10 @@ const EXPIRES_AT_KEY = "payment_intent_expires_at";
 const WIDGET_OPENED_KEY = "payment_widget_opened";
 
 /**
- * What an old tab (before the payments moved to `/api/v1`) left behind, keyed
- * by the session id of the legacy intent. A legacy session cannot be polled
- * on v1, so these are only ever removed.
+ * What an old tab (before the payments moved to `/api/v1`) keeps, keyed by the
+ * session id of the legacy intent. A tab still running the old code may be
+ * polling that payment right now, so these are never followed and are removed
+ * only once their own expiry has passed (`removeStaleLegacyPaymentSession`).
  */
 const LEGACY_STORAGE_KEYS = [
   "payment_session_id",
@@ -84,23 +85,60 @@ export function buildReturnUrl(intentId: string): string {
 
 /** Keep the payment of this intent so a page reload or a redirect can find it. */
 export function storePaymentIntent(intentId: string, expiresAt: string): void {
+  // A new intent never inherits the widget flag of the previous one.
+  localStorage.removeItem(WIDGET_OPENED_KEY);
   localStorage.setItem(INTENT_ID_KEY, intentId);
   localStorage.setItem(EXPIRES_AT_KEY, expiresAt);
 }
 
-/** Remove only what an old tab stored in the legacy shape. */
-export function clearLegacyPaymentSession(): void {
-  for (const key of LEGACY_STORAGE_KEYS) {
-    localStorage.removeItem(key);
-  }
-}
-
-/** Remove the stored payment, including what an old tab stored. */
+/** Remove the stored payment (the legacy keys are not touched). */
 export function clearPaymentSession(): void {
   localStorage.removeItem(INTENT_ID_KEY);
   localStorage.removeItem(EXPIRES_AT_KEY);
   localStorage.removeItem(WIDGET_OPENED_KEY);
-  clearLegacyPaymentSession();
+}
+
+/**
+ * Remove the stored payment only if it is the one of `intentId`: a payment
+ * that ended must not erase the entry of a newer one made meanwhile (by this
+ * tab or another).
+ */
+export function clearStoredPaymentOf(intentId: string): void {
+  if (localStorage.getItem(INTENT_ID_KEY) === intentId) {
+    clearPaymentSession();
+  }
+}
+
+/** True for a legacy entry whose expiry is in the past or cannot be read. */
+export const isLegacyEntryStale = (
+  expiresAt: string | null,
+  now: Date = new Date()
+): boolean => {
+  if (expiresAt === null) {
+    return true;
+  }
+  const expiry = new Date(expiresAt).getTime();
+
+  return Number.isNaN(expiry) || expiry < now.getTime();
+};
+
+/**
+ * Remove the legacy entry of an old tab once it is stale. While its expiry is
+ * in the future it is left alone: that tab may still be following the payment.
+ */
+export function removeStaleLegacyPaymentSession(now: Date = new Date()): void {
+  const hasLegacyEntry = LEGACY_STORAGE_KEYS.some(
+    (key) => localStorage.getItem(key) !== null
+  );
+  if (
+    !hasLegacyEntry ||
+    !isLegacyEntryStale(localStorage.getItem("payment_expires_at"), now)
+  ) {
+    return;
+  }
+  for (const key of LEGACY_STORAGE_KEYS) {
+    localStorage.removeItem(key);
+  }
 }
 
 /**
@@ -119,9 +157,4 @@ export function getStoredPaymentIntent(): StoredPaymentIntent | null {
     expiresAt: localStorage.getItem(EXPIRES_AT_KEY),
     widgetOpenedAt: localStorage.getItem(WIDGET_OPENED_KEY),
   });
-}
-
-/** True when an old tab left an entry in the legacy shape. */
-export function hasLegacyPaymentSession(): boolean {
-  return LEGACY_STORAGE_KEYS.some((key) => localStorage.getItem(key) !== null);
 }
