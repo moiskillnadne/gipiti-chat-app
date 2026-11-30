@@ -23,6 +23,14 @@ vi.mock("@/server/modules/auth/queries/auth-sessions", () => ({
   deleteDeadAuthRecords: deleteDeadAuthRecordsMock,
 }));
 
+// Deleting stale uploads has its own unit and integration tests.
+const { cleanupStaleUploadsMock } = vi.hoisted(() => ({
+  cleanupStaleUploadsMock: vi.fn(),
+}));
+vi.mock("@/server/modules/uploads/cleanup-stale-uploads", () => ({
+  cleanupStaleUploads: cleanupStaleUploadsMock,
+}));
+
 // Minimal Drizzle stand-in: `update().set().where().returning()` resolves to
 // the rows the UPDATE would return, `delete().where().returning()` to the rows
 // the DELETE would return. Which rows match is covered by the integration test.
@@ -86,6 +94,9 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
     deleteDeadAuthRecordsMock
       .mockReset()
       .mockResolvedValue({ sessions: 4, refreshTokens: 5 });
+    cleanupStaleUploadsMock
+      .mockReset()
+      .mockResolvedValue({ deleted: 6, skipped: 1 });
   });
 
   it("returns 401 without the cron secret and touches nothing", async () => {
@@ -137,6 +148,8 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
       deleted: 2,
       deletedAuthSessions: 4,
       deletedRefreshTokens: 5,
+      deletedUploads: 6,
+      skippedUploads: 1,
       timestamp: expect.any(String),
       message:
         "Marked 3 payment intents as expired. Deleted 2 old payment intents.",
@@ -164,6 +177,28 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
     });
     expect(console.error).toHaveBeenCalledWith(
       expect.stringContaining("API session cleanup failed"),
+      expect.any(Error)
+    );
+  });
+
+  it("still reports the intent cleanup when the upload cleanup fails", async () => {
+    // Arrange
+    dbState.expiredRows = buildRows(1);
+    cleanupStaleUploadsMock.mockRejectedValue(new Error("store down"));
+
+    // Act
+    const response = await callCron(`Bearer ${CRON_SECRET}`);
+    const body = await response.json();
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      expired: 1,
+      deletedUploads: null,
+      skippedUploads: null,
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining("Upload cleanup failed"),
       expect.any(Error)
     );
   });

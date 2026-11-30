@@ -14,6 +14,18 @@ import {
   updateProjectInputSchema,
 } from "@/server/api/v1/_schemas/project";
 import { projectCreateConflictWithReason } from "@/server/api/v1/_schemas/project-errors";
+import {
+  attachProjectFileInputSchema,
+  projectFileIdInputSchema,
+  projectFileListSchema,
+  projectFileSchema,
+} from "@/server/api/v1/_schemas/project-file";
+import {
+  uploadConflictWithReason,
+  uploadEmptyFileWithReason,
+  uploadTooLargeWithData,
+  uploadUnsupportedTypeWithData,
+} from "@/server/api/v1/_schemas/upload-errors";
 
 const PROJECTS_TAGS = ["projects"];
 
@@ -91,4 +103,59 @@ export const projectsContract = {
       tags: PROJECTS_TAGS,
     })
     .input(projectIdInputSchema),
+
+  files: {
+    list: oc
+      .errors({ ...unauthorizedError, ...notFoundError })
+      .route({
+        method: "GET",
+        path: "/projects/{projectId}/files",
+        spec: callerAccess("required"),
+        summary: "The files of a project",
+        description: `All the project's files as one list, newest first. Needs an access token or a browser session. ${OWNERSHIP_NOTE}`,
+        tags: PROJECTS_TAGS,
+      })
+      .input(projectIdInputSchema)
+      .output(projectFileListSchema),
+
+    attach: oc
+      .errors({
+        ...unauthorizedError,
+        ...forbiddenError,
+        ...notFoundError,
+        ...uploadEmptyFileWithReason,
+        ...uploadConflictWithReason,
+        ...uploadTooLargeWithData,
+        ...uploadUnsupportedTypeWithData,
+      })
+      .route({
+        method: "POST",
+        path: "/projects/{projectId}/files",
+        spec: callerAccess("required"),
+        successStatus: 201,
+        summary: "Add an uploaded file to a project",
+        description: [
+          `Makes a project file from a \`ready\` upload of the caller's made for \`project_file\` (see \`POST /uploads\`). Sending the same upload again returns the same file. ${OWNERSHIP_NOTE}`,
+          "",
+          "409 `upload_not_found` when the upload is unknown, another account's, made for another purpose, not finished, or already a file once (a deleted file's upload cannot be attached again; only a replay into the same project returns the file). 400 `empty_file`, 413 and 415 when the upload was refused at `complete`.",
+        ].join("\n"),
+        tags: PROJECTS_TAGS,
+      })
+      .input(attachProjectFileInputSchema)
+      .output(projectFileSchema),
+
+    remove: oc
+      .errors({ ...unauthorizedError, ...forbiddenError, ...notFoundError })
+      .route({
+        method: "DELETE",
+        path: "/projects/{projectId}/files/{fileId}",
+        spec: callerAccess("required"),
+        successStatus: 204,
+        summary: "Delete a project file",
+        description:
+          "Deletes the file's record and, as far as the file store allows, the stored file. 404 when there is no such file in the caller's project, which is also the answer for another account's file.",
+        tags: PROJECTS_TAGS,
+      })
+      .input(projectFileIdInputSchema),
+  },
 };

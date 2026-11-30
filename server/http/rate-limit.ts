@@ -6,6 +6,10 @@ import { getUpstashClient } from "@/server/integrations/redis/client";
 const CHAT_REQUEST_LIMIT = 30;
 const CHAT_REQUEST_WINDOW = "1 m";
 
+// POST /api/v1/uploads: upload starts per user per sliding window.
+const UPLOAD_START_LIMIT = 60;
+const UPLOAD_START_WINDOW = "10 m";
+
 /** A new email verification code can be asked for once in this many seconds. */
 export const VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 
@@ -19,6 +23,7 @@ let loginEmailRateLimiter: Ratelimit | null = null;
 let registerIpRateLimiter: Ratelimit | null = null;
 let paymentStatusRateLimiter: Ratelimit | null = null;
 let chatRequestRateLimiter: Ratelimit | null = null;
+let uploadStartRateLimiter: Ratelimit | null = null;
 
 const upstashClient = getUpstashClient();
 if (upstashClient) {
@@ -98,6 +103,13 @@ if (upstashClient) {
     analytics: true,
     prefix: "ratelimit:payment-status",
   });
+
+  uploadStartRateLimiter = new Ratelimit({
+    redis: upstashClient,
+    limiter: Ratelimit.slidingWindow(UPLOAD_START_LIMIT, UPLOAD_START_WINDOW),
+    analytics: true,
+    prefix: "ratelimit:upload-start",
+  });
 }
 
 /**
@@ -122,7 +134,7 @@ const warnRateLimitingDisabledOnce = (): void => {
   console.warn(
     "[RateLimit] Rate limiting is DISABLED: no Upstash REST client. " +
       "Set KV_REST_API_URL and KV_REST_API_TOKEN (or an https:// REDIS_URL " +
-      "with REDIS_TOKEN). Chat and payment status requests are not rate " +
+      "with REDIS_TOKEN). Chat, payment status and upload start requests are not rate " +
       "limited. Password reset, verification resend, verification code " +
       "checks, login and sign-up are not rate limited either, except in " +
       "production, where they are refused."
@@ -481,4 +493,19 @@ export const checkChatRateLimit = (userId: string): Promise<RateLimitResult> =>
     key: userId,
     policy: "fail-open",
     label: "chat",
+  });
+
+/**
+ * Check if a user's POST /api/v1/uploads request is rate limited. The request
+ * is allowed when the limiter cannot be checked.
+ * @param userId The authenticated user asking to upload a file
+ */
+export const checkUploadStartRateLimit = (
+  userId: string
+): Promise<RateLimitResult> =>
+  checkLimit({
+    limiter: uploadStartRateLimiter,
+    key: userId,
+    policy: "fail-open",
+    label: "upload start",
   });

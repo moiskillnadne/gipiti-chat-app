@@ -692,6 +692,65 @@ export const project = pgTable(
 
 export type Project = InferSelectModel<typeof project>;
 
+export type UploadPurpose = "chat_attachment" | "project_file";
+export type UploadStatus = "pending" | "ready" | "rejected";
+
+/**
+ * One file a client sends straight to the Blob store (roadmap Phase 5b). The
+ * row is made before the bytes move: it says who may upload which pathname,
+ * which type and size were signed, and, once `complete` has looked at the
+ * stored blob, what the file turned out to be.
+ */
+export const upload = pgTable(
+  "Upload",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    // Varchars with a TS-only union, so a new purpose or status needs no migration.
+    purpose: varchar("purpose", { length: 32 })
+      .$type<UploadPurpose>()
+      .notNull(),
+    status: varchar("status", { length: 16 })
+      .$type<UploadStatus>()
+      .notNull()
+      .default("pending"),
+    // The pathname the client's token is signed for; written once in the store.
+    pathname: varchar("pathname", { length: 1024 }).notNull(),
+    filename: varchar("filename", { length: 255 }).notNull(),
+    declaredMediaType: varchar("declared_media_type", {
+      length: 128,
+    }).notNull(),
+    declaredSizeBytes: integer("declared_size_bytes").notNull(),
+    // The size cap that was signed into the token.
+    maxSizeBytes: integer("max_size_bytes").notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    // Set when the upload is ready: what a client and a chat turn refer to.
+    url: text("url"),
+    name: varchar("name", { length: 256 }),
+    mediaType: varchar("media_type", { length: 128 }),
+    sizeBytes: integer("size_bytes"),
+    isTruncated: boolean("is_truncated").notNull().default(false),
+    rejectionReason: varchar("rejection_reason", { length: 32 }),
+    // Set in the transaction that makes a project file from the upload: an
+    // upload becomes a file once, even if that file is deleted later.
+    attachedAt: timestamp("attached_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    pathnameIdx: uniqueIndex("upload_pathname_idx").on(table.pathname),
+    userIdIdx: index("upload_user_id_idx").on(table.userId),
+    statusCreatedAtIdx: index("upload_status_created_at_idx").on(
+      table.status,
+      table.createdAt
+    ),
+  })
+);
+
+export type Upload = InferSelectModel<typeof upload>;
+
 export const projectFile = pgTable(
   "ProjectFile",
   {
@@ -707,10 +766,15 @@ export const projectFile = pgTable(
     mimeType: varchar("mime_type", { length: 128 }).notNull(),
     blobUrl: text("blob_url").notNull(),
     pathname: text("pathname").notNull(),
+    // The upload this file came from; null for a file made by the legacy route.
+    uploadId: uuid("upload_id").references(() => upload.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => ({
     projectIdIdx: index("project_file_project_id_idx").on(table.projectId),
+    uploadIdIdx: uniqueIndex("project_file_upload_id_idx").on(table.uploadId),
   })
 );
 
