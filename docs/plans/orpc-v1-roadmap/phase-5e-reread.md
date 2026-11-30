@@ -4,9 +4,9 @@ Written on 2026-11-28 by a read-only agent, before step E2 of the Phase 5 plan (
 
 **What has changed since it was written (2026-11-30):**
 
-- Every other sub-phase has landed on `main`: the billing reads (#329), the web switches for prompts (#323), chats (#331) and billing (#332), and the uploads endpoints (#334). So finding 34 no longer holds: E4 and E5 would not be the first web switches.
+- Every other sub-phase has landed on `main` except B4, the web switch for projects and uploads (#335, open): the billing reads (#329), the web switches for prompts (#323), chats (#331) and billing (#332), and the uploads endpoints (#334). So finding 34 no longer holds: E4 and E5 would not be the first web switches.
 - Migration `0050` was taken by uploads (#334), so finding 1 is settled the plan's way: the idempotency key is migration `0051`.
-- `server/db/connection.ts` is unchanged: finding 21 (pool of 10, no lock or idle-in-transaction timeout) still stands. The uploads work ran into the same constraint and ended with no transaction held across an outside call (spike S16 and #334); that argues for the advisory-lock option of decision 1.
+- `server/db/connection.ts` is unchanged: finding 21 (pool of 10, no lock or idle-in-transaction timeout) still stands. The uploads work ran into the same constraint and ended with no transaction held across an outside call and one conditional final `UPDATE` (#334). That supports the conditional-update half of decision 1's second option; an advisory lock held across provider calls would still hold a connection for as long as they take.
 - Paths and line numbers below are those of 2026-11-28 and may have drifted.
 
 One slip the agent disclosed: it ran a single `grep POSTGRES_URL .env.example` with the values stripped in the same command; it showed two key names only and nothing from it is used below.

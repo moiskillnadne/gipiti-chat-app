@@ -219,7 +219,8 @@ The phase is not finished: B4 waits for the owner, and 5e (E2 to E5) has not sta
 
 | Step | State | PR |
 |---|---|---|
-| F1 | merged | #311, and #314 (not in the plan: every operation states who may call it, `callerAccess`) |
+| F1 | merged | #311 |
+| F1b | merged | #314 (added to this plan by the review of F1: every operation states who may call it, `callerAccess`) |
 | F2 | merged | #315 |
 | C1, C2, C3 | merged | #316, #318, #323 |
 | A1, A2, A3, A4 | merged | #321, #322, #324, #331 |
@@ -233,16 +234,19 @@ The phase is not finished: B4 waits for the owner, and 5e (E2 to E5) has not sta
 
 ### Departures from the plan
 
-- **F1.** The job fails on a warning as well as an error (`--fail-on WARN`), and the label `api-unreleased-change` turns a failure into a printed warning instead of skipping the job.
-- **A4.** On the preview the sidebar could stop loading pages when its sentinel came into view during a revalidation (the same guard was on `main` before). Fixed inside #331: the sentinel's visibility is state, and one pure predicate decides when the next page is asked for. One arrival of the sentinel may ask for two pages; known and bounded.
+- **F1.** The plan as approved had `--fail-on ERR` and a label that skipped the job. #311 changed P7 and F1 in this file: the job fails on a warning as well (`--fail-on WARN`), and the label `api-unreleased-change` only stops the findings from failing it (they are still printed).
+- **A4.** Found while #331 was being checked: the sidebar could stop loading pages when its sentinel came into view during a revalidation (a window focus, for example). The guard on `main` before had the same flaw. Fixed inside #331: the sentinel's visibility is state, and one pure predicate decides when the next page is asked for. One arrival of the sentinel may ask for two pages; known and bounded.
 - **B2.** `POST /projects` refuses the 101st project (409 `project_limit_reached`). The legacy route has no cap, so the cap reaches the web with B4. The number is the owner's to confirm.
 - **B3, against "pending and rejected uploads older than a day".** A `pending` upload is stale after one hour; `complete` accepts it for 45 minutes; an account may have 20 unfinished uploads at a time (429 `too_many_pending`). Without the cap and the shorter age, one account at the start limit outruns the hourly cleanup.
 - **B3, against "an oversized blob is deleted and refused".** A rejected upload's blob is not deleted by `complete`: the cron removes it with the row a day later. Deleting it at once reopens its pathname while the client's token is still valid.
-- **B3, `complete`.** No transaction or lock is held across a call to the store (the first version did hold one, for up to 95 seconds, with a pool of 10 connections). It ends with one conditional `UPDATE … WHERE status = 'pending'`.
+- **B3, `complete`.** No transaction or lock is held across a call to the store (the first version held a row lock across store calls with timeouts of 10 to 30 seconds each, on a pool of 10 connections). It ends with one conditional `UPDATE … WHERE status = 'pending'`.
 - **B3, additions.** `Upload.attached_at`: an upload becomes a project file once. 429 on `POST /uploads` carries `data.reason`. An empty file is 400 `empty_file`. `application/octet-stream` counts as a missing type. The cron deletes by the two known URLs of an upload, a batch at a time.
 - **B3, integration tests.** The SDK uses undici's own `fetch`, which `vi.spyOn(globalThis, "fetch")` cannot see. The tests point the real SDK at a small in-process HTTP server that speaks the store's API (`server/modules/uploads/__integration__/fake-blob-store.ts`).
 - **B4, the upload helper.** `complete` is retried up to three times for transient failures; the `PUT` has a 10-minute timeout and is never repeated; a failed `PUT` is logged from the client.
-- **The Playwright job** got two test-only values: `FLAGS_SECRET` (#332) and a fake `BLOB_READ_WRITE_TOKEN` (#335). The repository has no Blob secret, so e2e tests cannot reach the real store.
+- **The Playwright job** got two test-only values: `FLAGS_SECRET` (#332) and a fake `BLOB_READ_WRITE_TOKEN` (#335). In the Playwright job the Blob token was empty before that, and with the fake one e2e tests cannot write to the real store.
+- **D1.** `lib/activity` did not become `server/modules/activity`: `recordUserActivity` went to `server/http/` (#327), because it calls `after()`, which `server/modules/` may not import; `lib/db/query/activity/` is still in place. And `subscription-state.ts`, which P3 lists as staying in `lib/`, is `server/modules/subscription/subscription-state.ts`.
+- **P21.** The server caller was added in 5b (#326), but its first users are the `/subscription` pages of D3 (#332); the project page follows in B4.
+- **D3, visible changes.** The manage page's payment history lists only real card charges (the zero renewal row that ending a subscription writes is gone), and a balance that is not in RUB shows no top-up button.
 - **E3 will be split** (see the re-reading, finding 32): the behaviour change on the live money routes is its own PR for the owner, the endpoints over it another.
 
 ### Open, for the owner
