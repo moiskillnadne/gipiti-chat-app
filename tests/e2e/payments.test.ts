@@ -374,6 +374,57 @@ const fakeTopupIntent = (intentId: string) => ({
   },
 });
 
+/** What `GET /payment-intents/{id}` answers for a subscription intent in `status`. */
+const subscriptionStatusBody = (intentId: string, status: string) => ({
+  id: intentId,
+  kind: "subscription",
+  status,
+  amount: { amountMinor: CATALOG_PLAN_PRICE_MINOR, currencyCode: "RUB" },
+  expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+  failureCode: null,
+  subscription: null,
+  balance: null,
+});
+
+/** Answers every status read of `intentId` with `status`. */
+const answerIntentStatus = async (
+  page: Page,
+  intentId: string,
+  status: string
+): Promise<void> => {
+  await page.route(`**${V1_INTENTS_PATH}/*`, (route: Route) => {
+    const matched = CHECKOUT_URL_REGEX.exec(
+      new URL(route.request().url()).pathname
+    );
+    if (route.request().method() !== "GET" || matched?.[1] !== intentId) {
+      return route.fallback();
+    }
+
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(subscriptionStatusBody(intentId, status)),
+    });
+  });
+};
+
+/** What a tab that opened the widget left in localStorage (the page must be on this origin). */
+const storeOpenedPayment = (page: Page, intentId: string): Promise<void> =>
+  page.evaluate(
+    ({ id, expiresAt }) => {
+      localStorage.setItem("payment_intent_id", id);
+      localStorage.setItem("payment_intent_expires_at", expiresAt);
+      localStorage.setItem("payment_widget_opened", new Date().toISOString());
+    },
+    {
+      id: intentId,
+      expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+    }
+  );
+
+const readStoredIntentId = (page: Page): Promise<string | null> =>
+  page.evaluate(() => localStorage.getItem("payment_intent_id"));
+
 const formattedTotal = (totalMinor: number): string =>
   new Intl.NumberFormat("ru-RU", {
     style: "currency",
@@ -592,7 +643,46 @@ test.describe("Payments on /api/v1/payment-intents", () => {
     await settleWidget(page, "success");
 
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByText(TOPUP_SUCCESS_TITLE)).toBeVisible();
+    // The dialog has a screen-reader h2 with the same words; the visible title is the h4.
+    await expect(
+      dialog.getByRole("heading", { name: TOPUP_SUCCESS_TITLE, level: 4 })
+    ).toBeVisible();
     await expect(dialog).toContainText(formattedTotal(creditedTotalMinor));
+  });
+
+  test("a page opened for a stored payment that was paid follows it to the redirect", async ({
+    page,
+  }) => {
+    await seedAccount(email);
+    const intentId = randomUUID();
+    await answerIntentStatus(page, intentId, "succeeded");
+    await signIn(page, email);
+    await storeOpenedPayment(page, intentId);
+
+    await page.goto(`/manage-subscription?intentId=${intentId}`);
+
+    await page.waitForURL(SUBSCRIPTION_URL_REGEX);
+    expect(await readStoredIntentId(page)).toBeNull();
+  });
+
+  test("a stored payment that is still pending shows nothing and keeps its entry", async ({
+    page,
+  }) => {
+    await seedAccount(email);
+    const intentId = randomUUID();
+    await answerIntentStatus(page, intentId, "pending");
+    await signIn(page, email);
+    await storeOpenedPayment(page, intentId);
+
+    const statusRead = page.waitForResponse(
+      (response) =>
+        response.request().method() === "GET" &&
+        new URL(response.url()).pathname === `${V1_INTENTS_PATH}/${intentId}`
+    );
+    await page.goto(`/manage-subscription?intentId=${intentId}`);
+    await statusRead;
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await readStoredIntentId(page)).toBe(intentId);
   });
 });

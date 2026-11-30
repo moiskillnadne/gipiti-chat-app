@@ -233,7 +233,7 @@ The phase is not finished: B4 waits for the owner, and 5e (E2 to E5) has not sta
 | B4 | open, CI green, waits for the preview check and the owner | #335 |
 | D1, D2, D3 | merged | #327, #329 (and #330, a fix found on the way), #332 |
 | E1 | merged | #328 |
-| E2 | built on a branch, waits for review | `orpc-v1-roadmap/phase-5e-reread.md` (decisions of 2026-11-30) |
+| E2 | merged | #337 (`orpc-v1-roadmap/phase-5e-reread.md`, decisions of 2026-11-30) |
 | E3, E4 | not started | |
 | E5 | built on a branch, before E3 and E4, waits for review and the owner's preview run | `feat/gipiti-266-web-payments-on-v1` |
 
