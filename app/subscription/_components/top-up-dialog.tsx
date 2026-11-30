@@ -18,6 +18,7 @@ import { clientLog } from "@/lib/client-logger";
 import { useTranslations } from "@/lib/i18n/translate";
 import { loadCloudPaymentsScript } from "@/lib/payments/cloudpayments-widget";
 import { openPaymentWidget } from "@/lib/payments/open-payment-widget";
+import { createFlowGuard } from "./flow-guard";
 import styles from "./top-up.module.css";
 import {
   checkStatusOnce,
@@ -91,6 +92,10 @@ export function TopUpDialog({
   // the widget answered, «Попробовать снова») compare against it and stop.
   const flowIntentIdRef = useRef<string | null>(null);
 
+  // Tells a submit still waiting for the create call from one the user
+  // abandoned (closed the dialog, reset): the latter must not open the widget.
+  const flowGuardRef = useRef(createFlowGuard());
+
   const stopPolling = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
@@ -108,6 +113,7 @@ export function TopUpDialog({
   }, [isOpen, router]);
 
   const resetFlow = useCallback(() => {
+    flowGuardRef.current.cancel();
     stopPolling();
     flowIntentIdRef.current = null;
     resolvedRef.current = false;
@@ -208,6 +214,7 @@ export function TopUpDialog({
 
     setSubmitError(null);
     setStage({ name: "amount", isSubmitting: true });
+    const flowToken = flowGuardRef.current.begin();
 
     try {
       // The script first: a page that cannot load it makes no intent.
@@ -222,6 +229,12 @@ export function TopUpDialog({
         },
         createIdempotencyKey()
       );
+
+      // Closed or reset while the intent was being made: nothing is opened.
+      // The intent expires by itself.
+      if (!flowGuardRef.current.isCurrent(flowToken)) {
+        return;
+      }
 
       resolvedRef.current = false;
       flowIntentIdRef.current = intent.id;
@@ -285,6 +298,9 @@ export function TopUpDialog({
         amountMajor,
       });
     } catch (error) {
+      if (!flowGuardRef.current.isCurrent(flowToken)) {
+        return;
+      }
       clientLog.error("[TopUp] Could not start a top-up payment", {
         message: error instanceof Error ? error.name : "unknown",
       });
@@ -297,6 +313,7 @@ export function TopUpDialog({
   }, [amount, minorUnits, t, tErrors, pollStatus, router]);
 
   const handleRetry = useCallback(() => {
+    flowGuardRef.current.cancel();
     stopPolling();
     flowIntentIdRef.current = null;
     resolvedRef.current = false;
