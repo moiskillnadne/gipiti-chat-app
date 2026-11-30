@@ -149,6 +149,7 @@ const paymentIntentRow = (
   externalTransactionId: null,
   externalSubscriptionId: null,
   failureReason: null,
+  idempotencyKey: null,
   metadata: null,
   expiresAt: new Date("2030-01-01T00:30:00.000Z"),
   createdAt: new Date("2030-01-01T00:00:00.000Z"),

@@ -151,6 +151,7 @@ const paymentIntentRow = (
   externalTransactionId: null,
   externalSubscriptionId: null,
   failureReason: null,
+  idempotencyKey: null,
   metadata: null,
   expiresAt: new Date(NOW.getTime() + INTENT_TTL_MS),
   createdAt: NOW,

@@ -5666,6 +5666,805 @@
         ]
       }
     },
+    "/payment-intents": {
+      "post": {
+        "description": "Makes the intent a client pays through the CloudPayments widget, for a subscription plan or a one-time top-up, and answers with everything the widget needs in `cloudpayments`. Pay it within 30 minutes (`expiresAt`), then poll `GET /payment-intents/{intentId}`.\n\nThe request is checked in this order, and the first failure answers:\n1. Authentication, and for a browser session that the request comes from a page of this site (403 `cross_site_request`).\n2. The `Idempotency-Key` header: missing is 400 `idempotency_key_required`, one that is not 16 to 128 characters of `A-Z a-z 0-9 _ -` is 400 `idempotency_key_invalid`.\n3. A replay. If the caller already made an intent with this key, nothing below runs and nothing counts toward the limit: a different body (kind, plan or amount) is 409 `idempotency_key_mismatch`; the same body answers 201 with the same intent, `cloudpayments` rebuilt, only while the intent can still be paid and was made at most 120 seconds ago; after that, or once it is paid, failed or expired, it is 409 `idempotency_key_spent` (use a fresh key). A replay of a subscription request is answered 409 `already_subscribed` instead when the account has become subscribed in the meantime (see step 4). The key lives as long as the intent does, but it is for a lost answer, not for resuming a checkout later. Use a fresh key for every click, and the same one only to retry a request whose answer was lost.\n4. Eligibility, read from the database. Subscription: 400 `invalid_plan` for an unknown plan, an inactive one, one with no RUB price, one only testers may buy, and any plan for an account whose balance is not in RUB (one reason for all five); 409 `already_subscribed` when the account has a subscription whose `state` (`GET /me/subscription`) is `active` or `cancelled`, so a `past_due` account or one with no subscription may buy. Top-up: 403 `topup_unavailable` (the feature is off for the account, or its balance is not in RUB), 403 `subscription_required` (`state` is `none`), 400 `invalid_amount` with `data.min` and `data.max` (as `topup` of `GET /me`) for an amount that is not a whole number of major units or is outside them.\n5. The limit: 429 with `data.retryAfterSeconds` at 20 intents made with a key in the last hour. Intents the legacy routes and the renewal notifications made carry no key and do not count.\n\nThe amount of a subscription is the catalog price; the client cannot set it. Needs an access token or a browser session.",
+        "operationId": "paymentIntents.create",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "schema": {
+              "description": "The `Idempotency-Key` header: 16 to 128 characters of `A-Z a-z 0-9 _ -`, a fresh random value per click, reused only to retry the same request. Required; it is checked after authentication, so a missing or malformed one is a 400 with a `data.reason`.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "kind": {
+                        "const": "subscription"
+                      },
+                      "planCode": {
+                        "description": "`code` of a plan from `GET /plans`.",
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "planCode"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "amountMinor": {
+                        "description": "The amount in minor units of the account's currency (kopecks for RUB). It must be a whole number of major units inside `topup` of `GET /me`: 75000 is 750 RUB.",
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer"
+                      },
+                      "kind": {
+                        "const": "topup"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "amountMinor"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "amount": {
+                      "description": "In minor units. `cloudpayments.amount` is in major units.",
+                      "properties": {
+                        "amountMinor": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "currencyCode": {
+                          "maxLength": 3,
+                          "minLength": 3,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currencyCode"
+                      ],
+                      "type": "object"
+                    },
+                    "cloudpayments": {
+                      "description": "What to open the CloudPayments widget with: `widget.pay(scheme, { publicId, description, amount, currency, accountId, email, skin, data })`. Built by the server from the catalog price and the account; the client sets none of it.",
+                      "properties": {
+                        "accountId": {
+                          "type": "string"
+                        },
+                        "amount": {
+                          "description": "In MAJOR units, as the widget takes it: 999 for 999 RUB, never kopecks. Not the same as `amount` of the intent, which is a Money in minor units.",
+                          "type": "number"
+                        },
+                        "currency": {
+                          "type": "string"
+                        },
+                        "data": {
+                          "additionalProperties": {},
+                          "description": "Opaque: pass it to the widget as `data`, unchanged. It carries what the payment notifications are matched by (the intent's session, the plan, the receipt and, for a subscription, the recurrence). Its content is the server's and may change; do not read or build it.",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "description": {
+                          "description": "Shown in the widget: the plan's display name, or the top-up title.",
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "publicId": {
+                          "description": "The terminal's public id.",
+                          "type": "string"
+                        },
+                        "scheme": {
+                          "description": "The first argument of `widget.pay`.",
+                          "type": "string"
+                        },
+                        "skin": {
+                          "description": "One of: classic. Clients must accept other values.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "publicId",
+                        "scheme",
+                        "accountId",
+                        "email",
+                        "description",
+                        "amount",
+                        "currency",
+                        "skin",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    "expiresAt": {
+                      "description": "ISO 8601, UTC. The intent can be paid until then (30 minutes after it was made).",
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "One of: subscription, topup. Clients must accept other values.",
+                      "type": "string"
+                    },
+                    "planCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The plan of a subscription intent; null for a top-up."
+                    },
+                    "provider": {
+                      "description": "One of: cloudpayments. Clients must accept other values.",
+                      "type": "string"
+                    },
+                    "status": {
+                      "description": "One of: pending, processing, succeeded, failed, expired. Clients must accept other values.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "status",
+                    "amount",
+                    "planCode",
+                    "expiresAt",
+                    "provider",
+                    "cloudpayments"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: FORBIDDEN. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "403"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: CONFLICT. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "409"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: TOO_MANY_REQUESTS. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "429"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Start a payment",
+        "tags": [
+          "payment-intents"
+        ]
+      }
+    },
+    "/payment-intents/{intentId}": {
+      "get": {
+        "description": "Poll this after the widget reports success (or fails). Nothing is written by asking: an intent not paid within 30 minutes reads `expired` whether or not the server has stored it. `subscription` and `balance` are the account's subscription and balance as they are now, filled only when `status` is `succeeded`.\n\n`failed` and `expired` are not final for a top-up: a payment that arrives late still credits the balance and turns the status to `succeeded`. A client that has shown a failure should keep being ready to show the success.\n\n404 for an unknown intent, which is also the answer for another account's. 429 (with `data.retryAfterSeconds`) when asked too often by the same account. Needs an access token or a browser session.",
+        "operationId": "paymentIntents.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "intentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "amount": {
+                      "properties": {
+                        "amountMinor": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "currencyCode": {
+                          "maxLength": 3,
+                          "minLength": 3,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currencyCode"
+                      ],
+                      "type": "object"
+                    },
+                    "balance": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "subscription": {
+                              "description": "Credited on each renewal; spent first; reset on renewal.",
+                              "properties": {
+                                "amountMinor": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "currencyCode": {
+                                  "maxLength": 3,
+                                  "minLength": 3,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "amountMinor",
+                                "currencyCode"
+                              ],
+                              "type": "object"
+                            },
+                            "topup": {
+                              "description": "Top-ups and bonuses; never resets.",
+                              "properties": {
+                                "amountMinor": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "currencyCode": {
+                                  "maxLength": 3,
+                                  "minLength": 3,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "amountMinor",
+                                "currencyCode"
+                              ],
+                              "type": "object"
+                            },
+                            "total": {
+                              "properties": {
+                                "amountMinor": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "currencyCode": {
+                                  "maxLength": 3,
+                                  "minLength": 3,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "amountMinor",
+                                "currencyCode"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "subscription",
+                            "topup",
+                            "total"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The account's balance as it is now, filled only when `status` is `succeeded`; null otherwise."
+                    },
+                    "expiresAt": {
+                      "description": "ISO 8601, UTC.",
+                      "type": "string"
+                    },
+                    "failureCode": {
+                      "anyOf": [
+                        {
+                          "description": "One of: declined, amount_mismatch, unknown. Clients must accept other values.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why the payment failed, when it did: `declined` (the provider refused the charge), `amount_mismatch` (a charge for another amount was not credited), `unknown`. Null otherwise."
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "One of: subscription, topup. Clients must accept other values.",
+                      "type": "string"
+                    },
+                    "status": {
+                      "description": "`pending` until the payment is reported. An intent not paid within 30 minutes reads `expired`, whether or not the server has stored that yet. For a top-up `failed` and `expired` are not final: a payment that arrives late still credits the balance and turns the status to `succeeded`, so keep asking for a while after the widget reports a failure.",
+                      "type": "string"
+                    },
+                    "subscription": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "billingPeriod": {
+                              "description": "One of: daily, weekly, monthly, annual. Clients must accept other values.",
+                              "type": "string"
+                            },
+                            "cancelAtPeriodEnd": {
+                              "type": "boolean"
+                            },
+                            "cancelledAt": {
+                              "anyOf": [
+                                {
+                                  "description": "ISO 8601, UTC.",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "cardMask": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The masked card number of the payment method, if one is stored."
+                            },
+                            "currentPeriodEnd": {
+                              "description": "ISO 8601, UTC.",
+                              "type": "string"
+                            },
+                            "currentPeriodStart": {
+                              "description": "ISO 8601, UTC.",
+                              "type": "string"
+                            },
+                            "displayName": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "nextPayment": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "amount": {
+                                      "anyOf": [
+                                        {
+                                          "properties": {
+                                            "amountMinor": {
+                                              "maximum": 9007199254740991,
+                                              "minimum": -9007199254740991,
+                                              "type": "integer"
+                                            },
+                                            "currencyCode": {
+                                              "maxLength": 3,
+                                              "minLength": 3,
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "amountMinor",
+                                            "currencyCode"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "date": {
+                                      "description": "ISO 8601, UTC.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "date",
+                                    "amount"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The next charge. For `past_due` it is the next retry and `amount` is null. Null when `state` is `cancelled` or `none`."
+                            },
+                            "planCode": {
+                              "description": "For example `basic_monthly`.",
+                              "type": "string"
+                            },
+                            "price": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "amountMinor": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "currencyCode": {
+                                      "maxLength": 3,
+                                      "minLength": 3,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currencyCode"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The plan price per billing period in the account's currency; null when the plan has no active price in it."
+                            },
+                            "state": {
+                              "description": "What the status and the dates mean for the user, as the website decides it: `active`; `cancelled` (will not renew, access until `currentPeriodEnd`); `past_due` (the last charge failed); `none` (the subscription has ended or expired, the user is on the free tier). Clients show this and do not derive it again. Use `state`, not `hasActiveSubscription` of `GET /me`, for what to render and for the top-up gate: `state` ignores a period end that has passed unless the subscription is cancelled, so until the renewal webhook or cron runs the two can differ.",
+                              "type": "string"
+                            },
+                            "status": {
+                              "description": "The stored status of the subscription.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "planCode",
+                            "displayName",
+                            "billingPeriod",
+                            "status",
+                            "state",
+                            "currentPeriodStart",
+                            "currentPeriodEnd",
+                            "cancelAtPeriodEnd",
+                            "cancelledAt",
+                            "price",
+                            "nextPayment",
+                            "cardMask"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The account's subscription as it is now, filled only when `status` is `succeeded` and the intent is a subscription; null otherwise."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "status",
+                    "amount",
+                    "expiresAt",
+                    "failureCode",
+                    "subscription",
+                    "balance"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: NOT_FOUND. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "404"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: TOO_MANY_REQUESTS. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "429"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The status of a payment",
+        "tags": [
+          "payment-intents"
+        ]
+      }
+    },
     "/plans": {
       "get": {
         "description": "Works without authentication. A signed-in internal tester also sees the tester-only plans.",

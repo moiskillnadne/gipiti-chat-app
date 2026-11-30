@@ -3,6 +3,7 @@ import { chatsContract } from "@/server/api/v1/chats/contract";
 import { configContract } from "@/server/api/v1/config/contract";
 import { meContract } from "@/server/api/v1/me/contract";
 import { modelsContract } from "@/server/api/v1/models/contract";
+import { paymentIntentsContract } from "@/server/api/v1/payment-intents/contract";
 import { plansContract } from "@/server/api/v1/plans/contract";
 import { projectsContract } from "@/server/api/v1/projects/contract";
 import { promptsContract } from "@/server/api/v1/prompts/contract";
@@ -22,6 +23,7 @@ export const v1Contract = {
   chats: chatsContract,
   projects: projectsContract,
   uploads: uploadsContract,
+  paymentIntents: paymentIntentsContract,
   me: meContract,
   auth: authContract,
 };

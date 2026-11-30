@@ -155,8 +155,8 @@ Money is `{ amountMinor, currencyCode }` everywhere; no formatted strings. Trans
 
 | Method + path | 2xx | Errors |
 |---|---|---|
-| `POST /payment-intents` + `Idempotency-Key`; body `{ kind: "subscription", planCode }` or `{ kind: "topup", amountMinor }` | 201 `{ id, kind, status, amount, planCode, expiresAt, provider, cloudpayments: { … } }` | `BAD_REQUEST/{idempotency_key_required,invalid_amount,invalid_plan}`, `FORBIDDEN/{plan_not_available,topup_unavailable,subscription_required}`, `CONFLICT/{idempotency_key_mismatch,idempotency_key_spent}`, `TOO_MANY_REQUESTS` |
-| `GET /payment-intents/{intentId}` | 200 `{ id, kind, status, hasActivity, amount, expiresAt, failureReason, subscription, balance }`; `expired` is computed, nothing is written | `NOT_FOUND`, `TOO_MANY_REQUESTS` |
+| `POST /payment-intents` + `Idempotency-Key` (optional in the schema, checked in the handler); body `{ kind: "subscription", planCode }` or `{ kind: "topup", amountMinor }` | 201 `{ id, kind, status, amount, planCode, expiresAt, provider, cloudpayments: { publicId, scheme, accountId, email, description, amount, currency, skin, data } }`; `cloudpayments.amount` is in major units, `data` is opaque | `BAD_REQUEST/{idempotency_key_required,idempotency_key_invalid,invalid_plan,invalid_amount}` (`invalid_amount` carries `data.min`/`data.max`), `FORBIDDEN/{topup_unavailable,subscription_required,cross_site_request}`, `CONFLICT/{idempotency_key_mismatch,idempotency_key_spent,already_subscribed}`, `TOO_MANY_REQUESTS` (`data.retryAfterSeconds`) |
+| `GET /payment-intents/{intentId}` | 200 `{ id, kind, status, amount, expiresAt, failureCode, subscription, balance }`; `expired` is computed, nothing is written; `subscription` and `balance` only when `succeeded`; `failureCode` is `declined`, `amount_mismatch`, `unknown` or null | `NOT_FOUND`, `TOO_MANY_REQUESTS` |
 | `POST /me/subscription/cancel` `{ feedback? }` | 200 `{ subscription }`; a repeat makes no CloudPayments call | `NOT_FOUND/no_active_subscription`, `UPSTREAM_ERROR/payment_provider_error` (nothing changed) |
 | `POST /me/subscription/resume` | 200 `{ outcome, subscription }` | `CONFLICT/subscription_expired`, `UPSTREAM_ERROR/payment_provider_error` |
 | `POST /me/subscription/cancellation-feedback` `{ reason?, additionalFeedback? }` | 204 | `BAD_REQUEST`, `NOT_FOUND/no_subscription` |
@@ -183,6 +183,9 @@ Each is a separate task; the owner decides whether and when.
 4. The check webhook validates a subscription against the catalogue price but not against an existing, unexpired intent.
 5. Deleting a chat or a project leaves its blobs in the store; generated media is stored at the store root, outside any user prefix (Phase 6 has to allow for it).
 6. `isReadonly` in `chat/[id]/page.tsx` is always false.
+7. The subscription branch of `handlers/fail.ts` marks the original purchase intent `failed` on a failed renewal, with no guard against `succeeded`, because recurrent notifications echo the original `Data` (unverified against the provider).
+8. The legacy `POST /api/payment/create-intent` does not check the balance currency: a plan can be bought by an account whose balance is not in RUB, and the pay webhook then refuses it after the card was charged (v1 refuses it up front with `invalid_plan`).
+9. A `past_due` account that buys a plan ends with two rows: the pay webhook inserts a new `active` row and cancels only rows that are `active`, so the old row stays `past_due` with its card token and its provider subscription id, and nothing cancels that provider subscription (pinned by an integration test in `server/modules/payments/__integration__/`). The same class of problem as a second purchase by an active subscriber; E3's cancel for `past_due` is the way out for the user.
 
 ## Risks
 
@@ -230,7 +233,8 @@ The phase is not finished: B4 waits for the owner, and 5e (E2 to E5) has not sta
 | B4 | open, CI green, waits for the preview check and the owner | #335 |
 | D1, D2, D3 | merged | #327, #329 (and #330, a fix found on the way), #332 |
 | E1 | merged | #328 |
-| E2 to E5 | not started: five decisions are the owner's | `orpc-v1-roadmap/phase-5e-reread.md` |
+| E2 | built on a branch, waits for review | `orpc-v1-roadmap/phase-5e-reread.md` (decisions of 2026-11-30) |
+| E3 to E5 | not started | |
 
 ### Departures from the plan
 
@@ -247,6 +251,7 @@ The phase is not finished: B4 waits for the owner, and 5e (E2 to E5) has not sta
 - **D1.** `lib/activity` did not become `server/modules/activity`: `recordUserActivity` went to `server/http/` (#327), because it calls `after()`, which `server/modules/` may not import; `lib/db/query/activity/` is still in place. And `subscription-state.ts`, which P3 lists as staying in `lib/`, is `server/modules/subscription/subscription-state.ts`.
 - **P21.** The server caller was added in 5b (#326), but its first users are the `/subscription` pages of D3 (#332); the project page follows in B4.
 - **D3, visible changes.** The manage page's payment history lists only real card charges (the zero renewal row that ending a subscription writes is gone), and a balance that is not in RUB shows no top-up button.
+- **E2.** Departures from the plan as written: the two endpoints answer `invalid_plan` for an unknown, inactive, tester-only (for a non-tester) or unpriced plan, so there is no `plan_not_available`; a subscription is refused with 409 `already_subscribed` while the account's `state` is `active` or `cancelled`; there is no `hasActivity`; a failure is a `failureCode`, not free text; the top-up rollout flag (`isTopupEnabled`) is checked as `topup_unavailable`, as the legacy route does. The recurrent interval mapping moved from `resume-subscription.ts` to `server/modules/subscription/recurrent-interval.ts` so the widget payload and resume share it. Two characterization fixtures gained `idempotencyKey: null` (a type-only change forced by the new column).
 - **E3 will be split** (see the re-reading, finding 32): the behaviour change on the live money routes is its own PR for the owner, the endpoints over it another.
 
 ### Open, for the owner
