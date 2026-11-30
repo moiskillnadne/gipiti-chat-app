@@ -32,6 +32,10 @@ jobs:
       REDIS_URL: ${{ secrets.REDIS_URL }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY || 'test-resend-key-for-ci' }}
       NEXT_PUBLIC_APP_URL: http://localhost:3000
+      # Test-only value, not a repository secret. It lets tests/e2e/billing-pages.test.ts turn
+      # isTopupEnabled on through the override cookie. The flag provider itself (FLAGS) stays
+      # unset, so flags without an override keep their defaults.
+      FLAGS_SECRET: LbcB1zHcIoyxn8-OSvaY1DkC8TjffBDjRtFQVzvpC5w
 
     steps:
       - uses: actions/checkout@v4
