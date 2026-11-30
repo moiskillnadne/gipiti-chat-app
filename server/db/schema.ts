@@ -508,6 +508,10 @@ export const paymentIntent = pgTable(
 
     failureReason: text("failure_reason"),
 
+    // `Idempotency-Key` of `POST /api/v1/payment-intents`. Null for intents
+    // made by the legacy routes and by the pay webhook (renewals).
+    idempotencyKey: varchar("idempotency_key", { length: 128 }),
+
     metadata: jsonb("metadata").$type<{
       subscriptionCode?: string;
       billingPeriod?: string;
@@ -530,6 +534,11 @@ export const paymentIntent = pgTable(
     ),
     expiresAtIdx: index("payment_intent_expires_at_idx").on(table.expiresAt),
     createdAtIdx: index("payment_intent_created_at_idx").on(table.createdAt),
+    userIdempotencyKeyIdx: uniqueIndex(
+      "payment_intent_user_idempotency_key_idx"
+    )
+      .on(table.userId, table.idempotencyKey)
+      .where(sql`${table.idempotencyKey} IS NOT NULL`),
   })
 );
 
