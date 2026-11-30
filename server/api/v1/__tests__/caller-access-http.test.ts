@@ -123,6 +123,17 @@ const VALID_BODY_BY_OPERATION: Record<string, unknown> = {
     sizeBytes: 10,
   },
   "PATCH /projects/{projectId}": {},
+  "POST /payment-intents": { kind: "topup", amountMinor: 75_000 },
+};
+
+/**
+ * Headers that pass input validation, per operation that reads one. A
+ * required-by-the-handler header is optional in the schema (so that its
+ * absence can be a 400 with a reason), but the table keeps the request
+ * realistic: the handler checks it after authentication.
+ */
+const VALID_HEADERS_BY_OPERATION: Record<string, Record<string, string>> = {
+  "POST /payment-intents": { "idempotency-key": "0123456789abcdef0123" },
 };
 
 /**
@@ -205,6 +216,7 @@ const send = (
   const validBody = VALID_BODY_BY_OPERATION[operation.name];
   const query = VALID_QUERY_BY_OPERATION[operation.name] ?? "";
   const headers: Record<string, string> = {
+    ...VALID_HEADERS_BY_OPERATION[operation.name],
     ...(validBody !== undefined && { "content-type": "application/json" }),
     ...(authorization !== undefined && { authorization }),
   };

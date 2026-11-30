@@ -51,6 +51,7 @@ type SeedPaymentIntentInput = {
   externalTransactionId?: string;
   externalSubscriptionId?: string;
   failureReason?: string;
+  idempotencyKey?: string;
   /** Defaults to 30 minutes from now. */
   expiresAt?: Date;
   /** Defaults to now. */
@@ -180,6 +181,7 @@ export const seedPaymentIntent = async ({
   externalTransactionId,
   externalSubscriptionId,
   failureReason,
+  idempotencyKey,
   expiresAt = new Date(Date.now() + THIRTY_MINUTES_MS),
   createdAt,
 }: SeedPaymentIntentInput): Promise<PaymentIntent> => {
@@ -196,6 +198,7 @@ export const seedPaymentIntent = async ({
       externalTransactionId,
       externalSubscriptionId,
       failureReason,
+      idempotencyKey,
       expiresAt,
       createdAt,
     })

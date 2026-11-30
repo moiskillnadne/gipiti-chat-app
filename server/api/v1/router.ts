@@ -4,6 +4,7 @@ import { configRouter } from "@/server/api/v1/config/router";
 import { v1 } from "@/server/api/v1/implementer";
 import { meRouter } from "@/server/api/v1/me/router";
 import { modelsRouter } from "@/server/api/v1/models/router";
+import { paymentIntentsRouter } from "@/server/api/v1/payment-intents/router";
 import { plansRouter } from "@/server/api/v1/plans/router";
 import { projectsRouter } from "@/server/api/v1/projects/router";
 import { promptsRouter } from "@/server/api/v1/prompts/router";
@@ -18,6 +19,7 @@ export const v1Router = v1.router({
   chats: chatsRouter,
   projects: projectsRouter,
   uploads: uploadsRouter,
+  paymentIntents: paymentIntentsRouter,
   me: meRouter,
   auth: authRouter,
 });

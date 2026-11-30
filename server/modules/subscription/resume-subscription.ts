@@ -6,12 +6,12 @@ import {
   createSubscription,
   getSubscription,
 } from "@/server/integrations/cloudpayments/cloudpayments";
-import type { CloudPaymentsInterval } from "@/server/integrations/cloudpayments/cloudpayments-types";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import {
   getActiveStatusSubscription,
   priceForCurrency,
 } from "@/server/modules/billing/subscriptions";
+import { resolveRecurrentInterval } from "@/server/modules/subscription/recurrent-interval";
 import { getUserById } from "@/server/modules/users/queries/get-by-id";
 
 export type ResumeOutcome =
@@ -33,22 +33,6 @@ export type ResumeOutcome =
 export type ResumeResult = {
   outcome: ResumeOutcome;
 };
-
-function resolveRecurrentInterval(
-  billingPeriod: string,
-  billingPeriodCount: number
-): { interval: CloudPaymentsInterval; period: number } {
-  switch (billingPeriod) {
-    case "daily":
-      return { interval: "Day", period: billingPeriodCount };
-    case "weekly":
-      return { interval: "Week", period: billingPeriodCount };
-    case "annual":
-      return { interval: "Month", period: 12 * billingPeriodCount };
-    default:
-      return { interval: "Month", period: billingPeriodCount };
-  }
-}
 
 async function clearCancellationFlags(rowId: string): Promise<void> {
   await db
