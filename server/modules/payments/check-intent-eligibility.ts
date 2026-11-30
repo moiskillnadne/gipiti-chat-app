@@ -46,7 +46,7 @@ type EligibilityInput = {
 };
 
 /** Whether the user's latest subscription still holds (see `GET /me/subscription`). */
-const holdsSubscription = async (userId: string): Promise<boolean> => {
+export const holdsSubscription = async (userId: string): Promise<boolean> => {
   const latest = await getLatestSubscription(userId);
   const state = deriveSubscriptionUiState({
     subscription: latest?.subscription ?? null,
@@ -76,6 +76,12 @@ const checkSubscriptionEligibility = async ({
 
   const amountMinor = await priceForCurrency(plan.id, DEFAULT_CURRENCY_CODE);
   if (amountMinor === null) {
+    return { status: "invalid_plan" };
+  }
+  // The pay webhook prices a plan in the balance's currency and refuses it
+  // after the card was charged; a missing balance is RUB, as for a top-up.
+  const balance = await getBalance(user.id);
+  if (balance && balance.currencyCode !== DEFAULT_CURRENCY_CODE) {
     return { status: "invalid_plan" };
   }
   if (await holdsSubscription(user.id)) {

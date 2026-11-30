@@ -6,6 +6,11 @@
 -- Intents made by the legacy routes and by the pay webhook (renewals) have no key,
 -- and the partial index leaves them out.
 --
+-- Built without CONCURRENTLY because the Drizzle migrator wraps every migration
+-- in a transaction (CREATE INDEX CONCURRENTLY cannot run inside one). Adding a
+-- nullable column is a catalogue change, and building the index on a table as
+-- small as "PaymentIntent" takes milliseconds under its SHARE lock.
+--
 -- Additive: a nullable column and a partial unique index on it.
 ALTER TABLE "PaymentIntent" ADD COLUMN IF NOT EXISTS "idempotency_key" varchar(128);
 --> statement-breakpoint

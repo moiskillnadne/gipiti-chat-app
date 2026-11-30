@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { and, count, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, count, eq, isNotNull } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { POST as postWebhook } from "@/app/api/webhooks/cloudpayments/route";
@@ -12,6 +12,7 @@ import {
   subscriptionPrice,
   userSubscription,
 } from "@/server/db/schema";
+import { seedUserInCurrency } from "@/server/modules/billing/__integration__/seed-billing-data";
 import {
   type CreatePaymentIntentResult,
   createPaymentIntent,
@@ -132,7 +133,7 @@ describe("POST /payment-intents against a real database", () => {
     }).cloudpayments;
 
   const deliver = async (
-    type: "check" | "pay",
+    type: "check" | "pay" | "fail",
     payload: Record<string, unknown>
   ): Promise<unknown> =>
     await (await postWebhook(signedWebhookRequest(type, payload))).json();
@@ -249,6 +250,41 @@ describe("POST /payment-intents against a real database", () => {
 
       // Assert
       expect(replay).toEqual({ status: "idempotency_key_spent" });
+    });
+
+    it("calls the key spent when the replay comes after the 120-second window", async () => {
+      // Arrange
+      const userId = await seedSubscriber();
+      const key = newKey();
+      const created = await requestTopup(userId, key);
+      await db
+        .update(paymentIntent)
+        .set({ createdAt: new Date(Date.now() - 121 * 1000) })
+        .where(eq(paymentIntent.id, readyView(created).intent.id));
+
+      // Act
+      const replay = await requestTopup(userId, key);
+
+      // Assert
+      expect(replay).toEqual({ status: "idempotency_key_spent" });
+    });
+
+    it("answers a subscription replay with already_subscribed once the account is subscribed", async () => {
+      // Arrange
+      const userId = await seedUserWithBalance();
+      const key = newKey();
+      await requestSubscription(userId, key);
+      await seedActiveUserSubscription({
+        userId,
+        subscriptionId: await seedSubscriptionPlan(),
+        externalSubscriptionId: `sub_${randomUUID()}`,
+      });
+
+      // Act
+      const replay = await requestSubscription(userId, key);
+
+      // Assert
+      expect(replay).toEqual({ status: "already_subscribed" });
     });
 
     it("calls the key spent once its intent has failed", async () => {
@@ -433,6 +469,65 @@ describe("POST /payment-intents against a real database", () => {
       });
     });
 
+    it("refuses a plan to an account whose balance is not in RUB and inserts no row", async () => {
+      // Arrange
+      await seedCurrency("USD");
+      const userId = await seedUserInCurrency({ currencyCode: "USD" });
+
+      // Act
+      const result = await requestSubscription(userId, newKey());
+
+      // Assert
+      expect(result).toEqual({ status: "invalid_plan" });
+      expect(await intentRowsOf(userId)).toHaveLength(0);
+    });
+
+    it("lets a past_due account buy, activates the new row and leaves the old one past_due", async () => {
+      // Arrange
+      const userId = await seedSubscriber();
+      await db
+        .update(userSubscription)
+        .set({ status: "past_due" })
+        .where(eq(userSubscription.userId, userId));
+      const created = await requestSubscription(userId, newKey());
+      const data = JSON.stringify(widgetOf(created).data);
+
+      // Act
+      await deliver("check", {
+        AccountId: userId,
+        Amount: PLAN_PRICE_MAJOR,
+        Currency: "RUB",
+        Data: data,
+      });
+      await deliver("pay", {
+        AccountId: userId,
+        TransactionId: 6003,
+        Amount: PLAN_PRICE_MAJOR,
+        Currency: "RUB",
+        Data: data,
+        SubscriptionId: `sub_${randomUUID()}`,
+        Token: "tok_integration",
+        CardLastFour: "4242",
+        CardType: "Visa",
+      });
+
+      // Assert: pins what the pay webhook does today. It cancels only rows
+      // that are `active`, so the `past_due` row stays as it was, with its
+      // card token and provider subscription.
+      const rows = await readUserSubscriptions(userId);
+      expect(rows).toHaveLength(2);
+      expect(rows.filter((row) => row.status === "active")).toHaveLength(1);
+      expect(rows.find((row) => row.status === "active")?.subscriptionId).toBe(
+        planId
+      );
+      const oldRows = rows.filter((row) => row.status !== "active");
+      expect(oldRows).toHaveLength(1);
+      expect(oldRows[0]).toMatchObject({
+        status: "past_due",
+        cancelledAt: null,
+      });
+    });
+
     it("answers invalid_plan for an unknown code", async () => {
       // Arrange
       const userId = await seedUserWithBalance();
@@ -570,17 +665,22 @@ describe("POST /payment-intents against a real database", () => {
       expect(status).toEqual({ result: "not_found" });
     });
 
-    it("maps a failure the fail webhook recorded to a code", async () => {
+    it("maps a failure that a signed fail webhook recorded to a code", async () => {
       // Arrange
       const userId = await seedSubscriber();
       const created = await requestTopup(userId, newKey());
       const intentId = readyView(created).intent.id;
-      await db
-        .update(paymentIntent)
-        .set({ status: "failed", failureReason: "Do not honor (code: 5005)" })
-        .where(inArray(paymentIntent.id, [intentId]));
 
       // Act
+      await deliver("fail", {
+        AccountId: userId,
+        TransactionId: 7001,
+        Amount: TOPUP_MAJOR,
+        Currency: "RUB",
+        Reason: "Do not honor",
+        ReasonCode: 5005,
+        Data: JSON.stringify(widgetOf(created).data),
+      });
       const status = await getPaymentIntentStatus({ userId, intentId });
 
       // Assert

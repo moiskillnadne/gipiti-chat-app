@@ -53,7 +53,7 @@ export const getPaymentIntentStatus = async ({
   if (!limit.success) {
     return {
       result: "rate_limited",
-      retryAfterSeconds: getRateLimitResetSeconds(limit.reset),
+      retryAfterSeconds: Math.max(1, getRateLimitResetSeconds(limit.reset)),
     };
   }
 

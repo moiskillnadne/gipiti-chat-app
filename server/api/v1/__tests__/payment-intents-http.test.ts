@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHandler } from "@/server/api/_kit/create-handler";
 import { v1Router } from "@/server/api/v1/router";
 import { isTopupEnabled } from "@/server/flags";
+import { getCloudPaymentsPublicId } from "@/server/integrations/cloudpayments/cloudpayments-config";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 import { resolveBearerSession } from "@/server/modules/auth/sessions";
 import {
@@ -22,7 +23,7 @@ vi.mock("@/server/flags", () => ({
   isTopupEnabled: { run: vi.fn() },
 }));
 vi.mock("@/server/integrations/cloudpayments/cloudpayments-config", () => ({
-  getCloudPaymentsPublicId: () => "pk_test_public_id",
+  getCloudPaymentsPublicId: vi.fn(),
 }));
 vi.mock("@/server/modules/auth/cookie-session", () => ({
   getCookieSessionUserId: vi.fn(),
@@ -162,6 +163,7 @@ beforeEach(() => {
     token === ACCESS_TOKEN ? { userId: USER_ID, sessionId: SESSION_ID } : null
   );
   vi.mocked(isTopupEnabled.run).mockResolvedValue(true);
+  vi.mocked(getCloudPaymentsPublicId).mockReturnValue("pk_test_public_id");
   respondWith({ status: "ready", view: topupView(), isReplay: false });
 });
 
@@ -227,6 +229,25 @@ describe("POST /payment-intents", () => {
       },
     });
     expect(isTopupEnabled.run).not.toHaveBeenCalled();
+  });
+
+  it("inserts nothing when the public id is not configured", async () => {
+    // Arrange
+    vi.mocked(getCloudPaymentsPublicId).mockImplementation(() => {
+      throw new Error(
+        "CLOUDPAYMENTS_PUBLIC_ID environment variable is required"
+      );
+    });
+
+    // Act
+    const response = await call("POST", "/payment-intents", {
+      headers: WITH_KEY,
+      body: TOPUP_BODY,
+    });
+
+    // Assert
+    expect(response.status).toBe(500);
+    expect(createPaymentIntent).not.toHaveBeenCalled();
   });
 
   it("does not ask the service when the key is missing", async () => {

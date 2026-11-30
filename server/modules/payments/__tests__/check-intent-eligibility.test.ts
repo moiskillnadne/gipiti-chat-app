@@ -126,6 +126,41 @@ describe("checkIntentEligibility for a subscription", () => {
     expect(result).toEqual({ status: "invalid_plan" });
   });
 
+  it("answers invalid_plan for any plan when the balance is not in RUB", async () => {
+    // Arrange
+    vi.mocked(getBalance).mockResolvedValue({
+      currencyCode: "USD",
+      subscriptionAmount: 0,
+      topupAmount: 0,
+      total: 0,
+    });
+
+    // Act
+    const result = await checkIntentEligibility({
+      user: user(),
+      request: SUBSCRIPTION_REQUEST,
+      isTopupEnabled: false,
+    });
+
+    // Assert
+    expect(result).toEqual({ status: "invalid_plan" });
+  });
+
+  it("treats a missing balance as RUB for a subscription", async () => {
+    // Arrange
+    vi.mocked(getBalance).mockResolvedValue(null);
+
+    // Act
+    const result = await checkIntentEligibility({
+      user: user(),
+      request: SUBSCRIPTION_REQUEST,
+      isTopupEnabled: false,
+    });
+
+    // Assert
+    expect(result.status).toBe("eligible");
+  });
+
   it("answers invalid_plan, not a different reason, for a tester plan and a non-tester", async () => {
     // Arrange
     vi.mocked(getSubscriptionByCode).mockResolvedValue(

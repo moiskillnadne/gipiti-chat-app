@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PaymentIntent, Subscription, User } from "@/server/db/schema";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
-import { checkIntentEligibility } from "@/server/modules/payments/check-intent-eligibility";
+import {
+  checkIntentEligibility,
+  holdsSubscription,
+} from "@/server/modules/payments/check-intent-eligibility";
 import { createPaymentIntent } from "@/server/modules/payments/create-payment-intent";
 import { findIntentByKey } from "@/server/modules/payments/queries/find-intent-by-key";
 import { insertPaymentIntent } from "@/server/modules/payments/queries/insert-payment-intent";
@@ -31,6 +34,7 @@ vi.mock("@/server/modules/billing/currencies", () => ({
 }));
 vi.mock("@/server/modules/payments/check-intent-eligibility", () => ({
   checkIntentEligibility: vi.fn(),
+  holdsSubscription: vi.fn(),
 }));
 vi.mock("@/server/modules/payments/queries/find-intent-by-key", () => ({
   findIntentByKey: vi.fn(),
@@ -223,6 +227,53 @@ describe("createPaymentIntent", () => {
     expect(checkIntentEligibility).not.toHaveBeenCalled();
     expect(transactionMock).not.toHaveBeenCalled();
     expect(insertPaymentIntent).not.toHaveBeenCalled();
+  });
+
+  it("answers a subscription replay with already_subscribed once the account holds a subscription", async () => {
+    // Arrange
+    vi.mocked(findIntentByKey).mockResolvedValue(
+      withPlan(intentRow({ kind: "subscription", subscriptionId: "plan-1" }), {
+        code: "basic_monthly",
+        displayName: null,
+        billingPeriod: "monthly",
+        billingPeriodCount: 1,
+      })
+    );
+    vi.mocked(holdsSubscription).mockResolvedValue(true);
+
+    // Act
+    const result = await run({
+      request: { kind: "subscription", planCode: "basic_monthly" },
+    });
+
+    // Assert
+    expect(result).toEqual({ status: "already_subscribed" });
+    expect(holdsSubscription).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it("does not re-check the account for a top-up replay", async () => {
+    // Arrange
+    vi.mocked(findIntentByKey).mockResolvedValue(withPlan(intentRow()));
+
+    // Act
+    const result = await run();
+
+    // Assert
+    expect(result).toMatchObject({ status: "ready", isReplay: true });
+    expect(holdsSubscription).not.toHaveBeenCalled();
+  });
+
+  it("calls a replay after the 120-second window spent", async () => {
+    // Arrange
+    vi.mocked(findIntentByKey).mockResolvedValue(
+      withPlan(intentRow({ createdAt: new Date(NOW.getTime() - 121 * 1000) }))
+    );
+
+    // Act
+    const result = await run();
+
+    // Assert
+    expect(result).toEqual({ status: "idempotency_key_spent" });
   });
 
   it("refuses a key reused for another body, even when the user is no longer eligible", async () => {

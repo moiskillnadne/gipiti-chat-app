@@ -30,6 +30,9 @@ export const paymentIntentsRouter = {
         });
       }
 
+      // Read first: an unset variable is a 500 before any row is inserted
+      // or counted toward the limit.
+      const publicId = getCloudPaymentsPublicId();
       const { userId } = context.principal;
       const { body } = input;
       const result = await createPaymentIntent({
@@ -52,7 +55,7 @@ export const paymentIntentsRouter = {
 
           return toPaymentIntentDto({
             view: result.view,
-            publicId: getCloudPaymentsPublicId(),
+            publicId,
             topupDescription: translate("title"),
           });
         }

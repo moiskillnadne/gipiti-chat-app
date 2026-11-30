@@ -1,6 +1,15 @@
 /** How long an intent can be paid: the check webhook refuses it after this. */
 export const PAYMENT_INTENT_TTL_MS = 30 * 60 * 1000;
 
+/**
+ * A replay answers with the intent only this long after it was made. A
+ * `pending` intent is not an uncharged one (the row stays `pending` until the
+ * pay webhook lands), so handing its widget payload back later could let a
+ * second charge go against the same session. The key is for a lost answer,
+ * not for resuming a checkout.
+ */
+export const REPLAY_WINDOW_MS = 120 * 1000;
+
 /** At most this many intents with an idempotency key per user and window. */
 export const MAX_KEYED_INTENTS_PER_WINDOW = 20;
 

@@ -111,6 +111,28 @@ describe("decideReplay", () => {
     expect(decision).toBe("spent");
   });
 
+  it("replays an intent made 119 seconds ago and calls one made 121 seconds ago spent", () => {
+    // Arrange
+    const existing = existingIntent();
+    const request = { kind: "topup", amountMinor: 75_000 } as const;
+
+    // Act
+    const justInside = decideReplay({
+      existing,
+      request,
+      now: new Date(NOW.getTime() + 119 * 1000),
+    });
+    const justOutside = decideReplay({
+      existing,
+      request,
+      now: new Date(NOW.getTime() + 121 * 1000),
+    });
+
+    // Assert
+    expect(justInside).toBe("replay");
+    expect(justOutside).toBe("spent");
+  });
+
   it("reports a mismatch before a spent intent", () => {
     // Act
     const decision = decideReplay({

@@ -174,11 +174,11 @@ export const paymentIntentStatusSchema = z.object({
   }),
   subscription: subscriptionSchema.nullable().meta({
     description:
-      "The account's subscription after a succeeded subscription payment; null otherwise.",
+      "The account's subscription as it is now, filled only when `status` is `succeeded` and the intent is a subscription; null otherwise.",
   }),
   balance: balanceSchema.nullable().meta({
     description:
-      "The account's balance after a succeeded payment; null otherwise.",
+      "The account's balance as it is now, filled only when `status` is `succeeded`; null otherwise.",
   }),
 });
 

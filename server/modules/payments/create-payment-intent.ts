@@ -5,6 +5,7 @@ import { isUniqueViolation } from "@/server/db/unique-violation";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import {
   checkIntentEligibility,
+  holdsSubscription,
   type IntentEligibility,
 } from "@/server/modules/payments/check-intent-eligibility";
 import {
@@ -180,6 +181,15 @@ const answerForExisting = async ({
   now: Date;
 }): Promise<CreatePaymentIntentResult> => {
   const decision = decideReplay({ existing, request, now });
+  const isSubscriptionReplay =
+    decision === "replay" && request.kind === "subscription";
+  // The account may have become subscribed since the intent was made.
+  if (
+    isSubscriptionReplay &&
+    (await holdsSubscription(existing.intent.userId))
+  ) {
+    return { status: "already_subscribed" };
+  }
 
   switch (decision) {
     case "mismatch":
