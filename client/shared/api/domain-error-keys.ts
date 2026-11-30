@@ -1,0 +1,17 @@
+import type { ApiErrorMessageKey } from "@/client/shared/api/errors";
+
+/**
+ * Texts for refusals that say why in `data.reason` (uploads, project limit).
+ * They sit beside the code-based keys of `errors.ts` and are part of the same
+ * `api.*` set, which a test compares with `messages/ru.errors.json`.
+ */
+export const DOMAIN_API_ERROR_MESSAGE_KEYS = {
+  uploadFailed: "api.uploadFailed",
+  uploadEmptyFile: "api.uploadEmptyFile",
+  uploadTooLarge: "api.uploadTooLarge",
+  uploadUnsupportedChatType: "api.uploadUnsupportedChatType",
+  uploadUnsupportedProjectType: "api.uploadUnsupportedProjectType",
+  uploadTooManyPending: "api.uploadTooManyPending",
+  uploadStoreUnavailable: "api.uploadStoreUnavailable",
+  projectLimitReached: "api.projectLimitReached",
+} as const satisfies Record<string, ApiErrorMessageKey>;

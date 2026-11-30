@@ -1,0 +1,184 @@
+import { ORPCError } from "@orpc/client";
+import { describe, expect, it } from "vitest";
+
+import { getProjectLimitMessage } from "@/client/shared/api/project-error-message";
+import { getUploadErrorMessage } from "@/client/shared/api/upload-error-message";
+import errors from "@/messages/ru.errors.json" with { type: "json" };
+
+const FILE_NAME = "report.pdf";
+
+const describeUpload = (error: unknown, purpose = "chat_attachment" as const) =>
+  getUploadErrorMessage(error, { purpose, fileName: FILE_NAME });
+
+describe("getUploadErrorMessage", () => {
+  it("names the file for an empty one", () => {
+    // Arrange
+    const error = new ORPCError("BAD_REQUEST", {
+      data: { reason: "empty_file" },
+    });
+
+    // Act
+    const message = describeUpload(error);
+
+    // Assert
+    expect(message).toEqual({
+      key: "api.uploadEmptyFile",
+      values: { name: FILE_NAME },
+    });
+  });
+
+  it("shows the limit of a too large file in megabytes", () => {
+    // Arrange
+    const error = new ORPCError("PAYLOAD_TOO_LARGE", {
+      data: { reason: "file_too_large", maxSizeBytes: 10 * 1024 * 1024 },
+    });
+
+    // Act
+    const message = describeUpload(error);
+
+    // Assert
+    expect(message?.key).toBe("api.uploadTooLarge");
+    expect(message?.values.limit).toContain("10");
+  });
+
+  it.each([
+    ["chat_attachment", "api.uploadUnsupportedChatType"],
+    ["project_file", "api.uploadUnsupportedProjectType"],
+  ] as const)("picks the type list of the %s purpose", (purpose, key) => {
+    // Arrange
+    const error = new ORPCError("UNSUPPORTED_MEDIA_TYPE", {
+      data: { reason: "unsupported_type" },
+    });
+
+    // Act
+    const message = describeUpload(error, purpose as "chat_attachment");
+
+    // Assert
+    expect(message?.key).toBe(key);
+  });
+
+  it("has its own text for too many unfinished uploads", () => {
+    // Arrange
+    const error = new ORPCError("TOO_MANY_REQUESTS", {
+      data: { reason: "too_many_pending" },
+    });
+
+    // Act
+    const message = describeUpload(error);
+
+    // Assert
+    expect(message?.key).toBe("api.uploadTooManyPending");
+  });
+
+  it("uses the generic too-many-requests text for the rate limit", () => {
+    // Arrange
+    const error = new ORPCError("TOO_MANY_REQUESTS", {
+      data: { reason: "rate_limited" },
+    });
+
+    // Act
+    const message = describeUpload(error);
+
+    // Assert
+    expect(message?.key).toBe("api.TOO_MANY_REQUESTS");
+  });
+
+  it("says the store is unavailable for an upstream failure", () => {
+    // Arrange
+    const error = new ORPCError("UPSTREAM_ERROR", { status: 502 });
+
+    // Act
+    const message = describeUpload(error);
+
+    // Assert
+    expect(message?.key).toBe("api.uploadStoreUnavailable");
+  });
+
+  it("reports a missing upload as a failed upload", () => {
+    // Arrange
+    const error = new ORPCError("CONFLICT", {
+      data: { reason: "upload_not_found" },
+    });
+
+    // Act
+    const message = describeUpload(error);
+
+    // Assert
+    expect(message?.key).toBe("api.uploadFailed");
+  });
+
+  it("falls back to the failed-upload text for an unknown failure", () => {
+    // Act
+    const message = describeUpload(new Error("boom"));
+
+    // Assert
+    expect(message?.key).toBe("api.uploadFailed");
+  });
+
+  it("keeps the generic texts for failures that are not about the file", () => {
+    // Act
+    const unauthorized = describeUpload(new ORPCError("UNAUTHORIZED"));
+    const offline = describeUpload(new TypeError("Failed to fetch"));
+
+    // Assert
+    expect(unauthorized?.key).toBe("api.UNAUTHORIZED");
+    expect(offline?.key).toBe("api.network");
+  });
+
+  it("returns nothing for a cancelled call", () => {
+    // Act
+    const message = describeUpload(new DOMException("aborted", "AbortError"));
+
+    // Assert
+    expect(message).toBeNull();
+  });
+
+  it("only returns keys that exist in ru.errors.json", () => {
+    // Arrange
+    const keys = [
+      "api.uploadFailed",
+      "api.uploadEmptyFile",
+      "api.uploadTooLarge",
+      "api.uploadUnsupportedChatType",
+      "api.uploadUnsupportedProjectType",
+      "api.uploadTooManyPending",
+      "api.uploadStoreUnavailable",
+      "api.projectLimitReached",
+    ];
+
+    // Act and Assert
+    for (const key of keys) {
+      expect(Object.keys(errors.api)).toContain(key.replace("api.", ""));
+    }
+  });
+});
+
+describe("getProjectLimitMessage", () => {
+  it("carries the limit of a 409 project_limit_reached", () => {
+    // Arrange
+    const error = new ORPCError("CONFLICT", {
+      data: { reason: "project_limit_reached", limit: 100 },
+    });
+
+    // Act
+    const message = getProjectLimitMessage(error);
+
+    // Assert
+    expect(message).toEqual({
+      key: "api.projectLimitReached",
+      values: { limit: "100" },
+    });
+  });
+
+  it.each([
+    ["another conflict", new ORPCError("CONFLICT", { data: { reason: "x" } })],
+    ["another code", new ORPCError("FORBIDDEN")],
+    ["a plain error", new Error("boom")],
+  ])("returns null for %s", (_label, error) => {
+    // Act
+    const message = getProjectLimitMessage(error);
+
+    // Assert
+    expect(message).toBeNull();
+  });
+});
