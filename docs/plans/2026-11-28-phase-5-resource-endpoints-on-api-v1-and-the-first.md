@@ -185,6 +185,7 @@ Each is a separate task; the owner decides whether and when.
 6. `isReadonly` in `chat/[id]/page.tsx` is always false.
 7. The subscription branch of `handlers/fail.ts` marks the original purchase intent `failed` on a failed renewal, with no guard against `succeeded`, because recurrent notifications echo the original `Data` (unverified against the provider).
 8. The legacy `POST /api/payment/create-intent` does not check the balance currency: a plan can be bought by an account whose balance is not in RUB, and the pay webhook then refuses it after the card was charged (v1 refuses it up front with `invalid_plan`).
+9. A `past_due` account that buys a plan ends with two rows: the pay webhook inserts a new `active` row and cancels only rows that are `active`, so the old row stays `past_due` with its card token and its provider subscription id, and nothing cancels that provider subscription (pinned by an integration test in `server/modules/payments/__integration__/`). The same class of problem as a second purchase by an active subscriber; E3's cancel for `past_due` is the way out for the user.
 
 ## Risks
 
