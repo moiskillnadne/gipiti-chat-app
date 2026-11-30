@@ -6,6 +6,7 @@ import {
   resolveTextAttachmentMediaType,
 } from "@/lib/ai/text-attachments";
 import { MAX_ATTACHMENT_BYTES } from "@/lib/attachments/attachment-limits";
+import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
 
 // Binary types are validated by the browser-reported MIME type. Text files
@@ -80,6 +81,8 @@ export async function POST(request: Request) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  recordLegacyHit("POST /api/files/upload");
 
   if (request.body === null) {
     return new Response("Request body is empty", { status: 400 });

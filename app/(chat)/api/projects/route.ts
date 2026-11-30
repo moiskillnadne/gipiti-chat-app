@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ChatSDKError } from "@/lib/errors";
 import { handleRouteError } from "@/server/http/handle-route-error";
+import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
 import { createProject } from "@/server/modules/projects/queries/create-project";
 import { deleteProject } from "@/server/modules/projects/queries/delete-project";
@@ -34,6 +35,8 @@ export async function GET() {
     return new ChatSDKError("unauthorized:chat").toResponse();
   }
 
+  recordLegacyHit("GET /api/projects");
+
   try {
     const projects = await getProjectsByUserId({ userId: session.user.id });
     return Response.json(projects);
@@ -48,6 +51,8 @@ export async function POST(request: Request) {
   if (!session?.user?.id) {
     return new ChatSDKError("unauthorized:chat").toResponse();
   }
+
+  recordLegacyHit("POST /api/projects");
 
   try {
     const json = await request.json();
@@ -81,6 +86,8 @@ export async function PATCH(request: Request) {
   if (!session?.user?.id) {
     return new ChatSDKError("unauthorized:chat").toResponse();
   }
+
+  recordLegacyHit("PATCH /api/projects");
 
   try {
     const json = await request.json();
@@ -116,6 +123,8 @@ export async function DELETE(request: Request) {
   if (!session?.user?.id) {
     return new ChatSDKError("unauthorized:chat").toResponse();
   }
+
+  recordLegacyHit("DELETE /api/projects");
 
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");

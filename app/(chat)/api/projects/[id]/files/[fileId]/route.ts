@@ -1,5 +1,6 @@
 import { del } from "@vercel/blob";
 import { ChatSDKError } from "@/lib/errors";
+import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
 import { deleteProjectFileRecord } from "@/server/modules/projects/queries/delete-project-file-record";
 import { getProjectFileById } from "@/server/modules/projects/queries/get-project-file-by-id";
@@ -13,6 +14,8 @@ export async function DELETE(
   if (!session?.user?.id) {
     return new ChatSDKError("unauthorized:chat").toResponse();
   }
+
+  recordLegacyHit("DELETE /api/projects/[id]/files/[fileId]");
 
   const { id: projectId, fileId } = await params;
 
