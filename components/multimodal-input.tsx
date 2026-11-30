@@ -15,10 +15,6 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useWindowSize } from "usehooks-ts";
-import type {
-  UploadErrorBody,
-  UploadErrorCode,
-} from "@/app/(chat)/api/files/upload/route";
 import { useModel } from "@/contexts/model-context";
 import { useWebSearch } from "@/contexts/web-search-context";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -29,7 +25,6 @@ import {
   supportsToolCalling,
 } from "@/lib/ai/models";
 import { formatFileSize } from "@/lib/attachments/attachment-display";
-import { MAX_ATTACHMENT_NAME_LENGTH } from "@/lib/attachments/attachment-limits";
 import { readInputDraft, writeInputDraft } from "@/lib/chat/input-draft";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { Attachment, ChatMessage } from "@/lib/types";
@@ -43,6 +38,7 @@ import { ImageSettingsPopover } from "./composer/image-settings-popover";
 import { KeyboardHints } from "./composer/keyboard-hints";
 import { ProjectPickerPopover } from "./composer/project-picker-popover";
 import { ThinkPopover } from "./composer/think-popover";
+import { useAttachmentUpload } from "./composer/use-attachment-upload";
 import { VideoSettingsPopover } from "./composer/video-settings-popover";
 import { WebSearchToggle } from "./composer/web-search-toggle";
 import { useMediaLightbox } from "./elements/media-lightbox-provider";
@@ -61,28 +57,6 @@ type MultimodalInputProps = {
   className?: string;
   // Kept for backward compatibility with chat.tsx; usage UI is hidden in this redesign.
   usage?: AppUsage;
-};
-
-/** Successful upload payload: the blob result plus the text-truncation flag. */
-type UploadResponseBody = {
-  url: string;
-  pathname: string;
-  contentType: string;
-  isTruncated?: boolean;
-};
-
-/** A file still uploading; `id` keeps same-named files apart. */
-type UploadQueueEntry = {
-  id: string;
-  name: string;
-  size: number;
-};
-
-/** Upload failure codes that have their own localized message. */
-const UPLOAD_ERROR_MESSAGE_KEYS: Partial<Record<UploadErrorCode, string>> = {
-  empty_file: "uploadEmpty",
-  file_too_large: "uploadTooLarge",
-  unsupported_type: "uploadUnsupportedType",
 };
 
 function PureMultimodalInput({
@@ -115,7 +89,8 @@ function PureMultimodalInput({
   // web-search toggle would be dead UI for them.
   const canUseTools = supportsToolCalling(currentModelId);
 
-  const [uploadQueue, setUploadQueue] = useState<UploadQueueEntry[]>([]);
+  const { uploadQueue, uploadAttachments } =
+    useAttachmentUpload(setAttachments);
   const [isDragging, setIsDragging] = useState(false);
 
   const resetHeight = useCallback(() => {
@@ -196,83 +171,6 @@ function PureMultimodalInput({
     resetHeight,
   ]);
 
-  const uploadFile = useCallback(
-    async (file: File): Promise<Attachment | undefined> => {
-      const formData = new FormData();
-      formData.append("file", file);
-
-      try {
-        const response = await fetch("/api/files/upload", {
-          method: "POST",
-          body: formData,
-        });
-
-        if (response.ok) {
-          const { url, contentType, isTruncated } =
-            (await response.json()) as UploadResponseBody;
-          if (isTruncated) {
-            toast.warning(tInput("uploadTruncated", { name: file.name }));
-          }
-          // Keep the user's own file name (the blob pathname may differ) and
-          // the original size, both shown on the attachment card.
-          return {
-            url,
-            name: file.name.slice(0, MAX_ATTACHMENT_NAME_LENGTH),
-            contentType,
-            size: file.size,
-          };
-        }
-        const { code } = (await response.json()) as Partial<UploadErrorBody>;
-        const messageKey = code ? UPLOAD_ERROR_MESSAGE_KEYS[code] : undefined;
-        toast.error(
-          messageKey
-            ? tInput(messageKey, { name: file.name })
-            : tCommon("uploadFailed")
-        );
-      } catch (_error) {
-        toast.error(tCommon("uploadFailed"));
-      }
-    },
-    [tCommon, tInput]
-  );
-
-  const processFileList = useCallback(
-    async (files: File[]) => {
-      if (files.length === 0) {
-        return;
-      }
-      const entries = files.map((file) => ({
-        file,
-        queueEntry: {
-          id: crypto.randomUUID(),
-          name: file.name,
-          size: file.size,
-        },
-      }));
-      setUploadQueue((current) => [
-        ...current,
-        ...entries.map(({ queueEntry }) => queueEntry),
-      ]);
-      // Each file leaves the queue (and joins the attachments) as soon as its
-      // own upload settles, instead of waiting for the whole batch.
-      await Promise.all(
-        entries.map(async ({ file, queueEntry }) => {
-          try {
-            const attachment = await uploadFile(file);
-            if (attachment) {
-              setAttachments((current) => [...current, attachment]);
-            }
-          } finally {
-            setUploadQueue((current) =>
-              current.filter((entry) => entry.id !== queueEntry.id)
-            );
-          }
-        })
-      );
-    },
-    [setAttachments, uploadFile]
-  );
-
   // A model that rejects PDFs must not receive one, however it was added.
   const dropUnsupportedPdfs = useCallback(
     (files: File[]): File[] => {
@@ -293,12 +191,12 @@ function PureMultimodalInput({
   const handleFileChange = useCallback(
     async (event: ChangeEvent<HTMLInputElement>) => {
       const files = dropUnsupportedPdfs(Array.from(event.target.files || []));
-      await processFileList(files);
+      await uploadAttachments(files);
       if (event.target) {
         event.target.value = "";
       }
     },
-    [dropUnsupportedPdfs, processFileList]
+    [dropUnsupportedPdfs, uploadAttachments]
   );
 
   const handleAttachPick = useCallback((accept: string) => {
@@ -361,9 +259,9 @@ function PureMultimodalInput({
       const files = dropUnsupportedPdfs(
         Array.from(event.dataTransfer?.files ?? [])
       );
-      await processFileList(files);
+      await uploadAttachments(files);
     },
-    [canAttachFiles, dropUnsupportedPdfs, processFileList]
+    [canAttachFiles, dropUnsupportedPdfs, uploadAttachments]
   );
 
   const isStreaming = status === "submitted" || status === "streaming";
