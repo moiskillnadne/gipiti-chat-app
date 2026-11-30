@@ -3,6 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { getApiErrorCode } from "@/client/shared/api/errors";
+import { api } from "@/client/shared/api/orpc-client";
+import type { ProjectDto, ProjectFileDto } from "@/client/shared/api/types";
 import { useProject } from "@/contexts/project-context";
 import { formatFileSize } from "@/lib/attachments/attachment-display";
 import { useTranslations } from "@/lib/i18n/translate";
@@ -12,7 +15,6 @@ import {
   type SwatchToken,
   swatchTokenToClass,
 } from "@/lib/utils/swatch";
-import type { Project, ProjectFile } from "@/server/db/schema";
 
 import { FileIcon, PencilEditIcon, PlusIcon, TrashIcon } from "../icons";
 import { toast } from "../toast";
@@ -26,6 +28,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "../ui/alert-dialog";
+import { useProjectFiles } from "./use-project-files";
 
 const MAX_ITEMS = 20;
 const MAX_ITEM_LENGTH = 2000;
@@ -35,9 +38,14 @@ const ALLOWED_FILE_TYPES =
 
 export type EditorV1Props = {
   kind: "project";
-  initialEntity: Project;
-  initialFiles: ProjectFile[];
+  initialEntity: ProjectDto;
+  initialFiles: ProjectFileDto[];
 };
+
+type ProjectUpdate = Omit<
+  Parameters<typeof api.projects.update>[0],
+  "projectId"
+>;
 
 const formatDate = (date: Date): string =>
   date.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
@@ -51,7 +59,7 @@ export function EditorV1(props: EditorV1Props) {
 
   const { refreshProjects } = useProject();
 
-  const apiEndpoint = "/api/projects";
+  const projectId = props.initialEntity.id;
   const listRoute = "/projects";
 
   const [name, setName] = useState(props.initialEntity.name);
@@ -68,8 +76,10 @@ export function EditorV1(props: EditorV1Props) {
   const [usageCount] = useState(props.initialEntity.usageCount);
   const [createdAt] = useState(new Date(props.initialEntity.createdAt));
 
-  const [files, setFiles] = useState<ProjectFile[]>(props.initialFiles);
-  const [isUploading, setIsUploading] = useState(false);
+  const { files, isUploading, uploadFiles, deleteFile } = useProjectFiles(
+    projectId,
+    props.initialFiles
+  );
 
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [draftText, setDraftText] = useState("");
@@ -82,18 +92,10 @@ export function EditorV1(props: EditorV1Props) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const patchEntity = useCallback(
-    async (updates: Record<string, unknown>): Promise<boolean> => {
+    async (updates: ProjectUpdate): Promise<boolean> => {
       setSaveStatus("saving");
       try {
-        const response = await fetch(apiEndpoint, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: props.initialEntity.id, ...updates }),
-        });
-
-        if (!response.ok) {
-          throw new Error("Failed");
-        }
+        await api.projects.update({ projectId, ...updates });
 
         refreshProjects();
         setSaveStatus("saved");
@@ -104,11 +106,14 @@ export function EditorV1(props: EditorV1Props) {
         return false;
       }
     },
-    [props.initialEntity.id, refreshProjects, tProjects]
+    [projectId, refreshProjects, tProjects]
   );
 
   const persistField = useCallback(
-    async (field: string, value: unknown) => {
+    async <TField extends keyof ProjectUpdate>(
+      field: TField,
+      value: ProjectUpdate[TField]
+    ) => {
       await patchEntity({ [field]: value });
     },
     [patchEntity]
@@ -171,66 +176,18 @@ export function EditorV1(props: EditorV1Props) {
   // ─── Entity actions ──────────────────────────────────────────────
   const handleDeleteEntity = useCallback(async () => {
     try {
-      await fetch(`${apiEndpoint}?id=${props.initialEntity.id}`, {
-        method: "DELETE",
-      });
-      toast({ type: "success", description: tProjects("deleteSuccess") });
-      refreshProjects();
-      router.push(listRoute);
-    } catch {
-      toast({ type: "error", description: tProjects("deleteError") });
+      await api.projects.remove({ projectId });
+    } catch (error) {
+      // Already gone (another tab, a retry): the page leaves all the same.
+      if (getApiErrorCode(error) !== "NOT_FOUND") {
+        toast({ type: "error", description: tProjects("deleteError") });
+        return;
+      }
     }
-  }, [props.initialEntity.id, refreshProjects, router, tProjects]);
-
-  // ─── File handlers ───────────────────────────────────────────────
-  const uploadFiles = useCallback(
-    async (selected: FileList | File[]) => {
-      setIsUploading(true);
-      try {
-        const newFiles: ProjectFile[] = [];
-        for (const file of Array.from(selected)) {
-          const formData = new FormData();
-          formData.append("file", file);
-          const response = await fetch(
-            `/api/projects/${props.initialEntity.id}/files`,
-            { method: "POST", body: formData }
-          );
-          if (!response.ok) {
-            const data = await response.json().catch(() => ({}));
-            toast({
-              type: "error",
-              description: data.error ?? tShared("files.uploadError"),
-            });
-            continue;
-          }
-          newFiles.push((await response.json()) as ProjectFile);
-        }
-        if (newFiles.length > 0) {
-          setFiles((prev) => [...newFiles, ...prev]);
-        }
-      } finally {
-        setIsUploading(false);
-      }
-    },
-    [props.initialEntity.id, tShared]
-  );
-
-  const handleDeleteFile = useCallback(
-    async (fileId: string) => {
-      try {
-        await fetch(`/api/projects/${props.initialEntity.id}/files/${fileId}`, {
-          method: "DELETE",
-        });
-        setFiles((prev) => prev.filter((f) => f.id !== fileId));
-      } catch {
-        toast({
-          type: "error",
-          description: tShared("files.deleteError"),
-        });
-      }
-    },
-    [props.initialEntity.id, tShared]
-  );
+    toast({ type: "success", description: tProjects("deleteSuccess") });
+    refreshProjects();
+    router.push(listRoute);
+  }, [projectId, refreshProjects, router, tProjects]);
 
   // ─── Drag and drop ───────────────────────────────────────────────
   const [isDragOver, setIsDragOver] = useState(false);
@@ -520,19 +477,19 @@ export function EditorV1(props: EditorV1Props) {
                     </span>
                     <a
                       className="editor-v1-file-nm"
-                      href={f.blobUrl}
+                      href={f.url}
                       rel="noreferrer"
                       target="_blank"
                     >
                       {f.name}
                     </a>
                     <span className="editor-v1-file-meta">
-                      {formatFileSize(f.size)}
+                      {formatFileSize(f.sizeBytes)}
                     </span>
                     <button
                       aria-label={tShared("files.deleteFile", { name: f.name })}
                       className="editor-v1-btn editor-v1-btn-ghost editor-v1-btn-sm editor-v1-btn-danger"
-                      onClick={() => handleDeleteFile(f.id)}
+                      onClick={() => deleteFile(f.id)}
                       type="button"
                     >
                       <TrashIcon size={13} />

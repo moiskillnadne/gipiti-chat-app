@@ -1,9 +1,9 @@
 "use client";
 
+import type { ProjectDto } from "@/client/shared/api/types";
 import { useProject } from "@/contexts/project-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { PROJECT_TEMPLATES } from "@/lib/styles-projects/templates";
-import type { Project } from "@/server/db/schema";
 
 import {
   EntityGallery,
@@ -11,9 +11,9 @@ import {
   type GalleryTemplate,
 } from "./entity-gallery";
 
-const getItemCount = (project: Project): number =>
+const getItemCount = (project: ProjectDto): number =>
   project.contextEntries.length;
-const getPreview = (project: Project): string | undefined =>
+const getPreview = (project: ProjectDto): string | undefined =>
   project.contextEntries[0];
 
 const TEMPLATES: readonly GalleryTemplate[] = PROJECT_TEMPLATES.map(
@@ -21,7 +21,7 @@ const TEMPLATES: readonly GalleryTemplate[] = PROJECT_TEMPLATES.map(
     id: template.id,
     nameKey: template.nameKey,
     previewKey: template.previewKey,
-    payload: { contextEntries: template.contextEntries },
+    contextEntries: template.contextEntries,
   })
 );
 
@@ -71,7 +71,6 @@ export function ProjectManager() {
     <EntityGallery
       config={{
         kind: "project",
-        apiEndpoint: "/api/projects",
         detailRoute: (id) => `/projects/${id}`,
         entities: projects,
         isLoading,

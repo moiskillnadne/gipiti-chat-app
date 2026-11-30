@@ -1,10 +1,8 @@
-import { redirect } from "next/navigation";
-import notFound from "@/app/not-found";
+import { notFound, redirect } from "next/navigation";
 import { ProjectDetail } from "@/components/project-detail";
 import { isValidUUID } from "@/lib/utils";
 import { auth } from "@/server/modules/auth/next-auth";
-import { getProjectById } from "@/server/modules/projects/queries/get-project-by-id";
-import { getProjectFiles } from "@/server/modules/projects/queries/get-project-files";
+import { loadProjectPageData } from "./_lib/load-project-page-data";
 
 export default async function ProjectDetailPage({
   params,
@@ -20,19 +18,10 @@ export default async function ProjectDetailPage({
   const { id } = await params;
 
   if (!isValidUUID(id)) {
-    return notFound();
+    notFound();
   }
 
-  const proj = await getProjectById({ id });
+  const { project, files } = await loadProjectPageData(id);
 
-  if (!proj || proj.userId !== session.user.id) {
-    return notFound();
-  }
-
-  const files = await getProjectFiles({
-    projectId: id,
-    userId: session.user.id,
-  });
-
-  return <ProjectDetail initialFiles={files} initialProject={proj} />;
+  return <ProjectDetail initialFiles={files} initialProject={project} />;
 }
