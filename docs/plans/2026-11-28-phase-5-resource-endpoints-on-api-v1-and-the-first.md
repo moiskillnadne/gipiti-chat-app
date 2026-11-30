@@ -183,6 +183,8 @@ Each is a separate task; the owner decides whether and when.
 4. The check webhook validates a subscription against the catalogue price but not against an existing, unexpired intent.
 5. Deleting a chat or a project leaves its blobs in the store; generated media is stored at the store root, outside any user prefix (Phase 6 has to allow for it).
 6. `isReadonly` in `chat/[id]/page.tsx` is always false.
+7. The subscription branch of `handlers/fail.ts` marks the original purchase intent `failed` on a failed renewal, with no guard against `succeeded`, because recurrent notifications echo the original `Data` (unverified against the provider).
+8. The legacy `POST /api/payment/create-intent` does not check the balance currency: a plan can be bought by an account whose balance is not in RUB, and the pay webhook then refuses it after the card was charged (v1 refuses it up front with `invalid_plan`).
 
 ## Risks
 
