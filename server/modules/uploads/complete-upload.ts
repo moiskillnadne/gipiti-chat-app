@@ -2,13 +2,11 @@ import {
   decodeTextFile,
   isTextAttachmentTruncated,
 } from "@/lib/ai/text-attachments";
-import { type DatabaseExecutor, db } from "@/server/db/connection";
 import type { Upload } from "@/server/db/schema";
 import { BlobStoreError } from "@/server/integrations/blob/blob-store-error";
 import {
-  deleteBlobByUrl,
   deleteBlobsByPrefix,
-  findBlobByPathname,
+  headBlobByPathname,
   putBlob,
   type StoredBlob,
 } from "@/server/integrations/blob/store";
@@ -18,16 +16,20 @@ import {
 } from "@/server/modules/uploads/attachment-fetch-policy";
 import { getUploadOfUser } from "@/server/modules/uploads/queries/get-upload-of-user";
 import {
-  markUploadReady,
-  markUploadRejected,
+  markUploadReadyIfPending,
+  markUploadRejectedIfPending,
 } from "@/server/modules/uploads/queries/update-upload-outcome";
 import {
   buildNormalisedPathname,
   buildUploadFolder,
 } from "@/server/modules/uploads/upload-pathname";
 import { shouldNormaliseText } from "@/server/modules/uploads/upload-policy";
+import { UPLOAD_COMPLETION_WINDOW_MS } from "@/server/modules/uploads/upload-windows";
 
-export type UploadRejectionReason = "file_too_large" | "unsupported_type";
+export type UploadRejectionReason =
+  | "file_too_large"
+  | "unsupported_type"
+  | "empty_file";
 
 /** What a client needs to use a finished upload. */
 export type ReadyUpload = {
@@ -41,7 +43,7 @@ export type ReadyUpload = {
 
 export type CompleteUploadResult =
   | { status: "ready"; upload: ReadyUpload }
-  /** No such upload, or it is another user's: one answer for both. */
+  /** No such upload, another user's, or too old to be completed. */
   | { status: "not_found" }
   /** The blob is not in the store (yet), or only under another URL. */
   | { status: "bytes_not_there" }
@@ -58,6 +60,35 @@ export const toReadyUpload = (row: Upload): ReadyUpload => ({
   isTruncated: row.isTruncated,
 });
 
+/** What a row that is no longer `pending` answers. */
+const answerFromRow = (row: Upload): CompleteUploadResult => {
+  if (row.status === "ready") {
+    return { status: "ready", upload: toReadyUpload(row) };
+  }
+
+  return {
+    status: "rejected",
+    reason: (row.rejectionReason ??
+      "unsupported_type") as UploadRejectionReason,
+    maxSizeBytes: row.maxSizeBytes,
+  };
+};
+
+/** After a lost race: the row as it is now, or `not_found` when it is gone. */
+const answerAfterLostRace = async ({
+  userId,
+  uploadId,
+}: {
+  userId: string;
+  uploadId: string;
+}): Promise<CompleteUploadResult> => {
+  const row = await getUploadOfUser({ uploadId, userId });
+
+  return !row || row.status === "pending"
+    ? { status: "not_found" }
+    : answerFromRow(row);
+};
+
 /**
  * Why the stored blob breaks the policy, or null. The store enforced the
  * token's type and size on its side, but it never reads the bytes, so the
@@ -70,27 +101,30 @@ const findViolation = (
   if (blob.sizeBytes > row.maxSizeBytes) {
     return "file_too_large";
   }
-  const isEmpty = blob.sizeBytes === 0;
-  const hasOtherType = blob.contentType.split(";")[0] !== row.declaredMediaType;
+  if (blob.sizeBytes === 0) {
+    return "empty_file";
+  }
 
-  return isEmpty || hasOtherType ? "unsupported_type" : null;
+  return blob.contentType.split(";")[0] === row.declaredMediaType
+    ? null
+    : "unsupported_type";
 };
 
 type FinalBlob = { url: string; sizeBytes: number; isTruncated: boolean };
 
 /**
  * Writes the UTF-8 copy under a new pathname (the store's URLs are cached for
- * a year, so the old one cannot change). A refused write counts as "another
- * call got there first" when the copy is in the store after all; otherwise the
- * failure is the caller's to report.
+ * a year, so the old one cannot change). The original is NOT deleted: while it
+ * exists the store refuses a second `PUT` to its pathname, and the client's
+ * token may still be valid. A refused write means the copy may already be
+ * there (another call, or an earlier one that died): `head` finds it, and
+ * without it the failure is the caller's to report.
  */
 const writeNormalisedCopy = async ({
   row,
-  original,
   encoded,
 }: {
   row: Upload;
-  original: StoredBlob;
   encoded: Buffer;
 }): Promise<{ url: string; sizeBytes: number }> => {
   const pathname = buildNormalisedPathname(row.pathname);
@@ -101,130 +135,107 @@ const writeNormalisedCopy = async ({
       body: encoded,
       contentType: row.declaredMediaType,
     });
-    await deleteBlobByUrl(original.url);
 
     return { url: written.url, sizeBytes: encoded.byteLength };
   } catch (error) {
-    const existing = await findBlobByPathname(pathname);
+    const existing = await headBlobByPathname(pathname);
     if (!existing) {
       throw error;
     }
-    await deleteBlobByUrl(original.url);
 
     return { url: existing.url, sizeBytes: existing.sizeBytes };
   }
 };
 
 /**
- * A chat text file is stored as UTF-8 (a Windows-1251 table is re-encoded,
- * a BOM dropped) so every reader can treat it as plain UTF-8. A blob that is
- * already the normalised copy, or already UTF-8, is left as it is.
+ * A chat text file is read as UTF-8 for every reader: a Windows-1251 table is
+ * re-encoded, a BOM dropped. A file that already is plain UTF-8 stays as it is.
  */
-const normaliseText = async ({
-  row,
-  blob,
-  isNormalisedCopy,
-}: {
-  row: Upload;
-  blob: StoredBlob;
-  isNormalisedCopy: boolean;
-}): Promise<FinalBlob> => {
+const normaliseText = async (
+  row: Upload,
+  blob: StoredBlob
+): Promise<FinalBlob> => {
   const bytes = await fetchAttachmentBytes(blob.url, {
     maxBytes: blob.sizeBytes,
   });
   const text = decodeTextFile(bytes);
   const isTruncated = isTextAttachmentTruncated(text);
   const encoded = Buffer.from(text, "utf8");
-  const isUnchanged = Buffer.from(bytes).equals(encoded);
 
-  if (isNormalisedCopy || isUnchanged) {
+  if (Buffer.from(bytes).equals(encoded)) {
     return { url: blob.url, sizeBytes: blob.sizeBytes, isTruncated };
   }
 
-  const copy = await writeNormalisedCopy({ row, original: blob, encoded });
+  const copy = await writeNormalisedCopy({ row, encoded });
 
   return { ...copy, isTruncated };
 };
 
 const rejectUpload = async (
   row: Upload,
-  reason: UploadRejectionReason,
-  executor: DatabaseExecutor
+  reason: UploadRejectionReason
 ): Promise<CompleteUploadResult> => {
   await deleteBlobsByPrefix(
     buildUploadFolder({ userId: row.userId, uploadId: row.id })
   );
-  await markUploadRejected({ uploadId: row.id, reason }, executor);
+  const rejected = await markUploadRejectedIfPending({
+    uploadId: row.id,
+    userId: row.userId,
+    reason,
+  });
 
-  return { status: "rejected", reason, maxSizeBytes: row.maxSizeBytes };
-};
-
-/**
- * The blob the client sent, or the normalised copy a previous, interrupted
- * call already wrote. The token's expiry plays no part: a client whose
- * answer was lost retries after the token ran out, and the blob is there.
- */
-const locateBlob = async (
-  row: Upload
-): Promise<{ blob: StoredBlob; isNormalisedCopy: boolean } | null> => {
-  const original = await findBlobByPathname(row.pathname);
-  if (original) {
-    return { blob: original, isNormalisedCopy: false };
-  }
-  if (!shouldNormaliseText(row.purpose, row.declaredMediaType)) {
-    return null;
-  }
-  const copy = await findBlobByPathname(buildNormalisedPathname(row.pathname));
-
-  return copy ? { blob: copy, isNormalisedCopy: true } : null;
+  return rejected
+    ? answerFromRow(rejected)
+    : await answerAfterLostRace({ userId: row.userId, uploadId: row.id });
 };
 
 const finishPendingUpload = async (
-  row: Upload,
-  executor: DatabaseExecutor
+  row: Upload
 ): Promise<CompleteUploadResult> => {
-  const located = await locateBlob(row);
-  if (!located) {
+  const blob = await headBlobByPathname(row.pathname);
+  if (!blob) {
     return { status: "bytes_not_there" };
   }
 
-  const violation = findViolation(row, located.blob);
+  const violation = findViolation(row, blob);
   if (violation) {
-    return await rejectUpload(row, violation, executor);
+    return await rejectUpload(row, violation);
   }
 
   const final: FinalBlob = shouldNormaliseText(
     row.purpose,
     row.declaredMediaType
   )
-    ? await normaliseText({ row, ...located })
-    : {
-        url: located.blob.url,
-        sizeBytes: located.blob.sizeBytes,
-        isTruncated: false,
-      };
-  const ready = await markUploadReady(
-    {
-      uploadId: row.id,
-      values: {
-        ...final,
-        name: row.filename,
-        mediaType: row.declaredMediaType,
-      },
-    },
-    executor
-  );
+    ? await normaliseText(row, blob)
+    : { url: blob.url, sizeBytes: blob.sizeBytes, isTruncated: false };
+  const ready = await markUploadReadyIfPending({
+    uploadId: row.id,
+    userId: row.userId,
+    values: { ...final, name: row.filename, mediaType: row.declaredMediaType },
+  });
 
-  return { status: "ready", upload: toReadyUpload(ready) };
+  return ready
+    ? { status: "ready", upload: toReadyUpload(ready) }
+    : await answerAfterLostRace({ userId: row.userId, uploadId: row.id });
 };
 
 /**
  * Looks at the stored blob of an upload and makes it `ready` or `rejected`.
  *
- * Idempotent: a `ready` row answers from the row, a `rejected` one refuses
- * again. The row is locked for the whole call, so two calls at once make one
- * stored copy and one `ready` row, and the second answers from it. A store
- * failure writes nothing and leaves the row `pending`.
+ * No transaction and no lock: a pooled connection is never held across a
+ * store call. Every store step is idempotent (the same blob facts, the same
+ * copy bytes), and the outcome is one conditional `UPDATE … WHERE
+ * status = 'pending'`, so two calls at once end with one `ready` row and the
+ * same answer; the call that lost re-reads the row.
+ *
+ * Idempotent for the client: a `ready` row answers from the row, a
+ * `rejected` one refuses again. The token's expiry plays no part, but the
+ * completion window does: a `pending` upload older than
+ * `UPLOAD_COMPLETION_WINDOW_MS` is `not_found`, because the cron deletes it
+ * soon after. A store failure writes nothing and leaves the row `pending`.
+ *
+ * Worst case: head 5 s + download 15 s + put 20 s + a fallback head 5 s
+ * = 45 s, under the route's 60 s.
  */
 export const completeUpload = async ({
   userId,
@@ -232,40 +243,30 @@ export const completeUpload = async ({
 }: {
   userId: string;
   uploadId: string;
-}): Promise<CompleteUploadResult> =>
-  await db.transaction(async (tx): Promise<CompleteUploadResult> => {
-    const row = await getUploadOfUser(
-      { uploadId, userId, shouldLock: true },
-      tx
-    );
-    if (!row) {
-      return { status: "not_found" };
-    }
-    if (row.status === "ready") {
-      return { status: "ready", upload: toReadyUpload(row) };
-    }
-    if (row.status === "rejected") {
-      return {
-        status: "rejected",
-        reason: (row.rejectionReason ??
-          "unsupported_type") as UploadRejectionReason,
-        maxSizeBytes: row.maxSizeBytes,
-      };
-    }
+}): Promise<CompleteUploadResult> => {
+  const row = await getUploadOfUser({ uploadId, userId });
+  if (!row) {
+    return { status: "not_found" };
+  }
+  if (row.status !== "pending") {
+    return answerFromRow(row);
+  }
+  if (Date.now() - row.createdAt.getTime() > UPLOAD_COMPLETION_WINDOW_MS) {
+    return { status: "not_found" };
+  }
 
-    try {
-      return await finishPendingUpload(row, tx);
-    } catch (error) {
-      if (
-        !(
-          error instanceof BlobStoreError ||
-          error instanceof AttachmentFetchError
-        )
-      ) {
-        throw error;
-      }
-      console.error(`[uploads] completing ${uploadId} failed:`, error);
-
-      return { status: "store_unavailable" };
+  try {
+    return await finishPendingUpload(row);
+  } catch (error) {
+    if (
+      !(
+        error instanceof BlobStoreError || error instanceof AttachmentFetchError
+      )
+    ) {
+      throw error;
     }
-  });
+    console.error(`[uploads] completing ${uploadId} failed:`, error);
+
+    return { status: "store_unavailable" };
+  }
+};

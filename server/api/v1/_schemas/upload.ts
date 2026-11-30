@@ -8,12 +8,18 @@ export const KNOWN_UPLOAD_PURPOSES = [
 ] as const;
 export const KNOWN_UPLOAD_STATUSES = ["pending", "ready", "rejected"] as const;
 
+/** `data.reason` of a 400 from the upload endpoints (besides plain validation). */
+export const KNOWN_UPLOAD_BAD_REQUEST_REASONS = ["empty_file"] as const;
 /** `data.reason` of a 413 from the upload endpoints. */
 export const KNOWN_UPLOAD_TOO_LARGE_REASONS = ["file_too_large"] as const;
 /** `data.reason` of a 415 from the upload endpoints. */
 export const KNOWN_UPLOAD_UNSUPPORTED_REASONS = ["unsupported_type"] as const;
 /** `data.reason` of a 409 from the upload endpoints. */
 export const KNOWN_UPLOAD_CONFLICT_REASONS = ["upload_not_found"] as const;
+
+export const uploadBadRequestDataSchema = z.object({
+  reason: openEnum(KNOWN_UPLOAD_BAD_REQUEST_REASONS),
+});
 
 export const uploadTooLargeDataSchema = z.object({
   reason: openEnum(KNOWN_UPLOAD_TOO_LARGE_REASONS),
@@ -50,8 +56,9 @@ export const startUploadInputSchema = z.object({
     .max(MAX_FILENAME_LENGTH)
     .refine(hasNoNul, NUL_MESSAGE)
     .meta({ description: "The file's name, as the user knows it." }),
-  sizeBytes: z.number().int().min(1).meta({
-    description: "The size of the file in bytes. An empty file is refused.",
+  sizeBytes: z.number().int().min(0).meta({
+    description:
+      "The size of the file in bytes. 0 is answered with 400 `empty_file`.",
   }),
   mediaType: z
     .string()

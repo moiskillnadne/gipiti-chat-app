@@ -144,16 +144,21 @@ export const projectsRouter = {
           case "upload_unavailable":
             throw errors.CONFLICT({ data: { reason: "upload_not_found" } });
           case "upload_rejected":
-            throw result.reason === "file_too_large"
-              ? errors.PAYLOAD_TOO_LARGE({
+            switch (result.reason) {
+              case "empty_file":
+                throw errors.BAD_REQUEST({ data: { reason: "empty_file" } });
+              case "file_too_large":
+                throw errors.PAYLOAD_TOO_LARGE({
                   data: {
                     reason: "file_too_large",
                     maxSizeBytes: result.maxSizeBytes,
                   },
-                })
-              : errors.UNSUPPORTED_MEDIA_TYPE({
+                });
+              default:
+                throw errors.UNSUPPORTED_MEDIA_TYPE({
                   data: { reason: "unsupported_type" },
                 });
+            }
           default: {
             const unhandled: never = result;
             throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);

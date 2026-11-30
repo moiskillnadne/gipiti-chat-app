@@ -1,4 +1,5 @@
 import {
+  uploadBadRequestDataSchema,
   uploadConflictDataSchema,
   uploadTooLargeDataSchema,
   uploadUnsupportedTypeDataSchema,
@@ -27,5 +28,13 @@ export const uploadConflictWithReason = {
     status: 409,
     message: "The upload is not available.",
     data: uploadConflictDataSchema,
+  },
+} as const;
+
+export const uploadEmptyFileWithReason = {
+  BAD_REQUEST: {
+    status: 400,
+    message: "The file is empty.",
+    data: uploadBadRequestDataSchema,
   },
 } as const;

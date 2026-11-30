@@ -8,13 +8,14 @@ import { BlobStoreError } from "@/server/integrations/blob/blob-store-error";
 
 /**
  * Every call is bounded as a whole, retries included: the SDK retries a
- * failing call for many minutes by default, and a caller may be holding a
- * database transaction.
+ * failing call for many minutes by default, and a request has 60 seconds.
+ * `completeUpload` makes at most: head 5 s + download 15 s + put 20 s + one
+ * fallback head 5 s = 45 s.
  */
+export const STORE_HEAD_TIMEOUT_MS = 5000;
+export const STORE_WRITE_TIMEOUT_MS = 20_000;
 const STORE_CALL_TIMEOUT_MS = 10_000;
-const STORE_WRITE_TIMEOUT_MS = 30_000;
 const LIST_PAGE_SIZE = 1000;
-const FIND_PAGE_SIZE = 10;
 
 export type StoredBlob = {
   url: string;
@@ -40,31 +41,22 @@ const wrap = async <T>(action: string, run: () => Promise<T>): Promise<T> => {
 };
 
 /**
- * The blob that was written to exactly `pathname`, or null. A blob written
- * under a random suffix has another URL and does not count: the URL is
- * compared with the one `pathname` gets, never `head().pathname`, which does
- * not carry the suffix.
+ * The blob that was written to exactly `pathname`, or null, with one `head`
+ * of the public URL that pathname gets. A blob written under a random suffix
+ * has another URL, so it is simply not found; `head().pathname` is never
+ * used, because it does not carry the suffix.
  */
-export const findBlobByPathname = (
+export const headBlobByPathname = (
   pathname: string
 ): Promise<StoredBlob | null> =>
-  wrap("find", async () => {
-    const expectedUrl = buildPublicBlobUrl(pathname);
-    const { blobs } = await list({
-      prefix: pathname,
-      limit: FIND_PAGE_SIZE,
-      ...callOptions(),
-    });
-    const found = blobs.find((blob) => blob.url === expectedUrl);
-    if (!found) {
-      return null;
-    }
+  wrap("head", async () => {
+    const url = buildPublicBlobUrl(pathname);
 
     try {
-      const details = await head(found.url, callOptions());
+      const details = await head(url, callOptions(STORE_HEAD_TIMEOUT_MS));
 
       return {
-        url: found.url,
+        url,
         pathname,
         sizeBytes: details.size,
         contentType: details.contentType,

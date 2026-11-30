@@ -22,6 +22,8 @@ export const uploadsRouter = {
       switch (result.status) {
         case "started":
           return toStartUploadDto(result);
+        case "empty_file":
+          throw errors.BAD_REQUEST({ data: { reason: "empty_file" } });
         case "file_too_large":
           throw errors.PAYLOAD_TOO_LARGE({
             data: {
@@ -34,6 +36,7 @@ export const uploadsRouter = {
             data: { reason: "unsupported_type" },
           });
         case "rate_limited":
+        case "too_many_pending":
           throw errors.TOO_MANY_REQUESTS();
         default: {
           const unhandled: never = result;
@@ -58,16 +61,21 @@ export const uploadsRouter = {
         case "bytes_not_there":
           throw errors.CONFLICT({ data: { reason: "upload_not_found" } });
         case "rejected":
-          throw result.reason === "file_too_large"
-            ? errors.PAYLOAD_TOO_LARGE({
+          switch (result.reason) {
+            case "empty_file":
+              throw errors.BAD_REQUEST({ data: { reason: "empty_file" } });
+            case "file_too_large":
+              throw errors.PAYLOAD_TOO_LARGE({
                 data: {
                   reason: "file_too_large",
                   maxSizeBytes: result.maxSizeBytes,
                 },
-              })
-            : errors.UNSUPPORTED_MEDIA_TYPE({
+              });
+            default:
+              throw errors.UNSUPPORTED_MEDIA_TYPE({
                 data: { reason: "unsupported_type" },
               });
+          }
         case "store_unavailable":
           throw errors.UPSTREAM_ERROR();
         default: {

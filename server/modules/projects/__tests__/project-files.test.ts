@@ -14,6 +14,7 @@ import {
   insertProjectFileFromUpload,
 } from "@/server/modules/projects/queries/project-files-of-upload";
 import { getUploadOfUser } from "@/server/modules/uploads/queries/get-upload-of-user";
+import { markUploadAttached } from "@/server/modules/uploads/queries/update-upload-outcome";
 
 vi.mock("server-only", () => ({}));
 
@@ -44,6 +45,9 @@ vi.mock("@/server/modules/projects/queries/project-files-of-upload", () => ({
 vi.mock("@/server/modules/uploads/queries/get-upload-of-user", () => ({
   getUploadOfUser: vi.fn(),
 }));
+vi.mock("@/server/modules/uploads/queries/update-upload-outcome", () => ({
+  markUploadAttached: vi.fn(),
+}));
 
 const USER_ID = "user-1";
 const PROJECT_ID = "project-1";
@@ -66,6 +70,7 @@ const makeUpload = (overrides: Partial<Upload> = {}): Upload =>
     mediaType: "application/pdf",
     sizeBytes: 900,
     rejectionReason: null,
+    attachedAt: null,
     ...overrides,
   }) as Upload;
 
@@ -148,6 +153,48 @@ describe("attachUploadToProject", () => {
       },
       transactionHandle
     );
+  });
+
+  it("marks the upload as attached in the same transaction as the file", async () => {
+    // Act
+    await attach();
+
+    // Assert
+    expect(markUploadAttached).toHaveBeenCalledWith(
+      { uploadId: UPLOAD_ID },
+      transactionHandle
+    );
+  });
+
+  it("refuses an upload that was attached once and whose file is gone", async () => {
+    // Arrange
+    vi.mocked(getUploadOfUser).mockResolvedValue(
+      makeUpload({ attachedAt: new Date("2026-03-04T05:06:07.000Z") })
+    );
+    vi.mocked(getProjectFileByUploadId).mockResolvedValue(null);
+
+    // Act
+    const result = await attach();
+
+    // Assert
+    expect(result).toEqual({ status: "upload_unavailable" });
+    expect(insertProjectFileFromUpload).not.toHaveBeenCalled();
+    expect(markUploadAttached).not.toHaveBeenCalled();
+  });
+
+  it("still returns the file of a replay although the upload is marked attached", async () => {
+    // Arrange
+    vi.mocked(getUploadOfUser).mockResolvedValue(
+      makeUpload({ attachedAt: new Date("2026-03-04T05:06:07.000Z") })
+    );
+    vi.mocked(getProjectFileByUploadId).mockResolvedValue(makeFile());
+
+    // Act
+    const result = await attach();
+
+    // Assert
+    expect(result).toEqual({ status: "attached", file: makeFile() });
+    expect(markUploadAttached).not.toHaveBeenCalled();
   });
 
   it("locks the upload while it works", async () => {

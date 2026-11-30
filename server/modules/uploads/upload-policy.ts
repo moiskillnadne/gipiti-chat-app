@@ -27,7 +27,26 @@ export const MAX_UPLOAD_BYTES: Record<UploadPurpose, number> = {
   project_file: MAX_PROJECT_FILE_BYTES,
 };
 
-/** Used only when the client declares no media type at all. */
+/** What a picker reports when it does not know the type. */
+const MEDIA_TYPE_UNKNOWN = "application/octet-stream";
+
+/** The extension a file of a resolved type gets when its name has none. */
+const EXTENSION_BY_MEDIA_TYPE: Record<string, string> = {
+  [MEDIA_TYPE_JPEG]: ".jpg",
+  [MEDIA_TYPE_PNG]: ".png",
+  [MEDIA_TYPE_PDF]: ".pdf",
+  [MEDIA_TYPE_DOCX]: ".docx",
+  [MEDIA_TYPE_DOC]: ".doc",
+  "text/markdown": ".md",
+  "text/plain": ".txt",
+  "text/csv": ".csv",
+  "text/tab-separated-values": ".tsv",
+};
+
+export const extensionForMediaType = (mediaType: string): string =>
+  EXTENSION_BY_MEDIA_TYPE[mediaType] ?? "";
+
+/** Used only when the client declares no media type (or a generic one). */
 const BINARY_MEDIA_TYPE_BY_EXTENSION: Record<string, string> = {
   ".jpg": MEDIA_TYPE_JPEG,
   ".jpeg": MEDIA_TYPE_JPEG,
@@ -48,8 +67,9 @@ const extensionOf = (filename: string): string => {
  * purpose does not accept it. As in the legacy routes, a binary type is
  * taken from what the client declared and a text file (.md, .txt, .csv,
  * code) from its extension, because browsers report text types unreliably.
- * Unlike the legacy routes, a client that declares no type at all (a native
- * app that has only a file name) gets the binary type of a known extension.
+ * Unlike the legacy routes, a client that declares no type, or only
+ * `application/octet-stream` (what Android pickers report for PDF and DOCX),
+ * gets the binary type of a known extension.
  */
 export const resolveUploadMediaType = ({
   purpose,
@@ -74,7 +94,9 @@ export const resolveUploadMediaType = ({
 
   const inferred = BINARY_MEDIA_TYPE_BY_EXTENSION[extensionOf(filename)];
 
-  return declared === "" && inferred && allowedBinaryTypes.includes(inferred)
+  const isTypeMissing = declared === "" || declared === MEDIA_TYPE_UNKNOWN;
+
+  return isTypeMissing && inferred && allowedBinaryTypes.includes(inferred)
     ? inferred
     : undefined;
 };

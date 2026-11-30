@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  extensionForMediaType,
   MAX_UPLOAD_BYTES,
   resolveUploadMediaType,
   shouldNormaliseText,
@@ -86,6 +87,30 @@ describe("resolveUploadMediaType", () => {
     const mediaType = resolveUploadMediaType({
       purpose: "chat_attachment",
       filename: "doc.pdf",
+      declaredMediaType: "application/zip",
+    });
+
+    // Assert
+    expect(mediaType).toBeUndefined();
+  });
+
+  it("treats application/octet-stream as no type, so a known extension decides", () => {
+    // Act
+    const mediaType = resolveUploadMediaType({
+      purpose: "chat_attachment",
+      filename: "contract.DOCX",
+      declaredMediaType: "application/octet-stream",
+    });
+
+    // Assert
+    expect(mediaType).toBe(DOCX);
+  });
+
+  it("still refuses application/octet-stream for an unknown extension", () => {
+    // Act
+    const mediaType = resolveUploadMediaType({
+      purpose: "chat_attachment",
+      filename: "archive.zip",
       declaredMediaType: "application/octet-stream",
     });
 
@@ -124,6 +149,17 @@ describe("resolveUploadMediaType", () => {
 
     // Assert
     expect(mediaType).toBeUndefined();
+  });
+});
+
+describe("extensionForMediaType", () => {
+  it("knows the extension of every type the policy accepts", () => {
+    // Assert
+    expect(extensionForMediaType("application/pdf")).toBe(".pdf");
+    expect(extensionForMediaType("image/jpeg")).toBe(".jpg");
+    expect(extensionForMediaType("text/markdown")).toBe(".md");
+    expect(extensionForMediaType(DOCX)).toBe(".docx");
+    expect(extensionForMediaType("application/zip")).toBe("");
   });
 });
 

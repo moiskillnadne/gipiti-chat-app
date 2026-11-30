@@ -2,7 +2,13 @@ import { BlobNotFoundError, del, head, list } from "@vercel/blob";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BlobStoreError } from "../blob-store-error";
-import { deleteBlobsByPrefix, findBlobByPathname, putBlob } from "../store";
+import {
+  deleteBlobsByPrefix,
+  headBlobByPathname,
+  putBlob,
+  STORE_HEAD_TIMEOUT_MS,
+  STORE_WRITE_TIMEOUT_MS,
+} from "../store";
 
 vi.mock("@vercel/blob", async () => {
   const actual =
@@ -20,10 +26,6 @@ vi.mock("@vercel/blob", async () => {
 const PATHNAME = "u/user/upload/file.pdf";
 const EXPECTED_URL = `https://teststore.public.blob.vercel-storage.com/${PATHNAME}`;
 
-const listed = (url: string) => ({
-  blobs: [{ url, pathname: PATHNAME, size: 5 }],
-});
-
 beforeEach(() => {
   vi.stubEnv("BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_teststore_secret");
   vi.mocked(head).mockResolvedValue({
@@ -38,13 +40,10 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("findBlobByPathname", () => {
-  it("finds the blob whose URL is the one the pathname gets", async () => {
-    // Arrange
-    vi.mocked(list).mockResolvedValue(listed(EXPECTED_URL) as never);
-
+describe("headBlobByPathname", () => {
+  it("heads the public URL the pathname gets, with one call, and never lists", async () => {
     // Act
-    const blob = await findBlobByPathname(PATHNAME);
+    const blob = await headBlobByPathname(PATHNAME);
 
     // Assert
     expect(blob).toEqual({
@@ -53,61 +52,56 @@ describe("findBlobByPathname", () => {
       sizeBytes: 5,
       contentType: "application/pdf",
     });
+    expect(head).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(head).mock.calls[0][0]).toBe(EXPECTED_URL);
+    expect(list).not.toHaveBeenCalled();
   });
 
-  it("does not count a blob whose URL carries a random suffix, though its pathname matches", async () => {
-    // Arrange
-    const suffixedUrl =
-      "https://teststore.public.blob.vercel-storage.com/u/user/upload/file-Ab12Cd.pdf";
-    vi.mocked(list).mockResolvedValue(listed(suffixedUrl) as never);
-
-    // Act
-    const blob = await findBlobByPathname(PATHNAME);
-
-    // Assert
-    expect(blob).toBeNull();
-    expect(head).not.toHaveBeenCalled();
-  });
-
-  it("is null when the store has nothing under the pathname", async () => {
-    // Arrange
-    vi.mocked(list).mockResolvedValue({ blobs: [] } as never);
-
-    // Act / Assert
-    await expect(findBlobByPathname(PATHNAME)).resolves.toBeNull();
-  });
-
-  it("is null when the blob disappears between the list and the head", async () => {
-    // Arrange
-    vi.mocked(list).mockResolvedValue(listed(EXPECTED_URL) as never);
+  it("is null for a pathname with no blob, which is also what a suffixed blob looks like", async () => {
+    // Arrange: a blob stored under a random suffix has another URL, so the
+    // head of the URL this pathname gets does not find it.
     vi.mocked(head).mockRejectedValue(new BlobNotFoundError());
 
     // Act / Assert
-    await expect(findBlobByPathname(PATHNAME)).resolves.toBeNull();
+    await expect(headBlobByPathname(PATHNAME)).resolves.toBeNull();
+  });
+
+  it("does not use the pathname the store reports", async () => {
+    // Arrange
+    vi.mocked(head).mockResolvedValue({
+      url: EXPECTED_URL,
+      pathname: "something/else.pdf",
+      size: 5,
+      contentType: "application/pdf",
+    } as never);
+
+    // Act
+    const blob = await headBlobByPathname(PATHNAME);
+
+    // Assert
+    expect(blob?.pathname).toBe(PATHNAME);
   });
 
   it("wraps a failure of the store in a BlobStoreError", async () => {
     // Arrange
-    vi.mocked(list).mockRejectedValue(new Error("503"));
+    vi.mocked(head).mockRejectedValue(new Error("503"));
 
     // Act
-    const finding = findBlobByPathname(PATHNAME);
+    const finding = headBlobByPathname(PATHNAME);
 
     // Assert
     await expect(finding).rejects.toBeInstanceOf(BlobStoreError);
   });
 
-  it("bounds the call in time, retries included", async () => {
-    // Arrange
-    vi.mocked(list).mockResolvedValue({ blobs: [] } as never);
-
+  it("bounds the call to 5 seconds, retries included", async () => {
     // Act
-    await findBlobByPathname(PATHNAME);
+    await headBlobByPathname(PATHNAME);
 
     // Assert
-    expect(vi.mocked(list).mock.calls[0][0]).toMatchObject({
+    expect(vi.mocked(head).mock.calls[0][1]).toMatchObject({
       abortSignal: expect.any(AbortSignal),
     });
+    expect(STORE_HEAD_TIMEOUT_MS).toBe(5000);
   });
 });
 
@@ -157,6 +151,8 @@ describe("putBlob", () => {
       access: "public",
       addRandomSuffix: false,
       contentType: "text/csv",
+      abortSignal: expect.any(AbortSignal),
     });
+    expect(STORE_WRITE_TIMEOUT_MS).toBe(20_000);
   });
 });

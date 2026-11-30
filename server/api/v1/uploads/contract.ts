@@ -16,6 +16,7 @@ import {
 } from "@/server/api/v1/_schemas/upload";
 import {
   uploadConflictWithReason,
+  uploadEmptyFileWithReason,
   uploadTooLargeWithData,
   uploadUnsupportedTypeWithData,
 } from "@/server/api/v1/_schemas/upload-errors";
@@ -27,6 +28,7 @@ export const uploadsContract = {
     .errors({
       ...unauthorizedError,
       ...forbiddenError,
+      ...uploadEmptyFileWithReason,
       ...uploadTooLargeWithData,
       ...uploadUnsupportedTypeWithData,
       ...tooManyRequestsError,
@@ -40,7 +42,7 @@ export const uploadsContract = {
       description: [
         "Checks the file against what the purpose accepts and answers with the request to make: send the file's bytes as the body of `upload.method` to `upload.url` with `upload.headers`, unchanged, before `expiresAt` (15 minutes). The file goes straight to the file store, not through this API. Then call `POST /uploads/{uploadId}/complete`.",
         "",
-        "413 `file_too_large` (with `data.maxSizeBytes`), 415 `unsupported_type`, 429 after 60 starts in 10 minutes. Needs an access token or a browser session.",
+        "400 `empty_file` for `sizeBytes: 0`, 413 `file_too_large` (with `data.maxSizeBytes`), 415 `unsupported_type`, 429 after 60 starts in 10 minutes or while 20 uploads of the caller still wait for their bytes. Needs an access token or a browser session.",
       ].join("\n"),
       tags: UPLOADS_TAGS,
     })
@@ -52,6 +54,7 @@ export const uploadsContract = {
       ...unauthorizedError,
       ...forbiddenError,
       ...notFoundError,
+      ...uploadEmptyFileWithReason,
       ...uploadConflictWithReason,
       ...uploadTooLargeWithData,
       ...uploadUnsupportedTypeWithData,
@@ -65,7 +68,7 @@ export const uploadsContract = {
       description: [
         "Looks at the file in the store and answers with its final `url`, name, type and size. A text file attached to a chat is stored as UTF-8, so the size and the `url` may differ from what was sent. Call it again for the same upload and it answers the same; call it after a failed or lost request, even when the 15 minutes have passed, as long as the file is in the store.",
         "",
-        "404 for an unknown upload, which is also the answer for one of another account. 409 `upload_not_found` when the file is not in the store (yet). 413 and 415 when the stored file breaks the rules: it is deleted and the answer repeats. 502 when the file store failed; nothing changed, try again.",
+        "404 for an unknown upload, which is also the answer for one of another account, and for one made more than 45 minutes ago that was never completed. 409 `upload_not_found` when the file is not in the store (yet). 400 `empty_file`, 413 and 415 when the stored file breaks the rules: it is deleted and the answer repeats. 502 when the file store failed; nothing changed, try again.",
       ].join("\n"),
       tags: UPLOADS_TAGS,
     })

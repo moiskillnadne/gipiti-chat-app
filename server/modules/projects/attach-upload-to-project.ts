@@ -7,6 +7,7 @@ import {
 } from "@/server/modules/projects/queries/project-files-of-upload";
 import type { UploadRejectionReason } from "@/server/modules/uploads/complete-upload";
 import { getUploadOfUser } from "@/server/modules/uploads/queries/get-upload-of-user";
+import { markUploadAttached } from "@/server/modules/uploads/queries/update-upload-outcome";
 
 export type AttachUploadResult =
   | { status: "attached"; file: ProjectFile }
@@ -25,7 +26,8 @@ export type AttachUploadResult =
 /**
  * Makes a project file from a ready upload of the caller's. A replay (the
  * same upload and the same project) returns the file that already exists.
- * The upload row is locked, so two calls at once make one file.
+ * The upload row is locked, so two calls at once make one file, and
+ * `Upload.attachedAt` is set in the transaction that inserts the file.
  */
 export const attachUploadToProject = async ({
   userId,
@@ -61,11 +63,17 @@ export const attachUploadToProject = async ({
       return { status: "upload_unavailable" };
     }
 
+    // A replay finds its file. An upload that was attached once and whose
+    // file is gone (deleted through a legacy route, or with its project)
+    // makes no second file: its blob is probably deleted too.
     const existing = await getProjectFileByUploadId({ uploadId }, tx);
     if (existing) {
       return existing.projectId === projectId
         ? { status: "attached", file: existing }
         : { status: "upload_unavailable" };
+    }
+    if (uploadRow.attachedAt) {
+      return { status: "upload_unavailable" };
     }
 
     const file = await insertProjectFileFromUpload(
@@ -81,6 +89,8 @@ export const attachUploadToProject = async ({
       },
       tx
     );
+
+    await markUploadAttached({ uploadId }, tx);
 
     return { status: "attached", file };
   });

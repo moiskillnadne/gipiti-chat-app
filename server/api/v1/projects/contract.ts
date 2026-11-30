@@ -22,6 +22,7 @@ import {
 } from "@/server/api/v1/_schemas/project-file";
 import {
   uploadConflictWithReason,
+  uploadEmptyFileWithReason,
   uploadTooLargeWithData,
   uploadUnsupportedTypeWithData,
 } from "@/server/api/v1/_schemas/upload-errors";
@@ -122,6 +123,7 @@ export const projectsContract = {
         ...unauthorizedError,
         ...forbiddenError,
         ...notFoundError,
+        ...uploadEmptyFileWithReason,
         ...uploadConflictWithReason,
         ...uploadTooLargeWithData,
         ...uploadUnsupportedTypeWithData,
@@ -135,7 +137,7 @@ export const projectsContract = {
         description: [
           `Makes a project file from a \`ready\` upload of the caller's made for \`project_file\` (see \`POST /uploads\`). Sending the same upload again returns the same file. ${OWNERSHIP_NOTE}`,
           "",
-          "409 `upload_not_found` when the upload is unknown, another account's, made for another purpose, not finished, or already a file of another project. 413 and 415 when the upload was refused at `complete`.",
+          "409 `upload_not_found` when the upload is unknown, another account's, made for another purpose, not finished, or already a file once (a deleted file's upload cannot be attached again; only a replay into the same project returns the file). 400 `empty_file`, 413 and 415 when the upload was refused at `complete`.",
         ].join("\n"),
         tags: PROJECTS_TAGS,
       })

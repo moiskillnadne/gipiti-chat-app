@@ -257,6 +257,7 @@ describe("POST /projects/{projectId}/files", () => {
   });
 
   it.each([
+    ["empty_file", 400, "BAD_REQUEST"],
     ["file_too_large", 413, "PAYLOAD_TOO_LARGE"],
     ["unsupported_type", 415, "UNSUPPORTED_MEDIA_TYPE"],
   ] as const)(

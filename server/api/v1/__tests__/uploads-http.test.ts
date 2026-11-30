@@ -181,6 +181,40 @@ describe("POST /uploads", () => {
     expect(response.status).toBe(201);
   });
 
+  it("answers 400 empty_file for an empty file", async () => {
+    // Arrange
+    vi.mocked(initiateUpload).mockResolvedValue({ status: "empty_file" });
+
+    // Act
+    const response = await call("POST", "/uploads", {
+      headers: BEARER,
+      body: { ...START_BODY, sizeBytes: 0 },
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      defined: true,
+      code: "BAD_REQUEST",
+      data: { reason: "empty_file" },
+    });
+  });
+
+  it("answers 429 when the user has too many uploads waiting for their bytes", async () => {
+    // Arrange
+    vi.mocked(initiateUpload).mockResolvedValue({ status: "too_many_pending" });
+
+    // Act
+    const response = await call("POST", "/uploads", {
+      headers: BEARER,
+      body: START_BODY,
+    });
+
+    // Assert
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({ code: "TOO_MANY_REQUESTS" });
+  });
+
   it("answers 413 file_too_large with the cap", async () => {
     // Arrange
     vi.mocked(initiateUpload).mockResolvedValue({
@@ -243,7 +277,7 @@ describe("POST /uploads", () => {
 
   it.each([
     ["an unknown purpose", { ...START_BODY, purpose: "avatar" }],
-    ["an empty file", { ...START_BODY, sizeBytes: 0 }],
+    ["a negative size", { ...START_BODY, sizeBytes: -1 }],
     ["a fractional size", { ...START_BODY, sizeBytes: 1.5 }],
     ["no file name", { ...START_BODY, filename: "" }],
     [
@@ -375,6 +409,25 @@ describe("POST /uploads/{uploadId}/complete", () => {
     expect(response.status).toBe(415);
     expect(await response.json()).toMatchObject({
       data: { reason: "unsupported_type" },
+    });
+  });
+
+  it("answers 400 empty_file for a stored file with no bytes", async () => {
+    // Arrange
+    vi.mocked(completeUpload).mockResolvedValue({
+      status: "rejected",
+      reason: "empty_file",
+      maxSizeBytes: 10_485_760,
+    });
+
+    // Act
+    const response = await complete();
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      defined: true,
+      data: { reason: "empty_file" },
     });
   });
 

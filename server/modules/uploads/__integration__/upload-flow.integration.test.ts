@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   afterAll,
   afterEach,
@@ -138,6 +138,16 @@ const readUpload = async (uploadId: string) => {
   return row;
 };
 
+const ageUploadByMinutes = async (
+  uploadId: string,
+  minutes: number
+): Promise<void> => {
+  await db
+    .update(upload)
+    .set({ createdAt: new Date(Date.now() - minutes * 60 * 1000) })
+    .where(eq(upload.id, uploadId));
+};
+
 const ageUpload = async (uploadId: string, days: number): Promise<void> => {
   await db
     .update(upload)
@@ -170,9 +180,16 @@ describe("starting, sending and completing an upload", () => {
         isTruncated: false,
       },
     });
+    const originalPathname = `u/${userId}/${started.uploadId}/data.csv`;
     const normalisedPathname = `u/${userId}/${started.uploadId}/normalized/data.csv`;
-    expect(store.pathnames()).toEqual([normalisedPathname]);
+    // The original stays: while it exists the store refuses a second PUT to
+    // its pathname, which the client's token would still allow.
+    expect(store.pathnames().sort()).toEqual(
+      [originalPathname, normalisedPathname].sort()
+    );
+    expect(store.read(originalPathname)).toEqual(CP1251_BYTES);
     expect(store.read(normalisedPathname)).toEqual(PREVET_UTF8);
+    expect(store.deletedUrls).toEqual([]);
     expect((await readUpload(started.uploadId)).url).toBe(
       `${PUBLIC_BLOB_HOST}/${normalisedPathname}`
     );
@@ -239,12 +256,130 @@ describe("starting, sending and completing an upload", () => {
       `u/${userId}/${started.uploadId}/data.csv`,
       normalisedPathname,
     ]);
-    expect(store.pathnames()).toEqual([normalisedPathname]);
+    expect(store.pathnames().sort()).toEqual(
+      [`u/${userId}/${started.uploadId}/data.csv`, normalisedPathname].sort()
+    );
     const rows = await db
       .select()
       .from(upload)
       .where(eq(upload.userId, userId));
     expect(rows.map(({ status }) => status)).toEqual(["ready"]);
+  });
+
+  it("holds no database transaction open while it waits for the store", async () => {
+    // Arrange
+    const userId = await newUser();
+    const started = await startUpload({ userId });
+    await sendAsClient(started.request, CP1251_BYTES);
+    store.setDelayMs(300);
+
+    // Act
+    const completing = completeUpload({ userId, uploadId: started.uploadId });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const idleInTransaction = await db.execute(
+      sql`SELECT count(*)::int AS total FROM pg_stat_activity
+          WHERE datname = current_database()
+            AND pid <> pg_backend_pid()
+            AND state LIKE 'idle in transaction%'`
+    );
+    const result = await completing;
+
+    // Assert: the call was still waiting for the store when we looked.
+    expect(idleInTransaction[0]).toEqual({ total: 0 });
+    expect(result.status).toBe("ready");
+  });
+
+  it("refuses a second PUT to the original after complete, because the original is kept", async () => {
+    // Arrange
+    const userId = await newUser();
+    const started = await startUpload({ userId });
+    await sendAsClient(started.request, CP1251_BYTES);
+    await completeUpload({ userId, uploadId: started.uploadId });
+
+    // Act
+    const second = await sendAsClient(started.request, Buffer.from("other"));
+
+    // Assert
+    expect(second.status).toBe(400);
+  });
+
+  it("is not found once the completion window has passed, and finishes inside it", async () => {
+    // Arrange
+    const userId = await newUser();
+    const late = await startUpload({ userId, filename: "late.csv" });
+    const inTime = await startUpload({ userId, filename: "in-time.csv" });
+    await sendAsClient(late.request, Buffer.from("a"));
+    await sendAsClient(inTime.request, Buffer.from("a"));
+    await ageUploadByMinutes(late.uploadId, 50);
+    await ageUploadByMinutes(inTime.uploadId, 40);
+
+    // Act
+    const lateResult = await completeUpload({
+      userId,
+      uploadId: late.uploadId,
+    });
+    const inTimeResult = await completeUpload({
+      userId,
+      uploadId: inTime.uploadId,
+    });
+
+    // Assert
+    expect(lateResult).toEqual({ status: "not_found" });
+    expect(inTimeResult.status).toBe("ready");
+  });
+
+  it("refuses an empty file at the start and rejects a stored blob with no bytes", async () => {
+    // Arrange
+    const userId = await newUser();
+    const started = await startUpload({
+      userId,
+      filename: "scan.pdf",
+      mediaType: "application/pdf",
+    });
+    store.seed(
+      `u/${userId}/${started.uploadId}/scan.pdf`,
+      Buffer.alloc(0),
+      "application/pdf"
+    );
+
+    // Act
+    const emptyStart = await initiateUpload({
+      userId,
+      purpose: "chat_attachment",
+      filename: "empty.pdf",
+      sizeBytes: 0,
+    });
+    const result = await completeUpload({ userId, uploadId: started.uploadId });
+
+    // Assert
+    expect(emptyStart).toEqual({ status: "empty_file" });
+    expect(result).toMatchObject({ status: "rejected", reason: "empty_file" });
+  });
+
+  it("refuses the 21st upload while 20 are waiting for their bytes", async () => {
+    // Arrange
+    const userId = await newUser();
+    for (let counter = 0; counter < 20; counter += 1) {
+      await startUpload({ userId, filename: `f${counter}.csv` });
+    }
+
+    // Act
+    const refused = await initiateUpload({
+      userId,
+      purpose: "chat_attachment",
+      filename: "one-more.csv",
+      sizeBytes: 10,
+    });
+    const otherUser = await initiateUpload({
+      userId: await newUser(),
+      purpose: "chat_attachment",
+      filename: "one-more.csv",
+      sizeBytes: 10,
+    });
+
+    // Assert
+    expect(refused).toEqual({ status: "too_many_pending" });
+    expect(otherUser.status).toBe("started");
   });
 
   it("is not found for another user's upload and leaves it pending", async () => {
@@ -488,6 +623,57 @@ describe("project files from uploads", () => {
     expect(chatUploadToProject).toEqual({ status: "upload_unavailable" });
   });
 
+  it("does not attach an upload again after its file was deleted behind the API's back", async () => {
+    // Arrange
+    const userId = await newUser();
+    const projectId = await seedProject({ userId });
+    const uploadId = await readyProjectUpload(userId);
+    const attached = await attachUploadToProject({
+      userId,
+      projectId,
+      uploadId,
+    });
+    if (attached.status !== "attached") {
+      throw new Error("Expected the upload to attach");
+    }
+    // What the legacy delete route does: the file row goes, the Upload stays.
+    await db.delete(projectFile).where(eq(projectFile.id, attached.file.id));
+
+    // Act
+    const again = await attachUploadToProject({ userId, projectId, uploadId });
+
+    // Assert
+    expect(again).toEqual({ status: "upload_unavailable" });
+    expect((await readUpload(uploadId)).attachedAt).toBeInstanceOf(Date);
+    const rows = await db
+      .select()
+      .from(projectFile)
+      .where(eq(projectFile.projectId, projectId));
+    expect(rows).toHaveLength(0);
+  });
+
+  it("does not attach an upload again after its project was deleted", async () => {
+    // Arrange
+    const userId = await newUser();
+    const projectId = await seedProject({ userId });
+    const otherProjectId = await seedProject({ userId });
+    const uploadId = await readyProjectUpload(userId);
+    await attachUploadToProject({ userId, projectId, uploadId });
+    await db.execute(
+      sql`DELETE FROM "Project" WHERE "id" = ${projectId}::uuid`
+    );
+
+    // Act
+    const again = await attachUploadToProject({
+      userId,
+      projectId: otherProjectId,
+      uploadId,
+    });
+
+    // Assert
+    expect(again).toEqual({ status: "upload_unavailable" });
+  });
+
   it("does not attach an upload that is still pending", async () => {
     // Arrange
     const userId = await newUser();
@@ -584,6 +770,38 @@ describe("the hourly cleanup of unfinished uploads", () => {
         `u/${userId}/${recentPending.uploadId}/recent.csv`,
       ].sort()
     );
+  });
+
+  it("keeps a pending upload for an hour and a rejected one for a day", async () => {
+    // Arrange
+    const userId = await newUser();
+    const pendingHalfHourOld = await startUpload({ userId, filename: "a.csv" });
+    const pendingTwoHoursOld = await startUpload({ userId, filename: "b.csv" });
+    const rejectedTwoHoursOld = await startUpload({
+      userId,
+      filename: "c.csv",
+    });
+    const rejectedTwoDaysOld = await startUpload({ userId, filename: "d.csv" });
+    await ageUploadByMinutes(pendingHalfHourOld.uploadId, 30);
+    await ageUploadByMinutes(pendingTwoHoursOld.uploadId, 120);
+    for (const rejected of [rejectedTwoHoursOld, rejectedTwoDaysOld]) {
+      await db
+        .update(upload)
+        .set({ status: "rejected", rejectionReason: "unsupported_type" })
+        .where(eq(upload.id, rejected.uploadId));
+    }
+    await ageUploadByMinutes(rejectedTwoHoursOld.uploadId, 120);
+    await ageUpload(rejectedTwoDaysOld.uploadId, 2);
+
+    // Act
+    const result = await cleanupStaleUploads(new Date());
+
+    // Assert
+    expect(result).toEqual({ deleted: 2, skipped: 0 });
+    expect(await readUpload(pendingHalfHourOld.uploadId)).toBeDefined();
+    expect(await readUpload(pendingTwoHoursOld.uploadId)).toBeUndefined();
+    expect(await readUpload(rejectedTwoHoursOld.uploadId)).toBeDefined();
+    expect(await readUpload(rejectedTwoDaysOld.uploadId)).toBeUndefined();
   });
 
   it("keeps a row whose blob cannot be deleted for the next run", async () => {

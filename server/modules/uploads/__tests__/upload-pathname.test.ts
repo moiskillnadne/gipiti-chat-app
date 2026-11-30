@@ -55,6 +55,19 @@ describe("toSafeFileName", () => {
   });
 });
 
+describe("toSafeFileName with a fallback extension", () => {
+  it.each([
+    ["scan", ".pdf", "scan.pdf"],
+    ["Отчёт", ".docx", "file.docx"],
+    ["file.", ".pdf", "file.pdf"],
+    ["scan.pdf", ".docx", "scan.pdf"],
+    ["scan", "", "scan"],
+  ])("turns %j with %j into %j", (filename, fallbackExtension, expected) => {
+    // Act / Assert
+    expect(toSafeFileName(filename, fallbackExtension)).toBe(expected);
+  });
+});
+
 describe("buildUploadPathname", () => {
   it("puts the file in the folder of its user and upload", () => {
     // Act
@@ -66,6 +79,19 @@ describe("buildUploadPathname", () => {
 
     // Assert
     expect(pathname).toBe(`u/${USER_ID}/${UPLOAD_ID}/file.pdf`);
+  });
+
+  it("appends the extension of the resolved type to a name without one", () => {
+    // Act
+    const pathname = buildUploadPathname({
+      userId: USER_ID,
+      uploadId: UPLOAD_ID,
+      filename: "scan",
+      fallbackExtension: ".pdf",
+    });
+
+    // Assert
+    expect(pathname).toBe(`u/${USER_ID}/${UPLOAD_ID}/scan.pdf`);
   });
 
   it("stays well under the store's pathname limit for the longest name", () => {

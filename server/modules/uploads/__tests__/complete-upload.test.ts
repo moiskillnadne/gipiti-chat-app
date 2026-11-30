@@ -1,11 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Upload } from "@/server/db/schema";
 import { BlobStoreError } from "@/server/integrations/blob/blob-store-error";
 import {
-  deleteBlobByUrl,
   deleteBlobsByPrefix,
-  findBlobByPathname,
+  headBlobByPathname,
   putBlob,
   type StoredBlob,
 } from "@/server/integrations/blob/store";
@@ -16,25 +15,16 @@ import {
 import { completeUpload } from "@/server/modules/uploads/complete-upload";
 import { getUploadOfUser } from "@/server/modules/uploads/queries/get-upload-of-user";
 import {
-  markUploadReady,
-  markUploadRejected,
+  markUploadReadyIfPending,
+  markUploadRejectedIfPending,
 } from "@/server/modules/uploads/queries/update-upload-outcome";
+import { UPLOAD_COMPLETION_WINDOW_MS } from "@/server/modules/uploads/upload-windows";
 
 vi.mock("server-only", () => ({}));
-
-const transactionHandle = vi.hoisted(() => ({ name: "transaction" }));
-
-vi.mock("@/server/db/connection", () => ({
-  db: {
-    transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) =>
-      work(transactionHandle)
-    ),
-  },
-}));
+vi.mock("@/server/db/connection", () => ({ db: {} }));
 vi.mock("@/server/integrations/blob/store", () => ({
-  findBlobByPathname: vi.fn(),
+  headBlobByPathname: vi.fn(),
   putBlob: vi.fn(),
-  deleteBlobByUrl: vi.fn(),
   deleteBlobsByPrefix: vi.fn(),
 }));
 vi.mock("@/server/modules/uploads/attachment-fetch-policy", async () => {
@@ -48,10 +38,11 @@ vi.mock("@/server/modules/uploads/queries/get-upload-of-user", () => ({
   getUploadOfUser: vi.fn(),
 }));
 vi.mock("@/server/modules/uploads/queries/update-upload-outcome", () => ({
-  markUploadReady: vi.fn(),
-  markUploadRejected: vi.fn(),
+  markUploadReadyIfPending: vi.fn(),
+  markUploadRejectedIfPending: vi.fn(),
 }));
 
+const NOW = new Date("2026-03-04T12:00:00.000Z");
 const USER_ID = "3f0c1b7e-7c0a-4a52-9d1b-1d2a3b4c5d6e";
 const UPLOAD_ID = "5a1e0f64-2b7c-4d3e-9a8b-0c1d2e3f4a5b";
 const FOLDER = `u/${USER_ID}/${UPLOAD_ID}/`;
@@ -59,7 +50,6 @@ const PATHNAME = `${FOLDER}data.csv`;
 const COPY_PATHNAME = `${FOLDER}normalized/data.csv`;
 const STORE = "https://teststore.public.blob.vercel-storage.com";
 const MAX_SIZE = 10 * 1024 * 1024;
-const LONG_AGO = new Date("2020-01-01T00:00:00.000Z");
 
 const makeRow = (overrides: Partial<Upload> = {}): Upload => ({
   id: UPLOAD_ID,
@@ -71,15 +61,16 @@ const makeRow = (overrides: Partial<Upload> = {}): Upload => ({
   declaredMediaType: "text/csv",
   declaredSizeBytes: 20,
   maxSizeBytes: MAX_SIZE,
-  expiresAt: new Date(Date.now() + 60_000),
+  expiresAt: new Date(NOW.getTime() + 60_000),
   url: null,
   name: null,
   mediaType: null,
   sizeBytes: null,
   isTruncated: false,
   rejectionReason: null,
-  createdAt: new Date(),
-  updatedAt: new Date(),
+  attachedAt: null,
+  createdAt: new Date(NOW.getTime() - 60_000),
+  updatedAt: NOW,
   ...overrides,
 });
 
@@ -93,24 +84,35 @@ const makeBlob = (overrides: Partial<StoredBlob> = {}): StoredBlob => ({
 
 const complete = () => completeUpload({ userId: USER_ID, uploadId: UPLOAD_ID });
 
-const readyRowOf = (row: Upload, values: Record<string, unknown>): Upload =>
-  ({ ...row, status: "ready", ...values }) as Upload;
+const readyValuesOf = (call: unknown) =>
+  (call as { values: Record<string, unknown> }).values;
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: NOW });
   vi.resetAllMocks();
   vi.spyOn(console, "error").mockReturnValue(undefined);
   vi.mocked(getUploadOfUser).mockResolvedValue(makeRow());
-  vi.mocked(findBlobByPathname).mockResolvedValue(makeBlob());
+  vi.mocked(headBlobByPathname).mockResolvedValue(makeBlob());
   vi.mocked(fetchAttachmentBytes).mockResolvedValue(
     new TextEncoder().encode("a;b\n1;2")
   );
-  vi.mocked(markUploadReady).mockImplementation(async ({ values }) =>
-    readyRowOf(makeRow(), values)
+  vi.mocked(markUploadReadyIfPending).mockImplementation(({ values }) =>
+    Promise.resolve({ ...makeRow(), status: "ready", ...values })
   );
-  vi.mocked(markUploadRejected).mockResolvedValue(makeRow());
-  vi.mocked(putBlob).mockImplementation(async ({ pathname }) => ({
-    url: `${STORE}/${pathname}`,
-  }));
+  vi.mocked(markUploadRejectedIfPending).mockImplementation(({ reason }) =>
+    Promise.resolve({
+      ...makeRow(),
+      status: "rejected",
+      rejectionReason: reason,
+    })
+  );
+  vi.mocked(putBlob).mockImplementation(({ pathname }) =>
+    Promise.resolve({ url: `${STORE}/${pathname}` })
+  );
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("completeUpload: who and what state", () => {
@@ -123,11 +125,21 @@ describe("completeUpload: who and what state", () => {
 
     // Assert
     expect(result).toEqual({ status: "not_found" });
-    expect(getUploadOfUser).toHaveBeenCalledWith(
-      { uploadId: UPLOAD_ID, userId: USER_ID, shouldLock: true },
-      transactionHandle
+    expect(getUploadOfUser).toHaveBeenCalledWith({
+      uploadId: UPLOAD_ID,
+      userId: USER_ID,
+    });
+    expect(headBlobByPathname).not.toHaveBeenCalled();
+  });
+
+  it("reads the row without a lock", async () => {
+    // Act
+    await complete();
+
+    // Assert
+    expect(vi.mocked(getUploadOfUser).mock.calls[0][0]).not.toHaveProperty(
+      "shouldLock"
     );
-    expect(findBlobByPathname).not.toHaveBeenCalled();
   });
 
   it("answers a ready upload from its row without touching the store", async () => {
@@ -158,60 +170,68 @@ describe("completeUpload: who and what state", () => {
         isTruncated: true,
       },
     });
-    expect(findBlobByPathname).not.toHaveBeenCalled();
+    expect(headBlobByPathname).not.toHaveBeenCalled();
     expect(putBlob).not.toHaveBeenCalled();
   });
 
-  it("refuses a rejected upload again with the stored reason", async () => {
+  it.each(["file_too_large", "unsupported_type", "empty_file"] as const)(
+    "refuses a rejected upload again with the stored reason (%s)",
+    async (reason) => {
+      // Arrange
+      vi.mocked(getUploadOfUser).mockResolvedValue(
+        makeRow({ status: "rejected", rejectionReason: reason })
+      );
+
+      // Act
+      const result = await complete();
+
+      // Assert
+      expect(result).toEqual({
+        status: "rejected",
+        reason,
+        maxSizeBytes: MAX_SIZE,
+      });
+      expect(headBlobByPathname).not.toHaveBeenCalled();
+    }
+  );
+});
+
+describe("completeUpload: the completion window", () => {
+  it("is not found for a pending upload older than the window, even with the blob there", async () => {
     // Arrange
     vi.mocked(getUploadOfUser).mockResolvedValue(
-      makeRow({ status: "rejected", rejectionReason: "file_too_large" })
+      makeRow({
+        createdAt: new Date(NOW.getTime() - UPLOAD_COMPLETION_WINDOW_MS - 1000),
+      })
     );
 
     // Act
     const result = await complete();
 
     // Assert
-    expect(result).toEqual({
-      status: "rejected",
-      reason: "file_too_large",
-      maxSizeBytes: MAX_SIZE,
-    });
-    expect(findBlobByPathname).not.toHaveBeenCalled();
+    expect(result).toEqual({ status: "not_found" });
+    expect(headBlobByPathname).not.toHaveBeenCalled();
   });
-});
 
-describe("completeUpload: the blob is not there", () => {
-  it("answers that the bytes are not there yet and writes nothing", async () => {
+  it("completes a pending upload just inside the window", async () => {
     // Arrange
-    vi.mocked(findBlobByPathname).mockResolvedValue(null);
+    vi.mocked(getUploadOfUser).mockResolvedValue(
+      makeRow({
+        createdAt: new Date(NOW.getTime() - UPLOAD_COMPLETION_WINDOW_MS + 1000),
+      })
+    );
 
     // Act
     const result = await complete();
 
     // Assert
-    expect(result).toEqual({ status: "bytes_not_there" });
-    expect(markUploadReady).not.toHaveBeenCalled();
-    expect(markUploadRejected).not.toHaveBeenCalled();
-  });
-
-  it("treats a blob stored under a random suffix as not there, never as ready", async () => {
-    // Arrange: the integration compares the URL with the one the signed
-    // pathname gets and answers null for a suffixed blob.
-    vi.mocked(findBlobByPathname).mockResolvedValue(null);
-
-    // Act
-    const result = await complete();
-
-    // Assert
-    expect(result.status).toBe("bytes_not_there");
-    expect(markUploadReady).not.toHaveBeenCalled();
+    expect(result.status).toBe("ready");
   });
 
   it("still finishes when the token has expired but the blob is there", async () => {
     // Arrange
     vi.mocked(getUploadOfUser).mockResolvedValue(
-      makeRow({ expiresAt: LONG_AGO })
+      makeRow({ expiresAt: new Date(NOW.getTime() - 10 * 60_000) })
     );
 
     // Act
@@ -224,15 +244,38 @@ describe("completeUpload: the blob is not there", () => {
   it("answers that the bytes are not there when the token expired and the blob is absent", async () => {
     // Arrange
     vi.mocked(getUploadOfUser).mockResolvedValue(
-      makeRow({ expiresAt: LONG_AGO })
+      makeRow({ expiresAt: new Date(NOW.getTime() - 10 * 60_000) })
     );
-    vi.mocked(findBlobByPathname).mockResolvedValue(null);
+    vi.mocked(headBlobByPathname).mockResolvedValue(null);
 
     // Act
     const result = await complete();
 
     // Assert
     expect(result).toEqual({ status: "bytes_not_there" });
+  });
+});
+
+describe("completeUpload: the blob is not there", () => {
+  it("answers that the bytes are not there yet and writes nothing", async () => {
+    // Arrange
+    vi.mocked(headBlobByPathname).mockResolvedValue(null);
+
+    // Act
+    const result = await complete();
+
+    // Assert
+    expect(result).toEqual({ status: "bytes_not_there" });
+    expect(markUploadReadyIfPending).not.toHaveBeenCalled();
+    expect(markUploadRejectedIfPending).not.toHaveBeenCalled();
+  });
+
+  it("looks the blob up by the signed pathname, with one call", async () => {
+    // Act
+    await complete();
+
+    // Assert
+    expect(headBlobByPathname).toHaveBeenCalledExactlyOnceWith(PATHNAME);
   });
 });
 
@@ -243,17 +286,17 @@ describe("completeUpload: a blob that breaks the policy", () => {
       { sizeBytes: MAX_SIZE + 1 },
       "file_too_large",
     ],
+    ["is empty", { sizeBytes: 0 }, "empty_file"],
     [
       "has another content type",
       { contentType: "application/pdf" },
       "unsupported_type",
     ],
-    ["is empty", { sizeBytes: 0 }, "unsupported_type"],
   ] as const)(
     "deletes the folder and rejects a blob that %s",
     async (_scenario, blobOverrides, reason) => {
       // Arrange
-      vi.mocked(findBlobByPathname).mockResolvedValue(makeBlob(blobOverrides));
+      vi.mocked(headBlobByPathname).mockResolvedValue(makeBlob(blobOverrides));
 
       // Act
       const result = await complete();
@@ -265,17 +308,42 @@ describe("completeUpload: a blob that breaks the policy", () => {
         maxSizeBytes: MAX_SIZE,
       });
       expect(deleteBlobsByPrefix).toHaveBeenCalledWith(FOLDER);
-      expect(markUploadRejected).toHaveBeenCalledWith(
-        { uploadId: UPLOAD_ID, reason },
-        transactionHandle
-      );
-      expect(markUploadReady).not.toHaveBeenCalled();
+      expect(markUploadRejectedIfPending).toHaveBeenCalledWith({
+        uploadId: UPLOAD_ID,
+        userId: USER_ID,
+        reason,
+      });
+      expect(markUploadReadyIfPending).not.toHaveBeenCalled();
     }
   );
 
+  it("deletes the folder before it marks the row", async () => {
+    // Arrange
+    vi.mocked(headBlobByPathname).mockResolvedValue(
+      makeBlob({ sizeBytes: MAX_SIZE + 1 })
+    );
+    const order: string[] = [];
+    vi.mocked(deleteBlobsByPrefix).mockImplementation(() => {
+      order.push("delete");
+      return Promise.resolve(1);
+    });
+    vi.mocked(markUploadRejectedIfPending).mockImplementation(() => {
+      order.push("mark");
+      return Promise.resolve(
+        makeRow({ status: "rejected", rejectionReason: "file_too_large" })
+      );
+    });
+
+    // Act
+    await complete();
+
+    // Assert
+    expect(order).toEqual(["delete", "mark"]);
+  });
+
   it("keeps the row pending when the blob cannot be deleted", async () => {
     // Arrange
-    vi.mocked(findBlobByPathname).mockResolvedValue(
+    vi.mocked(headBlobByPathname).mockResolvedValue(
       makeBlob({ sizeBytes: MAX_SIZE + 1 })
     );
     vi.mocked(deleteBlobsByPrefix).mockRejectedValue(
@@ -287,7 +355,28 @@ describe("completeUpload: a blob that breaks the policy", () => {
 
     // Assert
     expect(result).toEqual({ status: "store_unavailable" });
-    expect(markUploadRejected).not.toHaveBeenCalled();
+    expect(markUploadRejectedIfPending).not.toHaveBeenCalled();
+  });
+
+  it("answers from the row when another call finished first", async () => {
+    // Arrange
+    vi.mocked(headBlobByPathname).mockResolvedValue(makeBlob({ sizeBytes: 0 }));
+    vi.mocked(markUploadRejectedIfPending).mockResolvedValue(null);
+    vi.mocked(getUploadOfUser)
+      .mockResolvedValueOnce(makeRow())
+      .mockResolvedValueOnce(
+        makeRow({ status: "rejected", rejectionReason: "empty_file" })
+      );
+
+    // Act
+    const result = await complete();
+
+    // Assert
+    expect(result).toEqual({
+      status: "rejected",
+      reason: "empty_file",
+      maxSizeBytes: MAX_SIZE,
+    });
   });
 });
 
@@ -303,7 +392,7 @@ describe("completeUpload: a file that is stored as it was sent", () => {
         filename: "doc.pdf",
       })
     );
-    vi.mocked(findBlobByPathname).mockResolvedValue(
+    vi.mocked(headBlobByPathname).mockResolvedValue(
       makeBlob({
         url: `${STORE}/${pdfPathname}`,
         contentType: "application/pdf",
@@ -316,19 +405,17 @@ describe("completeUpload: a file that is stored as it was sent", () => {
 
     // Assert
     expect(result.status).toBe("ready");
-    expect(markUploadReady).toHaveBeenCalledWith(
-      {
-        uploadId: UPLOAD_ID,
-        values: {
-          url: `${STORE}/${pdfPathname}`,
-          sizeBytes: 900,
-          isTruncated: false,
-          name: "doc.pdf",
-          mediaType: "application/pdf",
-        },
+    expect(markUploadReadyIfPending).toHaveBeenCalledWith({
+      uploadId: UPLOAD_ID,
+      userId: USER_ID,
+      values: {
+        url: `${STORE}/${pdfPathname}`,
+        sizeBytes: 900,
+        isTruncated: false,
+        name: "doc.pdf",
+        mediaType: "application/pdf",
       },
-      transactionHandle
-    );
+    });
     expect(fetchAttachmentBytes).not.toHaveBeenCalled();
     expect(putBlob).not.toHaveBeenCalled();
   });
@@ -342,16 +429,12 @@ describe("completeUpload: a chat text attachment", () => {
     // Assert
     expect(result.status).toBe("ready");
     expect(putBlob).not.toHaveBeenCalled();
-    expect(deleteBlobByUrl).not.toHaveBeenCalled();
-    expect(markUploadReady).toHaveBeenCalledWith(
-      expect.objectContaining({
-        values: expect.objectContaining({ url: `${STORE}/${PATHNAME}` }),
-      }),
-      transactionHandle
-    );
+    expect(
+      readyValuesOf(vi.mocked(markUploadReadyIfPending).mock.calls[0][0])
+    ).toMatchObject({ url: `${STORE}/${PATHNAME}` });
   });
 
-  it("re-encodes Windows-1251 to UTF-8 under a new pathname and deletes the original", async () => {
+  it("re-encodes Windows-1251 to UTF-8 under a new pathname and keeps the original", async () => {
     // Arrange: "Привет" in Windows-1251.
     vi.mocked(fetchAttachmentBytes).mockResolvedValue(
       Uint8Array.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2])
@@ -367,16 +450,13 @@ describe("completeUpload: a chat text attachment", () => {
       body: utf8,
       contentType: "text/csv",
     });
-    expect(deleteBlobByUrl).toHaveBeenCalledWith(`${STORE}/${PATHNAME}`);
-    expect(markUploadReady).toHaveBeenCalledWith(
-      expect.objectContaining({
-        values: expect.objectContaining({
-          url: `${STORE}/${COPY_PATHNAME}`,
-          sizeBytes: utf8.byteLength,
-        }),
-      }),
-      transactionHandle
-    );
+    expect(deleteBlobsByPrefix).not.toHaveBeenCalled();
+    expect(
+      readyValuesOf(vi.mocked(markUploadReadyIfPending).mock.calls[0][0])
+    ).toMatchObject({
+      url: `${STORE}/${COPY_PATHNAME}`,
+      sizeBytes: utf8.byteLength,
+    });
     expect(result.status).toBe("ready");
   });
 
@@ -405,45 +485,22 @@ describe("completeUpload: a chat text attachment", () => {
     await complete();
 
     // Assert
-    expect(markUploadReady).toHaveBeenCalledWith(
-      expect.objectContaining({
-        values: expect.objectContaining({ isTruncated: true }),
-      }),
-      transactionHandle
-    );
+    expect(
+      readyValuesOf(vi.mocked(markUploadReadyIfPending).mock.calls[0][0])
+    ).toMatchObject({ isTruncated: true });
   });
 
-  it("uses the copy that an interrupted call already wrote", async () => {
-    // Arrange
-    vi.mocked(findBlobByPathname).mockImplementation(async (pathname) =>
-      pathname === COPY_PATHNAME
-        ? makeBlob({ url: `${STORE}/${COPY_PATHNAME}`, sizeBytes: 5 })
-        : null
-    );
-
-    // Act
-    const result = await complete();
-
-    // Assert
-    expect(result.status).toBe("ready");
-    expect(putBlob).not.toHaveBeenCalled();
-    expect(markUploadReady).toHaveBeenCalledWith(
-      expect.objectContaining({
-        values: expect.objectContaining({ url: `${STORE}/${COPY_PATHNAME}` }),
-      }),
-      transactionHandle
-    );
-  });
-
-  it("takes the copy another call wrote when the write is refused", async () => {
+  it("takes the copy that is already there when the write is refused", async () => {
     // Arrange
     vi.mocked(fetchAttachmentBytes).mockResolvedValue(Uint8Array.from([0xcf]));
     vi.mocked(putBlob).mockRejectedValue(new BlobStoreError("already exists"));
-    vi.mocked(findBlobByPathname).mockImplementation(async (pathname) =>
-      makeBlob({
-        url: `${STORE}/${pathname}`,
-        sizeBytes: pathname === COPY_PATHNAME ? 2 : 1,
-      })
+    vi.mocked(headBlobByPathname).mockImplementation((pathname: string) =>
+      Promise.resolve(
+        makeBlob({
+          url: `${STORE}/${pathname}`,
+          sizeBytes: pathname === COPY_PATHNAME ? 2 : 1,
+        })
+      )
     );
 
     // Act
@@ -451,23 +508,17 @@ describe("completeUpload: a chat text attachment", () => {
 
     // Assert
     expect(result.status).toBe("ready");
-    expect(markUploadReady).toHaveBeenCalledWith(
-      expect.objectContaining({
-        values: expect.objectContaining({
-          url: `${STORE}/${COPY_PATHNAME}`,
-          sizeBytes: 2,
-        }),
-      }),
-      transactionHandle
-    );
+    expect(
+      readyValuesOf(vi.mocked(markUploadReadyIfPending).mock.calls[0][0])
+    ).toMatchObject({ url: `${STORE}/${COPY_PATHNAME}`, sizeBytes: 2 });
   });
 
   it("reports an upstream failure, and never overwrites, when the write is refused and no copy exists", async () => {
     // Arrange
     vi.mocked(fetchAttachmentBytes).mockResolvedValue(Uint8Array.from([0xcf]));
     vi.mocked(putBlob).mockRejectedValue(new BlobStoreError("refused"));
-    vi.mocked(findBlobByPathname).mockImplementation(async (pathname) =>
-      pathname === PATHNAME ? makeBlob() : null
+    vi.mocked(headBlobByPathname).mockImplementation((pathname: string) =>
+      Promise.resolve(pathname === PATHNAME ? makeBlob() : null)
     );
 
     // Act
@@ -476,23 +527,80 @@ describe("completeUpload: a chat text attachment", () => {
     // Assert
     expect(result).toEqual({ status: "store_unavailable" });
     expect(putBlob).toHaveBeenCalledTimes(1);
-    expect(deleteBlobByUrl).not.toHaveBeenCalled();
-    expect(markUploadReady).not.toHaveBeenCalled();
+    expect(markUploadReadyIfPending).not.toHaveBeenCalled();
+  });
+
+  it("never deletes anything from the store on the way to ready", async () => {
+    // Arrange
+    vi.mocked(fetchAttachmentBytes).mockResolvedValue(Uint8Array.from([0xcf]));
+
+    // Act
+    await complete();
+
+    // Assert
+    expect(deleteBlobsByPrefix).not.toHaveBeenCalled();
+  });
+});
+
+describe("completeUpload: two calls at once", () => {
+  it("answers the loser from the row the winner wrote", async () => {
+    // Arrange
+    const winnerRow = makeRow({
+      status: "ready",
+      url: `${STORE}/${PATHNAME}`,
+      name: "Данные.csv",
+      mediaType: "text/csv",
+      sizeBytes: 20,
+    });
+    vi.mocked(markUploadReadyIfPending).mockResolvedValue(null);
+    vi.mocked(getUploadOfUser)
+      .mockResolvedValueOnce(makeRow())
+      .mockResolvedValueOnce(winnerRow);
+
+    // Act
+    const result = await complete();
+
+    // Assert
+    expect(result).toEqual({
+      status: "ready",
+      upload: {
+        id: UPLOAD_ID,
+        url: `${STORE}/${PATHNAME}`,
+        name: "Данные.csv",
+        mediaType: "text/csv",
+        sizeBytes: 20,
+        isTruncated: false,
+      },
+    });
+  });
+
+  it("is not found when the row is gone by the time of the re-read", async () => {
+    // Arrange
+    vi.mocked(markUploadReadyIfPending).mockResolvedValue(null);
+    vi.mocked(getUploadOfUser)
+      .mockResolvedValueOnce(makeRow())
+      .mockResolvedValueOnce(null);
+
+    // Act
+    const result = await complete();
+
+    // Assert
+    expect(result).toEqual({ status: "not_found" });
   });
 });
 
 describe("completeUpload: the store fails", () => {
   it("leaves the row pending when the lookup fails", async () => {
     // Arrange
-    vi.mocked(findBlobByPathname).mockRejectedValue(new BlobStoreError("down"));
+    vi.mocked(headBlobByPathname).mockRejectedValue(new BlobStoreError("down"));
 
     // Act
     const result = await complete();
 
     // Assert
     expect(result).toEqual({ status: "store_unavailable" });
-    expect(markUploadReady).not.toHaveBeenCalled();
-    expect(markUploadRejected).not.toHaveBeenCalled();
+    expect(markUploadReadyIfPending).not.toHaveBeenCalled();
+    expect(markUploadRejectedIfPending).not.toHaveBeenCalled();
   });
 
   it("leaves the row pending when the bytes cannot be downloaded", async () => {
@@ -506,12 +614,14 @@ describe("completeUpload: the store fails", () => {
 
     // Assert
     expect(result).toEqual({ status: "store_unavailable" });
-    expect(markUploadReady).not.toHaveBeenCalled();
+    expect(markUploadReadyIfPending).not.toHaveBeenCalled();
   });
 
   it("does not hide an error that is not the store's", async () => {
     // Arrange
-    vi.mocked(markUploadReady).mockRejectedValue(new Error("database is down"));
+    vi.mocked(markUploadReadyIfPending).mockRejectedValue(
+      new Error("database is down")
+    );
 
     // Act
     const completing = complete();

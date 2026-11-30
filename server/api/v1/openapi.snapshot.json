@@ -6911,7 +6911,7 @@
         ]
       },
       "post": {
-        "description": "Makes a project file from a `ready` upload of the caller's made for `project_file` (see `POST /uploads`). Sending the same upload again returns the same file. 404 when there is no such project, which is also the answer for a project of another account.\n\n409 `upload_not_found` when the upload is unknown, another account's, made for another purpose, not finished, or already a file of another project. 413 and 415 when the upload was refused at `complete`.",
+        "description": "Makes a project file from a `ready` upload of the caller's made for `project_file` (see `POST /uploads`). Sending the same upload again returns the same file. 404 when there is no such project, which is also the answer for a project of another account.\n\n409 `upload_not_found` when the upload is unknown, another account's, made for another purpose, not finished, or already a file once (a deleted file's upload cannot be attached again; only a replay into the same project returns the file). 400 `empty_file`, 413 and 415 when the upload was refused at `complete`.",
         "operationId": "projects.files.attach",
         "parameters": [
           {
@@ -6986,6 +6986,39 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
           },
           "401": {
             "content": {
@@ -7422,7 +7455,7 @@
     },
     "/uploads": {
       "post": {
-        "description": "Checks the file against what the purpose accepts and answers with the request to make: send the file's bytes as the body of `upload.method` to `upload.url` with `upload.headers`, unchanged, before `expiresAt` (15 minutes). The file goes straight to the file store, not through this API. Then call `POST /uploads/{uploadId}/complete`.\n\n413 `file_too_large` (with `data.maxSizeBytes`), 415 `unsupported_type`, 429 after 60 starts in 10 minutes. Needs an access token or a browser session.",
+        "description": "Checks the file against what the purpose accepts and answers with the request to make: send the file's bytes as the body of `upload.method` to `upload.url` with `upload.headers`, unchanged, before `expiresAt` (15 minutes). The file goes straight to the file store, not through this API. Then call `POST /uploads/{uploadId}/complete`.\n\n400 `empty_file` for `sizeBytes: 0`, 413 `file_too_large` (with `data.maxSizeBytes`), 415 `unsupported_type`, 429 after 60 starts in 10 minutes or while 20 uploads of the caller still wait for their bytes. Needs an access token or a browser session.",
         "operationId": "uploads.start",
         "requestBody": {
           "content": {
@@ -7449,9 +7482,9 @@
                     "type": "string"
                   },
                   "sizeBytes": {
-                    "description": "The size of the file in bytes. An empty file is refused.",
+                    "description": "The size of the file in bytes. 0 is answered with 400 `empty_file`.",
                     "maximum": 9007199254740991,
-                    "minimum": 1,
+                    "minimum": 0,
                     "type": "integer"
                   }
                 },
@@ -7534,6 +7567,39 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
           },
           "401": {
             "content": {
@@ -7714,7 +7780,7 @@
     },
     "/uploads/{uploadId}/complete": {
       "post": {
-        "description": "Looks at the file in the store and answers with its final `url`, name, type and size. A text file attached to a chat is stored as UTF-8, so the size and the `url` may differ from what was sent. Call it again for the same upload and it answers the same; call it after a failed or lost request, even when the 15 minutes have passed, as long as the file is in the store.\n\n404 for an unknown upload, which is also the answer for one of another account. 409 `upload_not_found` when the file is not in the store (yet). 413 and 415 when the stored file breaks the rules: it is deleted and the answer repeats. 502 when the file store failed; nothing changed, try again.",
+        "description": "Looks at the file in the store and answers with its final `url`, name, type and size. A text file attached to a chat is stored as UTF-8, so the size and the `url` may differ from what was sent. Call it again for the same upload and it answers the same; call it after a failed or lost request, even when the 15 minutes have passed, as long as the file is in the store.\n\n404 for an unknown upload, which is also the answer for one of another account, and for one made more than 45 minutes ago that was never completed. 409 `upload_not_found` when the file is not in the store (yet). 400 `empty_file`, 413 and 415 when the stored file breaks the rules: it is deleted and the answer repeats. 502 when the file store failed; nothing changed, try again.",
         "operationId": "uploads.complete",
         "parameters": [
           {
@@ -7774,6 +7840,39 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
           },
           "401": {
             "content": {

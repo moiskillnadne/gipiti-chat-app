@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
-import type { DatabaseExecutor } from "@/server/db/connection";
+import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { type Upload, upload } from "@/server/db/schema";
 
 export type ReadyUploadValues = {
@@ -11,28 +11,59 @@ export type ReadyUploadValues = {
   isTruncated: boolean;
 };
 
-export const markUploadReady = async (
-  { uploadId, values }: { uploadId: string; values: ReadyUploadValues },
-  executor: DatabaseExecutor
-): Promise<Upload> => {
+type UploadOwner = { uploadId: string; userId: string };
+
+/**
+ * Makes a `pending` upload `ready`. One conditional statement, no lock held:
+ * null means the row was no longer `pending` (another call finished first, or
+ * the row is gone), and the caller answers from the row as it is now.
+ */
+export const markUploadReadyIfPending = async (
+  { uploadId, userId, values }: UploadOwner & { values: ReadyUploadValues },
+  executor: DatabaseExecutor = db
+): Promise<Upload | null> => {
   const [updated] = await executor
     .update(upload)
     .set({ ...values, status: "ready", updatedAt: new Date() })
-    .where(eq(upload.id, uploadId))
+    .where(
+      and(
+        eq(upload.id, uploadId),
+        eq(upload.userId, userId),
+        eq(upload.status, "pending")
+      )
+    )
     .returning();
 
-  return updated;
+  return updated ?? null;
 };
 
-export const markUploadRejected = async (
-  { uploadId, reason }: { uploadId: string; reason: string },
-  executor: DatabaseExecutor
-): Promise<Upload> => {
+/** The same, for a refusal; null when the row was no longer `pending`. */
+export const markUploadRejectedIfPending = async (
+  { uploadId, userId, reason }: UploadOwner & { reason: string },
+  executor: DatabaseExecutor = db
+): Promise<Upload | null> => {
   const [updated] = await executor
     .update(upload)
     .set({ status: "rejected", rejectionReason: reason, updatedAt: new Date() })
-    .where(eq(upload.id, uploadId))
+    .where(
+      and(
+        eq(upload.id, uploadId),
+        eq(upload.userId, userId),
+        eq(upload.status, "pending")
+      )
+    )
     .returning();
 
-  return updated;
+  return updated ?? null;
+};
+
+/** Records that the upload became a project file (same transaction as the file). */
+export const markUploadAttached = async (
+  { uploadId }: { uploadId: string },
+  executor: DatabaseExecutor
+): Promise<void> => {
+  await executor
+    .update(upload)
+    .set({ attachedAt: new Date(), updatedAt: new Date() })
+    .where(eq(upload.id, uploadId));
 };

@@ -1,4 +1,8 @@
 import { MAX_ATTACHMENT_BYTES } from "@/lib/attachments/attachment-limits";
+import {
+  isPublicBlobHost,
+  resolveOwnBlobHost,
+} from "@/server/integrations/blob/blob-config";
 
 /**
  * The one place that decides which attachment URLs the server may download,
@@ -11,11 +15,6 @@ import { MAX_ATTACHMENT_BYTES } from "@/lib/attachments/attachment-limits";
  * never-ending response. Every upload is stored in the app's own Vercel Blob
  * store, so that host is the only one a legitimate attachment can have.
  */
-
-const BLOB_PUBLIC_HOST_SUFFIX = ".public.blob.vercel-storage.com";
-const BLOB_TOKEN_PREFIX = "vercel_blob_rw_";
-/** `vercel_blob_rw_<storeId>_<secret>`: the store id is the fourth segment. */
-const BLOB_TOKEN_STORE_ID_INDEX = 3;
 
 /**
  * Largest attachment the server will download. Uploads are capped at
@@ -53,26 +52,6 @@ export type AttachmentFetchOptions = {
   /** Caller's own abort signal (a user stop), honoured alongside the timeout. */
   signal?: AbortSignal;
 };
-
-/**
- * Host of the app's own Blob store, derived from `BLOB_READ_WRITE_TOKEN` the
- * way `@vercel/blob` reads the store id from it. Undefined when the token is
- * absent or has an unexpected shape (unit tests, local dev without Blob).
- */
-const resolveOwnBlobHost = (): string | undefined => {
-  const token = process.env.BLOB_READ_WRITE_TOKEN;
-  if (!token?.startsWith(BLOB_TOKEN_PREFIX)) {
-    return;
-  }
-  const storeId = token.split("_")[BLOB_TOKEN_STORE_ID_INDEX];
-  return storeId
-    ? `${storeId.toLowerCase()}${BLOB_PUBLIC_HOST_SUFFIX}`
-    : undefined;
-};
-
-const isPublicBlobHost = (hostname: string): boolean =>
-  hostname.endsWith(BLOB_PUBLIC_HOST_SUFFIX) &&
-  hostname.length > BLOB_PUBLIC_HOST_SUFFIX.length;
 
 /**
  * True when `rawUrl` points at the app's Vercel Blob store over HTTPS.
