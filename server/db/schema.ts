@@ -733,6 +733,9 @@ export const upload = pgTable(
     sizeBytes: integer("size_bytes"),
     isTruncated: boolean("is_truncated").notNull().default(false),
     rejectionReason: varchar("rejection_reason", { length: 32 }),
+    // Set in the transaction that makes a project file from the upload: an
+    // upload becomes a file once, even if that file is deleted later.
+    attachedAt: timestamp("attached_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS "Upload" (
 	"size_bytes" integer,
 	"is_truncated" boolean DEFAULT false NOT NULL,
 	"rejection_reason" varchar(32),
+	"attached_at" timestamp,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
