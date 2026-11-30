@@ -7,6 +7,10 @@ import {
   type DeletedAuthRecords,
   deleteDeadAuthRecords,
 } from "@/server/modules/auth/queries/auth-sessions";
+import {
+  type CleanupStaleUploadsResult,
+  cleanupStaleUploads,
+} from "@/server/modules/uploads/cleanup-stale-uploads";
 
 const LOG_PREFIX = "[Cron:CleanupPaymentIntents]";
 
@@ -101,6 +105,27 @@ const deleteDeadAuthRecordsSafely = async (
 };
 
 /**
+ * Deletes `pending` and `rejected` uploads older than a day with their blobs.
+ * Like the session cleanup it reports its own failure and answers null.
+ */
+const cleanupStaleUploadsSafely = async (
+  now: Date
+): Promise<CleanupStaleUploadsResult | null> => {
+  try {
+    const cleanup = await cleanupStaleUploads(now);
+
+    console.log(
+      `${LOG_PREFIX} Deleted ${cleanup.deleted} stale uploads, left ${cleanup.skipped} for the next run`
+    );
+
+    return cleanup;
+  } catch (error) {
+    console.error(`${LOG_PREFIX} Upload cleanup failed:`, error);
+    return null;
+  }
+};
+
+/**
  * Payment-intent housekeeping, scheduled hourly in `vercel.json`: expires
  * pending intents past their deadline, then deletes failed and expired ones
  * older than the retention period that record neither a payment nor a payment
@@ -111,6 +136,10 @@ const deleteDeadAuthRecordsSafely = async (
  * (`deleteDeadAuthRecords`): housekeeping of the same kind, not worth a
  * schedule of its own. That part reports its own failure and never turns the
  * answer about payment intents into an error.
+ *
+ * Third housekeeping job: uploads that never finished (`pending`, `rejected`)
+ * are deleted a day after they were made, with their stored files. A `ready`
+ * upload is never deleted here. Reported the same way.
  */
 export async function GET(request: Request): Promise<Response> {
   if (!isAuthorizedCronRequest(request)) {
@@ -123,6 +152,7 @@ export async function GET(request: Request): Promise<Response> {
     const expired = await expireOverduePendingIntents(now);
     const deleted = await deleteStaleUnpaidIntents(now);
     const deletedAuthRecords = await deleteDeadAuthRecordsSafely(now);
+    const staleUploads = await cleanupStaleUploadsSafely(now);
 
     console.log(
       `${LOG_PREFIX} Marked ${expired} overdue pending intents as expired, deleted ${deleted} unpaid expired or failed intents older than ${UNPAID_INTENT_RETENTION_DAYS} days`
@@ -133,6 +163,8 @@ export async function GET(request: Request): Promise<Response> {
       deleted,
       deletedAuthSessions: deletedAuthRecords?.sessions ?? null,
       deletedRefreshTokens: deletedAuthRecords?.refreshTokens ?? null,
+      deletedUploads: staleUploads?.deleted ?? null,
+      skippedUploads: staleUploads?.skipped ?? null,
       timestamp: now.toISOString(),
       message: `Marked ${expired} payment intents as expired. Deleted ${deleted} old payment intents.`,
     });
