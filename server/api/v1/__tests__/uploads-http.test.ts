@@ -212,7 +212,11 @@ describe("POST /uploads", () => {
 
     // Assert
     expect(response.status).toBe(429);
-    expect(await response.json()).toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    expect(await response.json()).toMatchObject({
+      defined: true,
+      code: "TOO_MANY_REQUESTS",
+      data: { reason: "too_many_pending" },
+    });
   });
 
   it("answers 413 file_too_large with the cap", async () => {
@@ -272,7 +276,11 @@ describe("POST /uploads", () => {
 
     // Assert
     expect(response.status).toBe(429);
-    expect(await response.json()).toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    expect(await response.json()).toMatchObject({
+      defined: true,
+      code: "TOO_MANY_REQUESTS",
+      data: { reason: "rate_limited" },
+    });
   });
 
   it.each([

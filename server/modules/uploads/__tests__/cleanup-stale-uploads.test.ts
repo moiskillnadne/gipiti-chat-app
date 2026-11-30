@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { deleteBlobsByPrefix } from "@/server/integrations/blob/store";
+import { deleteBlobsByUrls } from "@/server/integrations/blob/store";
 import {
   CLEANUP_TIME_BUDGET_MS,
   cleanupStaleUploads,
 } from "@/server/modules/uploads/cleanup-stale-uploads";
 import {
-  deleteUploadRow,
-  listStaleUploadIds,
-  lockStaleUpload,
+  deleteUploadRows,
+  lockStaleUploads,
 } from "@/server/modules/uploads/queries/stale-uploads";
 
 vi.mock("server-only", () => ({}));
@@ -23,12 +22,11 @@ vi.mock("@/server/db/connection", () => ({
   },
 }));
 vi.mock("@/server/integrations/blob/store", () => ({
-  deleteBlobsByPrefix: vi.fn(),
+  deleteBlobsByUrls: vi.fn(),
 }));
 vi.mock("@/server/modules/uploads/queries/stale-uploads", () => ({
-  listStaleUploadIds: vi.fn(),
-  lockStaleUpload: vi.fn(),
-  deleteUploadRow: vi.fn(),
+  lockStaleUploads: vi.fn(),
+  deleteUploadRows: vi.fn(),
 }));
 
 const NOW = new Date("2026-03-10T12:00:00.000Z");
@@ -36,66 +34,92 @@ const CUTOFFS = {
   pendingBefore: new Date("2026-03-10T11:00:00.000Z"),
   rejectedBefore: new Date("2026-03-09T12:00:00.000Z"),
 };
-const USER_ID = "user-1";
+const STORE = "https://teststore.public.blob.vercel-storage.com";
 
-const staleRow = (id: string) => ({ id, userId: USER_ID }) as never;
+const staleRow = (id: string) =>
+  ({ id, userId: "user-1", pathname: `u/user-1/${id}/${id}.csv` }) as never;
+
+const urlsOf = (id: string): string[] => [
+  `${STORE}/u/user-1/${id}/${id}.csv`,
+  `${STORE}/u/user-1/${id}/normalized/${id}.csv`,
+];
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   vi.resetAllMocks();
+  vi.stubEnv("BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_teststore_secret");
   vi.spyOn(console, "error").mockReturnValue(undefined);
-  vi.mocked(lockStaleUpload).mockImplementation(({ uploadId }) =>
-    Promise.resolve(staleRow(uploadId))
-  );
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe("cleanupStaleUploads", () => {
   it("looks for pending uploads older than an hour and rejected ones older than a day", async () => {
     // Arrange
-    vi.mocked(listStaleUploadIds).mockResolvedValue([]);
+    vi.mocked(lockStaleUploads).mockResolvedValue([]);
 
     // Act
     const result = await cleanupStaleUploads(NOW);
 
     // Assert
     expect(result).toEqual({ deleted: 0, skipped: 0 });
-    expect(listStaleUploadIds).toHaveBeenCalledWith(
+    expect(lockStaleUploads).toHaveBeenCalledWith(
       { cutoffs: CUTOFFS, limit: 200 },
-      expect.anything()
+      transactionHandle
     );
   });
 
-  it("deletes the blobs of the upload's folder, then the row", async () => {
+  it("deletes the two known blobs of every row of a batch in one call, then the rows", async () => {
     // Arrange
-    vi.mocked(listStaleUploadIds)
-      .mockResolvedValueOnce(["up-1"])
+    vi.mocked(lockStaleUploads)
+      .mockResolvedValueOnce([staleRow("a"), staleRow("b")])
       .mockResolvedValue([]);
 
     // Act
     const result = await cleanupStaleUploads(NOW);
 
     // Assert
-    expect(result).toEqual({ deleted: 1, skipped: 0 });
-    expect(lockStaleUpload).toHaveBeenCalledWith(
-      { uploadId: "up-1", cutoffs: CUTOFFS },
-      transactionHandle
-    );
-    expect(deleteBlobsByPrefix).toHaveBeenCalledWith(`u/${USER_ID}/up-1/`);
-    expect(deleteUploadRow).toHaveBeenCalledWith(
-      { uploadId: "up-1" },
+    expect(result).toEqual({ deleted: 2, skipped: 0 });
+    expect(deleteBlobsByUrls).toHaveBeenCalledExactlyOnceWith([
+      ...urlsOf("a"),
+      ...urlsOf("b"),
+    ]);
+    expect(deleteUploadRows).toHaveBeenCalledExactlyOnceWith(
+      { uploadIds: ["a", "b"] },
       transactionHandle
     );
   });
 
-  it("takes batch after batch until nothing is left", async () => {
+  it("deletes the blobs before the rows", async () => {
     // Arrange
-    vi.mocked(listStaleUploadIds)
-      .mockResolvedValueOnce(["a", "b"])
-      .mockResolvedValueOnce(["c"])
+    vi.mocked(lockStaleUploads)
+      .mockResolvedValueOnce([staleRow("a")])
+      .mockResolvedValue([]);
+    const order: string[] = [];
+    vi.mocked(deleteBlobsByUrls).mockImplementation(() => {
+      order.push("blobs");
+      return Promise.resolve();
+    });
+    vi.mocked(deleteUploadRows).mockImplementation(() => {
+      order.push("rows");
+      return Promise.resolve();
+    });
+
+    // Act
+    await cleanupStaleUploads(NOW);
+
+    // Assert
+    expect(order).toEqual(["blobs", "rows"]);
+  });
+
+  it("takes batch after batch until one is empty", async () => {
+    // Arrange
+    vi.mocked(lockStaleUploads)
+      .mockResolvedValueOnce([staleRow("a"), staleRow("b")])
+      .mockResolvedValueOnce([staleRow("c")])
       .mockResolvedValue([]);
 
     // Act
@@ -103,15 +127,15 @@ describe("cleanupStaleUploads", () => {
 
     // Assert
     expect(result).toEqual({ deleted: 3, skipped: 0 });
-    expect(listStaleUploadIds).toHaveBeenCalledTimes(3);
+    expect(lockStaleUploads).toHaveBeenCalledTimes(3);
   });
 
-  it("stops taking batches when the time budget is spent", async () => {
+  it("starts no new batch once the time budget is spent", async () => {
     // Arrange
-    vi.mocked(listStaleUploadIds).mockResolvedValue(["a"]);
-    vi.mocked(deleteBlobsByPrefix).mockImplementation(() => {
+    vi.mocked(lockStaleUploads).mockResolvedValue([staleRow("a")]);
+    vi.mocked(deleteBlobsByUrls).mockImplementation(() => {
       vi.advanceTimersByTime(CLEANUP_TIME_BUDGET_MS);
-      return Promise.resolve(1);
+      return Promise.resolve();
     });
 
     // Act
@@ -119,70 +143,40 @@ describe("cleanupStaleUploads", () => {
 
     // Assert
     expect(result).toEqual({ deleted: 1, skipped: 0 });
-    expect(listStaleUploadIds).toHaveBeenCalledTimes(1);
+    expect(lockStaleUploads).toHaveBeenCalledTimes(1);
   });
 
-  it("skips a row that is locked or no longer stale and touches no blob", async () => {
+  it("rolls the batch back, logs and ends the run when the store fails", async () => {
     // Arrange
-    vi.mocked(listStaleUploadIds).mockResolvedValue(["up-1"]);
-    vi.mocked(lockStaleUpload).mockResolvedValue(null);
+    vi.mocked(lockStaleUploads).mockResolvedValue([
+      staleRow("a"),
+      staleRow("b"),
+    ]);
+    vi.mocked(deleteBlobsByUrls).mockRejectedValue(new Error("store down"));
 
     // Act
     const result = await cleanupStaleUploads(NOW);
 
     // Assert
-    expect(result).toEqual({ deleted: 0, skipped: 1 });
-    expect(deleteBlobsByPrefix).not.toHaveBeenCalled();
-    expect(deleteUploadRow).not.toHaveBeenCalled();
-    expect(listStaleUploadIds).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ deleted: 0, skipped: 2 });
+    expect(deleteUploadRows).not.toHaveBeenCalled();
+    expect(lockStaleUploads).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalled();
   });
 
-  it("keeps the row and goes on with the next one when the store fails", async () => {
+  it("keeps what earlier batches deleted when a later batch fails", async () => {
     // Arrange
-    vi.mocked(listStaleUploadIds)
-      .mockResolvedValueOnce(["up-1", "up-2"])
-      .mockResolvedValue([]);
-    vi.mocked(deleteBlobsByPrefix)
-      .mockRejectedValueOnce(new Error("store down"))
-      .mockResolvedValueOnce(0);
+    vi.mocked(lockStaleUploads)
+      .mockResolvedValueOnce([staleRow("a")])
+      .mockResolvedValueOnce([staleRow("b")]);
+    vi.mocked(deleteBlobsByUrls)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("store down"));
 
     // Act
     const result = await cleanupStaleUploads(NOW);
 
     // Assert
     expect(result).toEqual({ deleted: 1, skipped: 1 });
-    expect(deleteUploadRow).toHaveBeenCalledTimes(1);
-    expect(deleteUploadRow).toHaveBeenCalledWith(
-      { uploadId: "up-2" },
-      transactionHandle
-    );
-    expect(console.error).toHaveBeenCalled();
-  });
-
-  it("ends the run when a whole batch failed, instead of taking it again", async () => {
-    // Arrange
-    vi.mocked(listStaleUploadIds).mockResolvedValue(["up-1"]);
-    vi.mocked(deleteBlobsByPrefix).mockRejectedValue(new Error("store down"));
-
-    // Act
-    const result = await cleanupStaleUploads(NOW);
-
-    // Assert
-    expect(result).toEqual({ deleted: 0, skipped: 1 });
-    expect(listStaleUploadIds).toHaveBeenCalledTimes(1);
-  });
-
-  it("deletes a row whose blobs are already gone", async () => {
-    // Arrange
-    vi.mocked(listStaleUploadIds)
-      .mockResolvedValueOnce(["up-1"])
-      .mockResolvedValue([]);
-    vi.mocked(deleteBlobsByPrefix).mockResolvedValue(0);
-
-    // Act
-    const result = await cleanupStaleUploads(NOW);
-
-    // Assert
-    expect(result.deleted).toBe(1);
   });
 });

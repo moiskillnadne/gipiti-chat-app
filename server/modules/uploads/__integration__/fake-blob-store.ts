@@ -41,6 +41,8 @@ export type FakeBlobStore = {
   seed: (pathname: string, body: Buffer, contentType: string) => void;
   /** Empties the store and forgets every write, deletion and planned failure. */
   clear: () => void;
+  /** How many API requests have arrived and not been answered yet. */
+  inFlightRequests: () => number;
   /** Makes every call to the API answer after this many milliseconds. */
   setDelayMs: (milliseconds: number) => void;
   /** Makes the next call to the API fail with a 503 `times` times. */
@@ -86,6 +88,7 @@ export const startFakeBlobStore = async (): Promise<FakeBlobStore> => {
   const deletedUrls: string[] = [];
   let remainingFailures = 0;
   let delayMs = 0;
+  let inFlight = 0;
 
   const describeBlob = (pathname: string, blob: StoredFakeBlob) => ({
     url: publicUrlOf(pathname),
@@ -106,6 +109,10 @@ export const startFakeBlobStore = async (): Promise<FakeBlobStore> => {
     const fail = (status: number, code: string, message: string): void =>
       send(status, { error: { code, message } });
 
+    inFlight += 1;
+    response.on("close", () => {
+      inFlight -= 1;
+    });
     const url = new URL(request.url ?? "/", "http://fake.test");
     const body = await readBody(request);
     const authorization = String(request.headers.authorization ?? "");
@@ -209,6 +216,7 @@ export const startFakeBlobStore = async (): Promise<FakeBlobStore> => {
       remainingFailures = 0;
       delayMs = 0;
     },
+    inFlightRequests: () => inFlight,
     setDelayMs: (milliseconds) => {
       delayMs = milliseconds;
     },

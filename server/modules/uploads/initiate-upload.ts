@@ -53,8 +53,9 @@ export type InitiateUploadResult =
  * `pending` row and signs the request the client sends the bytes with. A
  * refusal is a result, never a throw. An empty file is refused first, then the
  * size before the type, as in the legacy routes. A user with
- * `MAX_PENDING_UPLOADS_PER_USER` uploads still waiting is refused too (two
- * starts at the same instant may overshoot it by one).
+ * `MAX_PENDING_UPLOADS_PER_USER` uploads still waiting is refused too (the
+ * count and the insert are not one step, so N starts at the same instant may
+ * overshoot the cap by N - 1; the start limiter bounds N).
  */
 export const initiateUpload = async ({
   userId,

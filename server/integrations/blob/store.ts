@@ -1,4 +1,4 @@
-import { BlobNotFoundError, del, head, list, put } from "@vercel/blob";
+import { BlobNotFoundError, del, head, put } from "@vercel/blob";
 
 import {
   buildPublicBlobUrl,
@@ -15,7 +15,6 @@ import { BlobStoreError } from "@/server/integrations/blob/blob-store-error";
 export const STORE_HEAD_TIMEOUT_MS = 5000;
 export const STORE_WRITE_TIMEOUT_MS = 20_000;
 const STORE_CALL_TIMEOUT_MS = 10_000;
-const LIST_PAGE_SIZE = 1000;
 
 export type StoredBlob = {
   url: string;
@@ -90,23 +89,21 @@ export const putBlob = ({
     return { url: written.url };
   });
 
-/** Deletes every blob whose pathname starts with `prefix`. None is fine. */
-export const deleteBlobsByPrefix = (prefix: string): Promise<number> =>
-  wrap("delete by prefix", async () => {
-    const { blobs } = await list({
-      prefix,
-      limit: LIST_PAGE_SIZE,
-      ...callOptions(),
-    });
-    if (blobs.length === 0) {
-      return 0;
-    }
-    await del(
-      blobs.map((blob) => blob.url),
-      callOptions()
-    );
+/** The store takes this many URLs in one delete call. */
+export const DELETE_URLS_CHUNK_SIZE = 100;
 
-    return blobs.length;
+/**
+ * Deletes blobs by URL, `DELETE_URLS_CHUNK_SIZE` at a time. A URL with no
+ * blob behind it is not an error. Each chunk is one call of at most 10 s.
+ */
+export const deleteBlobsByUrls = (urls: string[]): Promise<void> =>
+  wrap("delete", async () => {
+    for (let start = 0; start < urls.length; start += DELETE_URLS_CHUNK_SIZE) {
+      await del(
+        urls.slice(start, start + DELETE_URLS_CHUNK_SIZE),
+        callOptions()
+      );
+    }
   });
 
 /** Deletes one blob by URL. A blob that is already gone is not an error. */

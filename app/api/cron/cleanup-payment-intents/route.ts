@@ -105,7 +105,8 @@ const deleteDeadAuthRecordsSafely = async (
 };
 
 /**
- * Deletes `pending` and `rejected` uploads older than a day with their blobs.
+ * Deletes unfinished uploads with their blobs: `pending` ones after an hour,
+ * `rejected` ones after a day.
  * Like the session cleanup it reports its own failure and answers null.
  */
 const cleanupStaleUploadsSafely = async (
@@ -138,7 +139,8 @@ const cleanupStaleUploadsSafely = async (
  * answer about payment intents into an error.
  *
  * Third housekeeping job: uploads that never finished (`pending`, `rejected`)
- * are deleted a day after they were made, with their stored files. A `ready`
+ * are deleted with their stored files: `pending` ones an hour after they were
+ * made, `rejected` ones a day after. A `ready`
  * upload is never deleted here. Reported the same way.
  */
 export async function GET(request: Request): Promise<Response> {

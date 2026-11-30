@@ -2,6 +2,7 @@ import {
   uploadBadRequestDataSchema,
   uploadConflictDataSchema,
   uploadTooLargeDataSchema,
+  uploadTooManyRequestsDataSchema,
   uploadUnsupportedTypeDataSchema,
 } from "@/server/api/v1/_schemas/upload";
 
@@ -36,5 +37,13 @@ export const uploadEmptyFileWithReason = {
     status: 400,
     message: "The file is empty.",
     data: uploadBadRequestDataSchema,
+  },
+} as const;
+
+export const uploadTooManyRequestsWithReason = {
+  TOO_MANY_REQUESTS: {
+    status: 429,
+    message: "Too many requests. Try again later.",
+    data: uploadTooManyRequestsDataSchema,
   },
 } as const;

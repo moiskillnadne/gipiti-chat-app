@@ -266,27 +266,45 @@ describe("starting, sending and completing an upload", () => {
     expect(rows.map(({ status }) => status)).toEqual(["ready"]);
   });
 
-  it("holds no database transaction open while it waits for the store", async () => {
-    // Arrange
+  it("holds no database transaction open at any moment of a call that heads, downloads and writes", async () => {
+    // Arrange: a Windows-1251 file, so head, download and put all happen.
     const userId = await newUser();
     const started = await startUpload({ userId });
     await sendAsClient(started.request, CP1251_BYTES);
-    store.setDelayMs(300);
+    store.setDelayMs(150);
+    const samples: { idleInTransaction: number; requestsInFlight: number }[] =
+      [];
+    let isSettled = false;
 
     // Act
-    const completing = completeUpload({ userId, uploadId: started.uploadId });
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    const idleInTransaction = await db.execute(
-      sql`SELECT count(*)::int AS total FROM pg_stat_activity
-          WHERE datname = current_database()
-            AND pid <> pg_backend_pid()
-            AND state LIKE 'idle in transaction%'`
-    );
+    const completing = completeUpload({
+      userId,
+      uploadId: started.uploadId,
+    }).finally(() => {
+      isSettled = true;
+    });
+    while (!isSettled) {
+      const rows = await db.execute(
+        sql`SELECT count(*)::int AS total FROM pg_stat_activity
+            WHERE datname = current_database()
+              AND pid <> pg_backend_pid()
+              AND state LIKE 'idle in transaction%'`
+      );
+      samples.push({
+        idleInTransaction: Number(rows[0].total),
+        requestsInFlight: store.inFlightRequests(),
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
     const result = await completing;
 
-    // Assert: the call was still waiting for the store when we looked.
-    expect(idleInTransaction[0]).toEqual({ total: 0 });
+    // Assert
     expect(result.status).toBe("ready");
+    expect(samples.length).toBeGreaterThan(3);
+    expect(Math.max(...samples.map((sample) => sample.idleInTransaction))).toBe(
+      0
+    );
+    expect(samples.some((sample) => sample.requestsInFlight > 0)).toBe(true);
   });
 
   it("refuses a second PUT to the original after complete, because the original is kept", async () => {
@@ -458,7 +476,7 @@ describe("starting, sending and completing an upload", () => {
 });
 
 describe("a stored blob that breaks the rules", () => {
-  it("deletes an oversized blob, refuses, and refuses again without touching the store", async () => {
+  it("refuses an oversized blob, keeps it until the cron, and refuses again without touching the store", async () => {
     // Arrange
     const userId = await newUser();
     const started = await startUpload({
@@ -477,22 +495,31 @@ describe("a stored blob that breaks the rules", () => {
 
     // Act
     const first = await completeUpload({ userId, uploadId: started.uploadId });
-    const deletionsAfterFirst = [...store.deletedUrls];
     const second = await completeUpload({ userId, uploadId: started.uploadId });
 
-    // Assert
+    // Assert: refused, the pathname stays taken so a second PUT is refused.
     expect(first).toEqual({
       status: "rejected",
       reason: "file_too_large",
       maxSizeBytes: MAX_CHAT_ATTACHMENT_BYTES,
     });
     expect(second).toEqual(first);
-    expect(store.has(pathname)).toBe(false);
-    expect(store.deletedUrls).toEqual(deletionsAfterFirst);
+    expect(store.has(pathname)).toBe(true);
+    expect(store.deletedUrls).toEqual([]);
     expect((await readUpload(started.uploadId)).status).toBe("rejected");
+    const secondPut = await sendAsClient(started.request, Buffer.from("x"));
+    expect(secondPut.status).toBe(400);
+
+    // Act: a day later
+    await ageUpload(started.uploadId, 2);
+    await cleanupStaleUploads(new Date());
+
+    // Assert
+    expect(store.has(pathname)).toBe(false);
+    expect(await readUpload(started.uploadId)).toBeUndefined();
   });
 
-  it("deletes a blob of another type and refuses", async () => {
+  it("refuses a blob of another type and keeps it for the cron", async () => {
     // Arrange
     const userId = await newUser();
     const started = await startUpload({
@@ -514,7 +541,7 @@ describe("a stored blob that breaks the rules", () => {
       status: "rejected",
       reason: "unsupported_type",
     });
-    expect(store.has(pathname)).toBe(false);
+    expect(store.has(pathname)).toBe(true);
   });
 });
 

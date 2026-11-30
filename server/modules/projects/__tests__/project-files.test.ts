@@ -166,6 +166,35 @@ describe("attachUploadToProject", () => {
     );
   });
 
+  it("is not found when the project is deleted while the file is inserted", async () => {
+    // Arrange: Drizzle puts the SQLSTATE on `.cause`.
+    const driverError = Object.assign(new Error("violates foreign key"), {
+      code: "23503",
+    });
+    vi.mocked(insertProjectFileFromUpload).mockRejectedValue(
+      new Error("Failed query", { cause: driverError })
+    );
+
+    // Act
+    const result = await attach();
+
+    // Assert
+    expect(result).toEqual({ status: "project_not_found" });
+  });
+
+  it("does not hide another database error", async () => {
+    // Arrange
+    vi.mocked(insertProjectFileFromUpload).mockRejectedValue(
+      new Error("connection lost")
+    );
+
+    // Act
+    const attaching = attach();
+
+    // Assert
+    await expect(attaching).rejects.toThrow("connection lost");
+  });
+
   it("refuses an upload that was attached once and whose file is gone", async () => {
     // Arrange
     vi.mocked(getUploadOfUser).mockResolvedValue(

@@ -36,8 +36,11 @@ export const uploadsRouter = {
             data: { reason: "unsupported_type" },
           });
         case "rate_limited":
+          throw errors.TOO_MANY_REQUESTS({ data: { reason: "rate_limited" } });
         case "too_many_pending":
-          throw errors.TOO_MANY_REQUESTS();
+          throw errors.TOO_MANY_REQUESTS({
+            data: { reason: "too_many_pending" },
+          });
         default: {
           const unhandled: never = result;
           throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);

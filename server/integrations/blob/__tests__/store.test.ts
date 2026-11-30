@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BlobStoreError } from "../blob-store-error";
 import {
-  deleteBlobsByPrefix,
+  deleteBlobsByUrls,
   headBlobByPathname,
   putBlob,
   STORE_HEAD_TIMEOUT_MS,
@@ -105,31 +105,59 @@ describe("headBlobByPathname", () => {
   });
 });
 
-describe("deleteBlobsByPrefix", () => {
-  it("deletes what is under the prefix in one call", async () => {
+describe("deleteBlobsByUrls", () => {
+  it("deletes up to 100 URLs in one call", async () => {
     // Arrange
-    vi.mocked(list).mockResolvedValue({
-      blobs: [{ url: "https://a" }, { url: "https://b" }],
-    } as never);
+    const urls = Array.from(
+      { length: 100 },
+      (_unused, index) => `https://u/${index}`
+    );
 
     // Act
-    const count = await deleteBlobsByPrefix("u/user/upload/");
+    await deleteBlobsByUrls(urls);
 
     // Assert
-    expect(count).toBe(2);
-    expect(vi.mocked(del).mock.calls[0][0]).toEqual(["https://a", "https://b"]);
+    expect(del).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(del).mock.calls[0][0]).toEqual(urls);
   });
 
-  it("is not an error when nothing is there", async () => {
+  it("splits more than 100 URLs into chunks of at most 100", async () => {
     // Arrange
-    vi.mocked(list).mockResolvedValue({ blobs: [] } as never);
+    const urls = Array.from(
+      { length: 250 },
+      (_unused, index) => `https://u/${index}`
+    );
 
     // Act
-    const count = await deleteBlobsByPrefix("u/user/upload/");
+    await deleteBlobsByUrls(urls);
 
     // Assert
-    expect(count).toBe(0);
+    const chunkSizes = vi
+      .mocked(del)
+      .mock.calls.map(([chunk]) => (chunk as string[]).length);
+    expect(chunkSizes).toEqual([100, 100, 50]);
+  });
+
+  it("makes no call for no URLs", async () => {
+    // Act
+    await deleteBlobsByUrls([]);
+
+    // Assert
     expect(del).not.toHaveBeenCalled();
+  });
+
+  it("bounds every call in time and wraps a failure", async () => {
+    // Arrange
+    vi.mocked(del).mockRejectedValue(new Error("503"));
+
+    // Act
+    const deleting = deleteBlobsByUrls(["https://u/1"]);
+
+    // Assert
+    await expect(deleting).rejects.toBeInstanceOf(BlobStoreError);
+    expect(vi.mocked(del).mock.calls[0][1]).toMatchObject({
+      abortSignal: expect.any(AbortSignal),
+    });
   });
 });
 

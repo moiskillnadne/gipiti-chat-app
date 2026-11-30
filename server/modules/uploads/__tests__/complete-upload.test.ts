@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Upload } from "@/server/db/schema";
 import { BlobStoreError } from "@/server/integrations/blob/blob-store-error";
 import {
-  deleteBlobsByPrefix,
   headBlobByPathname,
   putBlob,
   type StoredBlob,
@@ -25,7 +24,6 @@ vi.mock("@/server/db/connection", () => ({ db: {} }));
 vi.mock("@/server/integrations/blob/store", () => ({
   headBlobByPathname: vi.fn(),
   putBlob: vi.fn(),
-  deleteBlobsByPrefix: vi.fn(),
 }));
 vi.mock("@/server/modules/uploads/attachment-fetch-policy", async () => {
   const actual = await vi.importActual<
@@ -293,7 +291,7 @@ describe("completeUpload: a blob that breaks the policy", () => {
       "unsupported_type",
     ],
   ] as const)(
-    "deletes the folder and rejects a blob that %s",
+    "marks the row rejected for a blob that %s, and leaves the blob alone",
     async (_scenario, blobOverrides, reason) => {
       // Arrange
       vi.mocked(headBlobByPathname).mockResolvedValue(makeBlob(blobOverrides));
@@ -307,55 +305,27 @@ describe("completeUpload: a blob that breaks the policy", () => {
         reason,
         maxSizeBytes: MAX_SIZE,
       });
-      expect(deleteBlobsByPrefix).toHaveBeenCalledWith(FOLDER);
       expect(markUploadRejectedIfPending).toHaveBeenCalledWith({
         uploadId: UPLOAD_ID,
         userId: USER_ID,
         reason,
       });
       expect(markUploadReadyIfPending).not.toHaveBeenCalled();
+      expect(putBlob).not.toHaveBeenCalled();
     }
   );
 
-  it("deletes the folder before it marks the row", async () => {
+  it("makes no store call besides the head when it rejects", async () => {
     // Arrange
-    vi.mocked(headBlobByPathname).mockResolvedValue(
-      makeBlob({ sizeBytes: MAX_SIZE + 1 })
-    );
-    const order: string[] = [];
-    vi.mocked(deleteBlobsByPrefix).mockImplementation(() => {
-      order.push("delete");
-      return Promise.resolve(1);
-    });
-    vi.mocked(markUploadRejectedIfPending).mockImplementation(() => {
-      order.push("mark");
-      return Promise.resolve(
-        makeRow({ status: "rejected", rejectionReason: "file_too_large" })
-      );
-    });
+    vi.mocked(headBlobByPathname).mockResolvedValue(makeBlob({ sizeBytes: 0 }));
 
     // Act
     await complete();
 
     // Assert
-    expect(order).toEqual(["delete", "mark"]);
-  });
-
-  it("keeps the row pending when the blob cannot be deleted", async () => {
-    // Arrange
-    vi.mocked(headBlobByPathname).mockResolvedValue(
-      makeBlob({ sizeBytes: MAX_SIZE + 1 })
-    );
-    vi.mocked(deleteBlobsByPrefix).mockRejectedValue(
-      new BlobStoreError("down")
-    );
-
-    // Act
-    const result = await complete();
-
-    // Assert
-    expect(result).toEqual({ status: "store_unavailable" });
-    expect(markUploadRejectedIfPending).not.toHaveBeenCalled();
+    expect(headBlobByPathname).toHaveBeenCalledTimes(1);
+    expect(fetchAttachmentBytes).not.toHaveBeenCalled();
+    expect(putBlob).not.toHaveBeenCalled();
   });
 
   it("answers from the row when another call finished first", async () => {
@@ -450,7 +420,6 @@ describe("completeUpload: a chat text attachment", () => {
       body: utf8,
       contentType: "text/csv",
     });
-    expect(deleteBlobsByPrefix).not.toHaveBeenCalled();
     expect(
       readyValuesOf(vi.mocked(markUploadReadyIfPending).mock.calls[0][0])
     ).toMatchObject({
@@ -538,7 +507,6 @@ describe("completeUpload: a chat text attachment", () => {
     await complete();
 
     // Assert
-    expect(deleteBlobsByPrefix).not.toHaveBeenCalled();
   });
 });
 

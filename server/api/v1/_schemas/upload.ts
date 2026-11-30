@@ -10,6 +10,11 @@ export const KNOWN_UPLOAD_STATUSES = ["pending", "ready", "rejected"] as const;
 
 /** `data.reason` of a 400 from the upload endpoints (besides plain validation). */
 export const KNOWN_UPLOAD_BAD_REQUEST_REASONS = ["empty_file"] as const;
+/** `data.reason` of a 429 from `POST /uploads`. */
+export const KNOWN_UPLOAD_TOO_MANY_REQUESTS_REASONS = [
+  "rate_limited",
+  "too_many_pending",
+] as const;
 /** `data.reason` of a 413 from the upload endpoints. */
 export const KNOWN_UPLOAD_TOO_LARGE_REASONS = ["file_too_large"] as const;
 /** `data.reason` of a 415 from the upload endpoints. */
@@ -19,6 +24,10 @@ export const KNOWN_UPLOAD_CONFLICT_REASONS = ["upload_not_found"] as const;
 
 export const uploadBadRequestDataSchema = z.object({
   reason: openEnum(KNOWN_UPLOAD_BAD_REQUEST_REASONS),
+});
+
+export const uploadTooManyRequestsDataSchema = z.object({
+  reason: openEnum(KNOWN_UPLOAD_TOO_MANY_REQUESTS_REASONS),
 });
 
 export const uploadTooLargeDataSchema = z.object({

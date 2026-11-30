@@ -5,7 +5,6 @@ import {
 import type { Upload } from "@/server/db/schema";
 import { BlobStoreError } from "@/server/integrations/blob/blob-store-error";
 import {
-  deleteBlobsByPrefix,
   headBlobByPathname,
   putBlob,
   type StoredBlob,
@@ -19,10 +18,7 @@ import {
   markUploadReadyIfPending,
   markUploadRejectedIfPending,
 } from "@/server/modules/uploads/queries/update-upload-outcome";
-import {
-  buildNormalisedPathname,
-  buildUploadFolder,
-} from "@/server/modules/uploads/upload-pathname";
+import { buildNormalisedPathname } from "@/server/modules/uploads/upload-pathname";
 import { shouldNormaliseText } from "@/server/modules/uploads/upload-policy";
 import { UPLOAD_COMPLETION_WINDOW_MS } from "@/server/modules/uploads/upload-windows";
 
@@ -171,13 +167,18 @@ const normaliseText = async (
   return { ...copy, isTruncated };
 };
 
+/**
+ * Marks the row `rejected`. The blob is NOT deleted here: that would reopen
+ * its pathname while the client's token may still be valid, and a second
+ * `PUT` would succeed (with interleaved calls a `ready` row could then lose
+ * its blob). The cron deletes the blob with the row a day later. The store
+ * already enforces the size and type, so in practice only an empty file gets
+ * here.
+ */
 const rejectUpload = async (
   row: Upload,
   reason: UploadRejectionReason
 ): Promise<CompleteUploadResult> => {
-  await deleteBlobsByPrefix(
-    buildUploadFolder({ userId: row.userId, uploadId: row.id })
-  );
   const rejected = await markUploadRejectedIfPending({
     uploadId: row.id,
     userId: row.userId,

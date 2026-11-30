@@ -1,4 +1,4 @@
-import { and, eq, lt, or } from "drizzle-orm";
+import { and, eq, inArray, lt, or } from "drizzle-orm";
 
 import type { DatabaseExecutor } from "@/server/db/connection";
 import { type Upload, upload } from "@/server/db/schema";
@@ -21,43 +21,27 @@ const isStale = ({ pendingBefore, rejectedBefore }: StaleUploadCutoffs) =>
     and(eq(upload.status, "rejected"), lt(upload.createdAt, rejectedBefore))
   );
 
-/** Ids of the oldest stale uploads, at most `limit`. */
-export const listStaleUploadIds = async (
+/**
+ * Locks a batch of the oldest stale uploads, at most `limit`, in one
+ * statement. `SKIP LOCKED`: a row somebody else is working on is left for the
+ * next run. The staleness conditions are part of the same query, so a row
+ * that became `ready` meanwhile is not returned.
+ */
+export const lockStaleUploads = async (
   { cutoffs, limit }: { cutoffs: StaleUploadCutoffs; limit: number },
   executor: DatabaseExecutor
-): Promise<string[]> => {
-  const rows = await executor
-    .select({ id: upload.id })
+): Promise<Upload[]> =>
+  await executor
+    .select()
     .from(upload)
     .where(isStale(cutoffs))
     .orderBy(upload.createdAt)
-    .limit(limit);
-
-  return rows.map(({ id }) => id);
-};
-
-/**
- * Locks one stale upload for deletion. `SKIP LOCKED`: a row somebody else is
- * working on is left for the next run. The conditions are checked again under
- * the lock, so a row that became `ready` meanwhile is not returned.
- */
-export const lockStaleUpload = async (
-  { uploadId, cutoffs }: { uploadId: string; cutoffs: StaleUploadCutoffs },
-  executor: DatabaseExecutor
-): Promise<Upload | null> => {
-  const [row] = await executor
-    .select()
-    .from(upload)
-    .where(and(eq(upload.id, uploadId), isStale(cutoffs)))
-    .limit(1)
+    .limit(limit)
     .for("update", { skipLocked: true });
 
-  return row ?? null;
-};
-
-export const deleteUploadRow = async (
-  { uploadId }: { uploadId: string },
+export const deleteUploadRows = async (
+  { uploadIds }: { uploadIds: string[] },
   executor: DatabaseExecutor
 ): Promise<void> => {
-  await executor.delete(upload).where(eq(upload.id, uploadId));
+  await executor.delete(upload).where(inArray(upload.id, uploadIds));
 };

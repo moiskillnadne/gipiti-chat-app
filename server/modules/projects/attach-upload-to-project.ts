@@ -1,4 +1,5 @@
 import { db } from "@/server/db/connection";
+import { isForeignKeyViolation } from "@/server/db/foreign-key-violation";
 import type { ProjectFile } from "@/server/db/schema";
 import { getProjectOwnedByUser } from "@/server/modules/projects/queries/get-project-owned-by-user";
 import {
@@ -29,15 +30,13 @@ export type AttachUploadResult =
  * The upload row is locked, so two calls at once make one file, and
  * `Upload.attachedAt` is set in the transaction that inserts the file.
  */
-export const attachUploadToProject = async ({
+type AttachInput = { userId: string; projectId: string; uploadId: string };
+
+const attachInTransaction = async ({
   userId,
   projectId,
   uploadId,
-}: {
-  userId: string;
-  projectId: string;
-  uploadId: string;
-}): Promise<AttachUploadResult> =>
+}: AttachInput): Promise<AttachUploadResult> =>
   await db.transaction(async (tx): Promise<AttachUploadResult> => {
     const project = await getProjectOwnedByUser({ projectId, userId }, tx);
     if (!project) {
@@ -94,3 +93,20 @@ export const attachUploadToProject = async ({
 
     return { status: "attached", file };
   });
+
+/**
+ * A project deleted after it was read makes the file's foreign key refuse the
+ * row (SQLSTATE 23503); for the caller that is a project that is not there.
+ */
+export const attachUploadToProject = async (
+  input: AttachInput
+): Promise<AttachUploadResult> => {
+  try {
+    return await attachInTransaction(input);
+  } catch (error) {
+    if (isForeignKeyViolation(error)) {
+      return { status: "project_not_found" };
+    }
+    throw error;
+  }
+};

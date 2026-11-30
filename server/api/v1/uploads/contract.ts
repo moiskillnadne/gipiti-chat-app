@@ -4,7 +4,6 @@ import { callerAccess } from "@/server/api/_kit/caller-access";
 import {
   forbiddenError,
   notFoundError,
-  tooManyRequestsError,
   unauthorizedError,
   upstreamError,
 } from "@/server/api/_kit/common-errors";
@@ -18,6 +17,7 @@ import {
   uploadConflictWithReason,
   uploadEmptyFileWithReason,
   uploadTooLargeWithData,
+  uploadTooManyRequestsWithReason,
   uploadUnsupportedTypeWithData,
 } from "@/server/api/v1/_schemas/upload-errors";
 
@@ -31,7 +31,7 @@ export const uploadsContract = {
       ...uploadEmptyFileWithReason,
       ...uploadTooLargeWithData,
       ...uploadUnsupportedTypeWithData,
-      ...tooManyRequestsError,
+      ...uploadTooManyRequestsWithReason,
     })
     .route({
       method: "POST",
@@ -42,7 +42,7 @@ export const uploadsContract = {
       description: [
         "Checks the file against what the purpose accepts and answers with the request to make: send the file's bytes as the body of `upload.method` to `upload.url` with `upload.headers`, unchanged, before `expiresAt` (15 minutes). The file goes straight to the file store, not through this API. Then call `POST /uploads/{uploadId}/complete`.",
         "",
-        "400 `empty_file` for `sizeBytes: 0`, 413 `file_too_large` (with `data.maxSizeBytes`), 415 `unsupported_type`, 429 after 60 starts in 10 minutes or while 20 uploads of the caller still wait for their bytes. Needs an access token or a browser session.",
+        "400 `empty_file` for `sizeBytes: 0`, 413 `file_too_large` (with `data.maxSizeBytes`), 415 `unsupported_type`, 429 `rate_limited` after 60 starts in 10 minutes (wait a little), 429 `too_many_pending` while 20 uploads of the caller still wait for their bytes (finish or abandon them; one expires after 45 minutes). Needs an access token or a browser session.",
       ].join("\n"),
       tags: UPLOADS_TAGS,
     })
