@@ -1,0 +1,86 @@
+import { db } from "@/server/db/connection";
+import type { ProjectFile } from "@/server/db/schema";
+import { getProjectOwnedByUser } from "@/server/modules/projects/queries/get-project-owned-by-user";
+import {
+  getProjectFileByUploadId,
+  insertProjectFileFromUpload,
+} from "@/server/modules/projects/queries/project-files-of-upload";
+import type { UploadRejectionReason } from "@/server/modules/uploads/complete-upload";
+import { getUploadOfUser } from "@/server/modules/uploads/queries/get-upload-of-user";
+
+export type AttachUploadResult =
+  | { status: "attached"; file: ProjectFile }
+  | { status: "project_not_found" }
+  /**
+   * The upload is unknown, another user's, for another purpose, not `ready`
+   * yet, or already a file of another project.
+   */
+  | { status: "upload_unavailable" }
+  | {
+      status: "upload_rejected";
+      reason: UploadRejectionReason;
+      maxSizeBytes: number;
+    };
+
+/**
+ * Makes a project file from a ready upload of the caller's. A replay (the
+ * same upload and the same project) returns the file that already exists.
+ * The upload row is locked, so two calls at once make one file.
+ */
+export const attachUploadToProject = async ({
+  userId,
+  projectId,
+  uploadId,
+}: {
+  userId: string;
+  projectId: string;
+  uploadId: string;
+}): Promise<AttachUploadResult> =>
+  await db.transaction(async (tx): Promise<AttachUploadResult> => {
+    const project = await getProjectOwnedByUser({ projectId, userId }, tx);
+    if (!project) {
+      return { status: "project_not_found" };
+    }
+
+    const uploadRow = await getUploadOfUser(
+      { uploadId, userId, shouldLock: true },
+      tx
+    );
+    if (!uploadRow || uploadRow.purpose !== "project_file") {
+      return { status: "upload_unavailable" };
+    }
+    if (uploadRow.status === "rejected") {
+      return {
+        status: "upload_rejected",
+        reason: (uploadRow.rejectionReason ??
+          "unsupported_type") as UploadRejectionReason,
+        maxSizeBytes: uploadRow.maxSizeBytes,
+      };
+    }
+    if (uploadRow.status !== "ready" || !uploadRow.url) {
+      return { status: "upload_unavailable" };
+    }
+
+    const existing = await getProjectFileByUploadId({ uploadId }, tx);
+    if (existing) {
+      return existing.projectId === projectId
+        ? { status: "attached", file: existing }
+        : { status: "upload_unavailable" };
+    }
+
+    const file = await insertProjectFileFromUpload(
+      {
+        projectId,
+        userId,
+        uploadId,
+        name: uploadRow.name ?? uploadRow.filename,
+        size: uploadRow.sizeBytes ?? 0,
+        mimeType: uploadRow.mediaType ?? uploadRow.declaredMediaType,
+        blobUrl: uploadRow.url,
+        pathname: uploadRow.pathname,
+      },
+      tx
+    );
+
+    return { status: "attached", file };
+  });
