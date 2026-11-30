@@ -1,20 +1,25 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isAbortError } from "@/client/shared/api/errors";
+import { getPaymentIntentErrorMessage } from "@/client/shared/api/payment-error-message";
+import {
+  createIdempotencyKey,
+  fetchPaymentIntentStatus,
+  getRateLimitWaitMs,
+  PAYMENT_POLL_INTERVAL_MS,
+  startPaymentIntent,
+} from "@/client/shared/api/payment-intent";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { majorToMinorUnits } from "@/lib/billing/money";
+import { clientLog } from "@/lib/client-logger";
 import { useTranslations } from "@/lib/i18n/translate";
-import {
-  buildReceipt,
-  createWidgetOptions,
-  loadCloudPaymentsScript,
-} from "@/lib/payments/cloudpayments-widget";
-import type { PaymentStatusResponse, TopupIntentResponse } from "@/lib/types";
+import { loadCloudPaymentsScript } from "@/lib/payments/cloudpayments-widget";
+import { openPaymentWidget } from "@/lib/payments/open-payment-widget";
 import styles from "./top-up.module.css";
 import {
-  buildStatusUrl,
   checkStatusOnce,
   endOfPolling,
   type PollResult,
@@ -33,13 +38,14 @@ import { TopupUnconfirmed } from "./top-up-unconfirmed";
 import { useTopupAmount } from "./use-topup-amount";
 
 const DEFAULT_AMOUNT_MAJOR = 1000;
-const POLL_INTERVAL_MS = 2000;
 const MAX_POLL_ATTEMPTS = 60;
 
 type TopUpDialogProps = {
   isOpen: boolean;
   /** Lower bound in MAJOR units; lowered for testers (matches the server). */
   minAmountMajor: number;
+  /** The exponent of the balance's currency (2 for RUB), to send the amount in minor units. */
+  minorUnits: number;
   onOpenChange: (open: boolean) => void;
 };
 
@@ -60,12 +66,13 @@ function delay(ms: number, signal: AbortSignal): Promise<void> {
 export function TopUpDialog({
   isOpen,
   minAmountMajor,
+  minorUnits,
   onOpenChange,
 }: TopUpDialogProps) {
-  const { data: session } = useSession();
   const router = useRouter();
   const isMobile = useIsMobile();
   const t = useTranslations("auth.subscription.balance.topup");
+  const tErrors = useTranslations("errors");
 
   const amount = useTopupAmount(DEFAULT_AMOUNT_MAJOR, minAmountMajor);
   const [stage, setStage] = useState<TopupStage>({
@@ -79,10 +86,10 @@ export function TopUpDialog({
   // Prevents onComplete — which also fires after success/fail — from
   // downgrading the stage back to "amount".
   const resolvedRef = useRef(false);
-  // Session id of the payment flow this dialog currently shows. Widget and
+  // Intent id of the payment flow this dialog currently shows. Widget and
   // polling callbacks of an abandoned flow (dialog closed, «Не ждать» before
   // the widget answered, «Попробовать снова») compare against it and stop.
-  const flowSessionIdRef = useRef<string | null>(null);
+  const flowIntentIdRef = useRef<string | null>(null);
 
   const stopPolling = useCallback(() => {
     abortRef.current?.abort();
@@ -102,7 +109,7 @@ export function TopUpDialog({
 
   const resetFlow = useCallback(() => {
     stopPolling();
-    flowSessionIdRef.current = null;
+    flowIntentIdRef.current = null;
     resolvedRef.current = false;
     setSubmitError(null);
     setStage({ name: "amount", isSubmitting: false });
@@ -125,15 +132,15 @@ export function TopUpDialog({
   );
 
   const applyPollResult = useCallback(
-    (result: PollResult, sessionId: string, amountMajor: number) => {
-      if (flowSessionIdRef.current !== sessionId) {
+    (result: PollResult, intentId: string, amountMajor: number) => {
+      if (flowIntentIdRef.current !== intentId) {
         return;
       }
       if (result.kind === "succeeded") {
         // Re-render the server page so the hero pools update behind us.
         router.refresh();
       }
-      const nextStage = stageFromPollResult(result, { sessionId, amountMajor });
+      const nextStage = stageFromPollResult(result, { intentId, amountMajor });
       if (nextStage) {
         setStage(nextStage);
       }
@@ -142,7 +149,7 @@ export function TopUpDialog({
   );
 
   const pollStatus = useCallback(
-    async (paymentSessionId: string, amountMajor: number) => {
+    async (paymentIntentId: string, amountMajor: number) => {
       stopPolling();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -155,44 +162,39 @@ export function TopUpDialog({
         }
 
         try {
-          const res = await fetch(buildStatusUrl(paymentSessionId), {
-            signal,
-          });
-
-          if (res.status === 429) {
-            // Shared per-IP limiter — back off a little harder.
-            await delay(POLL_INTERVAL_MS * 2, signal);
-            continue;
-          }
-
-          if (res.ok) {
-            hasReachedServer = true;
-            const data: PaymentStatusResponse = await res.json();
-            // Reset or reopened while the body was read: drop the result.
-            if (signal.aborted) {
-              return;
-            }
-            const result = readStatusResponse(data);
-
-            if (result) {
-              applyPollResult(result, paymentSessionId, amountMajor);
-              return;
-            }
-          }
-        } catch {
-          // A network error is retried; if none succeeds the user sees
-          // the "could not reach the server" screen.
+          const data = await fetchPaymentIntentStatus(paymentIntentId, signal);
+          hasReachedServer = true;
+          // Reset or reopened while the answer came: drop the result.
           if (signal.aborted) {
             return;
           }
+          const result = readStatusResponse(data);
+
+          if (result) {
+            applyPollResult(result, paymentIntentId, amountMajor);
+            return;
+          }
+        } catch (error) {
+          // A failed request is retried; if none succeeds the user sees
+          // the "could not reach the server" screen.
+          if (signal.aborted || isAbortError(error)) {
+            return;
+          }
+          const rateLimitWaitMs = getRateLimitWaitMs(error);
+          if (rateLimitWaitMs !== null) {
+            // The server answered, so it is reachable; wait as long as it asks.
+            hasReachedServer = true;
+            await delay(rateLimitWaitMs, signal);
+            continue;
+          }
         }
 
-        await delay(POLL_INTERVAL_MS, signal);
+        await delay(PAYMENT_POLL_INTERVAL_MS, signal);
       }
 
       applyPollResult(
         endOfPolling({ isAborted: signal.aborted, hasReachedServer }),
-        paymentSessionId,
+        paymentIntentId,
         amountMajor
       );
     },
@@ -204,58 +206,31 @@ export function TopUpDialog({
       return;
     }
 
-    const userId = session?.user?.id;
-    const email = session?.user?.email;
-    const publicId = process.env.NEXT_PUBLIC_CLOUDPAYMENTS_PUBLIC_ID;
-
-    if (!(userId && email && publicId)) {
-      setSubmitError(t("createError"));
-      return;
-    }
-
     setSubmitError(null);
     setStage({ name: "amount", isSubmitting: true });
 
     try {
+      // The script first: a page that cannot load it makes no intent.
       await loadCloudPaymentsScript();
 
-      const res = await fetch("/api/topup/create-intent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: amount.value }),
-      });
-
-      if (!res.ok) {
-        throw new Error("Failed to create top-up intent");
-      }
-
-      const intent: TopupIntentResponse = await res.json();
       const amountMajor = amount.value;
-      const receipt = buildReceipt(t("title"), amountMajor, email);
-      const widget = new window.cp.CloudPayments(createWidgetOptions(email));
+      // One key per submit; a retry of a lost answer reuses it (inside).
+      const intent = await startPaymentIntent(
+        {
+          kind: "topup",
+          amountMinor: majorToMinorUnits(amountMajor, minorUnits),
+        },
+        createIdempotencyKey()
+      );
 
       resolvedRef.current = false;
-      flowSessionIdRef.current = intent.sessionId;
+      flowIntentIdRef.current = intent.id;
       const isCurrentFlow = (): boolean =>
-        flowSessionIdRef.current === intent.sessionId;
+        flowIntentIdRef.current === intent.id;
 
-      widget.pay(
-        "charge",
-        {
-          publicId,
-          description: t("title"),
-          amount: amountMajor,
-          currency: "RUB",
-          accountId: userId,
-          email,
-          skin: "classic",
-          data: {
-            kind: "topup",
-            sessionId: intent.sessionId,
-            CloudPayments: { CustomerReceipt: receipt },
-          },
-        },
-        {
+      openPaymentWidget({
+        cloudpayments: intent.cloudpayments,
+        callbacks: {
           onSuccess: () => {
             if (!isCurrentFlow()) {
               // Paid in a widget the dialog stopped following: the webhook
@@ -268,16 +243,16 @@ export function TopUpDialog({
             // leave the declined screen up: show the waiting screen again.
             setStage({
               name: "processing",
-              sessionId: intent.sessionId,
+              intentId: intent.id,
               amountMajor,
             });
-            pollStatus(intent.sessionId, amountMajor).catch(() => {
+            pollStatus(intent.id, amountMajor).catch(() => {
               if (!isCurrentFlow()) {
                 return;
               }
               setStage(
                 unconfirmedStage(
-                  { sessionId: intent.sessionId, amountMajor },
+                  { intentId: intent.id, amountMajor },
                   "unreachable"
                 )
               );
@@ -301,23 +276,29 @@ export function TopUpDialog({
               setStage({ name: "amount", isSubmitting: false });
             }
           },
-        }
-      );
+        },
+      });
 
       setStage({
         name: "processing",
-        sessionId: intent.sessionId,
+        intentId: intent.id,
         amountMajor,
       });
-    } catch {
-      setSubmitError(t("createError"));
+    } catch (error) {
+      clientLog.error("[TopUp] Could not start a top-up payment", {
+        message: error instanceof Error ? error.name : "unknown",
+      });
+      const message = getPaymentIntentErrorMessage(error);
+      setSubmitError(
+        message ? tErrors(message.key, message.values) : t("createError")
+      );
       setStage({ name: "amount", isSubmitting: false });
     }
-  }, [amount, session, t, pollStatus, router]);
+  }, [amount, minorUnits, t, tErrors, pollStatus, router]);
 
   const handleRetry = useCallback(() => {
     stopPolling();
-    flowSessionIdRef.current = null;
+    flowIntentIdRef.current = null;
     resolvedRef.current = false;
     setStage({ name: "amount", isSubmitting: false });
   }, [stopPolling]);
@@ -346,7 +327,7 @@ export function TopUpDialog({
     setStage({ ...stage, isChecking: true });
     // The balance on the page behind the dialog may have changed meanwhile.
     router.refresh();
-    const result = await checkStatusOnce(stage.sessionId, controller.signal);
+    const result = await checkStatusOnce(stage.intentId, controller.signal);
     // Closed while checking: the dialog has already been reset.
     if (controller.signal.aborted) {
       return;
@@ -355,7 +336,7 @@ export function TopUpDialog({
       setStage(unconfirmedStage(stage, result.cause, true));
       return;
     }
-    applyPollResult(result, stage.sessionId, stage.amountMajor);
+    applyPollResult(result, stage.intentId, stage.amountMajor);
   }, [stage, router, applyPollResult, stopPolling]);
 
   const stageTitleKeys: Record<TopupStage["name"], string> = {
