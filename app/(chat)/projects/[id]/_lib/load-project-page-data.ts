@@ -28,7 +28,12 @@ export const loadProjectPageData = (
 
       return { project, files: files.items };
     } catch (error) {
-      if (error instanceof ORPCError && error.code === "NOT_FOUND") {
+      // `isValidUUID` is looser than the API's id check: an id the API calls
+      // malformed is no project either.
+      if (
+        error instanceof ORPCError &&
+        (error.code === "NOT_FOUND" || error.code === "BAD_REQUEST")
+      ) {
         notFound();
       }
 

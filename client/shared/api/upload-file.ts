@@ -1,6 +1,12 @@
-import { isAbortError } from "@/client/shared/api/errors";
+import {
+  getApiErrorCode,
+  getApiErrorReason,
+  isAbortError,
+  isApiError,
+} from "@/client/shared/api/errors";
 import { api } from "@/client/shared/api/orpc-client";
 import type { ApiOutputs } from "@/client/shared/api/types";
+import { clientLog } from "@/lib/client-logger";
 
 type CompleteUploadDto = ApiOutputs["uploads"]["complete"];
 
@@ -13,7 +19,8 @@ export const UPLOAD_CONCURRENCY = 3;
 /** What the store answered to the file's bytes. */
 export type PutOutcome =
   | { kind: "sent"; status: number }
-  | { kind: "network_error" };
+  | { kind: "network_error" }
+  | { kind: "timeout" };
 
 /** A file the API has accepted and stored. */
 export type ReadyUpload = {
@@ -36,9 +43,43 @@ export type UploadResult =
   | { status: "failed"; error: unknown; put: PutOutcome | null }
   | { status: "aborted" };
 
+/** Waits `delayMs`; resolves early when the signal aborts. */
+export type Sleep = (delayMs: number, signal?: AbortSignal) => Promise<void>;
+
+export type UploadTiming = {
+  /** Waits before the 2nd, 3rd... attempt of `complete`; its length bounds the retries. */
+  completeRetryDelaysMs: readonly number[];
+  /** The PUT is cut after this long (the signed token lives 15 minutes). */
+  putTimeoutMs: number;
+  sleep: Sleep;
+};
+
 export type UploadFileOptions = {
   purpose: UploadPurpose;
   signal?: AbortSignal;
+  /** For tests: the delays and the timeout. */
+  timing?: Partial<UploadTiming>;
+};
+
+const sleepWithSignal: Sleep = (delayMs, signal) =>
+  new Promise<void>((resolve) => {
+    if (signal?.aborted) {
+      resolve();
+      return;
+    }
+    const finish = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, delayMs);
+    signal?.addEventListener("abort", finish, { once: true });
+  });
+
+const DEFAULT_TIMING: UploadTiming = {
+  completeRetryDelaysMs: [500, 1500],
+  putTimeoutMs: 10 * 60 * 1000,
+  sleep: sleepWithSignal,
 };
 
 const toReadyUpload = (completed: CompleteUploadDto): ReadyUpload => ({
@@ -52,34 +93,121 @@ const toReadyUpload = (completed: CompleteUploadDto): ReadyUpload => ({
 
 type StartedUpload = Awaited<ReturnType<typeof api.uploads.start>>;
 
+const isTimeoutError = (error: unknown): boolean =>
+  error instanceof Error && error.name === "TimeoutError";
+
+const isPutSuccessful = (put: PutOutcome): boolean =>
+  put.kind === "sent" && put.status >= 200 && put.status < 300;
+
 /**
- * Sends the bytes with the request the server built, unchanged: its method,
- * its URL and exactly its headers, no credentials. It never retries: the store
- * refuses a second write to the same pathname. Whatever the store answers is
- * only reported; `complete` decides.
+ * Sends the bytes with the request the server built: its method, its URL and
+ * exactly its headers, no credentials, no redirects. The body is an untyped
+ * `Blob`, so the browser adds no `Content-Type` of its own (the store reads
+ * `x-content-type`). It never retries: the store refuses a second write to the
+ * same pathname. It is cut after `putTimeoutMs`. Whatever the store answers is
+ * only reported; `complete` decides. Only an abort by the caller is thrown.
  */
 const sendBytes = async (
   file: File,
   request: StartedUpload["upload"],
-  signal: AbortSignal | undefined
+  signal: AbortSignal | undefined,
+  putTimeoutMs: number
 ): Promise<PutOutcome> => {
+  const timeoutSignal = AbortSignal.timeout(putTimeoutMs);
   try {
     const response = await fetch(request.url, {
       method: request.method,
       headers: request.headers,
-      body: file,
+      body: new Blob([file]),
       credentials: "omit",
-      signal,
+      redirect: "error",
+      signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
     });
 
     return { kind: "sent", status: response.status };
   } catch (error) {
-    if (isAbortError(error)) {
+    if (signal?.aborted) {
       throw error;
     }
 
-    return { kind: "network_error" };
+    return isTimeoutError(error) || timeoutSignal.aborted
+      ? { kind: "timeout" }
+      : { kind: "network_error" };
   }
+};
+
+/**
+ * Whether a failed `complete` may be asked again: it is idempotent. A store
+ * failure (502), a lost request, and a 409 `upload_not_found` after a PUT that
+ * answered 2xx (the file may not be visible yet) are transient; a refusal
+ * (4xx) and a 409 after a failed PUT are final.
+ */
+const isCompleteRetryable = (error: unknown, put: PutOutcome): boolean => {
+  if (!isApiError(error)) {
+    return true;
+  }
+  const code = getApiErrorCode(error);
+  if (code === "UPSTREAM_ERROR") {
+    return true;
+  }
+
+  return (
+    code === "CONFLICT" &&
+    getApiErrorReason(error) === "upload_not_found" &&
+    isPutSuccessful(put)
+  );
+};
+
+type CompleteOutcome =
+  | { kind: "done"; completed: CompleteUploadDto }
+  | { kind: "aborted" }
+  | { kind: "failed"; error: unknown };
+
+const completeWithRetries = async (
+  uploadId: string,
+  put: PutOutcome,
+  signal: AbortSignal | undefined,
+  { completeRetryDelaysMs, sleep }: UploadTiming
+): Promise<CompleteOutcome> => {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const completed = await api.uploads.complete({ uploadId }, { signal });
+
+      return { kind: "done", completed };
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted) {
+        return { kind: "aborted" };
+      }
+      const delayMs = completeRetryDelaysMs[attempt];
+      if (delayMs === undefined || !isCompleteRetryable(error, put)) {
+        return { kind: "failed", error };
+      }
+      await sleep(delayMs, signal);
+      if (signal?.aborted) {
+        return { kind: "aborted" };
+      }
+    }
+  }
+};
+
+/**
+ * One log entry for an upload whose bytes did not reach the store (a blocked
+ * host, a timeout, an HTTP error): the purpose, what the store answered, the
+ * API code, the size and the type. Never the name, a URL or a token.
+ */
+const logFailedPut = (
+  file: File,
+  purpose: UploadPurpose,
+  put: PutOutcome,
+  error: unknown
+): void => {
+  clientLog.error("Upload failed: the store did not take the file", {
+    purpose,
+    put: put.kind === "sent" ? { kind: put.kind, status: put.status } : put,
+    errorCode: getApiErrorCode(error),
+    sizeBytes: file.size,
+    mediaType: file.type || null,
+  });
 };
 
 /**
@@ -87,15 +215,17 @@ const sendBytes = async (
  * `POST /uploads/{id}/complete`.
  *
  * - `complete` is called after any answer of the store (a lost answer may
- *   still have written the file), and its answer decides.
+ *   still have written the file), and its answer decides. It is tried up to
+ *   three times for transient failures; the PUT is never repeated.
  * - A 409 `upload_not_found` after a PUT that did not succeed is a failed
- *   upload, with the PUT's outcome kept in the result.
- * - An abort cancels the PUT and skips `complete`.
+ *   upload, with the PUT's outcome kept in the result and logged once.
+ * - An abort cancels the PUT, stops the retries and skips `complete`.
  */
 export const uploadFile = async (
   file: File,
-  { purpose, signal }: UploadFileOptions
+  { purpose, signal, timing }: UploadFileOptions
 ): Promise<UploadResult> => {
+  const resolvedTiming = { ...DEFAULT_TIMING, ...timing };
   let started: StartedUpload;
   try {
     started = await api.uploads.start(
@@ -115,26 +245,33 @@ export const uploadFile = async (
 
   let put: PutOutcome;
   try {
-    put = await sendBytes(file, started.upload, signal);
+    put = await sendBytes(
+      file,
+      started.upload,
+      signal,
+      resolvedTiming.putTimeoutMs
+    );
   } catch {
     return { status: "aborted" };
   }
 
-  try {
-    const completed = await api.uploads.complete(
-      { uploadId: started.id },
-      { signal }
-    );
-
-    return { status: "ready", file: toReadyUpload(completed) };
-  } catch (error) {
-    if (isAbortError(error)) {
-      return { status: "aborted" };
-    }
-    // A 409 `upload_not_found` after a PUT that did not succeed is the PUT's
-    // failure: `put` keeps its outcome for the log.
-    return { status: "failed", error, put };
+  const outcome = await completeWithRetries(
+    started.id,
+    put,
+    signal,
+    resolvedTiming
+  );
+  if (outcome.kind === "done") {
+    return { status: "ready", file: toReadyUpload(outcome.completed) };
   }
+  if (outcome.kind === "aborted") {
+    return { status: "aborted" };
+  }
+  if (!isPutSuccessful(put)) {
+    logFailedPut(file, purpose, put, outcome.error);
+  }
+
+  return { status: "failed", error: outcome.error, put };
 };
 
 type BatchOptions = UploadFileOptions & {

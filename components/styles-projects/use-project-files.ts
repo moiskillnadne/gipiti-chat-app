@@ -37,10 +37,11 @@ export const useProjectFiles = (
   const [isUploading, setIsUploading] = useState(false);
 
   const showFileError = useCallback(
-    (error: unknown, fileName: string) => {
+    (error: unknown, fileName: string, stage: "upload" | "attach") => {
       const message = getUploadErrorMessage(error, {
         purpose: "project_file",
         fileName,
+        stage,
       });
       if (message) {
         toast({
@@ -59,7 +60,7 @@ export const useProjectFiles = (
         return;
       }
       if (upload.status === "failed") {
-        showFileError(upload.error, file.name);
+        showFileError(upload.error, file.name, "upload");
         return;
       }
       try {
@@ -69,7 +70,7 @@ export const useProjectFiles = (
         });
         setFiles((current) => [attached, ...current]);
       } catch (error) {
-        showFileError(error, file.name);
+        showFileError(error, file.name, "attach");
       }
     },
     [projectId, showFileError]

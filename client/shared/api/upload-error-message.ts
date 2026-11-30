@@ -27,11 +27,17 @@ const UNSUPPORTED_TYPE_KEY_BY_PURPOSE: Record<
  * the generic "could not upload". Failures that are not about the file
  * (signed out, offline) fall back to the generic API texts.
  *
+ * `stage` says which call failed: `attach` keeps NOT_FOUND as "project gone".
+ *
  * Returns `null` when the call was cancelled by the page itself.
  */
 export const getUploadErrorMessage = (
   error: unknown,
-  { purpose, fileName }: { purpose: UploadPurpose; fileName: string }
+  {
+    purpose,
+    fileName,
+    stage = "upload",
+  }: { purpose: UploadPurpose; fileName: string; stage?: "upload" | "attach" }
 ): ErrorMessage | null => {
   const code = getApiErrorCode(error);
   const reason = getApiErrorReason(error);
@@ -58,7 +64,9 @@ export const getUploadErrorMessage = (
   if (code === "UPSTREAM_ERROR" || code === "BAD_GATEWAY") {
     return { key: keys.uploadStoreUnavailable, values: {} };
   }
-  if (code === "CONFLICT") {
+  // From `complete` a 404 is an upload that expired or is unknown; from the
+  // attach call it means the project is gone, which the generic text says.
+  if (code === "CONFLICT" || (code === "NOT_FOUND" && stage === "upload")) {
     return { key: keys.uploadFailed, values: {} };
   }
 

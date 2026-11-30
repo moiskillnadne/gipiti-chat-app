@@ -107,6 +107,26 @@ describe("getUploadErrorMessage", () => {
     expect(message?.key).toBe("api.uploadFailed");
   });
 
+  it("reports an expired upload (404 from complete) as a failed upload", () => {
+    // Act
+    const message = describeUpload(new ORPCError("NOT_FOUND"));
+
+    // Assert
+    expect(message?.key).toBe("api.uploadFailed");
+  });
+
+  it("keeps the generic not-found text for the attach call, where the project is gone", () => {
+    // Act
+    const message = getUploadErrorMessage(new ORPCError("NOT_FOUND"), {
+      purpose: "project_file",
+      fileName: FILE_NAME,
+      stage: "attach",
+    });
+
+    // Assert
+    expect(message?.key).toBe("api.NOT_FOUND");
+  });
+
   it("falls back to the failed-upload text for an unknown failure", () => {
     // Act
     const message = describeUpload(new Error("boom"));

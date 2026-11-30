@@ -228,6 +228,8 @@ const expectStoreWriteMatches = (
     expect(write.headers[name.toLowerCase()]).toBe(value);
   }
   expect(write.headers.cookie).toBeUndefined();
+  // The body carries no type of its own, so the browser adds no Content-Type.
+  expect(write.headers["content-type"]).toBeUndefined();
   expect(write.body?.equals(fileBytes)).toBe(true);
 };
 
@@ -297,6 +299,10 @@ test.describe("Projects and uploads on /api/v1", () => {
     await expect(page.locator(".editor-v1-switch.on")).toBeVisible();
 
     // Delete: back on the list, and the project is gone from it.
+    const listReadsBeforeDelete = requests.filter(
+      ({ method, pathname }) =>
+        method === "GET" && pathname === V1_PROJECTS_PATH
+    ).length;
     await page
       .locator(".editor-v1-save-bar")
       .getByRole("button", { name: "Удалить" })
@@ -308,6 +314,17 @@ test.describe("Projects and uploads on /api/v1", () => {
     await page.waitForURL(PROJECTS_LIST_URL_REGEX, {
       timeout: TIMEOUTS.formSubmission,
     });
+    // Wait for the refreshed list before asserting the card is gone: an empty
+    // page would pass the check too.
+    await expect
+      .poll(
+        () =>
+          requests.filter(
+            ({ method, pathname }) =>
+              method === "GET" && pathname === V1_PROJECTS_PATH
+          ).length
+      )
+      .toBeGreaterThan(listReadsBeforeDelete);
     await expect(page.getByText(renamedName)).toHaveCount(0);
 
     expect(hasRequest(requests, "POST", V1_PROJECTS_PATH)).toBe(true);
@@ -429,7 +446,17 @@ test.describe("Projects and uploads on /api/v1", () => {
 
     await expect(page.getByRole("link", { name: fileName })).toBeVisible();
     const startedUpload = await started;
-    expect(storeWrites).toHaveLength(1);
+    // The chip and the start answer can come before the page's PUT is seen.
+    await expect.poll(() => storeWrites.length).toBe(1);
+    await expect
+      .poll(() =>
+        hasRequest(
+          requests,
+          "POST",
+          `${V1_UPLOADS_PATH}/${startedUpload.id}/complete`
+        )
+      )
+      .toBe(true);
     expectStoreWriteMatches(storeWrites[0], startedUpload, fileBytes);
 
     const startIndex = indexOfRequest(
@@ -507,7 +534,17 @@ test.describe("Projects and uploads on /api/v1", () => {
       fileName
     );
     const startedUpload = await started;
-    expect(storeWrites).toHaveLength(1);
+    // The chip and the start answer can come before the page's PUT is seen.
+    await expect.poll(() => storeWrites.length).toBe(1);
+    await expect
+      .poll(() =>
+        hasRequest(
+          requests,
+          "POST",
+          `${V1_UPLOADS_PATH}/${startedUpload.id}/complete`
+        )
+      )
+      .toBe(true);
     expectStoreWriteMatches(storeWrites[0], startedUpload, fileBytes);
     expect(
       JSON.parse(
