@@ -1,6 +1,6 @@
 "use client";
 
-import type { Project, ProjectFile } from "@/server/db/schema";
+import type { ProjectDto, ProjectFileDto } from "@/client/shared/api/types";
 
 import { EditorV1 } from "./styles-projects/editor-v1";
 
@@ -8,8 +8,8 @@ export function ProjectDetail({
   initialProject,
   initialFiles,
 }: {
-  initialProject: Project;
-  initialFiles: ProjectFile[];
+  initialProject: ProjectDto;
+  initialFiles: ProjectFileDto[];
 }) {
   return (
     <EditorV1

@@ -5,6 +5,12 @@ import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useCallback, useMemo, useState } from "react";
 
+import {
+  getApiErrorCode,
+  getApiErrorMessageKey,
+} from "@/client/shared/api/errors";
+import { api } from "@/client/shared/api/orpc-client";
+import { getProjectLimitMessage } from "@/client/shared/api/project-error-message";
 import { useTranslations } from "@/lib/i18n/translate";
 import { getSwatchClass, resolveSwatchClass } from "@/lib/utils/swatch";
 
@@ -44,7 +50,7 @@ export type GalleryTemplate = {
   id: string;
   nameKey: string;
   previewKey: string;
-  payload: Record<string, unknown>;
+  contextEntries: readonly string[];
 };
 
 export type EntityGalleryLabels = {
@@ -86,7 +92,6 @@ export type EntityGalleryLabels = {
 
 export type EntityGalleryConfig<T extends GalleryEntity> = {
   kind: EntityKind;
-  apiEndpoint: string;
   detailRoute: (id: string) => string;
   entities: T[];
   isLoading: boolean;
@@ -112,7 +117,6 @@ export function EntityGallery<T extends GalleryEntity>({
   const router = useRouter();
   const {
     kind,
-    apiEndpoint,
     detailRoute,
     entities,
     refreshEntities,
@@ -123,6 +127,7 @@ export function EntityGallery<T extends GalleryEntity>({
   } = config;
 
   const tTemplates = useTranslations(templateNamespace);
+  const tErrors = useTranslations("errors");
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterValue>("all");
@@ -164,6 +169,21 @@ export function EntityGallery<T extends GalleryEntity>({
       });
   }, [entities, search, filter, sort]);
 
+  /** The project-limit text when that is why saving failed, else the page's own. */
+  const describeSaveError = useCallback(
+    (error: unknown): string => {
+      const limitMessage = getProjectLimitMessage(error);
+      if (limitMessage) {
+        return tErrors(limitMessage.key, limitMessage.values);
+      }
+      const errorKey = getApiErrorMessageKey(error);
+      return errorKey === "api.UNAUTHORIZED" || errorKey === "api.network"
+        ? tErrors(errorKey)
+        : labels.saveError;
+    },
+    [tErrors, labels.saveError]
+  );
+
   const handleCreate = useCallback(async () => {
     const trimmedName = createName.trim();
     if (!trimmedName || isCreating) {
@@ -171,80 +191,52 @@ export function EntityGallery<T extends GalleryEntity>({
     }
     setIsCreating(true);
     try {
-      const response = await fetch(apiEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: trimmedName }),
-      });
-      if (!response.ok) {
-        throw new Error("Failed to create entity");
-      }
-      const created: { id: string } = await response.json();
+      const created = await api.projects.create({ name: trimmedName });
       refreshEntities();
       setIsCreateOpen(false);
       setCreateName("");
       router.push(detailRoute(created.id));
-    } catch {
-      toast({ type: "error", description: labels.saveError });
+    } catch (error) {
+      toast({ type: "error", description: describeSaveError(error) });
     } finally {
       setIsCreating(false);
     }
   }, [
     createName,
     isCreating,
-    apiEndpoint,
     refreshEntities,
     router,
     detailRoute,
-    labels.saveError,
+    describeSaveError,
   ]);
 
   const handleTemplateClick = useCallback(
     async (template: GalleryTemplate) => {
       try {
         const name = tTemplates(template.nameKey);
-        const response = await fetch(apiEndpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, ...template.payload }),
+        const created = await api.projects.create({
+          name,
+          contextEntries: [...template.contextEntries],
         });
-        if (!response.ok) {
-          throw new Error("Failed to create from template");
-        }
-        const created: { id: string } = await response.json();
         refreshEntities();
         router.push(detailRoute(created.id));
-      } catch {
-        toast({ type: "error", description: labels.saveError });
+      } catch (error) {
+        toast({ type: "error", description: describeSaveError(error) });
       }
     },
-    [
-      apiEndpoint,
-      refreshEntities,
-      router,
-      detailRoute,
-      tTemplates,
-      labels.saveError,
-    ]
+    [refreshEntities, router, detailRoute, tTemplates, describeSaveError]
   );
 
   const handleTogglePin = useCallback(
     async (item: T) => {
       try {
-        const response = await fetch(apiEndpoint, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: item.id, pinned: !item.pinned }),
-        });
-        if (!response.ok) {
-          throw new Error("Failed to toggle pin");
-        }
+        await api.projects.update({ projectId: item.id, pinned: !item.pinned });
         refreshEntities();
-      } catch {
-        toast({ type: "error", description: labels.saveError });
+      } catch (error) {
+        toast({ type: "error", description: describeSaveError(error) });
       }
     },
-    [apiEndpoint, refreshEntities, labels.saveError]
+    [refreshEntities, describeSaveError]
   );
 
   const handleDelete = useCallback(async () => {
@@ -252,21 +244,21 @@ export function EntityGallery<T extends GalleryEntity>({
       return;
     }
     try {
-      await fetch(`${apiEndpoint}?id=${deleteTarget.id}`, { method: "DELETE" });
+      await api.projects.remove({ projectId: deleteTarget.id });
       toast({ type: "success", description: labels.deleteSuccess });
       refreshEntities();
-    } catch {
-      toast({ type: "error", description: labels.deleteError });
+    } catch (error) {
+      // Already gone (another tab, a retry): the list only needs a refresh.
+      if (getApiErrorCode(error) === "NOT_FOUND") {
+        toast({ type: "success", description: labels.deleteSuccess });
+        refreshEntities();
+      } else {
+        toast({ type: "error", description: labels.deleteError });
+      }
     } finally {
       setDeleteTarget(null);
     }
-  }, [
-    deleteTarget,
-    apiEndpoint,
-    refreshEntities,
-    labels.deleteSuccess,
-    labels.deleteError,
-  ]);
+  }, [deleteTarget, refreshEntities, labels.deleteSuccess, labels.deleteError]);
 
   const closeCreate = () => {
     setIsCreateOpen(false);

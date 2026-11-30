@@ -44,7 +44,6 @@
       "currentLanguage": "Язык"
     },
     "toasts": {
-      "uploadFailed": "Не удалось загрузить файл, попробуйте снова!",
       "waitForResponse": "Пожалуйста, дождитесь завершения ответа модели!",
       "noTextToCopy": "Нет текста для копирования!",
       "copiedToClipboard": "Скопировано в буфер обмена!",
@@ -791,9 +790,6 @@
       "attachDocumentNoPdfDesc": "DOCX · CSV · эта модель не читает PDF",
       "attachCode": "Код или текст",
       "attachCodeDesc": "MD · TXT · TS · JS · JSON",
-      "uploadEmpty": "Файл «{name}» пустой. Если он лежит в iCloud или OneDrive, сначала скачайте его на устройство.",
-      "uploadTooLarge": "Файл больше 10 МБ — выберите файл поменьше.",
-      "uploadUnsupportedType": "Поддерживаются JPEG, PNG, PDF, DOCX, CSV, MD, TXT и файлы с кодом.",
       "pdfNotSupported": "Эта модель не читает PDF — файл не прикреплён. Выберите другую модель или вставьте текст.",
       "uploadTruncated": "Файл «{name}» очень большой: модель увидит только его начало (около 200 000 символов).",
       "kbdHintSend": "отправить",
@@ -1901,7 +1897,6 @@
       "help": "PDF, DOCX, TXT — до 25 МБ каждый. Модель прочитает их перед ответом.",
       "dropzone": "Перетащите файл или нажмите, чтобы выбрать",
       "uploading": "Загрузка…",
-      "uploadError": "Не удалось загрузить файл",
       "deleteError": "Не удалось удалить файл",
       "deleteFile": "Удалить файл {name}",
       "fileCount": "{count, plural, =0 {нет файлов} one {# файл} few {# файла} many {# файлов} other {# файлов}}"

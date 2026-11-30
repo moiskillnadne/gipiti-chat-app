@@ -87,3 +87,6 @@ export const getTransactionPageKey = (
   TRANSACTION_PAGE_SIZE,
   cursor,
 ];
+
+/** The caller's projects (the whole list). The composer picker and the gallery share it. */
+export const PROJECTS_SWR_KEY = ["v1", "projects"] as const;

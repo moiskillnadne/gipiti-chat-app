@@ -13,16 +13,20 @@ import {
 } from "react";
 import useSWR from "swr";
 import { saveProjectAsCookie } from "@/app/(chat)/actions";
-import { fetcher } from "@/lib/utils";
-import type { Project } from "@/server/db/schema";
+import { api } from "@/client/shared/api/orpc-client";
+import { PROJECTS_SWR_KEY } from "@/client/shared/api/swr-keys";
+import type { ProjectDto } from "@/client/shared/api/types";
 
 type ProjectContextValue = {
   currentProjectId: string | null;
   setProjectId: (projectId: string | null) => void;
-  projects: Project[];
+  projects: ProjectDto[];
   isLoading: boolean;
   refreshProjects: () => void;
 };
+
+const fetchProjects = async (): Promise<ProjectDto[]> =>
+  (await api.projects.list()).items;
 
 const ProjectContext = createContext<ProjectContextValue | undefined>(
   undefined
@@ -48,7 +52,7 @@ export function ProjectProvider({
     data: projects,
     isLoading,
     mutate: refreshProjects,
-  } = useSWR<Project[]>("/api/projects", fetcher);
+  } = useSWR<ProjectDto[]>(PROJECTS_SWR_KEY, fetchProjects);
 
   // Clear selected project if it was deleted
   useEffect(() => {

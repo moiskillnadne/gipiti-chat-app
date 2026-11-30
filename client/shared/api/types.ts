@@ -60,3 +60,10 @@ export type SubscriptionDto = NonNullable<
 
 /** The top-up bounds of the signed-in user (null for a currency that cannot top up). */
 export type TopupBoundsDto = ApiOutputs["me"]["get"]["topup"];
+
+/** A project as it arrives on the wire. */
+export type ProjectDto = ApiOutputs["projects"]["get"];
+
+/** A file of a project as it arrives on the wire. */
+export type ProjectFileDto =
+  ApiOutputs["projects"]["files"]["list"]["items"][number];

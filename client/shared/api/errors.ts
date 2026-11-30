@@ -1,5 +1,7 @@
 import { ORPCError } from "@orpc/client";
 
+import { DOMAIN_API_ERROR_MESSAGE_KEYS } from "@/client/shared/api/domain-error-keys";
+
 /** An error the API answered with. Its `code` is an open set, hence `string`. */
 export type ApiError = ORPCError<string, unknown>;
 
@@ -35,6 +37,7 @@ const UNKNOWN_MESSAGE_KEY: ApiErrorMessageKey = "api.unknown";
 /** Every key the mapping can return; a test compares it with the JSON. */
 export const ALL_API_ERROR_MESSAGE_KEYS: readonly ApiErrorMessageKey[] = [
   ...Object.values(API_ERROR_MESSAGE_KEY_BY_CODE),
+  ...Object.values(DOMAIN_API_ERROR_MESSAGE_KEYS),
   NETWORK_MESSAGE_KEY,
   UNKNOWN_MESSAGE_KEY,
 ];

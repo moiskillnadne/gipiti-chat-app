@@ -1,0 +1,689 @@
+import { ORPCError } from "@orpc/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { api } from "@/client/shared/api/orpc-client";
+import {
+  mapWithConcurrency,
+  UPLOAD_CONCURRENCY,
+  uploadFile,
+  uploadFiles,
+} from "@/client/shared/api/upload-file";
+import { clientLog } from "@/lib/client-logger";
+
+vi.mock("@/lib/client-logger", () => ({ clientLog: { error: vi.fn() } }));
+vi.mock("@/client/shared/api/orpc-client", () => ({
+  api: { uploads: { start: vi.fn(), complete: vi.fn() } },
+}));
+
+const startUpload = vi.mocked(api.uploads.start);
+const completeUpload = vi.mocked(api.uploads.complete);
+
+const UPLOAD_ID = "6f1b6a0e-0c4e-4d4e-9b8a-0a5f6f4a9c11";
+const STORE_REQUEST = {
+  method: "PUT",
+  url: "https://store.example.test/u/user/upload/photo.png",
+  headers: {
+    authorization: "Bearer client-token",
+    "x-api-version": "7",
+    "x-content-type": "image/png",
+  },
+};
+
+const startedUpload = (uploadId = UPLOAD_ID) => ({
+  id: uploadId,
+  status: "pending",
+  mediaType: "image/png",
+  maxSizeBytes: 10_000_000,
+  expiresAt: "2030-01-01T00:00:00.000Z",
+  upload: STORE_REQUEST,
+});
+
+const completedUpload = (uploadId = UPLOAD_ID) => ({
+  id: uploadId,
+  status: "ready",
+  url: "https://store.example.test/u/user/upload/photo.png",
+  name: "photo.png",
+  mediaType: "image/png",
+  sizeBytes: 3,
+  isTruncated: false,
+});
+
+const makeFile = (name = "photo.png"): File =>
+  new File([new Uint8Array([1, 2, 3])], name, { type: "image/png" });
+
+const abortError = (): DOMException =>
+  new DOMException("The operation was aborted.", "AbortError");
+
+const storeAnswers = (status: number) =>
+  vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status }));
+
+describe("uploadFile", () => {
+  beforeEach(() => {
+    startUpload.mockReset();
+    completeUpload.mockReset();
+    vi.mocked(clientLog.error).mockReset();
+    startUpload.mockResolvedValue(startedUpload() as never);
+    completeUpload.mockResolvedValue(completedUpload() as never);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("starts the upload, sends the bytes as the server said, then completes", async () => {
+    // Arrange
+    const fetchSpy = storeAnswers(200);
+    vi.stubGlobal("fetch", fetchSpy);
+    const file = makeFile();
+
+    // Act
+    const result = await uploadFile(file, { purpose: "chat_attachment" });
+
+    // Assert
+    expect(startUpload).toHaveBeenCalledWith(
+      {
+        purpose: "chat_attachment",
+        filename: "photo.png",
+        sizeBytes: 3,
+        mediaType: "image/png",
+      },
+      { signal: undefined }
+    );
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe(STORE_REQUEST.url);
+    expect(init?.method).toBe("PUT");
+    expect(init?.headers).toEqual(STORE_REQUEST.headers);
+    // An untyped copy of the bytes: the browser then adds no Content-Type.
+    expect(init?.body).toBeInstanceOf(Blob);
+    expect((init?.body as Blob).type).toBe("");
+    expect((init?.body as Blob).size).toBe(file.size);
+    expect(init?.credentials).toBe("omit");
+    expect(init?.redirect).toBe("error");
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    expect(completeUpload).toHaveBeenCalledWith(
+      { uploadId: UPLOAD_ID },
+      { signal: undefined }
+    );
+    expect(result).toEqual({
+      status: "ready",
+      file: {
+        uploadId: UPLOAD_ID,
+        url: "https://store.example.test/u/user/upload/photo.png",
+        name: "photo.png",
+        mediaType: "image/png",
+        sizeBytes: 3,
+        isTruncated: false,
+      },
+    });
+  });
+
+  it("leaves the media type out when the device reports none", async () => {
+    // Arrange
+    vi.stubGlobal("fetch", storeAnswers(200));
+    const file = new File(["# notes"], "notes.md");
+
+    // Act
+    await uploadFile(file, { purpose: "project_file" });
+
+    // Assert
+    expect(startUpload.mock.calls[0][0]).toMatchObject({
+      purpose: "project_file",
+      mediaType: undefined,
+    });
+  });
+
+  it.each([
+    ["an HTTP error", 403],
+    ["a server error", 500],
+  ])(
+    "completes after the store answers with %s, and complete decides",
+    async (_label, status) => {
+      // Arrange
+      vi.stubGlobal("fetch", storeAnswers(status));
+
+      // Act
+      const result = await uploadFile(makeFile(), {
+        purpose: "chat_attachment",
+      });
+
+      // Assert
+      expect(completeUpload).toHaveBeenCalledTimes(1);
+      expect(result.status).toBe("ready");
+    }
+  );
+
+  it("completes after a network error of the PUT", async () => {
+    // Arrange
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockRejectedValue(new TypeError("Failed to fetch"))
+    );
+
+    // Act
+    const result = await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+    });
+
+    // Assert
+    expect(completeUpload).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe("ready");
+  });
+
+  it("reports 409 upload_not_found after a failed PUT as a failed upload and keeps the PUT's status", async () => {
+    // Arrange
+    vi.stubGlobal("fetch", storeAnswers(403));
+    const conflict = new ORPCError("CONFLICT", {
+      status: 409,
+      data: { reason: "upload_not_found" },
+    });
+    completeUpload.mockRejectedValue(conflict);
+
+    // Act
+    const result = await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+    });
+
+    // Assert
+    expect(result).toEqual({
+      status: "failed",
+      error: conflict,
+      put: { kind: "sent", status: 403 },
+    });
+  });
+
+  it("keeps a network failure of the PUT in the result of a failed upload", async () => {
+    // Arrange
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockRejectedValue(new TypeError("Failed to fetch"))
+    );
+    completeUpload.mockRejectedValue(
+      new ORPCError("CONFLICT", { data: { reason: "upload_not_found" } })
+    );
+
+    // Act
+    const result = await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+    });
+
+    // Assert
+    expect(result).toMatchObject({
+      status: "failed",
+      put: { kind: "network_error" },
+    });
+  });
+
+  it("never retries the PUT, even when it failed", async () => {
+    // Arrange
+    const fetchSpy = storeAnswers(500);
+    vi.stubGlobal("fetch", fetchSpy);
+    completeUpload.mockRejectedValue(new ORPCError("CONFLICT"));
+
+    // Act
+    await uploadFile(makeFile(), { purpose: "chat_attachment" });
+
+    // Assert
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns a refusal of the start as a failure without sending bytes", async () => {
+    // Arrange
+    const fetchSpy = storeAnswers(200);
+    vi.stubGlobal("fetch", fetchSpy);
+    const refusal = new ORPCError("PAYLOAD_TOO_LARGE", {
+      status: 413,
+      data: { reason: "file_too_large", maxSizeBytes: 10_485_760 },
+    });
+    startUpload.mockRejectedValue(refusal);
+
+    // Act
+    const result = await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+    });
+
+    // Assert
+    expect(result).toEqual({ status: "failed", error: refusal, put: null });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(completeUpload).not.toHaveBeenCalled();
+  });
+
+  it("returns a refusal of complete as a failure", async () => {
+    // Arrange
+    vi.stubGlobal("fetch", storeAnswers(200));
+    const refusal = new ORPCError("BAD_REQUEST", {
+      status: 400,
+      data: { reason: "empty_file" },
+    });
+    completeUpload.mockRejectedValue(refusal);
+
+    // Act
+    const result = await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+    });
+
+    // Assert
+    expect(result).toEqual({
+      status: "failed",
+      error: refusal,
+      put: { kind: "sent", status: 200 },
+    });
+  });
+
+  it("cancels the PUT and skips complete when the signal aborts", async () => {
+    // Arrange
+    const controller = new AbortController();
+    const fetchSpy = vi.fn<typeof fetch>().mockImplementation(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(abortError()));
+        })
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+
+    // Act
+    const pending = uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+      signal: controller.signal,
+    });
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    controller.abort();
+    const result = await pending;
+
+    // Assert
+    expect(result).toEqual({ status: "aborted" });
+    expect(completeUpload).not.toHaveBeenCalled();
+  });
+
+  it("reports an abort of the start as aborted", async () => {
+    // Arrange
+    const fetchSpy = storeAnswers(200);
+    vi.stubGlobal("fetch", fetchSpy);
+    startUpload.mockRejectedValue(abortError());
+
+    // Act
+    const result = await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+    });
+
+    // Assert
+    expect(result).toEqual({ status: "aborted" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("reports an abort of complete as aborted", async () => {
+    // Arrange
+    vi.stubGlobal("fetch", storeAnswers(200));
+    completeUpload.mockRejectedValue(abortError());
+
+    // Act
+    const result = await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+    });
+
+    // Assert
+    expect(result).toEqual({ status: "aborted" });
+  });
+});
+
+const noSleep = vi.fn<(delayMs: number) => Promise<void>>(() =>
+  Promise.resolve()
+);
+const fastTiming = { sleep: noSleep };
+
+describe("uploadFile retries of complete", () => {
+  beforeEach(() => {
+    startUpload.mockReset();
+    completeUpload.mockReset();
+    noSleep.mockClear();
+    vi.mocked(clientLog.error).mockReset();
+    startUpload.mockResolvedValue(startedUpload() as never);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("retries complete after a store failure, with the backoff, and never the PUT", async () => {
+    // Arrange
+    const fetchSpy = storeAnswers(200);
+    vi.stubGlobal("fetch", fetchSpy);
+    completeUpload
+      .mockRejectedValueOnce(new ORPCError("UPSTREAM_ERROR", { status: 502 }))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(completedUpload() as never);
+
+    // Act
+    const result = await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+      timing: fastTiming,
+    });
+
+    // Assert
+    expect(result.status).toBe("ready");
+    expect(completeUpload).toHaveBeenCalledTimes(3);
+    expect(noSleep.mock.calls.map(([delay]) => delay)).toEqual([500, 1500]);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives up after three attempts", async () => {
+    // Arrange
+    vi.stubGlobal("fetch", storeAnswers(200));
+    completeUpload.mockRejectedValue(
+      new ORPCError("UPSTREAM_ERROR", { status: 502 })
+    );
+
+    // Act
+    const result = await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+      timing: fastTiming,
+    });
+
+    // Assert
+    expect(result.status).toBe("failed");
+    expect(completeUpload).toHaveBeenCalledTimes(3);
+  });
+
+  it("retries a 409 upload_not_found after a PUT that answered 2xx", async () => {
+    // Arrange
+    vi.stubGlobal("fetch", storeAnswers(200));
+    completeUpload
+      .mockRejectedValueOnce(
+        new ORPCError("CONFLICT", { data: { reason: "upload_not_found" } })
+      )
+      .mockResolvedValueOnce(completedUpload() as never);
+
+    // Act
+    const result = await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+      timing: fastTiming,
+    });
+
+    // Assert
+    expect(result.status).toBe("ready");
+    expect(completeUpload).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry a 409 after a failed PUT", async () => {
+    // Arrange
+    vi.stubGlobal("fetch", storeAnswers(403));
+    completeUpload.mockRejectedValue(
+      new ORPCError("CONFLICT", { data: { reason: "upload_not_found" } })
+    );
+
+    // Act
+    const result = await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+      timing: fastTiming,
+    });
+
+    // Assert
+    expect(result.status).toBe("failed");
+    expect(completeUpload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["BAD_REQUEST", 400],
+    ["PAYLOAD_TOO_LARGE", 413],
+    ["UNSUPPORTED_MEDIA_TYPE", 415],
+    ["NOT_FOUND", 404],
+  ])("does not retry a %s refusal", async (code, status) => {
+    // Arrange
+    vi.stubGlobal("fetch", storeAnswers(200));
+    completeUpload.mockRejectedValue(new ORPCError(code, { status }));
+
+    // Act
+    await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+      timing: fastTiming,
+    });
+
+    // Assert
+    expect(completeUpload).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops retrying when the signal aborts during the backoff", async () => {
+    // Arrange
+    const controller = new AbortController();
+    vi.stubGlobal("fetch", storeAnswers(200));
+    completeUpload.mockRejectedValue(
+      new ORPCError("UPSTREAM_ERROR", { status: 502 })
+    );
+    const abortingSleep = vi.fn(async () => controller.abort());
+
+    // Act
+    const result = await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+      signal: controller.signal,
+      timing: { sleep: abortingSleep },
+    });
+
+    // Assert
+    expect(result).toEqual({ status: "aborted" });
+    expect(completeUpload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("uploadFile PUT timeout and logging", () => {
+  beforeEach(() => {
+    startUpload.mockReset();
+    completeUpload.mockReset();
+    noSleep.mockClear();
+    vi.mocked(clientLog.error).mockReset();
+    startUpload.mockResolvedValue(startedUpload() as never);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("cuts a PUT that takes too long and goes on to complete", async () => {
+    // Arrange
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockImplementation(
+        (_url, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(init.signal?.reason)
+            );
+          })
+      )
+    );
+    completeUpload.mockRejectedValue(
+      new ORPCError("CONFLICT", { data: { reason: "upload_not_found" } })
+    );
+
+    // Act
+    const result = await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+      timing: { ...fastTiming, putTimeoutMs: 5 },
+    });
+
+    // Assert
+    expect(completeUpload).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      status: "failed",
+      put: { kind: "timeout" },
+    });
+  });
+
+  it("logs a failed upload once, with the PUT outcome and no name, URL or token", async () => {
+    // Arrange
+    vi.stubGlobal("fetch", storeAnswers(403));
+    completeUpload.mockRejectedValue(
+      new ORPCError("CONFLICT", { data: { reason: "upload_not_found" } })
+    );
+
+    // Act
+    await uploadFile(makeFile("secret-name.png"), {
+      purpose: "project_file",
+      timing: fastTiming,
+    });
+
+    // Assert
+    expect(clientLog.error).toHaveBeenCalledTimes(1);
+    const [, context] = vi.mocked(clientLog.error).mock.calls[0];
+    expect(context).toEqual({
+      purpose: "project_file",
+      put: { kind: "sent", status: 403 },
+      errorCode: "CONFLICT",
+      sizeBytes: 3,
+      mediaType: "image/png",
+    });
+    expect(JSON.stringify(context)).not.toContain("secret-name");
+    expect(JSON.stringify(context)).not.toContain("store.example.test");
+    expect(JSON.stringify(context)).not.toContain("client-token");
+  });
+
+  it("logs a network error of the PUT", async () => {
+    // Arrange
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockRejectedValue(new TypeError("Failed to fetch"))
+    );
+    completeUpload.mockRejectedValue(
+      new ORPCError("CONFLICT", { data: { reason: "upload_not_found" } })
+    );
+
+    // Act
+    await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+      timing: fastTiming,
+    });
+
+    // Assert
+    expect(clientLog.error).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(clientLog.error).mock.calls[0][1]).toMatchObject({
+      put: { kind: "network_error" },
+    });
+  });
+
+  it("does not log a ready upload, even after a failed PUT", async () => {
+    // Arrange
+    vi.stubGlobal("fetch", storeAnswers(500));
+    completeUpload.mockResolvedValue(completedUpload() as never);
+
+    // Act
+    const result = await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+      timing: fastTiming,
+    });
+
+    // Assert
+    expect(result.status).toBe("ready");
+    expect(clientLog.error).not.toHaveBeenCalled();
+  });
+
+  it("does not log a failure that is not about the PUT", async () => {
+    // Arrange
+    vi.stubGlobal("fetch", storeAnswers(200));
+    completeUpload.mockRejectedValue(new ORPCError("BAD_REQUEST"));
+
+    // Act
+    await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+      timing: fastTiming,
+    });
+
+    // Assert
+    expect(clientLog.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("mapWithConcurrency", () => {
+  it("never runs more than the limit at once and keeps the order of the results", async () => {
+    // Arrange
+    let inFlight = 0;
+    let peak = 0;
+    const items = Array.from({ length: 10 }, (_, index) => index);
+
+    // Act
+    const results = await mapWithConcurrency(items, 3, async (item) => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5 * (10 - item)));
+      inFlight -= 1;
+
+      return item * 2;
+    });
+
+    // Assert
+    expect(peak).toBe(3);
+    expect(results).toEqual(items.map((item) => item * 2));
+  });
+
+  it("resolves to an empty list for no items", async () => {
+    // Act
+    const results = await mapWithConcurrency(
+      [],
+      3,
+      async (item: number) => item
+    );
+
+    // Assert
+    expect(results).toEqual([]);
+  });
+});
+
+describe("uploadFiles", () => {
+  beforeEach(() => {
+    startUpload.mockReset();
+    completeUpload.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("uploads with a concurrency of three and reports each file as it settles", async () => {
+    // Arrange
+    let inFlight = 0;
+    let peak = 0;
+    startUpload.mockImplementation((async () => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight -= 1;
+
+      return startedUpload();
+    }) as never);
+    completeUpload.mockResolvedValue(completedUpload() as never);
+    vi.stubGlobal("fetch", storeAnswers(200));
+    const files = Array.from({ length: 8 }, (_, index) =>
+      makeFile(`photo-${index}.png`)
+    );
+    const settledNames: string[] = [];
+
+    // Act
+    const results = await uploadFiles(files, {
+      purpose: "chat_attachment",
+      onSettled: (file) => settledNames.push(file.name),
+    });
+
+    // Assert
+    expect(UPLOAD_CONCURRENCY).toBe(3);
+    expect(peak).toBeLessThanOrEqual(UPLOAD_CONCURRENCY);
+    expect(results).toHaveLength(8);
+    expect(settledNames.toSorted()).toEqual(
+      files.map((file) => file.name).toSorted()
+    );
+  });
+
+  it("marks the files that have not started as aborted once the signal aborts", async () => {
+    // Arrange
+    const controller = new AbortController();
+    controller.abort();
+    const files = [makeFile("a.png"), makeFile("b.png")];
+
+    // Act
+    const results = await uploadFiles(files, {
+      purpose: "chat_attachment",
+      signal: controller.signal,
+    });
+
+    // Assert
+    expect(results).toEqual([{ status: "aborted" }, { status: "aborted" }]);
+    expect(startUpload).not.toHaveBeenCalled();
+  });
+});

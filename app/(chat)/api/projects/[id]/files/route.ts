@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveTextAttachmentMediaType } from "@/lib/ai/text-attachments";
 import { ChatSDKError } from "@/lib/errors";
+import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
 import { createProjectFile } from "@/server/modules/projects/queries/create-project-file";
 import { getProjectById } from "@/server/modules/projects/queries/get-project-by-id";
@@ -44,6 +45,8 @@ export async function GET(
     return new ChatSDKError("unauthorized:chat").toResponse();
   }
 
+  recordLegacyHit("GET /api/projects/[id]/files");
+
   const { id: projectId } = await params;
 
   const project = await getProjectById({ id: projectId });
@@ -64,6 +67,8 @@ export async function POST(
   if (!session?.user?.id) {
     return new ChatSDKError("unauthorized:chat").toResponse();
   }
+
+  recordLegacyHit("POST /api/projects/[id]/files");
 
   const { id: projectId } = await params;
 
