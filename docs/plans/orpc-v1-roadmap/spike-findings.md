@@ -27,6 +27,7 @@ Every API fact was read from the installed type declarations (`node_modules/@orp
 | S8 | Works in `overrides`, with four limits (below). | Optional editor feedback only; the architecture test stays the gate. |
 | S9 | `client/pages` and `client/app` produce no routes. | Decision D2 stands; no rename. |
 | S11 (Phase 5) | `oasdiff` 1.41.0 reads the 3.1.1 snapshot, passes additive changes and fails seven kinds of breaking change, including a field made nullable through `anyOf`. | CI job `api-breaking` (`--fail-on WARN`, base read from `HEAD^1`); label `api-unreleased-change` turns a failure into a warning. |
+| S16 (Phase 5) | A client token signed by `@vercel/blob@0.24.1` lets a client store a file with one plain `PUT`, from Node and from a browser page. The store enforces the token's pathname, declared content type, size (on the bytes received) and lifetime. It never looks at the bytes, and it refuses a second `PUT` to a pathname that exists. | The upload design of the Phase 5 plan (P12 to P14) stands. `complete` must check the content itself and can never overwrite; the token must say `addRandomSuffix: false`. |
 
 ## S1. Error encoding, the generator, zod and `openEnum`
 
@@ -254,6 +255,53 @@ Date: 2026-11-28. Linear: GIPITI-266. Run in GitHub Actions, on a throwaway pull
 - With the label `api-unreleased-change` the same finding is printed, followed by the warning "The findings above are accepted…", and the job passes.
 
 Not run: the removal of an optional *response* property. Every property of every 2xx response on `main` is required, so there was nothing to remove against that base; `oasdiff` documents it as a warning, which now fails the job.
+
+## S16. Direct upload to the Blob store with a signed client token (run in Phase 5)
+
+Run on 2026-11-30, before step B3 of the Phase 5 plan, against the store that the local `BLOB_READ_WRITE_TOKEN` points to. A script signed client tokens with `generateClientTokenFromReadWriteToken` (`@vercel/blob/client`, version 0.24.1) and sent every upload as a hand-built `PUT`, without the SDK's `put`: from Node's `fetch`, and from a page served on `http://localhost:4319` in a Chromium browser. It wrote 16 blobs under `spike/<run id>/` (one of 12 MB, the rest under 1 MB) and deleted them; a `list` of `spike/` returned nothing afterwards.
+
+**The request.** `PUT https://blob.vercel-storage.com/<pathname>` with the bytes as the body and these headers:
+
+| Header | Needed | What happens without it |
+|---|---|---|
+| `authorization: Bearer <client token>` | yes | |
+| `x-api-version: 7` | send it | The upload is accepted, but the store answers in an older shape (no `downloadUrl`) and stores the blob with `content-disposition: attachment` instead of `inline`. |
+| `x-content-type: <media type>` | send it | The store guesses from the file extension (`.txt` gave `text/plain`). A pathname without an extension was refused with 403, although the token allowed `application/octet-stream`. |
+
+The SDK also sends `x-api-blob-request-id` and `x-api-blob-request-attempt`; the store does not need them. A token without `onUploadCompleted` (no callback URL) is accepted.
+
+A 200 answers `{ url, downloadUrl, pathname, contentType, contentDisposition }`. A refusal answers `{ "error": { "code", "message" } }`.
+
+**What the store enforces from the token.**
+
+| Token field | Test | Answer |
+|---|---|---|
+| `pathname` | `PUT` to another pathname | 403 `"pathname" … does not match the token payload` |
+| `allowedContentTypes` | `x-content-type` outside the list | 403 `"contentType" text/plain is not allowed` |
+| `allowedContentTypes` | ASCII text sent as `application/pdf` | **200.** The store compares the declared type only and never reads the bytes. |
+| `maximumSizeInBytes` 1024 | 2048 bytes with a `content-length` | 403 `the file length cannot be greater than 1024 bytes`, nothing stored |
+| `maximumSizeInBytes` 1024 | 1024 bytes | 200 |
+| `maximumSizeInBytes` | 2048 bytes as a chunked stream (no `content-length`), and 3 MB against a 1 MB limit | 403, nothing stored. The limit is applied to the bytes received, not to a declared length. |
+| `maximumSizeInBytes` 1024 | 2048 bytes as a stream with `x-content-length: 500` | 403, nothing stored |
+| `validUntil` | a 6-second token used after 10 seconds | 403 `Token expired` (on a new pathname as well) |
+| `addRandomSuffix: false` | request header `x-add-random-suffix: 1` | No suffix: the token wins. |
+| `addRandomSuffix: true`, or the field left out | request header `x-add-random-suffix: 0`, or no header | A suffix is added. **The default is a suffix**, so the token must say `false`. |
+
+**A pathname can be written once.** A second `PUT` to a pathname that already holds a blob is refused with 400 `This blob already exists, use allowOverwrite: true…`, with the same token and with a fresh one; the stored bytes do not change. The 0.24.1 signer has no `allowOverwrite` option, so with this SDK a client token can never replace a blob. Two consequences for B3: a client that lost the answer to a successful `PUT` and sends it again gets this 400 and should go on to `complete`, and re-encoding a text attachment has to write a new pathname (decision P13), because it cannot write the old one.
+
+**From a browser.** The preflight (`OPTIONS`) answers 200 with `access-control-allow-origin: *`, methods `PUT,OPTIONS,POST,DELETE`, and an allow-list of headers that includes `authorization`, `x-api-version` and `x-content-type`. On the page: `fetch` with those three headers stored the file and could read the 200 and its JSON; a refused upload was readable too (status 403 and the error JSON, not a network error); `XMLHttpRequest` with `upload.onprogress` stored 300 KB and fired a progress event. Only `cache-control`, `content-length` and `content-type` of the store's answer are readable from script, which is enough. So the web needs neither the SDK nor a fallback.
+
+**Size.** 12 582 912 bytes went up in one `PUT` from Node in 7 seconds, which is what a function cannot receive (S4).
+
+**What the server sees afterwards.** `head(url)` returns `pathname`, `size`, `contentType`, `contentDisposition`, `cacheControl` and `uploadedAt`, which is what `complete` re-checks. Every blob had `cache-control: public, max-age=31536000, s-maxage=300`, so a URL's bytes must never change. After `del(url)`, `head` throws an error whose `name` is `Error` and whose message is `Vercel Blob: The requested blob does not exist`: detect it with `instanceof BlobNotFoundError`, not by name. A `GET` of the public URL right after the delete was 404.
+
+**What follows for B3.**
+
+- `POST /uploads` answers `upload: { method: "PUT", url, headers }` with exactly the three headers above; the token carries `pathname`, `addRandomSuffix: false`, `allowedContentTypes` (one type), `maximumSizeInBytes` and `validUntil`.
+- `complete` reads size and type with `head`, and checks the content itself wherever the type matters, since the store accepted text declared as a PDF.
+- `complete` treats "the blob is there" as the fact: it does not depend on the client having seen a 200.
+
+**Not tested:** Safari, Firefox and a native client; a file near the 25 MB cap; a pathname with non-ASCII characters; two `PUT`s racing for one pathname; multipart uploads; whether the server-side `put` of this SDK is refused in the same way when a pathname exists.
 
 ## A finding outside the spikes: Vercel's Security Checkpoint
 
