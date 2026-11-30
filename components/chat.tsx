@@ -8,6 +8,7 @@ import useSWR, { useSWRConfig } from "swr";
 import { unstable_serialize } from "swr/infinite";
 import { api } from "@/client/shared/api/orpc-client";
 import {
+  BILLING_BALANCE_SWR_KEY,
   getChatHistoryKey,
   getChatVotesKey,
 } from "@/client/shared/api/swr-keys";
@@ -167,7 +168,7 @@ export function Chat({
       mutate(unstable_serialize(getChatHistoryKey));
       // Refresh balance/spend so the composer spend banner re-evaluates its
       // 50%/75% thresholds after this message's charge is recorded.
-      mutate("/api/usage");
+      mutate(BILLING_BALANCE_SWR_KEY);
       setIsEmptyChat(false);
       persistPendingModelChange();
     },

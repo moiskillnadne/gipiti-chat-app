@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 
+import type { TransactionDto } from "@/client/shared/api/types";
 import { formatCurrency } from "@/lib/billing/money";
 
 export type TransactionType =
@@ -12,18 +13,6 @@ export type TransactionType =
   | "usage_debit"
   | "refund"
   | "adjustment";
-
-export type Transaction = {
-  id: string;
-  type: TransactionType;
-  pool: "subscription" | "topup";
-  currencyCode: string;
-  amount: number;
-  createdAt: string;
-  modelId: string | null;
-  chatTitle: string | null;
-  description: string | null;
-};
 
 /** One transaction prepared for display; both the phone list and the table render it. */
 export type HistoryRow = {
@@ -56,25 +45,31 @@ export const BADGE_CLASS_BY_TYPE: Record<TransactionType, string> = {
   adjustment: "",
 };
 
+/** What the badge falls back to for a type a newer server may send. */
+const FALLBACK_TYPE: TransactionType = "adjustment";
+
+const toKnownType = (type: string): TransactionType =>
+  Object.hasOwn(BADGE_CLASS_BY_TYPE, type)
+    ? (type as TransactionType)
+    : FALLBACK_TYPE;
+
 // U+2212: typographic minus, matches the width of «+» and screen readers say «minus»
 const MINUS_SIGN = "\u2212";
 
 const CREDIT_AMOUNT_CLASS = "text-success-ink";
 const DEBIT_AMOUNT_CLASS = "text-ink";
 
-export const toHistoryRow = (transaction: Transaction): HistoryRow => {
-  const isCredit = transaction.amount > 0;
-  const isDebit = transaction.amount < 0;
+export const toHistoryRow = (transaction: TransactionDto): HistoryRow => {
+  const { amountMinor, currencyCode } = transaction.amount;
+  const isCredit = amountMinor > 0;
+  const isDebit = amountMinor < 0;
   // A zero amount moved no money, so it carries no sign and reads neutral
   const sign = isCredit ? "+" : isDebit ? MINUS_SIGN : "";
-  const formattedAmount = formatCurrency(
-    Math.abs(transaction.amount),
-    transaction.currencyCode
-  );
+  const formattedAmount = formatCurrency(Math.abs(amountMinor), currencyCode);
 
   return {
     id: transaction.id,
-    type: transaction.type,
+    type: toKnownType(transaction.type),
     createdAt: transaction.createdAt,
     dateLabel: format(new Date(transaction.createdAt), "MMM d, yyyy HH:mm"),
     title: transaction.chatTitle || transaction.description || null,

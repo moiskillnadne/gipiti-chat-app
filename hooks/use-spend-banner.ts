@@ -1,23 +1,13 @@
 "use client";
 
 import { useCallback, useEffect } from "react";
-import useSWR from "swr";
 import { useLocalStorage } from "usehooks-ts";
-import { fetcher } from "@/lib/utils";
+import { useBillingBalance } from "@/hooks/use-billing-balance";
 
 const NOTICE_THRESHOLD = 50;
 const WARN_THRESHOLD = 75;
 
 export type SpendThreshold = typeof NOTICE_THRESHOLD | typeof WARN_THRESHOLD;
-
-// Subset of /api/usage consumed by the banner, the only reader of that SWR
-// key. `chat.tsx` revalidates the key after a turn finishes.
-type SpendApiResponse = {
-  spend?: {
-    spentPercent?: number | null;
-    epochKey?: string | null;
-  } | null;
-};
 
 // Per-browser memory of which thresholds the user has dismissed, scoped to the
 // current balance "epoch". When a fresh credit lands the epoch changes and the
@@ -55,7 +45,8 @@ const resolveThreshold = (percent: number): SpendThreshold | null => {
  * and both re-arm automatically after a top-up/renewal (new epoch).
  */
 export const useSpendBanner = (): SpendBanner => {
-  const { data } = useSWR<SpendApiResponse>("/api/usage", fetcher, {
+  // `chat.tsx` revalidates this key after a turn finishes.
+  const { data } = useBillingBalance({
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     shouldRetryOnError: false,

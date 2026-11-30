@@ -51,3 +51,39 @@ export const getChatVotesKey = (
   chatId,
   "votes",
 ];
+
+/**
+ * The balance and the spend progress. The composer's spend banner and the
+ * usage summary read the same endpoint, so one request serves both, and a
+ * chat turn revalidates this key after its charge.
+ */
+export const BILLING_BALANCE_SWR_KEY = [
+  "v1",
+  "me",
+  "billing",
+  "balance",
+] as const;
+
+/** How many transactions one page of the usage table holds. */
+export const TRANSACTION_PAGE_SIZE = 20;
+
+/** The key of one page of the usage table; `cursor` is `null` for the first. */
+export type TransactionPageKey = readonly [
+  "v1",
+  "me",
+  "billing",
+  "transactions",
+  typeof TRANSACTION_PAGE_SIZE,
+  string | null,
+];
+
+export const getTransactionPageKey = (
+  cursor: string | null
+): TransactionPageKey => [
+  "v1",
+  "me",
+  "billing",
+  "transactions",
+  TRANSACTION_PAGE_SIZE,
+  cursor,
+];

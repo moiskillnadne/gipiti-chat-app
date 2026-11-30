@@ -1,16 +1,15 @@
-import { formatCurrency } from "@/lib/billing/money";
+import type { CardPaymentDto } from "@/client/shared/api/types";
 import { getTranslations } from "@/lib/i18n/translate";
 import { formatRuDateTime, formatRuMonth } from "@/lib/utils/format-billing";
-import type { CardPayment } from "@/server/modules/billing/payment-history";
 import dash from "../../_components/dashboard.module.css";
 import { PlusIcon, RefreshIcon } from "../../_components/icons";
+import { formatMoney } from "../../_lib/format-money";
 import styles from "./manage.module.css";
 
 type PaymentHistoryCardProps = {
-  payments: CardPayment[];
+  payments: CardPaymentDto[];
   planDisplayName: string;
   cardMask: string | null;
-  currencyCode: string;
   minorUnits: number;
 };
 
@@ -18,7 +17,6 @@ export async function PaymentHistoryCard({
   payments,
   planDisplayName,
   cardMask,
-  currencyCode,
   minorUnits,
 }: PaymentHistoryCardProps) {
   const t = await getTranslations("auth.subscription.manage.history");
@@ -35,13 +33,14 @@ export async function PaymentHistoryCard({
       ) : (
         <div className={styles.payList}>
           {payments.map((payment) => {
+            const createdAt = new Date(payment.createdAt);
             const isTopup = payment.type === "topup_purchase";
-            const dateText = formatRuDateTime(payment.createdAt);
+            const dateText = formatRuDateTime(createdAt);
             const title = isTopup
               ? t("rowTopup")
               : t("rowSubscription", {
                   plan: planDisplayName,
-                  month: formatRuMonth(payment.createdAt),
+                  month: formatRuMonth(createdAt),
                 });
 
             return (
@@ -69,11 +68,7 @@ export async function PaymentHistoryCard({
                   </span>
                 </div>
                 <span className={styles.payAmt}>
-                  {formatCurrency(
-                    payment.chargedMinor,
-                    currencyCode,
-                    minorUnits
-                  )}
+                  {formatMoney(payment.charged, minorUnits)}
                 </span>
                 <span className={styles.payDate}>{dateText}</span>
               </div>

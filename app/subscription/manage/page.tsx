@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import { formatCurrency } from "@/lib/billing/money";
 import { getTranslations } from "@/lib/i18n/translate";
 import {
@@ -8,19 +9,12 @@ import {
   formatRuDayMonth,
 } from "@/lib/utils/format-billing";
 import { auth } from "@/server/modules/auth/next-auth";
-import { getBalance } from "@/server/modules/billing/balance";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
-import { getCardPayments } from "@/server/modules/billing/payment-history";
-import { priceForCurrency } from "@/server/modules/billing/subscriptions";
-import {
-  type BillingPeriodKey,
-  getLatestSubscription,
-} from "@/server/modules/subscription/get-latest-subscription";
-import {
-  type BalanceViewState,
-  deriveSubscriptionUiState,
-} from "@/server/modules/subscription/subscription-state";
+import type { BalanceViewState } from "@/server/modules/subscription/subscription-state";
 import dash from "../_components/dashboard.module.css";
+import { getPriceSuffix, toBillingPeriodKey } from "../_lib/billing-period";
+import { formatMoneyOrDash } from "../_lib/format-money";
+import { loadManagePageData } from "../_lib/load-manage-page-data";
 import { CancelledBanner } from "./_components/cancelled-banner";
 import styles from "./_components/manage.module.css";
 import { ManageFooterStrip } from "./_components/manage-footer-strip";
@@ -34,12 +28,12 @@ import { PaymentHistoryCard } from "./_components/payment-history-card";
 import { PaymentMethodCard } from "./_components/payment-method-card";
 import { TariffCard } from "./_components/tariff-card";
 
-const PRICE_SUFFIX_BY_PERIOD: Record<BillingPeriodKey, string> = {
-  daily: "/день",
-  weekly: "/нед",
-  monthly: "/мес",
-  annual: "/год",
-};
+/** States of a subscription that has something to manage. */
+const MANAGEABLE_STATES: ReadonlySet<string> = new Set([
+  "active",
+  "cancelled",
+  "past_due",
+]);
 
 export default async function ManageSubscriptionPage() {
   const session = await auth();
@@ -48,64 +42,47 @@ export default async function ManageSubscriptionPage() {
     redirect("/login");
   }
 
-  const [latest, balanceSummary, payments] = await Promise.all([
-    getLatestSubscription(session.user.id),
-    getBalance(session.user.id),
-    getCardPayments({ userId: session.user.id, limit: 10 }),
-  ]);
-
-  const subscriptionRow = latest?.subscription ?? null;
-  const uiState = deriveSubscriptionUiState({
-    subscription: subscriptionRow,
-    plan: null,
-  });
+  const { subscription, balance, payments } = await loadManagePageData();
 
   // Nothing to manage: free users, terminal rows, and cancelled subscriptions
   // whose access window already ended go back to the balance dashboard.
-  if (!(latest && subscriptionRow) || uiState === "none") {
+  if (!(subscription && MANAGEABLE_STATES.has(subscription.state))) {
     redirect("/subscription");
   }
 
   const t = await getTranslations("auth.subscription.manage");
-  const isCancelled = uiState === "cancelled";
-  const pillState: BalanceViewState = uiState;
-  const periodKey: BillingPeriodKey = latest.billingPeriod;
-  const displayName = latest.displayName ?? "";
+  const isCancelled = subscription.state === "cancelled";
+  const pillState = subscription.state as BalanceViewState;
+  const periodKey = toBillingPeriodKey(subscription.billingPeriod);
+  const displayName = subscription.displayName ?? "";
 
   const currencyCode =
-    balanceSummary?.currencyCode ?? subscriptionRow.currencyCode;
+    balance?.total.currencyCode ??
+    subscription.price?.currencyCode ??
+    DEFAULT_CURRENCY_CODE;
   const minorUnits = await getMinorUnits(currencyCode);
+  const formatBalanceAmount = (amountMinor: number | undefined): string =>
+    formatCurrency(amountMinor ?? 0, currencyCode, minorUnits);
 
-  const planPriceMinor = await priceForCurrency(
-    subscriptionRow.subscriptionId,
-    currencyCode
-  );
-  const priceText =
-    planPriceMinor == null
-      ? "—"
-      : formatCurrency(planPriceMinor, currencyCode, minorUnits);
+  const priceText = formatMoneyOrDash(subscription.price, minorUnits);
 
-  const periodStart = subscriptionRow.currentPeriodStart;
-  const periodEnd = subscriptionRow.currentPeriodEnd;
+  const periodStart = new Date(subscription.currentPeriodStart);
+  const periodEnd = new Date(subscription.currentPeriodEnd);
   const periodEndFull = formatRuDate(periodEnd);
   const periodEndShort = formatRuDayMonth(periodEnd);
   const cycleRange = formatBillingCycle(periodStart, periodEnd);
 
-  const nextPaymentDate = subscriptionRow.nextBillingDate
-    ? formatRuDateTime(subscriptionRow.nextBillingDate)
-    : formatRuDateTime(periodEnd);
+  // The API's next payment (the retry, for a past-due one); the period end
+  // when it has none.
+  const nextPaymentDate = formatRuDateTime(
+    subscription.nextPayment
+      ? new Date(subscription.nextPayment.date)
+      : periodEnd
+  );
 
-  const subAmount = formatCurrency(
-    balanceSummary?.subscriptionAmount ?? 0,
-    currencyCode,
-    minorUnits
-  );
-  const topupAmount = formatCurrency(
-    balanceSummary?.topupAmount ?? 0,
-    currencyCode,
-    minorUnits
-  );
-  const cardMask = subscriptionRow.cardMask ?? null;
+  const subAmount = formatBalanceAmount(balance?.subscription.amountMinor);
+  const topupAmount = formatBalanceAmount(balance?.topup.amountMinor);
+  const { cardMask } = subscription;
 
   const cancelData: CancelDialogData = {
     dateFull: periodEndFull,
@@ -145,7 +122,7 @@ export default async function ManageSubscriptionPage() {
             displayName={displayName}
             grantText={priceText}
             periodKey={periodKey}
-            priceText={`${priceText}${PRICE_SUFFIX_BY_PERIOD[periodKey]}`}
+            priceText={`${priceText}${getPriceSuffix(periodKey)}`}
           />
 
           <div className={styles.cardsRow}>
@@ -157,7 +134,6 @@ export default async function ManageSubscriptionPage() {
             />
             <PaymentHistoryCard
               cardMask={cardMask}
-              currencyCode={currencyCode}
               minorUnits={minorUnits}
               payments={payments}
               planDisplayName={displayName}

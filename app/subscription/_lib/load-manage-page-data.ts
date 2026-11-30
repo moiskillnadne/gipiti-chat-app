@@ -1,0 +1,39 @@
+import type {
+  BalanceDto,
+  CardPaymentDto,
+  SubscriptionDto,
+} from "@/client/shared/api/types";
+import { createServerCaller } from "@/server/api/_kit/server-caller";
+import { withLoginRedirect } from "./with-login-redirect";
+
+/** How many card charges the payment history shows. */
+const PAYMENT_HISTORY_LIMIT = 10;
+
+export type ManagePageData = {
+  subscription: SubscriptionDto | null;
+  /** For the amounts the cancel and resume dialogs show. */
+  balance: BalanceDto | null;
+  payments: CardPaymentDto[];
+};
+
+/**
+ * What the manage page reads from `/api/v1`, in parallel: the subscription,
+ * the balance and the latest card charges.
+ */
+export const loadManagePageData = (): Promise<ManagePageData> => {
+  const api = createServerCaller();
+
+  return withLoginRedirect(async () => {
+    const [subscription, balance, payments] = await Promise.all([
+      api.me.subscription.get(),
+      api.me.billing.balance.get(),
+      api.me.billing.payments.list({ limit: PAYMENT_HISTORY_LIMIT }),
+    ]);
+
+    return {
+      subscription: subscription.subscription,
+      balance: balance.balance,
+      payments: payments.items,
+    };
+  });
+};

@@ -1,4 +1,5 @@
 import { formatCurrency } from "@/lib/billing/money";
+import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
 import { getBalance } from "@/server/modules/billing/balance";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
@@ -9,6 +10,8 @@ export async function GET() {
   if (!session?.user) {
     return new Response("Unauthorized", { status: 401 });
   }
+
+  recordLegacyHit("GET /api/usage");
 
   const userId = session.user.id;
 

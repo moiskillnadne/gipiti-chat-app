@@ -22,3 +22,41 @@ export type ChatVotesDto = ApiOutputs["chats"]["votes"]["list"];
 
 /** The vote on one message as it arrives on the wire. */
 export type VoteDto = ChatVotesDto["items"][number];
+
+/** The balance and the spend progress, as `GET /me/billing/balance` answers. */
+export type BillingBalanceDto = ApiOutputs["me"]["billing"]["balance"]["get"];
+
+/** Both pools and the total of a balance that exists. */
+export type BalanceDto = NonNullable<BillingBalanceDto["balance"]>;
+
+/** An amount of money: minor units and the ISO 4217 code. */
+export type MoneyDto = BalanceDto["total"];
+
+/** One page of the caller's balance transactions, newest first. */
+export type TransactionListDto =
+  ApiOutputs["me"]["billing"]["transactions"]["list"];
+
+/** A balance transaction as it arrives on the wire. */
+export type TransactionDto = TransactionListDto["items"][number];
+
+/** The per-chat spend summary of the balance page. */
+export type SpendHistoryDto =
+  ApiOutputs["me"]["billing"]["spendHistory"]["get"];
+
+/** What one recent chat cost. */
+export type ChatSpendDto = SpendHistoryDto["items"][number];
+
+/** One page of the caller's card charges, newest first. */
+export type CardPaymentListDto =
+  ApiOutputs["me"]["billing"]["payments"]["list"];
+
+/** A card charge as it arrives on the wire. */
+export type CardPaymentDto = CardPaymentListDto["items"][number];
+
+/** The caller's latest subscription, or null when they never subscribed. */
+export type SubscriptionDto = NonNullable<
+  ApiOutputs["me"]["subscription"]["get"]["subscription"]
+>;
+
+/** The top-up bounds of the signed-in user (null for a currency that cannot top up). */
+export type TopupBoundsDto = ApiOutputs["me"]["get"]["topup"];

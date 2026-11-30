@@ -1,12 +1,9 @@
 import Link from "next/link";
-import {
-  TOPUP_MIN_MAJOR_UNITS,
-  TOPUP_TESTER_MIN_MAJOR_UNITS,
-} from "@/lib/billing/constants";
+import type { MoneyDto } from "@/client/shared/api/types";
+import { minorToMajorUnits } from "@/lib/billing/money";
 import { getTranslations } from "@/lib/i18n/translate";
 import { isTopupEnabled } from "@/server/flags";
 import type { BalanceViewState } from "@/server/modules/subscription/subscription-state";
-import { getUserById } from "@/server/modules/users/queries/get-by-id";
 import { cn } from "../../../lib/utils";
 import styles from "./dashboard.module.css";
 import { CardIcon } from "./icons";
@@ -27,27 +24,29 @@ export type PlanCardData = {
 type PlanCardProps = {
   data: PlanCardData;
   state: BalanceViewState;
-  userId: string;
+  /**
+   * The smallest top-up of this user, from `GET /me` (lowered for testers).
+   * Null when the user cannot top up (the balance is in a currency the
+   * payment widget does not charge): the button is not offered then.
+   */
+  topupMin: MoneyDto | null;
+  /** Minor-unit exponent of `topupMin.currencyCode` (not of the balance's currency). */
+  topupMinorUnits: number;
   dimmed?: boolean;
 };
 
 export async function PlanCard({
   data,
   state,
-  userId,
+  topupMin,
+  topupMinorUnits,
   dimmed = false,
 }: PlanCardProps) {
-  const [t, showTopup, userRecord] = await Promise.all([
+  const [t, isTopupOn] = await Promise.all([
     getTranslations("auth.subscription.balance.plan"),
     isTopupEnabled(),
-    getUserById(userId),
   ]);
-
-  // Fresh DB read — the session JWT copy of isTester is login-time and can
-  // be stale. Testers get a lowered top-up minimum (matches the server).
-  const minTopupAmountMajor = userRecord?.isTester
-    ? TOPUP_TESTER_MIN_MAJOR_UNITS
-    : TOPUP_MIN_MAJOR_UNITS;
+  const showTopup = isTopupOn && topupMin !== null;
   const cardClass = [styles.card, dimmed ? styles.cardDimmed : ""]
     .filter(Boolean)
     .join(" ");
@@ -106,7 +105,13 @@ export async function PlanCard({
 
       <div className={styles.planActions}>
         {showTopup && (
-          <TopUpButton minAmountMajor={minTopupAmountMajor} state={state} />
+          <TopUpButton
+            minAmountMajor={minorToMajorUnits(
+              topupMin.amountMinor,
+              topupMinorUnits
+            )}
+            state={state}
+          />
         )}
         <Link
           className={`${styles.btn} ${styles.btnOutline} ${styles.btnSm}`}
