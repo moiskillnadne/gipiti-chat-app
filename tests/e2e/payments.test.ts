@@ -433,6 +433,9 @@ test.describe("Payments on /api/v1/payment-intents", () => {
       `/manage-subscription?intentId=${body.id}`
     );
     expect(call.options.accountId).toBe(account.userId);
+    // The terminal id is whatever the server answered with, not a literal.
+    expect(call.options.publicId).toBe(body.cloudpayments.publicId);
+    expect(typeof body.cloudpayments.publicId).toBe("string");
 
     // The webhook reports the payment; the widget reports success; the page polls.
     await markIntentSucceeded(body.id);
@@ -517,8 +520,8 @@ test.describe("Payments on /api/v1/payment-intents", () => {
     page,
   }) => {
     // The create and status calls are answered here: the server decides the
-    // top-up flag with `isTopupEnabled.run`, which does not read the override
-    // cookie the page itself uses, and a test must not turn a real flag on.
+    // top-up flag with `isTopupEnabled.run({ identify })`; not verified that the
+    // override cookie reaches `run`, and a test must not turn a real flag on.
     account = await seedAccount(email);
     await seedActiveSubscription(account.userId, planId);
     await installFakeWidget(page);
