@@ -6,6 +6,7 @@ const TOKEN = "vercel_blob_rw_TestStore_secretpart";
 const PATHNAME = "u/user/upload/file.pdf";
 const NOW = new Date("2026-03-04T05:06:07.000Z");
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
+const BEARER_CLIENT_TOKEN_PATTERN = /^Bearer vercel_blob_client_/;
 
 type ClientTokenPayload = {
   pathname: string;
@@ -73,7 +74,7 @@ describe("signClientUpload", () => {
       method: "PUT",
       url: `https://blob.vercel-storage.com/${PATHNAME}`,
       headers: {
-        authorization: expect.stringMatching(/^Bearer vercel_blob_client_/),
+        authorization: expect.stringMatching(BEARER_CLIENT_TOKEN_PATTERN),
         "x-api-version": "7",
         "x-content-type": "text/csv",
       },

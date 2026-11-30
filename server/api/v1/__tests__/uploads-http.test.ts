@@ -70,14 +70,10 @@ const ORIGIN = "https://gipiti.test";
 const PREFIX = "/api/v1";
 const USER_ID = "3f0c1b7e-7c0a-4a52-9d1b-1d2a3b4c5d6e";
 const SESSION_ID = "9d1b3f0c-1b7e-4a52-8c0a-6e5d4c3b2a1d";
-const PROJECT_ID = "5a1e0f64-2b7c-4d3e-9a8b-0c1d2e3f4a5b";
 const ACCESS_TOKEN = "header.payload.signature";
 
 const BEARER = { authorization: `Bearer ${ACCESS_TOKEN}` };
 const SAME_ORIGIN = { "sec-fetch-site": "same-origin" };
-
-const CREATED_AT = new Date("2026-03-04T05:06:07.123Z");
-const UPDATED_AT = new Date("2026-03-05T06:07:08.456Z");
 
 const UPLOAD_ID = "5a1e0f64-2b7c-4d3e-9a8b-0c1d2e3f4a5b";
 const EXPIRES_AT = new Date("2026-03-04T05:21:07.000Z");
@@ -103,13 +99,6 @@ const READY = {
   mediaType: "application/pdf",
   sizeBytes: 1000,
   isTruncated: false,
-};
-
-type ErrorBody = {
-  defined: boolean;
-  code: string;
-  status: number;
-  data?: { reason?: string };
 };
 
 const handlers = createHandler(v1Router, { prefix: PREFIX });

@@ -8,6 +8,7 @@ import {
 } from "../upload-pathname";
 
 const USER_ID = "3f0c1b7e-7c0a-4a52-9d1b-1d2a3b4c5d6e";
+const SAFE_NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
 const UPLOAD_ID = "5a1e0f64-2b7c-4d3e-9a8b-0c1d2e3f4a5b";
 
 describe("toSafeFileName", () => {
@@ -33,7 +34,7 @@ describe("toSafeFileName", () => {
     const safeName = toSafeFileName("a b\tc\u0000d\n😀é/ü?*|.txt");
 
     // Assert
-    expect(safeName).toMatch(/^[A-Za-z0-9._-]+$/);
+    expect(safeName).toMatch(SAFE_NAME_PATTERN);
     expect(safeName.endsWith(".txt")).toBe(true);
   });
 
