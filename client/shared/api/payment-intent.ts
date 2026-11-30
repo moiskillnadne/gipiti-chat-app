@@ -26,8 +26,23 @@ export type PaymentIntentRequest =
   | { kind: "subscription"; planCode: string }
   | { kind: "topup"; amountMinor: number };
 
-/** A fresh key for one click: 36 characters of `0-9 a-f -`, as the API requires. */
-export const createIdempotencyKey = (): string => crypto.randomUUID();
+const FALLBACK_KEY_BYTES = 16;
+
+/**
+ * A fresh key for one click, as the API requires (16 to 128 of `A-Z a-z 0-9
+ * _ -`): a UUID, or 32 hex characters from `getRandomValues` where
+ * `randomUUID` does not exist (Safari before 15.4, an insecure context).
+ */
+export const createIdempotencyKey = (): string => {
+  if (typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(FALLBACK_KEY_BYTES));
+
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
+    ""
+  );
+};
 
 const wait = (milliseconds: number): Promise<void> =>
   new Promise((resolve) => {

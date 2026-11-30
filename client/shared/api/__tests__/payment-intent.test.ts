@@ -32,6 +32,30 @@ describe("createIdempotencyKey", () => {
   });
 });
 
+describe("createIdempotencyKey without crypto.randomUUID", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("falls back to 32 hex characters the API accepts, a new one each time", () => {
+    // Arrange
+    vi.stubGlobal("crypto", {
+      getRandomValues: globalThis.crypto.getRandomValues.bind(
+        globalThis.crypto
+      ),
+    });
+
+    // Act
+    const first = createIdempotencyKey();
+    const second = createIdempotencyKey();
+
+    // Assert
+    expect(first).toMatch(IDEMPOTENCY_KEY_PATTERN);
+    expect(first).toHaveLength(32);
+    expect(second).not.toBe(first);
+  });
+});
+
 describe("startPaymentIntent", () => {
   beforeEach(() => {
     vi.useFakeTimers();
