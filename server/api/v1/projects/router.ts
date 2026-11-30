@@ -1,9 +1,13 @@
 import { requireAuth } from "@/server/api/_kit/middleware";
 import { toProjectDto } from "@/server/api/v1/_mappers/project";
+import { toProjectFileDto } from "@/server/api/v1/_mappers/project-file";
 import { v1 } from "@/server/api/v1/implementer";
+import { attachUploadToProject } from "@/server/modules/projects/attach-upload-to-project";
 import { createProjectForUser } from "@/server/modules/projects/create-project-for-user";
+import { deleteProjectFileForUser } from "@/server/modules/projects/delete-project-file-for-user";
 import { deleteProjectForUser } from "@/server/modules/projects/delete-project-for-user";
 import { getProject } from "@/server/modules/projects/get-project";
+import { listProjectFiles } from "@/server/modules/projects/list-project-files";
 import { listProjects } from "@/server/modules/projects/list-projects";
 import { updateProjectForUser } from "@/server/modules/projects/update-project-for-user";
 
@@ -101,4 +105,81 @@ export const projectsRouter = {
         }
       }
     }),
+
+  files: {
+    list: v1.projects.files.list
+      .use(requireAuth)
+      .handler(async ({ input, context, errors }) => {
+        const result = await listProjectFiles({
+          userId: context.principal.userId,
+          projectId: input.projectId,
+        });
+
+        switch (result.status) {
+          case "ok":
+            return { items: result.files.map(toProjectFileDto) };
+          case "project_not_found":
+            throw errors.NOT_FOUND();
+          default: {
+            const unhandled: never = result;
+            throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);
+          }
+        }
+      }),
+
+    attach: v1.projects.files.attach
+      .use(requireAuth)
+      .handler(async ({ input, context, errors }) => {
+        const result = await attachUploadToProject({
+          userId: context.principal.userId,
+          projectId: input.projectId,
+          uploadId: input.uploadId,
+        });
+
+        switch (result.status) {
+          case "attached":
+            return toProjectFileDto(result.file);
+          case "project_not_found":
+            throw errors.NOT_FOUND();
+          case "upload_unavailable":
+            throw errors.CONFLICT({ data: { reason: "upload_not_found" } });
+          case "upload_rejected":
+            throw result.reason === "file_too_large"
+              ? errors.PAYLOAD_TOO_LARGE({
+                  data: {
+                    reason: "file_too_large",
+                    maxSizeBytes: result.maxSizeBytes,
+                  },
+                })
+              : errors.UNSUPPORTED_MEDIA_TYPE({
+                  data: { reason: "unsupported_type" },
+                });
+          default: {
+            const unhandled: never = result;
+            throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);
+          }
+        }
+      }),
+
+    remove: v1.projects.files.remove
+      .use(requireAuth)
+      .handler(async ({ input, context, errors }) => {
+        const result = await deleteProjectFileForUser({
+          userId: context.principal.userId,
+          projectId: input.projectId,
+          fileId: input.fileId,
+        });
+
+        switch (result.status) {
+          case "deleted":
+            return;
+          case "file_not_found":
+            throw errors.NOT_FOUND();
+          default: {
+            const unhandled: never = result;
+            throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);
+          }
+        }
+      }),
+  },
 };

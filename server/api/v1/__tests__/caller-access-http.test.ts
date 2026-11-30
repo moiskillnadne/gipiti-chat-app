@@ -116,6 +116,12 @@ const VALID_BODY_BY_OPERATION: Record<string, unknown> = {
   "PUT /me/quizzes/{quizKey}": { answers: { sphere: "it" } },
   "PUT /chats/{chatId}/messages/{messageId}/vote": { isUpvoted: true },
   "POST /projects": { name: "Work" },
+  "POST /projects/{projectId}/files": { uploadId: SOME_UUID },
+  "POST /uploads": {
+    purpose: "project_file",
+    filename: "notes.txt",
+    sizeBytes: 10,
+  },
   "PATCH /projects/{projectId}": {},
 };
 

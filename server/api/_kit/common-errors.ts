@@ -61,3 +61,11 @@ export const badRequestError = {
     message: "The request is not valid.",
   },
 } as const;
+
+/** A service the API depends on (the file store) failed; trying again may work. */
+export const upstreamError = {
+  UPSTREAM_ERROR: {
+    status: 502,
+    message: "A service this request depends on failed. Try again.",
+  },
+} as const;

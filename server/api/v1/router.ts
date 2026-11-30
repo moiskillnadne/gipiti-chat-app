@@ -7,6 +7,7 @@ import { modelsRouter } from "@/server/api/v1/models/router";
 import { plansRouter } from "@/server/api/v1/plans/router";
 import { projectsRouter } from "@/server/api/v1/projects/router";
 import { promptsRouter } from "@/server/api/v1/prompts/router";
+import { uploadsRouter } from "@/server/api/v1/uploads/router";
 
 /** The implementation of `v1Contract`; a missing procedure is a type error. */
 export const v1Router = v1.router({
@@ -16,6 +17,7 @@ export const v1Router = v1.router({
   prompts: promptsRouter,
   chats: chatsRouter,
   projects: projectsRouter,
+  uploads: uploadsRouter,
   me: meRouter,
   auth: authRouter,
 });

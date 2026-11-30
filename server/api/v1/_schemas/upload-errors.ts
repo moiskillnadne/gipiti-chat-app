@@ -1,0 +1,31 @@
+import {
+  uploadConflictDataSchema,
+  uploadTooLargeDataSchema,
+  uploadUnsupportedTypeDataSchema,
+} from "@/server/api/v1/_schemas/upload";
+
+/** The errors of the upload endpoints that say why in `data`. */
+
+export const uploadTooLargeWithData = {
+  PAYLOAD_TOO_LARGE: {
+    status: 413,
+    message: "The file is too large.",
+    data: uploadTooLargeDataSchema,
+  },
+} as const;
+
+export const uploadUnsupportedTypeWithData = {
+  UNSUPPORTED_MEDIA_TYPE: {
+    status: 415,
+    message: "This type of file is not accepted.",
+    data: uploadUnsupportedTypeDataSchema,
+  },
+} as const;
+
+export const uploadConflictWithReason = {
+  CONFLICT: {
+    status: 409,
+    message: "The upload is not available.",
+    data: uploadConflictDataSchema,
+  },
+} as const;
