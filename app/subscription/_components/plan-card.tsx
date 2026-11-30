@@ -110,6 +110,7 @@ export async function PlanCard({
               topupMin.amountMinor,
               topupMinorUnits
             )}
+            minorUnits={topupMinorUnits}
             state={state}
           />
         )}
