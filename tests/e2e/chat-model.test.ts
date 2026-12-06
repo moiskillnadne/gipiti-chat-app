@@ -25,6 +25,7 @@ const TRIGGER_TEST_ID = "model-selector-trigger";
 const HINT_TEST_ID = "model-locked-hint";
 const SEED_PASSWORD = "TestPassword123!";
 const ANSWER_TEXT = "Ответ модели";
+const STORED_ANSWER_TEXT = "assistant 1";
 const RETIRED_MODEL_ID = "gpt-5";
 const NEW_CHAT_URL_REGEX = /\/chat\/[0-9a-f-]{36}$/;
 const SSE_HEADERS = {
@@ -77,6 +78,15 @@ const openDatabase = () => {
 
 type SeededRow = { role: "user" | "assistant"; modelId: string | null };
 
+/** A user question followed by an answer from each given model. */
+const answeredBy = (modelIds: (string | null)[]): SeededRow[] =>
+  modelIds.flatMap((modelId) => [
+    { role: "user" as const, modelId: null },
+    { role: "assistant" as const, modelId },
+  ]);
+
+const UNANSWERED_QUESTION: SeededRow[] = [{ role: "user", modelId: null }];
+
 /** A verified account of its own, so chats and prompts never touch other tests. */
 const seedAccount = async (email: string): Promise<string> => {
   const { client, db } = openDatabase();
@@ -95,22 +105,20 @@ const seedAccount = async (email: string): Promise<string> => {
   }
 };
 
-/** A stored chat: a user question, then an answer from each given model. */
+type SeedOptions = { chatId?: string; title?: string };
+
+/** A stored chat with the given messages, oldest first. */
 const seedChat = async (
   userId: string,
-  answerModelIds: (string | null)[]
+  rows: SeededRow[],
+  { chatId = randomUUID(), title = "Чат" }: SeedOptions = {}
 ): Promise<string> => {
   const { client, db } = openDatabase();
   try {
-    const chatId = randomUUID();
     await db
       .insert(chat)
-      .values({ id: chatId, createdAt: new Date(), title: "Чат", userId });
+      .values({ id: chatId, createdAt: new Date(), title, userId });
     const startTime = Date.now() - 60_000;
-    const rows: SeededRow[] = answerModelIds.flatMap((modelId) => [
-      { role: "user" as const, modelId: null },
-      { role: "assistant" as const, modelId },
-    ]);
     await db.insert(message).values(
       rows.map((row, index) => ({
         id: randomUUID(),
@@ -209,8 +217,100 @@ const pickModel = async (page: Page, model: ChatModel): Promise<void> => {
   await page.getByTestId(`model-option-${model.id}`).click();
 };
 
+/** The trigger names exactly this model (not just a text that contains its name). */
 const expectTriggerModel = (page: Page, model: ChatModel) =>
-  expect(page.getByTestId(TRIGGER_TEST_ID)).toContainText(displayNameOf(model));
+  expect(page.getByTestId(TRIGGER_TEST_ID).locator("span.truncate")).toHaveText(
+    displayNameOf(model)
+  );
+
+const SIDEBAR_TOGGLE_TEST_ID = "sidebar-toggle-button";
+const SHOW_SIDEBAR_LABEL = "Показать боковую панель";
+const UPLOAD_PENDING_TEXT = "Дождитесь загрузки файла, затем выберите модель";
+const STORE_ORIGIN = "https://blob.example.test";
+const CORS_HEADERS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "PUT, OPTIONS",
+  "access-control-allow-headers": "*",
+};
+
+type UploadStub = { openStart: () => void };
+
+/**
+ * Fakes the three calls of an upload: `POST /uploads`, the `PUT` to the store
+ * and `POST /uploads/{id}/complete`. With `isStartHeld` the first call waits
+ * for `openStart`, so the file stays "uploading".
+ */
+const stubUploads = async (
+  page: Page,
+  { isStartHeld }: { isStartHeld: boolean }
+): Promise<UploadStub> => {
+  const gate = Promise.withResolvers<void>();
+  if (!isStartHeld) {
+    gate.resolve();
+  }
+  const uploadId = randomUUID();
+  const fileUrl = `${STORE_ORIGIN}/u/${uploadId}/note.txt`;
+  await page.route("**/api/v1/uploads", async (route) => {
+    await gate.promise;
+    const input = route.request().postDataJSON() as { filename: string };
+    await route.fulfill({
+      status: 200,
+      json: {
+        id: uploadId,
+        status: "pending",
+        mediaType: "text/plain",
+        maxSizeBytes: 10_000_000,
+        expiresAt: new Date(Date.now() + 600_000).toISOString(),
+        upload: { method: "PUT", url: fileUrl, headers: {} },
+        filename: input.filename,
+      },
+    });
+  });
+  await page.route(`${STORE_ORIGIN}/**`, (route) =>
+    route.fulfill({ status: 200, headers: CORS_HEADERS, body: "" })
+  );
+  await page.route("**/api/v1/uploads/*/complete", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        id: uploadId,
+        status: "ready",
+        url: fileUrl,
+        name: "note.txt",
+        mediaType: "text/plain",
+        sizeBytes: 2,
+        isTruncated: false,
+      },
+    })
+  );
+  return { openStart: () => gate.resolve() };
+};
+
+const attachNote = (page: Page): Promise<void> =>
+  page.locator('input[type="file"]').setInputFiles({
+    name: "note.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("hi"),
+  });
+
+/** The sidebar starts closed on a desktop window. */
+const openSidebar = async (page: Page): Promise<void> => {
+  const toggle = page.getByTestId(SIDEBAR_TOGGLE_TEST_ID).first();
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-label")) === SHOW_SIDEBAR_LABEL) {
+    await toggle.click();
+  }
+};
+
+/** What the server would have stored for a chat that a faked turn answered. */
+const storeAnsweredTurn = (
+  userId: string,
+  chatUrl: string,
+  modelId: string
+): Promise<string> =>
+  seedChat(userId, answeredBy([modelId]), {
+    chatId: chatUrl.split("/").at(-1),
+  });
 
 const openChat = async (page: Page, path: string): Promise<void> => {
   await page.goto(path);
@@ -236,8 +336,8 @@ test.describe("The model of a chat", () => {
   }) => {
     const firstModel = requireModel(FIRST_MODEL);
     const secondModel = requireModel(SECOND_MODEL);
-    const firstChatId = await seedChat(userId, [firstModel.id]);
-    const secondChatId = await seedChat(userId, [secondModel.id]);
+    const firstChatId = await seedChat(userId, answeredBy([firstModel.id]));
+    const secondChatId = await seedChat(userId, answeredBy([secondModel.id]));
     const firstPage = await context.newPage();
     const secondPage = await context.newPage();
 
@@ -259,7 +359,7 @@ test.describe("The model of a chat", () => {
   }) => {
     const firstModel = requireModel(FIRST_MODEL);
     const secondModel = requireModel(SECOND_MODEL);
-    const chatId = await seedChat(userId, [firstModel.id]);
+    const chatId = await seedChat(userId, answeredBy([firstModel.id]));
     const unsentText = "текст, который ещё не отправлен";
     await openChat(page, `/chat/${chatId}`);
     await page.getByTestId(INPUT_TEST_ID).fill(unsentText);
@@ -291,13 +391,16 @@ test.describe("The model of a chat", () => {
   }) => {
     const firstModel = requireModel(FIRST_MODEL);
     const imageModel = requireModel(IMAGE_MODEL);
-    const chatId = await seedChat(userId, [firstModel.id]);
+    const chatId = await seedChat(userId, answeredBy([firstModel.id]));
     const recorded = await fakeChatApi(page);
     await openChat(page, `/chat/${chatId}`);
     const otherPage = await context.newPage();
     await openChat(otherPage, "/chat");
     await pickModel(otherPage, imageModel);
     await expectTriggerModel(otherPage, imageModel);
+    // Without the binding, the reloaded chat would open on the cookie's model.
+    await page.reload();
+    await expectTriggerModel(page, firstModel);
 
     await sendMessage(page, "вопрос в старом чате");
 
@@ -309,7 +412,7 @@ test.describe("The model of a chat", () => {
     page,
   }) => {
     const secondModel = requireModel(SECOND_MODEL);
-    const chatId = await seedChat(userId, [RETIRED_MODEL_ID]);
+    const chatId = await seedChat(userId, answeredBy([RETIRED_MODEL_ID]));
     await openChat(page, `/chat/${chatId}`);
 
     await expectTriggerModel(page, requireModel(FIRST_MODEL));
@@ -410,5 +513,168 @@ test.describe("The model of a chat", () => {
 
     await expect(page).not.toHaveURL(chatUrl);
     await expectTriggerModel(page, thirdModel);
+  });
+
+  test("the first request from a chat opened by a switch carries the new model", async ({
+    page,
+  }) => {
+    const firstModel = requireModel(FIRST_MODEL);
+    const secondModel = requireModel(SECOND_MODEL);
+    const chatId = await seedChat(userId, answeredBy([firstModel.id]));
+    const recorded = await fakeChatApi(page);
+    await openChat(page, `/chat/${chatId}`);
+    await pickModel(page, secondModel);
+    await expect(page).not.toHaveURL(new RegExp(chatId));
+
+    await sendMessage(page, "вопрос в новом чате");
+
+    await expect(page.getByText(ANSWER_TEXT)).toBeVisible();
+    expect(recorded.selectedChatModels).toEqual([secondModel.id]);
+  });
+
+  test("regenerating in a bound chat sends the model of the chat", async ({
+    context,
+    page,
+  }) => {
+    const firstModel = requireModel(FIRST_MODEL);
+    const secondModel = requireModel(SECOND_MODEL);
+    const chatId = await seedChat(userId, answeredBy([firstModel.id]));
+    const otherPage = await context.newPage();
+    await openChat(otherPage, "/chat");
+    await pickModel(otherPage, secondModel);
+    const recorded = await fakeChatApi(page);
+    await openChat(page, `/chat/${chatId}`);
+
+    await page.getByTestId("message-regenerate").click({ force: true });
+
+    await expect(page.getByText(ANSWER_TEXT)).toBeVisible();
+    expect(recorded.selectedChatModels).toEqual([firstModel.id]);
+  });
+
+  test("an answer recovered from the database locks the chat", async ({
+    page,
+  }) => {
+    const secondModel = requireModel(SECOND_MODEL);
+    const chatId = await seedChat(userId, UNANSWERED_QUESTION);
+    await page.route(STREAM_API_URL, (route) => {
+      const chunks = [
+        {
+          type: "data-resumeState",
+          data: { state: "finished" },
+          transient: true,
+        },
+        {
+          type: "data-appendMessage",
+          data: JSON.stringify({
+            id: randomUUID(),
+            role: "assistant",
+            parts: [{ type: "text", text: ANSWER_TEXT }],
+            metadata: {
+              createdAt: new Date().toISOString(),
+              modelId: secondModel.id,
+            },
+          }),
+          transient: true,
+        },
+      ];
+      return route.fulfill({
+        status: 200,
+        headers: SSE_HEADERS,
+        body: `${chunks
+          .map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`)
+          .join("")}data: [DONE]\n\n`,
+      });
+    });
+
+    await page.goto(`/chat/${chatId}`);
+
+    await expect(page.getByText(ANSWER_TEXT)).toBeVisible();
+    await expectTriggerModel(page, secondModel);
+    await openSelector(page);
+    await expect(page.getByTestId(HINT_TEST_ID)).toBeVisible();
+  });
+
+  for (const startsWithSwitch of [true, false]) {
+    test(`going back to a chat started ${
+      startsWithSwitch ? "by a model switch" : "on /chat"
+    } shows its answer and its lock`, async ({ page }) => {
+      const firstModel = requireModel(FIRST_MODEL);
+      const secondModel = requireModel(SECOND_MODEL);
+      const answerModel = startsWithSwitch ? secondModel : firstModel;
+      const sourceChatId = await seedChat(userId, answeredBy([firstModel.id]), {
+        title: "Исходный чат",
+      });
+      await seedChat(userId, answeredBy([firstModel.id]), {
+        title: "Другой чат",
+      });
+      await fakeChatApi(page);
+      await openChat(
+        page,
+        startsWithSwitch ? `/chat/${sourceChatId}` : "/chat"
+      );
+      if (startsWithSwitch) {
+        await pickModel(page, secondModel);
+        await expect(page).not.toHaveURL(new RegExp(sourceChatId));
+      }
+      await sendMessage(page, "вопрос, на который есть ответ");
+      await expect(page.getByText(ANSWER_TEXT)).toBeVisible();
+      await expect(page).toHaveURL(NEW_CHAT_URL_REGEX);
+      // The faked server stored nothing: store what the real one would have.
+      await storeAnsweredTurn(userId, page.url(), answerModel.id);
+
+      const answeredChatUrl = page.url();
+      await openSidebar(page);
+      await page.getByRole("link", { name: "Другой чат", exact: true }).click();
+      await expect(page).not.toHaveURL(answeredChatUrl);
+      await page.goBack();
+      await expect(page).toHaveURL(answeredChatUrl);
+
+      // The text of the second seeded message, the answer the server stored.
+      await expect(page.getByText(STORED_ANSWER_TEXT)).toBeVisible();
+      await openSelector(page);
+      await expect(page.getByTestId(HINT_TEST_ID)).toBeVisible();
+    });
+  }
+
+  test("a model switch waits for a file that is still uploading", async ({
+    page,
+  }) => {
+    const firstModel = requireModel(FIRST_MODEL);
+    const secondModel = requireModel(SECOND_MODEL);
+    const chatId = await seedChat(userId, answeredBy([firstModel.id]));
+    const uploads = await stubUploads(page, { isStartHeld: true });
+    await openChat(page, `/chat/${chatId}`);
+    await attachNote(page);
+    await expect(page.getByTestId("attachment-uploading")).toBeVisible();
+
+    await pickModel(page, secondModel);
+
+    await expect(page.getByText(UPLOAD_PENDING_TEXT)).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(chatId));
+    await expectTriggerModel(page, firstModel);
+
+    uploads.openStart();
+    await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
+    await pickModel(page, secondModel);
+
+    await expect(page).not.toHaveURL(new RegExp(chatId));
+  });
+
+  test("a finished upload moves to the chat a model switch opens", async ({
+    page,
+  }) => {
+    const firstModel = requireModel(FIRST_MODEL);
+    const secondModel = requireModel(SECOND_MODEL);
+    const chatId = await seedChat(userId, answeredBy([firstModel.id]));
+    await stubUploads(page, { isStartHeld: false });
+    await openChat(page, `/chat/${chatId}`);
+    await attachNote(page);
+    await expect(page.getByText("note.txt")).toBeVisible();
+    await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
+
+    await pickModel(page, secondModel);
+
+    await expect(page).not.toHaveURL(new RegExp(chatId));
+    await expect(page.getByText("note.txt")).toBeVisible();
   });
 });

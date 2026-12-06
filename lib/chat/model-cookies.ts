@@ -23,6 +23,26 @@ import { CHAT_MODEL_COOKIE } from "@/lib/chat/initial-model-settings";
 export const serializeModelCookie = (name: string, value: string): string =>
   `${name}=${encodeURIComponent(value)}; path=/; samesite=lax`;
 
+/** One cookie of this page by name, decoded; undefined on the server or when unset. */
+export const readBrowserCookie = (name: string): string | undefined => {
+  if (typeof document === "undefined") {
+    return;
+  }
+  const prefix = `${name}=`;
+  const entry = document.cookie
+    .split("; ")
+    .find((cookie) => cookie.startsWith(prefix));
+  if (entry === undefined) {
+    return;
+  }
+  try {
+    return decodeURIComponent(entry.slice(prefix.length));
+  } catch {
+    // A cookie that is not valid percent-encoding: treat it as unset.
+    return;
+  }
+};
+
 const writeCookie = (name: string, value: string): void => {
   if (typeof document === "undefined") {
     return;

@@ -185,16 +185,3 @@ export const describeLoopOutcome = (
       return plan();
   }
 };
-
-export type TurnSettlementDecision = { action: "skip" } | { action: "finish" };
-
-/**
- * What `onFinish` does about the end-of-turn work. While a loop holds the turn
- * (a check on a send, a reconnect) the loop's end does it, once.
- */
-export const decideTurnSettlement = ({
-  isLoopActive,
-}: {
-  isLoopActive: boolean;
-}): TurnSettlementDecision =>
-  isLoopActive ? { action: "skip" } : { action: "finish" };

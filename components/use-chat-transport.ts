@@ -2,9 +2,8 @@
 
 import { DefaultChatTransport } from "ai";
 import { useState } from "react";
-
-import { useModelRefs } from "@/contexts/model-context";
 import { useProjectRef } from "@/contexts/project-context";
+import { useModelRefs } from "@/contexts/use-model-refs";
 import { useWebSearchRef } from "@/contexts/web-search-context";
 import type { ChatMessage } from "@/lib/types";
 

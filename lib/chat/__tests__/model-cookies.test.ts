@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  readBrowserCookie,
   serializeModelCookie,
   writeChatModelCookie,
   writeImageGenSettingCookies,
@@ -131,5 +132,32 @@ describe("without a document", () => {
       writeImageGenSettingCookies("m", { quality: "2K" });
       writeVideoGenSettingCookies("m", { duration: "5" });
     }).not.toThrow();
+  });
+});
+
+describe("readBrowserCookie", () => {
+  it("reads and decodes a cookie by name", () => {
+    vi.stubGlobal("document", {
+      cookie: `other=1; image-aspect-m=${encodeURIComponent("16:9")}; last=x`,
+    });
+
+    expect(readBrowserCookie("image-aspect-m")).toBe("16:9");
+  });
+
+  it("does not match a cookie whose name only ends with the asked one", () => {
+    vi.stubGlobal("document", { cookie: "x-chat-model=a" });
+
+    expect(readBrowserCookie("chat-model")).toBeUndefined();
+  });
+
+  it("returns undefined for a missing cookie, a bad encoding and no document", () => {
+    vi.stubGlobal("document", { cookie: "bad=%E0%A4%A" });
+
+    expect(readBrowserCookie("missing")).toBeUndefined();
+    expect(readBrowserCookie("bad")).toBeUndefined();
+
+    vi.unstubAllGlobals();
+
+    expect(readBrowserCookie("bad")).toBeUndefined();
   });
 });

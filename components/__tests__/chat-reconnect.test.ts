@@ -6,7 +6,6 @@ import type { ChatMessage } from "@/lib/types";
 
 import {
   decideReconnect,
-  decideTurnSettlement,
   describeLoopOutcome,
   describeTurnEnd,
   evaluateReplay,
@@ -294,20 +293,6 @@ describe("describeLoopOutcome", () => {
         outcome !== "unmounted"
       );
     }
-  });
-});
-
-describe("decideTurnSettlement", () => {
-  it("leaves the end of the turn to the loop while one holds it", () => {
-    expect(decideTurnSettlement({ isLoopActive: true })).toEqual({
-      action: "skip",
-    });
-  });
-
-  it("finishes at once when no loop holds the turn", () => {
-    expect(decideTurnSettlement({ isLoopActive: false })).toEqual({
-      action: "finish",
-    });
   });
 });
 

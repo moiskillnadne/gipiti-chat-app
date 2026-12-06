@@ -37,9 +37,9 @@ import {
 import { useChatRetry } from "./use-chat-retry";
 import { useChatStreamEvents } from "./use-chat-stream-events";
 import { useChatTransport } from "./use-chat-transport";
-import { useComposerAttachments } from "./use-composer-attachments";
 import { useLoopSettlement } from "./use-loop-settlement";
 import { useModelSwitch } from "./use-model-switch";
+import { useRefreshStaleEmptyChat } from "./use-refresh-stale-empty-chat";
 import { useSendRecovery } from "./use-send-recovery";
 import { useSettledActions, useSettledSend } from "./use-settled-actions";
 
@@ -61,12 +61,10 @@ export function Chat({
 }) {
   const t = useTranslations("chat");
   const tCommon = useTranslations("common");
-
   const { lockModel, releaseModelLock } = useModel();
-
   const [input, setInput] = useState<string>("");
-  const [attachments, setAttachments] = useComposerAttachments(id);
-  const handleSelectModel = useModelSwitch({ chatId: id, attachments });
+  const { attachments, setAttachments, uploadsPendingRef, onSelectModel } =
+    useModelSwitch(id);
   const messageCountRef = useRef(initialMessages.length);
   // True once the server took the current request (an ok response or its
   // first stream part). A failure after that point means the turn is the
@@ -170,8 +168,7 @@ export function Chat({
   const transport = useChatTransport({
     fetch: recordResponses(fetchWithResumeAbort),
     onSendPrepared: async () => {
-      // Every request passes here: the chat takes the model it is sent with.
-      lockModel();
+      lockModel(); // every request passes here
       // A late stop request must never hit the next turn.
       await waitForPendingStop();
       hasStreamStartedRef.current = false;
@@ -203,6 +200,7 @@ export function Chat({
 
   stopRef.current = stop;
   messageCountRef.current = messages.length;
+  useRefreshStaleEmptyChat(id, initialMessages.length, messages.length);
   errorControlsRef.current = {
     setMessages,
     messageCount: messages.length,
@@ -317,7 +315,7 @@ export function Chat({
           <ChatHeader
             chatId={id}
             isReadonly={isReadonly}
-            onSelectModel={handleSelectModel}
+            onSelectModel={onSelectModel}
           />
 
           <Suspense fallback={<div className="flex-1" />}>
@@ -351,6 +349,7 @@ export function Chat({
                 setInput={setInput}
                 status={reconnect.activeSource ? "submitted" : status}
                 stop={handleStopTurn}
+                uploadsPendingRef={uploadsPendingRef}
                 usage={usage}
               />
             )}

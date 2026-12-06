@@ -5,8 +5,8 @@ import {
   type ReactNode,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -18,8 +18,10 @@ import {
   type VideoGenSetting,
 } from "@/lib/ai/models";
 import { pickableChatModels } from "@/lib/ai/pickable-models";
+import { isSelectableChatModel } from "@/lib/chat/chat-model";
 import type { ModelSettings } from "@/lib/chat/initial-model-settings";
 import { writeChatModelCookie } from "@/lib/chat/model-cookies";
+import { createModelLock, reduceModelLock } from "@/lib/chat/model-lock";
 import { useModelSettings } from "./use-model-settings";
 
 type ModelContextValue = {
@@ -30,8 +32,8 @@ type ModelContextValue = {
   selectModel: (modelId: string) => void;
   /** A request is going out: the chat takes the current model. */
   lockModel: () => void;
-  /** A send was taken back: unlock unless the server confirmed a model. */
-  releaseModelLock: () => void;
+  /** A send was taken back: a chat that is empty again, and not confirmed, is free. */
+  releaseModelLock: (isChatEmptyAgain: boolean) => void;
   /** The server said which model answers: it is the chat's model from now on. */
   adoptServerModel: (modelId: string) => void;
   availableModels: ChatModel[];
@@ -67,53 +69,58 @@ export function ModelProvider({
   boundModelId,
 }: ModelProviderProps) {
   const [currentModelId, setCurrentModelId] = useState(initialModelId);
-  const [isModelLocked, setIsModelLocked] = useState(boundModelId !== null);
-  // True once the server has named this chat's model (bound at load, or sent
-  // in a stream): a taken-back send must not unlock such a chat.
-  const isModelConfirmedRef = useRef(boundModelId !== null);
-  const { settings, resetSettingsToDefaults } = useModelSettings(
+  const [lock, dispatchLock] = useReducer(
+    reduceModelLock,
+    boundModelId,
+    createModelLock
+  );
+  const { settings, loadSavedSettings } = useModelSettings(
     initialSettings,
     currentModelId
   );
-  // `onData` of the chat may hold an older render's callback.
+  // The chat's `onData` may hold an older render's callback.
   const currentModelIdRef = useRef(currentModelId);
   currentModelIdRef.current = currentModelId;
 
-  /** Switches the model; its settings start from that model's defaults. */
+  /** Switches the model; its settings are the saved ones of that model. */
   const applyModel = useCallback(
     (modelId: string) => {
       setCurrentModelId(modelId);
-      resetSettingsToDefaults(modelId);
+      loadSavedSettings(modelId);
     },
-    [resetSettingsToDefaults]
+    [loadSavedSettings]
   );
 
+  // Picking the current model is filtered out by `decideModelChoice`.
   const selectModel = useCallback(
     (modelId: string) => {
-      if (modelId === currentModelId) {
-        return;
-      }
       applyModel(modelId);
       writeChatModelCookie(modelId);
     },
-    [applyModel, currentModelId]
+    [applyModel]
   );
 
-  const lockModel = useCallback(() => setIsModelLocked(true), []);
-
-  const releaseModelLock = useCallback(() => {
-    if (!isModelConfirmedRef.current) {
-      setIsModelLocked(false);
-    }
-  }, []);
+  const lockModel = useCallback(
+    () => dispatchLock({ type: "send_prepared" }),
+    []
+  );
+  const releaseModelLock = useCallback(
+    (isChatEmptyAgain: boolean) =>
+      dispatchLock({ type: "send_undone", isChatEmptyAgain }),
+    []
+  );
 
   const adoptServerModel = useCallback(
     (modelId: string) => {
-      isModelConfirmedRef.current = true;
-      setIsModelLocked(true);
+      // A model the picker no longer offers leaves the chat as it is (a
+      // reload would not bind it either: `resolveChatModelId`).
+      if (!isSelectableChatModel(modelId)) {
+        return;
+      }
+      dispatchLock({ type: "model_adopted" });
       // The cookie keeps meaning "the last model the user picked", so it is
       // not written here.
-      if (modelId !== currentModelIdRef.current && getModelById(modelId)) {
+      if (modelId !== currentModelIdRef.current) {
         applyModel(modelId);
       }
     },
@@ -123,7 +130,7 @@ export function ModelProvider({
   const value = useMemo(
     () => ({
       currentModelId,
-      isModelLocked,
+      isModelLocked: lock.isLocked,
       selectModel,
       lockModel,
       releaseModelLock,
@@ -134,7 +141,7 @@ export function ModelProvider({
     }),
     [
       currentModelId,
-      isModelLocked,
+      lock.isLocked,
       selectModel,
       lockModel,
       releaseModelLock,
@@ -154,41 +161,4 @@ export function useModel(): ModelContextValue {
     throw new Error("useModel must be used within a ModelProvider");
   }
   return context;
-}
-
-/** Stable refs to the current model and its settings, for the chat transport. */
-export function useModelRefs() {
-  const {
-    currentModelId,
-    currentThinkingSetting,
-    currentImageGenSetting,
-    currentVideoGenSetting,
-  } = useModel();
-  const modelIdRef = useRef(currentModelId);
-  const thinkingSettingRef = useRef(currentThinkingSetting);
-  const imageGenSettingRef = useRef(currentImageGenSetting);
-  const videoGenSettingRef = useRef(currentVideoGenSetting);
-
-  useEffect(() => {
-    modelIdRef.current = currentModelId;
-  }, [currentModelId]);
-
-  useEffect(() => {
-    thinkingSettingRef.current = currentThinkingSetting;
-  }, [currentThinkingSetting]);
-
-  useEffect(() => {
-    imageGenSettingRef.current = currentImageGenSetting;
-  }, [currentImageGenSetting]);
-
-  useEffect(() => {
-    videoGenSettingRef.current = currentVideoGenSetting;
-  }, [currentVideoGenSetting]);
-
-  return {
-    modelIdRef,
-    thinkingSettingRef,
-    imageGenSettingRef,
-    videoGenSettingRef,
-  };
 }

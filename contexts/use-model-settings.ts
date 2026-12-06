@@ -1,16 +1,17 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import {
-  getDefaultImageGenSetting,
-  getDefaultThinkingSetting,
-  getDefaultVideoGenSetting,
-  type ImageGenSetting,
-  type ThinkingSetting,
-  type VideoGenSetting,
+import type {
+  ImageGenSetting,
+  ThinkingSetting,
+  VideoGenSetting,
 } from "@/lib/ai/models";
-import type { ModelSettings } from "@/lib/chat/initial-model-settings";
 import {
+  type ModelSettings,
+  readInitialModelSettings,
+} from "@/lib/chat/initial-model-settings";
+import {
+  readBrowserCookie,
   writeImageGenSettingCookies,
   writeThinkingSettingCookie,
   writeVideoGenSettingCookies,
@@ -34,11 +35,15 @@ export const useModelSettings = (
     initialSettings.videoGenSetting
   );
 
-  /** A model was picked: its settings start from that model's defaults. */
-  const resetSettingsToDefaults = useCallback((modelId: string) => {
-    setThinkingSettingState(getDefaultThinkingSetting(modelId));
-    setImageGenSettingState(getDefaultImageGenSetting(modelId));
-    setVideoGenSettingState(getDefaultVideoGenSetting(modelId));
+  /**
+   * A model became current: its settings are the saved ones (defaults where
+   * nothing is saved), the same as when a page opens on that model.
+   */
+  const loadSavedSettings = useCallback((modelId: string) => {
+    const saved = readInitialModelSettings(readBrowserCookie, modelId);
+    setThinkingSettingState(saved.thinkingSetting);
+    setImageGenSettingState(saved.imageGenSetting);
+    setVideoGenSettingState(saved.videoGenSetting);
   }, []);
 
   const setCurrentThinkingSetting = useCallback(
@@ -90,5 +95,5 @@ export const useModelSettings = (
     ]
   );
 
-  return { settings, resetSettingsToDefaults };
+  return { settings, loadSavedSettings };
 };

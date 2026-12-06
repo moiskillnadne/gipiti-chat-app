@@ -37,7 +37,12 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
   // it as an empty new chat instead of a 404.
   if (!chat) {
     return (
-      <ModelProvider key={id} {...(await loadModelProviderProps(null))}>
+      // Another key than the stored chat's, so a refresh that finds the chat
+      // remounts it with its messages (see `useRefreshStaleEmptyChat`).
+      <ModelProvider
+        key={`${id}:empty`}
+        {...(await loadModelProviderProps(null))}
+      >
         <Chat
           autoResume={false}
           id={id}
@@ -58,15 +63,12 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
 
   const uiMessages = convertToUIMessages(messagesFromDb);
 
-  // A chat with messages is bound to the model of its last answer, when that
-  // model is still usable. A later change can pin it on the chat row instead.
-  const boundModelId =
-    messagesFromDb.length > 0
-      ? resolveChatModelId({
-          chatModelId: null,
-          lastAssistantModelId: findLastAssistantModelId(messagesFromDb),
-        })
-      : null;
+  // A chat is bound to the model of its last answer, when that model is still
+  // usable. A later change can pin it on the chat row instead.
+  const boundModelId = resolveChatModelId({
+    chatModelId: null,
+    lastAssistantModelId: findLastAssistantModelId(messagesFromDb),
+  });
 
   return (
     <ModelProvider

@@ -82,7 +82,7 @@ describe("chat page", () => {
       isReadonly: false,
     });
     expect(mocks.loadModelProviderProps).toHaveBeenCalledWith(null);
-    expect(element.key).toBe(VALID_ID);
+    expect(element.key).toBe(`${VALID_ID}:empty`);
   });
 
   it("is a 404 for a chat owned by another user", async () => {

@@ -56,8 +56,8 @@ type UseChatErrorsParams = {
     hasStreamStarted: boolean,
     serverCheck?: "not_stored" | "server_has_it"
   ) => SendRecoveryDecision;
-  /** A failed send was taken back. */
-  onSendUndone: () => void;
+  /** A failed send was taken back; `isChatEmptyAgain`: no messages are left. */
+  onSendUndone: (isChatEmptyAgain: boolean) => void;
   onQuotaExceeded: () => void;
 };
 
@@ -119,7 +119,7 @@ export const useChatErrors = ({
         controls?.setMessages((previous) =>
           previous.filter((message) => message.id !== recovery.messageId)
         );
-        onSendUndone();
+        onSendUndone(recovery.isChatEmptyAgain);
       }
 
       const presentation: ChatErrorPresentation = decideErrorPresentation({

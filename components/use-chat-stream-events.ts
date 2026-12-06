@@ -10,14 +10,11 @@ import {
   BILLING_BALANCE_SWR_KEY,
   getChatHistoryKey,
 } from "@/client/shared/api/swr-keys";
-import {
-  decideReconnect,
-  decideTurnSettlement,
-  describeTurnEnd,
-} from "@/components/chat-reconnect";
+import { decideReconnect, describeTurnEnd } from "@/components/chat-reconnect";
 import { useDataStream } from "@/components/data-stream-provider";
 import type { UseChatReconnectResult } from "@/components/use-chat-reconnect";
 import { useModel } from "@/contexts/model-context";
+import { findLastAssistantModelId } from "@/lib/chat/chat-model";
 import {
   isInterruptedMessage,
   markLastAssistantInterrupted,
@@ -75,8 +72,8 @@ export const useChatStreamEvents = ({
   const { setDataStream } = useDataStream();
   const { adoptServerModel } = useModel();
 
-  /** The turn has an answer (or no more is coming): refresh what depends on it. */
-  const finishTurn = useCallback(() => {
+  /** The turn is over (or a loop that held it ended): refresh what depends on it, once. */
+  const settleTurn = useCallback(() => {
     mutate(unstable_serialize(getChatHistoryKey));
     // Refresh balance/spend so the composer spend banner re-evaluates its
     // 50%/75% thresholds after this message's charge is recorded.
@@ -119,8 +116,19 @@ export const useChatStreamEvents = ({
           applyPartEffects(part);
         }
       }
+      // An answer read from the database binds the chat to its model, as the
+      // `data-modelId` part of a live stream does; the last answer wins.
+      const answerModelId = findLastAssistantModelId(
+        messages.map(({ role, metadata }) => ({
+          role,
+          modelId: metadata?.modelId ?? null,
+        }))
+      );
+      if (answerModelId) {
+        adoptServerModel(answerModelId);
+      }
     },
-    [applyPartEffects]
+    [adoptServerModel, applyPartEffects]
   );
 
   const onData = useCallback(
@@ -149,9 +157,6 @@ export const useChatStreamEvents = ({
       setDataStream,
     ]
   );
-
-  /** The turn is over (or a loop that held it ended): the end-of-turn work, once. */
-  const settleTurn = finishTurn;
 
   const onFinish = useCallback(
     ({ isAbort, isError, finishReason, message }: StreamFinish): void => {
@@ -186,14 +191,12 @@ export const useChatStreamEvents = ({
       if (isCut && reconnect && !reconnect.bridge.isLoopActive()) {
         reconnect.bridge.start("lost_turn");
       }
-      const settlement = decideTurnSettlement({
-        isLoopActive: reconnect?.bridge.isLoopActive() ?? false,
-      });
-      if (settlement.action === "finish") {
-        finishTurn();
+      // While a loop holds the turn, the loop's end does the end-of-turn work.
+      if (!reconnect?.bridge.isLoopActive()) {
+        settleTurn();
       }
     },
-    [clearPending, controlsRef, finishTurn, hasStreamStartedRef, reconnectRef]
+    [clearPending, controlsRef, settleTurn, hasStreamStartedRef, reconnectRef]
   );
 
   return { onData, onFinish, settleTurn, applyMessageEffects };

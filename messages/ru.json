@@ -742,6 +742,7 @@
     }
   },
   "chat": {
+    "modelSwitchUploadPending": "Дождитесь загрузки файла, затем выберите модель",
     "greeting": {
       "helloThere": "Привет!",
       "howCanIHelpYouToday": "Как я могу помочь вам сегодня?"
