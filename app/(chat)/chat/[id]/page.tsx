@@ -63,11 +63,14 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
 
   const uiMessages = convertToUIMessages(messagesFromDb);
 
-  // A chat is bound to the model of its last answer, when that model is still
-  // usable. A later change can pin it on the chat row instead.
+  // The same rule as the server's (`decideTurnModel`): a chat is bound to its
+  // pinned model when that is usable, else, only for a chat with no pinned
+  // model, to the model of its last answer. A pinned model that is hidden or
+  // retired frees the chat; the last answer is then not a fallback.
   const boundModelId = resolveChatModelId({
-    chatModelId: null,
-    lastAssistantModelId: findLastAssistantModelId(messagesFromDb),
+    chatModelId: chat.modelId,
+    lastAssistantModelId:
+      chat.modelId === null ? findLastAssistantModelId(messagesFromDb) : null,
   });
 
   return (

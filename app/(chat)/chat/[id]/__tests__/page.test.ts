@@ -3,6 +3,7 @@ import { DEFAULT_CHAT_MODEL } from "@/lib/ai/models";
 
 const NOT_FOUND = Symbol("not-found");
 const VALID_ID = "11111111-1111-4111-8111-111111111111";
+const OTHER_MODEL_ID = "gpt-6-sol";
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
@@ -115,12 +116,14 @@ describe("chat page", () => {
 
   describe("the model of a stored chat", () => {
     const storeChatWith = async (
-      rows: { role: string; modelId: string | null }[]
+      rows: { role: string; modelId: string | null }[],
+      pinnedModelId: string | null = null
     ): Promise<ProviderElement> => {
       mocks.getChatById.mockResolvedValue({
         id: VALID_ID,
         userId: "user-1",
         lastContext: null,
+        modelId: pinnedModelId,
       });
       mocks.getMessagesByChatId.mockResolvedValue(rows);
       return (await renderPage(VALID_ID)) as ProviderElement;
@@ -147,10 +150,46 @@ describe("chat page", () => {
       expect(mocks.loadModelProviderProps).toHaveBeenCalledWith(null);
     });
 
-    it("does not bind a chat without messages", async () => {
+    it("does not bind an unpinned chat without messages", async () => {
       await storeChatWith([]);
 
       expect(mocks.loadModelProviderProps).toHaveBeenCalledWith(null);
     });
+
+    it("binds a pinned chat that has only a user message to the pin", async () => {
+      await storeChatWith([{ role: "user", modelId: null }], OTHER_MODEL_ID);
+
+      expect(mocks.loadModelProviderProps).toHaveBeenCalledWith(OTHER_MODEL_ID);
+    });
+
+    it("binds a pinned chat to the pin even when another model answered last", async () => {
+      await storeChatWith(
+        [
+          { role: "user", modelId: null },
+          { role: "assistant", modelId: DEFAULT_CHAT_MODEL },
+        ],
+        OTHER_MODEL_ID
+      );
+
+      expect(mocks.loadModelProviderProps).toHaveBeenCalledWith(OTHER_MODEL_ID);
+    });
+
+    it.each([
+      ["hidden", "sonar-pro"],
+      ["retired", "gpt-5"],
+    ])(
+      "leaves a chat pinned to a %s model free, without falling back to its last answer",
+      async (_label, unusableModelId) => {
+        await storeChatWith(
+          [
+            { role: "user", modelId: null },
+            { role: "assistant", modelId: DEFAULT_CHAT_MODEL },
+          ],
+          unusableModelId
+        );
+
+        expect(mocks.loadModelProviderProps).toHaveBeenCalledWith(null);
+      }
+    );
   });
 });

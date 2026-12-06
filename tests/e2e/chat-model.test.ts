@@ -13,6 +13,7 @@ import {
 } from "@/lib/ai/models";
 import { pickableChatModels } from "@/lib/ai/pickable-models";
 import { chat, message, prompt, user } from "@/server/db/schema";
+import ruErrors from "../../messages/ru.errors.json" with { type: "json" };
 import ru from "../../messages/ru.json" with { type: "json" };
 import { TIMEOUTS } from "../fixtures";
 import { LoginPage } from "../pages/auth";
@@ -105,19 +106,24 @@ const seedAccount = async (email: string): Promise<string> => {
   }
 };
 
-type SeedOptions = { chatId?: string; title?: string };
+type SeedOptions = {
+  chatId?: string;
+  title?: string;
+  /** The model the chat row is bound to; null leaves the chat unpinned. */
+  modelId?: string | null;
+};
 
 /** A stored chat with the given messages, oldest first. */
 const seedChat = async (
   userId: string,
   rows: SeededRow[],
-  { chatId = randomUUID(), title = "Чат" }: SeedOptions = {}
+  { chatId = randomUUID(), title = "Чат", modelId = null }: SeedOptions = {}
 ): Promise<string> => {
   const { client, db } = openDatabase();
   try {
     await db
       .insert(chat)
-      .values({ id: chatId, createdAt: new Date(), title, userId });
+      .values({ id: chatId, createdAt: new Date(), title, userId, modelId });
     const startTime = Date.now() - 60_000;
     await db.insert(message).values(
       rows.map((row, index) => ({
@@ -406,6 +412,66 @@ test.describe("The model of a chat", () => {
 
     await expect(page.getByText(ANSWER_TEXT)).toBeVisible();
     expect(recorded.selectedChatModels).toEqual([firstModel.id]);
+  });
+
+  test("a chat pinned to a model opens on it even when another model answered last", async ({
+    page,
+  }) => {
+    const firstModel = requireModel(FIRST_MODEL);
+    const secondModel = requireModel(SECOND_MODEL);
+    const chatId = await seedChat(userId, answeredBy([secondModel.id]), {
+      modelId: firstModel.id,
+    });
+
+    await openChat(page, `/chat/${chatId}`);
+
+    await expectTriggerModel(page, firstModel);
+    await openSelector(page);
+    await expect(page.getByTestId(HINT_TEST_ID)).toHaveText(
+      "Выбор другой модели откроет новый чат"
+    );
+  });
+
+  test("a pinned chat with only a user message opens locked on its model", async ({
+    page,
+  }) => {
+    const secondModel = requireModel(SECOND_MODEL);
+    const chatId = await seedChat(userId, UNANSWERED_QUESTION, {
+      modelId: secondModel.id,
+    });
+
+    await openChat(page, `/chat/${chatId}`);
+
+    await expectTriggerModel(page, secondModel);
+    await openSelector(page);
+    await expect(page.getByTestId(HINT_TEST_ID)).toBeVisible();
+  });
+
+  test("shows the model mismatch text without a retry when the server answers 409", async ({
+    page,
+  }) => {
+    await openChat(page, "/chat");
+    await page.route(CHAT_API_URL, (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({
+            status: 409,
+            json: {
+              code: "conflict:chat",
+              message: "This chat is bound to another model.",
+            },
+          })
+        : route.continue()
+    );
+
+    await sendMessage(page, "вопрос чату с другой моделью");
+
+    await expect(
+      page.getByText(ruErrors.chat.modelMismatch).first()
+    ).toBeVisible();
+    await expect(page.getByText("This chat is bound")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Повторить" })).toHaveCount(
+      0
+    );
   });
 
   test("a chat whose model is retired starts free on the model of a new chat", async ({
