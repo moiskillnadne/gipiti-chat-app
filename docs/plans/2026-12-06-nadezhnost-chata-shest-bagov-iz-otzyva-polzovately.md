@@ -1,6 +1,6 @@
 ---
 date: 2026-12-06
-status: accepted
+status: done
 session: ead179a1-7693-4ed1-b299-dbfcc30ee64b
 ---
 
