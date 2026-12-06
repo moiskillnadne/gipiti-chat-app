@@ -9,6 +9,8 @@ const PENDING_STOP_TIMEOUT_MS = 3000;
 type FetchFn = typeof fetchWithErrorHandlers;
 
 type UseChatStopOptions = {
+  /** The fetch the chat requests go through; defaults to the error-handling one. */
+  baseFetch?: FetchFn;
   chatId: string;
   stop: () => Promise<void>;
 };
@@ -32,7 +34,11 @@ const resolveMethod = (input: RequestInfo | URL, init?: RequestInit): string =>
  *  - stops the client,
  *  - aborts the resumed read through a controller injected by the fetch wrapper.
  */
-export function useChatStop({ chatId, stop }: UseChatStopOptions) {
+export function useChatStop({
+  chatId,
+  stop,
+  baseFetch = fetchWithErrorHandlers,
+}: UseChatStopOptions) {
   const chatIdRef = useRef(chatId);
   const stopRef = useRef(stop);
   const turnIdRef = useRef<string | undefined>(undefined);
@@ -116,17 +122,20 @@ export function useChatStop({ chatId, stop }: UseChatStopOptions) {
 
   // A GET without a signal is the SDK's stream reconnect: give it one so
   // that `handleStop` can break the read.
-  const fetchWithResumeAbort = useCallback<FetchFn>((input, init) => {
-    if (resolveMethod(input, init) !== "GET" || init?.signal) {
-      return fetchWithErrorHandlers(input, init);
-    }
-    const controller = new AbortController();
-    resumeControllerRef.current = controller;
-    return fetchWithErrorHandlers(input, {
-      ...init,
-      signal: controller.signal,
-    });
-  }, []);
+  const fetchWithResumeAbort = useCallback<FetchFn>(
+    (input, init) => {
+      if (resolveMethod(input, init) !== "GET" || init?.signal) {
+        return baseFetch(input, init);
+      }
+      const controller = new AbortController();
+      resumeControllerRef.current = controller;
+      return baseFetch(input, {
+        ...init,
+        signal: controller.signal,
+      });
+    },
+    [baseFetch]
+  );
 
   return {
     handleStop,

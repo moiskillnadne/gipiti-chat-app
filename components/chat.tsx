@@ -7,6 +7,7 @@ import useSWR from "swr";
 import { api } from "@/client/shared/api/orpc-client";
 import { getChatVotesKey } from "@/client/shared/api/swr-keys";
 import { ChatHeader } from "@/components/chat-header";
+import { withStreamLiveness } from "@/components/chat-stream-liveness";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,7 +24,7 @@ import { useChatStop } from "@/hooks/use-chat-stop";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
-import { generateUUID } from "@/lib/utils";
+import { fetchWithErrorHandlers, generateUUID } from "@/lib/utils";
 import { MediaLightboxProvider } from "./elements/media-lightbox-provider";
 import { Messages } from "./messages";
 import { MultimodalInput } from "./multimodal-input";
@@ -39,6 +40,9 @@ import { useChatTransport } from "./use-chat-transport";
 import { useLoopSettlement } from "./use-loop-settlement";
 import { useSendRecovery } from "./use-send-recovery";
 import { useSettledActions, useSettledSend } from "./use-settled-actions";
+
+/** The chat's fetch: error handling, and a watchdog on the bytes of a stream. */
+const watchedFetch = withStreamLiveness(fetchWithErrorHandlers);
 
 export function Chat({
   id,
@@ -148,6 +152,7 @@ export function Chat({
     beginTurn,
     rememberTurn,
   } = useChatStop({
+    baseFetch: watchedFetch,
     chatId: id,
     stop: () => stopRef.current(),
   });
