@@ -34,7 +34,6 @@ const decide = (overrides: Partial<SendRecoveryInput>) =>
 
 const ALL_KINDS: ChatErrorKind[] = [
   "quota",
-  "gateway_card",
   "chat_sdk",
   "network",
   "connection_lost",
@@ -50,7 +49,6 @@ const UNDONE_KINDS: ChatErrorKind[] = [
 ];
 const TOOK_THE_TURN_KINDS: ChatErrorKind[] = [
   "quota",
-  "gateway_card",
   "stream",
   "connection_lost",
 ];

@@ -28,7 +28,6 @@ import { useProjectRef } from "@/contexts/project-context";
 import { useWebSearchRef } from "@/contexts/web-search-context";
 import { useAutoResume } from "@/hooks/use-auto-resume";
 import { useChatStop } from "@/hooks/use-chat-stop";
-import { clientLog } from "@/lib/client-logger";
 import { useTranslations } from "@/lib/i18n/translate";
 import {
   isInterruptedMessage,
@@ -38,13 +37,13 @@ import {
 import type { Attachment, ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
 import { generateUUID } from "@/lib/utils";
-import { describeChatError } from "./chat-error-view";
 import type { OutgoingMessage } from "./chat-send-recovery";
 import { useDataStream } from "./data-stream-provider";
 import { MediaLightboxProvider } from "./elements/media-lightbox-provider";
 import { Messages } from "./messages";
 import { MultimodalInput } from "./multimodal-input";
-import { toast } from "./toast";
+import { type ChatErrorControls, useChatErrors } from "./use-chat-errors";
+import { useChatRetry } from "./use-chat-retry";
 import { useSendRecovery } from "./use-send-recovery";
 
 export function Chat({
@@ -64,7 +63,6 @@ export function Chat({
   const { setDataStream } = useDataStream();
   const t = useTranslations("chat");
   const tCommon = useTranslations("common");
-  const tErrors = useTranslations("errors");
 
   // Use model context for stable refs
   const {
@@ -101,11 +99,43 @@ export function Chat({
   // Set when a failed first send was taken back: the chat is new again.
   const wasFirstSendUndoneRef = useRef(false);
   const [usage, setUsage] = useState<AppUsage | undefined>(initialLastContext);
-  const [showCreditCardAlert, setShowCreditCardAlert] = useState(false);
   const [showQuotaExceededDialog, setShowQuotaExceededDialog] = useState(false);
 
   // Use ref to avoid closure issues in prepareSendMessagesRequest
   const lastGenerationIdRef = useRef<string | undefined>(undefined);
+
+  // Set by the composer: gives focus back to it after a retry.
+  const composerFocusRef = useRef<(() => void) | null>(null);
+  // What the error handler needs from `useChat`, which is created below it.
+  const errorControlsRef = useRef<ChatErrorControls | null>(null);
+  const {
+    handleError,
+    inlineError,
+    clearInlineError,
+    markResumeStart,
+    markResumeEnd,
+    markSendStart,
+  } = useChatErrors({
+    chatId: id,
+    hasStreamStartedRef,
+    controlsRef: errorControlsRef,
+    recover,
+    onSendUndone: (isChatEmptyAgain) => {
+      wasFirstSendUndoneRef.current = isChatEmptyAgain;
+    },
+    onQuotaExceeded: () => {
+      setShowQuotaExceededDialog(true);
+      errorControlsRef.current?.setMessages((previous) => [
+        ...previous,
+        {
+          id: generateUUID(),
+          role: "assistant",
+          parts: [{ type: "text", text: t("errors.quotaExceededAssistant") }],
+          createdAt: new Date(),
+        } as ChatMessage,
+      ]);
+    },
+  });
 
   // `stop` comes from useChat below; the hook is wired through a ref-backed
   // callback so the transport can be built before useChat returns.
@@ -129,6 +159,7 @@ export function Chat({
     stop,
     regenerate,
     resumeStream,
+    clearError,
   } = useChat<ChatMessage>({
     id,
     messages: initialMessages,
@@ -142,6 +173,7 @@ export function Chat({
         await waitForPendingStop();
         hasStreamStartedRef.current = false;
         resetResponseStatus();
+        markSendStart();
         const body = {
           id: request.id,
           turnId: beginTurn(),
@@ -217,51 +249,38 @@ export function Chat({
       setIsEmptyChat(false);
       persistPendingModelChange();
     },
-    onError: (error) => {
-      const view = describeChatError(error, {
-        hasStreamStarted: hasStreamStartedRef.current,
-      });
-      clientLog.error("chat_error", { chatId: id, ...view.logContext });
-
-      const recovery = recover(view.kind, hasStreamStartedRef.current);
-      if (recovery.shouldUndo) {
-        setMessages((prev) =>
-          prev.filter((message) => message.id !== recovery.messageId)
-        );
-        wasFirstSendUndoneRef.current = recovery.isChatEmptyAgain;
-      }
-
-      if (view.kind === "quota") {
-        setShowQuotaExceededDialog(true);
-
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: generateUUID(),
-            role: "assistant",
-            parts: [{ type: "text", text: t("errors.quotaExceededAssistant") }],
-            createdAt: new Date(),
-          } as ChatMessage,
-        ]);
-        return;
-      }
-
-      if (view.kind === "gateway_card") {
-        setShowCreditCardAlert(true);
-        return;
-      }
-
-      toast({
-        type: "error",
-        description: view.toastMessageKey
-          ? tErrors(view.toastMessageKey)
-          : (view.serverMessage ?? tErrors("chat.interrupted")),
-      });
-    },
+    onError: handleError,
   });
 
   stopRef.current = stop;
   messageCountRef.current = messages.length;
+  errorControlsRef.current = {
+    setMessages,
+    clearError,
+    messageCount: messages.length,
+  };
+
+  // The error row goes away as soon as the next request starts.
+  useEffect(() => {
+    if (status === "submitted" || status === "streaming") {
+      clearInlineError();
+    }
+  }, [status, clearInlineError]);
+
+  const { retry, isRetrying } = useChatRetry({
+    chatId: id,
+    messages,
+    status,
+    setMessages,
+    regenerate,
+    onRetryStart: clearInlineError,
+    focusComposer: () => composerFocusRef.current?.(),
+  });
+
+  const resumeTrackedStream = useCallback(() => {
+    markResumeStart();
+    return resumeStream().finally(markResumeEnd);
+  }, [markResumeStart, markResumeEnd, resumeStream]);
 
   const sendTrackedMessage = useCallback(
     (message: OutgoingMessage) =>
@@ -311,7 +330,7 @@ export function Chat({
   useAutoResume({
     autoResume,
     initialMessages,
-    resumeStream,
+    resumeStream: resumeTrackedStream,
     setMessages,
   });
 
@@ -324,8 +343,11 @@ export function Chat({
           <Suspense fallback={<div className="flex-1" />}>
             <Messages
               chatId={id}
+              inlineError={status === "error" ? inlineError : null}
               isReadonly={isReadonly}
+              isRetrying={isRetrying}
               messages={messages}
+              onRetry={retry}
               onStop={handleStop}
               regenerate={regenerate}
               setMessages={setMessages}
@@ -339,6 +361,7 @@ export function Chat({
               <MultimodalInput
                 attachments={attachments}
                 chatId={id}
+                focusRef={composerFocusRef}
                 input={input}
                 sendMessage={sendTrackedMessage}
                 setAttachments={setAttachments}
@@ -351,36 +374,6 @@ export function Chat({
           </div>
         </div>
       </MediaLightboxProvider>
-
-      <AlertDialog
-        onOpenChange={setShowCreditCardAlert}
-        open={showCreditCardAlert}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Activate AI Gateway</AlertDialogTitle>
-            <AlertDialogDescription>
-              This application requires{" "}
-              {process.env.NODE_ENV === "production" ? "the owner" : "you"} to
-              activate Vercel AI Gateway.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                window.open(
-                  "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai%3Fmodal%3Dadd-credit-card",
-                  "_blank"
-                );
-                window.location.href = "/";
-              }}
-            >
-              Activate
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
 
       <AlertDialog
         onOpenChange={setShowQuotaExceededDialog}

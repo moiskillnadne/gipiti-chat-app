@@ -9,6 +9,7 @@ import { useMessages } from "@/hooks/use-messages";
 import { resolveScrollBehavior } from "@/lib/dom/scroll-behavior";
 import type { ChatMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { ChatErrorRow, type InlineChatError } from "./chat-error-row";
 import { Conversation, ConversationContent } from "./elements/conversation";
 import { Greeting } from "./greeting";
 import { PreviewMessage, ThinkingMessage } from "./message";
@@ -22,6 +23,10 @@ type MessagesProps = {
   regenerate: UseChatHelpers<ChatMessage>["regenerate"];
   isReadonly: boolean;
   onStop: () => void;
+  /** The failed turn, shown under the last message. */
+  inlineError: InlineChatError | null;
+  isRetrying: boolean;
+  onRetry: () => void;
 };
 
 function PureMessages({
@@ -33,6 +38,9 @@ function PureMessages({
   regenerate,
   isReadonly,
   onStop,
+  inlineError,
+  isRetrying,
+  onRetry,
 }: MessagesProps) {
   const { currentModelId } = useModel();
   const {
@@ -132,6 +140,14 @@ function PureMessages({
               <ThinkingMessage key="thinking" modelId={currentModelId} />
             )}
           </AnimatePresence>
+
+          {inlineError && (
+            <ChatErrorRow
+              error={inlineError}
+              isRetrying={isRetrying}
+              onRetry={onRetry}
+            />
+          )}
 
           <div
             className="min-h-[24px] min-w-[24px] shrink-0"

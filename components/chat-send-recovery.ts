@@ -40,12 +40,10 @@ export type SendRecoveryDecision =
 
 /**
  * The server took the turn (or may have): quota (chat and message already
- * saved), a gateway error (raised while the model is called, after the save),
- * and anything after the stream began.
+ * saved) and anything after the stream began.
  */
 const KINDS_WHERE_SERVER_TOOK_THE_TURN: ReadonlySet<ChatErrorKind> = new Set([
   "quota",
-  "gateway_card",
   "stream",
   "connection_lost",
 ]);
