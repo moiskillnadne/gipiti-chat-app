@@ -48,6 +48,7 @@ vi.mock("@/lib/ai/text-attachments", () => ({
 vi.mock("@/lib/ai/models", () => ({
   getProviderOptions: vi.fn(),
   isAutoReasoning: () => false,
+  isCertainlyNonReasoningModel: () => false,
   isGoogleModel: () => false,
   isReasoningModelId: () => false,
   supportsPdfInput: () => true,

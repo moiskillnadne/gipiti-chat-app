@@ -1,5 +1,6 @@
 import type { TurnStopReason } from "@/lib/types";
 import type { TurnAbort } from "./turn-abort";
+import type { TurnWatchdog } from "./turn-watchdog";
 import type { AbortedTurnStep, InFlightStepTracker } from "./usage";
 
 /**
@@ -63,6 +64,8 @@ type TurnLifecycleOptions = {
    */
   billErrored: (input: ErroredBillingInput) => Promise<void>;
   onOutcome: (outcome: TurnOutcome) => void;
+  /** Fed from the same callbacks, to detect a silent provider. */
+  watchdog?: Pick<TurnWatchdog, "noteChunk" | "noteStepFinished">;
 };
 
 /**
@@ -80,6 +83,7 @@ export function createTurnLifecycle({
   billAborted,
   billErrored,
   onOutcome,
+  watchdog,
 }: TurnLifecycleOptions) {
   // Our own record of finished steps. The SDK's `steps` array handed to
   // `onAbort` is live (a finish-step still in the pipe is pushed into it
@@ -154,10 +158,12 @@ export function createTurnLifecycle({
         chunk: Parameters<typeof tracker.onChunk>[0];
       }) => {
         tracker.onChunk(chunk);
+        watchdog?.noteChunk(chunk, tracker.pendingToolCalls());
       },
       onStepFinish: (step: AbortedTurnStep) => {
         finishedSteps.push(step);
         tracker.reset();
+        watchdog?.noteStepFinished();
         // A deferred stop is released only here, never on a tool result: the
         // step then ends with its real usage recorded (aborting on the result
         // would drop the finish-step and force an estimate), and a tool error,

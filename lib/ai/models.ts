@@ -1934,6 +1934,21 @@ export const isReasoningModelId = (modelId: string) =>
   reasoningModelIds.has(modelId);
 
 /**
+ * True only when the model certainly does not reason: it is in the registry,
+ * has no reasoning capability and no thinking config. An unknown id is NOT
+ * certain. Used to decide whether a silent wait for the first chunk is
+ * suspicious (a reasoning model may think in silence for minutes).
+ */
+export const isCertainlyNonReasoningModel = (modelId: string): boolean => {
+  const model = getModelById(modelId);
+  return (
+    model !== undefined &&
+    !model.capabilities?.reasoning &&
+    model.thinkingConfig === undefined
+  );
+};
+
+/**
  * True when this model is wrapped with `extractReasoningMiddleware({tagName:"think"})`
  * in `lib/ai/providers.ts` and therefore needs the system prompt to instruct
  * `<think></think>` tag emission. Only OpenAI models are wrapped for that.

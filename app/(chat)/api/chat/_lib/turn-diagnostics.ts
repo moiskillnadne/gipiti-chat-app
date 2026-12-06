@@ -1,3 +1,4 @@
+import type { TurnStopReason } from "@/lib/types";
 import type { ChatMode } from "./resolve-mode";
 import type { TurnOutcome } from "./turn-lifecycle";
 
@@ -35,6 +36,13 @@ type StartTurnDiagnosticsInput = {
 type TurnEndInput = {
   outcome: TurnDiagnosticsOutcome;
   isAborted: boolean;
+  /** Why the turn was stopped, when it was. */
+  stopReason?: TurnStopReason;
+  /** Longest provider silence of a text turn (tool time excluded). */
+  longestSilenceMs?: number;
+  /** Observe mode: the watchdog crossed a threshold without stopping. */
+  wouldStall?: boolean;
+  watchdogMode?: "enforce" | "observe";
 };
 
 export type TurnDiagnostics = {
@@ -69,7 +77,14 @@ export function startTurnDiagnostics({
   warningTimer.unref?.();
 
   return {
-    end: ({ outcome, isAborted }) => {
+    end: ({
+      outcome,
+      isAborted,
+      stopReason,
+      longestSilenceMs,
+      wouldStall,
+      watchdogMode,
+    }) => {
       if (hasEnded) {
         return;
       }
@@ -79,6 +94,10 @@ export function startTurnDiagnostics({
         ...fields,
         outcome,
         isAborted,
+        stopReason,
+        longestSilenceMs,
+        wouldStall,
+        watchdogMode,
         durationMs: Date.now() - startedAt,
       });
     },
