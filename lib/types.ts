@@ -50,8 +50,22 @@ export type ChatTools = {
   generateCsv: generateCsvToolType;
 };
 
-/** What happened to a turn the client reconnected to (see the stream route). */
-export type ResumeState = "not_stored" | "pending" | "finished";
+/**
+ * What happened to a turn the client reconnected to (see the stream route), and
+ * what the client may do:
+ *  - `not_stored`: the message was never saved, safe to send again;
+ *  - `pending`: the turn may still be running, wait and ask again;
+ *  - `finished`: take the answer (`appendMessage` parts follow);
+ *  - `abandoned`: the turn is over without an answer, a retry is safe;
+ *  - `outdated`: the chat moved on (another tab sent a later message): reload
+ *    the chat, never retry.
+ */
+export type ResumeState =
+  | "not_stored"
+  | "pending"
+  | "finished"
+  | "abandoned"
+  | "outdated";
 
 export type CustomUIDataTypes = {
   appendMessage: string;

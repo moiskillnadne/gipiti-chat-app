@@ -275,7 +275,11 @@ export async function prepareChatTurn(
         },
       ],
     }),
-    createStreamId({ streamId, chatId: id }),
+    createStreamId({
+      streamId,
+      chatId: id,
+      createdAt: newMessageCreatedAt,
+    }),
   ]);
 
   // Regenerate re-sends a stored user message (the insert above is then a

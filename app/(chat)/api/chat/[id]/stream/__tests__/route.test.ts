@@ -3,13 +3,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const {
   authMock,
   getChatByIdMock,
+  chatRowsMock,
   getMessagesByChatIdMock,
+  getMessageOutlineByChatIdMock,
+  getMessagesByIdsInChatMock,
   getLatestStreamByChatIdMock,
   getStreamContextMock,
 } = vi.hoisted(() => ({
   authMock: vi.fn(),
   getChatByIdMock: vi.fn(),
+  chatRowsMock: vi.fn(),
   getMessagesByChatIdMock: vi.fn(),
+  getMessageOutlineByChatIdMock: vi.fn(),
+  getMessagesByIdsInChatMock: vi.fn(),
   getLatestStreamByChatIdMock: vi.fn(),
   getStreamContextMock: vi.fn(),
 }));
@@ -20,6 +26,12 @@ vi.mock("@/server/modules/chat/queries/get-chat-by-id", () => ({
 }));
 vi.mock("@/server/modules/chat/queries/get-messages-by-chat-id", () => ({
   getMessagesByChatId: getMessagesByChatIdMock,
+}));
+vi.mock("@/server/modules/chat/queries/get-message-outline-by-chat-id", () => ({
+  getMessageOutlineByChatId: getMessageOutlineByChatIdMock,
+}));
+vi.mock("@/server/modules/chat/queries/get-messages-by-ids-in-chat", () => ({
+  getMessagesByIdsInChat: getMessagesByIdsInChatMock,
 }));
 vi.mock("@/server/modules/chat/queries/get-latest-stream-by-chat-id", () => ({
   getLatestStreamByChatId: getLatestStreamByChatIdMock,
@@ -75,12 +87,28 @@ describe("GET /api/chat/[id]/stream", () => {
     vi.clearAllMocks();
     authMock.mockResolvedValue({ user: { id: USER_ID } });
     getChatByIdMock.mockResolvedValue({ id: CHAT_ID, userId: USER_ID });
-    getMessagesByChatIdMock.mockResolvedValue(storedMessages);
+    chatRowsMock.mockResolvedValue(storedMessages);
     getLatestStreamByChatIdMock.mockResolvedValue({
       id: "stream-1",
       createdAt: new Date("2026-01-01T12:00:00Z"),
     });
     getStreamContextMock.mockReturnValue(null);
+    // The outline is the stored rows without content; the ids query filters.
+    getMessageOutlineByChatIdMock.mockImplementation(async () =>
+      (await chatRowsMock()).map(
+        ({ id, role, createdAt }: Record<string, unknown>) => ({
+          id,
+          role,
+          createdAt,
+        })
+      )
+    );
+    getMessagesByIdsInChatMock.mockImplementation(
+      async ({ ids }: { ids: string[] }) =>
+        (await chatRowsMock()).filter((row: { id: string }) =>
+          ids.includes(row.id)
+        )
+    );
   });
 
   it("answers 204 without Redis when there is no afterMessageId", async () => {
@@ -138,7 +166,7 @@ describe("GET /api/chat/[id]/stream", () => {
   });
 
   it("reports not_stored for a message the chat does not have", async () => {
-    getMessagesByChatIdMock.mockResolvedValue([]);
+    chatRowsMock.mockResolvedValue([]);
 
     const body = await readBody(
       await callGet(`?afterMessageId=${USER_MESSAGE_ID}`)
@@ -148,8 +176,12 @@ describe("GET /api/chat/[id]/stream", () => {
     expect(body).not.toContain("data-appendMessage");
   });
 
-  it("reports pending when no assistant message follows", async () => {
-    getMessagesByChatIdMock.mockResolvedValue([storedMessages[0]]);
+  it("reports pending when no assistant message follows a young turn", async () => {
+    chatRowsMock.mockResolvedValue([storedMessages[0]]);
+    getLatestStreamByChatIdMock.mockResolvedValue({
+      id: "stream-1",
+      createdAt: new Date(),
+    });
 
     const body = await readBody(
       await callGet(`?afterMessageId=${USER_MESSAGE_ID}`)
@@ -174,7 +206,101 @@ describe("GET /api/chat/[id]/stream", () => {
 
     expect(resumeExistingStream).toHaveBeenCalledWith("stream-1");
     expect(body).toBe("data: live\n\n");
-    expect(getMessagesByChatIdMock).not.toHaveBeenCalled();
+  });
+
+  describe("with a live stream", () => {
+    const resumeExistingStream = vi.fn();
+
+    beforeEach(() => {
+      resumeExistingStream.mockReset();
+      resumeExistingStream.mockResolvedValue(
+        new ReadableStream<string>({
+          start(controller) {
+            controller.enqueue("data: live\n\n");
+            controller.close();
+          },
+        })
+      );
+      getStreamContextMock.mockReturnValue({ resumeExistingStream });
+    });
+
+    it("answers not_stored without touching the stream for an unknown anchor", async () => {
+      chatRowsMock.mockResolvedValue([storedMessages[0]]);
+      const unknownAnchor = "33333333-3333-4333-8333-333333333333";
+
+      const body = await readBody(
+        await callGet(`?afterMessageId=${unknownAnchor}`)
+      );
+
+      expect(body).toContain('"state":"not_stored"');
+      expect(resumeExistingStream).not.toHaveBeenCalled();
+    });
+
+    it("answers outdated, not a replay, when the anchor is not the latest user message", async () => {
+      chatRowsMock.mockResolvedValue([
+        storedMessages[0],
+        {
+          id: "u2",
+          role: "user",
+          parts: [],
+          modelId: null,
+          createdAt: new Date("2026-01-01T12:02:00Z"),
+        },
+      ]);
+      getLatestStreamByChatIdMock.mockResolvedValue({
+        id: "stream-2",
+        createdAt: new Date("2026-01-01T12:02:00Z"),
+      });
+
+      const body = await readBody(
+        await callGet(`?afterMessageId=${USER_MESSAGE_ID}`)
+      );
+
+      expect(body).toContain('"state":"outdated"');
+      expect(resumeExistingStream).not.toHaveBeenCalled();
+    });
+
+    it("answers a state when the stream row is older than the anchor", async () => {
+      getLatestStreamByChatIdMock.mockResolvedValue({
+        id: "stream-0",
+        createdAt: new Date("2025-12-31T12:00:00Z"),
+      });
+
+      const body = await readBody(
+        await callGet(`?afterMessageId=${USER_MESSAGE_ID}`)
+      );
+
+      expect(body).toContain('"type":"data-resumeState"');
+      expect(resumeExistingStream).not.toHaveBeenCalled();
+    });
+
+    it("replays the stream of the anchored latest turn", async () => {
+      const body = await readBody(
+        await callGet(`?afterMessageId=${USER_MESSAGE_ID}`)
+      );
+
+      expect(resumeExistingStream).toHaveBeenCalledWith("stream-1");
+      expect(body).toBe("data: live\n\n");
+    });
+
+    it("replays the latest stream without the parameter, unchanged", async () => {
+      const body = await readBody(await callGet());
+
+      expect(resumeExistingStream).toHaveBeenCalledWith("stream-1");
+      expect(body).toBe("data: live\n\n");
+      expect(getMessagesByChatIdMock).not.toHaveBeenCalled();
+      expect(getMessageOutlineByChatIdMock).not.toHaveBeenCalled();
+    });
+
+    it("loads the chat's messages once for a state answer", async () => {
+      resumeExistingStream.mockResolvedValue(null);
+
+      await readBody(await callGet(`?afterMessageId=${USER_MESSAGE_ID}`));
+
+      expect(getMessageOutlineByChatIdMock).toHaveBeenCalledTimes(1);
+      expect(getMessagesByIdsInChatMock).toHaveBeenCalledTimes(1);
+      expect(getMessagesByChatIdMock).not.toHaveBeenCalled();
+    });
   });
 
   it("falls back to the state when the stream is finished", async () => {
@@ -236,7 +362,7 @@ describe("GET /api/chat/[id]/stream", () => {
   it("is pending when the only answer is older than the latest turn", async () => {
     getLatestStreamByChatIdMock.mockResolvedValue({
       id: "stream-2",
-      createdAt: new Date("2026-01-01T12:05:00Z"),
+      createdAt: new Date(),
     });
 
     const body = await readBody(
@@ -249,7 +375,7 @@ describe("GET /api/chat/[id]/stream", () => {
 
   it("answers not_stored for a chat that does not exist yet", async () => {
     getChatByIdMock.mockResolvedValue(null);
-    getMessagesByChatIdMock.mockResolvedValue([]);
+    chatRowsMock.mockResolvedValue([]);
 
     const response = await callGet(`?afterMessageId=${USER_MESSAGE_ID}`);
     const body = await readBody(response);
