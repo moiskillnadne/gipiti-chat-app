@@ -12,7 +12,7 @@ import type { Output } from "ai";
  *
  * Remove it only once `ai` is at 6.0.150 or later.
  */
-export const leanTextOutput: Output.Output<string, number> = {
+export const leanTextOutput: Output.Output<string, number, never> = {
   name: "text",
   responseFormat: Promise.resolve(undefined),
   parseCompleteOutput: ({ text }) => Promise.resolve(text),

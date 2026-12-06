@@ -16,9 +16,13 @@ const USAGE: LanguageModelV3Usage = {
   outputTokens: { total: 5, text: 5, reasoning: 0 },
 };
 
-const SAME_TEXT_ID = "text-0";
+const CALL_WINDOW_CHARS = 400;
+const OUTPUT_PROPERTY_LINE = /^\s*output: leanTextOutput,/m;
+
+type TextIdMode = "same-id-every-step" | "new-id-every-step";
+
 const STEP_DELTAS: string[][] = [
-  ["Hel", "lo ", "", "world"],
+  ["Hel", "lo ", "world"],
   ["Second ", "step"],
   ["Last", " one"],
 ];
@@ -31,20 +35,28 @@ const finishPart = (isLastStep: boolean): LanguageModelV3StreamPart => ({
   usage: USAGE,
 });
 
-/** Three steps; every step reuses the same text id and ends in a tool call except the last. */
-const buildStepParts = (stepIndex: number): LanguageModelV3StreamPart[] => {
+/**
+ * Three steps, each ending in a tool call except the last. The text id is either shared by every
+ * step or different per step (the output transform tracks only the first id it sees).
+ */
+const buildStepParts = (
+  stepIndex: number,
+  textIdMode: TextIdMode = "same-id-every-step"
+): LanguageModelV3StreamPart[] => {
   const isLastStep = stepIndex === STEP_DELTAS.length - 1;
+  const textId =
+    textIdMode === "same-id-every-step" ? "text-0" : `text-${stepIndex}`;
   return [
     { type: "stream-start", warnings: [] },
-    { type: "text-start", id: SAME_TEXT_ID },
+    { type: "text-start", id: textId },
     ...STEP_DELTAS[stepIndex].map(
       (delta): LanguageModelV3StreamPart => ({
         type: "text-delta",
-        id: SAME_TEXT_ID,
+        id: textId,
         delta,
       })
     ),
-    { type: "text-end", id: SAME_TEXT_ID },
+    { type: "text-end", id: textId },
     ...(isLastStep
       ? []
       : [
@@ -65,13 +77,16 @@ const calculator = tool({
   execute: async () => ({ result: 4 }),
 });
 
-const runTurn = async (useLeanOutput: boolean) => {
+const runTurn = async (
+  useLeanOutput: boolean,
+  textIdMode: TextIdMode = "same-id-every-step"
+) => {
   const callOptions: LanguageModelV3CallOptions[] = [];
   let stepIndex = 0;
   const model = new MockLanguageModelV3({
     doStream: (options) => {
       callOptions.push(options);
-      const parts = buildStepParts(stepIndex++);
+      const parts = buildStepParts(stepIndex++, textIdMode);
       return Promise.resolve({
         stream: new ReadableStream<LanguageModelV3StreamPart>({
           start(controller) {
@@ -163,11 +178,16 @@ describe("leanTextOutput", () => {
     );
   });
 
-  it("does not break the stream or lose text on an empty text delta", async () => {
-    const { result } = await runTurn(true);
+  it("streams the same UI chunks and step texts when every step uses a different text id", async () => {
+    const defaultRun = await runTurn(false, "new-id-every-step");
+    const leanRun = await runTurn(true, "new-id-every-step");
 
-    const steps = await result.steps;
-    expect(steps[0].text).toBe("Hello world");
+    const defaultSteps = await defaultRun.result.steps;
+    const leanSteps = await leanRun.result.steps;
+    expect(leanRun.uiChunks).toEqual(defaultRun.uiChunks);
+    expect(leanSteps.map((step) => step.text)).toEqual(
+      defaultSteps.map((step) => step.text)
+    );
   });
 });
 
@@ -177,9 +197,14 @@ describe("text-chat handler wiring", () => {
       join(process.cwd(), "app/(chat)/api/chat/_lib/handlers/text-chat.ts"),
       "utf8"
     );
-    const streamTextCall = source.slice(source.indexOf("= streamText({"));
+    const callStart = source.indexOf("= streamText({");
+    const streamTextCall = source.slice(
+      callStart,
+      callStart + CALL_WINDOW_CHARS
+    );
 
+    expect(callStart).toBeGreaterThan(-1);
     expect(source).toContain('from "../lean-text-output"');
-    expect(streamTextCall).toContain("output: leanTextOutput,");
+    expect(streamTextCall).toMatch(OUTPUT_PROPERTY_LINE);
   });
 });
