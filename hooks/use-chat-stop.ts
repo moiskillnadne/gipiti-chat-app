@@ -56,6 +56,18 @@ export function useChatStop({ chatId, stop }: UseChatStopOptions) {
     turnIdRef.current = turnId;
   }, []);
 
+  /** Breaks the read of a resumed stream (a GET the SDK made for a reconnect). */
+  const abortResumedRead = useCallback(() => {
+    resumeControllerRef.current?.abort();
+    resumeControllerRef.current = null;
+  }, []);
+
+  /** A turn id is known: Stop can name the turn to the server. */
+  const hasTurnId = useCallback(
+    (): boolean => turnIdRef.current !== undefined,
+    []
+  );
+
   const handleStop = useCallback(() => {
     // No id yet means no turn was started or announced on this client (a
     // resumed stream whose first part has not arrived): nothing to name.
@@ -86,9 +98,8 @@ export function useChatStop({ chatId, stop }: UseChatStopOptions) {
       // stop() only aborts local fetches; nothing to recover from.
     });
 
-    resumeControllerRef.current?.abort();
-    resumeControllerRef.current = null;
-  }, []);
+    abortResumedRead();
+  }, [abortResumedRead]);
 
   const waitForPendingStop = useCallback(async () => {
     const pending = pendingStopRef.current;
@@ -121,6 +132,8 @@ export function useChatStop({ chatId, stop }: UseChatStopOptions) {
     handleStop,
     waitForPendingStop,
     fetchWithResumeAbort,
+    abortResumedRead,
+    hasTurnId,
     beginTurn,
     rememberTurn,
   };

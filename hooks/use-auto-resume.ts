@@ -1,53 +1,34 @@
 "use client";
 
-import type { UseChatHelpers } from "@ai-sdk/react";
 import { useEffect } from "react";
-import { useDataStream } from "@/components/data-stream-provider";
 import type { ChatMessage } from "@/lib/types";
 
 export type UseAutoResumeParams = {
   autoResume: boolean;
   initialMessages: ChatMessage[];
-  resumeStream: UseChatHelpers<ChatMessage>["resumeStream"];
-  setMessages: UseChatHelpers<ChatMessage>["setMessages"];
+  /** Looks for the answer to the last user message (see `useChatReconnect`). */
+  startMountResume: () => void;
 };
 
+/**
+ * A chat opened on a user message with no answer: ask the server for it. What
+ * comes back (a live stream, the finished answer, nothing yet) is handled by
+ * the reconnect, which names the user's message in the request.
+ */
 export function useAutoResume({
   autoResume,
   initialMessages,
-  resumeStream,
-  setMessages,
+  startMountResume,
 }: UseAutoResumeParams) {
-  const { dataStream } = useDataStream();
-
+  // Once per mount: a later change of the props must not start another look.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   useEffect(() => {
     if (!autoResume) {
       return;
     }
 
-    const mostRecentMessage = initialMessages.at(-1);
-
-    if (mostRecentMessage?.role === "user") {
-      resumeStream();
+    if (initialMessages.at(-1)?.role === "user") {
+      startMountResume();
     }
-
-    // we intentionally run this once
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoResume, initialMessages.at, resumeStream]);
-
-  useEffect(() => {
-    if (!dataStream) {
-      return;
-    }
-    if (dataStream.length === 0) {
-      return;
-    }
-
-    const dataPart = dataStream[0];
-
-    if (dataPart.type === "data-appendMessage") {
-      const message = JSON.parse(dataPart.data);
-      setMessages([...initialMessages, message]);
-    }
-  }, [dataStream, initialMessages, setMessages]);
+  }, []);
 }

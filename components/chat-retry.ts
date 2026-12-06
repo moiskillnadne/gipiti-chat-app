@@ -35,9 +35,13 @@ export type RetryStateSnapshot = {
  * After the awaited DELETE of a retry: go on only if the chat is still in the
  * failed state it was in when the click was handled. The composer is open
  * meanwhile, so a send in between would be truncated and run beside the retry.
+ * A chat that never got an answer (the reconnect gave up) is `ready`, not
+ * `error`: the state must be the same one, and a resting one.
  */
 export const isRetryStillValid = (
   before: RetryStateSnapshot,
   now: RetryStateSnapshot
 ): boolean =>
-  now.status === "error" && now.lastMessageId === before.lastMessageId;
+  (now.status === "error" || now.status === "ready") &&
+  now.status === before.status &&
+  now.lastMessageId === before.lastMessageId;

@@ -26,6 +26,11 @@ export type SendRecoveryInput = {
   /** Null for a regenerate, an edit re-send or a resumed stream. */
   pending: PendingSubmission | null;
   isComposerEmpty: boolean;
+  /**
+   * What the server said when asked whether it took the send. Undefined when it
+   * was not asked (a response arrived, so there is nothing ambiguous).
+   */
+  serverCheck?: "not_stored" | "server_has_it";
 };
 
 export type SendRecoveryDecision =
@@ -63,10 +68,10 @@ const isRefusedBeforeSave = (responseStatus: number | null): boolean =>
  * typing is never touched, so the failed message stays visible instead of
  * being lost.
  *
- * Accepted ambiguity: the connection can drop before the response headers
- * arrive while the server is already working (about a second between the save
- * and the response); that looks like "no response" and is undone. A later
- * change will ask the server whether the message was stored.
+ * The connection can drop before the response headers arrive while the server
+ * is already working (about a second between the save and the response); that
+ * looks like "no response". `shouldAskServer` says when to ask the server
+ * (`serverCheck`): "not stored" takes the send back, "it has the turn" keeps it.
  */
 export const decideSendRecovery = ({
   errorKind,
@@ -74,8 +79,10 @@ export const decideSendRecovery = ({
   responseStatus,
   pending,
   isComposerEmpty,
+  serverCheck,
 }: SendRecoveryInput): SendRecoveryDecision => {
   if (
+    serverCheck === "server_has_it" ||
     !pending ||
     hasStreamStarted ||
     !isComposerEmpty ||
@@ -92,6 +99,33 @@ export const decideSendRecovery = ({
     isChatEmptyAgain: pending.wasChatEmpty,
   };
 };
+
+export type ServerCheckInput = {
+  errorKind: ChatErrorKind;
+  hasStreamStarted: boolean;
+  /** Null when no response arrived at all. */
+  responseStatus: number | null;
+  /** Role of the last message in the list. */
+  lastMessageRole: string | undefined;
+};
+
+/**
+ * A request that failed with no response at all, on a list that ends with the
+ * user's message, may still have been taken by the server: a new send, a
+ * regenerate, an edit re-send, a retry, whatever is in the composer. The caller
+ * asks the server before it says anything; only "not stored" takes the send
+ * back or offers a re-send.
+ */
+export const shouldAskServer = ({
+  errorKind,
+  hasStreamStarted,
+  responseStatus,
+  lastMessageRole,
+}: ServerCheckInput): boolean =>
+  errorKind === "network" &&
+  !hasStreamStarted &&
+  responseStatus === null &&
+  lastMessageRole === "user";
 
 /** The text of a message: its text parts joined. */
 export const extractMessageText = (parts: MessagePart[]): string =>

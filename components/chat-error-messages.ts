@@ -35,12 +35,6 @@ export const MESSAGE_KEY_BY_STREAM_CODE: Readonly<
   "chat_stream:failed": STREAM_FALLBACK_MESSAGE_KEY,
 };
 
-/** Codes of a request that found nothing: expected when a resume has no stream. */
-export const NOT_FOUND_CODES: ReadonlySet<string> = new Set([
-  "not_found:chat",
-  "not_found:stream",
-]);
-
 /**
  * The two codes whose server message is already Russian and more specific
  * than a key could be (which of the two rate limits was hit, what went wrong).

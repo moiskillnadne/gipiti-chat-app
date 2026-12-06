@@ -11,6 +11,7 @@ import {
   type OutgoingMessage,
   type PendingSubmission,
   type SendRecoveryInput,
+  shouldAskServer,
 } from "../chat-send-recovery";
 
 const pendingSubmission: PendingSubmission = {
@@ -52,6 +53,62 @@ const TOOK_THE_TURN_KINDS: ChatErrorKind[] = [
   "stream",
   "connection_lost",
 ];
+
+describe("decideSendRecovery after asking the server", () => {
+  it("keeps the message when the server has the turn", () => {
+    expect(decide({ serverCheck: "server_has_it" })).toEqual({
+      shouldUndo: false,
+    });
+  });
+
+  it("takes the send back when the server never stored it", () => {
+    expect(decide({ serverCheck: "not_stored" })).toMatchObject({
+      shouldUndo: true,
+      messageId: "message-1",
+    });
+  });
+});
+
+describe("shouldAskServer", () => {
+  const input = {
+    errorKind: "network" as ChatErrorKind,
+    hasStreamStarted: false,
+    responseStatus: null,
+    lastMessageRole: "user",
+  };
+
+  it("asks for a request that got no response, on a user message", () => {
+    expect(shouldAskServer(input)).toBe(true);
+  });
+
+  it("asks for a regenerate or edit too (no composer or pending involved)", () => {
+    expect(shouldAskServer({ ...input, lastMessageRole: "user" })).toBe(true);
+  });
+
+  it.each([400, 429, 503])(
+    "does not ask when a %s answer arrived",
+    (status) => {
+      expect(shouldAskServer({ ...input, responseStatus: status })).toBe(false);
+    }
+  );
+
+  it("does not ask once the stream began, or for other errors", () => {
+    expect(shouldAskServer({ ...input, hasStreamStarted: true })).toBe(false);
+    expect(shouldAskServer({ ...input, errorKind: "connection_lost" })).toBe(
+      false
+    );
+    expect(shouldAskServer({ ...input, errorKind: "chat_sdk" })).toBe(false);
+  });
+
+  it("does not ask when the list does not end with the user's message", () => {
+    expect(shouldAskServer({ ...input, lastMessageRole: "assistant" })).toBe(
+      false
+    );
+    expect(shouldAskServer({ ...input, lastMessageRole: undefined })).toBe(
+      false
+    );
+  });
+});
 
 describe("decideSendRecovery", () => {
   it.each([null, 400, 401, 403, 429])(
