@@ -300,6 +300,10 @@ export async function POST(request: Request) {
             turnDiagnostics?.end({
               outcome: ctx.turnOutcome,
               isAborted: isTurnInterrupted,
+              stopReason: turnAbort.stopReason,
+              longestSilenceMs: ctx.silenceStats?.longestSilenceMs,
+              wouldStall: ctx.silenceStats?.wouldStall || undefined,
+              watchdogMode: ctx.silenceStats?.mode,
             });
             closeStopWatch();
             finishTurn();

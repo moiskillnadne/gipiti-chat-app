@@ -74,6 +74,12 @@ export type ChatTurnContext = {
    * other terminal paths) or by the route for a skipped turn.
    */
   turnOutcome?: TurnOutcome;
+  /** The text handler's silence record, read by the route for the end log. */
+  silenceStats?: {
+    readonly longestSilenceMs: number;
+    readonly wouldStall: boolean;
+    readonly mode: "enforce" | "observe";
+  };
   /**
    * The last `data-mediaGeneration` part an image/video handler wrote. Without
    * a resumable stream a stop or disconnect cancels the response while the

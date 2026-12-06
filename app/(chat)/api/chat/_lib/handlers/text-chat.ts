@@ -9,6 +9,7 @@ import { attachDocxContentForModel } from "@/lib/ai/docx-extract";
 import {
   getProviderOptions,
   isAutoReasoning,
+  isCertainlyNonReasoningModel,
   isGoogleModel,
   isReasoningModelId,
   supportsThinkingConfig,
@@ -41,6 +42,12 @@ import {
   getLiveStopMark,
 } from "../turn-lifecycle";
 import {
+  createTurnWatchdog,
+  STALL_FIRST_CHUNK_MS,
+  selectWatchdogMode,
+} from "../turn-watchdog";
+import {
+  type AbortedTurnStep,
   computeAbortedTurnUsage,
   computeErroredTurnUsage,
   createInFlightStepTracker,
@@ -313,6 +320,58 @@ async function streamTextTurn(
     return chargeUsd;
   };
 
+  /**
+   * Charge the finished steps (and image-tool cost already spent) only, with
+   * no estimate for a step that did not finish.
+   */
+  const billFinishedSteps = async (
+    steps: AbortedTurnStep[],
+    description: string,
+    label: string
+  ) => {
+    // Nothing finished and no tool cost: nothing was spent.
+    if (steps.length === 0 && ctx.imageUsageAccumulator.totalCost === 0) {
+      return;
+    }
+    const catalog = await getTokenlensCatalog();
+    const merged = computeErroredTurnUsage({
+      steps,
+      accumulator: ctx.imageUsageAccumulator,
+      modelId: resolvedModelId,
+      catalog,
+    });
+    const chargeUsd = await chargeSettledTurn(merged, description);
+    console.info(`[chat-stream] ${label} turn charged`, {
+      chatId: ctx.chatId,
+      usd: chargeUsd,
+      steps: steps.length,
+    });
+  };
+
+  const watchdog = createTurnWatchdog({
+    mode: selectWatchdogMode({
+      hasTools: chatTools !== undefined,
+      isCertainlyNonReasoning: isCertainlyNonReasoningModel(model),
+    }),
+    firstChunkMs: STALL_FIRST_CHUNK_MS,
+    onStall: () => {
+      console.warn("[chat-stall] stalled", {
+        chatId: ctx.chatId,
+        turnId: ctx.turnId,
+        model,
+      });
+      ctx.turnAbort.requestStop("stalled");
+    },
+    onWouldStall: (info) => {
+      console.warn("[chat-stall] would stall", {
+        chatId: ctx.chatId,
+        turnId: ctx.turnId,
+        model,
+        ...info,
+      });
+    },
+  });
+
   const lifecycle = createTurnLifecycle({
     turnAbort: ctx.turnAbort,
     tracker,
@@ -321,6 +380,12 @@ async function streamTextTurn(
       ctx.turnOutcome = outcome;
     },
     billAborted: async ({ steps, inFlightOutputText, atStepBoundary }) => {
+      // The model went silent: the user pays for finished steps only, as for
+      // a stream error, not for the step that hung.
+      if (ctx.turnAbort.stopReason === "stalled") {
+        await billFinishedSteps(steps, "Chat completion (stalled)", "stalled");
+        return;
+      }
       const catalog = await getTokenlensCatalog();
       const merged = computeAbortedTurnUsage({
         steps,
@@ -342,29 +407,15 @@ async function streamTextTurn(
       });
     },
     billErrored: async ({ steps }) => {
-      // Failed on the first request, before any tool ran: nothing was spent.
-      if (steps.length === 0 && ctx.imageUsageAccumulator.totalCost === 0) {
-        return;
-      }
-      const catalog = await getTokenlensCatalog();
-      const merged = computeErroredTurnUsage({
-        steps,
-        accumulator: ctx.imageUsageAccumulator,
-        modelId: resolvedModelId,
-        catalog,
-      });
-      const chargeUsd = await chargeSettledTurn(
-        merged,
-        "Chat completion (error)"
-      );
-      console.info("[chat-stream] errored turn charged", {
-        chatId: ctx.chatId,
-        usd: chargeUsd,
-        steps: steps.length,
-      });
+      await billFinishedSteps(steps, "Chat completion (error)", "errored");
     },
+    watchdog,
   });
+  ctx.silenceStats = watchdog;
+  // The settlement is the end of the turn on every path.
+  ctx.turnSettlement.promise.finally(() => watchdog.dispose());
 
+  watchdog.start();
   const result = streamText({
     model: myProvider.languageModel(model),
     system,
