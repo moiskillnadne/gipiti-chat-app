@@ -1,18 +1,40 @@
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { ChatSDKError, type ErrorCode } from './errors';
+import { HttpResponseError } from './http-response-error';
 import type { ChatMessage } from './types';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+type ErrorResponseBody = { code?: unknown; cause?: string; message?: string };
+
+/**
+ * Turns a non-ok response into an error: a JSON body with a `code` becomes a
+ * `ChatSDKError`; anything else (HTML or text from the platform, JSON without
+ * a code) becomes an `HttpResponseError` that carries the status.
+ */
+async function toResponseError(response: Response): Promise<Error> {
+  let body: ErrorResponseBody | null = null;
+  try {
+    body = (await response.json()) as ErrorResponseBody | null;
+  } catch {
+    body = null;
+  }
+
+  if (body && typeof body.code === 'string' && body.code.includes(':')) {
+    return new ChatSDKError(body.code as ErrorCode, body.cause, body.message);
+  }
+
+  return new HttpResponseError(response.status);
+}
+
 export const fetcher = async (url: string) => {
   const response = await fetch(url);
 
   if (!response.ok) {
-    const { code, cause, message } = await response.json();
-    throw new ChatSDKError(code as ErrorCode, cause, message);
+    throw await toResponseError(response);
   }
 
   return response.json();
@@ -26,8 +48,7 @@ export async function fetchWithErrorHandlers(
     const response = await fetch(input, init);
 
     if (!response.ok) {
-      const { code, cause, message } = await response.json();
-      throw new ChatSDKError(code as ErrorCode, cause, message);
+      throw await toResponseError(response);
     }
 
     return response;
