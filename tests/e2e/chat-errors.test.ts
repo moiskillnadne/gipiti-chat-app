@@ -129,3 +129,149 @@ test.describe("Chat errors", () => {
     });
   }
 });
+
+const NEW_CHAT_URL_REGEX = /\/chat\/[0-9a-f-]{36}$/;
+const NOT_FOUND_TEXT = "Страница не найдена";
+
+test.describe("A first send that the server never accepted", () => {
+  test.beforeEach(async ({ page }) => {
+    const loginPage = new LoginPage(page);
+    await loginPage.goto();
+    await loginPage.login(TEST_USER.email, TEST_USER.password);
+    await page.waitForURL(CHAT_URL_REGEX, {
+      timeout: TIMEOUTS.formSubmission,
+    });
+  });
+
+  test("takes the message back, survives a reload and sends again", async ({
+    page,
+  }) => {
+    await page.goto(TEST_URLS.chat);
+    const input = page.getByTestId(INPUT_TEST_ID);
+    await expect(input).toBeVisible();
+
+    let requestCount = 0;
+    await page.route(CHAT_API_URL, (route) => {
+      if (route.request().method() !== "POST") {
+        return route.continue();
+      }
+      requestCount += 1;
+      return requestCount === 1
+        ? route.abort("internetdisconnected")
+        : fulfillWithStream(route);
+    });
+
+    const text = "сообщение, которое не дошло";
+    await input.fill(text);
+    await page.getByTestId("send-button").click();
+
+    await expect(page.getByText(NETWORK_TOAST_TEXT)).toBeVisible();
+    await expect(page.getByTestId("message-content")).toHaveCount(0);
+    await expect(input).toHaveValue(text);
+    await expect(page).toHaveURL(NEW_CHAT_URL_REGEX);
+
+    await page.reload();
+
+    await expect(page.getByText(NOT_FOUND_TEXT)).toHaveCount(0);
+    await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(text);
+
+    await page.getByTestId("send-button").click();
+
+    await expect(page.getByText(ASSISTANT_TEXT)).toBeVisible();
+    expect(requestCount).toBe(2);
+  });
+
+  test("a model switch after the failed first send does not 404", async ({
+    page,
+  }) => {
+    await page.goto(TEST_URLS.chat);
+    const input = page.getByTestId(INPUT_TEST_ID);
+    await expect(input).toBeVisible();
+    await page.route(CHAT_API_URL, (route) =>
+      route.request().method() === "POST"
+        ? route.abort("internetdisconnected")
+        : route.continue()
+    );
+
+    const text = "текст перед сменой модели";
+    await input.fill(text);
+    await page.getByTestId("send-button").click();
+    await expect(page.getByText(NETWORK_TOAST_TEXT)).toBeVisible();
+    await expect(input).toHaveValue(text);
+
+    await page.getByTestId("model-selector-trigger").click();
+    await page.locator('button[aria-selected="false"]').first().click();
+
+    await expect(page.getByText(NOT_FOUND_TEXT)).toHaveCount(0);
+    await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(text);
+  });
+
+  test("takes the message back when the server answers 429", async ({
+    page,
+  }) => {
+    await page.goto(TEST_URLS.chat);
+    const input = page.getByTestId(INPUT_TEST_ID);
+    await expect(input).toBeVisible();
+    await page.route(CHAT_API_URL, (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({
+            status: 429,
+            json: { code: "rate_limit:chat", message: "Слишком часто" },
+          })
+        : route.continue()
+    );
+
+    const text = "сообщение под лимитом";
+    await input.fill(text);
+    await page.getByTestId("send-button").click();
+
+    await expect(page.getByText("Слишком часто")).toBeVisible();
+    await expect(page.getByTestId("message-content")).toHaveCount(0);
+    await expect(input).toHaveValue(text);
+  });
+
+  test("keeps the message when the server answers 503 after the save", async ({
+    page,
+  }) => {
+    await page.goto(TEST_URLS.chat);
+    const input = page.getByTestId(INPUT_TEST_ID);
+    await expect(input).toBeVisible();
+    await page.route(CHAT_API_URL, (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({
+            status: 503,
+            json: { code: "offline:chat", message: "offline" },
+          })
+        : route.continue()
+    );
+
+    await input.fill("сообщение, которое могло сохраниться");
+    await page.getByTestId("send-button").click();
+
+    await expect(page.getByText(NETWORK_TOAST_TEXT)).toBeVisible();
+    await expect(page.getByTestId("message-content")).toHaveCount(1);
+    await expect(input).toHaveValue("");
+
+    await page.reload();
+
+    await expect(page.getByText(NOT_FOUND_TEXT)).toHaveCount(0);
+    await expect(page.getByTestId(INPUT_TEST_ID)).toBeVisible();
+  });
+
+  test("shows an empty chat for a valid id with no chat row", async ({
+    page,
+  }) => {
+    await page.goto(`/chat/${crypto.randomUUID()}`);
+
+    await expect(page.getByTestId(INPUT_TEST_ID)).toBeVisible();
+    await expect(page.getByText(NOT_FOUND_TEXT)).toHaveCount(0);
+  });
+
+  test("still shows the 404 page for an id that is not a UUID", async ({
+    page,
+  }) => {
+    await page.goto("/chat/not-a-uuid");
+
+    await expect(page.getByText(NOT_FOUND_TEXT)).toBeVisible();
+  });
+});

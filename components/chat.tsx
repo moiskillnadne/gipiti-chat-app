@@ -3,7 +3,7 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { unstable_serialize } from "swr/infinite";
 import { api } from "@/client/shared/api/orpc-client";
@@ -39,11 +39,13 @@ import type { Attachment, ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
 import { generateUUID } from "@/lib/utils";
 import { describeChatError } from "./chat-error-view";
+import type { OutgoingMessage } from "./chat-send-recovery";
 import { useDataStream } from "./data-stream-provider";
 import { MediaLightboxProvider } from "./elements/media-lightbox-provider";
 import { Messages } from "./messages";
 import { MultimodalInput } from "./multimodal-input";
 import { toast } from "./toast";
+import { useSendRecovery } from "./use-send-recovery";
 
 export function Chat({
   id,
@@ -76,6 +78,28 @@ export function Chat({
   const { webSearchEnabledRef } = useWebSearchRef();
 
   const [input, setInput] = useState<string>("");
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const messageCountRef = useRef(initialMessages.length);
+  // True once the server took the current request (an ok response or its
+  // first stream part). A failure after that point means the turn is the
+  // server's, so the user must not be told to send it again. A ref, not
+  // `status`: `status` is throttled and can lag behind the stream.
+  const hasStreamStartedRef = useRef(false);
+  const {
+    trackSubmission,
+    clearPending,
+    resetResponseStatus,
+    recordResponses,
+    recover,
+  } = useSendRecovery({
+    input,
+    attachments,
+    setInput,
+    setAttachments,
+    hasStreamStartedRef,
+  });
+  // Set when a failed first send was taken back: the chat is new again.
+  const wasFirstSendUndoneRef = useRef(false);
   const [usage, setUsage] = useState<AppUsage | undefined>(initialLastContext);
   const [showCreditCardAlert, setShowCreditCardAlert] = useState(false);
   const [showQuotaExceededDialog, setShowQuotaExceededDialog] = useState(false);
@@ -86,12 +110,6 @@ export function Chat({
   // `stop` comes from useChat below; the hook is wired through a ref-backed
   // callback so the transport can be built before useChat returns.
   const stopRef = useRef<() => Promise<void>>(() => Promise.resolve());
-
-  // True once the first part of the current request's stream has arrived. A
-  // failure after that point means the server already took the turn, so the
-  // user must not be told to send it again. A ref, not `status`: `status` is
-  // throttled and can lag behind the stream.
-  const hasStreamStartedRef = useRef(false);
   const {
     handleStop,
     waitForPendingStop,
@@ -118,11 +136,12 @@ export function Chat({
     generateId: generateUUID,
     transport: new DefaultChatTransport({
       api: "/api/chat",
-      fetch: fetchWithResumeAbort,
+      fetch: recordResponses(fetchWithResumeAbort),
       async prepareSendMessagesRequest(request) {
         // A late stop request must never hit the next turn.
         await waitForPendingStop();
         hasStreamStartedRef.current = false;
+        resetResponseStatus();
         const body = {
           id: request.id,
           turnId: beginTurn(),
@@ -149,6 +168,7 @@ export function Chat({
     }),
     onData: (dataPart) => {
       hasStreamStartedRef.current = true;
+      clearPending();
       setDataStream((ds) => (ds ? [...ds, dataPart] : []));
       if (dataPart.type === "data-usage") {
         setUsage(dataPart.data);
@@ -177,6 +197,9 @@ export function Chat({
     },
     onFinish: ({ isAbort, message }) => {
       hasStreamStartedRef.current = false;
+      clearPending();
+      const isChatNewAgain = wasFirstSendUndoneRef.current;
+      wasFirstSendUndoneRef.current = false;
       if (isAbort) {
         setMessages(markLastAssistantStopped);
       } else if (isInterruptedMessage(message)) {
@@ -187,6 +210,10 @@ export function Chat({
       // Refresh balance/spend so the composer spend banner re-evaluates its
       // 50%/75% thresholds after this message's charge is recorded.
       mutate(BILLING_BALANCE_SWR_KEY);
+      if (isChatNewAgain) {
+        // Nothing was saved: a model switch must stay a local change.
+        return;
+      }
       setIsEmptyChat(false);
       persistPendingModelChange();
     },
@@ -195,6 +222,14 @@ export function Chat({
         hasStreamStarted: hasStreamStartedRef.current,
       });
       clientLog.error("chat_error", { chatId: id, ...view.logContext });
+
+      const recovery = recover(view.kind, hasStreamStartedRef.current);
+      if (recovery.shouldUndo) {
+        setMessages((prev) =>
+          prev.filter((message) => message.id !== recovery.messageId)
+        );
+        wasFirstSendUndoneRef.current = recovery.isChatEmptyAgain;
+      }
 
       if (view.kind === "quota") {
         setShowQuotaExceededDialog(true);
@@ -226,6 +261,13 @@ export function Chat({
   });
 
   stopRef.current = stop;
+  messageCountRef.current = messages.length;
+
+  const sendTrackedMessage = useCallback(
+    (message: OutgoingMessage) =>
+      sendMessage(trackSubmission(message, messageCountRef.current === 0)),
+    [sendMessage, trackSubmission]
+  );
 
   const searchParams = useSearchParams();
   const query = searchParams.get("query");
@@ -242,7 +284,7 @@ export function Chat({
 
   useEffect(() => {
     if (query && !hasAppendedQuery) {
-      sendMessage({
+      sendTrackedMessage({
         role: "user" as const,
         parts: [{ type: "text", text: query }],
       });
@@ -250,7 +292,7 @@ export function Chat({
       setHasAppendedQuery(true);
       window.history.replaceState({}, "", `/chat/${id}`);
     }
-  }, [query, sendMessage, hasAppendedQuery, id]);
+  }, [query, sendTrackedMessage, hasAppendedQuery, id]);
 
   useEffect(() => {
     if (prefill && !hasPrefilled) {
@@ -265,8 +307,6 @@ export function Chat({
     () => api.chats.votes.list({ chatId: id })
   );
   const votes = votesResponse?.items;
-
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
 
   useAutoResume({
     autoResume,
@@ -300,7 +340,7 @@ export function Chat({
                 attachments={attachments}
                 chatId={id}
                 input={input}
-                sendMessage={sendMessage}
+                sendMessage={sendTrackedMessage}
                 setAttachments={setAttachments}
                 setInput={setInput}
                 status={status}

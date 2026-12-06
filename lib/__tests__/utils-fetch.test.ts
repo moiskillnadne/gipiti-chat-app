@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ChatSDKError } from "../errors";
 import { HttpResponseError } from "../http-response-error";
-import { fetcher, fetchWithErrorHandlers } from "../utils";
+import {
+  fetcher,
+  fetchWithErrorHandlers,
+  getErrorResponseStatus,
+} from "../utils";
 
 const stubFetch = (response: Response): void => {
   vi.stubGlobal("navigator", { onLine: true });
@@ -59,6 +63,16 @@ describe("fetchWithErrorHandlers", () => {
     expect(failure).toBeInstanceOf(ChatSDKError);
     expect(failure.type).toBe("rate_limit");
     expect(failure.message).toBe("Слишком часто");
+  });
+
+  it("remembers the response status of an error, and null without a response", async () => {
+    stubFetch(Response.json({ code: "offline:chat" }, { status: 503 }));
+    const refused = await fetchWithErrorHandlers("/api/chat").catch((e) => e);
+    expect(getErrorResponseStatus(refused)).toBe(503);
+
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("x")));
+    const dropped = await fetchWithErrorHandlers("/api/chat").catch((e) => e);
+    expect(getErrorResponseStatus(dropped)).toBeNull();
   });
 
   it("returns the response when it is ok", async () => {
