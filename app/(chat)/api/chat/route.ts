@@ -28,6 +28,7 @@ import {
   resolveChatMode,
   resolveRequestedModel,
 } from "./_lib/resolve-mode";
+import { resolveTurnModel, type TurnModel } from "./_lib/resolve-turn-model";
 import { watchChatStop } from "./_lib/stop-signal";
 import { getStreamContext } from "./_lib/stream-context";
 import { toStreamErrorCode } from "./_lib/stream-error-code";
@@ -105,12 +106,19 @@ export async function POST(request: Request) {
   // Rate limit, then hold one of the user's turn slots for this mode until the
   // turn's charge is written: the balance gate below then sees the previous
   // turn's charge. Both reject with 429 before anything is saved.
-  const mode = resolveChatMode(
-    resolveRequestedModel(parsed.body.selectedChatModel)
-  );
+  // The model comes between the two: a chat answers on the model it is bound
+  // to, and the slot is taken for that model's mode.
+  let turnModel: TurnModel;
+  let mode: ChatMode;
   let slot: Awaited<ReturnType<typeof acquireChatTurnSlot>>;
   try {
     await enforceChatRateLimit(session.user.id);
+    turnModel = await resolveTurnModel({
+      chatId: parsed.body.id,
+      userId: session.user.id,
+      requestedModelId: resolveRequestedModel(parsed.body.selectedChatModel),
+    });
+    mode = resolveChatMode(turnModel.modelId);
     slot = await acquireChatTurnSlot({
       userId: session.user.id,
       mode,
@@ -172,6 +180,7 @@ export async function POST(request: Request) {
 
     const ctx = await prepareChatTurn(parsed.body, session, request, {
       turnAbort,
+      turnModel,
     });
 
     // The force timer must outlive the persist-time wait for billing (a hung

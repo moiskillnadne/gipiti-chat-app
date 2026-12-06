@@ -31,16 +31,19 @@ export const seedChat = async ({
   createdAt,
   title = "Chat",
   id = randomUUID(),
+  modelId = null,
 }: {
   userId: string;
   /** `YYYY-MM-DD HH:MM:SS[.ffffff]`, read by Postgres as a `timestamp`. */
   createdAt: string;
   title?: string;
   id?: string;
+  /** The model the chat is bound to; null is a chat from before the binding. */
+  modelId?: string | null;
 }): Promise<string> => {
   await db.execute(
-    sql`INSERT INTO "Chat" ("id", "createdAt", "title", "userId")
-        VALUES (${id}::uuid, ${createdAt}::timestamp, ${title}, ${userId}::uuid)`
+    sql`INSERT INTO "Chat" ("id", "createdAt", "title", "userId", "modelId")
+        VALUES (${id}::uuid, ${createdAt}::timestamp, ${title}, ${userId}::uuid, ${modelId})`
   );
 
   return id;
@@ -51,15 +54,18 @@ export const seedMessage = async ({
   createdAt,
   role = "user",
   id = randomUUID(),
+  modelId = null,
 }: {
   chatId: string;
   createdAt: string;
   role?: string;
   id?: string;
+  /** The model that answered; null for a user message. */
+  modelId?: string | null;
 }): Promise<string> => {
   await db.execute(
-    sql`INSERT INTO "Message_v2" ("id", "chatId", "role", "parts", "attachments", "createdAt")
-        VALUES (${id}::uuid, ${chatId}::uuid, ${role}, '[]'::json, '[]'::json, ${createdAt}::timestamp)`
+    sql`INSERT INTO "Message_v2" ("id", "chatId", "role", "parts", "attachments", "createdAt", "modelId")
+        VALUES (${id}::uuid, ${chatId}::uuid, ${role}, '[]'::json, '[]'::json, ${createdAt}::timestamp, ${modelId})`
   );
 
   return id;

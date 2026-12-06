@@ -440,6 +440,7 @@ describe("POST /api/chat guard branches", () => {
       id: CHAT_ID,
       userId: USER_ID,
       title: MESSAGE_TEXT,
+      modelId: DEFAULT_CHAT_MODEL,
     });
     expect(savedMessages()).toHaveLength(1);
     expect(savedMessages()[0]).toMatchObject({
