@@ -62,8 +62,22 @@ describe("getLiveStopMark", () => {
     expect(getLiveStopMark("aborted", "time_limit")).toEqual(MARK);
   });
 
-  it("leaves a user stop to the client", () => {
-    expect(getLiveStopMark("aborted", "user")).toBeUndefined();
+  it("marks an aborted turn stopped by the user, for every reader", () => {
+    expect(getLiveStopMark("aborted", "user")).toEqual({
+      type: "data-interrupted",
+      data: { reason: "user" },
+    });
+  });
+
+  it("marks an aborted turn stopped as stalled", () => {
+    expect(getLiveStopMark("aborted", "stalled")).toEqual({
+      type: "data-interrupted",
+      data: { reason: "stalled" },
+    });
+  });
+
+  it("writes nothing for a user stop after the answer completed", () => {
+    expect(getLiveStopMark("completed", "user")).toBeUndefined();
   });
 
   it("writes nothing when the answer completed before the stop", () => {
@@ -124,8 +138,43 @@ describe("closeStreamOnForcedAbort stop mark", () => {
   });
 });
 
+describe("persisting a user stop already marked by the stream", () => {
+  it("saves exactly one mark", async () => {
+    saveMessagesMock.mockReset();
+    saveMessagesMock.mockResolvedValue(undefined);
+    getMessageCreatedAtMock.mockResolvedValue(new Date(0));
+    const ctx = {
+      chatId: "chat-1",
+      model: "m",
+      stepLimit: 5,
+      message: { id: "u1" },
+      userMessageCreatedAt: new Date(0),
+      lastUsage: {},
+    } as unknown as ChatTurnContext;
+    const userMark = { type: "data-interrupted", data: { reason: "user" } };
+    const message = {
+      id: "a1",
+      role: "assistant",
+      parts: [{ type: "text", text: "partial", state: "done" }, userMark],
+    } as unknown as ChatMessage;
+
+    await persistAssistantTurn(ctx, [message], "text", {
+      aborted: true,
+      finishedAt: new Date(1000),
+      stopReason: "user",
+    });
+
+    const [{ messages }] = saveMessagesMock.mock.calls[0];
+    const marks = messages[0].parts.filter(
+      (part: { type: string }) => part.type === "data-interrupted"
+    );
+    expect(marks).toEqual([userMark]);
+  });
+});
+
 describe("persisting a stream-marked partial message", () => {
   it("drops the dangling tool part and keeps the stream's mark", async () => {
+    saveMessagesMock.mockReset();
     saveMessagesMock.mockResolvedValue(undefined);
     getMessageCreatedAtMock.mockResolvedValue(new Date(0));
     const ctx = {

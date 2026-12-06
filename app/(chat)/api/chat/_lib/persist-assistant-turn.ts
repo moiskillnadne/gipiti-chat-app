@@ -148,7 +148,9 @@ export async function persistAssistantTurn(
   // Billing already happened; only the stale message is dropped. A text turn
   // is checked for every outcome. A media turn only when stopped: a finished
   // image or video is paid for and stays in the chat. The resume state of the
-  // old anchor then stays `pending`, which is right: that turn has no answer.
+  // old anchor then has no answer: a reconnecting client is told `pending`
+  // while the turn may still run, then `abandoned` (or `outdated` once the
+  // chat holds a later user message).
   const shouldCheckSuperseded = shouldValidate || aborted;
   if (shouldCheckSuperseded) {
     const { isSuperseded, storedCreatedAt } = await findSupersededState(ctx);

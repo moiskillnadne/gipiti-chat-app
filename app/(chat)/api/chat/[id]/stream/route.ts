@@ -11,9 +11,14 @@ import type { Chat } from "@/server/db/schema";
 import { auth } from "@/server/modules/auth/next-auth";
 import { getChatById } from "@/server/modules/chat/queries/get-chat-by-id";
 import { getLatestStreamByChatId } from "@/server/modules/chat/queries/get-latest-stream-by-chat-id";
+import { getMessageOutlineByChatId } from "@/server/modules/chat/queries/get-message-outline-by-chat-id";
 import { getMessagesByChatId } from "@/server/modules/chat/queries/get-messages-by-chat-id";
+import { getMessagesByIdsInChat } from "@/server/modules/chat/queries/get-messages-by-ids-in-chat";
 import { convertToUIMessages } from "@/server/modules/chat/to-ui-messages";
-import { decideResumeState } from "../../_lib/resume-state";
+import {
+  decideResumeState,
+  shouldReplayLatestStream,
+} from "../../_lib/resume-state";
 import { getStreamContext } from "../../_lib/stream-context";
 
 // Matches POST /api/chat: a resumed stream follows its producer, which can run
@@ -22,35 +27,51 @@ export const maxDuration = 800;
 
 const EVENT_STREAM_INIT = { status: 200, headers: UI_MESSAGE_STREAM_HEADERS };
 
+type TurnSnapshot = {
+  /** Without content: the decision needs only ids, roles and times. */
+  storedMessages: Awaited<ReturnType<typeof getMessageOutlineByChatId>>;
+  latestStream: Awaited<ReturnType<typeof getLatestStreamByChatId>>;
+};
+
+/** The chat's own messages (an id of another chat is "not stored") and stream. */
+const loadTurnSnapshot = async (chatId: string): Promise<TurnSnapshot> => {
+  const [storedMessages, latestStream] = await Promise.all([
+    getMessageOutlineByChatId({ chatId }),
+    getLatestStreamByChatId({ chatId }),
+  ]);
+  return { storedMessages, latestStream };
+};
+
 /**
  * Answers a reconnecting client that named its message (`afterMessageId`) when
- * there is no live stream: one transient `data-resumeState` part and, when the
- * turn finished, one `data-appendMessage` part per assistant message.
+ * there is no stream to replay for it: one transient `data-resumeState` part
+ * and, when the turn finished, one `data-appendMessage` part per assistant
+ * message.
  */
 const buildResumeStateResponse = async (
   chatId: string,
+  { storedMessages, latestStream }: TurnSnapshot,
   afterMessageId: string
 ): Promise<Response> => {
-  let storedMessages: Awaited<ReturnType<typeof getMessagesByChatId>>;
-  let latestStream: Awaited<ReturnType<typeof getLatestStreamByChatId>>;
+  const { state, messagesToAppend: answerOutlines } = decideResumeState(
+    storedMessages,
+    afterMessageId,
+    latestStream?.createdAt ?? null,
+    new Date()
+  );
+  // Full rows only for the answers to send.
+  let messagesToAppend: Awaited<ReturnType<typeof getMessagesByIdsInChat>>;
   try {
-    // The chat's own messages only: an id of another chat is "not stored".
-    [storedMessages, latestStream] = await Promise.all([
-      getMessagesByChatId({ id: chatId }),
-      getLatestStreamByChatId({ chatId }),
-    ]);
+    messagesToAppend = await getMessagesByIdsInChat({
+      chatId,
+      ids: answerOutlines.map((outline) => outline.id),
+    });
   } catch (error) {
     if (error instanceof ChatSDKError) {
       return error.toResponse();
     }
     throw error;
   }
-
-  const { state, messagesToAppend } = decideResumeState(
-    storedMessages,
-    afterMessageId,
-    latestStream?.createdAt ?? null
-  );
 
   const stateStream = createUIMessageStream<ChatMessage>({
     execute: ({ writer }) => {
@@ -74,6 +95,25 @@ const buildResumeStateResponse = async (
     stateStream.pipeThrough(new JsonToSseTransformStream()),
     EVENT_STREAM_INIT
   );
+};
+
+/** Loads the turn's data and answers its state (errors become responses). */
+const respondWithResumeState = async (
+  chatId: string,
+  afterMessageId: string
+): Promise<Response> => {
+  try {
+    return await buildResumeStateResponse(
+      chatId,
+      await loadTurnSnapshot(chatId),
+      afterMessageId
+    );
+  } catch (error) {
+    if (error instanceof ChatSDKError) {
+      return error.toResponse();
+    }
+    throw error;
+  }
 };
 
 export async function GET(
@@ -126,7 +166,7 @@ export async function GET(
     // The POST never saved even the chat: for a client that names its message
     // that is the "not stored" case, not an error.
     return afterMessageId
-      ? buildResumeStateResponse(chatId, afterMessageId)
+      ? respondWithResumeState(chatId, afterMessageId)
       : new ChatSDKError("not_found:chat").toResponse();
   }
 
@@ -137,16 +177,38 @@ export async function GET(
   // No Redis: nothing to resume, only the state to report.
   if (!streamContext) {
     return afterMessageId
-      ? buildResumeStateResponse(chatId, afterMessageId)
+      ? respondWithResumeState(chatId, afterMessageId)
       : new Response(null, { status: 204 });
   }
 
-  const recentStreamId = (await getLatestStreamByChatId({ chatId }))?.id;
+  // A client that names its message gets the stream only when it is that
+  // message's turn; the messages are loaded once and reused for the state.
+  let turnSnapshot: TurnSnapshot | undefined;
+  if (afterMessageId) {
+    try {
+      turnSnapshot = await loadTurnSnapshot(chatId);
+    } catch (error) {
+      if (error instanceof ChatSDKError) {
+        return error.toResponse();
+      }
+      throw error;
+    }
+    if (
+      !shouldReplayLatestStream(
+        turnSnapshot.storedMessages,
+        afterMessageId,
+        turnSnapshot.latestStream?.createdAt ?? null
+      )
+    ) {
+      return buildResumeStateResponse(chatId, turnSnapshot, afterMessageId);
+    }
+  }
+
+  const recentStreamId = turnSnapshot
+    ? turnSnapshot.latestStream?.id
+    : (await getLatestStreamByChatId({ chatId }))?.id;
 
   if (!recentStreamId) {
-    if (afterMessageId) {
-      return buildResumeStateResponse(chatId, afterMessageId);
-    }
     return new ChatSDKError("not_found:stream").toResponse();
   }
 
@@ -213,8 +275,8 @@ export async function GET(
    * but the resumable stream has concluded at this point.
    */
   if (!stream) {
-    if (afterMessageId) {
-      return buildResumeStateResponse(chatId, afterMessageId);
+    if (afterMessageId && turnSnapshot) {
+      return buildResumeStateResponse(chatId, turnSnapshot, afterMessageId);
     }
 
     const messages = await getMessagesByChatId({ id: chatId });

@@ -244,19 +244,18 @@ export function createTurnLifecycle({
 }
 
 /**
- * The interrupted mark to write into the live stream for a stop the client
- * cannot see itself. A user stop is marked by the client; a stop that landed
- * after the answer completed (outcome not `aborted`) leaves no mark.
+ * The interrupted mark to write into the live stream for a stop. Every reader
+ * of the stream gets it, a user stop included: another tab or a reconnected
+ * client would otherwise see a body that ends without `finish` and take it for
+ * a lost connection. The stopping client also marks its own message;
+ * `finalizeInterruptedMessage` keeps a single mark. A stop that landed after the
+ * answer completed (outcome not `aborted`) leaves no mark.
  */
 export function getLiveStopMark(
   turnOutcome: TurnOutcome | undefined,
   stopReason: TurnStopReason | undefined
 ): { type: "data-interrupted"; data: { reason: TurnStopReason } } | undefined {
-  if (
-    turnOutcome !== "aborted" ||
-    stopReason === undefined ||
-    stopReason === "user"
-  ) {
+  if (turnOutcome !== "aborted" || stopReason === undefined) {
     return;
   }
   return { type: "data-interrupted", data: { reason: stopReason } };
