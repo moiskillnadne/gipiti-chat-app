@@ -1,4 +1,8 @@
-import { createUIMessageStream, JsonToSseTransformStream } from "ai";
+import {
+  createUIMessageStream,
+  JsonToSseTransformStream,
+  UI_MESSAGE_STREAM_HEADERS,
+} from "ai";
 import { after } from "next/server";
 import { ChatSDKError } from "@/lib/errors";
 import type { ChatMessage } from "@/lib/types";
@@ -14,6 +18,7 @@ import { handleChatError } from "./_lib/handle-error";
 import { runImageGeneration } from "./_lib/handlers/image-generation";
 import { runTextChat } from "./_lib/handlers/text-chat";
 import { runVideoGeneration } from "./_lib/handlers/video-generation";
+import { type KeepAlive, startTurnKeepAlive } from "./_lib/keepalive";
 import { parseRequestBody } from "./_lib/parse-request";
 import { persistAssistantTurn } from "./_lib/persist-assistant-turn";
 import { prepareChatTurn } from "./_lib/prepare-chat-turn";
@@ -121,6 +126,9 @@ export async function POST(request: Request) {
   let isHandlerStarted = false;
 
   let stopWatch: ReturnType<typeof watchChatStop> | undefined;
+  // Keeps a text or image turn's connection from going idle; cleared on every
+  // terminal path (stream end, skipped turn, a throw, the route's catch).
+  let keepAlive: KeepAlive | undefined;
   // Resolved when the stop watcher is cleaned up (or there was none).
   const { promise: stopWatchClosed, resolve: markStopWatchClosed } =
     Promise.withResolvers<void>();
@@ -264,6 +272,13 @@ export async function POST(request: Request) {
               transient: true,
             });
             isHandlerStarted = true;
+            // The text handler returns while its merged stream still drains, so
+            // its keep-alive is cleared when the stream ends (onFinish).
+            keepAlive = startTurnKeepAlive({
+              mode,
+              writer,
+              maxLifetimeMs: maxDuration * 1000,
+            });
             if (mode === "text") {
               // Ends a turn that runs up to the function limit through the
               // stop path (saved partial, charged once) instead of a kill.
@@ -275,12 +290,20 @@ export async function POST(request: Request) {
               slot,
               run: () => runHandler(ctx, writer),
             });
+          } catch (error) {
+            keepAlive?.stop();
+            throw error;
           } finally {
+            if (mode !== "text") {
+              // A media handler is done when it returns.
+              keepAlive?.stop();
+            }
             finishHandler();
           }
         },
         generateId: generateUUID,
         onFinish: async ({ messages, isAborted }) => {
+          keepAlive?.stop();
           const finishedAt = new Date();
           let isTurnInterrupted = false;
           try {
@@ -344,8 +367,9 @@ export async function POST(request: Request) {
         )
       : buildSseStream();
 
-    return new Response(sseStream);
+    return new Response(sseStream, { headers: UI_MESSAGE_STREAM_HEADERS });
   } catch (error) {
+    keepAlive?.stop();
     turnDiagnostics?.end({ outcome: "failed", isAborted: false });
     turnAbort.dispose();
     closeStopWatch();
