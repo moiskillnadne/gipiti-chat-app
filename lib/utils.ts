@@ -8,6 +8,19 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+const responseStatusByError = new WeakMap<Error, number>();
+
+/**
+ * The HTTP status of the response that produced `error`, or null when there
+ * was no response (a fetch failure). `ChatSDKError.statusCode` is derived from
+ * the error type, not from the response, so it cannot answer this.
+ */
+export function getErrorResponseStatus(error: unknown): number | null {
+  return error instanceof Error
+    ? (responseStatusByError.get(error) ?? null)
+    : null;
+}
+
 type ErrorResponseBody = { code?: unknown; cause?: string; message?: string };
 
 /**
@@ -23,11 +36,13 @@ async function toResponseError(response: Response): Promise<Error> {
     body = null;
   }
 
-  if (body && typeof body.code === 'string' && body.code.includes(':')) {
-    return new ChatSDKError(body.code as ErrorCode, body.cause, body.message);
-  }
+  const responseError =
+    body && typeof body.code === 'string' && body.code.includes(':')
+      ? new ChatSDKError(body.code as ErrorCode, body.cause, body.message)
+      : new HttpResponseError(response.status);
+  responseStatusByError.set(responseError, response.status);
 
-  return new HttpResponseError(response.status);
+  return responseError;
 }
 
 export const fetcher = async (url: string) => {

@@ -14,12 +14,6 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
     return notFound();
   }
 
-  const chat = await getChatById({ id });
-
-  if (!chat) {
-    return notFound();
-  }
-
   const session = await auth();
 
   if (!session) {
@@ -28,6 +22,23 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
 
   if (!session.user) {
     return notFound();
+  }
+
+  const chat = await getChatById({ id });
+
+  // The chat row is created by the first `POST /api/chat`. A send that never
+  // reached the server leaves the URL on a chat that does not exist yet: show
+  // it as an empty new chat instead of a 404.
+  if (!chat) {
+    return (
+      <Chat
+        autoResume={false}
+        id={id}
+        initialMessages={[]}
+        isReadonly={false}
+        key={id}
+      />
+    );
   }
 
   if (session.user.id !== chat.userId) {
@@ -47,6 +58,7 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
       initialLastContext={chat.lastContext ?? undefined}
       initialMessages={uiMessages}
       isReadonly={session?.user?.id !== chat.userId}
+      key={chat.id}
     />
   );
 }
