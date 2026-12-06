@@ -17,6 +17,7 @@ import { runVideoGeneration } from "./_lib/handlers/video-generation";
 import { parseRequestBody } from "./_lib/parse-request";
 import { persistAssistantTurn } from "./_lib/persist-assistant-turn";
 import { prepareChatTurn } from "./_lib/prepare-chat-turn";
+import { logChatRefused } from "./_lib/refusal-log";
 import {
   type ChatMode,
   resolveChatMode,
@@ -24,6 +25,7 @@ import {
 } from "./_lib/resolve-mode";
 import { watchChatStop } from "./_lib/stop-signal";
 import { getStreamContext } from "./_lib/stream-context";
+import { toStreamErrorCode } from "./_lib/stream-error-code";
 import { createTurnAbort } from "./_lib/turn-abort";
 import {
   startTurnDiagnostics,
@@ -73,13 +75,24 @@ export async function POST(request: Request) {
 
   const parsed = await parseRequestBody(request);
   if (!parsed.ok) {
+    logChatRefused({
+      code: "bad_request:api",
+      status: parsed.response.status,
+      chatId: parsed.rawChatId,
+    });
     return parsed.response;
   }
 
   const session = await auth();
   if (!session?.user) {
+    logChatRefused({
+      code: "unauthorized:chat",
+      status: 401,
+      chatId: parsed.body.id,
+    });
     return new ChatSDKError("unauthorized:chat").toResponse();
   }
+  const errorContext = { userId: session.user.id, chatId: parsed.body.id };
 
   // Catches tabs left open across Moscow midnight that chat without reloading.
   recordUserActivity(session.user.id);
@@ -99,7 +112,7 @@ export async function POST(request: Request) {
       ttlMs: maxDuration * 1000,
     });
   } catch (error) {
-    return handleChatError(error, request);
+    return handleChatError(error, request, errorContext);
   }
   // Keeps the function alive for a release that lands after the response.
   after(() => waitWithTimeout(slot.whenReleased, maxDuration * 1000));
@@ -309,7 +322,15 @@ export async function POST(request: Request) {
             finishTurn();
           }
         },
-        onError: () => "Oops, an error occurred!",
+        // Only a machine code reaches the browser, never the error text.
+        onError: (error) => {
+          console.error(
+            "[chat-stream] turn failed",
+            { chatId: ctx.chatId, turnId: ctx.turnId },
+            error
+          );
+          return toStreamErrorCode(error);
+        },
       }).pipeThrough(new JsonToSseTransformStream());
 
     // `createNewResumableStream` (2.2.x API) sets the sentinel to "1" via SET,
@@ -335,7 +356,7 @@ export async function POST(request: Request) {
     if (!isHandlerStarted) {
       slot.release();
     }
-    return handleChatError(error, request);
+    return handleChatError(error, request, errorContext);
   }
 }
 

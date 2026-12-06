@@ -51,6 +51,11 @@ export const API_ERROR_BY_TYPE: Record<ErrorType, ApiErrorDefinition> = {
     status: 503,
     message: "The service is temporarily unavailable.",
   },
+  internal: {
+    code: "INTERNAL_SERVER_ERROR",
+    status: 500,
+    message: "Internal server error",
+  },
 };
 
 const SERVER_ERROR_STATUS_FLOOR = 500;

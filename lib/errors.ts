@@ -5,7 +5,8 @@ export type ErrorType =
   | "not_found"
   | "rate_limit"
   | "quota_exceeded"
-  | "offline";
+  | "offline"
+  | "internal";
 
 export type Surface =
   | "chat"
@@ -136,6 +137,8 @@ function getStatusCodeByType(type: ErrorType) {
       return 429;
     case "offline":
       return 503;
+    case "internal":
+      return 500;
     default:
       return 500;
   }
