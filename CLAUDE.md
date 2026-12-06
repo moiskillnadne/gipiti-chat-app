@@ -205,6 +205,7 @@ See `.env.example` (`AUTH_SECRET`, `AI_GATEWAY_API_KEY`, `BLOB_READ_WRITE_TOKEN`
 10. **Static assets**: files in `public/` are served from `/`, never `/public/...`.
 11. **Hidden deps**: `redis` and `@opentelemetry/api-logs` look unused but are required transitively — don't remove.
 12. **Page translators**: Chrome/Yandex Translate swap React text nodes for `<font>` wrappers, and React then throws `removeChild`/`insertBefore` errors when it removes them (GIPITI-101). `components/dom-mutation-guard.tsx` (mounted in the root layout) patches `Node.prototype` to absorb these errors. Don't remove it as dead code. When UI text swaps between variants, wrap each variant in its own element instead of mixing bare text with siblings.
+13. **Text turn output**: the text turn must pass `leanTextOutput` (`app/(chat)/api/chat/_lib/lean-text-output.ts`) to `streamText`. In `ai` before 6.0.150 the default output copies the whole answer into every text delta, so memory grows with the square of the answer length, and production crashed with a heap OOM on answers of about 165k characters (GIPITI-277). Remove it once `ai` is at 6.0.150 or later.
 
 
 ## Agent skills

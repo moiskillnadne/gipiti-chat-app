@@ -36,6 +36,7 @@ import {
 } from "@/server/env";
 import { chargeUsageSafe } from "../charge";
 import type { ChatTurnContext, StreamWriter } from "../context";
+import { leanTextOutput } from "../lean-text-output";
 import { toStreamErrorCode } from "../stream-error-code";
 import {
   closeStreamOnForcedAbort,
@@ -436,6 +437,8 @@ async function streamTextTurn(
     system,
     messages: chatMessages,
     abortSignal: ctx.turnAbort.signal,
+    // Keeps memory linear on long answers; see lean-text-output.ts (GIPITI-277).
+    output: leanTextOutput,
     ...lifecycle.callbacks,
     onError: ({ error }) => {
       console.error(error);
