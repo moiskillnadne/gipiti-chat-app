@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readInputDraft, writeInputDraft } from "../input-draft";
+import {
+  moveInputDraft,
+  readInputDraft,
+  writeInputDraft,
+} from "../input-draft";
 
 const CHAT_ID = "33333333-3333-4333-8333-333333333333";
 const OTHER_CHAT_ID = "55555555-5555-4555-8555-555555555555";
@@ -91,5 +95,24 @@ describe("writeInputDraft / readInputDraft", () => {
     vi.unstubAllGlobals();
 
     expect(readInputDraft(CHAT_ID)).toBe("");
+  });
+});
+
+describe("moveInputDraft", () => {
+  it("makes the draft readable under the new chat and removes the old one", () => {
+    writeInputDraft(CHAT_ID, "unsent text");
+
+    moveInputDraft(CHAT_ID, OTHER_CHAT_ID);
+
+    expect(readInputDraft(OTHER_CHAT_ID)).toBe("unsent text");
+    expect(storage.getItem(`input-${CHAT_ID}`)).toBeNull();
+  });
+
+  it("moves nothing when the old chat has no draft", () => {
+    writeInputDraft(OTHER_CHAT_ID, "already there");
+
+    moveInputDraft(CHAT_ID, OTHER_CHAT_ID);
+
+    expect(readInputDraft(OTHER_CHAT_ID)).toBe("already there");
   });
 });

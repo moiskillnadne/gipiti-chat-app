@@ -22,7 +22,7 @@ import { useModel } from "@/contexts/model-context";
 import { useAutoResume } from "@/hooks/use-auto-resume";
 import { useChatStop } from "@/hooks/use-chat-stop";
 import { useTranslations } from "@/lib/i18n/translate";
-import type { Attachment, ChatMessage } from "@/lib/types";
+import type { ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
 import { fetchWithErrorHandlers, generateUUID } from "@/lib/utils";
 import { MediaLightboxProvider } from "./elements/media-lightbox-provider";
@@ -38,6 +38,8 @@ import { useChatRetry } from "./use-chat-retry";
 import { useChatStreamEvents } from "./use-chat-stream-events";
 import { useChatTransport } from "./use-chat-transport";
 import { useLoopSettlement } from "./use-loop-settlement";
+import { useModelSwitch } from "./use-model-switch";
+import { useRefreshStaleEmptyChat } from "./use-refresh-stale-empty-chat";
 import { useSendRecovery } from "./use-send-recovery";
 import { useSettledActions, useSettledSend } from "./use-settled-actions";
 
@@ -59,11 +61,10 @@ export function Chat({
 }) {
   const t = useTranslations("chat");
   const tCommon = useTranslations("common");
-
-  const { setIsEmptyChat } = useModel();
-
+  const { lockModel, releaseModelLock } = useModel();
   const [input, setInput] = useState<string>("");
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const { attachments, setAttachments, uploadsPendingRef, onSelectModel } =
+    useModelSwitch(id);
   const messageCountRef = useRef(initialMessages.length);
   // True once the server took the current request (an ok response or its
   // first stream part). A failure after that point means the turn is the
@@ -88,8 +89,6 @@ export function Chat({
     setAttachments,
     hasStreamStartedRef,
   });
-  // Set when a failed first send was taken back: the chat is new again.
-  const wasFirstSendUndoneRef = useRef(false);
   const [usage, setUsage] = useState<AppUsage | undefined>(initialLastContext);
   const [showQuotaExceededDialog, setShowQuotaExceededDialog] = useState(false);
 
@@ -123,9 +122,7 @@ export function Chat({
     holdPending,
     releasePending,
     recover,
-    onSendUndone: (isChatEmptyAgain) => {
-      wasFirstSendUndoneRef.current = isChatEmptyAgain;
-    },
+    onSendUndone: releaseModelLock,
     onQuotaExceeded: () => {
       setShowQuotaExceededDialog(true);
       errorControlsRef.current?.setMessages((previous) => [
@@ -161,7 +158,6 @@ export function Chat({
     useChatStreamEvents({
       hasStreamStartedRef,
       clearPending,
-      wasFirstSendUndoneRef,
       lastGenerationIdRef,
       reconnectRef,
       controlsRef: errorControlsRef,
@@ -172,6 +168,7 @@ export function Chat({
   const transport = useChatTransport({
     fetch: recordResponses(fetchWithResumeAbort),
     onSendPrepared: async () => {
+      lockModel(); // every request passes here
       // A late stop request must never hit the next turn.
       await waitForPendingStop();
       hasStreamStartedRef.current = false;
@@ -203,6 +200,7 @@ export function Chat({
 
   stopRef.current = stop;
   messageCountRef.current = messages.length;
+  useRefreshStaleEmptyChat(id, initialMessages.length, messages.length);
   errorControlsRef.current = {
     setMessages,
     messageCount: messages.length,
@@ -279,10 +277,6 @@ export function Chat({
   const [hasPrefilled, setHasPrefilled] = useState(false);
 
   useEffect(() => {
-    setIsEmptyChat(initialMessages.length === 0);
-  }, [initialMessages.length, setIsEmptyChat]);
-
-  useEffect(() => {
     if (query && !hasAppendedQuery) {
       sendTrackedMessage({
         role: "user" as const,
@@ -318,7 +312,11 @@ export function Chat({
     <>
       <MediaLightboxProvider messages={messages}>
         <div className="overscroll-behavior-contain flex h-dvh min-w-0 touch-pan-y flex-col bg-background">
-          <ChatHeader chatId={id} isReadonly={isReadonly} />
+          <ChatHeader
+            chatId={id}
+            isReadonly={isReadonly}
+            onSelectModel={onSelectModel}
+          />
 
           <Suspense fallback={<div className="flex-1" />}>
             <Messages
@@ -351,6 +349,7 @@ export function Chat({
                 setInput={setInput}
                 status={reconnect.activeSource ? "submitted" : status}
                 stop={handleStopTurn}
+                uploadsPendingRef={uploadsPendingRef}
                 usage={usage}
               />
             )}

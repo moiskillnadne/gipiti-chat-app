@@ -56,7 +56,7 @@ type UseChatErrorsParams = {
     hasStreamStarted: boolean,
     serverCheck?: "not_stored" | "server_has_it"
   ) => SendRecoveryDecision;
-  /** The failed first send was taken back: the chat is new again. */
+  /** A failed send was taken back; `isChatEmptyAgain`: no messages are left. */
   onSendUndone: (isChatEmptyAgain: boolean) => void;
   onQuotaExceeded: () => void;
 };

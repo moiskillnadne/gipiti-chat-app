@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 import { Chat } from "@/components/chat";
+import { ModelProvider } from "@/contexts/model-context";
 import { generateUUID } from "@/lib/utils";
 import { auth } from "@/server/modules/auth/next-auth";
+import { loadModelProviderProps } from "./_lib/load-model-provider-props";
 
 export default async function Page() {
   const session = await auth();
@@ -11,14 +13,16 @@ export default async function Page() {
   }
 
   const id = generateUUID();
+  const modelProviderProps = await loadModelProviderProps(null);
 
   return (
-    <Chat
-      autoResume={false}
-      id={id}
-      initialMessages={[]}
-      isReadonly={false}
-      key={id}
-    />
+    <ModelProvider key={id} {...modelProviderProps}>
+      <Chat
+        autoResume={false}
+        id={id}
+        initialMessages={[]}
+        isReadonly={false}
+      />
+    </ModelProvider>
   );
 }
