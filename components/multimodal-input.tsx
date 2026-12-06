@@ -62,6 +62,8 @@ type MultimodalInputProps = {
   className?: string;
   /** Filled with a function that focuses the textarea. */
   focusRef?: { current: (() => void) | null };
+  /** Published for the model selector: a file is still uploading. */
+  uploadsPendingRef?: { current: boolean };
   // Kept for backward compatibility with chat.tsx; usage UI is hidden in this redesign.
   usage?: AppUsage;
 };
@@ -77,6 +79,7 @@ function PureMultimodalInput({
   sendMessage,
   className,
   focusRef,
+  uploadsPendingRef,
 }: MultimodalInputProps) {
   const tCommon = useTranslations("common.toasts");
   const tInput = useTranslations("chat.input");
@@ -109,6 +112,11 @@ function PureMultimodalInput({
 
   const { uploadQueue, uploadAttachments } =
     useAttachmentUpload(setAttachments);
+  useEffect(() => {
+    if (uploadsPendingRef) {
+      uploadsPendingRef.current = uploadQueue.length > 0;
+    }
+  }, [uploadQueue.length, uploadsPendingRef]);
   const [isDragging, setIsDragging] = useState(false);
 
   const resetHeight = useCallback(() => {

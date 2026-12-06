@@ -18,7 +18,6 @@ import type { ChatMessage } from "@/lib/types";
 import { generateUUID } from "@/lib/utils";
 import { checkTurnBalance } from "@/server/modules/billing/turn-balance";
 import { createStreamId } from "@/server/modules/chat/queries/create-stream-id";
-import { getChatById } from "@/server/modules/chat/queries/get-chat-by-id";
 import { getMessagesByChatId } from "@/server/modules/chat/queries/get-messages-by-chat-id";
 import { saveChat } from "@/server/modules/chat/queries/save-chat";
 import { saveMessages } from "@/server/modules/chat/queries/save-messages";
@@ -28,7 +27,9 @@ import { getProjectById } from "@/server/modules/projects/queries/get-project-by
 import { incrementProjectUsage } from "@/server/modules/projects/queries/increment-project-usage";
 import type { PostRequestBody } from "../schema";
 import type { ChatTurnContext } from "./context";
+import { pinTurnModel } from "./pin-turn-model";
 import { resolveChatMode, resolveRequestedModel } from "./resolve-mode";
+import type { TurnModel } from "./resolve-turn-model";
 import type { TurnAbort } from "./turn-abort";
 import { createTurnSettlement } from "./turn-lifecycle";
 import { resolveUserMessageCreatedAt } from "./turn-superseded";
@@ -162,12 +163,15 @@ function sanitizeHistory(messages: ChatMessage[]): ChatMessage[] {
 }
 
 /**
- * Authorize and set up one chat turn: normalize the model + settings, load the
- * chat/project/balance, save the chat (with background title) or verify
- * ownership, persist the user message, create the resumable stream id, and
- * build the sanitized message history.
+ * Authorize and set up one chat turn: verify ownership of the chat (read by
+ * `resolveTurnModel`, not again here), pin the turn model, validate the
+ * settings against it, load the project/balance, save a new chat (with
+ * background title and its model), persist the user message, create the
+ * resumable stream id, and build the sanitized message history.
  *
- * Throws ChatSDKError("forbidden:chat") when the chat belongs to another user.
+ * Throws ChatSDKError("forbidden:chat") when the chat belongs to another user,
+ * and ChatSDKError("conflict:chat") when the pin lost a race to a model of
+ * another mode.
  * The returned context carries `balanceCheck` (the balance against this turn's
  * minimum); the caller enforces the gate after this resolves so the user
  * message is already saved (no client-side 404). The caller holds the user's
@@ -178,7 +182,7 @@ export async function prepareChatTurn(
   body: PostRequestBody,
   session: Session,
   request: Request,
-  turn: { turnAbort: TurnAbort }
+  turn: { turnAbort: TurnAbort; turnModel: TurnModel }
 ): Promise<ChatTurnContext> {
   const {
     id,
@@ -193,12 +197,33 @@ export async function prepareChatTurn(
 
   const userId = session.user.id;
 
-  // Transform hidden models to the default visible model, then validate the
-  // thinking/image settings against the resolved model's config.
-  const model = resolveRequestedModel(requestedChatModel);
-  const thinkingSetting = validateThinkingSetting(model, rawThinkingSetting);
-  const imageGenSetting = validateImageGenSetting(model, rawImageGenSetting);
-  const videoGenSetting = validateVideoGenSetting(model, rawVideoGenSetting);
+  const { existingChat } = turn.turnModel;
+  if (existingChat && existingChat.userId !== userId) {
+    throw new ChatSDKError("forbidden:chat");
+  }
+
+  // The chat's model, not the request's: a chat answers on one model. The
+  // body's settings were made for the model the request named, so they apply
+  // only when that is the model the turn runs on; otherwise the turn runs on
+  // the defaults of the chat's model.
+  const model = await pinTurnModel({
+    turnModel: turn.turnModel,
+    chatId: id,
+    userId,
+  });
+  const isRequestedModel = model === resolveRequestedModel(requestedChatModel);
+  const thinkingSetting = validateThinkingSetting(
+    model,
+    isRequestedModel ? rawThinkingSetting : undefined
+  );
+  const imageGenSetting = validateImageGenSetting(
+    model,
+    isRequestedModel ? rawImageGenSetting : undefined
+  );
+  const videoGenSetting = validateVideoGenSetting(
+    model,
+    isRequestedModel ? rawVideoGenSetting : undefined
+  );
 
   // Models without function calling (Perplexity Sonar) run without tools,
   // which lowers the step budget. Text-only reasoning models (GLM, DeepSeek V4)
@@ -213,13 +238,12 @@ export async function prepareChatTurn(
   });
 
   // Independent pre-stream reads in parallel.
-  const [balanceCheck, existingChat, projectRow] = await Promise.all([
+  const [balanceCheck, projectRow] = await Promise.all([
     checkTurnBalance({
       userId,
       mode: resolveChatMode(model),
       estimatedCostUsd: getMediaCostEstimateUsd(model),
     }),
-    getChatById({ id }),
     selectedProjectId
       ? getProjectById({ id: selectedProjectId })
       : Promise.resolve(undefined),
@@ -230,11 +254,7 @@ export async function prepareChatTurn(
       ? { name: projectRow.name, contextEntries: projectRow.contextEntries }
       : null;
 
-  if (existingChat) {
-    if (existingChat.userId !== userId) {
-      throw new ChatSDKError("forbidden:chat");
-    }
-  } else {
+  if (!existingChat) {
     // Save chat with a placeholder title; generate the AI title in background.
     const textPart = message.parts.find((p) => p.type === "text");
     const placeholderTitle =
@@ -242,7 +262,7 @@ export async function prepareChatTurn(
         ? textPart.text.substring(0, PLACEHOLDER_TITLE_MAX_LENGTH)
         : "New Chat";
 
-    await saveChat({ id, userId, title: placeholderTitle });
+    await saveChat({ id, userId, title: placeholderTitle, modelId: model });
 
     after(async () => {
       try {

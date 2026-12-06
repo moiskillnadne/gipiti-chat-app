@@ -20,6 +20,7 @@ export const MESSAGE_KEY_BY_CHAT_SDK_CODE: Readonly<Record<string, string>> = {
   "bad_request:api": "chat.badRequest",
   "unauthorized:chat": "chat.unauthorized",
   "forbidden:chat": "chat.forbidden",
+  "conflict:chat": "chat.modelMismatch",
   "rate_limit:chat": "chat.rateLimited",
   "internal:chat": FALLBACK_MESSAGE_KEY,
   "offline:chat": "chat.network",
@@ -49,6 +50,7 @@ const NON_RETRYABLE_CODES: ReadonlySet<string> = new Set([
   "bad_request:api",
   "unauthorized:chat",
   "forbidden:chat",
+  "conflict:chat",
 ]);
 
 const CYRILLIC_LETTER = /[А-Яа-яЁё]/;

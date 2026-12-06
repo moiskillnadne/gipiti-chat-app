@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { getApiErrorMessageKey } from "@/client/shared/api/errors";
 import type { PromptDto } from "@/client/shared/api/types";
-import { useModel } from "@/contexts/model-context";
+import { pickableChatModels } from "@/lib/ai/pickable-models";
+import { writeChatModelCookie } from "@/lib/chat/model-cookies";
 import { useTranslations } from "@/lib/i18n/translate";
 import { PromptCard } from "./prompt-card";
 import { PromptDetailModal } from "./prompt-detail-modal";
@@ -18,7 +19,6 @@ import { usePromptLibraryData } from "./use-prompt-library-data";
 export function PromptLibrary() {
   const t = useTranslations("promptLibrary");
   const router = useRouter();
-  const { availableModels, setModelId } = useModel();
   const tErrors = useTranslations("errors");
   const { prompts, favoriteIds, isLoading, loadError, toggleFavorite } =
     usePromptLibraryData();
@@ -51,8 +51,9 @@ export function PromptLibrary() {
   const openPrompt = prompts.find((prompt) => prompt.id === openId) ?? null;
 
   const handleUse = (prompt: PromptDto) => {
-    if (availableModels.some((model) => model.id === prompt.modelId)) {
-      setModelId(prompt.modelId);
+    // The library is outside any chat: the cookie is what the new chat starts on.
+    if (pickableChatModels.some((model) => model.id === prompt.modelId)) {
+      writeChatModelCookie(prompt.modelId);
     }
     navigator.clipboard?.writeText(prompt.body).catch(() => {
       // Clipboard may be unavailable — the prompt still prefills the composer.

@@ -742,6 +742,7 @@
     }
   },
   "chat": {
+    "modelSwitchUploadPending": "Дождитесь загрузки файла, затем выберите модель",
     "greeting": {
       "helloThere": "Привет!",
       "howCanIHelpYouToday": "Как я могу помочь вам сегодня?"
@@ -1381,6 +1382,7 @@
       "navigate": "Навигация",
       "select": "Выбрать",
       "close": "Закрыть",
+      "lockedHint": "Выбор другой модели откроет новый чат",
       "count": "{count, plural, one {# модель} few {# модели} many {# моделей} other {# моделей}}"
     },
     "empty": {

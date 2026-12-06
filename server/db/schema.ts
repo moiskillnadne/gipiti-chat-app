@@ -238,6 +238,9 @@ export const chat = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     lastContext: jsonb("lastContext").$type<AppUsage | null>(),
+    // The model the chat is bound to. Null for chats from before the binding
+    // existed: they take the model of their last assistant message.
+    modelId: varchar("modelId", { length: 128 }),
   },
   (table) => ({
     // Serves the sidebar chat list (userId = ? ORDER BY createdAt DESC with

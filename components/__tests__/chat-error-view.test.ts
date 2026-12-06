@@ -70,6 +70,7 @@ describe("describeChatError", () => {
     ["bad_request:api", "chat.badRequest"],
     ["unauthorized:chat", "chat.unauthorized"],
     ["forbidden:chat", "chat.forbidden"],
+    ["conflict:chat", "chat.modelMismatch"],
     ["rate_limit:chat", "chat.rateLimited"],
     ["internal:chat", "chat.http"],
     ["not_found:chat", "chat.http"],
@@ -89,6 +90,7 @@ describe("describeChatError", () => {
     "bad_request:api",
     "unauthorized:chat",
     "forbidden:chat",
+    "conflict:chat",
     "not_found:chat",
   ])("never shows the English server text of %s", (code) => {
     const view = describeChatError(
@@ -136,6 +138,7 @@ describe("describeChatError", () => {
     expect(retryable("bad_request:api")).toBe(false);
     expect(retryable("unauthorized:chat")).toBe(false);
     expect(retryable("forbidden:chat")).toBe(false);
+    expect(retryable("conflict:chat")).toBe(false);
     expect(retryable("rate_limit:chat")).toBe(true);
     expect(retryable("internal:chat")).toBe(true);
   });
