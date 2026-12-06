@@ -10,8 +10,11 @@ import { getModelById } from "@/lib/ai/models";
 import { downloadFromUrl } from "@/lib/download";
 import { useTranslations } from "@/lib/i18n/translate";
 import { groupToolRuns } from "@/lib/messages/group-tool-runs";
-import { isInterruptedMessage } from "@/lib/messages/interrupted";
-import type { ChatMessage } from "@/lib/types";
+import {
+  getInterruptedReason,
+  isInterruptedMessage,
+} from "@/lib/messages/interrupted";
+import type { ChatMessage, TurnStopReason } from "@/lib/types";
 import { cn, sanitizeText } from "@/lib/utils";
 import { AssistantIcon } from "./assistant-icon";
 import {
@@ -33,6 +36,13 @@ import { MessageAttachments } from "./message-attachments";
 import { MessageEditor } from "./message-editor";
 import { toast } from "./toast";
 import { ToolRunRenderer } from "./tool-run-renderer";
+
+/** `chat.messages` key of the interrupted line, by why the answer stopped. */
+const INTERRUPTED_LABEL_KEYS: Record<TurnStopReason, string> = {
+  user: "interrupted",
+  time_limit: "interruptedTimeLimit",
+  stalled: "interruptedStalled",
+};
 
 /**
  * Extract modelId from message - checks metadata first (DB messages),
@@ -447,7 +457,7 @@ const PurePreviewMessage = ({
               className="text-muted-foreground text-xs"
               data-testid="message-interrupted"
             >
-              {t("interrupted")}
+              {t(INTERRUPTED_LABEL_KEYS[getInterruptedReason(message)])}
             </p>
           )}
 

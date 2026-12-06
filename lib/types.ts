@@ -57,7 +57,7 @@ export type CustomUIDataTypes = {
   /** Identifies the running turn (transient); what the Stop button names. */
   turnId: string;
   /** Marks an assistant message the user stopped mid-generation. */
-  interrupted: { reason: "user" };
+  interrupted: { reason: TurnStopReason };
   imageGenerationFinish: {
     responseId: string;
     imageUrl: string;
@@ -90,6 +90,9 @@ export type CustomUIDataTypes = {
     aspectRatio?: string;
   };
 };
+
+/** Why a text turn was cut off: the user, the function time limit, or a stalled model. */
+export type TurnStopReason = "user" | "time_limit" | "stalled";
 
 export type ChatMessage = UIMessage<
   MessageMetadata,

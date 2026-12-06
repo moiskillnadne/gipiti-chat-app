@@ -1,3 +1,4 @@
+import type { TurnStopReason } from "@/lib/types";
 import type { TurnAbort } from "./turn-abort";
 import type { AbortedTurnStep, InFlightStepTracker } from "./usage";
 
@@ -237,17 +238,49 @@ export function createTurnLifecycle({
 }
 
 /**
+ * The interrupted mark to write into the live stream for a stop the client
+ * cannot see itself. A user stop is marked by the client; a stop that landed
+ * after the answer completed (outcome not `aborted`) leaves no mark.
+ */
+export function getLiveStopMark(
+  turnOutcome: TurnOutcome | undefined,
+  stopReason: TurnStopReason | undefined
+): { type: "data-interrupted"; data: { reason: TurnStopReason } } | undefined {
+  if (
+    turnOutcome !== "aborted" ||
+    stopReason === undefined ||
+    stopReason === "user"
+  ) {
+    return;
+  }
+  return { type: "data-interrupted", data: { reason: stopReason } };
+}
+
+/**
  * End `stream` when the stop is forced. A hung tool keeps `streamText` from
  * ever closing its stream (it cannot even report the abort), and with it the
  * UI stream whose `onFinish` persists the message. Closing the UI stream here
  * lets the partial message be saved while the tool is left behind.
+ *
+ * `getStopMark` is asked right before the stream is closed (normally or by the
+ * forced abort) and may return a chunk to append, so a stop the client cannot
+ * see on its own (time limit, stalled model) still reaches the open tab, and
+ * always before the close.
  */
 export function closeStreamOnForcedAbort<T>(
   stream: ReadableStream<T>,
-  turnAbort: TurnAbort
+  turnAbort: TurnAbort,
+  getStopMark?: () => T | undefined
 ): ReadableStream<T> {
   const reader = stream.getReader();
   let closed = false;
+
+  const enqueueStopMark = (controller: ReadableStreamDefaultController<T>) => {
+    const mark = getStopMark?.();
+    if (mark !== undefined) {
+      controller.enqueue(mark);
+    }
+  };
 
   return new ReadableStream<T>({
     start(controller) {
@@ -256,6 +289,7 @@ export function closeStreamOnForcedAbort<T>(
           return;
         }
         closed = true;
+        enqueueStopMark(controller);
         reader.cancel().catch(() => {
           // The source is abandoned either way.
         });
@@ -270,6 +304,7 @@ export function closeStreamOnForcedAbort<T>(
         }
         if (done) {
           closed = true;
+          enqueueStopMark(controller);
           controller.close();
           return;
         }
