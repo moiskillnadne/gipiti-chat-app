@@ -5,7 +5,7 @@ import {
   finalizeMediaGenerationParts,
 } from "@/lib/messages/interrupted";
 import type { ChatMessage, TurnStopReason } from "@/lib/types";
-import { getMessageById } from "@/server/modules/chat/queries/get-message-by-id";
+import { getMessageCreatedAt } from "@/server/modules/chat/queries/get-message-created-at";
 import { saveMessages } from "@/server/modules/chat/queries/save-messages";
 import { updateChatLastContextById } from "@/server/modules/chat/queries/update-chat-last-context-by-id";
 import type { ChatTurnContext } from "./context";
@@ -26,22 +26,63 @@ export type PersistAssistantTurnOptions = {
 };
 
 /**
- * A stopped answer can be saved long after the stop (it waits for a
- * deferred tool and for billing), by which time the user may have edited the
- * message it answers (the edit deletes it and what follows, then re-sends it).
- * Saving it then would resurrect a stale answer after a reload. A message sent
- * after the stop does not matter: the answer sorts before it. Looks up the
- * turn's own user message by id. Fails open: if the check fails the answer is
- * saved.
+ * An answer can be saved long after its turn ended (it waits for a deferred
+ * tool and for billing), by which time the user may have edited or retried the
+ * message it answers: both delete it and what follows, then re-send it with a
+ * new timestamp. A failed turn saves its partial answer seconds after the error
+ * reached the browser, and a turn the browser lost keeps running on the server,
+ * so any outcome can arrive late. Saving it then would resurrect a stale answer
+ * after a reload and feed it to the model as history. A message sent after a
+ * stop does not matter: the answer sorts before it. A plain regenerate keeps
+ * the stored row, so it is not superseded. Looks up the turn's own user message
+ * by id and chat. Fails open: if the check fails the answer is saved.
+ *
+ * The check and the save are not one transaction: a delete-and-resend can
+ * still slip in between the read and the insert. That is one database round
+ * trip, far smaller than the seconds-long window this check closes, so it is
+ * accepted here.
  */
-async function isSuperseded(ctx: ChatTurnContext): Promise<boolean> {
+async function findSupersededState(
+  ctx: ChatTurnContext
+): Promise<{ isSuperseded: boolean; storedCreatedAt?: Date }> {
   try {
-    const [stored] = await getMessageById({ id: ctx.message.id });
-    return isTurnSuperseded(ctx.userMessageCreatedAt, stored);
+    const storedCreatedAt = await getMessageCreatedAt({
+      id: ctx.message.id,
+      chatId: ctx.chatId,
+    });
+    return {
+      isSuperseded: isTurnSuperseded(ctx.userMessageCreatedAt, storedCreatedAt),
+      storedCreatedAt,
+    };
   } catch (err) {
-    console.warn("[chat-stop] superseded check failed", ctx.chatId, err);
-    return false;
+    console.warn("[chat-turn] superseded check failed", ctx.chatId, err);
+    return { isSuperseded: false };
   }
+}
+
+/**
+ * One line per dropped answer, no message content. A stopped turn is routine;
+ * a completed or errored one is a paid answer that was not saved, so it is a
+ * warning to look at.
+ */
+function logDroppedAnswer(
+  ctx: ChatTurnContext,
+  aborted: boolean,
+  storedCreatedAt: Date | undefined
+): void {
+  const outcome = aborted ? "aborted" : (ctx.turnOutcome ?? "completed");
+  const details = {
+    chatId: ctx.chatId,
+    turnId: ctx.turnId,
+    outcome,
+    turnMessageCreatedAt: ctx.userMessageCreatedAt.toISOString(),
+    storedCreatedAt: storedCreatedAt?.toISOString() ?? "missing",
+  };
+  if (aborted) {
+    console.info("[chat-turn] stale answer dropped", details);
+    return;
+  }
+  console.warn("[chat-turn] stale answer dropped", details);
 }
 
 /**
@@ -104,9 +145,17 @@ export async function persistAssistantTurn(
   const shouldValidate = mode === "text";
   const interrupted = aborted && shouldValidate;
 
-  // Billing already happened; only the stale message is dropped.
-  if (aborted && (await isSuperseded(ctx))) {
-    return;
+  // Billing already happened; only the stale message is dropped. A text turn
+  // is checked for every outcome. A media turn only when stopped: a finished
+  // image or video is paid for and stays in the chat. The resume state of the
+  // old anchor then stays `pending`, which is right: that turn has no answer.
+  const shouldCheckSuperseded = shouldValidate || aborted;
+  if (shouldCheckSuperseded) {
+    const { isSuperseded, storedCreatedAt } = await findSupersededState(ctx);
+    if (isSuperseded) {
+      logDroppedAnswer(ctx, aborted, storedCreatedAt);
+      return;
+    }
   }
 
   const t = await getTranslations("chat");

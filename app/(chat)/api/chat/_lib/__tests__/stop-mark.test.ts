@@ -2,16 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@/lib/types";
 import type { ChatTurnContext } from "../context";
 
-const { saveMessagesMock, getMessageByIdMock } = vi.hoisted(() => ({
+const { saveMessagesMock, getMessageCreatedAtMock } = vi.hoisted(() => ({
   saveMessagesMock: vi.fn(),
-  getMessageByIdMock: vi.fn(),
+  getMessageCreatedAtMock: vi.fn(),
 }));
 
 vi.mock("@/server/modules/chat/queries/save-messages", () => ({
   saveMessages: saveMessagesMock,
 }));
-vi.mock("@/server/modules/chat/queries/get-message-by-id", () => ({
-  getMessageById: getMessageByIdMock,
+vi.mock("@/server/modules/chat/queries/get-message-created-at", () => ({
+  getMessageCreatedAt: getMessageCreatedAtMock,
 }));
 vi.mock("@/server/modules/chat/queries/update-chat-last-context-by-id", () => ({
   updateChatLastContextById: vi.fn(),
@@ -127,7 +127,7 @@ describe("closeStreamOnForcedAbort stop mark", () => {
 describe("persisting a stream-marked partial message", () => {
   it("drops the dangling tool part and keeps the stream's mark", async () => {
     saveMessagesMock.mockResolvedValue(undefined);
-    getMessageByIdMock.mockResolvedValue([{ createdAt: new Date(0) }]);
+    getMessageCreatedAtMock.mockResolvedValue(new Date(0));
     const ctx = {
       chatId: "chat-1",
       model: "m",
