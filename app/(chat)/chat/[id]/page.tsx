@@ -1,10 +1,16 @@
 import { notFound, redirect } from "next/navigation";
 import { Chat } from "@/components/chat";
+import { ModelProvider } from "@/contexts/model-context";
+import {
+  findLastAssistantModelId,
+  resolveChatModelId,
+} from "@/lib/chat/chat-model";
 import { isValidUUID } from "@/lib/utils";
 import { auth } from "@/server/modules/auth/next-auth";
 import { getChatById } from "@/server/modules/chat/queries/get-chat-by-id";
 import { getMessagesByChatId } from "@/server/modules/chat/queries/get-messages-by-chat-id";
 import { convertToUIMessages } from "@/server/modules/chat/to-ui-messages";
+import { loadModelProviderProps } from "../_lib/load-model-provider-props";
 
 export default async function Page(props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
@@ -31,13 +37,14 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
   // it as an empty new chat instead of a 404.
   if (!chat) {
     return (
-      <Chat
-        autoResume={false}
-        id={id}
-        initialMessages={[]}
-        isReadonly={false}
-        key={id}
-      />
+      <ModelProvider key={id} {...(await loadModelProviderProps(null))}>
+        <Chat
+          autoResume={false}
+          id={id}
+          initialMessages={[]}
+          isReadonly={false}
+        />
+      </ModelProvider>
     );
   }
 
@@ -51,14 +58,28 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
 
   const uiMessages = convertToUIMessages(messagesFromDb);
 
+  // A chat with messages is bound to the model of its last answer, when that
+  // model is still usable. A later change can pin it on the chat row instead.
+  const boundModelId =
+    messagesFromDb.length > 0
+      ? resolveChatModelId({
+          chatModelId: null,
+          lastAssistantModelId: findLastAssistantModelId(messagesFromDb),
+        })
+      : null;
+
   return (
-    <Chat
-      autoResume={true}
-      id={chat.id}
-      initialLastContext={chat.lastContext ?? undefined}
-      initialMessages={uiMessages}
-      isReadonly={session?.user?.id !== chat.userId}
+    <ModelProvider
       key={chat.id}
-    />
+      {...(await loadModelProviderProps(boundModelId))}
+    >
+      <Chat
+        autoResume={true}
+        id={chat.id}
+        initialLastContext={chat.lastContext ?? undefined}
+        initialMessages={uiMessages}
+        isReadonly={session?.user?.id !== chat.userId}
+      />
+    </ModelProvider>
   );
 }

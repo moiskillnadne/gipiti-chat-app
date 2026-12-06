@@ -186,22 +186,15 @@ export const describeLoopOutcome = (
   }
 };
 
-export type TurnSettlementDecision =
-  | { action: "skip" }
-  | { action: "finish"; isChatNewAgain: boolean };
+export type TurnSettlementDecision = { action: "skip" } | { action: "finish" };
 
 /**
  * What `onFinish` does about the end-of-turn work. While a loop holds the turn
- * (a check on a send, a reconnect) the loop's end does it, once, with the right
- * "chat is new again" value.
+ * (a check on a send, a reconnect) the loop's end does it, once.
  */
 export const decideTurnSettlement = ({
   isLoopActive,
-  wasFirstSendUndone,
 }: {
   isLoopActive: boolean;
-  wasFirstSendUndone: boolean;
 }): TurnSettlementDecision =>
-  isLoopActive
-    ? { action: "skip" }
-    : { action: "finish", isChatNewAgain: wasFirstSendUndone };
+  isLoopActive ? { action: "skip" } : { action: "finish" };

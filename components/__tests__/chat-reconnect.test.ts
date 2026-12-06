@@ -299,18 +299,15 @@ describe("describeLoopOutcome", () => {
 
 describe("decideTurnSettlement", () => {
   it("leaves the end of the turn to the loop while one holds it", () => {
-    expect(
-      decideTurnSettlement({ isLoopActive: true, wasFirstSendUndone: false })
-    ).toEqual({ action: "skip" });
+    expect(decideTurnSettlement({ isLoopActive: true })).toEqual({
+      action: "skip",
+    });
   });
 
   it("finishes at once when no loop holds the turn", () => {
-    expect(
-      decideTurnSettlement({ isLoopActive: false, wasFirstSendUndone: true })
-    ).toEqual({ action: "finish", isChatNewAgain: true });
-    expect(
-      decideTurnSettlement({ isLoopActive: false, wasFirstSendUndone: false })
-    ).toEqual({ action: "finish", isChatNewAgain: false });
+    expect(decideTurnSettlement({ isLoopActive: false })).toEqual({
+      action: "finish",
+    });
   });
 });
 

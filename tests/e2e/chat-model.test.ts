@@ -1,0 +1,414 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, type Page, type Route, test } from "@playwright/test";
+import { genSaltSync, hashSync } from "bcrypt-ts";
+import { eq, inArray } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import {
+  type ChatModel,
+  DEFAULT_CHAT_MODEL,
+  isImageGenerationModel,
+  isVideoGenerationModel,
+} from "@/lib/ai/models";
+import { pickableChatModels } from "@/lib/ai/pickable-models";
+import { chat, message, prompt, user } from "@/server/db/schema";
+import ru from "../../messages/ru.json" with { type: "json" };
+import { TIMEOUTS } from "../fixtures";
+import { LoginPage } from "../pages/auth";
+
+const CHAT_URL_REGEX = /\/chat/;
+const CHAT_API_URL = "**/api/chat";
+const STREAM_API_URL = "**/api/chat/*/stream*";
+const INPUT_TEST_ID = "multimodal-input";
+const TRIGGER_TEST_ID = "model-selector-trigger";
+const HINT_TEST_ID = "model-locked-hint";
+const SEED_PASSWORD = "TestPassword123!";
+const ANSWER_TEXT = "Ответ модели";
+const RETIRED_MODEL_ID = "gpt-5";
+const NEW_CHAT_URL_REGEX = /\/chat\/[0-9a-f-]{36}$/;
+const SSE_HEADERS = {
+  "content-type": "text/event-stream",
+  "cache-control": "no-cache",
+  "x-vercel-ai-ui-message-stream": "v1",
+};
+
+const isTextModel = (model: ChatModel): boolean =>
+  !(isImageGenerationModel(model.id) || isVideoGenerationModel(model.id));
+
+// Picked from the registry, so a retired id never breaks the test.
+const textModels = pickableChatModels.filter(isTextModel);
+const FIRST_MODEL = textModels.find((model) => model.id === DEFAULT_CHAT_MODEL);
+const SECOND_MODEL = textModels.find(
+  (model) => model.id !== DEFAULT_CHAT_MODEL
+);
+const THIRD_MODEL = textModels.find(
+  (model) => model.id !== DEFAULT_CHAT_MODEL && model.id !== SECOND_MODEL?.id
+);
+const IMAGE_MODEL = pickableChatModels.find((model) =>
+  isImageGenerationModel(model.id)
+);
+
+const requireModel = (model: ChatModel | undefined): ChatModel => {
+  if (!model) {
+    throw new Error("The registry has no model for this scenario");
+  }
+  return model;
+};
+
+/** The name the trigger shows: `modelList` of the Russian bundle. */
+const displayNameOf = (model: ChatModel): string => {
+  const [group, field] = model.name.split(".");
+  const entries = ru.modelList as unknown as Record<
+    string,
+    Record<string, string>
+  >;
+  return entries[group][field];
+};
+
+const openDatabase = () => {
+  const connectionString = process.env.POSTGRES_URL;
+  if (!connectionString) {
+    throw new Error("POSTGRES_URL is required to seed chats");
+  }
+  const client = postgres(connectionString);
+  return { client, db: drizzle(client) };
+};
+
+type SeededRow = { role: "user" | "assistant"; modelId: string | null };
+
+/** A verified account of its own, so chats and prompts never touch other tests. */
+const seedAccount = async (email: string): Promise<string> => {
+  const { client, db } = openDatabase();
+  try {
+    const [account] = await db
+      .insert(user)
+      .values({
+        email,
+        password: hashSync(SEED_PASSWORD, genSaltSync(10)),
+        emailVerified: true,
+      })
+      .returning({ id: user.id });
+    return account.id;
+  } finally {
+    await client.end();
+  }
+};
+
+/** A stored chat: a user question, then an answer from each given model. */
+const seedChat = async (
+  userId: string,
+  answerModelIds: (string | null)[]
+): Promise<string> => {
+  const { client, db } = openDatabase();
+  try {
+    const chatId = randomUUID();
+    await db
+      .insert(chat)
+      .values({ id: chatId, createdAt: new Date(), title: "Чат", userId });
+    const startTime = Date.now() - 60_000;
+    const rows: SeededRow[] = answerModelIds.flatMap((modelId) => [
+      { role: "user" as const, modelId: null },
+      { role: "assistant" as const, modelId },
+    ]);
+    await db.insert(message).values(
+      rows.map((row, index) => ({
+        id: randomUUID(),
+        chatId,
+        role: row.role,
+        parts: [{ type: "text", text: `${row.role} ${index}` }],
+        attachments: [],
+        createdAt: new Date(startTime + index * 1000),
+        modelId: row.modelId,
+      }))
+    );
+    return chatId;
+  } finally {
+    await client.end();
+  }
+};
+
+const removeAccount = async (email: string): Promise<void> => {
+  const { client, db } = openDatabase();
+  try {
+    await db.delete(user).where(eq(user.email, email));
+  } finally {
+    await client.end();
+  }
+};
+
+const login = async (page: Page, email: string): Promise<void> => {
+  const loginPage = new LoginPage(page);
+  await loginPage.goto();
+  await loginPage.login(email, SEED_PASSWORD);
+  await page.waitForURL(CHAT_URL_REGEX, { timeout: TIMEOUTS.formSubmission });
+};
+
+/** The server never saw the message: what the check after a failed send gets. */
+const stubMessageNotStored = (page: Page): Promise<unknown> =>
+  page.route(STREAM_API_URL, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: SSE_HEADERS,
+      body: `data: ${JSON.stringify({
+        type: "data-resumeState",
+        data: { state: "not_stored" },
+        transient: true,
+      })}\n\ndata: [DONE]\n\n`,
+    })
+  );
+
+type RecordedTurns = { selectedChatModels: string[] };
+
+/** Answers each POST like the server does: the model it was asked for, then a text. */
+const fakeChatApi = async (page: Page): Promise<RecordedTurns> => {
+  const recorded: RecordedTurns = { selectedChatModels: [] };
+  await page.route(CHAT_API_URL, (route: Route) => {
+    if (route.request().method() !== "POST") {
+      return route.continue();
+    }
+    const body = route.request().postDataJSON() as {
+      selectedChatModel: string;
+    };
+    recorded.selectedChatModels.push(body.selectedChatModel);
+    const chunks = [
+      { type: "start" },
+      { type: "data-modelId", data: body.selectedChatModel },
+      { type: "start-step" },
+      { type: "text-start", id: "text-1" },
+      { type: "text-delta", id: "text-1", delta: ANSWER_TEXT },
+      { type: "text-end", id: "text-1" },
+      { type: "finish-step" },
+      { type: "finish", finishReason: "stop" },
+    ];
+    return route.fulfill({
+      status: 200,
+      headers: SSE_HEADERS,
+      body: `${chunks
+        .map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`)
+        .join("")}data: [DONE]\n\n`,
+    });
+  });
+  return recorded;
+};
+
+const sendMessage = async (page: Page, text: string): Promise<void> => {
+  await page.getByTestId(INPUT_TEST_ID).fill(text);
+  await page.getByTestId("send-button").click();
+};
+
+const openSelector = async (page: Page): Promise<void> => {
+  await page.getByTestId(TRIGGER_TEST_ID).click();
+  await expect(
+    page.getByRole("listbox").or(page.getByRole("option").first())
+  ).toBeVisible();
+};
+
+const pickModel = async (page: Page, model: ChatModel): Promise<void> => {
+  await openSelector(page);
+  await page.getByTestId(`model-option-${model.id}`).click();
+};
+
+const expectTriggerModel = (page: Page, model: ChatModel) =>
+  expect(page.getByTestId(TRIGGER_TEST_ID)).toContainText(displayNameOf(model));
+
+const openChat = async (page: Page, path: string): Promise<void> => {
+  await page.goto(path);
+  await expect(page.getByTestId(INPUT_TEST_ID)).toBeVisible();
+};
+
+test.describe("The model of a chat", () => {
+  let email = "";
+  let userId = "";
+
+  test.beforeEach(async ({ page }) => {
+    email = `e2e-chat-model-${randomUUID().slice(0, 8)}@example.com`;
+    userId = await seedAccount(email);
+    await login(page, email);
+  });
+
+  test.afterEach(async () => {
+    await removeAccount(email);
+  });
+
+  test("each chat shows its own model, also after a reload", async ({
+    context,
+  }) => {
+    const firstModel = requireModel(FIRST_MODEL);
+    const secondModel = requireModel(SECOND_MODEL);
+    const firstChatId = await seedChat(userId, [firstModel.id]);
+    const secondChatId = await seedChat(userId, [secondModel.id]);
+    const firstPage = await context.newPage();
+    const secondPage = await context.newPage();
+
+    await openChat(firstPage, `/chat/${firstChatId}`);
+    await openChat(secondPage, `/chat/${secondChatId}`);
+
+    await expectTriggerModel(firstPage, firstModel);
+    await expectTriggerModel(secondPage, secondModel);
+
+    await firstPage.reload();
+    await secondPage.reload();
+
+    await expectTriggerModel(firstPage, firstModel);
+    await expectTriggerModel(secondPage, secondModel);
+  });
+
+  test("picking another model in a stored chat opens a new chat with the text", async ({
+    page,
+  }) => {
+    const firstModel = requireModel(FIRST_MODEL);
+    const secondModel = requireModel(SECOND_MODEL);
+    const chatId = await seedChat(userId, [firstModel.id]);
+    const unsentText = "текст, который ещё не отправлен";
+    await openChat(page, `/chat/${chatId}`);
+    await page.getByTestId(INPUT_TEST_ID).fill(unsentText);
+
+    await openSelector(page);
+    await expect(page.getByTestId(HINT_TEST_ID)).toHaveText(
+      "Выбор другой модели откроет новый чат"
+    );
+    await page.getByTestId(`model-option-${secondModel.id}`).click();
+
+    await expect(page).not.toHaveURL(new RegExp(chatId));
+    await expect(page).toHaveURL(NEW_CHAT_URL_REGEX);
+    await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(unsentText);
+    await expectTriggerModel(page, secondModel);
+    await openSelector(page);
+    await expect(page.getByTestId(HINT_TEST_ID)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await page.goBack();
+
+    await expect(page).toHaveURL(new RegExp(chatId));
+    await expectTriggerModel(page, firstModel);
+    await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue("");
+  });
+
+  test("a model picked in another tab does not change a chat that has its own", async ({
+    context,
+    page,
+  }) => {
+    const firstModel = requireModel(FIRST_MODEL);
+    const imageModel = requireModel(IMAGE_MODEL);
+    const chatId = await seedChat(userId, [firstModel.id]);
+    const recorded = await fakeChatApi(page);
+    await openChat(page, `/chat/${chatId}`);
+    const otherPage = await context.newPage();
+    await openChat(otherPage, "/chat");
+    await pickModel(otherPage, imageModel);
+    await expectTriggerModel(otherPage, imageModel);
+
+    await sendMessage(page, "вопрос в старом чате");
+
+    await expect(page.getByText(ANSWER_TEXT)).toBeVisible();
+    expect(recorded.selectedChatModels).toEqual([firstModel.id]);
+  });
+
+  test("a chat whose model is retired starts free on the model of a new chat", async ({
+    page,
+  }) => {
+    const secondModel = requireModel(SECOND_MODEL);
+    const chatId = await seedChat(userId, [RETIRED_MODEL_ID]);
+    await openChat(page, `/chat/${chatId}`);
+
+    await expectTriggerModel(page, requireModel(FIRST_MODEL));
+    await openSelector(page);
+    await expect(page.getByTestId(HINT_TEST_ID)).toHaveCount(0);
+    await page.getByTestId(`model-option-${secondModel.id}`).click();
+
+    await expect(page).toHaveURL(new RegExp(chatId));
+    await expectTriggerModel(page, secondModel);
+  });
+
+  test("a prompt opens a new chat on the prompt's model", async ({ page }) => {
+    const secondModel = requireModel(SECOND_MODEL);
+    const promptKey = `e2e-chat-model-${randomUUID().slice(0, 8)}`;
+    const promptBody = `Body of ${promptKey}`;
+    const { client, db } = openDatabase();
+    try {
+      await db.insert(prompt).values({
+        key: promptKey,
+        title: promptKey,
+        category: "text",
+        modelId: secondModel.id,
+        body: promptBody,
+        tags: ["e2e"],
+      });
+      await page.goto("/prompts");
+      await page.getByRole("button", { name: promptKey }).first().click();
+      await page
+        .getByRole("button", { name: "Использовать в новом чате" })
+        .click();
+
+      await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(promptBody);
+      await expectTriggerModel(page, secondModel);
+
+      await page.reload();
+
+      await expectTriggerModel(page, secondModel);
+    } finally {
+      await db.delete(prompt).where(inArray(prompt.key, [promptKey]));
+      await client.end();
+    }
+  });
+
+  test("in an empty chat picking a model keeps the URL and shows no hint", async ({
+    page,
+  }) => {
+    const secondModel = requireModel(SECOND_MODEL);
+    await openChat(page, "/chat");
+    const urlBefore = page.url();
+
+    await openSelector(page);
+    await expect(page.getByTestId(HINT_TEST_ID)).toHaveCount(0);
+    await page.getByTestId(`model-option-${secondModel.id}`).click();
+
+    await expectTriggerModel(page, secondModel);
+    expect(page.url()).toBe(urlBefore);
+  });
+
+  test("a first send that was taken back leaves the chat free", async ({
+    page,
+  }) => {
+    const secondModel = requireModel(SECOND_MODEL);
+    await stubMessageNotStored(page);
+    await page.route(CHAT_API_URL, (route) =>
+      route.request().method() === "POST"
+        ? route.abort("internetdisconnected")
+        : route.continue()
+    );
+    await openChat(page, "/chat");
+    await sendMessage(page, "сообщение, которое не дошло");
+    await expect(page.getByText("нет связи с сервером")).toBeVisible();
+    await expect(page).toHaveURL(NEW_CHAT_URL_REGEX);
+    const urlBefore = page.url();
+
+    await pickModel(page, secondModel);
+
+    await expectTriggerModel(page, secondModel);
+    expect(page.url()).toBe(urlBefore);
+  });
+
+  test("after a first send the chat has its model without a reload", async ({
+    page,
+  }) => {
+    const secondModel = requireModel(SECOND_MODEL);
+    const thirdModel = requireModel(THIRD_MODEL);
+    const recorded = await fakeChatApi(page);
+    await openChat(page, "/chat");
+    await pickModel(page, secondModel);
+
+    await sendMessage(page, "первый вопрос");
+    await expect(page.getByText(ANSWER_TEXT)).toBeVisible();
+    expect(recorded.selectedChatModels).toEqual([secondModel.id]);
+    const chatUrl = page.url();
+
+    await openSelector(page);
+    await expect(page.getByTestId(HINT_TEST_ID)).toBeVisible();
+    await page.getByTestId(`model-option-${thirdModel.id}`).click();
+
+    await expect(page).not.toHaveURL(chatUrl);
+    await expectTriggerModel(page, thirdModel);
+  });
+});

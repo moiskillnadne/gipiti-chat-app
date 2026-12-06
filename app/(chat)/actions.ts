@@ -2,74 +2,10 @@
 
 import { cookies } from "next/headers";
 import { z } from "zod";
-import {
-  IMAGE_ASPECT_COOKIE_PREFIX,
-  IMAGE_QUALITY_COOKIE_PREFIX,
-  IMAGE_STYLE_COOKIE_PREFIX,
-  THINKING_COOKIE_PREFIX,
-  VIDEO_ASPECT_COOKIE_PREFIX,
-  VIDEO_DURATION_COOKIE_PREFIX,
-  VIDEO_MODE_COOKIE_PREFIX,
-  VIDEO_RESOLUTION_COOKIE_PREFIX,
-} from "@/lib/ai/models";
 import { ChatSDKError } from "@/lib/errors";
 import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
 import { deleteTrailingMessagesForUser } from "@/server/modules/chat/delete-trailing-messages";
-
-export async function saveChatModelAsCookie(model: string) {
-  const cookieStore = await cookies();
-  cookieStore.set("chat-model", model);
-}
-
-export async function saveThinkingSettingAsCookie(
-  modelId: string,
-  value: string
-) {
-  const cookieStore = await cookies();
-  cookieStore.set(`${THINKING_COOKIE_PREFIX}-${modelId}`, value);
-}
-
-export async function saveImageQualityAsCookie(modelId: string, value: string) {
-  const cookieStore = await cookies();
-  cookieStore.set(`${IMAGE_QUALITY_COOKIE_PREFIX}-${modelId}`, value);
-}
-
-export async function saveImageAspectAsCookie(modelId: string, value: string) {
-  const cookieStore = await cookies();
-  cookieStore.set(`${IMAGE_ASPECT_COOKIE_PREFIX}-${modelId}`, value);
-}
-
-export async function saveImageStyleAsCookie(modelId: string, value: string) {
-  const cookieStore = await cookies();
-  cookieStore.set(`${IMAGE_STYLE_COOKIE_PREFIX}-${modelId}`, value);
-}
-
-export async function saveVideoAspectAsCookie(modelId: string, value: string) {
-  const cookieStore = await cookies();
-  cookieStore.set(`${VIDEO_ASPECT_COOKIE_PREFIX}-${modelId}`, value);
-}
-
-export async function saveVideoDurationAsCookie(
-  modelId: string,
-  value: string
-) {
-  const cookieStore = await cookies();
-  cookieStore.set(`${VIDEO_DURATION_COOKIE_PREFIX}-${modelId}`, value);
-}
-
-export async function saveVideoResolutionAsCookie(
-  modelId: string,
-  value: string
-) {
-  const cookieStore = await cookies();
-  cookieStore.set(`${VIDEO_RESOLUTION_COOKIE_PREFIX}-${modelId}`, value);
-}
-
-export async function saveVideoModeAsCookie(modelId: string, value: string) {
-  const cookieStore = await cookies();
-  cookieStore.set(`${VIDEO_MODE_COOKIE_PREFIX}-${modelId}`, value);
-}
 
 export async function saveWebSearchEnabledAsCookie(enabled: boolean) {
   const cookieStore = await cookies();

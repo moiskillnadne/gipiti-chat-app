@@ -56,8 +56,8 @@ type UseChatErrorsParams = {
     hasStreamStarted: boolean,
     serverCheck?: "not_stored" | "server_has_it"
   ) => SendRecoveryDecision;
-  /** The failed first send was taken back: the chat is new again. */
-  onSendUndone: (isChatEmptyAgain: boolean) => void;
+  /** A failed send was taken back. */
+  onSendUndone: () => void;
   onQuotaExceeded: () => void;
 };
 
@@ -119,7 +119,7 @@ export const useChatErrors = ({
         controls?.setMessages((previous) =>
           previous.filter((message) => message.id !== recovery.messageId)
         );
-        onSendUndone(recovery.isChatEmptyAgain);
+        onSendUndone();
       }
 
       const presentation: ChatErrorPresentation = decideErrorPresentation({

@@ -29,8 +29,6 @@ import type { AppUsage } from "@/lib/usage";
 type UseChatStreamEventsParams = {
   hasStreamStartedRef: { current: boolean };
   clearPending: () => void;
-  /** Set when a failed first send was taken back: the chat is new again. */
-  wasFirstSendUndoneRef: { current: boolean };
   lastGenerationIdRef: { current: string | undefined };
   /** The reconnect, built after `useChat`: read when an event arrives. */
   reconnectRef: { current: UseChatReconnectResult | null };
@@ -62,12 +60,11 @@ type UseChatStreamEvents = {
  * that ended (`onFinish`). Turn-state and keep-alive parts go to the
  * reconnect and never reach the layout's `dataStream`; a request that was a
  * reconnect attempt is handed to it, and only a turn that really ended gets
- * the end-of-turn work (history and balance refresh, model switch).
+ * the end-of-turn work (history and balance refresh).
  */
 export const useChatStreamEvents = ({
   hasStreamStartedRef,
   clearPending,
-  wasFirstSendUndoneRef,
   lastGenerationIdRef,
   reconnectRef,
   controlsRef,
@@ -76,24 +73,15 @@ export const useChatStreamEvents = ({
 }: UseChatStreamEventsParams): UseChatStreamEvents => {
   const { mutate } = useSWRConfig();
   const { setDataStream } = useDataStream();
-  const { setIsEmptyChat, persistPendingModelChange } = useModel();
+  const { adoptServerModel } = useModel();
 
   /** The turn has an answer (or no more is coming): refresh what depends on it. */
-  const finishTurn = useCallback(
-    (isChatNewAgain: boolean) => {
-      mutate(unstable_serialize(getChatHistoryKey));
-      // Refresh balance/spend so the composer spend banner re-evaluates its
-      // 50%/75% thresholds after this message's charge is recorded.
-      mutate(BILLING_BALANCE_SWR_KEY);
-      if (isChatNewAgain) {
-        // Nothing was saved: a model switch must stay a local change.
-        return;
-      }
-      setIsEmptyChat(false);
-      persistPendingModelChange();
-    },
-    [mutate, persistPendingModelChange, setIsEmptyChat]
-  );
+  const finishTurn = useCallback(() => {
+    mutate(unstable_serialize(getChatHistoryKey));
+    // Refresh balance/spend so the composer spend banner re-evaluates its
+    // 50%/75% thresholds after this message's charge is recorded.
+    mutate(BILLING_BALANCE_SWR_KEY);
+  }, [mutate]);
 
   /** What a part of the answer sets besides the message itself. */
   const applyPartEffects = useCallback(
@@ -146,9 +134,13 @@ export const useChatStreamEvents = ({
       if (dataPart.type === "data-turnId") {
         rememberTurn(dataPart.data);
       }
+      if (dataPart.type === "data-modelId") {
+        adoptServerModel(dataPart.data);
+      }
       applyPartEffects(dataPart as ChatMessage["parts"][number]);
     },
     [
+      adoptServerModel,
       applyPartEffects,
       clearPending,
       hasStreamStartedRef,
@@ -159,11 +151,7 @@ export const useChatStreamEvents = ({
   );
 
   /** The turn is over (or a loop that held it ended): the end-of-turn work, once. */
-  const settleTurn = useCallback((): void => {
-    const isChatNewAgain = wasFirstSendUndoneRef.current;
-    wasFirstSendUndoneRef.current = false;
-    finishTurn(isChatNewAgain);
-  }, [finishTurn, wasFirstSendUndoneRef]);
+  const settleTurn = finishTurn;
 
   const onFinish = useCallback(
     ({ isAbort, isError, finishReason, message }: StreamFinish): void => {
@@ -200,21 +188,12 @@ export const useChatStreamEvents = ({
       }
       const settlement = decideTurnSettlement({
         isLoopActive: reconnect?.bridge.isLoopActive() ?? false,
-        wasFirstSendUndone: wasFirstSendUndoneRef.current,
       });
       if (settlement.action === "finish") {
-        wasFirstSendUndoneRef.current = false;
-        finishTurn(settlement.isChatNewAgain);
+        finishTurn();
       }
     },
-    [
-      clearPending,
-      controlsRef,
-      finishTurn,
-      hasStreamStartedRef,
-      reconnectRef,
-      wasFirstSendUndoneRef,
-    ]
+    [clearPending, controlsRef, finishTurn, hasStreamStartedRef, reconnectRef]
   );
 
   return { onData, onFinish, settleTurn, applyMessageEffects };

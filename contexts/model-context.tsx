@@ -3,7 +3,6 @@
 import {
   createContext,
   type ReactNode,
-  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -12,34 +11,29 @@ import {
   useState,
 } from "react";
 import {
-  saveChatModelAsCookie,
-  saveImageAspectAsCookie,
-  saveImageQualityAsCookie,
-  saveImageStyleAsCookie,
-  saveThinkingSettingAsCookie,
-  saveVideoAspectAsCookie,
-  saveVideoDurationAsCookie,
-  saveVideoModeAsCookie,
-  saveVideoResolutionAsCookie,
-} from "@/app/(chat)/actions";
-import { entitlementsByUserType } from "@/lib/ai/entitlements";
-import {
   type ChatModel,
-  chatModels,
-  getDefaultImageGenSetting,
-  getDefaultThinkingSetting,
-  getDefaultVideoGenSetting,
+  getModelById,
   type ImageGenSetting,
-  serializeThinkingSetting,
   type ThinkingSetting,
-  uiVisibleChatModels,
   type VideoGenSetting,
 } from "@/lib/ai/models";
-import type { UserType } from "@/types/next-auth";
+import { pickableChatModels } from "@/lib/ai/pickable-models";
+import type { ModelSettings } from "@/lib/chat/initial-model-settings";
+import { writeChatModelCookie } from "@/lib/chat/model-cookies";
+import { useModelSettings } from "./use-model-settings";
 
 type ModelContextValue = {
   currentModelId: string;
-  setModelId: (modelId: string) => void;
+  /** The chat has a model of its own: picking another one opens a new chat. */
+  isModelLocked: boolean;
+  /** Free choice in a chat that is not locked. */
+  selectModel: (modelId: string) => void;
+  /** A request is going out: the chat takes the current model. */
+  lockModel: () => void;
+  /** A send was taken back: unlock unless the server confirmed a model. */
+  releaseModelLock: () => void;
+  /** The server said which model answers: it is the chat's model from now on. */
+  adoptServerModel: (modelId: string) => void;
   availableModels: ChatModel[];
   getModelById: (id: string) => ChatModel | undefined;
   currentThinkingSetting: ThinkingSetting | undefined;
@@ -48,289 +42,104 @@ type ModelContextValue = {
   setCurrentImageGenSetting: (setting: ImageGenSetting | undefined) => void;
   currentVideoGenSetting: VideoGenSetting | undefined;
   setCurrentVideoGenSetting: (setting: VideoGenSetting | undefined) => void;
-  isEmptyChat: boolean;
-  setIsEmptyChat: (isEmpty: boolean) => void;
-  persistPendingModelChange: () => void;
+};
+
+type ModelProviderProps = {
+  children: ReactNode;
+  initialModelId: string;
+  initialSettings: ModelSettings;
+  /** The model the stored chat is bound to; non-null means it starts locked. */
+  boundModelId: string | null;
 };
 
 const ModelContext = createContext<ModelContextValue | undefined>(undefined);
 
+/**
+ * One provider per chat (keyed by the chat id), so the model of one chat never
+ * leaks into another. Choices are written to cookies from the browser: a cookie
+ * set in a server action re-renders the route, and on `/chat` that makes a new
+ * chat id, remounts this provider and drops a choice that was not sent yet.
+ */
 export function ModelProvider({
   children,
   initialModelId,
-  initialThinkingSetting,
-  initialImageGenSetting,
-  initialVideoGenSetting,
-  userType,
-}: {
-  children: ReactNode;
-  initialModelId: string;
-  initialThinkingSetting?: ThinkingSetting;
-  initialImageGenSetting?: ImageGenSetting;
-  initialVideoGenSetting?: VideoGenSetting;
-  userType: UserType;
-}) {
+  initialSettings,
+  boundModelId,
+}: ModelProviderProps) {
   const [currentModelId, setCurrentModelId] = useState(initialModelId);
-  const [optimisticModelId, setOptimisticModelId] = useState(initialModelId);
-  const [currentThinkingSetting, setCurrentThinkingSettingState] = useState<
-    ThinkingSetting | undefined
-  >(initialThinkingSetting);
-  const [currentImageGenSetting, setCurrentImageGenSettingState] = useState<
-    ImageGenSetting | undefined
-  >(initialImageGenSetting);
-  const [currentVideoGenSetting, setCurrentVideoGenSettingState] = useState<
-    VideoGenSetting | undefined
-  >(initialVideoGenSetting);
-  const [isEmptyChat, setIsEmptyChat] = useState(false);
-
-  // Create refs for stable access in callbacks
+  const [isModelLocked, setIsModelLocked] = useState(boundModelId !== null);
+  // True once the server has named this chat's model (bound at load, or sent
+  // in a stream): a taken-back send must not unlock such a chat.
+  const isModelConfirmedRef = useRef(boundModelId !== null);
+  const { settings, resetSettingsToDefaults } = useModelSettings(
+    initialSettings,
+    currentModelId
+  );
+  // `onData` of the chat may hold an older render's callback.
   const currentModelIdRef = useRef(currentModelId);
-  const currentThinkingSettingRef = useRef(currentThinkingSetting);
-  const currentImageGenSettingRef = useRef(currentImageGenSetting);
-  const currentVideoGenSettingRef = useRef(currentVideoGenSetting);
-  const pendingModelChangeRef = useRef<string | null>(null);
-  const pendingThinkingSettingChangeRef = useRef<{
-    modelId: string;
-    setting: ThinkingSetting;
-  } | null>(null);
-  const pendingImageGenSettingChangeRef = useRef<{
-    modelId: string;
-    setting: ImageGenSetting;
-  } | null>(null);
-  const pendingVideoGenSettingChangeRef = useRef<{
-    modelId: string;
-    setting: VideoGenSetting;
-  } | null>(null);
+  currentModelIdRef.current = currentModelId;
 
-  useEffect(() => {
-    currentModelIdRef.current = currentModelId;
-  }, [currentModelId]);
-
-  useEffect(() => {
-    currentThinkingSettingRef.current = currentThinkingSetting;
-  }, [currentThinkingSetting]);
-
-  useEffect(() => {
-    currentImageGenSettingRef.current = currentImageGenSetting;
-  }, [currentImageGenSetting]);
-
-  useEffect(() => {
-    currentVideoGenSettingRef.current = currentVideoGenSetting;
-  }, [currentVideoGenSetting]);
-
-  // Filter models based on user entitlements and UI visibility
-  const availableModels = useMemo(() => {
-    const entitlements = entitlementsByUserType[userType];
-    const entitledModelIds = new Set(entitlements.availableChatModelIds);
-
-    return uiVisibleChatModels.filter((model) =>
-      entitledModelIds.has(model.id)
-    );
-  }, [userType]);
-
-  // Get model by ID from all chat models
-  const getModelByIdFn = useCallback((id: string) => {
-    return chatModels.find((m) => m.id === id);
-  }, []);
-
-  // Handle model change with thinking setting coordination
-  const setModelId = useCallback(
-    (newModelId: string) => {
-      setOptimisticModelId(newModelId);
-      setCurrentModelId(newModelId);
-
-      // Reset thinking setting to default for new model
-      const defaultSetting = getDefaultThinkingSetting(newModelId);
-      setCurrentThinkingSettingState(defaultSetting);
-
-      // Reset image gen setting to default for new model
-      const defaultImageGenSetting = getDefaultImageGenSetting(newModelId);
-      setCurrentImageGenSettingState(defaultImageGenSetting);
-
-      // Reset video gen setting to default for new model
-      const defaultVideoGenSetting = getDefaultVideoGenSetting(newModelId);
-      setCurrentVideoGenSettingState(defaultVideoGenSetting);
-
-      // Conditionally persist to cookie based on chat state
-      if (isEmptyChat) {
-        pendingModelChangeRef.current = newModelId;
-      } else {
-        startTransition(() => {
-          saveChatModelAsCookie(newModelId);
-        });
-      }
+  /** Switches the model; its settings start from that model's defaults. */
+  const applyModel = useCallback(
+    (modelId: string) => {
+      setCurrentModelId(modelId);
+      resetSettingsToDefaults(modelId);
     },
-    [isEmptyChat]
+    [resetSettingsToDefaults]
   );
 
-  // Handle thinking setting change with conditional persistence
-  const setCurrentThinkingSetting = useCallback(
-    (setting: ThinkingSetting | undefined) => {
-      setCurrentThinkingSettingState(setting);
-
-      // Conditionally persist to cookie based on chat state
-      if (setting && !isEmptyChat) {
-        startTransition(() => {
-          saveThinkingSettingAsCookie(
-            currentModelId,
-            serializeThinkingSetting(setting)
-          );
-        });
-      } else if (setting && isEmptyChat) {
-        pendingThinkingSettingChangeRef.current = {
-          modelId: currentModelId,
-          setting,
-        };
+  const selectModel = useCallback(
+    (modelId: string) => {
+      if (modelId === currentModelId) {
+        return;
       }
+      applyModel(modelId);
+      writeChatModelCookie(modelId);
     },
-    [isEmptyChat, currentModelId]
+    [applyModel, currentModelId]
   );
 
-  // Handle image gen setting change with conditional persistence
-  const setCurrentImageGenSetting = useCallback(
-    (setting: ImageGenSetting | undefined) => {
-      setCurrentImageGenSettingState(setting);
+  const lockModel = useCallback(() => setIsModelLocked(true), []);
 
-      if (setting && !isEmptyChat) {
-        startTransition(() => {
-          if (setting.quality) {
-            saveImageQualityAsCookie(currentModelId, setting.quality);
-          }
-          if (setting.aspectRatio) {
-            saveImageAspectAsCookie(currentModelId, setting.aspectRatio);
-          }
-          if (setting.style) {
-            saveImageStyleAsCookie(currentModelId, setting.style);
-          }
-        });
-      } else if (setting && isEmptyChat) {
-        pendingImageGenSettingChangeRef.current = {
-          modelId: currentModelId,
-          setting,
-        };
-      }
-    },
-    [isEmptyChat, currentModelId]
-  );
-
-  // Handle video gen setting change with conditional persistence
-  const setCurrentVideoGenSetting = useCallback(
-    (setting: VideoGenSetting | undefined) => {
-      setCurrentVideoGenSettingState(setting);
-
-      if (setting && !isEmptyChat) {
-        startTransition(() => {
-          if (setting.aspectRatio) {
-            saveVideoAspectAsCookie(currentModelId, setting.aspectRatio);
-          }
-          if (setting.duration) {
-            saveVideoDurationAsCookie(currentModelId, setting.duration);
-          }
-          if (setting.resolution) {
-            saveVideoResolutionAsCookie(currentModelId, setting.resolution);
-          }
-          if (setting.mode) {
-            saveVideoModeAsCookie(currentModelId, setting.mode);
-          }
-        });
-      } else if (setting && isEmptyChat) {
-        pendingVideoGenSettingChangeRef.current = {
-          modelId: currentModelId,
-          setting,
-        };
-      }
-    },
-    [isEmptyChat, currentModelId]
-  );
-
-  // Sync optimistic state with actual state
-  useEffect(() => {
-    setOptimisticModelId(currentModelId);
-  }, [currentModelId]);
-
-  // Persist any pending changes to cookies
-  const persistPendingModelChange = useCallback(() => {
-    if (pendingModelChangeRef.current) {
-      const modelToSave = pendingModelChangeRef.current;
-      pendingModelChangeRef.current = null;
-      startTransition(() => {
-        saveChatModelAsCookie(modelToSave);
-      });
-    }
-
-    if (pendingThinkingSettingChangeRef.current) {
-      const { modelId, setting } = pendingThinkingSettingChangeRef.current;
-      pendingThinkingSettingChangeRef.current = null;
-      startTransition(() => {
-        saveThinkingSettingAsCookie(modelId, serializeThinkingSetting(setting));
-      });
-    }
-
-    if (pendingImageGenSettingChangeRef.current) {
-      const { modelId, setting } = pendingImageGenSettingChangeRef.current;
-      pendingImageGenSettingChangeRef.current = null;
-      startTransition(() => {
-        if (setting.quality) {
-          saveImageQualityAsCookie(modelId, setting.quality);
-        }
-        if (setting.aspectRatio) {
-          saveImageAspectAsCookie(modelId, setting.aspectRatio);
-        }
-        if (setting.style) {
-          saveImageStyleAsCookie(modelId, setting.style);
-        }
-      });
-    }
-
-    if (pendingVideoGenSettingChangeRef.current) {
-      const { modelId, setting } = pendingVideoGenSettingChangeRef.current;
-      pendingVideoGenSettingChangeRef.current = null;
-      startTransition(() => {
-        if (setting.aspectRatio) {
-          saveVideoAspectAsCookie(modelId, setting.aspectRatio);
-        }
-        if (setting.duration) {
-          saveVideoDurationAsCookie(modelId, setting.duration);
-        }
-        if (setting.resolution) {
-          saveVideoResolutionAsCookie(modelId, setting.resolution);
-        }
-        if (setting.mode) {
-          saveVideoModeAsCookie(modelId, setting.mode);
-        }
-      });
+  const releaseModelLock = useCallback(() => {
+    if (!isModelConfirmedRef.current) {
+      setIsModelLocked(false);
     }
   }, []);
+
+  const adoptServerModel = useCallback(
+    (modelId: string) => {
+      isModelConfirmedRef.current = true;
+      setIsModelLocked(true);
+      // The cookie keeps meaning "the last model the user picked", so it is
+      // not written here.
+      if (modelId !== currentModelIdRef.current && getModelById(modelId)) {
+        applyModel(modelId);
+      }
+    },
+    [applyModel]
+  );
 
   const value = useMemo(
     () => ({
-      currentModelId: optimisticModelId,
-      setModelId,
-      availableModels,
-      getModelById: getModelByIdFn,
-      currentThinkingSetting,
-      setCurrentThinkingSetting,
-      currentImageGenSetting,
-      setCurrentImageGenSetting,
-      currentVideoGenSetting,
-      setCurrentVideoGenSetting,
-      isEmptyChat,
-      setIsEmptyChat,
-      persistPendingModelChange,
+      currentModelId,
+      isModelLocked,
+      selectModel,
+      lockModel,
+      releaseModelLock,
+      adoptServerModel,
+      availableModels: pickableChatModels,
+      getModelById,
+      ...settings,
     }),
     [
-      optimisticModelId,
-      setModelId,
-      availableModels,
-      getModelByIdFn,
-      currentThinkingSetting,
-      setCurrentThinkingSetting,
-      currentImageGenSetting,
-      setCurrentImageGenSetting,
-      currentVideoGenSetting,
-      setCurrentVideoGenSetting,
-      isEmptyChat,
-      persistPendingModelChange,
+      currentModelId,
+      isModelLocked,
+      selectModel,
+      lockModel,
+      releaseModelLock,
+      adoptServerModel,
+      settings,
     ]
   );
 
@@ -339,7 +148,7 @@ export function ModelProvider({
   );
 }
 
-export function useModel() {
+export function useModel(): ModelContextValue {
   const context = useContext(ModelContext);
   if (context === undefined) {
     throw new Error("useModel must be used within a ModelProvider");
@@ -347,7 +156,7 @@ export function useModel() {
   return context;
 }
 
-// Export refs for cases where we need stable references
+/** Stable refs to the current model and its settings, for the chat transport. */
 export function useModelRefs() {
   const {
     currentModelId,

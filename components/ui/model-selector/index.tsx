@@ -9,14 +9,20 @@ import { useTranslations } from "@/lib/i18n/translate";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { FilterBar } from "./filter-bar";
 import { Footer } from "./footer";
+import { LockedHint } from "./locked-hint";
 import { ModelList } from "./model-list";
 import { SearchInput } from "./search-input";
 import { ModelSelectorTrigger } from "./trigger";
 import { useModelSelector } from "./use-model-selector";
 
-export function ModelSelector() {
+type ModelSelectorProps = {
+  /** What picking a model does: the chat decides (select it, or open a new chat). */
+  onSelectModel: (modelId: string) => void;
+};
+
+export function ModelSelector({ onSelectModel }: ModelSelectorProps) {
   const [open, setOpen] = useState(false);
-  const { currentModelId, setModelId, availableModels, getModelById } =
+  const { currentModelId, isModelLocked, availableModels, getModelById } =
     useModel();
   const t = useTranslations("modelList");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -49,11 +55,11 @@ export function ModelSelector() {
 
   const handleSelect = useCallback(
     (id: string) => {
-      setModelId(id);
+      onSelectModel(id);
       setOpen(false);
       resetState();
     },
-    [resetState, setModelId]
+    [onSelectModel, resetState]
   );
 
   useEffect(() => {
@@ -135,6 +141,7 @@ export function ModelSelector() {
           query={query}
           selectedId={currentModelId}
         />
+        {isModelLocked ? <LockedHint /> : null}
         <Footer count={flatRows.length} />
       </PopoverContent>
     </Popover>
