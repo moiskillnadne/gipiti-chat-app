@@ -303,7 +303,7 @@ function PureMultimodalInput({
         onDrop={handleDrop}
         onSubmit={(event) => {
           event.preventDefault();
-          if (status !== "ready") {
+          if (isStreaming) {
             toast.error(tCommon("waitForResponse"));
             return;
           }
@@ -376,7 +376,7 @@ function PureMultimodalInput({
               pushing the send button out of the form on narrow screens. */}
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 *:shrink-0">
             <AttachMenu
-              disabled={status !== "ready" || !canAttachFiles}
+              disabled={isStreaming || !canAttachFiles}
               isPdfSupported={isPdfSupported}
               onPick={handleAttachPick}
             />
