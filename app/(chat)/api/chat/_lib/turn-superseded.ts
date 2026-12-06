@@ -1,9 +1,10 @@
 /**
  * True when the user message a turn answered is gone or was re-saved since the
  * turn stored it: an edit deletes the message (and everything after it) and
- * re-sends it with a new timestamp. The answer of such a turn must not be
- * persisted, after a reload it would appear in the wrong place of the edited
- * conversation.
+ * re-sends it with a new timestamp (the retry under a failed turn does the
+ * same). The answer of such a turn, whether it completed, failed or was
+ * stopped, must not be persisted: after a reload it would appear in the wrong
+ * place of the edited conversation and be sent to the model as history.
  *
  * Deliberately only the turn's OWN message is looked at: a newer message sent
  * right after a stop does not make the stopped answer stale (it is stored with
@@ -12,10 +13,28 @@
  */
 export function isTurnSuperseded(
   turnMessageCreatedAt: Date,
-  storedMessage: { createdAt: Date } | undefined
+  storedCreatedAt: Date | undefined
 ): boolean {
   return (
-    storedMessage === undefined ||
-    storedMessage.createdAt.getTime() !== turnMessageCreatedAt.getTime()
+    storedCreatedAt === undefined ||
+    storedCreatedAt.getTime() !== turnMessageCreatedAt.getTime()
+  );
+}
+
+/**
+ * The timestamp that identifies a turn's user message, taken once when the
+ * turn starts and compared by `isTurnSuperseded` when it ends. Every saved
+ * text answer depends on it: a regenerate re-sends a stored message (the
+ * insert is then a no-op), so the STORED timestamp counts; a new message is
+ * stored with exactly `insertedCreatedAt`, the value given to `saveMessages`.
+ */
+export function resolveUserMessageCreatedAt(
+  storedMessages: { id: string; createdAt: Date }[],
+  messageId: string,
+  insertedCreatedAt: Date
+): Date {
+  return (
+    storedMessages.find((stored) => stored.id === messageId)?.createdAt ??
+    insertedCreatedAt
   );
 }

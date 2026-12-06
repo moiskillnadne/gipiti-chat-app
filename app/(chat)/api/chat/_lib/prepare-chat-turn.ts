@@ -31,6 +31,7 @@ import type { ChatTurnContext } from "./context";
 import { resolveChatMode, resolveRequestedModel } from "./resolve-mode";
 import type { TurnAbort } from "./turn-abort";
 import { createTurnSettlement } from "./turn-lifecycle";
+import { resolveUserMessageCreatedAt } from "./turn-superseded";
 
 const PLACEHOLDER_TITLE_MAX_LENGTH = 80;
 
@@ -279,9 +280,11 @@ export async function prepareChatTurn(
 
   // Regenerate re-sends a stored user message (the insert above is then a
   // no-op), so its stored timestamp, not the new one, identifies it.
-  const userMessageCreatedAt =
-    messagesFromDb.find((stored) => stored.id === message.id)?.createdAt ??
-    newMessageCreatedAt;
+  const userMessageCreatedAt = resolveUserMessageCreatedAt(
+    messagesFromDb,
+    message.id,
+    newMessageCreatedAt
+  );
 
   const uiMessages = sanitizeHistory([
     ...convertToUIMessages(messagesFromDb),

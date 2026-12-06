@@ -2,19 +2,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@/lib/types";
 import type { ChatTurnContext } from "../context";
 
-const { saveMessagesMock, getMessageByIdMock } = vi.hoisted(() => ({
+const {
+  saveMessagesMock,
+  getMessageCreatedAtMock,
+  updateChatLastContextByIdMock,
+} = vi.hoisted(() => ({
   saveMessagesMock: vi.fn(),
-  getMessageByIdMock: vi.fn(),
+  getMessageCreatedAtMock: vi.fn(),
+  updateChatLastContextByIdMock: vi.fn(),
 }));
 
 vi.mock("@/server/modules/chat/queries/save-messages", () => ({
   saveMessages: saveMessagesMock,
 }));
-vi.mock("@/server/modules/chat/queries/get-message-by-id", () => ({
-  getMessageById: getMessageByIdMock,
+vi.mock("@/server/modules/chat/queries/get-message-created-at", () => ({
+  getMessageCreatedAt: getMessageCreatedAtMock,
 }));
 vi.mock("@/server/modules/chat/queries/update-chat-last-context-by-id", () => ({
-  updateChatLastContextById: vi.fn(),
+  updateChatLastContextById: updateChatLastContextByIdMock,
 }));
 
 import { persistAssistantTurn } from "../persist-assistant-turn";
@@ -55,9 +60,7 @@ describe("persistAssistantTurn", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     saveMessagesMock.mockResolvedValue(undefined);
-    getMessageByIdMock.mockResolvedValue([
-      { createdAt: USER_MESSAGE_CREATED_AT },
-    ]);
+    getMessageCreatedAtMock.mockResolvedValue(USER_MESSAGE_CREATED_AT);
   });
 
   it("saves an aborted media turn with its generating card stopped", async () => {
@@ -94,7 +97,7 @@ describe("persistAssistantTurn", () => {
   });
 
   it("drops an aborted media turn whose user message was edited meanwhile", async () => {
-    getMessageByIdMock.mockResolvedValue([]);
+    getMessageCreatedAtMock.mockResolvedValue(undefined);
     const messages = [assistantMessage([mediaCard("generating")])];
 
     await persistAssistantTurn(ctx, messages, "video", {
@@ -113,7 +116,7 @@ describe("persistAssistantTurn", () => {
       finishedAt: FINISHED_AT,
     });
 
-    expect(getMessageByIdMock).not.toHaveBeenCalled();
+    expect(getMessageCreatedAtMock).not.toHaveBeenCalled();
   });
 
   it("persists the handler's done card over a generating snapshot of a cancelled response", async () => {
@@ -291,5 +294,152 @@ describe("persistAssistantTurn", () => {
     expect(savedAssistantParts()).toEqual([
       { type: "text", text: "answer", state: "done" },
     ]);
+  });
+
+  describe("a superseded user message", () => {
+    const answer = [
+      assistantMessage([{ type: "text", text: "answer", state: "done" }]),
+    ];
+    const withLastUsage = (turnOutcome?: string): ChatTurnContext =>
+      ({
+        ...buildContext(),
+        turnId: "turn-1",
+        turnOutcome,
+        lastUsage: { value: { totalTokens: 1 } },
+      }) as unknown as ChatTurnContext;
+
+    it("drops a completed text turn whose message was re-saved with a new timestamp", async () => {
+      getMessageCreatedAtMock.mockResolvedValue(
+        new Date("2026-10-30T10:00:03.000Z")
+      );
+
+      await persistAssistantTurn(withLastUsage("completed"), answer, "text", {
+        aborted: false,
+        finishedAt: FINISHED_AT,
+      });
+
+      expect(saveMessagesMock).not.toHaveBeenCalled();
+      expect(updateChatLastContextByIdMock).not.toHaveBeenCalled();
+    });
+
+    it("drops an errored text turn whose message is gone and warns with both timestamps", async () => {
+      getMessageCreatedAtMock.mockResolvedValue(undefined);
+      const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+
+      await persistAssistantTurn(withLastUsage("errored"), answer, "text", {
+        aborted: false,
+        finishedAt: FINISHED_AT,
+      });
+
+      expect(saveMessagesMock).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith("[chat-turn] stale answer dropped", {
+        chatId: "chat-1",
+        turnId: "turn-1",
+        outcome: "errored",
+        turnMessageCreatedAt: USER_MESSAGE_CREATED_AT.toISOString(),
+        storedCreatedAt: "missing",
+      });
+      warn.mockRestore();
+    });
+
+    it("logs a dropped stopped turn as info, not a warning", async () => {
+      getMessageCreatedAtMock.mockResolvedValue(
+        new Date("2026-10-30T10:00:03.000Z")
+      );
+      const info = vi.spyOn(console, "info").mockReturnValue(undefined);
+      const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+
+      await persistAssistantTurn(withLastUsage(), answer, "text", {
+        aborted: true,
+        finishedAt: FINISHED_AT,
+      });
+
+      expect(info).toHaveBeenCalledWith(
+        "[chat-turn] stale answer dropped",
+        expect.objectContaining({
+          outcome: "aborted",
+          storedCreatedAt: "2026-10-30T10:00:03.000Z",
+        })
+      );
+      expect(warn).not.toHaveBeenCalled();
+      info.mockRestore();
+      warn.mockRestore();
+    });
+
+    it("drops a stopped text turn whose message was replaced", async () => {
+      getMessageCreatedAtMock.mockResolvedValue(undefined);
+
+      await persistAssistantTurn(ctx, answer, "text", {
+        aborted: true,
+        finishedAt: FINISHED_AT,
+      });
+
+      expect(saveMessagesMock).not.toHaveBeenCalled();
+    });
+
+    it("looks the message up by id and chat", async () => {
+      await persistAssistantTurn(ctx, answer, "text", {
+        aborted: false,
+        finishedAt: FINISHED_AT,
+      });
+
+      expect(getMessageCreatedAtMock).toHaveBeenCalledWith({
+        id: "user-message-1",
+        chatId: "chat-1",
+      });
+    });
+
+    it("saves a completed text turn whose message is unchanged", async () => {
+      await persistAssistantTurn(withLastUsage("completed"), answer, "text", {
+        aborted: false,
+        finishedAt: FINISHED_AT,
+      });
+
+      expect(saveMessagesMock).toHaveBeenCalledTimes(1);
+      expect(updateChatLastContextByIdMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("saves the answer of a plain regenerate that kept the stored row", async () => {
+      // A regenerate re-sends the stored message: the turn started from the
+      // stored timestamp, which is still the stored one.
+      const storedAt = new Date("2026-10-29T08:00:00.000Z");
+      const regenerateContext = {
+        ...buildContext(),
+        userMessageCreatedAt: storedAt,
+      } as unknown as ChatTurnContext;
+      getMessageCreatedAtMock.mockResolvedValue(storedAt);
+
+      await persistAssistantTurn(regenerateContext, answer, "text", {
+        aborted: false,
+        finishedAt: FINISHED_AT,
+      });
+
+      expect(saveMessagesMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("saves the answer when the lookup throws (fails open)", async () => {
+      getMessageCreatedAtMock.mockRejectedValue(new Error("db down"));
+      const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+
+      await persistAssistantTurn(ctx, answer, "text", {
+        aborted: false,
+        finishedAt: FINISHED_AT,
+      });
+
+      expect(saveMessagesMock).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+    });
+
+    it("keeps a finished media answer even when its message was replaced", async () => {
+      getMessageCreatedAtMock.mockResolvedValue(undefined);
+      const messages = [assistantMessage([mediaCard("done")])];
+
+      await persistAssistantTurn(ctx, messages, "video", {
+        aborted: false,
+        finishedAt: FINISHED_AT,
+      });
+
+      expect(saveMessagesMock).toHaveBeenCalledTimes(1);
+    });
   });
 });
