@@ -50,8 +50,22 @@ export type ChatTools = {
   generateCsv: generateCsvToolType;
 };
 
+/** What happened to a turn the client reconnected to (see the stream route). */
+export type ResumeState = "not_stored" | "pending" | "finished";
+
 export type CustomUIDataTypes = {
   appendMessage: string;
+  /**
+   * Keep-alive tick (transient): the server time in ms. Carries nothing the
+   * client needs; it only keeps an idle connection open.
+   */
+  keepalive: number;
+  /**
+   * Answer of `GET /api/chat/[id]/stream?afterMessageId=` when there is no live
+   * stream to resume (transient). `finished` is followed by one
+   * `appendMessage` part per assistant message.
+   */
+  resumeState: { state: ResumeState };
   usage: AppUsage;
   modelId: string;
   /** Identifies the running turn (transient); what the Stop button names. */
