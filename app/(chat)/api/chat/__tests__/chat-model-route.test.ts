@@ -14,8 +14,9 @@ import type { Chat } from "@/server/db/schema";
 import { auth } from "@/server/modules/auth/next-auth";
 
 type PinResult =
-  | { isPinned: true }
-  | { isPinned: false; currentModelId: string | null };
+  | { status: "pinned" }
+  | { status: "lost"; currentModelId: string | null }
+  | { status: "missing" };
 
 type PinRequest = {
   chatId: string;
@@ -304,7 +305,7 @@ describe("POST /api/chat: one chat, one model", () => {
     });
     getChatByIdMock.mockResolvedValue(null);
     getLastAssistantModelIdMock.mockResolvedValue(null);
-    pinChatModelMock.mockResolvedValue({ isPinned: true });
+    pinChatModelMock.mockResolvedValue({ status: "pinned" });
     saveChatMock.mockResolvedValue(undefined);
     saveMessagesMock.mockResolvedValue(undefined);
     runTextChatMock.mockImplementation(settleTurn);
@@ -546,7 +547,7 @@ describe("POST /api/chat: one chat, one model", () => {
       // Arrange
       arrangeLegacyChatWithAnswer(OTHER_TEXT_MODEL_ID);
       pinChatModelMock.mockResolvedValue({
-        isPinned: false,
+        status: "lost",
         currentModelId: THIRD_TEXT_MODEL_ID,
       });
 
@@ -580,7 +581,7 @@ describe("POST /api/chat: one chat, one model", () => {
       // Arrange
       arrangeLegacyChatWithAnswer(OTHER_TEXT_MODEL_ID);
       pinChatModelMock.mockResolvedValue({
-        isPinned: false,
+        status: "lost",
         currentModelId: IMAGE_MODEL_ID,
       });
 
@@ -592,6 +593,68 @@ describe("POST /api/chat: one chat, one model", () => {
       expect(await readErrorCode(response)).toBe("conflict:chat");
       expect(releaseTurnSlotMock).toHaveBeenCalledTimes(1);
       expect(saveMessagesMock).not.toHaveBeenCalled();
+      expect(handlerRunCounts()).toEqual({ text: 0, image: 0, video: 0 });
+    });
+  });
+
+  describe("a pin that finds the chat deleted", () => {
+    it("answers 404 not_found:chat and frees the slot once, starting nothing", async () => {
+      // Arrange
+      arrangeLegacyChatWithAnswer(OTHER_TEXT_MODEL_ID);
+      pinChatModelMock.mockResolvedValue({ status: "missing" });
+
+      // Act
+      const response = await postTurn(TEXT_MODEL_ID);
+
+      // Assert
+      expect(response.status).toBe(404);
+      expect(await readErrorCode(response)).toBe("not_found:chat");
+      expect(releaseTurnSlotMock).toHaveBeenCalledTimes(1);
+      expect(saveChatMock).not.toHaveBeenCalled();
+      expect(saveMessagesMock).not.toHaveBeenCalled();
+      expect(handlerRunCounts()).toEqual({ text: 0, image: 0, video: 0 });
+    });
+  });
+
+  describe("current behaviour that is documented, not endorsed", () => {
+    it("resolves a hidden requested model to the default text model before the mode check, so an image chat answers 409", async () => {
+      // Arrange
+      getChatByIdMock.mockResolvedValue(storedChat(IMAGE_MODEL_ID));
+
+      // Act
+      const response = await postTurn(HIDDEN_MODEL_ID);
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(console.warn).toHaveBeenCalledWith("[chat-model-refused]", {
+        userId: USER_ID,
+        chatId: CHAT_ID,
+        requestedModelId: DEFAULT_CHAT_MODEL,
+        chatModelId: IMAGE_MODEL_ID,
+      });
+    });
+
+    it("leaves an unbound legacy chat pinned when the turn is then refused for balance", async () => {
+      // Arrange
+      getChatByIdMock.mockResolvedValue(storedChat(HIDDEN_MODEL_ID));
+      checkTurnBalanceMock.mockResolvedValue({
+        isSufficient: false,
+        requiredMinor: 100,
+        availableMinor: 0,
+      });
+
+      // Act
+      const response = await postTurn(TEXT_MODEL_ID);
+
+      // Assert
+      expect(response.status).toBe(429);
+      expect(await readErrorCode(response)).toBe("quota_exceeded:chat");
+      expect(pinChatModelMock).toHaveBeenCalledWith({
+        chatId: CHAT_ID,
+        modelId: TEXT_MODEL_ID,
+        expectedModelId: HIDDEN_MODEL_ID,
+      });
+      expect(releaseTurnSlotMock).toHaveBeenCalledTimes(1);
       expect(handlerRunCounts()).toEqual({ text: 0, image: 0, video: 0 });
     });
   });

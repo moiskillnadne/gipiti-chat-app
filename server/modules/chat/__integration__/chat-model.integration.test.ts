@@ -196,7 +196,7 @@ describe("the model of a chat against a real database", () => {
       });
 
       // Assert
-      expect(result).toEqual({ isPinned: true });
+      expect(result).toEqual({ status: "pinned" });
       expect(await readStoredModelId(chatId)).toBe(MODEL_A);
     });
 
@@ -217,7 +217,7 @@ describe("the model of a chat against a real database", () => {
       });
 
       // Assert
-      expect(result).toEqual({ isPinned: true });
+      expect(result).toEqual({ status: "pinned" });
       expect(await readStoredModelId(chatId)).toBe(MODEL_A);
     });
 
@@ -238,8 +238,20 @@ describe("the model of a chat against a real database", () => {
       });
 
       // Assert
-      expect(result).toEqual({ isPinned: false, currentModelId: MODEL_B });
+      expect(result).toEqual({ status: "lost", currentModelId: MODEL_B });
       expect(await readStoredModelId(chatId)).toBe(MODEL_B);
+    });
+
+    it("tells a chat that does not exist from a lost race", async () => {
+      // Act
+      const result = await pinChatModel({
+        chatId: randomUUID(),
+        modelId: MODEL_A,
+        expectedModelId: null,
+      });
+
+      // Assert
+      expect(result).toEqual({ status: "missing" });
     });
 
     it("lets only the first of two pins that expect the same model win", async () => {
@@ -259,11 +271,14 @@ describe("the model of a chat against a real database", () => {
 
       // Assert
       const [firstResult, secondResult] = results;
-      expect(results.filter((result) => result.isPinned)).toHaveLength(1);
-      const winnerModelId = firstResult.isPinned ? MODEL_A : MODEL_C;
-      const loserResult = firstResult.isPinned ? secondResult : firstResult;
+      expect(
+        results.filter((result) => result.status === "pinned")
+      ).toHaveLength(1);
+      const winnerModelId = firstResult.status === "pinned" ? MODEL_A : MODEL_C;
+      const loserResult =
+        firstResult.status === "pinned" ? secondResult : firstResult;
       expect(loserResult).toEqual({
-        isPinned: false,
+        status: "lost",
         currentModelId: winnerModelId,
       });
       expect(await readStoredModelId(chatId)).toBe(winnerModelId);
