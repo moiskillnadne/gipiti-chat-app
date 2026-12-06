@@ -106,6 +106,14 @@ describe("dedicated image provider", () => {
     expect(call.providerOptions).toEqual({ bytedance: { watermark: false } });
   });
 
+  it("asks the SDK for no retries, so a failed image is not paid for twice", async () => {
+    sdkGenerateImageMock.mockResolvedValue(buildSdkResult("image/png"));
+
+    await resolveImageProvider("seedream-5.5")(buildInput("seedream-5.5"));
+
+    expect(sdkGenerateImageMock.mock.calls[0][0].maxRetries).toBe(0);
+  });
+
   it("sends no provider options to a non-ByteDance model", async () => {
     sdkGenerateImageMock.mockResolvedValue(buildSdkResult("image/png"));
 

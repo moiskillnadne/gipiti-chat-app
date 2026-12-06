@@ -18,6 +18,7 @@ const NO_ANSWER_TEXT = "Ответ на это сообщение не полу�
 const OUTDATED_TEXT = "В этом чате появились новые сообщения";
 const RETRY_TEST_ID = "chat-error-retry";
 const NETWORK_TOAST_TEXT = "нет связи с сервером";
+const FIXED_MESSAGE_ID = "fixed-assistant-message";
 const SSE_HEADERS = {
   "content-type": "text/event-stream",
   "cache-control": "no-cache",
@@ -293,6 +294,66 @@ test.describe("Reconnecting to a turn", () => {
     await expect(page.getByTestId(ERROR_ROW_TEST_ID)).toHaveCount(0);
     await expect(page.getByTestId(NOTICE_TEST_ID)).toHaveCount(0);
     // The probe, then the resumed read: both name the user's message.
+    expect(recorder.afterMessageIds).toEqual([
+      recorder.userMessageIds[0],
+      recorder.userMessageIds[0],
+    ]);
+  });
+
+  test("a body cut by a network error, then a live replay with the same message id, shows the answer once", async ({
+    page,
+  }) => {
+    // The Chrome path: the SDK treats this error as a disconnect and remembers
+    // the partial answer for its own resume.
+    await page.addInitScript(() => {
+      const realFetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const request = new Request(input, init);
+        const isChatPost =
+          request.method === "POST" &&
+          new URL(request.url).pathname === "/api/chat";
+        if (!isChatPost) {
+          return realFetch(input, init);
+        }
+        const response = await realFetch(input, init);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const brokenBody = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(bytes);
+            controller.error(new TypeError("network error"));
+          },
+        });
+        return new Response(brokenBody, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        });
+      };
+    });
+    await page.goto(TEST_URLS.chat);
+    await expect(page.getByTestId(INPUT_TEST_ID)).toBeVisible();
+    const recorder = await recordTurn(page, {
+      post: (route) =>
+        route.fulfill({
+          status: 200,
+          headers: SSE_HEADERS,
+          body: toSse(textChunks(FIXED_MESSAGE_ID, PARTIAL_TEXT), false),
+        }),
+      get: (route) =>
+        route.fulfill({
+          status: 200,
+          headers: SSE_HEADERS,
+          body: FULL_ANSWER_STREAM(FIXED_MESSAGE_ID),
+        }),
+    });
+
+    await sendMessage(page, "вопрос");
+
+    await expect(page.getByText(FULL_TEXT, { exact: true })).toBeVisible();
+    await expectAnswerShownOnce(page);
+    await expect(page.getByTestId(ERROR_ROW_TEST_ID)).toHaveCount(0);
+    await expect(page.getByTestId(NOTICE_TEST_ID)).toHaveCount(0);
+    // The probe, then the replay: both name the user's message.
     expect(recorder.afterMessageIds).toEqual([
       recorder.userMessageIds[0],
       recorder.userMessageIds[0],

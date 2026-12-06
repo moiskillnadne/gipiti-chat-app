@@ -20,8 +20,8 @@ type UseChatTransportParams = {
 };
 
 /**
- * The chat transport. `useChat` keeps the first one it gets, so everything the
- * request needs is read through refs when it is made.
+ * The chat transport. It is created once, so everything a request needs is
+ * read through refs when the request is made.
  */
 export const useChatTransport = ({
   fetch: transportFetch,

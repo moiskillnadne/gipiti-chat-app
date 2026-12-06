@@ -99,8 +99,8 @@ const isTimeoutError = (error: unknown): boolean =>
   isRecord(error) && error.name === "TimeoutError";
 
 /**
- * The installed `@ai-sdk/gateway` (3.0.57) builds `GatewayTimeoutError` but does
- * not export it, so it is recognised by being a gateway error with that class
+ * `@ai-sdk/gateway` builds `GatewayTimeoutError` but does not export it from its
+ * index, so it is recognised by being a gateway error with that class
  * name (a structural check, not message text). Its status is 408 as well.
  */
 const isGatewayTimeout = (error: unknown): boolean =>

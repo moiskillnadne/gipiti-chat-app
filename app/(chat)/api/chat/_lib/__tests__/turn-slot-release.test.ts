@@ -6,6 +6,7 @@ import { createTurnAbort } from "../turn-abort";
 import { createTurnSettlement } from "../turn-lifecycle";
 
 type StreamTextOptions = {
+  maxRetries?: number;
   onFinish: (event: {
     usage: Record<string, number>;
     totalUsage: { inputTokens?: number; outputTokens?: number };
@@ -166,6 +167,24 @@ describe("runHoldingTurnSlot: text turn", () => {
       consumeStream: () => new Promise<void>(vi.fn()),
       toUIMessageStream: () => new ReadableStream(),
     });
+  });
+
+  it("asks the SDK for no retries of the model request", async () => {
+    // Arrange
+    const ctx = buildContext();
+    const { slot } = buildSlot();
+
+    // Act
+    await runHoldingTurnSlot({
+      mode: "text",
+      ctx,
+      slot,
+      run: () => runTextChat(ctx, buildWriter()),
+    });
+
+    // Assert
+    const [options] = streamTextMock.mock.calls[0] as [StreamTextOptions];
+    expect(options.maxRetries).toBe(0);
   });
 
   it("releases the slot only after the charge resolves", async () => {

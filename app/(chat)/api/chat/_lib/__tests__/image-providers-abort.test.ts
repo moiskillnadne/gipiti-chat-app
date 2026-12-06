@@ -82,6 +82,17 @@ describe("dedicated image provider abort handling", () => {
     );
   });
 
+  it("asks the SDK for no retries of the image request", async () => {
+    resolveLatestImageUrlMock.mockReturnValue(undefined);
+    sdkGenerateImageMock.mockResolvedValue(successResult);
+
+    await resolveImageProvider("flux-test")(
+      buildInput(createTurnAbort().signal)
+    );
+
+    expect(sdkGenerateImageMock.mock.calls[0][0].maxRetries).toBe(0);
+  });
+
   it("gives the turn signal to the SDK call", async () => {
     const turnAbort = createTurnAbort();
     resolveLatestImageUrlMock.mockReturnValue(undefined);
@@ -190,6 +201,16 @@ describe("multimodal image provider abort handling", () => {
     isDedicatedImageModelMock.mockReturnValue(false);
     resolveLatestImageUrlMock.mockReturnValue(undefined);
     vi.spyOn(console, "warn").mockReturnValue(undefined);
+  });
+
+  it("asks the SDK for no retries of the multimodal request", async () => {
+    mockStreamText([FILE_DELTA, FINISH_STEP_DELTA]);
+
+    await resolveImageProvider("gemini-test")(
+      buildInput(createTurnAbort().signal)
+    );
+
+    expect(streamTextMock.mock.calls[0][0].maxRetries).toBe(0);
   });
 
   it("rejects with the abort reason when stopped before any file arrived", async () => {
