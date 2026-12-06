@@ -36,6 +36,11 @@ export const API_ERROR_BY_TYPE: Record<ErrorType, ApiErrorDefinition> = {
     message: "This action is not allowed.",
   },
   not_found: { code: "NOT_FOUND", status: 404, message: "Not found." },
+  conflict: {
+    code: "CONFLICT",
+    status: 409,
+    message: "The request conflicts with the current state.",
+  },
   rate_limit: {
     code: "TOO_MANY_REQUESTS",
     status: 429,
