@@ -127,6 +127,7 @@ const PurePreviewMessage = ({
   setMessages,
   regenerate,
   isReadonly,
+  isBusy,
   requiresScrollPadding,
   isLastAssistantMessage,
   streamStartedAtMs,
@@ -139,6 +140,8 @@ const PurePreviewMessage = ({
   setMessages: UseChatHelpers<ChatMessage>["setMessages"];
   regenerate: UseChatHelpers<ChatMessage>["regenerate"];
   isReadonly: boolean;
+  /** A turn is being recovered: nothing may start a second one (no regenerate, no edit). */
+  isBusy: boolean;
   requiresScrollPadding: boolean;
   isLastAssistantMessage: boolean;
   streamStartedAtMs: number | null;
@@ -331,7 +334,9 @@ const PurePreviewMessage = ({
                   onDownload={
                     url ? () => downloadMedia(url, mediaType) : undefined
                   }
-                  onRegenerate={isReadonly ? undefined : () => regenerate()}
+                  onRegenerate={
+                    isReadonly || isBusy ? undefined : () => regenerate()
+                  }
                   onStop={
                     !isReadonly && isLoading && status === "generating"
                       ? onStop
@@ -358,7 +363,9 @@ const PurePreviewMessage = ({
                       ? () => downloadMedia(imageUrl, "image")
                       : undefined
                   }
-                  onRegenerate={isReadonly ? undefined : () => regenerate()}
+                  onRegenerate={
+                    isReadonly || isBusy ? undefined : () => regenerate()
+                  }
                   prompt={userPrompt}
                   state="done"
                   url={imageUrl}
@@ -380,7 +387,9 @@ const PurePreviewMessage = ({
                       ? () => downloadMedia(videoUrl, "video")
                       : undefined
                   }
-                  onRegenerate={isReadonly ? undefined : () => regenerate()}
+                  onRegenerate={
+                    isReadonly || isBusy ? undefined : () => regenerate()
+                  }
                   prompt={userPrompt}
                   state="done"
                   url={videoUrl}
@@ -468,8 +477,8 @@ const PurePreviewMessage = ({
               isLoading={isLoading}
               key={`action-${message.id}`}
               message={message}
-              regenerate={regenerate}
-              setMode={setMode}
+              regenerate={isBusy ? undefined : regenerate}
+              setMode={isBusy ? undefined : setMode}
               vote={vote}
             />
           )}
@@ -483,6 +492,9 @@ export const PreviewMessage = memo(
   PurePreviewMessage,
   (prevProps, nextProps) => {
     if (prevProps.isLoading !== nextProps.isLoading) {
+      return false;
+    }
+    if (prevProps.isBusy !== nextProps.isBusy) {
       return false;
     }
     if (prevProps.message.id !== nextProps.message.id) {

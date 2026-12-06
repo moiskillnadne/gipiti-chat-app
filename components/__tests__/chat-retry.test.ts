@@ -51,12 +51,24 @@ describe("isRetryStillValid", () => {
     expect(isRetryStillValid(before, { ...before })).toBe(true);
   });
 
+  it("is true for a chat that stays ready, with the same last message", () => {
+    const readyBefore = { status: "ready", lastMessageId: "u2" };
+    expect(isRetryStillValid(readyBefore, { ...readyBefore })).toBe(true);
+  });
+
   it.each(["submitted", "streaming", "ready"])(
     "is false when the status became %s",
     (status) => {
       expect(isRetryStillValid(before, { ...before, status })).toBe(false);
     }
   );
+
+  it("is false when a ready chat started a request", () => {
+    const readyBefore = { status: "ready", lastMessageId: "u2" };
+    expect(
+      isRetryStillValid(readyBefore, { ...readyBefore, status: "streaming" })
+    ).toBe(false);
+  });
 
   it("is false when the last message changed", () => {
     expect(isRetryStillValid(before, { ...before, lastMessageId: "u3" })).toBe(

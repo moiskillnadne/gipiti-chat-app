@@ -3,17 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   type ChatErrorPresentationInput,
   decideErrorPresentation,
-  isExpectedResumeMiss,
 } from "../chat-error-presentation";
 import type { ChatErrorKind } from "../chat-error-view";
 
 const decide = (overrides: Partial<ChatErrorPresentationInput> = {}) =>
   decideErrorPresentation({
     kind: "http",
-    origin: "send",
     wasSendUndone: false,
     hasMessages: true,
-    hasStreamStarted: false,
     ...overrides,
   });
 
@@ -47,44 +44,5 @@ describe("decideErrorPresentation", () => {
 
   it("opens the dialog for quota", () => {
     expect(decide({ kind: "quota" })).toBe("dialog");
-  });
-
-  it.each([...INLINE_KINDS, "quota" as const])(
-    "stays silent for a resume that failed before any part arrived (%s)",
-    (kind) => {
-      expect(decide({ kind, origin: "resume" })).toBe("silent");
-    }
-  );
-
-  it("stays silent for a resume that found nothing, even after parts", () => {
-    expect(
-      decide({
-        origin: "resume",
-        hasStreamStarted: true,
-        code: "not_found:stream",
-      })
-    ).toBe("silent");
-  });
-
-  it("shows a resume that failed after part of the answer arrived", () => {
-    expect(
-      decide({ kind: "stream", origin: "resume", hasStreamStarted: true })
-    ).toBe("inline");
-    expect(
-      decide({
-        kind: "connection_lost",
-        origin: "resume",
-        hasStreamStarted: true,
-      })
-    ).toBe("inline");
-  });
-});
-
-describe("isExpectedResumeMiss", () => {
-  it("is true for the not-found codes only", () => {
-    expect(isExpectedResumeMiss("not_found:stream")).toBe(true);
-    expect(isExpectedResumeMiss("not_found:chat")).toBe(true);
-    expect(isExpectedResumeMiss("internal:chat")).toBe(false);
-    expect(isExpectedResumeMiss(undefined)).toBe(false);
   });
 });

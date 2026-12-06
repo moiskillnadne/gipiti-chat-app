@@ -1,17 +1,11 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport } from "ai";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import useSWR, { useSWRConfig } from "swr";
-import { unstable_serialize } from "swr/infinite";
+import useSWR from "swr";
 import { api } from "@/client/shared/api/orpc-client";
-import {
-  BILLING_BALANCE_SWR_KEY,
-  getChatHistoryKey,
-  getChatVotesKey,
-} from "@/client/shared/api/swr-keys";
+import { getChatVotesKey } from "@/client/shared/api/swr-keys";
 import { ChatHeader } from "@/components/chat-header";
 import {
   AlertDialog,
@@ -23,28 +17,28 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useModel, useModelRefs } from "@/contexts/model-context";
-import { useProjectRef } from "@/contexts/project-context";
-import { useWebSearchRef } from "@/contexts/web-search-context";
+import { useModel } from "@/contexts/model-context";
 import { useAutoResume } from "@/hooks/use-auto-resume";
 import { useChatStop } from "@/hooks/use-chat-stop";
 import { useTranslations } from "@/lib/i18n/translate";
-import {
-  isInterruptedMessage,
-  markLastAssistantInterrupted,
-  markLastAssistantStopped,
-} from "@/lib/messages/interrupted";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
 import { generateUUID } from "@/lib/utils";
-import type { OutgoingMessage } from "./chat-send-recovery";
-import { useDataStream } from "./data-stream-provider";
 import { MediaLightboxProvider } from "./elements/media-lightbox-provider";
 import { Messages } from "./messages";
 import { MultimodalInput } from "./multimodal-input";
 import { type ChatErrorControls, useChatErrors } from "./use-chat-errors";
+import {
+  type ReconnectBridge,
+  type UseChatReconnectResult,
+  useChatReconnect,
+} from "./use-chat-reconnect";
 import { useChatRetry } from "./use-chat-retry";
+import { useChatStreamEvents } from "./use-chat-stream-events";
+import { useChatTransport } from "./use-chat-transport";
+import { useLoopSettlement } from "./use-loop-settlement";
 import { useSendRecovery } from "./use-send-recovery";
+import { useSettledActions, useSettledSend } from "./use-settled-actions";
 
 export function Chat({
   id,
@@ -59,21 +53,10 @@ export function Chat({
   autoResume: boolean;
   initialLastContext?: AppUsage;
 }) {
-  const { mutate } = useSWRConfig();
-  const { setDataStream } = useDataStream();
   const t = useTranslations("chat");
   const tCommon = useTranslations("common");
 
-  // Use model context for stable refs
-  const {
-    modelIdRef,
-    thinkingSettingRef,
-    imageGenSettingRef,
-    videoGenSettingRef,
-  } = useModelRefs();
-  const { setIsEmptyChat, persistPendingModelChange } = useModel();
-  const { projectIdRef } = useProjectRef();
-  const { webSearchEnabledRef } = useWebSearchRef();
+  const { setIsEmptyChat } = useModel();
 
   const [input, setInput] = useState<string>("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -86,8 +69,13 @@ export function Chat({
   const {
     trackSubmission,
     clearPending,
+    holdPending,
+    releasePending,
     resetResponseStatus,
     recordResponses,
+    shouldCheckServer,
+    getRequestStartedAt,
+    getPendingMessageId,
     recover,
   } = useSendRecovery({
     input,
@@ -108,17 +96,28 @@ export function Chat({
   const composerFocusRef = useRef<(() => void) | null>(null);
   // What the error handler needs from `useChat`, which is created below it.
   const errorControlsRef = useRef<ChatErrorControls | null>(null);
+  // The reconnect needs `useChat`'s outputs, so the hooks built before it
+  // reach it through these refs.
+  const reconnectRef = useRef<UseChatReconnectResult | null>(null);
+  const reconnectBridgeRef = useRef<ReconnectBridge | null>(null);
+  // The user message the reconnect request asks about (read by the transport).
+  const afterMessageIdRef = useRef<string | null>(null);
   const {
     handleError,
     inlineError,
     clearInlineError,
-    markResumeStart,
-    markResumeEnd,
-    markSendStart,
+    showInlineError,
+    settleSendCheck,
   } = useChatErrors({
     chatId: id,
     hasStreamStartedRef,
     controlsRef: errorControlsRef,
+    reconnectRef: reconnectBridgeRef,
+    shouldCheckServer,
+    getRequestStartedAt,
+    getPendingMessageId,
+    holdPending,
+    releasePending,
     recover,
     onSendUndone: (isChatEmptyAgain) => {
       wasFirstSendUndoneRef.current = isChatEmptyAgain;
@@ -144,11 +143,38 @@ export function Chat({
     handleStop,
     waitForPendingStop,
     fetchWithResumeAbort,
+    abortResumedRead,
+    hasTurnId,
     beginTurn,
     rememberTurn,
   } = useChatStop({
     chatId: id,
     stop: () => stopRef.current(),
+  });
+
+  const { onData, onFinish, settleTurn, applyMessageEffects } =
+    useChatStreamEvents({
+      hasStreamStartedRef,
+      clearPending,
+      wasFirstSendUndoneRef,
+      lastGenerationIdRef,
+      reconnectRef,
+      controlsRef: errorControlsRef,
+      setUsage,
+      rememberTurn,
+    });
+
+  const transport = useChatTransport({
+    fetch: recordResponses(fetchWithResumeAbort),
+    onSendPrepared: async () => {
+      // A late stop request must never hit the next turn.
+      await waitForPendingStop();
+      hasStreamStartedRef.current = false;
+      resetResponseStatus();
+    },
+    beginTurn,
+    afterMessageIdRef,
+    lastGenerationIdRef,
   });
 
   const {
@@ -159,96 +185,14 @@ export function Chat({
     stop,
     regenerate,
     resumeStream,
-    clearError,
   } = useChat<ChatMessage>({
     id,
     messages: initialMessages,
     experimental_throttle: 100,
     generateId: generateUUID,
-    transport: new DefaultChatTransport({
-      api: "/api/chat",
-      fetch: recordResponses(fetchWithResumeAbort),
-      async prepareSendMessagesRequest(request) {
-        // A late stop request must never hit the next turn.
-        await waitForPendingStop();
-        hasStreamStartedRef.current = false;
-        resetResponseStatus();
-        markSendStart();
-        const body = {
-          id: request.id,
-          turnId: beginTurn(),
-          message: request.messages.at(-1),
-          selectedChatModel: modelIdRef.current,
-          thinkingSetting: thinkingSettingRef.current,
-          ...(imageGenSettingRef.current && {
-            imageGenSetting: imageGenSettingRef.current,
-          }),
-          ...(videoGenSettingRef.current && {
-            videoGenSetting: videoGenSettingRef.current,
-          }),
-          ...(lastGenerationIdRef.current && {
-            previousGenerationId: lastGenerationIdRef.current,
-          }),
-          ...(projectIdRef.current && {
-            selectedProjectId: projectIdRef.current,
-          }),
-          webSearchEnabled: webSearchEnabledRef.current,
-          ...request.body,
-        };
-        return { body };
-      },
-    }),
-    onData: (dataPart) => {
-      hasStreamStartedRef.current = true;
-      clearPending();
-      setDataStream((ds) => (ds ? [...ds, dataPart] : []));
-      if (dataPart.type === "data-usage") {
-        setUsage(dataPart.data);
-      }
-      if (dataPart.type === "data-turnId") {
-        rememberTurn(dataPart.data);
-      }
-      if (dataPart.type === "data-imageGenerationFinish") {
-        const generationId = dataPart.data.responseId;
-        if (generationId && typeof generationId === "string") {
-          lastGenerationIdRef.current = generationId;
-        }
-      }
-      // The unified media-generation lifecycle part carries the provider
-      // generation id on completion; keep it for multi-turn image editing.
-      if (
-        dataPart.type === "data-mediaGeneration" &&
-        dataPart.data.status === "done" &&
-        dataPart.data.mediaType === "image"
-      ) {
-        const generationId = dataPart.data.generationId;
-        if (generationId && typeof generationId === "string") {
-          lastGenerationIdRef.current = generationId;
-        }
-      }
-    },
-    onFinish: ({ isAbort, message }) => {
-      hasStreamStartedRef.current = false;
-      clearPending();
-      const isChatNewAgain = wasFirstSendUndoneRef.current;
-      wasFirstSendUndoneRef.current = false;
-      if (isAbort) {
-        setMessages(markLastAssistantStopped);
-      } else if (isInterruptedMessage(message)) {
-        // A stop the server made (time limit): same cleanup as the saved copy.
-        setMessages(markLastAssistantInterrupted);
-      }
-      mutate(unstable_serialize(getChatHistoryKey));
-      // Refresh balance/spend so the composer spend banner re-evaluates its
-      // 50%/75% thresholds after this message's charge is recorded.
-      mutate(BILLING_BALANCE_SWR_KEY);
-      if (isChatNewAgain) {
-        // Nothing was saved: a model switch must stay a local change.
-        return;
-      }
-      setIsEmptyChat(false);
-      persistPendingModelChange();
-    },
+    transport,
+    onData,
+    onFinish,
     onError: handleError,
   });
 
@@ -256,9 +200,45 @@ export function Chat({
   messageCountRef.current = messages.length;
   errorControlsRef.current = {
     setMessages,
-    clearError,
     messageCount: messages.length,
+    lastMessageRole: messages.at(-1)?.role,
   };
+
+  const onSettled = useLoopSettlement({
+    showInlineError,
+    settleSendCheck,
+    settleTurn,
+  });
+  const reconnect = useChatReconnect({
+    chatId: id,
+    messages,
+    setMessages,
+    resumeStream,
+    afterMessageIdRef,
+    hasStreamStartedRef,
+    abortRead: () => {
+      stopRef.current().catch(() => {
+        // stop() only aborts local fetches.
+      });
+      abortResumedRead();
+    },
+    onAnswerMessages: applyMessageEffects,
+    onSettled,
+  });
+  reconnectRef.current = reconnect;
+  reconnectBridgeRef.current = reconnect.bridge;
+  const startMountResume = useCallback(
+    () => reconnect.bridge.start("mount"),
+    [reconnect.bridge]
+  );
+
+  const { regenerateSettled, handleStopTurn } = useSettledActions({
+    reconnect,
+    regenerate,
+    messages,
+    handleStop,
+    hasTurnId,
+  });
 
   // The error row goes away as soon as the next request starts.
   useEffect(() => {
@@ -272,21 +252,17 @@ export function Chat({
     messages,
     status,
     setMessages,
-    regenerate,
+    regenerate: regenerateSettled,
     onRetryStart: clearInlineError,
     focusComposer: () => composerFocusRef.current?.(),
   });
 
-  const resumeTrackedStream = useCallback(() => {
-    markResumeStart();
-    return resumeStream().finally(markResumeEnd);
-  }, [markResumeStart, markResumeEnd, resumeStream]);
-
-  const sendTrackedMessage = useCallback(
-    (message: OutgoingMessage) =>
-      sendMessage(trackSubmission(message, messageCountRef.current === 0)),
-    [sendMessage, trackSubmission]
-  );
+  const sendTrackedMessage = useSettledSend({
+    reconnect,
+    sendMessage,
+    trackSubmission,
+    messageCountRef,
+  });
 
   const searchParams = useSearchParams();
   const query = searchParams.get("query");
@@ -330,8 +306,7 @@ export function Chat({
   useAutoResume({
     autoResume,
     initialMessages,
-    resumeStream: resumeTrackedStream,
-    setMessages,
+    startMountResume,
   });
 
   return (
@@ -343,13 +318,16 @@ export function Chat({
           <Suspense fallback={<div className="flex-1" />}>
             <Messages
               chatId={id}
-              inlineError={status === "error" ? inlineError : null}
+              inlineError={
+                status === "error" || status === "ready" ? inlineError : null
+              }
               isReadonly={isReadonly}
               isRetrying={isRetrying}
               messages={messages}
               onRetry={retry}
-              onStop={handleStop}
-              regenerate={regenerate}
+              onStop={handleStopTurn}
+              reconnectSource={reconnect.activeSource}
+              regenerate={regenerateSettled}
               setMessages={setMessages}
               status={status}
               votes={votes}
@@ -366,8 +344,8 @@ export function Chat({
                 sendMessage={sendTrackedMessage}
                 setAttachments={setAttachments}
                 setInput={setInput}
-                status={status}
-                stop={handleStop}
+                status={reconnect.activeSource ? "submitted" : status}
+                stop={handleStopTurn}
                 usage={usage}
               />
             )}

@@ -1,4 +1,4 @@
-import { expect, type Route, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 import { TEST_URLS, TEST_USER, TIMEOUTS } from "../fixtures";
 import { LoginPage } from "../pages/auth";
 
@@ -36,6 +36,23 @@ const buildErrorStreamBody = (): string => {
   const events = chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`);
   return `${events.join("")}data: [DONE]\n\n`;
 };
+
+/** The server never saw the message: what the check after a no-response send gets. */
+const stubMessageNotStored = (page: Page): Promise<unknown> =>
+  page.route("**/api/chat/*/stream*", (route) =>
+    route.fulfill({
+      status: 200,
+      headers: {
+        "content-type": "text/event-stream",
+        "x-vercel-ai-ui-message-stream": "v1",
+      },
+      body: `data: ${JSON.stringify({
+        type: "data-resumeState",
+        data: { state: "not_stored" },
+        transient: true,
+      })}\n\ndata: [DONE]\n\n`,
+    })
+  );
 
 const fulfillWithStream = (route: Route): Promise<void> =>
   route.fulfill({
@@ -93,6 +110,7 @@ test.describe("Chat errors", () => {
     await page.waitForURL(CHAT_URL_REGEX, {
       timeout: TIMEOUTS.formSubmission,
     });
+    await stubMessageNotStored(page);
     await page.goto(TEST_URLS.chat);
     await expect(page.getByTestId(INPUT_TEST_ID)).toBeVisible();
   });
@@ -141,6 +159,7 @@ test.describe("A first send that the server never accepted", () => {
     await page.waitForURL(CHAT_URL_REGEX, {
       timeout: TIMEOUTS.formSubmission,
     });
+    await stubMessageNotStored(page);
   });
 
   test("takes the message back, survives a reload and sends again", async ({
