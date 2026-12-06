@@ -38,6 +38,7 @@ import type { ChatTurnContext, StreamWriter } from "../context";
 import {
   closeStreamOnForcedAbort,
   createTurnLifecycle,
+  getLiveStopMark,
 } from "../turn-lifecycle";
 import {
   computeAbortedTurnUsage,
@@ -475,7 +476,8 @@ async function streamTextTurn(
   writer.merge(
     closeStreamOnForcedAbort(
       result.toUIMessageStream({ sendReasoning: true, sendSources: true }),
-      ctx.turnAbort
+      ctx.turnAbort,
+      () => getLiveStopMark(ctx.turnOutcome, ctx.turnAbort.stopReason)
     )
   );
 }

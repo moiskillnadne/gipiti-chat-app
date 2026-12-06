@@ -251,6 +251,11 @@ export async function POST(request: Request) {
               transient: true,
             });
             isHandlerStarted = true;
+            if (mode === "text") {
+              // Ends a turn that runs up to the function limit through the
+              // stop path (saved partial, charged once) instead of a kill.
+              turnAbort.armDeadline();
+            }
             await runHoldingTurnSlot({
               mode,
               ctx,
@@ -284,6 +289,7 @@ export async function POST(request: Request) {
             });
             await persistAssistantTurn(ctx, messages as ChatMessage[], mode, {
               aborted: isTurnInterrupted,
+              stopReason: turnAbort.stopReason,
               // An interrupted answer ends where the user pressed Stop, so it
               // sorts before a message sent right after.
               finishedAt: isTurnInterrupted

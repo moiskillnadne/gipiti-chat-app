@@ -30,7 +30,11 @@ import { useAutoResume } from "@/hooks/use-auto-resume";
 import { useChatStop } from "@/hooks/use-chat-stop";
 import { ChatSDKError } from "@/lib/errors";
 import { useTranslations } from "@/lib/i18n/translate";
-import { markLastAssistantStopped } from "@/lib/messages/interrupted";
+import {
+  isInterruptedMessage,
+  markLastAssistantInterrupted,
+  markLastAssistantStopped,
+} from "@/lib/messages/interrupted";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
 import { generateUUID } from "@/lib/utils";
@@ -161,9 +165,12 @@ export function Chat({
         }
       }
     },
-    onFinish: ({ isAbort }) => {
+    onFinish: ({ isAbort, message }) => {
       if (isAbort) {
         setMessages(markLastAssistantStopped);
+      } else if (isInterruptedMessage(message)) {
+        // A stop the server made (time limit): same cleanup as the saved copy.
+        setMessages(markLastAssistantInterrupted);
       }
       mutate(unstable_serialize(getChatHistoryKey));
       // Refresh balance/spend so the composer spend banner re-evaluates its

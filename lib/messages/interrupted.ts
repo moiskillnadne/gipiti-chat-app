@@ -1,5 +1,5 @@
 import { isToolUIPart } from "ai";
-import type { ChatMessage } from "@/lib/types";
+import type { ChatMessage, TurnStopReason } from "@/lib/types";
 
 type ChatPart = ChatMessage["parts"][number];
 
@@ -11,6 +11,23 @@ export function isInterruptedMessage(message: ChatMessage): boolean {
   return message.parts.some((part) => part.type === "data-interrupted");
 }
 
+const KNOWN_STOP_REASONS: readonly TurnStopReason[] = [
+  "user",
+  "time_limit",
+  "stalled",
+];
+
+/**
+ * Why a message was interrupted. A message saved before reasons existed, or
+ * with a reason this build does not know, counts as a user stop.
+ */
+export function getInterruptedReason(message: ChatMessage): TurnStopReason {
+  const mark = message.parts.find((part) => part.type === "data-interrupted");
+  const reason =
+    mark?.type === "data-interrupted" ? mark.data?.reason : undefined;
+  return KNOWN_STOP_REASONS.find((known) => known === reason) ?? "user";
+}
+
 const isIncompleteToolPart = (part: ChatPart): boolean =>
   isToolUIPart(part) && INCOMPLETE_TOOL_STATES.has(part.state);
 
@@ -18,28 +35,41 @@ const isIncompleteToolPart = (part: ChatPart): boolean =>
  * Make a message cut off by a user stop safe to persist and replay: tool calls
  * that never produced a result are dropped (providers reject dangling calls),
  * streaming text/reasoning parts are closed, and the interrupted mark is
- * appended. Idempotent — an already marked message is returned unchanged.
+ * appended with the stop `reason` unless the message already carries one (it
+ * keeps its own reason). The cleanup always runs. Idempotent: the same object
+ * comes back when there is nothing to change.
  */
-export function finalizeInterruptedMessage(message: ChatMessage): ChatMessage {
-  if (isInterruptedMessage(message)) {
-    return message;
-  }
-
+export function finalizeInterruptedMessage(
+  message: ChatMessage,
+  reason: TurnStopReason = "user"
+): ChatMessage {
+  let hasChanged = false;
   const parts = message.parts
-    .filter((part) => !isIncompleteToolPart(part))
+    .filter((part) => {
+      const isDangling = isIncompleteToolPart(part);
+      hasChanged ||= isDangling;
+      return !isDangling;
+    })
     .map((part): ChatPart => {
       if (
         (part.type === "text" || part.type === "reasoning") &&
         part.state === "streaming"
       ) {
+        hasChanged = true;
         return { ...part, state: "done" };
       }
       return part;
     });
 
+  // The stream may already carry the mark (a server-side stop): the cleanup
+  // above still runs, the mark and its reason stay as they are.
+  if (isInterruptedMessage(message)) {
+    return hasChanged ? { ...message, parts } : message;
+  }
+
   return {
     ...message,
-    parts: [...parts, { type: "data-interrupted", data: { reason: "user" } }],
+    parts: [...parts, { type: "data-interrupted", data: { reason } }],
   };
 }
 

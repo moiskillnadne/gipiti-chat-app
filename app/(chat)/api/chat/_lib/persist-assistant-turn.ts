@@ -3,7 +3,7 @@ import {
   finalizeInterruptedMessage,
   finalizeMediaGenerationParts,
 } from "@/lib/messages/interrupted";
-import type { ChatMessage } from "@/lib/types";
+import type { ChatMessage, TurnStopReason } from "@/lib/types";
 import { getMessageById } from "@/server/modules/chat/queries/get-message-by-id";
 import { saveMessages } from "@/server/modules/chat/queries/save-messages";
 import { updateChatLastContextById } from "@/server/modules/chat/queries/update-chat-last-context-by-id";
@@ -20,6 +20,8 @@ export type PersistAssistantTurnOptions = {
   aborted: boolean;
   /** One timestamp for the whole turn, so messages keep their stream order. */
   finishedAt: Date;
+  /** Why the turn was stopped; saved in the interrupted mark. Default `user`. */
+  stopReason?: TurnStopReason;
 };
 
 /**
@@ -96,7 +98,7 @@ export async function persistAssistantTurn(
   ctx: ChatTurnContext,
   messages: ChatMessage[],
   mode: ChatMode,
-  { aborted, finishedAt }: PersistAssistantTurnOptions
+  { aborted, finishedAt, stopReason = "user" }: PersistAssistantTurnOptions
 ): Promise<void> {
   const shouldValidate = mode === "text";
   const interrupted = aborted && shouldValidate;
@@ -108,7 +110,7 @@ export async function persistAssistantTurn(
 
   const validatedMessages = messages.map((message) => {
     if (message.role === "assistant" && interrupted) {
-      return finalizeInterruptedMessage(message);
+      return finalizeInterruptedMessage(message, stopReason);
     }
     if (message.role === "assistant" && shouldValidate) {
       return ensureMessageHasTextPart(message, {

@@ -244,6 +244,40 @@ describe("persistAssistantTurn", () => {
     ]);
   });
 
+  it("saves the stop reason in the interrupted mark", async () => {
+    const messages = [
+      assistantMessage([{ type: "text", text: "partial", state: "streaming" }]),
+    ];
+
+    await persistAssistantTurn(ctx, messages, "text", {
+      aborted: true,
+      finishedAt: FINISHED_AT,
+      stopReason: "time_limit",
+    });
+
+    expect(savedAssistantParts()).toEqual([
+      { type: "text", text: "partial", state: "done" },
+      { type: "data-interrupted", data: { reason: "time_limit" } },
+    ]);
+  });
+
+  it("keeps the mark the stream already carried", async () => {
+    const messages = [
+      assistantMessage([
+        { type: "text", text: "partial", state: "done" },
+        { type: "data-interrupted", data: { reason: "time_limit" } },
+      ]),
+    ];
+
+    await persistAssistantTurn(ctx, messages, "text", {
+      aborted: true,
+      finishedAt: FINISHED_AT,
+      stopReason: "time_limit",
+    });
+
+    expect(savedAssistantParts()).toEqual(messages[0].parts);
+  });
+
   it("saves a completed text turn untouched", async () => {
     const messages = [
       assistantMessage([{ type: "text", text: "answer", state: "done" }]),
