@@ -28,7 +28,7 @@ import { useProjectRef } from "@/contexts/project-context";
 import { useWebSearchRef } from "@/contexts/web-search-context";
 import { useAutoResume } from "@/hooks/use-auto-resume";
 import { useChatStop } from "@/hooks/use-chat-stop";
-import { ChatSDKError } from "@/lib/errors";
+import { clientLog } from "@/lib/client-logger";
 import { useTranslations } from "@/lib/i18n/translate";
 import {
   isInterruptedMessage,
@@ -38,6 +38,7 @@ import {
 import type { Attachment, ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
 import { generateUUID } from "@/lib/utils";
+import { describeChatError } from "./chat-error-view";
 import { useDataStream } from "./data-stream-provider";
 import { MediaLightboxProvider } from "./elements/media-lightbox-provider";
 import { Messages } from "./messages";
@@ -61,6 +62,7 @@ export function Chat({
   const { setDataStream } = useDataStream();
   const t = useTranslations("chat");
   const tCommon = useTranslations("common");
+  const tErrors = useTranslations("errors");
 
   // Use model context for stable refs
   const {
@@ -84,6 +86,12 @@ export function Chat({
   // `stop` comes from useChat below; the hook is wired through a ref-backed
   // callback so the transport can be built before useChat returns.
   const stopRef = useRef<() => Promise<void>>(() => Promise.resolve());
+
+  // True once the first part of the current request's stream has arrived. A
+  // failure after that point means the server already took the turn, so the
+  // user must not be told to send it again. A ref, not `status`: `status` is
+  // throttled and can lag behind the stream.
+  const hasStreamStartedRef = useRef(false);
   const {
     handleStop,
     waitForPendingStop,
@@ -114,6 +122,7 @@ export function Chat({
       async prepareSendMessagesRequest(request) {
         // A late stop request must never hit the next turn.
         await waitForPendingStop();
+        hasStreamStartedRef.current = false;
         const body = {
           id: request.id,
           turnId: beginTurn(),
@@ -139,6 +148,7 @@ export function Chat({
       },
     }),
     onData: (dataPart) => {
+      hasStreamStartedRef.current = true;
       setDataStream((ds) => (ds ? [...ds, dataPart] : []));
       if (dataPart.type === "data-usage") {
         setUsage(dataPart.data);
@@ -166,6 +176,7 @@ export function Chat({
       }
     },
     onFinish: ({ isAbort, message }) => {
+      hasStreamStartedRef.current = false;
       if (isAbort) {
         setMessages(markLastAssistantStopped);
       } else if (isInterruptedMessage(message)) {
@@ -180,38 +191,37 @@ export function Chat({
       persistPendingModelChange();
     },
     onError: (error) => {
-      console.error("Error in chat", error);
-      if (error instanceof ChatSDKError) {
-        // Handle insufficient balance (still surfaced as "quota_exceeded")
-        if (error.type === "quota_exceeded") {
-          setShowQuotaExceededDialog(true);
+      const view = describeChatError(error, {
+        hasStreamStarted: hasStreamStartedRef.current,
+      });
+      clientLog.error("chat_error", { chatId: id, ...view.logContext });
 
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: generateUUID(),
-              role: "assistant",
-              parts: [
-                { type: "text", text: t("errors.quotaExceededAssistant") },
-              ],
-              createdAt: new Date(),
-            } as ChatMessage,
-          ]);
-          return;
-        }
+      if (view.kind === "quota") {
+        setShowQuotaExceededDialog(true);
 
-        // Handle credit card errors
-        if (
-          error.message?.includes("AI Gateway requires a valid credit card")
-        ) {
-          setShowCreditCardAlert(true);
-        } else {
-          toast({
-            type: "error",
-            description: error.message,
-          });
-        }
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: generateUUID(),
+            role: "assistant",
+            parts: [{ type: "text", text: t("errors.quotaExceededAssistant") }],
+            createdAt: new Date(),
+          } as ChatMessage,
+        ]);
+        return;
       }
+
+      if (view.kind === "gateway_card") {
+        setShowCreditCardAlert(true);
+        return;
+      }
+
+      toast({
+        type: "error",
+        description: view.toastMessageKey
+          ? tErrors(view.toastMessageKey)
+          : (view.serverMessage ?? tErrors("chat.interrupted")),
+      });
     },
   });
 
