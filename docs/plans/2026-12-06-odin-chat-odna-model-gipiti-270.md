@@ -1,6 +1,6 @@
 ---
 date: 2026-12-06
-status: accepted
+status: done
 branch: feat/gipiti-270-chat-model-client
 session: 77746576-467e-42c2-8e53-5b59592600eb
 ---
