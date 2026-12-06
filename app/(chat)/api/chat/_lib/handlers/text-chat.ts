@@ -36,6 +36,7 @@ import {
 } from "@/server/env";
 import { chargeUsageSafe } from "../charge";
 import type { ChatTurnContext, StreamWriter } from "../context";
+import { toStreamErrorCode } from "../stream-error-code";
 import {
   closeStreamOnForcedAbort,
   createTurnLifecycle,
@@ -56,6 +57,20 @@ import {
   sumGatewayCostUsd,
   usageChargeUsd,
 } from "../usage";
+
+/**
+ * Options of the text turn's UI stream. `onError` makes the `error` chunk carry
+ * a machine code, never the provider's text. The SDK also uses it for the
+ * `errorText` of `tool-input-error` / `tool-output-error` parts, so those carry
+ * a code too: they are saved and replayed to the model on later turns as the
+ * tool's error. Accepted: provider text no longer reaches the browser or the
+ * database, and within the same turn the model still gets the real error.
+ */
+export const TEXT_UI_STREAM_OPTIONS = {
+  sendReasoning: true,
+  sendSources: true,
+  onError: toStreamErrorCode,
+} as const;
 
 const FINAL_ANSWER_REMINDER =
   "Please provide your final answer now based on the information you've gathered. Do not call any more tools.";
@@ -526,7 +541,7 @@ async function streamTextTurn(
     });
   writer.merge(
     closeStreamOnForcedAbort(
-      result.toUIMessageStream({ sendReasoning: true, sendSources: true }),
+      result.toUIMessageStream(TEXT_UI_STREAM_OPTIONS),
       ctx.turnAbort,
       () => getLiveStopMark(ctx.turnOutcome, ctx.turnAbort.stopReason)
     )

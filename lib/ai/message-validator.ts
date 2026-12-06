@@ -4,6 +4,10 @@ export type MessageValidationContext = {
   modelId: string;
   stepCount: number;
   stepLimit: number;
+  /** Localized text for an answer that has a reasoning part but no text. */
+  emptyAnswerFallback: string;
+  /** Localized text for such an answer that carries a generated file. */
+  imageReadyFallback: string;
 };
 
 /**
@@ -13,8 +17,8 @@ export type MessageValidationContext = {
  * a reasoning part without a final text response. This validator detects that
  * case and synthesizes a minimal fallback response.
  *
- * The synthesized response directs users to the reasoning content above and
- * is marked with metadata for monitoring purposes.
+ * The fallback texts come from the caller, already localized: the turn ended
+ * before an answer was written, and the text says so.
  */
 export const ensureMessageHasTextPart = (
   message: ChatMessage,
@@ -47,8 +51,8 @@ export const ensureMessageHasTextPart = (
 
     // Context-aware fallback: use appropriate message based on content type
     const fallbackText = hasFilePart
-      ? "Image generated successfully."
-      : "Please see my detailed analysis above for the answer to your question.";
+      ? context.imageReadyFallback
+      : context.emptyAnswerFallback;
 
     return {
       ...message,

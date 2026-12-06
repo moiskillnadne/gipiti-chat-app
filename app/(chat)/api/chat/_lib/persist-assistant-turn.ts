@@ -1,4 +1,5 @@
 import { ensureMessageHasTextPart } from "@/lib/ai/message-validator";
+import { getTranslations } from "@/lib/i18n/translate";
 import {
   finalizeInterruptedMessage,
   finalizeMediaGenerationParts,
@@ -108,6 +109,7 @@ export async function persistAssistantTurn(
     return;
   }
 
+  const t = await getTranslations("chat");
   const validatedMessages = messages.map((message) => {
     if (message.role === "assistant" && interrupted) {
       return finalizeInterruptedMessage(message, stopReason);
@@ -117,6 +119,8 @@ export async function persistAssistantTurn(
         modelId: ctx.model,
         stepCount: messages.length,
         stepLimit: ctx.stepLimit,
+        emptyAnswerFallback: t("errors.emptyAnswerFallback"),
+        imageReadyFallback: t("errors.imageReadyFallback"),
       });
     }
     if (message.role === "assistant") {
