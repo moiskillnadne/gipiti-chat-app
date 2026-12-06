@@ -11,7 +11,7 @@ import {
   seedMessage,
   seedUser,
 } from "@/server/modules/chat/__integration__/seed-chat-data";
-import { getChatModelFacts } from "@/server/modules/chat/queries/get-chat-model-facts";
+import { getLastAssistantModelId } from "@/server/modules/chat/queries/get-last-assistant-model-id";
 import { pinChatModel } from "@/server/modules/chat/queries/pin-chat-model";
 import { saveChat } from "@/server/modules/chat/queries/save-chat";
 import { closeDatabaseConnection } from "@/tests/integration/helpers";
@@ -65,8 +65,8 @@ describe("the model of a chat against a real database", () => {
     });
   });
 
-  describe("getChatModelFacts", () => {
-    it("reports no messages for an empty chat", async () => {
+  describe("getLastAssistantModelId", () => {
+    it("answers null for an empty chat", async () => {
       // Arrange
       const userId = await seedTestUser();
       const chatId = await seedChat({
@@ -75,13 +75,13 @@ describe("the model of a chat against a real database", () => {
       });
 
       // Act
-      const facts = await getChatModelFacts({ chatId });
+      const modelId = await getLastAssistantModelId({ chatId });
 
       // Assert
-      expect(facts).toEqual({ hasMessages: false, lastAssistantModelId: null });
+      expect(modelId).toBeNull();
     });
 
-    it("reports messages but no model for a chat with only a user message", async () => {
+    it("answers null for a chat with only a user message", async () => {
       // Arrange
       const userId = await seedTestUser();
       const chatId = await seedChat({
@@ -91,10 +91,10 @@ describe("the model of a chat against a real database", () => {
       await seedMessage({ chatId, createdAt: "2026-01-01 10:00:01" });
 
       // Act
-      const facts = await getChatModelFacts({ chatId });
+      const modelId = await getLastAssistantModelId({ chatId });
 
       // Assert
-      expect(facts).toEqual({ hasMessages: true, lastAssistantModelId: null });
+      expect(modelId).toBeNull();
     });
 
     it("skips an assistant message that recorded no model", async () => {
@@ -118,10 +118,10 @@ describe("the model of a chat against a real database", () => {
       });
 
       // Act
-      const facts = await getChatModelFacts({ chatId });
+      const modelId = await getLastAssistantModelId({ chatId });
 
       // Assert
-      expect(facts.lastAssistantModelId).toBe(MODEL_A);
+      expect(modelId).toBe(MODEL_A);
     });
 
     it("answers with the model of the latest assistant message by createdAt", async () => {
@@ -147,13 +147,10 @@ describe("the model of a chat against a real database", () => {
       await seedMessage({ chatId, createdAt: "2026-01-01 10:00:09" });
 
       // Act
-      const facts = await getChatModelFacts({ chatId });
+      const modelId = await getLastAssistantModelId({ chatId });
 
       // Assert
-      expect(facts).toEqual({
-        hasMessages: true,
-        lastAssistantModelId: MODEL_B,
-      });
+      expect(modelId).toBe(MODEL_B);
     });
 
     it("ignores the messages of other chats", async () => {
@@ -175,10 +172,10 @@ describe("the model of a chat against a real database", () => {
       });
 
       // Act
-      const facts = await getChatModelFacts({ chatId: emptyChatId });
+      const modelId = await getLastAssistantModelId({ chatId: emptyChatId });
 
       // Assert
-      expect(facts).toEqual({ hasMessages: false, lastAssistantModelId: null });
+      expect(modelId).toBeNull();
     });
   });
 
@@ -245,7 +242,7 @@ describe("the model of a chat against a real database", () => {
       expect(await readStoredModelId(chatId)).toBe(MODEL_B);
     });
 
-    it("lets exactly one of two concurrent pins win", async () => {
+    it("lets only the first of two pins that expect the same model win", async () => {
       // Arrange
       const userId = await seedTestUser();
       const chatId = await seedChat({
@@ -253,7 +250,8 @@ describe("the model of a chat against a real database", () => {
         createdAt: "2026-01-01 10:00:00",
       });
 
-      // Act
+      // Act: issued together, but the compare-and-set outcome is what is
+      // asserted, not a particular interleaving
       const results = await Promise.all([
         pinChatModel({ chatId, modelId: MODEL_A, expectedModelId: null }),
         pinChatModel({ chatId, modelId: MODEL_C, expectedModelId: null }),

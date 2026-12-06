@@ -1,3 +1,4 @@
+import { ChatSDKError } from "@/lib/errors";
 import { pinChatModel } from "@/server/modules/chat/queries/pin-chat-model";
 
 import type { TurnModel } from "./resolve-turn-model";
@@ -6,7 +7,8 @@ import { adoptConcurrentPin } from "./turn-model";
 /**
  * Writes the turn model into the chat when the decision asked for it, and
  * returns the model the turn runs on. A lost race (another turn pinned the
- * chat first) is settled by `adoptConcurrentPin`.
+ * chat first) is settled by `adoptConcurrentPin`; when the winner's model is
+ * of another mode the turn is refused with `conflict:chat`.
  *
  * Call it only for a chat the caller owns, after the turn slot is taken.
  */
@@ -45,5 +47,8 @@ export const pinTurnModel = async ({
     currentModelId: pinResult.currentModelId,
     adoptedModelId,
   });
+  if (adoptedModelId === null) {
+    throw new ChatSDKError("conflict:chat");
+  }
   return adoptedModelId;
 };

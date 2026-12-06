@@ -6,7 +6,6 @@ import {
   adoptConcurrentPin,
   type ChatModelState,
   decideTurnModel,
-  needsChatModelFacts,
 } from "../turn-model";
 
 const TEXT_MODEL_ID = DEFAULT_CHAT_MODEL;
@@ -18,7 +17,6 @@ const RETIRED_MODEL_ID = "gpt-5";
 
 const chatState = (overrides: Partial<ChatModelState>): ChatModelState => ({
   modelId: null,
-  hasMessages: true,
   lastAssistantModelId: null,
   ...overrides,
 });
@@ -32,71 +30,59 @@ describe("decideTurnModel", () => {
     });
 
     // Assert
-    expect(decision).toEqual({ modelId: IMAGE_MODEL_ID, pin: null });
+    expect(decision).toEqual({
+      status: "run",
+      modelId: IMAGE_MODEL_ID,
+      pin: null,
+    });
   });
 
-  it("takes the request's model for a chat without messages and pins it over another", () => {
+  it("keeps the pinned model of a chat when the request names the same one", () => {
     // Act
     const decision = decideTurnModel({
       requestedModelId: TEXT_MODEL_ID,
-      chat: chatState({ hasMessages: false, modelId: IMAGE_MODEL_ID }),
+      chat: chatState({ modelId: TEXT_MODEL_ID }),
     });
 
     // Assert
     expect(decision).toEqual({
+      status: "run",
       modelId: TEXT_MODEL_ID,
-      pin: { expectedModelId: IMAGE_MODEL_ID },
+      pin: null,
     });
   });
 
-  it("does not pin a chat without messages that already holds the request's model", () => {
+  it("keeps the pinned model over another model of the same mode and pins nothing", () => {
     // Act
     const decision = decideTurnModel({
       requestedModelId: TEXT_MODEL_ID,
-      chat: chatState({ hasMessages: false, modelId: TEXT_MODEL_ID }),
-    });
-
-    // Assert
-    expect(decision).toEqual({ modelId: TEXT_MODEL_ID, pin: null });
-  });
-
-  it("pins a chat without messages and without a model to the request's model", () => {
-    // Act
-    const decision = decideTurnModel({
-      requestedModelId: TEXT_MODEL_ID,
-      chat: chatState({ hasMessages: false }),
+      chat: chatState({ modelId: OTHER_TEXT_MODEL_ID }),
     });
 
     // Assert
     expect(decision).toEqual({
-      modelId: TEXT_MODEL_ID,
-      pin: { expectedModelId: null },
+      status: "run",
+      modelId: OTHER_TEXT_MODEL_ID,
+      pin: null,
     });
   });
 
-  it("keeps the pinned model of a chat with messages whatever the request says", () => {
+  it("keeps the pinned model of a chat that has no messages yet", () => {
+    // Arrange: a chat just created by another turn has its model and no answer
+    const chat = chatState({ modelId: OTHER_IMAGE_MODEL_ID });
+
     // Act
     const decision = decideTurnModel({
-      requestedModelId: TEXT_MODEL_ID,
-      chat: chatState({ modelId: IMAGE_MODEL_ID }),
+      requestedModelId: IMAGE_MODEL_ID,
+      chat,
     });
 
     // Assert
-    expect(decision).toEqual({ modelId: IMAGE_MODEL_ID, pin: null });
-  });
-
-  it("prefers the pinned model over the model of the last assistant answer", () => {
-    // Act
-    const decision = decideTurnModel({
-      requestedModelId: TEXT_MODEL_ID,
-      chat: chatState({
-        modelId: OTHER_TEXT_MODEL_ID,
-        lastAssistantModelId: IMAGE_MODEL_ID,
-      }),
+    expect(decision).toEqual({
+      status: "run",
+      modelId: OTHER_IMAGE_MODEL_ID,
+      pin: null,
     });
-
-    // Assert
-    expect(decision).toEqual({ modelId: OTHER_TEXT_MODEL_ID, pin: null });
   });
 
   it("derives the model of a legacy chat from its last answer and pins it", () => {
@@ -108,8 +94,38 @@ describe("decideTurnModel", () => {
 
     // Assert
     expect(decision).toEqual({
+      status: "run",
       modelId: OTHER_TEXT_MODEL_ID,
       pin: { expectedModelId: null },
+    });
+  });
+
+  it("refuses a request of another mode than the pinned model's", () => {
+    expect(
+      decideTurnModel({
+        requestedModelId: TEXT_MODEL_ID,
+        chat: chatState({ modelId: IMAGE_MODEL_ID }),
+      })
+    ).toEqual({ status: "mode_conflict", chatModelId: IMAGE_MODEL_ID });
+    expect(
+      decideTurnModel({
+        requestedModelId: IMAGE_MODEL_ID,
+        chat: chatState({ modelId: TEXT_MODEL_ID }),
+      })
+    ).toEqual({ status: "mode_conflict", chatModelId: TEXT_MODEL_ID });
+  });
+
+  it("refuses a request of another mode than the derived model's", () => {
+    // Act
+    const decision = decideTurnModel({
+      requestedModelId: TEXT_MODEL_ID,
+      chat: chatState({ lastAssistantModelId: IMAGE_MODEL_ID }),
+    });
+
+    // Assert
+    expect(decision).toEqual({
+      status: "mode_conflict",
+      chatModelId: IMAGE_MODEL_ID,
     });
   });
 
@@ -117,20 +133,18 @@ describe("decideTurnModel", () => {
     ["hidden", HIDDEN_MODEL_ID],
     ["retired", RETIRED_MODEL_ID],
   ])(
-    "rebinds a chat whose pinned model is %s to the request's model",
+    "rebinds a chat whose pinned model is %s to the request's model, whatever its mode",
     (_label, unusableModelId) => {
       // Act
       const decision = decideTurnModel({
-        requestedModelId: TEXT_MODEL_ID,
-        chat: chatState({
-          modelId: unusableModelId,
-          lastAssistantModelId: OTHER_TEXT_MODEL_ID,
-        }),
+        requestedModelId: IMAGE_MODEL_ID,
+        chat: chatState({ modelId: unusableModelId }),
       });
 
       // Assert
       expect(decision).toEqual({
-        modelId: TEXT_MODEL_ID,
+        status: "run",
+        modelId: IMAGE_MODEL_ID,
         pin: { expectedModelId: unusableModelId },
       });
     }
@@ -145,12 +159,13 @@ describe("decideTurnModel", () => {
 
     // Assert
     expect(decision).toEqual({
+      status: "run",
       modelId: TEXT_MODEL_ID,
       pin: { expectedModelId: null },
     });
   });
 
-  it("rebinds a legacy chat with messages but no recorded answer to the request's model", () => {
+  it("rebinds a chat with nothing to derive a model from to the request's model", () => {
     // Act
     const decision = decideTurnModel({
       requestedModelId: IMAGE_MODEL_ID,
@@ -159,43 +174,21 @@ describe("decideTurnModel", () => {
 
     // Assert
     expect(decision).toEqual({
+      status: "run",
       modelId: IMAGE_MODEL_ID,
       pin: { expectedModelId: null },
     });
   });
 });
 
-describe("needsChatModelFacts", () => {
-  it("is false when the chat is pinned to a usable model equal to the request's", () => {
-    expect(needsChatModelFacts(TEXT_MODEL_ID, TEXT_MODEL_ID)).toBe(false);
-  });
-
-  it("is true when the pinned model differs from the request's", () => {
-    expect(needsChatModelFacts(IMAGE_MODEL_ID, TEXT_MODEL_ID)).toBe(true);
-  });
-
-  it("is true for a chat that is not pinned", () => {
-    expect(needsChatModelFacts(null, TEXT_MODEL_ID)).toBe(true);
-  });
-
-  it.each([HIDDEN_MODEL_ID, RETIRED_MODEL_ID])(
-    "is true when the pinned model %s is unusable, even if the request names it",
-    (unusableModelId) => {
-      expect(needsChatModelFacts(unusableModelId, unusableModelId)).toBe(true);
-    }
-  );
-});
-
 describe("adoptConcurrentPin", () => {
   it("adopts the winner's model when it answers in the same mode", () => {
-    // Act
-    const modelId = adoptConcurrentPin({
-      ownModelId: TEXT_MODEL_ID,
-      currentModelId: OTHER_TEXT_MODEL_ID,
-    });
-
-    // Assert
-    expect(modelId).toBe(OTHER_TEXT_MODEL_ID);
+    expect(
+      adoptConcurrentPin({
+        ownModelId: TEXT_MODEL_ID,
+        currentModelId: OTHER_TEXT_MODEL_ID,
+      })
+    ).toBe(OTHER_TEXT_MODEL_ID);
   });
 
   it("adopts the winner's image model for an image turn", () => {
@@ -207,21 +200,21 @@ describe("adoptConcurrentPin", () => {
     ).toBe(OTHER_IMAGE_MODEL_ID);
   });
 
-  it("keeps its own model when the winner's model answers in another mode", () => {
+  it("answers null when the winner's model answers in another mode", () => {
     expect(
       adoptConcurrentPin({
         ownModelId: TEXT_MODEL_ID,
         currentModelId: IMAGE_MODEL_ID,
       })
-    ).toBe(TEXT_MODEL_ID);
+    ).toBeNull();
   });
 
   it.each([HIDDEN_MODEL_ID, RETIRED_MODEL_ID, null])(
-    "keeps its own model when the winner's model is %s",
+    "answers null when the winner's model is %s",
     (currentModelId) => {
       expect(
         adoptConcurrentPin({ ownModelId: TEXT_MODEL_ID, currentModelId })
-      ).toBe(TEXT_MODEL_ID);
+      ).toBeNull();
     }
   );
 });

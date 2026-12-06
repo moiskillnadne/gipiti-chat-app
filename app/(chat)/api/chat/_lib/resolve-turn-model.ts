@@ -1,42 +1,29 @@
+import { ChatSDKError } from "@/lib/errors";
 import type { Chat } from "@/server/db/schema";
 import { getChatById } from "@/server/modules/chat/queries/get-chat-by-id";
-import { getChatModelFacts } from "@/server/modules/chat/queries/get-chat-model-facts";
+import { getLastAssistantModelId } from "@/server/modules/chat/queries/get-last-assistant-model-id";
 
-import {
-  type ChatModelState,
-  decideTurnModel,
-  needsChatModelFacts,
-  type TurnModelDecision,
-} from "./turn-model";
+import { type ChatModelState, decideTurnModel } from "./turn-model";
 
 export type TurnModel = {
   modelId: string;
   /** The chat row read here, handed on so `prepareChatTurn` does not read it again. */
   existingChat: Chat | null;
-  pin: TurnModelDecision["pin"];
-  /** The request named a model other than the one the turn runs on. */
-  isRequestOverridden: boolean;
+  pin: { expectedModelId: string | null } | null;
 };
 
-/** Facts for a chat whose messages need not be read (see `needsChatModelFacts`). */
-const SKIPPED_FACTS = { hasMessages: true, lastAssistantModelId: null };
-
+/** Messages are read only for a chat with no pinned model, to derive one. */
 const readChatModelState = async ({
   chat,
   chatId,
-  requestedModelId,
 }: {
   chat: Chat;
   chatId: string;
-  requestedModelId: string;
-}): Promise<ChatModelState> => {
-  // A mocked or legacy row may lack the column.
-  const modelId = chat.modelId ?? null;
-  const facts = needsChatModelFacts(modelId, requestedModelId)
-    ? await getChatModelFacts({ chatId })
-    : SKIPPED_FACTS;
-  return { modelId, ...facts };
-};
+}): Promise<ChatModelState> => ({
+  modelId: chat.modelId,
+  lastAssistantModelId:
+    chat.modelId === null ? await getLastAssistantModelId({ chatId }) : null,
+});
 
 /**
  * Decide the model of a turn before the turn slot is taken. Read-only: the
@@ -45,6 +32,9 @@ const readChatModelState = async ({
  *
  * A chat of another user is ignored here (decided as if it did not exist, and
  * its messages are not read); `prepareChatTurn` refuses it with 403.
+ *
+ * Throws `conflict:chat` (409) when the request names a model of another mode
+ * than the chat's own.
  */
 export const resolveTurnModel = async ({
   chatId,
@@ -59,13 +49,21 @@ export const resolveTurnModel = async ({
   const ownChat = existingChat?.userId === userId ? existingChat : null;
 
   const chatState = ownChat
-    ? await readChatModelState({ chat: ownChat, chatId, requestedModelId })
+    ? await readChatModelState({ chat: ownChat, chatId })
     : null;
 
   const decision = decideTurnModel({ requestedModelId, chat: chatState });
-  const isRequestOverridden = decision.modelId !== requestedModelId;
-  if (isRequestOverridden) {
-    // Ids only, never message text.
+  // Ids only, never message text.
+  if (decision.status === "mode_conflict") {
+    console.warn("[chat-model-refused]", {
+      userId,
+      chatId,
+      requestedModelId,
+      chatModelId: decision.chatModelId,
+    });
+    throw new ChatSDKError("conflict:chat");
+  }
+  if (decision.modelId !== requestedModelId) {
     console.warn("[chat-model-override]", {
       userId,
       chatId,
@@ -74,5 +72,5 @@ export const resolveTurnModel = async ({
     });
   }
 
-  return { ...decision, existingChat, isRequestOverridden };
+  return { modelId: decision.modelId, existingChat, pin: decision.pin };
 };

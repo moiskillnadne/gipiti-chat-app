@@ -80,7 +80,7 @@ Code under `server/modules/` may not import `next` (`next/headers`, `next/server
 
 The route is a thin orchestrator; logic lives in `app/(chat)/api/chat/_lib/`:
 1. `parse-request.ts` validates the body (`schema.ts`); then auth and the rate limit (`enforceChatRateLimit`)
-2. `resolve-turn-model.ts` decides the model of the turn before the turn slot is taken (read-only; rules in `turn-model.ts`). A new chat takes the request's model. A chat of the caller that has messages keeps its own model (`Chat.modelId`, else the model of its last assistant message) whatever the request names, and the body's thinking/image/video settings are then dropped; a chat without messages, or whose model is hidden or retired, takes the request's model. A chat of another user is ignored here. The route takes the mode and the turn slot from this model
+2. `resolve-turn-model.ts` decides the model of the turn before the turn slot is taken (read-only; rules in `turn-model.ts`). A new chat takes the request's model. A chat of the caller is bound when it has a usable model: `Chat.modelId`, else (when that is null) the model of its last assistant message (`getLastAssistantModelId`); messages are not read otherwise. A bound chat keeps its model whatever the request names, and the body's thinking/image/video settings are then dropped (`[chat-model-override]`). A request of another mode than the bound model's (text against an image chat, or the reverse) is refused with `conflict:chat` (409, `[chat-model-refused]`) before the slot, so nothing is charged or stored. A chat whose model is hidden or retired, or that has nothing to derive one from, takes the request's model. A chat of another user is ignored here. The route takes the mode and the turn slot from this model
 3. `prepare-chat-turn.ts` refuses another user's chat (403), pins the turn model (`pin-turn-model.ts`, after the slot), builds a `ChatTurnContext` and saves the user message (`Message_v2`); the chat row read in step 2 is not read again
 4. `enforce-balance.ts` — if no spendable balance, persists a localized assistant notice and returns `quota_exceeded:chat`
 5. `resolve-mode.ts` picks a handler from `handlers/`: `text-chat.ts` (`streamText` + tools, `stopWhen: stepCountIs(stepLimit)`), `image-generation.ts` (dedicated/multimodal image models, provider adapters in `image/`), `video-generation.ts`
@@ -143,7 +143,7 @@ The REST API for first-party clients, built with oRPC, contract first. Live so f
 
 ### Errors
 
-`ChatSDKError` (`lib/errors.ts`) with codes `"{type}:{surface}"` (e.g. `quota_exceeded:chat`, `unauthorized:api`); `.toResponse()` maps to HTTP status. Database errors are logged, not exposed.
+`ChatSDKError` (`lib/errors.ts`) with codes `"{type}:{surface}"` (e.g. `quota_exceeded:chat`, `unauthorized:api`, `conflict:chat` for a request that names a model of another mode than the chat's, 409); `.toResponse()` maps to HTTP status. Database errors are logged, not exposed.
 
 ### Payments (CloudPayments)
 
@@ -206,7 +206,7 @@ See `.env.example` (`AUTH_SECRET`, `AI_GATEWAY_API_KEY`, `BLOB_READ_WRITE_TOKEN`
 10. **Static assets**: files in `public/` are served from `/`, never `/public/...`.
 11. **Hidden deps**: `redis` and `@opentelemetry/api-logs` look unused but are required transitively — don't remove.
 12. **Page translators**: Chrome/Yandex Translate swap React text nodes for `<font>` wrappers, and React then throws `removeChild`/`insertBefore` errors when it removes them (GIPITI-101). `components/dom-mutation-guard.tsx` (mounted in the root layout) patches `Node.prototype` to absorb these errors. Don't remove it as dead code. When UI text swaps between variants, wrap each variant in its own element instead of mixing bare text with siblings.
-13. **Chat model**: `Chat.modelId` is nullable. A chat from before the column has none and is bound at its next turn to the model of its last assistant message (`getChatModelFacts`), and `pinChatModel` writes it with a compare-and-set (`expectedModelId`). The pin happens in `prepareChatTurn`, after the ownership check and after the turn slot, never in `resolveTurnModel`; a pin that loses a race adopts the winner's model only when it has the same chat mode, because the slot was taken for that mode.
+13. **Chat model**: `Chat.modelId` is nullable. A chat from before the column has none and is bound at its next turn to the model of its last assistant message, and `pinChatModel` writes it with a compare-and-set (`expectedModelId`). The binding does not depend on whether the chat has messages: `saveChat` and the first `saveMessages` are separate writes, and a second request in between must already see the chat's model. The pin happens in `prepareChatTurn`, after the ownership check and after the turn slot, never in `resolveTurnModel`. A pin that loses a race adopts the winner's model when it has the same chat mode (the slot was taken for that mode), and otherwise answers `conflict:chat`.
 
 
 ## Agent skills

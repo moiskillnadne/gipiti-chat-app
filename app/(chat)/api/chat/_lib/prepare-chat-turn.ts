@@ -166,10 +166,12 @@ function sanitizeHistory(messages: ChatMessage[]): ChatMessage[] {
  * Authorize and set up one chat turn: verify ownership of the chat (read by
  * `resolveTurnModel`, not again here), pin the turn model, validate the
  * settings against it, load the project/balance, save a new chat (with
- * background title and its model), persist the user message, create the resumable stream id, and
- * build the sanitized message history.
+ * background title and its model), persist the user message, create the
+ * resumable stream id, and build the sanitized message history.
  *
- * Throws ChatSDKError("forbidden:chat") when the chat belongs to another user.
+ * Throws ChatSDKError("forbidden:chat") when the chat belongs to another user,
+ * and ChatSDKError("conflict:chat") when the pin lost a race to a model of
+ * another mode.
  * The returned context carries `balanceCheck` (the balance against this turn's
  * minimum); the caller enforces the gate after this resolves so the user
  * message is already saved (no client-side 404). The caller holds the user's

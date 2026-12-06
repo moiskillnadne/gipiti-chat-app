@@ -9,14 +9,9 @@ import {
   validateThinkingSetting,
   validateVideoGenSetting,
 } from "@/lib/ai/models";
+import { ChatSDKError } from "@/lib/errors";
+import type { Chat } from "@/server/db/schema";
 import { auth } from "@/server/modules/auth/next-auth";
-
-type StoredChat = { id: string; userId: string; modelId: string | null };
-
-type ChatModelFacts = {
-  hasMessages: boolean;
-  lastAssistantModelId: string | null;
-};
 
 type PinResult =
   | { isPinned: true }
@@ -59,9 +54,10 @@ const {
   releaseTurnSlotMock,
   checkTurnBalanceMock,
   getChatByIdMock,
-  getChatModelFactsMock,
+  getLastAssistantModelIdMock,
   pinChatModelMock,
   saveChatMock,
+  saveMessagesMock,
   runTextChatMock,
   runImageGenerationMock,
   runVideoGenerationMock,
@@ -73,12 +69,12 @@ const {
   releaseTurnSlotMock: vi.fn<() => Promise<void>>(),
   checkTurnBalanceMock:
     vi.fn<(input: TurnBalanceRequest) => Promise<unknown>>(),
-  getChatByIdMock:
-    vi.fn<(input: { id: string }) => Promise<StoredChat | null>>(),
-  getChatModelFactsMock:
-    vi.fn<(input: { chatId: string }) => Promise<ChatModelFacts>>(),
+  getChatByIdMock: vi.fn<(input: { id: string }) => Promise<Chat | null>>(),
+  getLastAssistantModelIdMock:
+    vi.fn<(input: { chatId: string }) => Promise<string | null>>(),
   pinChatModelMock: vi.fn<(input: PinRequest) => Promise<PinResult>>(),
   saveChatMock: vi.fn<(input: Record<string, unknown>) => Promise<void>>(),
+  saveMessagesMock: vi.fn<(input: unknown) => Promise<void>>(),
   runTextChatMock: vi.fn<ModeHandler>(),
   runImageGenerationMock: vi.fn<ModeHandler>(),
   runVideoGenerationMock: vi.fn<ModeHandler>(),
@@ -128,8 +124,8 @@ vi.mock("@/lib/ai/models", async () => {
 vi.mock("@/server/modules/chat/queries/get-chat-by-id", () => ({
   getChatById: getChatByIdMock,
 }));
-vi.mock("@/server/modules/chat/queries/get-chat-model-facts", () => ({
-  getChatModelFacts: getChatModelFactsMock,
+vi.mock("@/server/modules/chat/queries/get-last-assistant-model-id", () => ({
+  getLastAssistantModelId: getLastAssistantModelIdMock,
 }));
 vi.mock("@/server/modules/chat/queries/pin-chat-model", () => ({
   pinChatModel: pinChatModelMock,
@@ -141,7 +137,7 @@ vi.mock("@/server/modules/chat/queries/save-chat", () => ({
   saveChat: saveChatMock,
 }));
 vi.mock("@/server/modules/chat/queries/save-messages", () => ({
-  saveMessages: vi.fn().mockResolvedValue(undefined),
+  saveMessages: saveMessagesMock,
 }));
 vi.mock("@/server/modules/chat/queries/create-stream-id", () => ({
   createStreamId: vi.fn().mockResolvedValue(undefined),
@@ -189,16 +185,21 @@ const SECRET_MESSAGE_TEXT = "a-private-question-about-taxes";
 
 const TEXT_MODEL_ID = DEFAULT_CHAT_MODEL;
 const OTHER_TEXT_MODEL_ID = "gpt-6-sol";
+const THIRD_TEXT_MODEL_ID = "gpt-6-astra";
 const IMAGE_MODEL_ID = "flux-2-max";
+const OTHER_IMAGE_MODEL_ID = "flux-3-image-klein";
 const HIDDEN_MODEL_ID = "sonar-pro";
 
 const REQUEST_THINKING = { type: "effort", value: "high" } as const;
 const REQUEST_IMAGE_SETTING = { quality: "high", aspectRatio: "16:9" };
 const REQUEST_VIDEO_SETTING = { duration: "8", aspectRatio: "16:9" };
 
-const storedChat = (modelId: string | null, userId = USER_ID): StoredChat => ({
+const storedChat = (modelId: string | null, userId = USER_ID): Chat => ({
   id: CHAT_ID,
+  createdAt: new Date("2026-01-01T10:00:00Z"),
+  title: "Chat",
   userId,
+  lastContext: null,
   modelId,
 });
 
@@ -239,7 +240,10 @@ const postTurn = async (
       body: JSON.stringify(buildBody(requestedModelId, overrides)),
     })
   );
-  await drainResponseStream(response);
+  // A refusal's JSON body stays unread for the test to look at.
+  if (response.ok) {
+    await drainResponseStream(response);
+  }
   return response;
 };
 
@@ -254,6 +258,31 @@ const handlerRunCounts = () => ({
   image: runImageGenerationMock.mock.calls.length,
   video: runVideoGenerationMock.mock.calls.length,
 });
+
+const readErrorCode = async (response: Response): Promise<string> =>
+  ((await response.json()) as { code: string }).code;
+
+const arrangeLegacyChatWithAnswer = (lastAssistantModelId: string): void => {
+  getChatByIdMock.mockResolvedValue(storedChat(null));
+  getLastAssistantModelIdMock.mockResolvedValue(lastAssistantModelId);
+};
+
+/** How many times each thing a started turn does was called. */
+const startedTurnCounts = () => ({
+  slots: acquireTurnSlotMock.mock.calls.length,
+  chatSaves: saveChatMock.mock.calls.length,
+  messageSaves: saveMessagesMock.mock.calls.length,
+  pins: pinChatModelMock.mock.calls.length,
+  handlers: handlerRunCounts(),
+});
+
+const NO_TURN_STARTED = {
+  slots: 0,
+  chatSaves: 0,
+  messageSaves: 0,
+  pins: 0,
+  handlers: { text: 0, image: 0, video: 0 },
+};
 
 describe("POST /api/chat: one chat, one model", () => {
   beforeEach(() => {
@@ -274,12 +303,10 @@ describe("POST /api/chat: one chat, one model", () => {
       availableMinor: 5000,
     });
     getChatByIdMock.mockResolvedValue(null);
-    getChatModelFactsMock.mockResolvedValue({
-      hasMessages: true,
-      lastAssistantModelId: null,
-    });
+    getLastAssistantModelIdMock.mockResolvedValue(null);
     pinChatModelMock.mockResolvedValue({ isPinned: true });
     saveChatMock.mockResolvedValue(undefined);
+    saveMessagesMock.mockResolvedValue(undefined);
     runTextChatMock.mockImplementation(settleTurn);
     runImageGenerationMock.mockImplementation(settleTurn);
     runVideoGenerationMock.mockImplementation(settleTurn);
@@ -290,249 +317,349 @@ describe("POST /api/chat: one chat, one model", () => {
     vi.restoreAllMocks();
   });
 
-  it("runs the image handler for a chat bound to an image model when a text model is requested", async () => {
-    // Arrange
-    getChatByIdMock.mockResolvedValue(storedChat(IMAGE_MODEL_ID));
+  describe("a request of another mode than the chat's", () => {
+    it.each([
+      ["a text request against an image chat", IMAGE_MODEL_ID, TEXT_MODEL_ID],
+      ["an image request against a text chat", TEXT_MODEL_ID, IMAGE_MODEL_ID],
+    ])(
+      "answers 409 conflict:chat before the slot for %s",
+      async (_label, chatModelId, requestedModelId) => {
+        // Arrange
+        getChatByIdMock.mockResolvedValue(storedChat(chatModelId));
 
-    // Act
-    const response = await postTurn(TEXT_MODEL_ID);
+        // Act
+        const response = await postTurn(requestedModelId);
 
-    // Assert
-    expect(response.status).toBe(200);
-    expect(handlerRunCounts()).toEqual({ text: 0, image: 1, video: 0 });
-    expect(runImageGenerationMock.mock.calls[0][0].model).toBe(IMAGE_MODEL_ID);
-    expect(acquireTurnSlotMock).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "media" })
+        // Assert
+        expect(response.status).toBe(409);
+        expect(await readErrorCode(response)).toBe("conflict:chat");
+        expect(startedTurnCounts()).toEqual(NO_TURN_STARTED);
+        expect(console.warn).toHaveBeenCalledWith("[chat-model-refused]", {
+          userId: USER_ID,
+          chatId: CHAT_ID,
+          requestedModelId,
+          chatModelId,
+        });
+      }
     );
-    expect(checkTurnBalanceMock).toHaveBeenCalledWith({
-      userId: USER_ID,
-      mode: "image",
-      estimatedCostUsd: getMediaCostEstimateUsd(IMAGE_MODEL_ID),
+
+    it("refuses a legacy chat by the mode of its derived model", async () => {
+      // Arrange
+      arrangeLegacyChatWithAnswer(IMAGE_MODEL_ID);
+
+      // Act
+      const response = await postTurn(TEXT_MODEL_ID);
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(startedTurnCounts()).toEqual(NO_TURN_STARTED);
     });
-    expect(pinChatModelMock).not.toHaveBeenCalled();
   });
 
-  it("drops the request's settings and logs the override without the message text", async () => {
-    // Arrange
-    getChatByIdMock.mockResolvedValue(storedChat(IMAGE_MODEL_ID));
+  describe("a request of the same mode as the chat's", () => {
+    it("runs the chat's model, drops the request's settings and logs the override", async () => {
+      // Arrange
+      getChatByIdMock.mockResolvedValue(storedChat(OTHER_TEXT_MODEL_ID));
 
-    // Act
-    await postTurn(TEXT_MODEL_ID, {
-      thinkingSetting: REQUEST_THINKING,
-      imageGenSetting: REQUEST_IMAGE_SETTING,
-      videoGenSetting: REQUEST_VIDEO_SETTING,
+      // Act
+      const response = await postTurn(TEXT_MODEL_ID, {
+        thinkingSetting: REQUEST_THINKING,
+        imageGenSetting: REQUEST_IMAGE_SETTING,
+        videoGenSetting: REQUEST_VIDEO_SETTING,
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(runTextChatMock.mock.calls[0][0].model).toBe(OTHER_TEXT_MODEL_ID);
+      expect(validateThinkingSetting).toHaveBeenCalledWith(
+        OTHER_TEXT_MODEL_ID,
+        undefined
+      );
+      expect(validateImageGenSetting).toHaveBeenCalledWith(
+        OTHER_TEXT_MODEL_ID,
+        undefined
+      );
+      expect(validateVideoGenSetting).toHaveBeenCalledWith(
+        OTHER_TEXT_MODEL_ID,
+        undefined
+      );
+      expect(console.warn).toHaveBeenCalledWith("[chat-model-override]", {
+        userId: USER_ID,
+        chatId: CHAT_ID,
+        requestedModelId: TEXT_MODEL_ID,
+        chatModelId: OTHER_TEXT_MODEL_ID,
+      });
+      expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain(
+        SECRET_MESSAGE_TEXT
+      );
     });
 
-    // Assert
-    expect(validateThinkingSetting).toHaveBeenCalledWith(
-      IMAGE_MODEL_ID,
-      undefined
+    it("runs an image chat's own model for a request of another image model", async () => {
+      // Arrange
+      getChatByIdMock.mockResolvedValue(storedChat(IMAGE_MODEL_ID));
+
+      // Act
+      await postTurn(OTHER_IMAGE_MODEL_ID);
+
+      // Assert
+      expect(handlerRunCounts()).toEqual({ text: 0, image: 1, video: 0 });
+      expect(runImageGenerationMock.mock.calls[0][0].model).toBe(
+        IMAGE_MODEL_ID
+      );
+      expect(acquireTurnSlotMock).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "media" })
+      );
+      expect(checkTurnBalanceMock).toHaveBeenCalledWith({
+        userId: USER_ID,
+        mode: "image",
+        estimatedCostUsd: getMediaCostEstimateUsd(IMAGE_MODEL_ID),
+      });
+    });
+
+    it("keeps the request's settings when the request names the chat's own model", async () => {
+      // Arrange
+      getChatByIdMock.mockResolvedValue(storedChat(TEXT_MODEL_ID));
+
+      // Act
+      await postTurn(TEXT_MODEL_ID, { thinkingSetting: REQUEST_THINKING });
+
+      // Assert
+      expect(validateThinkingSetting).toHaveBeenCalledWith(
+        TEXT_MODEL_ID,
+        REQUEST_THINKING
+      );
+      expect(console.warn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("binding a chat", () => {
+    it("derives the model of a legacy chat from its last answer and pins it", async () => {
+      // Arrange
+      arrangeLegacyChatWithAnswer(OTHER_TEXT_MODEL_ID);
+
+      // Act
+      await postTurn(TEXT_MODEL_ID);
+
+      // Assert
+      expect(runTextChatMock.mock.calls[0][0].model).toBe(OTHER_TEXT_MODEL_ID);
+      expect(pinChatModelMock).toHaveBeenCalledWith({
+        chatId: CHAT_ID,
+        modelId: OTHER_TEXT_MODEL_ID,
+        expectedModelId: null,
+      });
+    });
+
+    it("runs a chat pinned to a hidden model on the request's model and rebinds it", async () => {
+      // Arrange
+      getChatByIdMock.mockResolvedValue(storedChat(HIDDEN_MODEL_ID));
+
+      // Act
+      await postTurn(IMAGE_MODEL_ID);
+
+      // Assert
+      expect(handlerRunCounts()).toEqual({ text: 0, image: 1, video: 0 });
+      expect(getLastAssistantModelIdMock).not.toHaveBeenCalled();
+      expect(pinChatModelMock).toHaveBeenCalledWith({
+        chatId: CHAT_ID,
+        modelId: IMAGE_MODEL_ID,
+        expectedModelId: HIDDEN_MODEL_ID,
+      });
+    });
+
+    it("still uses the model of a pinned chat that has no messages", async () => {
+      // Arrange
+      getChatByIdMock.mockResolvedValue(storedChat(OTHER_TEXT_MODEL_ID));
+
+      // Act
+      await postTurn(TEXT_MODEL_ID);
+
+      // Assert
+      expect(runTextChatMock.mock.calls[0][0].model).toBe(OTHER_TEXT_MODEL_ID);
+      expect(getLastAssistantModelIdMock).not.toHaveBeenCalled();
+      expect(pinChatModelMock).not.toHaveBeenCalled();
+    });
+
+    it("reads no messages and pins nothing when the pinned model equals the request's", async () => {
+      // Arrange
+      getChatByIdMock.mockResolvedValue(storedChat(TEXT_MODEL_ID));
+
+      // Act
+      await postTurn(TEXT_MODEL_ID);
+
+      // Assert
+      expect(getLastAssistantModelIdMock).not.toHaveBeenCalled();
+      expect(pinChatModelMock).not.toHaveBeenCalled();
+      expect(runTextChatMock.mock.calls[0][0].model).toBe(TEXT_MODEL_ID);
+    });
+
+    it("writes the request's model when it creates the chat", async () => {
+      // Act
+      await postTurn(IMAGE_MODEL_ID);
+
+      // Assert
+      expect(saveChatMock).toHaveBeenCalledWith(
+        expect.objectContaining({ id: CHAT_ID, modelId: IMAGE_MODEL_ID })
+      );
+      expect(getLastAssistantModelIdMock).not.toHaveBeenCalled();
+      expect(handlerRunCounts()).toEqual({ text: 0, image: 1, video: 0 });
+    });
+
+    it("pins nothing when no turn slot is free", async () => {
+      // Arrange
+      arrangeLegacyChatWithAnswer(OTHER_TEXT_MODEL_ID);
+      acquireTurnSlotMock.mockResolvedValue(null);
+
+      // Act
+      const response = await postTurn(TEXT_MODEL_ID);
+
+      // Assert
+      expect(response.status).toBe(429);
+      expect(pinChatModelMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("another user's chat", () => {
+    it("answers 403 after the slot, without reading its messages or pinning it", async () => {
+      // Arrange
+      getChatByIdMock.mockResolvedValue(
+        storedChat(TEXT_MODEL_ID, OTHER_USER_ID)
+      );
+
+      // Act
+      const response = await postTurn(IMAGE_MODEL_ID);
+
+      // Assert
+      expect(response.status).toBe(403);
+      expect(acquireTurnSlotMock).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "media" })
+      );
+      expect(getLastAssistantModelIdMock).not.toHaveBeenCalled();
+      expect(pinChatModelMock).not.toHaveBeenCalled();
+      expect(saveChatMock).not.toHaveBeenCalled();
+      expect(releaseTurnSlotMock).toHaveBeenCalledTimes(1);
+      expect(handlerRunCounts()).toEqual({ text: 0, image: 0, video: 0 });
+    });
+  });
+
+  describe("a pin that lost a race", () => {
+    it("runs the winner's model when it differs from the request's but has the same mode", async () => {
+      // Arrange
+      arrangeLegacyChatWithAnswer(OTHER_TEXT_MODEL_ID);
+      pinChatModelMock.mockResolvedValue({
+        isPinned: false,
+        currentModelId: THIRD_TEXT_MODEL_ID,
+      });
+
+      // Act
+      await postTurn(TEXT_MODEL_ID, { thinkingSetting: REQUEST_THINKING });
+
+      // Assert
+      expect(runTextChatMock.mock.calls[0][0].model).toBe(THIRD_TEXT_MODEL_ID);
+      expect(validateThinkingSetting).toHaveBeenCalledWith(
+        THIRD_TEXT_MODEL_ID,
+        undefined
+      );
+      expect(checkTurnBalanceMock).toHaveBeenCalledWith({
+        userId: USER_ID,
+        mode: "text",
+        estimatedCostUsd: getMediaCostEstimateUsd(THIRD_TEXT_MODEL_ID),
+      });
+      expect(console.warn).toHaveBeenCalledWith("[chat-model-pin-lost]", {
+        userId: USER_ID,
+        chatId: CHAT_ID,
+        ownModelId: OTHER_TEXT_MODEL_ID,
+        currentModelId: THIRD_TEXT_MODEL_ID,
+        adoptedModelId: THIRD_TEXT_MODEL_ID,
+      });
+      expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain(
+        SECRET_MESSAGE_TEXT
+      );
+    });
+
+    it("answers 409 conflict:chat and frees the slot once when the winner's model has another mode", async () => {
+      // Arrange
+      arrangeLegacyChatWithAnswer(OTHER_TEXT_MODEL_ID);
+      pinChatModelMock.mockResolvedValue({
+        isPinned: false,
+        currentModelId: IMAGE_MODEL_ID,
+      });
+
+      // Act
+      const response = await postTurn(TEXT_MODEL_ID);
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(await readErrorCode(response)).toBe("conflict:chat");
+      expect(releaseTurnSlotMock).toHaveBeenCalledTimes(1);
+      expect(saveMessagesMock).not.toHaveBeenCalled();
+      expect(handlerRunCounts()).toEqual({ text: 0, image: 0, video: 0 });
+    });
+  });
+
+  describe("database failures", () => {
+    it.each([
+      ["reading the chat", () => getChatByIdMock],
+      ["reading the last answer", () => getLastAssistantModelIdMock],
+    ])(
+      "answers 500 before the slot when %s fails",
+      async (_label, pickFailingMock) => {
+        // Arrange
+        getChatByIdMock.mockResolvedValue(storedChat(null));
+        pickFailingMock().mockRejectedValue(
+          new ChatSDKError("bad_request:database")
+        );
+
+        // Act
+        const response = await postTurn(TEXT_MODEL_ID);
+
+        // Assert
+        expect(response.status).toBe(500);
+        expect(acquireTurnSlotMock).not.toHaveBeenCalled();
+        expect(saveMessagesMock).not.toHaveBeenCalled();
+      }
     );
-    expect(validateImageGenSetting).toHaveBeenCalledWith(
-      IMAGE_MODEL_ID,
-      undefined
-    );
-    expect(validateVideoGenSetting).toHaveBeenCalledWith(
-      IMAGE_MODEL_ID,
-      undefined
-    );
-    expect(console.warn).toHaveBeenCalledWith("[chat-model-override]", {
-      userId: USER_ID,
-      chatId: CHAT_ID,
-      requestedModelId: TEXT_MODEL_ID,
-      chatModelId: IMAGE_MODEL_ID,
-    });
-    expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain(
-      SECRET_MESSAGE_TEXT
-    );
-  });
 
-  it("keeps the request's settings when the request names the chat's own model", async () => {
-    // Arrange
-    getChatByIdMock.mockResolvedValue(storedChat(TEXT_MODEL_ID));
+    it("answers 500 and frees the slot once when the pin fails", async () => {
+      // Arrange
+      arrangeLegacyChatWithAnswer(OTHER_TEXT_MODEL_ID);
+      pinChatModelMock.mockRejectedValue(
+        new ChatSDKError("bad_request:database")
+      );
 
-    // Act
-    await postTurn(TEXT_MODEL_ID, { thinkingSetting: REQUEST_THINKING });
+      // Act
+      const response = await postTurn(TEXT_MODEL_ID);
 
-    // Assert
-    expect(validateThinkingSetting).toHaveBeenCalledWith(
-      TEXT_MODEL_ID,
-      REQUEST_THINKING
-    );
-    expect(console.warn).not.toHaveBeenCalled();
-  });
-
-  it("runs the text handler for a chat bound to a text model when an image model is requested", async () => {
-    // Arrange
-    getChatByIdMock.mockResolvedValue(storedChat(TEXT_MODEL_ID));
-
-    // Act
-    await postTurn(IMAGE_MODEL_ID);
-
-    // Assert
-    expect(handlerRunCounts()).toEqual({ text: 1, image: 0, video: 0 });
-    expect(runTextChatMock.mock.calls[0][0].model).toBe(TEXT_MODEL_ID);
-    expect(acquireTurnSlotMock).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "text" })
-    );
-    expect(checkTurnBalanceMock).toHaveBeenCalledWith(
-      expect.objectContaining({ mode: "text" })
-    );
-  });
-
-  it("derives the model of a legacy chat from its last answer and pins it", async () => {
-    // Arrange
-    getChatByIdMock.mockResolvedValue(storedChat(null));
-    getChatModelFactsMock.mockResolvedValue({
-      hasMessages: true,
-      lastAssistantModelId: OTHER_TEXT_MODEL_ID,
-    });
-
-    // Act
-    await postTurn(TEXT_MODEL_ID);
-
-    // Assert
-    expect(runTextChatMock.mock.calls[0][0].model).toBe(OTHER_TEXT_MODEL_ID);
-    expect(pinChatModelMock).toHaveBeenCalledWith({
-      chatId: CHAT_ID,
-      modelId: OTHER_TEXT_MODEL_ID,
-      expectedModelId: null,
+      // Assert
+      expect(response.status).toBe(500);
+      expect(releaseTurnSlotMock).toHaveBeenCalledTimes(1);
+      expect(saveMessagesMock).not.toHaveBeenCalled();
+      expect(handlerRunCounts()).toEqual({ text: 0, image: 0, video: 0 });
     });
   });
 
-  it("runs a chat pinned to a hidden model on the request's model and rebinds it", async () => {
-    // Arrange
-    getChatByIdMock.mockResolvedValue(storedChat(HIDDEN_MODEL_ID));
-    getChatModelFactsMock.mockResolvedValue({
-      hasMessages: true,
-      lastAssistantModelId: OTHER_TEXT_MODEL_ID,
+  describe("refusals before the model is decided", () => {
+    it("does not read the chat for an anonymous request", async () => {
+      // Arrange
+      mockedAuth.mockResolvedValue(null);
+
+      // Act
+      const response = await postTurn(TEXT_MODEL_ID);
+
+      // Assert
+      expect(response.status).toBe(401);
+      expect(getChatByIdMock).not.toHaveBeenCalled();
     });
 
-    // Act
-    await postTurn(TEXT_MODEL_ID);
+    it("does not read the chat for a rate-limited request", async () => {
+      // Arrange
+      checkChatRateLimitMock.mockResolvedValue({ success: false });
 
-    // Assert
-    expect(runTextChatMock.mock.calls[0][0].model).toBe(TEXT_MODEL_ID);
-    expect(pinChatModelMock).toHaveBeenCalledWith({
-      chatId: CHAT_ID,
-      modelId: TEXT_MODEL_ID,
-      expectedModelId: HIDDEN_MODEL_ID,
+      // Act
+      const response = await postTurn(TEXT_MODEL_ID);
+
+      // Assert
+      expect(response.status).toBe(429);
+      expect(getChatByIdMock).not.toHaveBeenCalled();
     });
-  });
-
-  it("pins the request's model again for a bound chat without messages", async () => {
-    // Arrange
-    getChatByIdMock.mockResolvedValue(storedChat(TEXT_MODEL_ID));
-    getChatModelFactsMock.mockResolvedValue({
-      hasMessages: false,
-      lastAssistantModelId: null,
-    });
-
-    // Act
-    await postTurn(IMAGE_MODEL_ID);
-
-    // Assert
-    expect(handlerRunCounts()).toEqual({ text: 0, image: 1, video: 0 });
-    expect(pinChatModelMock).toHaveBeenCalledWith({
-      chatId: CHAT_ID,
-      modelId: IMAGE_MODEL_ID,
-      expectedModelId: TEXT_MODEL_ID,
-    });
-  });
-
-  it("answers 403 for another user's chat after the slot, without reading its messages", async () => {
-    // Arrange
-    getChatByIdMock.mockResolvedValue(storedChat(TEXT_MODEL_ID, OTHER_USER_ID));
-
-    // Act
-    const response = await postTurn(IMAGE_MODEL_ID);
-
-    // Assert
-    expect(response.status).toBe(403);
-    expect(acquireTurnSlotMock).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "media" })
-    );
-    expect(getChatModelFactsMock).not.toHaveBeenCalled();
-    expect(pinChatModelMock).not.toHaveBeenCalled();
-    expect(saveChatMock).not.toHaveBeenCalled();
-    expect(releaseTurnSlotMock).toHaveBeenCalledTimes(1);
-    expect(handlerRunCounts()).toEqual({ text: 0, image: 0, video: 0 });
-  });
-
-  it("pins nothing when no turn slot is free", async () => {
-    // Arrange
-    getChatByIdMock.mockResolvedValue(storedChat(null));
-    acquireTurnSlotMock.mockResolvedValue(null);
-
-    // Act
-    const response = await postTurn(TEXT_MODEL_ID);
-
-    // Assert
-    expect(response.status).toBe(429);
-    expect(pinChatModelMock).not.toHaveBeenCalled();
-  });
-
-  it("uses the winner's model when another turn pinned the chat first in the same mode", async () => {
-    // Arrange
-    getChatByIdMock.mockResolvedValue(storedChat(null));
-    getChatModelFactsMock.mockResolvedValue({
-      hasMessages: true,
-      lastAssistantModelId: OTHER_TEXT_MODEL_ID,
-    });
-    pinChatModelMock.mockResolvedValue({
-      isPinned: false,
-      currentModelId: TEXT_MODEL_ID,
-    });
-
-    // Act
-    await postTurn(TEXT_MODEL_ID);
-
-    // Assert
-    expect(runTextChatMock.mock.calls[0][0].model).toBe(TEXT_MODEL_ID);
-  });
-
-  it("keeps its own model when the winner's model is in another mode", async () => {
-    // Arrange
-    getChatByIdMock.mockResolvedValue(storedChat(null));
-    getChatModelFactsMock.mockResolvedValue({
-      hasMessages: true,
-      lastAssistantModelId: OTHER_TEXT_MODEL_ID,
-    });
-    pinChatModelMock.mockResolvedValue({
-      isPinned: false,
-      currentModelId: IMAGE_MODEL_ID,
-    });
-
-    // Act
-    await postTurn(TEXT_MODEL_ID);
-
-    // Assert
-    expect(handlerRunCounts()).toEqual({ text: 1, image: 0, video: 0 });
-    expect(runTextChatMock.mock.calls[0][0].model).toBe(OTHER_TEXT_MODEL_ID);
-  });
-
-  it("reads no messages and pins nothing when the pinned model equals the request's", async () => {
-    // Arrange
-    getChatByIdMock.mockResolvedValue(storedChat(TEXT_MODEL_ID));
-
-    // Act
-    await postTurn(TEXT_MODEL_ID);
-
-    // Assert
-    expect(getChatModelFactsMock).not.toHaveBeenCalled();
-    expect(pinChatModelMock).not.toHaveBeenCalled();
-    expect(runTextChatMock.mock.calls[0][0].model).toBe(TEXT_MODEL_ID);
-  });
-
-  it("writes the request's model when it creates the chat", async () => {
-    // Act
-    await postTurn(IMAGE_MODEL_ID);
-
-    // Assert
-    expect(saveChatMock).toHaveBeenCalledWith(
-      expect.objectContaining({ id: CHAT_ID, modelId: IMAGE_MODEL_ID })
-    );
-    expect(getChatModelFactsMock).not.toHaveBeenCalled();
-    expect(handlerRunCounts()).toEqual({ text: 0, image: 1, video: 0 });
   });
 });
