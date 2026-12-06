@@ -256,6 +256,13 @@ test.describe("A first send that the server never accepted", () => {
 
     await expect(page.getByText(NOT_FOUND_TEXT)).toHaveCount(0);
     await expect(page.getByTestId(INPUT_TEST_ID)).toBeVisible();
+    // The resume on mount finds nothing: no row, no toast, composer usable.
+    await expect(page.getByTestId("chat-error-row")).toHaveCount(0);
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+    await page.getByTestId(INPUT_TEST_ID).fill("после перезагрузки");
+    await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(
+      "после перезагрузки"
+    );
   });
 
   test("shows an empty chat for a valid id with no chat row", async ({
@@ -273,5 +280,180 @@ test.describe("A first send that the server never accepted", () => {
     await page.goto("/chat/not-a-uuid");
 
     await expect(page.getByText(NOT_FOUND_TEXT)).toBeVisible();
+  });
+});
+
+const ERROR_ROW_TEST_ID = "chat-error-row";
+const RETRY_NAME = "Повторить";
+const RATE_LIMITED_TEXT = "Модель сейчас перегружена запросами";
+const GENERIC_STREAM_TEXT = "Ответ прервался из-за ошибки";
+const RAW_PROVIDER_TEXT = "raw provider text with secrets";
+const SERVER_RUSSIAN_TEXT =
+  "Не удалось обработать запрос из-за ошибки на сервере. Попробуйте ещё раз через минуту.";
+const ENGLISH_SERVER_TEXT =
+  "You need to sign in to view this chat. Please sign in and try again.";
+const UNAUTHORIZED_TEXT = "Сессия закончилась";
+const PARTIAL_TEXT = "частичный ответ до сбоя";
+const DELETE_URL = "**/api/v1/chats/*/messages*";
+const TOO_LONG_TEXT = /Сообщение слишком длинное: 50\s001 из 50\s000 символов/;
+
+/** `start` with a message id and a partial answer, then the error chunk. */
+const fulfillWithErrorChunk = (
+  route: Route,
+  errorText: string
+): Promise<void> =>
+  route.fulfill({
+    status: 200,
+    headers: {
+      "content-type": "text/event-stream",
+      "x-vercel-ai-ui-message-stream": "v1",
+    },
+    body: `${[
+      { type: "start", messageId: crypto.randomUUID() },
+      { type: "start-step" },
+      { type: "text-start", id: "text-1" },
+      { type: "text-delta", id: "text-1", delta: PARTIAL_TEXT },
+      { type: "error", errorText },
+    ]
+      .map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`)
+      .join("")}data: [DONE]\n\n`,
+  });
+
+test.describe("A failed turn in the transcript", () => {
+  test.beforeEach(async ({ page }) => {
+    const loginPage = new LoginPage(page);
+    await loginPage.goto();
+    await loginPage.login(TEST_USER.email, TEST_USER.password);
+    await page.waitForURL(CHAT_URL_REGEX, {
+      timeout: TIMEOUTS.formSubmission,
+    });
+    await page.goto(TEST_URLS.chat);
+    await expect(page.getByTestId(INPUT_TEST_ID)).toBeVisible();
+  });
+
+  test("shows a stream error code inline and retries it", async ({ page }) => {
+    const events: string[] = [];
+    let userMessageId = "";
+    let deletedFromId: string | null = null;
+    await page.route(CHAT_API_URL, (route) => {
+      if (route.request().method() !== "POST") {
+        return route.continue();
+      }
+      const body = route.request().postDataJSON() as {
+        message: { id: string };
+      };
+      userMessageId = body.message.id;
+      events.push("post");
+      return events.filter((event) => event === "post").length === 1
+        ? fulfillWithErrorChunk(route, "chat_stream:rate_limited")
+        : fulfillWithStream(route);
+    });
+    await page.route(DELETE_URL, (route) => {
+      events.push("delete");
+      deletedFromId = new URL(route.request().url()).searchParams.get(
+        "fromMessageId"
+      );
+      return route.fulfill({ status: 204 });
+    });
+
+    await page.getByTestId(INPUT_TEST_ID).fill("сообщение для повтора");
+    await page.getByTestId("send-button").click();
+
+    const row = page.getByTestId(ERROR_ROW_TEST_ID);
+    await expect(row).toContainText(RATE_LIMITED_TEXT);
+    await expect(row).toHaveAttribute("role", "alert");
+    // One place only: the row, not a toast as well.
+    await expect(page.getByText(RATE_LIMITED_TEXT)).toHaveCount(1);
+    await expect(page.getByText(PARTIAL_TEXT)).toBeVisible();
+
+    await row.getByRole("button", { name: RETRY_NAME }).click();
+
+    await expect(page.getByText(ASSISTANT_TEXT)).toBeVisible();
+    await expect(page.getByTestId(ERROR_ROW_TEST_ID)).toHaveCount(0);
+    await expect(page.getByText(PARTIAL_TEXT)).toHaveCount(0);
+    expect(events).toEqual(["post", "delete", "post"]);
+    expect(deletedFromId).toBe(userMessageId);
+    await expect(page.getByTestId(INPUT_TEST_ID)).toBeFocused();
+  });
+
+  test("never shows raw provider text from a stream error", async ({
+    page,
+  }) => {
+    await page.route(CHAT_API_URL, (route) =>
+      route.request().method() === "POST"
+        ? fulfillWithErrorChunk(route, RAW_PROVIDER_TEXT)
+        : route.continue()
+    );
+
+    await page.getByTestId(INPUT_TEST_ID).fill("сообщение");
+    await page.getByTestId("send-button").click();
+
+    await expect(page.getByTestId(ERROR_ROW_TEST_ID)).toContainText(
+      GENERIC_STREAM_TEXT
+    );
+    await expect(page.getByText(RAW_PROVIDER_TEXT)).toHaveCount(0);
+  });
+
+  test("shows the Russian message of a 500 inline and keeps the message", async ({
+    page,
+  }) => {
+    await page.route(CHAT_API_URL, (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({
+            status: 500,
+            json: { code: "internal:chat", message: SERVER_RUSSIAN_TEXT },
+          })
+        : route.continue()
+    );
+
+    await page.getByTestId(INPUT_TEST_ID).fill("сообщение при сбое сервера");
+    await page.getByTestId("send-button").click();
+
+    await expect(page.getByTestId(ERROR_ROW_TEST_ID)).toContainText(
+      SERVER_RUSSIAN_TEXT
+    );
+    await expect(page.getByTestId("message-content")).toHaveCount(1);
+  });
+
+  test("replaces English server text of a 401 with a Russian message", async ({
+    page,
+  }) => {
+    await page.route(CHAT_API_URL, (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({
+            status: 401,
+            json: { code: "unauthorized:chat", message: ENGLISH_SERVER_TEXT },
+          })
+        : route.continue()
+    );
+
+    const text = "сообщение без сессии";
+    await page.getByTestId(INPUT_TEST_ID).fill(text);
+    await page.getByTestId("send-button").click();
+
+    await expect(page.getByText(UNAUTHORIZED_TEXT)).toBeVisible();
+    await expect(page.getByText("You need to sign in")).toHaveCount(0);
+    await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(text);
+  });
+
+  test("stops a message over 50,000 characters before sending it", async ({
+    page,
+  }) => {
+    let requestCount = 0;
+    await page.route(CHAT_API_URL, (route) => {
+      if (route.request().method() === "POST") {
+        requestCount += 1;
+      }
+      return route.continue();
+    });
+
+    const input = page.getByTestId(INPUT_TEST_ID);
+    const text = "а".repeat(50_001);
+    await input.fill(text);
+    await page.getByTestId("send-button").click();
+
+    await expect(page.getByText(TOO_LONG_TEXT)).toBeVisible();
+    await expect(input).toHaveValue(text);
+    expect(requestCount).toBe(0);
   });
 });

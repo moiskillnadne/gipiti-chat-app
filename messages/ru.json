@@ -813,7 +813,8 @@
       "uploading": "Загрузка…",
       "noStylesShort": "У вас ещё нет стилей",
       "noProjectsShort": "У вас ещё нет проектов",
-      "streamingLabel": "Идёт ответ"
+      "streamingLabel": "Идёт ответ",
+      "tooLong": "Сообщение слишком длинное: {count} из {max} символов. Сократите текст."
     },
     "messages": {
       "thinking": "Думаю...",

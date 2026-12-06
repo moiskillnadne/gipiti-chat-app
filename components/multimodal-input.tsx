@@ -27,6 +27,10 @@ import {
 } from "@/lib/ai/models";
 import { formatFileSize } from "@/lib/attachments/attachment-display";
 import { readInputDraft, writeInputDraft } from "@/lib/chat/input-draft";
+import {
+  getTooLongMessageParams,
+  isChatMessageTooLong,
+} from "@/lib/chat/message-limits";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
@@ -56,6 +60,8 @@ type MultimodalInputProps = {
   setAttachments: Dispatch<SetStateAction<Attachment[]>>;
   sendMessage: (message: OutgoingMessage) => Promise<void>;
   className?: string;
+  /** Filled with a function that focuses the textarea. */
+  focusRef?: { current: (() => void) | null };
   // Kept for backward compatibility with chat.tsx; usage UI is hidden in this redesign.
   usage?: AppUsage;
 };
@@ -70,6 +76,7 @@ function PureMultimodalInput({
   setAttachments,
   sendMessage,
   className,
+  focusRef,
 }: MultimodalInputProps) {
   const tCommon = useTranslations("common.toasts");
   const tInput = useTranslations("chat.input");
@@ -77,6 +84,16 @@ function PureMultimodalInput({
   const lightbox = useMediaLightbox();
   const spendBanner = useSpendBanner();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!focusRef) {
+      return;
+    }
+    focusRef.current = () => textareaRef.current?.focus();
+    return () => {
+      focusRef.current = null;
+    };
+  }, [focusRef]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLFormElement>(null);
   const dragCounterRef = useRef(0);
@@ -132,6 +149,12 @@ function PureMultimodalInput({
   };
 
   const submitForm = useCallback(() => {
+    // Refused here, not by the server: the text stays in the composer.
+    if (isChatMessageTooLong(input)) {
+      toast.error(tInput("tooLong", getTooLongMessageParams(input)));
+      return;
+    }
+
     window.history.replaceState({}, "", `/chat/${chatId}`);
 
     sendMessage({
@@ -170,6 +193,7 @@ function PureMultimodalInput({
     width,
     chatId,
     resetHeight,
+    tInput,
   ]);
 
   // A model that rejects PDFs must not receive one, however it was added.
