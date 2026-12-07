@@ -86,4 +86,29 @@ describe("mintSttToken", () => {
     // Assert
     await expect(pending).resolves.toEqual({ status: "failed" });
   });
+
+  it("ignores a gateway rejection that arrives after the timeout fired", async () => {
+    // Arrange
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    let rejectLate: ((reason: Error) => void) | undefined;
+    getToken.mockReturnValue(
+      new Promise<never>((_resolve, reject) => {
+        rejectLate = reject;
+      })
+    );
+
+    // Act
+    const pending = mintSttToken({ modelId: "m/x", ttlSeconds: 60 });
+    await vi.advanceTimersByTimeAsync(5001);
+    const result = await pending;
+    rejectLate?.(new Error("too late"));
+    await vi.advanceTimersByTimeAsync(10);
+    await Promise.resolve();
+
+    // Assert
+    process.off("unhandledRejection", unhandled);
+    expect(result).toEqual({ status: "failed" });
+    expect(unhandled).not.toHaveBeenCalled();
+  });
 });

@@ -30,9 +30,6 @@ export const TOKEN_TTL_SECONDS = 60;
 /** The hourly cron deletes sessions older than this. */
 export const VOICE_SESSION_RETENTION_DAYS = 30;
 
-/** The longest client-reported duration `finish` accepts, in milliseconds. */
-export const MAX_REPORTED_DURATION_MS = 600_000;
-
 const MS_PER_DAY = 86_400_000;
 
 /** Midnight UTC of the day `moment` falls in, and the next midnight. */

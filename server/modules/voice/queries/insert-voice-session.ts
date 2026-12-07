@@ -15,7 +15,7 @@ export const insertVoiceSession = async (
 ): Promise<VoiceSession> => {
   const [created] = await executor
     .insert(voiceSession)
-    .values(values)
+    .values({ ...values, createdAt: values.createdAt ?? new Date() })
     .returning();
 
   return created;

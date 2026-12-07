@@ -12,7 +12,7 @@ export type VoiceSessionFinishDto = ApiOutputs["voiceSessions"]["finish"];
  * error as is: `getVoiceErrorMessage` turns a refusal into a text.
  */
 export const startVoiceSession = (): Promise<VoiceSessionDto> =>
-  api.voiceSessions.start({});
+  api.voiceSessions.start();
 
 /** Reports how long the recording ran. Idempotent on the server. */
 export const finishVoiceSession = (

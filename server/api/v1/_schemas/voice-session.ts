@@ -15,7 +15,10 @@ export const KNOWN_VOICE_FORBIDDEN_REASONS = [
   "cross_site_request",
 ] as const;
 
-/** Longest recording time `finish` accepts, in milliseconds. */
+/**
+ * Longest recording time `finish` accepts, in milliseconds. The single source:
+ * contract files may import nothing from the modules.
+ */
 const MAX_DURATION_MS = 600_000;
 
 export const voiceTooManyRequestsDataSchema = z.object({
@@ -35,8 +38,6 @@ export const voiceTooManyRequestsDataSchema = z.object({
 export const voiceForbiddenDataSchema = z.object({
   reason: openEnum(KNOWN_VOICE_FORBIDDEN_REASONS),
 });
-
-export const startVoiceSessionInputSchema = z.object({});
 
 export const startVoiceSessionOutputSchema = z.object({
   id: z

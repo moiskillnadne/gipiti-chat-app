@@ -229,4 +229,23 @@ describe("startVoiceSession", () => {
       userId: USER_ID,
     });
   });
+
+  it("still answers upstream_failed, logging without the token, when the cleanup fails", async () => {
+    // Arrange
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    vi.mocked(mintSttToken).mockResolvedValue({ status: "failed" });
+    vi.mocked(deleteVoiceSessionOfUser).mockRejectedValue(
+      new Error("connection lost")
+    );
+
+    // Act
+    const result = await start();
+
+    // Assert
+    expect(result).toEqual({ status: "upstream_failed" });
+    expect(console.error).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ userId: USER_ID, sessionId: SESSION_ID })
+    );
+  });
 });

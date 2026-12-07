@@ -9,7 +9,6 @@ import {
 import {
   finishVoiceSessionInputSchema,
   finishVoiceSessionOutputSchema,
-  startVoiceSessionInputSchema,
   startVoiceSessionOutputSchema,
 } from "@/server/api/v1/_schemas/voice-session";
 import {
@@ -40,7 +39,6 @@ export const voiceSessionsContract = {
       ].join("\n"),
       tags: VOICE_SESSIONS_TAGS,
     })
-    .input(startVoiceSessionInputSchema)
     .output(startVoiceSessionOutputSchema),
 
   finish: oc

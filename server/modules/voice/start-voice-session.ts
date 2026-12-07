@@ -152,10 +152,24 @@ export const startVoiceSession = async ({
     ttlSeconds: TOKEN_TTL_SECONDS,
   });
   if (minted.status === "failed") {
-    await deleteVoiceSessionOfUser({
-      sessionId: reservation.sessionId,
-      userId,
-    });
+    // A failed cleanup must not turn the 502 into a 500; the cron removes
+    // an orphaned reservation with the rest of the old rows.
+    try {
+      await deleteVoiceSessionOfUser({
+        sessionId: reservation.sessionId,
+        userId,
+      });
+    } catch (error) {
+      console.error(
+        "[voice] removing the reservation after a failed mint failed",
+        {
+          userId,
+          sessionId: reservation.sessionId,
+          errorName: error instanceof Error ? error.name : typeof error,
+          errorMessage: error instanceof Error ? error.message : "unknown",
+        }
+      );
+    }
 
     return { status: "upstream_failed" };
   }
