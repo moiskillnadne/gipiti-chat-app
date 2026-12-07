@@ -1,4 +1,3 @@
-import { getApiErrorCode } from "@/client/shared/api/errors";
 import {
   startVoiceSession,
   type VoiceSessionDto,
@@ -28,8 +27,14 @@ type AttemptOutcome =
   | { type: "done" }
   | { type: "retry"; failure: VoiceDictationError };
 
+/**
+ * Only a lost connection (`fetch` rejects with a TypeError) is worth a second
+ * start. Every answer of the API is final. A 502 is final too: the gateway
+ * refused, and a second start would spend another of the 30 starts per
+ * 10 minutes.
+ */
 const isRetriableStartError = (error: unknown): boolean =>
-  error instanceof TypeError || getApiErrorCode(error) === "UPSTREAM_ERROR";
+  error instanceof TypeError;
 
 /**
  * One session: starts it, connects and streams until the audio ends. A failure
