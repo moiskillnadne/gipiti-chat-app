@@ -31,6 +31,14 @@ vi.mock("@/server/modules/uploads/cleanup-stale-uploads", () => ({
   cleanupStaleUploads: cleanupStaleUploadsMock,
 }));
 
+// Deleting old voice sessions has its own integration test.
+const { deleteVoiceSessionsMock } = vi.hoisted(() => ({
+  deleteVoiceSessionsMock: vi.fn(),
+}));
+vi.mock("@/server/modules/voice/queries/delete-old-voice-sessions", () => ({
+  deleteVoiceSessionsCreatedBefore: deleteVoiceSessionsMock,
+}));
+
 // Minimal Drizzle stand-in: `update().set().where().returning()` resolves to
 // the rows the UPDATE would return, `delete().where().returning()` to the rows
 // the DELETE would return. Which rows match is covered by the integration test.
@@ -97,6 +105,7 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
     cleanupStaleUploadsMock
       .mockReset()
       .mockResolvedValue({ deleted: 6, skipped: 1 });
+    deleteVoiceSessionsMock.mockReset().mockResolvedValue(7);
   });
 
   it("returns 401 without the cron secret and touches nothing", async () => {
@@ -150,6 +159,7 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
       deletedRefreshTokens: 5,
       deletedUploads: 6,
       skippedUploads: 1,
+      deletedVoiceSessions: 7,
       timestamp: expect.any(String),
       message:
         "Marked 3 payment intents as expired. Deleted 2 old payment intents.",

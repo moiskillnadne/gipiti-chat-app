@@ -49,6 +49,7 @@
     "@vercel/speed-insights": "^2.0.0",
     "@vercel/toolbar": "^0.2.6",
     "ai": "6.0.343",
+    "ai-v7": "npm:ai@7.1.1",
     "bcrypt-ts": "^5.0.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

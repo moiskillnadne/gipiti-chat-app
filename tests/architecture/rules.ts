@@ -15,6 +15,7 @@ export type RuleId =
   | "mock-specifier"
   | "response-validation-plugin"
   | "server-caller-read-only"
+  | "ai-sdk-v7-isolation"
   | "target-structure"
   | "fsd-layers";
 
@@ -156,6 +157,33 @@ const serverCallerReadOnly: EdgeRule = (module, edge) => {
           'route handlers and "use server" modules must not use the in-process caller; it is for server components',
       }
     : null;
+};
+
+const AI_SDK_V7_PACKAGE = "ai-v7";
+// The second AI SDK major (alias of `ai@7`), installed only for live voice
+// dictation. Chat stays on `ai` 6; this keeps the two from mixing. The client
+// folder loads it with a dynamic `import("ai-v7")`, which the import graph
+// collects as a value import.
+const AI_SDK_V7_ALLOWED_DIRS = [
+  "server/integrations/gateway-stt/",
+  "components/composer/voice/",
+];
+
+/**
+ * A value import of the `ai-v7` alias is allowed only from the voice
+ * dictation code. `import type` is allowed anywhere.
+ */
+const aiSdkV7Isolation: EdgeRule = (module, edge) => {
+  if (edge.packageName !== AI_SDK_V7_PACKAGE || edge.isTypeOnly) {
+    return null;
+  }
+
+  return AI_SDK_V7_ALLOWED_DIRS.some((dir) => isUnder(module.path, dir))
+    ? null
+    : {
+        rule: "ai-sdk-v7-isolation",
+        message: `"${AI_SDK_V7_PACKAGE}" may be imported (as a value) only from ${AI_SDK_V7_ALLOWED_DIRS.join(" and ")}`,
+      };
 };
 
 const INDEX_SUFFIX_PATTERN = /\/index$/;
@@ -337,6 +365,7 @@ const BOUNDARY_RULES: EdgeRule[] = [
   clientImportsServerCode,
   responseValidationPlugin,
   serverCallerReadOnly,
+  aiSdkV7Isolation,
   targetStructure,
   fsdLayers,
 ];

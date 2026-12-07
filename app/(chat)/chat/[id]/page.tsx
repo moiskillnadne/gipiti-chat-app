@@ -6,6 +6,7 @@ import {
   resolveChatModelId,
 } from "@/lib/chat/chat-model";
 import { isValidUUID } from "@/lib/utils";
+import { isVoiceInputEnabled } from "@/server/flags";
 import { auth } from "@/server/modules/auth/next-auth";
 import { getChatById } from "@/server/modules/chat/queries/get-chat-by-id";
 import { getMessagesByChatId } from "@/server/modules/chat/queries/get-messages-by-chat-id";
@@ -30,6 +31,8 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
     return notFound();
   }
 
+  // One read per render, shared by both ways of rendering the chat below.
+  const hasVoiceInput = await isVoiceInputEnabled();
   const chat = await getChatById({ id });
 
   // The chat row is created by the first `POST /api/chat`. A send that never
@@ -48,6 +51,7 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
           id={id}
           initialMessages={[]}
           isReadonly={false}
+          isVoiceInputEnabled={hasVoiceInput}
         />
       </ModelProvider>
     );
@@ -84,6 +88,7 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
         initialLastContext={chat.lastContext ?? undefined}
         initialMessages={uiMessages}
         isReadonly={session?.user?.id !== chat.userId}
+        isVoiceInputEnabled={hasVoiceInput}
       />
     </ModelProvider>
   );
