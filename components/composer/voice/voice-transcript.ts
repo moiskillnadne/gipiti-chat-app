@@ -32,6 +32,12 @@ const WHITESPACE_RUN = /\s+/g;
 const normalizeWhitespace = (text: string): string =>
   text.replace(WHITESPACE_RUN, " ").trim();
 
+const PUNCTUATION = /[^\p{L}\p{N}\s]/gu;
+
+/** For comparing only: case, punctuation and spacing differences do not count. */
+const normalizeForComparison = (text: string): string =>
+  normalizeWhitespace(text.toLowerCase().replace(PUNCTUATION, ""));
+
 const TRAILING_WHITESPACE = /\s$/;
 const LEADING_WHITESPACE = /^\s/;
 
@@ -57,7 +63,9 @@ const applyFinal = (
   const settled = getVoiceCommittedText(transcript);
   const isWholeSession =
     settled.length === 0 ||
-    normalizeWhitespace(finalText).startsWith(normalizeWhitespace(settled));
+    normalizeForComparison(finalText).startsWith(
+      normalizeForComparison(settled)
+    );
   if (isWholeSession) {
     // The text of the whole session (the usual case): it replaces everything.
     return { finalized: finalText, committed: "", interim: "" };

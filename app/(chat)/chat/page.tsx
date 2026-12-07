@@ -14,10 +14,10 @@ export default async function Page() {
   }
 
   const id = generateUUID();
-  const [modelProviderProps, hasVoiceInput] = await Promise.all([
-    loadModelProviderProps(null),
-    isVoiceInputEnabled(),
-  ]);
+  // Sequential on purpose: in dev, reading cookies() alongside a flag
+  // evaluation once failed with "cookies() inside after()".
+  const modelProviderProps = await loadModelProviderProps(null);
+  const hasVoiceInput = await isVoiceInputEnabled();
 
   return (
     <ModelProvider key={id} {...modelProviderProps}>

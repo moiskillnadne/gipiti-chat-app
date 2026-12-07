@@ -4,8 +4,8 @@
  * with `audioWorklet.addModule("/voice/pcm-worklet.js")`.
  *
  * Takes the microphone at the device's native rate (`sampleRate`), downmixes to
- * mono, resamples linearly to the session's rate and posts raw PCM16
- * little-endian chunks of about 100 ms plus the RMS level of each chunk.
+ * mono, downsamples (a box filter: the average of each window) to the session's
+ * rate and posts raw PCM16 little-endian chunks of about 100 ms plus the RMS level of each chunk.
  *
  * The target rate is known only after the server has opened the session, so
  * until a `{ type: "config", targetSampleRateHz }` message arrives the input is

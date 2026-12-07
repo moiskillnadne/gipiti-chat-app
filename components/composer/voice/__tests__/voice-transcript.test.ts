@@ -115,4 +115,22 @@ describe("reduceVoiceTranscript with a final", () => {
 
     expect(getVoiceTranscriptText(transcript)).toBe("раз два три четыре");
   });
+
+  it("treats a cumulative final with other case and punctuation as the whole text", () => {
+    const transcript = play([
+      { type: "final", text: "привет" },
+      { type: "final", text: "Привет, мир" },
+    ]);
+
+    expect(getVoiceTranscriptText(transcript)).toBe("Привет, мир");
+  });
+
+  it("replaces deltas with a single final that punctuates them differently", () => {
+    const transcript = play([
+      { type: "delta", delta: "привет мир" },
+      { type: "final", text: "Привет, мир." },
+    ]);
+
+    expect(getVoiceTranscriptText(transcript)).toBe("Привет, мир.");
+  });
 });
