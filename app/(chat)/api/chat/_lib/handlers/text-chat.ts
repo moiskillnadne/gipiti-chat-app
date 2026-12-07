@@ -32,15 +32,13 @@ import { generatePdf } from "@/lib/ai/tools/generate-pdf";
 import { generateTxt } from "@/lib/ai/tools/generate-txt";
 import { webSearch } from "@/lib/ai/tools/web-search";
 import type { AppUsage } from "@/lib/usage";
-import {
-  isGeminiSignatureDebugEnabled,
-  isProductionEnvironment,
-} from "@/server/env";
+import { isGeminiSignatureDebugEnabled } from "@/server/env";
 import { sanitizeFilePartsForModel } from "@/server/modules/chat/drop-unparsable-file-parts";
 import { chargeUsageSafe } from "../charge";
 import type { ChatTurnContext, StreamWriter } from "../context";
 import { adaptUiChunksForClients } from "../legacy-ui-chunks";
 import { toStreamErrorCode } from "../stream-error-code";
+import { buildTextTurnTelemetry } from "../text-turn-telemetry";
 import {
   type ToolCallsNotRunStep,
   warnIfToolCallsNotRun,
@@ -490,10 +488,7 @@ async function streamTextTurn(
       return {};
     },
     tools: chatTools,
-    telemetry: {
-      isEnabled: isProductionEnvironment,
-      functionId: "stream-text",
-    },
+    telemetry: buildTextTurnTelemetry(),
     onEnd: async ({ finalStep, usage: turnUsage, steps }) => {
       // `turnUsage` is the sum over all steps and only decides whether the turn
       // used anything. The charge and the stored record must stay what they were

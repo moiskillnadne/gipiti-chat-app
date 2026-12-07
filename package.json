@@ -30,6 +30,7 @@
   "dependencies": {
     "@ai-sdk/gateway": "4.0.163",
     "@ai-sdk/google": "4.0.133",
+    "@ai-sdk/otel": "1.0.191",
     "@ai-sdk/provider": "4.0.40",
     "@ai-sdk/react": "4.0.196",
     "@flags-sdk/vercel": "^1.4.5",

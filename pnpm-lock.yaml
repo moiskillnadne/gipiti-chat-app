@@ -14,6 +14,9 @@ importers:
       '@ai-sdk/google':
         specifier: 4.0.133
         version: 4.0.133(zod@3.25.76)
+      '@ai-sdk/otel':
+        specifier: 1.0.191
+        version: 1.0.191(zod@3.25.76)
       '@ai-sdk/provider':
         specifier: 4.0.40
         version: 4.0.40
@@ -275,6 +278,10 @@ packages:
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
+
+  '@ai-sdk/otel@1.0.191':
+    resolution: {integrity: sha512-n9JZr8p3fDIl3jdZROkitRRM6bqzFSLpzv3mo26KYGlbSeNZWVHgDR9doV8fx413fJNaMthDKebKCXaGNiM+WA==}
+    engines: {node: '>=22'}
 
   '@ai-sdk/provider-utils@5.0.88':
     resolution: {integrity: sha512-uo+8dBXdAMFSszHEKz29N3iY8WtK5fQQytcw4DDXPAfxq8vCfmVfq7bOJiAJpRCfBTihQKWVQd2Pc/2UTuctEg==}
@@ -5981,6 +5988,14 @@ snapshots:
       cross-spawn: 7.0.6
       pkce-challenge: 5.0.2
       zod: 3.25.76
+
+  '@ai-sdk/otel@1.0.191(zod@3.25.76)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.40
+      '@opentelemetry/api': 1.9.1
+      ai: 7.1.1(zod@3.25.76)
+    transitivePeerDependencies:
+      - zod
 
   '@ai-sdk/provider-utils@5.0.88(zod@3.25.76)':
     dependencies:
