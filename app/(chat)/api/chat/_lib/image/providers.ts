@@ -484,6 +484,9 @@ const multimodalImageProvider: ImageProvider = async ({
   let finishReason: string | undefined;
   let textPreview = "";
   let hasFinishedStep = false;
+  // SDK 7 delivers a file produced inside the model's reasoning as its own part
+  // (SDK 6 sent it as `file`). It is used only when no `file` part arrives.
+  let reasoningFile: { base64: string; mediaType: string } | undefined;
   const deltaCounts: Record<string, number> = {};
 
   for await (const delta of result.stream) {
@@ -513,6 +516,16 @@ const multimodalImageProvider: ImageProvider = async ({
       if (fileBase64) {
         base64 = fileBase64;
         mediaType = delta.file.mediaType;
+      }
+    }
+
+    if (delta.type === "reasoning-file") {
+      const reasoningFileBase64 = delta.file.base64;
+      if (reasoningFileBase64) {
+        reasoningFile = {
+          base64: reasoningFileBase64,
+          mediaType: delta.file.mediaType,
+        };
       }
     }
 
@@ -554,6 +567,14 @@ const multimodalImageProvider: ImageProvider = async ({
         }
       }
     }
+  }
+
+  if (!base64 && reasoningFile) {
+    console.warn("[image-generation] using the file from reasoning", {
+      modelId,
+    });
+    base64 = reasoningFile.base64;
+    mediaType = reasoningFile.mediaType;
   }
 
   // An aborted streamText ends its stream quietly instead of throwing, and its

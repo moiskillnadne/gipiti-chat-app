@@ -1,5 +1,8 @@
-import type { LanguageModelV3StreamPart } from "@ai-sdk/provider";
-import { MockLanguageModelV3 } from "ai/test";
+import type {
+  LanguageModelV3StreamPart,
+  LanguageModelV4StreamPart,
+} from "@ai-sdk/provider";
+import { MockLanguageModelV3, MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatMessage } from "@/lib/types";
@@ -13,7 +16,9 @@ import type { ImageGenInput } from "../image/types";
 // builds that part when the model stream ends.
 
 const { modelHolder, stopHolder } = vi.hoisted(() => ({
-  modelHolder: { current: undefined as MockLanguageModelV3 | undefined },
+  modelHolder: {
+    current: undefined as MockLanguageModelV3 | MockLanguageModelV4 | undefined,
+  },
   stopHolder: { beforeFinishStep: undefined as (() => void) | undefined },
 }));
 
@@ -85,6 +90,37 @@ const finishPart: LanguageModelV3StreamPart = {
   providerMetadata: { gateway: { cost: GATEWAY_COST_USD } },
 };
 
+const finishPartV4: LanguageModelV4StreamPart = {
+  type: "finish",
+  finishReason: { unified: "stop", raw: "stop" },
+  usage: {
+    inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+    outputTokens: { total: 5, text: 5, reasoning: 0 },
+  },
+  providerMetadata: { gateway: { cost: GATEWAY_COST_USD } },
+};
+
+/** A V4 model (only V4 can emit `reasoning-file`) that streams the given parts. */
+const buildV4Model = (
+  parts: LanguageModelV4StreamPart[]
+): MockLanguageModelV4 =>
+  new MockLanguageModelV4({
+    doStream: async () => ({
+      stream: new ReadableStream<LanguageModelV4StreamPart>({
+        start(controller) {
+          controller.enqueue({ type: "stream-start", warnings: [] });
+          for (const part of parts) {
+            controller.enqueue(part);
+          }
+          controller.enqueue(finishPartV4);
+          controller.close();
+        },
+      }),
+    }),
+  });
+
+const REASONING_BASE64 = "cmVhc29uaW5nIGltYWdl";
+
 const buildInput = (abortSignal: AbortSignal): ImageGenInput => ({
   modelId: "image-test-model",
   prompt: "a red fox",
@@ -120,6 +156,7 @@ const buildImageModel = (fileData: string | Uint8Array): MockLanguageModelV3 =>
 
 describe("multimodal image provider with the real streamText", () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     stopHolder.beforeFinishStep = undefined;
     vi.spyOn(console, "warn").mockReturnValue(undefined);
     vi.spyOn(console, "error").mockReturnValue(undefined);
@@ -155,5 +192,61 @@ describe("multimodal image provider with the real streamText", () => {
     expect(result.base64).toBe(IMAGE_BASE64);
     expect(result.mediaType).toBe("image/png");
     expect(result.costUsd).toBeCloseTo(0.04, 12);
+  });
+
+  it("takes the file part over a reasoning file", async () => {
+    // Arrange
+    modelHolder.current = buildV4Model([
+      {
+        type: "reasoning-file",
+        mediaType: "image/jpeg",
+        data: { type: "data", data: REASONING_BASE64 },
+      },
+      {
+        type: "file",
+        mediaType: "image/png",
+        data: { type: "data", data: IMAGE_BASE64 },
+      },
+    ]);
+    const warn = vi.spyOn(console, "warn");
+
+    // Act
+    const result = await resolveImageProvider("image-test-model")(
+      buildInput(new AbortController().signal)
+    );
+
+    // Assert
+    expect(result.base64).toBe(IMAGE_BASE64);
+    expect(result.mediaType).toBe("image/png");
+    expect(warn).not.toHaveBeenCalledWith(
+      "[image-generation] using the file from reasoning",
+      expect.anything()
+    );
+  });
+
+  it("falls back to a reasoning file when no file part arrives, and warns", async () => {
+    // Arrange
+    modelHolder.current = buildV4Model([
+      {
+        type: "reasoning-file",
+        mediaType: "image/jpeg",
+        data: { type: "data", data: REASONING_BASE64 },
+      },
+    ]);
+    const warn = vi.spyOn(console, "warn");
+
+    // Act
+    const result = await resolveImageProvider("image-test-model")(
+      buildInput(new AbortController().signal)
+    );
+
+    // Assert
+    expect(result.base64).toBe(REASONING_BASE64);
+    expect(result.mediaType).toBe("image/jpeg");
+    expect(result.costUsd).toBeCloseTo(0.04, 12);
+    expect(warn).toHaveBeenCalledWith(
+      "[image-generation] using the file from reasoning",
+      expect.objectContaining({ modelId: "image-test-model" })
+    );
   });
 });

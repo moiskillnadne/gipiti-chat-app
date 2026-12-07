@@ -16,6 +16,7 @@ import {
   closeStreamOnForcedAbort,
   createTurnLifecycle,
   createTurnSettlement,
+  ON_CHUNK_FORWARDED_TYPES,
   type TurnOutcome,
   waitForSettlement,
 } from "../turn-lifecycle";
@@ -136,6 +137,9 @@ function setup({
   abortOptions,
   bill,
   billError,
+  tracker: trackerOverride,
+  watchdog,
+  afterLifecycleChunk,
 }: {
   tools?: Parameters<typeof streamText>[0]["tools"];
   /** Replace the turn abort (e.g. to abort with a non-AbortError reason). */
@@ -145,11 +149,17 @@ function setup({
   bill?: BillAborted;
   /** What billing does with a turn whose stream failed (default: nothing). */
   billError?: BillErrored;
+  /** Replace the tracker (e.g. with a recording wrapper). */
+  tracker?: ReturnType<typeof createInFlightStepTracker>;
+  /** Fed by the lifecycle like the real watchdog. */
+  watchdog?: Parameters<typeof createTurnLifecycle>[0]["watchdog"];
+  /** Called with every chunk `streamText` reports, after the lifecycle saw it. */
+  afterLifecycleChunk?: (chunk: { type: string }) => void;
 } = {}) {
   const { model, push, fail, rejectNextRequest, calls } =
     createControlledModel();
   const turnAbort = abortControl ?? createTurnAbort(abortOptions);
-  const tracker = createInFlightStepTracker();
+  const tracker = trackerOverride ?? createInFlightStepTracker();
   const settlement = createTurnSettlement();
   const outcomes: TurnOutcome[] = [];
   const billAborted = vi.fn<BillAborted>(bill ?? (() => Promise.resolve()));
@@ -165,6 +175,7 @@ function setup({
     billAborted,
     billErrored,
     onOutcome: (outcome) => outcomes.push(outcome),
+    watchdog,
   });
 
   const result = streamText({
@@ -174,6 +185,10 @@ function setup({
     stopWhen: stepCountIs(5),
     abortSignal: turnAbort.signal,
     ...lifecycle.callbacks,
+    onChunk: (event) => {
+      lifecycle.callbacks.onChunk(event);
+      afterLifecycleChunk?.(event.chunk);
+    },
     onError: () => lifecycle.onStreamError(),
     // Same decision as text-chat.ts: it lives in the lifecycle.
     onFinish: ({ totalUsage }) => {
@@ -1429,5 +1444,78 @@ describe("waitForSettlement", () => {
 
     // Timed out: the caller learns billing is still running.
     expect(result).toBe(false);
+  });
+});
+
+describe("which chunks reach the tracker and the watchdog", () => {
+  it("a stop requested right after a tool-error chunk waits for the end of the step", async () => {
+    // Arrange: the stop is requested after the lifecycle has seen `tool-error`.
+    const broken = tool({
+      description: "broken tool",
+      inputSchema: z.object({}),
+      execute: (): Promise<string> => Promise.reject(new Error("tool failed")),
+    });
+    const ref: { h?: Harness } = {};
+    const h = setup({
+      tools: { broken },
+      afterLifecycleChunk: (chunk) => {
+        if (chunk.type === "tool-error") {
+          ref.h?.turnAbort.requestAbort();
+        }
+      },
+    });
+    ref.h = h;
+
+    // Act
+    await h.push(
+      textStart(),
+      textDelta("Trying"),
+      { type: "tool-call", toolCallId: "e", toolName: "broken", input: "{}" },
+      toolCallsFinish
+    );
+    await h.finished();
+
+    // Assert: the finished step is billed, not an estimate for a running one
+    expect(h.billAborted).toHaveBeenCalledTimes(1);
+    const billed = h.billAborted.mock.calls[0]?.[0];
+    expect(billed?.atStepBoundary).toBe(true);
+    expect(billed?.steps).toHaveLength(1);
+  });
+
+  it("only the SDK 6 chunk types are passed on in a plain text turn", async () => {
+    // Arrange
+    const trackerTypes: string[] = [];
+    const watchdogTypes: string[] = [];
+    const realTracker = createInFlightStepTracker();
+    const recordingTracker: typeof realTracker = {
+      ...realTracker,
+      onChunk: (chunk) => {
+        trackerTypes.push(chunk.type);
+        realTracker.onChunk(chunk);
+      },
+    };
+    const allTypes: string[] = [];
+    const h = setup({
+      tracker: recordingTracker,
+      watchdog: {
+        noteChunk: (chunk) => watchdogTypes.push(chunk.type),
+        noteStepFinished: vi.fn(),
+      },
+      afterLifecycleChunk: (chunk) => allTypes.push(chunk.type),
+    });
+
+    // Act
+    await h.push(textStart(), textDelta("Done"), stopFinish);
+    await h.finished();
+
+    // Assert: the SDK did report more types than were passed on
+    expect(allTypes.some((type) => !ON_CHUNK_FORWARDED_TYPES.has(type))).toBe(
+      true
+    );
+    expect(trackerTypes).toEqual(["text-delta"]);
+    expect(watchdogTypes).toEqual(["text-delta"]);
+    for (const type of [...trackerTypes, ...watchdogTypes]) {
+      expect(ON_CHUNK_FORWARDED_TYPES.has(type)).toBe(true);
+    }
   });
 });

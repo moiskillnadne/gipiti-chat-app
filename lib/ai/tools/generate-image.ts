@@ -97,6 +97,9 @@ Example prompt transformation:
       let usageMetadata: ImageUsageMetadata | undefined;
       let totalCostUsd: string | undefined;
       let streamError: unknown;
+      // SDK 7 delivers a file produced inside the model's reasoning as its own
+      // part (SDK 6 sent it as `file`). It is uploaded only if no `file` did.
+      let reasoningFile: { base64: string; mediaType: string } | undefined;
 
       // Forward the existing image as an edit base only when the model asked to
       // edit AND we actually resolved one from history; otherwise text-to-image.
@@ -145,6 +148,16 @@ Example prompt transformation:
           }
         }
 
+        if (type === "reasoning-file") {
+          const reasoningFileBase64 = delta.file.base64;
+          if (reasoningFileBase64) {
+            reasoningFile = {
+              base64: reasoningFileBase64,
+              mediaType: delta.file.mediaType,
+            };
+          }
+        }
+
         if (type === "finish-step") {
           // Read from the part: after a stop, the result's promise rejects at once.
           const metadata = delta.providerMetadata;
@@ -158,6 +171,17 @@ Example prompt transformation:
             totalCostUsd = metadata.gateway?.cost?.toString();
           }
         }
+      }
+
+      if (!imageUrl && reasoningFile) {
+        console.warn("[generate-image] using the file from reasoning", {
+          modelId: IMAGE_MODEL_ID,
+        });
+        imageUrl = await uploadGeneratedImage(
+          reasoningFile.base64,
+          reasoningFile.mediaType,
+          { watermark: await isFreeUserById(userId) }
+        );
       }
 
       if (imageUrl) {

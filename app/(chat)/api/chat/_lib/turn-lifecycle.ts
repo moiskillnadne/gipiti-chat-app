@@ -49,6 +49,27 @@ type ErroredBillingInput = {
  */
 const LATE_BILLED_TOOLS = ["generateImage"];
 
+/**
+ * The chunk types AI SDK 6 passed to `onChunk`. SDK 7 passes every stream part,
+ * and the tracker and the watchdog stay on the SDK 6 set on purpose:
+ *  - a `tool-error` part would clear the tracker's pending tool call before the
+ *    step ends, so a Stop between `tool-error` and the end of the step would
+ *    abort at once and bill an estimate, instead of waiting for the step's end
+ *    and billing its real usage;
+ *  - parts such as `start-step`, `finish-step`, `text-start` and `finish` would
+ *    count as provider activity for the watchdog.
+ */
+export const ON_CHUNK_FORWARDED_TYPES: ReadonlySet<string> = new Set([
+  "text-delta",
+  "reasoning-delta",
+  "source",
+  "tool-call",
+  "tool-result",
+  "tool-input-start",
+  "tool-input-delta",
+  "raw",
+]);
+
 /** The part of `streamText`'s `totalUsage` the finish decision looks at. */
 type FinishUsage = { inputTokens?: number; outputTokens?: number };
 
@@ -157,6 +178,9 @@ export function createTurnLifecycle({
       }: {
         chunk: Parameters<typeof tracker.onChunk>[0];
       }) => {
+        if (!ON_CHUNK_FORWARDED_TYPES.has(chunk.type)) {
+          return;
+        }
         tracker.onChunk(chunk);
         watchdog?.noteChunk(chunk, tracker.pendingToolCalls());
       },
