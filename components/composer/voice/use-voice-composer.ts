@@ -22,6 +22,15 @@ import {
 } from "./use-voice-support";
 import type { VoiceDictation } from "./voice-dictation-types";
 import {
+  armSendIntent,
+  clearSendIntent,
+  NO_SEND_INTENT,
+  recordSendIntentResult,
+  resolveSendIntent,
+  settleSendIntentWithoutResult,
+  type VoiceSendIntent,
+} from "./voice-send-intent";
+import {
   captureVoiceInsertionPoint,
   mergeVoiceResult,
   mergeVoiceText,
@@ -44,6 +53,12 @@ type UseVoiceComposerOptions = {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   /** The composer form, for the Esc and Enter keys. */
   containerRef: RefObject<HTMLElement | null>;
+  /**
+   * Called once, after `finishAndSend` and the final text has landed in
+   * `input` (so the callback sees the merged text). It decides whether the
+   * message can really go out.
+   */
+  onSendAfterDictation?: () => void;
 };
 
 export type VoiceComposer = {
@@ -61,6 +76,8 @@ export type VoiceComposer = {
   announcement: string;
   toggle: () => void;
   finish: () => void;
+  /** Finishes, then sends the message once the final text is in `input`. */
+  finishAndSend: () => void;
   cancel: () => void;
 };
 
@@ -77,6 +94,7 @@ export const useVoiceComposer = ({
   setInput,
   textareaRef,
   containerRef,
+  onSendAfterDictation,
 }: UseVoiceComposerOptions): VoiceComposer => {
   const tVoice = useTranslations("chat.input.voice");
   const isSupported = useIsVoiceDictationSupported();
@@ -87,6 +105,9 @@ export const useVoiceComposer = ({
   const dictationStartRef = useRef<DictationStart | null>(null);
   const latestRef = useRef({ chatId, input });
   latestRef.current = { chatId, input };
+  const onSendAfterDictationRef = useRef(onSendAfterDictation);
+  onSendAfterDictationRef.current = onSendAfterDictation;
+  const sendIntentRef = useRef<VoiceSendIntent>(NO_SEND_INTENT);
   const pendingCaretRef = useRef<{ value: string; caret: number } | null>(null);
 
   const handleResult = useCallback(
@@ -106,6 +127,10 @@ export const useVoiceComposer = ({
         text,
       });
       pendingCaretRef.current = { value: merged.value, caret: merged.caret };
+      sendIntentRef.current = recordSendIntentResult(
+        sendIntentRef.current,
+        merged.value
+      );
       setInput(merged.value);
     },
     [setInput, tVoice]
@@ -114,6 +139,8 @@ export const useVoiceComposer = ({
   // The composer goes away mid-dictation (the user opened another chat): the
   // words are not lost, they join the draft of the chat where they began.
   const handleAbandon = useCallback((text: string) => {
+    // An abandoned run never sends: the words only join the old chat's draft.
+    sendIntentRef.current = clearSendIntent();
     const started = dictationStartRef.current;
     dictationStartRef.current = null;
     if (!started) {
@@ -156,18 +183,38 @@ export const useVoiceComposer = ({
           : null
       ),
     };
+    sendIntentRef.current = clearSendIntent();
     dictationStartRef.current = started;
     setDictationStart(started);
     setAnnouncement("");
     dictation.start();
   }, [chatId, dictation, input, phase, textareaRef]);
 
+  const finishAndSend = useCallback(() => {
+    if (phase !== "recording") {
+      return;
+    }
+    sendIntentRef.current = armSendIntent();
+    dictation.finish();
+  }, [dictation, phase]);
+
   const cancel = useCallback(() => {
+    sendIntentRef.current = clearSendIntent();
     dictationStartRef.current = null;
     setDictationStart(null);
     setAnnouncement("");
     dictation.cancel();
   }, [dictation]);
+
+  // The run ended without a result (nothing heard, an error): the promise to
+  // send is void, or a later manual edit could trigger it.
+  useEffect(() => {
+    if (phase === "idle") {
+      sendIntentRef.current = settleSendIntentWithoutResult(
+        sendIntentRef.current
+      );
+    }
+  }, [phase]);
 
   useEffect(() => {
     if (phase === "recording") {
@@ -205,6 +252,9 @@ export const useVoiceComposer = ({
       return;
     }
     pendingCaretRef.current = null;
+    // Spent before the callback runs, so a re-render cannot send twice.
+    const sendDecision = resolveSendIntent(sendIntentRef.current, input);
+    sendIntentRef.current = sendDecision.next;
     fitTextareaToContent(textarea);
     // Focusing a touch device's textarea would pop the keyboard up.
     if (!isTouchDevice()) {
@@ -213,6 +263,9 @@ export const useVoiceComposer = ({
     textarea.setSelectionRange(pending.caret, pending.caret);
     if (pending.caret === pending.value.length) {
       textarea.scrollTop = textarea.scrollHeight;
+    }
+    if (sendDecision.shouldSend) {
+      onSendAfterDictationRef.current?.();
     }
   }, [input, textareaRef]);
 
@@ -226,6 +279,7 @@ export const useVoiceComposer = ({
     announcement,
     toggle,
     finish: dictation.finish,
+    finishAndSend,
     cancel,
   };
 };

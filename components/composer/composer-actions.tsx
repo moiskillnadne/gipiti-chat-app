@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { ArrowUpIcon, StopIcon } from "../icons";
@@ -26,6 +28,9 @@ type ComposerActionsProps = {
   isVoiceSupported: boolean;
   voicePhase: VoicePhase;
   onVoiceToggle: () => void;
+  /** A dictation is under way: `recordingRow` replaces the whole toolbar. */
+  isVoiceActive: boolean;
+  recordingRow: ReactNode;
 };
 
 /** The row under the textarea: tools on the left, microphone and send/stop on the right. */
@@ -43,8 +48,14 @@ export function ComposerActions({
   isVoiceSupported,
   voicePhase,
   onVoiceToggle,
+  isVoiceActive,
+  recordingRow,
 }: ComposerActionsProps) {
   const tInput = useTranslations("chat.input");
+
+  if (isVoiceActive) {
+    return recordingRow;
+  }
 
   return (
     <div className="flex items-end gap-1 px-2.5 pt-2 pb-2.5">

@@ -136,12 +136,20 @@ function PureMultimodalInput({
     }
   }, []);
 
+  // Filled below, once `submitForm` exists; the voice hook calls it through
+  // this ref so it always sees the merged text.
+  const sendAfterDictationRef = useRef<(() => void) | null>(null);
+  const handleSendAfterDictation = useCallback(() => {
+    sendAfterDictationRef.current?.();
+  }, []);
+
   const voice = useVoiceComposer({
     chatId,
     input,
     setInput,
     textareaRef,
     containerRef,
+    onSendAfterDictation: handleSendAfterDictation,
   });
 
   const prevChatIdRef = useRef(chatId);
@@ -224,6 +232,13 @@ function PureMultimodalInput({
   ]);
 
   const isStreaming = status === "submitted" || status === "streaming";
+  const isVoiceSendBlocked = isStreaming || uploadQueue.length > 0;
+  sendAfterDictationRef.current = () => {
+    if (isVoiceSendBlocked || !input.trim()) {
+      return;
+    }
+    submitForm();
+  };
   const sendDisabled =
     !input.trim() || uploadQueue.length > 0 || voice.isActive;
   const showAttachmentRow = attachments.length > 0 || uploadQueue.length > 0;
@@ -274,7 +289,14 @@ function PureMultimodalInput({
         }}
         ref={containerRef}
       >
-        <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5">
+        {/* Kept so the text does not jump, but out of reach while dictating. */}
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-2 px-3 pt-2.5 transition-opacity duration-fast ease-canon",
+            voice.isActive && "opacity-50"
+          )}
+          inert={voice.isActive}
+        >
           <ProjectPickerPopover />
         </div>
 
@@ -348,16 +370,6 @@ function PureMultimodalInput({
           )}
         </div>
 
-        {voice.isActive && (
-          <VoiceRecordingBar
-            elapsedSeconds={voice.dictation.elapsedSeconds}
-            levelsStore={voice.dictation.levelsStore}
-            onCancel={voice.cancel}
-            onFinish={voice.finish}
-            phase={voice.dictation.phase}
-            remainingSeconds={voice.dictation.remainingSeconds}
-          />
-        )}
         <output aria-live="polite" className="sr-only">
           {voice.announcement}
         </output>
@@ -368,6 +380,7 @@ function PureMultimodalInput({
           isPdfSupported={isPdfSupported}
           isSendDisabled={sendDisabled}
           isStreaming={isStreaming}
+          isVoiceActive={voice.isActive}
           isVoiceInputEnabled={isVoiceInputEnabled}
           isVoiceSupported={voice.isSupported}
           isWebSearchEnabled={isWebSearchEnabled}
@@ -375,13 +388,25 @@ function PureMultimodalInput({
           onStop={stop}
           onToggleWebSearch={toggleWebSearch}
           onVoiceToggle={voice.toggle}
+          recordingRow={
+            <VoiceRecordingBar
+              elapsedSeconds={voice.dictation.elapsedSeconds}
+              isSendBlocked={isVoiceSendBlocked}
+              levelsStore={voice.dictation.levelsStore}
+              onCancel={voice.cancel}
+              onFinish={voice.finish}
+              onFinishAndSend={voice.finishAndSend}
+              phase={voice.dictation.phase}
+              remainingSeconds={voice.dictation.remainingSeconds}
+            />
+          }
           voicePhase={voice.dictation.phase}
         />
 
         {isDragging && <DragOverlay />}
       </form>
 
-      <KeyboardHints />
+      <KeyboardHints isVoiceActive={voice.isActive} />
     </div>
   );
 }
