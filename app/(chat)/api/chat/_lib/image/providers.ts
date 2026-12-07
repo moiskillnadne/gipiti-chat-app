@@ -21,6 +21,7 @@ import { resolveLatestImageUrl } from "@/lib/ai/resolve-latest-image";
 import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
 import { getDocumentByGenerationId } from "@/lib/db/query/document/get-document-by-generation-id";
 import { ChatSDKError } from "@/lib/errors";
+import { sanitizeFilePartsForModel } from "@/server/modules/chat/drop-unparsable-file-parts";
 import { fetchAttachmentBytes } from "@/server/modules/uploads/attachment-fetch-policy";
 import {
   ImageGenerationError,
@@ -423,6 +424,7 @@ const multimodalImageProvider: ImageProvider = async ({
   prompt,
   settings,
   uiMessages,
+  chatId,
   abortSignal,
   onReasoning,
 }): Promise<ImageGenResult> => {
@@ -442,7 +444,9 @@ const multimodalImageProvider: ImageProvider = async ({
           ],
         },
       ]
-    : await convertToModelMessages(uiMessages);
+    : await convertToModelMessages(
+        sanitizeFilePartsForModel(uiMessages, chatId ?? "unknown")
+      );
 
   const modelDef = getModelById(modelId);
   let mergedProviderOptions: SharedV2ProviderOptions =

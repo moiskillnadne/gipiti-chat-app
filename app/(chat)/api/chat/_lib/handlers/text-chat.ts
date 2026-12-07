@@ -36,9 +36,10 @@ import {
   isGeminiSignatureDebugEnabled,
   isProductionEnvironment,
 } from "@/server/env";
+import { sanitizeFilePartsForModel } from "@/server/modules/chat/drop-unparsable-file-parts";
 import { chargeUsageSafe } from "../charge";
 import type { ChatTurnContext, StreamWriter } from "../context";
-import { dropFieldsUnknownToOldClients } from "../legacy-ui-chunks";
+import { adaptUiChunksForClients } from "../legacy-ui-chunks";
 import { toStreamErrorCode } from "../stream-error-code";
 import {
   type ToolCallsNotRunStep,
@@ -250,9 +251,12 @@ async function streamTextTurn(
   );
   // A message the user stopped mid tool call must not replay the dangling call.
   const baseMessages = (
-    await convertToModelMessages(messagesForModel, {
-      ignoreIncompleteToolCalls: true,
-    })
+    await convertToModelMessages(
+      sanitizeFilePartsForModel(messagesForModel, ctx.chatId),
+      {
+        ignoreIncompleteToolCalls: true,
+      }
+    )
   ).filter((message) => !isEmptyAssistantMessage(message));
   const contextMessage = buildContextMessage({
     requestHints: ctx.requestHints,
@@ -562,7 +566,7 @@ async function streamTextTurn(
     });
   writer.merge(
     closeStreamOnForcedAbort(
-      dropFieldsUnknownToOldClients(
+      adaptUiChunksForClients(
         toUIMessageStream({
           stream: result.stream,
           tools: chatTools,

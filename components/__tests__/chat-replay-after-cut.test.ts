@@ -75,17 +75,18 @@ const getAssistantTexts = (chat: Chat<UIMessage>): string[] =>
         .join("")
     );
 
-/** Runs the app's flow: send, lose the body, drop the partial answer, resume. */
-const runCutAndReplay = async (
-  fetchFunction: FetchFunction
-): Promise<{ chat: Chat<UIMessage>; onError: ReturnType<typeof vi.fn> }> => {
-  const innerTransport = new DefaultChatTransport<UIMessage>({
-    api: "/api/chat",
-    fetch: fetchFunction,
-  });
-  // Mirrors `useChat`, which hands `Chat` a wrapper like this one. The wrapper
-  // has no `resumeStreamIsReplay`, so the SDK never resets its remembered state.
-  const wrapperTransport = {
+type TransportWrapperKind = "mirrors-react-4" | "without-replay-flag";
+
+/**
+ * `useChat` (`@ai-sdk/react` 4.x) hands `Chat` a wrapper around the transport
+ * that forwards `resumeStreamIsReplay` through a getter. The other kind drops
+ * the flag, as the 3.x wrapper did, and exists only to show what the flag is for.
+ */
+const wrapTransport = (
+  innerTransport: DefaultChatTransport<UIMessage>,
+  kind: TransportWrapperKind
+) => {
+  const base = {
     sendMessages: (
       options: Parameters<typeof innerTransport.sendMessages>[0]
     ) => innerTransport.sendMessages(options),
@@ -93,6 +94,26 @@ const runCutAndReplay = async (
       options: Parameters<typeof innerTransport.reconnectToStream>[0]
     ) => innerTransport.reconnectToStream(options),
   };
+  if (kind === "without-replay-flag") {
+    return base;
+  }
+  return {
+    ...base,
+    get resumeStreamIsReplay() {
+      return innerTransport.resumeStreamIsReplay;
+    },
+  };
+};
+
+/** Runs the app's flow: send, lose the body, drop the partial answer, resume. */
+const runCutAndReplay = async (
+  fetchFunction: FetchFunction,
+  wrapperKind: TransportWrapperKind
+): Promise<{ chat: Chat<UIMessage>; onError: ReturnType<typeof vi.fn> }> => {
+  const innerTransport = new DefaultChatTransport<UIMessage>({
+    api: "/api/chat",
+    fetch: fetchFunction,
+  });
   const onError = vi.fn();
   let idCounter = 0;
   const chat = new Chat<UIMessage>({
@@ -101,7 +122,7 @@ const runCutAndReplay = async (
       idCounter += 1;
       return `generated-${idCounter}`;
     },
-    transport: wrapperTransport,
+    transport: wrapTransport(innerTransport, wrapperKind),
     onError,
   });
 
@@ -114,9 +135,10 @@ const runCutAndReplay = async (
 };
 
 describe("a replay after a cut body, with the real Chat class", () => {
-  it("shows the answer once when the chat fetch hides the network wording", async () => {
+  it("shows the answer once with the chat fetch that hides the network wording", async () => {
     const { chat, onError } = await runCutAndReplay(
-      withStreamLiveness(fakeFetch)
+      withStreamLiveness(fakeFetch),
+      "mirrors-react-4"
     );
 
     expect(onError).toHaveBeenCalledTimes(1);
@@ -124,12 +146,26 @@ describe("a replay after a cut body, with the real Chat class", () => {
     expect(getAssistantTexts(chat)).toEqual(["Hello world"]);
   });
 
-  it("tripwire: the SDK doubles the text when the cut says network error", async () => {
-    // When the SDK stops doing this, this test fails and the neutral message in
-    // `toNeutralReadError` can be reviewed.
-    const { chat, onError } = await runCutAndReplay(fakeFetch);
+  it("shows the answer once with a raw fetch too: the SDK resets on the replay", async () => {
+    const { chat, onError } = await runCutAndReplay(
+      fakeFetch,
+      "mirrors-react-4"
+    );
 
     expect(onError).toHaveBeenCalledTimes(1);
+    expect(getAssistantTexts(chat)).toEqual(["Hello world"]);
+  });
+
+  it("doubles the text when the transport wrapper hides resumeStreamIsReplay", async () => {
+    // Not the app's setup: it shows why the transport must keep the default
+    // `resumeStreamIsReplay = true`. Without the flag the SDK continues the
+    // remembered partial answer instead of replacing it.
+    const { chat } = await runCutAndReplay(fakeFetch, "without-replay-flag");
+
     expect(getAssistantTexts(chat)).toEqual(["HelloHello world"]);
+  });
+
+  it("keeps the DefaultChatTransport default: a resumed stream is a replay", () => {
+    expect(new DefaultChatTransport({}).resumeStreamIsReplay).toBe(true);
   });
 });

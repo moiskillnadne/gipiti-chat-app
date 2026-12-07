@@ -2,7 +2,7 @@ import type {
   LanguageModelV3StreamPart,
   LanguageModelV3Usage,
 } from "@ai-sdk/provider";
-import { stepCountIs, streamText, tool } from "ai";
+import { isStepCount, streamText, tool } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -182,7 +182,7 @@ function setup({
     model,
     prompt: "hi",
     tools,
-    stopWhen: stepCountIs(5),
+    stopWhen: isStepCount(5),
     abortSignal: turnAbort.signal,
     ...lifecycle.callbacks,
     onChunk: (event) => {
@@ -191,8 +191,8 @@ function setup({
     },
     onError: () => lifecycle.onStreamError(),
     // Same decision as text-chat.ts: it lives in the lifecycle.
-    onFinish: ({ totalUsage }) => {
-      if (!lifecycle.beginFinish(totalUsage)) {
+    onEnd: ({ usage }) => {
+      if (!lifecycle.beginFinish(usage)) {
         return;
       }
       billCompleted();

@@ -5,7 +5,7 @@ import type { AbortedTurnStep, InFlightStepTracker } from "./usage";
 
 /**
  * How a turn ended, as far as billing is concerned:
- *  - `completed`: the normal `onFinish` path billed it (media: the handler
+ *  - `completed`: the normal `onEnd` path billed it (media: the handler
  *    reached a terminal state with a result or a failure);
  *  - `aborted`: a text turn's stop path billed it (the persisted message is
  *    interrupted); a media turn's stop cut the provider call, so nothing was
@@ -70,7 +70,10 @@ export const ON_CHUNK_FORWARDED_TYPES: ReadonlySet<string> = new Set([
   "raw",
 ]);
 
-/** The part of `streamText`'s `totalUsage` the finish decision looks at. */
+/**
+ * The part of the turn's usage (`onEnd`'s `usage`, the sum over steps;
+ * `totalUsage` is its deprecated alias) the finish decision looks at.
+ */
 type FinishUsage = { inputTokens?: number; outputTokens?: number };
 
 type TurnLifecycleOptions = {
@@ -206,8 +209,8 @@ export function createTurnLifecycle({
      * Wire into `streamText({ onError })` and `consumeStream({ onError })`.
      * When the user had stopped the turn, the error is an abort that reached
      * the stream as a plain error: bill it as stopped. Otherwise the turn is
-     * billed as errored when the stream ends, unless `onFinish` billed it
-     * first: an error part does not always end the turn, and `onFinish` always
+     * billed as errored when the stream ends, unless `onEnd` billed it
+     * first: an error part does not always end the turn, and `onEnd` always
      * completes before the stream ends.
      */
     onStreamError: () => {
@@ -219,17 +222,17 @@ export function createTurnLifecycle({
     },
 
     /**
-     * `streamText`'s `onFinish` decision. A stop after at least one finished
-     * step still ends up in `onFinish`, with empty total usage: that is billed
+     * `streamText`'s `onEnd` decision. A stop after at least one finished
+     * step still ends up in `onEnd`, with empty total usage: that is billed
      * through the stop path. A turn that completed before the stop landed has
      * real usage and is charged normally. Returns true when the caller must
      * bill the turn normally (and then call `completed`); false when the stop
      * path handled it, or already billed it.
      */
-    beginFinish: (totalUsage: FinishUsage): boolean => {
+    beginFinish: (turnUsage: FinishUsage): boolean => {
       const hasTotalUsage =
-        totalUsage.inputTokens !== undefined ||
-        totalUsage.outputTokens !== undefined;
+        turnUsage.inputTokens !== undefined ||
+        turnUsage.outputTokens !== undefined;
       if (turnAbort.signal.aborted && !hasTotalUsage) {
         settleAborted();
         return false;
@@ -249,7 +252,7 @@ export function createTurnLifecycle({
 
     /**
      * The text stream finished consuming: no terminal path is left to run. A
-     * stream that failed without reaching `onFinish` or `onAbort` is billed
+     * stream that failed without reaching `onEnd` or `onAbort` is billed
      * here for its finished steps.
      */
     streamEnded: async () => {
@@ -288,7 +291,7 @@ export function getLiveStopMark(
 /**
  * End `stream` when the stop is forced. A hung tool keeps `streamText` from
  * ever closing its stream (it cannot even report the abort), and with it the
- * UI stream whose `onFinish` persists the message. Closing the UI stream here
+ * UI stream whose `onEnd` persists the message. Closing the UI stream here
  * lets the partial message be saved while the tool is left behind.
  *
  * `getStopMark` is asked right before the stream is closed (normally or by the
