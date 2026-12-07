@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 branch: feat/voice-input
 design: https://claude.ai/artifact/X6wvgiSsHqd2hV65G6mWfH (artboard «★ Итог · A с живым текстом» + «Ошибки и пограничные состояния»)
 ---
