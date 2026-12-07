@@ -208,7 +208,7 @@ Example prompt transformation:
         usageAccumulator.generationCount += 1;
       }
 
-      // Provider cost flows to the chat onFinish charge via usageAccumulator.
+      // Provider cost flows to the chat onEnd charge via usageAccumulator.
 
       if (streamError !== undefined) {
         console.error("Image generation tool stream error:", {

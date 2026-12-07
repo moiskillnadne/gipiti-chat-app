@@ -206,8 +206,9 @@ function extractPromptText(system: string, messages: ModelMessage[]): string {
  * charged at their real cost plus an estimate for the step that was running.
  * A stream that fails without a stop is settled the same way, once, but only
  * the finished steps (and image-tool cost already spent) are charged.
- * `ctx.turnSettlement` resolves on every terminal path (the SDK does not await
- * `onAbort`); the route awaits it before persisting the message.
+ * `ctx.turnSettlement` resolves on every terminal path (the SDK awaits
+ * `onAbort`, but a disconnect cancels the response before it runs); the route
+ * awaits it before persisting the message.
  */
 export async function runTextChat(
   ctx: ChatTurnContext,

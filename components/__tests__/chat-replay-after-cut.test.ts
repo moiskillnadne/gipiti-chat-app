@@ -1,6 +1,8 @@
-import { Chat } from "@ai-sdk/react";
+import { Chat, useChat } from "@ai-sdk/react";
 import type { UIMessage } from "ai";
 import { DefaultChatTransport } from "ai";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { withStreamLiveness } from "@/components/chat-stream-liveness";
@@ -167,5 +169,66 @@ describe("a replay after a cut body, with the real Chat class", () => {
 
   it("keeps the DefaultChatTransport default: a resumed stream is a replay", () => {
     expect(new DefaultChatTransport({}).resumeStreamIsReplay).toBe(true);
+  });
+});
+
+type UseChatHelpers = ReturnType<typeof useChat<UIMessage>>;
+
+const textOf = (message: UIMessage): string =>
+  message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+
+/**
+ * Runs the real `useChat` of `@ai-sdk/react`. A server render is enough: the
+ * hook builds its `Chat` (with its own transport wrapper) in `useMemo` during
+ * render, and the helpers it returns stay bound to that `Chat` afterwards. The
+ * hook's `messages` is only a render-time snapshot, so the final messages are
+ * read from `onFinish`.
+ */
+const runCutAndReplayWithUseChat = async (
+  fetchFunction: FetchFunction
+): Promise<string[][]> => {
+  const finishedMessageTexts: string[][] = [];
+  const holder: { helpers?: UseChatHelpers } = {};
+  let idCounter = 0;
+
+  const Probe = () => {
+    holder.helpers = useChat<UIMessage>({
+      id: "chat-use-chat",
+      generateId: () => {
+        idCounter += 1;
+        return `generated-${idCounter}`;
+      },
+      transport: new DefaultChatTransport<UIMessage>({
+        api: "/api/chat",
+        fetch: fetchFunction,
+      }),
+      onFinish: ({ messages }) => {
+        finishedMessageTexts.push(
+          messages.filter((message) => message.role === "assistant").map(textOf)
+        );
+      },
+      onError: vi.fn(),
+    });
+    return null;
+  };
+  renderToString(createElement(Probe));
+
+  const helpers = holder.helpers;
+  if (!helpers) {
+    throw new Error("useChat did not run");
+  }
+  await helpers.sendMessage({ text: "hi" });
+  helpers.setMessages((messages) =>
+    messages.filter((message) => message.role !== "assistant")
+  );
+  await helpers.resumeStream();
+  return finishedMessageTexts;
+};
+
+describe("a replay after a cut body, with the real useChat", () => {
+  it("shows the answer once with a raw fetch: useChat forwards resumeStreamIsReplay", async () => {
+    const finishedMessageTexts = await runCutAndReplayWithUseChat(fakeFetch);
+
+    expect(finishedMessageTexts.at(-1)).toEqual(["Hello world"]);
   });
 });

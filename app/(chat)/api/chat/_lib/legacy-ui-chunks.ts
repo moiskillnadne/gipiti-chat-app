@@ -1,6 +1,6 @@
 /**
- * Fields that `ai` 6.0.343 (and, for the entries marked below, 7.1.1) added to UI message chunks after 6.0.73, by chunk
- * type. The 6.0.73 client validates every chunk with a strict schema, so one
+ * Fields that `ai` 6.0.343 (and, for the entries marked below, 7.1.1) added to UI
+ * message chunks after 6.0.73, by chunk type. The 6.0.73 client validates every chunk with a strict schema, so one
  * unknown field fails the whole stream in that tab.
  */
 export const FIELDS_UNKNOWN_TO_OLD_CLIENTS: Readonly<

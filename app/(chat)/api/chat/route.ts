@@ -317,7 +317,7 @@ export async function POST(request: Request) {
           let isTurnInterrupted = false;
           try {
             // Disconnect cancels the response before streamText's `onAbort`
-            // runs, and the SDK does not await it anyway. Text: wait for the
+            // runs (the SDK awaits `onAbort`, but only once it is reached). Text: wait for the
             // turn to be billed (every terminal path of the handler resolves
             // it). Media: wait for the handler to return, so its outcome and
             // final card are known (it may still be saving and charging).

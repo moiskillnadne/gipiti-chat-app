@@ -32,8 +32,11 @@ type AbortedBillingInput = {
   /** What the running step had generated when the stop landed. */
   inFlightOutputText: string;
   /**
-   * The stop was released at the end of a step (a deferred stop): no further
-   * step was running, so nothing beyond `steps` should be estimated.
+   * Nothing was running when the stop took effect, so nothing beyond `steps`
+   * should be estimated. True when the stop was released at the end of a step
+   * (a deferred stop), and when it landed after the stream's final `finish`
+   * part (the SDK checks `aborted` before `done`, so a stop in the ticks
+   * between that part and the close of the stream takes the abort path).
    */
   atStepBoundary: boolean;
 };
@@ -120,6 +123,8 @@ export function createTurnLifecycle({
   let pendingBilling: Promise<void> | undefined;
   // The abort was released by the end of a step, not in the middle of one.
   let atStepBoundary = false;
+  // The stream's final `finish` part (once, after the step loop ends) went through.
+  let isTurnFinishSeen = false;
   // The stream reported an error while no stop was in effect.
   let streamErrored = false;
 
@@ -156,7 +161,7 @@ export function createTurnLifecycle({
     const input = {
       steps: [...finishedSteps],
       inFlightOutputText: tracker.outputText(),
-      atStepBoundary,
+      atStepBoundary: atStepBoundary || isTurnFinishSeen,
     };
     settleOnce("aborted", () => billAborted(input));
   };
@@ -181,6 +186,10 @@ export function createTurnLifecycle({
       }: {
         chunk: Parameters<typeof tracker.onChunk>[0];
       }) => {
+        // Before the filter: `finish` is not a forwarded type.
+        if (chunk.type === "finish") {
+          isTurnFinishSeen = true;
+        }
         if (!ON_CHUNK_FORWARDED_TYPES.has(chunk.type)) {
           return;
         }
@@ -222,10 +231,11 @@ export function createTurnLifecycle({
     },
 
     /**
-     * `streamText`'s `onEnd` decision. A stop after at least one finished
-     * step still ends up in `onEnd`, with empty total usage: that is billed
-     * through the stop path. A turn that completed before the stop landed has
-     * real usage and is charged normally. Returns true when the caller must
+     * `streamText`'s `onEnd` decision. On AI SDK 7.1.1 `onEnd` is not called
+     * after an abort, so the first branch (a stop that still ends up here with
+     * empty total usage, as on SDK 6) is unreachable and kept as a guard. A turn
+     * that completed before the stop landed has real usage and is charged
+     * normally. Returns true when the caller must
      * bill the turn normally (and then call `completed`); false when the stop
      * path handled it, or already billed it.
      */

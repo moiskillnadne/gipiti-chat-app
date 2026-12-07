@@ -140,6 +140,7 @@ function setup({
   tracker: trackerOverride,
   watchdog,
   afterLifecycleChunk,
+  stepLimit = 5,
 }: {
   tools?: Parameters<typeof streamText>[0]["tools"];
   /** Replace the turn abort (e.g. to abort with a non-AbortError reason). */
@@ -155,6 +156,8 @@ function setup({
   watchdog?: Parameters<typeof createTurnLifecycle>[0]["watchdog"];
   /** Called with every chunk `streamText` reports, after the lifecycle saw it. */
   afterLifecycleChunk?: (chunk: { type: string }) => void;
+  /** Steps the loop may run before `isStepCount` stops it (default 5). */
+  stepLimit?: number;
 } = {}) {
   const { model, push, fail, rejectNextRequest, calls } =
     createControlledModel();
@@ -182,7 +185,7 @@ function setup({
     model,
     prompt: "hi",
     tools,
-    stopWhen: isStepCount(5),
+    stopWhen: isStepCount(stepLimit),
     abortSignal: turnAbort.signal,
     ...lifecycle.callbacks,
     onChunk: (event) => {
@@ -1480,6 +1483,47 @@ describe("which chunks reach the tracker and the watchdog", () => {
     const billed = h.billAborted.mock.calls[0]?.[0];
     expect(billed?.atStepBoundary).toBe(true);
     expect(billed?.steps).toHaveLength(1);
+  });
+
+  it("a stop right after the turn's final finish part bills no estimated step", async () => {
+    // Arrange: the step limit ends the loop after a `tool-calls` step, and the
+    // stop lands when the stream's final `finish` part has been reported but
+    // the stream is not closed yet (SDK 7 checks `aborted` before `done`).
+    const instant = tool({
+      description: "instant tool",
+      inputSchema: z.object({}),
+      execute: (): Promise<string> => Promise.resolve("ok"),
+    });
+    const ref: { h?: Harness } = {};
+    const h = setup({
+      tools: { instant },
+      stepLimit: 1,
+      afterLifecycleChunk: (chunk) => {
+        if (chunk.type === "finish") {
+          ref.h?.turnAbort.requestAbort();
+        }
+      },
+    });
+    ref.h = h;
+
+    // Act
+    await h.push(
+      textStart(),
+      textDelta("Calling"),
+      { type: "tool-call", toolCallId: "i", toolName: "instant", input: "{}" },
+      toolCallsFinish
+    );
+    await h.finished();
+
+    // Assert: the SDK took the abort path (not `onEnd`); the turn is billed
+    // once, for its one finished step, with nothing running to estimate
+    expect(h.billCompleted).not.toHaveBeenCalled();
+    expect(h.billAborted).toHaveBeenCalledTimes(1);
+    const billed = h.billAborted.mock.calls[0]?.[0];
+    expect(billed?.steps).toHaveLength(1);
+    expect(billed?.inFlightOutputText).toBe("");
+    expect(billed?.atStepBoundary).toBe(true);
+    expect(h.outcomes).toEqual(["aborted"]);
   });
 
   it("only the SDK 6 chunk types are passed on in a plain text turn", async () => {
