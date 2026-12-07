@@ -1,9 +1,10 @@
 import type {
   LanguageModelV3StreamPart,
   LanguageModelV3Usage,
+  LanguageModelV4StreamPart,
 } from "@ai-sdk/provider";
 import { streamText, tool } from "ai";
-import { MockLanguageModelV3 } from "ai/test";
+import { MockLanguageModelV3, MockLanguageModelV4 } from "ai/test";
 import { vi } from "vitest";
 import { z } from "zod";
 
@@ -76,6 +77,60 @@ export const buildTwoStepModel = ({
         },
       ]),
       buildStreamParts([
+        { type: "stream-start", warnings: [] },
+        { type: "text-start", id: "text-1" },
+        { type: "text-delta", id: "text-1", delta: "The answer is 42." },
+        { type: "text-end", id: "text-1" },
+        {
+          type: "finish",
+          finishReason: { unified: "stop", raw: "stop" },
+          usage: STEP_TWO_USAGE,
+          providerMetadata: gatewayMetadata(gatewayCosts?.[1]),
+        },
+      ]),
+    ],
+  });
+
+const buildStreamPartsV4 = (
+  parts: LanguageModelV4StreamPart[]
+): { stream: ReadableStream<LanguageModelV4StreamPart> } => ({
+  stream: new ReadableStream<LanguageModelV4StreamPart>({
+    start(controller) {
+      for (const part of parts) {
+        controller.enqueue(part);
+      }
+      controller.close();
+    },
+  }),
+});
+
+/**
+ * The same two-step turn on a V4 model (the native path of the AI SDK 7), with
+ * the same usage numbers and gateway costs as `buildTwoStepModel`.
+ */
+export const buildTwoStepModelV4 = ({
+  gatewayCosts,
+}: TwoStepModelOptions = {}): MockLanguageModelV4 =>
+  new MockLanguageModelV4({
+    provider: "test-provider",
+    modelId: TOKENLENS_TEST_MODEL_ID,
+    doStream: [
+      buildStreamPartsV4([
+        { type: "stream-start", warnings: [] },
+        {
+          type: "tool-call",
+          toolCallId: "call-1",
+          toolName: TEST_TOOL_NAME,
+          input: "{}",
+        },
+        {
+          type: "finish",
+          finishReason: { unified: "tool-calls", raw: "tool_calls" },
+          usage: STEP_ONE_USAGE,
+          providerMetadata: gatewayMetadata(gatewayCosts?.[0]),
+        },
+      ]),
+      buildStreamPartsV4([
         { type: "stream-start", warnings: [] },
         { type: "text-start", id: "text-1" },
         { type: "text-delta", id: "text-1", delta: "The answer is 42." },

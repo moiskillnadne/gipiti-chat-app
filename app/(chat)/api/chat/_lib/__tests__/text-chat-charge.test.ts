@@ -1,4 +1,4 @@
-import type { MockLanguageModelV3 } from "ai/test";
+import type { MockLanguageModelV3, MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatMessage } from "@/lib/types";
@@ -10,6 +10,7 @@ import { createTurnSettlement } from "../turn-lifecycle";
 import { TOKENLENS_TEST_MODEL_ID } from "./fixtures/tokenlens-catalog";
 import {
   buildTwoStepModel,
+  buildTwoStepModelV4,
   STEP_ONE_USAGE,
   STEP_TWO_USAGE,
 } from "./fixtures/two-step-turn";
@@ -21,7 +22,9 @@ import {
 
 const { chargeUsageSafeMock, modelHolder } = vi.hoisted(() => ({
   chargeUsageSafeMock: vi.fn(),
-  modelHolder: { current: undefined as MockLanguageModelV3 | undefined },
+  modelHolder: {
+    current: undefined as MockLanguageModelV3 | MockLanguageModelV4 | undefined,
+  },
 }));
 
 vi.mock("@/app/(chat)/api/chat/_lib/charge", () => ({
@@ -243,6 +246,76 @@ describe("a two-step text turn is charged", () => {
     // + output 500 * 8/1M + reasoning 150 * 12/1M + cache read 800 * 0.5/1M
     // = 0.004 + 0.004 + 0.0018 + 0.0004 = 0.0102.
     // Step 1 is not priced (the sum would be 0.01491).
+    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
+    const [chargeArgs] = chargeUsageSafeMock.mock.calls[0] as [
+      { usdCost: number },
+    ];
+    expect(chargeArgs.usdCost).toBeCloseTo(0.0102, 12);
+    expect(ctx.lastUsage.value?.costUSD?.totalUSD).toBeCloseTo(0.0102, 12);
+  });
+});
+
+describe("a two-step text turn on a V4 model is charged the same", () => {
+  const runTurnOnV4 = async (gatewayCosts?: readonly [string, string]) => {
+    modelHolder.current = buildTwoStepModelV4({ gatewayCosts });
+    const ctx = buildContext();
+    const { writer, writes } = buildWriter();
+    await runTextChat(ctx, writer);
+    await ctx.turnSettlement.promise;
+    const usagePart = writes.find((part) => part.type === "data-usage");
+    return { ctx, usagePart };
+  };
+
+  beforeEach(() => {
+    chargeUsageSafeMock.mockReset();
+    chargeUsageSafeMock.mockResolvedValue(undefined);
+    vi.spyOn(console, "info").mockImplementation(vi.fn());
+    vi.spyOn(console, "warn").mockImplementation(vi.fn());
+  });
+
+  it("the sum of the gateway costs of both steps, once", async () => {
+    // Arrange
+    const gatewayCosts = ["0.0125", "0.0375"] as const;
+
+    // Act
+    const { ctx, usagePart } = await runTurnOnV4(gatewayCosts);
+
+    // Assert
+    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
+    const [chargeArgs] = chargeUsageSafeMock.mock.calls[0] as [
+      { usdCost: number },
+    ];
+    expect(chargeArgs.usdCost).toBeCloseTo(0.05, 12);
+    expect(ctx.lastUsage.value?.costUSD?.totalUSD).toBeCloseTo(0.05, 12);
+    expect(usagePart?.data?.costUSD?.totalUSD).toBeCloseTo(0.05, 12);
+  });
+
+  it("with the usage of the last step in the record it leaves", async () => {
+    // Arrange
+    const gatewayCosts = ["0.0125", "0.0375"] as const;
+
+    // Act
+    const { ctx, usagePart } = await runTurnOnV4(gatewayCosts);
+
+    // Assert
+    const expectedUsage = {
+      inputTokens: 2000,
+      outputTokens: 500,
+      totalTokens: 2500,
+      cachedInputTokens: 800,
+      reasoningTokens: 150,
+    };
+    expect(ctx.lastUsage.value).toMatchObject(expectedUsage);
+    expect(usagePart?.data).toMatchObject(expectedUsage);
+  });
+
+  it("the TokenLens price of the last step when the gateway reports no cost", async () => {
+    // Arrange: no gateway cost on either step
+
+    // Act
+    const { ctx } = await runTurnOnV4();
+
+    // Assert
     expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
     const [chargeArgs] = chargeUsageSafeMock.mock.calls[0] as [
       { usdCost: number },
