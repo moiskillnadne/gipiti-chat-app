@@ -4,13 +4,9 @@ import { useCallback } from "react";
 import { toast } from "sonner";
 
 import { getVoiceErrorMessage } from "@/client/shared/api/voice-error-message";
-import { clientLog } from "@/lib/client-logger";
 import { useTranslations } from "@/lib/i18n/translate";
 import { classifyMicrophoneError } from "./voice-device-error";
-import {
-  describeErrorForLog,
-  type VoiceDictationError,
-} from "./voice-dictation-error";
+import type { VoiceDictationError } from "./voice-dictation-error";
 
 const MICROPHONE_MESSAGE_KEYS = {
   permission_denied: "errorPermissionDenied",
@@ -19,7 +15,7 @@ const MICROPHONE_MESSAGE_KEYS = {
   unknown: "errorDeviceFailed",
 } as const;
 
-/** Logs a failed dictation (no token, no transcript) and tells the user why. */
+/** Tells the user why a dictation failed (the run's summary is logged elsewhere). */
 export const useVoiceFailureToast = (): ((
   failure: VoiceDictationError
 ) => void) => {
@@ -28,10 +24,6 @@ export const useVoiceFailureToast = (): ((
 
   return useCallback(
     (failure: VoiceDictationError) => {
-      clientLog.error("Voice dictation failed", {
-        kind: failure.kind,
-        ...describeErrorForLog(failure.cause),
-      });
       if (failure.kind === "session") {
         const message = getVoiceErrorMessage(failure.cause);
         if (message) {
