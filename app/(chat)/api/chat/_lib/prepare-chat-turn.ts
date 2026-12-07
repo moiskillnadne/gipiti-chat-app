@@ -30,6 +30,7 @@ import type { ChatTurnContext } from "./context";
 import { pinTurnModel } from "./pin-turn-model";
 import { resolveChatMode, resolveRequestedModel } from "./resolve-mode";
 import type { TurnModel } from "./resolve-turn-model";
+import { stripThoughtSignature } from "./thought-signature";
 import type { TurnAbort } from "./turn-abort";
 import { createTurnSettlement } from "./turn-lifecycle";
 import { resolveUserMessageCreatedAt } from "./turn-superseded";
@@ -37,7 +38,6 @@ import { resolveUserMessageCreatedAt } from "./turn-superseded";
 const PLACEHOLDER_TITLE_MAX_LENGTH = 80;
 
 type ChatPart = ChatMessage["parts"][number];
-type ProviderMetadataMap = Record<string, Record<string, unknown>>;
 
 /** Part types that `convertToModelMessages` turns into actual model content. */
 const MODEL_CONTENT_PART_TYPES = new Set(["text", "reasoning", "file"]);
@@ -46,76 +46,6 @@ const isModelContentPart = (part: ChatPart): boolean =>
   MODEL_CONTENT_PART_TYPES.has(part.type) ||
   part.type === "dynamic-tool" ||
   part.type.startsWith("tool-");
-
-/**
- * Drop the `thoughtSignature` from a provider-metadata map (under any provider
- * key — Gemini stores it under `vertex` or `google` depending on which backend
- * the Gateway routed to). Returns the same reference when nothing changed.
- */
-const stripSignatureFromMetadata = (
-  metadata: ProviderMetadataMap | undefined
-): ProviderMetadataMap | undefined => {
-  if (!metadata) {
-    return metadata;
-  }
-
-  let changed = false;
-  const cleaned: ProviderMetadataMap = {};
-  for (const [provider, values] of Object.entries(metadata)) {
-    if (values && typeof values === "object" && "thoughtSignature" in values) {
-      const withoutSignature: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(values)) {
-        if (key !== "thoughtSignature") {
-          withoutSignature[key] = value;
-        }
-      }
-      cleaned[provider] = withoutSignature;
-      changed = true;
-    } else {
-      cleaned[provider] = values;
-    }
-  }
-
-  return changed ? cleaned : metadata;
-};
-
-/**
- * Remove any persisted Gemini `thoughtSignature` from a part's `providerMetadata`
- * (text/reasoning/file) and `callProviderMetadata` (tool calls). Signatures are
- * backend-specific and the Gateway routes vertex/google non-deterministically,
- * so a replayed signature trips a 400 "Corrupted thought signature" when the
- * replay backend differs from the minting one. Past-turn signatures aren't
- * required by Gemini (only the in-flight turn, which streamText tracks in
- * memory), so this is safe. (GIPITI-82)
- */
-const stripThoughtSignature = (part: ChatPart): ChatPart => {
-  const carrier = part as {
-    providerMetadata?: ProviderMetadataMap;
-    callProviderMetadata?: ProviderMetadataMap;
-  };
-
-  if (!(carrier.providerMetadata || carrier.callProviderMetadata)) {
-    return part;
-  }
-
-  const providerMetadata = stripSignatureFromMetadata(carrier.providerMetadata);
-  const callProviderMetadata = stripSignatureFromMetadata(
-    carrier.callProviderMetadata
-  );
-
-  if (
-    providerMetadata === carrier.providerMetadata &&
-    callProviderMetadata === carrier.callProviderMetadata
-  ) {
-    return part;
-  }
-
-  return {
-    ...part,
-    ...(carrier.providerMetadata !== undefined && { providerMetadata }),
-    ...(carrier.callProviderMetadata !== undefined && { callProviderMetadata }),
-  } as ChatPart;
-};
 
 /**
  * Normalize historical assistant messages before inference:

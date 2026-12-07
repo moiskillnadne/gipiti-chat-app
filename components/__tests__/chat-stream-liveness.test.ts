@@ -9,6 +9,7 @@ import {
   LATE_TIMER_GRACE_MS,
   STREAM_LIVENESS_ERROR_NAME,
   STREAM_LIVENESS_TIMEOUT_MS,
+  toNeutralReadError,
   watchStreamLiveness,
   withStreamLiveness,
 } from "@/components/chat-stream-liveness";
@@ -478,7 +479,7 @@ describe("withStreamLiveness", () => {
       withStreamLiveness(baseFetch)("/api/x", {
         signal: callerController.signal,
       })
-    ).rejects.toBe(failure);
+    ).rejects.toMatchObject({ cause: failure });
 
     expect(addSpy).toHaveBeenCalledTimes(1);
     // A cleanup signal removes the listener without a removeEventListener call.
@@ -564,5 +565,104 @@ describe("the error a lost connection raises", () => {
       })
     ).toBe(true);
     expect(view.logContext).toMatchObject({ name: STREAM_LIVENESS_ERROR_NAME });
+  });
+});
+
+const FETCH_WORDING = /fetch/i;
+const NETWORK_WORDING = /network/i;
+
+describe("a read error the SDK must not take for a disconnect", () => {
+  const describeNeutral = (
+    error: unknown
+  ): {
+    isTypeError: boolean;
+    name: string;
+    hasFetchWording: boolean;
+    hasNetworkWording: boolean;
+    cause: unknown;
+  } => {
+    const wrapped = error as TypeError;
+    return {
+      isTypeError: error instanceof TypeError,
+      name: wrapped.name,
+      hasFetchWording: FETCH_WORDING.test(wrapped.message),
+      hasNetworkWording: NETWORK_WORDING.test(wrapped.message),
+      cause: wrapped.cause,
+    };
+  };
+
+  it("wraps a TypeError from the body and still reads as connection_lost", async () => {
+    const feed = createFeed();
+    const original = new TypeError("network error");
+    const outcome = drain(
+      watchStreamLiveness(feed.stream, { onLost: vi.fn() })
+    );
+
+    feed.push("data: hello\n\n");
+    await Promise.resolve();
+    feed.fail(original);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(describeNeutral(outcome.error)).toEqual({
+      isTypeError: true,
+      name: "TypeError",
+      hasFetchWording: false,
+      hasNetworkWording: false,
+      cause: original,
+    });
+    expect(
+      describeChatError(outcome.error, { hasStreamStarted: true }).kind
+    ).toBe("connection_lost");
+  });
+
+  it("wraps a TypeError from the fetch and still reads as network", async () => {
+    const original = new TypeError("Failed to fetch");
+    const baseFetch = vi.fn(() => Promise.reject(original));
+
+    const error = await withStreamLiveness(baseFetch)("/api/x").catch(
+      (caught: unknown) => caught
+    );
+
+    expect(describeNeutral(error)).toEqual({
+      isTypeError: true,
+      name: "TypeError",
+      hasFetchWording: false,
+      hasNetworkWording: false,
+      cause: original,
+    });
+    expect(describeChatError(error, { hasStreamStarted: false }).kind).toBe(
+      "network"
+    );
+  });
+
+  it("passes an AbortError from the body through as the same object", async () => {
+    const feed = createFeed();
+    const abortError = new DOMException("x", "AbortError");
+    const outcome = drain(
+      watchStreamLiveness(feed.stream, { onLost: vi.fn() })
+    );
+
+    feed.fail(abortError);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(outcome.error).toBe(abortError);
+  });
+
+  it("passes an AbortError from the fetch through as the same object", async () => {
+    const abortError = new DOMException("x", "AbortError");
+    const baseFetch = vi.fn(() => Promise.reject(abortError));
+
+    const error = await withStreamLiveness(baseFetch)("/api/x").catch(
+      (caught: unknown) => caught
+    );
+
+    expect(error).toBe(abortError);
+  });
+
+  it("returns anything that is not a TypeError unchanged", () => {
+    const plainError = new Error("boom");
+
+    expect(toNeutralReadError(plainError)).toBe(plainError);
+    expect(toNeutralReadError("text")).toBe("text");
   });
 });

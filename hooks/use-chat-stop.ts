@@ -23,16 +23,17 @@ const resolveMethod = (input: RequestInfo | URL, init?: RequestInit): string =>
 /**
  * Stop handling for chat turns (text answers and image/video generation).
  *
- * `useChat().stop()` only aborts the POST fetch. A resumed stream (GET
- * reconnect) is fetched without a signal and keeps going, and the server
- * producer is not told to abort. This hook:
+ * `useChat().stop()` aborts the POST and a resumed read (GET reconnect) as
+ * well, and waits for them to end. It does not tell the server to abort the
+ * turn. This hook:
  *  - tells the server to abort the turn (`POST /api/chat/:id/stop`), naming
  *    it by its `turnId`. Every chat POST gets a fresh one (`beginTurn`), so a
  *    stop can never hit another send even when regenerate/edit re-send the
  *    same user message. A resumed stream did not make the POST: the server
  *    streams its turn id (`rememberTurn`),
  *  - stops the client,
- *  - aborts the resumed read through a controller injected by the fetch wrapper.
+ *  - aborts a resumed read that reached the fetch without a signal, through a
+ *    controller injected by the fetch wrapper.
  */
 export function useChatStop({
   chatId,
@@ -62,7 +63,7 @@ export function useChatStop({
     turnIdRef.current = turnId;
   }, []);
 
-  /** Breaks the read of a resumed stream (a GET the SDK made for a reconnect). */
+  /** Breaks the read of a resumed stream made through the fallback controller. */
   const abortResumedRead = useCallback(() => {
     resumeControllerRef.current?.abort();
     resumeControllerRef.current = null;
@@ -120,8 +121,11 @@ export function useChatStop({
     clearTimeout(timer);
   }, []);
 
-  // A GET without a signal is the SDK's stream reconnect: give it one so
-  // that `handleStop` can break the read.
+  // The installed SDK always passes its own signal to a reconnect GET
+  // (`Chat` hands `abortController.signal` to the transport, which forwards
+  // it), so the controller made here is only a fallback for a GET that arrives
+  // without a signal and is not expected to be used. It lets `handleStop`
+  // break such a read.
   const fetchWithResumeAbort = useCallback<FetchFn>(
     (input, init) => {
       if (resolveMethod(input, init) !== "GET" || init?.signal) {

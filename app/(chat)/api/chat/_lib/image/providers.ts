@@ -18,6 +18,7 @@ import {
 import { myProvider } from "@/lib/ai/providers";
 import { generateRecraftImage, isRecraftModel } from "@/lib/ai/recraft-client";
 import { resolveLatestImageUrl } from "@/lib/ai/resolve-latest-image";
+import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
 import { getDocumentByGenerationId } from "@/lib/db/query/document/get-document-by-generation-id";
 import { ChatSDKError } from "@/lib/errors";
 import { fetchAttachmentBytes } from "@/server/modules/uploads/attachment-fetch-policy";
@@ -220,6 +221,7 @@ const openaiImageProvider: ImageProvider = async ({
       model: gateway.imageModel(getOpenAIImageGatewayModelId(modelId)),
       prompt: generationPrompt,
       abortSignal,
+      maxRetries: CHAT_TURN_MAX_RETRIES,
       ...(size && { size: size as `${number}x${number}` }),
       ...(providerOptions && { providerOptions }),
     });
@@ -390,6 +392,7 @@ const dedicatedImageProvider: ImageProvider = async ({
         model: gateway.imageModel(gatewayModelId),
         prompt: imagePrompt,
         abortSignal,
+        maxRetries: CHAT_TURN_MAX_RETRIES,
         ...shapeParams,
         ...(providerOptions && { providerOptions }),
       })
@@ -469,6 +472,7 @@ const multimodalImageProvider: ImageProvider = async ({
     messages,
     providerOptions: mergedProviderOptions,
     abortSignal,
+    maxRetries: CHAT_TURN_MAX_RETRIES,
   });
 
   let base64: string | undefined;

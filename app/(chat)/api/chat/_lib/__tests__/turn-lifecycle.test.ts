@@ -241,6 +241,9 @@ function setup({
   };
 }
 
+/** Let queued promise callbacks and zero-delay timers run. */
+const flushMacrotasks = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 const waitForOutput = (h: Harness, text: string) =>
   until(() => h.tracker.outputText() === text);
 
@@ -485,6 +488,134 @@ describe("turn lifecycle with a real streamText", () => {
   });
 });
 
+describe("when a tool starts", () => {
+  const buildProbeTool = () => {
+    const execute = vi.fn(() => Promise.resolve("ok"));
+    const probe = tool({
+      description: "probe tool",
+      inputSchema: z.object({}),
+      execute,
+    });
+    return { probe, execute };
+  };
+  const probeCall: LanguageModelV3StreamPart = {
+    type: "tool-call",
+    toolCallId: "p",
+    toolName: "probe",
+    input: "{}",
+  };
+  const lengthFinish: LanguageModelV3StreamPart = {
+    type: "finish",
+    finishReason: { unified: "length", raw: "max_tokens" },
+    usage: USAGE,
+  };
+
+  it("does not run before the step's finish part and runs right after it", async () => {
+    const { probe, execute } = buildProbeTool();
+    const h = setup({ tools: { probe } });
+    await h.push(textStart(), textDelta("Calling"), probeCall);
+    await until(() => h.tracker.pendingToolCalls() === 1);
+    await flushMacrotasks();
+
+    expect(execute).not.toHaveBeenCalled();
+
+    await h.push(toolCallsFinish);
+    await until(() => execute.mock.calls.length === 1);
+    await until(() => h.calls() === 2);
+    await h.push(textStart(), textDelta("Done"), stopFinish);
+    await h.finished();
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(h.partTypes).toContain("tool-result");
+    expect(h.outcomes).toEqual(["completed"]);
+  });
+
+  it("does not run when the step ends with length, and the turn ends without a stuck gate", async () => {
+    const { probe, execute } = buildProbeTool();
+    const h = setup({ tools: { probe } });
+    await h.push(textStart(), textDelta("Calling"), probeCall, lengthFinish);
+    await vi.waitFor(() => expect(h.billCompleted).toHaveBeenCalledTimes(1));
+    await h.finished();
+
+    expect(execute).not.toHaveBeenCalled();
+    // No second step: the unanswered call does not continue the turn.
+    expect(h.calls()).toBe(1);
+    expect(h.tracker.pendingToolCalls()).toBe(0);
+    expect(h.outcomes).toEqual(["completed"]);
+    expect(h.billAborted).not.toHaveBeenCalled();
+
+    // A stop after the step is not deferred behind the call that never ran.
+    h.turnAbort.requestAbort();
+    expect(h.turnAbort.signal.aborted).toBe(true);
+  });
+
+  it("a stop requested before the finish part is released by the end of that step", async () => {
+    const { probe, execute } = buildProbeTool();
+    const h = setup({ tools: { probe } });
+    await h.push(textStart(), textDelta("Calling"), probeCall);
+    await until(() => h.tracker.pendingToolCalls() === 1);
+    // The stop lands while the step has the call but is not over yet.
+    h.turnAbort.requestAbort();
+    expect(h.turnAbort.signal.aborted).toBe(false);
+    await h.push(lengthFinish);
+    await h.finished();
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(h.turnAbort.signal.aborted).toBe(true);
+    expect(h.tracker.pendingToolCalls()).toBe(0);
+    expect(h.outcomes).toEqual(["aborted"]);
+    expect(h.billAborted).toHaveBeenCalledTimes(1);
+    expect(h.billAborted.mock.calls[0]?.[0].atStepBoundary).toBe(true);
+    expect(h.billCompleted).not.toHaveBeenCalled();
+  });
+
+  it("a stop between the tool call and the finish part still lets the tool run to its result", async () => {
+    let release: (value: { ok: true }) => void = vi.fn();
+    const execute = vi.fn(
+      () =>
+        new Promise<{ ok: true }>((resolve) => {
+          release = resolve;
+        })
+    );
+    const slow = tool({
+      description: "slow tool",
+      inputSchema: z.object({}),
+      execute,
+    });
+    const h = setup({ tools: { slow } });
+    await h.push(textStart(), textDelta("Drawing"), {
+      type: "tool-call",
+      toolCallId: "s",
+      toolName: "slow",
+      input: "{}",
+    });
+    await until(() => h.tracker.pendingToolCalls() === 1);
+
+    h.turnAbort.requestAbort();
+    expect(h.turnAbort.signal.aborted).toBe(false);
+    expect(execute).not.toHaveBeenCalled();
+
+    await h.push(toolCallsFinish);
+    await until(() => execute.mock.calls.length === 1);
+    // Started although the stop was already requested; still deferred.
+    expect(h.turnAbort.signal.aborted).toBe(false);
+    expect(h.billAborted).not.toHaveBeenCalled();
+
+    release({ ok: true });
+    await h.finished();
+
+    expect(h.partTypes.indexOf("tool-result")).toBeGreaterThan(-1);
+    expect(h.partTypes.indexOf("tool-result")).toBeLessThan(
+      h.partTypes.indexOf("abort")
+    );
+    expect(h.billAborted).toHaveBeenCalledTimes(1);
+    const billed = h.billAborted.mock.calls[0]?.[0];
+    expect(billed?.steps).toHaveLength(1);
+    expect(billed?.atStepBoundary).toBe(true);
+    expect(h.outcomes).toEqual(["aborted"]);
+  });
+});
+
 describe("billing of a deferred stop", () => {
   const STEP_COST_USD = 0.5;
   const IMAGE_COST_USD = 0.25;
@@ -695,16 +826,17 @@ describe("billing of a stream error (no stop)", () => {
     expect(h.turnAbort.signal.aborted).toBe(false);
   });
 
-  it("a dropped connection in step 1 bills only the image already generated", async () => {
+  it("a dropped connection in step 1 bills nothing: the tool had not started yet", async () => {
     const imageUsage = accumulator();
     const sink: { usage?: ReturnType<typeof computeErroredTurnUsage> } = {};
+    const execute = vi.fn(() => {
+      imageUsage.totalCost += IMAGE_COST_USD;
+      return Promise.resolve("image.png");
+    });
     const drawImage = tool({
       description: "image tool",
       inputSchema: z.object({}),
-      execute: () => {
-        imageUsage.totalCost += IMAGE_COST_USD;
-        return Promise.resolve("image.png");
-      },
+      execute,
     });
     const h = setup({
       tools: { drawImage },
@@ -716,15 +848,16 @@ describe("billing of a stream error (no stop)", () => {
       toolName: "drawImage",
       input: "{}",
     });
-    // The tool runs as soon as its call arrives, before the step finishes.
-    await until(() => imageUsage.totalCost > 0);
+    // A tool starts when the step's `finish` part arrives, not with its call.
+    await until(() => h.tracker.pendingToolCalls() === 1);
 
     await h.fail(new Error("socket hang up"));
     await h.finished();
 
+    expect(execute).not.toHaveBeenCalled();
     expect(h.billErrored).toHaveBeenCalledTimes(1);
     expect(h.billErrored).toHaveBeenCalledWith({ steps: [] });
-    expect(usageChargeUsd(sink.usage as never)).toBeCloseTo(IMAGE_COST_USD);
+    expect(usageChargeUsd(sink.usage as never)).toBe(0);
     expect(h.outcomes).toEqual(["errored"]);
   });
 

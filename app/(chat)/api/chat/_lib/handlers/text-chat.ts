@@ -19,6 +19,7 @@ import { omitUnsupportedPdfs } from "@/lib/ai/pdf-attachments";
 import { buildContextMessage, systemPrompt } from "@/lib/ai/prompts";
 import { myProvider } from "@/lib/ai/providers";
 import { resolveLatestImageUrl } from "@/lib/ai/resolve-latest-image";
+import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
 import { attachTextContentForModel } from "@/lib/ai/text-attachments";
 import { calculator } from "@/lib/ai/tools/calculator";
 import { extractUrl } from "@/lib/ai/tools/extract-url";
@@ -36,7 +37,12 @@ import {
 } from "@/server/env";
 import { chargeUsageSafe } from "../charge";
 import type { ChatTurnContext, StreamWriter } from "../context";
+import { dropFieldsUnknownToOldClients } from "../legacy-ui-chunks";
 import { toStreamErrorCode } from "../stream-error-code";
+import {
+  type ToolCallsNotRunStep,
+  warnIfToolCallsNotRun,
+} from "../tool-calls-not-run";
 import {
   closeStreamOnForcedAbort,
   createTurnLifecycle,
@@ -60,8 +66,9 @@ import {
 
 /**
  * Options of the text turn's UI stream. `onError` makes the `error` chunk carry
- * a machine code, never the provider's text. The SDK also uses it for the
- * `errorText` of `tool-input-error` / `tool-output-error` parts, so those carry
+ * a machine code, never the provider's text. With `redactToolErrors` the SDK
+ * also uses it for the `errorText` of `tool-input-error` / `tool-output-error`
+ * parts (set here so the app does not rely on the SDK default), so those carry
  * a code too: they are saved and replayed to the model on later turns as the
  * tool's error. Accepted: provider text no longer reaches the browser or the
  * database, and within the same turn the model still gets the real error.
@@ -70,6 +77,7 @@ export const TEXT_UI_STREAM_OPTIONS = {
   sendReasoning: true,
   sendSources: true,
   onError: toStreamErrorCode,
+  redactToolErrors: true,
 } as const;
 
 const FINAL_ANSWER_REMINDER =
@@ -436,7 +444,15 @@ async function streamTextTurn(
     system,
     messages: chatMessages,
     abortSignal: ctx.turnAbort.signal,
+    maxRetries: CHAT_TURN_MAX_RETRIES,
     ...lifecycle.callbacks,
+    onStepFinish: (step: AbortedTurnStep & ToolCallsNotRunStep) => {
+      lifecycle.callbacks.onStepFinish(step);
+      warnIfToolCallsNotRun(step, {
+        chatId: ctx.chatId,
+        modelId: resolvedModelId,
+      });
+    },
     onError: ({ error }) => {
       console.error(error);
       lifecycle.onStreamError();
@@ -541,7 +557,9 @@ async function streamTextTurn(
     });
   writer.merge(
     closeStreamOnForcedAbort(
-      result.toUIMessageStream(TEXT_UI_STREAM_OPTIONS),
+      dropFieldsUnknownToOldClients(
+        result.toUIMessageStream(TEXT_UI_STREAM_OPTIONS)
+      ),
       ctx.turnAbort,
       () => getLiveStopMark(ctx.turnOutcome, ctx.turnAbort.stopReason)
     )

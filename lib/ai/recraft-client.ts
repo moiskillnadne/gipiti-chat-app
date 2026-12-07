@@ -1,5 +1,6 @@
 import { gateway } from "@ai-sdk/gateway";
 import { generateImage } from "ai";
+import { CHAT_TURN_MAX_RETRIES } from "./sdk-retries";
 
 export const isRecraftModel = (modelId: string): boolean => {
   return modelId === "recraft-v4.1-pro";
@@ -32,6 +33,7 @@ export async function generateRecraftImage(
     model: gateway.imageModel("recraft/recraft-v4.1-pro"),
     prompt,
     abortSignal: options.abortSignal,
+    maxRetries: CHAT_TURN_MAX_RETRIES,
     ...(options.aspectRatio && {
       aspectRatio: options.aspectRatio as `${number}:${number}`,
     }),

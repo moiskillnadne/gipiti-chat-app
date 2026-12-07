@@ -58,6 +58,28 @@ const createLivenessError = (): TypeError => {
   return error;
 };
 
+/**
+ * Replaces a `TypeError` of a failed read with one whose message mentions
+ * neither "fetch" nor "network", and keeps the original as `cause`.
+ *
+ * The AI SDK treats a `TypeError` whose message contains "fetch" or "network"
+ * (browsers word a cut read differently, e.g. "network error", "Failed to
+ * fetch", "NetworkError when attempting to fetch resource.", "The network
+ * connection was lost.") as a disconnect and keeps the
+ * partial answer for its own `resumeStream()`, which then continues that
+ * answer. This app reconnects on its own: it drops the partial answer and the
+ * server replays the whole stream from the start with the same message id.
+ * Together the two would show the text twice. The class stays `TypeError`,
+ * so `describeChatError` classifies it as before. Anything else (above all an
+ * `AbortError`) is returned unchanged.
+ */
+export const toNeutralReadError = (error: unknown): unknown => {
+  if (!(error instanceof TypeError)) {
+    return error;
+  }
+  return new TypeError("The chat stream was cut", { cause: error });
+};
+
 const countOccurrences = (text: string, marker: string): number =>
   text.split(marker).length - 1;
 
@@ -189,7 +211,7 @@ export const watchStreamLiveness = (
           return;
         }
         finish();
-        controller.error(error);
+        controller.error(toNeutralReadError(error));
       }
     },
     async cancel(reason) {
@@ -237,7 +259,7 @@ export const withStreamLiveness =
       response = await baseFetch(input, { ...init, signal: controller.signal });
     } catch (error: unknown) {
       cleanup.abort();
-      throw error;
+      throw toNeutralReadError(error);
     }
     if (!(isEventStream(response) && response.body)) {
       return response;

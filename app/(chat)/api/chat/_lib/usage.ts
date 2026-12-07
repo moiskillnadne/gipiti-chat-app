@@ -287,8 +287,11 @@ export type InFlightStepTracker = {
   reset: () => void;
   /**
    * Tool calls the model issued in the running step whose result has not been
-   * seen yet. Note `onChunk` never reports `tool-error`, so a failed call stays
-   * pending until the step finishes (`reset`).
+   * seen yet. A call counts from its `tool-call` chunk, although the SDK starts
+   * the tool only when the step's `finish` part arrives (and not at all unless
+   * that step finished with `stop` or `tool-calls`). Note `onChunk` never reports
+   * `tool-error`, so a failed call, or one that never started, stays pending
+   * until the step finishes (`reset`).
    */
   pendingToolCalls: () => number;
   /** True while a call to the tool `name` is pending. */

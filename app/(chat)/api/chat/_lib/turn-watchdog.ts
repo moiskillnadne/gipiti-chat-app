@@ -22,8 +22,10 @@
  * `tool-input-delta` or `tool-call`. Reasoning and source chunks are activity
  * (they end the current silence) but leave the step in the first-output wait.
  * The clock is paused while a tool call is pending or a tool input is still
- * open (`tool-input-start` seen, its `tool-call` not yet): neither is provider
- * silence. A step's end restarts the first-output wait. No SDK imports.
+ * open (`tool-input-start` seen, its `tool-call` not yet). A tool starts only
+ * when the step's finish part arrives, so the wait between the last `tool-call`
+ * chunk and that finish part is provider time that is not measured either.
+ * A step's end restarts the first-output wait. No SDK imports.
  */
 
 /** Silence tolerated after a step's first output. */
@@ -190,7 +192,8 @@ export function createTurnWatchdog({
         stepPhase = "gap";
       }
 
-      // A tool is running or its input is being written: not provider silence.
+      // A tool call is pending (it runs once the step's finish part arrives) or
+      // its input is being written: not provider silence.
       // The step's end restarts the clock.
       if (pendingToolCalls > 0 || openToolInputs.size > 0) {
         return;

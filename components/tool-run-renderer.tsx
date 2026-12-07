@@ -3,6 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { RunGroupPart } from "@/lib/messages/group-tool-runs";
+import {
+  isToolStateRunning,
+  isToolStepActive,
+} from "@/lib/messages/tool-step-activity";
 import type { ChatMessage } from "@/lib/types";
 import { extractDomain, faviconUrl } from "@/lib/url";
 import { Response } from "./elements/response";
@@ -65,9 +69,6 @@ const SUMMARY_MAX_LEN = 160;
 
 const isToolPart = (part: AnyPart): boolean =>
   part.type.startsWith(TOOL_PART_PREFIX);
-
-const isStreamingState = (state: string): boolean =>
-  state === "input-streaming" || state === "input-available";
 
 const summarizeReasoning = (text: string): string => {
   const trimmed = text.trim().replace(/\s+/g, " ");
@@ -222,7 +223,11 @@ const buildStep = ({
   // biome-ignore lint/suspicious/noExplicitAny: discriminated union narrowed at runtime
   const toolPart = part as any;
   const state: string = toolPart.state;
-  const isActive = isLastInGroup && isStreamingState(state);
+  const isActive = isToolStepActive({
+    isLastInGroup,
+    toolState: state,
+    isMessageStreaming,
+  });
 
   switch (part.type) {
     case "tool-webSearch": {
@@ -347,7 +352,7 @@ export const ToolRunRenderer = ({
   const lastPart = group.parts.at(-1);
   // biome-ignore lint/suspicious/noExplicitAny: discriminated runtime check
   const lastState: string | undefined = (lastPart as any)?.state;
-  const lastIsToolStreaming = lastState ? isStreamingState(lastState) : false;
+  const lastIsToolStreaming = lastState ? isToolStateRunning(lastState) : false;
   const isMessageStreaming =
     isMessageLoading &&
     isLastAssistantMessage &&
