@@ -112,3 +112,6 @@ The owner's reference screenshot uses a single row instead: `✕ | waveform | �
 - Below `sm` the countdown shows only the coloured timer.
 - `multimodal-input.tsx` is split: `use-composer-submit.ts`, `composer-attachment-row.tsx`.
 - Tests: the repo has no DOM test environment, so instead of `renderHook` the send logic is a closure (`createVoiceSendController`) tested directly (send once, idle without result, incomplete result).
+- After stop-generation hands its slot back to send (the recording row's ↑ and the toolbar's send button), send clicks are ignored for 500 ms (`useSendGraceAfterStop`, `send-grace.ts`), so a double-click on stop cannot send.
+- A result with an uncommitted grey tail (`interim`) counts as incomplete: inserted, not sent.
+- A waiting send intent is voided by any non-matching input.

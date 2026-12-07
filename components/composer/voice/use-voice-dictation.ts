@@ -110,7 +110,11 @@ export const useVoiceDictation = ({
       if (text.length > 0) {
         // Whatever was recognised before an error is still the user's words.
         onResultRef.current(text, {
-          isComplete: failure === null && !run.didFinalizeTimeOut,
+          // A grey tail with no final means the text may be cut off.
+          isComplete:
+            failure === null &&
+            !run.didFinalizeTimeOut &&
+            transcriptRef.current.interim === "",
         });
       } else if (failure) {
         showFailure(failure);

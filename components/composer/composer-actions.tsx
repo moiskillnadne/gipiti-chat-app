@@ -8,6 +8,7 @@ import { ArrowUpIcon, StopIcon } from "../icons";
 import { AttachMenu } from "./attach-menu";
 import { ImageSettingsPopover } from "./image-settings-popover";
 import { ThinkPopover } from "./think-popover";
+import { useSendGraceAfterStop } from "./use-send-grace-after-stop";
 import { VideoSettingsPopover } from "./video-settings-popover";
 import { VoiceButton } from "./voice/voice-button";
 import type { VoicePhase } from "./voice/voice-dictation-types";
@@ -52,6 +53,7 @@ export function ComposerActions({
   recordingRow,
 }: ComposerActionsProps) {
   const tInput = useTranslations("chat.input");
+  const isInSendGrace = useSendGraceAfterStop(isStreaming);
 
   if (isVoiceActive) {
     return recordingRow;
@@ -110,6 +112,12 @@ export function ComposerActions({
             )}
             data-testid="send-button"
             disabled={isSendDisabled}
+            onClick={(event) => {
+              // A double-click on stop must not submit what is typed.
+              if (isInSendGrace()) {
+                event.preventDefault();
+              }
+            }}
             type="submit"
           >
             <ArrowUpIcon size={14} />

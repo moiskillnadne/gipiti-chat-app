@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { ArrowUpIcon, StopIcon } from "../../icons";
+import { useSendGraceAfterStop } from "../use-send-grace-after-stop";
 import type { VoicePhase } from "./voice-dictation-types";
 import { VoiceLevelBars } from "./voice-level-bars";
 import type { VoiceLevelsStore } from "./voice-levels-store";
@@ -57,6 +58,7 @@ export function VoiceRecordingBar({
   const tVoice = useTranslations("chat.input.voice");
   const tInput = useTranslations("chat.input");
   const stopButtonRef = useRef<HTMLButtonElement>(null);
+  const isInSendGrace = useSendGraceAfterStop(isStreaming);
 
   // The toolbar's mic button held the focus and is gone: keep it on the row,
   // for a keyboard user and for a chip that just became inert. A mouse click
@@ -87,7 +89,7 @@ export function VoiceRecordingBar({
         aria-label={tVoice("cancel")}
         className={cn(
           BUTTON_BASE,
-          "border border-rule bg-white text-ink hover:bg-paper-2"
+          "border border-rule bg-white text-ink hover:bg-paper-2 aria-disabled:hover:bg-white"
         )}
         // Not `disabled`: that would drop the focus from the button.
         data-testid="voice-cancel-button"
@@ -125,7 +127,10 @@ export function VoiceRecordingBar({
       <button
         aria-disabled={!isRecording || undefined}
         aria-label={tVoice("stop")}
-        className={cn(BUTTON_BASE, "bg-paper-2 text-ink hover:bg-rule")}
+        className={cn(
+          BUTTON_BASE,
+          "bg-paper-2 text-ink hover:bg-rule aria-disabled:hover:bg-paper-2"
+        )}
         data-testid="voice-done-button"
         onClick={isRecording ? onFinish : undefined}
         ref={stopButtonRef}
@@ -149,10 +154,15 @@ export function VoiceRecordingBar({
           aria-label={tVoice("finishAndSend")}
           className={cn(
             BUTTON_BASE,
-            "bg-ink text-paper hover:bg-citrus hover:text-ink"
+            "bg-ink text-paper hover:bg-citrus hover:text-ink aria-disabled:hover:bg-ink aria-disabled:hover:text-paper"
           )}
           data-testid="voice-send-button"
-          onClick={isRecording && !isSendBlocked ? onFinishAndSend : undefined}
+          onClick={() => {
+            // A double-click on stop-generation must not reach this button.
+            if (isRecording && !isSendBlocked && !isInSendGrace()) {
+              onFinishAndSend();
+            }
+          }}
           type="button"
         >
           <ArrowUpIcon size={14} />

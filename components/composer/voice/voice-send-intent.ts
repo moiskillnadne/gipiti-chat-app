@@ -95,7 +95,11 @@ export const createVoiceSendController = ({
     inputSettled: (input) => {
       // Spent before the callback runs, so a re-render cannot send twice.
       const decision = resolveSendIntent(intent, input);
-      intent = decision.next;
+      // A waiting intent is for one value only: a match spends it, any other
+      // input voids it, so a later edit can never send.
+      if (intent.status === "waiting") {
+        intent = NO_SEND_INTENT;
+      }
       if (decision.shouldSend) {
         onSend();
       }

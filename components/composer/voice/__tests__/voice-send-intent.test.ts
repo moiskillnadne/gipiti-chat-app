@@ -125,6 +125,17 @@ describe("voice send controller", () => {
     expect(onIncompleteResult).not.toHaveBeenCalled();
   });
 
+  it("never sends on a later edit, even one that matches again", () => {
+    const { controller, onSend } = setup();
+
+    controller.arm();
+    controller.recordResult("hello", true);
+    controller.inputSettled("hello!");
+    controller.inputSettled("hello");
+
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
   it("does not send after clear", () => {
     const { controller, onSend } = setup();
 
