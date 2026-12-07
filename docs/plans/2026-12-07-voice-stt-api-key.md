@@ -22,4 +22,8 @@ Live dictation works in production: `POST /api/v1/voice-sessions` mints the tran
 
 ## Verification
 
-`pnpm check:fast`, `pnpm check`. After deploy, set `AI_GATEWAY_STT_API_KEY` in Vercel (production) and check the logs of `POST /api/v1/voice-sessions`.
+`pnpm check:fast`, `pnpm check`. After merging:
+
+1. Set `AI_GATEWAY_STT_API_KEY` in Vercel for Production and Preview.
+2. Redeploy: env vars apply only to deployments made after they are set.
+3. Then test with the flag on and check the logs of `POST /api/v1/voice-sessions`.

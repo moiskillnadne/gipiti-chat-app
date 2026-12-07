@@ -31,11 +31,11 @@ export type MintedSttToken =
 /**
  * The Gateway API key for minting: the dedicated one, else the general one so
  * local development works with a single key. Read at call time, never at
- * import. Empty values count as unset.
+ * import. Empty and whitespace-only values count as unset.
  */
-export const resolveSttApiKey = (): string | undefined =>
-  process.env.AI_GATEWAY_STT_API_KEY ||
-  process.env.AI_GATEWAY_API_KEY ||
+const resolveSttApiKey = (): string | undefined =>
+  process.env.AI_GATEWAY_STT_API_KEY?.trim() ||
+  process.env.AI_GATEWAY_API_KEY?.trim() ||
   undefined;
 
 class MintTimeoutError extends Error {
@@ -79,7 +79,7 @@ export const mintSttToken = async ({
   const apiKey = resolveSttApiKey();
   if (!apiKey) {
     console.error(
-      "[gateway-stt] AI_GATEWAY_STT_API_KEY is not set; voice dictation cannot mint tokens"
+      "[gateway-stt] neither AI_GATEWAY_STT_API_KEY nor AI_GATEWAY_API_KEY is set; voice dictation cannot mint tokens"
     );
 
     return { status: "not_configured" };

@@ -29,9 +29,9 @@ type AttemptOutcome =
 
 /**
  * Only a lost connection (`fetch` rejects with a TypeError) is worth a second
- * start. Every answer of the API is final: a 403 or 429 will not change in
- * 150 ms, and a 502 means the gateway refused, so a retry only burns one of
- * the 30 starts per 10 minutes.
+ * start. Every answer of the API is final. A 502 is final too: the gateway
+ * refused, and a second start would spend another of the 30 starts per
+ * 10 minutes.
  */
 const isRetriableStartError = (error: unknown): boolean =>
   error instanceof TypeError;

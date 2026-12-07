@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { VoiceSessionDto } from "@/client/shared/api/voice-session";
@@ -161,6 +162,29 @@ describe("executeVoiceRun", () => {
 
   it("returns a session failure without a retry for a client error", async () => {
     mocks.startVoiceSession.mockRejectedValueOnce(new Error("forbidden"));
+
+    const failure = await executeVoiceRun(makeRun(), makeCallbacks());
+
+    expect(failure?.kind).toBe("session");
+    expect(mocks.startVoiceSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a start that failed with a lost connection exactly once", async () => {
+    mocks.startVoiceSession
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(makeSession("second"));
+    mocks.consumeTranscriptionStream.mockResolvedValueOnce(undefined);
+
+    const failure = await executeVoiceRun(makeRun(), makeCallbacks());
+
+    expect(failure).toBeNull();
+    expect(mocks.startVoiceSession).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry a start the gateway refused with a 502", async () => {
+    mocks.startVoiceSession.mockRejectedValueOnce(
+      new ORPCError("UPSTREAM_ERROR", { status: 502 })
+    );
 
     const failure = await executeVoiceRun(makeRun(), makeCallbacks());
 

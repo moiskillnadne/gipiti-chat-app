@@ -55,6 +55,19 @@ describe("mintSttToken key resolution", () => {
     expect(createGateway).toHaveBeenCalledWith({ apiKey: "general-key" });
   });
 
+  it("treats whitespace-only keys as unset", async () => {
+    // Arrange
+    vi.stubEnv("AI_GATEWAY_STT_API_KEY", "   ");
+    vi.stubEnv("AI_GATEWAY_API_KEY", "\t ");
+
+    // Act
+    const result = await mintSttToken({ modelId: "m/x", ttlSeconds: 60 });
+
+    // Assert
+    expect(result).toEqual({ status: "not_configured" });
+    expect(createGateway).not.toHaveBeenCalled();
+  });
+
   it("answers not_configured without calling the gateway when no key is set", async () => {
     // Arrange
     vi.stubEnv("AI_GATEWAY_STT_API_KEY", "");
@@ -68,7 +81,7 @@ describe("mintSttToken key resolution", () => {
     expect(createGateway).not.toHaveBeenCalled();
     expect(getToken).not.toHaveBeenCalled();
     expect(console.error).toHaveBeenCalledWith(
-      "[gateway-stt] AI_GATEWAY_STT_API_KEY is not set; voice dictation cannot mint tokens"
+      "[gateway-stt] neither AI_GATEWAY_STT_API_KEY nor AI_GATEWAY_API_KEY is set; voice dictation cannot mint tokens"
     );
   });
 });
