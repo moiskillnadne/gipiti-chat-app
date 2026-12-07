@@ -24,6 +24,11 @@ import { getVoiceTranscriptText } from "./voice-transcript";
 type UseVoiceDictationOptions = {
   /** The recognised text of a finished dictation (never empty). */
   onResult: (text: string) => void;
+  /**
+   * The owner unmounted mid-dictation with this text (never empty): there is no
+   * UI left to show it, so the caller must save it somewhere.
+   */
+  onAbandon: (text: string) => void;
 };
 
 /**
@@ -34,6 +39,7 @@ type UseVoiceDictationOptions = {
  */
 export const useVoiceDictation = ({
   onResult,
+  onAbandon,
 }: UseVoiceDictationOptions): VoiceDictation => {
   const tVoice = useTranslations("chat.input.voice");
   const showFailure = useVoiceFailureToast();
@@ -41,7 +47,7 @@ export const useVoiceDictation = ({
   const {
     transcript,
     transcriptRef,
-    levels,
+    levelsStore,
     applyTranscriptEvent,
     pushLevel,
     reset: resetLiveState,
@@ -54,6 +60,8 @@ export const useVoiceDictation = ({
   const recordingStartedAtMsRef = useRef(0);
   const onResultRef = useRef(onResult);
   onResultRef.current = onResult;
+  const onAbandonRef = useRef(onAbandon);
+  onAbandonRef.current = onAbandon;
 
   const setPhase = useCallback((nextPhase: VoicePhase) => {
     phaseRef.current = nextPhase;
@@ -104,7 +112,7 @@ export const useVoiceDictation = ({
         toast.error(tVoice("errorNothingHeard"));
       }
     },
-    [setPhase, showFailure, tVoice, transcriptRef.current]
+    [setPhase, showFailure, tVoice, transcriptRef]
   );
 
   const start = useCallback(() => {
@@ -172,11 +180,24 @@ export const useVoiceDictation = ({
     }
   }, [requestStop]);
 
+  const handleUnmount = useCallback(
+    (run: VoiceRun) => {
+      const text = getVoiceTranscriptText(transcriptRef.current).trim();
+      if (text.length > 0) {
+        onAbandonRef.current(text);
+      }
+      // The page may be going away too: report the session with `keepalive`.
+      reportVoiceRunFinish(run, { isPageHide: true });
+    },
+    [transcriptRef]
+  );
+
   useVoiceRunEffects({
     isRecording: phase === "recording",
     recordingStartedAtMsRef,
     maxDurationSeconds,
     activeRunRef,
+    onUnmount: handleUnmount,
     onElapsedSeconds: setElapsedSeconds,
     onLimitReached: finish,
   });
@@ -186,7 +207,7 @@ export const useVoiceDictation = ({
     transcript,
     elapsedSeconds,
     remainingSeconds: Math.max(maxDurationSeconds - elapsedSeconds, 0),
-    levels,
+    levelsStore,
     start,
     finish,
     cancel,

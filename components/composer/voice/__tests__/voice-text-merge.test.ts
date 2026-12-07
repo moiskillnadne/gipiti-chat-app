@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-  appendVoiceTextToDraft,
   captureVoiceInsertionPoint,
+  mergeVoiceResult,
   mergeVoiceText,
 } from "../voice-text-merge";
 
-const spoken = (committed: string, interim = "") => ({ committed, interim });
+const spoken = (committed: string, interim = "") => ({
+  finalized: "",
+  committed,
+  interim,
+});
 
 describe("captureVoiceInsertionPoint", () => {
   it("uses the end of the text when the textarea had no focus", () => {
@@ -119,18 +123,49 @@ describe("mergeVoiceText", () => {
   });
 });
 
-describe("appendVoiceTextToDraft", () => {
-  it("adds the text to the end of the saved draft", () => {
-    expect(appendVoiceTextToDraft("черновик", " продолжение ")).toBe(
-      "черновик продолжение"
-    );
+describe("mergeVoiceResult", () => {
+  it("inserts at the captured caret while the text is unchanged", () => {
+    const result = mergeVoiceResult({
+      currentValue: "привет мир",
+      startValue: "привет мир",
+      insertion: { start: 6, end: 6 },
+      text: "тёплый",
+    });
+
+    expect(result.value).toBe("привет тёплый мир");
+    expect(result.caret).toBe(13);
   });
 
-  it("returns the draft unchanged for blank dictation", () => {
-    expect(appendVoiceTextToDraft("черновик", "  ")).toBe("черновик");
+  it("adds to the end when the text changed since the dictation began", () => {
+    const result = mergeVoiceResult({
+      currentValue: "привет мир!",
+      startValue: "привет мир",
+      insertion: { start: 6, end: 6 },
+      text: "тёплый",
+    });
+
+    expect(result.value).toBe("привет мир! тёплый");
   });
 
-  it("is the dictated text alone when there is no draft", () => {
-    expect(appendVoiceTextToDraft("", "текст")).toBe("текст");
+  it("merges into a saved draft of a chat the user has left", () => {
+    const result = mergeVoiceResult({
+      currentValue: "черновик",
+      startValue: "черновик",
+      insertion: { start: 8, end: 8 },
+      text: " продолжение ",
+    });
+
+    expect(result.value).toBe("черновик продолжение");
+  });
+
+  it("leaves the draft unchanged for blank dictation", () => {
+    const result = mergeVoiceResult({
+      currentValue: "черновик",
+      startValue: "черновик",
+      insertion: { start: 8, end: 8 },
+      text: "  ",
+    });
+
+    expect(result.value).toBe("черновик");
   });
 });

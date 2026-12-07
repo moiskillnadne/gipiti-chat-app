@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { reportVoiceRunFinish, type VoiceRun } from "./voice-run";
 
@@ -13,6 +13,8 @@ type UseVoiceRunEffectsOptions = {
   /** 0 until the session has answered. */
   maxDurationSeconds: number;
   activeRunRef: { current: VoiceRun | null };
+  /** The owner unmounts with a run in progress; called before it is aborted. */
+  onUnmount: (run: VoiceRun) => void;
   onElapsedSeconds: (seconds: number) => void;
   /** Called when the recording reaches its limit. */
   onLimitReached: () => void;
@@ -24,6 +26,7 @@ export const useVoiceRunEffects = ({
   recordingStartedAtMsRef,
   maxDurationSeconds,
   activeRunRef,
+  onUnmount,
   onElapsedSeconds,
   onLimitReached,
 }: UseVoiceRunEffectsOptions): void => {
@@ -63,12 +66,15 @@ export const useVoiceRunEffects = ({
     return () => window.removeEventListener("pagehide", handlePageHide);
   }, [activeRunRef]);
 
-  // Unmount: no recording may outlive the composer. The unwinding run reports
-  // its session and releases the microphone itself (`completeRun`).
+  // Unmount: no recording may outlive the composer. The unwinding run releases
+  // the microphone itself (`completeRun`).
+  const onUnmountRef = useRef(onUnmount);
+  onUnmountRef.current = onUnmount;
   useEffect(
     () => () => {
       const run = activeRunRef.current;
       if (run) {
+        onUnmountRef.current(run);
         run.isStopping = true;
         run.isCancelled = true;
         run.abortController.abort();

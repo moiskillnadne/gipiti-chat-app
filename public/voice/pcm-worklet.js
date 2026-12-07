@@ -23,6 +23,9 @@ class PcmWorkletProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.targetRate = null;
+    // Blocks heard before the config message, oldest first.
+    this.pendingBlocks = [];
+    this.pendingLength = 0;
     this.input = new Float32Array(0);
     // Position of the next output sample inside `input`, in input samples.
     this.readPosition = 0;
@@ -36,16 +39,17 @@ class PcmWorkletProcessor extends AudioWorkletProcessor {
     if (message.type === "config") {
       if (this.targetRate !== message.targetSampleRateHz) {
         this.targetRate = message.targetSampleRateHz;
-        this.chunk = new Int16Array(
-          Math.round(this.targetRate * CHUNK_SECONDS)
-        );
+        const chunkSamples = Math.round(this.targetRate * CHUNK_SECONDS);
+        this.chunk = new DataView(new ArrayBuffer(chunkSamples * 2));
+        this.chunkCapacity = chunkSamples;
         this.chunkFill = 0;
         this.chunkEnergy = 0;
       }
+      this.takePending();
       this.drain();
     } else if (message.type === "flush") {
       this.drain();
-      this.emitChunk(true);
+      this.emitChunk();
       this.port.postMessage({ type: "flushed" });
     }
   }
@@ -68,15 +72,37 @@ class PcmWorkletProcessor extends AudioWorkletProcessor {
   }
 
   append(samples) {
+    if (this.targetRate === null) {
+      this.pendingBlocks.push(samples);
+      this.pendingLength += samples.length;
+      const maxPending = Math.round(sampleRate * MAX_PENDING_SECONDS);
+      // Drop the oldest blocks, no copying.
+      while (this.pendingLength > maxPending && this.pendingBlocks.length > 1) {
+        this.pendingLength -= this.pendingBlocks.shift().length;
+      }
+      return;
+    }
     const merged = new Float32Array(this.input.length + samples.length);
     merged.set(this.input);
     merged.set(samples, this.input.length);
-    const maxPending = Math.round(sampleRate * MAX_PENDING_SECONDS);
-    if (this.targetRate === null && merged.length > maxPending) {
-      this.input = merged.slice(merged.length - maxPending);
+    this.input = merged;
+  }
+
+  // One concatenation, when the target rate is known.
+  takePending() {
+    if (this.pendingBlocks.length === 0) {
       return;
     }
+    const merged = new Float32Array(this.pendingLength + this.input.length);
+    let offset = 0;
+    for (const block of this.pendingBlocks) {
+      merged.set(block, offset);
+      offset += block.length;
+    }
+    merged.set(this.input, offset);
     this.input = merged;
+    this.pendingBlocks = [];
+    this.pendingLength = 0;
   }
 
   drain() {
@@ -84,14 +110,10 @@ class PcmWorkletProcessor extends AudioWorkletProcessor {
       return;
     }
     const step = sampleRate / this.targetRate;
-    while (this.readPosition + 1 < this.input.length) {
-      const lowIndex = Math.floor(this.readPosition);
-      const fraction = this.readPosition - lowIndex;
-      const sample =
-        this.input[lowIndex] * (1 - fraction) +
-        this.input[lowIndex + 1] * fraction;
-      this.pushSample(sample);
-      this.readPosition += step;
+    if (step > 1) {
+      this.drainDownsampling(step);
+    } else {
+      this.drainLinear(step);
     }
     // Drop what has been consumed, keep the sample the next read starts from.
     const consumed = Math.floor(this.readPosition);
@@ -101,29 +123,55 @@ class PcmWorkletProcessor extends AudioWorkletProcessor {
     }
   }
 
-  pushSample(sample) {
-    const clamped = Math.max(-1, Math.min(1, sample));
-    this.chunk[this.chunkFill] =
-      clamped < 0 ? clamped * 0x80_00 : clamped * 0x7f_ff;
-    this.chunkEnergy += clamped * clamped;
-    this.chunkFill += 1;
-    if (this.chunkFill === this.chunk.length) {
-      this.emitChunk(false);
+  // Box filter: the mean of the input window one output step wide, which keeps
+  // content above the new Nyquist frequency from folding back as noise.
+  drainDownsampling(step) {
+    while (Math.ceil(this.readPosition + step) <= this.input.length) {
+      const start = Math.floor(this.readPosition);
+      const end = Math.ceil(this.readPosition + step);
+      let sum = 0;
+      for (let index = start; index < end; index += 1) {
+        sum += this.input[index];
+      }
+      this.pushSample(sum / (end - start));
+      this.readPosition += step;
     }
   }
 
-  emitChunk(isPartial) {
+  drainLinear(step) {
+    while (this.readPosition + 1 < this.input.length) {
+      const lowIndex = Math.floor(this.readPosition);
+      const fraction = this.readPosition - lowIndex;
+      const sample =
+        this.input[lowIndex] * (1 - fraction) +
+        this.input[lowIndex + 1] * fraction;
+      this.pushSample(sample);
+      this.readPosition += step;
+    }
+  }
+
+  pushSample(sample) {
+    const clamped = Math.max(-1, Math.min(1, sample));
+    this.chunk.setInt16(
+      this.chunkFill * 2,
+      Math.round(clamped < 0 ? clamped * 0x80_00 : clamped * 0x7f_ff),
+      true
+    );
+    this.chunkEnergy += clamped * clamped;
+    this.chunkFill += 1;
+    if (this.chunkFill === this.chunkCapacity) {
+      this.emitChunk();
+    }
+  }
+
+  emitChunk() {
     if (this.chunkFill === 0) {
       return;
     }
     const sampleCount = this.chunkFill;
-    const pcm = isPartial
-      ? this.chunk.slice(0, sampleCount)
-      : this.chunk.slice();
+    const pcm = this.chunk.buffer.slice(0, sampleCount * 2);
     const level = Math.sqrt(this.chunkEnergy / sampleCount);
-    this.port.postMessage({ type: "chunk", pcm: pcm.buffer, level }, [
-      pcm.buffer,
-    ]);
+    this.port.postMessage({ type: "chunk", pcm, level }, [pcm]);
     this.chunkFill = 0;
     this.chunkEnergy = 0;
   }

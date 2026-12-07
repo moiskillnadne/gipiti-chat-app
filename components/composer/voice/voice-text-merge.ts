@@ -1,4 +1,7 @@
-import type { VoiceTranscript } from "./voice-transcript";
+import {
+  getVoiceCommittedText,
+  type VoiceTranscript,
+} from "./voice-transcript";
 
 /** The part of the composer text a dictation replaces (a caret when `start === end`). */
 export type VoiceInsertionPoint = {
@@ -74,7 +77,7 @@ export const mergeVoiceText = ({
   const after = originalValue.slice(point.end);
 
   // Leading blanks of the dictation belong to the seam, not to the text.
-  const committed = transcript.committed.trimStart();
+  const committed = getVoiceCommittedText(transcript).trimStart();
   const interim =
     committed.length === 0
       ? transcript.interim.trimStart()
@@ -116,15 +119,24 @@ export const mergeVoiceText = ({
 };
 
 /**
- * The saved draft of a chat the user has left, with the dictated text added at
- * its end. The chat's own textarea is not on screen any more.
+ * Puts the finished dictation into `currentValue`: at the caret captured when it
+ * began if the text is still the one it was taken from, at the end otherwise
+ * (a position is only valid for the text it was taken from). `currentValue` is
+ * the composer's text, or the saved draft when the composer is gone.
  */
-export const appendVoiceTextToDraft = (
-  draft: string,
-  dictatedText: string
-): string =>
+export const mergeVoiceResult = ({
+  currentValue,
+  startValue,
+  insertion,
+  text,
+}: {
+  currentValue: string;
+  startValue: string;
+  insertion: VoiceInsertionPoint;
+  text: string;
+}): VoiceMergeResult =>
   mergeVoiceText({
-    originalValue: draft,
-    insertion: null,
-    transcript: { committed: dictatedText.trim(), interim: "" },
-  }).value;
+    originalValue: currentValue,
+    insertion: currentValue === startValue ? insertion : null,
+    transcript: { finalized: "", committed: text.trim(), interim: "" },
+  });

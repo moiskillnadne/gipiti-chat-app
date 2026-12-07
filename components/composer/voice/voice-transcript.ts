@@ -4,10 +4,14 @@
  * - `delta`: text that has just been settled, appended to what settled before.
  * - `partial`: the current unsettled tail that follows the settled text. It may
  *   start in the middle of a word.
- * - `final`: the whole text of the session; it replaces everything.
+ * - `final`: normally the whole text of the session, which replaces what
+ *   settled so far. A model that sends one final per segment is handled too: a
+ *   final that does not continue the settled text is a finished segment.
  */
 export type VoiceTranscript = {
-  /** Settled text (shown in ink). */
+  /** Segments already closed by a per-segment `final` (shown in ink). */
+  finalized: string;
+  /** Settled text of the current segment (shown in ink). */
   committed: string;
   /** Unsettled tail, may still change (shown in grey). */
   interim: string;
@@ -19,8 +23,52 @@ export type VoiceTranscriptEvent =
   | { type: "final"; text: string };
 
 export const EMPTY_VOICE_TRANSCRIPT: VoiceTranscript = {
+  finalized: "",
   committed: "",
   interim: "",
+};
+
+const WHITESPACE_RUN = /\s+/g;
+const normalizeWhitespace = (text: string): string =>
+  text.replace(WHITESPACE_RUN, " ").trim();
+
+const TRAILING_WHITESPACE = /\s$/;
+const LEADING_WHITESPACE = /^\s/;
+
+/** Joins two pieces of text with a space unless a blank is already there. */
+const joinWithSpace = (head: string, tail: string): string => {
+  if (head.length === 0 || tail.length === 0) {
+    return `${head}${tail}`;
+  }
+  const hasBlank =
+    TRAILING_WHITESPACE.test(head) || LEADING_WHITESPACE.test(tail);
+
+  return hasBlank ? `${head}${tail}` : `${head} ${tail}`;
+};
+
+/** All the settled text: closed segments, then the current one. */
+export const getVoiceCommittedText = (transcript: VoiceTranscript): string =>
+  joinWithSpace(transcript.finalized, transcript.committed);
+
+const applyFinal = (
+  transcript: VoiceTranscript,
+  finalText: string
+): VoiceTranscript => {
+  const settled = getVoiceCommittedText(transcript);
+  const isWholeSession =
+    settled.length === 0 ||
+    normalizeWhitespace(finalText).startsWith(normalizeWhitespace(settled));
+  if (isWholeSession) {
+    // The text of the whole session (the usual case): it replaces everything.
+    return { finalized: finalText, committed: "", interim: "" };
+  }
+
+  // A final per segment: it closes the segment that was being spoken.
+  return {
+    finalized: joinWithSpace(transcript.finalized, finalText),
+    committed: "",
+    interim: "",
+  };
 };
 
 /**
@@ -35,13 +83,14 @@ export const reduceVoiceTranscript = (
   switch (event.type) {
     case "delta":
       return {
+        ...transcript,
         committed: `${transcript.committed}${event.delta}`,
         interim: "",
       };
     case "partial":
       return { ...transcript, interim: event.text };
     case "final":
-      return { committed: event.text, interim: "" };
+      return applyFinal(transcript, event.text);
     default:
       return transcript;
   }
@@ -49,4 +98,4 @@ export const reduceVoiceTranscript = (
 
 /** What the composer shows while dictating: settled text, then the tail. */
 export const getVoiceTranscriptText = (transcript: VoiceTranscript): string =>
-  `${transcript.committed}${transcript.interim}`;
+  `${getVoiceCommittedText(transcript)}${transcript.interim}`;

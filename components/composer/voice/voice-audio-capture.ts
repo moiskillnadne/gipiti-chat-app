@@ -57,7 +57,9 @@ export const startAudioCapture = async ({
     }
   };
 
-  let workletNode: AudioWorkletNode;
+  let workletNode: AudioWorkletNode | null = null;
+  let source: MediaStreamAudioSourceNode | null = null;
+  let silencer: GainNode | null = null;
   try {
     await audioContext.audioWorklet.addModule(WORKLET_URL);
     workletNode = new AudioWorkletNode(audioContext, WORKLET_NAME, {
@@ -65,19 +67,27 @@ export const startAudioCapture = async ({
       numberOfOutputs: 1,
       outputChannelCount: [1],
     });
+    source = audioContext.createMediaStreamSource(mediaStream);
+    // Some browsers run a node only while its output reaches the destination;
+    // a zero gain keeps the microphone out of the speakers.
+    silencer = audioContext.createGain();
+    silencer.gain.value = 0;
+    source.connect(workletNode);
+    workletNode.connect(silencer);
+    silencer.connect(audioContext.destination);
+    // iOS may leave a context created in a handler suspended.
+    if (audioContext.state !== "running") {
+      await audioContext.resume();
+    }
   } catch (error) {
+    source?.disconnect();
+    workletNode?.disconnect();
+    silencer?.disconnect();
     stopTracks();
     throw error;
   }
-
-  const source = audioContext.createMediaStreamSource(mediaStream);
-  // Some browsers run a node only while its output reaches the destination;
-  // a zero gain keeps the microphone out of the speakers.
-  const silencer = audioContext.createGain();
-  silencer.gain.value = 0;
-  source.connect(workletNode);
-  workletNode.connect(silencer);
-  silencer.connect(audioContext.destination);
+  const connectedWorklet = workletNode;
+  const connectedSource = source;
 
   let isReleased = false;
   let streamController: ReadableStreamDefaultController<Uint8Array> | null =
@@ -105,7 +115,7 @@ export const startAudioCapture = async ({
     }
   };
 
-  workletNode.port.onmessage = (event: MessageEvent<WorkletMessage>) => {
+  connectedWorklet.port.onmessage = (event: MessageEvent<WorkletMessage>) => {
     const message = event.data;
     if (message.type === "flushed") {
       resolveFlush?.();
@@ -117,7 +127,12 @@ export const startAudioCapture = async ({
       replayHistory.push(chunk);
     }
     if (streamController && !isStreamClosed) {
-      streamController.enqueue(chunk);
+      try {
+        streamController.enqueue(chunk);
+      } catch {
+        // The consumer cancelled or errored the stream: nothing to deliver to.
+        isStreamClosed = true;
+      }
     }
   };
 
@@ -126,7 +141,11 @@ export const startAudioCapture = async ({
       return;
     }
     isStreamClosed = true;
-    streamController.close();
+    try {
+      streamController.close();
+    } catch {
+      // Already closed or cancelled by the consumer.
+    }
   };
 
   return {
@@ -140,16 +159,27 @@ export const startAudioCapture = async ({
       isStreamClosed = false;
       const replay = shouldReplay ? [...replayHistory] : [];
 
+      let ownController: ReadableStreamDefaultController<Uint8Array> | null =
+        null;
+
       return new ReadableStream<Uint8Array>({
         start: (controller) => {
+          ownController = controller;
           streamController = controller;
           for (const chunk of replay) {
             controller.enqueue(chunk);
           }
-          workletNode.port.postMessage({
+          connectedWorklet.port.postMessage({
             type: "config",
             targetSampleRateHz,
           });
+        },
+        // The gateway cancels the stream on abort, error or before a retry.
+        cancel: () => {
+          // A late cancel of an old stream must not close the newer one.
+          if (streamController === ownController) {
+            isStreamClosed = true;
+          }
         },
       });
     },
@@ -167,17 +197,17 @@ export const startAudioCapture = async ({
         };
         const timeoutId = setTimeout(settle, FLUSH_TIMEOUT_MS);
         resolveFlush = settle;
-        workletNode.port.postMessage({ type: "flush" });
+        connectedWorklet.port.postMessage({ type: "flush" });
       }),
     release: () => {
       if (isReleased) {
         return;
       }
       isReleased = true;
-      workletNode.port.onmessage = null;
+      connectedWorklet.port.onmessage = null;
       audioContext.onstatechange = null;
-      source.disconnect();
-      workletNode.disconnect();
+      connectedSource.disconnect();
+      connectedWorklet.disconnect();
       stopTracks();
       closeStream();
       if (audioContext.state !== "closed") {

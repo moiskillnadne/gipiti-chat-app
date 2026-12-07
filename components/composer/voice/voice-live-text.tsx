@@ -9,6 +9,9 @@ import {
   fitTextareaToContent,
 } from "./voice-textarea";
 
+/** Closer to the end than this counts as being at the end. */
+const END_TOLERANCE_PX = 4;
+
 type VoiceLiveTextProps = {
   segments: VoiceTextSegments;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
@@ -22,9 +25,11 @@ type VoiceLiveTextProps = {
  */
 export function VoiceLiveText({ segments, textareaRef }: VoiceLiveTextProps) {
   const innerRef = useRef<HTMLDivElement>(null);
+  // Follow the end of the text only while the user has not scrolled up.
+  const isFollowingEndRef = useRef(true);
   const { inkBefore, committed, interim, inkAfter } = segments;
 
-  // Runs on each text change: size first, then follow the end, then copy the scroll.
+  // Runs on each text change: size first, then follow the end if asked, then copy the scroll.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the text is the trigger
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
@@ -32,7 +37,9 @@ export function VoiceLiveText({ segments, textareaRef }: VoiceLiveTextProps) {
       return;
     }
     fitTextareaToContent(textarea);
-    textarea.scrollTop = textarea.scrollHeight;
+    if (isFollowingEndRef.current) {
+      textarea.scrollTop = textarea.scrollHeight;
+    }
     if (innerRef.current) {
       innerRef.current.style.transform = `translateY(${-textarea.scrollTop}px)`;
     }
@@ -45,6 +52,9 @@ export function VoiceLiveText({ segments, textareaRef }: VoiceLiveTextProps) {
       return;
     }
     const syncScroll = () => {
+      isFollowingEndRef.current =
+        textarea.scrollHeight - textarea.scrollTop - textarea.clientHeight <=
+        END_TOLERANCE_PX;
       if (innerRef.current) {
         innerRef.current.style.transform = `translateY(${-textarea.scrollTop}px)`;
       }

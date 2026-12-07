@@ -6,6 +6,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import type { VoicePhase } from "./voice-dictation-types";
 import { VoiceLevelBars } from "./voice-level-bars";
+import type { VoiceLevelsStore } from "./voice-levels-store";
 
 /** The last seconds of a recording show a countdown. */
 const COUNTDOWN_SECONDS = 15;
@@ -14,7 +15,7 @@ type VoiceRecordingBarProps = {
   phase: VoicePhase;
   elapsedSeconds: number;
   remainingSeconds: number;
-  levels: number[];
+  levelsStore: VoiceLevelsStore;
   onCancel: () => void;
   onFinish: () => void;
 };
@@ -34,7 +35,7 @@ export function VoiceRecordingBar({
   phase,
   elapsedSeconds,
   remainingSeconds,
-  levels,
+  levelsStore,
   onCancel,
   onFinish,
 }: VoiceRecordingBarProps) {
@@ -73,7 +74,10 @@ export function VoiceRecordingBar({
         </span>
       ) : (
         <>
-          <VoiceLevelBars className="min-w-0 flex-1" levels={levels} />
+          <VoiceLevelBars
+            className="min-w-0 flex-1"
+            levelsStore={levelsStore}
+          />
           <span className="hidden shrink-0 text-[12px] text-ink-3 md:inline [@media(hover:none)]:hidden">
             {tVoice("hint")}
           </span>

@@ -1,8 +1,13 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+
 import { cn } from "@/lib/utils";
+import type { VoiceLevelsStore } from "./voice-levels-store";
 
 type VoiceLevelBarsProps = {
   /** Input levels 0..1, oldest first; they scroll left as new ones arrive. */
-  levels: number[];
+  levelsStore: VoiceLevelsStore;
   className?: string;
 };
 
@@ -13,7 +18,16 @@ const MAX_BAR_PX = 22;
  * The microphone level as scrolling bars. Under `prefers-reduced-motion` one
  * static bar stands in for them, so nothing moves.
  */
-export function VoiceLevelBars({ levels, className }: VoiceLevelBarsProps) {
+export function VoiceLevelBars({
+  levelsStore,
+  className,
+}: VoiceLevelBarsProps) {
+  const levels = useSyncExternalStore(
+    levelsStore.subscribe,
+    levelsStore.getSnapshot,
+    levelsStore.getSnapshot
+  );
+
   return (
     <div aria-hidden="true" className={cn("flex h-6 items-center", className)}>
       <div className="flex h-full min-w-0 flex-1 items-center gap-[2px] overflow-hidden motion-reduce:hidden">

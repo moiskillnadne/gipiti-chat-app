@@ -1,23 +1,48 @@
 "use client";
 
-import { useEffect } from "react";
+import { type RefObject, useEffect } from "react";
 
 import type { VoicePhase } from "./voice-dictation-types";
 
 type UseVoiceKeyboardOptions = {
   phase: VoicePhase;
+  /** The composer form: keys pressed inside it count, popovers elsewhere do not. */
+  containerRef: RefObject<HTMLElement | null>;
   onFinish: () => void;
   onCancel: () => void;
 };
 
+/** Layers that own Esc and Enter while they are open. */
+const OVERLAY_SELECTOR =
+  '[role="dialog"], [role="listbox"], [role="menu"], [data-radix-popper-content-wrapper]';
+
 /**
- * Esc cancels and Enter finishes, from anywhere on the page, but only while a
- * dictation is under way. A listener on the document sees the key even though
- * the textarea is read-only and unfocused; in the capture phase it runs before
- * a button's own handling.
+ * Whether a key belongs to the dictation: it was pressed on the page itself or
+ * inside the composer, and not in a dialog, a listbox, a menu or a popover
+ * (those close themselves with Esc and take Enter to pick an item).
+ */
+export const isVoiceKeyTarget = (
+  target: EventTarget | null,
+  container: HTMLElement | null
+): boolean => {
+  if (!(target instanceof Element)) {
+    return false;
+  }
+  if (target.closest(OVERLAY_SELECTOR)) {
+    return false;
+  }
+
+  return target === document.body || Boolean(container?.contains(target));
+};
+
+/**
+ * Esc cancels and Enter finishes while a dictation is under way. A listener on
+ * the document sees the key even though the textarea is read-only and
+ * unfocused; in the capture phase it runs before a button's own handling.
  */
 export const useVoiceKeyboard = ({
   phase,
+  containerRef,
   onFinish,
   onCancel,
 }: UseVoiceKeyboardOptions): void => {
@@ -29,7 +54,11 @@ export const useVoiceKeyboard = ({
       if (event.isComposing || event.defaultPrevented) {
         return;
       }
-      if (event.key === "Escape") {
+      if (!isVoiceKeyTarget(event.target, containerRef.current)) {
+        return;
+      }
+      // The cancel button is disabled while finalizing; so is Esc.
+      if (event.key === "Escape" && phase !== "finalizing") {
         event.preventDefault();
         onCancel();
         return;
@@ -48,5 +77,5 @@ export const useVoiceKeyboard = ({
     document.addEventListener("keydown", handleKeyDown, true);
 
     return () => document.removeEventListener("keydown", handleKeyDown, true);
-  }, [phase, onFinish, onCancel]);
+  }, [phase, containerRef, onFinish, onCancel]);
 };

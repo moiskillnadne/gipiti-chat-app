@@ -26,6 +26,17 @@ type UseComposerFilesOptions = {
   uploadsPendingRef?: { current: boolean };
 };
 
+type UseComposerFiles = {
+  uploadQueue: ReturnType<typeof useAttachmentUpload>["uploadQueue"];
+  isDragging: boolean;
+  handleFileChange: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
+  handleAttachPick: (accept: string) => void;
+  handleDragEnter: (event: DragEvent<HTMLFormElement>) => void;
+  handleDragLeave: (event: DragEvent<HTMLFormElement>) => void;
+  handleDragOver: (event: DragEvent<HTMLFormElement>) => void;
+  handleDrop: (event: DragEvent<HTMLFormElement>) => Promise<void>;
+};
+
 /**
  * The composer's file intake: the picker, drag and drop, and the PDF rule. The
  * upload itself is `useAttachmentUpload`.
@@ -36,7 +47,7 @@ export const useComposerFiles = ({
   setAttachments,
   fileInputRef,
   uploadsPendingRef,
-}: UseComposerFilesOptions) => {
+}: UseComposerFilesOptions): UseComposerFiles => {
   const tInput = useTranslations("chat.input");
   const dragCounterRef = useRef(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -85,7 +96,7 @@ export const useComposerFiles = ({
       fileInputRef.current.setAttribute("accept", accept);
       fileInputRef.current.click();
     },
-    [fileInputRef.current]
+    [fileInputRef]
   );
 
   const handleDragEnter = useCallback(

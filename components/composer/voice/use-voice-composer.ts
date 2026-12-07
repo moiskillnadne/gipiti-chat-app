@@ -22,8 +22,8 @@ import {
 } from "./use-voice-support";
 import type { VoiceDictation } from "./voice-dictation-types";
 import {
-  appendVoiceTextToDraft,
   captureVoiceInsertionPoint,
+  mergeVoiceResult,
   mergeVoiceText,
   type VoiceInsertionPoint,
   type VoiceTextSegments,
@@ -42,6 +42,8 @@ type UseVoiceComposerOptions = {
   input: string;
   setInput: Dispatch<SetStateAction<string>>;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
+  /** The composer form, for the Esc and Enter keys. */
+  containerRef: RefObject<HTMLElement | null>;
 };
 
 export type VoiceComposer = {
@@ -74,6 +76,7 @@ export const useVoiceComposer = ({
   input,
   setInput,
   textareaRef,
+  containerRef,
 }: UseVoiceComposerOptions): VoiceComposer => {
   const tVoice = useTranslations("chat.input.voice");
   const isSupported = useIsVoiceDictationSupported();
@@ -96,20 +99,11 @@ export const useVoiceComposer = ({
       setDictationStart(null);
       setAnnouncement(tVoice("announceInserted"));
 
-      // The user moved to another chat while the words were coming: they go to
-      // that chat's saved draft, never into the chat on screen now.
-      if (latestRef.current.chatId !== started.chatId) {
-        const draft = readInputDraft(started.chatId);
-        writeInputDraft(started.chatId, appendVoiceTextToDraft(draft, text));
-        return;
-      }
-      const currentInput = latestRef.current.input;
-      const merged = mergeVoiceText({
-        originalValue: currentInput,
-        // A position is only valid for the text it was taken from.
-        insertion:
-          currentInput === started.originalValue ? started.insertion : null,
-        transcript: { committed: text, interim: "" },
+      const merged = mergeVoiceResult({
+        currentValue: latestRef.current.input,
+        startValue: started.originalValue,
+        insertion: started.insertion,
+        text,
       });
       pendingCaretRef.current = { value: merged.value, caret: merged.caret };
       setInput(merged.value);
@@ -117,7 +111,28 @@ export const useVoiceComposer = ({
     [setInput, tVoice]
   );
 
-  const dictation = useVoiceDictation({ onResult: handleResult });
+  // The composer goes away mid-dictation (the user opened another chat): the
+  // words are not lost, they join the draft of the chat where they began.
+  const handleAbandon = useCallback((text: string) => {
+    const started = dictationStartRef.current;
+    dictationStartRef.current = null;
+    if (!started) {
+      return;
+    }
+    const draft = readInputDraft(started.chatId);
+    const merged = mergeVoiceResult({
+      currentValue: draft,
+      startValue: started.originalValue,
+      insertion: started.insertion,
+      text,
+    });
+    writeInputDraft(started.chatId, merged.value);
+  }, []);
+
+  const dictation = useVoiceDictation({
+    onResult: handleResult,
+    onAbandon: handleAbandon,
+  });
   const { phase } = dictation;
   const isActive = phase !== "idle";
 
@@ -162,7 +177,12 @@ export const useVoiceComposer = ({
     }
   }, [phase, tVoice]);
 
-  useVoiceKeyboard({ phase, onFinish: dictation.finish, onCancel: cancel });
+  useVoiceKeyboard({
+    phase,
+    containerRef,
+    onFinish: dictation.finish,
+    onCancel: cancel,
+  });
 
   const isLive = isActive && dictationStart?.chatId === chatId;
   const live = useMemo(

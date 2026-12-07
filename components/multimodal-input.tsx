@@ -136,7 +136,13 @@ function PureMultimodalInput({
     }
   }, []);
 
-  const voice = useVoiceComposer({ chatId, input, setInput, textareaRef });
+  const voice = useVoiceComposer({
+    chatId,
+    input,
+    setInput,
+    textareaRef,
+    containerRef,
+  });
 
   const prevChatIdRef = useRef(chatId);
   const hasMountedRef = useRef(false);
@@ -345,7 +351,7 @@ function PureMultimodalInput({
         {voice.isActive && (
           <VoiceRecordingBar
             elapsedSeconds={voice.dictation.elapsedSeconds}
-            levels={voice.dictation.levels}
+            levelsStore={voice.dictation.levelsStore}
             onCancel={voice.cancel}
             onFinish={voice.finish}
             phase={voice.dictation.phase}
