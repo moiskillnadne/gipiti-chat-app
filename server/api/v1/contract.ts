@@ -8,6 +8,7 @@ import { plansContract } from "@/server/api/v1/plans/contract";
 import { projectsContract } from "@/server/api/v1/projects/contract";
 import { promptsContract } from "@/server/api/v1/prompts/contract";
 import { uploadsContract } from "@/server/api/v1/uploads/contract";
+import { voiceSessionsContract } from "@/server/api/v1/voice-sessions/contract";
 
 /**
  * Everything `/api/v1` offers. Later this is the one file client code may
@@ -23,6 +24,7 @@ export const v1Contract = {
   chats: chatsContract,
   projects: projectsContract,
   uploads: uploadsContract,
+  voiceSessions: voiceSessionsContract,
   paymentIntents: paymentIntentsContract,
   me: meContract,
   auth: authContract,

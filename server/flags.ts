@@ -49,3 +49,17 @@ export const isTopupEnabled = flag<boolean, UserEntities>({
   identify: identifyUser,
   adapter: vercelAdapter(),
 });
+
+export const isVoiceInputEnabled = flag<boolean, UserEntities>({
+  key: "isVoiceInputEnabled",
+  description:
+    "Controls whether live voice dictation is available in the composer",
+  // Fail closed: allowlist the owner first, then roll out.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});

@@ -763,6 +763,35 @@ export const upload = pgTable(
 
 export type Upload = InferSelectModel<typeof upload>;
 
+/**
+ * One live voice dictation (voice input in the composer). `reservedSeconds`
+ * is taken from the user's daily allowance when it starts; `usedSeconds` is
+ * what the client reported at the end (never above the reservation), null
+ * while the session is unfinished, when the reservation counts in full.
+ */
+export const voiceSession = pgTable(
+  "VoiceSession",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    model: varchar("model", { length: 128 }).notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    reservedSeconds: integer("reserved_seconds").notNull(),
+    usedSeconds: integer("used_seconds"),
+    finishedAt: timestamp("finished_at"),
+  },
+  (table) => ({
+    userIdCreatedAtIdx: index("voice_session_user_id_created_at_idx").on(
+      table.userId,
+      table.createdAt
+    ),
+  })
+);
+
+export type VoiceSession = InferSelectModel<typeof voiceSession>;
+
 export const projectFile = pgTable(
   "ProjectFile",
   {

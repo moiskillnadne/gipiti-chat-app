@@ -15,6 +15,7 @@ vi.mock("@/server/db/connection", () => ({ db: {} }));
 vi.mock("@/server/flags", () => ({
   isSignupEnabled: vi.fn(),
   isTopupEnabled: { run: vi.fn() },
+  isVoiceInputEnabled: { run: vi.fn() },
 }));
 vi.mock("@/server/modules/auth/cookie-session", () => ({
   getCookieSessionUserId: vi.fn(),
@@ -123,6 +124,8 @@ const VALID_BODY_BY_OPERATION: Record<string, unknown> = {
     sizeBytes: 10,
   },
   "PATCH /projects/{projectId}": {},
+  "POST /voice-sessions": {},
+  "POST /voice-sessions/{sessionId}/finish": { durationMs: 1000 },
   "POST /payment-intents": { kind: "topup", amountMinor: 75_000 },
 };
 
