@@ -10,8 +10,6 @@ import {
   useEffect,
   useRef,
 } from "react";
-import { toast } from "sonner";
-import { useWindowSize } from "usehooks-ts";
 import type { OutgoingMessage } from "@/components/chat-send-recovery";
 import { useModel } from "@/contexts/model-context";
 import { useWebSearch } from "@/contexts/web-search-context";
@@ -22,24 +20,20 @@ import {
   supportsPdfInput,
   supportsToolCalling,
 } from "@/lib/ai/models";
-import { formatFileSize } from "@/lib/attachments/attachment-display";
 import { readInputDraft, writeInputDraft } from "@/lib/chat/input-draft";
-import {
-  getTooLongMessageParams,
-  isChatMessageTooLong,
-} from "@/lib/chat/message-limits";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
 import { cn } from "@/lib/utils";
 import { ALL_ATTACH_ACCEPT } from "./composer/attach-menu";
-import { AttachmentItem, UploadingItem } from "./composer/attachment-item";
 import { BalanceSpendBanner } from "./composer/balance-spend-banner";
 import { ComposerActions } from "./composer/composer-actions";
+import { ComposerAttachmentRow } from "./composer/composer-attachment-row";
 import { DragOverlay } from "./composer/drag-overlay";
 import { KeyboardHints } from "./composer/keyboard-hints";
 import { ProjectPickerPopover } from "./composer/project-picker-popover";
 import { useComposerFiles } from "./composer/use-composer-files";
+import { useComposerSubmit } from "./composer/use-composer-submit";
 import { useVoiceComposer } from "./composer/voice/use-voice-composer";
 import { VoiceLiveText } from "./composer/voice/voice-live-text";
 import { VoiceRecordingBar } from "./composer/voice/voice-recording-bar";
@@ -48,7 +42,6 @@ import {
   COMPOSER_TEXTAREA_MIN_HEIGHT,
   COMPOSER_TEXTAREA_TYPOGRAPHY,
 } from "./composer/voice/voice-textarea";
-import { useMediaLightbox } from "./elements/media-lightbox-provider";
 import { PromptInputTextarea } from "./elements/prompt-input";
 
 type MultimodalInputProps = {
@@ -85,10 +78,7 @@ function PureMultimodalInput({
   uploadsPendingRef,
   isVoiceInputEnabled = false,
 }: MultimodalInputProps) {
-  const tCommon = useTranslations("common.toasts");
   const tInput = useTranslations("chat.input");
-  const tMedia = useTranslations("chat.media");
-  const lightbox = useMediaLightbox();
   const spendBanner = useSpendBanner();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -103,7 +93,6 @@ function PureMultimodalInput({
   }, [focusRef]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLFormElement>(null);
-  const { width } = useWindowSize();
   const isMobile = useIsMobile();
   const { currentModelId } = useModel();
   const { isWebSearchEnabled, toggleWebSearch } = useWebSearch();
@@ -136,12 +125,20 @@ function PureMultimodalInput({
     }
   }, []);
 
-  // Filled below, once `submitForm` exists; the voice hook calls it through
-  // this ref so it always sees the merged text.
-  const sendAfterDictationRef = useRef<(() => void) | null>(null);
-  const handleSendAfterDictation = useCallback(() => {
-    sendAfterDictationRef.current?.();
-  }, []);
+  const isStreaming = status === "submitted" || status === "streaming";
+  const hasPendingUploads = uploadQueue.length > 0;
+  const { submitFromForm, sendAfterDictation } = useComposerSubmit({
+    chatId,
+    input,
+    setInput,
+    attachments,
+    setAttachments,
+    sendMessage,
+    textareaRef,
+    resetHeight,
+    isStreaming,
+    hasPendingUploads,
+  });
 
   const voice = useVoiceComposer({
     chatId,
@@ -149,7 +146,7 @@ function PureMultimodalInput({
     setInput,
     textareaRef,
     containerRef,
-    onSendAfterDictation: handleSendAfterDictation,
+    onSendAfterDictation: sendAfterDictation,
   });
 
   const prevChatIdRef = useRef(chatId);
@@ -183,65 +180,7 @@ function PureMultimodalInput({
     setInput(event.target.value);
   };
 
-  const submitForm = useCallback(() => {
-    // Refused here, not by the server: the text stays in the composer.
-    if (isChatMessageTooLong(input)) {
-      toast.error(tInput("tooLong", getTooLongMessageParams(input)));
-      return;
-    }
-
-    window.history.replaceState({}, "", `/chat/${chatId}`);
-
-    sendMessage({
-      role: "user",
-      parts: [
-        ...attachments.map((attachment) => ({
-          type: "file" as const,
-          url: attachment.url,
-          // `filename` is the AI SDK field the UI and model read; `name` is
-          // kept for the server-side text/docx inliners and older readers.
-          filename: attachment.name,
-          name: attachment.name,
-          size: attachment.size,
-          mediaType: attachment.contentType,
-        })),
-        {
-          type: "text",
-          text: input,
-        },
-      ],
-    });
-
-    setAttachments([]);
-    resetHeight();
-    setInput("");
-
-    if (width && width > 768) {
-      textareaRef.current?.focus();
-    }
-  }, [
-    input,
-    setInput,
-    attachments,
-    sendMessage,
-    setAttachments,
-    width,
-    chatId,
-    resetHeight,
-    tInput,
-  ]);
-
-  const isStreaming = status === "submitted" || status === "streaming";
-  const isVoiceSendBlocked = isStreaming || uploadQueue.length > 0;
-  sendAfterDictationRef.current = () => {
-    if (isVoiceSendBlocked || !input.trim()) {
-      return;
-    }
-    submitForm();
-  };
-  const sendDisabled =
-    !input.trim() || uploadQueue.length > 0 || voice.isActive;
-  const showAttachmentRow = attachments.length > 0 || uploadQueue.length > 0;
+  const sendDisabled = !input.trim() || hasPendingUploads || voice.isActive;
 
   return (
     <div className={cn("relative flex w-full flex-col", className)}>
@@ -281,11 +220,7 @@ function PureMultimodalInput({
           if (voice.isActive) {
             return;
           }
-          if (isStreaming) {
-            toast.error(tCommon("waitForResponse"));
-            return;
-          }
-          submitForm();
+          submitFromForm();
         }}
         ref={containerRef}
       >
@@ -300,46 +235,12 @@ function PureMultimodalInput({
           <ProjectPickerPopover />
         </div>
 
-        {showAttachmentRow && (
-          <div
-            className="flex flex-wrap gap-2 px-3 pt-3"
-            data-testid="attachments-preview"
-          >
-            {attachments.map((attachment) => (
-              <AttachmentItem
-                attachment={attachment}
-                key={attachment.url}
-                onOpen={
-                  lightbox
-                    ? () =>
-                        lightbox.openMedia(attachment.url, {
-                          mediaType: "image",
-                          prompt: attachment.name,
-                        })
-                    : undefined
-                }
-                onRemove={() => {
-                  setAttachments((current) =>
-                    current.filter((a) => a.url !== attachment.url)
-                  );
-                  if (fileInputRef.current) {
-                    fileInputRef.current.value = "";
-                  }
-                }}
-                openLabel={tMedia("openImage")}
-                removeLabel={tInput("removeAttachment")}
-              />
-            ))}
-            {uploadQueue.map((entry) => (
-              <UploadingItem
-                filename={entry.name}
-                key={entry.id}
-                sizeLabel={formatFileSize(entry.size)}
-                uploadingLabel={tInput("uploading")}
-              />
-            ))}
-          </div>
-        )}
+        <ComposerAttachmentRow
+          attachments={attachments}
+          fileInputRef={fileInputRef}
+          setAttachments={setAttachments}
+          uploadQueue={uploadQueue}
+        />
 
         <div className="relative">
           <PromptInputTextarea
@@ -391,11 +292,13 @@ function PureMultimodalInput({
           recordingRow={
             <VoiceRecordingBar
               elapsedSeconds={voice.dictation.elapsedSeconds}
-              isSendBlocked={isVoiceSendBlocked}
+              isSendBlocked={hasPendingUploads}
+              isStreaming={isStreaming}
               levelsStore={voice.dictation.levelsStore}
               onCancel={voice.cancel}
               onFinish={voice.finish}
               onFinishAndSend={voice.finishAndSend}
+              onStopGeneration={stop}
               phase={voice.dictation.phase}
               remainingSeconds={voice.dictation.remainingSeconds}
             />

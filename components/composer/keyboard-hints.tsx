@@ -37,27 +37,17 @@ export function KeyboardHints({
 
   return (
     <div className={cn(WRAPPER_CLASS, className)}>
-      <kbd className="rounded-xs border border-rule bg-paper-2 px-1.5 py-px text-ink-2">
-        ↵
-      </kbd>
+      <kbd className={KBD_CLASS}>↵</kbd>
       <span>{tInput("kbdHintSend")}</span>
       <span className="px-1 text-ink-4">·</span>
-      <kbd className="rounded-xs border border-rule bg-paper-2 px-1.5 py-px text-ink-2">
-        ⇧
-      </kbd>
+      <kbd className={KBD_CLASS}>⇧</kbd>
       <span className="px-0.5">+</span>
-      <kbd className="rounded-xs border border-rule bg-paper-2 px-1.5 py-px text-ink-2">
-        ↵
-      </kbd>
+      <kbd className={KBD_CLASS}>↵</kbd>
       <span>{tInput("kbdHintNewLine")}</span>
       <span className="px-1 text-ink-4">·</span>
-      <kbd className="rounded-xs border border-rule bg-paper-2 px-1.5 py-px text-ink-2">
-        {modKeyLabel}
-      </kbd>
+      <kbd className={KBD_CLASS}>{modKeyLabel}</kbd>
       <span className="px-0.5">+</span>
-      <kbd className="rounded-xs border border-rule bg-paper-2 px-1.5 py-px text-ink-2">
-        K
-      </kbd>
+      <kbd className={KBD_CLASS}>K</kbd>
       <span>{tInput("kbdHintModelSelector")}</span>
     </div>
   );

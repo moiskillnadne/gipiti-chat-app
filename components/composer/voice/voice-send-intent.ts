@@ -46,3 +46,59 @@ export const resolveSendIntent = (
   intent.status === "waiting" && intent.value === input
     ? { next: NO_SEND_INTENT, shouldSend: true }
     : { next: intent, shouldSend: false };
+
+type VoiceSendControllerOptions = {
+  /** The message may go out: called once, with the merged text in the input. */
+  onSend: () => void;
+  /** The final text was cut short, so ↑ inserted it but did not send it. */
+  onIncompleteResult: () => void;
+};
+
+/** The intent above, held in a closure, with the callbacks it triggers. */
+export type VoiceSendController = {
+  arm: () => void;
+  clear: () => void;
+  /** The final text was merged into the draft. */
+  recordResult: (mergedValue: string, isComplete: boolean) => void;
+  /** The dictation went back to idle: with no result, the promise is void. */
+  settleWithoutResult: () => void;
+  /** The composer's `input` now shows `input`; sends if it is the awaited value. */
+  inputSettled: (input: string) => void;
+};
+
+export const createVoiceSendController = ({
+  onSend,
+  onIncompleteResult,
+}: VoiceSendControllerOptions): VoiceSendController => {
+  let intent: VoiceSendIntent = NO_SEND_INTENT;
+
+  return {
+    arm: () => {
+      intent = armSendIntent();
+    },
+    clear: () => {
+      intent = clearSendIntent();
+    },
+    recordResult: (mergedValue, isComplete) => {
+      const wasArmed = intent.status === "armed";
+      // Text that may be cut off is never sent (and billed) unseen.
+      intent = isComplete
+        ? recordSendIntentResult(intent, mergedValue)
+        : clearSendIntent();
+      if (wasArmed && !isComplete) {
+        onIncompleteResult();
+      }
+    },
+    settleWithoutResult: () => {
+      intent = settleSendIntentWithoutResult(intent);
+    },
+    inputSettled: (input) => {
+      // Spent before the callback runs, so a re-render cannot send twice.
+      const decision = resolveSendIntent(intent, input);
+      intent = decision.next;
+      if (decision.shouldSend) {
+        onSend();
+      }
+    },
+  };
+};

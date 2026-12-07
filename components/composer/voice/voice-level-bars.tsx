@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import type { VoiceLevelsStore } from "./voice-levels-store";
 
 type VoiceLevelBarsProps = {
-  /** Input levels 0..1, oldest first; they scroll left as new ones arrive. */
+  /** Input levels 0..1, oldest first; they scroll left as new ones arrive, the newest on the right. */
   levelsStore: VoiceLevelsStore;
   className?: string;
 };
@@ -30,7 +30,7 @@ export function VoiceLevelBars({
 
   return (
     <div aria-hidden="true" className={cn("flex h-6 items-center", className)}>
-      <div className="flex h-full min-w-0 flex-1 items-center gap-[2px] overflow-hidden motion-reduce:hidden">
+      <div className="flex h-full min-w-0 flex-1 items-center justify-end gap-[2px] overflow-hidden motion-reduce:hidden">
         {levels.map((level, index) => (
           <span
             className="w-[3px] shrink-0 rounded-full bg-ink-3"

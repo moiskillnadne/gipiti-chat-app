@@ -102,3 +102,13 @@ The owner's reference screenshot uses a single row instead: `✕ | waveform | �
 - `pnpm check` green.
 - Unit tests: ↑ sends exactly once after the final; ✕ after ↑ during finalizing doesn't send; an abandoned run doesn't send; an empty result doesn't send.
 - Manual browser run as in step 4. Check the network tab for one `POST /api/chat` after ↑, and for the `finish` call.
+
+## Review changes (departures from the plan above)
+
+- ↑ never sends text that may be cut off: `onResult` gets `{ isComplete }` (false when the stream failed or `FINALIZE_TIMEOUT_MS` fired, `VoiceRun.didFinalizeTimeOut`); the text is still inserted, with the toast "Текст вставлен, но не отправлен".
+- While the model is answering, the stop-generation button takes ↑'s place. Pending uploads keep ↑ `aria-disabled`. A deferred send blocked at the last moment toasts (`waitForResponse`, `waitForUpload`).
+- ■, ↑ and ✕ use `aria-disabled`; the row focuses ■ on mount if focus was lost, and the composer focuses the textarea (non-touch) when the row goes away with focus on `body`.
+- The level bars keep 120 levels, right-aligned and clipped on the left, so they fill the row.
+- Below `sm` the countdown shows only the coloured timer.
+- `multimodal-input.tsx` is split: `use-composer-submit.ts`, `composer-attachment-row.tsx`.
+- Tests: the repo has no DOM test environment, so instead of `renderHook` the send logic is a closure (`createVoiceSendController`) tested directly (send once, idle without result, incomplete result).

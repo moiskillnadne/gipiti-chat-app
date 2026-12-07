@@ -1,5 +1,9 @@
-/** The level bars shown in the recording bar. */
-export const VOICE_LEVEL_BAR_COUNT = 40;
+/**
+ * The level bars kept for the recording row. More than a row can show: the
+ * bars clip on the left, so a wide row is full and a narrow one shows the
+ * newest.
+ */
+export const VOICE_LEVEL_BAR_COUNT = 120;
 
 const EMPTY_LEVELS: number[] = new Array(VOICE_LEVEL_BAR_COUNT).fill(0);
 

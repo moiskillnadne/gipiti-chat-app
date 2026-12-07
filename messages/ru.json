@@ -800,7 +800,8 @@
         "connecting": "Подключаемся…",
         "timeLeft": "осталось {seconds} с",
         "cancel": "Отменить запись",
-        "finishAndSend": "Отправить",
+        "finishAndSend": "Остановить запись и отправить",
+        "insertedNotSent": "Текст вставлен, но не отправлен",
         "kbdHintCancel": "отмена",
         "kbdHintDone": "готово",
         "finalizing": "Дописываем последние слова…",
@@ -814,6 +815,7 @@
         "errorNothingHeard": "Не расслышали. Попробуйте ещё раз, ближе к микрофону.",
         "errorRecognitionFailed": "Не удалось распознать речь. Попробуйте ещё раз."
       },
+      "waitForUpload": "Дождитесь загрузки файла, затем отправьте сообщение",
       "kbdHintSend": "отправить",
       "kbdHintNewLine": "новая строка",
       "kbdHintModelSelector": "выбор модели",

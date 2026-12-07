@@ -12,6 +12,8 @@ import {
   useState,
 } from "react";
 
+import { toast } from "sonner";
+
 import { readInputDraft, writeInputDraft } from "@/lib/chat/input-draft";
 import { useTranslations } from "@/lib/i18n/translate";
 import { useVoiceDictation } from "./use-voice-dictation";
@@ -21,15 +23,7 @@ import {
   useIsVoiceDictationSupported,
 } from "./use-voice-support";
 import type { VoiceDictation } from "./voice-dictation-types";
-import {
-  armSendIntent,
-  clearSendIntent,
-  NO_SEND_INTENT,
-  recordSendIntentResult,
-  resolveSendIntent,
-  settleSendIntentWithoutResult,
-  type VoiceSendIntent,
-} from "./voice-send-intent";
+import { createVoiceSendController } from "./voice-send-intent";
 import {
   captureVoiceInsertionPoint,
   mergeVoiceResult,
@@ -107,11 +101,20 @@ export const useVoiceComposer = ({
   latestRef.current = { chatId, input };
   const onSendAfterDictationRef = useRef(onSendAfterDictation);
   onSendAfterDictationRef.current = onSendAfterDictation;
-  const sendIntentRef = useRef<VoiceSendIntent>(NO_SEND_INTENT);
+  const tVoiceRef = useRef(tVoice);
+  tVoiceRef.current = tVoice;
+  const [sendController] = useState(() =>
+    createVoiceSendController({
+      onSend: () => onSendAfterDictationRef.current?.(),
+      onIncompleteResult: () =>
+        toast.message(tVoiceRef.current("insertedNotSent")),
+    })
+  );
+  const wasActiveRef = useRef(false);
   const pendingCaretRef = useRef<{ value: string; caret: number } | null>(null);
 
   const handleResult = useCallback(
-    (text: string) => {
+    (text: string, { isComplete }: { isComplete: boolean }) => {
       const started = dictationStartRef.current;
       dictationStartRef.current = null;
       if (!started) {
@@ -127,34 +130,34 @@ export const useVoiceComposer = ({
         text,
       });
       pendingCaretRef.current = { value: merged.value, caret: merged.caret };
-      sendIntentRef.current = recordSendIntentResult(
-        sendIntentRef.current,
-        merged.value
-      );
+      sendController.recordResult(merged.value, isComplete);
       setInput(merged.value);
     },
-    [setInput, tVoice]
+    [sendController, setInput, tVoice]
   );
 
   // The composer goes away mid-dictation (the user opened another chat): the
   // words are not lost, they join the draft of the chat where they began.
-  const handleAbandon = useCallback((text: string) => {
-    // An abandoned run never sends: the words only join the old chat's draft.
-    sendIntentRef.current = clearSendIntent();
-    const started = dictationStartRef.current;
-    dictationStartRef.current = null;
-    if (!started) {
-      return;
-    }
-    const draft = readInputDraft(started.chatId);
-    const merged = mergeVoiceResult({
-      currentValue: draft,
-      startValue: started.originalValue,
-      insertion: started.insertion,
-      text,
-    });
-    writeInputDraft(started.chatId, merged.value);
-  }, []);
+  const handleAbandon = useCallback(
+    (text: string) => {
+      // An abandoned run never sends: the words only join the old chat's draft.
+      sendController.clear();
+      const started = dictationStartRef.current;
+      dictationStartRef.current = null;
+      if (!started) {
+        return;
+      }
+      const draft = readInputDraft(started.chatId);
+      const merged = mergeVoiceResult({
+        currentValue: draft,
+        startValue: started.originalValue,
+        insertion: started.insertion,
+        text,
+      });
+      writeInputDraft(started.chatId, merged.value);
+    },
+    [sendController]
+  );
 
   const dictation = useVoiceDictation({
     onResult: handleResult,
@@ -183,38 +186,48 @@ export const useVoiceComposer = ({
           : null
       ),
     };
-    sendIntentRef.current = clearSendIntent();
+    sendController.clear();
     dictationStartRef.current = started;
     setDictationStart(started);
     setAnnouncement("");
     dictation.start();
-  }, [chatId, dictation, input, phase, textareaRef]);
+  }, [chatId, dictation, input, phase, sendController, textareaRef]);
 
   const finishAndSend = useCallback(() => {
     if (phase !== "recording") {
       return;
     }
-    sendIntentRef.current = armSendIntent();
+    sendController.arm();
     dictation.finish();
-  }, [dictation, phase]);
+  }, [dictation, phase, sendController]);
 
   const cancel = useCallback(() => {
-    sendIntentRef.current = clearSendIntent();
+    sendController.clear();
     dictationStartRef.current = null;
     setDictationStart(null);
     setAnnouncement("");
     dictation.cancel();
-  }, [dictation]);
+  }, [dictation, sendController]);
 
   // The run ended without a result (nothing heard, an error): the promise to
   // send is void, or a later manual edit could trigger it.
   useEffect(() => {
-    if (phase === "idle") {
-      sendIntentRef.current = settleSendIntentWithoutResult(
-        sendIntentRef.current
-      );
+    if (phase !== "idle") {
+      wasActiveRef.current = true;
+      return;
     }
-  }, [phase]);
+    sendController.settleWithoutResult();
+    if (!wasActiveRef.current) {
+      return;
+    }
+    wasActiveRef.current = false;
+    // The row that held the focus is gone (✕, an error): give it back.
+    const { activeElement } = document;
+    const hasLostFocus = !activeElement || activeElement === document.body;
+    if (hasLostFocus && !isTouchDevice()) {
+      textareaRef.current?.focus();
+    }
+  }, [phase, sendController, textareaRef]);
 
   useEffect(() => {
     if (phase === "recording") {
@@ -252,9 +265,6 @@ export const useVoiceComposer = ({
       return;
     }
     pendingCaretRef.current = null;
-    // Spent before the callback runs, so a re-render cannot send twice.
-    const sendDecision = resolveSendIntent(sendIntentRef.current, input);
-    sendIntentRef.current = sendDecision.next;
     fitTextareaToContent(textarea);
     // Focusing a touch device's textarea would pop the keyboard up.
     if (!isTouchDevice()) {
@@ -264,10 +274,8 @@ export const useVoiceComposer = ({
     if (pending.caret === pending.value.length) {
       textarea.scrollTop = textarea.scrollHeight;
     }
-    if (sendDecision.shouldSend) {
-      onSendAfterDictationRef.current?.();
-    }
-  }, [input, textareaRef]);
+    sendController.inputSettled(input);
+  }, [input, sendController, textareaRef]);
 
   return {
     dictation,

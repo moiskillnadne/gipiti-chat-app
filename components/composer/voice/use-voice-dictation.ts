@@ -22,8 +22,12 @@ import { executeVoiceRun } from "./voice-run-executor";
 import { getVoiceTranscriptText } from "./voice-transcript";
 
 type UseVoiceDictationOptions = {
-  /** The recognised text of a finished dictation (never empty). */
-  onResult: (text: string) => void;
+  /**
+   * The recognised text of a finished dictation (never empty). `isComplete` is
+   * false when the stream failed or the final text timed out: the text may be
+   * cut off.
+   */
+  onResult: (text: string, options: { isComplete: boolean }) => void;
   /**
    * The owner unmounted mid-dictation with this text (never empty): there is no
    * UI left to show it, so the caller must save it somewhere.
@@ -105,7 +109,9 @@ export const useVoiceDictation = ({
       }
       if (text.length > 0) {
         // Whatever was recognised before an error is still the user's words.
-        onResultRef.current(text);
+        onResultRef.current(text, {
+          isComplete: failure === null && !run.didFinalizeTimeOut,
+        });
       } else if (failure) {
         showFailure(failure);
       } else {

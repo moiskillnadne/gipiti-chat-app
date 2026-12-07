@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   armSendIntent,
   clearSendIntent,
+  createVoiceSendController,
   NO_SEND_INTENT,
   recordSendIntentResult,
   resolveSendIntent,
@@ -68,5 +69,70 @@ describe("voice send intent", () => {
     const waiting = recordSendIntentResult(armSendIntent(), "hello");
 
     expect(settleSendIntentWithoutResult(waiting)).toEqual(waiting);
+  });
+});
+
+describe("voice send controller", () => {
+  const setup = () => {
+    const onSend = vi.fn();
+    const onIncompleteResult = vi.fn();
+    const controller = createVoiceSendController({
+      onSend,
+      onIncompleteResult,
+    });
+
+    return { controller, onSend, onIncompleteResult };
+  };
+
+  it("sends exactly once after arming and a complete result", () => {
+    const { controller, onSend } = setup();
+
+    controller.arm();
+    controller.recordResult("hello", true);
+    controller.inputSettled("hello");
+    controller.inputSettled("hello");
+
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not send when the phase goes idle without a result", () => {
+    const { controller, onSend } = setup();
+
+    controller.arm();
+    controller.settleWithoutResult();
+    controller.recordResult("late", true);
+    controller.inputSettled("late");
+
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("does not send an incomplete result and reports it", () => {
+    const { controller, onSend, onIncompleteResult } = setup();
+
+    controller.arm();
+    controller.recordResult("cut off", false);
+    controller.inputSettled("cut off");
+
+    expect(onSend).not.toHaveBeenCalled();
+    expect(onIncompleteResult).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays silent about an incomplete result of a plain finish", () => {
+    const { controller, onIncompleteResult } = setup();
+
+    controller.recordResult("cut off", false);
+
+    expect(onIncompleteResult).not.toHaveBeenCalled();
+  });
+
+  it("does not send after clear", () => {
+    const { controller, onSend } = setup();
+
+    controller.arm();
+    controller.clear();
+    controller.recordResult("hello", true);
+    controller.inputSettled("hello");
+
+    expect(onSend).not.toHaveBeenCalled();
   });
 });

@@ -27,6 +27,8 @@ export type VoiceRun = {
   /** Finish or cancel was asked for; nothing new may start. */
   isStopping: boolean;
   isCancelled: boolean;
+  /** The final text did not arrive in time: the text is what was heard so far. */
+  didFinalizeTimeOut: boolean;
   finalizeTimeoutId: ReturnType<typeof setTimeout> | null;
   /** Sessions whose `finish` has been sent, so none is reported twice. */
   reportedSessionIds: Set<string>;
@@ -41,6 +43,7 @@ export const createVoiceRun = (audioContext: AudioContext): VoiceRun => ({
   hasOpened: false,
   isStopping: false,
   isCancelled: false,
+  didFinalizeTimeOut: false,
   finalizeTimeoutId: null,
   reportedSessionIds: new Set(),
 });
@@ -119,10 +122,10 @@ export const createCurrentRunGuard =
  * `FINALIZE_TIMEOUT_MS`, the session is aborted and the text so far is used.
  */
 export const beginVoiceRunFinalization = (run: VoiceRun): void => {
-  run.finalizeTimeoutId = setTimeout(
-    () => run.abortController.abort(),
-    FINALIZE_TIMEOUT_MS
-  );
+  run.finalizeTimeoutId = setTimeout(() => {
+    run.didFinalizeTimeOut = true;
+    run.abortController.abort();
+  }, FINALIZE_TIMEOUT_MS);
   run.capture?.finishStream().catch((error: unknown) => {
     logVoiceError("Voice: flushing the audio failed", error);
   });

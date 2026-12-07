@@ -1,6 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
@@ -20,8 +21,11 @@ type VoiceRecordingBarProps = {
   onCancel: () => void;
   onFinish: () => void;
   onFinishAndSend: () => void;
-  /** The message cannot go out now (the model is answering, uploads pending). */
+  /** Uploads are pending: the message cannot go out yet. */
   isSendBlocked: boolean;
+  /** The model is answering: ↑ gives way to the stop-generation button. */
+  isStreaming: boolean;
+  onStopGeneration: () => void;
 };
 
 const formatTimer = (totalSeconds: number): string => {
@@ -32,7 +36,7 @@ const formatTimer = (totalSeconds: number): string => {
 };
 
 const BUTTON_BASE =
-  "inline-flex size-[34px] shrink-0 items-center justify-center rounded-full transition-colors duration-fast ease-canon disabled:cursor-not-allowed disabled:opacity-50 [@media(hover:none)]:size-11";
+  "inline-flex size-[34px] shrink-0 items-center justify-center rounded-full transition-colors duration-fast ease-canon disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 [@media(hover:none)]:size-11";
 
 /**
  * The row that replaces the composer's toolbar while dictating: cancel, timer,
@@ -47,8 +51,26 @@ export function VoiceRecordingBar({
   onFinish,
   onFinishAndSend,
   isSendBlocked,
+  isStreaming,
+  onStopGeneration,
 }: VoiceRecordingBarProps) {
   const tVoice = useTranslations("chat.input.voice");
+  const tInput = useTranslations("chat.input");
+  const stopButtonRef = useRef<HTMLButtonElement>(null);
+
+  // The toolbar's mic button held the focus and is gone: keep it on the row,
+  // for a keyboard user and for a chip that just became inert. A mouse click
+  // on the mic never takes the focus, so it stays where it was.
+  useEffect(() => {
+    const { activeElement } = document;
+    const hasLostFocus =
+      !activeElement ||
+      activeElement === document.body ||
+      Boolean(activeElement.closest("[inert]"));
+    if (hasLostFocus) {
+      stopButtonRef.current?.focus();
+    }
+  }, []);
   const isFinalizing = phase === "finalizing";
   const isStarting = phase === "starting";
   const isRecording = phase === "recording";
@@ -57,18 +79,19 @@ export function VoiceRecordingBar({
 
   return (
     <div
-      className="flex items-center gap-3 px-2.5 pt-2 pb-2.5"
+      className="flex items-center gap-3 px-2.5 pt-2 pb-2.5 [@media(hover:none)]:gap-2"
       data-testid="voice-recording-bar"
     >
       <button
+        aria-disabled={isFinalizing || undefined}
         aria-label={tVoice("cancel")}
         className={cn(
           BUTTON_BASE,
           "border border-rule bg-white text-ink hover:bg-paper-2"
         )}
+        // Not `disabled`: that would drop the focus from the button.
         data-testid="voice-cancel-button"
-        disabled={isFinalizing}
-        onClick={onCancel}
+        onClick={isFinalizing ? undefined : onCancel}
         type="button"
       >
         <X className="size-4" strokeWidth={1.8} />
@@ -85,7 +108,7 @@ export function VoiceRecordingBar({
       >
         {formatTimer(elapsedSeconds)}
         {isCountingDown && (
-          <span className="ml-2">
+          <span className="ml-2 hidden sm:inline">
             {tVoice("timeLeft", { seconds: remainingSeconds })}
           </span>
         )}
@@ -100,28 +123,41 @@ export function VoiceRecordingBar({
       )}
 
       <button
+        aria-disabled={!isRecording || undefined}
         aria-label={tVoice("stop")}
         className={cn(BUTTON_BASE, "bg-paper-2 text-ink hover:bg-rule")}
         data-testid="voice-done-button"
-        disabled={!isRecording}
-        onClick={onFinish}
+        onClick={isRecording ? onFinish : undefined}
+        ref={stopButtonRef}
         type="button"
       >
         <StopIcon size={12} />
       </button>
-      <button
-        aria-label={tVoice("finishAndSend")}
-        className={cn(
-          BUTTON_BASE,
-          "bg-ink text-paper hover:bg-citrus hover:text-ink"
-        )}
-        data-testid="voice-send-button"
-        disabled={!isRecording || isSendBlocked}
-        onClick={onFinishAndSend}
-        type="button"
-      >
-        <ArrowUpIcon size={14} />
-      </button>
+      {isStreaming ? (
+        <button
+          aria-label={tInput("stop")}
+          className="inline-flex size-[34px] shrink-0 items-center justify-center rounded-full bg-ink text-paper transition-colors duration-fast ease-canon hover:bg-ink-2 [@media(hover:none)]:size-11"
+          data-testid="stop-button"
+          onClick={onStopGeneration}
+          type="button"
+        >
+          <StopIcon size={12} />
+        </button>
+      ) : (
+        <button
+          aria-disabled={!isRecording || isSendBlocked || undefined}
+          aria-label={tVoice("finishAndSend")}
+          className={cn(
+            BUTTON_BASE,
+            "bg-ink text-paper hover:bg-citrus hover:text-ink"
+          )}
+          data-testid="voice-send-button"
+          onClick={isRecording && !isSendBlocked ? onFinishAndSend : undefined}
+          type="button"
+        >
+          <ArrowUpIcon size={14} />
+        </button>
+      )}
     </div>
   );
 }
