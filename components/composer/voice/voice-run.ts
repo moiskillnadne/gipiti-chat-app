@@ -32,6 +32,16 @@ export type VoiceRun = {
   finalizeTimeoutId: ReturnType<typeof setTimeout> | null;
   /** Sessions whose `finish` has been sent, so none is reported twice. */
   reportedSessionIds: Set<string>;
+  /** Sessions started in this run (a retry makes it 2). */
+  attempts: number;
+  /** `performance.now()` at the mic click, for the total time of the run. */
+  startedAtMs: number;
+  /** What failed on a first attempt that was retried with a new session. */
+  retriedAfter: "start" | "connect" | null;
+  /** The model of the last session started, for the log. */
+  model: string | null;
+  /** The run's summary was logged (once per run, by whichever path ends it). */
+  hasLogged: boolean;
 };
 
 export const createVoiceRun = (audioContext: AudioContext): VoiceRun => ({
@@ -46,10 +56,17 @@ export const createVoiceRun = (audioContext: AudioContext): VoiceRun => ({
   didFinalizeTimeOut: false,
   finalizeTimeoutId: null,
   reportedSessionIds: new Set(),
+  attempts: 0,
+  startedAtMs: performance.now(),
+  retriedAfter: null,
+  model: null,
+  hasLogged: false,
 });
 
 /** How long the current attempt streamed; 0 when the socket never opened. */
-export const getVoiceRunDurationMs = (run: VoiceRun): number => {
+export const getVoiceRunDurationMs = (
+  run: Pick<VoiceRun, "hasOpened" | "connectedAtMs">
+): number => {
   if (!run.hasOpened || run.connectedAtMs === null) {
     return 0;
   }

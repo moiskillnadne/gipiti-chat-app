@@ -19,6 +19,11 @@ import {
   type VoiceRun,
 } from "./voice-run";
 import { executeVoiceRun } from "./voice-run-executor";
+import {
+  createEmptyRunSnapshot,
+  logVoiceRun,
+  type VoiceRunOutcome,
+} from "./voice-run-telemetry";
 import { getVoiceTranscriptText } from "./voice-transcript";
 
 type UseVoiceDictationOptions = {
@@ -93,12 +98,39 @@ export const useVoiceDictation = ({
     [setPhase]
   );
 
+  /** Logs the run's one summary event; later calls for the same run do nothing. */
+  const logRunOnce = useCallback(
+    (
+      run: VoiceRun,
+      failure: VoiceDictationError | null,
+      text: string,
+      isCancelRequested: boolean
+    ) => {
+      if (run.hasLogged) {
+        return;
+      }
+      run.hasLogged = true;
+      const hadText = text.length > 0;
+      let outcome: VoiceRunOutcome = "completed";
+      if (failure) {
+        outcome = "failed";
+      } else if (run.isCancelled || isCancelRequested) {
+        outcome = "cancelled";
+      } else if (!hadText) {
+        outcome = "nothing_heard";
+      }
+      logVoiceRun(run, { failure, outcome, hadText });
+    },
+    []
+  );
+
   /** After the stream ended, however it ended. Once per run. */
   const completeRun = useCallback(
     (run: VoiceRun, failure: VoiceDictationError | null) => {
       const text = getVoiceTranscriptText(transcriptRef.current).trim();
       reportVoiceRunFinish(run, { isPageHide: false });
       releaseVoiceRun(run);
+      logRunOnce(run, failure, text, false);
       if (activeRunRef.current !== run) {
         return; // cancelled, or the composer is gone
       }
@@ -122,7 +154,7 @@ export const useVoiceDictation = ({
         toast.error(tVoice("errorNothingHeard"));
       }
     },
-    [setPhase, showFailure, tVoice, transcriptRef]
+    [logRunOnce, setPhase, showFailure, tVoice, transcriptRef]
   );
 
   const start = useCallback(() => {
@@ -134,7 +166,14 @@ export const useVoiceDictation = ({
       // Created here, inside the click: iOS lets audio start only from a gesture.
       audioContext = new AudioContext();
     } catch (error) {
-      showFailure(new VoiceDictationError("microphone", error));
+      const failure = new VoiceDictationError("microphone", error);
+      // No run exists yet: log with an empty snapshot.
+      logVoiceRun(createEmptyRunSnapshot(), {
+        failure,
+        outcome: "failed",
+        hadText: false,
+      });
+      showFailure(failure);
       return;
     }
     const run = createVoiceRun(audioContext);
@@ -196,10 +235,11 @@ export const useVoiceDictation = ({
       if (text.length > 0) {
         onAbandonRef.current(text);
       }
+      logRunOnce(run, null, text, true);
       // The page may be going away too: report the session with `keepalive`.
       reportVoiceRunFinish(run, { isPageHide: true });
     },
-    [transcriptRef]
+    [logRunOnce, transcriptRef]
   );
 
   useVoiceRunEffects({

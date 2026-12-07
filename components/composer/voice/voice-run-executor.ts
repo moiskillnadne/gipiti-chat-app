@@ -53,17 +53,20 @@ const runAttempt = async (
   run.hasOpened = false;
 
   let session: VoiceSessionDto;
+  run.attempts += 1;
   try {
     session = await startVoiceSession();
   } catch (error) {
     const failure = new VoiceDictationError("session", error);
     if (!isLastAttempt && isRetriableStartError(error)) {
+      run.retriedAfter = "start";
       return { type: "retry", failure };
     }
     throw failure;
   }
 
   run.sessionId = session.id;
+  run.model = session.model;
   if (run.isStopping) {
     // Stopped while the session was starting: nothing was streamed.
     reportVoiceSessionFinish(run, session.id, 0, { isPageHide: false });
@@ -93,6 +96,7 @@ const runAttempt = async (
     if (!(run.hasOpened || run.isStopping || isLastAttempt)) {
       // The socket never opened: give the session back and try a new one.
       reportVoiceSessionFinish(run, session.id, 0, { isPageHide: false });
+      run.retriedAfter = "connect";
       return { type: "retry", failure };
     }
     throw failure;

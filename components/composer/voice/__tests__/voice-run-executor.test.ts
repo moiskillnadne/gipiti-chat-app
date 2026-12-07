@@ -127,6 +127,9 @@ describe("executeVoiceRun", () => {
     expect(mocks.startVoiceSession).toHaveBeenCalledTimes(2);
     expect(mocks.finishVoiceSession).toHaveBeenCalledTimes(1);
     expect(mocks.finishVoiceSession).toHaveBeenCalledWith("first", 0);
+    expect(run.attempts).toBe(2);
+    expect(run.retriedAfter).toBe("connect");
+    expect(run.model).toBe("model");
   });
 
   it("reports the failure of the last attempt and gives the first session back", async () => {
@@ -135,9 +138,11 @@ describe("executeVoiceRun", () => {
       .mockResolvedValueOnce(makeSession("second"));
     failBeforeOpen();
     failBeforeOpen();
+    const run = makeRun();
 
-    const failure = await executeVoiceRun(makeRun(), makeCallbacks());
+    const failure = await executeVoiceRun(run, makeCallbacks());
 
+    expect(run.attempts).toBe(2);
     expect(failure).toBeInstanceOf(VoiceDictationError);
     expect(failure?.kind).toBe("stream");
     expect(mocks.startVoiceSession).toHaveBeenCalledTimes(2);
@@ -154,10 +159,14 @@ describe("executeVoiceRun", () => {
       }
     );
 
-    const failure = await executeVoiceRun(makeRun(), makeCallbacks());
+    const run = makeRun();
+
+    const failure = await executeVoiceRun(run, makeCallbacks());
 
     expect(failure?.kind).toBe("stream");
     expect(mocks.startVoiceSession).toHaveBeenCalledTimes(1);
+    expect(run.attempts).toBe(1);
+    expect(run.retriedAfter).toBeNull();
   });
 
   it("returns a session failure without a retry for a client error", async () => {
@@ -174,11 +183,14 @@ describe("executeVoiceRun", () => {
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce(makeSession("second"));
     mocks.consumeTranscriptionStream.mockResolvedValueOnce(undefined);
+    const run = makeRun();
 
-    const failure = await executeVoiceRun(makeRun(), makeCallbacks());
+    const failure = await executeVoiceRun(run, makeCallbacks());
 
     expect(failure).toBeNull();
     expect(mocks.startVoiceSession).toHaveBeenCalledTimes(2);
+    expect(run.attempts).toBe(2);
+    expect(run.retriedAfter).toBe("start");
   });
 
   it("does not retry a start the gateway refused with a 502", async () => {
