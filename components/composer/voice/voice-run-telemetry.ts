@@ -3,7 +3,11 @@ import {
   describeErrorForLog,
   type VoiceDictationError,
 } from "./voice-dictation-error";
-import { getVoiceRunDurationMs, type VoiceRun } from "./voice-run";
+import {
+  getVoiceRunDurationMs,
+  type VoiceRun,
+  type VoiceStopReason,
+} from "./voice-run";
 
 export type VoiceRunOutcome =
   | "completed"
@@ -22,6 +26,9 @@ export type VoiceFailureStage =
 export type VoiceRunLogSnapshot = Pick<
   VoiceRun,
   | "hasOpened"
+  | "hasSocketOpened"
+  | "sessionId"
+  | "stopReason"
   | "connectedAtMs"
   | "attempts"
   | "startedAtMs"
@@ -39,6 +46,10 @@ export type VoiceRunLog = {
   errorCode?: string;
   statusCode?: number;
   attempts: number;
+  /** The WebSocket of the last attempt opened: false with a started session means it never connected. */
+  hasSocketOpened: boolean;
+  sessionId: string | null;
+  stopReason: VoiceStopReason | null;
   retriedAfter?: "start" | "connect";
   streamedMs: number;
   totalMs: number;
@@ -73,12 +84,15 @@ const getFailureStage = (
     return "start";
   }
 
-  return run.hasOpened ? "mid_stream" : "connect";
+  return run.hasSocketOpened ? "mid_stream" : "connect";
 };
 
 /** A run that failed before it began: only the microphone step, no sessions. */
 export const createEmptyRunSnapshot = (): VoiceRunLogSnapshot => ({
   hasOpened: false,
+  hasSocketOpened: false,
+  sessionId: null,
+  stopReason: null,
   connectedAtMs: null,
   attempts: 0,
   startedAtMs: performance.now(),
@@ -86,6 +100,26 @@ export const createEmptyRunSnapshot = (): VoiceRunLogSnapshot => ({
   didFinalizeTimeOut: false,
   model: null,
 });
+
+/** A failure wins over a cancel; a stop with no words and no failure is "nothing heard". */
+export const decideVoiceRunOutcome = ({
+  failure,
+  isCancelled,
+  hadText,
+}: {
+  failure: VoiceDictationError | null;
+  isCancelled: boolean;
+  hadText: boolean;
+}): VoiceRunOutcome => {
+  if (failure) {
+    return "failed";
+  }
+  if (isCancelled) {
+    return "cancelled";
+  }
+
+  return hadText ? "completed" : "nothing_heard";
+};
 
 export const describeVoiceRunForLog = (
   run: VoiceRunLogSnapshot,
@@ -100,6 +134,9 @@ export const describeVoiceRunForLog = (
       }
     : {}),
   attempts: run.attempts,
+  hasSocketOpened: run.hasSocketOpened,
+  sessionId: run.sessionId,
+  stopReason: run.stopReason,
   retriedAfter: run.retriedAfter ?? undefined,
   streamedMs: getVoiceRunDurationMs(run),
   totalMs: Math.max(Math.round(performance.now() - run.startedAtMs), 0),

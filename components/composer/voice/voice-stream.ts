@@ -8,6 +8,10 @@ export type VoiceStreamSession = {
   sampleRateHz: number;
 };
 
+type GatewayWebSocket = NonNullable<
+  NonNullable<Parameters<typeof import("ai-v7").createGateway>[0]>["webSocket"]
+>;
+
 type ConsumeTranscriptionStreamOptions = {
   session: VoiceStreamSession;
   /** Raw PCM16 little-endian mono at `session.sampleRateHz`; closing it ends the session. */
@@ -15,6 +19,8 @@ type ConsumeTranscriptionStreamOptions = {
   abortSignal: AbortSignal;
   /** The gateway answered (any part but an error): the connection is open. */
   onOpen: () => void;
+  /** The WebSocket itself opened (before any part arrives). */
+  onSocketOpen: () => void;
   onTranscriptEvent: (event: VoiceTranscriptEvent) => void;
 };
 
@@ -44,13 +50,24 @@ export const consumeTranscriptionStream = async ({
   audio,
   abortSignal,
   onOpen,
+  onSocketOpen,
   onTranscriptEvent,
 }: ConsumeTranscriptionStreamOptions): Promise<void> => {
   const { createGateway, streamTranscription } = await import("ai-v7");
+  // The SDK opens the socket itself; this subclass only reports the `open` event.
+  class ReportingWebSocket extends WebSocket {
+    constructor(url: string | URL, protocols?: string | string[]) {
+      super(url, protocols);
+      this.addEventListener("open", onSocketOpen, { once: true });
+    }
+  }
   const result = streamTranscription({
-    model: createGateway({ apiKey: session.token }).transcription(
-      session.model
-    ),
+    model: createGateway({
+      apiKey: session.token,
+      // The browser WebSocket fits the SDK's `WebSocketLike` at run time; only
+      // its handler parameter types differ (`Event` vs `unknown`).
+      webSocket: ReportingWebSocket as unknown as GatewayWebSocket,
+    }).transcription(session.model),
     audio,
     inputAudioFormat: { type: "audio/pcm", rate: session.sampleRateHz },
     abortSignal,

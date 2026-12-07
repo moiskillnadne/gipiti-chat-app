@@ -93,6 +93,8 @@ GROUP BY 1
 ORDER BY 1 DESC;
 ```
 
+Final summary fields (second commit): `outcome`, `failureKind`, `failureStage`, `errorName`, `errorCode`, `statusCode`, `attempts`, `hasSocketOpened`, `sessionId`, `stopReason` (`user` | `limit` | `device` | `pagehide`), `retriedAfter`, `streamedMs`, `totalMs`, `didFinalizeTimeOut`, `hadText`, `model`. `failureStage` follows `hasSocketOpened` (the real socket `open`, via the `webSocket` option of `createGateway`), while `hasOpened` (first stream part) still drives the retry. A hung socket never errors: filter `hasSocketOpened: false` with a `sessionId` (no connect timeout in this change). A stop where the gateway heard nothing (`AI_NoTranscriptGeneratedError`) ends as `nothing_heard`. A closed tab logs from `pagehide` through the same once-guard, as `cancelled`.
+
 Departures from this plan: `describeVoiceRunForLog` takes `hadText` (a boolean), as the task said, not `textLength`; `VoiceRun` also got `model` and `hasLogged` (the once-per-run guard shared by `completeRun` and the unmount path).
 
 ## Files

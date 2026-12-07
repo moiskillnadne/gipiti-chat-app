@@ -220,6 +220,47 @@ describe("executeVoiceRun", () => {
     expect(mocks.finishVoiceSession).toHaveBeenCalledWith("late", 0);
     expect(mocks.consumeTranscriptionStream).not.toHaveBeenCalled();
     expect(callbacks.onSessionStarted).not.toHaveBeenCalled();
+    expect(run.attempts).toBe(1);
+  });
+
+  it("treats a stop with no transcript as done, not as a failure", async () => {
+    mocks.startVoiceSession.mockResolvedValueOnce(makeSession("silent"));
+    const noTranscript = Object.assign(new Error("no transcript"), {
+      name: "AI_NoTranscriptGeneratedError",
+    });
+    mocks.consumeTranscriptionStream.mockImplementationOnce(
+      ({ onOpen }: StreamOptions) => {
+        onOpen();
+        run.isStopping = true;
+
+        return Promise.reject(noTranscript);
+      }
+    );
+    const run = makeRun();
+
+    const failure = await executeVoiceRun(run, makeCallbacks());
+
+    expect(failure).toBeNull();
+    expect(mocks.startVoiceSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("still fails on a no-transcript error when nobody stopped the run", async () => {
+    mocks.startVoiceSession.mockResolvedValueOnce(makeSession("odd"));
+    mocks.consumeTranscriptionStream.mockImplementationOnce(
+      ({ onOpen }: StreamOptions) => {
+        onOpen();
+
+        return Promise.reject(
+          Object.assign(new Error("x"), {
+            name: "AI_NoTranscriptGeneratedError",
+          })
+        );
+      }
+    );
+
+    const failure = await executeVoiceRun(makeRun(), makeCallbacks());
+
+    expect(failure?.kind).toBe("stream");
   });
 
   it("ends without a retry when cancelled while the connection is opening", async () => {

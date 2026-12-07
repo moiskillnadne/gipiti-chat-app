@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-
 import { VoiceDictationError } from "@/components/composer/voice/voice-dictation-error";
 import {
+  decideVoiceRunOutcome,
   describeVoiceRunForLog,
+  logVoiceRun,
   type VoiceRunLogSnapshot,
 } from "@/components/composer/voice/voice-run-telemetry";
+import { clientLog } from "@/lib/client-logger";
 
 vi.mock("@/lib/client-logger", () => ({
   clientLog: { error: vi.fn(), info: vi.fn() },
@@ -16,6 +18,9 @@ const makeRunSnapshot = (
   overrides: Partial<VoiceRunLogSnapshot> = {}
 ): VoiceRunLogSnapshot => ({
   hasOpened: true,
+  hasSocketOpened: true,
+  sessionId: "session-1",
+  stopReason: "user",
   connectedAtMs: 7000,
   attempts: 1,
   startedAtMs: 6000,
@@ -44,6 +49,9 @@ describe("describeVoiceRunForLog", () => {
     expect(log).toEqual({
       outcome: "completed",
       attempts: 1,
+      hasSocketOpened: true,
+      sessionId: "session-1",
+      stopReason: "user",
       retriedAfter: undefined,
       streamedMs: 3000,
       totalMs: 4000,
@@ -72,7 +80,11 @@ describe("describeVoiceRunForLog", () => {
     const failure = new VoiceDictationError("stream", new TypeError("net"));
 
     const log = describeVoiceRunForLog(
-      makeRunSnapshot({ hasOpened: false, connectedAtMs: 7000 }),
+      makeRunSnapshot({
+        hasOpened: false,
+        hasSocketOpened: false,
+        connectedAtMs: 7000,
+      }),
       { failure, outcome: "failed", hadText: false }
     );
 
@@ -80,6 +92,32 @@ describe("describeVoiceRunForLog", () => {
     expect(log.failureStage).toBe("connect");
     expect(log.errorName).toBe("TypeError");
     expect(log.streamedMs).toBe(0);
+  });
+
+  it("classifies an open socket with no part yet as mid_stream", () => {
+    stubNow();
+    const failure = new VoiceDictationError("stream", new Error("dropped"));
+
+    const log = describeVoiceRunForLog(
+      makeRunSnapshot({ hasOpened: false, hasSocketOpened: true }),
+      { failure, outcome: "failed", hadText: false }
+    );
+
+    expect(log.failureStage).toBe("mid_stream");
+    expect(log.hasSocketOpened).toBe(true);
+  });
+
+  it("carries the session id, stop reason and socket flag", () => {
+    stubNow();
+
+    const log = describeVoiceRunForLog(
+      makeRunSnapshot({ hasSocketOpened: false, stopReason: "device" }),
+      { failure: null, outcome: "cancelled", hadText: false }
+    );
+
+    expect(log.sessionId).toBe("session-1");
+    expect(log.stopReason).toBe("device");
+    expect(log.hasSocketOpened).toBe(false);
   });
 
   it("classifies a drop after the gateway answered as mid_stream and keeps hadText", () => {
@@ -155,5 +193,75 @@ describe("describeVoiceRunForLog", () => {
     expect(keys).not.toContain("transcript");
     expect(keys).not.toContain("textLength");
     expect(JSON.stringify(log)).not.toContain("secret words");
+  });
+});
+
+describe("decideVoiceRunOutcome", () => {
+  const failure = new VoiceDictationError("stream", new Error("x"));
+
+  it("lets a failure win over a cancel", () => {
+    expect(
+      decideVoiceRunOutcome({ failure, isCancelled: true, hadText: true })
+    ).toBe("failed");
+  });
+
+  it("reports a cancel without a failure", () => {
+    expect(
+      decideVoiceRunOutcome({ failure: null, isCancelled: true, hadText: true })
+    ).toBe("cancelled");
+  });
+
+  it("reports nothing heard when there is no text", () => {
+    expect(
+      decideVoiceRunOutcome({
+        failure: null,
+        isCancelled: false,
+        hadText: false,
+      })
+    ).toBe("nothing_heard");
+  });
+
+  it("reports completed with text, also after a finalize timeout", () => {
+    expect(
+      decideVoiceRunOutcome({
+        failure: null,
+        isCancelled: false,
+        hadText: true,
+      })
+    ).toBe("completed");
+  });
+});
+
+describe("logVoiceRun", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("sends an error event for a failure", () => {
+    logVoiceRun(makeRunSnapshot(), {
+      failure: new VoiceDictationError("stream", new Error("x")),
+      outcome: "failed",
+      hadText: false,
+    });
+
+    expect(clientLog.error).toHaveBeenCalledWith(
+      "Voice dictation failed",
+      expect.objectContaining({ outcome: "failed" })
+    );
+    expect(clientLog.info).not.toHaveBeenCalled();
+  });
+
+  it("sends an info event otherwise", () => {
+    logVoiceRun(makeRunSnapshot(), {
+      failure: null,
+      outcome: "completed",
+      hadText: true,
+    });
+
+    expect(clientLog.info).toHaveBeenCalledWith(
+      "Voice dictation ended",
+      expect.objectContaining({ outcome: "completed" })
+    );
+    expect(clientLog.error).not.toHaveBeenCalled();
   });
 });

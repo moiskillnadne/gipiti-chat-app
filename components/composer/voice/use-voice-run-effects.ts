@@ -15,6 +15,8 @@ type UseVoiceRunEffectsOptions = {
   activeRunRef: { current: VoiceRun | null };
   /** The owner unmounts with a run in progress; called before it is aborted. */
   onUnmount: (run: VoiceRun) => void;
+  /** The page is hiding or closing with a run in progress. */
+  onPageHide: (run: VoiceRun) => void;
   onElapsedSeconds: (seconds: number) => void;
   /** Called when the recording reaches its limit. */
   onLimitReached: () => void;
@@ -27,6 +29,7 @@ export const useVoiceRunEffects = ({
   maxDurationSeconds,
   activeRunRef,
   onUnmount,
+  onPageHide,
   onElapsedSeconds,
   onLimitReached,
 }: UseVoiceRunEffectsOptions): void => {
@@ -53,11 +56,14 @@ export const useVoiceRunEffects = ({
     recordingStartedAtMsRef,
   ]);
 
+  const onPageHideRef = useRef(onPageHide);
+  onPageHideRef.current = onPageHide;
   // A closing page: the report must outlive it (`keepalive`).
   useEffect(() => {
     const handlePageHide = () => {
       const run = activeRunRef.current;
       if (run) {
+        onPageHideRef.current(run);
         reportVoiceRunFinish(run, { isPageHide: true });
       }
     };

@@ -36,6 +36,10 @@ type AttemptOutcome =
 const isRetriableStartError = (error: unknown): boolean =>
   error instanceof TypeError;
 
+/** The SDK's "no transcript" error, by name: `ai-v7` is never imported statically. */
+const isNoTranscriptError = (error: unknown): boolean =>
+  error instanceof Error && error.name === "AI_NoTranscriptGeneratedError";
+
 /**
  * One session: starts it, connects and streams until the audio ends. A failure
  * before the gateway answered is a retry on the first attempt and an error on
@@ -51,6 +55,7 @@ const runAttempt = async (
     return { type: "done" };
   }
   run.hasOpened = false;
+  run.hasSocketOpened = false;
 
   let session: VoiceSessionDto;
   run.attempts += 1;
@@ -86,10 +91,17 @@ const runAttempt = async (
         run.hasOpened = true;
         capture.markStreamOpened();
       },
+      onSocketOpen: () => {
+        run.hasSocketOpened = true;
+      },
       onTranscriptEvent: callbacks.onTranscriptEvent,
     });
   } catch (error) {
     if (run.abortController.signal.aborted) {
+      return { type: "done" };
+    }
+    if (run.isStopping && isNoTranscriptError(error)) {
+      // Stopped and the gateway heard nothing: not a failure.
       return { type: "done" };
     }
     const failure = new VoiceDictationError("stream", error);

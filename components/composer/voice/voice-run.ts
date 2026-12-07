@@ -13,6 +13,8 @@ const FINALIZE_TIMEOUT_MS = 2000;
 /** The longest duration `finish` accepts. */
 const MAX_REPORTED_DURATION_MS = 600_000;
 
+export type VoiceStopReason = "user" | "limit" | "device" | "pagehide";
+
 /** One dictation from the mic click to the inserted text, kept out of React state. */
 export type VoiceRun = {
   audioContext: AudioContext;
@@ -24,6 +26,8 @@ export type VoiceRun = {
   connectedAtMs: number | null;
   /** The gateway answered on the current attempt. */
   hasOpened: boolean;
+  /** The WebSocket of the current attempt opened (the real connection). */
+  hasSocketOpened: boolean;
   /** Finish or cancel was asked for; nothing new may start. */
   isStopping: boolean;
   isCancelled: boolean;
@@ -40,6 +44,10 @@ export type VoiceRun = {
   retriedAfter: "start" | "connect" | null;
   /** The model of the last session started, for the log. */
   model: string | null;
+  /** Why the run was stopped; the first reason wins. */
+  stopReason: VoiceStopReason | null;
+  /** Whether text existed when the run was cancelled or unmounted (the transcript is reused by the next run). */
+  hadTextAtStop: boolean | null;
   /** The run's summary was logged (once per run, by whichever path ends it). */
   hasLogged: boolean;
 };
@@ -51,6 +59,7 @@ export const createVoiceRun = (audioContext: AudioContext): VoiceRun => ({
   sessionId: null,
   connectedAtMs: null,
   hasOpened: false,
+  hasSocketOpened: false,
   isStopping: false,
   isCancelled: false,
   didFinalizeTimeOut: false,
@@ -60,8 +69,18 @@ export const createVoiceRun = (audioContext: AudioContext): VoiceRun => ({
   startedAtMs: performance.now(),
   retriedAfter: null,
   model: null,
+  stopReason: null,
+  hadTextAtStop: null,
   hasLogged: false,
 });
+
+/** Records why a run stopped; only the first reason is kept. */
+export const setVoiceRunStopReason = (
+  run: VoiceRun,
+  reason: VoiceStopReason
+): void => {
+  run.stopReason ??= reason;
+};
 
 /** How long the current attempt streamed; 0 when the socket never opened. */
 export const getVoiceRunDurationMs = (
