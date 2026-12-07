@@ -41,11 +41,6 @@ type GenerateImageProps = {
   latestImageUrl?: string;
 };
 
-type GeneratedFileWithBase64 = {
-  base64Data?: string;
-  mediaType: string;
-};
-
 const IMAGE_MODEL_ID = "google/gemini-3-pro-image";
 
 export const generateImageTool = ({
@@ -128,7 +123,7 @@ Example prompt transformation:
               maxRetries: CHAT_TURN_MAX_RETRIES,
             });
 
-      for await (const delta of result.fullStream) {
+      for await (const delta of result.stream) {
         const { type } = delta;
 
         // streamText surfaces provider failures as error deltas, not throws —
@@ -139,18 +134,20 @@ Example prompt transformation:
         }
 
         if (type === "file") {
-          const file = delta.file as GeneratedFileWithBase64;
-          if (file.base64Data) {
+          // `base64` is the public getter; it also works for a file built from bytes.
+          const fileBase64 = delta.file.base64;
+          if (fileBase64) {
             imageUrl = await uploadGeneratedImage(
-              file.base64Data,
-              file.mediaType,
+              fileBase64,
+              delta.file.mediaType,
               { watermark: await isFreeUserById(userId) }
             );
           }
         }
 
         if (type === "finish-step") {
-          const metadata = await result.providerMetadata;
+          // Read from the part: after a stop, the result's promise rejects at once.
+          const metadata = delta.providerMetadata;
 
           if (metadata) {
             // The gateway namespaces Google usage under "vertex" (its serving

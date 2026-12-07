@@ -468,7 +468,7 @@ const multimodalImageProvider: ImageProvider = async ({
 
   const result = streamText({
     model: myProvider.languageModel(modelId),
-    system: MULTIMODAL_IMAGE_SYSTEM_PROMPT,
+    instructions: MULTIMODAL_IMAGE_SYSTEM_PROMPT,
     messages,
     providerOptions: mergedProviderOptions,
     abortSignal,
@@ -486,7 +486,7 @@ const multimodalImageProvider: ImageProvider = async ({
   let hasFinishedStep = false;
   const deltaCounts: Record<string, number> = {};
 
-  for await (const delta of result.fullStream) {
+  for await (const delta of result.stream) {
     deltaCounts[delta.type] = (deltaCounts[delta.type] ?? 0) + 1;
 
     if (delta.type === "reasoning-delta") {
@@ -508,10 +508,11 @@ const multimodalImageProvider: ImageProvider = async ({
     }
 
     if (delta.type === "file") {
-      const file = delta.file as { base64Data?: string; mediaType: string };
-      if (file.base64Data) {
-        base64 = file.base64Data;
-        mediaType = file.mediaType;
+      // `base64` is the public getter; it also works for a file built from bytes.
+      const fileBase64 = delta.file.base64;
+      if (fileBase64) {
+        base64 = fileBase64;
+        mediaType = delta.file.mediaType;
       }
     }
 
@@ -521,7 +522,9 @@ const multimodalImageProvider: ImageProvider = async ({
 
     if (delta.type === "finish-step") {
       hasFinishedStep = true;
-      const metadata = await result.providerMetadata;
+      // Read from the part: after a stop, the result's promise rejects at once,
+      // and a finished (paid) image would be lost.
+      const metadata = delta.providerMetadata;
       if (metadata) {
         // The gateway namespaces Google usage under "vertex" (its serving
         // provider), not "google" — check both, plus xai for grok.

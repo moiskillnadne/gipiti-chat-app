@@ -1,4 +1,4 @@
-import type { TranscriptionStreamPart } from "ai-v7";
+import type { TranscriptionStreamPart } from "ai";
 import type { VoiceTranscriptEvent } from "./voice-transcript";
 
 /** What the server gave for one recording (a subset of `VoiceSessionDto`). */
@@ -46,7 +46,7 @@ export const consumeTranscriptionStream = async ({
   onOpen,
   onTranscriptEvent,
 }: ConsumeTranscriptionStreamOptions): Promise<void> => {
-  const { createGateway, streamTranscription } = await import("ai-v7");
+  const { createGateway, streamTranscription } = await import("ai");
   const result = streamTranscription({
     model: createGateway({ apiKey: session.token }).transcription(
       session.model

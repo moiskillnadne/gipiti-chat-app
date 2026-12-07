@@ -60,6 +60,29 @@ export async function getTokenlensCatalog(): Promise<ModelCatalog | undefined> {
   return await inflightCatalogFetch;
 }
 
+/** Usage with the two legacy token counters TokenLens prices from. */
+export type UsageWithLegacyTokenFields = LanguageModelUsage & {
+  cachedInputTokens?: number;
+  reasoningTokens?: number;
+};
+
+/**
+ * Add `cachedInputTokens` and `reasoningTokens` to a usage record. TokenLens
+ * 1.3 reads only these two fields to price cache reads and reasoning, and AI SDK
+ * 7 no longer sets them (it keeps `inputTokenDetails.cacheReadTokens` and
+ * `outputTokenDetails.reasoningTokens`). The stored `AppUsage` keeps them too,
+ * so its shape is the same as on SDK 6.
+ */
+export function withLegacyTokenFields(
+  usage: LanguageModelUsage
+): UsageWithLegacyTokenFields {
+  return {
+    ...usage,
+    cachedInputTokens: usage.inputTokenDetails?.cacheReadTokens,
+    reasoningTokens: usage.outputTokenDetails?.reasoningTokens,
+  };
+}
+
 type MergeUsageInput = {
   usage: LanguageModelUsage;
   accumulator: ImageGenerationUsageAccumulator;
@@ -140,7 +163,8 @@ function resolveUsageSummary({
   usage: LanguageModelUsage;
   catalog: ModelCatalog;
 }): ReturnType<typeof getUsage> {
-  const summary = getUsage({ modelId, usage, providers: catalog });
+  const pricedUsage = withLegacyTokenFields(usage);
+  const summary = getUsage({ modelId, usage: pricedUsage, providers: catalog });
 
   if (summary.costUSD?.totalUSD !== undefined || !modelId.includes("/")) {
     return summary;
@@ -148,7 +172,7 @@ function resolveUsageSummary({
 
   const canonical = getUsage({
     modelId: modelId.replace("/", ":"),
-    usage,
+    usage: pricedUsage,
     providers: catalog,
   });
 
@@ -183,7 +207,7 @@ export function mergeUsage({
 
   if (!modelId) {
     return {
-      ...usage,
+      ...withLegacyTokenFields(usage),
       inputTokens: mergedInputTokens,
       outputTokens: mergedOutputTokens,
     } as AppUsage;
@@ -203,7 +227,7 @@ export function mergeUsage({
   }
 
   return {
-    ...usage,
+    ...withLegacyTokenFields(usage),
     ...summary,
     modelId,
     inputTokens: mergedInputTokens,
@@ -283,7 +307,7 @@ type InFlightChunk = {
 export type InFlightStepTracker = {
   /** Feed every `onChunk` chunk. Synchronous: a returned promise pauses the stream. */
   onChunk: (chunk: InFlightChunk) => void;
-  /** Forget the running step (call from `onStepFinish`). */
+  /** Forget the running step (call from `onStepEnd`). */
   reset: () => void;
   /**
    * Tool calls the model issued in the running step whose result has not been
@@ -434,9 +458,7 @@ function sumStepUsage(steps: readonly AbortedTurnStep[]): LanguageModelUsage {
     };
   }
 
-  total.reasoningTokens = total.outputTokenDetails.reasoningTokens;
-  total.cachedInputTokens = total.inputTokenDetails.cacheReadTokens;
-  return total;
+  return withLegacyTokenFields(total);
 }
 
 /**
@@ -467,7 +489,7 @@ type AbortedTurnUsageInput = {
   promptText: string;
   /**
    * The stop took effect exactly when a step finished (a deferred stop released
-   * by `onStepFinish`): no further step was started, so none is estimated.
+   * by `onStepEnd`): no further step was started, so none is estimated.
    */
   atStepBoundary?: boolean;
   accumulator: ImageGenerationUsageAccumulator;

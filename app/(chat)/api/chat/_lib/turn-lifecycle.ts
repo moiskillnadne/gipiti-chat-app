@@ -87,7 +87,7 @@ export function createTurnLifecycle({
 }: TurnLifecycleOptions) {
   // Our own record of finished steps. The SDK's `steps` array handed to
   // `onAbort` is live (a finish-step still in the pipe is pushed into it
-  // later), and it is updated slightly after `onStepFinish` resets the tracker;
+  // later), and it is updated slightly after `onStepEnd` resets the tracker;
   // this one changes in the same tick as the tracker, so snapshots of both
   // always agree about which step is finished and which one is running.
   const finishedSteps: AbortedTurnStep[] = [];
@@ -160,7 +160,7 @@ export function createTurnLifecycle({
         tracker.onChunk(chunk);
         watchdog?.noteChunk(chunk, tracker.pendingToolCalls());
       },
-      onStepFinish: (step: AbortedTurnStep) => {
+      onStepEnd: (step: AbortedTurnStep) => {
         finishedSteps.push(step);
         tracker.reset();
         watchdog?.noteStepFinished();

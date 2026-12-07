@@ -281,10 +281,12 @@ describe("turn lifecycle with a real streamText", () => {
     expect(turnAbort.signal.reason.name).toBe("AbortError");
   });
 
-  it("safety net: a stream that errors with a non-AbortError reason is still settled once", async () => {
-    // Reproduces the original bug: a string abort reason makes the body reader
-    // reject with that string, streamText errors the stream instead of
-    // aborting and never calls onAbort / onFinish.
+  it("an abort with a string reason is an ordinary abort and is settled once", async () => {
+    // On SDK 6 a string abort reason made the body reader reject with that
+    // string, and streamText errored the stream instead of aborting, never
+    // calling onAbort / onEnd (hence the safety net in `streamEnded`). On SDK 7
+    // an abort with any reason is a normal abort: the last part is `abort`.
+    // The safety net itself is covered by the stream-error tests below.
     const controller = new AbortController();
     const abortControl = {
       ...createTurnAbort(),
@@ -297,7 +299,7 @@ describe("turn lifecycle with a real streamText", () => {
     controller.abort("user-stop");
     await h.finished();
 
-    expect(h.partTypes.at(-1)).toBe("throw:user-stop");
+    expect(h.partTypes.at(-1)).toBe("abort");
     expect(h.billAborted).toHaveBeenCalledTimes(1);
     expect(h.billAborted).toHaveBeenCalledWith({
       steps: [],
@@ -1039,11 +1041,11 @@ describe("turn lifecycle callbacks", () => {
     // The lifecycle keeps its own record of finished steps instead of reading
     // the SDK's live `steps` array (a finish-step still in the pipe is pushed
     // into that one after the abort).
-    lifecycle.callbacks.onStepFinish(step(1) as never);
+    lifecycle.callbacks.onStepEnd(step(1) as never);
     tracker.onChunk({ type: "text-delta", text: "second step" });
     lifecycle.callbacks.onAbort();
     // Another step finishing after the abort must not leak into the bill.
-    lifecycle.callbacks.onStepFinish(step(2) as never);
+    lifecycle.callbacks.onStepEnd(step(2) as never);
     tracker.reset();
 
     expect(billAborted).toHaveBeenCalledTimes(1);
@@ -1136,7 +1138,7 @@ describe("turn lifecycle callbacks", () => {
     it("bills the finished steps once when the stream ends", async () => {
       const { lifecycle, tracker, billErrored, onOutcome, settlement } =
         build();
-      lifecycle.callbacks.onStepFinish(step(1) as never);
+      lifecycle.callbacks.onStepEnd(step(1) as never);
       tracker.onChunk({ type: "text-delta", text: "cut off" });
 
       lifecycle.onStreamError();

@@ -311,7 +311,7 @@ export async function POST(request: Request) {
           }
         },
         generateId: generateUUID,
-        onFinish: async ({ messages, isAborted }) => {
+        onEnd: async ({ messages, isAborted }) => {
           keepAlive?.stop();
           const finishedAt = new Date();
           let isTurnInterrupted = false;

@@ -1,9 +1,10 @@
 import type { SharedV2ProviderOptions } from "@ai-sdk/provider";
 import {
   convertToModelMessages,
+  isStepCount,
   type ModelMessage,
-  stepCountIs,
   streamText,
+  toUIMessageStream,
 } from "ai";
 import { attachDocxContentForModel } from "@/lib/ai/docx-extract";
 import {
@@ -441,13 +442,13 @@ async function streamTextTurn(
   watchdog.start();
   const result = streamText({
     model: myProvider.languageModel(model),
-    system,
+    instructions: system,
     messages: chatMessages,
     abortSignal: ctx.turnAbort.signal,
     maxRetries: CHAT_TURN_MAX_RETRIES,
     ...lifecycle.callbacks,
-    onStepFinish: (step: AbortedTurnStep & ToolCallsNotRunStep) => {
-      lifecycle.callbacks.onStepFinish(step);
+    onStepEnd: (step: AbortedTurnStep & ToolCallsNotRunStep) => {
+      lifecycle.callbacks.onStepEnd(step);
       warnIfToolCallsNotRun(step, {
         chatId: ctx.chatId,
         modelId: resolvedModelId,
@@ -457,7 +458,7 @@ async function streamTextTurn(
       console.error(error);
       lifecycle.onStreamError();
     },
-    stopWhen: stepCountIs(stepLimit),
+    stopWhen: isStepCount(stepLimit),
     ...(isReasoningModelId(model) &&
       isThinkingEnabled &&
       thinkingSetting?.type === "effort" &&
@@ -485,21 +486,25 @@ async function streamTextTurn(
       return {};
     },
     tools: chatTools,
-    experimental_telemetry: {
+    telemetry: {
       isEnabled: isProductionEnvironment,
       functionId: "stream-text",
     },
-    onFinish: async ({ usage, totalUsage, steps }) => {
+    onEnd: async ({ finalStep, usage: turnUsage, steps }) => {
+      // `turnUsage` is the sum over all steps and only decides whether the turn
+      // used anything. The charge and the stored record must stay what they were
+      // on SDK 6: gateway cost summed over `steps`, token counts of the last step
+      // (`finalStep.usage`).
       // Stop path vs. normal charge is decided (and kept exclusive) by the
       // lifecycle.
-      if (!lifecycle.beginFinish(totalUsage)) {
+      if (!lifecycle.beginFinish(turnUsage)) {
         return;
       }
 
       try {
         const catalog = await getTokenlensCatalog();
         const merged = mergeUsage({
-          usage,
+          usage: finalStep.usage,
           accumulator: ctx.imageUsageAccumulator,
           modelId: resolvedModelId,
           catalog,
@@ -527,7 +532,7 @@ async function streamTextTurn(
       } catch (err) {
         console.warn("TokenLens enrichment failed", err);
         const merged = mergeUsage({
-          usage,
+          usage: finalStep.usage,
           accumulator: ctx.imageUsageAccumulator,
           modelId: undefined,
           catalog: undefined,
@@ -558,7 +563,11 @@ async function streamTextTurn(
   writer.merge(
     closeStreamOnForcedAbort(
       dropFieldsUnknownToOldClients(
-        result.toUIMessageStream(TEXT_UI_STREAM_OPTIONS)
+        toUIMessageStream({
+          stream: result.stream,
+          tools: chatTools,
+          ...TEXT_UI_STREAM_OPTIONS,
+        })
       ),
       ctx.turnAbort,
       () => getLiveStopMark(ctx.turnOutcome, ctx.turnAbort.stopReason)
