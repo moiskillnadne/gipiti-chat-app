@@ -1,0 +1,253 @@
+import type { MockLanguageModelV3 } from "ai/test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ChatMessage } from "@/lib/types";
+import type { AppUsage } from "@/lib/usage";
+
+import type { ChatTurnContext, StreamWriter } from "../context";
+import { createTurnAbort } from "../turn-abort";
+import { createTurnSettlement } from "../turn-lifecycle";
+import { TOKENLENS_TEST_MODEL_ID } from "./fixtures/tokenlens-catalog";
+import {
+  buildTwoStepModel,
+  STEP_ONE_USAGE,
+  STEP_TWO_USAGE,
+} from "./fixtures/two-step-turn";
+
+// Drives the real text-turn handler through the real `streamText` with a
+// two-step mock model (tool call, then answer). Only the edges are replaced:
+// the charge, the provider lookup, the tools and the TokenLens catalog fetch.
+// The usage record and the charge must not change when the AI SDK is upgraded.
+
+const { chargeUsageSafeMock, modelHolder } = vi.hoisted(() => ({
+  chargeUsageSafeMock: vi.fn(),
+  modelHolder: { current: undefined as MockLanguageModelV3 | undefined },
+}));
+
+vi.mock("@/app/(chat)/api/chat/_lib/charge", () => ({
+  chargeUsageSafe: chargeUsageSafeMock,
+}));
+
+// Both modules import `server-only`; with no attachments they change nothing.
+vi.mock("@/lib/ai/docx-extract", () => ({
+  attachDocxContentForModel: async (messages: unknown) => messages,
+}));
+vi.mock("@/lib/ai/text-attachments", () => ({
+  attachTextContentForModel: async (messages: unknown) => messages,
+}));
+
+// The turn talks to the mock model that the test put in the holder.
+vi.mock("@/lib/ai/providers", () => ({
+  myProvider: {
+    languageModel: () => {
+      if (!modelHolder.current) {
+        throw new Error("The test did not set a model");
+      }
+      return modelHolder.current;
+    },
+  },
+}));
+
+// One trivial tool named `calculator`; the other tools are never called.
+vi.mock("@/lib/ai/tools/calculator", async () => {
+  const { buildInstantTool } = await import(
+    "@/app/(chat)/api/chat/_lib/__tests__/fixtures/two-step-turn"
+  );
+  return { calculator: buildInstantTool() };
+});
+vi.mock("@/lib/ai/tools/extract-url", async () => {
+  const { buildInstantTool } = await import(
+    "@/app/(chat)/api/chat/_lib/__tests__/fixtures/two-step-turn"
+  );
+  return { extractUrl: () => buildInstantTool() };
+});
+vi.mock("@/lib/ai/tools/generate-csv", async () => {
+  const { buildInstantTool } = await import(
+    "@/app/(chat)/api/chat/_lib/__tests__/fixtures/two-step-turn"
+  );
+  return { generateCsv: () => buildInstantTool() };
+});
+vi.mock("@/lib/ai/tools/generate-docx", async () => {
+  const { buildInstantTool } = await import(
+    "@/app/(chat)/api/chat/_lib/__tests__/fixtures/two-step-turn"
+  );
+  return { generateDocx: () => buildInstantTool() };
+});
+vi.mock("@/lib/ai/tools/generate-image", async () => {
+  const { buildInstantTool } = await import(
+    "@/app/(chat)/api/chat/_lib/__tests__/fixtures/two-step-turn"
+  );
+  return { generateImage: () => buildInstantTool() };
+});
+vi.mock("@/lib/ai/tools/generate-markdown", async () => {
+  const { buildInstantTool } = await import(
+    "@/app/(chat)/api/chat/_lib/__tests__/fixtures/two-step-turn"
+  );
+  return { generateMarkdown: () => buildInstantTool() };
+});
+vi.mock("@/lib/ai/tools/generate-pdf", async () => {
+  const { buildInstantTool } = await import(
+    "@/app/(chat)/api/chat/_lib/__tests__/fixtures/two-step-turn"
+  );
+  return { generatePdf: () => buildInstantTool() };
+});
+vi.mock("@/lib/ai/tools/generate-txt", async () => {
+  const { buildInstantTool } = await import(
+    "@/app/(chat)/api/chat/_lib/__tests__/fixtures/two-step-turn"
+  );
+  return { generateTxt: () => buildInstantTool() };
+});
+vi.mock("@/lib/ai/tools/web-search", async () => {
+  const { buildInstantTool } = await import(
+    "@/app/(chat)/api/chat/_lib/__tests__/fixtures/two-step-turn"
+  );
+  return { webSearch: () => buildInstantTool() };
+});
+
+// `usage.ts` fetches the catalog through this function; TokenLens itself
+// (`tokenlens/helpers`) stays real.
+vi.mock("tokenlens/fetch", async () => {
+  const { TOKENLENS_TEST_CATALOG: catalog } = await import(
+    "@/app/(chat)/api/chat/_lib/__tests__/fixtures/tokenlens-catalog"
+  );
+  return { fetchModels: async () => catalog };
+});
+
+import { runTextChat } from "../handlers/text-chat";
+
+const buildContext = (): ChatTurnContext =>
+  ({
+    session: { user: { id: "user-1" } },
+    userId: "user-1",
+    chatId: "chat-1",
+    streamId: "stream-1",
+    turnId: "turn-1",
+    model: "gpt-6.1-terra",
+    thinkingSetting: undefined,
+    message: {
+      id: "message-1",
+      role: "user",
+      parts: [{ type: "text", text: "What is the answer?" }],
+    } as ChatMessage,
+    uiMessages: [
+      {
+        id: "message-1",
+        role: "user",
+        parts: [{ type: "text", text: "What is the answer?" }],
+      },
+    ] as ChatMessage[],
+    stepLimit: 5,
+    requestHints: {},
+    projectContext: null,
+    imageGenSetting: undefined,
+    imageUsageAccumulator: {
+      totalInputTokens: 0,
+      totalOutputTokens: 0,
+      totalCost: 0,
+      generationCount: 0,
+    },
+    lastUsage: {},
+    turnAbort: createTurnAbort(),
+    turnSettlement: createTurnSettlement(),
+  }) as unknown as ChatTurnContext;
+
+type RecordedWrite = { type: string; data?: AppUsage };
+
+const buildWriter = () => {
+  const writes: RecordedWrite[] = [];
+  const writer = {
+    write: (part: RecordedWrite) => {
+      writes.push(part);
+    },
+    merge: vi.fn(),
+  } as unknown as StreamWriter;
+  return { writer, writes };
+};
+
+const runTurn = async (gatewayCosts?: readonly [string, string]) => {
+  modelHolder.current = buildTwoStepModel({ gatewayCosts });
+  const ctx = buildContext();
+  const { writer, writes } = buildWriter();
+  await runTextChat(ctx, writer);
+  await ctx.turnSettlement.promise;
+  const usagePart = writes.find((part) => part.type === "data-usage");
+  return { ctx, usagePart };
+};
+
+describe("a two-step text turn is charged", () => {
+  beforeEach(() => {
+    chargeUsageSafeMock.mockReset();
+    chargeUsageSafeMock.mockResolvedValue(undefined);
+    vi.spyOn(console, "info").mockImplementation(vi.fn());
+    vi.spyOn(console, "warn").mockImplementation(vi.fn());
+  });
+
+  it("the sum of the gateway costs of both steps, once", async () => {
+    // Arrange
+    const gatewayCosts = ["0.0125", "0.0375"] as const;
+
+    // Act
+    const { ctx, usagePart } = await runTurn(gatewayCosts);
+
+    // Assert: 0.0125 + 0.0375
+    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
+    const [chargeArgs] = chargeUsageSafeMock.mock.calls[0] as [
+      { usdCost: number; modelId: string; userId: string },
+    ];
+    expect(chargeArgs.usdCost).toBeCloseTo(0.05, 12);
+    expect(chargeArgs.modelId).toBe(TOKENLENS_TEST_MODEL_ID);
+    expect(chargeArgs.userId).toBe("user-1");
+    expect(ctx.lastUsage.value?.costUSD?.totalUSD).toBeCloseTo(0.05, 12);
+    expect(usagePart?.data?.costUSD?.totalUSD).toBeCloseTo(0.05, 12);
+  });
+
+  it("with the usage of the last step in the record it leaves", async () => {
+    // Arrange
+    const gatewayCosts = ["0.0125", "0.0375"] as const;
+
+    // Act
+    const { ctx, usagePart } = await runTurn(gatewayCosts);
+
+    // Assert: step 2 numbers, not the sum of both steps
+    const expectedUsage = {
+      inputTokens: STEP_TWO_USAGE.inputTokens.total,
+      outputTokens: STEP_TWO_USAGE.outputTokens.total,
+      totalTokens: 2500,
+      inputTokenDetails: {
+        noCacheTokens: STEP_TWO_USAGE.inputTokens.noCache,
+        cacheReadTokens: STEP_TWO_USAGE.inputTokens.cacheRead,
+        cacheWriteTokens: STEP_TWO_USAGE.inputTokens.cacheWrite,
+      },
+      outputTokenDetails: {
+        textTokens: STEP_TWO_USAGE.outputTokens.text,
+        reasoningTokens: STEP_TWO_USAGE.outputTokens.reasoning,
+      },
+      cachedInputTokens: 800,
+      reasoningTokens: 150,
+    };
+    expect(ctx.lastUsage.value).toMatchObject(expectedUsage);
+    expect(usagePart?.data).toMatchObject(expectedUsage);
+    expect(STEP_ONE_USAGE.inputTokens.total).not.toBe(
+      ctx.lastUsage.value?.inputTokens
+    );
+  });
+
+  it("the TokenLens price of the last step when the gateway reports no cost", async () => {
+    // Arrange: no gateway cost on either step
+
+    // Act
+    const { ctx } = await runTurn();
+
+    // Assert
+    // Step 2 tokens at the fixture rates (USD per 1M): input 2000 * 2/1M
+    // + output 500 * 8/1M + reasoning 150 * 12/1M + cache read 800 * 0.5/1M
+    // = 0.004 + 0.004 + 0.0018 + 0.0004 = 0.0102.
+    // Step 1 is not priced (the sum would be 0.01491).
+    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
+    const [chargeArgs] = chargeUsageSafeMock.mock.calls[0] as [
+      { usdCost: number },
+    ];
+    expect(chargeArgs.usdCost).toBeCloseTo(0.0102, 12);
+    expect(ctx.lastUsage.value?.costUSD?.totalUSD).toBeCloseTo(0.0102, 12);
+  });
+});
