@@ -1,0 +1,194 @@
+"use client";
+
+import { useCallback, useRef, useState } from "react";
+import { toast } from "sonner";
+
+import { useTranslations } from "@/lib/i18n/translate";
+import { useVoiceFailureToast } from "./use-voice-failure-toast";
+import { useVoiceLiveState } from "./use-voice-live-state";
+import { useVoiceRunEffects } from "./use-voice-run-effects";
+import { isVoiceDictationSupported } from "./use-voice-support";
+import { logVoiceError, VoiceDictationError } from "./voice-dictation-error";
+import type { VoiceDictation, VoicePhase } from "./voice-dictation-types";
+import {
+  beginVoiceRunFinalization,
+  createCurrentRunGuard,
+  createVoiceRun,
+  releaseVoiceRun,
+  reportVoiceRunFinish,
+  type VoiceRun,
+} from "./voice-run";
+import { executeVoiceRun } from "./voice-run-executor";
+import { getVoiceTranscriptText } from "./voice-transcript";
+
+type UseVoiceDictationOptions = {
+  /** The recognised text of a finished dictation (never empty). */
+  onResult: (text: string) => void;
+};
+
+/**
+ * Live dictation: microphone → gateway speech-to-text → transcript, in phases
+ * `idle → starting → recording → finalizing → idle`. Everything is released on
+ * every way out (finish, cancel, error, unmount, page hide). The caller
+ * decides what to do with the text.
+ */
+export const useVoiceDictation = ({
+  onResult,
+}: UseVoiceDictationOptions): VoiceDictation => {
+  const tVoice = useTranslations("chat.input.voice");
+  const showFailure = useVoiceFailureToast();
+  const [phase, setPhaseState] = useState<VoicePhase>("idle");
+  const {
+    transcript,
+    transcriptRef,
+    levels,
+    applyTranscriptEvent,
+    pushLevel,
+    reset: resetLiveState,
+  } = useVoiceLiveState();
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [maxDurationSeconds, setMaxDurationSeconds] = useState(0);
+
+  const phaseRef = useRef<VoicePhase>("idle");
+  const activeRunRef = useRef<VoiceRun | null>(null);
+  const recordingStartedAtMsRef = useRef(0);
+  const onResultRef = useRef(onResult);
+  onResultRef.current = onResult;
+
+  const setPhase = useCallback((nextPhase: VoicePhase) => {
+    phaseRef.current = nextPhase;
+    setPhaseState(nextPhase);
+  }, []);
+
+  /** Stops the microphone; the run unwinds on its own and calls `completeRun`. */
+  const requestStop = useCallback(
+    (run: VoiceRun, { isCancel }: { isCancel: boolean }) => {
+      if (run.isStopping && !isCancel) {
+        return;
+      }
+      run.isStopping = true;
+      if (isCancel) {
+        // The UI is free at once; the run keeps cleaning up in the background.
+        run.isCancelled = true;
+        activeRunRef.current = null;
+        setPhase("idle");
+        run.abortController.abort();
+        return;
+      }
+      setPhase("finalizing");
+      beginVoiceRunFinalization(run);
+    },
+    [setPhase]
+  );
+
+  /** After the stream ended, however it ended. Once per run. */
+  const completeRun = useCallback(
+    (run: VoiceRun, failure: VoiceDictationError | null) => {
+      const text = getVoiceTranscriptText(transcriptRef.current).trim();
+      reportVoiceRunFinish(run, { isPageHide: false });
+      releaseVoiceRun(run);
+      if (activeRunRef.current !== run) {
+        return; // cancelled, or the composer is gone
+      }
+      activeRunRef.current = null;
+      setPhase("idle");
+      if (run.isCancelled) {
+        return; // the composer unmounted
+      }
+      if (text.length > 0) {
+        // Whatever was recognised before an error is still the user's words.
+        onResultRef.current(text);
+      } else if (failure) {
+        showFailure(failure);
+      } else {
+        toast.error(tVoice("errorNothingHeard"));
+      }
+    },
+    [setPhase, showFailure, tVoice, transcriptRef.current]
+  );
+
+  const start = useCallback(() => {
+    if (activeRunRef.current || !isVoiceDictationSupported()) {
+      return;
+    }
+    let audioContext: AudioContext;
+    try {
+      // Created here, inside the click: iOS lets audio start only from a gesture.
+      audioContext = new AudioContext();
+    } catch (error) {
+      showFailure(new VoiceDictationError("microphone", error));
+      return;
+    }
+    const run = createVoiceRun(audioContext);
+    activeRunRef.current = run;
+    resetLiveState();
+    setElapsedSeconds(0);
+    setMaxDurationSeconds(0);
+    setPhase("starting");
+
+    const ifCurrent = createCurrentRunGuard(() => activeRunRef.current, run);
+
+    executeVoiceRun(run, {
+      onLevel: ifCurrent(pushLevel),
+      onCaptureEnded: ifCurrent(() =>
+        requestStop(run, { isCancel: phaseRef.current === "starting" })
+      ),
+      onSessionStarted: ifCurrent((session) =>
+        setMaxDurationSeconds(session.maxDurationSeconds)
+      ),
+      onStreamOpened: ifCurrent(() => {
+        if (phaseRef.current === "starting") {
+          recordingStartedAtMsRef.current = performance.now();
+          setPhase("recording");
+        }
+      }),
+      onTranscriptEvent: ifCurrent(applyTranscriptEvent),
+    })
+      .then((failure) => completeRun(run, failure))
+      .catch((error: unknown) => {
+        logVoiceError("Voice: finishing the run failed", error);
+      });
+  }, [
+    applyTranscriptEvent,
+    completeRun,
+    pushLevel,
+    requestStop,
+    resetLiveState,
+    setPhase,
+    showFailure,
+  ]);
+
+  const finish = useCallback(() => {
+    const run = activeRunRef.current;
+    if (run && phaseRef.current === "recording") {
+      requestStop(run, { isCancel: false });
+    }
+  }, [requestStop]);
+
+  const cancel = useCallback(() => {
+    const run = activeRunRef.current;
+    if (run) {
+      requestStop(run, { isCancel: true });
+    }
+  }, [requestStop]);
+
+  useVoiceRunEffects({
+    isRecording: phase === "recording",
+    recordingStartedAtMsRef,
+    maxDurationSeconds,
+    activeRunRef,
+    onElapsedSeconds: setElapsedSeconds,
+    onLimitReached: finish,
+  });
+
+  return {
+    phase,
+    transcript,
+    elapsedSeconds,
+    remainingSeconds: Math.max(maxDurationSeconds - elapsedSeconds, 0),
+    levels,
+    start,
+    finish,
+    cancel,
+  };
+};

@@ -1,0 +1,134 @@
+import { getApiErrorCode } from "@/client/shared/api/errors";
+import {
+  startVoiceSession,
+  type VoiceSessionDto,
+} from "@/client/shared/api/voice-session";
+import { startAudioCapture } from "./voice-audio-capture";
+import { VoiceDictationError } from "./voice-dictation-error";
+import { reportVoiceSessionFinish, type VoiceRun } from "./voice-run";
+import { consumeTranscriptionStream } from "./voice-stream";
+import type { VoiceTranscriptEvent } from "./voice-transcript";
+
+/** A session that fails to connect is retried once with a new one. */
+const MAX_CONNECT_ATTEMPTS = 2;
+
+/** What a run reports to the hook that owns its React state. */
+export type VoiceRunCallbacks = {
+  /** RMS of a ~100 ms audio chunk. */
+  onLevel: (rms: number) => void;
+  /** The microphone was lost or the system took the audio away. */
+  onCaptureEnded: () => void;
+  onSessionStarted: (session: VoiceSessionDto) => void;
+  /** The audio stream is open: the recording has begun. */
+  onStreamOpened: () => void;
+  onTranscriptEvent: (event: VoiceTranscriptEvent) => void;
+};
+
+type AttemptOutcome =
+  | { type: "done" }
+  | { type: "retry"; failure: VoiceDictationError };
+
+const isRetriableStartError = (error: unknown): boolean =>
+  error instanceof TypeError || getApiErrorCode(error) === "UPSTREAM_ERROR";
+
+/**
+ * One session: starts it, connects and streams until the audio ends. A failure
+ * before the gateway answered is a retry on the first attempt and an error on
+ * the last; a failure after it is always an error (the text so far is kept).
+ */
+const runAttempt = async (
+  run: VoiceRun,
+  isLastAttempt: boolean,
+  callbacks: VoiceRunCallbacks
+): Promise<AttemptOutcome> => {
+  const { capture } = run;
+  if (!capture) {
+    return { type: "done" };
+  }
+  run.hasOpened = false;
+
+  let session: VoiceSessionDto;
+  try {
+    session = await startVoiceSession();
+  } catch (error) {
+    const failure = new VoiceDictationError("session", error);
+    if (!isLastAttempt && isRetriableStartError(error)) {
+      return { type: "retry", failure };
+    }
+    throw failure;
+  }
+
+  run.sessionId = session.id;
+  if (run.isStopping) {
+    // Stopped while the session was starting: nothing was streamed.
+    reportVoiceSessionFinish(run, session.id, 0, { isPageHide: false });
+    return { type: "done" };
+  }
+  callbacks.onSessionStarted(session);
+  const audio = capture.openStream(session.sampleRateHz);
+  run.connectedAtMs = performance.now();
+  callbacks.onStreamOpened();
+
+  try {
+    await consumeTranscriptionStream({
+      session,
+      audio,
+      abortSignal: run.abortController.signal,
+      onOpen: () => {
+        run.hasOpened = true;
+        capture.markStreamOpened();
+      },
+      onTranscriptEvent: callbacks.onTranscriptEvent,
+    });
+  } catch (error) {
+    if (run.abortController.signal.aborted) {
+      return { type: "done" };
+    }
+    const failure = new VoiceDictationError("stream", error);
+    if (!(run.hasOpened || run.isStopping || isLastAttempt)) {
+      // The socket never opened: give the session back and try a new one.
+      reportVoiceSessionFinish(run, session.id, 0, { isPageHide: false });
+      return { type: "retry", failure };
+    }
+    throw failure;
+  }
+
+  return { type: "done" };
+};
+
+/**
+ * Opens the microphone, then runs sessions until one streams to its end.
+ * Resolves with the failure that ended the run, or null. Never rejects.
+ */
+export const executeVoiceRun = async (
+  run: VoiceRun,
+  callbacks: VoiceRunCallbacks
+): Promise<VoiceDictationError | null> => {
+  try {
+    run.capture = await startAudioCapture({
+      audioContext: run.audioContext,
+      onLevel: callbacks.onLevel,
+      onEnded: callbacks.onCaptureEnded,
+    }).catch((error: unknown) => {
+      throw new VoiceDictationError("microphone", error);
+    });
+
+    for (
+      let attempt = 0;
+      attempt < MAX_CONNECT_ATTEMPTS && !run.isStopping;
+      attempt += 1
+    ) {
+      const isLastAttempt = attempt + 1 === MAX_CONNECT_ATTEMPTS;
+      const outcome = await runAttempt(run, isLastAttempt, callbacks);
+      if (outcome.type === "done") {
+        return null;
+      }
+    }
+
+    return null;
+  } catch (error) {
+    return error instanceof VoiceDictationError
+      ? error
+      : new VoiceDictationError("stream", error);
+  }
+};

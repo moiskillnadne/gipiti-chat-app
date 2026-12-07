@@ -3,15 +3,12 @@
 import type { UseChatHelpers } from "@ai-sdk/react";
 import equal from "fast-deep-equal";
 import {
-  type ChangeEvent,
   type Dispatch,
-  type DragEvent,
   memo,
   type SetStateAction,
   useCallback,
   useEffect,
   useRef,
-  useState,
 } from "react";
 import { toast } from "sonner";
 import { useWindowSize } from "usehooks-ts";
@@ -35,20 +32,24 @@ import { useTranslations } from "@/lib/i18n/translate";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
 import { cn } from "@/lib/utils";
-import { ALL_ATTACH_ACCEPT, AttachMenu } from "./composer/attach-menu";
+import { ALL_ATTACH_ACCEPT } from "./composer/attach-menu";
 import { AttachmentItem, UploadingItem } from "./composer/attachment-item";
 import { BalanceSpendBanner } from "./composer/balance-spend-banner";
+import { ComposerActions } from "./composer/composer-actions";
 import { DragOverlay } from "./composer/drag-overlay";
-import { ImageSettingsPopover } from "./composer/image-settings-popover";
 import { KeyboardHints } from "./composer/keyboard-hints";
 import { ProjectPickerPopover } from "./composer/project-picker-popover";
-import { ThinkPopover } from "./composer/think-popover";
-import { useAttachmentUpload } from "./composer/use-attachment-upload";
-import { VideoSettingsPopover } from "./composer/video-settings-popover";
-import { WebSearchToggle } from "./composer/web-search-toggle";
+import { useComposerFiles } from "./composer/use-composer-files";
+import { useVoiceComposer } from "./composer/voice/use-voice-composer";
+import { VoiceLiveText } from "./composer/voice/voice-live-text";
+import { VoiceRecordingBar } from "./composer/voice/voice-recording-bar";
+import {
+  COMPOSER_TEXTAREA_MAX_HEIGHT,
+  COMPOSER_TEXTAREA_MIN_HEIGHT,
+  COMPOSER_TEXTAREA_TYPOGRAPHY,
+} from "./composer/voice/voice-textarea";
 import { useMediaLightbox } from "./elements/media-lightbox-provider";
 import { PromptInputTextarea } from "./elements/prompt-input";
-import { ArrowUpIcon, StopIcon } from "./icons";
 
 type MultimodalInputProps = {
   chatId: string;
@@ -64,6 +65,8 @@ type MultimodalInputProps = {
   focusRef?: { current: (() => void) | null };
   /** Published for the model selector: a file is still uploading. */
   uploadsPendingRef?: { current: boolean };
+  /** The `isVoiceInputEnabled` flag, read on the server: no microphone button without it. */
+  isVoiceInputEnabled?: boolean;
   // Kept for backward compatibility with chat.tsx; usage UI is hidden in this redesign.
   usage?: AppUsage;
 };
@@ -80,6 +83,7 @@ function PureMultimodalInput({
   className,
   focusRef,
   uploadsPendingRef,
+  isVoiceInputEnabled = false,
 }: MultimodalInputProps) {
   const tCommon = useTranslations("common.toasts");
   const tInput = useTranslations("chat.input");
@@ -99,7 +103,6 @@ function PureMultimodalInput({
   }, [focusRef]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLFormElement>(null);
-  const dragCounterRef = useRef(0);
   const { width } = useWindowSize();
   const isMobile = useIsMobile();
   const { currentModelId } = useModel();
@@ -110,20 +113,30 @@ function PureMultimodalInput({
   // web-search toggle would be dead UI for them.
   const canUseTools = supportsToolCalling(currentModelId);
 
-  const { uploadQueue, uploadAttachments } =
-    useAttachmentUpload(setAttachments);
-  useEffect(() => {
-    if (uploadsPendingRef) {
-      uploadsPendingRef.current = uploadQueue.length > 0;
-    }
-  }, [uploadQueue.length, uploadsPendingRef]);
-  const [isDragging, setIsDragging] = useState(false);
+  const {
+    uploadQueue,
+    isDragging,
+    handleFileChange,
+    handleAttachPick,
+    handleDragEnter,
+    handleDragLeave,
+    handleDragOver,
+    handleDrop,
+  } = useComposerFiles({
+    canAttachFiles,
+    isPdfSupported,
+    setAttachments,
+    fileInputRef,
+    uploadsPendingRef,
+  });
 
   const resetHeight = useCallback(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = "44px";
     }
   }, []);
+
+  const voice = useVoiceComposer({ chatId, input, setInput, textareaRef });
 
   const prevChatIdRef = useRef(chatId);
   const hasMountedRef = useRef(false);
@@ -204,101 +217,9 @@ function PureMultimodalInput({
     tInput,
   ]);
 
-  // A model that rejects PDFs must not receive one, however it was added.
-  const dropUnsupportedPdfs = useCallback(
-    (files: File[]): File[] => {
-      if (isPdfSupported) {
-        return files;
-      }
-      const acceptedFiles = files.filter(
-        (file) => file.type !== "application/pdf"
-      );
-      if (acceptedFiles.length < files.length) {
-        toast.warning(tInput("pdfNotSupported"));
-      }
-      return acceptedFiles;
-    },
-    [isPdfSupported, tInput]
-  );
-
-  const handleFileChange = useCallback(
-    async (event: ChangeEvent<HTMLInputElement>) => {
-      const files = dropUnsupportedPdfs(Array.from(event.target.files || []));
-      await uploadAttachments(files);
-      if (event.target) {
-        event.target.value = "";
-      }
-    },
-    [dropUnsupportedPdfs, uploadAttachments]
-  );
-
-  const handleAttachPick = useCallback((accept: string) => {
-    if (!fileInputRef.current) {
-      return;
-    }
-    fileInputRef.current.setAttribute("accept", accept);
-    fileInputRef.current.click();
-  }, []);
-
-  const handleDragEnter = useCallback(
-    (event: DragEvent<HTMLFormElement>) => {
-      if (!canAttachFiles) {
-        return;
-      }
-      if (!event.dataTransfer?.types?.includes("Files")) {
-        return;
-      }
-      event.preventDefault();
-      dragCounterRef.current += 1;
-      setIsDragging(true);
-    },
-    [canAttachFiles]
-  );
-
-  const handleDragLeave = useCallback(
-    (event: DragEvent<HTMLFormElement>) => {
-      if (!canAttachFiles) {
-        return;
-      }
-      event.preventDefault();
-      dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
-      if (dragCounterRef.current === 0) {
-        setIsDragging(false);
-      }
-    },
-    [canAttachFiles]
-  );
-
-  const handleDragOver = useCallback(
-    (event: DragEvent<HTMLFormElement>) => {
-      if (!canAttachFiles) {
-        return;
-      }
-      if (event.dataTransfer?.types?.includes("Files")) {
-        event.preventDefault();
-      }
-    },
-    [canAttachFiles]
-  );
-
-  const handleDrop = useCallback(
-    async (event: DragEvent<HTMLFormElement>) => {
-      if (!canAttachFiles) {
-        return;
-      }
-      event.preventDefault();
-      dragCounterRef.current = 0;
-      setIsDragging(false);
-      const files = dropUnsupportedPdfs(
-        Array.from(event.dataTransfer?.files ?? [])
-      );
-      await uploadAttachments(files);
-    },
-    [canAttachFiles, dropUnsupportedPdfs, uploadAttachments]
-  );
-
   const isStreaming = status === "submitted" || status === "streaming";
-  const sendDisabled = !input.trim() || uploadQueue.length > 0;
+  const sendDisabled =
+    !input.trim() || uploadQueue.length > 0 || voice.isActive;
   const showAttachmentRow = attachments.length > 0 || uploadQueue.length > 0;
 
   return (
@@ -336,6 +257,9 @@ function PureMultimodalInput({
         onDrop={handleDrop}
         onSubmit={(event) => {
           event.preventDefault();
+          if (voice.isActive) {
+            return;
+          }
           if (isStreaming) {
             toast.error(tCommon("waitForResponse"));
             return;
@@ -389,71 +313,64 @@ function PureMultimodalInput({
           </div>
         )}
 
-        <PromptInputTextarea
-          autoFocus
-          className="min-w-0 grow resize-none border-0! border-none! bg-transparent px-4 pt-3 pb-1.5 text-[15px] text-ink leading-[1.6] outline-none [-ms-overflow-style:none] [scrollbar-width:none] placeholder:text-ink-3 [&::-webkit-scrollbar]:hidden"
-          data-testid="multimodal-input"
-          disableAutoResize={false}
-          disableKeyboardSubmit={isMobile}
-          maxHeight={220}
-          minHeight={26}
-          onChange={handleInput}
-          placeholder={tInput("placeholder")}
-          ref={textareaRef}
-          rows={1}
-          value={input}
-        />
-
-        <div className="flex items-end gap-1 px-2.5 pt-2 pb-2.5">
-          {/* Tools wrap onto a second line instead of squeezing each other or
-              pushing the send button out of the form on narrow screens. */}
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 *:shrink-0">
-            <AttachMenu
-              disabled={isStreaming || !canAttachFiles}
-              isPdfSupported={isPdfSupported}
-              onPick={handleAttachPick}
-            />
-            {canUseTools && (
-              <WebSearchToggle
-                active={isWebSearchEnabled}
-                onToggle={toggleWebSearch}
-              />
+        <div className="relative">
+          <PromptInputTextarea
+            autoFocus
+            className={cn(
+              "min-w-0 grow resize-none border-0! border-none! bg-transparent text-ink outline-none [-ms-overflow-style:none] [scrollbar-width:none] placeholder:text-ink-3 [&::-webkit-scrollbar]:hidden",
+              COMPOSER_TEXTAREA_TYPOGRAPHY,
+              // While dictating, the overlay draws the text (ink and grey).
+              voice.isLive && "text-transparent"
             )}
-            <ThinkPopover />
-            <ImageSettingsPopover />
-            <VideoSettingsPopover />
-          </div>
-
-          {isStreaming ? (
-            <button
-              aria-label={tInput("stop")}
-              className="inline-flex size-[34px] shrink-0 items-center justify-center rounded-full bg-ink text-paper transition-colors duration-fast ease-canon hover:bg-ink-2"
-              data-testid="stop-button"
-              onClick={(event) => {
-                event.preventDefault();
-                stop();
-              }}
-              type="button"
-            >
-              <StopIcon size={12} />
-            </button>
-          ) : (
-            <button
-              aria-label={tInput("send")}
-              className={cn(
-                "inline-flex size-[34px] shrink-0 items-center justify-center rounded-full bg-ink text-paper transition-[background-color,color,transform] duration-fast ease-canon",
-                "hover:scale-[1.04] hover:bg-citrus hover:text-ink",
-                sendDisabled &&
-                  "pointer-events-none cursor-not-allowed bg-paper-2 text-ink-4 hover:scale-100 hover:bg-paper-2 hover:text-ink-4"
-              )}
-              data-testid="send-button"
-              disabled={sendDisabled}
-              type="submit"
-            >
-              <ArrowUpIcon size={14} />
-            </button>
+            data-testid="multimodal-input"
+            disableAutoResize={false}
+            disableKeyboardSubmit={isMobile || voice.isActive}
+            maxHeight={COMPOSER_TEXTAREA_MAX_HEIGHT}
+            minHeight={COMPOSER_TEXTAREA_MIN_HEIGHT}
+            onChange={handleInput}
+            placeholder={tInput("placeholder")}
+            readOnly={voice.isActive}
+            ref={textareaRef}
+            rows={1}
+            value={voice.liveValue ?? input}
+          />
+          {voice.liveSegments && (
+            <VoiceLiveText
+              segments={voice.liveSegments}
+              textareaRef={textareaRef}
+            />
           )}
         </div>
+
+        {voice.isActive && (
+          <VoiceRecordingBar
+            elapsedSeconds={voice.dictation.elapsedSeconds}
+            levels={voice.dictation.levels}
+            onCancel={voice.cancel}
+            onFinish={voice.finish}
+            phase={voice.dictation.phase}
+            remainingSeconds={voice.dictation.remainingSeconds}
+          />
+        )}
+        <output aria-live="polite" className="sr-only">
+          {voice.announcement}
+        </output>
+
+        <ComposerActions
+          canAttachFiles={canAttachFiles}
+          canUseTools={canUseTools}
+          isPdfSupported={isPdfSupported}
+          isSendDisabled={sendDisabled}
+          isStreaming={isStreaming}
+          isVoiceInputEnabled={isVoiceInputEnabled}
+          isVoiceSupported={voice.isSupported}
+          isWebSearchEnabled={isWebSearchEnabled}
+          onAttachPick={handleAttachPick}
+          onStop={stop}
+          onToggleWebSearch={toggleWebSearch}
+          onVoiceToggle={voice.toggle}
+          voicePhase={voice.dictation.phase}
+        />
 
         {isDragging && <DragOverlay />}
       </form>
@@ -466,6 +383,9 @@ function PureMultimodalInput({
 export const MultimodalInput = memo(
   PureMultimodalInput,
   (prevProps, nextProps) => {
+    // `isVoiceInputEnabled` is not compared: the server component reads the
+    // flag once per page render, so it is the same for the life of this
+    // component (a flag change arrives with a navigation that remounts it).
     if (prevProps.input !== nextProps.input) {
       return false;
     }

@@ -189,6 +189,21 @@ checked by `POST /voice-sessions` (403 `voice_unavailable`). `GET /config` is **
 - Chat switch while recording/finalizing: the hook remembers `startChatId`; once `chatId`
   differs it stops calling `setInput` and writes the final text to
   `writeInputDraft(startChatId)` only.
+- **As built (frontend commit)** — departures from the text above:
+  - `input` is **never** written while dictating: the textarea shows
+    `mergeVoiceText(originalValue, insertion, transcript)` (read-only, text transparent) and
+    `VoiceLiveText` draws ink + grey over it. So cancel restores the original with nothing to undo
+    and the draft effect needs no "skip while recording" branch (interim text cannot reach it).
+  - The hook is split: `use-voice-dictation.ts` (phases), `voice-run-executor.ts` (microphone,
+    sessions, one retry), `voice-audio-capture.ts` (worklet → `ReadableStream`), `use-voice-composer.ts`
+    (caret capture, merge, chat switch, announcements), `use-voice-keyboard.ts` (Esc/Enter).
+  - The worklet keeps up to 10 s of audio until `{type:"config", targetSampleRateHz}` arrives, because
+    the rate is known only after `POST /voice-sessions`; the capture also replays the audio of a
+    failed first connection into the retry session, and flushes its last partial chunk on finish.
+  - `ComposerActions` and `useComposerFiles` (picker + drag and drop) were extracted from
+    `multimodal-input.tsx` (480 → ~400 lines).
+  - The mic button keeps focus in the textarea (`onMouseDown` preventDefault) so the caret at the
+    start is the caret the text lands on.
 - Allowed while the model answers; sending waits as usual. Works for image/video models too.
 - Client errors go through `clientLog` without transcript text.
 

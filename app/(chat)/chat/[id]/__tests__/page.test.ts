@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getChatById: vi.fn(),
   getMessagesByChatId: vi.fn(),
   loadModelProviderProps: vi.fn(),
+  isVoiceInputEnabled: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -22,6 +23,9 @@ vi.mock("@/components/chat", () => ({ Chat: () => null }));
 vi.mock("@/contexts/model-context", () => ({ ModelProvider: () => null }));
 vi.mock("@/app/(chat)/chat/_lib/load-model-provider-props", () => ({
   loadModelProviderProps: mocks.loadModelProviderProps,
+}));
+vi.mock("@/server/flags", () => ({
+  isVoiceInputEnabled: mocks.isVoiceInputEnabled,
 }));
 vi.mock("@/server/modules/auth/next-auth", () => ({ auth: mocks.auth }));
 vi.mock("@/server/modules/chat/queries/get-chat-by-id", () => ({
@@ -51,6 +55,7 @@ describe("chat page", () => {
     vi.clearAllMocks();
     mocks.auth.mockResolvedValue({ user: { id: "user-1" } });
     mocks.getMessagesByChatId.mockResolvedValue([]);
+    mocks.isVoiceInputEnabled.mockResolvedValue(false);
     mocks.loadModelProviderProps.mockImplementation(
       async (boundModelId: string | null) => ({
         initialModelId: boundModelId ?? "default-model",
@@ -84,6 +89,25 @@ describe("chat page", () => {
     });
     expect(mocks.loadModelProviderProps).toHaveBeenCalledWith(null);
     expect(element.key).toBe(`${VALID_ID}:empty`);
+  });
+
+  it("passes the voice input flag to the chat, for a new and for a stored chat", async () => {
+    mocks.isVoiceInputEnabled.mockResolvedValue(true);
+    mocks.getChatById.mockResolvedValue(undefined);
+    const emptyElement = (await renderPage(VALID_ID)) as ProviderElement;
+    mocks.getChatById.mockResolvedValue({
+      id: VALID_ID,
+      userId: "user-1",
+      modelId: null,
+    });
+    const storedElement = (await renderPage(VALID_ID)) as ProviderElement;
+
+    expect(chatPropsOf(emptyElement)).toMatchObject({
+      isVoiceInputEnabled: true,
+    });
+    expect(chatPropsOf(storedElement)).toMatchObject({
+      isVoiceInputEnabled: true,
+    });
   });
 
   it("is a 404 for a chat owned by another user", async () => {

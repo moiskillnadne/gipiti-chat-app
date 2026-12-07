@@ -1,0 +1,35 @@
+import { cn } from "@/lib/utils";
+
+type VoiceLevelBarsProps = {
+  /** Input levels 0..1, oldest first; they scroll left as new ones arrive. */
+  levels: number[];
+  className?: string;
+};
+
+const MIN_BAR_PX = 3;
+const MAX_BAR_PX = 22;
+
+/**
+ * The microphone level as scrolling bars. Under `prefers-reduced-motion` one
+ * static bar stands in for them, so nothing moves.
+ */
+export function VoiceLevelBars({ levels, className }: VoiceLevelBarsProps) {
+  return (
+    <div aria-hidden="true" className={cn("flex h-6 items-center", className)}>
+      <div className="flex h-full min-w-0 flex-1 items-center gap-[2px] overflow-hidden motion-reduce:hidden">
+        {levels.map((level, index) => (
+          <span
+            className="w-[3px] shrink-0 rounded-full bg-ink-3"
+            // The bars are positions in a fixed window, not items with an identity.
+            // biome-ignore lint/suspicious/noArrayIndexKey: fixed-size scrolling window
+            key={index}
+            style={{
+              height: `${MIN_BAR_PX + level * (MAX_BAR_PX - MIN_BAR_PX)}px`,
+            }}
+          />
+        ))}
+      </div>
+      <span className="hidden h-3 w-[3px] rounded-full bg-ink-3 motion-reduce:block" />
+    </div>
+  );
+}
