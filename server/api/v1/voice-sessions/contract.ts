@@ -35,7 +35,7 @@ export const voiceSessionsContract = {
       description: [
         "Reserves up to 3 minutes from the account's daily allowance (60 minutes and 40 recordings per UTC day) and answers with a single-use `token` for the gateway's streaming transcription WebSocket. The audio goes straight to the gateway, never through this API. Free: nothing is charged. Call `POST /voice-sessions/{sessionId}/finish` when the recording ends.",
         "",
-        "403 `email_not_verified`, 403 `voice_unavailable` (the feature is off for this account), 429 `rate_limited` (30 starts in 10 minutes, `data.retryAfterSeconds`), 429 `daily_limit_reached` (`data.resetAt`, `data.limitSeconds`; also when fewer than 10 seconds are left), 502 when the gateway could not issue a token (nothing is reserved, try again). Needs an access token or a browser session.",
+        "403 `email_not_verified`, 403 `voice_unavailable` (the feature is off for this account, or the server has no gateway API key for it), 429 `rate_limited` (30 starts in 10 minutes, `data.retryAfterSeconds`), 429 `daily_limit_reached` (`data.resetAt`, `data.limitSeconds`; also when fewer than 10 seconds are left), 502 when the gateway could not issue a token (nothing is reserved, try again). Needs an access token or a browser session.",
       ].join("\n"),
       tags: VOICE_SESSIONS_TAGS,
     })

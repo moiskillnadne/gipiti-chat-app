@@ -230,6 +230,21 @@ describe("startVoiceSession", () => {
     });
   });
 
+  it("deletes the reservation and answers voice_unavailable when no key is configured", async () => {
+    // Arrange
+    vi.mocked(mintSttToken).mockResolvedValue({ status: "not_configured" });
+
+    // Act
+    const result = await start();
+
+    // Assert
+    expect(result).toEqual({ status: "voice_unavailable" });
+    expect(deleteVoiceSessionOfUser).toHaveBeenCalledWith({
+      sessionId: SESSION_ID,
+      userId: USER_ID,
+    });
+  });
+
   it("still answers upstream_failed, logging without the token, when the cleanup fails", async () => {
     // Arrange
     vi.spyOn(console, "error").mockReturnValue(undefined);

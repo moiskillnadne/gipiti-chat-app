@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mintSttToken } from "@/server/integrations/gateway-stt/mint-token";
 
-const { getToken } = vi.hoisted(() => ({ getToken: vi.fn() }));
+const { getToken, createGateway } = vi.hoisted(() => ({
+  getToken: vi.fn(),
+  createGateway: vi.fn(),
+}));
 
 vi.mock("server-only", () => ({}));
 vi.mock("ai-v7", () => ({
-  gateway: { experimental_transcription: { getToken } },
+  createGateway,
 }));
 
 const NEVER_SETTLES = (): void => {
@@ -17,11 +20,57 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-03-04T05:06:07.000Z") });
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockReturnValue(undefined);
+  createGateway.mockReturnValue({ experimental_transcription: { getToken } });
+  vi.stubEnv("AI_GATEWAY_STT_API_KEY", "stt-key");
+  vi.stubEnv("AI_GATEWAY_API_KEY", "general-key");
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe("mintSttToken key resolution", () => {
+  it("builds the provider with the dedicated key when both are set", async () => {
+    // Arrange
+    getToken.mockResolvedValue({ token: "vcst_abc", url: "wss://x" });
+
+    // Act
+    await mintSttToken({ modelId: "m/x", ttlSeconds: 60 });
+
+    // Assert
+    expect(createGateway).toHaveBeenCalledWith({ apiKey: "stt-key" });
+  });
+
+  it("falls back to the general key when the dedicated one is unset", async () => {
+    // Arrange
+    vi.stubEnv("AI_GATEWAY_STT_API_KEY", "");
+    getToken.mockResolvedValue({ token: "vcst_abc", url: "wss://x" });
+
+    // Act
+    await mintSttToken({ modelId: "m/x", ttlSeconds: 60 });
+
+    // Assert
+    expect(createGateway).toHaveBeenCalledWith({ apiKey: "general-key" });
+  });
+
+  it("answers not_configured without calling the gateway when no key is set", async () => {
+    // Arrange
+    vi.stubEnv("AI_GATEWAY_STT_API_KEY", "");
+    vi.stubEnv("AI_GATEWAY_API_KEY", "");
+
+    // Act
+    const result = await mintSttToken({ modelId: "m/x", ttlSeconds: 60 });
+
+    // Assert
+    expect(result).toEqual({ status: "not_configured" });
+    expect(createGateway).not.toHaveBeenCalled();
+    expect(getToken).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(
+      "[gateway-stt] AI_GATEWAY_STT_API_KEY is not set; voice dictation cannot mint tokens"
+    );
+  });
 });
 
 describe("mintSttToken", () => {

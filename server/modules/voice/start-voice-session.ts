@@ -42,6 +42,7 @@ export type StartVoiceSessionResult =
       expiresAt: Date;
     }
   | { status: "rate_limited"; retryAfterSeconds: number }
+  /** The flag is off, or no gateway API key is configured. */
   | { status: "voice_unavailable" }
   | { status: "email_not_verified" }
   /** The day's session count or seconds are used up (or too few are left). */
@@ -151,8 +152,8 @@ export const startVoiceSession = async ({
     modelId: VOICE_STT_MODEL.id,
     ttlSeconds: TOKEN_TTL_SECONDS,
   });
-  if (minted.status === "failed") {
-    // A failed cleanup must not turn the 502 into a 500; the cron removes
+  if (minted.status !== "minted") {
+    // A failed cleanup must not turn the answer into a 500; the cron removes
     // an orphaned reservation with the rest of the old rows.
     try {
       await deleteVoiceSessionOfUser({
@@ -161,7 +162,7 @@ export const startVoiceSession = async ({
       });
     } catch (error) {
       console.error(
-        "[voice] removing the reservation after a failed mint failed",
+        "[voice] removing the reservation after a mint without a token failed",
         {
           userId,
           sessionId: reservation.sessionId,
@@ -171,7 +172,9 @@ export const startVoiceSession = async ({
       );
     }
 
-    return { status: "upstream_failed" };
+    return minted.status === "not_configured"
+      ? { status: "voice_unavailable" }
+      : { status: "upstream_failed" };
   }
 
   return {

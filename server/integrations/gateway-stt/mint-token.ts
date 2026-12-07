@@ -3,7 +3,10 @@ import "server-only";
 // The only server file that imports the second AI SDK major (the `ai-v7`
 // alias); streaming transcription tokens exist only there. Chat stays on `ai`
 // 6. Credentials come from the environment like the rest of the app
-// (`AI_GATEWAY_API_KEY`, or the OIDC token on Vercel). It is imported lazily
+// (`AI_GATEWAY_STT_API_KEY`, falling back to `AI_GATEWAY_API_KEY`). Minting a
+// client secret needs a real Gateway API key: the OIDC token chat uses on
+// Vercel is refused, so the provider here is built from the key, never the
+// default `gateway`. It is imported lazily
 // inside `mintSttToken`: this module is reachable from the v1 router, and a
 // static import would load ai@7 on every /api/v1 request.
 
@@ -21,7 +24,19 @@ export type MintedSttToken =
       url: string;
       expiresAt: Date;
     }
+  /** No Gateway API key is set, so the gateway was not called. */
+  | { status: "not_configured" }
   | { status: "failed" };
+
+/**
+ * The Gateway API key for minting: the dedicated one, else the general one so
+ * local development works with a single key. Read at call time, never at
+ * import. Empty values count as unset.
+ */
+export const resolveSttApiKey = (): string | undefined =>
+  process.env.AI_GATEWAY_STT_API_KEY ||
+  process.env.AI_GATEWAY_API_KEY ||
+  undefined;
 
 class MintTimeoutError extends Error {
   constructor() {
@@ -50,7 +65,8 @@ const timeoutAfterMint = (): {
  * Mints a short-lived, single-use token a browser uses to open the gateway's
  * streaming transcription WebSocket for exactly one model, without holding the
  * gateway credential. The token limits connecting only, not the session's
- * length. A failure (gateway error, timeout) is a result, never a throw; the
+ * length. Without a key it answers `not_configured` and does not call the
+ * gateway. A failure (gateway error, timeout) is a result, never a throw; the
  * log carries the error's name and message, never the token.
  */
 export const mintSttToken = async ({
@@ -60,10 +76,20 @@ export const mintSttToken = async ({
   modelId: string;
   ttlSeconds: number;
 }): Promise<MintedSttToken> => {
+  const apiKey = resolveSttApiKey();
+  if (!apiKey) {
+    console.error(
+      "[gateway-stt] AI_GATEWAY_STT_API_KEY is not set; voice dictation cannot mint tokens"
+    );
+
+    return { status: "not_configured" };
+  }
+
   const timeout = timeoutAfterMint();
 
   try {
-    const { gateway } = await import("ai-v7");
+    const { createGateway } = await import("ai-v7");
+    const gateway = createGateway({ apiKey });
     const minted = await Promise.race([
       gateway.experimental_transcription.getToken({
         model: modelId,
