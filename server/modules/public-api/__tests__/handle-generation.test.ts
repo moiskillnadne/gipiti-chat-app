@@ -33,7 +33,10 @@ import {
   COST_USD,
   GENERATION_ID,
   RESPONSES_ANSWER,
+  RESPONSES_STREAM_EVENTS,
   toSseBytes,
+  WEB_SEARCH_COST_USD,
+  WEB_SEARCH_RESPONSES_ANSWER,
 } from "./gateway-fixtures";
 
 vi.mock("@/server/http/rate-limit", () => ({
@@ -71,6 +74,21 @@ const SECRET_PROMPT = "my-private-prompt-text-8841";
 const SECRET_ANSWER = "Привет, друг";
 
 const catalog = catalogOf(PLAIN_ENTRY);
+
+const priced = (id: string, webSearch?: string) => ({
+  id,
+  type: "language",
+  pricing: {
+    input: "0.000002",
+    output: "0.00001",
+    ...(webSearch ? { web_search: webSearch } : {}),
+  },
+});
+const searchCatalog = catalogOf(
+  priced("openai/gpt-6-luna", "10"),
+  priced("openai/gpt-6-sol"),
+  priced("spacexai/grok-4.7", "10")
+);
 const afterTasks: (() => Promise<void>)[] = [];
 
 const budgetRelease = vi.fn();
@@ -1422,5 +1440,167 @@ describe("the log line of a refusal", () => {
         refusedToolType: null,
       })
     );
+  });
+});
+
+describe("hosted web search on Responses", () => {
+  const searchBody = (model = "gpt-6-luna", extra: object = {}) => ({
+    model,
+    input: "weather in Moscow?",
+    tools: [{ type: "web_search" }],
+    ...extra,
+  });
+  const postSearch = (
+    body: object,
+    route = RESPONSES_ROUTE
+  ): Promise<Response> =>
+    post(
+      body,
+      route,
+      buildDeps({ getCatalog: () => Promise.resolve(searchCatalog) })
+    );
+
+  it("forwards max_tool_calls, charges the reported cost once and logs the search count", async () => {
+    // Arrange
+    forward.mockResolvedValue(jsonUpstream(WEB_SEARCH_RESPONSES_ANSWER));
+
+    // Act
+    const response = await postSearch(searchBody());
+    await settleAfterResponse();
+
+    // Assert
+    expect(response.status).toBe(200);
+    const upstream = forwardedBody();
+    expect(upstream.max_tool_calls).toBe(3);
+    expect(upstream.tools).toEqual([{ type: "web_search" }]);
+    expect(upstream.model).toBe("openai/gpt-6-luna");
+    expect(chargeUsage).toHaveBeenCalledTimes(1);
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usdCost: WEB_SEARCH_COST_USD })
+    );
+    expect(console.info).toHaveBeenCalledWith(
+      "[public-api] request",
+      expect.objectContaining({ webSearchCalls: 1, status: 200 })
+    );
+    const text = JSON.stringify(await response.json());
+    expect(text).not.toContain("billableWebSearchCalls");
+    expect(text).toContain("web_search_call");
+    expectHoldsReleasedOnce();
+  });
+
+  it("lowers max_tool_calls to the client's value", async () => {
+    // Arrange
+    forward.mockResolvedValue(jsonUpstream(WEB_SEARCH_RESPONSES_ANSWER));
+
+    // Act
+    await postSearch(searchBody("gpt-6-luna", { max_tool_calls: 1 }));
+
+    // Assert
+    expect(forwardedBody().max_tool_calls).toBe(1);
+  });
+
+  it("holds the searches in the budget", async () => {
+    // Arrange
+    forward.mockResolvedValue(jsonUpstream(WEB_SEARCH_RESPONSES_ANSWER));
+
+    // Act
+    await postSearch(searchBody());
+
+    // Assert
+    const input = reserveBudget.mock.calls[0][0];
+    const onePrice = 0.01 + 24_000 * 0.000_002;
+    expect(input.wantedUsd - input.minimumUsd).toBeGreaterThan(
+      2 * onePrice - 1e-9
+    );
+  });
+
+  it("logs the search count of a streamed answer", async () => {
+    // Arrange
+    const searchEvents = RESPONSES_STREAM_EVENTS.map((event) =>
+      event.replace(
+        '"cost":"0.00015853"',
+        '"cost":"0.00015853","billableWebSearchCalls":1'
+      )
+    );
+    forward.mockResolvedValue(streamUpstream([toSseBytes(searchEvents)]));
+
+    // Act
+    const response = await postSearch(
+      searchBody("gpt-6-luna", { stream: true })
+    );
+    await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    expect(console.info).toHaveBeenCalledWith(
+      "[public-api] request",
+      expect.objectContaining({ webSearchCalls: 1 })
+    );
+  });
+
+  it.each([
+    ["a non-OpenAI model", "grok-4.7", RESPONSES_ROUTE],
+    ["the chat route", "gpt-6-luna", CHAT_COMPLETIONS_ROUTE],
+    ["the Cursor route", "gpt-6-luna", CURSOR_CHAT_COMPLETIONS_ROUTE],
+  ])(
+    "refuses web_search for %s with nothing held",
+    async (_name, model, route) => {
+      // Act
+      const response = await postSearch(searchBody(model), route);
+
+      // Assert
+      expect(response.status).toBe(400);
+      const { error } = await response.json();
+      expect(error.param).toBe("tools[0]");
+      expect(error.message).toContain("OpenAI");
+      expect(acquireSlot).not.toHaveBeenCalled();
+      expect(reserveBudget).not.toHaveBeenCalled();
+      expect(forward).not.toHaveBeenCalled();
+      expect(console.warn).toHaveBeenCalledWith(
+        "[public-api] request",
+        expect.objectContaining({ refusedToolType: "web_search" })
+      );
+    }
+  );
+
+  it("refuses web_search for an OpenAI model without a search price with its own text", async () => {
+    // Act
+    const response = await postSearch(searchBody("gpt-6-sol"));
+
+    // Assert
+    expect(response.status).toBe(400);
+    const { error } = await response.json();
+    expect(error.message).toContain(
+      "Web search is not available for this model"
+    );
+    expect(reserveBudget).not.toHaveBeenCalled();
+  });
+
+  it("refuses a max_tool_calls that is not a positive integer", async () => {
+    // Act
+    const response = await postSearch(
+      searchBody("gpt-6-luna", { max_tool_calls: 0 })
+    );
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.param).toBe("max_tool_calls");
+    expect(reserveBudget).not.toHaveBeenCalled();
+  });
+
+  it("refuses with 402 when one search does not fit the budget", async () => {
+    // Arrange
+    reserveBudget.mockResolvedValue({
+      kind: "reserved",
+      reservation: buildReservation(0.01),
+    });
+
+    // Act
+    const response = await postSearch(searchBody());
+
+    // Assert
+    expect(response.status).toBe(402);
+    expect(forward).not.toHaveBeenCalled();
+    expectHoldsReleasedOnce();
   });
 });

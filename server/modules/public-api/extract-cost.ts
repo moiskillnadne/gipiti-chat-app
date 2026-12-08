@@ -19,6 +19,8 @@ export type ExtractedUsage = {
   /** What the gateway debits, USD; null when the object carries none. */
   costUsd: number | null;
   generationId: string | null;
+  /** The gateway's `billableWebSearchCalls`; null when it reports none. */
+  webSearchCalls: number | null;
   /** The object with the gateway's metadata and cost fields removed. */
   sanitized: unknown;
   /** True when something was removed, so a stream event must be rewritten. */
@@ -109,6 +111,17 @@ const findCost = (holders: JsonRecord[]): number | null => {
   }
 
   return highestAmount(candidates);
+};
+
+const findWebSearchCalls = (holders: JsonRecord[]): number | null => {
+  for (const holder of holders) {
+    const calls = readGatewayMetadata(holder)?.billableWebSearchCalls;
+    if (typeof calls === "number" && Number.isFinite(calls) && calls >= 0) {
+      return calls;
+    }
+  }
+
+  return null;
 };
 
 const findGenerationId = (
@@ -220,19 +233,23 @@ export const extractUsage = (parsed: unknown): ExtractedUsage => {
     return {
       costUsd: null,
       generationId: null,
+      webSearchCalls: null,
       sanitized: parsed,
       hasChanged: false,
     };
   }
 
-  const costUsd = findCost(collectHolders(parsed));
-  const generationId = findGenerationId(parsed, collectHolders(parsed));
+  const holders = collectHolders(parsed);
+  const costUsd = findCost(holders);
+  const generationId = findGenerationId(parsed, holders);
+  const webSearchCalls = findWebSearchCalls(holders);
 
   const sanitized = sanitizeRoot(parsed);
 
   return {
     costUsd,
     generationId,
+    webSearchCalls,
     sanitized: sanitized.value,
     hasChanged: sanitized.hasChanged,
   };

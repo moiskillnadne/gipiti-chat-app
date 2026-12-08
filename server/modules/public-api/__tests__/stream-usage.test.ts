@@ -60,7 +60,11 @@ describe.each([
     const { capture } = run([bytes]);
 
     // Assert
-    expect(capture).toEqual({ costUsd: COST_USD, generationId: GENERATION_ID });
+    expect(capture).toEqual({
+      costUsd: COST_USD,
+      generationId: GENERATION_ID,
+      webSearchCalls: null,
+    });
   });
 
   it("removes the gateway's cost fields and nothing else from the stream", () => {

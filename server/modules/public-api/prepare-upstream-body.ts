@@ -47,11 +47,14 @@ export const prepareUpstreamBody = ({
   gatewayModelId,
   shape,
   outputCap,
+  searchCalls = 0,
 }: {
   body: Record<string, unknown>;
   gatewayModelId: string;
   shape: RequestShape;
   outputCap: number;
+  /** The searches to allow (`affordableSearchCalls`); 0 sets no limit. */
+  searchCalls?: number;
 }): string => {
   const upstream: Record<string, unknown> = Object.fromEntries(
     Object.entries(body).filter(
@@ -62,6 +65,15 @@ export const prepareUpstreamBody = ({
   if (shape === "responses") {
     // A stored response is a read of state the estimate does not price.
     upstream.store = false;
+    if (Array.isArray(upstream.input)) {
+      // The gateway refuses a replayed search call without its tool output.
+      upstream.input = upstream.input.filter(
+        (item) => !(isRecord(item) && item.type === "web_search_call")
+      );
+    }
+  }
+  if (searchCalls > 0) {
+    upstream.max_tool_calls = searchCalls;
   }
 
   // Every cap field the client set is lowered, whatever the route: the

@@ -28,6 +28,11 @@ export type ModelPricing = {
   maxOutputUsdPerToken: number;
   /** The price depends on the serving provider; the price page may say so. */
   variesByProvider: boolean;
+  /**
+   * USD per hosted web search call for the estimate (times the varies-by-
+   * provider factor), null when the catalog has no positive price.
+   */
+  webSearchUsdPerCall: number | null;
 };
 
 const highestPrice = (
@@ -72,5 +77,9 @@ export const getModelPricing = (
       highestPrice(outputUsdPerToken, entry.pricing.outputTiers) *
       estimateFactor,
     variesByProvider: entry.pricing.variesByProvider,
+    webSearchUsdPerCall:
+      entry.pricing.webSearchUsdPerCall === null
+        ? null
+        : entry.pricing.webSearchUsdPerCall * estimateFactor,
   };
 };

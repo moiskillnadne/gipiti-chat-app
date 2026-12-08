@@ -259,3 +259,25 @@ Cache measurement (the market figure already carries cache discounts):
 
 - `openai/gpt-5.4-nano` (not BYOK), 13 369 prompt tokens: first call `cost = marketCost = gatewayCost = 0.00268005`; second call with 13 056 cached tokens `cost = marketCost = gatewayCost = 0.00032997`.
 - `anthropic/claude-haiku-4.5` (BYOK), 15 166 prompt tokens: cache write `cost 0`, `marketCost = upstream_inference_cost = 0.0189755`; cache read `cost 0`, `marketCost = upstream_inference_cost = 0.0015438`.
+
+## Web search addendum (2026-12-08)
+
+Dictator TG (built on Hermes Agent) sent `/v1/responses` with a hosted `{"type":"web_search"}` tool and got 400. Probes through the gateway with the gateway key, about $0.6 in all, one Russian weather question each:
+
+| Model, request | Searches | Cap honoured | Input tokens | Cost reported |
+|---|---|---|---|---|
+| `openai/gpt-6-luna`, `tools:[{type:"web_search"}]` | 1 | yes (`max_tool_calls: 1` gave 1) | 4 779 (8 700 in a streamed run) | $0.0106, of it $0.010 the search; `provider_metadata.gateway.billableWebSearchCalls: 1` |
+| same, `stream: true` | 1 | yes | 8 700 | cost in `response.completed` `provider_metadata.gateway`; `x-generation-id` header present |
+| `google/gemini-3.5-flash` | 6 (4 with `max_tool_calls: 1`) | **no** | 24 | $0.097 with 6 billable; the capped run reported no billable calls though `groundingMetadata.webSearchQueries` had 4 |
+| `spacexai/grok-4.7`, `max_tool_calls: 2` | 10 | **no** | 202 482 | **$0.43** for one question |
+| `anthropic/claude-sonnet-5.5`, `{type:"web_search"}` | 0 | n/a | 47 | ignored silently; the model said it had no web access |
+| same, `{type:"web_search_20250305", name:"web_search", max_uses:1}` | 1 | yes | 12 383 | `cost` 0 (BYOK), `marketCost` $0.036 |
+| `openai/gpt-6-luna`, chat `web_search_options: {}` | 0 | n/a | 30 | ignored silently |
+
+Catalog: `pricing.web_search` is dollars per 1000 calls (`openai/*` "10", `google/gemini-3.5-flash` "14", `spacexai/grok-4.7` "5"); 129 of 531 models have it. The reported `cost` of the luna run is the token cost (`inferenceCost` $0.000646) plus 1 x $10/1000, which confirms the unit.
+
+Replay: sending the first answer's `output` back as `input` (with `store: false`) is 400 from the gateway when it contains the `web_search_call` item (`No tool output found for function call ws_…`, an `AI_APICallError`); the same input without that item is 200. Hermes keeps history as messages and function calls and does not replay `*_call` items of server-side tools.
+
+Prompt re-reads (review question): `openai/gpt-6-luna`, a unique uncacheable prompt of 101 512 input tokens on its own; the same prompt with `max_tool_calls: 3` and a question needing three searches gave 117 989 input tokens, 4 `web_search_call` items (`action.type: search`), `billableWebSearchCalls: 3`, cost $0.0447. The prompt is billed once per request, not once per search; each search added about 4 000 to 5 500 tokens, inside the 24 000 the hold allows.
+
+What the public API does with it: see `docs/plans/2026-12-08-public-api-web-search-on-v1-responses-for-openai-m.md`.

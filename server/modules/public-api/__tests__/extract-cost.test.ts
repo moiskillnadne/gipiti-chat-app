@@ -8,6 +8,8 @@ import {
   COST_USD,
   GENERATION_ID,
   RESPONSES_ANSWER,
+  WEB_SEARCH_COST_USD,
+  WEB_SEARCH_RESPONSES_ANSWER,
 } from "./gateway-fixtures";
 
 const COST_FIELDS = [
@@ -179,9 +181,38 @@ describe("extractUsage", () => {
     expect(result).toEqual({
       costUsd: null,
       generationId: GENERATION_ID,
+      webSearchCalls: null,
       sanitized: chunk,
       hasChanged: false,
     });
+  });
+
+  it("reads billableWebSearchCalls and strips it with the gateway metadata", () => {
+    // Act
+    const result = extractUsage(WEB_SEARCH_RESPONSES_ANSWER);
+
+    // Assert
+    expect(result.webSearchCalls).toBe(1);
+    expect(result.costUsd).toBe(WEB_SEARCH_COST_USD);
+    expect(JSON.stringify(result.sanitized)).not.toContain(
+      "billableWebSearchCalls"
+    );
+    expect(JSON.stringify(result.sanitized)).toContain("web_search_call");
+  });
+
+  it("reads billableWebSearchCalls of a Responses terminal event", () => {
+    // Act
+    const result = extractUsage({
+      type: "response.completed",
+      response: WEB_SEARCH_RESPONSES_ANSWER,
+    });
+
+    // Assert
+    expect(result.webSearchCalls).toBe(1);
+  });
+
+  it("has no search calls when the gateway reports none", () => {
+    expect(extractUsage(RESPONSES_ANSWER).webSearchCalls).toBeNull();
   });
 
   it("does not take a non-generation id for a generation id", () => {

@@ -1,6 +1,9 @@
 import type { ModelPricing } from "@/server/modules/public-api/model-pricing";
 import { effortOnlyReasoningTokens } from "@/server/modules/public-api/reasoning-estimate";
-import { findUnsupportedInput } from "@/server/modules/public-api/validate-request-body";
+import {
+  findUnsupportedInput,
+  type WebSearchRule,
+} from "@/server/modules/public-api/validate-request-body";
 
 export type RequestShape = "chat" | "responses";
 
@@ -18,6 +21,17 @@ export const TOKENS_PER_IMAGE = 3000;
 const BYTES_PER_TOKEN = 3;
 const IMAGE_PART_TYPES = new Set(["image_url", "input_image"]);
 const IMAGE_URL_PATTERN = /^(?:data:image\/|https?:\/\/)/i;
+
+/** The most hosted web searches one request may run. */
+export const WEB_SEARCH_MAX_CALLS = 3;
+/**
+ * The pages one search feeds back as input, in tokens, priced at the model's
+ * highest input price (probes saw 4.7k to 8.7k).
+ */
+export const WEB_SEARCH_CONTEXT_TOKENS = 24_000;
+
+/** Extra searches are kept only while this many output tokens remain. */
+export const WEB_SEARCH_MIN_ANSWER_TOKENS = 1024;
 
 /** Smaller than any real number of tokens; absorbs float noise in `floor`. */
 const AFFORDABLE_EPSILON = 1e-6;
@@ -37,6 +51,8 @@ export type CostEstimate = {
   effortReasoningTokens: number;
   /** Completions priced (`n` of a chat request, 1 otherwise). */
   choiceCount: number;
+  /** Hosted web search: the most calls and the price of one; null without it. */
+  webSearch: { maxCalls: number; usdPerCall: number } | null;
   /** Worst case at the requested (or default) cap, provider USD. */
   wantedUsd: number;
   /** Worst case at `MIN_OUTPUT_TOKENS`, provider USD. */
@@ -215,6 +231,36 @@ const invalidPositiveInteger = (param: string): EstimateResult => ({
   message: `\`${param}\` должно быть положительным целым числом. / \`${param}\` must be a positive integer.`,
 });
 
+const hasWebSearchTool = (body: Record<string, unknown>): boolean =>
+  Array.isArray(body.tools) &&
+  body.tools.some((tool) => isRecord(tool) && tool.type === "web_search");
+
+/** The cap on searches from `max_tool_calls`; null when it is not acceptable. */
+const readWebSearchMaxCalls = (
+  body: Record<string, unknown>
+): number | null => {
+  const value = body.max_tool_calls;
+  if (value === undefined || value === null) {
+    return WEB_SEARCH_MAX_CALLS;
+  }
+
+  return isPositiveInteger(value)
+    ? Math.min(value, WEB_SEARCH_MAX_CALLS)
+    : null;
+};
+
+/** The USD one search may cost: the call fee plus its pages as input. */
+const webSearchUsdPerCall = (
+  pricing: ModelPricing,
+  callFeeUsd: number
+): number =>
+  callFeeUsd + WEB_SEARCH_CONTEXT_TOKENS * pricing.maxInputUsdPerToken;
+
+const searchesUsd = (
+  webSearch: CostEstimate["webSearch"],
+  calls: number
+): number => (webSearch ? calls * webSearch.usdPerCall : 0);
+
 /**
  * What a request may cost at the most, before anything is sent: the input at
  * the model's highest price plus the output cap (the client's, or the default)
@@ -226,14 +272,19 @@ export const estimateRequestCost = ({
   shape,
   pricing,
   gatewayModelId,
+  webSearch: webSearchRule = "wrong_route",
 }: {
   body: Record<string, unknown>;
   shape: RequestShape;
   pricing: ModelPricing;
   /** The gateway's id of the model: its provider decides how reasoning counts. */
   gatewayModelId: string;
+  /** The route, the model and its price let a `web_search` tool through. */
+  webSearch?: WebSearchRule;
 }): EstimateResult => {
-  const unsupported = findUnsupportedInput(body, shape);
+  const unsupported = findUnsupportedInput(body, shape, {
+    webSearch: webSearchRule,
+  });
   if (unsupported) {
     return { kind: "invalid", ...unsupported };
   }
@@ -257,6 +308,27 @@ export const estimateRequestCost = ({
     };
   }
 
+  let webSearch: CostEstimate["webSearch"] = null;
+  if (
+    webSearchRule === "allowed" &&
+    pricing.webSearchUsdPerCall !== null &&
+    hasWebSearchTool(body)
+  ) {
+    const maxCalls = readWebSearchMaxCalls(body);
+    if (maxCalls === null) {
+      return {
+        kind: "invalid",
+        param: "max_tool_calls",
+        message:
+          "`max_tool_calls` должно быть положительным целым числом. / `max_tool_calls` must be a positive integer.",
+      };
+    }
+    webSearch = {
+      maxCalls,
+      usdPerCall: webSearchUsdPerCall(pricing, pricing.webSearchUsdPerCall),
+    };
+  }
+
   const inputTokens = estimateInputTokens(body);
   const inputUsd = inputTokens * pricing.maxInputUsdPerToken;
   const outputCap = requested.tokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
@@ -276,13 +348,16 @@ export const estimateRequestCost = ({
       reasoningBudgetTokens: reasoningBudget,
       effortReasoningTokens,
       choiceCount,
+      webSearch,
       wantedUsd:
         inputUsd +
+        searchesUsd(webSearch, webSearch?.maxCalls ?? 0) +
         (pricedOutputTokens(outputCap, reasoningBudget) +
           effortReasoningTokens) *
           outputUsdPerToken,
       minimumUsd:
         inputUsd +
+        searchesUsd(webSearch, 1) +
         (pricedOutputTokens(MIN_OUTPUT_TOKENS, reasoningBudget) +
           effortReasoningTokens) *
           outputUsdPerToken,
@@ -291,11 +366,11 @@ export const estimateRequestCost = ({
 };
 
 /**
- * How many output tokens (per completion) the reserved budget pays for: the
- * highest cap whose price with the reasoning budget (itself lowered to the
- * cap) still fits.
+ * How many web searches the reserved budget pays for, after the input and the
+ * smallest output: between 1 and the request's cap (0 without web search).
+ * One search is always kept: if it does not fit, the output check refuses.
  */
-export const affordableOutputTokens = ({
+export const affordableSearchCalls = ({
   budgetUsd,
   estimate,
   pricing,
@@ -304,8 +379,52 @@ export const affordableOutputTokens = ({
   estimate: CostEstimate;
   pricing: ModelPricing;
 }): number => {
+  const { webSearch } = estimate;
+  if (!webSearch) {
+    return 0;
+  }
+  // Searches beyond the first are kept only while a real answer still fits:
+  // a reasoning model with a tiny cap would end empty after paying for them.
+  const wantedAnswerTokens = Math.min(
+    estimate.requestedOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+    WEB_SEARCH_MIN_ANSWER_TOKENS
+  );
+  for (let calls = webSearch.maxCalls; calls > 1; calls--) {
+    const answerTokens = affordableOutputTokens({
+      budgetUsd,
+      estimate,
+      pricing,
+      searchCalls: calls,
+    });
+    if (answerTokens >= wantedAnswerTokens) {
+      return calls;
+    }
+  }
+
+  return 1;
+};
+
+/**
+ * How many output tokens (per completion) the reserved budget pays for: the
+ * highest cap whose price with the reasoning budget (itself lowered to the
+ * cap) still fits, after the input and the `searchCalls` kept.
+ */
+export const affordableOutputTokens = ({
+  budgetUsd,
+  estimate,
+  pricing,
+  searchCalls = 0,
+}: {
+  budgetUsd: number;
+  estimate: CostEstimate;
+  pricing: ModelPricing;
+  /** The searches kept (`affordableSearchCalls`); 0 without web search. */
+  searchCalls?: number;
+}): number => {
   const outputBudgetUsd =
-    budgetUsd - estimate.inputTokens * pricing.maxInputUsdPerToken;
+    budgetUsd -
+    estimate.inputTokens * pricing.maxInputUsdPerToken -
+    searchesUsd(estimate.webSearch, searchCalls);
   const totalTokens = Math.max(
     0,
     Math.floor(

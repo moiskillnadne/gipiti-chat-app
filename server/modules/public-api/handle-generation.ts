@@ -29,12 +29,14 @@ import {
 } from "@/server/modules/public-api/errors";
 import {
   affordableOutputTokens,
+  affordableSearchCalls,
   detectShape,
   estimateRequestCost,
   MIN_OUTPUT_TOKENS,
   type RequestShape,
   resolveOutputCap,
 } from "@/server/modules/public-api/estimate-cost";
+import { RESPONSES_ROUTE } from "@/server/modules/public-api/generation-routes";
 import type { ModelPricing } from "@/server/modules/public-api/model-pricing";
 import {
   isBackgroundRequest,
@@ -61,11 +63,13 @@ import {
   refuseForUpstream,
   relayClientError,
 } from "@/server/modules/public-api/upstream-refusal";
+import type { WebSearchRule } from "@/server/modules/public-api/validate-request-body";
 
 /** How long a hold or a slot lives if it is never released (a crashed run). */
 const HOLD_TTL_MS = 15 * 60 * 1000;
 const CONCURRENCY_RETRY_SECONDS = 5;
 const CONTENDED_RETRY_SECONDS = 1;
+const WEB_SEARCH_GATEWAY_PREFIX = "openai/";
 
 export type GenerationRoute = {
   /** The route as clients know it, for the log. */
@@ -285,11 +289,14 @@ export const handleGenerationRequest = async (
         false
       );
     }
+    // Only OpenAI models honour `max_tool_calls` and report the full cost.
+    const webSearch = decideWebSearchRule(route, model);
     const estimated = estimateRequestCost({
       body,
       shape,
       pricing: model.pricing,
       gatewayModelId: model.gatewayId,
+      webSearch,
     });
     if (estimated.kind === "invalid") {
       return await end(
@@ -327,10 +334,16 @@ export const handleGenerationRequest = async (
     }
     reservation = reserved.reservation;
 
+    const searchCalls = affordableSearchCalls({
+      budgetUsd: reservation.budgetUsd,
+      estimate,
+      pricing: model.pricing,
+    });
     const affordableTokens = affordableOutputTokens({
       budgetUsd: reservation.budgetUsd,
       estimate,
       pricing: model.pricing,
+      searchCalls,
     });
     if (affordableTokens < MIN_OUTPUT_TOKENS) {
       return await end(refuse("insufficient_balance"));
@@ -341,6 +354,7 @@ export const handleGenerationRequest = async (
       gatewayModelId: model.gatewayId,
       shape,
       outputCap: resolveOutputCap({ estimate, affordableTokens }),
+      searchCalls,
     });
 
     const forwardedAtMs = nowMs();
@@ -430,6 +444,20 @@ export const handleGenerationRequest = async (
 
     return refuse("internal_error");
   }
+};
+
+const decideWebSearchRule = (
+  route: GenerationRoute,
+  model: { gatewayId: string; pricing: ModelPricing }
+): WebSearchRule => {
+  if (route.name !== RESPONSES_ROUTE.name) {
+    return "wrong_route";
+  }
+  if (!model.gatewayId.startsWith(WEB_SEARCH_GATEWAY_PREFIX)) {
+    return "wrong_model";
+  }
+
+  return model.pricing.webSearchUsdPerCall === null ? "unpriced" : "allowed";
 };
 
 const isPriced = (pricing: ModelPricing): boolean =>
