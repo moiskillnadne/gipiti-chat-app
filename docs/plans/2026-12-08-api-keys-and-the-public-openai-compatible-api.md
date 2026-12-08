@@ -173,6 +173,9 @@ from it.
   shape `{ userId, hashedPassword }` is pinned by `tests/characterization/auth-actions.test.ts`,
   and a forgotten caller then fails safe. `endAllSessions` is the only caller of
   `revokeAllAuthSessions` and always revokes (reason `logout_all`).
+  Key creation is refused when the account's token version changed since the password
+  check (`createApiKey` takes `expectedTokenVersion`, as `createAuthSession` does), so a
+  key cannot be issued with a password that a reset or logout-all just invalidated.
 - Integration tests for both paths and for "a plain password change leaves keys alive".
 - Characterization tests of the auth entry points must pass unchanged.
 

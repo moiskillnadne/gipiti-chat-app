@@ -26,6 +26,7 @@ vi.mock("@/server/modules/auth/authenticate-credentials", () => ({
 
 const USER_ID = "3f0c1b7e-7c0a-4a52-9d1b-1d2a3b4c5d6e";
 const EMAIL = "user@example.test";
+const TOKEN_VERSION = 4;
 const SECRET = "sk-gipiti-secret";
 const CREATED_AT = new Date("2026-12-07T11:32:00.000Z");
 
@@ -66,7 +67,7 @@ beforeEach(() => {
   vi.mocked(getRateLimitResetSeconds).mockReturnValue(90);
   vi.mocked(authenticateCredentials).mockResolvedValue({
     status: "authenticated",
-    account: {} as never,
+    account: { id: USER_ID, tokenVersion: TOKEN_VERSION } as never,
   });
   vi.mocked(createApiKey).mockResolvedValue({
     kind: "created",
@@ -98,6 +99,45 @@ describe("issueApiKey", () => {
       password: "Str0ng!Passw0rd",
       ip: "203.0.113.7",
     });
+  });
+
+  it("creates the key under the token version of the account whose password was checked", async () => {
+    // Act
+    await issue();
+
+    // Assert
+    expect(createApiKey).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        userId: USER_ID,
+        expectedTokenVersion: TOKEN_VERSION,
+      })
+    );
+  });
+
+  it("answers invalid_password when the version moved after the password check", async () => {
+    // Arrange
+    vi.mocked(createApiKey).mockResolvedValue({ kind: "credentials_changed" });
+
+    // Act
+    const result = await issue();
+
+    // Assert
+    expect(result).toEqual({ kind: "invalid_password" });
+  });
+
+  it("answers invalid_password when the authenticated account is not the caller", async () => {
+    // Arrange
+    vi.mocked(authenticateCredentials).mockResolvedValue({
+      status: "authenticated",
+      account: { id: "someone-else", tokenVersion: 0 } as never,
+    });
+
+    // Act
+    const result = await issue();
+
+    // Assert
+    expect(result).toEqual({ kind: "invalid_password" });
+    expect(createApiKey).not.toHaveBeenCalled();
   });
 
   it("never puts the secret or the password in the notice", async () => {

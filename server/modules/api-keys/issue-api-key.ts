@@ -50,7 +50,7 @@ export type IssueApiKeyResult =
  * order, each one cheaper or more telling than the next: feature flag,
  * verified email, a positive balance, the input rules, the creation limiter, the password
  * (through `authenticateCredentials`, so guessing it here is held back by the
- * login limits), then the key limit and the insert. The caller announces the new key to the account's email (off the
+ * login limits), then the key limit and the insert (refused when the account's token version changed since the password check). The caller announces the new key to the account's email (off the
  * response path), using `notice`.
  *
  * Neither the password nor the secret is logged.
@@ -113,18 +113,28 @@ export const issueApiKey = async ({
   if (authentication.status === "limiter_unavailable") {
     return { kind: "limiter_unavailable" };
   }
-  if (authentication.status !== "authenticated") {
+  // The account id check is defensive: the email came from this user's row.
+  if (
+    authentication.status !== "authenticated" ||
+    authentication.account.id !== userId
+  ) {
     return { kind: "invalid_password" };
   }
 
   const created = await createApiKey({
     userId,
+    expectedTokenVersion: authentication.account.tokenVersion,
     name,
     spendLimitMinor,
     expiresAt,
   });
   if (created.kind === "user_not_found") {
     return { kind: "user_not_found" };
+  }
+  // A reset or "log out everywhere" came after the password check: the
+  // password the user typed is no longer valid.
+  if (created.kind === "credentials_changed") {
+    return { kind: "invalid_password" };
   }
   if (created.kind !== "created") {
     return created;
