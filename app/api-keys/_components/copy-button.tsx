@@ -10,6 +10,8 @@ type CopyButtonProps = {
   idleLabel: string;
   /** Text for the moment after a successful copy. */
   copiedLabel: string;
+  /** An accessible name that says what is copied; the visible text is used when absent. */
+  ariaLabel?: string;
   className?: string;
 };
 
@@ -22,10 +24,16 @@ export function CopyButton({
   onCopy,
   idleLabel,
   copiedLabel,
+  ariaLabel,
   className = styles.copy,
 }: CopyButtonProps) {
   return (
-    <button className={className} onClick={onCopy} type="button">
+    <button
+      aria-label={ariaLabel}
+      className={className}
+      onClick={onCopy}
+      type="button"
+    >
       <CopyIcon />
       {isCopied ? <span>{copiedLabel}</span> : <span>{idleLabel}</span>}
     </button>

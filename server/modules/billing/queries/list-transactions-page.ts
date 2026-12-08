@@ -44,9 +44,11 @@ type PageArgs = {
 };
 
 /**
- * The extra condition of a source: `api` is a row made through a key
- * (`api_key_id` set), `chat` one that is not. It only narrows what `user_id`
- * already picked.
+ * The extra condition of a source. `api` is a row made through a key
+ * (`api_key_id IS NOT NULL`, which the per-user partial index serves together
+ * with `user_id = ?`); `chat` is a spend made in the app: a usage debit with no
+ * key. Top-ups, bonuses, refunds and pool resets belong to neither and appear
+ * only unfiltered. It only narrows what `user_id` already picked.
  */
 const sourceCondition = (
   source: TransactionSource | undefined
@@ -55,7 +57,9 @@ const sourceCondition = (
     return isNotNull(transaction.apiKeyId);
   }
 
-  return source === "chat" ? isNull(transaction.apiKeyId) : undefined;
+  return source === "chat"
+    ? and(eq(transaction.type, "usage_debit"), isNull(transaction.apiKeyId))
+    : undefined;
 };
 
 /**
@@ -87,7 +91,14 @@ export const buildTransactionPageQuery = (
     })
     .from(transaction)
     .leftJoin(chat, eq(transaction.chatId, chat.id))
-    .leftJoin(apiKey, eq(transaction.apiKeyId, apiKey.id))
+    // The key's user is matched too: a name can only come from the caller's own key
+    .leftJoin(
+      apiKey,
+      and(
+        eq(transaction.apiKeyId, apiKey.id),
+        eq(apiKey.userId, transaction.userId)
+      )
+    )
     .where(
       and(
         eq(transaction.userId, userId),

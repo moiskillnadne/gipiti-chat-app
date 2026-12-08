@@ -28,6 +28,7 @@ const PHONE_VIEWPORT = { width: 390, height: 844 };
 const KEY_LINK_REGEX = /ключ/i;
 const BASE_URL_REGEX = /https?:\/\/\S+\/v1$/;
 const CURSOR_URL_REGEX = /\/cursor\/v1$/;
+const PRICES_UNAVAILABLE_TEXT = "Цены временно недоступны";
 const COPY_MODEL_ID_REGEX = /Скопировать идентификатор/;
 const SEED_PASSWORD = "TestPassword123!";
 const STALE_AFTER_MS = 60 * 60 * 1000;
@@ -397,10 +398,15 @@ test.describe("API keys page", () => {
     // The base URL as the keys page shows it: the same address ends in /v1.
     await expect(page.getByText(BASE_URL_REGEX).first()).toBeVisible();
     await expect(page.getByText(CURSOR_URL_REGEX).first()).toBeVisible();
-    // At least one model row with a copy button of its own.
-    await expect(
-      page.getByRole("button", { name: COPY_MODEL_ID_REGEX }).first()
-    ).toBeVisible();
+    // The gateway catalog is live: either a model row with a copy button of its
+    // own or the note that prices are unavailable, exactly one of the two.
+    const modelCopyButtons = page.getByRole("button", {
+      name: COPY_MODEL_ID_REGEX,
+    });
+    const unavailableNote = page.getByText(PRICES_UNAVAILABLE_TEXT);
+    await expect(modelCopyButtons.first().or(unavailableNote)).toBeVisible();
+    const hasModels = (await modelCopyButtons.count()) > 0;
+    expect(hasModels).not.toBe(await unavailableNote.isVisible());
   });
 
   test("the docs page sends an anonymous visitor to the login page", async ({

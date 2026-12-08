@@ -359,8 +359,10 @@ steps, which I will list again at the end:
   card head stacks.
 - `GET /me/billing/transactions` takes an optional `source=chat|api` (`totalCount` follows the
   filter) and every row carries `apiKeyName` (the key's current name; null for a chat row or a
-  deleted key). Both are additive. The `api` count and page use the partial index
-  `transaction_api_key_created_idx`, the `chat` and unfiltered ones `transaction_user_created_idx`.
+  deleted key). Both are additive. `chat` means spends made in the app (`type = 'usage_debit'`
+  and no key); top-ups, bonuses, refunds and pool resets appear only unfiltered. The per-user
+  partial index for `api` (`transaction_user_api_created_idx`) comes with migration 0057 of the
+  PR 6 branch.
 - The usage page shows an "All / Chats / API" radio group only when `isApiKeysEnabled` is on;
   with it off nothing changes and no `source` is sent. The SWR key has a source slot, the cursor
   stack resets to the first page on a filter change, a key-made row reads "API · <name>".

@@ -17,6 +17,7 @@ export async function DocsCodeBlock({ title, code }: DocsCodeBlockProps) {
       <div className={styles.codeBlock}>
         <div className={styles.codeCopy}>
           <CopyValue
+            ariaLabel={t("copyCodeAria", { title })}
             copiedLabel={t("copied")}
             idleLabel={t("copy")}
             value={code}

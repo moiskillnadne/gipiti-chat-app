@@ -5,7 +5,15 @@ import { RichLine } from "./rich-line";
 
 type LimitsCardProps = { maxKeys: number };
 
-const FIXED_LIMIT_KEYS = ["rate", "parallel", "body", "endpoints"] as const;
+const FIXED_LIMIT_KEYS = [
+  "rate",
+  "parallel",
+  "body",
+  "endpoints",
+  "choices",
+  "tools",
+  "unsupported",
+] as const;
 
 /** The limits and the endpoints a client can rely on. */
 export async function LimitsCard({ maxKeys }: LimitsCardProps) {

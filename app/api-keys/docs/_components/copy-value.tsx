@@ -9,6 +9,8 @@ type CopyValueProps = {
   value: string;
   idleLabel: string;
   copiedLabel: string;
+  /** An accessible name that says what is copied. */
+  ariaLabel?: string;
   className?: string;
 };
 
@@ -17,12 +19,14 @@ export function CopyValue({
   value,
   idleLabel,
   copiedLabel,
+  ariaLabel,
   className = keysStyles.copy,
 }: CopyValueProps) {
   const { isCopied, copy } = useCopyToClipboard();
 
   return (
     <CopyButton
+      ariaLabel={ariaLabel}
       className={className}
       copiedLabel={copiedLabel}
       idleLabel={idleLabel}

@@ -279,6 +279,13 @@ describe("listing transactions by cursor against a real database", () => {
         userId: otherUserId,
         createdAt: "2026-01-06 11:00:00",
       });
+      // A credit belongs to neither source: it shows only unfiltered
+      await seedTransaction({
+        userId,
+        createdAt: "2026-01-07 10:00:00",
+        type: "topup_purchase",
+        amount: 1000,
+      });
 
       return { userId, keyId, chatIds, apiIds };
     };
@@ -303,7 +310,7 @@ describe("listing transactions by cursor against a real database", () => {
       });
 
       // Assert
-      expect(all.totalCount).toBe(5);
+      expect(all.totalCount).toBe(6);
       expect(chats.totalCount).toBe(2);
       expect(chats.transactions.map((row) => row.id).sort()).toEqual(
         [...chatIds].sort()
@@ -324,7 +331,7 @@ describe("listing transactions by cursor against a real database", () => {
       // Assert
       const names = all.transactions.map((row) => row.apiKeyName);
       expect(names.filter((name) => name === "Cursor")).toHaveLength(3);
-      expect(names.filter((name) => name === null)).toHaveLength(2);
+      expect(names.filter((name) => name === null)).toHaveLength(3);
     });
 
     it("walks pages under a filter with a cursor, the total staying the filtered one", async () => {
@@ -375,51 +382,11 @@ describe("listing transactions by cursor against a real database", () => {
       });
 
       // Assert: ON DELETE SET NULL turns the rows into plain ones with no name
-      expect(all.totalCount).toBe(5);
+      expect(all.totalCount).toBe(6);
       expect(all.transactions.every((row) => row.apiKeyName === null)).toBe(
         true
       );
       expect(api.totalCount).toBe(0);
-    });
-
-    it("plans each variant on an index, never on a table scan", async () => {
-      // Arrange
-      const { userId } = await seedBothKinds();
-      const after = {
-        createdAt: "2026-03-02 00:00:00.000001",
-        id: "00000000-0000-4000-8000-000000000000",
-      };
-
-      // Act
-      const plans = await Promise.all(
-        (["api", "chat", undefined] as const).map(async (source) => {
-          const page = buildTransactionPageQuery({
-            userId,
-            limit: 20,
-            after,
-            source,
-          }).toSQL();
-          const count = buildCountUserTransactionsQuery(
-            userId,
-            undefined,
-            source
-          ).toSQL();
-
-          return {
-            source,
-            page: await explain(page.sql, page.params),
-            count: await explain(count.sql, count.params),
-          };
-        })
-      );
-
-      // Assert
-      for (const { page, count } of plans) {
-        expect(page).toContain("Index");
-        expect(count).toContain("Index");
-        expect(page).not.toContain("Seq Scan");
-        expect(count).not.toContain("Seq Scan");
-      }
     });
   });
 

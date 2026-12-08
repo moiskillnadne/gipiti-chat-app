@@ -103,7 +103,7 @@ export type TransactionDto = z.infer<typeof transactionSchema>;
 export const transactionListInputSchema = pageQuerySchema.extend({
   source: z.enum(["chat", "api"]).optional().meta({
     description:
-      "Only rows made in a chat (`chat`) or through an API key (`api`). Leave it out for all of them. `totalCount` follows the filter.",
+      "`chat`: only spends made in the app (usage debits not made through an API key). `api`: only rows made through an API key. Leave it out for every row, including top-ups, bonuses, refunds and pool resets, which appear under neither filter. `totalCount` follows the filter.",
   }),
 });
 

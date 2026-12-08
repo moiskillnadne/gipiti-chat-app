@@ -7,7 +7,11 @@ export function RichLine({ message }: { message: string }) {
     <span>
       {splitCodeSegments(message).map((segment) =>
         segment.isCode ? (
-          <code className={keysStyles.inlineCode} key={segment.text}>
+          <code
+            className={keysStyles.inlineCode}
+            key={segment.text}
+            translate="no"
+          >
             {segment.text}
           </code>
         ) : (
