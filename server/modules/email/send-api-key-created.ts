@@ -13,6 +13,17 @@ type SendApiKeyCreatedEmailParams = {
   createdAt: Date;
 };
 
+/** A hung send must not keep the function alive for long. */
+const SEND_TIMEOUT_MS = 10_000;
+
+const timeoutAfter = (milliseconds: number): Promise<never> =>
+  new Promise((_resolve, reject) => {
+    setTimeout(
+      () => reject(new Error(`Email send timed out after ${milliseconds} ms`)),
+      milliseconds
+    ).unref?.();
+  });
+
 /**
  * Tell the owner a new API key was issued, so a stolen session cannot do it
  * unnoticed. Never throws: a failed send is logged and reported in the
@@ -32,16 +43,20 @@ export const sendApiKeyCreatedEmail = async ({
       keyName,
       displayKey,
       timestamp: createdAt,
+      keysUrl: `${emailConfig.appUrl}/api-keys`,
       resetUrl: `${emailConfig.appUrl}/forgot-password`,
     };
 
-    const response = await resend.emails.send({
-      from: emailConfig.from,
-      to: email,
-      subject: getApiKeyCreatedEmailSubject(),
-      html: getApiKeyCreatedEmailHtml(templateProps),
-      text: getApiKeyCreatedEmailText(templateProps),
-    });
+    const response = await Promise.race([
+      resend.emails.send({
+        from: emailConfig.from,
+        to: email,
+        subject: getApiKeyCreatedEmailSubject(),
+        html: getApiKeyCreatedEmailHtml(templateProps),
+        text: getApiKeyCreatedEmailText(templateProps),
+      }),
+      timeoutAfter(SEND_TIMEOUT_MS),
+    ]);
 
     if (response.error) {
       console.error("Failed to send API key created email:", response.error);

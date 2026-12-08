@@ -13,6 +13,7 @@ const props = {
   keyName: "Cursor",
   displayKey: "sk-gipiti-Xk3f…a91Q",
   timestamp: new Date("2026-12-07T11:32:00.000Z"),
+  keysUrl: "https://gipiti.test/api-keys",
   resetUrl: "https://gipiti.test/forgot-password",
 };
 
@@ -26,6 +27,17 @@ describe("the API key created email", () => {
     expect(text).toContain("14:32");
     expect(text).toContain("МСК");
     expect(text).toContain("https://gipiti.test/forgot-password");
+    expect(text).toContain("Открыть API-ключи: https://gipiti.test/api-keys");
+    expect(text).toContain("Сброс пароля отзывает все API-ключи аккаунта.");
+  });
+
+  it("links the button to the keys page and the reset sentence to the reset page", () => {
+    // Act
+    const html = getApiKeyCreatedEmailHtml(props);
+
+    // Assert
+    expect(html).toContain('href="https://gipiti.test/api-keys"');
+    expect(html).toContain('href="https://gipiti.test/forgot-password"');
   });
 
   it("does not let a key name become markup", () => {

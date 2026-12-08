@@ -14,6 +14,7 @@ import { revokeApiKey } from "@/server/modules/api-keys/revoke-api-key";
 import { updateApiKey } from "@/server/modules/api-keys/update-api-key";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 import { resolveBearerSession } from "@/server/modules/auth/sessions";
+import { sendApiKeyCreatedEmail } from "@/server/modules/email/send-api-key-created";
 
 // The handler, the router, the middlewares, the schemas and the mappers are
 // real. The key services and what reaches outside the process are replaced,
@@ -113,6 +114,13 @@ const apiKeyRow = (overrides: Partial<ApiKey> = {}): ApiKey => ({
   ...overrides,
 });
 
+const NOTICE = {
+  email: "user@example.test",
+  keyName: "Cursor",
+  displayKey: "sk-gipiti-Xk3f…a91Q",
+  createdAt: CREATED_AT,
+};
+
 const VALID_CREATE_BODY = { name: "Cursor", password: "Str0ng!Passw0rd" };
 
 const handlers = createHandler(v1Router, { prefix: PREFIX });
@@ -160,7 +168,9 @@ beforeEach(() => {
     apiKey: apiKeyRow(),
     secret: SECRET,
     currencyCode: "RUB",
+    notice: NOTICE,
   });
+  vi.mocked(sendApiKeyCreatedEmail).mockResolvedValue({ success: true });
   vi.mocked(updateApiKey).mockResolvedValue({
     kind: "updated",
     apiKey: apiKeyRow({ name: "Renamed" }),
@@ -335,6 +345,98 @@ describe("POST /me/api-keys", () => {
     });
   });
 
+  it("sends the notice with the data of the issued key, and only then", async () => {
+    // Act
+    await call("POST", "/me/api-keys", { body: VALID_CREATE_BODY });
+
+    // Assert
+    expect(sendApiKeyCreatedEmail).toHaveBeenCalledExactlyOnceWith(NOTICE);
+  });
+
+  it("sends no notice when no key was issued", async () => {
+    // Arrange
+    respondWithIssue({ kind: "invalid_password" });
+
+    // Act
+    await call("POST", "/me/api-keys", { body: VALID_CREATE_BODY });
+
+    // Assert
+    expect(sendApiKeyCreatedEmail).not.toHaveBeenCalled();
+  });
+
+  it("answers 201 with the secret when the notice cannot be sent", async () => {
+    // Arrange
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    vi.mocked(sendApiKeyCreatedEmail).mockRejectedValue(new Error("boom"));
+
+    // Act
+    const response = await call("POST", "/me/api-keys", {
+      body: VALID_CREATE_BODY,
+    });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect((await response.json()).secret).toBe(SECRET);
+  });
+
+  it("answers 201 with the secret while the notice never finishes sending", async () => {
+    // Arrange
+    vi.mocked(sendApiKeyCreatedEmail).mockReturnValue(
+      new Promise(() => {
+        // never settles
+      })
+    );
+
+    // Act
+    const response = await call("POST", "/me/api-keys", {
+      body: VALID_CREATE_BODY,
+    });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect((await response.json()).secret).toBe(SECRET);
+  });
+
+  it("accepts a 64-character name with surrounding spaces and passes it trimmed", async () => {
+    // Arrange
+    const name = "n".repeat(64);
+
+    // Act
+    const response = await call("POST", "/me/api-keys", {
+      body: { ...VALID_CREATE_BODY, name: `  ${name}  ` },
+    });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect(issueApiKey).toHaveBeenCalledWith(expect.objectContaining({ name }));
+  });
+
+  it("refuses a name of only spaces", async () => {
+    // Act
+    const response = await call("POST", "/me/api-keys", {
+      body: { ...VALID_CREATE_BODY, name: "   " },
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(issueApiKey).not.toHaveBeenCalled();
+  });
+
+  it("serves a browser session from a page of the site", async () => {
+    // Arrange
+    vi.mocked(getCookieSessionUserId).mockResolvedValue(USER_ID);
+
+    // Act
+    const response = await call("POST", "/me/api-keys", {
+      headers: { "sec-fetch-site": "same-origin" },
+      body: VALID_CREATE_BODY,
+    });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect(issueApiKey).toHaveBeenCalledOnce();
+  });
+
   it("passes the expiry as a date", async () => {
     // Act
     await call("POST", "/me/api-keys", {
@@ -501,6 +603,18 @@ describe("POST /me/api-keys", () => {
 });
 
 describe("PATCH /me/api-keys/{keyId}", () => {
+  it("passes a trimmed name", async () => {
+    // Act
+    await call("PATCH", `/me/api-keys/${KEY_ID}`, {
+      body: { name: "  Renamed  " },
+    });
+
+    // Assert
+    expect(updateApiKey).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Renamed" })
+    );
+  });
+
   it("answers 200 with the changed key and passes only the given fields", async () => {
     // Act
     const response = await call("PATCH", `/me/api-keys/${KEY_ID}`, {

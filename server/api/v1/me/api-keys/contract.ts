@@ -65,9 +65,9 @@ export const meApiKeysContract = {
       description: [
         `The only response that ever carries the full key (\`secret\`); it cannot be shown again. ${SESSION_NOTE}`,
         "",
-        "The checks run in this order. 403 `api_keys_unavailable` (the feature is off for the account), 403 `email_not_verified`, 403 `no_balance` (the balance must be positive), 429 (too many keys made in an hour, or too many wrong passwords), 403 `invalid_password`, 409 `api_key_limit_reached` (with `data.limit`), 400 `invalid_name`, `invalid_spend_limit` or `invalid_expiry`. 503 when the password limits could not be checked.",
+        "The checks run in this order. 403 `api_keys_unavailable` (the feature is off for the account), 403 `email_not_verified`, 403 `no_balance` (the balance must be positive), 400 `invalid_name`, `invalid_spend_limit` or `invalid_expiry`, 429 (too many keys made in an hour, or too many wrong passwords), 403 `invalid_password`, 409 `api_key_limit_reached` (with `data.limit`). 503 when the password limits could not be checked.",
         "",
-        "A notice goes to the account's email. The password is checked under the same limits as a sign-in.",
+        "A notice goes to the account's email after the response. The password is checked under the same limits as a sign-in.",
       ].join("\n"),
       tags: API_KEYS_TAGS,
     })

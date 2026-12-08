@@ -1,3 +1,5 @@
+import { after } from "next/server";
+
 import { requireAuth } from "@/server/api/_kit/middleware";
 import { toApiKeyDto, toApiKeyListDto } from "@/server/api/v1/_mappers/api-key";
 import { v1 } from "@/server/api/v1/implementer";
@@ -14,6 +16,7 @@ import {
 } from "@/server/modules/api-keys/policy";
 import { revokeApiKey } from "@/server/modules/api-keys/revoke-api-key";
 import { updateApiKey } from "@/server/modules/api-keys/update-api-key";
+import { sendApiKeyCreatedEmail } from "@/server/modules/email/send-api-key-created";
 
 /**
  * The flag for this user, evaluated explicitly: a bearer caller has no
@@ -26,6 +29,33 @@ const toDateOrNullable = (
   value: string | null | undefined
 ): Date | null | undefined =>
   value === undefined || value === null ? value : new Date(value);
+
+const sendNoticeAndSwallowFailure = async (
+  notice: Parameters<typeof sendApiKeyCreatedEmail>[0]
+): Promise<void> => {
+  try {
+    await sendApiKeyCreatedEmail(notice);
+  } catch (error) {
+    // The notice is a courtesy; it must never break or outlive the request.
+    console.error("Could not send the new API key notice", error);
+  }
+};
+
+/**
+ * Sends the "new API key" notice after the response, so a slow mail service
+ * cannot hold back the one response that carries the secret. Never throws.
+ */
+const sendNoticeAfterResponse = (
+  notice: Parameters<typeof sendApiKeyCreatedEmail>[0]
+): void => {
+  try {
+    after(() => sendNoticeAndSwallowFailure(notice));
+  } catch {
+    // `after()` throws outside a request scope (a script, a test): the send
+    // is not awaited and cannot reject.
+    sendNoticeAndSwallowFailure(notice);
+  }
+};
 
 export const meApiKeysRouter = {
   list: v1.me.apiKeys.list
@@ -75,6 +105,8 @@ export const meApiKeysRouter = {
 
       switch (result.kind) {
         case "issued":
+          sendNoticeAfterResponse(result.notice);
+
           return {
             key: toApiKeyDto({
               row: result.apiKey,

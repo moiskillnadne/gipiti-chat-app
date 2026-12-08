@@ -9,7 +9,6 @@ import { createApiKey } from "@/server/modules/api-keys/create-api-key";
 import { getApiKeyAccess } from "@/server/modules/api-keys/get-api-key-access";
 import { issueApiKey } from "@/server/modules/api-keys/issue-api-key";
 import { authenticateCredentials } from "@/server/modules/auth/authenticate-credentials";
-import { sendApiKeyCreatedEmail } from "@/server/modules/email/send-api-key-created";
 
 vi.mock("@/server/http/rate-limit", () => ({
   checkApiKeyCreateRateLimit: vi.fn(),
@@ -23,9 +22,6 @@ vi.mock("@/server/modules/api-keys/get-api-key-access", () => ({
 }));
 vi.mock("@/server/modules/auth/authenticate-credentials", () => ({
   authenticateCredentials: vi.fn(),
-}));
-vi.mock("@/server/modules/email/send-api-key-created", () => ({
-  sendApiKeyCreatedEmail: vi.fn(),
 }));
 
 const USER_ID = "3f0c1b7e-7c0a-4a52-9d1b-1d2a3b4c5d6e";
@@ -77,11 +73,10 @@ beforeEach(() => {
     apiKey: apiKeyRow,
     secret: SECRET,
   });
-  vi.mocked(sendApiKeyCreatedEmail).mockResolvedValue({ success: true });
 });
 
 describe("issueApiKey", () => {
-  it("issues the key, checks the password of the account's email and sends the notice", async () => {
+  it("issues the key, checks the password of the account's email and returns the notice data", async () => {
     // Act
     const result = await issue();
 
@@ -91,42 +86,49 @@ describe("issueApiKey", () => {
       apiKey: apiKeyRow,
       secret: SECRET,
       currencyCode: "RUB",
+      notice: {
+        email: EMAIL,
+        keyName: "Cursor",
+        displayKey: "sk-gipiti-Xk3f…a91Q",
+        createdAt: CREATED_AT,
+      },
     });
     expect(authenticateCredentials).toHaveBeenCalledExactlyOnceWith({
       email: EMAIL,
       password: "Str0ng!Passw0rd",
       ip: "203.0.113.7",
     });
-    expect(sendApiKeyCreatedEmail).toHaveBeenCalledExactlyOnceWith({
-      email: EMAIL,
-      keyName: "Cursor",
-      displayKey: "sk-gipiti-Xk3f…a91Q",
-      createdAt: CREATED_AT,
-    });
   });
 
-  it("never puts the secret or the password in the email call", async () => {
-    // Act
-    await issue();
-
-    // Assert
-    const sent = JSON.stringify(vi.mocked(sendApiKeyCreatedEmail).mock.calls);
-    expect(sent).not.toContain(SECRET);
-    expect(sent).not.toContain("Str0ng");
-  });
-
-  it("still issues the key when the notice cannot be sent", async () => {
-    // Arrange
-    vi.mocked(sendApiKeyCreatedEmail).mockResolvedValue({
-      success: false,
-      error: "boom",
-    });
-
+  it("never puts the secret or the password in the notice", async () => {
     // Act
     const result = await issue();
 
     // Assert
-    expect(result.kind).toBe("issued");
+    const notice = JSON.stringify(
+      result.kind === "issued" ? result.notice : null
+    );
+    expect(notice).not.toContain(SECRET);
+    expect(notice).not.toContain("Str0ng");
+  });
+
+  it("refuses an invalid expiry before the limiter and the password check", async () => {
+    // Act
+    const result = await issueApiKey({
+      userId: USER_ID,
+      isEnabled: true,
+      ip: null,
+      password: "Str0ng!Passw0rd",
+      name: "Cursor",
+      spendLimitMinor: null,
+      expiresAt: new Date("2020-01-01T00:00:00.000Z"),
+    });
+
+    // Assert
+    expect(result).toEqual({ kind: "invalid_input", error: "invalid_expiry" });
+    expect(checkApiKeyCreateRateLimit).not.toHaveBeenCalled();
+    expect(authenticateCredentials).not.toHaveBeenCalled();
+    expect(createApiKey).not.toHaveBeenCalled();
   });
 
   it("is unavailable while the flag is off, before anything is checked", async () => {
@@ -211,7 +213,6 @@ describe("issueApiKey", () => {
       // Assert
       expect(result).toEqual(expected);
       expect(createApiKey).not.toHaveBeenCalled();
-      expect(sendApiKeyCreatedEmail).not.toHaveBeenCalled();
     }
   );
 
@@ -219,7 +220,7 @@ describe("issueApiKey", () => {
     [{ kind: "limit_reached", limit: 10 }],
     [{ kind: "invalid_input", error: "invalid_name" }],
     [{ kind: "user_not_found" }],
-  ] as const)("passes %j through and sends no notice", async (created) => {
+  ] as const)("passes %j through", async (created) => {
     // Arrange
     vi.mocked(createApiKey).mockResolvedValue(created);
 
@@ -228,6 +229,5 @@ describe("issueApiKey", () => {
 
     // Assert
     expect(result).toEqual(created);
-    expect(sendApiKeyCreatedEmail).not.toHaveBeenCalled();
   });
 });

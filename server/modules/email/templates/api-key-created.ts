@@ -5,6 +5,9 @@ type ApiKeyCreatedEmailProps = {
   /** The masked key, never the full one. */
   displayKey: string;
   timestamp: Date;
+  /** `<app url>/api-keys`. */
+  keysUrl: string;
+  /** `<app url>/forgot-password`. */
   resetUrl: string;
 };
 
@@ -14,9 +17,10 @@ const content = {
   greeting: "Здравствуйте,",
   keyLabel: "Ключ:",
   timestampLabel: "Когда:",
-  securityWarning:
-    "Если это были не вы, немедленно сбросьте пароль: это отзовёт все API-ключи аккаунта.",
-  buttonText: "Сбросить пароль",
+  securityWarning: "Если это были не вы — отзовите ключ и смените пароль.",
+  resetNote: "Сброс пароля отзывает все API-ключи аккаунта.",
+  resetLinkText: "Сбросить пароль",
+  buttonText: "Открыть API-ключи",
   neverSendKey:
     "Мы никогда не присылаем сам ключ по почте и не просим его сообщить.",
   supportText: "Есть вопросы? Свяжитесь с нашей службой поддержки.",
@@ -44,6 +48,7 @@ export const getApiKeyCreatedEmailHtml = ({
   keyName,
   displayKey,
   timestamp,
+  keysUrl,
   resetUrl,
 }: ApiKeyCreatedEmailProps): string => {
   const formattedTimestamp = formatTimestamp(timestamp);
@@ -92,13 +97,16 @@ export const getApiKeyCreatedEmailHtml = ({
 
               <!-- Security Warning -->
               <div style="margin: 32px 0; padding: 20px; background-color: #fef2f2; border-left: 4px solid #ef4444; border-radius: 4px;">
-                <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 20px; color: #991b1b; font-weight: 500;">
+                <p style="margin: 0 0 8px 0; font-size: 14px; line-height: 20px; color: #991b1b; font-weight: 500;">
                   ${content.securityWarning}
+                </p>
+                <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 20px; color: #991b1b;">
+                  ${content.resetNote} <a href="${resetUrl}" style="color: #991b1b; text-decoration: underline;">${content.resetLinkText}</a>
                 </p>
                 <table role="presentation" style="margin: 0; width: 100%;">
                   <tr>
                     <td align="left">
-                      <a href="${resetUrl}" style="display: inline-block; padding: 10px 20px; background-color: #ef4444; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 14px; font-weight: 500;">
+                      <a href="${keysUrl}" style="display: inline-block; padding: 10px 20px; background-color: #ef4444; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 14px; font-weight: 500;">
                         ${content.buttonText}
                       </a>
                     </td>
@@ -136,6 +144,7 @@ export const getApiKeyCreatedEmailText = ({
   keyName,
   displayKey,
   timestamp,
+  keysUrl,
   resetUrl,
 }: ApiKeyCreatedEmailProps): string =>
   `
@@ -149,8 +158,9 @@ ${content.keyLabel} ${keyName} (${displayKey})
 ${content.timestampLabel} ${formatTimestamp(timestamp)}
 
 ${content.securityWarning}
+${content.resetNote} ${content.resetLinkText}: ${resetUrl}
 
-${content.buttonText}: ${resetUrl}
+${content.buttonText}: ${keysUrl}
 
 ${content.neverSendKey}
 

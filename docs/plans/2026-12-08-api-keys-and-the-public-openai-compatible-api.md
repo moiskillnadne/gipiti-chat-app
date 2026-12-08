@@ -157,8 +157,10 @@ from it.
 - A limiter for key creation in `server/http/rate-limit.ts`.
 - `spentThisMonth` is zero until PR 4 gives `Transaction` its key column; the field is
   in the contract from the start.
-- `pnpm api:spec`, `caller-access-http.test.ts` rows, unit and integration tests, texts
-  for the new codes in `messages/ru.errors.json`.
+- `pnpm api:spec`, `caller-access-http.test.ts` rows, unit and integration tests. The
+  texts for the new codes in `messages/ru.errors.json` move to PR 7, the web PR that
+  shows them. The "new key" email is sent from the router inside `after()`, not by
+  `issueApiKey`, so a slow mail service cannot hold back the response with the secret.
 
 ### PR 3. Password reset and "log out everywhere" revoke all keys **[owner]**
 
@@ -261,7 +263,10 @@ PRs 1, 2, 5, 7 merged (if green and reviewed); PRs 3 and 4 open and waiting; PR 
 PR 8 prepared on top of PR 4 and opened as soon as it is merged. Then the owner's own
 steps, which I will list again at the end:
 
-1. Create the flag `isApiKeysEnabled` in Vercel and turn it on for testers.
+1. Create the flag `isApiKeysEnabled` in Vercel and turn it on for testers, but for
+   anyone only after PR 3 (keys revoked on password reset and "log out everywhere") and
+   PR 6 are merged: the "new key" email tells the user that a password reset revokes all
+   keys.
 2. `api.gipiti.ru`: DNS, the domain in Vercel, a Firewall exception for the host (and
    for `/api/public/` until then).
 3. Send the letter to Vercel (`docs/plans/api-keys/vercel-aup-letter.md`).

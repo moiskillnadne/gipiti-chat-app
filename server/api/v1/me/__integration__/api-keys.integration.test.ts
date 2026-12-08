@@ -167,7 +167,7 @@ describe("issuing and listing keys against a real database", () => {
     }
   });
 
-  it("sends one notice to the owner and never carries the secret", async () => {
+  it("returns the notice data for the caller to send, and sends nothing itself", async () => {
     // Arrange
     const owner = await seedUser();
 
@@ -175,28 +175,26 @@ describe("issuing and listing keys against a real database", () => {
     const result = await issue(owner.id);
 
     // Assert
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    const sentBody = String(init.body);
-    expect(String(url)).toContain("/emails");
-    expect(sentBody).toContain(owner.email);
-    if (result.kind === "issued") {
-      expect(sentBody).not.toContain(result.secret);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    if (result.kind !== "issued") {
+      throw new Error(`expected issued, got ${result.kind}`);
     }
+    expect(result.notice).toMatchObject({
+      email: owner.email,
+      keyName: "Cursor",
+    });
+    expect(JSON.stringify(result.notice)).not.toContain(result.secret);
   });
 
-  it("still issues the key when the email cannot be sent", async () => {
+  it("stores a name trimmed", async () => {
     // Arrange
-    vi.spyOn(console, "error").mockReturnValue(undefined);
-    fetchSpy.mockRejectedValue(new Error("network down"));
     const owner = await seedUser();
 
     // Act
-    const result = await issue(owner.id);
+    const result = await issue(owner.id, { name: "  Cursor  " });
 
     // Assert
-    expect(result.kind).toBe("issued");
-    expect(await countKeysOf(owner.id)).toBe(1);
+    expect(result.kind === "issued" && result.apiKey.name).toBe("Cursor");
   });
 
   it("refuses an unverified email and creates nothing", async () => {

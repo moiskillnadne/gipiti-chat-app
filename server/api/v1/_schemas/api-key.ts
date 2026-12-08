@@ -119,7 +119,7 @@ export const apiKeyListSchema = z.object({
 
 export type ApiKeyListDto = z.infer<typeof apiKeyListSchema>;
 
-const nameField = z.string().min(1).max(MAX_API_KEY_NAME_LENGTH);
+const nameField = z.string().trim().min(1).max(MAX_API_KEY_NAME_LENGTH);
 const spendLimitField = z.number().int().positive().nullable();
 const expiresAtField = z.iso.datetime({ offset: true }).nullable();
 

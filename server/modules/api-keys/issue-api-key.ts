@@ -6,9 +6,11 @@ import {
 import { createApiKey } from "@/server/modules/api-keys/create-api-key";
 import { formatDisplayKey } from "@/server/modules/api-keys/display-key";
 import { getApiKeyAccess } from "@/server/modules/api-keys/get-api-key-access";
-import type { ApiKeyInputError } from "@/server/modules/api-keys/validate-api-key-input";
+import {
+  type ApiKeyInputError,
+  validateApiKeyInput,
+} from "@/server/modules/api-keys/validate-api-key-input";
 import { authenticateCredentials } from "@/server/modules/auth/authenticate-credentials";
-import { sendApiKeyCreatedEmail } from "@/server/modules/email/send-api-key-created";
 
 export type IssueApiKeyResult =
   | {
@@ -18,6 +20,13 @@ export type IssueApiKeyResult =
       secret: string;
       /** The owner's balance currency, for the amounts shown with the key. */
       currencyCode: string | null;
+      /** What the "new API key" notice needs; the caller sends it. */
+      notice: {
+        email: string;
+        keyName: string;
+        displayKey: string;
+        createdAt: Date;
+      };
     }
   /** The feature flag is off for this user. */
   | { kind: "unavailable" }
@@ -39,10 +48,10 @@ export type IssueApiKeyResult =
 /**
  * Issues a key on proof of the account password. The checks run in this
  * order, each one cheaper or more telling than the next: feature flag,
- * verified email, a positive balance, the creation limiter, the password
+ * verified email, a positive balance, the input rules, the creation limiter, the password
  * (through `authenticateCredentials`, so guessing it here is held back by the
- * login limits), then the key limit and the insert. A new key is announced to
- * the account's email; a failed send never fails the issue.
+ * login limits), then the key limit and the insert. The caller announces the new key to the account's email (off the
+ * response path), using `notice`.
  *
  * Neither the password nor the secret is logged.
  */
@@ -74,6 +83,15 @@ export const issueApiKey = async ({
   }
   if (access.state === "email_not_verified" || access.state === "no_balance") {
     return { kind: access.state };
+  }
+
+  // Before the limiter and bcrypt: a request that cannot succeed costs neither.
+  const validation = validateApiKeyInput(
+    { name, spendLimitMinor, expiresAt },
+    new Date()
+  );
+  if (!validation.isValid) {
+    return { kind: "invalid_input", error: validation.error };
   }
 
   const creationLimit = await checkApiKeyCreateRateLimit(userId);
@@ -112,18 +130,16 @@ export const issueApiKey = async ({
     return created;
   }
 
-  // The notice is a courtesy; the sender reports a failure, it does not throw.
-  await sendApiKeyCreatedEmail({
-    email: access.email,
-    keyName: created.apiKey.name,
-    displayKey: formatDisplayKey(created.apiKey),
-    createdAt: created.apiKey.createdAt,
-  });
-
   return {
     kind: "issued",
     apiKey: created.apiKey,
     secret: created.secret,
     currencyCode: access.currencyCode,
+    notice: {
+      email: access.email,
+      keyName: created.apiKey.name,
+      displayKey: formatDisplayKey(created.apiKey),
+      createdAt: created.apiKey.createdAt,
+    },
   };
 };
