@@ -11,9 +11,13 @@ import { getUserById } from "@/server/modules/users/queries/get-by-id";
 
 import { POST } from "../route";
 
-const { insertValues } = vi.hoisted(() => ({ insertValues: vi.fn() }));
+const { insertValues, recordLegacyHit } = vi.hoisted(() => ({
+  insertValues: vi.fn(),
+  recordLegacyHit: vi.fn(),
+}));
 
 vi.mock("@/server/modules/auth/next-auth", () => ({ auth: vi.fn() }));
+vi.mock("@/server/http/legacy-hit", () => ({ recordLegacyHit }));
 vi.mock("@/server/db/connection", () => ({
   db: { insert: vi.fn(() => ({ values: insertValues })) },
 }));
@@ -164,5 +168,20 @@ describe("POST /api/payment/create-intent", () => {
     );
 
     expect(response.status).toBe(401);
+    expect(recordLegacyHit).not.toHaveBeenCalled();
+  });
+
+  it("counts a legacy hit once a session is found", async () => {
+    // Arrange
+    arrangeUser(false);
+    arrangePlan(PUBLIC_PLAN_CODE);
+
+    // Act
+    await POST(createRequest(JSON.stringify({ planName: PUBLIC_PLAN_CODE })));
+
+    // Assert
+    expect(recordLegacyHit).toHaveBeenCalledExactlyOnceWith(
+      "POST /api/payment/create-intent"
+    );
   });
 });

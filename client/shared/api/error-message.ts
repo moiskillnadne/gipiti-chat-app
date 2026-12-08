@@ -25,3 +25,28 @@ export const readErrorDataNumber = (
 
   return typeof value === "number" ? value : undefined;
 };
+
+/** A money field of an error's `data` (such as `min`), when the server sent a well-formed one. */
+export const readErrorDataMoney = (
+  error: unknown,
+  field: string
+): { amountMinor: number; currencyCode: string } | undefined => {
+  if (!isApiError(error)) {
+    return;
+  }
+  const { data } = error;
+  if (typeof data !== "object" || data === null) {
+    return;
+  }
+  const value = new Map(Object.entries(data)).get(field);
+  if (typeof value !== "object" || value === null) {
+    return;
+  }
+  const money = new Map(Object.entries(value));
+  const amountMinor = money.get("amountMinor");
+  const currencyCode = money.get("currencyCode");
+
+  return typeof amountMinor === "number" && typeof currencyCode === "string"
+    ? { amountMinor, currencyCode }
+    : undefined;
+};

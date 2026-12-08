@@ -51,6 +51,7 @@ const { selectResults, insertValues, dbMock } = vi.hoisted(() => {
 
 vi.mock("@/server/modules/auth/next-auth", () => ({ auth: vi.fn() }));
 vi.mock("@/server/flags", () => ({ isTopupEnabled: vi.fn() }));
+vi.mock("@/server/http/legacy-hit", () => ({ recordLegacyHit: vi.fn() }));
 vi.mock("@/server/http/rate-limit", () => ({
   checkPaymentStatusRateLimit: vi.fn(),
 }));

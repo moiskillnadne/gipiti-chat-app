@@ -10,6 +10,7 @@ import { createTopupIntentRequestSchema } from "@/lib/validation/topup";
 import { db } from "@/server/db/connection";
 import { paymentIntent } from "@/server/db/schema";
 import { isTopupEnabled } from "@/server/flags";
+import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
 import { ensureBalance } from "@/server/modules/billing/balance";
 import { getLatestSubscription } from "@/server/modules/subscription/get-latest-subscription";
@@ -35,6 +36,8 @@ export async function POST(request: Request) {
   if (!session?.user) {
     return new Response("Unauthorized", { status: 401 });
   }
+
+  recordLegacyHit("POST /api/topup/create-intent");
 
   // Mirrors the dashboard button: while the rollout flag is off for this
   // user, the endpoint does not exist for them.
