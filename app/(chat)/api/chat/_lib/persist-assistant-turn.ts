@@ -127,7 +127,7 @@ function withFinalMediaPart(
 }
 
 /**
- * Stream-level onFinish: persist the assistant's messages and the chat's last
+ * Stream-level onEnd: persist the assistant's messages and the chat's last
  * usage context. Text turns get text-part validation (a reasoning-only message
  * gets a synthesized fallback); image/video turns carry no message text since
  * their visible output lives in Documents. A stopped text turn is finalized as

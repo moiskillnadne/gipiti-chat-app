@@ -193,7 +193,7 @@ export function Chat({
   } = useChat<ChatMessage>({
     id,
     messages: initialMessages,
-    experimental_throttle: 100,
+    throttle: 100,
     generateId: generateUUID,
     transport,
     onData,

@@ -1,12 +1,13 @@
 /**
  * Measures heap use of one long mocked answer going through the same AI SDK calls the chat
  * handler uses: `streamText` with tools and callbacks, `consumeStream()` and
- * `toUIMessageStream()` read side by side.
+ * `toUIMessageStream({ stream })` read side by side.
  *
  * Run (the garbage collector must be exposed):
  *   node --expose-gc --import tsx scripts/measure-stream-heap.ts
  *
- * Prints one JSON line. Exits with 1 when the peak heap growth is above MAX_PEAK_GROWTH_MB.
+ * Prints one JSON line: `peakGrowthMb` from a run without forced collection, and
+ * `peakLiveGrowthMb` from a second run that collects before every sample. Exits with 1 when the peak heap growth is above MAX_PEAK_GROWTH_MB.
  */
 import { createRequire } from "node:module";
 
@@ -14,7 +15,7 @@ import type {
   LanguageModelV3StreamPart,
   LanguageModelV3Usage,
 } from "@ai-sdk/provider";
-import { stepCountIs, streamText, tool } from "ai";
+import { isStepCount, streamText, tool, toUIMessageStream } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
 import { z } from "zod";
 
@@ -104,58 +105,81 @@ const createModel = (): MockLanguageModelV3 => {
   });
 };
 
-const run = async (): Promise<void> => {
-  const gc = collectGarbage;
-  if (!gc) {
-    return;
-  }
+type TurnMeasurement = {
+  baselineHeapBytes: number;
+  peakHeapBytes: number;
+  retainedHeapBytes: number;
+  uiChunkCount: number;
+  finishedSteps: number;
+  durationMs: number;
+};
+
+/**
+ * Runs the turn once. With `isLiveHeap` the garbage collector runs before every
+ * sample, so the peak is live memory; without it the peak also contains garbage
+ * that was not collected yet.
+ */
+const runTurn = async (
+  gc: () => void,
+  isLiveHeap: boolean
+): Promise<TurnMeasurement> => {
   gc();
   const baselineHeapBytes = process.memoryUsage().heapUsed;
   let peakHeapBytes = baselineHeapBytes;
-  let chunkCount = 0;
+  let textDeltaCount = 0;
   let uiChunkCount = 0;
   let finishedSteps = 0;
 
   const sampleHeap = (): void => {
+    if (isLiveHeap) {
+      gc();
+    }
     peakHeapBytes = Math.max(peakHeapBytes, process.memoryUsage().heapUsed);
+  };
+
+  const tools = {
+    noop: tool({
+      description: "Does nothing",
+      inputSchema: z.object({}),
+      execute: async () => "ok",
+    }),
   };
 
   const startedAt = performance.now();
   const result = streamText({
     model: createModel(),
     prompt: "hi",
-    tools: {
-      noop: tool({
-        description: "Does nothing",
-        inputSchema: z.object({}),
-        execute: async () => "ok",
-      }),
-    },
-    stopWhen: stepCountIs(STEP_LIMIT),
-    onChunk: () => {
-      chunkCount += 1;
-      if (chunkCount % SAMPLE_EVERY_CHUNKS === 0) {
+    tools,
+    stopWhen: isStepCount(STEP_LIMIT),
+    // Only text deltas set the cadence: SDK 7 reports every part to `onChunk`,
+    // SDK 6 only a few types, so counting all chunks is not comparable.
+    onChunk: ({ chunk }) => {
+      if (chunk.type !== "text-delta") {
+        return;
+      }
+      textDeltaCount += 1;
+      if (textDeltaCount % SAMPLE_EVERY_CHUNKS === 0) {
         sampleHeap();
       }
     },
-    onStepFinish: () => {
+    onStepEnd: () => {
       finishedSteps += 1;
       sampleHeap();
     },
-    onFinish: () => {
+    onEnd: () => {
       sampleHeap();
     },
   });
 
   const consumeDone = result.consumeStream();
   const uiStreamDone = (async () => {
-    const reader = result
-      .toUIMessageStream({
-        sendReasoning: true,
-        sendSources: true,
-        onError: () => "error",
-      })
-      .getReader();
+    const reader = toUIMessageStream({
+      stream: result.stream,
+      tools,
+      sendReasoning: true,
+      sendSources: true,
+      onError: () => "error",
+    }).getReader();
     while (true) {
       const { done } = await reader.read();
       if (done) {
@@ -168,21 +192,38 @@ const run = async (): Promise<void> => {
   const durationMs = performance.now() - startedAt;
 
   gc();
-  const retainedHeapBytes = process.memoryUsage().heapUsed;
+  return {
+    baselineHeapBytes,
+    peakHeapBytes,
+    retainedHeapBytes: process.memoryUsage().heapUsed,
+    uiChunkCount,
+    finishedSteps,
+    durationMs,
+  };
+};
 
-  const peakGrowthMb = toMb(peakHeapBytes - baselineHeapBytes);
+const run = async (): Promise<void> => {
+  const gc = collectGarbage;
+  if (!gc) {
+    return;
+  }
+  const lazy = await runTurn(gc, false);
+  const live = await runTurn(gc, true);
+
+  const peakGrowthMb = toMb(lazy.peakHeapBytes - lazy.baselineHeapBytes);
   console.log(
     JSON.stringify({
       aiVersion: readAiVersion(),
-      steps: finishedSteps,
+      steps: lazy.finishedSteps,
       deltas: STEP_COUNT * DELTAS_PER_STEP,
       characters: STEP_COUNT * DELTAS_PER_STEP * CHARACTERS_PER_DELTA,
-      uiChunks: uiChunkCount,
-      baselineHeapMb: toMb(baselineHeapBytes),
-      peakHeapMb: toMb(peakHeapBytes),
+      uiChunks: lazy.uiChunkCount,
+      baselineHeapMb: toMb(lazy.baselineHeapBytes),
+      peakHeapMb: toMb(lazy.peakHeapBytes),
       peakGrowthMb,
-      retainedAfterGcMb: toMb(retainedHeapBytes),
-      durationMs: Math.round(durationMs * 10) / 10,
+      peakLiveGrowthMb: toMb(live.peakHeapBytes - live.baselineHeapBytes),
+      retainedAfterGcMb: toMb(lazy.retainedHeapBytes),
+      durationMs: Math.round(lazy.durationMs * 10) / 10,
     })
   );
   process.exit(peakGrowthMb > MAX_PEAK_GROWTH_MB ? 1 : 0);

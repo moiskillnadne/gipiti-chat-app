@@ -50,7 +50,7 @@ export type ChatTurnContext = {
   imageUsageAccumulator: ImageGenerationUsageAccumulator;
   /**
    * Mutable sink for the merged usage record. Only the text handler sets it;
-   * the stream's onFinish reads it to persist the chat's last context (image
+   * the stream's onEnd reads it to persist the chat's last context (image
    * and video turns intentionally leave it unset, matching prior behavior).
    */
   lastUsage: { value?: AppUsage };
@@ -65,7 +65,7 @@ export type ChatTurnContext = {
   /**
    * Resolved by the handler on every terminal path, once the turn is billed.
    * The route awaits it (text turns) before persisting the assistant message,
-   * because the SDK does not await `onAbort`.
+   * because a disconnect cancels the response before `onAbort` runs.
    */
   turnSettlement: TurnSettlement;
   /**

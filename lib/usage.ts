@@ -10,4 +10,6 @@ export type AppUsage = LanguageModelUsage &
     outputCost?: number;
     cacheWriteTokens?: number;
     cacheReadTokens?: number;
+    cachedInputTokens?: number;
+    reasoningTokens?: number;
   };

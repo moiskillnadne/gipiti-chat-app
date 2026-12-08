@@ -58,7 +58,8 @@ export function VoiceRecordingBar({
   const tVoice = useTranslations("chat.input.voice");
   const tInput = useTranslations("chat.input");
   const stopButtonRef = useRef<HTMLButtonElement>(null);
-  const isInSendGrace = useSendGraceAfterStop(isStreaming);
+  const { isInSendGrace, noteStopRequested } =
+    useSendGraceAfterStop(isStreaming);
 
   // The toolbar's mic button held the focus and is gone: keep it on the row,
   // for a keyboard user and for a chip that just became inert. A mouse click
@@ -143,7 +144,10 @@ export function VoiceRecordingBar({
           aria-label={tInput("stop")}
           className="inline-flex size-[34px] shrink-0 items-center justify-center rounded-full bg-ink text-paper transition-colors duration-fast ease-canon hover:bg-ink-2 [@media(hover:none)]:size-11"
           data-testid="stop-button"
-          onClick={onStopGeneration}
+          onClick={() => {
+            noteStopRequested();
+            onStopGeneration();
+          }}
           type="button"
         >
           <StopIcon size={12} />
