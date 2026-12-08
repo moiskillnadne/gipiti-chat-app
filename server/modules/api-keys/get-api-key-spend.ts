@@ -1,12 +1,13 @@
+import { startOfMoscowMonth } from "@/server/modules/billing/moscow-month";
+import { sumApiKeySpendSince } from "@/server/modules/billing/queries/sum-api-key-spend";
+
 /**
- * What each of the given keys has spent since the start of the current
- * calendar month, in minor units of the owner's balance currency.
- *
- * Returns zero for every key until `Transaction.api_key_id` exists (the
- * billing PR adds it); nothing is charged through a key before that, so zero
- * is the true figure. This is the one place that changes then.
+ * What each of the given keys has spent since the start of the current month
+ * (00:00 Moscow time on the 1st), in minor units of the owner's balance
+ * currency. Every requested key is in the result, 0 when it spent nothing.
  */
 export const getApiKeySpendThisMonth = (
-  keyIds: readonly string[]
+  keyIds: readonly string[],
+  now: Date = new Date()
 ): Promise<Map<string, number>> =>
-  Promise.resolve(new Map(keyIds.map((keyId) => [keyId, 0])));
+  sumApiKeySpendSince({ keyIds, since: startOfMoscowMonth(now) });

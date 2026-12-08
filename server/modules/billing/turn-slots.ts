@@ -1,11 +1,15 @@
 import {
+  API_TURN_SLOT_LIMIT,
   MEDIA_TURN_SLOT_LIMIT,
   TEXT_TURN_SLOT_LIMIT,
 } from "@/lib/billing/constants";
 import { getUpstashClient } from "@/server/integrations/redis/client";
 
-/** Image and video turns share the media slot. */
-export type TurnSlotKind = "text" | "media";
+/**
+ * Image and video turns share the media slot. `api` counts requests made
+ * through API keys, apart from the chat's slots.
+ */
+export type TurnSlotKind = "text" | "media" | "api";
 
 export type TurnSlotMode = "text" | "image" | "video";
 
@@ -59,6 +63,7 @@ type TurnSlotLimiterOptions = {
 const SLOT_LIMITS: Record<TurnSlotKind, number> = {
   text: TEXT_TURN_SLOT_LIMIT,
   media: MEDIA_TURN_SLOT_LIMIT,
+  api: API_TURN_SLOT_LIMIT,
 };
 
 // One sorted set per user and kind: member = slot id, score = expiry (ms).

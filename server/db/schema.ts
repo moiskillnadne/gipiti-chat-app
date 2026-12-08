@@ -603,6 +603,11 @@ export const transaction = pgTable(
     messageId: uuid("message_id").references(() => message.id, {
       onDelete: "set null",
     }),
+    // The API key a usage debit was made through; null for the chat and for
+    // credits. Deleting the key keeps the transaction.
+    apiKeyId: uuid("api_key_id").references(() => apiKey.id, {
+      onDelete: "set null",
+    }),
 
     referenceType: varchar("reference_type", { length: 32 }),
     referenceId: varchar("reference_id", { length: 128 }),
@@ -637,6 +642,10 @@ export const transaction = pgTable(
       table.referenceType,
       table.referenceId
     ),
+    // The spend of a key this month: only the few rows made through a key.
+    apiKeyCreatedIdx: index("transaction_api_key_created_idx")
+      .on(table.apiKeyId, table.createdAt)
+      .where(sql`${table.apiKeyId} IS NOT NULL`),
   })
 );
 

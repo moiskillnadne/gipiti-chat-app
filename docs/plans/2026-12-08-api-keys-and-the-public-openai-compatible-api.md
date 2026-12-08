@@ -123,7 +123,7 @@ from it.
 ### PR 1. Keys: table, module, flag
 
 > Note: the plan said `0052_api_key.sql`; main has moved on (`0052_chat_model_id`,
-> `0053_voice_session`), so the migration is `0054_api_key.sql` and PR 4 takes the next free number.
+> `0053_voice_session`), so the migration is `0054_api_key.sql` and PR 4 is `0055_transaction_api_key.sql`.
 
 - Migration `0054_api_key.sql` + journal entry, `apiKey` in `server/db/schema.ts`:
   `id`, `user_id` (cascade), `name` varchar(64), `key_hash` (unique), `key_prefix`,
@@ -181,7 +181,7 @@ from it.
 
 ### PR 4. Billing for key traffic **[owner]**
 
-- Migration `<next free number>_transaction_api_key.sql`: `Transaction.api_key_id` uuid null,
+- Migration `0055_transaction_api_key.sql`: `Transaction.api_key_id` uuid null,
   references `ApiKey` on delete set null; a partial index
   `(api_key_id, created_at) WHERE api_key_id IS NOT NULL` (small, so building it does
   not hold the table for long).
@@ -191,6 +191,19 @@ from it.
   `getApiKeySpendSince` (sum of debits of a key; the month starts at 00:00 Moscow time
   on the 1st); the budget check of step 4 above with the in-flight holds (Redis, with an
   in-memory fallback as the turn slots have).
+- `reserveApiBudget({ userId, apiKeyId, keySpendLimitMinor, wantedUsd, minimumUsd, ttlMs })`
+  (`server/modules/billing/api-budget.ts`) is what PR 6 calls before forwarding a
+  request. It prices both amounts at `API_USAGE_MARKUP`, reads the key's spend since the
+  start of the Moscow month, and atomically holds `min(wanted, free)` against both the
+  account balance and the key's remaining limit (`api-budget-holds.ts`; the holds of
+  requests still running count). It returns `reserved` with `{ budgetUsd, heldMinor,
+  currencyCode, release }`, where `budgetUsd` is the most provider cost the request may
+  run up (the held amount converted back, rounded down, so its charge never exceeds
+  the hold), or `no_balance`, `pricing_unavailable` (no FX rate: the API refuses, unlike
+  the chat), `insufficient_balance` or `key_limit_reached`. The caller must `release()`
+  after the charge is written (idempotent, never rejects; the hold also expires with
+  its `ttlMs`) and take an `api` turn slot (`acquireTurnSlot({ kind: "api" })`, 8 per
+  account) as well.
 - `spentThisMonth` of PR 2 now reads real numbers.
 - Unit and integration tests; `pnpm check:characterization-diff` must stay clean (the
   pinned behaviour of `chargeUsage` does not change).
