@@ -2,16 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PaymentIntent, Subscription, User } from "@/server/db/schema";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
-import {
-  checkIntentEligibility,
-  holdsSubscription,
-} from "@/server/modules/payments/check-intent-eligibility";
+import { checkIntentEligibility } from "@/server/modules/payments/check-intent-eligibility";
 import { createPaymentIntent } from "@/server/modules/payments/create-payment-intent";
 import { findIntentByKey } from "@/server/modules/payments/queries/find-intent-by-key";
 import { insertPaymentIntent } from "@/server/modules/payments/queries/insert-payment-intent";
 import { listKeyedIntentTimes } from "@/server/modules/payments/queries/list-keyed-intent-times";
 import { lockPaymentIntentsOfUser } from "@/server/modules/payments/queries/lock-payment-intents-of-user";
 import type { PaymentIntentWithPlan } from "@/server/modules/payments/queries/payment-intent-with-plan";
+import { holdsSubscription } from "@/server/modules/subscription/holds-subscription";
 import { getUserById } from "@/server/modules/users/queries/get-by-id";
 
 const { transactionHandle, transactionMock } = vi.hoisted(() => {
@@ -34,6 +32,8 @@ vi.mock("@/server/modules/billing/currencies", () => ({
 }));
 vi.mock("@/server/modules/payments/check-intent-eligibility", () => ({
   checkIntentEligibility: vi.fn(),
+}));
+vi.mock("@/server/modules/subscription/holds-subscription", () => ({
   holdsSubscription: vi.fn(),
 }));
 vi.mock("@/server/modules/payments/queries/find-intent-by-key", () => ({

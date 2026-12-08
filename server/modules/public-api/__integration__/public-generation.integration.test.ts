@@ -56,6 +56,7 @@ import {
   readBalance,
   readTransactions,
   resetMoneyTables,
+  seedActiveSubscription,
   seedCurrency,
   seedFxRate,
   seedUserWithBalance,
@@ -101,11 +102,16 @@ type Account = { userId: string; apiKeyId: string; secret: string };
 const seedAccount = async ({
   topupAmount = 1_000_000,
   spendLimitMinor = null,
+  hasSubscription = true,
 }: {
   topupAmount?: number;
   spendLimitMinor?: number | null;
+  hasSubscription?: boolean;
 } = {}): Promise<Account> => {
   const userId = await seedUserWithBalance({ topupAmount });
+  if (hasSubscription) {
+    await seedActiveSubscription(userId);
+  }
   await db.update(user).set({ emailVerified: true }).where(eq(user.id, userId));
   const created = await createApiKey({
     expectedTokenVersion: 0,
@@ -546,6 +552,24 @@ describe("refusals that forward nothing", () => {
     expect((await response.json()).error.code).toBe("insufficient_balance");
     expect(fake.requests).toHaveLength(0);
     expect(await countFreeApiSlots(account.userId)).toBe(8);
+  });
+
+  it("answers 403 subscription_required for a key whose owner holds no subscription, charging and holding nothing", async () => {
+    // Arrange
+    const account = await seedAccount({ hasSubscription: false });
+
+    // Act
+    const response = await callApi(account, chatBody());
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect((await response.json()).error.code).toBe("subscription_required");
+    expect(fake.requests).toHaveLength(0);
+    expect(await readTransactions(account.userId)).toHaveLength(0);
+    expect(await countFreeApiSlots(account.userId)).toBe(8);
+    expect(await reserveEverything(account)).toBe(
+      (await readBalance(account.userId)).topupAmount
+    );
   });
 
   it("answers 402 for a key whose monthly limit is spent", async () => {

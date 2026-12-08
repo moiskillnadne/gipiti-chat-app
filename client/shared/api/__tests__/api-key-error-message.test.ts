@@ -28,6 +28,7 @@ describe("getApiKeyFormError", () => {
   it.each([
     ["api_keys_unavailable", "api.apiKeysUnavailable"],
     ["email_not_verified", "api.apiKeyEmailNotVerified"],
+    ["subscription_required", "api.apiKeySubscriptionRequired"],
     ["no_balance", "api.apiKeyNoBalance"],
   ] as const)("gives the %s refusal its own text", (reason, key) => {
     // Act
@@ -141,6 +142,7 @@ describe("getApiKeyFormError", () => {
       forbidden("invalid_password"),
       forbidden("api_keys_unavailable"),
       forbidden("email_not_verified"),
+      forbidden("subscription_required"),
       forbidden("no_balance"),
       new ORPCError("CONFLICT", {
         data: { reason: "api_key_limit_reached", limit: 3 },

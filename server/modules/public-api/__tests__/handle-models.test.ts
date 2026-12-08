@@ -23,6 +23,7 @@ import {
   type PublicApiRequestDeps,
 } from "@/server/modules/public-api/handle-models";
 import { recordApiKeyUse } from "@/server/modules/public-api/record-key-use";
+import { holdsSubscription } from "@/server/modules/subscription/holds-subscription";
 
 vi.mock("@/server/http/rate-limit", () => ({
   checkPublicApiKeyRateLimit: vi.fn(),
@@ -44,6 +45,9 @@ vi.mock(
     authenticateApiKey: vi.fn(),
   })
 );
+vi.mock("@/server/modules/subscription/holds-subscription", () => ({
+  holdsSubscription: vi.fn(),
+}));
 vi.mock("@/server/modules/public-api/record-key-use", () => ({
   recordApiKeyUse: vi.fn(),
 }));
@@ -104,6 +108,7 @@ beforeEach(() => {
   vi.mocked(checkPublicApiKeyRateLimit).mockResolvedValue(ALLOWED);
   vi.mocked(checkPublicApiAccountRateLimit).mockResolvedValue(ALLOWED);
   vi.mocked(authenticateApiKey).mockReset().mockResolvedValue(AUTHENTICATED);
+  vi.mocked(holdsSubscription).mockResolvedValue(true);
   getCatalog.mockResolvedValue(
     catalogOf(PLAIN_ENTRY, TIERED_ENTRY, UNPRICED_ENTRY)
   );
@@ -200,6 +205,39 @@ describe("GET /models, refusals", () => {
     });
     expect(afterTasks).toHaveLength(0);
     expect(getCatalog).not.toHaveBeenCalled();
+  });
+
+  it("answers 403 subscription_required for an owner without a subscription, not counted against the address", async () => {
+    // Arrange
+    vi.mocked(holdsSubscription).mockResolvedValue(false);
+
+    // Act
+    const response = await handleModelsRequest(request(), buildDeps());
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      error: { code: "subscription_required", param: null },
+    });
+    expect(recordPublicApiBadKeyAttempt).not.toHaveBeenCalled();
+    expect(afterTasks).toHaveLength(0);
+    expect(getCatalog).not.toHaveBeenCalled();
+  });
+
+  it("answers 429 for a key over its rate limit without reading the subscription", async () => {
+    // Arrange
+    vi.mocked(checkPublicApiKeyRateLimit).mockResolvedValue({
+      success: false,
+      remaining: 0,
+      reset: 1_042_000,
+    });
+
+    // Act
+    const response = await handleModelsRequest(request(), buildDeps());
+
+    // Assert
+    expect(response.status).toBe(429);
+    expect(holdsSubscription).not.toHaveBeenCalled();
   });
 
   it.each(["unknown", "revoked", "expired"] as const)(

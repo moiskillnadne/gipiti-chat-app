@@ -5,7 +5,6 @@ import { isUniqueViolation } from "@/server/db/unique-violation";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import {
   checkIntentEligibility,
-  holdsSubscription,
   type IntentEligibility,
 } from "@/server/modules/payments/check-intent-eligibility";
 import {
@@ -25,6 +24,7 @@ import type {
   IntentPlan,
   PaymentIntentWithPlan,
 } from "@/server/modules/payments/queries/payment-intent-with-plan";
+import { holdsSubscription } from "@/server/modules/subscription/holds-subscription";
 import { getUserById } from "@/server/modules/users/queries/get-by-id";
 
 const SESSION_ID_RANDOM_BYTES = 28;

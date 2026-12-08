@@ -457,6 +457,7 @@ describe("POST /me/api-keys", () => {
   it.each([
     ["unavailable", "api_keys_unavailable"],
     ["email_not_verified", "email_not_verified"],
+    ["subscription_required", "subscription_required"],
     ["no_balance", "no_balance"],
     ["invalid_password", "invalid_password"],
   ] as const)("answers 403 for %s", async (kind, reason) => {

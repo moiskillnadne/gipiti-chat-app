@@ -237,6 +237,15 @@ export const seedActiveUserSubscription = async ({
   });
 };
 
+/** Give a user an active subscription on a fresh plan (`holdsSubscription` is true). */
+export const seedActiveSubscription = async (userId: string): Promise<void> => {
+  await seedActiveUserSubscription({
+    userId,
+    subscriptionId: await seedSubscriptionPlan(),
+    externalSubscriptionId: `sub_${randomUUID()}`,
+  });
+};
+
 /** Every account stored under an (already normalized) email address. */
 export const readUsersByEmail = async (email: string): Promise<User[]> =>
   await db.select().from(user).where(eq(user.email, email));

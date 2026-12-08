@@ -11,6 +11,7 @@ export const KNOWN_API_KEY_STATUSES = ["active", "revoked", "expired"] as const;
 export const KNOWN_API_KEY_ACCESS_STATES = [
   "available",
   "email_not_verified",
+  "subscription_required",
   "no_balance",
   "disabled",
 ] as const;
@@ -19,6 +20,7 @@ export const KNOWN_API_KEY_ACCESS_STATES = [
 export const KNOWN_API_KEY_FORBIDDEN_REASONS = [
   "api_keys_unavailable",
   "email_not_verified",
+  "subscription_required",
   "no_balance",
   "invalid_password",
   "cross_site_request",
@@ -98,7 +100,7 @@ export const apiKeyListSchema = z.object({
   access: z.object({
     state: openEnum(KNOWN_API_KEY_ACCESS_STATES).meta({
       description:
-        "Whether a key may be created now: `available`; `email_not_verified` (confirm the email first); `no_balance` (the balance must be positive); `disabled` (the feature is off for this account).",
+        "Whether a key may be created now: `available`; `email_not_verified` (confirm the email first); `subscription_required` (keys work only while the account holds a subscription); `no_balance` (the balance must be positive); `disabled` (the feature is off for this account).",
     }),
   }),
   limits: z.object({

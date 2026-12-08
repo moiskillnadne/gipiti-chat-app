@@ -72,6 +72,8 @@ const getForbiddenError = (reason: string | undefined): ApiKeyFormError => {
       return toFormError("form", keys.apiKeysUnavailable);
     case "email_not_verified":
       return toFormError("form", keys.apiKeyEmailNotVerified);
+    case "subscription_required":
+      return toFormError("form", keys.apiKeySubscriptionRequired);
     case "no_balance":
       return toFormError("form", keys.apiKeyNoBalance);
     default:

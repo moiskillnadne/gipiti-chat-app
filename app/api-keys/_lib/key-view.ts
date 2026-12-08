@@ -36,6 +36,7 @@ export const resolveAccessView = (
     case "available":
       return "available";
     case "email_not_verified":
+    case "subscription_required":
     case "no_balance":
       return "gate";
     default:
@@ -48,6 +49,7 @@ export type CreateBlock =
   | "none"
   | "limit"
   | "no_balance"
+  | "subscription_required"
   | "email_not_verified"
   | "unavailable";
 
@@ -63,6 +65,8 @@ export const resolveCreateBlock = (
       return hasReachedKeyLimit(list) ? "limit" : "none";
     case "email_not_verified":
       return "email_not_verified";
+    case "subscription_required":
+      return "subscription_required";
     case "no_balance":
       return "no_balance";
     default:

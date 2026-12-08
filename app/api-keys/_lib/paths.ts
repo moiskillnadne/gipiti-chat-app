@@ -9,3 +9,6 @@ export const VERIFY_EMAIL_PATH = "/subscription/verify-email";
 
 /** The balance page, where a top-up starts. */
 export const BALANCE_PATH = "/subscription";
+
+/** Where a subscription is bought. */
+export const MANAGE_SUBSCRIPTION_PATH = "/manage-subscription";

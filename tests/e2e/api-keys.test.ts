@@ -10,8 +10,10 @@ import {
   apiKey,
   balance,
   currency,
+  subscription,
   transaction,
   user,
+  userSubscription,
 } from "@/server/db/schema";
 import { TIMEOUTS } from "../fixtures";
 import { LoginPage } from "../pages/auth";
@@ -33,6 +35,7 @@ const COPY_MODEL_ID_REGEX = /Скопировать идентификатор/;
 const SEED_PASSWORD = "TestPassword123!";
 const STALE_AFTER_MS = 60 * 60 * 1000;
 const SEED_BALANCE_MINOR = 100_000;
+const SUBSCRIPTION_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
 const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 
 type SeededAccount = { userId: string; email: string };
@@ -71,15 +74,17 @@ async function sweepStaleAccounts(): Promise<void> {
   });
 }
 
-/** An account of its own, with a RUB balance; `isEmailVerified` and the balance can be switched off. */
+/** An account of its own, with a RUB balance and an active subscription; each of the three can be switched off. */
 async function seedAccount({
   email,
   isEmailVerified = true,
   balanceMinor = SEED_BALANCE_MINOR,
+  hasSubscription = true,
 }: {
   email: string;
   isEmailVerified?: boolean;
   balanceMinor?: number;
+  hasSubscription?: boolean;
 }): Promise<SeededAccount> {
   return await withDatabase(async (db) => {
     await db
@@ -100,6 +105,22 @@ async function seedAccount({
       subscriptionAmount: 0,
       topupAmount: balanceMinor,
     });
+    if (hasSubscription) {
+      const [plan] = await db
+        .insert(subscription)
+        .values({ code: `e2e_api_keys_${randomUUID()}` })
+        .returning({ id: subscription.id });
+      const periodEnd = new Date(Date.now() + SUBSCRIPTION_PERIOD_MS);
+      await db.insert(userSubscription).values({
+        userId: account.id,
+        subscriptionId: plan.id,
+        currencyCode: "RUB",
+        status: "active",
+        currentPeriodStart: new Date(),
+        currentPeriodEnd: periodEnd,
+        nextBillingDate: periodEnd,
+      });
+    }
 
     return { userId: account.id, email };
   });
@@ -166,7 +187,16 @@ const countKeysOf = async (userId: string): Promise<number> =>
 
 const removeAccount = async (email: string): Promise<void> => {
   await withDatabase(async (db) => {
+    // The plan of a seeded subscription is not removed with the account.
+    const plans = await db
+      .select({ id: userSubscription.subscriptionId })
+      .from(userSubscription)
+      .innerJoin(user, eq(user.id, userSubscription.userId))
+      .where(eq(user.email, email));
     await db.delete(user).where(eq(user.email, email));
+    for (const plan of plans) {
+      await db.delete(subscription).where(eq(subscription.id, plan.id));
+    }
   });
 };
 
@@ -253,6 +283,20 @@ test.describe("API keys page", () => {
     const html = await page.content();
     expect(html).not.toContain(secret);
     expect(html).not.toMatch(FULL_KEY_REGEX);
+  });
+
+  test("an account without a subscription sees the subscription step and its link", async ({
+    page,
+  }) => {
+    await seedAccount({ email, hasSubscription: false });
+    await signIn(page, email);
+
+    await page.goto("/api-keys");
+
+    await expect(page.getByText("Оформите подписку").first()).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Оформить подписку" })
+    ).toHaveAttribute("href", "/manage-subscription");
   });
 
   test("a wrong password keeps the form open with the reason and creates nothing", async ({

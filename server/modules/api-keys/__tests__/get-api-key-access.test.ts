@@ -3,9 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { User } from "@/server/db/schema";
 import { getApiKeyAccess } from "@/server/modules/api-keys/get-api-key-access";
 import { getBalance } from "@/server/modules/billing/balance";
+import { holdsSubscription } from "@/server/modules/subscription/holds-subscription";
 import { getUserById } from "@/server/modules/users/queries/get-by-id";
 
 vi.mock("@/server/modules/billing/balance", () => ({ getBalance: vi.fn() }));
+vi.mock("@/server/modules/subscription/holds-subscription", () => ({
+  holdsSubscription: vi.fn(),
+}));
 vi.mock("@/server/modules/users/queries/get-by-id", () => ({
   getUserById: vi.fn(),
 }));
@@ -33,6 +37,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getUserById).mockResolvedValue(userRow(true));
   vi.mocked(getBalance).mockResolvedValue(balanceOf(0, 5000));
+  vi.mocked(holdsSubscription).mockResolvedValue(true);
 });
 
 describe("getApiKeyAccess", () => {
@@ -70,6 +75,30 @@ describe("getApiKeyAccess", () => {
     // Arrange
     vi.mocked(getUserById).mockResolvedValue(userRow(false));
     vi.mocked(getBalance).mockResolvedValue(null);
+
+    // Act
+    const result = await access();
+
+    // Assert
+    expect(result?.state).toBe("email_not_verified");
+  });
+
+  it("is subscription_required without a held subscription, before no_balance", async () => {
+    // Arrange
+    vi.mocked(holdsSubscription).mockResolvedValue(false);
+    vi.mocked(getBalance).mockResolvedValue(null);
+
+    // Act
+    const result = await access();
+
+    // Assert
+    expect(result?.state).toBe("subscription_required");
+  });
+
+  it("is email_not_verified before subscription_required", async () => {
+    // Arrange
+    vi.mocked(getUserById).mockResolvedValue(userRow(false));
+    vi.mocked(holdsSubscription).mockResolvedValue(false);
 
     // Act
     const result = await access();

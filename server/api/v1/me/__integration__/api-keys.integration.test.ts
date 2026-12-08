@@ -30,6 +30,7 @@ import { chargeUsage } from "@/server/modules/billing/balance";
 import { deleteUsers } from "@/server/modules/projects/__integration__/seed-project-data";
 import {
   closeDatabaseConnection,
+  seedActiveSubscription,
   seedCurrency,
 } from "@/tests/integration/helpers";
 
@@ -43,11 +44,13 @@ const CLIENT_IP = "203.0.113.7";
 type SeedUserInput = {
   isVerified?: boolean;
   topupAmount?: number | null;
+  hasSubscription?: boolean;
 };
 
 const seedUser = async ({
   isVerified = true,
   topupAmount = 5000,
+  hasSubscription = true,
 }: SeedUserInput = {}): Promise<{ id: string; email: string }> => {
   const email = `api-keys-it-${randomUUID()}@example.test`;
   const [created] = await db
@@ -64,6 +67,10 @@ const seedUser = async ({
     await db
       .insert(balance)
       .values({ userId: created.id, currencyCode: "RUB", topupAmount });
+  }
+
+  if (hasSubscription) {
+    await seedActiveSubscription(created.id);
   }
 
   return { id: created.id, email };
@@ -207,6 +214,18 @@ describe("issuing and listing keys against a real database", () => {
 
     // Assert
     expect(result).toEqual({ kind: "email_not_verified" });
+    expect(await countKeysOf(owner.id)).toBe(0);
+  });
+
+  it("refuses an account without a subscription and creates nothing", async () => {
+    // Arrange
+    const owner = await seedUser({ hasSubscription: false });
+
+    // Act
+    const result = await issue(owner.id);
+
+    // Assert
+    expect(result).toEqual({ kind: "subscription_required" });
     expect(await countKeysOf(owner.id)).toBe(0);
   });
 

@@ -19,6 +19,7 @@ import {
   type PublicApiErrorCode,
 } from "@/server/modules/public-api/errors";
 import { recordApiKeyUse } from "@/server/modules/public-api/record-key-use";
+import { holdsSubscription } from "@/server/modules/subscription/holds-subscription";
 
 export type PublicApiRequestDeps = {
   /** The feature flag for the key's owner (evaluated by the route). */
@@ -140,6 +141,15 @@ export const authenticatePublicRequest = async (
   const accountBudget = await checkPublicApiAccountRateLimit(userId);
   if (!accountBudget.success) {
     return { kind: "refused", response: rateLimitedResponse(accountBudget) };
+  }
+
+  // After the limiters, so a throttled client never reaches this query. A key
+  // of an account without a subscription is refused, not revoked.
+  if (!(await holdsSubscription(userId))) {
+    return {
+      kind: "refused",
+      response: buildPublicApiErrorResponse("subscription_required"),
+    };
   }
 
   scheduleKeyUse(deps.runAfterResponse, apiKey.id, now);

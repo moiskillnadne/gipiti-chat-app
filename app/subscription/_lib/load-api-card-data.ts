@@ -9,6 +9,8 @@ export type ApiCardData = {
   activeKeyCount: number | null;
   /** All keys' spend this month, formatted; null when the API has none. */
   spentThisMonthText: string | null;
+  /** True when keys need a subscription the account does not hold. */
+  isSubscriptionRequired: boolean;
 };
 
 /**
@@ -32,13 +34,21 @@ export const loadApiCardData = async (): Promise<ApiCardData | null> => {
       ? formatMoney(spent, await getMinorUnits(spent.currencyCode))
       : null;
 
-    return { activeKeyCount: list.summary.activeCount, spentThisMonthText };
+    return {
+      activeKeyCount: list.summary.activeCount,
+      spentThisMonthText,
+      isSubscriptionRequired: list.access.state === "subscription_required",
+    };
   } catch (error) {
     // Next's own control flow (redirect, not-found, a dynamic bailout) is not a
     // failure of the card.
     unstable_rethrow(error);
     console.error("[api-keys] Could not read the keys for the API card", error);
 
-    return { activeKeyCount: null, spentThisMonthText: null };
+    return {
+      activeKeyCount: null,
+      spentThisMonthText: null,
+      isSubscriptionRequired: false,
+    };
   }
 };

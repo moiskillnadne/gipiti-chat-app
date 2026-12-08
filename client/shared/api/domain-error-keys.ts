@@ -28,6 +28,7 @@ export const DOMAIN_API_ERROR_MESSAGE_KEYS = {
   apiKeyInvalidPassword: "api.apiKeyInvalidPassword",
   apiKeysUnavailable: "api.apiKeysUnavailable",
   apiKeyEmailNotVerified: "api.apiKeyEmailNotVerified",
+  apiKeySubscriptionRequired: "api.apiKeySubscriptionRequired",
   apiKeyNoBalance: "api.apiKeyNoBalance",
   apiKeyLimitReached: "api.apiKeyLimitReached",
   apiKeyInvalidName: "api.apiKeyInvalidName",

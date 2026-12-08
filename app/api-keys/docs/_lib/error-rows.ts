@@ -31,6 +31,11 @@ export const ERROR_ROWS: readonly ErrorRow[] = [
     messageKey: "keySpendLimitReached",
   },
   { code: "api_disabled", status: 403, messageKey: "apiDisabled" },
+  {
+    code: "subscription_required",
+    status: 403,
+    messageKey: "subscriptionRequired",
+  },
   { code: "email_not_verified", status: 403, messageKey: "emailNotVerified" },
   { code: "model_not_found", status: 404, messageKey: "modelNotFound" },
   { code: "model_not_supported", status: 400, messageKey: "modelNotSupported" },

@@ -4134,7 +4134,7 @@
                     "access": {
                       "properties": {
                         "state": {
-                          "description": "Whether a key may be created now: `available`; `email_not_verified` (confirm the email first); `no_balance` (the balance must be positive); `disabled` (the feature is off for this account).",
+                          "description": "Whether a key may be created now: `available`; `email_not_verified` (confirm the email first); `subscription_required` (keys work only while the account holds a subscription); `no_balance` (the balance must be positive); `disabled` (the feature is off for this account).",
                           "type": "string"
                         }
                       },
@@ -4390,7 +4390,7 @@
         ]
       },
       "post": {
-        "description": "The only response that ever carries the full key (`secret`); it cannot be shown again. Needs an access token or a browser session; an API key is not accepted here.\n\nThe checks run in this order. 403 `api_keys_unavailable` (the feature is off for the account), 403 `email_not_verified`, 403 `no_balance` (the balance must be positive), 400 `invalid_name`, `invalid_spend_limit` or `invalid_expiry`, 429 (too many keys made in an hour, or too many wrong passwords), 403 `invalid_password`, 409 `api_key_limit_reached` (with `data.limit`). 503 when the password limits could not be checked.\n\nA notice goes to the account's email after the response. The password is checked under the same limits as a sign-in.",
+        "description": "The only response that ever carries the full key (`secret`); it cannot be shown again. Needs an access token or a browser session; an API key is not accepted here.\n\nThe checks run in this order. 403 `api_keys_unavailable` (the feature is off for the account), 403 `email_not_verified`, 403 `subscription_required` (the account holds no active or cancelled-but-paid subscription), 403 `no_balance` (the balance must be positive), 400 `invalid_name`, `invalid_spend_limit` or `invalid_expiry`, 429 (too many keys made in an hour, or too many wrong passwords), 403 `invalid_password`, 409 `api_key_limit_reached` (with `data.limit`). 503 when the password limits could not be checked.\n\nA notice goes to the account's email after the response. The password is checked under the same limits as a sign-in.",
         "operationId": "me.apiKeys.create",
         "requestBody": {
           "content": {
