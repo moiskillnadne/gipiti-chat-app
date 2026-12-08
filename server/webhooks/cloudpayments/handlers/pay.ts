@@ -24,6 +24,10 @@ import {
   calculateNextBillingDate,
   calculatePeriodEnd,
 } from "@/server/modules/subscription/billing-periods";
+import { toLogSafeError } from "@/server/webhooks/cloudpayments/log-safe-error";
+import { toLogSafePayload } from "@/server/webhooks/cloudpayments/log-safe-payload";
+import { toLogSafeUserSubscription } from "@/server/webhooks/cloudpayments/log-safe-rows";
+
 import {
   findTopupIntent,
   parseWebhookData,
@@ -49,9 +53,11 @@ export async function handlePayWebhook(
     TransactionId,
   } = payload;
 
+  // Never the raw payload: it carries the recurrent card token, the payer's
+  // email, card digits and IP address.
   console.log(
     "[CloudPayments:Pay] Payload: ",
-    JSON.stringify(payload, null, 2)
+    JSON.stringify(toLogSafePayload(payload), null, 2)
   );
 
   if (!AccountId) {
@@ -107,7 +113,7 @@ export async function handlePayWebhook(
 
   console.log(
     "[CloudPayments:Pay] User Subscription by External Subscription ID: ",
-    JSON.stringify(existingSubscription, null, 2)
+    JSON.stringify(toLogSafeUserSubscription(existingSubscription), null, 2)
   );
 
   // Resolve the subscription code. The catalog Subscription is the source of
@@ -432,7 +438,12 @@ export async function handlePayWebhook(
 
     return Response.json({ code: 0 });
   } catch (error) {
-    console.error("[CloudPayments:Pay] Error processing pay webhook:", error);
+    // A failed query's message lists its bound values, the card token among
+    // them, so the error is never logged as it is.
+    console.error(
+      "[CloudPayments:Pay] Error processing pay webhook:",
+      toLogSafeError(error)
+    );
     return Response.json({ code: 13 });
   }
 }

@@ -77,7 +77,13 @@ export async function POST(request: Request): Promise<Response> {
       payload = JSON.parse(rawBody);
     }
   } catch (error) {
-    console.error("[CloudPayments] Error parsing webhook payload:", error);
+    // Only the error's name: a JSON syntax error quotes a piece of the body,
+    // and the body holds the payer's email and the card token.
+    console.error(
+      "[CloudPayments] Error parsing webhook payload:",
+      error instanceof Error ? error.name : typeof error,
+      `(body length: ${rawBody.length})`
+    );
     return Response.json({ code: 13 });
   }
 
