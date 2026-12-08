@@ -53,7 +53,8 @@ export function ComposerActions({
   recordingRow,
 }: ComposerActionsProps) {
   const tInput = useTranslations("chat.input");
-  const isInSendGrace = useSendGraceAfterStop(isStreaming);
+  const { isInSendGrace, noteStopRequested } =
+    useSendGraceAfterStop(isStreaming);
 
   if (isVoiceActive) {
     return recordingRow;
@@ -95,6 +96,7 @@ export function ComposerActions({
             data-testid="stop-button"
             onClick={(event) => {
               event.preventDefault();
+              noteStopRequested();
               onStop();
             }}
             type="button"
@@ -113,7 +115,8 @@ export function ComposerActions({
             data-testid="send-button"
             disabled={isSendDisabled}
             onClick={(event) => {
-              // A double-click on stop must not submit what is typed.
+              // A double-click on stop must not submit what is typed. An answer
+              // that ended by itself starts no grace: this click then sends.
               if (isInSendGrace()) {
                 event.preventDefault();
               }
