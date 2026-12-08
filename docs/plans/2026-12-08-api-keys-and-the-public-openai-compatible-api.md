@@ -1,0 +1,311 @@
+---
+date: 2026-12-08
+status: accepted
+session: c90625d5-a148-4c57-85b7-d48671f4e107
+---
+
+# API keys and the public OpenAI-compatible API
+
+## Context
+
+A user of GIPITI wants to spend the account's balance outside the website: in Cursor,
+Dictator by Telegram, Cline, Open WebUI, n8n, or a script. This plan adds API keys that a
+user issues in the account, and a public API in the OpenAI format that accepts such a key,
+forwards the request to Vercel AI Gateway and charges the same balance the chat uses. One
+account, one balance; the chat is unchanged.
+
+Requirements, the owner's decisions of 2026-12-07 and the chosen mockups are in
+`docs/plans/api-keys/requirements.md` (section 7) and `docs/plans/api-keys/mockups.html`.
+This plan is how to build them. Decisions that shape it:
+
+| Decision | Value |
+|---|---|
+| Who may use the API | verified email and a positive balance; no card payment or subscription needed |
+| Price | provider cost x 1.5 (`API_USAGE_MARKUP`), the chat stays at x 2 |
+| First version | `GET /models`, `POST /chat/completions`, `POST /responses`, the Cursor path; text models only |
+| Address | `https://api.gipiti.ru/v1`, connected by the owner after the code is done; until then the same handlers answer at `https://gipiti.ru/api/public/v1` |
+| Key | `sk-gipiti-` + 40 base62 + 6 checksum characters; only its SHA-256 is stored; shown once |
+| Protection | password to create a key; monthly spend limit per key (optional, 1 000 RUB suggested); optional expiry; 10 active keys; email on a new key; password reset by email and "log out everywhere" revoke all keys |
+| Rollout | flag `isApiKeysEnabled`, off by default, testers first; open to all after Vercel answers about its AUP and the offer is updated |
+| Screens | entry: card on `/subscription` (no sidebar item); list: strict list; create: with limits; spend: filter in the usage table only |
+| Merges | as in Phase 5: a PR that does not change production behaviour is merged after green CI and the `review` agent; a PR marked **[owner]** waits for "Да, влить" |
+| Spike | approved: 10 to 20 real requests to the gateway from a local script |
+
+## Approach
+
+A thin proxy to the gateway's HTTP interface, not a second translation through the AI SDK:
+the gateway already normalises Cursor's bodies, Responses and (later) the Anthropic format.
+The chat handlers are not reused (they are tied to a chat row, UI messages, the GIPITI
+system prompt and the app's tools). What is reused: `chargeUsage`
+(`server/modules/billing/balance.ts`), the turn slots (`turn-slots.ts`), the FX and
+balance reads, `authenticateCredentials` for the password check, the email sender pattern
+(`server/modules/email/send-password-changed.ts`), the limiter pattern
+(`server/http/rate-limit.ts`), the flag pattern (`server/flags.ts`, `isTopupEnabled`).
+
+One request through the public API:
+
+1. Read the key from `Authorization: Bearer`. Check shape and checksum without the
+   database, then find the row by hash. Wrong or unknown key: 401, counted against a
+   per-IP limiter.
+2. Key not revoked and not expired; flag on for the owner of the key; email verified.
+3. Limiters per key and per account; a turn slot of a new kind `api` (own limit, so key
+   traffic never takes the web chat's slots).
+4. Budget check, fail-closed: a `Balance` row and an FX rate must exist (the chat charges
+   nothing in that case; the API refuses). Worst-case cost = estimated input tokens x
+   input price + `max_tokens` x output price, x FX x 1.5. It must fit the spendable
+   balance minus the estimates of the account's requests still in flight (a Redis hold,
+   so N parallel requests cannot each spend the whole balance), and the rest of the key's
+   monthly limit. `max_tokens` missing or too large is lowered to what the budget pays
+   for; if that is below a small floor, 402.
+5. Replace the short model id with the gateway id, force usage reporting in the stream,
+   forward, and pipe the answer back unchanged.
+6. Charge after the answer, also when the client went away mid-stream (the upstream is
+   read to its end inside `after()`), with the key's id on the `Transaction` row. Release
+   the hold and the slot after the charge.
+
+Code layout (`server/modules/` may not import `next`, so the route files stay thin and
+pass `after` in):
+
+- `server/modules/api-keys/`: key format, hashing, queries, the services
+  (`createApiKey`, `listApiKeys`, `updateApiKey`, `revokeApiKey`, `revokeAllApiKeys`),
+  access rule, policy constants.
+- `server/modules/public-api/`: key authentication, model resolution, price table,
+  cost estimate, budget check and holds, stream usage reader, OpenAI-format errors, the
+  request handlers (plain `Request` in, `Response` out).
+- `server/integrations/ai-gateway/`: the raw HTTP client (`AI_GATEWAY_API_KEY`, the
+  per-user `ai-reporting-user` header) and the catalog fetch
+  (`https://ai-gateway.vercel.sh/v1/models`, today only read by
+  `scripts/fetch-gateway-models.ts`).
+- `app/api/public/v1/{models,chat/completions,responses}/route.ts` and
+  `app/api/public/cursor/v1/chat/completions/route.ts`, `maxDuration = 800`.
+- `server/api/v1/me/api-keys/` (contract, router) and `server/api/v1/api-models/` for the
+  management endpoints, which take a session (cookie or session token), never an API key.
+- `app/api-keys/` (page, `_components/`, `_lib/` loader with `createServerCaller()`),
+  `app/api-keys/docs/` for the instructions and price page.
+
+## Order of work
+
+Linear: one issue in team `GIPITI` for the feature; its id goes in every commit and PR
+title. Each PR is cut from `origin/main` with base `main`. Roles: a Sonnet subagent
+writes the code from a brief, the `review` agent on Opus criticises the diff, the main
+session writes briefs, runs the checks, reads the diff last and opens the PR.
+
+### Step 0. Spike (no application code)
+
+A throwaway script in the scratchpad, run with `--env-file=.env.local` (the file is not
+read), on the cheapest models. Findings go to `docs/plans/api-keys/spike-findings.md`.
+Questions:
+
+1. Does a raw `POST /v1/chat/completions` answer carry the request's cost, streamed
+   (with `stream_options.include_usage`) and not streamed? Which field?
+2. `GET /v1/generation?id=`: which fields, how long until it stops answering 404.
+3. The same two for `POST /v1/responses`.
+4. Does `/cursor/v1/chat/completions` accept a Cursor-shaped body that `/v1` refuses?
+5. After the client aborts: does the upstream keep generating, and is usage still
+   obtainable?
+6. Catalog coverage: does every visible text model of `lib/ai/models.ts` have input and
+   output prices in the catalog? Cached-input and reasoning prices?
+7. `max_tokens` against `max_completion_tokens` on reasoning models.
+
+The answer picks the cost source for step 6 above, in this order of preference: the cost
+in the answer; the `generation` lookup with retries inside `after()`; tokens x the price
+table. The plan below holds for all three; only `charge-api-usage.ts` differs. If the
+spike shows that none of the three gives a trustworthy cost, the work stops and the
+owner is asked.
+
+**Outcome (2026-12-08):** the cost is in the answer itself, in every mode, so the first
+source is used; details and the decisions taken from the spike are in
+`docs/plans/api-keys/spike-findings.md`. Two things differ from the text above: the
+`ai-reporting-user` header is not sent (it costs $0.000075 per request), and the answer
+is not piped back fully unchanged: the gateway's cost and routing metadata are removed
+from it.
+
+### PR 1. Keys: table, module, flag
+
+> Note: the plan said `0052_api_key.sql`; main has moved on (`0052_chat_model_id`,
+> `0053_voice_session`), so the migration is `0054_api_key.sql` and PR 4 takes the next free number.
+
+- Migration `0054_api_key.sql` + journal entry, `apiKey` in `server/db/schema.ts`:
+  `id`, `user_id` (cascade), `name` varchar(64), `key_hash` (unique), `key_prefix`,
+  `key_last4`, `spend_limit_minor` bigint null, `expires_at` null, `created_at`,
+  `last_used_at` null, `revoked_at` null, `revoked_reason` varchar(32) null; index on
+  `user_id`.
+- `server/modules/api-keys/`: `key-format.ts` (generate with `crypto.randomBytes`,
+  parse, CRC32 checksum), `hash-key.ts`, `policy.ts` (`MAX_ACTIVE_API_KEYS = 10`,
+  `LAST_USED_WRITE_INTERVAL_MS`), `queries/`, and the services. `createApiKey` counts
+  and inserts under a lock on the user's row, so two parallel creates cannot pass 10.
+- `isApiKeysEnabled` in `server/flags.ts` (copy of `isTopupEnabled`, default false) and
+  in `app/.well-known/vercel/flags/route.ts`.
+- Unit tests (format, checksum, policy) and integration tests (create, limit, revoke,
+  hash lookup, cascade).
+
+### PR 2. Management endpoints on v1
+
+- `GET /me/api-keys` -> `{ items, access, limits: { maxKeys }, baseUrl, summary }`.
+  A key on the wire: `{ id, name, displayKey, status (open enum: active, revoked,
+  expired), spendLimit (Money | null), spentThisMonth (Money), expiresAt, createdAt,
+  lastUsedAt, revokedAt }`. `access.state` (open enum): `available`,
+  `email_not_verified`, `no_balance`, `disabled`.
+- `POST /me/api-keys` `{ name, spendLimitMinor?, expiresAt?, password }` -> 201
+  `{ key, secret }`; the only response that ever carries the full key. The password goes
+  through `authenticateCredentials` (its login limits apply). Refusals: 403 with
+  `data.reason` `api_keys_unavailable`, `email_not_verified`, `no_balance`,
+  `invalid_password`; 409 `api_key_limit_reached` with `data.limit`.
+- `PATCH /me/api-keys/{keyId}` (name, limit, expiry), `DELETE /me/api-keys/{keyId}`
+  (revoke; repeat is 204; another user's key is 404).
+- `sendApiKeyCreatedEmail` + template in `server/modules/email/`.
+- A limiter for key creation in `server/http/rate-limit.ts`.
+- `spentThisMonth` is zero until PR 4 gives `Transaction` its key column; the field is
+  in the contract from the start.
+- `pnpm api:spec`, `caller-access-http.test.ts` rows, unit and integration tests, texts
+  for the new codes in `messages/ru.errors.json`.
+
+### PR 3. Password reset and "log out everywhere" revoke all keys **[owner]**
+
+- `revokeAllApiKeys(userId, reason, tx)` called inside the transactions of
+  `revokeAllAuthSessions` (`server/modules/auth/queries/auth-sessions.ts`) and of
+  `updateUserPassword` (`server/modules/users/queries/update-user-password.ts`).
+  `updateUserPassword` also serves `changePassword`, which must not revoke keys, so it
+  gets an explicit parameter and only `resetPassword` sets it.
+- Integration tests for both paths and for "a plain password change leaves keys alive".
+- Characterization tests of the auth entry points must pass unchanged.
+
+### PR 4. Billing for key traffic **[owner]**
+
+- Migration `<next free number>_transaction_api_key.sql`: `Transaction.api_key_id` uuid null,
+  references `ApiKey` on delete set null; a partial index
+  `(api_key_id, created_at) WHERE api_key_id IS NOT NULL` (small, so building it does
+  not hold the table for long).
+- `API_USAGE_MARKUP = 1.5` in `lib/billing/constants.ts`. `chargeUsage` takes optional
+  `apiKeyId` and `markup` (default `USAGE_MARKUP`); the chat's calls are untouched.
+- `server/modules/billing/`: `TurnSlotKind` gains `api` with its own limit;
+  `getApiKeySpendSince` (sum of debits of a key; the month starts at 00:00 Moscow time
+  on the 1st); the budget check of step 4 above with the in-flight holds (Redis, with an
+  in-memory fallback as the turn slots have).
+- `spentThisMonth` of PR 2 now reads real numbers.
+- Unit and integration tests; `pnpm check:characterization-diff` must stay clean (the
+  pinned behaviour of `chargeUsage` does not change).
+
+### PR 5. Public API, read side: `/models`, key authentication, prices
+
+- `lib/ai/gateway-model-ids.ts`: the short id -> gateway id map for text models, which
+  today exists only as literals inside `customProvider` in `lib/ai/providers.ts`;
+  `providers.ts` reads from it (mechanical, guarded by `model-registry.test.ts`, which
+  gains a check that every visible text model has an entry).
+- `server/integrations/ai-gateway/`: catalog fetch with a zod schema, cached for an hour
+  (Redis, in-memory fallback), the last good copy kept when a refresh fails.
+- `server/modules/public-api/`: `authenticate-key.ts`, `resolve-model.ts`,
+  `model-pricing.ts`, `errors.ts` (`{ error: { message, type, code } }`, Russian and
+  English text), `handle-models.ts`.
+- `app/api/public/v1/models/route.ts`; limiters per key, per account and per IP for bad
+  keys. No CORS headers. Neither the key nor `Authorization` is ever logged.
+- `next.config.ts`: `rewrites()` with `beforeFiles` for host `api.gipiti.ru`
+  (`/v1/:path*` -> `/api/public/v1/:path*`, `/cursor/v1/:path*` likewise) and a redirect
+  of every other path on that host to `https://gipiti.ru`. Inert until the DNS exists.
+  `proxy.ts` needs no change: `/v1/*` falls through it untouched.
+- `GET /api/v1/api-models` (session auth): ids, names, providers and prices per 1M
+  tokens in the account's currency with the 1.5 markup, for the price page.
+
+### PR 6. Public API, paid side: `/chat/completions`, `/responses`, Cursor path **[owner]**
+
+- `server/integrations/ai-gateway/gateway-http.ts` (raw `fetch`, abort signals,
+  timeouts), `server/modules/public-api/`: `estimate-cost.ts`, `stream-usage.ts` (reads
+  usage and the generation id out of the SSE stream without changing a byte),
+  `charge-api-usage.ts` (cost source per the spike; a failed charge is logged with the
+  key id and the generation id and never breaks the answer), `handle-chat-completions.ts`,
+  `handle-responses.ts`.
+- Route files with `maxDuration = 800`; `after()` passed in from the route.
+- Image and video model ids answer a clear 400; request body size is capped.
+- Integration tests against a local fake of the gateway (as the upload tests do for the
+  Blob store): charge written with the key id and markup 1.5, hold released, 402 on an
+  empty balance and on a spent key limit, charge after a client abort, no charge and a
+  released hold on an upstream 5xx.
+- Built on PR 4; opened once PR 4 is merged.
+
+### PR 7. Web: keys page and the entry card
+
+- `app/api-keys/page.tsx` (list A, empty state, "not available" state with the two
+  conditions, phone layout), dialogs for create (variant B), "key created" (copy, shown
+  once), details, revoke; `_lib/load-api-keys-page-data.ts`; hooks over
+  `api.me.apiKeys.*` with one SWR key in `client/shared/api/swr-keys.ts`.
+- "API" card on `/subscription` (`app/subscription/page.tsx`, before
+  `TransactionHistoryCard`), shown only when the flag is on.
+- `/api-keys` added to `PROTECTED_ROUTE_PATTERNS` in `proxy.ts`; the page is
+  `notFound()` when the flag is off.
+- Strings in `messages/ru.json` (`apiKeys.*`), error texts through
+  `client/shared/api/errors.ts`. Styles from the account pages' CSS module; components
+  under 200 lines.
+- Playwright e2e: create a key, see it once, revoke it.
+
+### PR 8. Web: instructions and prices page, API filter in the usage table
+
+- `app/api-keys/docs/page.tsx`: connection steps (base URL, Cursor, generic OpenAI
+  client), model ids and prices from `GET /api-models`, the error table.
+- `GET /me/billing/transactions` gains an optional `source` (`chat` | `api`) and the DTO
+  an `apiKeyName` (both additive); `list-transactions-page.ts` filters and joins;
+  `components/token-history-table.tsx` gets the "Все / Чаты / API" control (visible when
+  the flag is on) and `getTransactionPageKey` a slot for it; the pager's cursor stack
+  resets when the filter changes. The row title falls back to "API · <key name>".
+- Needs PR 4 and PR 5.
+
+### PR 9. Docs
+
+`CLAUDE.md` (the public API, the module layout, the flag, the "Live so far" line), the
+plan's implementation notes and `status: done`, `requirements.md` where the build
+departed from it, `.env.example` if a variable was added. The files of
+`docs/plans/api-keys/` are committed with PR 1.
+
+### What the owner sees when he returns
+
+PRs 1, 2, 5, 7 merged (if green and reviewed); PRs 3 and 4 open and waiting; PR 6 and
+PR 8 prepared on top of PR 4 and opened as soon as it is merged. Then the owner's own
+steps, which I will list again at the end:
+
+1. Create the flag `isApiKeysEnabled` in Vercel and turn it on for testers.
+2. `api.gipiti.ru`: DNS, the domain in Vercel, a Firewall exception for the host (and
+   for `/api/public/` until then).
+3. Send the letter to Vercel (`docs/plans/api-keys/vercel-aup-letter.md`).
+4. Try a key in Cursor and in Dictator on production with the tester flag.
+5. The offer text, before opening to everyone.
+
+## Not in this plan
+
+- `POST /messages` (Claude Code), speech recognition, image and video generation,
+  embeddings.
+- Pausing a key after a series of failed requests (the requirements list it; the
+  limiters cover the first version) and the GitHub secret scanning registration. Both
+  are the second stage.
+- IP allow lists and per-model restrictions of a key.
+- A public developer page on the marketing site.
+
+## Risks
+
+| Risk | Handling |
+|---|---|
+| Vercel's AUP may forbid this use of the gateway | flag off for everyone but testers until Vercel answers in writing |
+| No trustworthy cost for raw HTTP | the spike runs first; three sources in order of preference; stop and ask if none works |
+| A request costing more than the balance | worst-case estimate, `max_tokens` lowered to the budget, in-flight holds; `chargeUsage` still floors at zero, so what is left of the risk is the error of the input estimate |
+| Bonus farming through the API (decision 2 allows bonuses) | verified email, disposable domains refused at sign-up, limiters, holds; watched during the tester phase |
+| Charge lost when the client disconnects | upstream read to its end in `after()`; integration test |
+| The catalog has no price for a model | that model is not listed in `/models` and is refused, never served unpriced |
+| `providers.ts` refactor breaks the chat | mechanical change, registry test, `review` agent, local chat turn before the PR |
+| Migration on `Transaction` in production | nullable column, partial index, in an **[owner]** PR |
+| Leaked key | hash only, shown once, instant revoke, spend limit, email on creation, no access to the internal API |
+| Long streams on Vercel | `maxDuration = 800` as the chat route; upstream timeouts on every call |
+
+## Verification
+
+- Every PR: `pnpm check`; `pnpm test:integration` when the database is touched;
+  `pnpm api:spec` when a contract changes; `pnpm check:characterization-diff`.
+- Every PR with logic: the `review` agent on Opus before the merge, findings fixed in
+  the same PR.
+- Local end to end (dev server, `mcp-tester`, the flag turned on with the
+  `vercel-flag-overrides` cookie): create a key in the browser pane and compare the
+  screens with the mockups; `curl` `GET /api/public/v1/models`, a streamed and a plain
+  `chat/completions`, a `responses` call; check the `Transaction` row (key id, markup
+  1.5, amount) and the balance; revoke the key and see 401; set a 1 RUB key limit and
+  see 402; an internal `/api/v1/me` call with the API key answers 401.
+- After each merge: production deployment and runtime errors through the Vercel MCP
+  tools; with the flag off, `GET https://gipiti.ru/api/public/v1/models` with a made-up
+  key answers 401 in the OpenAI error format.
+- Live clients (Cursor, Dictator): the owner, with the tester flag, once the host is up.

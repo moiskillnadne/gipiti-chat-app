@@ -1,0 +1,241 @@
+# AI Gateway over raw HTTP: spike findings (GIPITI-278)
+
+Run on 2026-12-08 with a throwaway script (not in the repository): 14 paid requests on
+`openai/gpt-5.4-nano`, `alibaba/qwen3.7-flash` and `deepseek/deepseek-v4-flash`, about
+$0.002 in total. The first section is what the build takes from it; the rest is the
+evidence as the spike recorded it.
+
+## Decisions for the build
+
+1. **Cost source: the answer itself.** Bill `gatewayCost` (what the gateway debits),
+   falling back to `cost`: `choices[0].message.provider_metadata.gateway` for a plain
+   chat completion, `choices[0].delta.provider_metadata.gateway` in the last chunk of a
+   stream, top-level `provider_metadata.gateway` for Responses, and
+   `response.provider_metadata.gateway` in `response.completed` for a Responses stream.
+2. **A client that leaves is still charged.** The gateway does not stop the upstream
+   when its client disconnects, and it debits the full run. Our handler therefore keeps
+   reading the gateway's stream to its end inside `after()` and takes the cost from the
+   last chunk as usual.
+3. **Fallback: the generation lookup.** If the upstream read fails before the cost
+   chunk, `GET /v1/generation?id=` is polled (first try after about 8 s, until about
+   40 s; it answered between 7.7 and 15.7 s). The id is on every chunk and in the
+   `x-generation-id` header of a stream. If the lookup also fails, the charge is the
+   pre-flight estimate and the event is logged with the generation id.
+4. **No `ai-reporting-user` header in the first version.** It adds $0.000075 to every
+   request. Attribution stays in our own `Transaction` rows (user and key).
+5. **`max_tokens` is a budget hint, not a cap.** `alibaba/qwen3.7-flash` spent 1 020 to
+   2 782 completion tokens with `max_tokens: 64` (reasoning tokens). The pre-flight
+   estimate can therefore be exceeded; the in-flight holds and the floor at zero in
+   `chargeUsage` bound the loss to what is on the balance.
+6. **Estimates and the price page use the catalog's `input` and `output` prices**
+   (strings, USD per token). For the 18 models with token-count tiers the estimate
+   takes the highest tier; the price page shows the base price and says that long
+   contexts cost more. The charge never uses the table: it uses the gateway's number.
+7. **Cursor path confirmed.** `/cursor/v1/chat/completions` accepts flat tools and
+   Responses-shaped bodies that `/v1/chat/completions` refuses with 400, and answers
+   with a normal chat completion carrying the same cost fields. Our Cursor route
+   forwards to it.
+8. **What the client does not get back.** `provider_metadata.gateway` (routing
+   internals and our cost in USD) and the cost fields of `usage` (`cost`,
+   `market_cost`, `gateway_cost`, `cost_details`, `is_byok`) are removed from the
+   answer and from the last chunk; token counts stay. Everything else is passed
+   through byte for byte. This departs from "unchanged" in the plan.
+9. **Token counts.** `usage.completion_tokens` in the answer includes reasoning
+   tokens; `tokens_completion` in the lookup does not. Nothing in billing depends on
+   token counts except the fallback of last resort.
+
+Not tested by the spike and checked later on live clients: streaming and a real tool
+call on the Cursor path, the exact tool `type` Cursor sends, Dictator.
+
+## Evidence
+
+
+Models used: `openai/gpt-5.4-nano` (reasoning, `max_tokens` and `max_completion_tokens` both tested), `alibaba/qwen3.7-flash` (cheapest in the app's list, reasoning), `deepseek/deepseek-v4-flash` (reasoning). All three are gateway ids from `lib/ai/providers.ts`.
+
+Paid requests: 14 in total (12 + 2). Two of them came back 400 and were probably not billed, but they are counted. Total spend is well under one cent (sum of the `cost` fields seen is about $0.002).
+
+### Conclusion
+
+Order of preference for billing a raw-HTTP request:
+
+(a) A cost field inside the answer: USABLE, and it is the best source. Every successful response (chat completions non-streamed and streamed, responses non-streamed and streamed, and the `/cursor/v1` path) carries the cost in USD:
+- chat non-streamed: `choices[0].message.provider_metadata.gateway.cost` (string) and `usage.cost` (number)
+- chat streamed: in the LAST chunk (the one with `finish_reason`), `choices[0].delta.provider_metadata.gateway.cost` and `usage.cost`. Sent even WITHOUT `stream_options.include_usage`.
+- responses non-streamed: `provider_metadata.gateway.cost` at the top level of the response object
+- responses streamed: `response.provider_metadata.gateway.cost` inside the terminal `response.completed` event
+- Caveat 1: `cost` is the inference price only. The amount debited from the gateway balance is `gatewayCost` = `cost + surchargeCost`. Sending `ai-reporting-user` added a surcharge of $0.000075 per request (`reportingTagWriteCost`), so the app must not forward that header (or must bill `gatewayCost`).
+- Caveat 2: if the client aborts a stream, the cost chunk is never read (the cost chunk is the last one). See (b).
+
+(b) The generation lookup (`GET /v1/generation?id=gen_...`): WORKS, returns `total_cost`, `gateway_cost`, `market_cost`, tokens, model, provider. Observed delay before it stops answering 404: 7.7 s to 15.7 s (10 lookups, median about 10 s). It is a fallback for the aborted-stream case: a record appeared 13.2 s after the abort, for the full run to the token limit. The generation id is known before the abort (it is the `id` of every chunk and the `x-generation-id` response header on streams).
+
+(c) `usage` tokens x catalog prices: matched the gateway's own number exactly for all three non-streamed requests (difference 0 to 1.7e-21 USD, floating point noise), for plain requests with no cache, no tiers, no surcharge. It is not reliable in general: 18 of the app's 62 models have `input_tiers`/`output_tiers`, 11 have `varies_by_provider`, and cache reads/writes, reporting surcharges and web search have their own prices. Use it only as a last-resort estimate.
+
+Paid requests made: 14.
+
+### 1. Chat completions, non-streamed: where is the cost
+
+Answer: yes. Cost in USD is inside the body, in two places, and the generation id is in two places.
+
+- `choices[0].message.provider_metadata.gateway.cost` (string, USD), with siblings `marketCost`, `surchargeCost`, `gatewayCost`, `inferenceCost`, `inputInferenceCost`, `outputInferenceCost`, `generationId`, plus a large `routing` object.
+- `usage.cost` (number, USD), `usage.market_cost`, `usage.gateway_cost`, `usage.is_byok`, `usage.cost_details.*` (all null or 0 for non-BYOK).
+- Generation id: `id` (format `gen_<ulid>`) and top-level `generationId`.
+- Response headers contain NO cost and no generation id for non-streamed requests. Header names seen: `access-control-*`, `cache-control`, `content-encoding`, `content-type`, `date`, `server`, `strict-transport-security`, `transfer-encoding`, `x-matched-path`, `x-vercel-cache`, `x-vercel-id`.
+- Top-level keys: `id, object, created, model, choices, usage, system_fingerprint, generationId` (nano also `service_tier`).
+- Token counts: `usage.prompt_tokens`, `usage.completion_tokens` (INCLUDES reasoning tokens), `usage.completion_tokens_details.reasoning_tokens`, `usage.prompt_tokens_details.cached_tokens`, `usage.cache_creation_input_tokens`.
+
+Sample (gpt-5.4-nano, routing trimmed):
+```json
+{"id":"gen_01M9A0SBHAEXN1JMB058Z1FHXD","model":"openai/gpt-5.4-nano",
+ "choices":[{"message":{"content":"Hi there friend","provider_metadata":{"gateway":{
+   "cost":"0.00001095","marketCost":"0.00001095","surchargeCost":"0","gatewayCost":"0.00001095",
+   "inferenceCost":"0.00001095","inputInferenceCost":"0.0000022","outputInferenceCost":"0.00000875",
+   "generationId":"gen_01M9A0SBHAEXN1JMB058Z1FHXD"}}}}],
+ "usage":{"prompt_tokens":11,"completion_tokens":7,"total_tokens":18,"cost":0.00001095,"is_byok":false,
+   "completion_tokens_details":{"reasoning_tokens":0},"market_cost":0.00001095,"gateway_cost":0.00001095},
+ "generationId":"gen_01M9A0SBHAEXN1JMB058Z1FHXD"}
+```
+
+### 2. Chat completions, streamed
+
+Answer: usage and cost are in the final content-bearing chunk (the one with `finish_reason: "stop"`), which comes right before `data: [DONE]`. Usage is sent even WITHOUT `stream_options.include_usage` (observed: the no-option stream also ended with `usage` and `cost`). I did not find a case where the option changes anything; it is harmless to pass.
+
+- Cost field in the final chunk: `choices[0].delta.provider_metadata.gateway.cost` and `usage.cost`; also `generationId` at chunk top level.
+- Generation id: `id` is `gen_...` on EVERY chunk, including the first (`delta.role` chunk); header `x-generation-id` is also present on streamed responses (not on non-streamed ones).
+- Reasoning models send many `delta.reasoning` chunks first (376 and 845 SSE events for a 3-word answer on qwen3.7-flash).
+
+With `include_usage: true`, last three `data:` lines (long `routing` object elided as `...`):
+```
+data: {"id":"gen_01M9A0SSXS3CVD4J39TTASGRAJ","object":"chat.completion.chunk","model":"alibaba/qwen3.7-flash","choices":[{"index":0,"delta":{"content":" friend"},"finish_reason":null}]}
+data: {"id":"gen_01M9A0SSXS3CVD4J39TTASGRAJ","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"provider_metadata":{"gateway":{"routing":{...},"cost":"0.00015853","marketCost":"0.00015853","surchargeCost":"0","gatewayCost":"0.00015853","inferenceCost":"0.00015853","generationId":"gen_01M9A0SSXS3CVD4J39TTASGRAJ"}}},"finish_reason":"stop"}],"usage":{"prompt_tokens":15,"completion_tokens":1216,"total_tokens":1231,"cost":0.00015853,"completion_tokens_details":{"reasoning_tokens":1210},"market_cost":0.00015853,"gateway_cost":0.00015853},"generationId":"gen_01M9A0SSXS3CVD4J39TTASGRAJ"}
+data: [DONE]
+```
+Without `stream_options`: same shape. Last three lines were `...{"delta":{"content":"."}...}`, then the chunk with `delta.provider_metadata.gateway.cost: "0.00036211"` and `usage` (`completion_tokens: 2782`, `cost: 0.00036211`), then `data: [DONE]`.
+
+### 3. Generation lookup
+
+Answer: `GET https://ai-gateway.vercel.sh/v1/generation?id=<gen_id>` (path and parameter confirmed by the docs page https://vercel.com/docs/ai-gateway/sdks-and-apis/rest-api and by the runs). It answers 404 right after the request, then 200. Observed time to first 200, measured from the end of the response/stream, for 10 lookups: 9.0, 7.7, 9.5, 10.2, 11.3, 9.7, 15.7, 9.1, 10.4 and 13.2 s (the last one is the abort case); range 7.7 to 15.7 s, none needed more than 16 s. Polling every about 0.8 s (the 500 ms sleep plus request time). The body of the 404 was not captured; the docs say `Usage event not found` and tell clients to treat it as "not yet".
+
+Full JSON (gpt-5.4-nano, non-streamed):
+```json
+{"data":{"id":"gen_01M9A0SBHAEXN1JMB058Z1FHXD","total_cost":0.00001095,"market_cost":0.00001095,
+ "surcharge_cost":0,"gateway_cost":0.00001095,"upstream_inference_cost":0,"usage":0.00001095,
+ "created_at":"2026-12-08T05:07:26.000Z","model":"openai/gpt-5.4-nano","is_byok":false,
+ "provider_name":"openai","streamed":false,"finish_reason":"stop","latency":968,"generation_time":968,
+ "tokens_prompt":11,"tokens_completion":7,"native_tokens_prompt":11,"native_tokens_completion":7,
+ "native_tokens_reasoning":0,"native_tokens_cached":0,"native_tokens_cache_creation":0,"billable_web_search_calls":0}}
+```
+Notes:
+- The response is wrapped in `data`.
+- There is NO user field and no tags in the lookup (see 8).
+- Token semantics differ from the answer's `usage`: in the lookup `tokens_completion` EXCLUDES reasoning (qwen: 6, with `native_tokens_reasoning` 1014), while `usage.completion_tokens` in the answer INCLUDES it (1020).
+- Only the number of completed generations is looked up; the docs say a request that fails before returning metadata is not in it.
+
+### 4. `POST /v1/responses`
+
+Answer: cost is present in both modes; usage has tokens but no cost field.
+
+Non-streamed:
+- Cost: top-level `provider_metadata.gateway.cost` (string USD; also `marketCost`, `surchargeCost`, `gatewayCost`, `inferenceCost`, `generationId`). Sample: `"cost":"0.00018167"`.
+- Usage: `usage.input_tokens`, `usage.output_tokens` (includes reasoning), `usage.total_tokens`, `usage.input_tokens_details.{cached_tokens,cache_write_tokens}`, `usage.output_tokens_details.reasoning_tokens`. No cost in `usage`.
+- Id: `id` = `gen_01M9A0V064CP025EBMP1ZFTX1M` (a gateway generation id, not `resp_...`); the lookup accepted it. No generation id header on non-streamed responses.
+
+Streamed:
+- Events are named SSE events (`event: response.created`, `response.in_progress`, ..., `response.output_text.delta`, `response.content_part.done`, `response.output_item.done`, `response.completed`). The terminal event is `response.completed` (no `[DONE]` line was captured as the last of three events; the last event of the stream was `response.completed`).
+- Cost: `response.completed` -> `response.provider_metadata.gateway.cost` = `"0.0001688"`; `response.usage` has tokens (`output_tokens` 1295, reasoning 1289) and no cost.
+- Id: `response.id` in every event that carries a response (first `response.created`) = `gen_01M9A0VFQNPGQKZRJBY6403YZK`; header `x-generation-id` also present.
+
+### 5. Cursor path
+
+Answer: the docs describe it (https://vercel.com/docs/ai-gateway/coding-agents/cursor): base URL `https://ai-gateway.vercel.sh/cursor/v1`. Per the docs, Cursor 3.14.x sends flat tool definitions whose `type` is not `function`, and newer builds send Responses-shaped bodies (`input` instead of `messages`) to `/chat/completions`; `/cursor/v1` normalizes both into standard Chat Completions, every other path falls through to `/v1`. Pointing Cursor at bare `/v1` returns a 400 on `tools.0.type`.
+
+Probes (qwen3.7-flash, `max_tokens` 32 / `max_output_tokens` 64):
+
+| Body | `/cursor/v1/chat/completions` | `/v1/chat/completions` |
+|---|---|---|
+| `messages` + flat tool `{type:"function", name, description, parameters}` | 200 | 400 |
+| Responses-shaped `{model, input, max_output_tokens}` | 200 | 400 |
+
+Errors from `/v1/chat/completions`:
+- flat tool: `{"error":{"message":"Invalid input: expected object, received undefined","type":"invalid_request_error","param":"tools.0.function","code":"invalid_request_error"}}`
+- Responses-shaped: `{"error":{"message":"Invalid input: expected array, received undefined","type":"invalid_request_error","param":"messages","code":"invalid_request_error"}}`
+
+The cursor path answered with a standard `chat.completion` object (`object: "chat.completion"`), with the same cost fields as in 1 (`choices[0].message.provider_metadata.gateway.cost` "0.00009145", `usage.cost`, `generationId`). Not tested: the exact `type` value Cursor sends for flat tools (the docs say "isn't function"; I sent `"function"` without a `function` key), streaming on the cursor path, and a real tool call.
+
+### 6. Client abort
+
+Answer: aborting the client fetch does NOT stop the upstream generation, and a record DOES appear in the lookup, for the full run.
+
+Setup: qwen3.7-flash, `stream: true`, `max_tokens: 400`, "Count from 1 to 300, one number per line". The client aborted 5.37 s after the request after reading 4 content chunks (125 SSE events, 0 usage events seen). The id (`gen_01M9A0WR72YT4J7WE5SFPP4F31`) was known from the first chunk and the `x-generation-id` header.
+
+Lookup (first 200 at 13.2 s after the abort):
+```json
+{"data":{"id":"gen_01M9A0WR72YT4J7WE5SFPP4F31","total_cost":0.00010238,"market_cost":0.00010238,
+ "streamed":true,"finish_reason":"length","latency":926,"generation_time":8291,
+ "tokens_prompt":24,"tokens_completion":405,"native_tokens_completion":405,"native_tokens_reasoning":377}}
+```
+So: 405 completion tokens (about 377 reasoning plus the content), `finish_reason: length`, generation time 8.3 s > the 5.4 s at which the client left. The gateway kept consuming the upstream until `max_tokens`, and the full cost was debited. A client that aborts must still be charged; since the stream's last chunk was never read, the amount has to come from the lookup (or from counting what the client received, which would under-bill).
+
+### 7. Parameter names on the reasoning model
+
+Answer: on `openai/gpt-5.4-nano` both `max_tokens: 64` and `max_completion_tokens: 64` are accepted (200, no error) through `/v1/chat/completions`. The prompt was trivial, so reasoning tokens were 0 in both and neither truncated anything; I did not test a case where the reasoning budget starves the answer.
+
+`usage` for reasoning tokens: `usage.completion_tokens_details.reasoning_tokens`, and they ARE included in `usage.completion_tokens`. Evidence: qwen3.7-flash `completion_tokens: 1020`, `reasoning_tokens: 1014`; deepseek-v4-flash `completion_tokens: 64`, `reasoning_tokens: 62`, `finish_reason: length` (the answer was only "Hello").
+
+Finding that matters for cost control: `max_tokens` is not a dependable cap on qwen3.7-flash. With `max_tokens: 64` the non-streamed answer used 1020 completion tokens and the two streams 1216 and 2782, and the header test 1682, all `finish_reason: stop`. With `max_tokens: 400` (abort test) it stopped at 405 with `finish_reason: length`. The cause was not investigated. deepseek-v4-flash did respect 64.
+
+### 8. `ai-reporting-user: spike-user`
+
+Answer: accepted without error (200). It is NOT echoed in the lookup (no user field), but it changes the bill: the response and the lookup show a surcharge.
+
+- Answer: `gateway.cost "0.00021911"` (inference), `surchargeCost "0.000075"`, `reportingTagWriteCost "0.000075"`, `gatewayCost "0.00029411"`; `usage.surcharge_cost 0.000075`, `usage.reporting_tag_write_cost 0.000075`, `usage.gateway_cost 0.00029411`.
+- Lookup: `total_cost 0.00029411`, `market_cost 0.00021911`, `surcharge_cost 0.000075`.
+- Consequence: for a reporting header the amount the gateway debits is `gatewayCost` (= `total_cost`), not `cost`. This is roughly 34% on this very cheap request; a fixed per-request fee. Without the header `surchargeCost` is "0" in every other request.
+
+### 9. Catalog (`GET https://ai-gateway.vercel.sh/v1/models`, no key)
+
+Answer: 531 entries under `data`; prices are STRINGS in USD PER TOKEN (not per million): `"input":"0.00000025"` means $0.25 per million. All 62 gateway ids found in `lib/ai/providers.ts` are in the catalog with `type: "language"` and with both `pricing.input` and `pricing.output`. Missing or unpriced: none. (The regex picked every `languageModel("...")` literal in the file, including image-capable ones such as `google/gemini-3-pro-image`, `google/gemini-nano-banana-2.1`; they all have token prices as language models.)
+
+One entry in full (`google/gemini-3.1-flash-lite`):
+```json
+{"id":"google/gemini-3.1-flash-lite","object":"model","owned_by":"google","name":"Gemini 3.1 Flash Lite",
+ "context_window":1000000,"max_tokens":65000,"type":"language","zdr":"some","no_training":"all",
+ "tags":["reasoning","tool-use","implicit-caching","file-input","vision","web-search","structured-output"],
+ "regions":["eu","us"],"supported_specifications":["v2","v3","v4"],
+ "modalities":{"input":["text","image","pdf"],"output":["text"]},
+ "supported_parameters":["max_tokens","temperature","stop","tools","tool_choice","reasoning","include_reasoning","response_format","structured_outputs"],
+ "reasoning_options":[{"type":"toggle"},{"type":"effort","values":["minimal","low","medium","high"]}],
+ "pricing":{"input":"0.00000025","output":"0.0000015","input_cache_read":"0.00000003",
+   "web_search":"14","maps_search":"14","audio_input_token_cost":"0.0000005",
+   "service_tiers":{"priority":{"input":"0.00000045","output":"0.0000027","input_cache_read":"0.000000045"},
+                    "flex":{"input":"0.000000125","output":"0.00000075","input_cache_read":"0.0000000125"}},
+   "regional":{"eu":{"input":"0.000000275","output":"0.00000165","input_cache_read":"0.0000000275"},
+               "us":{"input":"0.000000275","output":"0.00000165","input_cache_read":"0.0000000275"}}}}
+```
+All `pricing` keys seen across the 531 models: `input, output, varies_by_provider, input_cache_read, input_cache_write, input_tiers, output_tiers, input_cache_read_tiers, input_cache_write_tiers, regional, video_duration_pricing, web_search, fast, transcription_duration_cost_per_second, speech_input_character_cost, image, image_dimension_quality_pricing, video_token_pricing, realtime_session_duration_cost_per_second, speech_output_cost_per_second, maps_search, audio_input_token_cost, service_tiers, audio_output_token_cost, request, peak_pricing, realtime_client_message_cost`. `web_search` is in dollars per 1000 requests (e.g. "14" -> $14 per 1000), not per token (the docs call it cost per search request; I did not verify the unit with a call).
+
+Complications for a price table among the app's 62 models:
+- 18 have `input_tiers`/`output_tiers` (token-count tiers: e.g. `spacexai/grok-4.7` $2/M up to 200,001 tokens, $4/M above; `openai/gpt-5.6-sol` $4/M up to 272,000, $8/M above; includes `alibaba/qwen3.7-flash`, `anthropic/claude-haiku-5.5`, `google/gemini-3.1-pro-preview`).
+- 11 have `varies_by_provider: true` (the price depends on which provider serves it: `deepseek/*`, `moonshotai/*`, `zai/glm-5.3`, `minimax/minimax-m3.1-flash`, `xiaomi/mimo-v2.6-pro`, `openai/gpt-5.6-sol`, `openai/gpt-5.5`).
+- Cache read/write prices are separate keys, so a price table that uses only `input` and `output` is wrong for cached requests. Regional and service-tier prices are in `regional` and `service_tiers`.
+
+### 10. Computed cost vs the gateway's number (non-streamed, Q1 requests)
+
+Computed = `prompt_tokens` x catalog `input` + `completion_tokens` x catalog `output`. Gateway = `usage.cost` / lookup `total_cost`.
+
+| Model | prompt / completion tokens | catalog in / out per token | Computed USD | Gateway USD (answer = lookup) | Difference |
+|---|---|---|---|---|---|
+| openai/gpt-5.4-nano | 11 / 7 | 0.0000002 / 0.00000125 | 0.00001095 | 0.00001095 | 1.7e-21 (float noise) |
+| alibaba/qwen3.7-flash | 15 / 1020 | 0.00000003 / 0.00000013 | 0.00013305 | 0.00013305 | 0 |
+| deepseek/deepseek-v4-flash | 10 / 64 | 0.00000013 / 0.00000026 | 0.00001794 | 0.00001794 | 0 |
+
+The same holds for the header request: 15 x 3e-8 + 1682 x 1.3e-7 = 0.00021911 = `cost` (the inference part), but the debited amount was 0.00029411 because of the surcharge in 8. Limits of this check: tiny prompts, no cache, below every tier threshold, three models; it says nothing about long-context tiers, cache reads or writes, provider-dependent prices, or web search.
+
+### What did not work / not observed
+
+- The body of a lookup 404 was not recorded (only status codes).
+- The `[DONE]` line was not captured for the responses stream (the stream ends with `response.completed`).
+- Cursor path: streaming and a real tool call were not tested; the exact flat-tool `type` value Cursor sends was not determined (used `"function"` without the `function` object, which `/v1` rejects with 400 and `/cursor/v1` accepts).
+- gpt-5.4-nano produced 0 reasoning tokens on the trivial prompt, so a nano-specific reasoning-token count was not observed (reasoning counting was observed on qwen and deepseek).
+- Cause of qwen3.7-flash ignoring `max_tokens: 64` not investigated.
+- Two requests with 400 answers (plain `/v1` with flat tools, plain `/v1` with `input` body) were counted as paid although they probably were not billed.
+- Nothing was read or printed from `.env.local`; the script never logs request headers or the key.
