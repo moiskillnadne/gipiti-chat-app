@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   affordableOutputTokens,
+  affordableSearchCalls,
   DEFAULT_MAX_OUTPUT_TOKENS,
   detectShape,
   estimateInputTokens,
@@ -9,6 +10,9 @@ import {
   MIN_OUTPUT_TOKENS,
   resolveOutputCap,
   TOKENS_PER_IMAGE,
+  WEB_SEARCH_CONTEXT_TOKENS,
+  WEB_SEARCH_MAX_CALLS,
+  WEB_SEARCH_MIN_ANSWER_TOKENS,
 } from "@/server/modules/public-api/estimate-cost";
 import type { ModelPricing } from "@/server/modules/public-api/model-pricing";
 import { EFFORT_ONLY_REASONING_TOKENS } from "@/server/modules/public-api/reasoning-estimate";
@@ -20,6 +24,7 @@ const PRICING: ModelPricing = {
   maxInputUsdPerToken: 0.000_002,
   maxOutputUsdPerToken: 0.000_01,
   variesByProvider: false,
+  webSearchUsdPerCall: null,
 };
 
 /** A provider whose reasoning tokens count inside the cap: no effort surcharge. */
@@ -395,7 +400,6 @@ describe("estimateRequestCost refusals", () => {
   });
 
   it.each([
-    "web_search",
     "web_search_preview",
     "code_interpreter",
     "image_generation",
@@ -414,19 +418,36 @@ describe("estimateRequestCost refusals", () => {
     );
   });
 
+  it("names the route and model rule when web_search is refused", () => {
+    // Act
+    const result = refusal({ messages: [], tools: [{ type: "web_search" }] });
+
+    // Assert
+    expect(result).toMatchObject({
+      kind: "invalid",
+      param: "tools[0]",
+      toolType: "web_search",
+    });
+    expect((result as { message: string }).message).toContain(
+      "only for OpenAI models on /v1/responses"
+    );
+  });
+
   it("refuses one hosted tool among function tools", () => {
     // Act
     const result = refusal({
       messages: [],
       tools: [
         { type: "function", function: { name: "f" } },
-        { type: "web_search" },
+        { type: "code_interpreter" },
       ],
     });
 
     // Assert
     expect(result).toMatchObject({ kind: "invalid", param: "tools[1]" });
-    expect((result as { message: string }).message).toContain("«web_search»");
+    expect((result as { message: string }).message).toContain(
+      "«code_interpreter»"
+    );
   });
 
   it("does not repeat back a tool type that is not a plain identifier", () => {
@@ -904,5 +925,225 @@ describe("an image part with a non-image data URL is a file in disguise", () => 
     ],
   ] as const)("accepts %s", (_name, part, shape) => {
     expect(check({ ...part }, shape).kind).toBe("ok");
+  });
+});
+
+describe("web search in the estimate", () => {
+  const SEARCH_PRICING: ModelPricing = {
+    ...PRICING,
+    webSearchUsdPerCall: 0.01,
+  };
+  const USD_PER_SEARCH = 0.01 + WEB_SEARCH_CONTEXT_TOKENS * 0.000_002;
+  const searchBody = (extra: object = {}): Record<string, unknown> => ({
+    model: "m",
+    input: "hi",
+    tools: [{ type: "web_search" }],
+    ...extra,
+  });
+  const estimateWithSearch = (body: Record<string, unknown>) =>
+    estimateRequestCost({
+      body,
+      shape: "responses",
+      pricing: SEARCH_PRICING,
+      gatewayModelId: INSIDE_CAP_MODEL,
+      webSearch: "allowed",
+    });
+  const okSearchEstimate = (body: Record<string, unknown>) => {
+    const result = estimateWithSearch(body);
+    if (result.kind !== "ok") {
+      throw new Error(`expected ok, got ${result.message}`);
+    }
+
+    return result.estimate;
+  };
+
+  it("has no web search without the tool", () => {
+    // Act
+    const estimate = okSearchEstimate({ model: "m", input: "hi" });
+
+    // Assert
+    expect(estimate.webSearch).toBeNull();
+  });
+
+  it("caps the searches at the default and prices one search", () => {
+    // Act
+    const { webSearch } = okSearchEstimate(searchBody());
+
+    // Assert
+    expect(webSearch?.maxCalls).toBe(WEB_SEARCH_MAX_CALLS);
+    expect(webSearch?.usdPerCall).toBeCloseTo(USD_PER_SEARCH, 10);
+  });
+
+  it("adds every search to the wanted cost and one to the minimum", () => {
+    // Arrange
+    const plain = okEstimate({ model: "m", input: "hi" }, "responses");
+    const withTool = okSearchEstimate(searchBody());
+    const toolOverhead = withTool.inputTokens - plain.inputTokens;
+    const inputExtraUsd = toolOverhead * PRICING.maxInputUsdPerToken;
+
+    // Assert
+    expect(withTool.wantedUsd - plain.wantedUsd - inputExtraUsd).toBeCloseTo(
+      WEB_SEARCH_MAX_CALLS * USD_PER_SEARCH,
+      10
+    );
+    expect(withTool.minimumUsd - plain.minimumUsd - inputExtraUsd).toBeCloseTo(
+      USD_PER_SEARCH,
+      10
+    );
+  });
+
+  it.each([
+    [1, 1],
+    [2, 2],
+    [10, WEB_SEARCH_MAX_CALLS],
+  ])("takes max_tool_calls %s as %s searches", (given, expected) => {
+    // Act
+    const { webSearch } = okSearchEstimate(
+      searchBody({ max_tool_calls: given })
+    );
+
+    // Assert
+    expect(webSearch?.maxCalls).toBe(expected);
+  });
+
+  it.each([0, -1, 1.5, "2"])("refuses max_tool_calls %s", (given) => {
+    // Act
+    const result = estimateWithSearch(searchBody({ max_tool_calls: given }));
+
+    // Assert
+    expect(result).toMatchObject({ kind: "invalid", param: "max_tool_calls" });
+  });
+
+  it("ignores max_tool_calls when there is no web search tool", () => {
+    // Act
+    const result = estimateWithSearch({
+      model: "m",
+      input: "hi",
+      max_tool_calls: 0,
+    });
+
+    // Assert
+    expect(result.kind).toBe("ok");
+  });
+
+  it("refuses the tool when web search is not allowed", () => {
+    // Act
+    const result = estimateRequestCost({
+      body: searchBody(),
+      shape: "responses",
+      pricing: SEARCH_PRICING,
+      gatewayModelId: INSIDE_CAP_MODEL,
+    });
+
+    // Assert
+    expect(result).toMatchObject({
+      kind: "invalid",
+      param: "tools[0]",
+      toolType: "web_search",
+    });
+  });
+
+  describe("affordableSearchCalls", () => {
+    const estimate = okSearchEstimate(searchBody());
+    const baseUsd =
+      estimate.inputTokens * PRICING.maxInputUsdPerToken +
+      MIN_OUTPUT_TOKENS * PRICING.maxOutputUsdPerToken;
+
+    it("is 0 without web search", () => {
+      // Act
+      const calls = affordableSearchCalls({
+        budgetUsd: 100,
+        estimate: okEstimate({ model: "m", input: "hi" }, "responses"),
+        pricing: SEARCH_PRICING,
+      });
+
+      // Assert
+      expect(calls).toBe(0);
+    });
+
+    it("keeps all searches when the budget pays for them", () => {
+      expect(
+        affordableSearchCalls({
+          budgetUsd: 100,
+          estimate,
+          pricing: SEARCH_PRICING,
+        })
+      ).toBe(WEB_SEARCH_MAX_CALLS);
+    });
+
+    it("keeps as many as the budget pays for after the input and minimum output", () => {
+      expect(
+        affordableSearchCalls({
+          budgetUsd: baseUsd + 2.5 * USD_PER_SEARCH,
+          estimate,
+          pricing: SEARCH_PRICING,
+        })
+      ).toBe(2);
+    });
+
+    it("keeps extra searches only while a real answer still fits", () => {
+      // Arrange: the minimum plus two searches' worth leaves 3 searches
+      // paid but fewer than 1024 output tokens.
+      const budgetUsd = baseUsd + 2 * USD_PER_SEARCH;
+
+      // Act
+      const calls = affordableSearchCalls({
+        budgetUsd,
+        estimate,
+        pricing: SEARCH_PRICING,
+      });
+
+      // Assert
+      expect(calls).toBeLessThan(WEB_SEARCH_MAX_CALLS);
+      expect(calls).toBeGreaterThanOrEqual(1);
+      expect(
+        affordableOutputTokens({
+          budgetUsd,
+          estimate,
+          pricing: SEARCH_PRICING,
+          searchCalls: calls,
+        }) >= WEB_SEARCH_MIN_ANSWER_TOKENS || calls === 1
+      ).toBe(true);
+    });
+
+    it("keeps at least one search however small the budget", () => {
+      expect(
+        affordableSearchCalls({
+          budgetUsd: 0,
+          estimate,
+          pricing: SEARCH_PRICING,
+        })
+      ).toBe(1);
+    });
+
+    it("leaves the output the money left after the kept searches", () => {
+      // Arrange
+      const budgetUsd =
+        baseUsd + 1 * USD_PER_SEARCH + 1000 * PRICING.maxOutputUsdPerToken;
+
+      // Act
+      const tokens = affordableOutputTokens({
+        budgetUsd,
+        estimate,
+        pricing: SEARCH_PRICING,
+        searchCalls: 1,
+      });
+
+      // Assert
+      expect(tokens).toBe(MIN_OUTPUT_TOKENS + 1000);
+    });
+
+    it("falls below the output minimum when one search does not fit", () => {
+      // Act
+      const tokens = affordableOutputTokens({
+        budgetUsd: baseUsd,
+        estimate,
+        pricing: SEARCH_PRICING,
+        searchCalls: 1,
+      });
+
+      // Assert
+      expect(tokens).toBeLessThan(MIN_OUTPUT_TOKENS);
+    });
   });
 });

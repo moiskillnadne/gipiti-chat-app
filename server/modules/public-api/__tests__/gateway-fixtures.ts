@@ -61,6 +61,39 @@ export const RESPONSES_ANSWER = {
   provider_metadata: { gateway: gatewayMetadata(GENERATION_ID) },
 };
 
+export const WEB_SEARCH_COST_USD = 0.010_645_975;
+
+/** An OpenAI Responses answer that ran one hosted web search. */
+export const WEB_SEARCH_RESPONSES_ANSWER = {
+  id: GENERATION_ID,
+  object: "response",
+  status: "completed",
+  output: [
+    { type: "reasoning", id: "rs_1", summary: [] },
+    {
+      type: "web_search_call",
+      id: "ws_1",
+      status: "completed",
+      action: { type: "search", query: "weather" },
+    },
+    {
+      type: "message",
+      role: "assistant",
+      content: [{ type: "output_text", text: "Sunny" }],
+    },
+  ],
+  usage: { input_tokens: 4779, output_tokens: 120, total_tokens: 4899 },
+  provider_metadata: {
+    gateway: {
+      cost: String(WEB_SEARCH_COST_USD),
+      marketCost: String(WEB_SEARCH_COST_USD),
+      gatewayCost: String(WEB_SEARCH_COST_USD),
+      billableWebSearchCalls: 1,
+      generationId: GENERATION_ID,
+    },
+  },
+};
+
 const chatChunk = (delta: object, extra: object = {}) => ({
   id: GENERATION_ID,
   object: "chat.completion.chunk",

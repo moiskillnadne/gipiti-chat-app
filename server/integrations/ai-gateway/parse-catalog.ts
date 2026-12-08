@@ -22,6 +22,8 @@ export type GatewayModelPricing = {
   outputTiers: GatewayPriceTier[];
   /** True when the price depends on the provider that serves the request. */
   variesByProvider: boolean;
+  /** USD per hosted web search call; null when absent or not above zero. */
+  webSearchUsdPerCall: number | null;
 };
 
 export type GatewayCatalogEntry = {
@@ -85,6 +87,7 @@ const rawPricingSchema = z.looseObject({
   input_tiers: z.unknown().optional(),
   output_tiers: z.unknown().optional(),
   varies_by_provider: z.unknown().optional(),
+  web_search: z.unknown().optional(),
 });
 
 const rawEntrySchema = z.looseObject({
@@ -99,6 +102,17 @@ const rawCatalogSchema = z.looseObject({ data: z.array(z.unknown()) });
 
 const isPositive = (price: number | null): price is number =>
   price !== null && price > 0;
+
+/** The catalog states web search as USD per 1000 calls. */
+const WEB_SEARCH_CALLS_PER_PRICE_UNIT = 1000;
+
+const parseWebSearchUsdPerCall = (value: unknown): number | null => {
+  const perThousand = parsePrice(value);
+
+  return isPositive(perThousand)
+    ? perThousand / WEB_SEARCH_CALLS_PER_PRICE_UNIT
+    : null;
+};
 
 const toEntry = (raw: z.infer<typeof rawEntrySchema>): GatewayCatalogEntry => {
   const inputTiers = parseTiers(raw.pricing?.input_tiers);
@@ -139,6 +153,7 @@ const toEntry = (raw: z.infer<typeof rawEntrySchema>): GatewayCatalogEntry => {
       inputTiers: inputTiers ?? [],
       outputTiers: outputTiers ?? [],
       variesByProvider: raw.pricing?.varies_by_provider === true,
+      webSearchUsdPerCall: parseWebSearchUsdPerCall(raw.pricing?.web_search),
     },
   };
 };

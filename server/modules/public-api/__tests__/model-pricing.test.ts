@@ -31,6 +31,7 @@ describe("getModelPricing", () => {
       maxInputUsdPerToken: 0.000_002,
       maxOutputUsdPerToken: 0.000_01,
       variesByProvider: false,
+      webSearchUsdPerCall: 0.01,
     });
   });
 
@@ -42,6 +43,7 @@ describe("getModelPricing", () => {
       maxInputUsdPerToken: 0.000_004,
       maxOutputUsdPerToken: 0.000_012,
       variesByProvider: false,
+      webSearchUsdPerCall: null,
     });
   });
 
@@ -65,6 +67,15 @@ describe("getModelPricing", () => {
       maxInputUsdPerToken: 0.000_004 * VARIES_BY_PROVIDER_ESTIMATE_FACTOR,
       maxOutputUsdPerToken: 0.000_012 * VARIES_BY_PROVIDER_ESTIMATE_FACTOR,
     });
+  });
+
+  it("doubles the web search price for the estimate when the price varies by provider", () => {
+    expect(
+      pricingOf({
+        ...PLAIN_ENTRY,
+        pricing: { ...PLAIN_ENTRY.pricing, varies_by_provider: true },
+      })?.webSearchUsdPerCall
+    ).toBe(0.01 * VARIES_BY_PROVIDER_ESTIMATE_FACTOR);
   });
 
   it("never lists a model whose price is zero, in or out", () => {

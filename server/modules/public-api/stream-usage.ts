@@ -24,6 +24,8 @@ export type StreamCapture = {
   costUsd: number | null;
   /** The first generation id seen. */
   generationId: string | null;
+  /** The gateway's `billableWebSearchCalls`; null when no event had it. */
+  webSearchCalls: number | null;
 };
 
 export type StreamUsageReader = {
@@ -100,7 +102,11 @@ const splitTerminator = (
 export const createStreamUsageReader = (): StreamUsageReader => {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
-  const captured: StreamCapture = { costUsd: null, generationId: null };
+  const captured: StreamCapture = {
+    costUsd: null,
+    generationId: null,
+    webSearchCalls: null,
+  };
   /** The chunks of the event being read, not yet joined. */
   let pending: Uint8Array[] = [];
   let pendingLength = 0;
@@ -144,6 +150,9 @@ export const createStreamUsageReader = (): StreamUsageReader => {
       captured.costUsd = usage.costUsd;
     }
     captured.generationId ??= usage.generationId;
+    if (usage.webSearchCalls !== null) {
+      captured.webSearchCalls = usage.webSearchCalls;
+    }
     if (!usage.hasChanged) {
       return eventBytes;
     }

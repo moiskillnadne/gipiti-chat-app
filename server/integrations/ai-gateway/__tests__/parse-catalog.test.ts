@@ -36,8 +36,28 @@ describe("parseGatewayCatalog", () => {
         inputTiers: [],
         outputTiers: [],
         variesByProvider: false,
+        webSearchUsdPerCall: 0.01,
       },
     });
+  });
+
+  it.each([
+    ["a missing price", undefined],
+    ["an unparsable price", "free"],
+    ["a zero price", "0"],
+    ["a negative price", "-5"],
+    ["a non-string price", 10],
+  ])("gives a null web search price for %s", (_label, webSearch) => {
+    const [entry] = parseGatewayCatalog(
+      rawCatalogBody([
+        {
+          ...PLAIN_ENTRY,
+          pricing: { ...PLAIN_ENTRY.pricing, web_search: webSearch },
+        },
+      ])
+    );
+
+    expect(entry.pricing.webSearchUsdPerCall).toBeNull();
   });
 
   it("reads the token-count tiers", () => {

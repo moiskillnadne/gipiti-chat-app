@@ -37,6 +37,7 @@ export type ActiveRelay = RelayContext & {
 export type SettledUsage = {
   costUsd: number | null;
   generationId: string | null;
+  webSearchCalls?: number | null;
 };
 
 /** One settlement per request, however many paths ask for it. */
@@ -96,7 +97,7 @@ export const keepAlive = (
 export const logSettled = (
   context: RelayContext,
   status: number,
-  usage: { costUsd: number | null },
+  usage: { costUsd: number | null; webSearchCalls?: number | null },
   result: SettleResult
 ): void =>
   context.requestLog.finish({
@@ -104,4 +105,5 @@ export const logSettled = (
     costUsd: result.isEstimateCharged ? result.usdCharged : usage.costUsd,
     chargedMinor: result.chargedMinor,
     isEstimateCharged: result.isEstimateCharged,
+    webSearchCalls: usage.webSearchCalls ?? null,
   });

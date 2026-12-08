@@ -170,17 +170,71 @@ const hostedToolMessage = (type: string | null): string => {
   return `Встроенный инструмент «${type}» пока не поддерживается: допустимы только функции (type: "function"). / The hosted tool "${type}" is not supported yet: only function tools (type: "function") are allowed.`;
 };
 
-/** The first tool that is not a function tool, as a refusal, or null. */
-const findHostedTool = (tools: unknown): InvalidRequestField | null => {
+/** Whether a `web_search` tool may be used, and if not, why. */
+export type WebSearchRule =
+  | "allowed"
+  | "wrong_route"
+  | "wrong_model"
+  | "unpriced";
+
+const WEB_SEARCH_UNPRICED_MESSAGE =
+  "Для этой модели веб-поиск недоступен. / Web search is not available for this model.";
+
+const WEB_SEARCH_TOOL_TYPE = "web_search";
+
+const WEB_SEARCH_UNAVAILABLE_MESSAGE =
+  "Веб-поиск (web_search) работает только для моделей OpenAI на /v1/responses. / Web search (web_search) works only for OpenAI models on /v1/responses.";
+
+const WEB_SEARCH_ONCE_MESSAGE =
+  "Инструмент web_search можно передать только один раз. / The web_search tool can be sent only once.";
+
+const isWebSearchTool = (tool: unknown): boolean =>
+  isRecord(tool) && tool.type === WEB_SEARCH_TOOL_TYPE;
+
+/**
+ * The first tool that is not a function tool, as a refusal, or null. A
+ * `web_search` tool passes when the route, model and price allow it (once).
+ */
+const findHostedTool = (
+  tools: unknown,
+  webSearch: WebSearchRule
+): InvalidRequestField | null => {
+  const isWebSearchAllowed = webSearch === "allowed";
   if (!Array.isArray(tools)) {
     return { param: "tools", message: HOSTED_TOOLS_MESSAGE };
   }
-  const index = tools.findIndex((tool) => !isFunctionTool(tool));
+  if (isWebSearchAllowed) {
+    const secondIndex = tools.findIndex(
+      (tool, position) =>
+        isWebSearchTool(tool) && tools.findIndex(isWebSearchTool) !== position
+    );
+    if (secondIndex !== -1) {
+      return {
+        param: `tools[${secondIndex}]`,
+        message: WEB_SEARCH_ONCE_MESSAGE,
+        toolType: WEB_SEARCH_TOOL_TYPE,
+      };
+    }
+  }
+  const index = tools.findIndex(
+    (tool) =>
+      !(isFunctionTool(tool) || (isWebSearchAllowed && isWebSearchTool(tool)))
+  );
   if (index === -1) {
     return null;
   }
 
   const toolType = readSafeToolType(tools[index]);
+  if (toolType === WEB_SEARCH_TOOL_TYPE) {
+    return {
+      param: `tools[${index}]`,
+      message:
+        webSearch === "unpriced"
+          ? WEB_SEARCH_UNPRICED_MESSAGE
+          : WEB_SEARCH_UNAVAILABLE_MESSAGE,
+      toolType,
+    };
+  }
 
   return {
     param: `tools[${index}]`,
@@ -196,7 +250,8 @@ const findHostedTool = (tools: unknown): InvalidRequestField | null => {
  */
 export const findUnsupportedInput = (
   body: Record<string, unknown>,
-  shape: RequestShape
+  shape: RequestShape,
+  { webSearch }: { webSearch: WebSearchRule } = { webSearch: "wrong_route" }
 ): InvalidRequestField | null => {
   if (shape === "responses") {
     for (const field of STORED_STATE_FIELDS) {
@@ -209,7 +264,9 @@ export const findUnsupportedInput = (
   if (isPresent(body.web_search_options)) {
     return { param: "web_search_options", message: HOSTED_TOOLS_MESSAGE };
   }
-  const hostedTool = isPresent(body.tools) ? findHostedTool(body.tools) : null;
+  const hostedTool = isPresent(body.tools)
+    ? findHostedTool(body.tools, webSearch)
+    : null;
   if (hostedTool) {
     return hostedTool;
   }

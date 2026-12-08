@@ -8,7 +8,8 @@ import {
 const prepare = (
   body: Record<string, unknown>,
   shape: "chat" | "responses" = "chat",
-  outputCap = 500
+  outputCap = 500,
+  searchCalls = 0
 ): Record<string, unknown> =>
   JSON.parse(
     prepareUpstreamBody({
@@ -16,6 +17,7 @@ const prepare = (
       gatewayModelId: "anthropic/claude-sonnet-5.5",
       shape,
       outputCap,
+      searchCalls,
     })
   );
 
@@ -178,5 +180,60 @@ describe("isBackgroundRequest", () => {
     expect(isBackgroundRequest({ background: true })).toBe(true);
     expect(isBackgroundRequest({ background: false })).toBe(false);
     expect(isBackgroundRequest({})).toBe(false);
+  });
+});
+
+describe("prepareUpstreamBody with web search", () => {
+  it("sets max_tool_calls to the affordable searches", () => {
+    // Act
+    const upstream = prepare(
+      { model: "m", input: "hi", tools: [{ type: "web_search" }] },
+      "responses",
+      500,
+      2
+    );
+
+    // Assert
+    expect(upstream.max_tool_calls).toBe(2);
+    expect(upstream.tools).toEqual([{ type: "web_search" }]);
+  });
+
+  it("sets no max_tool_calls without searches", () => {
+    // Act
+    const upstream = prepare({ model: "m", input: "hi" }, "responses");
+
+    // Assert
+    expect(upstream).not.toHaveProperty("max_tool_calls");
+  });
+
+  it("drops web_search_call items from a Responses input and keeps the rest", () => {
+    // Arrange
+    const message = { type: "message", role: "user", content: "hi" };
+    const reasoning = { type: "reasoning", id: "rs_1" };
+
+    // Act
+    const upstream = prepare(
+      {
+        model: "m",
+        input: [
+          message,
+          reasoning,
+          { type: "web_search_call", id: "ws_1", status: "completed" },
+          { type: "message", role: "assistant", content: "answer" },
+        ],
+      },
+      "responses"
+    );
+
+    // Assert
+    expect(upstream.input).toEqual([
+      message,
+      reasoning,
+      { type: "message", role: "assistant", content: "answer" },
+    ]);
+  });
+
+  it("leaves a string input alone", () => {
+    expect(prepare({ model: "m", input: "hi" }, "responses").input).toBe("hi");
   });
 });

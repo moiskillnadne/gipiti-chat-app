@@ -38,6 +38,8 @@ import {
   RESPONSES_ANSWER,
   RESPONSES_STREAM_EVENTS,
   toSseBytes,
+  WEB_SEARCH_COST_USD,
+  WEB_SEARCH_RESPONSES_ANSWER,
 } from "@/server/modules/public-api/__tests__/gateway-fixtures";
 import { settleApiRequest } from "@/server/modules/public-api/charge-api-usage";
 import {
@@ -467,6 +469,46 @@ describe("the Responses endpoint", () => {
     expect(text).not.toContain("provider_metadata");
     const [debit] = await readTransactions(account.userId);
     expect(Number(debit.usdCost)).toBe(COST_USD);
+  });
+});
+
+describe("hosted web search on Responses", () => {
+  it("charges the reported cost once and releases the holds", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    fake.respond(answerWith(WEB_SEARCH_RESPONSES_ANSWER));
+    const lunaCatalog = catalogOf({
+      id: "openai/gpt-6-luna",
+      type: "language",
+      pricing: { input: "0.000002", output: "0.00001", web_search: "10" },
+    });
+
+    // Act
+    const response = await callApi(
+      account,
+      {
+        model: "gpt-6-luna",
+        input: "weather?",
+        tools: [{ type: "web_search" }],
+      },
+      RESPONSES_ROUTE,
+      buildDeps({ getCatalog: () => Promise.resolve(lunaCatalog) })
+    );
+    const text = await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(text).not.toContain("billableWebSearchCalls");
+    expect(JSON.parse(fake.requests[0].body).max_tool_calls).toBe(3);
+    const debits = await readTransactions(account.userId);
+    expect(debits).toHaveLength(1);
+    expect(debits[0].amount).toBe(-expectedMinor(WEB_SEARCH_COST_USD));
+    expect(debits[0].referenceId).toBe(GENERATION_ID);
+    expect(await reserveEverything(account)).toBe(
+      100_000 - expectedMinor(WEB_SEARCH_COST_USD)
+    );
+    expect(await countFreeApiSlots(account.userId)).toBe(8);
   });
 });
 
