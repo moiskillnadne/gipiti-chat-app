@@ -1,4 +1,5 @@
 import type { ModelPricing } from "@/server/modules/public-api/model-pricing";
+import { effortOnlyReasoningTokens } from "@/server/modules/public-api/reasoning-estimate";
 import { findUnsupportedInput } from "@/server/modules/public-api/validate-request-body";
 
 export type RequestShape = "chat" | "responses";
@@ -28,6 +29,12 @@ export type CostEstimate = {
   requestedOutputTokens: number | null;
   /** The reasoning budget the client asked for, 0 when it asked for none. */
   reasoningBudgetTokens: number;
+  /**
+   * Output tokens per completion added for reasoning asked by effort only on
+   * a provider that counts it on top of the cap. Not lowered with the cap: it
+   * must fit the balance, or the request is refused.
+   */
+  effortReasoningTokens: number;
   /** Completions priced (`n` of a chat request, 1 otherwise). */
   choiceCount: number;
   /** Worst case at the requested (or default) cap, provider USD. */
@@ -175,17 +182,22 @@ const readReasoningBudget = (body: Record<string, unknown>): ReadResult => {
   return { kind: "ok", tokens: highest };
 };
 
+/**
+ * `n` of a request: 1..8 on the chat shape, only 1 on Responses (which has no
+ * `n`). Null when it is not acceptable.
+ */
 const readChoiceCount = (
   body: Record<string, unknown>,
   shape: RequestShape
 ): number | null => {
-  if (shape !== "chat" || body.n === undefined || body.n === null) {
+  if (body.n === undefined || body.n === null) {
     return 1;
   }
+  const maxChoices = shape === "chat" ? MAX_CHOICES : 1;
 
   return Number.isInteger(body.n) &&
     (body.n as number) >= 1 &&
-    (body.n as number) <= MAX_CHOICES
+    (body.n as number) <= maxChoices
     ? (body.n as number)
     : null;
 };
@@ -213,10 +225,13 @@ export const estimateRequestCost = ({
   body,
   shape,
   pricing,
+  gatewayModelId,
 }: {
   body: Record<string, unknown>;
   shape: RequestShape;
   pricing: ModelPricing;
+  /** The gateway's id of the model: its provider decides how reasoning counts. */
+  gatewayModelId: string;
 }): EstimateResult => {
   const unsupported = findUnsupportedInput(body, shape);
   if (unsupported) {
@@ -235,7 +250,10 @@ export const estimateRequestCost = ({
     return {
       kind: "invalid",
       param: "n",
-      message: `\`n\` должно быть целым числом от 1 до ${MAX_CHOICES}. / \`n\` must be an integer from 1 to ${MAX_CHOICES}.`,
+      message:
+        shape === "chat"
+          ? `\`n\` должно быть целым числом от 1 до ${MAX_CHOICES}. / \`n\` must be an integer from 1 to ${MAX_CHOICES}.`
+          : "`n` для этого запроса может быть только 1. / `n` can only be 1 for this request.",
     };
   }
 
@@ -243,6 +261,10 @@ export const estimateRequestCost = ({
   const inputUsd = inputTokens * pricing.maxInputUsdPerToken;
   const outputCap = requested.tokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
   const reasoningBudget = reasoning.tokens ?? 0;
+  const effortReasoningTokens =
+    reasoning.tokens === null
+      ? effortOnlyReasoningTokens(body, gatewayModelId)
+      : 0;
   const outputUsdPerToken = choiceCount * pricing.maxOutputUsdPerToken;
 
   return {
@@ -252,13 +274,17 @@ export const estimateRequestCost = ({
       inputTokens,
       requestedOutputTokens: requested.tokens,
       reasoningBudgetTokens: reasoningBudget,
+      effortReasoningTokens,
       choiceCount,
       wantedUsd:
         inputUsd +
-        pricedOutputTokens(outputCap, reasoningBudget) * outputUsdPerToken,
+        (pricedOutputTokens(outputCap, reasoningBudget) +
+          effortReasoningTokens) *
+          outputUsdPerToken,
       minimumUsd:
         inputUsd +
-        pricedOutputTokens(MIN_OUTPUT_TOKENS, reasoningBudget) *
+        (pricedOutputTokens(MIN_OUTPUT_TOKENS, reasoningBudget) +
+          effortReasoningTokens) *
           outputUsdPerToken,
     },
   };
@@ -285,7 +311,7 @@ export const affordableOutputTokens = ({
     Math.floor(
       outputBudgetUsd / (estimate.choiceCount * pricing.maxOutputUsdPerToken) +
         AFFORDABLE_EPSILON
-    )
+    ) - estimate.effortReasoningTokens
   );
   const reasoning = estimate.reasoningBudgetTokens;
   // Cap + min(reasoning, cap) <= totalTokens: a small budget leaves the cap

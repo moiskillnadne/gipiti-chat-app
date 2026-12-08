@@ -11,6 +11,7 @@ import {
   TOKENS_PER_IMAGE,
 } from "@/server/modules/public-api/estimate-cost";
 import type { ModelPricing } from "@/server/modules/public-api/model-pricing";
+import { EFFORT_ONLY_REASONING_TOKENS } from "@/server/modules/public-api/reasoning-estimate";
 
 const PRICING: ModelPricing = {
   inputUsdPerToken: 0.000_001,
@@ -21,11 +22,20 @@ const PRICING: ModelPricing = {
   variesByProvider: false,
 };
 
+/** A provider whose reasoning tokens count inside the cap: no effort surcharge. */
+const INSIDE_CAP_MODEL = "openai/gpt-test";
+const ANTHROPIC_MODEL = "anthropic/claude-test";
+
 const okEstimate = (
   body: Record<string, unknown>,
   shape: "chat" | "responses" = "chat"
 ) => {
-  const result = estimateRequestCost({ body, shape, pricing: PRICING });
+  const result = estimateRequestCost({
+    body,
+    shape,
+    pricing: PRICING,
+    gatewayModelId: INSIDE_CAP_MODEL,
+  });
   if (result.kind !== "ok") {
     throw new Error(`expected ok, got ${result.message}`);
   }
@@ -258,6 +268,7 @@ describe("estimateRequestCost", () => {
       body: { max_tokens: value },
       shape: "chat",
       pricing: PRICING,
+      gatewayModelId: INSIDE_CAP_MODEL,
     });
 
     // Assert
@@ -270,14 +281,26 @@ describe("estimateRequestCost", () => {
       body: { n: value },
       shape: "chat",
       pricing: PRICING,
+      gatewayModelId: INSIDE_CAP_MODEL,
     });
 
     // Assert
     expect(result).toMatchObject({ kind: "invalid", param: "n" });
   });
 
-  it("ignores n on the Responses shape", () => {
-    expect(okEstimate({ input: "x", n: 99 }, "responses").choiceCount).toBe(1);
+  it("accepts n = 1 on the Responses shape and refuses any other", () => {
+    // Act + Assert
+    expect(okEstimate({ input: "x", n: 1 }, "responses").choiceCount).toBe(1);
+    for (const n of [2, 99, 0, "1"]) {
+      expect(
+        estimateRequestCost({
+          body: { input: "x", n },
+          shape: "responses",
+          pricing: PRICING,
+          gatewayModelId: INSIDE_CAP_MODEL,
+        })
+      ).toMatchObject({ kind: "invalid", param: "n" });
+    }
   });
 });
 
@@ -285,7 +308,13 @@ describe("estimateRequestCost refusals", () => {
   const refusal = (
     body: Record<string, unknown>,
     shape: "chat" | "responses" = "chat"
-  ) => estimateRequestCost({ body, shape, pricing: PRICING });
+  ) =>
+    estimateRequestCost({
+      body,
+      shape,
+      pricing: PRICING,
+      gatewayModelId: INSIDE_CAP_MODEL,
+    });
 
   it.each([
     [
@@ -299,13 +328,13 @@ describe("estimateRequestCost refusals", () => {
         ],
       },
       "chat",
-      "messages[0].content[0].file.file_url",
+      "messages[0].content[0]",
     ],
     [
       "a file_url on input_file",
       { input: [{ type: "input_file", file_url: "https://x/f.pdf" }] },
       "responses",
-      "input[0].file_url",
+      "input[0]",
     ],
     [
       "a file_id on a chat file part",
@@ -318,7 +347,7 @@ describe("estimateRequestCost refusals", () => {
         ],
       },
       "chat",
-      "messages[0].content[0].file.file_id",
+      "messages[0].content[0]",
     ],
     [
       "a file_id on an input_image",
@@ -507,6 +536,7 @@ describe("a requested reasoning budget", () => {
       body: { thinking: { budget_tokens: 0 } },
       shape: "chat",
       pricing: PRICING,
+      gatewayModelId: INSIDE_CAP_MODEL,
     });
 
     // Assert
@@ -599,6 +629,191 @@ describe("affordableOutputTokens and resolveOutputCap", () => {
     ).toBe(DEFAULT_MAX_OUTPUT_TOKENS);
     expect(resolveOutputCap({ estimate: unset, affordableTokens: 600 })).toBe(
       600
+    );
+  });
+});
+
+describe("file parts are refused for now", () => {
+  it.each([
+    [
+      "a file part with file_data",
+      {
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: "a" },
+              {
+                type: "file",
+                file: { file_data: "data:application/pdf;base64,AAAA" },
+              },
+            ],
+          },
+        ],
+      },
+      "chat",
+      "messages[0].content[1]",
+    ],
+    [
+      "an input_file with file_data",
+      {
+        input: [
+          {
+            role: "user",
+            content: [{ type: "input_file", file_data: "AAAA" }],
+          },
+        ],
+      },
+      "responses",
+      "input[0].content[0]",
+    ],
+  ] as const)(
+    "refuses %s with the part's path",
+    (_name, body, shape, param) => {
+      // Act
+      const result = estimateRequestCost({
+        body: body as unknown as Record<string, unknown>,
+        shape,
+        pricing: PRICING,
+        gatewayModelId: INSIDE_CAP_MODEL,
+      });
+
+      // Assert
+      expect(result).toMatchObject({ kind: "invalid", param });
+      expect((result as { message: string }).message).toContain(
+        "not supported yet"
+      );
+    }
+  );
+
+  it("still accepts audio and counts its bytes", () => {
+    // Arrange
+    const body = {
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "input_audio",
+              input_audio: { data: "A".repeat(90_000), format: "wav" },
+            },
+          ],
+        },
+      ],
+    };
+
+    // Act
+    const estimate = okEstimate(body);
+
+    // Assert
+    expect(estimate.inputTokens).toBeGreaterThan(30_000);
+  });
+});
+
+describe("reasoning asked by effort only", () => {
+  const priceOf = (body: Record<string, unknown>, gatewayModelId: string) => {
+    const result = estimateRequestCost({
+      body: { max_tokens: 1000, ...body },
+      shape: "chat",
+      pricing: PRICING,
+      gatewayModelId,
+    });
+    if (result.kind !== "ok") {
+      throw new Error(result.message);
+    }
+
+    return result.estimate;
+  };
+  const outputTokensOf = (estimate: ReturnType<typeof okEstimate>): number =>
+    outputUsdOf(estimate) /
+    (estimate.choiceCount * PRICING.maxOutputUsdPerToken);
+
+  it.each([
+    { reasoning_effort: "high" },
+    { reasoning: { effort: "medium" } },
+    { reasoning: { enabled: true } },
+    { thinking: { type: "enabled" } },
+    { thinking: { type: "adaptive" } },
+  ])("adds %o for an anthropic model", (extra) => {
+    // Act
+    const estimate = priceOf(extra, ANTHROPIC_MODEL);
+
+    // Assert
+    expect(estimate.effortReasoningTokens).toBe(EFFORT_ONLY_REASONING_TOKENS);
+    expect(outputTokensOf(estimate)).toBeCloseTo(1000 + 32_000, 3);
+  });
+
+  it.each(["openai/gpt-test", "google/gemini-test"])(
+    "adds nothing for %s, which counts reasoning inside the cap",
+    (model) => {
+      expect(
+        priceOf({ reasoning_effort: "high" }, model).effortReasoningTokens
+      ).toBe(0);
+    }
+  );
+
+  it.each([
+    { reasoning_effort: "none" },
+    { reasoning_effort: "minimal" },
+    { reasoning: { effort: "minimal" } },
+    { reasoning: { enabled: false } },
+    { thinking: { type: "disabled" } },
+    {},
+  ])("adds nothing for %o", (extra) => {
+    expect(priceOf(extra, ANTHROPIC_MODEL).effortReasoningTokens).toBe(0);
+  });
+
+  it("leaves an explicit budget on the cap + min(budget, cap) rule", () => {
+    // Act
+    const estimate = priceOf(
+      {
+        reasoning_effort: "high",
+        thinking: { type: "enabled", budget_tokens: 600 },
+      },
+      ANTHROPIC_MODEL
+    );
+
+    // Assert
+    expect(estimate.effortReasoningTokens).toBe(0);
+    expect(outputTokensOf(estimate)).toBeCloseTo(1000 + 600, 3);
+  });
+
+  it("is multiplied by n", () => {
+    // Act
+    const estimate = priceOf(
+      { reasoning_effort: "high", n: 3 },
+      ANTHROPIC_MODEL
+    );
+
+    // Assert
+    expect(outputUsdOf(estimate)).toBeCloseTo(
+      3 * 33_000 * PRICING.maxOutputUsdPerToken,
+      9
+    );
+  });
+
+  it("must fit the budget: the cap is lowered by it, and 0 left means a refusal", () => {
+    // Arrange
+    const estimate = priceOf({ reasoning_effort: "high" }, ANTHROPIC_MODEL);
+    const inputUsd = estimate.inputTokens * PRICING.maxInputUsdPerToken;
+
+    // Act
+    const roomy = affordableOutputTokens({
+      budgetUsd: inputUsd + 33_000 * PRICING.maxOutputUsdPerToken,
+      estimate,
+      pricing: PRICING,
+    });
+    const tight = affordableOutputTokens({
+      budgetUsd: inputUsd + 20_000 * PRICING.maxOutputUsdPerToken,
+      estimate,
+      pricing: PRICING,
+    });
+
+    // Assert
+    expect(roomy).toBe(1000);
+    expect(tight).toBe(0);
+    expect(estimate.minimumUsd).toBeGreaterThan(
+      inputUsd + 32_000 * PRICING.maxOutputUsdPerToken
     );
   });
 });

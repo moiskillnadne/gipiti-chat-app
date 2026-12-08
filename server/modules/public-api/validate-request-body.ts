@@ -17,6 +17,50 @@ const isPresent = (value: unknown): boolean =>
 const sendInline = (what: string): string =>
   `${what} не поддерживается: передайте содержимое прямо в запросе. / ${what} is not supported yet: send the content inline in the request.`;
 
+const FILES_MESSAGE =
+  "Файлы пока не поддерживаются: передайте текст прямо в запросе. / Files are not supported yet: send the text inline.";
+
+/** Content part types that carry a file. */
+const FILE_PART_TYPES = new Set(["file", "input_file"]);
+
+/** Top-level fields that hold the conversation's content parts. */
+const CONTENT_FIELDS = ["messages", "input"] as const;
+
+/**
+ * The first file part in the conversation. PDFs and other files are billed by
+ * the provider per page or by their own rules, not by bytes, so a bytes / 3
+ * estimate would under-price them.
+ */
+const findFilePart = (
+  value: unknown,
+  path: string
+): InvalidRequestField | null => {
+  if (Array.isArray(value)) {
+    for (const [index, item] of value.entries()) {
+      const found = findFilePart(item, `${path}[${index}]`);
+      if (found) {
+        return found;
+      }
+    }
+
+    return null;
+  }
+  if (!isRecord(value)) {
+    return null;
+  }
+  if (typeof value.type === "string" && FILE_PART_TYPES.has(value.type)) {
+    return { param: path, message: FILES_MESSAGE };
+  }
+  for (const [key, child] of Object.entries(value)) {
+    const found = findFilePart(child, `${path}.${key}`);
+    if (found) {
+      return found;
+    }
+  }
+
+  return null;
+};
+
 /** Fields whose string value names a stored file instead of carrying it. */
 const STORED_FILE_KEYS = ["file_id", "file_url"] as const;
 
@@ -104,6 +148,13 @@ export const findUnsupportedInput = (
     (!Array.isArray(body.tools) || !body.tools.every(isFunctionTool))
   ) {
     return { param: "tools", message: HOSTED_TOOLS_MESSAGE };
+  }
+
+  for (const field of CONTENT_FIELDS) {
+    const file = findFilePart(body[field], field);
+    if (file) {
+      return file;
+    }
   }
 
   return findStoredFile(body, "");

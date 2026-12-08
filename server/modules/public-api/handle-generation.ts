@@ -267,6 +267,7 @@ export const handleGenerationRequest = async (
       body,
       shape,
       pricing: model.pricing,
+      gatewayModelId: model.gatewayId,
     });
     if (estimated.kind === "invalid") {
       return await end(
