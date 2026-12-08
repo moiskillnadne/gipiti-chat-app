@@ -36,7 +36,7 @@ type AttemptOutcome =
 const isRetriableStartError = (error: unknown): boolean =>
   error instanceof TypeError;
 
-/** The SDK's "no transcript" error, by name: `ai-v7` is never imported statically. */
+/** The SDK's "no transcript" error, by name: `ai` is never imported statically here. */
 const isNoTranscriptError = (error: unknown): boolean =>
   error instanceof Error && error.name === "AI_NoTranscriptGeneratedError";
 

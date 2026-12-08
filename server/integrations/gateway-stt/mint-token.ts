@@ -1,14 +1,13 @@
 import "server-only";
 
-// The only server file that imports the second AI SDK major (the `ai-v7`
-// alias); streaming transcription tokens exist only there. Chat stays on `ai`
-// 6. Credentials come from the environment like the rest of the app
-// (`AI_GATEWAY_STT_API_KEY`, falling back to `AI_GATEWAY_API_KEY`). Minting a
-// client secret needs a real Gateway API key: the OIDC token chat uses on
+// Mints single-use tokens for streaming transcription through the AI SDK's
+// gateway provider. Credentials come from the environment like the rest of the
+// app (`AI_GATEWAY_STT_API_KEY`, falling back to `AI_GATEWAY_API_KEY`). Minting
+// a client secret needs a real Gateway API key: the OIDC token chat uses on
 // Vercel is refused, so the provider here is built from the key, never the
-// default `gateway`. It is imported lazily
-// inside `mintSttToken`: this module is reachable from the v1 router, and a
-// static import would load ai@7 on every /api/v1 request.
+// default `gateway`. `ai` is loaded with a dynamic import inside `mintSttToken`:
+// this module is reachable from the v1 router, and a static import would load
+// the SDK's transcription code on every /api/v1 request.
 
 /** Waiting longer than this for the gateway fails the start. */
 const MINT_TIMEOUT_MS = 5000;
@@ -88,7 +87,7 @@ export const mintSttToken = async ({
   const timeout = timeoutAfterMint();
 
   try {
-    const { createGateway } = await import("ai-v7");
+    const { createGateway } = await import("ai");
     const gateway = createGateway({ apiKey });
     const minted = await Promise.race([
       gateway.experimental_transcription.getToken({

@@ -7,9 +7,9 @@ import { createTurnSettlement } from "../turn-lifecycle";
 
 type StreamTextOptions = {
   maxRetries?: number;
-  onFinish: (event: {
-    usage: Record<string, number>;
-    totalUsage: { inputTokens?: number; outputTokens?: number };
+  onEnd: (event: {
+    finalStep: { usage: Record<string, number> };
+    usage: { inputTokens?: number; outputTokens?: number };
     steps: unknown[];
   }) => Promise<void>;
 };
@@ -37,8 +37,9 @@ vi.mock("@/app/(chat)/api/chat/_lib/charge", () => ({
 // Text handler dependencies.
 vi.mock("ai", () => ({
   convertToModelMessages: async () => [],
-  stepCountIs: () => () => false,
+  isStepCount: () => () => false,
   streamText: streamTextMock,
+  toUIMessageStream: () => new ReadableStream(),
 }));
 vi.mock("@/lib/ai/docx-extract", () => ({
   attachDocxContentForModel: attachDocxContentMock,
@@ -163,9 +164,9 @@ describe("runHoldingTurnSlot: text turn", () => {
     vi.resetAllMocks();
     attachDocxContentMock.mockImplementation(async (messages) => messages);
     streamTextMock.mockReturnValue({
-      // The stream never ends on its own: only onFinish settles the turn.
+      // The stream never ends on its own: only onEnd settles the turn.
       consumeStream: () => new Promise<void>(vi.fn()),
-      toUIMessageStream: () => new ReadableStream(),
+      stream: new ReadableStream(),
     });
   });
 
@@ -202,9 +203,9 @@ describe("runHoldingTurnSlot: text turn", () => {
     const [options] = streamTextMock.mock.calls[0] as [StreamTextOptions];
 
     // Act
-    const finished = options.onFinish({
-      usage: {},
-      totalUsage: { inputTokens: 10, outputTokens: 10 },
+    const finished = options.onEnd({
+      finalStep: { usage: {} },
+      usage: { inputTokens: 10, outputTokens: 10 },
       steps: [],
     });
     await flushPromises();

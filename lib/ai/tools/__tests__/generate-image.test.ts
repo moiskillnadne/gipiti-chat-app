@@ -1,0 +1,185 @@
+import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
+import { customProvider } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { uploadGeneratedImageMock, saveDocumentMock, isFreeUserByIdMock } =
+  vi.hoisted(() => ({
+    uploadGeneratedImageMock: vi.fn(),
+    saveDocumentMock: vi.fn(),
+    isFreeUserByIdMock: vi.fn(),
+  }));
+
+vi.mock("@/lib/ai/media-upload", () => ({
+  uploadGeneratedImage: uploadGeneratedImageMock,
+}));
+vi.mock("@/lib/db/query/document/save-document", () => ({
+  saveDocument: saveDocumentMock,
+}));
+vi.mock("@/server/modules/subscription/is-free-user", () => ({
+  isFreeUserById: isFreeUserByIdMock,
+}));
+
+import { generateImageTool } from "../generate-image";
+
+// The tool passes a model id string to `streamText`, so the model is found
+// through the SDK's default provider. The stream runs through the REAL
+// `streamText`.
+
+const IMAGE_MODEL_ID = "google/gemini-3-pro-image";
+const FILE_BASE64 = "aGVsbG8gaW1hZ2U=";
+const FILE_BYTES = new Uint8Array(Buffer.from(FILE_BASE64, "base64"));
+const REASONING_BASE64 = "cmVhc29uaW5nIGltYWdl";
+const GATEWAY_COST_USD = "0.04";
+const REASONING_WARNING = "[generate-image] using the file from reasoning";
+
+const finishPart: LanguageModelV4StreamPart = {
+  type: "finish",
+  finishReason: { unified: "stop", raw: "stop" },
+  usage: {
+    inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+    outputTokens: { total: 5, text: 5, reasoning: 0 },
+  },
+  providerMetadata: { gateway: { cost: GATEWAY_COST_USD } },
+};
+
+const useModelStreaming = (parts: LanguageModelV4StreamPart[]): void => {
+  const model = new MockLanguageModelV4({
+    doStream: async () => ({
+      stream: new ReadableStream<LanguageModelV4StreamPart>({
+        start(controller) {
+          controller.enqueue({ type: "stream-start", warnings: [] });
+          for (const part of parts) {
+            controller.enqueue(part);
+          }
+          controller.enqueue(finishPart);
+          controller.close();
+        },
+      }),
+    }),
+  });
+  globalThis.AI_SDK_DEFAULT_PROVIDER = customProvider({
+    languageModels: { [IMAGE_MODEL_ID]: model },
+  });
+};
+
+type ToolExecute = (
+  input: { prompt: string; modelId: string },
+  options: { toolCallId: string; messages: [] }
+) => Promise<{ id: string; imageUrl: string | undefined; content: string }>;
+
+const runTool = () => {
+  const accumulator = {
+    totalInputTokens: 0,
+    totalOutputTokens: 0,
+    totalCost: 0,
+    generationCount: 0,
+  };
+  const imageTool = generateImageTool({
+    userId: "user-1",
+    chatId: "chat-1",
+    usageAccumulator: accumulator,
+  });
+  const result = (imageTool.execute as unknown as ToolExecute)(
+    { prompt: "a red fox", modelId: IMAGE_MODEL_ID },
+    { toolCallId: "call-1", messages: [] }
+  );
+  return { result, accumulator };
+};
+
+describe("generateImage tool with the real streamText", () => {
+  const originalProvider = globalThis.AI_SDK_DEFAULT_PROVIDER;
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(console, "warn").mockReturnValue(undefined);
+    uploadGeneratedImageMock.mockReset();
+    uploadGeneratedImageMock.mockResolvedValue("https://blob.example/img.png");
+    saveDocumentMock.mockReset();
+    isFreeUserByIdMock.mockReset();
+    isFreeUserByIdMock.mockResolvedValue(false);
+  });
+
+  afterEach(() => {
+    globalThis.AI_SDK_DEFAULT_PROVIDER = originalProvider;
+  });
+
+  it("uploads a reasoning file once, when it is the only file, and warns", async () => {
+    // Arrange
+    useModelStreaming([
+      {
+        type: "reasoning-file",
+        mediaType: "image/jpeg",
+        data: { type: "data", data: REASONING_BASE64 },
+      },
+    ]);
+    const warn = vi.spyOn(console, "warn");
+
+    // Act
+    const { result, accumulator } = runTool();
+    const output = await result;
+
+    // Assert
+    expect(uploadGeneratedImageMock).toHaveBeenCalledTimes(1);
+    expect(uploadGeneratedImageMock.mock.calls[0]?.slice(0, 2)).toEqual([
+      REASONING_BASE64,
+      "image/jpeg",
+    ]);
+    expect(output.imageUrl).toBe("https://blob.example/img.png");
+    expect(warn).toHaveBeenCalledWith(
+      REASONING_WARNING,
+      expect.objectContaining({ modelId: IMAGE_MODEL_ID })
+    );
+    expect(accumulator.totalCost).toBeCloseTo(0.04, 12);
+  });
+
+  it("uploads only the file part when a reasoning file came first", async () => {
+    // Arrange
+    useModelStreaming([
+      {
+        type: "reasoning-file",
+        mediaType: "image/jpeg",
+        data: { type: "data", data: REASONING_BASE64 },
+      },
+      {
+        type: "file",
+        mediaType: "image/png",
+        data: { type: "data", data: FILE_BASE64 },
+      },
+    ]);
+    const warn = vi.spyOn(console, "warn");
+
+    // Act
+    await runTool().result;
+
+    // Assert
+    expect(uploadGeneratedImageMock).toHaveBeenCalledTimes(1);
+    expect(uploadGeneratedImageMock.mock.calls[0]?.slice(0, 2)).toEqual([
+      FILE_BASE64,
+      "image/png",
+    ]);
+    expect(warn).not.toHaveBeenCalledWith(REASONING_WARNING, expect.anything());
+  });
+
+  it("uploads a file the model sent as bytes", async () => {
+    // Arrange
+    useModelStreaming([
+      {
+        type: "file",
+        mediaType: "image/png",
+        data: { type: "data", data: FILE_BYTES },
+      },
+    ]);
+
+    // Act
+    const output = await runTool().result;
+
+    // Assert
+    expect(uploadGeneratedImageMock).toHaveBeenCalledTimes(1);
+    expect(uploadGeneratedImageMock.mock.calls[0]?.slice(0, 2)).toEqual([
+      FILE_BASE64,
+      "image/png",
+    ]);
+    expect(output.imageUrl).toBe("https://blob.example/img.png");
+  });
+});

@@ -1,4 +1,4 @@
-import type { TranscriptionStreamPart } from "ai-v7";
+import type { TranscriptionStreamPart } from "ai";
 import type { VoiceTranscriptEvent } from "./voice-transcript";
 
 /** What the server gave for one recording (a subset of `VoiceSessionDto`). */
@@ -9,7 +9,7 @@ export type VoiceStreamSession = {
 };
 
 type GatewayWebSocket = NonNullable<
-  NonNullable<Parameters<typeof import("ai-v7").createGateway>[0]>["webSocket"]
+  NonNullable<Parameters<typeof import("ai").createGateway>[0]>["webSocket"]
 >;
 
 type ConsumeTranscriptionStreamOptions = {
@@ -53,7 +53,7 @@ export const consumeTranscriptionStream = async ({
   onSocketOpen,
   onTranscriptEvent,
 }: ConsumeTranscriptionStreamOptions): Promise<void> => {
-  const { createGateway, streamTranscription } = await import("ai-v7");
+  const { createGateway, streamTranscription } = await import("ai");
   // The SDK opens the socket itself; this subclass only reports the `open` event.
   class ReportingWebSocket extends WebSocket {
     constructor(url: string | URL, protocols?: string | string[]) {
