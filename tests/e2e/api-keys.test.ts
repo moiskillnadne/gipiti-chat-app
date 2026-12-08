@@ -6,7 +6,13 @@ import { and, eq, like, lt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { encryptOverrides } from "flags";
 import postgres from "postgres";
-import { apiKey, balance, currency, user } from "@/server/db/schema";
+import {
+  apiKey,
+  balance,
+  currency,
+  transaction,
+  user,
+} from "@/server/db/schema";
 import { TIMEOUTS } from "../fixtures";
 import { LoginPage } from "../pages/auth";
 
@@ -20,6 +26,10 @@ const WRONG_PASSWORD_TEXT =
 const OLD_KEY_NAME = "E2E старый";
 const PHONE_VIEWPORT = { width: 390, height: 844 };
 const KEY_LINK_REGEX = /ключ/i;
+const BASE_URL_REGEX = /https?:\/\/\S+\/v1$/;
+const CURSOR_URL_REGEX = /\/cursor\/v1$/;
+const PRICES_UNAVAILABLE_TEXT = "Цены временно недоступны";
+const COPY_MODEL_ID_REGEX = /Скопировать идентификатор/;
 const SEED_PASSWORD = "TestPassword123!";
 const STALE_AFTER_MS = 60 * 60 * 1000;
 const SEED_BALANCE_MINOR = 100_000;
@@ -107,6 +117,42 @@ async function seedKey(userId: string, name: string): Promise<void> {
     });
   });
 }
+
+/** A usage debit; with `apiKeyId` it counts as made through that key. */
+async function seedUsageDebit({
+  userId,
+  description,
+  apiKeyId = null,
+}: {
+  userId: string;
+  description: string;
+  apiKeyId?: string | null;
+}): Promise<void> {
+  await withDatabase(async (db) => {
+    await db.insert(transaction).values({
+      userId,
+      type: "usage_debit",
+      currencyCode: "RUB",
+      pool: "topup",
+      amount: -150,
+      subscriptionBalanceAfter: 0,
+      topupBalanceAfter: SEED_BALANCE_MINOR - 150,
+      modelId: "openai/gpt-5",
+      description,
+      apiKeyId,
+    });
+  });
+}
+
+const findKeyId = async (userId: string): Promise<string> =>
+  await withDatabase(async (db) => {
+    const [row] = await db
+      .select({ id: apiKey.id })
+      .from(apiKey)
+      .where(eq(apiKey.userId, userId));
+
+    return row.id;
+  });
 
 const countKeysOf = async (userId: string): Promise<number> =>
   await withDatabase(async (db) => {
@@ -280,6 +326,39 @@ test.describe("API keys page", () => {
     await expect(page.getByText("Активных: 0")).toBeVisible();
   });
 
+  test("the usage table filters rows by API and chats", async ({ page }) => {
+    const account = await seedAccount({ email });
+    await seedKey(account.userId, OLD_KEY_NAME);
+    const keyId = await findKeyId(account.userId);
+    await seedUsageDebit({
+      userId: account.userId,
+      description: "E2E chat row",
+    });
+    await seedUsageDebit({
+      userId: account.userId,
+      description: "E2E api row",
+      apiKeyId: keyId,
+    });
+    await signIn(page, email);
+
+    await page.goto("/subscription/usage");
+    const table = page.locator("table");
+    await expect(table.getByText(`API \u00b7 ${OLD_KEY_NAME}`)).toBeVisible();
+    await expect(table.getByText("E2E chat row")).toBeVisible();
+
+    await page.getByRole("radio", { name: "API", exact: true }).check({
+      force: true,
+    });
+    await expect(table.getByText(`API \u00b7 ${OLD_KEY_NAME}`)).toBeVisible();
+    await expect(table.getByText("E2E chat row")).toBeHidden();
+
+    await page.getByRole("radio", { name: "Чаты", exact: true }).check({
+      force: true,
+    });
+    await expect(table.getByText("E2E chat row")).toBeVisible();
+    await expect(table.getByText(`API \u00b7 ${OLD_KEY_NAME}`)).toBeHidden();
+  });
+
   test("an unverified email sees the gate instead of the form", async ({
     page,
   }) => {
@@ -303,5 +382,38 @@ test.describe("API keys page", () => {
     await page.getByRole("link", { name: KEY_LINK_REGEX }).first().click();
 
     await expect(page).toHaveURL(API_KEYS_URL_REGEX);
+  });
+
+  test("the docs page shows the base URL and the model table for a flagged account", async ({
+    page,
+  }) => {
+    await seedAccount({ email });
+    await signIn(page, email);
+
+    await page.goto("/api-keys/docs");
+
+    await expect(
+      page.getByRole("heading", { name: "Подключение" })
+    ).toBeVisible();
+    // The base URL as the keys page shows it: the same address ends in /v1.
+    await expect(page.getByText(BASE_URL_REGEX).first()).toBeVisible();
+    await expect(page.getByText(CURSOR_URL_REGEX).first()).toBeVisible();
+    // The gateway catalog is live: either a model row with a copy button of its
+    // own or the note that prices are unavailable, exactly one of the two.
+    const modelCopyButtons = page.getByRole("button", {
+      name: COPY_MODEL_ID_REGEX,
+    });
+    const unavailableNote = page.getByText(PRICES_UNAVAILABLE_TEXT);
+    await expect(modelCopyButtons.first().or(unavailableNote)).toBeVisible();
+    const hasModels = (await modelCopyButtons.count()) > 0;
+    expect(hasModels).not.toBe(await unavailableNote.isVisible());
+  });
+
+  test("the docs page sends an anonymous visitor to the login page", async ({
+    page,
+  }) => {
+    await page.goto("/api-keys/docs");
+
+    await expect(page).toHaveURL(LOGIN_URL_REGEX);
   });
 });

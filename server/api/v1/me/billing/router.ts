@@ -45,6 +45,7 @@ export const meBillingRouter = {
           userId: context.principal.userId,
           limit: input.limit,
           after: decoded?.position ?? null,
+          source: input.source,
         });
         const lastTransaction = page.transactions.at(-1);
 

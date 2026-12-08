@@ -22,6 +22,8 @@ type SeedTransactionInput = {
   topupBalanceAfter?: number;
   currencyCode?: string;
   chatId?: string | null;
+  /** The key the row was made through; absent for a chat row. */
+  apiKeyId?: string | null;
   modelId?: string | null;
   description?: string | null;
   referenceType?: string | null;
@@ -40,6 +42,7 @@ export const seedTransaction = async ({
   topupBalanceAfter = 0,
   currencyCode = "RUB",
   chatId = null,
+  apiKeyId = null,
   modelId = null,
   description = null,
   referenceType = null,
@@ -51,12 +54,12 @@ export const seedTransaction = async ({
     sql`INSERT INTO "Transaction"
           ("id", "user_id", "type", "currency_code", "pool", "amount",
            "subscription_balance_after", "topup_balance_after", "chat_id",
-           "model_id", "description", "reference_type", "reference_id",
+           "api_key_id", "model_id", "description", "reference_type", "reference_id",
            "metadata", "created_at")
         VALUES (${id}::uuid, ${userId}::uuid, ${type}::transaction_type,
                 ${currencyCode}, ${pool}::balance_pool, ${amount},
                 ${subscriptionBalanceAfter}, ${topupBalanceAfter},
-                ${chatId}::uuid, ${modelId}, ${description},
+                ${chatId}::uuid, ${apiKeyId}::uuid, ${modelId}, ${description},
                 ${referenceType}, ${referenceId},
                 ${metadata === null ? null : JSON.stringify(metadata)}::jsonb,
                 ${createdAt}::timestamp)`

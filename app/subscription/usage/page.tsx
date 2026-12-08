@@ -1,6 +1,7 @@
 import { ChevronLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { checkApiKeysFlag } from "@/app/api-keys/_lib/check-api-keys-flag";
 import { TokenHistoryTable } from "@/components/token-history-table";
 import { TokenUsageSummary } from "@/components/token-usage-summary";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ export default async function UsageHistoryPage() {
   }
 
   const t = await getTranslations("auth.subscription.history");
+  const isApiKeysEnabled = await checkApiKeysFlag();
 
   return (
     <div className="container mx-auto max-w-4xl p-4 md:p-6">
@@ -37,7 +39,7 @@ export default async function UsageHistoryPage() {
             <CardTitle>{t("title")}</CardTitle>
           </CardHeader>
           <CardContent className="px-4 sm:px-6">
-            <TokenHistoryTable />
+            <TokenHistoryTable isSourceFilterEnabled={isApiKeysEnabled} />
           </CardContent>
         </Card>
       </div>

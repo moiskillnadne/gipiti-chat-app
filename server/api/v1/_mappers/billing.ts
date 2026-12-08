@@ -23,6 +23,7 @@ export const toTransactionDto = (row: TransactionPageRow): TransactionDto => ({
   amount: toMoney(row.amount, row.currencyCode),
   modelId: row.modelId,
   chatTitle: row.chatTitle,
+  apiKeyName: row.apiKeyName,
   description: row.description,
   createdAt: row.createdAt.toISOString(),
 });

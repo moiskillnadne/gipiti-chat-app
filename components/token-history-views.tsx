@@ -11,6 +11,8 @@ import { useTranslations } from "@/lib/i18n/translate";
 
 type HistoryRowsProps = {
   rows: HistoryRow[];
+  /** What an empty list says; the API filter has its own line. */
+  emptyText: string;
 };
 
 function TypeBadge({ type }: { type: TransactionType }) {
@@ -23,13 +25,13 @@ function TypeBadge({ type }: { type: TransactionType }) {
   );
 }
 
-export function HistoryList({ rows }: HistoryRowsProps) {
+export function HistoryList({ rows, emptyText }: HistoryRowsProps) {
   const t = useTranslations("auth.subscription.history");
 
   if (rows.length === 0) {
     return (
       <p className="py-8 text-center text-muted-foreground text-sm lg:hidden">
-        {t("empty")}
+        {emptyText}
       </p>
     );
   }
@@ -59,7 +61,7 @@ export function HistoryList({ rows }: HistoryRowsProps) {
   );
 }
 
-export function HistoryTable({ rows }: HistoryRowsProps) {
+export function HistoryTable({ rows, emptyText }: HistoryRowsProps) {
   const t = useTranslations("auth.subscription.history");
 
   return (
@@ -91,7 +93,7 @@ export function HistoryTable({ rows }: HistoryRowsProps) {
                 className="px-4 py-8 text-center text-muted-foreground"
                 colSpan={5}
               >
-                {t("empty")}
+                {emptyText}
               </td>
             </tr>
           ) : (

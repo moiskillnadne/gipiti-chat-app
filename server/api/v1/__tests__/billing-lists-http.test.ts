@@ -112,6 +112,7 @@ const makeTransactionRow = (id: string, overrides = {}) => ({
   modelId: "openai/gpt-5",
   description: null,
   chatTitle: "Trip plan",
+  apiKeyName: null,
   createdAt: CREATED_AT,
   createdAtText: CREATED_AT_TEXT,
   ...overrides,
@@ -183,6 +184,7 @@ describe("GET /me/billing/transactions", () => {
           amount: { amountMinor: -1250, currencyCode: "RUB" },
           modelId: "openai/gpt-5",
           chatTitle: "Trip plan",
+          apiKeyName: null,
           description: null,
           createdAt: "2026-03-04T05:06:07.123Z",
         },
@@ -192,6 +194,7 @@ describe("GET /me/billing/transactions", () => {
     });
     expect(readKeys(body.items[0])).toEqual([
       "amount",
+      "apiKeyName",
       "chatTitle",
       "createdAt",
       "description",
@@ -205,6 +208,39 @@ describe("GET /me/billing/transactions", () => {
       limit: 20,
       after: null,
     });
+  });
+
+  it.each(["chat", "api"] as const)(
+    "passes source=%s on to the service",
+    async (source) => {
+      // Arrange
+      vi.mocked(listTransactions).mockResolvedValue({
+        transactions: [],
+        hasMore: false,
+        totalCount: 0,
+      });
+
+      // Act
+      const response = await get(`/me/billing/transactions?source=${source}`);
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(listTransactions).toHaveBeenCalledExactlyOnceWith({
+        userId: USER_ID,
+        limit: 20,
+        after: null,
+        source,
+      });
+    }
+  );
+
+  it("refuses a source it does not know with 400", async () => {
+    // Act
+    const response = await get("/me/billing/transactions?source=voice");
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(listTransactions).not.toHaveBeenCalled();
   });
 
   it("leaks nothing the service row carries beyond the public fields", async () => {

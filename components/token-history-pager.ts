@@ -30,6 +30,17 @@ export const pushCursor = (
 export const popCursor = (stack: CursorStack): CursorStack =>
   stack.slice(0, -1);
 
+/**
+ * The stack after the filter changed: a cursor of one list means nothing in
+ * another, so the table goes back to the first page. The same stack object is
+ * returned when the filter is unchanged.
+ */
+export const resetStackOnFilterChange = <Filter>(
+  stack: CursorStack,
+  previousFilter: Filter,
+  nextFilter: Filter
+): CursorStack => (previousFilter === nextFilter ? stack : EMPTY_CURSOR_STACK);
+
 export type PageRange = { start: number; end: number };
 
 /**
