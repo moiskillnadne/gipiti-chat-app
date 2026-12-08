@@ -355,23 +355,4 @@ describe("target structure rules", () => {
       "response-validation-plugin: client/shared/api/client.ts -> @orpc/contract",
     ]);
   });
-
-  it("keeps the ai-v7 alias inside the voice dictation code, types excepted", () => {
-    // Act
-    const keys = violationKeys({
-      "server/integrations/gateway-stt/mint-token.ts":
-        'import { gateway } from "ai-v7";',
-      "components/composer/voice/use-voice-dictation.ts":
-        'const sdk = await import("ai-v7");',
-      "components/chat.tsx": 'import { gateway } from "ai-v7";',
-      "lib/ai/other.ts": 'import type { LanguageModel } from "ai-v7";',
-      "server/modules/chat/other.ts": 'import { gateway } from "ai-v7";',
-    });
-
-    // Assert
-    expect(keys).toEqual([
-      "ai-sdk-v7-isolation: components/chat.tsx -> ai-v7",
-      "ai-sdk-v7-isolation: server/modules/chat/other.ts -> ai-v7",
-    ]);
-  });
 });

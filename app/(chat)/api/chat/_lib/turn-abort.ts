@@ -6,7 +6,7 @@ import type { TurnStopReason } from "@/lib/types";
  * The signal given to `streamText` must be aborted with an `AbortError`
  * `DOMException`: a fetch aborted with any other reason (a plain string, say)
  * rejects its body reader with that reason, `streamText` does not recognise it
- * as an abort, errors the stream instead, and neither `onAbort` nor `onFinish`
+ * as an abort, errors the stream instead, and neither `onAbort` nor `onEnd`
  * runs, so nothing would be charged.
  *
  * A stop request does not always abort at once. While tool calls are running

@@ -5,7 +5,7 @@ import type { AbortedTurnStep, InFlightStepTracker } from "./usage";
 
 /**
  * How a turn ended, as far as billing is concerned:
- *  - `completed`: the normal `onFinish` path billed it (media: the handler
+ *  - `completed`: the normal `onEnd` path billed it (media: the handler
  *    reached a terminal state with a result or a failure);
  *  - `aborted`: a text turn's stop path billed it (the persisted message is
  *    interrupted); a media turn's stop cut the provider call, so nothing was
@@ -32,8 +32,11 @@ type AbortedBillingInput = {
   /** What the running step had generated when the stop landed. */
   inFlightOutputText: string;
   /**
-   * The stop was released at the end of a step (a deferred stop): no further
-   * step was running, so nothing beyond `steps` should be estimated.
+   * Nothing was running when the stop took effect, so nothing beyond `steps`
+   * should be estimated. True when the stop was released at the end of a step
+   * (a deferred stop), and when it landed after the stream's final `finish`
+   * part (the SDK checks `aborted` before `done`, so a stop in the ticks
+   * between that part and the close of the stream takes the abort path).
    */
   atStepBoundary: boolean;
 };
@@ -49,7 +52,31 @@ type ErroredBillingInput = {
  */
 const LATE_BILLED_TOOLS = ["generateImage"];
 
-/** The part of `streamText`'s `totalUsage` the finish decision looks at. */
+/**
+ * The chunk types AI SDK 6 passed to `onChunk`. SDK 7 passes every stream part,
+ * and the tracker and the watchdog stay on the SDK 6 set on purpose:
+ *  - a `tool-error` part would clear the tracker's pending tool call before the
+ *    step ends, so a Stop between `tool-error` and the end of the step would
+ *    abort at once and bill an estimate, instead of waiting for the step's end
+ *    and billing its real usage;
+ *  - parts such as `start-step`, `finish-step`, `text-start` and `finish` would
+ *    count as provider activity for the watchdog.
+ */
+export const ON_CHUNK_FORWARDED_TYPES: ReadonlySet<string> = new Set([
+  "text-delta",
+  "reasoning-delta",
+  "source",
+  "tool-call",
+  "tool-result",
+  "tool-input-start",
+  "tool-input-delta",
+  "raw",
+]);
+
+/**
+ * The part of the turn's usage (`onEnd`'s `usage`, the sum over steps;
+ * `totalUsage` is its deprecated alias) the finish decision looks at.
+ */
 type FinishUsage = { inputTokens?: number; outputTokens?: number };
 
 type TurnLifecycleOptions = {
@@ -87,7 +114,7 @@ export function createTurnLifecycle({
 }: TurnLifecycleOptions) {
   // Our own record of finished steps. The SDK's `steps` array handed to
   // `onAbort` is live (a finish-step still in the pipe is pushed into it
-  // later), and it is updated slightly after `onStepFinish` resets the tracker;
+  // later), and it is updated slightly after `onStepEnd` resets the tracker;
   // this one changes in the same tick as the tracker, so snapshots of both
   // always agree about which step is finished and which one is running.
   const finishedSteps: AbortedTurnStep[] = [];
@@ -96,6 +123,8 @@ export function createTurnLifecycle({
   let pendingBilling: Promise<void> | undefined;
   // The abort was released by the end of a step, not in the middle of one.
   let atStepBoundary = false;
+  // The stream's final `finish` part (once, after the step loop ends) went through.
+  let isTurnFinishSeen = false;
   // The stream reported an error while no stop was in effect.
   let streamErrored = false;
 
@@ -132,7 +161,7 @@ export function createTurnLifecycle({
     const input = {
       steps: [...finishedSteps],
       inFlightOutputText: tracker.outputText(),
-      atStepBoundary,
+      atStepBoundary: atStepBoundary || isTurnFinishSeen,
     };
     settleOnce("aborted", () => billAborted(input));
   };
@@ -157,10 +186,17 @@ export function createTurnLifecycle({
       }: {
         chunk: Parameters<typeof tracker.onChunk>[0];
       }) => {
+        // Before the filter: `finish` is not a forwarded type.
+        if (chunk.type === "finish") {
+          isTurnFinishSeen = true;
+        }
+        if (!ON_CHUNK_FORWARDED_TYPES.has(chunk.type)) {
+          return;
+        }
         tracker.onChunk(chunk);
         watchdog?.noteChunk(chunk, tracker.pendingToolCalls());
       },
-      onStepFinish: (step: AbortedTurnStep) => {
+      onStepEnd: (step: AbortedTurnStep) => {
         finishedSteps.push(step);
         tracker.reset();
         watchdog?.noteStepFinished();
@@ -182,8 +218,8 @@ export function createTurnLifecycle({
      * Wire into `streamText({ onError })` and `consumeStream({ onError })`.
      * When the user had stopped the turn, the error is an abort that reached
      * the stream as a plain error: bill it as stopped. Otherwise the turn is
-     * billed as errored when the stream ends, unless `onFinish` billed it
-     * first: an error part does not always end the turn, and `onFinish` always
+     * billed as errored when the stream ends, unless `onEnd` billed it
+     * first: an error part does not always end the turn, and `onEnd` always
      * completes before the stream ends.
      */
     onStreamError: () => {
@@ -195,17 +231,18 @@ export function createTurnLifecycle({
     },
 
     /**
-     * `streamText`'s `onFinish` decision. A stop after at least one finished
-     * step still ends up in `onFinish`, with empty total usage: that is billed
-     * through the stop path. A turn that completed before the stop landed has
-     * real usage and is charged normally. Returns true when the caller must
+     * `streamText`'s `onEnd` decision. On AI SDK 7.1.1 `onEnd` is not called
+     * after an abort, so the first branch (a stop that still ends up here with
+     * empty total usage, as on SDK 6) is unreachable and kept as a guard. A turn
+     * that completed before the stop landed has real usage and is charged
+     * normally. Returns true when the caller must
      * bill the turn normally (and then call `completed`); false when the stop
      * path handled it, or already billed it.
      */
-    beginFinish: (totalUsage: FinishUsage): boolean => {
+    beginFinish: (turnUsage: FinishUsage): boolean => {
       const hasTotalUsage =
-        totalUsage.inputTokens !== undefined ||
-        totalUsage.outputTokens !== undefined;
+        turnUsage.inputTokens !== undefined ||
+        turnUsage.outputTokens !== undefined;
       if (turnAbort.signal.aborted && !hasTotalUsage) {
         settleAborted();
         return false;
@@ -225,7 +262,7 @@ export function createTurnLifecycle({
 
     /**
      * The text stream finished consuming: no terminal path is left to run. A
-     * stream that failed without reaching `onFinish` or `onAbort` is billed
+     * stream that failed without reaching `onEnd` or `onAbort` is billed
      * here for its finished steps.
      */
     streamEnded: async () => {
@@ -264,7 +301,7 @@ export function getLiveStopMark(
 /**
  * End `stream` when the stop is forced. A hung tool keeps `streamText` from
  * ever closing its stream (it cannot even report the abort), and with it the
- * UI stream whose `onFinish` persists the message. Closing the UI stream here
+ * UI stream whose `onEnd` persists the message. Closing the UI stream here
  * lets the partial message be saved while the tool is left behind.
  *
  * `getStopMark` is asked right before the stream is closed (normally or by the

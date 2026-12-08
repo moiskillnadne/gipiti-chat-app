@@ -172,10 +172,13 @@ type StreamDelta = { type: string } & Record<string, unknown>;
 
 const FILE_DELTA: StreamDelta = {
   type: "file",
-  file: { base64Data: "aGk=", mediaType: "image/png" },
+  file: { base64: "aGk=", mediaType: "image/png" },
 };
-const FINISH_STEP_DELTA: StreamDelta = { type: "finish-step" };
 const GATEWAY_COST_USD = "0.04";
+const FINISH_STEP_DELTA: StreamDelta = {
+  type: "finish-step",
+  providerMetadata: { gateway: { cost: GATEWAY_COST_USD } },
+};
 
 /** A `streamText` result whose stream yields `deltas`, calling `afterDelta` after each. */
 const mockStreamText = (
@@ -183,15 +186,12 @@ const mockStreamText = (
   afterDelta?: (delta: StreamDelta) => void
 ): void => {
   streamTextMock.mockReturnValue({
-    fullStream: (function* () {
+    stream: (function* () {
       for (const delta of deltas) {
         yield delta;
         afterDelta?.(delta);
       }
     })(),
-    providerMetadata: Promise.resolve({
-      gateway: { cost: GATEWAY_COST_USD },
-    }),
   });
 };
 

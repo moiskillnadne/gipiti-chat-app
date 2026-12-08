@@ -1,9 +1,10 @@
 import type { SharedV2ProviderOptions } from "@ai-sdk/provider";
 import {
   convertToModelMessages,
+  isStepCount,
   type ModelMessage,
-  stepCountIs,
   streamText,
+  toUIMessageStream,
 } from "ai";
 import { attachDocxContentForModel } from "@/lib/ai/docx-extract";
 import {
@@ -31,14 +32,13 @@ import { generatePdf } from "@/lib/ai/tools/generate-pdf";
 import { generateTxt } from "@/lib/ai/tools/generate-txt";
 import { webSearch } from "@/lib/ai/tools/web-search";
 import type { AppUsage } from "@/lib/usage";
-import {
-  isGeminiSignatureDebugEnabled,
-  isProductionEnvironment,
-} from "@/server/env";
+import { isGeminiSignatureDebugEnabled } from "@/server/env";
+import { sanitizeFilePartsForModel } from "@/server/modules/chat/drop-unparsable-file-parts";
 import { chargeUsageSafe } from "../charge";
 import type { ChatTurnContext, StreamWriter } from "../context";
-import { dropFieldsUnknownToOldClients } from "../legacy-ui-chunks";
+import { adaptUiChunksForClients } from "../legacy-ui-chunks";
 import { toStreamErrorCode } from "../stream-error-code";
+import { buildTextTurnTelemetry } from "../text-turn-telemetry";
 import {
   type ToolCallsNotRunStep,
   warnIfToolCallsNotRun,
@@ -206,8 +206,9 @@ function extractPromptText(system: string, messages: ModelMessage[]): string {
  * charged at their real cost plus an estimate for the step that was running.
  * A stream that fails without a stop is settled the same way, once, but only
  * the finished steps (and image-tool cost already spent) are charged.
- * `ctx.turnSettlement` resolves on every terminal path (the SDK does not await
- * `onAbort`); the route awaits it before persisting the message.
+ * `ctx.turnSettlement` resolves on every terminal path (the SDK awaits
+ * `onAbort`, but a disconnect cancels the response before it runs); the route
+ * awaits it before persisting the message.
  */
 export async function runTextChat(
   ctx: ChatTurnContext,
@@ -249,9 +250,12 @@ async function streamTextTurn(
   );
   // A message the user stopped mid tool call must not replay the dangling call.
   const baseMessages = (
-    await convertToModelMessages(messagesForModel, {
-      ignoreIncompleteToolCalls: true,
-    })
+    await convertToModelMessages(
+      sanitizeFilePartsForModel(messagesForModel, ctx.chatId),
+      {
+        ignoreIncompleteToolCalls: true,
+      }
+    )
   ).filter((message) => !isEmptyAssistantMessage(message));
   const contextMessage = buildContextMessage({
     requestHints: ctx.requestHints,
@@ -441,13 +445,13 @@ async function streamTextTurn(
   watchdog.start();
   const result = streamText({
     model: myProvider.languageModel(model),
-    system,
+    instructions: system,
     messages: chatMessages,
     abortSignal: ctx.turnAbort.signal,
     maxRetries: CHAT_TURN_MAX_RETRIES,
     ...lifecycle.callbacks,
-    onStepFinish: (step: AbortedTurnStep & ToolCallsNotRunStep) => {
-      lifecycle.callbacks.onStepFinish(step);
+    onStepEnd: (step: AbortedTurnStep & ToolCallsNotRunStep) => {
+      lifecycle.callbacks.onStepEnd(step);
       warnIfToolCallsNotRun(step, {
         chatId: ctx.chatId,
         modelId: resolvedModelId,
@@ -457,7 +461,7 @@ async function streamTextTurn(
       console.error(error);
       lifecycle.onStreamError();
     },
-    stopWhen: stepCountIs(stepLimit),
+    stopWhen: isStepCount(stepLimit),
     ...(isReasoningModelId(model) &&
       isThinkingEnabled &&
       thinkingSetting?.type === "effort" &&
@@ -485,21 +489,22 @@ async function streamTextTurn(
       return {};
     },
     tools: chatTools,
-    experimental_telemetry: {
-      isEnabled: isProductionEnvironment,
-      functionId: "stream-text",
-    },
-    onFinish: async ({ usage, totalUsage, steps }) => {
+    telemetry: buildTextTurnTelemetry(),
+    onEnd: async ({ finalStep, usage: turnUsage, steps }) => {
+      // `turnUsage` is the sum over all steps and only decides whether the turn
+      // used anything. The charge and the stored record must stay what they were
+      // on SDK 6: gateway cost summed over `steps`, token counts of the last step
+      // (`finalStep.usage`).
       // Stop path vs. normal charge is decided (and kept exclusive) by the
       // lifecycle.
-      if (!lifecycle.beginFinish(totalUsage)) {
+      if (!lifecycle.beginFinish(turnUsage)) {
         return;
       }
 
       try {
         const catalog = await getTokenlensCatalog();
         const merged = mergeUsage({
-          usage,
+          usage: finalStep.usage,
           accumulator: ctx.imageUsageAccumulator,
           modelId: resolvedModelId,
           catalog,
@@ -527,7 +532,7 @@ async function streamTextTurn(
       } catch (err) {
         console.warn("TokenLens enrichment failed", err);
         const merged = mergeUsage({
-          usage,
+          usage: finalStep.usage,
           accumulator: ctx.imageUsageAccumulator,
           modelId: undefined,
           catalog: undefined,
@@ -557,8 +562,12 @@ async function streamTextTurn(
     });
   writer.merge(
     closeStreamOnForcedAbort(
-      dropFieldsUnknownToOldClients(
-        result.toUIMessageStream(TEXT_UI_STREAM_OPTIONS)
+      adaptUiChunksForClients(
+        toUIMessageStream({
+          stream: result.stream,
+          tools: chatTools,
+          ...TEXT_UI_STREAM_OPTIONS,
+        })
       ),
       ctx.turnAbort,
       () => getLiveStopMark(ctx.turnOutcome, ctx.turnAbort.stopReason)

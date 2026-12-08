@@ -68,6 +68,7 @@ export async function runImageGeneration(
       settings: ctx.imageGenSetting,
       previousGenerationId: ctx.previousGenerationId,
       uiMessages: ctx.uiMessages,
+      chatId: ctx.chatId,
       abortSignal: ctx.turnAbort.signal,
       // Re-emit the (reconciled) generating part as the provider streams, which
       // keeps the connection flushing while the card stays in its loading state.
