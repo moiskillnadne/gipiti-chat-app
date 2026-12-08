@@ -4,6 +4,10 @@
 // balance: charge = providerUsdCost × liveFxRate × USAGE_MARKUP.
 export const USAGE_MARKUP = 2;
 
+// Traffic through an API key is charged providerUsdCost × liveFxRate ×
+// API_USAGE_MARKUP; the chat stays at USAGE_MARKUP.
+export const API_USAGE_MARKUP = 1.5;
+
 // Currency assigned to a new user's balance until support changes it.
 export const DEFAULT_CURRENCY_CODE = "RUB";
 
@@ -68,6 +72,10 @@ export type SearchDepth = keyof typeof SEARCH_COST_USD;
 // Image and video share the media slot.
 export const TEXT_TURN_SLOT_LIMIT = 3;
 export const MEDIA_TURN_SLOT_LIMIT = 1;
+
+// Requests through API keys that one account may have in flight at once.
+// Separate from the chat's slots, so API traffic never blocks the chat.
+export const API_TURN_SLOT_LIMIT = 8;
 
 // Minimum spendable balance (minor units of the user's currency) required to
 // start a turn. Text turns need a small constant floor. Image and video turns

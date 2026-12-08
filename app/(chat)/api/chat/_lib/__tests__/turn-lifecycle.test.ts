@@ -2,7 +2,7 @@ import type {
   LanguageModelV3StreamPart,
   LanguageModelV3Usage,
 } from "@ai-sdk/provider";
-import { stepCountIs, streamText, tool } from "ai";
+import { isStepCount, streamText, tool } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -16,6 +16,7 @@ import {
   closeStreamOnForcedAbort,
   createTurnLifecycle,
   createTurnSettlement,
+  ON_CHUNK_FORWARDED_TYPES,
   type TurnOutcome,
   waitForSettlement,
 } from "../turn-lifecycle";
@@ -136,6 +137,10 @@ function setup({
   abortOptions,
   bill,
   billError,
+  tracker: trackerOverride,
+  watchdog,
+  afterLifecycleChunk,
+  stepLimit = 5,
 }: {
   tools?: Parameters<typeof streamText>[0]["tools"];
   /** Replace the turn abort (e.g. to abort with a non-AbortError reason). */
@@ -145,11 +150,19 @@ function setup({
   bill?: BillAborted;
   /** What billing does with a turn whose stream failed (default: nothing). */
   billError?: BillErrored;
+  /** Replace the tracker (e.g. with a recording wrapper). */
+  tracker?: ReturnType<typeof createInFlightStepTracker>;
+  /** Fed by the lifecycle like the real watchdog. */
+  watchdog?: Parameters<typeof createTurnLifecycle>[0]["watchdog"];
+  /** Called with every chunk `streamText` reports, after the lifecycle saw it. */
+  afterLifecycleChunk?: (chunk: { type: string }) => void;
+  /** Steps the loop may run before `isStepCount` stops it (default 5). */
+  stepLimit?: number;
 } = {}) {
   const { model, push, fail, rejectNextRequest, calls } =
     createControlledModel();
   const turnAbort = abortControl ?? createTurnAbort(abortOptions);
-  const tracker = createInFlightStepTracker();
+  const tracker = trackerOverride ?? createInFlightStepTracker();
   const settlement = createTurnSettlement();
   const outcomes: TurnOutcome[] = [];
   const billAborted = vi.fn<BillAborted>(bill ?? (() => Promise.resolve()));
@@ -165,19 +178,24 @@ function setup({
     billAborted,
     billErrored,
     onOutcome: (outcome) => outcomes.push(outcome),
+    watchdog,
   });
 
   const result = streamText({
     model,
     prompt: "hi",
     tools,
-    stopWhen: stepCountIs(5),
+    stopWhen: isStepCount(stepLimit),
     abortSignal: turnAbort.signal,
     ...lifecycle.callbacks,
+    onChunk: (event) => {
+      lifecycle.callbacks.onChunk(event);
+      afterLifecycleChunk?.(event.chunk);
+    },
     onError: () => lifecycle.onStreamError(),
     // Same decision as text-chat.ts: it lives in the lifecycle.
-    onFinish: ({ totalUsage }) => {
-      if (!lifecycle.beginFinish(totalUsage)) {
+    onEnd: ({ usage }) => {
+      if (!lifecycle.beginFinish(usage)) {
         return;
       }
       billCompleted();
@@ -241,6 +259,9 @@ function setup({
   };
 }
 
+/** Let queued promise callbacks and zero-delay timers run. */
+const flushMacrotasks = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 const waitForOutput = (h: Harness, text: string) =>
   until(() => h.tracker.outputText() === text);
 
@@ -278,10 +299,12 @@ describe("turn lifecycle with a real streamText", () => {
     expect(turnAbort.signal.reason.name).toBe("AbortError");
   });
 
-  it("safety net: a stream that errors with a non-AbortError reason is still settled once", async () => {
-    // Reproduces the original bug: a string abort reason makes the body reader
-    // reject with that string, streamText errors the stream instead of
-    // aborting and never calls onAbort / onFinish.
+  it("an abort with a string reason is an ordinary abort and is settled once", async () => {
+    // On SDK 6 a string abort reason made the body reader reject with that
+    // string, and streamText errored the stream instead of aborting, never
+    // calling onAbort / onEnd (hence the safety net in `streamEnded`). On SDK 7
+    // an abort with any reason is a normal abort: the last part is `abort`.
+    // The safety net itself is covered by the stream-error tests below.
     const controller = new AbortController();
     const abortControl = {
       ...createTurnAbort(),
@@ -294,7 +317,7 @@ describe("turn lifecycle with a real streamText", () => {
     controller.abort("user-stop");
     await h.finished();
 
-    expect(h.partTypes.at(-1)).toBe("throw:user-stop");
+    expect(h.partTypes.at(-1)).toBe("abort");
     expect(h.billAborted).toHaveBeenCalledTimes(1);
     expect(h.billAborted).toHaveBeenCalledWith({
       steps: [],
@@ -481,6 +504,134 @@ describe("turn lifecycle with a real streamText", () => {
     expect(billed?.inFlightOutputText).toBe("Part");
     expect(billed?.atStepBoundary).toBe(false);
     expect(h.billCompleted).not.toHaveBeenCalled();
+    expect(h.outcomes).toEqual(["aborted"]);
+  });
+});
+
+describe("when a tool starts", () => {
+  const buildProbeTool = () => {
+    const execute = vi.fn(() => Promise.resolve("ok"));
+    const probe = tool({
+      description: "probe tool",
+      inputSchema: z.object({}),
+      execute,
+    });
+    return { probe, execute };
+  };
+  const probeCall: LanguageModelV3StreamPart = {
+    type: "tool-call",
+    toolCallId: "p",
+    toolName: "probe",
+    input: "{}",
+  };
+  const lengthFinish: LanguageModelV3StreamPart = {
+    type: "finish",
+    finishReason: { unified: "length", raw: "max_tokens" },
+    usage: USAGE,
+  };
+
+  it("does not run before the step's finish part and runs right after it", async () => {
+    const { probe, execute } = buildProbeTool();
+    const h = setup({ tools: { probe } });
+    await h.push(textStart(), textDelta("Calling"), probeCall);
+    await until(() => h.tracker.pendingToolCalls() === 1);
+    await flushMacrotasks();
+
+    expect(execute).not.toHaveBeenCalled();
+
+    await h.push(toolCallsFinish);
+    await until(() => execute.mock.calls.length === 1);
+    await until(() => h.calls() === 2);
+    await h.push(textStart(), textDelta("Done"), stopFinish);
+    await h.finished();
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(h.partTypes).toContain("tool-result");
+    expect(h.outcomes).toEqual(["completed"]);
+  });
+
+  it("does not run when the step ends with length, and the turn ends without a stuck gate", async () => {
+    const { probe, execute } = buildProbeTool();
+    const h = setup({ tools: { probe } });
+    await h.push(textStart(), textDelta("Calling"), probeCall, lengthFinish);
+    await vi.waitFor(() => expect(h.billCompleted).toHaveBeenCalledTimes(1));
+    await h.finished();
+
+    expect(execute).not.toHaveBeenCalled();
+    // No second step: the unanswered call does not continue the turn.
+    expect(h.calls()).toBe(1);
+    expect(h.tracker.pendingToolCalls()).toBe(0);
+    expect(h.outcomes).toEqual(["completed"]);
+    expect(h.billAborted).not.toHaveBeenCalled();
+
+    // A stop after the step is not deferred behind the call that never ran.
+    h.turnAbort.requestAbort();
+    expect(h.turnAbort.signal.aborted).toBe(true);
+  });
+
+  it("a stop requested before the finish part is released by the end of that step", async () => {
+    const { probe, execute } = buildProbeTool();
+    const h = setup({ tools: { probe } });
+    await h.push(textStart(), textDelta("Calling"), probeCall);
+    await until(() => h.tracker.pendingToolCalls() === 1);
+    // The stop lands while the step has the call but is not over yet.
+    h.turnAbort.requestAbort();
+    expect(h.turnAbort.signal.aborted).toBe(false);
+    await h.push(lengthFinish);
+    await h.finished();
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(h.turnAbort.signal.aborted).toBe(true);
+    expect(h.tracker.pendingToolCalls()).toBe(0);
+    expect(h.outcomes).toEqual(["aborted"]);
+    expect(h.billAborted).toHaveBeenCalledTimes(1);
+    expect(h.billAborted.mock.calls[0]?.[0].atStepBoundary).toBe(true);
+    expect(h.billCompleted).not.toHaveBeenCalled();
+  });
+
+  it("a stop between the tool call and the finish part still lets the tool run to its result", async () => {
+    let release: (value: { ok: true }) => void = vi.fn();
+    const execute = vi.fn(
+      () =>
+        new Promise<{ ok: true }>((resolve) => {
+          release = resolve;
+        })
+    );
+    const slow = tool({
+      description: "slow tool",
+      inputSchema: z.object({}),
+      execute,
+    });
+    const h = setup({ tools: { slow } });
+    await h.push(textStart(), textDelta("Drawing"), {
+      type: "tool-call",
+      toolCallId: "s",
+      toolName: "slow",
+      input: "{}",
+    });
+    await until(() => h.tracker.pendingToolCalls() === 1);
+
+    h.turnAbort.requestAbort();
+    expect(h.turnAbort.signal.aborted).toBe(false);
+    expect(execute).not.toHaveBeenCalled();
+
+    await h.push(toolCallsFinish);
+    await until(() => execute.mock.calls.length === 1);
+    // Started although the stop was already requested; still deferred.
+    expect(h.turnAbort.signal.aborted).toBe(false);
+    expect(h.billAborted).not.toHaveBeenCalled();
+
+    release({ ok: true });
+    await h.finished();
+
+    expect(h.partTypes.indexOf("tool-result")).toBeGreaterThan(-1);
+    expect(h.partTypes.indexOf("tool-result")).toBeLessThan(
+      h.partTypes.indexOf("abort")
+    );
+    expect(h.billAborted).toHaveBeenCalledTimes(1);
+    const billed = h.billAborted.mock.calls[0]?.[0];
+    expect(billed?.steps).toHaveLength(1);
+    expect(billed?.atStepBoundary).toBe(true);
     expect(h.outcomes).toEqual(["aborted"]);
   });
 });
@@ -695,16 +846,17 @@ describe("billing of a stream error (no stop)", () => {
     expect(h.turnAbort.signal.aborted).toBe(false);
   });
 
-  it("a dropped connection in step 1 bills only the image already generated", async () => {
+  it("a dropped connection in step 1 bills nothing: the tool had not started yet", async () => {
     const imageUsage = accumulator();
     const sink: { usage?: ReturnType<typeof computeErroredTurnUsage> } = {};
+    const execute = vi.fn(() => {
+      imageUsage.totalCost += IMAGE_COST_USD;
+      return Promise.resolve("image.png");
+    });
     const drawImage = tool({
       description: "image tool",
       inputSchema: z.object({}),
-      execute: () => {
-        imageUsage.totalCost += IMAGE_COST_USD;
-        return Promise.resolve("image.png");
-      },
+      execute,
     });
     const h = setup({
       tools: { drawImage },
@@ -716,15 +868,16 @@ describe("billing of a stream error (no stop)", () => {
       toolName: "drawImage",
       input: "{}",
     });
-    // The tool runs as soon as its call arrives, before the step finishes.
-    await until(() => imageUsage.totalCost > 0);
+    // A tool starts when the step's `finish` part arrives, not with its call.
+    await until(() => h.tracker.pendingToolCalls() === 1);
 
     await h.fail(new Error("socket hang up"));
     await h.finished();
 
+    expect(execute).not.toHaveBeenCalled();
     expect(h.billErrored).toHaveBeenCalledTimes(1);
     expect(h.billErrored).toHaveBeenCalledWith({ steps: [] });
-    expect(usageChargeUsd(sink.usage as never)).toBeCloseTo(IMAGE_COST_USD);
+    expect(usageChargeUsd(sink.usage as never)).toBe(0);
     expect(h.outcomes).toEqual(["errored"]);
   });
 
@@ -906,11 +1059,11 @@ describe("turn lifecycle callbacks", () => {
     // The lifecycle keeps its own record of finished steps instead of reading
     // the SDK's live `steps` array (a finish-step still in the pipe is pushed
     // into that one after the abort).
-    lifecycle.callbacks.onStepFinish(step(1) as never);
+    lifecycle.callbacks.onStepEnd(step(1) as never);
     tracker.onChunk({ type: "text-delta", text: "second step" });
     lifecycle.callbacks.onAbort();
     // Another step finishing after the abort must not leak into the bill.
-    lifecycle.callbacks.onStepFinish(step(2) as never);
+    lifecycle.callbacks.onStepEnd(step(2) as never);
     tracker.reset();
 
     expect(billAborted).toHaveBeenCalledTimes(1);
@@ -1003,7 +1156,7 @@ describe("turn lifecycle callbacks", () => {
     it("bills the finished steps once when the stream ends", async () => {
       const { lifecycle, tracker, billErrored, onOutcome, settlement } =
         build();
-      lifecycle.callbacks.onStepFinish(step(1) as never);
+      lifecycle.callbacks.onStepEnd(step(1) as never);
       tracker.onChunk({ type: "text-delta", text: "cut off" });
 
       lifecycle.onStreamError();
@@ -1294,5 +1447,119 @@ describe("waitForSettlement", () => {
 
     // Timed out: the caller learns billing is still running.
     expect(result).toBe(false);
+  });
+});
+
+describe("which chunks reach the tracker and the watchdog", () => {
+  it("a stop requested right after a tool-error chunk waits for the end of the step", async () => {
+    // Arrange: the stop is requested after the lifecycle has seen `tool-error`.
+    const broken = tool({
+      description: "broken tool",
+      inputSchema: z.object({}),
+      execute: (): Promise<string> => Promise.reject(new Error("tool failed")),
+    });
+    const ref: { h?: Harness } = {};
+    const h = setup({
+      tools: { broken },
+      afterLifecycleChunk: (chunk) => {
+        if (chunk.type === "tool-error") {
+          ref.h?.turnAbort.requestAbort();
+        }
+      },
+    });
+    ref.h = h;
+
+    // Act
+    await h.push(
+      textStart(),
+      textDelta("Trying"),
+      { type: "tool-call", toolCallId: "e", toolName: "broken", input: "{}" },
+      toolCallsFinish
+    );
+    await h.finished();
+
+    // Assert: the finished step is billed, not an estimate for a running one
+    expect(h.billAborted).toHaveBeenCalledTimes(1);
+    const billed = h.billAborted.mock.calls[0]?.[0];
+    expect(billed?.atStepBoundary).toBe(true);
+    expect(billed?.steps).toHaveLength(1);
+  });
+
+  it("a stop right after the turn's final finish part bills no estimated step", async () => {
+    // Arrange: the step limit ends the loop after a `tool-calls` step, and the
+    // stop lands when the stream's final `finish` part has been reported but
+    // the stream is not closed yet (SDK 7 checks `aborted` before `done`).
+    const instant = tool({
+      description: "instant tool",
+      inputSchema: z.object({}),
+      execute: (): Promise<string> => Promise.resolve("ok"),
+    });
+    const ref: { h?: Harness } = {};
+    const h = setup({
+      tools: { instant },
+      stepLimit: 1,
+      afterLifecycleChunk: (chunk) => {
+        if (chunk.type === "finish") {
+          ref.h?.turnAbort.requestAbort();
+        }
+      },
+    });
+    ref.h = h;
+
+    // Act
+    await h.push(
+      textStart(),
+      textDelta("Calling"),
+      { type: "tool-call", toolCallId: "i", toolName: "instant", input: "{}" },
+      toolCallsFinish
+    );
+    await h.finished();
+
+    // Assert: the SDK took the abort path (not `onEnd`); the turn is billed
+    // once, for its one finished step, with nothing running to estimate
+    expect(h.billCompleted).not.toHaveBeenCalled();
+    expect(h.billAborted).toHaveBeenCalledTimes(1);
+    const billed = h.billAborted.mock.calls[0]?.[0];
+    expect(billed?.steps).toHaveLength(1);
+    expect(billed?.inFlightOutputText).toBe("");
+    expect(billed?.atStepBoundary).toBe(true);
+    expect(h.outcomes).toEqual(["aborted"]);
+  });
+
+  it("only the SDK 6 chunk types are passed on in a plain text turn", async () => {
+    // Arrange
+    const trackerTypes: string[] = [];
+    const watchdogTypes: string[] = [];
+    const realTracker = createInFlightStepTracker();
+    const recordingTracker: typeof realTracker = {
+      ...realTracker,
+      onChunk: (chunk) => {
+        trackerTypes.push(chunk.type);
+        realTracker.onChunk(chunk);
+      },
+    };
+    const allTypes: string[] = [];
+    const h = setup({
+      tracker: recordingTracker,
+      watchdog: {
+        noteChunk: (chunk) => watchdogTypes.push(chunk.type),
+        noteStepFinished: vi.fn(),
+      },
+      afterLifecycleChunk: (chunk) => allTypes.push(chunk.type),
+    });
+
+    // Act
+    await h.push(textStart(), textDelta("Done"), stopFinish);
+    await h.finished();
+
+    // Assert: the SDK did report more types than were passed on
+    expect(allTypes.some((type) => !ON_CHUNK_FORWARDED_TYPES.has(type))).toBe(
+      true
+    );
+    expect(trackerTypes).toEqual(["text-delta"]);
+    expect(watchdogTypes).toEqual(["text-delta"]);
+    for (const type of [...trackerTypes, ...watchdogTypes]) {
+      expect(ON_CHUNK_FORWARDED_TYPES.has(type)).toBe(true);
+    }
   });
 });

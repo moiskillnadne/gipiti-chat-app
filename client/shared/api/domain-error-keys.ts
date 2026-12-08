@@ -1,7 +1,8 @@
 import type { ApiErrorMessageKey } from "@/client/shared/api/errors";
 
 /**
- * Texts for refusals that say why in `data.reason` (uploads, project limit, payments).
+ * Texts for refusals that say why in `data.reason` (uploads, project limit, payments,
+ * voice input).
  * They sit beside the code-based keys of `errors.ts` and are part of the same
  * `api.*` set, which a test compares with `messages/ru.errors.json`.
  */
@@ -21,4 +22,7 @@ export const DOMAIN_API_ERROR_MESSAGE_KEYS = {
   paymentInvalidAmount: "api.paymentInvalidAmount",
   paymentTopupUnavailable: "api.paymentTopupUnavailable",
   paymentSubscriptionRequired: "api.paymentSubscriptionRequired",
+  voiceDailyLimit: "api.voiceDailyLimit",
+  voiceUnavailable: "api.voiceUnavailable",
+  voiceEmailNotVerified: "api.voiceEmailNotVerified",
 } as const satisfies Record<string, ApiErrorMessageKey>;

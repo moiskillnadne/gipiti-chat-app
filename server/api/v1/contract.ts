@@ -1,3 +1,4 @@
+import { apiModelsContract } from "@/server/api/v1/api-models/contract";
 import { authContract } from "@/server/api/v1/auth/contract";
 import { chatsContract } from "@/server/api/v1/chats/contract";
 import { configContract } from "@/server/api/v1/config/contract";
@@ -8,6 +9,7 @@ import { plansContract } from "@/server/api/v1/plans/contract";
 import { projectsContract } from "@/server/api/v1/projects/contract";
 import { promptsContract } from "@/server/api/v1/prompts/contract";
 import { uploadsContract } from "@/server/api/v1/uploads/contract";
+import { voiceSessionsContract } from "@/server/api/v1/voice-sessions/contract";
 
 /**
  * Everything `/api/v1` offers. Later this is the one file client code may
@@ -18,11 +20,13 @@ import { uploadsContract } from "@/server/api/v1/uploads/contract";
 export const v1Contract = {
   config: configContract,
   models: modelsContract,
+  apiModels: apiModelsContract,
   plans: plansContract,
   prompts: promptsContract,
   chats: chatsContract,
   projects: projectsContract,
   uploads: uploadsContract,
+  voiceSessions: voiceSessionsContract,
   paymentIntents: paymentIntentsContract,
   me: meContract,
   auth: authContract,

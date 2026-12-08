@@ -4,6 +4,7 @@ import { isFreeUserById } from "@/server/modules/subscription/is-free-user";
 import { saveDocument } from "../../db/query/document/save-document";
 import { generateUUID } from "../../utils";
 import { uploadGeneratedImage } from "../media-upload";
+import { CHAT_TURN_MAX_RETRIES } from "../sdk-retries";
 
 type ImageUsageMetadata = {
   promptTokenCount?: number;
@@ -38,11 +39,6 @@ type GenerateImageProps = {
    * `editPreviousImage`. Resolved per-turn by the caller from chat history.
    */
   latestImageUrl?: string;
-};
-
-type GeneratedFileWithBase64 = {
-  base64Data?: string;
-  mediaType: string;
 };
 
 const IMAGE_MODEL_ID = "google/gemini-3-pro-image";
@@ -101,6 +97,9 @@ Example prompt transformation:
       let usageMetadata: ImageUsageMetadata | undefined;
       let totalCostUsd: string | undefined;
       let streamError: unknown;
+      // SDK 7 delivers a file produced inside the model's reasoning as its own
+      // part (SDK 6 sent it as `file`). It is uploaded only if no `file` did.
+      let reasoningFile: { base64: string; mediaType: string } | undefined;
 
       // Forward the existing image as an edit base only when the model asked to
       // edit AND we actually resolved one from history; otherwise text-to-image.
@@ -119,13 +118,15 @@ Example prompt transformation:
                   ],
                 },
               ],
+              maxRetries: CHAT_TURN_MAX_RETRIES,
             })
           : streamText({
               model: IMAGE_MODEL_ID,
               prompt,
+              maxRetries: CHAT_TURN_MAX_RETRIES,
             });
 
-      for await (const delta of result.fullStream) {
+      for await (const delta of result.stream) {
         const { type } = delta;
 
         // streamText surfaces provider failures as error deltas, not throws —
@@ -136,18 +137,30 @@ Example prompt transformation:
         }
 
         if (type === "file") {
-          const file = delta.file as GeneratedFileWithBase64;
-          if (file.base64Data) {
+          // `base64` is the public getter; it also works for a file built from bytes.
+          const fileBase64 = delta.file.base64;
+          if (fileBase64) {
             imageUrl = await uploadGeneratedImage(
-              file.base64Data,
-              file.mediaType,
+              fileBase64,
+              delta.file.mediaType,
               { watermark: await isFreeUserById(userId) }
             );
           }
         }
 
+        if (type === "reasoning-file") {
+          const reasoningFileBase64 = delta.file.base64;
+          if (reasoningFileBase64) {
+            reasoningFile = {
+              base64: reasoningFileBase64,
+              mediaType: delta.file.mediaType,
+            };
+          }
+        }
+
         if (type === "finish-step") {
-          const metadata = await result.providerMetadata;
+          // Read from the part: after a stop, the result's promise rejects at once.
+          const metadata = delta.providerMetadata;
 
           if (metadata) {
             // The gateway namespaces Google usage under "vertex" (its serving
@@ -158,6 +171,17 @@ Example prompt transformation:
             totalCostUsd = metadata.gateway?.cost?.toString();
           }
         }
+      }
+
+      if (!imageUrl && reasoningFile) {
+        console.warn("[generate-image] using the file from reasoning", {
+          modelId: IMAGE_MODEL_ID,
+        });
+        imageUrl = await uploadGeneratedImage(
+          reasoningFile.base64,
+          reasoningFile.mediaType,
+          { watermark: await isFreeUserById(userId) }
+        );
       }
 
       if (imageUrl) {
@@ -184,7 +208,7 @@ Example prompt transformation:
         usageAccumulator.generationCount += 1;
       }
 
-      // Provider cost flows to the chat onFinish charge via usageAccumulator.
+      // Provider cost flows to the chat onEnd charge via usageAccumulator.
 
       if (streamError !== undefined) {
         console.error("Image generation tool stream error:", {

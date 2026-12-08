@@ -1,0 +1,86 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { type Dispatch, type SetStateAction, useCallback, useRef } from "react";
+import { toast } from "@/components/toast";
+import { useModel } from "@/contexts/model-context";
+import { decideModelChoice } from "@/lib/chat/chat-model";
+import { stashComposerAttachments } from "@/lib/chat/composer-handoff";
+import { moveInputDraft } from "@/lib/chat/input-draft";
+import { writeChatModelCookie } from "@/lib/chat/model-cookies";
+import { useTranslations } from "@/lib/i18n/translate";
+import type { Attachment } from "@/lib/types";
+import { generateUUID } from "@/lib/utils";
+import { useComposerAttachments } from "./use-composer-attachments";
+
+type ModelSwitch = {
+  /** The composer's attachments, which a switch hands over to the new chat. */
+  attachments: Attachment[];
+  setAttachments: Dispatch<SetStateAction<Attachment[]>>;
+  /** Set by the composer while a file is still uploading. */
+  uploadsPendingRef: { current: boolean };
+  /** For the model selector. */
+  onSelectModel: (modelId: string) => void;
+};
+
+/**
+ * What picking a model in the selector does. In a chat with its own model the
+ * pick opens a new empty chat on that model and the unsent composer content
+ * moves there; otherwise the model just changes. A switch that opens a new
+ * chat waits for uploads in flight: their files would be lost on the way.
+ */
+export const useModelSwitch = (chatId: string): ModelSwitch => {
+  const [attachments, setAttachments, uploadsPendingRef] =
+    useComposerAttachments(chatId);
+  const router = useRouter();
+  const t = useTranslations("chat");
+  const { currentModelId, isModelLocked, selectModel } = useModel();
+
+  // Read through a ref so the callback stays the same while the user types:
+  // the memoised header would otherwise re-render on every attachment change.
+  const latestRef = useRef({
+    chatId,
+    attachments,
+    currentModelId,
+    isModelLocked,
+    selectModel,
+  });
+  latestRef.current = {
+    chatId,
+    attachments,
+    currentModelId,
+    isModelLocked,
+    selectModel,
+  };
+
+  const onSelectModel = useCallback(
+    (modelId: string): void => {
+      const latest = latestRef.current;
+      const choice = decideModelChoice({
+        chosenModelId: modelId,
+        currentModelId: latest.currentModelId,
+        isModelLocked: latest.isModelLocked,
+      });
+      if (choice === "none") {
+        return;
+      }
+      if (choice === "select") {
+        latest.selectModel(modelId);
+        return;
+      }
+      if (uploadsPendingRef.current) {
+        toast({ type: "error", description: t("modelSwitchUploadPending") });
+        return;
+      }
+      const newChatId = generateUUID();
+      moveInputDraft(latest.chatId, newChatId);
+      stashComposerAttachments(newChatId, latest.attachments);
+      // Written before the navigation: the new chat reads it on the server.
+      writeChatModelCookie(modelId);
+      router.push(`/chat/${newChatId}`);
+    },
+    [router, t, uploadsPendingRef]
+  );
+
+  return { attachments, setAttachments, uploadsPendingRef, onSelectModel };
+};

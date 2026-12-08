@@ -553,3 +553,140 @@ describe("the upload start limiter", () => {
     expect(result).toEqual({ success: true });
   });
 });
+
+describe("the API key creation limiter", () => {
+  beforeEach(() => {
+    limitMock.mockReset();
+    getUpstashClientMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("is keyed by the user id and reports a refusal", async () => {
+    // Arrange
+    getUpstashClientMock.mockReturnValue({});
+    limitMock.mockResolvedValue({ success: false, remaining: 0, reset: 9 });
+    const { checkApiKeyCreateRateLimit } = await loadRateLimit();
+
+    // Act
+    const result = await checkApiKeyCreateRateLimit("user_1");
+
+    // Assert
+    expect(result).toEqual({ success: false, remaining: 0, reset: 9 });
+    expect(limitMock).toHaveBeenCalledWith("user_1");
+  });
+
+  it("lets the request through when the check fails", async () => {
+    // Arrange
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    vi.stubEnv("VERCEL_ENV", "production");
+    getUpstashClientMock.mockReturnValue({});
+    limitMock.mockRejectedValue(new Error("Upstash is down"));
+    const { checkApiKeyCreateRateLimit } = await loadRateLimit();
+
+    // Act
+    const result = await checkApiKeyCreateRateLimit("user_1");
+
+    // Assert
+    expect(result).toEqual({ success: true });
+  });
+});
+
+describe("the public API limiters", () => {
+  beforeEach(() => {
+    limitMock.mockReset();
+    getRemainingMock.mockReset();
+    getUpstashClientMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("counts a key's requests by the key id", async () => {
+    // Arrange
+    getUpstashClientMock.mockReturnValue({});
+    limitMock.mockResolvedValue({ success: false, remaining: 0, reset: 5 });
+    const { checkPublicApiKeyRateLimit } = await loadRateLimit();
+
+    // Act
+    const result = await checkPublicApiKeyRateLimit("key_1");
+
+    // Assert
+    expect(result).toEqual({ success: false, remaining: 0, reset: 5 });
+    expect(limitMock).toHaveBeenCalledWith("key_1");
+  });
+
+  it("counts an account's requests by the user id", async () => {
+    // Arrange
+    getUpstashClientMock.mockReturnValue({});
+    limitMock.mockResolvedValue({ success: true, remaining: 299, reset: 5 });
+    const { checkPublicApiAccountRateLimit } = await loadRateLimit();
+
+    // Act
+    await checkPublicApiAccountRateLimit("user_1");
+
+    // Assert
+    expect(limitMock).toHaveBeenCalledWith("user_1");
+  });
+
+  it("only looks at the bad-key count of an address, and refuses at zero", async () => {
+    // Arrange
+    getUpstashClientMock.mockReturnValue({});
+    getRemainingMock.mockResolvedValue({ remaining: 0, reset: 9 });
+    const { checkPublicApiBadKeyIpLimit } = await loadRateLimit();
+
+    // Act
+    const result = await checkPublicApiBadKeyIpLimit(CLIENT_IP);
+
+    // Assert
+    expect(result).toEqual({ success: false, remaining: 0, reset: 9 });
+    expect(getRemainingMock).toHaveBeenCalledWith(CLIENT_IP);
+    expect(limitMock).not.toHaveBeenCalled();
+  });
+
+  it("counts one bad-key attempt against the address", async () => {
+    // Arrange
+    getUpstashClientMock.mockReturnValue({});
+    limitMock.mockResolvedValue({ success: true, remaining: 19, reset: 9 });
+    const { recordPublicApiBadKeyAttempt } = await loadRateLimit();
+
+    // Act
+    await recordPublicApiBadKeyAttempt(CLIENT_IP);
+
+    // Assert
+    expect(limitMock).toHaveBeenCalledWith(CLIENT_IP);
+  });
+
+  it("lets every request through, in production too, when the check fails", async () => {
+    // Arrange
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    vi.stubEnv("VERCEL_ENV", "production");
+    getUpstashClientMock.mockReturnValue({});
+    limitMock.mockRejectedValue(new Error("Upstash is down"));
+    getRemainingMock.mockRejectedValue(new Error("Upstash is down"));
+    const {
+      checkPublicApiAccountRateLimit,
+      checkPublicApiBadKeyIpLimit,
+      checkPublicApiKeyRateLimit,
+    } = await loadRateLimit();
+
+    // Act
+    const results = [
+      await checkPublicApiKeyRateLimit("key_1"),
+      await checkPublicApiAccountRateLimit("user_1"),
+      await checkPublicApiBadKeyIpLimit(CLIENT_IP),
+    ];
+
+    // Assert
+    expect(results).toEqual([
+      { success: true },
+      { success: true },
+      { success: true },
+    ]);
+  });
+});

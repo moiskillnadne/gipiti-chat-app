@@ -33,6 +33,7 @@ export async function POST(request: NextRequest) {
   logFn(`[CLIENT ${level.toUpperCase()}]`, message, context ?? "", {
     requestUserAgent: request.headers.get("user-agent"),
     vercelId: request.headers.get("x-vercel-id"),
+    country: request.headers.get("x-vercel-ip-country"),
   });
   return NextResponse.json({ ok: true });
 }

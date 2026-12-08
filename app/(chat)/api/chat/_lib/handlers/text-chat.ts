@@ -1,14 +1,16 @@
 import type { SharedV2ProviderOptions } from "@ai-sdk/provider";
 import {
   convertToModelMessages,
+  isStepCount,
   type ModelMessage,
-  stepCountIs,
   streamText,
+  toUIMessageStream,
 } from "ai";
 import { attachDocxContentForModel } from "@/lib/ai/docx-extract";
 import {
   getProviderOptions,
   isAutoReasoning,
+  isCertainlyNonReasoningModel,
   isGoogleModel,
   isReasoningModelId,
   supportsThinkingConfig,
@@ -18,6 +20,7 @@ import { omitUnsupportedPdfs } from "@/lib/ai/pdf-attachments";
 import { buildContextMessage, systemPrompt } from "@/lib/ai/prompts";
 import { myProvider } from "@/lib/ai/providers";
 import { resolveLatestImageUrl } from "@/lib/ai/resolve-latest-image";
+import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
 import { attachTextContentForModel } from "@/lib/ai/text-attachments";
 import { calculator } from "@/lib/ai/tools/calculator";
 import { extractUrl } from "@/lib/ai/tools/extract-url";
@@ -29,17 +32,29 @@ import { generatePdf } from "@/lib/ai/tools/generate-pdf";
 import { generateTxt } from "@/lib/ai/tools/generate-txt";
 import { webSearch } from "@/lib/ai/tools/web-search";
 import type { AppUsage } from "@/lib/usage";
-import {
-  isGeminiSignatureDebugEnabled,
-  isProductionEnvironment,
-} from "@/server/env";
+import { isGeminiSignatureDebugEnabled } from "@/server/env";
+import { sanitizeFilePartsForModel } from "@/server/modules/chat/drop-unparsable-file-parts";
 import { chargeUsageSafe } from "../charge";
 import type { ChatTurnContext, StreamWriter } from "../context";
+import { adaptUiChunksForClients } from "../legacy-ui-chunks";
+import { toStreamErrorCode } from "../stream-error-code";
+import { buildTextTurnTelemetry } from "../text-turn-telemetry";
+import {
+  type ToolCallsNotRunStep,
+  warnIfToolCallsNotRun,
+} from "../tool-calls-not-run";
 import {
   closeStreamOnForcedAbort,
   createTurnLifecycle,
+  getLiveStopMark,
 } from "../turn-lifecycle";
 import {
+  createTurnWatchdog,
+  STALL_FIRST_CHUNK_MS,
+  selectWatchdogMode,
+} from "../turn-watchdog";
+import {
+  type AbortedTurnStep,
   computeAbortedTurnUsage,
   computeErroredTurnUsage,
   createInFlightStepTracker,
@@ -48,6 +63,22 @@ import {
   sumGatewayCostUsd,
   usageChargeUsd,
 } from "../usage";
+
+/**
+ * Options of the text turn's UI stream. `onError` makes the `error` chunk carry
+ * a machine code, never the provider's text. With `redactToolErrors` the SDK
+ * also uses it for the `errorText` of `tool-input-error` / `tool-output-error`
+ * parts (set here so the app does not rely on the SDK default), so those carry
+ * a code too: they are saved and replayed to the model on later turns as the
+ * tool's error. Accepted: provider text no longer reaches the browser or the
+ * database, and within the same turn the model still gets the real error.
+ */
+export const TEXT_UI_STREAM_OPTIONS = {
+  sendReasoning: true,
+  sendSources: true,
+  onError: toStreamErrorCode,
+  redactToolErrors: true,
+} as const;
 
 const FINAL_ANSWER_REMINDER =
   "Please provide your final answer now based on the information you've gathered. Do not call any more tools.";
@@ -175,8 +206,9 @@ function extractPromptText(system: string, messages: ModelMessage[]): string {
  * charged at their real cost plus an estimate for the step that was running.
  * A stream that fails without a stop is settled the same way, once, but only
  * the finished steps (and image-tool cost already spent) are charged.
- * `ctx.turnSettlement` resolves on every terminal path (the SDK does not await
- * `onAbort`); the route awaits it before persisting the message.
+ * `ctx.turnSettlement` resolves on every terminal path (the SDK awaits
+ * `onAbort`, but a disconnect cancels the response before it runs); the route
+ * awaits it before persisting the message.
  */
 export async function runTextChat(
   ctx: ChatTurnContext,
@@ -218,9 +250,12 @@ async function streamTextTurn(
   );
   // A message the user stopped mid tool call must not replay the dangling call.
   const baseMessages = (
-    await convertToModelMessages(messagesForModel, {
-      ignoreIncompleteToolCalls: true,
-    })
+    await convertToModelMessages(
+      sanitizeFilePartsForModel(messagesForModel, ctx.chatId),
+      {
+        ignoreIncompleteToolCalls: true,
+      }
+    )
   ).filter((message) => !isEmptyAssistantMessage(message));
   const contextMessage = buildContextMessage({
     requestHints: ctx.requestHints,
@@ -312,6 +347,58 @@ async function streamTextTurn(
     return chargeUsd;
   };
 
+  /**
+   * Charge the finished steps (and image-tool cost already spent) only, with
+   * no estimate for a step that did not finish.
+   */
+  const billFinishedSteps = async (
+    steps: AbortedTurnStep[],
+    description: string,
+    label: string
+  ) => {
+    // Nothing finished and no tool cost: nothing was spent.
+    if (steps.length === 0 && ctx.imageUsageAccumulator.totalCost === 0) {
+      return;
+    }
+    const catalog = await getTokenlensCatalog();
+    const merged = computeErroredTurnUsage({
+      steps,
+      accumulator: ctx.imageUsageAccumulator,
+      modelId: resolvedModelId,
+      catalog,
+    });
+    const chargeUsd = await chargeSettledTurn(merged, description);
+    console.info(`[chat-stream] ${label} turn charged`, {
+      chatId: ctx.chatId,
+      usd: chargeUsd,
+      steps: steps.length,
+    });
+  };
+
+  const watchdog = createTurnWatchdog({
+    mode: selectWatchdogMode({
+      hasTools: chatTools !== undefined,
+      isCertainlyNonReasoning: isCertainlyNonReasoningModel(model),
+    }),
+    firstChunkMs: STALL_FIRST_CHUNK_MS,
+    onStall: () => {
+      console.warn("[chat-stall] stalled", {
+        chatId: ctx.chatId,
+        turnId: ctx.turnId,
+        model,
+      });
+      ctx.turnAbort.requestStop("stalled");
+    },
+    onWouldStall: (info) => {
+      console.warn("[chat-stall] would stall", {
+        chatId: ctx.chatId,
+        turnId: ctx.turnId,
+        model,
+        ...info,
+      });
+    },
+  });
+
   const lifecycle = createTurnLifecycle({
     turnAbort: ctx.turnAbort,
     tracker,
@@ -320,6 +407,12 @@ async function streamTextTurn(
       ctx.turnOutcome = outcome;
     },
     billAborted: async ({ steps, inFlightOutputText, atStepBoundary }) => {
+      // The model went silent: the user pays for finished steps only, as for
+      // a stream error, not for the step that hung.
+      if (ctx.turnAbort.stopReason === "stalled") {
+        await billFinishedSteps(steps, "Chat completion (stalled)", "stalled");
+        return;
+      }
       const catalog = await getTokenlensCatalog();
       const merged = computeAbortedTurnUsage({
         steps,
@@ -341,40 +434,34 @@ async function streamTextTurn(
       });
     },
     billErrored: async ({ steps }) => {
-      // Failed on the first request, before any tool ran: nothing was spent.
-      if (steps.length === 0 && ctx.imageUsageAccumulator.totalCost === 0) {
-        return;
-      }
-      const catalog = await getTokenlensCatalog();
-      const merged = computeErroredTurnUsage({
-        steps,
-        accumulator: ctx.imageUsageAccumulator,
-        modelId: resolvedModelId,
-        catalog,
-      });
-      const chargeUsd = await chargeSettledTurn(
-        merged,
-        "Chat completion (error)"
-      );
-      console.info("[chat-stream] errored turn charged", {
-        chatId: ctx.chatId,
-        usd: chargeUsd,
-        steps: steps.length,
-      });
+      await billFinishedSteps(steps, "Chat completion (error)", "errored");
     },
+    watchdog,
   });
+  ctx.silenceStats = watchdog;
+  // The settlement is the end of the turn on every path.
+  ctx.turnSettlement.promise.finally(() => watchdog.dispose());
 
+  watchdog.start();
   const result = streamText({
     model: myProvider.languageModel(model),
-    system,
+    instructions: system,
     messages: chatMessages,
     abortSignal: ctx.turnAbort.signal,
+    maxRetries: CHAT_TURN_MAX_RETRIES,
     ...lifecycle.callbacks,
+    onStepEnd: (step: AbortedTurnStep & ToolCallsNotRunStep) => {
+      lifecycle.callbacks.onStepEnd(step);
+      warnIfToolCallsNotRun(step, {
+        chatId: ctx.chatId,
+        modelId: resolvedModelId,
+      });
+    },
     onError: ({ error }) => {
       console.error(error);
       lifecycle.onStreamError();
     },
-    stopWhen: stepCountIs(stepLimit),
+    stopWhen: isStepCount(stepLimit),
     ...(isReasoningModelId(model) &&
       isThinkingEnabled &&
       thinkingSetting?.type === "effort" &&
@@ -402,21 +489,22 @@ async function streamTextTurn(
       return {};
     },
     tools: chatTools,
-    experimental_telemetry: {
-      isEnabled: isProductionEnvironment,
-      functionId: "stream-text",
-    },
-    onFinish: async ({ usage, totalUsage, steps }) => {
+    telemetry: buildTextTurnTelemetry(),
+    onEnd: async ({ finalStep, usage: turnUsage, steps }) => {
+      // `turnUsage` is the sum over all steps and only decides whether the turn
+      // used anything. The charge and the stored record must stay what they were
+      // on SDK 6: gateway cost summed over `steps`, token counts of the last step
+      // (`finalStep.usage`).
       // Stop path vs. normal charge is decided (and kept exclusive) by the
       // lifecycle.
-      if (!lifecycle.beginFinish(totalUsage)) {
+      if (!lifecycle.beginFinish(turnUsage)) {
         return;
       }
 
       try {
         const catalog = await getTokenlensCatalog();
         const merged = mergeUsage({
-          usage,
+          usage: finalStep.usage,
           accumulator: ctx.imageUsageAccumulator,
           modelId: resolvedModelId,
           catalog,
@@ -444,7 +532,7 @@ async function streamTextTurn(
       } catch (err) {
         console.warn("TokenLens enrichment failed", err);
         const merged = mergeUsage({
-          usage,
+          usage: finalStep.usage,
           accumulator: ctx.imageUsageAccumulator,
           modelId: undefined,
           catalog: undefined,
@@ -474,8 +562,15 @@ async function streamTextTurn(
     });
   writer.merge(
     closeStreamOnForcedAbort(
-      result.toUIMessageStream({ sendReasoning: true, sendSources: true }),
-      ctx.turnAbort
+      adaptUiChunksForClients(
+        toUIMessageStream({
+          stream: result.stream,
+          tools: chatTools,
+          ...TEXT_UI_STREAM_OPTIONS,
+        })
+      ),
+      ctx.turnAbort,
+      () => getLiveStopMark(ctx.turnOutcome, ctx.turnAbort.stopReason)
     )
   );
 }

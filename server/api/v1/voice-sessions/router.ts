@@ -1,0 +1,111 @@
+import { requireAuth } from "@/server/api/_kit/middleware";
+import { v1 } from "@/server/api/v1/implementer";
+import { isVoiceInputEnabled } from "@/server/flags";
+import { finishVoiceSession } from "@/server/modules/voice/finish-voice-session";
+import { startVoiceSession } from "@/server/modules/voice/start-voice-session";
+
+/** Vercel's edge sets this header; it is absent locally. */
+const COUNTRY_HEADER = "x-vercel-ip-country";
+
+const readCountry = (request: Request): string | null =>
+  request.headers.get(COUNTRY_HEADER);
+
+export const voiceSessionsRouter = {
+  start: v1.voiceSessions.start
+    .use(requireAuth)
+    .handler(async ({ context, errors }) => {
+      const { userId } = context.principal;
+      const country = readCountry(context.request);
+      const result = await startVoiceSession({
+        userId,
+        // Evaluated for this user explicitly: a bearer caller has no cookie.
+        isVoiceInputEnabled: await isVoiceInputEnabled.run({
+          identify: { user: { id: userId } },
+        }),
+      });
+
+      // Usage and refusals, never the token or the gateway URL.
+      if (result.status === "started") {
+        console.log("[voice] start", {
+          userId,
+          outcome: result.status,
+          remainingSecondsToday: result.remainingSecondsToday,
+          country,
+        });
+      } else {
+        console.warn("[voice] start", {
+          userId,
+          outcome: result.status,
+          country,
+        });
+      }
+
+      switch (result.status) {
+        case "started":
+          return {
+            id: result.sessionId,
+            token: result.token,
+            model: result.model,
+            sampleRateHz: result.sampleRateHz,
+            maxDurationSeconds: result.maxDurationSeconds,
+            remainingSecondsToday: result.remainingSecondsToday,
+            expiresAt: result.expiresAt.toISOString(),
+          };
+        case "rate_limited":
+          throw errors.TOO_MANY_REQUESTS({
+            data: {
+              reason: "rate_limited",
+              retryAfterSeconds: result.retryAfterSeconds,
+            },
+          });
+        case "daily_limit_reached":
+          throw errors.TOO_MANY_REQUESTS({
+            data: {
+              reason: "daily_limit_reached",
+              resetAt: result.resetAt.toISOString(),
+              limitSeconds: result.limitSeconds,
+            },
+          });
+        case "voice_unavailable":
+          throw errors.FORBIDDEN({ data: { reason: "voice_unavailable" } });
+        case "email_not_verified":
+          throw errors.FORBIDDEN({ data: { reason: "email_not_verified" } });
+        case "upstream_failed":
+          throw errors.UPSTREAM_ERROR();
+        default: {
+          const unhandled: never = result;
+          throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);
+        }
+      }
+    }),
+
+  finish: v1.voiceSessions.finish
+    .use(requireAuth)
+    .handler(async ({ input, context, errors }) => {
+      const { userId } = context.principal;
+      const result = await finishVoiceSession({
+        userId,
+        sessionId: input.sessionId,
+        durationMs: input.durationMs,
+      });
+
+      console.log("[voice] finish", {
+        userId,
+        sessionId: input.sessionId,
+        durationMs: input.durationMs,
+        outcome: result.status,
+        country: readCountry(context.request),
+      });
+
+      switch (result.status) {
+        case "finished":
+          return { remainingSecondsToday: result.remainingSecondsToday };
+        case "not_found":
+          throw errors.NOT_FOUND();
+        default: {
+          const unhandled: never = result;
+          throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);
+        }
+      }
+    }),
+};

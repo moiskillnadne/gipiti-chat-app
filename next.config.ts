@@ -1,5 +1,9 @@
 import createWithVercelToolbar from "@vercel/toolbar/plugins/next";
 import type { NextConfig } from "next";
+import {
+  publicApiHostRedirects,
+  publicApiHostRewrites,
+} from "./lib/public-api/host-routing";
 
 /**
  * Machine-readable discovery links (RFC 8288). An agent that fetches any page
@@ -28,6 +32,9 @@ const nextConfig: NextConfig = {
   // edge so `www` is never a crawlable surface.
   redirects() {
     return Promise.resolve([
+      // The API host serves only the public API; the rest goes to the site.
+      // Inert until DNS points api.gipiti.ru here.
+      ...publicApiHostRedirects(),
       {
         source: "/:path*",
         has: [{ type: "host" as const, value: "www.gipiti.ru" }],
@@ -47,6 +54,11 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
     ]);
+  },
+  // `/v1/*` and `/cursor/v1/*` on the API host reach the public routes under
+  // `/api/public`. `beforeFiles` so they win over any page of the site.
+  rewrites() {
+    return Promise.resolve({ beforeFiles: publicApiHostRewrites() });
   },
   headers() {
     return Promise.resolve([

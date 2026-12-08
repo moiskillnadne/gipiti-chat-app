@@ -13,6 +13,7 @@ describe("toApiError", () => {
     ["rate_limit:chat", "TOO_MANY_REQUESTS", 429],
     ["quota_exceeded:chat", "INSUFFICIENT_BALANCE", 402],
     ["offline:chat", "SERVICE_UNAVAILABLE", 503],
+    ["internal:chat", "INTERNAL_SERVER_ERROR", 500],
   ])("maps %s to %s with status %i", (errorCode, code, status) => {
     // Act
     const apiError = toApiError(new ChatSDKError(errorCode));

@@ -82,6 +82,17 @@ describe("dedicated image provider abort handling", () => {
     );
   });
 
+  it("asks the SDK for no retries of the image request", async () => {
+    resolveLatestImageUrlMock.mockReturnValue(undefined);
+    sdkGenerateImageMock.mockResolvedValue(successResult);
+
+    await resolveImageProvider("flux-test")(
+      buildInput(createTurnAbort().signal)
+    );
+
+    expect(sdkGenerateImageMock.mock.calls[0][0].maxRetries).toBe(0);
+  });
+
   it("gives the turn signal to the SDK call", async () => {
     const turnAbort = createTurnAbort();
     resolveLatestImageUrlMock.mockReturnValue(undefined);
@@ -161,10 +172,13 @@ type StreamDelta = { type: string } & Record<string, unknown>;
 
 const FILE_DELTA: StreamDelta = {
   type: "file",
-  file: { base64Data: "aGk=", mediaType: "image/png" },
+  file: { base64: "aGk=", mediaType: "image/png" },
 };
-const FINISH_STEP_DELTA: StreamDelta = { type: "finish-step" };
 const GATEWAY_COST_USD = "0.04";
+const FINISH_STEP_DELTA: StreamDelta = {
+  type: "finish-step",
+  providerMetadata: { gateway: { cost: GATEWAY_COST_USD } },
+};
 
 /** A `streamText` result whose stream yields `deltas`, calling `afterDelta` after each. */
 const mockStreamText = (
@@ -172,15 +186,12 @@ const mockStreamText = (
   afterDelta?: (delta: StreamDelta) => void
 ): void => {
   streamTextMock.mockReturnValue({
-    fullStream: (function* () {
+    stream: (function* () {
       for (const delta of deltas) {
         yield delta;
         afterDelta?.(delta);
       }
     })(),
-    providerMetadata: Promise.resolve({
-      gateway: { cost: GATEWAY_COST_USD },
-    }),
   });
 };
 
@@ -190,6 +201,16 @@ describe("multimodal image provider abort handling", () => {
     isDedicatedImageModelMock.mockReturnValue(false);
     resolveLatestImageUrlMock.mockReturnValue(undefined);
     vi.spyOn(console, "warn").mockReturnValue(undefined);
+  });
+
+  it("asks the SDK for no retries of the multimodal request", async () => {
+    mockStreamText([FILE_DELTA, FINISH_STEP_DELTA]);
+
+    await resolveImageProvider("gemini-test")(
+      buildInput(createTurnAbort().signal)
+    );
+
+    expect(streamTextMock.mock.calls[0][0].maxRetries).toBe(0);
   });
 
   it("rejects with the abort reason when stopped before any file arrived", async () => {

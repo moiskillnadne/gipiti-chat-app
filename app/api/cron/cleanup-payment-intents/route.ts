@@ -11,6 +11,8 @@ import {
   type CleanupStaleUploadsResult,
   cleanupStaleUploads,
 } from "@/server/modules/uploads/cleanup-stale-uploads";
+import { deleteVoiceSessionsCreatedBefore } from "@/server/modules/voice/queries/delete-old-voice-sessions";
+import { VOICE_SESSION_RETENTION_DAYS } from "@/server/modules/voice/voice-config";
 
 const LOG_PREFIX = "[Cron:CleanupPaymentIntents]";
 
@@ -126,6 +128,30 @@ const cleanupStaleUploadsSafely = async (
   }
 };
 
+const MS_PER_DAY = 86_400_000;
+
+/**
+ * Deletes voice dictation sessions older than the retention period; only the
+ * budget of the current day reads them. Like the others it reports its own
+ * failure and answers null.
+ */
+const deleteOldVoiceSessionsSafely = async (
+  now: Date
+): Promise<number | null> => {
+  try {
+    const deleted = await deleteVoiceSessionsCreatedBefore(
+      new Date(now.getTime() - VOICE_SESSION_RETENTION_DAYS * MS_PER_DAY)
+    );
+
+    console.log(`${LOG_PREFIX} Deleted ${deleted} old voice sessions`);
+
+    return deleted;
+  } catch (error) {
+    console.error(`${LOG_PREFIX} Voice session cleanup failed:`, error);
+    return null;
+  }
+};
+
 /**
  * Payment-intent housekeeping, scheduled hourly in `vercel.json`: expires
  * pending intents past their deadline, then deletes failed and expired ones
@@ -142,6 +168,9 @@ const cleanupStaleUploadsSafely = async (
  * are deleted with their stored files: `pending` ones an hour after they were
  * made, `rejected` ones a day after. A `ready`
  * upload is never deleted here. Reported the same way.
+ *
+ * Fourth: voice dictation sessions older than 30 days are deleted. Reported
+ * the same way.
  */
 export async function GET(request: Request): Promise<Response> {
   if (!isAuthorizedCronRequest(request)) {
@@ -155,6 +184,7 @@ export async function GET(request: Request): Promise<Response> {
     const deleted = await deleteStaleUnpaidIntents(now);
     const deletedAuthRecords = await deleteDeadAuthRecordsSafely(now);
     const staleUploads = await cleanupStaleUploadsSafely(now);
+    const deletedVoiceSessions = await deleteOldVoiceSessionsSafely(now);
 
     console.log(
       `${LOG_PREFIX} Marked ${expired} overdue pending intents as expired, deleted ${deleted} unpaid expired or failed intents older than ${UNPAID_INTENT_RETENTION_DAYS} days`
@@ -167,6 +197,7 @@ export async function GET(request: Request): Promise<Response> {
       deletedRefreshTokens: deletedAuthRecords?.refreshTokens ?? null,
       deletedUploads: staleUploads?.deleted ?? null,
       skippedUploads: staleUploads?.skipped ?? null,
+      deletedVoiceSessions,
       timestamp: now.toISOString(),
       message: `Marked ${expired} payment intents as expired. Deleted ${deleted} old payment intents.`,
     });

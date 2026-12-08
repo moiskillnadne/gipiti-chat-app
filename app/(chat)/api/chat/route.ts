@@ -1,4 +1,8 @@
-import { createUIMessageStream, JsonToSseTransformStream } from "ai";
+import {
+  createUIMessageStream,
+  JsonToSseTransformStream,
+  UI_MESSAGE_STREAM_HEADERS,
+} from "ai";
 import { after } from "next/server";
 import { ChatSDKError } from "@/lib/errors";
 import type { ChatMessage } from "@/lib/types";
@@ -14,16 +18,20 @@ import { handleChatError } from "./_lib/handle-error";
 import { runImageGeneration } from "./_lib/handlers/image-generation";
 import { runTextChat } from "./_lib/handlers/text-chat";
 import { runVideoGeneration } from "./_lib/handlers/video-generation";
+import { type KeepAlive, startTurnKeepAlive } from "./_lib/keepalive";
 import { parseRequestBody } from "./_lib/parse-request";
 import { persistAssistantTurn } from "./_lib/persist-assistant-turn";
 import { prepareChatTurn } from "./_lib/prepare-chat-turn";
+import { logChatRefused } from "./_lib/refusal-log";
 import {
   type ChatMode,
   resolveChatMode,
   resolveRequestedModel,
 } from "./_lib/resolve-mode";
+import { resolveTurnModel, type TurnModel } from "./_lib/resolve-turn-model";
 import { watchChatStop } from "./_lib/stop-signal";
 import { getStreamContext } from "./_lib/stream-context";
+import { toStreamErrorCode } from "./_lib/stream-error-code";
 import { createTurnAbort } from "./_lib/turn-abort";
 import {
   startTurnDiagnostics,
@@ -73,13 +81,24 @@ export async function POST(request: Request) {
 
   const parsed = await parseRequestBody(request);
   if (!parsed.ok) {
+    logChatRefused({
+      code: "bad_request:api",
+      status: parsed.response.status,
+      chatId: parsed.rawChatId,
+    });
     return parsed.response;
   }
 
   const session = await auth();
   if (!session?.user) {
+    logChatRefused({
+      code: "unauthorized:chat",
+      status: 401,
+      chatId: parsed.body.id,
+    });
     return new ChatSDKError("unauthorized:chat").toResponse();
   }
+  const errorContext = { userId: session.user.id, chatId: parsed.body.id };
 
   // Catches tabs left open across Moscow midnight that chat without reloading.
   recordUserActivity(session.user.id);
@@ -87,19 +106,26 @@ export async function POST(request: Request) {
   // Rate limit, then hold one of the user's turn slots for this mode until the
   // turn's charge is written: the balance gate below then sees the previous
   // turn's charge. Both reject with 429 before anything is saved.
-  const mode = resolveChatMode(
-    resolveRequestedModel(parsed.body.selectedChatModel)
-  );
+  // The model comes between the two: a chat answers on the model it is bound
+  // to, and the slot is taken for that model's mode.
+  let turnModel: TurnModel;
+  let mode: ChatMode;
   let slot: Awaited<ReturnType<typeof acquireChatTurnSlot>>;
   try {
     await enforceChatRateLimit(session.user.id);
+    turnModel = await resolveTurnModel({
+      chatId: parsed.body.id,
+      userId: session.user.id,
+      requestedModelId: resolveRequestedModel(parsed.body.selectedChatModel),
+    });
+    mode = resolveChatMode(turnModel.modelId);
     slot = await acquireChatTurnSlot({
       userId: session.user.id,
       mode,
       ttlMs: maxDuration * 1000,
     });
   } catch (error) {
-    return handleChatError(error, request);
+    return handleChatError(error, request, errorContext);
   }
   // Keeps the function alive for a release that lands after the response.
   after(() => waitWithTimeout(slot.whenReleased, maxDuration * 1000));
@@ -108,6 +134,9 @@ export async function POST(request: Request) {
   let isHandlerStarted = false;
 
   let stopWatch: ReturnType<typeof watchChatStop> | undefined;
+  // Keeps a text or image turn's connection from going idle; cleared on every
+  // terminal path (stream end, skipped turn, a throw, the route's catch).
+  let keepAlive: KeepAlive | undefined;
   // Resolved when the stop watcher is cleaned up (or there was none).
   const { promise: stopWatchClosed, resolve: markStopWatchClosed } =
     Promise.withResolvers<void>();
@@ -151,6 +180,7 @@ export async function POST(request: Request) {
 
     const ctx = await prepareChatTurn(parsed.body, session, request, {
       turnAbort,
+      turnModel,
     });
 
     // The force timer must outlive the persist-time wait for billing (a hung
@@ -251,23 +281,43 @@ export async function POST(request: Request) {
               transient: true,
             });
             isHandlerStarted = true;
+            // The text handler returns while its merged stream still drains, so
+            // its keep-alive is cleared when the stream ends (onFinish).
+            keepAlive = startTurnKeepAlive({
+              mode,
+              writer,
+              maxLifetimeMs: maxDuration * 1000,
+            });
+            if (mode === "text") {
+              // Ends a turn that runs up to the function limit through the
+              // stop path (saved partial, charged once) instead of a kill.
+              turnAbort.armDeadline();
+            }
             await runHoldingTurnSlot({
               mode,
               ctx,
               slot,
               run: () => runHandler(ctx, writer),
             });
+          } catch (error) {
+            keepAlive?.stop();
+            throw error;
           } finally {
+            if (mode !== "text") {
+              // A media handler is done when it returns.
+              keepAlive?.stop();
+            }
             finishHandler();
           }
         },
         generateId: generateUUID,
-        onFinish: async ({ messages, isAborted }) => {
+        onEnd: async ({ messages, isAborted }) => {
+          keepAlive?.stop();
           const finishedAt = new Date();
           let isTurnInterrupted = false;
           try {
             // Disconnect cancels the response before streamText's `onAbort`
-            // runs, and the SDK does not await it anyway. Text: wait for the
+            // runs (the SDK awaits `onAbort`, but only once it is reached). Text: wait for the
             // turn to be billed (every terminal path of the handler resolves
             // it). Media: wait for the handler to return, so its outcome and
             // final card are known (it may still be saving and charging).
@@ -284,6 +334,7 @@ export async function POST(request: Request) {
             });
             await persistAssistantTurn(ctx, messages as ChatMessage[], mode, {
               aborted: isTurnInterrupted,
+              stopReason: turnAbort.stopReason,
               // An interrupted answer ends where the user pressed Stop, so it
               // sorts before a message sent right after.
               finishedAt: isTurnInterrupted
@@ -294,12 +345,24 @@ export async function POST(request: Request) {
             turnDiagnostics?.end({
               outcome: ctx.turnOutcome,
               isAborted: isTurnInterrupted,
+              stopReason: turnAbort.stopReason,
+              longestSilenceMs: ctx.silenceStats?.longestSilenceMs,
+              wouldStall: ctx.silenceStats?.wouldStall || undefined,
+              watchdogMode: ctx.silenceStats?.mode,
             });
             closeStopWatch();
             finishTurn();
           }
         },
-        onError: () => "Oops, an error occurred!",
+        // Only a machine code reaches the browser, never the error text.
+        onError: (error) => {
+          console.error(
+            "[chat-stream] turn failed",
+            { chatId: ctx.chatId, turnId: ctx.turnId },
+            error
+          );
+          return toStreamErrorCode(error);
+        },
       }).pipeThrough(new JsonToSseTransformStream());
 
     // `createNewResumableStream` (2.2.x API) sets the sentinel to "1" via SET,
@@ -313,8 +376,9 @@ export async function POST(request: Request) {
         )
       : buildSseStream();
 
-    return new Response(sseStream);
+    return new Response(sseStream, { headers: UI_MESSAGE_STREAM_HEADERS });
   } catch (error) {
+    keepAlive?.stop();
     turnDiagnostics?.end({ outcome: "failed", isAborted: false });
     turnAbort.dispose();
     closeStopWatch();
@@ -325,7 +389,7 @@ export async function POST(request: Request) {
     if (!isHandlerStarted) {
       slot.release();
     }
-    return handleChatError(error, request);
+    return handleChatError(error, request, errorContext);
   }
 }
 

@@ -49,3 +49,31 @@ export const isTopupEnabled = flag<boolean, UserEntities>({
   identify: identifyUser,
   adapter: vercelAdapter(),
 });
+
+export const isApiKeysEnabled = flag<boolean, UserEntities>({
+  key: "isApiKeysEnabled",
+  description: "Controls whether API keys and the public API are available",
+  // Fail closed: nothing about API keys is reachable until the owner turns
+  // the flag on for allowlisted users.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
+export const isVoiceInputEnabled = flag<boolean, UserEntities>({
+  key: "isVoiceInputEnabled",
+  description:
+    "Controls whether live voice dictation is available in the composer",
+  // Fail closed: allowlist the owner first, then roll out.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});

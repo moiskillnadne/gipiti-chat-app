@@ -12,6 +12,10 @@ import {
 import { toast } from "sonner";
 import { getApiErrorMessageKey } from "@/client/shared/api/errors";
 import { api } from "@/client/shared/api/orpc-client";
+import {
+  getTooLongMessageParams,
+  isChatMessageTooLong,
+} from "@/lib/chat/message-limits";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { ChatMessage } from "@/lib/types";
 import { getTextFromMessage } from "@/lib/utils";
@@ -37,6 +41,7 @@ export function MessageEditor({
   const t = useTranslations("common.toasts");
   const tErrors = useTranslations("errors");
   const tMessages = useTranslations("chat.messages");
+  const tInput = useTranslations("chat.input");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   const [draftContent, setDraftContent] = useState<string>(
@@ -136,6 +141,14 @@ export function MessageEditor({
           data-testid="message-editor-send-button"
           disabled={isSubmitting}
           onClick={async () => {
+            // Before the delete: a text the server refuses must not cost the
+            // user the stored message and the answers after it.
+            if (isChatMessageTooLong(draftContent)) {
+              toast.error(
+                tInput("tooLong", getTooLongMessageParams(draftContent))
+              );
+              return;
+            }
             setIsSubmitting(true);
 
             try {

@@ -7,6 +7,7 @@ import {
   type VideoGenConfig,
   type VideoGenSetting,
 } from "@/lib/ai/models";
+import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
 import { saveDocument } from "@/lib/db/query/document/save-document";
 import { ChatSDKError } from "@/lib/errors";
 import type { AppUsage } from "@/lib/usage";
@@ -154,6 +155,7 @@ export async function runVideoGeneration(
       }),
       ...(providerOptions && { providerOptions }),
       abortSignal: ctx.turnAbort.signal,
+      maxRetries: CHAT_TURN_MAX_RETRIES,
     });
 
     isProviderResolved = true;

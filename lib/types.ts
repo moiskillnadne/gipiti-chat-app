@@ -50,14 +50,42 @@ export type ChatTools = {
   generateCsv: generateCsvToolType;
 };
 
+/**
+ * What happened to a turn the client reconnected to (see the stream route), and
+ * what the client may do:
+ *  - `not_stored`: the message was never saved, safe to send again;
+ *  - `pending`: the turn may still be running, wait and ask again;
+ *  - `finished`: take the answer (`appendMessage` parts follow);
+ *  - `abandoned`: the turn is over without an answer, a retry is safe;
+ *  - `outdated`: the chat moved on (another tab sent a later message): reload
+ *    the chat, never retry.
+ */
+export type ResumeState =
+  | "not_stored"
+  | "pending"
+  | "finished"
+  | "abandoned"
+  | "outdated";
+
 export type CustomUIDataTypes = {
   appendMessage: string;
+  /**
+   * Keep-alive tick (transient): the server time in ms. Carries nothing the
+   * client needs; it only keeps an idle connection open.
+   */
+  keepalive: number;
+  /**
+   * Answer of `GET /api/chat/[id]/stream?afterMessageId=` when there is no live
+   * stream to resume (transient). `finished` is followed by one
+   * `appendMessage` part per assistant message.
+   */
+  resumeState: { state: ResumeState };
   usage: AppUsage;
   modelId: string;
   /** Identifies the running turn (transient); what the Stop button names. */
   turnId: string;
   /** Marks an assistant message the user stopped mid-generation. */
-  interrupted: { reason: "user" };
+  interrupted: { reason: TurnStopReason };
   imageGenerationFinish: {
     responseId: string;
     imageUrl: string;
@@ -90,6 +118,9 @@ export type CustomUIDataTypes = {
     aspectRatio?: string;
   };
 };
+
+/** Why a text turn was cut off: the user, the function time limit, or a stalled model. */
+export type TurnStopReason = "user" | "time_limit" | "stalled";
 
 export type ChatMessage = UIMessage<
   MessageMetadata,

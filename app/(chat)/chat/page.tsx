@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
 import { Chat } from "@/components/chat";
+import { ModelProvider } from "@/contexts/model-context";
 import { generateUUID } from "@/lib/utils";
+import { isVoiceInputEnabled } from "@/server/flags";
 import { auth } from "@/server/modules/auth/next-auth";
+import { loadModelProviderProps } from "./_lib/load-model-provider-props";
 
 export default async function Page() {
   const session = await auth();
@@ -11,14 +14,20 @@ export default async function Page() {
   }
 
   const id = generateUUID();
+  // Sequential on purpose: in dev, reading cookies() alongside a flag
+  // evaluation once failed with "cookies() inside after()".
+  const modelProviderProps = await loadModelProviderProps(null);
+  const hasVoiceInput = await isVoiceInputEnabled();
 
   return (
-    <Chat
-      autoResume={false}
-      id={id}
-      initialMessages={[]}
-      isReadonly={false}
-      key={id}
-    />
+    <ModelProvider key={id} {...modelProviderProps}>
+      <Chat
+        autoResume={false}
+        id={id}
+        initialMessages={[]}
+        isReadonly={false}
+        isVoiceInputEnabled={hasVoiceInput}
+      />
+    </ModelProvider>
   );
 }

@@ -1,0 +1,78 @@
+/**
+ * The app's short model id -> the AI Gateway model id, for every language
+ * model `lib/ai/providers.ts` registers. The one place these ids are written
+ * down: the provider reads it, and the public API uses it to map a gateway
+ * catalog entry back to a model of the registry.
+ *
+ * Several short ids may share a gateway id: `sonar-pro` and
+ * `sonar-reasoning-pro` are hidden aliases of `perplexity/sonar` (see
+ * `providers.ts`).
+ */
+export const GATEWAY_MODEL_IDS = {
+  "grok-4.7": "spacexai/grok-4.7",
+  "grok-4.6": "spacexai/grok-4.6",
+  "grok-4.5": "spacexai/grok-4.5",
+  "grok-4.3": "spacexai/grok-4.3",
+  "title-model": "google/gemini-3.1-flash-lite",
+  "gpt-6.1-terra": "openai/gpt-6.1-terra",
+  "gpt-6.2-sol": "openai/gpt-6.2-sol",
+  "gpt-6.2-astra": "openai/gpt-6.2-astra",
+  "gpt-6.1-sol": "openai/gpt-6.1-sol",
+  "gpt-6-astra": "openai/gpt-6-astra",
+  "gpt-6-sol": "openai/gpt-6-sol",
+  "gpt-6-luna": "openai/gpt-6-luna",
+  "gpt-5.6-sol": "openai/gpt-5.6-sol",
+  "gpt-5.6-terra": "openai/gpt-5.6-terra",
+  "gpt-5.6-luna": "openai/gpt-5.6-luna",
+  "gpt-5.5": "openai/gpt-5.5",
+  "gpt-5.4-mini": "openai/gpt-5.4-mini",
+  "gpt-5.4-nano": "openai/gpt-5.4-nano",
+  "gpt-codex-5.3": "openai/gpt-5.3-codex",
+  "gemini-4-neon": "google/gemini-4-neon",
+  "gemini-4-hydrogen": "google/gemini-4-hydrogen",
+  "gemini-4-carbon": "google/gemini-4-carbon",
+  "gemini-4-argon": "google/gemini-4-argon",
+  "gemini-3.1-pro": "google/gemini-3.1-pro-preview",
+  "gemini-3.8-flash": "google/gemini-3.8-flash",
+  "gemini-3.7-flash": "google/gemini-3.7-flash",
+  "gemini-3.6-flash": "google/gemini-3.6-flash",
+  "gemini-3.5-flash": "google/gemini-3.5-flash",
+  "gemini-3.5-flash-lite": "google/gemini-3.5-flash-lite",
+  "nano-banana-2.1": "google/gemini-nano-banana-2.1",
+  "gemini-3-pro-image": "google/gemini-3-pro-image",
+  "gemini-3.1-flash-image": "google/gemini-3.1-flash-image",
+  "gemini-3.1-flash-lite-image": "google/gemini-3.1-flash-lite-image",
+  "fable-5.2": "anthropic/claude-fable-5.2",
+  "fable-5.1": "anthropic/claude-fable-5.1",
+  "opus-5.5": "anthropic/claude-opus-5.5",
+  "opus-5": "anthropic/claude-opus-5",
+  "opus-4.8": "anthropic/claude-opus-4.8",
+  "sonnet-5.5": "anthropic/claude-sonnet-5.5",
+  "sonnet-5": "anthropic/claude-sonnet-5",
+  "sonnet-4.6": "anthropic/claude-sonnet-4.6",
+  "haiku-5.5": "anthropic/claude-haiku-5.5",
+  "haiku-4.5": "anthropic/claude-haiku-4.5",
+  "deepseek-v4.1-flash-1017": "deepseek/deepseek-v4.1-flash-1017",
+  "deepseek-v4.1-flash": "deepseek/deepseek-v4.1-flash",
+  "deepseek-v4-pro": "deepseek/deepseek-v4-pro",
+  "deepseek-v4-flash": "deepseek/deepseek-v4-flash",
+  "kimi-k3.1-pro": "moonshotai/kimi-k3.1-pro",
+  "kimi-k3-fast": "moonshotai/kimi-k3-fast",
+  "qwen4-max": "alibaba/qwen4-max",
+  "qwen3.8-max-prime": "alibaba/qwen3.8-max-prime",
+  "qwen3.8-max": "alibaba/qwen3.8-max",
+  "qwen3.8-flash": "alibaba/qwen3.8-flash",
+  "qwen3.7-flash": "alibaba/qwen3.7-flash",
+  "muse-ember": "meta/muse-ember",
+  "muse-wonder-1.0": "meta/muse-wonder-1.0",
+  "muse-spark-1.3": "meta/muse-spark-1.3",
+  "mistral-large-4": "mistral/mistral-large-4",
+  "glm-5.3": "zai/glm-5.3",
+  "minimax-m3.1-flash": "minimax/minimax-m3.1-flash",
+  "mimo-v2.6-pro": "xiaomi/mimo-v2.6-pro",
+  sonar: "perplexity/sonar",
+  "sonar-pro": "perplexity/sonar",
+  "sonar-reasoning-pro": "perplexity/sonar",
+} as const satisfies Record<string, string>;
+
+export type GatewayModelShortId = keyof typeof GATEWAY_MODEL_IDS;

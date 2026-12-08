@@ -3,9 +3,11 @@ export type ErrorType =
   | "unauthorized"
   | "forbidden"
   | "not_found"
+  | "conflict"
   | "rate_limit"
   | "quota_exceeded"
-  | "offline";
+  | "offline"
+  | "internal";
 
 export type Surface =
   | "chat"
@@ -101,6 +103,8 @@ export function getMessageByErrorCode(errorCode: ErrorCode): string {
       return "The requested chat was not found. Please check the chat ID and try again.";
     case "forbidden:chat":
       return "This chat belongs to another user. Please check the chat ID and try again.";
+    case "conflict:chat":
+      return "This chat is bound to another model. Reload the page to continue.";
     case "unauthorized:chat":
       return "You need to sign in to view this chat. Please sign in and try again.";
     case "offline:chat":
@@ -130,12 +134,16 @@ function getStatusCodeByType(type: ErrorType) {
       return 403;
     case "not_found":
       return 404;
+    case "conflict":
+      return 409;
     case "rate_limit":
       return 429;
     case "quota_exceeded":
       return 429;
     case "offline":
       return 503;
+    case "internal":
+      return 500;
     default:
       return 500;
   }

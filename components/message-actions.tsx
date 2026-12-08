@@ -136,6 +136,13 @@ export const MessageActions = memo(
     if (prevProps.isLastAssistantMessage !== nextProps.isLastAssistantMessage) {
       return false;
     }
+    // Edit and regenerate are taken away while a turn is being recovered.
+    if (
+      Boolean(prevProps.setMode) !== Boolean(nextProps.setMode) ||
+      Boolean(prevProps.regenerate) !== Boolean(nextProps.regenerate)
+    ) {
+      return false;
+    }
 
     return true;
   }

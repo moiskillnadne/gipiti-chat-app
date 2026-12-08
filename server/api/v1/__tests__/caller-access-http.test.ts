@@ -12,9 +12,13 @@ import { resolveBearerSession } from "@/server/modules/auth/sessions";
 // outside the process is replaced, as in `http.test.ts`.
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/db/connection", () => ({ db: {} }));
+vi.mock("@/server/modules/email/send-api-key-created", () => ({
+  sendApiKeyCreatedEmail: vi.fn(),
+}));
 vi.mock("@/server/flags", () => ({
   isSignupEnabled: vi.fn(),
   isTopupEnabled: { run: vi.fn() },
+  isVoiceInputEnabled: { run: vi.fn() },
 }));
 vi.mock("@/server/modules/auth/cookie-session", () => ({
   getCookieSessionUserId: vi.fn(),
@@ -123,6 +127,9 @@ const VALID_BODY_BY_OPERATION: Record<string, unknown> = {
     sizeBytes: 10,
   },
   "PATCH /projects/{projectId}": {},
+  "POST /me/api-keys": { name: "Cursor", password: "Str0ng!Passw0rd" },
+  "PATCH /me/api-keys/{keyId}": { name: "Renamed" },
+  "POST /voice-sessions/{sessionId}/finish": { durationMs: 1000 },
   "POST /payment-intents": { kind: "topup", amountMinor: 75_000 },
 };
 

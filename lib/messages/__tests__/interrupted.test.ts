@@ -3,6 +3,7 @@ import type { ChatMessage } from "@/lib/types";
 import {
   finalizeInterruptedMessage,
   finalizeMediaGenerationParts,
+  getInterruptedReason,
   isInterruptedMessage,
   markLastAssistantInterrupted,
   markLastAssistantStopped,
@@ -29,6 +30,27 @@ describe("isInterruptedMessage", () => {
     expect(
       isInterruptedMessage(assistant([{ type: "text", text: "hi" }]))
     ).toBe(false);
+  });
+});
+
+describe("getInterruptedReason", () => {
+  it("reads the reason of the mark", () => {
+    const message = assistant([
+      { type: "data-interrupted", data: { reason: "time_limit" } },
+    ]);
+
+    expect(getInterruptedReason(message)).toBe("time_limit");
+  });
+
+  it("falls back to user for a missing or unknown reason", () => {
+    expect(
+      getInterruptedReason(assistant([{ type: "data-interrupted", data: {} }]))
+    ).toBe("user");
+    expect(
+      getInterruptedReason(
+        assistant([{ type: "data-interrupted", data: { reason: "future" } }])
+      )
+    ).toBe("user");
   });
 });
 
@@ -95,6 +117,51 @@ describe("finalizeInterruptedMessage", () => {
     expect(
       twice.parts.filter((p) => p.type === "data-interrupted")
     ).toHaveLength(1);
+  });
+
+  it("cleans up a message that already carries the mark from the stream", () => {
+    const marked = assistant([
+      { type: "tool-webSearch", toolCallId: "1", state: "input-available" },
+      { type: "text", text: "partial", state: "streaming" },
+      { type: "data-interrupted", data: { reason: "time_limit" } },
+    ]);
+
+    const result = finalizeInterruptedMessage(marked);
+
+    expect(result.parts).toEqual([
+      { type: "text", text: "partial", state: "done" },
+      { type: "data-interrupted", data: { reason: "time_limit" } },
+    ]);
+    expect(getInterruptedReason(result)).toBe("time_limit");
+  });
+
+  it("returns the same object for a clean marked message", () => {
+    const clean = assistant([
+      { type: "text", text: "done", state: "done" },
+      { type: "data-interrupted", data: { reason: "stalled" } },
+    ]);
+
+    expect(finalizeInterruptedMessage(clean)).toBe(clean);
+  });
+
+  it("writes the given stop reason", () => {
+    const result = finalizeInterruptedMessage(
+      assistant([{ type: "text", text: "x", state: "streaming" }]),
+      "time_limit"
+    );
+
+    expect(result.parts.at(-1)).toEqual({
+      type: "data-interrupted",
+      data: { reason: "time_limit" },
+    });
+  });
+
+  it("keeps a single mark and its reason when finalized again", () => {
+    const once = finalizeInterruptedMessage(assistant([]), "stalled");
+    const twice = finalizeInterruptedMessage(once, "user");
+
+    expect(twice).toBe(once);
+    expect(getInterruptedReason(twice)).toBe("stalled");
   });
 
   it("does not mutate the input", () => {

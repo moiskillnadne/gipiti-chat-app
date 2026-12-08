@@ -1,10 +1,11 @@
 import { ensureMessageHasTextPart } from "@/lib/ai/message-validator";
+import { getTranslations } from "@/lib/i18n/translate";
 import {
   finalizeInterruptedMessage,
   finalizeMediaGenerationParts,
 } from "@/lib/messages/interrupted";
-import type { ChatMessage } from "@/lib/types";
-import { getMessageById } from "@/server/modules/chat/queries/get-message-by-id";
+import type { ChatMessage, TurnStopReason } from "@/lib/types";
+import { getMessageCreatedAt } from "@/server/modules/chat/queries/get-message-created-at";
 import { saveMessages } from "@/server/modules/chat/queries/save-messages";
 import { updateChatLastContextById } from "@/server/modules/chat/queries/update-chat-last-context-by-id";
 import type { ChatTurnContext } from "./context";
@@ -20,25 +21,68 @@ export type PersistAssistantTurnOptions = {
   aborted: boolean;
   /** One timestamp for the whole turn, so messages keep their stream order. */
   finishedAt: Date;
+  /** Why the turn was stopped; saved in the interrupted mark. Default `user`. */
+  stopReason?: TurnStopReason;
 };
 
 /**
- * A stopped answer can be saved long after the stop (it waits for a
- * deferred tool and for billing), by which time the user may have edited the
- * message it answers (the edit deletes it and what follows, then re-sends it).
- * Saving it then would resurrect a stale answer after a reload. A message sent
- * after the stop does not matter: the answer sorts before it. Looks up the
- * turn's own user message by id. Fails open: if the check fails the answer is
- * saved.
+ * An answer can be saved long after its turn ended (it waits for a deferred
+ * tool and for billing), by which time the user may have edited or retried the
+ * message it answers: both delete it and what follows, then re-send it with a
+ * new timestamp. A failed turn saves its partial answer seconds after the error
+ * reached the browser, and a turn the browser lost keeps running on the server,
+ * so any outcome can arrive late. Saving it then would resurrect a stale answer
+ * after a reload and feed it to the model as history. A message sent after a
+ * stop does not matter: the answer sorts before it. A plain regenerate keeps
+ * the stored row, so it is not superseded. Looks up the turn's own user message
+ * by id and chat. Fails open: if the check fails the answer is saved.
+ *
+ * The check and the save are not one transaction: a delete-and-resend can
+ * still slip in between the read and the insert. That is one database round
+ * trip, far smaller than the seconds-long window this check closes, so it is
+ * accepted here.
  */
-async function isSuperseded(ctx: ChatTurnContext): Promise<boolean> {
+async function findSupersededState(
+  ctx: ChatTurnContext
+): Promise<{ isSuperseded: boolean; storedCreatedAt?: Date }> {
   try {
-    const [stored] = await getMessageById({ id: ctx.message.id });
-    return isTurnSuperseded(ctx.userMessageCreatedAt, stored);
+    const storedCreatedAt = await getMessageCreatedAt({
+      id: ctx.message.id,
+      chatId: ctx.chatId,
+    });
+    return {
+      isSuperseded: isTurnSuperseded(ctx.userMessageCreatedAt, storedCreatedAt),
+      storedCreatedAt,
+    };
   } catch (err) {
-    console.warn("[chat-stop] superseded check failed", ctx.chatId, err);
-    return false;
+    console.warn("[chat-turn] superseded check failed", ctx.chatId, err);
+    return { isSuperseded: false };
   }
+}
+
+/**
+ * One line per dropped answer, no message content. A stopped turn is routine;
+ * a completed or errored one is a paid answer that was not saved, so it is a
+ * warning to look at.
+ */
+function logDroppedAnswer(
+  ctx: ChatTurnContext,
+  aborted: boolean,
+  storedCreatedAt: Date | undefined
+): void {
+  const outcome = aborted ? "aborted" : (ctx.turnOutcome ?? "completed");
+  const details = {
+    chatId: ctx.chatId,
+    turnId: ctx.turnId,
+    outcome,
+    turnMessageCreatedAt: ctx.userMessageCreatedAt.toISOString(),
+    storedCreatedAt: storedCreatedAt?.toISOString() ?? "missing",
+  };
+  if (aborted) {
+    console.info("[chat-turn] stale answer dropped", details);
+    return;
+  }
+  console.warn("[chat-turn] stale answer dropped", details);
 }
 
 /**
@@ -83,7 +127,7 @@ function withFinalMediaPart(
 }
 
 /**
- * Stream-level onFinish: persist the assistant's messages and the chat's last
+ * Stream-level onEnd: persist the assistant's messages and the chat's last
  * usage context. Text turns get text-part validation (a reasoning-only message
  * gets a synthesized fallback); image/video turns carry no message text since
  * their visible output lives in Documents. A stopped text turn is finalized as
@@ -96,25 +140,38 @@ export async function persistAssistantTurn(
   ctx: ChatTurnContext,
   messages: ChatMessage[],
   mode: ChatMode,
-  { aborted, finishedAt }: PersistAssistantTurnOptions
+  { aborted, finishedAt, stopReason = "user" }: PersistAssistantTurnOptions
 ): Promise<void> {
   const shouldValidate = mode === "text";
   const interrupted = aborted && shouldValidate;
 
-  // Billing already happened; only the stale message is dropped.
-  if (aborted && (await isSuperseded(ctx))) {
-    return;
+  // Billing already happened; only the stale message is dropped. A text turn
+  // is checked for every outcome. A media turn only when stopped: a finished
+  // image or video is paid for and stays in the chat. The resume state of the
+  // old anchor then has no answer: a reconnecting client is told `pending`
+  // while the turn may still run, then `abandoned` (or `outdated` once the
+  // chat holds a later user message).
+  const shouldCheckSuperseded = shouldValidate || aborted;
+  if (shouldCheckSuperseded) {
+    const { isSuperseded, storedCreatedAt } = await findSupersededState(ctx);
+    if (isSuperseded) {
+      logDroppedAnswer(ctx, aborted, storedCreatedAt);
+      return;
+    }
   }
 
+  const t = await getTranslations("chat");
   const validatedMessages = messages.map((message) => {
     if (message.role === "assistant" && interrupted) {
-      return finalizeInterruptedMessage(message);
+      return finalizeInterruptedMessage(message, stopReason);
     }
     if (message.role === "assistant" && shouldValidate) {
       return ensureMessageHasTextPart(message, {
         modelId: ctx.model,
         stepCount: messages.length,
         stepLimit: ctx.stepLimit,
+        emptyAnswerFallback: t("errors.emptyAnswerFallback"),
+        imageReadyFallback: t("errors.imageReadyFallback"),
       });
     }
     if (message.role === "assistant") {

@@ -109,6 +109,10 @@ export async function ensureBalance(
  * transaction snapshotting the pricing inputs; when the floor cut the charge,
  * the uncharged remainder goes into its metadata and a warning. Returns null
  * when there is nothing to charge or no balance/FX rate is available.
+ *
+ * `markup` defaults to `USAGE_MARKUP` (the chat); API-key traffic passes
+ * `API_USAGE_MARKUP`. It prices the charge and is snapshotted on the row.
+ * `apiKeyId` attributes the debit to a key, for the key's monthly spend.
  */
 export async function chargeUsage({
   userId,
@@ -117,6 +121,8 @@ export async function chargeUsage({
   chatId,
   messageId,
   description,
+  apiKeyId,
+  markup = USAGE_MARKUP,
 }: {
   userId: string;
   usdCost: number;
@@ -124,6 +130,8 @@ export async function chargeUsage({
   chatId?: string;
   messageId?: string;
   description?: string;
+  apiKeyId?: string;
+  markup?: number;
 }): Promise<BalanceChangeResult | null> {
   if (usdCost <= 0) {
     return null;
@@ -158,7 +166,7 @@ export async function chargeUsage({
       usdCost,
       fxRate: rate,
       minorUnits,
-      markup: USAGE_MARKUP,
+      markup,
     });
     if (amount <= 0) {
       return null;
@@ -197,10 +205,12 @@ export async function chargeUsage({
         topupBalanceAfter: newTopup,
         usdCost: usdCost.toString(),
         fxRate: rate.toString(),
-        markup: USAGE_MARKUP.toString(),
+        markup: markup.toString(),
         modelId,
         chatId,
         messageId,
+        // Left out for the chat, so its insert is exactly what it was.
+        ...(apiKeyId ? { apiKeyId } : {}),
         description,
         metadata: shortfallMetadata,
       })
@@ -211,6 +221,7 @@ export async function chargeUsage({
         userId,
         chatId,
         messageId,
+        apiKeyId,
         modelId,
         currencyCode: row.currencyCode,
         requestedAmount: amount,

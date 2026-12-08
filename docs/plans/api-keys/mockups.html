@@ -1,0 +1,1018 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GIPITI · API-ключи · макеты</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..500;1,9..144,300..500&family=Geist+Mono:wght@400;500&family=Rubik:ital,wght@0,300..700;1,300..700&display=swap" rel="stylesheet">
+<style>
+/* ───────── Tokens: copied from app/globals.css (Slate & Citrus, light-only) ───────── */
+:root {
+  --paper: #fafaf9; --paper-2: #f1f0ec; --paper-3: #e8e7e2; --rule: #e3e2dd; --rule-strong: #c9c8c2;
+  --ink: #14161a; --ink-2: #3d4147; --ink-3: #696d74; --ink-4: #a8acb2;
+  --citrus: oklch(0.82 0.16 95); --citrus-deep: oklch(0.62 0.16 60); --citrus-soft: oklch(0.92 0.08 95);
+  --citrus-ink: oklch(0.52 0.16 60);
+  --success: oklch(0.62 0.13 155); --success-soft: oklch(0.94 0.05 155);
+  --info: oklch(0.58 0.13 245); --info-soft: oklch(0.94 0.04 245);
+  --warning: oklch(0.62 0.16 60); --warn: oklch(0.62 0.16 60); --warn-soft: oklch(0.95 0.06 70);
+  --danger: oklch(0.58 0.18 25); --danger-soft: oklch(0.94 0.05 25);
+  --success-ink: oklch(0.51 0.13 155); --info-ink: oklch(0.52 0.13 245);
+  --warn-ink: oklch(0.52 0.16 60); --danger-ink: oklch(0.53 0.18 25);
+  --topup: oklch(0.58 0.14 220); --topup-soft: oklch(0.94 0.04 220); --topup-ink: oklch(0.5 0.14 220);
+  --card-bg: #ffffff; --card-sunk: #fafaf9;
+  --model-claude: oklch(0.62 0.16 60); --model-gpt: oklch(0.55 0.15 155); --model-gemini: oklch(0.58 0.13 245);
+  --model-llama: oklch(0.55 0.1 130); --model-deepseek: oklch(0.55 0.13 320);
+  --model-perplexity: oklch(0.6 0.11 200); --model-grok: oklch(0.45 0.04 280);
+  --ease-canon: cubic-bezier(0.22, 1, 0.36, 1); --d-fast: 160ms; --d-base: 240ms; --d-slow: 400ms;
+  --font-sans: "Rubik", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-display: "Fraunces", "Rubik", Georgia, serif;
+  --radius-xs: 4px; --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px; --radius-xl: 20px; --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgba(20,22,26,.04), 0 0 0 1px rgba(20,22,26,.04);
+  --shadow-md: 0 4px 16px -8px rgba(20,22,26,.08), 0 1px 2px rgba(20,22,26,.04);
+  --shadow-lg: 0 16px 40px -16px rgba(20,22,26,.18), 0 2px 6px rgba(20,22,26,.04);
+  --shadow-pop: 0 24px 48px -20px rgba(20,22,26,.24);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: #dedcd5; font-family: var(--font-sans); color: var(--ink); }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; }
+a { color: inherit; text-decoration: none; }
+
+/* ───────── Mockup chrome (not part of the product) ───────── */
+.mk-bar { position: sticky; top: 0; z-index: 100; background: #14161a; color: #fafaf9; padding: 10px 20px 12px; }
+.mk-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.mk-title { font: 500 11px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: #a8acb2; margin-right: 6px; }
+.mk-tabs, .mk-vars { display: flex; gap: 4px; flex-wrap: wrap; }
+.mk-tabs a { font-size: 13px; padding: 6px 11px; border-radius: 8px; color: #c9c8c2; white-space: nowrap; }
+.mk-tabs a:hover { background: #24272d; color: #fff; }
+.mk-tabs a.on { background: #fafaf9; color: #14161a; font-weight: 500; }
+.mk-tabs a b { font: 500 11px var(--font-mono); margin-right: 6px; }
+.mk-sub { margin-top: 10px; min-height: 30px; }
+.mk-vars a { font: 500 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; padding: 6px 10px;
+  border-radius: 6px; border: 1px solid #3d4147; color: #c9c8c2; white-space: nowrap; }
+.mk-vars a.on { background: oklch(0.82 0.16 95); border-color: oklch(0.82 0.16 95); color: #14161a; }
+.mk-cap { font-size: 13px; color: #c9c8c2; }
+.mk-main { padding: 24px 28px 80px; max-width: 1500px; margin: 0 auto; }
+.mk-label { font: 500 11px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: #3d4147; margin: 0 0 10px; }
+.mk-label + .mk-note { margin-top: -4px; }
+.mk-note { font-size: 13px; color: #3d4147; margin: 0 0 14px; max-width: 760px; }
+.mk-grid2 { display: grid; grid-template-columns: minmax(0, .62fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.mk-duo { display: grid; grid-template-columns: minmax(0, 1fr) 410px; gap: 28px; align-items: start; }
+.mk-stack { display: grid; gap: 34px; }
+@media (max-width: 1100px) { .mk-grid2, .mk-duo { grid-template-columns: minmax(0, 1fr); } }
+.fw { width: 100%; overflow: hidden; }
+.frame { width: 1280px; transform-origin: 0 0; border-radius: 12px; overflow: hidden; background: var(--paper);
+  box-shadow: 0 30px 60px -30px rgba(20,22,26,.45), 0 0 0 1px rgba(20,22,26,.12); }
+.chrome { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #ecebe6; border-bottom: 1px solid #d8d7d1; }
+.chrome i { width: 10px; height: 10px; border-radius: 50%; background: #c9c8c2; display: block; }
+.chrome span { margin-left: 12px; font: 400 12px var(--font-mono); color: #696d74; background: #fafaf9; border-radius: 6px;
+  padding: 4px 12px; flex: 1; max-width: 420px; }
+.phone { width: 390px; max-width: 100%; margin: 0 auto; border: 10px solid #14161a; border-radius: 44px; overflow: hidden; background: var(--paper);
+  box-shadow: 0 30px 60px -30px rgba(20,22,26,.45); }
+.new-mark { position: relative; outline: 2px dashed var(--citrus-ink); outline-offset: 5px; }
+.new-tag { position: absolute; top: -13px; right: 14px; background: var(--citrus-ink); color: #fff; z-index: 3;
+  font: 500 11px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 4px; }
+
+/* ───────── Product styles (mirror dashboard.module.css / components/ui) ───────── */
+.app { position: relative; background: var(--paper); color: var(--ink); font: 400 14px/1.45 var(--font-sans);
+  font-feature-settings: "tnum"; -webkit-font-smoothing: antialiased; }
+.app.h-dialog { min-height: 860px; }
+.app.h-tall { min-height: 900px; }
+.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.mono { font-family: var(--font-mono); }
+.topnav { display: flex; align-items: center; gap: 14px; padding: 18px 40px; background: rgb(250 250 249 / .85);
+  border-bottom: 1px solid var(--rule); }
+.back { display: inline-flex; align-items: center; gap: 6px; font: 400 13px var(--font-mono); letter-spacing: .06em;
+  text-transform: uppercase; color: var(--ink-2); }
+.back .ic { width: 12px; height: 12px; }
+.crumb { font-size: 13px; color: var(--ink-3); }
+.crumb i { font-style: normal; color: var(--ink-4); margin: 0 6px; }
+.crumb b { color: var(--ink); font-weight: 500; }
+.spacer { flex: 1; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font: 400 11px var(--font-mono); letter-spacing: .06em;
+  text-transform: uppercase; padding: 4px 10px; border-radius: 999px; background: var(--paper-2); color: var(--ink-2); }
+.pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-4); }
+.pill.on { background: var(--citrus-soft); color: var(--ink); }
+.pill.on::before { background: var(--success); }
+.body { margin: 0 auto; max-width: 1080px; padding: 32px 40px 80px; }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; border-bottom: 1px solid var(--rule);
+  padding-bottom: 22px; margin-bottom: 24px; }
+.headTitle { font: 400 32px/1.15 var(--font-display); letter-spacing: -.025em; margin: 0; }
+.headTitle em { font-style: italic; font-weight: 300; color: var(--ink-2); }
+.headLede { font-size: 13px; color: var(--ink-3); margin: 8px 0 0; max-width: 560px; }
+.cycle { font: 400 11px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); text-align: right; }
+.cycle b { display: block; font: 500 14px var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--ink); margin-top: 4px; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.row { display: grid; gap: 16px; grid-template-columns: 1.4fr 1fr; }
+.card { background: var(--card-bg); border: 1px solid var(--rule); border-radius: var(--radius-lg); padding: 22px; }
+.cardTight { padding: 16px 20px 12px; }
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.cardTitle { font: 500 12px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin: 0; }
+.cardMeta { font: 400 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.footnote { font: 400 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); padding-top: 24px; }
+.eyebrow { font: 400 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; border-radius: 10px;
+  font: 500 14px var(--font-sans); padding: 11px 18px; cursor: pointer; white-space: nowrap; transition: background var(--d-fast) var(--ease-canon); }
+.btn .ic { width: 14px; height: 14px; }
+.btnSm { border-radius: 8px; font-size: 12px; padding: 7px 12px; }
+.btnPrimary { background: var(--ink); color: var(--paper); }
+.btnPrimary:hover { background: var(--ink-2); }
+.btnOutline { background: var(--paper); border-color: var(--rule-strong); color: var(--ink); }
+.btnOutline:hover { border-color: var(--ink); }
+.btnDanger { background: var(--danger); color: #fff; }
+.btnGhost { background: transparent; color: var(--ink-2); }
+.btnGhost:hover { background: var(--paper-2); }
+.btnBlock { width: 100%; }
+.btnDangerText { color: var(--danger-ink); }
+.iconBtn { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink-3); cursor: pointer; }
+.iconBtn:hover { background: var(--paper-2); color: var(--ink); }
+.badge { display: inline-flex; align-items: center; gap: 4px; border-radius: var(--radius-xs); padding: 3px 8px;
+  font: 500 10px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; background: var(--paper-2); color: var(--ink-2); }
+.badge.ok { background: color-mix(in oklab, var(--citrus-soft) 60%, transparent); color: var(--success-ink); }
+.badge.bad { background: color-mix(in oklab, var(--danger) 10%, transparent); color: var(--danger-ink); }
+.badge.warn { background: var(--warn-soft); color: var(--warn-ink); }
+.badge.out { background: transparent; box-shadow: inset 0 0 0 1px var(--rule-strong); }
+.badge.cit { background: var(--citrus); color: var(--ink); }
+.chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; background: var(--paper-2); padding: 5px 12px;
+  font: 500 13px var(--font-sans); color: var(--ink-2); }
+.mchip { display: inline-flex; align-items: center; gap: 6px; font: 400 11px var(--font-mono); color: var(--ink-2); background: var(--paper-2);
+  border-radius: 999px; padding: 3px 9px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-4); flex: none; display: inline-block; }
+.dot.gpt { background: var(--model-gpt); } .dot.claude { background: var(--model-claude); } .dot.gemini { background: var(--model-gemini); }
+.dot.deepseek { background: var(--model-deepseek); } .dot.grok { background: var(--model-grok); }
+.label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+.hint { font-size: 12px; color: var(--ink-3); margin: 6px 0 0; }
+.input { display: flex; align-items: center; width: 100%; height: 40px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card-bg);
+  padding: 0 14px; font-size: 14px; color: var(--ink); }
+.input.ph { color: var(--ink-3); }
+.input.focus { border-color: var(--ink); }
+.input .ic { margin-left: auto; color: var(--ink-3); }
+.seg { display: inline-flex; gap: 2px; border-radius: 10px; background: var(--paper-2); padding: 3px; }
+.seg button { border: 0; background: transparent; border-radius: 6px; padding: 6px 14px; font: 500 13px var(--font-sans); color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.seg button.on { background: var(--card-bg); color: var(--ink); box-shadow: var(--shadow-sm); }
+.seg.full { display: flex; } .seg.full button { flex: 1; padding-inline: 6px; }
+.link { font: 400 11px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
+.link .ic { width: 12px; height: 12px; }
+
+/* key list (payRow-like) */
+.keyRow { display: grid; grid-template-columns: 28px minmax(0, 1.5fr) 150px 170px auto; gap: 14px; align-items: center; padding: 14px 0; border-top: 1px solid var(--rule); }
+.keyRow:first-of-type { border-top: 0; }
+.keyIc { width: 28px; height: 28px; border-radius: 50%; background: var(--paper-2); display: flex; align-items: center; justify-content: center; color: var(--ink-2); }
+.keyIc .ic { width: 14px; height: 14px; }
+.keyName { font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+.keyMask { font: 400 11px var(--font-mono); color: var(--ink-3); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cell b { display: block; font-weight: 400; font-size: 13px; }
+.cell span { display: block; font: 400 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-top: 3px; }
+.cell.amt { text-align: right; } .cell.amt b { font: 400 13px var(--font-mono); }
+.keyAct { display: flex; align-items: center; gap: 4px; justify-content: flex-end; min-width: 128px; }
+.keyRow.off .keyName, .keyRow.off .cell b, .cRow.off .keyName, .cRow.off .cell b, .kcard.off .ktop b { color: var(--ink-3); }
+.keyRow.off .keyIc { color: var(--ink-3); }
+.kv { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px dashed var(--rule); padding: 12px 0; }
+.kv:last-child { border-bottom: 0; padding-bottom: 0; } .kv:first-child { padding-top: 0; }
+.kvK { font: 400 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.kvV { font-size: 13px; display: inline-flex; align-items: center; gap: 8px; }
+.kvV.mono { font-size: 12px; }
+.copy { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; border-radius: 4px; padding: 3px 7px; cursor: pointer;
+  font: 400 10px var(--font-mono); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
+.copy:hover { background: var(--paper-2); color: var(--ink); }
+.copy .ic { width: 12px; height: 12px; }
+.copy.done { color: var(--success-ink); }
+
+/* cards variant */
+.kgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.kcard { display: flex; flex-direction: column; gap: 12px; min-height: 236px; background: var(--card-bg); border: 1px solid var(--rule); border-radius: var(--radius-lg); padding: 18px; }
+.kcard.off { background: var(--card-sunk); } .kcard.off .mchip { color: var(--ink-3); }
+.kcard.newc { align-items: center; justify-content: center; border: 1px dashed var(--rule-strong); background: transparent; color: var(--ink-3); gap: 6px; text-align: center; }
+.kcard.newc b { font-weight: 500; font-size: 14px; color: var(--ink); } .kcard.newc span { font-size: 12px; }
+.ktop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ktop b { font-size: 15px; font-weight: 500; letter-spacing: -.01em; }
+.bar { height: 6px; border-radius: 999px; background: var(--paper-3); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 999px; background: var(--citrus-deep); }
+.barCap { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-3); margin-top: 7px; }
+.barCap b { color: var(--ink); font-weight: 500; }
+.kfoot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; border-top: 1px dashed var(--rule); padding-top: 10px; }
+.kfoot .eyebrow { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; } .kfoot .eyebrow .ic { width: 12px; height: 12px; }
+.kfoot > span:last-child { display: flex; margin-right: -8px; }
+
+/* hub variant */
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.tile { background: var(--card-bg); border: 1px solid var(--rule); border-radius: var(--radius-lg); padding: 18px 20px; }
+.tileNum { font: 300 38px/1.1 var(--font-display); letter-spacing: -.02em; margin: 8px 0 4px; }
+.tileNum small { font-size: 20px; color: var(--ink-3); }
+.tileSub { font-size: 12px; color: var(--ink-3); }
+.hub { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.cRow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--rule); }
+.cRow:first-of-type { border-top: 0; }
+.code { position: relative; background: var(--ink); color: var(--paper); border-radius: 10px; padding: 34px 16px 14px; font: 400 12px/1.65 var(--font-mono);
+  white-space: pre; overflow-x: auto; margin: 0; }
+.code .copy { position: absolute; top: 8px; right: 8px; color: #a8acb2; } .code .copy:hover { background: #2a2d33; color: #fff; }
+.code .c { color: #a8acb2; } .code .s { color: oklch(0.86 0.12 95); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: s; }
+.steps li { counter-increment: s; position: relative; padding-left: 32px; min-height: 22px; font-size: 13px; line-height: 22px; color: var(--ink-2); }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--paper-2); color: var(--ink);
+  font: 500 11px/22px var(--font-mono); text-align: center; }
+.steps code, .inl { font: 400 12px var(--font-mono); background: var(--paper-2); border-radius: 4px; padding: 1px 5px; color: var(--ink); }
+
+/* empty / gate */
+.empty { border: 1px dashed var(--rule-strong); border-radius: var(--radius-lg); padding: 56px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.orb { width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--paper-2); color: var(--ink-2); }
+.orb .ic { width: 22px; height: 22px; }
+.orb.ok { background: var(--success-soft); color: var(--success-ink); } .orb.cit { background: var(--citrus-soft); color: var(--citrus-ink); }
+.empty h3, .gate h3 { font: 400 24px var(--font-display); letter-spacing: -.02em; margin: 0; }
+.empty p { font-size: 14px; color: var(--ink-3); max-width: 460px; margin: 0; }
+.gate { max-width: 620px; margin: 24px auto 0; display: flex; flex-direction: column; gap: 16px; }
+.gate > p { font-size: 14px; color: var(--ink-3); margin: 0; }
+.todo { border: 1px solid var(--rule); border-radius: var(--radius-lg); overflow: hidden; }
+.todo > div { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--rule); }
+.todo > div:first-child { border-top: 0; }
+.todo b { display: block; font-weight: 500; font-size: 14px; } .todo span { font-size: 12px; color: var(--ink-3); }
+.num { width: 28px; height: 28px; border-radius: 50%; background: var(--paper-2); font: 500 12px/28px var(--font-mono); text-align: center; }
+.num.done { background: var(--success-soft); color: var(--success-ink); display: flex; align-items: center; justify-content: center; }
+
+/* dialog */
+.ov { position: absolute; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding-top: 84px;
+  background: rgb(20 22 26 / .3); backdrop-filter: blur(2px); }
+.dlg { width: 460px; background: var(--card-bg); border-radius: 20px; box-shadow: var(--shadow-pop); overflow: hidden; }
+.dlg.wide { width: 580px; }
+.dlgBody { display: flex; flex-direction: column; gap: 16px; padding: 24px; }
+.dlgHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dlgTitle { font: 400 22px/1.2 var(--font-display); letter-spacing: -.02em; margin: 0; }
+.dlgClose { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--paper-2); color: var(--ink-2); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.dlgClose .ic { width: 14px; height: 14px; }
+.dlgText { font-size: 13px; color: var(--ink-3); margin: -6px 0 0; }
+.btnRow { display: flex; gap: 8px; } .btnRow .btn { flex: 1; }
+.fine { font: 400 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); text-align: center; }
+.cons { border: 1px solid var(--rule); border-radius: var(--radius-lg); overflow: hidden; }
+.cons div { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; font-size: 13px; border-top: 1px solid var(--rule); color: var(--ink-2); }
+.cons div:first-child { border-top: 0; } .cons .ic { margin-top: 1px; color: var(--ink-3); }
+.cons .w { background: var(--warn-soft); color: var(--warn-ink); } .cons .w .ic { color: var(--warn-ink); }
+.note { display: flex; gap: 10px; align-items: flex-start; border-radius: 10px; padding: 12px 14px; font-size: 13px; background: var(--warn-soft); color: var(--warn-ink); }
+.note .ic { margin-top: 1px; }
+.secret { border: 1px solid var(--rule-strong); border-radius: 12px; background: var(--card-sunk); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.secret code { font: 500 13px/1.5 var(--font-mono); word-break: break-all; color: var(--ink); }
+.field { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--rule); border-radius: 10px; padding: 9px 8px 9px 14px;
+  font: 400 12px var(--font-mono); }
+details.how { border: 1px solid var(--rule); border-radius: 10px; padding: 0 14px; }
+details.how summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 12px 0; font-size: 13px; font-weight: 500; }
+details.how summary::-webkit-details-marker { display: none; }
+details.how[open] summary .ic { transform: rotate(180deg); }
+details.how .steps { padding-bottom: 14px; }
+.sheet { width: 100%; background: var(--card-bg); border-radius: 20px 20px 0 0; box-shadow: var(--shadow-pop); }
+.sheet .dlgBody { padding: 18px 18px 26px; }
+.ov.bottom { align-items: flex-end; padding-top: 0; }
+.strip { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 18px; }
+.strip b { display: block; font-size: 13px; font-weight: 500; } .strip span { font-size: 12px; color: var(--ink-3); }
+.mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--rule); border-radius: var(--radius-lg); }
+.mini > div { padding: 12px 14px; border-left: 1px solid var(--rule); } .mini > div:first-child { border-left: 0; }
+.mini b { display: block; font: 400 20px var(--font-display); letter-spacing: -.01em; margin-top: 4px; }
+.mrow { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px dashed var(--rule); font-size: 13px; }
+.mrow:first-child { border-top: 0; } .mrow .mono { font-size: 12px; } .mrow span:last-child { margin-left: auto; font: 400 12px var(--font-mono); }
+.g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+/* history, usage table */
+.histRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--rule); }
+.histRow:first-of-type { border-top: 0; }
+.histT { font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.histS { font: 400 10.5px var(--font-mono); color: var(--ink-3); margin-top: 3px; }
+.histA { font: 400 19px var(--font-display); letter-spacing: -.01em; }
+.histFoot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--rule); margin-top: 4px; padding: 12px 0 4px; }
+.histFoot .eyebrow b { color: var(--ink); font-weight: 500; }
+.tblWrap { border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; }
+table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tbl th { text-align: left; font-weight: 500; padding: 12px 16px; background: color-mix(in oklab, var(--paper-2) 50%, transparent); white-space: nowrap; }
+.tbl td { padding: 12px 16px; border-top: 1px solid var(--rule); vertical-align: middle; }
+.tbl .r { text-align: right; font-family: var(--font-mono); white-space: nowrap; }
+.tbl .plus { color: var(--success-ink); }
+.shCard { background: var(--card-bg); border: 1px solid var(--rule); border-radius: 10px; box-shadow: var(--shadow-sm); }
+.shCard h3 { font-size: 24px; font-weight: 600; letter-spacing: -.02em; margin: 0; }
+.pager { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; font-size: 14px; color: var(--ink-3); }
+
+/* sidebar (entry A) */
+.shell { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 720px; }
+.sb { background: var(--paper-2); border-right: 1px solid var(--rule); padding: 14px 10px 10px; display: flex; flex-direction: column; gap: 4px; color: var(--ink-2); }
+.sbTop { display: flex; align-items: center; justify-content: space-between; padding: 2px 8px 10px; }
+.sbTop b { font-size: 18px; font-weight: 500; letter-spacing: -.02em; color: var(--ink); }
+.sbNew { display: flex; align-items: center; justify-content: center; gap: 8px; height: 38px; border-radius: 999px; background: var(--ink); color: var(--paper); font-size: 13px; font-weight: 500; margin: 0 4px 10px; }
+.sbItem { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px; }
+.sbItem:hover { background: var(--paper-3); }
+.sbGroup { font: 400 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); padding: 16px 10px 4px; }
+.sbChat { padding: 7px 10px; border-radius: 8px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sbUser { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 10px 8px 4px; border-top: 1px solid var(--rule); }
+.ava { width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, var(--citrus), var(--topup)); flex: none; }
+.sbUser b { display: block; font-size: 13px; font-weight: 500; color: var(--ink); } .sbUser span { font-size: 11px; color: var(--ink-3); }
+.chatStub { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 40px; }
+.chatStub h2 { font: 300 30px var(--font-display); letter-spacing: -.02em; margin: 0; }
+.composer { width: 100%; max-width: 420px; height: 96px; border: 1px solid var(--rule); border-radius: 20px; background: var(--card-bg); padding: 14px 16px; color: var(--ink-3); font-size: 14px; }
+
+/* balance hero stub (entry B) */
+.hero { border: 1px solid var(--rule); border-radius: 20px; padding: 28px;
+  background: radial-gradient(60% 80% at 100% 0%, color-mix(in oklab, var(--citrus-soft) 70%, transparent), transparent 62%),
+    radial-gradient(50% 70% at 0% 100%, color-mix(in oklab, var(--topup-soft) 80%, transparent), transparent 62%), #fff; }
+.heroNum { font: 300 84px/1 var(--font-display); letter-spacing: -.04em; margin: 12px 0 22px; }
+.heroNum small { font-size: 40px; color: var(--ink-3); }
+.pools { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pool { border: 1px solid var(--rule); border-radius: 12px; background: rgb(255 255 255 / .6); padding: 12px 14px; }
+.pool b { display: block; font: 400 20px var(--font-display); margin-top: 6px; }
+.planNm { font-size: 22px; } .planNm em { font-size: 14px; font-style: italic; font-weight: 300; color: var(--ink-2); margin-left: 8px; }
+.planRow { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 1px dashed var(--rule); padding-bottom: 14px; margin-bottom: 14px; }
+.planRow .eyebrow b { font: 500 18px var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--ink); margin-left: 8px; }
+.apiCard { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; }
+.apiCard p { margin: 0; font-size: 15px; }
+
+/* docs page */
+.docs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
+.mtbl { width: 100%; border-collapse: collapse; }
+.mtbl th { font: 400 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); text-align: right; padding: 0 0 10px; font-weight: 400; }
+.mtbl th:first-child { text-align: left; }
+.mtbl td { padding: 10px 0; border-top: 1px solid var(--rule); font: 400 13px var(--font-mono); text-align: right; white-space: nowrap; }
+.mtbl td:first-child { text-align: left; } .mtbl td:first-child > span { display: inline-flex; align-items: center; gap: 8px; }
+
+/* email */
+.mail { max-width: 640px; margin: 0 auto; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 30px 60px -30px rgba(20,22,26,.45), 0 0 0 1px rgba(20,22,26,.12); }
+.mailHead { padding: 16px 24px; border-bottom: 1px solid var(--rule); font-size: 13px; color: var(--ink-3); display: grid; gap: 4px; }
+.mailHead b { color: var(--ink); font-size: 16px; font-weight: 500; }
+.mailBody { padding: 36px 40px 40px; background: var(--paper); }
+.mailCard { background: #fff; border: 1px solid var(--rule); border-radius: 14px; padding: 28px; display: grid; gap: 16px; }
+.mailCard h1 { font: 500 22px var(--font-sans); letter-spacing: -.02em; margin: 0; }
+.mailCard p { margin: 0; font-size: 14px; color: var(--ink-2); line-height: 1.55; }
+
+/* mobile overrides inside .phone (mirror @media max-width:720px) */
+.phone .topnav { padding: 14px 20px; gap: 10px; }
+.phone .body { padding: 24px 20px 64px; }
+.phone .head { flex-direction: column; align-items: stretch; gap: 14px; }
+.phone .headTitle { font-size: 28px; }
+.phone .keyRow { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: start; }
+.phone .keyRow .keyIc { display: none; }
+.phone .mLine { grid-column: 1 / -1; font: 400 10.5px var(--font-mono); color: var(--ink-3); display: flex; justify-content: space-between; align-items: center; }
+</style>
+</head>
+<body>
+
+<!-- Icon sprite: 24-grid, 1.6px stroke -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M13.5 9.5l2 2"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.4"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.4"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+  <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-lib" viewBox="0 0 24 24"><path d="M5 4v16M9 4v16M13 6l5 13"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.8M12 17v.4"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/></symbol>
+</svg>
+
+<!-- ───────── Mockup chrome ───────── -->
+<header class="mk-bar">
+  <div class="mk-row">
+    <span class="mk-title">GIPITI · API-ключи · макеты</span>
+    <nav class="mk-tabs" id="mk-tabs"></nav>
+  </div>
+  <div class="mk-row mk-sub">
+    <div class="mk-vars" id="mk-vars"></div>
+    <span class="mk-cap" id="mk-cap"></span>
+  </div>
+</header>
+
+<!-- Shared page: variant A of the list. Cloned as the backdrop of the dialog screens. -->
+<template id="t-page-a">
+  <nav class="topnav">
+    <a class="back"><svg class="ic"><use href="#i-left"/></svg>Назад</a>
+    <span class="crumb">Аккаунт<i>/</i><b>API-ключи</b></span>
+    <span class="spacer"></span>
+    <span class="pill on">Баланс 1 248,50 ₽</span>
+  </nav>
+  <main class="body">
+    <header class="head">
+      <div>
+        <h1 class="headTitle">API <em>· ключи и подключение</em></h1>
+        <p class="headLede">Ключ даёт сторонним приложениям доступ к моделям GIPITI. Запросы списываются с вашего баланса по факту использования.</p>
+      </div>
+      <button class="btn btnPrimary"><svg class="ic"><use href="#i-plus"/></svg>Создать ключ</button>
+    </header>
+    <div class="grid">
+      <section class="card cardTight">
+        <div class="cardHead"><h3 class="cardTitle">Ключи</h3><span class="cardMeta">2 активных · 1 отозван</span></div>
+        <div class="keyRow">
+          <span class="keyIc"><svg class="ic"><use href="#i-key"/></svg></span>
+          <div><div class="keyName">Cursor</div><div class="keyMask">sk-gipiti-Xk3f…a91Q · создан 2 дек</div></div>
+          <div class="cell"><b>5 мин назад</b><span>использован</span></div>
+          <div class="cell amt"><b>312,40 ₽</b><span>из 1 000 ₽ · декабрь</span></div>
+          <div class="keyAct"><button class="btn btnGhost btnSm">Изменить</button><button class="btn btnGhost btnSm btnDangerText">Отозвать</button></div>
+        </div>
+        <div class="keyRow">
+          <span class="keyIc"><svg class="ic"><use href="#i-key"/></svg></span>
+          <div><div class="keyName">Диктовка</div><div class="keyMask">sk-gipiti-7Qm2…Lw0d · создан 28 ноя</div></div>
+          <div class="cell"><b>вчера, 21:14</b><span>использован</span></div>
+          <div class="cell amt"><b>96,10 ₽</b><span>без лимита · декабрь</span></div>
+          <div class="keyAct"><button class="btn btnGhost btnSm">Изменить</button><button class="btn btnGhost btnSm btnDangerText">Отозвать</button></div>
+        </div>
+        <div class="keyRow off">
+          <span class="keyIc"><svg class="ic"><use href="#i-ban"/></svg></span>
+          <div><div class="keyName">n8n-бот <span class="badge bad">отозван</span></div><div class="keyMask">sk-gipiti-Bz81…k3Tp · создан 14 ноя</div></div>
+          <div class="cell"><b>30 ноя</b><span>отозван</span></div>
+          <div class="cell amt"><b>0,00 ₽</b><span>декабрь</span></div>
+          <div class="keyAct"><button class="iconBtn" title="Удалить из списка"><svg class="ic"><use href="#i-trash"/></svg></button></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="cardHead"><h3 class="cardTitle">Подключение</h3><span class="cardMeta">совместимо с OpenAI API</span></div>
+        <div class="kv"><span class="kvK">Base URL</span><span class="kvV mono">https://api.gipiti.ru/v1<button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg><span>Копировать</span></button></span></div>
+        <div class="kv"><span class="kvK">Ключ</span><span class="kvV">ваш ключ вида <span class="inl">sk-gipiti-…</span></span></div>
+        <div class="kv"><span class="kvK">Модель</span><span class="kvV">любая из каталога, например <span class="inl">gpt-6-luna</span></span></div>
+        <div style="padding-top:14px"><a class="link">Инструкции и модели <svg class="ic"><use href="#i-right"/></svg></a></div>
+      </section>
+      <div class="footnote">Ключ показывается один раз · списания по факту использования · до 10 активных ключей</div>
+    </div>
+  </main>
+</template>
+
+<main class="mk-main">
+
+<!-- ═════════ 1 · Entry points ═════════ -->
+<section class="screen" data-screen="entry" data-title="Вход" data-caption="Где пользователь находит фичу. Выбран вариант B: карточка на странице баланса, пункта в сайдбаре не будет.">
+  <div class="mk-grid2">
+    <div>
+      <p class="mk-label">A · пункт в сайдбаре · не делаем</p>
+      <p class="mk-note">Постоянный вход рядом с проектами и промптами. Виден всем, в том числе тем, кому API не нужен.</p>
+      <div class="fw" data-w="760"><div class="frame" style="width:760px">
+        <div class="chrome"><i></i><i></i><i></i><span>gipiti.ru/chat</span></div>
+        <div class="app"><div class="shell">
+          <aside class="sb">
+            <div class="sbTop"><b>GIPITI</b><svg class="ic"><use href="#i-trash"/></svg></div>
+            <a class="sbNew"><svg class="ic"><use href="#i-plus"/></svg>Новый чат</a>
+            <a class="sbItem"><svg class="ic"><use href="#i-folder"/></svg>Управление проектами</a>
+            <a class="sbItem"><svg class="ic"><use href="#i-lib"/></svg>Библиотека промптов</a>
+            <a class="sbItem new-mark" style="background:var(--paper-3);color:var(--ink)"><svg class="ic"><use href="#i-key"/></svg>API-ключи<span class="new-tag">новое</span></a>
+            <div class="sbGroup">Сегодня</div>
+            <div class="sbChat">План запуска продукта</div>
+            <div class="sbChat">Перевод договора на английский</div>
+            <div class="sbGroup">Вчера</div>
+            <div class="sbChat">Идеи для названия рассылки</div>
+            <div class="sbChat">SQL: отчёт по когортам</div>
+            <div class="sbUser"><span class="ava"></span><div style="min-width:0;flex:1"><b>user@example.com</b><span>Pro · подписка активна</span></div>
+              <svg class="ic"><use href="#i-help"/></svg><svg class="ic"><use href="#i-out"/></svg></div>
+          </aside>
+          <div class="chatStub"><h2>Чем помочь?</h2><div class="composer">Спросите что-нибудь…</div></div>
+        </div></div>
+      </div></div>
+    </div>
+    <div>
+      <p class="mk-label">B · карточка «API» на странице баланса · выбран</p>
+      <p class="mk-note">Вход там, где пользователь уже думает о деньгах. Сайдбар не растёт, но фичу труднее найти случайно.</p>
+      <div class="fw" data-w="1160"><div class="frame" style="width:1160px">
+        <div class="chrome"><i></i><i></i><i></i><span>gipiti.ru/subscription</span></div>
+        <div class="app">
+          <nav class="topnav"><a class="back"><svg class="ic"><use href="#i-left"/></svg>Назад</a><span class="crumb">Аккаунт<i>/</i><b>Подписка</b></span><span class="spacer"></span><span class="pill on">Активна</span></nav>
+          <main class="body">
+            <header class="head"><div><h1 class="headTitle">Баланс <em>· и подписка</em></h1><p class="headLede">Снимок текущего расчётного периода. Списания идут с баланса подписки в первую очередь.</p></div>
+              <div class="cycle">Период<b>1 — 31 декабря 2026 г.</b></div></header>
+            <div class="grid">
+              <div class="row">
+                <section class="hero"><span class="eyebrow">Доступный баланс</span><div class="heroNum">1 248<small>,50 ₽</small></div>
+                  <div class="pools"><div class="pool"><span class="eyebrow">Подписка · сгорит 31 дек</span><b>999,00 ₽</b></div><div class="pool"><span class="eyebrow">Дополнительно · не сгорит</span><b>249,50 ₽</b></div></div></section>
+                <section class="card"><div class="cardHead"><h3 class="cardTitle">Тариф</h3><span class="cardMeta">актив</span></div>
+                  <div class="planRow"><span class="planNm">Pro<em>ежемесячно</em></span><span class="eyebrow">Цена<b>999 ₽/мес</b></span></div>
+                  <div class="kv"><span class="kvK">Следующий платёж</span><span class="kvV">1 января · 999,00 ₽</span></div>
+                  <div class="kv"><span class="kvK">Способ оплаты</span><span class="kvV"><svg class="ic"><use href="#i-card"/></svg>•••• 4242</span></div>
+                  <div style="display:flex;gap:8px;margin-top:16px"><button class="btn btnPrimary btnSm">Пополнить баланс</button><button class="btn btnOutline btnSm">Управлять подпиской</button></div></section>
+              </div>
+              <section class="card new-mark"><span class="new-tag">новое</span>
+                <div class="cardHead"><h3 class="cardTitle">API</h3><span class="cardMeta">2 ключа · −184,20 ₽ за 7 дней</span></div>
+                <div class="apiCard"><p>Используйте баланс GIPITI в Cursor и других приложениях</p><button class="btn btnOutline btnSm"><svg class="ic"><use href="#i-key"/></svg>Управлять ключами</button></div>
+              </section>
+              <section class="card cardTight"><div class="cardHead"><h3 class="cardTitle">История операций</h3><span class="cardMeta">по чатам</span></div>
+                <div class="histRow"><div><div class="histT">План запуска продукта</div><div class="histS">opus-5.5 · 12 сообщений · 2 поиска</div></div><div class="histA">−48,20 ₽</div></div>
+              </section>
+            </div>
+          </main>
+        </div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ 2 · Main page ═════════ -->
+<section class="screen" data-screen="list" data-title="Список ключей">
+  <div class="variant" data-variant="a" data-label="A · Строгий список · выбран" data-caption="A оптимизирует скорость чтения и самую дешёвую реализацию: одна карточка, строки как в истории платежей, действия на виду.">
+    <div class="fw"><div class="frame"><div class="chrome"><i></i><i></i><i></i><span>gipiti.ru/api-keys</span></div><div class="app" data-tpl="t-page-a"></div></div></div>
+  </div>
+
+  <div class="variant" data-variant="b" data-label="B · Карточки с лимитами" data-caption="B оптимизирует контроль расходов: лимит и его остаток — главный элемент каждой карточки. Плохо масштабируется дальше 6–8 ключей.">
+    <div class="fw"><div class="frame"><div class="chrome"><i></i><i></i><i></i><span>gipiti.ru/api-keys</span></div><div class="app">
+      <nav class="topnav"><a class="back"><svg class="ic"><use href="#i-left"/></svg>Назад</a><span class="crumb">Аккаунт<i>/</i><b>API-ключи</b></span><span class="spacer"></span><span class="pill on">Баланс 1 248,50 ₽</span></nav>
+      <main class="body">
+        <header class="head"><div><h1 class="headTitle">API <em>· ключи и подключение</em></h1><p class="headLede">Ключ даёт сторонним приложениям доступ к моделям GIPITI. Запросы списываются с вашего баланса по факту использования.</p></div>
+          <div class="cycle">Через API за декабрь<b>408,50 ₽</b></div></header>
+        <div class="grid">
+          <div class="kgrid">
+            <article class="kcard">
+              <div class="ktop"><b>Cursor</b><span class="badge ok">активен</span></div>
+              <div class="keyMask" style="margin:-6px 0 0">sk-gipiti-Xk3f…a91Q</div>
+              <div><div class="bar"><i style="width:31%"></i></div><div class="barCap"><span><b>312,40</b> из 1 000 ₽</span><span>в этом месяце</span></div></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="mchip"><i class="dot gpt"></i>gpt-6-luna</span><span class="mchip"><i class="dot claude"></i>opus-5.5</span></div>
+              <div class="kfoot"><span class="eyebrow"><svg class="ic"><use href="#i-clock"/></svg>5 мин назад</span><span><button class="btn btnGhost btnSm">Изменить</button><button class="btn btnGhost btnSm btnDangerText">Отозвать</button></span></div>
+            </article>
+            <article class="kcard">
+              <div class="ktop"><b>Диктовка</b><span class="badge ok">активен</span></div>
+              <div class="keyMask" style="margin:-6px 0 0">sk-gipiti-7Qm2…Lw0d</div>
+              <div><div class="bar"></div><div class="barCap"><span>без лимита · <b>96,10 ₽</b></span><span>в этом месяце</span></div></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="mchip"><i class="dot deepseek"></i>deepseek-v4-pro</span></div>
+              <div class="kfoot"><span class="eyebrow"><svg class="ic"><use href="#i-clock"/></svg>вчера, 21:14</span><span><button class="btn btnGhost btnSm">Изменить</button><button class="btn btnGhost btnSm btnDangerText">Отозвать</button></span></div>
+            </article>
+            <article class="kcard off">
+              <div class="ktop"><b>n8n-бот</b><span class="badge bad">отозван</span></div>
+              <div class="keyMask" style="margin:-6px 0 0">sk-gipiti-Bz81…k3Tp</div>
+              <div><div class="bar"></div><div class="barCap"><span>0,00 ₽</span><span>в этом месяце</span></div></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="mchip"><i class="dot gemini"></i>gemini-3.1-pro</span></div>
+              <div class="kfoot"><span class="eyebrow">отозван 30 ноя</span><button class="iconBtn" title="Удалить из списка"><svg class="ic"><use href="#i-trash"/></svg></button></div>
+            </article>
+            <button class="kcard newc"><svg class="ic" style="width:22px;height:22px"><use href="#i-plus"/></svg><b>Новый ключ</b><span>для приложения или скрипта</span></button>
+          </div>
+          <div class="strip"><div><b>Подключение</b><span class="mono" style="font-size:12px">https://api.gipiti.ru/v1</span></div>
+            <span style="display:flex;gap:12px;align-items:center"><button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg><span>Копировать</span></button><a class="link">Инструкции и модели <svg class="ic"><use href="#i-right"/></svg></a></span></div>
+          <div class="footnote">Ключ показывается один раз · лимит считается за календарный месяц · до 10 активных ключей</div>
+        </div>
+      </main>
+    </div></div></div>
+  </div>
+
+  <div class="variant" data-variant="c" data-label="C · Хаб разработчика" data-caption="C оптимизирует первое подключение: ключи, цифры и готовый сниппет на одном экране, без перехода в инструкции. Самый дорогой в реализации.">
+    <div class="fw"><div class="frame"><div class="chrome"><i></i><i></i><i></i><span>gipiti.ru/api-keys</span></div><div class="app">
+      <nav class="topnav"><a class="back"><svg class="ic"><use href="#i-left"/></svg>Назад</a><span class="crumb">Аккаунт<i>/</i><b>API-ключи</b></span><span class="spacer"></span><span class="pill on">Баланс 1 248,50 ₽</span></nav>
+      <main class="body">
+        <header class="head"><div><h1 class="headTitle">API <em>· ключи и подключение</em></h1><p class="headLede">Ключ даёт сторонним приложениям доступ к моделям GIPITI. Запросы списываются с вашего баланса по факту использования.</p></div>
+          <div class="cycle">Период<b>декабрь 2026 г.</b></div></header>
+        <div class="grid">
+          <div class="tiles">
+            <div class="tile"><span class="eyebrow">Потрачено через API · месяц</span><div class="tileNum">408<small>,50 ₽</small></div><div class="tileSub">33% всех списаний</div></div>
+            <div class="tile"><span class="eyebrow">Запросов · месяц</span><div class="tileNum">1 284</div><div class="tileSub">в среднем 0,32 ₽ за запрос</div></div>
+            <div class="tile"><span class="eyebrow">Активных ключей</span><div class="tileNum">2 <small>из 10</small></div><div class="tileSub">1 отозван</div></div>
+          </div>
+          <div class="hub">
+            <section class="card cardTight">
+              <div class="cardHead"><h3 class="cardTitle">Ключи</h3><button class="btn btnPrimary btnSm"><svg class="ic"><use href="#i-plus"/></svg>Создать ключ</button></div>
+              <div class="cRow"><div><div class="keyName">Cursor</div><div class="keyMask">sk-gipiti-Xk3f…a91Q · 5 мин назад</div></div><div class="cell amt"><b>312,40 ₽</b><span>из 1 000 ₽</span></div><button class="iconBtn"><svg class="ic"><use href="#i-dots"/></svg></button></div>
+              <div class="cRow"><div><div class="keyName">Диктовка</div><div class="keyMask">sk-gipiti-7Qm2…Lw0d · вчера, 21:14</div></div><div class="cell amt"><b>96,10 ₽</b><span>без лимита</span></div><button class="iconBtn"><svg class="ic"><use href="#i-dots"/></svg></button></div>
+              <div class="cRow off"><div><div class="keyName">n8n-бот <span class="badge bad">отозван</span></div><div class="keyMask">sk-gipiti-Bz81…k3Tp · отозван 30 ноя</div></div><div class="cell amt"><b>0,00 ₽</b><span>декабрь</span></div><button class="iconBtn"><svg class="ic"><use href="#i-dots"/></svg></button></div>
+              <div class="histFoot"><span class="eyebrow">За 7 дней <b>−184,20 ₽</b></span><a class="link">Все списания <svg class="ic"><use href="#i-right"/></svg></a></div>
+            </section>
+            <section class="card" data-tabs>
+              <div class="cardHead"><h3 class="cardTitle">Подключение</h3><span class="cardMeta">совместимо с OpenAI API</span></div>
+              <div class="field" style="margin-bottom:14px"><span>https://api.gipiti.ru/v1</span><button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg><span>Копировать</span></button></div>
+              <div class="seg full" style="margin-bottom:12px"><button class="on" data-tab="cursor">Cursor</button><button data-tab="curl">curl</button><button data-tab="python">Python</button><button data-tab="other">Другое</button></div>
+              <div data-panel="cursor">
+<pre class="code"><button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg><span>Копировать</span></button><span class="c">Base URL</span>   https://api.gipiti.ru/v1
+<span class="c">API Key</span>    <span class="s">sk-gipiti-…</span>
+<span class="c">Model</span>      gpt-6-luna</pre>
+                <ol class="steps" style="margin-top:14px"><li>Откройте в Cursor <code>Settings → Models</code>.</li><li>Включите <code>Override OpenAI Base URL</code> и вставьте адрес выше.</li><li>Вставьте ключ в <code>OpenAI API Key</code>, добавьте модель и нажмите <code>Verify</code>.</li></ol>
+              </div>
+              <div data-panel="curl" hidden>
+<pre class="code"><button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg><span>Копировать</span></button>curl https://api.gipiti.ru/v1/chat/completions \
+  -H <span class="s">"Authorization: Bearer $GIPITI_API_KEY"</span> \
+  -H <span class="s">"Content-Type: application/json"</span> \
+  -d <span class="s">'{
+    "model": "gpt-6-luna",
+    "messages": [{"role": "user", "content": "Привет!"}]
+  }'</span></pre>
+              </div>
+              <div data-panel="python" hidden>
+<pre class="code"><button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg><span>Копировать</span></button>from openai import OpenAI
+
+client = OpenAI(
+    base_url=<span class="s">"https://api.gipiti.ru/v1"</span>,
+    api_key=<span class="s">"sk-gipiti-…"</span>,
+)
+reply = client.chat.completions.create(
+    model=<span class="s">"opus-5.5"</span>,
+    messages=[{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">"Привет!"</span>}],
+)</pre>
+              </div>
+              <div data-panel="other" hidden>
+                <ol class="steps"><li>Найдите в приложении настройку «OpenAI-compatible» или «Custom provider».</li><li>В поле адреса укажите <code>https://api.gipiti.ru/v1</code>, в поле ключа — ваш ключ.</li><li>Имя модели возьмите из таблицы моделей, например <code>deepseek-v4-pro</code>.</li></ol>
+              </div>
+              <div style="border-top:1px dashed var(--rule);margin-top:16px;padding-top:14px"><a class="link">Модели и цены <svg class="ic"><use href="#i-right"/></svg></a></div>
+            </section>
+          </div>
+          <div class="footnote">Ключ показывается один раз · списания по факту использования · до 10 активных ключей</div>
+        </div>
+      </main>
+    </div></div></div>
+  </div>
+
+  <div class="variant" data-variant="empty" data-label="Пусто" data-caption="Состояние без ключей: объясняет, что такое ключ, и ведёт к одному действию.">
+    <div class="fw"><div class="frame"><div class="chrome"><i></i><i></i><i></i><span>gipiti.ru/api-keys</span></div><div class="app">
+      <nav class="topnav"><a class="back"><svg class="ic"><use href="#i-left"/></svg>Назад</a><span class="crumb">Аккаунт<i>/</i><b>API-ключи</b></span><span class="spacer"></span><span class="pill on">Баланс 1 248,50 ₽</span></nav>
+      <main class="body">
+        <header class="head"><div><h1 class="headTitle">API <em>· ключи и подключение</em></h1><p class="headLede">Ключ даёт сторонним приложениям доступ к моделям GIPITI. Запросы списываются с вашего баланса по факту использования.</p></div></header>
+        <div class="grid">
+          <div class="empty">
+            <span class="orb cit"><svg class="ic"><use href="#i-key"/></svg></span>
+            <h3>Ключей пока нет</h3>
+            <p>API-ключ — это пароль, по которому приложение обращается к моделям GIPITI от вашего имени. Расходы списываются с того же баланса, что и чаты.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><span class="chip">Cursor</span><span class="chip">Open WebUI</span><span class="chip">n8n</span></div>
+            <button class="btn btnPrimary" style="margin-top:6px"><svg class="ic"><use href="#i-plus"/></svg>Создать первый ключ</button>
+            <a class="link">Как это работает <svg class="ic"><use href="#i-right"/></svg></a>
+          </div>
+          <div class="footnote">Ключ показывается один раз · списания по факту использования · до 10 активных ключей</div>
+        </div>
+      </main>
+    </div></div></div>
+  </div>
+
+  <div class="variant" data-variant="gate" data-label="Недоступно" data-caption="Состояние до выполнения условий доступа: подтверждённая почта и положительный баланс. Показано с обоими невыполненными условиями; выполненное получает зелёную галочку.">
+    <div class="fw"><div class="frame"><div class="chrome"><i></i><i></i><i></i><span>gipiti.ru/api-keys</span></div><div class="app">
+      <nav class="topnav"><a class="back"><svg class="ic"><use href="#i-left"/></svg>Назад</a><span class="crumb">Аккаунт<i>/</i><b>API-ключи</b></span><span class="spacer"></span><span class="pill">Free план</span></nav>
+      <main class="body">
+        <header class="head"><div><h1 class="headTitle">API <em>· ключи и подключение</em></h1><p class="headLede">Ключ даёт сторонним приложениям доступ к моделям GIPITI. Запросы списываются с вашего баланса по факту использования.</p></div></header>
+        <div class="gate">
+          <span class="orb"><svg class="ic"><use href="#i-lock"/></svg></span>
+          <h3>API доступен с подтверждённой почтой и балансом</h3>
+          <p>Чтобы выпускать ключи, подтвердите email и убедитесь, что на балансе есть деньги. Подписка для API не нужна.</p>
+          <div class="todo">
+            <div><span class="num">1</span><div><b>Подтвердите email</b><span>Письмо с кодом придёт на user@example.com</span></div><button class="btn btnOutline btnSm">Подтвердить email</button></div>
+            <div><span class="num">2</span><div><b>Пополните баланс</b><span>Сейчас на балансе 0,00 ₽ · запросы по ключу оплачиваются с него</span></div><button class="btn btnPrimary btnSm">Перейти к балансу</button></div>
+          </div>
+          <div class="fine" style="text-align:left">Запросы по ключу списываются с баланса, поэтому он не должен быть пустым</div>
+        </div>
+      </main>
+    </div></div></div>
+  </div>
+
+  <div class="variant" data-variant="mobile" data-label="Телефон · A" data-caption="Вариант A на 390 px: строка ключа складывается в две линии, действия уходят в меню «⋮».">
+    <div class="phone"><div class="app" style="min-height:780px">
+      <nav class="topnav"><a class="back"><svg class="ic"><use href="#i-left"/></svg>Назад</a><span class="crumb">Аккаунт<i>/</i><b>API-ключи</b></span></nav>
+      <main class="body">
+        <header class="head"><div><h1 class="headTitle">API <em>· ключи</em></h1><p class="headLede">Запросы через ключ списываются с вашего баланса по факту использования.</p></div>
+          <button class="btn btnPrimary btnBlock"><svg class="ic"><use href="#i-plus"/></svg>Создать ключ</button></header>
+        <div class="grid">
+          <section class="card cardTight">
+            <div class="cardHead"><h3 class="cardTitle">Ключи</h3><span class="cardMeta">2 активных</span></div>
+            <div class="keyRow"><span class="keyIc"></span><div><div class="keyName">Cursor</div><div class="keyMask">sk-gipiti-Xk3f…a91Q</div></div><button class="iconBtn"><svg class="ic"><use href="#i-dots"/></svg></button>
+              <div class="mLine"><span>5 мин назад</span><span><b style="color:var(--ink);font-weight:500">312,40 ₽</b> из 1 000 ₽</span></div></div>
+            <div class="keyRow"><span class="keyIc"></span><div><div class="keyName">Диктовка</div><div class="keyMask">sk-gipiti-7Qm2…Lw0d</div></div><button class="iconBtn"><svg class="ic"><use href="#i-dots"/></svg></button>
+              <div class="mLine"><span>вчера, 21:14</span><span><b style="color:var(--ink);font-weight:500">96,10 ₽</b> · без лимита</span></div></div>
+            <div class="keyRow off"><span class="keyIc"></span><div><div class="keyName">n8n-бот <span class="badge bad">отозван</span></div><div class="keyMask">sk-gipiti-Bz81…k3Tp</div></div><button class="iconBtn"><svg class="ic"><use href="#i-dots"/></svg></button>
+              <div class="mLine"><span>отозван 30 ноя</span><span>0,00 ₽</span></div></div>
+          </section>
+          <section class="card">
+            <div class="cardHead"><h3 class="cardTitle">Подключение</h3></div>
+            <div class="field"><span>https://api.gipiti.ru/v1</span><button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg></button></div>
+            <div style="padding-top:14px"><a class="link">Инструкции и модели <svg class="ic"><use href="#i-right"/></svg></a></div>
+          </section>
+        </div>
+      </main>
+    </div></div>
+  </div>
+</section>
+
+<!-- ═════════ 3 · Create ═════════ -->
+<section class="screen" data-screen="create" data-title="Создание">
+  <div class="variant" data-variant="a" data-label="A · Быстро" data-caption="A оптимизирует время до первого запроса: одно поле. Риск: ключ без лимита по умолчанию тратит весь баланс при утечке.">
+    <div class="fw"><div class="frame"><div class="chrome"><i></i><i></i><i></i><span>gipiti.ru/api-keys</span></div><div class="app h-dialog"><div data-tpl="t-page-a"></div>
+      <div class="ov"><div class="dlg"><div class="dlgBody">
+        <div class="dlgHead"><h2 class="dlgTitle">Новый ключ</h2><button class="dlgClose"><svg class="ic"><use href="#i-x"/></svg></button></div>
+        <p class="dlgText">Назовите ключ так, чтобы потом понять, где он используется.</p>
+        <div><label class="label">Название</label><div class="input ph focus">Например, Cursor</div></div>
+        <button class="btn btnPrimary btnBlock">Создать ключ</button>
+        <div class="fine">Лимит и срок можно задать позже</div>
+      </div></div></div>
+    </div></div></div>
+  </div>
+  <div class="variant" data-variant="b" data-label="B · С ограничениями · выбран" data-caption="B оптимизирует безопасность: лимит и срок выбираются сразу, создание подтверждается паролем. На 3 поля длиннее.">
+    <div class="fw"><div class="frame"><div class="chrome"><i></i><i></i><i></i><span>gipiti.ru/api-keys</span></div><div class="app h-dialog"><div data-tpl="t-page-a"></div>
+      <div class="ov" style="padding-top:48px"><div class="dlg" style="width:500px"><div class="dlgBody">
+        <div class="dlgHead"><h2 class="dlgTitle">Новый ключ</h2><button class="dlgClose"><svg class="ic"><use href="#i-x"/></svg></button></div>
+        <div><label class="label">Название</label><div class="input">Cursor</div></div>
+        <div><label class="label">Лимит расходов в месяц</label>
+          <div class="seg full"><button>500 ₽</button><button class="on">1 000 ₽</button><button>3 000 ₽</button><button>Свой</button><button>Без лимита</button></div>
+          <p class="hint">Ключ перестанет работать до следующего месяца, когда лимит исчерпан.</p></div>
+        <div><label class="label">Срок действия</label><div class="input">Бессрочно<svg class="ic"><use href="#i-chev"/></svg></div>
+          <p class="hint">Доступно: бессрочно · 30 дней · 90 дней · 1 год</p></div>
+        <div><label class="label">Пароль от аккаунта</label><div class="input">••••••••••</div><p class="hint">Подтвердите, что это вы.</p></div>
+        <button class="btn btnPrimary btnBlock">Создать ключ</button>
+        <div class="fine">Ключ будет показан один раз</div>
+      </div></div></div>
+    </div></div></div>
+  </div>
+</section>
+
+<!-- ═════════ 4 · Created (shown once) ═════════ -->
+<section class="screen" data-screen="created" data-title="Ключ создан" data-caption="Единственный момент, когда ключ виден целиком. Кнопка «Скопировать» кликабельна: проверьте состояние «Скопировано».">
+  <div class="mk-duo">
+    <div>
+      <p class="mk-label">Десктоп · диалог 460 px</p>
+      <div class="fw"><div class="frame"><div class="chrome"><i></i><i></i><i></i><span>gipiti.ru/api-keys</span></div><div class="app h-dialog"><div data-tpl="t-page-a"></div>
+        <div class="ov" style="padding-top:40px"><div class="dlg"><div class="dlgBody">
+          <div class="dlgHead"><span class="orb ok" style="width:40px;height:40px"><svg class="ic" style="width:18px;height:18px"><use href="#i-check"/></svg></span><button class="dlgClose"><svg class="ic"><use href="#i-x"/></svg></button></div>
+          <h2 class="dlgTitle">Сохраните ключ</h2>
+          <p class="dlgText">Ключ «Cursor» создан. Скопируйте его и вставьте в приложение.</p>
+          <div class="secret"><code>sk-gipiti-EXAMPLE-Xk3f7Qm2Lw0dBz81k3TpN5vRa91Q</code>
+            <button class="btn btnPrimary btnBlock" data-copy-big><svg class="ic"><use href="#i-copy"/></svg><span>Скопировать</span></button></div>
+          <div class="note"><svg class="ic"><use href="#i-warn"/></svg><span>Мы показываем ключ один раз. Если потеряете — отзовите и создайте новый.</span></div>
+          <div><span class="eyebrow">Base URL</span><div class="field" style="margin-top:6px"><span>https://api.gipiti.ru/v1</span><button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg><span>Копировать</span></button></div></div>
+          <details class="how"><summary>Как подключить в Cursor<svg class="ic"><use href="#i-chev"/></svg></summary>
+            <ol class="steps"><li>Откройте <code>Settings → Models</code>.</li><li>Включите <code>Override OpenAI Base URL</code> и вставьте адрес.</li><li>Вставьте ключ в <code>OpenAI API Key</code> и нажмите <code>Verify</code>.</li></ol></details>
+          <button class="btn btnOutline btnBlock">Я сохранил ключ</button>
+          <div class="fine">Закрытие окна попросит подтверждение</div>
+        </div></div></div>
+      </div></div></div>
+    </div>
+    <div>
+      <p class="mk-label">Телефон · нижний лист</p>
+      <div class="phone"><div class="app" style="height:780px;overflow:hidden">
+        <nav class="topnav"><a class="back"><svg class="ic"><use href="#i-left"/></svg>Назад</a><span class="crumb">Аккаунт<i>/</i><b>API-ключи</b></span></nav>
+        <main class="body"><header class="head"><div><h1 class="headTitle">API <em>· ключи</em></h1></div></header></main>
+        <div class="ov bottom"><div class="sheet"><div class="dlgBody">
+          <div class="dlgHead"><h2 class="dlgTitle">Сохраните ключ</h2><button class="dlgClose"><svg class="ic"><use href="#i-x"/></svg></button></div>
+          <div class="secret"><code>sk-gipiti-EXAMPLE-Xk3f7Qm2Lw0dBz81k3TpN5vRa91Q</code>
+            <button class="btn btnPrimary btnBlock" data-copy-big><svg class="ic"><use href="#i-copy"/></svg><span>Скопировать</span></button></div>
+          <div class="note"><svg class="ic"><use href="#i-warn"/></svg><span>Мы показываем ключ один раз. Если потеряете — отзовите и создайте новый.</span></div>
+          <div class="field"><span>https://api.gipiti.ru/v1</span><button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg></button></div>
+          <details class="how"><summary>Как подключить в Cursor<svg class="ic"><use href="#i-chev"/></svg></summary>
+            <ol class="steps"><li>Откройте <code>Settings → Models</code>.</li><li>Включите <code>Override OpenAI Base URL</code>.</li><li>Вставьте ключ и нажмите <code>Verify</code>.</li></ol></details>
+          <button class="btn btnOutline btnBlock">Я сохранил ключ</button>
+        </div></div></div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ 5 · Details / edit ═════════ -->
+<section class="screen" data-screen="details" data-title="Детали ключа" data-caption="Один диалог на всё, что относится к ключу: имя, лимит, срок, расходы за месяц и отзыв. Отдельной страницы ключа нет.">
+  <div class="fw"><div class="frame"><div class="chrome"><i></i><i></i><i></i><span>gipiti.ru/api-keys</span></div><div class="app h-tall"><div data-tpl="t-page-a"></div>
+    <div class="ov" style="padding-top:36px"><div class="dlg wide"><div class="dlgBody">
+      <div class="dlgHead"><h2 class="dlgTitle">Ключ «Cursor»</h2><button class="dlgClose"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:-8px"><span class="badge ok">активен</span><span class="keyMask" style="margin:0">sk-gipiti-Xk3f…a91Q · создан 2 дек 2026</span></div>
+      <div><span class="eyebrow">В этом месяце</span>
+        <div class="mini" style="margin-top:8px"><div><span class="eyebrow">Сумма</span><b>312,40 ₽</b></div><div><span class="eyebrow">Запросов</span><b>1 070</b></div><div><span class="eyebrow">Использован</span><b>5 мин назад</b></div></div></div>
+      <div><div class="bar"><i style="width:31%"></i></div><div class="barCap"><span><b>312,40</b> из 1 000 ₽</span><span>лимит обновится 1 января</span></div></div>
+      <div>
+        <div class="mrow"><i class="dot gpt"></i><span class="mono">gpt-6-luna</span><span>−198,70 ₽</span></div>
+        <div class="mrow"><i class="dot claude"></i><span class="mono">opus-5.5</span><span>−96,30 ₽</span></div>
+        <div class="mrow"><i class="dot deepseek"></i><span class="mono">deepseek-v4-pro</span><span>−17,40 ₽</span></div>
+      </div>
+      <div style="border-top:1px solid var(--rule)"></div>
+      <div><label class="label">Название</label><div class="input">Cursor</div></div>
+      <div><label class="label">Лимит расходов в месяц</label>
+        <div class="seg full"><button>500 ₽</button><button class="on">1 000 ₽</button><button>3 000 ₽</button><button>Свой</button><button>Без лимита</button></div></div>
+      <div class="g2">
+        <div><label class="label">Срок действия</label><div class="input">Бессрочно<svg class="ic"><use href="#i-chev"/></svg></div></div>
+        <div><label class="label">Истекает</label><div class="input ph">не истекает</div></div>
+      </div>
+      <div class="btnRow"><button class="btn btnOutline">Отмена</button><button class="btn btnPrimary">Сохранить</button></div>
+      <div class="strip"><div><b>Отозвать ключ</b><span>Приложения с этим ключом перестанут работать сразу.</span></div><button class="btn btnDanger btnSm">Отозвать ключ</button></div>
+    </div></div></div>
+  </div></div></div>
+</section>
+
+<!-- ═════════ 6 · Revoke ═════════ -->
+<section class="screen" data-screen="revoke" data-title="Отзыв" data-caption="Повторяет диалог отмены подписки: последствия списком, безопасное действие слева, опасное справа.">
+  <div class="fw"><div class="frame"><div class="chrome"><i></i><i></i><i></i><span>gipiti.ru/api-keys</span></div><div class="app h-dialog"><div data-tpl="t-page-a"></div>
+    <div class="ov" style="padding-top:150px"><div class="dlg"><div class="dlgBody">
+      <div class="dlgHead"><h2 class="dlgTitle">Отозвать ключ «Cursor»?</h2><button class="dlgClose"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="cons">
+        <div class="w"><svg class="ic"><use href="#i-warn"/></svg>Приложения с этим ключом перестанут работать сразу</div>
+        <div><svg class="ic"><use href="#i-ban"/></svg>Отменить отзыв нельзя — потребуется новый ключ</div>
+        <div><svg class="ic"><use href="#i-shield"/></svg>Баланс и другие ключи не затронуты</div>
+      </div>
+      <div class="btnRow"><button class="btn btnOutline">Оставить</button><button class="btn btnDanger">Отозвать</button></div>
+      <div class="fine">История расходов по ключу сохранится</div>
+    </div></div></div>
+  </div></div></div>
+</section>
+
+<!-- ═════════ 7 · Spend ═════════ -->
+<section class="screen" data-screen="spend" data-title="Расходы" data-caption="Как расходы через API встраиваются в уже существующие экраны, без нового раздела статистики.">
+  <div class="mk-stack">
+    <div>
+      <p class="mk-label">а · карточка «История операций» на /subscription · не делаем</p>
+      <p class="mk-note">Строка API агрегирует запросы одного ключа так же, как строка чата агрегирует сообщения.</p>
+      <div class="fw"><div class="frame"><div class="chrome"><i></i><i></i><i></i><span>gipiti.ru/subscription</span></div><div class="app"><main class="body" style="padding-top:28px;padding-bottom:36px">
+        <section class="card cardTight">
+          <div class="cardHead"><h3 class="cardTitle">История операций</h3><span class="cardMeta">по чатам и ключам</span></div>
+          <div class="histRow"><div><div class="histT">План запуска продукта</div><div class="histS">opus-5.5 · 12 сообщений · 2 поиска</div></div><div class="histA">−48,20 ₽</div></div>
+          <div class="histRow new-mark" style="outline-offset:2px;border-radius:6px"><div><div class="histT"><span class="badge out">api</span>API · Cursor</div><div class="histS">gpt-6-luna · 214 запросов</div></div><div class="histA">−112,60 ₽</div></div>
+          <div class="histRow"><div><div class="histT">Перевод договора на английский</div><div class="histS">gemini-3.1-pro · 6 сообщений</div></div><div class="histA">−9,80 ₽</div></div>
+          <div class="histRow"><div><div class="histT"><span class="badge out">api</span>API · Диктовка</div><div class="histS">deepseek-v4-pro · 38 запросов</div></div><div class="histA">−4,10 ₽</div></div>
+          <div class="histFoot"><span class="eyebrow">За 7 дней <b>−312,40 ₽</b></span><a class="link">Подробная статистика <svg class="ic"><use href="#i-right"/></svg></a></div>
+        </section>
+      </main></div></div></div>
+    </div>
+    <div>
+      <p class="mk-label">б · таблица транзакций на /subscription/usage · выбран</p>
+      <p class="mk-note">Новый фильтр «Все / Чаты / API». В колонке «Чат / Описание» у запроса через ключ стоит имя ключа.</p>
+      <div class="fw"><div class="frame"><div class="chrome"><i></i><i></i><i></i><span>gipiti.ru/subscription/usage</span></div><div class="app"><div style="max-width:896px;margin:0 auto;padding:24px 24px 40px">
+        <a class="btn btnGhost btnSm" style="margin-bottom:16px"><svg class="ic"><use href="#i-left"/></svg>К подписке</a>
+        <div class="shCard"><div style="padding:24px 24px 16px;display:flex;align-items:center;justify-content:space-between;gap:16px"><h3>История транзакций</h3>
+          <div class="seg new-mark" style="outline-offset:3px"><button>Все</button><button>Чаты</button><button class="on">API</button></div></div>
+          <div style="padding:0 24px 24px">
+            <div class="tblWrap"><table class="tbl">
+              <thead><tr><th>Дата</th><th>Тип</th><th>Модель</th><th>Чат / Описание</th><th class="r" style="font-family:inherit">Сумма</th></tr></thead>
+              <tbody>
+                <tr><td>7 дек, 14:02</td><td><span class="badge">списание</span></td><td><span class="mchip"><i class="dot gpt"></i>gpt-6-luna</span></td><td>API · Cursor</td><td class="r">−1,84 ₽</td></tr>
+                <tr><td>7 дек, 13:58</td><td><span class="badge">списание</span></td><td><span class="mchip"><i class="dot gpt"></i>gpt-6-luna</span></td><td>API · Cursor</td><td class="r">−0,62 ₽</td></tr>
+                <tr><td>7 дек, 13:41</td><td><span class="badge">списание</span></td><td><span class="mchip"><i class="dot claude"></i>opus-5.5</span></td><td>API · Cursor</td><td class="r">−6,10 ₽</td></tr>
+                <tr><td>6 дек, 21:14</td><td><span class="badge">списание</span></td><td><span class="mchip"><i class="dot deepseek"></i>deepseek-v4-pro</span></td><td>API · Диктовка</td><td class="r">−0,08 ₽</td></tr>
+                <tr><td>6 дек, 21:09</td><td><span class="badge">списание</span></td><td><span class="mchip"><i class="dot deepseek"></i>deepseek-v4-pro</span></td><td>API · Диктовка</td><td class="r">−0,11 ₽</td></tr>
+              </tbody></table></div>
+            <div class="pager"><span>Показано 1-5 из 1 284</span><span style="display:flex;gap:8px"><button class="btn btnOutline btnSm" style="border-radius:999px"><svg class="ic" style="transform:rotate(90deg)"><use href="#i-chev"/></svg></button><button class="btn btnOutline btnSm" style="border-radius:999px"><svg class="ic" style="transform:rotate(-90deg)"><use href="#i-chev"/></svg></button></span></div>
+          </div></div>
+      </div></div></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ 8 · Docs ═════════ -->
+<section class="screen" data-screen="docs" data-title="Инструкции и модели" data-caption="Страница внутри аккаунта: слева шаги подключения, справа идентификаторы моделей и цены. Цены в таблице — пример, не реальные.">
+  <div class="fw"><div class="frame"><div class="chrome"><i></i><i></i><i></i><span>gipiti.ru/api-keys/docs</span></div><div class="app">
+    <nav class="topnav"><a class="back"><svg class="ic"><use href="#i-left"/></svg>Назад</a><span class="crumb">Аккаунт<i>/</i>API-ключи<i>/</i><b>Подключение</b></span><span class="spacer"></span><span class="pill on">Баланс 1 248,50 ₽</span></nav>
+    <main class="body">
+      <header class="head"><div><h1 class="headTitle">Подключение <em>· инструкции и модели</em></h1><p class="headLede">GIPITI говорит на языке OpenAI API. Подойдёт любое приложение, где можно указать свой адрес и ключ.</p></div>
+        <button class="btn btnOutline"><svg class="ic"><use href="#i-key"/></svg>К ключам</button></header>
+      <div class="docs">
+        <div class="grid">
+          <section class="card">
+            <div class="cardHead"><h3 class="cardTitle">Cursor</h3><span class="cardMeta">3 шага</span></div>
+            <ol class="steps"><li>Откройте <code>Settings → Models</code>.</li><li>Включите <code>Override OpenAI Base URL</code> и вставьте <code>https://api.gipiti.ru/v1</code>.</li><li>Вставьте ключ в <code>OpenAI API Key</code>, добавьте модель из таблицы и нажмите <code>Verify</code>.</li></ol>
+          </section>
+          <section class="card">
+            <div class="cardHead"><h3 class="cardTitle">Любое приложение</h3><span class="cardMeta">openai-compatible</span></div>
+            <div class="kv"><span class="kvK">Base URL</span><span class="kvV mono">https://api.gipiti.ru/v1<button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg><span>Копировать</span></button></span></div>
+            <div class="kv"><span class="kvK">API Key</span><span class="kvV mono">sk-gipiti-…</span></div>
+            <div class="kv"><span class="kvK">Model</span><span class="kvV">идентификатор из таблицы справа</span></div>
+<pre class="code" style="margin-top:16px"><button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg><span>Копировать</span></button>curl https://api.gipiti.ru/v1/chat/completions \
+  -H <span class="s">"Authorization: Bearer $GIPITI_API_KEY"</span> \
+  -H <span class="s">"Content-Type: application/json"</span> \
+  -d <span class="s">'{
+    "model": "gpt-6-luna",
+    "messages": [{"role": "user", "content": "Привет!"}]
+  }'</span></pre>
+          </section>
+          <section class="card">
+            <div class="cardHead"><h3 class="cardTitle">Если что-то не работает</h3></div>
+            <div class="kv"><span class="kvK">401</span><span class="kvV">ключ неверный, отозван или истёк</span></div>
+            <div class="kv"><span class="kvK">402</span><span class="kvV">недостаточно баланса или исчерпан лимит ключа</span></div>
+            <div class="kv"><span class="kvK">429</span><span class="kvV">слишком много запросов — повторите позже</span></div>
+          </section>
+        </div>
+        <section class="card">
+          <div class="cardHead"><h3 class="cardTitle">Модели</h3><span class="badge warn">цены — пример</span></div>
+          <table class="mtbl">
+            <thead><tr><th>Идентификатор</th><th>Вход, ₽ / 1 млн токенов</th><th>Выход, ₽ / 1 млн токенов</th></tr></thead>
+            <tbody>
+              <tr><td><span><i class="dot gpt"></i>gpt-6-luna<button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg></button></span></td><td>400</td><td>3 200</td></tr>
+              <tr><td><span><i class="dot gpt"></i>gpt-codex-5.3<button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg></button></span></td><td>350</td><td>2 800</td></tr>
+              <tr><td><span><i class="dot claude"></i>opus-5.5<button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg></button></span></td><td>1 000</td><td>5 000</td></tr>
+              <tr><td><span><i class="dot claude"></i>fable-5.2<button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg></button></span></td><td>3 000</td><td>15 000</td></tr>
+              <tr><td><span><i class="dot gemini"></i>gemini-3.1-pro<button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg></button></span></td><td>400</td><td>2 400</td></tr>
+              <tr><td><span><i class="dot deepseek"></i>deepseek-v4-pro<button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg></button></span></td><td>110</td><td>440</td></tr>
+              <tr><td><span><i class="dot grok"></i>grok-4.7<button class="copy" data-copy><svg class="ic"><use href="#i-copy"/></svg></button></span></td><td>600</td><td>3 000</td></tr>
+            </tbody>
+          </table>
+          <p class="hint" style="margin-top:14px">≈ по текущему курсу · итоговая сумма списания зависит от курса на момент запроса.</p>
+          <div style="border-top:1px dashed var(--rule);margin-top:14px;padding-top:14px"><a class="link">Все модели каталога <svg class="ic"><use href="#i-right"/></svg></a></div>
+        </section>
+      </div>
+      <div class="footnote">Генерация изображений и видео через API пока недоступна · только текстовые модели</div>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- ═════════ 9 · Email ═════════ -->
+<section class="screen" data-screen="email" data-title="Письмо" data-caption="Уведомление о безопасности: уходит на почту аккаунта при создании каждого ключа, как письмо о смене пароля.">
+  <div class="mail">
+    <div class="mailHead"><b>Создан новый API-ключ</b><span>GIPITI · кому: user@example.com · 7 декабря 2026, 14:32</span></div>
+    <div class="mailBody">
+      <div style="font:500 18px var(--font-sans);letter-spacing:-.02em;margin-bottom:18px">GIPITI</div>
+      <div class="mailCard">
+        <h1>В вашем аккаунте создан API-ключ</h1>
+        <div style="border:1px solid var(--rule);border-radius:10px;padding:4px 16px">
+          <div class="kv" style="padding-top:12px"><span class="kvK">Ключ</span><span class="kvV">Cursor</span></div>
+          <div class="kv" style="padding-bottom:12px"><span class="kvK">Когда</span><span class="kvV">7 декабря 2026, 14:32 МСК</span></div>
+        </div>
+        <p>Если это были не вы — отзовите ключ и смените пароль.</p>
+        <div><a class="btn btnPrimary">Открыть API-ключи</a></div>
+        <p style="font-size:12px;color:var(--ink-3)">Мы никогда не присылаем сам ключ по почте и не просим его сообщить.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+(() => {
+  // Instantiate shared templates.
+  document.querySelectorAll("[data-tpl]").forEach((host) => {
+    const template = document.getElementById(host.dataset.tpl);
+    if (template) host.appendChild(template.content.cloneNode(true));
+  });
+
+  const screens = [...document.querySelectorAll(".screen")];
+  const tabsEl = document.getElementById("mk-tabs");
+  const varsEl = document.getElementById("mk-vars");
+  const capEl = document.getElementById("mk-cap");
+
+  screens.forEach((screen, index) => {
+    const link = document.createElement("a");
+    link.href = `#screen=${screen.dataset.screen}`;
+    link.dataset.s = screen.dataset.screen;
+    link.innerHTML = `<b>${index + 1}</b>${screen.dataset.title}`;
+    tabsEl.appendChild(link);
+  });
+
+  // Scale each fixed-width frame down to its container.
+  const fit = () => {
+    document.querySelectorAll(".fw").forEach((wrap) => {
+      const frame = wrap.firstElementChild;
+      const baseWidth = Number(wrap.dataset.w) || 1280;
+      if (!wrap.clientWidth) return;
+      const scale = Math.min(1, wrap.clientWidth / baseWidth);
+      frame.style.transform = `scale(${scale})`;
+      frame.style.marginLeft = `${Math.max(0, (wrap.clientWidth - baseWidth * scale) / 2)}px`;
+      wrap.style.height = `${frame.offsetHeight * scale}px`;
+    });
+  };
+
+  const readState = () => {
+    const params = new URLSearchParams(location.hash.slice(1));
+    return { screen: params.get("screen"), variant: params.get("variant") };
+  };
+
+  const render = () => {
+    const state = readState();
+    const active = screens.find((s) => s.dataset.screen === state.screen) || screens[0];
+    screens.forEach((s) => { s.hidden = s !== active; });
+    tabsEl.querySelectorAll("a").forEach((a) => a.classList.toggle("on", a.dataset.s === active.dataset.screen));
+
+    const variants = [...active.querySelectorAll(":scope > .variant")];
+    const current = variants.find((v) => v.dataset.variant === state.variant) || variants[0] || null;
+    varsEl.innerHTML = "";
+    variants.forEach((variant) => {
+      variant.hidden = variant !== current;
+      const link = document.createElement("a");
+      link.href = `#screen=${active.dataset.screen}&variant=${variant.dataset.variant}`;
+      link.textContent = variant.dataset.label;
+      if (variant === current) link.className = "on";
+      varsEl.appendChild(link);
+    });
+    capEl.textContent = (current || active).dataset.caption || "";
+    fit();
+    window.scrollTo(0, 0);
+  };
+
+  // Product micro-interactions: tabs in the connection card, copy buttons.
+  document.addEventListener("click", (event) => {
+    const tab = event.target.closest("[data-tab]");
+    if (tab) {
+      const group = tab.closest("[data-tabs]");
+      group.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("on", b === tab));
+      group.querySelectorAll("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== tab.dataset.tab; });
+      fit();
+      return;
+    }
+    const copy = event.target.closest("[data-copy], [data-copy-big]");
+    if (copy) {
+      const label = copy.querySelector("span");
+      const icon = copy.querySelector("use");
+      const original = label ? label.textContent : "";
+      if (label) label.textContent = "Скопировано";
+      if (icon) icon.setAttribute("href", "#i-check");
+      copy.classList.add("done");
+      setTimeout(() => {
+        if (label) label.textContent = original;
+        if (icon) icon.setAttribute("href", "#i-copy");
+        copy.classList.remove("done");
+      }, 1600);
+    }
+    if (event.target.closest("details.how")) setTimeout(fit, 0);
+  });
+
+  window.addEventListener("hashchange", render);
+  window.addEventListener("resize", fit);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+  render();
+})();
+</script>
+</body>
+</html>

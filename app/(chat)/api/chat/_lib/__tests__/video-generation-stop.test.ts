@@ -101,6 +101,16 @@ describe("runVideoGeneration stop handling", () => {
     );
   });
 
+  it("asks the SDK for no retries, so a failed video is not paid for twice", async () => {
+    const ctx = buildContext();
+    generateVideoMock.mockResolvedValue({ video: undefined });
+    const { writer } = buildWriter();
+
+    await runVideoGeneration(ctx, writer);
+
+    expect(generateVideoMock.mock.calls[0][0].maxRetries).toBe(0);
+  });
+
   it("writes a stopped card, charges nothing and stops the keep-alive when aborted", async () => {
     const ctx = buildContext();
     generateVideoMock.mockImplementation(rejectOnAbort);

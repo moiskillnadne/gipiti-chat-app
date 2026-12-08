@@ -6,9 +6,10 @@ import { createTurnAbort } from "../turn-abort";
 import { createTurnSettlement } from "../turn-lifecycle";
 
 type StreamTextOptions = {
-  onFinish: (event: {
-    usage: Record<string, number>;
-    totalUsage: { inputTokens?: number; outputTokens?: number };
+  maxRetries?: number;
+  onEnd: (event: {
+    finalStep: { usage: Record<string, number> };
+    usage: { inputTokens?: number; outputTokens?: number };
     steps: unknown[];
   }) => Promise<void>;
 };
@@ -36,8 +37,9 @@ vi.mock("@/app/(chat)/api/chat/_lib/charge", () => ({
 // Text handler dependencies.
 vi.mock("ai", () => ({
   convertToModelMessages: async () => [],
-  stepCountIs: () => () => false,
+  isStepCount: () => () => false,
   streamText: streamTextMock,
+  toUIMessageStream: () => new ReadableStream(),
 }));
 vi.mock("@/lib/ai/docx-extract", () => ({
   attachDocxContentForModel: attachDocxContentMock,
@@ -48,6 +50,7 @@ vi.mock("@/lib/ai/text-attachments", () => ({
 vi.mock("@/lib/ai/models", () => ({
   getProviderOptions: vi.fn(),
   isAutoReasoning: () => false,
+  isCertainlyNonReasoningModel: () => false,
   isGoogleModel: () => false,
   isReasoningModelId: () => false,
   supportsPdfInput: () => true,
@@ -161,10 +164,28 @@ describe("runHoldingTurnSlot: text turn", () => {
     vi.resetAllMocks();
     attachDocxContentMock.mockImplementation(async (messages) => messages);
     streamTextMock.mockReturnValue({
-      // The stream never ends on its own: only onFinish settles the turn.
+      // The stream never ends on its own: only onEnd settles the turn.
       consumeStream: () => new Promise<void>(vi.fn()),
-      toUIMessageStream: () => new ReadableStream(),
+      stream: new ReadableStream(),
     });
+  });
+
+  it("asks the SDK for no retries of the model request", async () => {
+    // Arrange
+    const ctx = buildContext();
+    const { slot } = buildSlot();
+
+    // Act
+    await runHoldingTurnSlot({
+      mode: "text",
+      ctx,
+      slot,
+      run: () => runTextChat(ctx, buildWriter()),
+    });
+
+    // Assert
+    const [options] = streamTextMock.mock.calls[0] as [StreamTextOptions];
+    expect(options.maxRetries).toBe(0);
   });
 
   it("releases the slot only after the charge resolves", async () => {
@@ -182,9 +203,9 @@ describe("runHoldingTurnSlot: text turn", () => {
     const [options] = streamTextMock.mock.calls[0] as [StreamTextOptions];
 
     // Act
-    const finished = options.onFinish({
-      usage: {},
-      totalUsage: { inputTokens: 10, outputTokens: 10 },
+    const finished = options.onEnd({
+      finalStep: { usage: {} },
+      usage: { inputTokens: 10, outputTokens: 10 },
       steps: [],
     });
     await flushPromises();

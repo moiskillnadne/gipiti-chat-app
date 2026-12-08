@@ -49,3 +49,16 @@ export function writeInputDraft(chatId: string, draft: string): void {
     // Quota exceeded or storage blocked: losing the draft must not break typing.
   }
 }
+
+/**
+ * Moves the draft of `fromChatId` to `toChatId` (the unsent text follows the
+ * user into the chat a model switch opens). An empty draft moves nothing.
+ */
+export function moveInputDraft(fromChatId: string, toChatId: string): void {
+  const draft = readInputDraft(fromChatId);
+  if (!draft) {
+    return;
+  }
+  writeInputDraft(toChatId, draft);
+  writeInputDraft(fromChatId, "");
+}

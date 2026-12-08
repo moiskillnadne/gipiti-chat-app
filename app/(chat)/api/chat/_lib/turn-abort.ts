@@ -1,10 +1,12 @@
+import type { TurnStopReason } from "@/lib/types";
+
 /**
  * Abort control for one chat turn.
  *
  * The signal given to `streamText` must be aborted with an `AbortError`
  * `DOMException`: a fetch aborted with any other reason (a plain string, say)
  * rejects its body reader with that reason, `streamText` does not recognise it
- * as an abort, errors the stream instead, and neither `onAbort` nor `onFinish`
+ * as an abort, errors the stream instead, and neither `onAbort` nor `onEnd`
  * runs, so nothing would be charged.
  *
  * A stop request does not always abort at once. While tool calls are running
@@ -21,6 +23,14 @@ export const DEFERRAL_CAP_MS = 45_000;
 /** The forced abort never lands later than this before the function deadline. */
 export const DEADLINE_MARGIN_MS = 30_000;
 
+/**
+ * How long before the forced-abort deadline the time-limit stop is requested.
+ * It does not move the forced abort (always `start + max - DEADLINE_MARGIN_MS`):
+ * it is the grace window in which a running tool may still finish before the
+ * force, and, with no tool running, extra room to settle and persist.
+ */
+export const DEADLINE_STOP_LEAD_MS = 15_000;
+
 export type TurnAbortOptions = {
   /** When the turn began (epoch ms); anchors the function deadline. */
   startedAt?: number;
@@ -34,8 +44,19 @@ export type TurnAbort = {
   readonly signal: AbortSignal;
   /** When the stop was first requested on this instance (undefined: not stopped). */
   readonly requestedAt: Date | undefined;
-  /** User stop (or disconnect). Aborts now, or as soon as the gate opens. */
+  /** Reason of the first stop request (undefined: not stopped). */
+  readonly stopReason: TurnStopReason | undefined;
+  /** User stop (or disconnect), same as `requestStop("user")`. */
   requestAbort: () => void;
+  /** Stop for `reason`. Aborts now, or as soon as the gate opens. */
+  requestStop: (reason: TurnStopReason) => void;
+  /**
+   * Arm the time-limit stop: `requestStop("time_limit")` at
+   * `startedAt + maxDurationMs - DEADLINE_MARGIN_MS - DEADLINE_STOP_LEAD_MS`.
+   * With no tool running the abort is immediate; with one running the force
+   * timer still caps it at `startedAt + maxDurationMs - DEADLINE_MARGIN_MS`. No-op without `maxDurationMs`. Cancelled by `dispose`.
+   */
+  armDeadline: () => void;
   /**
    * Install the check that says whether aborting right now is safe. The owner
    * calls `flush` whenever the answer may have changed.
@@ -66,6 +87,8 @@ export function createTurnAbort({
 }: TurnAbortOptions = {}): TurnAbort {
   const controller = new AbortController();
   let requestedAt: Date | undefined;
+  let stopReason: TurnStopReason | undefined;
+  let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
   let canAbortNow: () => boolean = () => true;
   let isLongToolRunning: () => boolean = () => false;
   let forceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -74,6 +97,8 @@ export function createTurnAbort({
   const dispose = () => {
     clearTimeout(forceTimer);
     forceTimer = undefined;
+    clearTimeout(deadlineTimer);
+    deadlineTimer = undefined;
   };
 
   const abortNow = () => {
@@ -128,18 +153,52 @@ export function createTurnAbort({
     }
   };
 
+  const requestStop = (reason: TurnStopReason) => {
+    requestedAt ??= new Date();
+    stopReason ??= reason;
+    flush();
+    if (!controller.signal.aborted && forceTimer === undefined) {
+      startForceTimer();
+    }
+  };
+
+  const armDeadline = () => {
+    if (
+      maxDurationMs === undefined ||
+      deadlineTimer !== undefined ||
+      controller.signal.aborted
+    ) {
+      return;
+    }
+    const stopAt =
+      startedAt + maxDurationMs - DEADLINE_MARGIN_MS - DEADLINE_STOP_LEAD_MS;
+    const delay = stopAt - Date.now();
+    if (delay <= 0) {
+      requestStop("time_limit");
+      return;
+    }
+    deadlineTimer = setTimeout(() => {
+      deadlineTimer = undefined;
+      requestStop("time_limit");
+    }, delay);
+    // Never keep a serverless process / test runner alive just for this timer.
+    deadlineTimer.unref?.();
+  };
+
   return {
     signal: controller.signal,
     get requestedAt() {
       return requestedAt;
     },
-    requestAbort() {
-      requestedAt ??= new Date();
-      flush();
-      if (!controller.signal.aborted && forceTimer === undefined) {
-        startForceTimer();
-      }
+    get stopReason() {
+      return stopReason;
     },
+    // Passed by reference as an event listener: must take no parameter.
+    requestAbort() {
+      requestStop("user");
+    },
+    requestStop,
+    armDeadline,
     setAbortGate(gate) {
       canAbortNow = gate;
     },

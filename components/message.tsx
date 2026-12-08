@@ -10,8 +10,11 @@ import { getModelById } from "@/lib/ai/models";
 import { downloadFromUrl } from "@/lib/download";
 import { useTranslations } from "@/lib/i18n/translate";
 import { groupToolRuns } from "@/lib/messages/group-tool-runs";
-import { isInterruptedMessage } from "@/lib/messages/interrupted";
-import type { ChatMessage } from "@/lib/types";
+import {
+  getInterruptedReason,
+  isInterruptedMessage,
+} from "@/lib/messages/interrupted";
+import type { ChatMessage, TurnStopReason } from "@/lib/types";
 import { cn, sanitizeText } from "@/lib/utils";
 import { AssistantIcon } from "./assistant-icon";
 import {
@@ -33,6 +36,13 @@ import { MessageAttachments } from "./message-attachments";
 import { MessageEditor } from "./message-editor";
 import { toast } from "./toast";
 import { ToolRunRenderer } from "./tool-run-renderer";
+
+/** `chat.messages` key of the interrupted line, by why the answer stopped. */
+const INTERRUPTED_LABEL_KEYS: Record<TurnStopReason, string> = {
+  user: "interrupted",
+  time_limit: "interruptedTimeLimit",
+  stalled: "interruptedStalled",
+};
 
 /**
  * Extract modelId from message - checks metadata first (DB messages),
@@ -117,6 +127,7 @@ const PurePreviewMessage = ({
   setMessages,
   regenerate,
   isReadonly,
+  isBusy,
   requiresScrollPadding,
   isLastAssistantMessage,
   streamStartedAtMs,
@@ -129,6 +140,8 @@ const PurePreviewMessage = ({
   setMessages: UseChatHelpers<ChatMessage>["setMessages"];
   regenerate: UseChatHelpers<ChatMessage>["regenerate"];
   isReadonly: boolean;
+  /** A turn is being recovered: nothing may start a second one (no regenerate, no edit). */
+  isBusy: boolean;
   requiresScrollPadding: boolean;
   isLastAssistantMessage: boolean;
   streamStartedAtMs: number | null;
@@ -321,7 +334,9 @@ const PurePreviewMessage = ({
                   onDownload={
                     url ? () => downloadMedia(url, mediaType) : undefined
                   }
-                  onRegenerate={isReadonly ? undefined : () => regenerate()}
+                  onRegenerate={
+                    isReadonly || isBusy ? undefined : () => regenerate()
+                  }
                   onStop={
                     !isReadonly && isLoading && status === "generating"
                       ? onStop
@@ -348,7 +363,9 @@ const PurePreviewMessage = ({
                       ? () => downloadMedia(imageUrl, "image")
                       : undefined
                   }
-                  onRegenerate={isReadonly ? undefined : () => regenerate()}
+                  onRegenerate={
+                    isReadonly || isBusy ? undefined : () => regenerate()
+                  }
                   prompt={userPrompt}
                   state="done"
                   url={imageUrl}
@@ -370,7 +387,9 @@ const PurePreviewMessage = ({
                       ? () => downloadMedia(videoUrl, "video")
                       : undefined
                   }
-                  onRegenerate={isReadonly ? undefined : () => regenerate()}
+                  onRegenerate={
+                    isReadonly || isBusy ? undefined : () => regenerate()
+                  }
                   prompt={userPrompt}
                   state="done"
                   url={videoUrl}
@@ -447,7 +466,7 @@ const PurePreviewMessage = ({
               className="text-muted-foreground text-xs"
               data-testid="message-interrupted"
             >
-              {t("interrupted")}
+              {t(INTERRUPTED_LABEL_KEYS[getInterruptedReason(message)])}
             </p>
           )}
 
@@ -458,8 +477,8 @@ const PurePreviewMessage = ({
               isLoading={isLoading}
               key={`action-${message.id}`}
               message={message}
-              regenerate={regenerate}
-              setMode={setMode}
+              regenerate={isBusy ? undefined : regenerate}
+              setMode={isBusy ? undefined : setMode}
               vote={vote}
             />
           )}
@@ -473,6 +492,9 @@ export const PreviewMessage = memo(
   PurePreviewMessage,
   (prevProps, nextProps) => {
     if (prevProps.isLoading !== nextProps.isLoading) {
+      return false;
+    }
+    if (prevProps.isBusy !== nextProps.isBusy) {
       return false;
     }
     if (prevProps.message.id !== nextProps.message.id) {

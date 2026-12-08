@@ -29,6 +29,9 @@ import { getUserById } from "@/server/modules/users/queries/get-by-id";
 // auth services, which reach the database and the mail sender, are replaced.
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/db/connection", () => ({ db: {} }));
+vi.mock("@/server/modules/email/send-api-key-created", () => ({
+  sendApiKeyCreatedEmail: vi.fn(),
+}));
 vi.mock("@/server/flags", () => ({
   isSignupEnabled: vi.fn(),
   isTopupEnabled: { run: vi.fn() },
