@@ -146,6 +146,32 @@ const isFunctionTool = (tool: unknown): boolean =>
 const HOSTED_TOOLS_MESSAGE =
   "Встроенные инструменты (web_search, code_interpreter, file_search и другие) пока не поддерживаются: допустимы только функции. / Hosted tools (web_search, code_interpreter, file_search and others) are not supported yet: only function tools are allowed.";
 
+/** A tool `type` safe to repeat back: the client's own short identifier. */
+const SAFE_TOOL_TYPE = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/** Names the refused tool's type, so a client sees which tool to turn off. */
+const hostedToolMessage = (tool: unknown): string => {
+  const type = isRecord(tool) ? tool.type : undefined;
+  if (typeof type !== "string" || !SAFE_TOOL_TYPE.test(type)) {
+    return HOSTED_TOOLS_MESSAGE;
+  }
+
+  return `Встроенный инструмент «${type}» пока не поддерживается: допустимы только функции (type: "function"). / The hosted tool "${type}" is not supported yet: only function tools (type: "function") are allowed.`;
+};
+
+/** The first tool that is not a function tool, as a refusal, or null. */
+const findHostedTool = (tools: unknown): InvalidRequestField | null => {
+  if (!Array.isArray(tools)) {
+    return { param: "tools", message: HOSTED_TOOLS_MESSAGE };
+  }
+  const index = tools.findIndex((tool) => !isFunctionTool(tool));
+  if (index === -1) {
+    return null;
+  }
+
+  return { param: `tools[${index}]`, message: hostedToolMessage(tools[index]) };
+};
+
 /**
  * The first unsupported input of a body, or null. The gateway bills hosted
  * tools and stored-reference reads on top of the tokens, and neither is in
@@ -166,11 +192,9 @@ export const findUnsupportedInput = (
   if (isPresent(body.web_search_options)) {
     return { param: "web_search_options", message: HOSTED_TOOLS_MESSAGE };
   }
-  if (
-    isPresent(body.tools) &&
-    (!Array.isArray(body.tools) || !body.tools.every(isFunctionTool))
-  ) {
-    return { param: "tools", message: HOSTED_TOOLS_MESSAGE };
+  const hostedTool = isPresent(body.tools) ? findHostedTool(body.tools) : null;
+  if (hostedTool) {
+    return hostedTool;
   }
 
   for (const field of CONTENT_FIELDS) {

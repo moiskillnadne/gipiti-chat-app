@@ -408,9 +408,9 @@ describe("estimateRequestCost refusals", () => {
     const result = refusal({ messages: [], tools: [{ type }] });
 
     // Assert
-    expect(result).toMatchObject({ kind: "invalid", param: "tools" });
+    expect(result).toMatchObject({ kind: "invalid", param: "tools[0]" });
     expect((result as { message: string }).message).toContain(
-      "not supported yet"
+      `The hosted tool "${type}" is not supported yet`
     );
   });
 
@@ -425,7 +425,26 @@ describe("estimateRequestCost refusals", () => {
     });
 
     // Assert
-    expect(result).toMatchObject({ kind: "invalid", param: "tools" });
+    expect(result).toMatchObject({ kind: "invalid", param: "tools[1]" });
+    expect((result as { message: string }).message).toContain("«web_search»");
+  });
+
+  it("does not repeat back a tool type that is not a plain identifier", () => {
+    // Act
+    const result = refusal({
+      messages: [],
+      tools: [{ type: "<script>alert(1)</script>" }],
+    });
+
+    // Assert
+    expect(result).toMatchObject({ kind: "invalid", param: "tools[0]" });
+    expect((result as { message: string }).message).not.toContain("<script>");
+  });
+
+  it("refuses tools that are not an array", () => {
+    expect(
+      refusal({ messages: [], tools: { type: "function" } })
+    ).toMatchObject({ kind: "invalid", param: "tools" });
   });
 
   it("refuses web_search_options", () => {

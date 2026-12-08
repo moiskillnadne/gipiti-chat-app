@@ -39,7 +39,18 @@
   border: 1px solid var(--rule);
   border-radius: var(--radius-md);
   margin-top: 16px;
-  position: relative;
+  min-width: 0;
+}
+
+/* The title and the copy button share a row above the code, so a long line
+   can never run under the button. */
+.codeHead {
+  align-items: center;
+  border-bottom: 1px solid var(--rule);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 8px 12px 8px 16px;
 }
 
 .codeTitle {
@@ -47,7 +58,6 @@
   font-family: var(--font-mono);
   font-size: 10px;
   letter-spacing: 0.08em;
-  margin-top: 16px;
   text-transform: uppercase;
 }
 
@@ -58,13 +68,40 @@
   margin: 0;
   overflow-x: auto;
   padding: 14px 16px;
-  padding-right: 110px;
 }
 
-.codeCopy {
-  position: absolute;
-  right: 12px;
-  top: 10px;
+/* An address to paste: the label above, the address on one line beside its
+   copy button, scrolled sideways rather than broken mid-word. */
+.urlField {
+  border-bottom: 1px dashed var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+}
+
+.urlLabel {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.urlBox {
+  align-items: center;
+  background: var(--paper-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  display: flex;
+  gap: 12px;
+  padding: 8px 12px;
+}
+
+.urlValue {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
 }
 
 .list {
@@ -154,10 +191,5 @@
 @media (max-width: 880px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .codeBlock pre {
-    padding-right: 16px;
-    padding-top: 40px;
   }
 }

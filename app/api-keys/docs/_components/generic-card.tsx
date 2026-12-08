@@ -2,9 +2,9 @@ import dash from "@/app/subscription/_components/dashboard.module.css";
 import { getTranslations } from "@/lib/i18n/translate";
 import keysStyles from "../../_components/api-keys.module.css";
 import { buildCurlSnippet, buildSdkSnippet } from "../_lib/code-snippets";
-import { CopyValue } from "./copy-value";
 import { DocsCodeBlock } from "./docs-code-block";
 import { RichLine } from "./rich-line";
+import { UrlField } from "./url-field";
 
 type GenericCardProps = {
   baseUrl: string;
@@ -27,19 +27,12 @@ export async function GenericCard({
         </h2>
         <span className={dash.cardMeta}>{t("meta")}</span>
       </div>
-      <div className={keysStyles.kv}>
-        <span className={keysStyles.kvKey}>{t("baseUrl")}</span>
-        <span className={keysStyles.kvValue}>
-          <span className={keysStyles.mono} translate="no">
-            {baseUrl}
-          </span>
-          <CopyValue
-            copiedLabel={t("copied")}
-            idleLabel={t("copy")}
-            value={baseUrl}
-          />
-        </span>
-      </div>
+      <UrlField
+        copiedLabel={t("copied")}
+        copyLabel={t("copy")}
+        label={t("baseUrl")}
+        url={baseUrl}
+      />
       <div className={keysStyles.kv}>
         <span className={keysStyles.kvKey}>{t("key")}</span>
         <span className={keysStyles.kvValue}>

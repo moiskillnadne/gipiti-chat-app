@@ -27,7 +27,7 @@ export function TokenHistoryFilter({
   const groupName = useId();
 
   return (
-    <fieldset className="m-0 min-w-0 border-0 p-0">
+    <fieldset className="min-w-0">
       <legend className="sr-only">{t("label")}</legend>
       <div className="inline-flex gap-1 rounded-lg bg-muted p-1">
         {FILTER_OPTIONS.map((option) => {
