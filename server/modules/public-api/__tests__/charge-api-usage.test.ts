@@ -323,7 +323,10 @@ describe("settleApiRequest", () => {
     // Arrange
     const info = vi.spyOn(console, "info").mockReturnValue(undefined);
     const violation = new Error("insert failed", {
-      cause: Object.assign(new Error("duplicate key"), { code: "23505" }),
+      cause: Object.assign(new Error("duplicate key"), {
+        code: "23505",
+        constraint_name: "transaction_generation_reference_unique_idx",
+      }),
     });
     chargeUsageMock.mockRejectedValueOnce(violation);
 
@@ -377,6 +380,99 @@ describe("settleApiRequest", () => {
 
     // Assert
     expect(chargeUsageMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["no generation id", { generationId: null }],
+    [
+      "an id too long for the column",
+      { generationId: `gen_${"x".repeat(200)}` },
+    ],
+  ])(
+    "does not retry a charge without a reference (%s)",
+    async (_name, input) => {
+      // Arrange
+      chargeUsageMock.mockRejectedValue(new Error("db down"));
+
+      // Act
+      const result = await settle({ costUsd: 0.01, ...input });
+
+      // Assert
+      expect(chargeUsageMock).toHaveBeenCalledOnce();
+      expect(events).not.toContain("sleep 500");
+      expect(result.chargedMinor).toBeNull();
+      expect(console.error).toHaveBeenCalledWith(
+        "[public-api] charge failed",
+        expect.objectContaining({ apiKeyId: "key-1" })
+      );
+      expect(release).toHaveBeenCalledOnce();
+    }
+  );
+
+  it("does not retry a budget charge that has no id to look up", async () => {
+    // Arrange
+    chargeUsageMock.mockRejectedValue(new Error("db down"));
+
+    // Act
+    const result = await settle({
+      generationId: null,
+      estimateReason: "timeout",
+    });
+
+    // Assert
+    expect(result.isEstimateCharged).toBe(true);
+    expect(chargeUsageMock).toHaveBeenCalledOnce();
+  });
+
+  it("treats a unique violation of another index as an ordinary failure", async () => {
+    // Arrange
+    const other = new Error("insert failed", {
+      cause: Object.assign(new Error("duplicate key"), {
+        code: "23505",
+        constraint_name: "some_other_unique_idx",
+      }),
+    });
+    chargeUsageMock.mockRejectedValue(other);
+
+    // Act
+    const result = await settle({ costUsd: 0.01 });
+
+    // Assert: retried like any failure, then logged as lost.
+    expect(chargeUsageMock).toHaveBeenCalledTimes(2);
+    expect(result.chargedMinor).toBeNull();
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] charge failed",
+      expect.anything()
+    );
+  });
+
+  it("warns once when the real cost in minor units is above the hold", async () => {
+    // Arrange
+    const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+
+    // Act
+    await settle({ costUsd: 0.01, heldMinor: 100 });
+
+    // Assert
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith("[public-api] cost above the hold", {
+      apiKeyId: "key-1",
+      userId: "user-1",
+      modelId: "sonnet-5.5",
+      heldMinor: 100,
+      costMinor: 321,
+    });
+  });
+
+  it("does not warn when the cost fits the hold", async () => {
+    // Arrange
+    const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+
+    // Act
+    await settle({ costUsd: 0.01, heldMinor: 321 });
+
+    // Assert
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("releases after the charge attempt, never before", async () => {

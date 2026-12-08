@@ -19,6 +19,8 @@ export type RelayContext = {
   fallbackUsd: number;
   /** The catalog prices the model above zero (a cost of 0 is then logged). */
   isModelPriced: boolean;
+  /** What the request held, minor units: a real cost above it is logged. */
+  heldMinor: number;
   /** Limits of a streamed answer; `deadlineMs` counts from the stream's start. */
   streamLimits: StreamLimits;
   settleOptions?: Pick<SettleInput, "schedule" | "sleep" | "nowMs">;
@@ -63,6 +65,7 @@ export const settle = (
     fallbackUsd: context.fallbackUsd,
     estimateReason,
     isModelPriced: context.isModelPriced,
+    heldMinor: context.heldMinor,
     gateway: context.gateway,
     holds: context.holds,
     ...context.settleOptions,

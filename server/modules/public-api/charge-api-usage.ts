@@ -1,5 +1,5 @@
 import { API_USAGE_MARKUP } from "@/lib/billing/constants";
-import { isUniqueViolation } from "@/server/db/unique-violation";
+import { isUniqueViolationOf } from "@/server/db/unique-violation";
 import type { GatewayHttpClient } from "@/server/integrations/ai-gateway/gateway-http";
 import { chargeUsage } from "@/server/modules/billing/balance";
 import type { RequestHolds } from "@/server/modules/public-api/request-holds";
@@ -25,6 +25,9 @@ export const DEFAULT_LOOKUP_SCHEDULE: LookupSchedule = {
 export const MAX_REFERENCE_ID_LENGTH = 128;
 /** The reference type of a charge made for one gateway generation. */
 export const GENERATION_REFERENCE_TYPE = "gateway_generation";
+/** The unique index that stops a second charge of one generation. */
+export const GENERATION_REFERENCE_INDEX =
+  "transaction_generation_reference_unique_idx";
 /** How long to wait before the one retry of a charge that threw. */
 export const CHARGE_RETRY_DELAY_MS = 500;
 
@@ -43,6 +46,8 @@ export type SettleInput = {
   fallbackUsd: number;
   /** Why no cost is known, for the log when the estimate is charged. */
   estimateReason?: EstimateReason;
+  /** What the request held, minor units: a real cost above it is logged. */
+  heldMinor?: number;
   /** The catalog prices the model above zero: a cost of 0 is then suspect. */
   isModelPriced?: boolean;
   gateway: Pick<GatewayHttpClient, "lookupGeneration">;
@@ -133,17 +138,22 @@ const describeError = (error: unknown): string =>
   error instanceof Error ? `${error.name}: ${error.message}` : "unknown error";
 
 /**
- * Writes the charge. A unique violation on the generation reference means an
+ * Writes the charge. A unique violation of the generation index means an
  * earlier attempt already charged this generation: that is success. Any other
- * failure is retried once after `CHARGE_RETRY_DELAY_MS`; a second failure is
- * thrown to the caller, which logs the loss.
+ * failure is retried once after `CHARGE_RETRY_DELAY_MS`, but only when the
+ * charge carries a reference: the index then stops a second debit if the
+ * first attempt did commit. Without one (a budget charge, no id, an id too
+ * long) a retry could debit twice, so the failure goes straight to the
+ * caller, which logs the loss.
  */
 const chargeWithRetry = async ({
   charge,
+  canRetry,
   sleep,
   log,
 }: {
   charge: () => Promise<ChargeOutcome>;
+  canRetry: boolean;
   sleep: (ms: number) => Promise<void>;
   log: Record<string, unknown>;
 }): Promise<{ outcome: ChargeOutcome; isAlreadyCharged: boolean }> => {
@@ -153,7 +163,7 @@ const chargeWithRetry = async ({
     try {
       return { outcome: await charge(), isAlreadyCharged: false };
     } catch (error) {
-      if (isUniqueViolation(error)) {
+      if (isUniqueViolationOf(error, GENERATION_REFERENCE_INDEX)) {
         console.info("[public-api] generation already charged", log);
 
         return { outcome: null, isAlreadyCharged: true };
@@ -166,6 +176,9 @@ const chargeWithRetry = async ({
   const first = await attempt();
   if (!("error" in first)) {
     return first;
+  }
+  if (!canRetry) {
+    throw first.error;
   }
   console.error("[public-api] charge failed, retrying once", {
     ...log,
@@ -198,6 +211,7 @@ export const settleApiRequest = async ({
   fallbackUsd,
   estimateReason = "cost_not_found",
   isModelPriced = false,
+  heldMinor,
   gateway,
   holds,
   schedule = DEFAULT_LOOKUP_SCHEDULE,
@@ -262,9 +276,25 @@ export const settleApiRequest = async ({
           markup: API_USAGE_MARKUP,
           reference,
         }),
+      canRetry: reference !== undefined,
       sleep,
       log: { apiKeyId, userId, modelId, generationId },
     });
+    if (
+      outcome &&
+      !isAlreadyCharged &&
+      heldMinor !== undefined &&
+      outcome.amount > heldMinor
+    ) {
+      // Which models ignore the output cap shows up here.
+      console.warn("[public-api] cost above the hold", {
+        apiKeyId,
+        userId,
+        modelId,
+        heldMinor,
+        costMinor: outcome.amount,
+      });
+    }
 
     return {
       usdCharged: usdToCharge,

@@ -9,6 +9,22 @@ const UNIQUE_VIOLATION = "23505";
  */
 const MAX_CAUSE_DEPTH = 10;
 
+/** The error and its `.cause` chain, bounded so a cycle cannot hang. */
+const causeChain = (error: unknown): postgres.PostgresError[] => {
+  const chain: postgres.PostgresError[] = [];
+  let current: unknown = error;
+
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth++) {
+    if (!(current instanceof Error)) {
+      break;
+    }
+    chain.push(current as postgres.PostgresError);
+    current = current.cause;
+  }
+
+  return chain;
+};
+
 /**
  * Whether a thrown error is a Postgres unique-constraint violation.
  *
@@ -18,19 +34,26 @@ const MAX_CAUSE_DEPTH = 10;
  * duplicate as a generic database failure. Walk the whole chain instead.
  */
 export function isUniqueViolation(error: unknown): boolean {
-  let current: unknown = error;
+  return causeChain(error).some((link) => link.code === UNIQUE_VIOLATION);
+}
 
-  for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth++) {
-    if (!(current instanceof Error)) {
-      return false;
-    }
+/**
+ * Whether the violation is of one named unique index. The driver reports the
+ * index as `constraint_name`; `constraint` is the older spelling.
+ */
+export function isUniqueViolationOf(
+  error: unknown,
+  constraintName: string
+): boolean {
+  return causeChain(error).some((link) => {
+    const { constraint_name: name, constraint } = link as {
+      constraint_name?: string;
+      constraint?: string;
+    };
 
-    if ((current as postgres.PostgresError).code === UNIQUE_VIOLATION) {
-      return true;
-    }
-
-    current = current.cause;
-  }
-
-  return false;
+    return (
+      link.code === UNIQUE_VIOLATION &&
+      (name === constraintName || constraint === constraintName)
+    );
+  });
 }

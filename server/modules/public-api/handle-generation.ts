@@ -198,6 +198,7 @@ export const handleGenerationRequest = async (
       fallbackUsd,
       estimateReason: "timeout",
       isModelPriced,
+      heldMinor: reservation.heldMinor,
       gateway,
       holds: createRequestHolds({ budget: reservation, slot }),
       ...deps.settleOptions,
@@ -374,6 +375,7 @@ export const handleGenerationRequest = async (
         nowMs() - forwardedAtMs
       ),
       isModelPriced: isPriced(model.pricing),
+      heldMinor: reservation.heldMinor,
       settleOptions: deps.settleOptions,
       runAfterResponse: deps.runAfterResponse,
       requestLog,
