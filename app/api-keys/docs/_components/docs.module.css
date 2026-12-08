@@ -1,0 +1,163 @@
+.layout {
+  align-items: start;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.fullWidth {
+  margin-top: 16px;
+}
+
+.steps {
+  color: var(--ink-2);
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  gap: 10px;
+  line-height: 1.55;
+  list-style: decimal;
+  padding-left: 20px;
+}
+
+.note {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.55;
+  margin-top: 12px;
+}
+
+.codeBlock {
+  background: var(--paper-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  margin-top: 16px;
+  position: relative;
+}
+
+.codeTitle {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  margin-top: 16px;
+  text-transform: uppercase;
+}
+
+.codeBlock pre {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0;
+  overflow-x: auto;
+  padding: 14px 16px;
+  padding-right: 110px;
+}
+
+.codeCopy {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+}
+
+.list {
+  color: var(--ink-2);
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  gap: 8px;
+  line-height: 1.5;
+  list-style: disc;
+  padding-left: 18px;
+}
+
+.table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+
+.table th {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  padding: 0 0 8px;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.table td {
+  border-top: 1px dashed var(--rule);
+  padding: 9px 0;
+  vertical-align: top;
+}
+
+.numeric {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table th.numeric {
+  text-align: right;
+}
+
+.idCell {
+  align-items: center;
+  display: inline-flex;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  gap: 8px;
+}
+
+.providerRow td {
+  border-top: 0;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 14px 0 4px;
+  text-transform: uppercase;
+}
+
+.errorCode {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.errorStatus {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding-right: 12px;
+  white-space: nowrap;
+}
+
+.unavailable {
+  background: var(--warn-soft);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 12px 14px;
+}
+
+@media (max-width: 880px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .codeBlock pre {
+    padding-right: 16px;
+    padding-top: 40px;
+  }
+}

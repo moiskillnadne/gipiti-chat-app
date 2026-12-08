@@ -10,8 +10,10 @@ import {
   getTransactionPageKey,
   TRANSACTION_PAGE_SIZE,
   type TransactionPageKey,
+  type TransactionSourceFilter,
 } from "@/client/shared/api/swr-keys";
 import type { TransactionListDto } from "@/client/shared/api/types";
+import { TokenHistoryFilter } from "@/components/token-history-filter";
 import {
   type CursorStack,
   EMPTY_CURSOR_STACK,
@@ -20,6 +22,7 @@ import {
   getPageRange,
   popCursor,
   pushCursor,
+  resetStackOnFilterChange,
 } from "@/components/token-history-pager";
 import { toHistoryRow } from "@/components/token-history-row";
 import { TokenHistorySkeleton } from "@/components/token-history-skeleton";
@@ -35,25 +38,55 @@ const fetchTransactionPage = ([
   ,
   limit,
   cursor,
+  source,
 ]: TransactionPageKey): Promise<TransactionListDto> =>
-  api.me.billing.transactions.list({ limit, cursor: cursor ?? undefined });
+  api.me.billing.transactions.list({
+    limit,
+    cursor: cursor ?? undefined,
+    // Left out for «all», so a page without the filter sends what it always did
+    ...(source ? { source } : {}),
+  });
 
-export function TokenHistoryTable() {
+type TokenHistoryTableProps = {
+  /** Show the «All / Chats / API» filter (the API keys flag is on). */
+  isSourceFilterEnabled?: boolean;
+};
+
+export function TokenHistoryTable({
+  isSourceFilterEnabled = false,
+}: TokenHistoryTableProps) {
   const t = useTranslations("auth.subscription.history");
   const tErrors = useTranslations("errors");
   const [cursorStack, setCursorStack] =
     useState<CursorStack>(EMPTY_CURSOR_STACK);
+  const [source, setSource] = useState<TransactionSourceFilter>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const shouldReduceMotion = useReducedMotion();
 
   const { data, error, isLoading } = useSWR(
-    getTransactionPageKey(getCurrentCursor(cursorStack)),
+    getTransactionPageKey(getCurrentCursor(cursorStack), source),
     fetchTransactionPage,
     { revalidateOnFocus: false, shouldRetryOnError: false }
   );
 
+  const changeSource = (nextSource: TransactionSourceFilter) => {
+    setCursorStack((stack) =>
+      resetStackOnFilterChange(stack, source, nextSource)
+    );
+    setSource(nextSource);
+  };
+
+  const filter = isSourceFilterEnabled ? (
+    <TokenHistoryFilter onChange={changeSource} value={source} />
+  ) : null;
+
   if (isLoading) {
-    return <TokenHistorySkeleton />;
+    return (
+      <div className="space-y-4">
+        {filter}
+        <TokenHistorySkeleton />
+      </div>
+    );
   }
 
   /** Changes the page and, if the history card's top has scrolled away, brings it back. */
@@ -71,7 +104,11 @@ export function TokenHistoryTable() {
   };
 
   const items = data?.items ?? [];
-  const rows = items.map(toHistoryRow);
+  const apiLabel = t("apiLabel");
+  const rows = items.map((item) =>
+    toHistoryRow(item, source === "api", apiLabel)
+  );
+  const emptyText = source === "api" ? t("emptyApi") : t("empty");
   const total = data?.totalCount ?? 0;
   const nextCursor = data?.nextCursor ?? null;
   const pageIndex = getPageIndex(cursorStack);
@@ -88,6 +125,7 @@ export function TokenHistoryTable() {
 
   return (
     <div className="space-y-4" ref={rootRef}>
+      {filter}
       {/* The five columns need ~770px, so below lg each row becomes a two-line list item */}
       {loadError ? (
         <p className="py-8 text-center text-destructive text-sm" role="alert">
@@ -95,8 +133,8 @@ export function TokenHistoryTable() {
         </p>
       ) : (
         <>
-          <HistoryList rows={rows} />
-          <HistoryTable rows={rows} />
+          <HistoryList emptyText={emptyText} rows={rows} />
+          <HistoryTable emptyText={emptyText} rows={rows} />
         </>
       )}
 

@@ -59,7 +59,31 @@ const MINUS_SIGN = "\u2212";
 const CREDIT_AMOUNT_CLASS = "text-success-ink";
 const DEBIT_AMOUNT_CLASS = "text-ink";
 
-export const toHistoryRow = (transaction: TransactionDto): HistoryRow => {
+/**
+ * The title of a row. A row made through a key reads «API · name» (or «API»
+ * when the key has no name or is gone); a chat row has its chat title, then
+ * its description.
+ */
+export const getRowTitle = (
+  transaction: TransactionDto,
+  isApiFilter: boolean,
+  apiLabel: string
+): string | null => {
+  if (transaction.apiKeyName) {
+    return `${apiLabel} · ${transaction.apiKeyName}`;
+  }
+  if (isApiFilter) {
+    return apiLabel;
+  }
+
+  return transaction.chatTitle || transaction.description || null;
+};
+
+export const toHistoryRow = (
+  transaction: TransactionDto,
+  isApiFilter = false,
+  apiLabel = "API"
+): HistoryRow => {
   const { amountMinor, currencyCode } = transaction.amount;
   const isCredit = amountMinor > 0;
   const isDebit = amountMinor < 0;
@@ -72,7 +96,7 @@ export const toHistoryRow = (transaction: TransactionDto): HistoryRow => {
     type: toKnownType(transaction.type),
     createdAt: transaction.createdAt,
     dateLabel: format(new Date(transaction.createdAt), "MMM d, yyyy HH:mm"),
-    title: transaction.chatTitle || transaction.description || null,
+    title: getRowTitle(transaction, isApiFilter, apiLabel),
     modelId: transaction.modelId,
     amountLabel: `${sign}${formattedAmount}`,
     amountClassName: isCredit ? CREDIT_AMOUNT_CLASS : DEBIT_AMOUNT_CLASS,

@@ -5847,6 +5847,20 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "description": "`chat`: only spends made in the app (usage debits not made through an API key). `api`: only rows made through an API key. Leave it out for every row, including top-ups, bonuses, refunds and pool resets, which appear under neither filter. `totalCount` follows the filter.",
+              "enum": [
+                "chat",
+                "api"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5877,6 +5891,17 @@
                               "currencyCode"
                             ],
                             "type": "object"
+                          },
+                          "apiKeyName": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The current name of the API key the row was made through. Null for a row made in a chat, and for a key that no longer exists."
                           },
                           "chatTitle": {
                             "anyOf": [
@@ -5934,6 +5959,7 @@
                           "amount",
                           "modelId",
                           "chatTitle",
+                          "apiKeyName",
                           "description",
                           "createdAt"
                         ],

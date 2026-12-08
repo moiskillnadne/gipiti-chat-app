@@ -1,0 +1,73 @@
+import { notFound, redirect } from "next/navigation";
+import dash from "@/app/subscription/_components/dashboard.module.css";
+import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
+import { formatCurrency } from "@/lib/billing/money";
+import { auth } from "@/server/modules/auth/next-auth";
+import { getMinorUnits } from "@/server/modules/billing/currencies";
+import { ApiKeysTopNav } from "../_components/api-keys-top-nav";
+import { checkApiKeysFlag } from "../_lib/check-api-keys-flag";
+import { CursorCard } from "./_components/cursor-card";
+import styles from "./_components/docs.module.css";
+import { DocsHeader } from "./_components/docs-header";
+import { ErrorsCard } from "./_components/errors-card";
+import { GenericCard } from "./_components/generic-card";
+import { LimitsCard } from "./_components/limits-card";
+import { ModelsCard } from "./_components/models-card";
+import { FALLBACK_MODEL_ID } from "./_lib/code-snippets";
+import { deriveCursorBaseUrl } from "./_lib/cursor-base-url";
+import { loadDocsPageData } from "./_lib/load-docs-page-data";
+import { PROVIDER_ORDER } from "./_lib/provider-order";
+
+export default async function ApiKeysDocsPage() {
+  const session = await auth();
+
+  if (!session?.user) {
+    redirect("/login");
+  }
+
+  // Off for this visitor: the page does not exist.
+  if (!(await checkApiKeysFlag())) {
+    notFound();
+  }
+
+  const { keys, balance, models, priceMinorUnits } = await loadDocsPageData();
+
+  // The API itself says the feature is closed for this account.
+  if (keys.access.state === "disabled") {
+    notFound();
+  }
+
+  const currencyCode = balance?.total.currencyCode ?? DEFAULT_CURRENCY_CODE;
+  const balanceText = balance
+    ? formatCurrency(
+        balance.total.amountMinor,
+        currencyCode,
+        await getMinorUnits(currencyCode)
+      )
+    : null;
+  const sampleModelId = models?.[0]?.id ?? FALLBACK_MODEL_ID;
+
+  return (
+    <>
+      <ApiKeysTopNav balanceText={balanceText} current="docs" />
+      <main className={dash.body}>
+        <DocsHeader />
+        <div className={styles.layout}>
+          <div className={styles.column}>
+            <CursorCard cursorBaseUrl={deriveCursorBaseUrl(keys.baseUrl)} />
+            <GenericCard baseUrl={keys.baseUrl} sampleModelId={sampleModelId} />
+          </div>
+          <div className={styles.column}>
+            <ModelsCard
+              minorUnits={priceMinorUnits}
+              models={models}
+              providerOrder={PROVIDER_ORDER}
+            />
+            <LimitsCard maxKeys={keys.limits.maxKeys} />
+          </div>
+        </div>
+        <ErrorsCard />
+      </main>
+    </>
+  );
+}

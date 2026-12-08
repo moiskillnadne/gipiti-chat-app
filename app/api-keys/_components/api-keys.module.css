@@ -700,6 +700,19 @@
 /* ---- API card on the balance page ---- */
 
 @media (max-width: 720px) {
+  /* The list card's head: the meta wraps under the title instead of
+     squeezing it. */
+  .listHead {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .metaGroup {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
   .headActions {
     align-items: stretch;
     width: 100%;
