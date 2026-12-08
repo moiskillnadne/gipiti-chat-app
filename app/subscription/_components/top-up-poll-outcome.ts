@@ -1,4 +1,8 @@
-import type { PaymentStatusResponse } from "@/lib/types";
+import { fetchPaymentIntentStatus } from "@/client/shared/api/payment-intent";
+import type { PaymentIntentStatusDto } from "@/client/shared/api/types";
+
+/** The part of a payment's state the dialog reads. */
+type TopupStatusReading = Pick<PaymentIntentStatusDto, "status" | "balance">;
 
 /**
  * Why the dialog could not confirm a payment the widget reported as paid.
@@ -11,14 +15,14 @@ export type UnconfirmedCause = "timeout" | "unreachable" | "stoppedWaiting";
 
 export type TopupStage =
   | { name: "amount"; isSubmitting: boolean }
-  | { name: "processing"; sessionId: string; amountMajor: number }
+  | { name: "processing"; intentId: string; amountMajor: number }
   | { name: "success"; amountMajor: number; balanceTotalMinor: number }
   /** The widget itself reported a declined charge (`onFail`). */
   | { name: "declined"; amountMajor: number }
   /** Outcome unknown: the money may have been charged. */
   | {
       name: "unconfirmed";
-      sessionId: string;
+      intentId: string;
       amountMajor: number;
       cause: UnconfirmedCause;
       isChecking: boolean;
@@ -34,7 +38,7 @@ export type PollResult =
   | { kind: "unconfirmed"; cause: UnconfirmedCause }
   | { kind: "aborted" };
 
-type PaymentRef = { sessionId: string; amountMajor: number };
+type PaymentRef = { intentId: string; amountMajor: number };
 
 /**
  * Reads one status response received after the widget reported a payment.
@@ -47,12 +51,12 @@ type PaymentRef = { sessionId: string; amountMajor: number };
  * deadline as expired, and a late pay notification can still credit it.
  */
 export const readStatusResponse = (
-  data: PaymentStatusResponse
+  data: TopupStatusReading
 ): PollResult | null => {
   if (data.status === "succeeded") {
     return {
       kind: "succeeded",
-      balanceTotalMinor: data.topup?.balanceTotalMinor ?? 0,
+      balanceTotalMinor: data.balance?.total.amountMinor ?? 0,
     };
   }
 
@@ -82,12 +86,12 @@ export const endOfPolling = ({
 };
 
 export const unconfirmedStage = (
-  { sessionId, amountMajor }: PaymentRef,
+  { intentId, amountMajor }: PaymentRef,
   cause: UnconfirmedCause,
   hasRechecked = false
 ): TopupStage => ({
   name: "unconfirmed",
-  sessionId,
+  intentId,
   amountMajor,
   cause,
   isChecking: false,
@@ -118,29 +122,23 @@ export const stageFromPollResult = (
   }
 };
 
-export const buildStatusUrl = (sessionId: string): string =>
-  `/api/payment/status?sessionId=${encodeURIComponent(sessionId)}`;
-
 /**
  * Asks for the status once, for the «check again» button. A failed request is
  * reported as `unreachable`; an unconfirmed payment (including `failed`, see
  * `readStatusResponse`) as `timeout`.
  */
 export const checkStatusOnce = async (
-  sessionId: string,
+  intentId: string,
   signal?: AbortSignal
 ): Promise<PollResult> => {
   try {
-    const response = await fetch(buildStatusUrl(sessionId), { signal });
-    if (!response.ok) {
-      return { kind: "unconfirmed", cause: "unreachable" };
-    }
-    const data: PaymentStatusResponse = await response.json();
+    const data = await fetchPaymentIntentStatus(intentId, signal);
     return (
       readStatusResponse(data) ?? { kind: "unconfirmed", cause: "timeout" }
     );
   } catch {
-    // Not swallowed: the screen tells the user the server was not reached.
+    // Not swallowed: the screen tells the user the server was not reached
+    // (no answer, or an error answer such as a 429 or a 500).
     return { kind: "unconfirmed", cause: "unreachable" };
   }
 };
