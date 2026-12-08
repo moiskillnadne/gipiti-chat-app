@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  API_TURN_SLOT_LIMIT,
   MEDIA_TURN_SLOT_LIMIT,
   TEXT_TURN_SLOT_LIMIT,
 } from "@/lib/billing/constants";
@@ -93,6 +94,46 @@ describe("turn slot limiter with the in-memory backend", () => {
     });
 
     expect(text).not.toBeNull();
+  });
+
+  it("gives API requests their own limit, apart from the chat's slots", async () => {
+    // Arrange
+    const limiter = buildMemoryLimiter({ nowMs: 0 });
+    const acquireApi = () =>
+      limiter.acquire({ userId: "user-1", kind: "api", ttlMs: TTL_MS });
+    const granted = await Promise.all(
+      Array.from({ length: API_TURN_SLOT_LIMIT }, acquireApi)
+    );
+
+    // Act
+    const overLimit = await acquireApi();
+    const text = await limiter.acquire({
+      userId: "user-1",
+      kind: "text",
+      ttlMs: TTL_MS,
+    });
+
+    // Assert
+    expect(API_TURN_SLOT_LIMIT).toBe(8);
+    expect(granted.every((slot) => slot !== null)).toBe(true);
+    expect(overLimit).toBeNull();
+    expect(text).not.toBeNull();
+  });
+
+  it("keys API slots under their own Redis key", async () => {
+    const evalMock = vi.fn().mockResolvedValue(1);
+    const limiter = createTurnSlotLimiter({
+      primary: createRedisSlotBackend({ eval: evalMock, zrem: vi.fn() }),
+      fallback: createMemorySlotBackend(),
+      now: () => 1000,
+      generateSlotId: () => "slot-1",
+    });
+
+    await limiter.acquire({ userId: "user-1", kind: "api", ttlMs: TTL_MS });
+
+    const [, keys, args] = evalMock.mock.calls[0];
+    expect(keys).toEqual(["turn-slots:api:user-1"]);
+    expect(args[1]).toBe(String(API_TURN_SLOT_LIMIT));
   });
 
   it("frees the slot on release", async () => {

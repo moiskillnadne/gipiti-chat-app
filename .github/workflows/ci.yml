@@ -79,8 +79,20 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      # Runs the API budget hold script for real (it is Lua, which no unit test
+      # can execute).
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/gipiti_test
+      TEST_REDIS_URL: redis://localhost:6379
     steps:
       - uses: actions/checkout@v4
       - name: Install pnpm

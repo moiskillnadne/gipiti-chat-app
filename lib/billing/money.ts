@@ -21,6 +21,46 @@ export function usdToMinorUnits({
   return Math.ceil(majorAmount * factor);
 }
 
+// usd_cost is stored with 10 decimals; rounding down to that grid also keeps
+// the conversion below free of the float noise of the last digits.
+const USD_GRID = 1e10;
+
+/**
+ * The inverse of `usdToMinorUnits`: the largest provider cost in USD (on a
+ * 1e-10 grid) whose charge does not exceed `minorAmount`. Rounded DOWN, so
+ * `usdToMinorUnits({ usdCost: result, ... }) <= minorAmount` always holds: a
+ * request budgeted from a hold can never be charged more than the hold.
+ */
+export function minorUnitsToUsd({
+  minorAmount,
+  fxRate,
+  minorUnits,
+  markup = USAGE_MARKUP,
+}: {
+  minorAmount: number;
+  fxRate: number;
+  minorUnits: number;
+  markup?: number;
+}): number {
+  if (minorAmount <= 0) {
+    return 0;
+  }
+  const exactUsd = minorAmount / 10 ** minorUnits / fxRate / markup;
+  let usdCost = Math.floor(exactUsd * USD_GRID) / USD_GRID;
+  // The float round trip can land a hair above the exact value. Step down by a
+  // size that is never below one float ulp (a fixed grid step is lost to
+  // rounding for huge amounts) and doubles each time, so the loop always ends.
+  let step = Math.max(1 / USD_GRID, usdCost * Number.EPSILON * 2);
+  while (
+    usdCost > 0 &&
+    usdToMinorUnits({ usdCost, fxRate, minorUnits, markup }) > minorAmount
+  ) {
+    usdCost = Math.max(0, usdCost - step);
+    step *= 2;
+  }
+  return usdCost;
+}
+
 /**
  * Convert a major-unit amount (e.g. 100 RUB) into minor units (e.g. 10000).
  */

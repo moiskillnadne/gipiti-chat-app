@@ -11,10 +11,10 @@ import {
   it,
   vi,
 } from "vitest";
-
+import { API_USAGE_MARKUP } from "@/lib/billing/constants";
 import { toApiKeyListDto } from "@/server/api/v1/_mappers/api-key";
 import { db } from "@/server/db/connection";
-import { apiKey, balance, user } from "@/server/db/schema";
+import { apiKey, balance, fxRate, user } from "@/server/db/schema";
 import { generateHashedPassword } from "@/server/db/utils";
 import { getApiKeyAccess } from "@/server/modules/api-keys/get-api-key-access";
 import { getApiKeySpendThisMonth } from "@/server/modules/api-keys/get-api-key-spend";
@@ -26,6 +26,7 @@ import { listApiKeys } from "@/server/modules/api-keys/list-api-keys";
 import { MAX_ACTIVE_API_KEYS } from "@/server/modules/api-keys/policy";
 import { revokeApiKey } from "@/server/modules/api-keys/revoke-api-key";
 import { updateApiKey } from "@/server/modules/api-keys/update-api-key";
+import { chargeUsage } from "@/server/modules/billing/balance";
 import { deleteUsers } from "@/server/modules/projects/__integration__/seed-project-data";
 import {
   closeDatabaseConnection,
@@ -414,5 +415,69 @@ describe("changing and revoking keys is scoped to the owner", () => {
     // Assert
     expect(result).toEqual({ kind: "revoked" });
     expect(access?.state).toBe("disabled");
+  });
+});
+
+describe("the spend of a key on the list", () => {
+  const RUB_PER_USD = 100;
+
+  const listFor = async (userId: string) => {
+    const keys = await listApiKeys(userId);
+    const access = await getApiKeyAccess({ userId, isEnabled: true });
+    return toApiKeyListDto({
+      state: access?.state ?? "disabled",
+      currencyCode: access?.currencyCode ?? null,
+      keys,
+      spentByKeyId: await getApiKeySpendThisMonth(keys.map((key) => key.id)),
+      maxKeys: MAX_ACTIVE_API_KEYS,
+      baseUrl: "https://example.test/api/public/v1",
+      now: new Date(),
+    });
+  };
+
+  let seededFxRateId: string;
+
+  beforeEach(async () => {
+    const [row] = await db
+      .insert(fxRate)
+      .values({
+        quoteCurrency: "RUB",
+        rate: String(RUB_PER_USD),
+        source: "api-keys-integration-test",
+      })
+      .returning({ id: fxRate.id });
+    seededFxRateId = row.id;
+  });
+
+  afterEach(async () => {
+    await db.delete(fxRate).where(eq(fxRate.id, seededFxRateId));
+  });
+
+  it("shows what a key was charged this month, and zero for a key without charges", async () => {
+    // Arrange
+    const owner = await seedUser({ topupAmount: 1_000_000 });
+    const usedKey = await issueExpectingKey(owner.id, "used");
+    const idleKey = await issueExpectingKey(owner.id, "idle");
+
+    // Act: $1 × 100 RUB × 1.5 = 15 000 kopecks.
+    await chargeUsage({
+      userId: owner.id,
+      usdCost: 1,
+      apiKeyId: usedKey.id,
+      markup: API_USAGE_MARKUP,
+    });
+    const list = await listFor(owner.id);
+
+    // Assert
+    const byName = Object.fromEntries(
+      list.items.map((item) => [item.name, item.spentThisMonth])
+    );
+    expect(byName.used).toEqual({ amountMinor: 15_000, currencyCode: "RUB" });
+    expect(byName.idle).toEqual({ amountMinor: 0, currencyCode: "RUB" });
+    expect(list.summary.spentThisMonth).toEqual({
+      amountMinor: 15_000,
+      currencyCode: "RUB",
+    });
+    expect(idleKey.id).not.toBe(usedKey.id);
   });
 });

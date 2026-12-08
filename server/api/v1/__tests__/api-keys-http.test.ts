@@ -75,6 +75,11 @@ vi.mock(
 vi.mock("@/server/modules/api-keys/get-api-key-access", () => ({
   getApiKeyAccess: vi.fn(),
 }));
+// The real one reads the Transaction table; nothing is spent in these tests.
+vi.mock("@/server/modules/api-keys/get-api-key-spend", () => ({
+  getApiKeySpendThisMonth: async (keyIds: readonly string[]) =>
+    new Map(keyIds.map((keyId) => [keyId, 0])),
+}));
 vi.mock("@/server/modules/api-keys/issue-api-key", () => ({
   issueApiKey: vi.fn(),
 }));

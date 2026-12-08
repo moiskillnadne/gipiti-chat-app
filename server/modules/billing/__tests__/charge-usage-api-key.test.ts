@@ -1,0 +1,92 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { API_USAGE_MARKUP, USAGE_MARKUP } from "@/lib/billing/constants";
+
+type InsertedTransaction = {
+  amount: number;
+  markup: string;
+  apiKeyId?: string;
+};
+
+const { state, getCurrencyPricingMock } = vi.hoisted(() => ({
+  state: { inserted: [] as InsertedTransaction[] },
+  getCurrencyPricingMock: vi.fn(),
+}));
+
+const buildTx = () => ({
+  select: () => ({
+    from: () => ({
+      where: () => ({
+        for: () => ({
+          limit: async () => [
+            {
+              userId: "user-1",
+              currencyCode: "RUB",
+              subscriptionAmount: 0,
+              topupAmount: 1_000_000,
+            },
+          ],
+        }),
+      }),
+    }),
+  }),
+  update: () => ({ set: () => ({ where: () => Promise.resolve() }) }),
+  insert: () => ({
+    values: (values: InsertedTransaction) => {
+      state.inserted.push(values);
+      return { returning: async () => [{ id: "txn-1" }] };
+    },
+  }),
+});
+
+vi.mock("@/server/db/connection", () => ({
+  db: {
+    transaction: async (
+      run: (tx: ReturnType<typeof buildTx>) => Promise<unknown>
+    ) => await run(buildTx()),
+  },
+}));
+vi.mock("@/server/modules/billing/fx", () => ({
+  getCurrencyPricing: getCurrencyPricingMock,
+}));
+
+import { chargeUsage } from "../balance";
+
+describe("chargeUsage for API-key traffic", () => {
+  beforeEach(() => {
+    state.inserted = [];
+    // 100 RUB per USD, kopecks.
+    getCurrencyPricingMock.mockResolvedValue({ minorUnits: 2, fxRate: 100 });
+  });
+
+  it("prices at the API markup and records the key", async () => {
+    // Arrange: $1 × 100 × 1.5 = 150 RUB = 15 000 kopecks.
+
+    // Act
+    const result = await chargeUsage({
+      userId: "user-1",
+      usdCost: 1,
+      markup: API_USAGE_MARKUP,
+      apiKeyId: "key-1",
+    });
+
+    // Assert
+    expect(result?.amount).toBe(15_000);
+    expect(state.inserted[0]).toMatchObject({
+      amount: -15_000,
+      markup: "1.5",
+      apiKeyId: "key-1",
+    });
+  });
+
+  it("charges exactly as before when neither option is given", async () => {
+    // Act
+    const result = await chargeUsage({ userId: "user-1", usdCost: 1 });
+
+    // Assert: $1 × 100 × 2 = 20 000 kopecks, chat markup, no key column.
+    expect(result?.amount).toBe(20_000);
+    expect(state.inserted[0].markup).toBe(USAGE_MARKUP.toString());
+    expect(state.inserted[0].markup).toBe("2");
+    expect("apiKeyId" in state.inserted[0]).toBe(false);
+  });
+});
