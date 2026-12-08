@@ -68,6 +68,15 @@ export type ProjectDto = ApiOutputs["projects"]["get"];
 export type ProjectFileDto =
   ApiOutputs["projects"]["files"]["list"]["items"][number];
 
+/** The caller's API keys, the access state, the limits and the summary. */
+export type ApiKeyListDto = ApiOutputs["me"]["apiKeys"]["list"];
+
+/** An API key as it arrives on the wire (never carries the full secret). */
+export type ApiKeyDto = ApiKeyListDto["items"][number];
+
+/** What making a key answers with: the key and, once, its full secret. */
+export type CreatedApiKeyDto = ApiOutputs["me"]["apiKeys"]["create"];
+
 /** A plan on sale, as `GET /plans` answers. */
 export type PlanDto = ApiOutputs["plans"]["list"]["items"][number];
 
