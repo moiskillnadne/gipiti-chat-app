@@ -6,6 +6,7 @@ import {
   subscription,
   userSubscription,
 } from "@/server/db/schema";
+import { getClientIp } from "@/server/http/client-ip";
 import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { checkPaymentStatusRateLimit } from "@/server/http/rate-limit";
 import { auth } from "@/server/modules/auth/next-auth";
@@ -35,10 +36,7 @@ export async function GET(request: Request) {
     }
 
     // Apply rate limiting based on IP address
-    const clientIp =
-      request.headers.get("x-forwarded-for") ||
-      request.headers.get("x-real-ip") ||
-      "unknown";
+    const clientIp = getClientIp(request.headers) ?? "unknown";
 
     const rateLimitResult = await checkPaymentStatusRateLimit(clientIp);
 

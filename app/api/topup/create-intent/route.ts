@@ -10,6 +10,7 @@ import { createTopupIntentRequestSchema } from "@/lib/validation/topup";
 import { db } from "@/server/db/connection";
 import { paymentIntent } from "@/server/db/schema";
 import { isTopupEnabled } from "@/server/flags";
+import { getClientIp } from "@/server/http/client-ip";
 import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
 import { ensureBalance } from "@/server/modules/billing/balance";
@@ -85,7 +86,7 @@ export async function POST(request: Request) {
     }
 
     const headers = request.headers;
-    const clientIp = headers.get("x-forwarded-for") || headers.get("x-real-ip");
+    const clientIp = getClientIp(headers);
     const userAgent = headers.get("user-agent");
 
     const sessionId = generateSessionId();
