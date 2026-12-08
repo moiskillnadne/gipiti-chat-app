@@ -1,4 +1,5 @@
 import { API_USAGE_MARKUP } from "@/lib/billing/constants";
+import { isRolledBackByServer } from "@/server/db/server-rejected-error";
 import { isUniqueViolationOf } from "@/server/db/unique-violation";
 import type { GatewayHttpClient } from "@/server/integrations/ai-gateway/gateway-http";
 import { chargeUsage } from "@/server/modules/billing/balance";
@@ -140,11 +141,13 @@ const describeError = (error: unknown): string =>
 /**
  * Writes the charge. A unique violation of the generation index means an
  * earlier attempt already charged this generation: that is success. Any other
- * failure is retried once after `CHARGE_RETRY_DELAY_MS`, but only when the
- * charge carries a reference: the index then stops a second debit if the
- * first attempt did commit. Without one (a budget charge, no id, an id too
- * long) a retry could debit twice, so the failure goes straight to the
- * caller, which logs the loss.
+ * failure is retried once after `CHARGE_RETRY_DELAY_MS`, but only when a
+ * second debit is impossible: the charge carries a reference (the index stops
+ * a second debit if the first attempt did commit), or the Postgres server
+ * itself rejected the attempt (`isRolledBackByServer`: a deadlock, a lock
+ * timeout, so nothing was committed). Without a reference, a failure with no
+ * SQLSTATE (a lost connection, a driver timeout) is ambiguous and could
+ * debit twice, so it goes straight to the caller, which logs the loss.
  */
 const chargeWithRetry = async ({
   charge,
@@ -177,7 +180,7 @@ const chargeWithRetry = async ({
   if (!("error" in first)) {
     return first;
   }
-  if (!canRetry) {
+  if (!canRetry && !isRolledBackByServer(first.error)) {
     throw first.error;
   }
   console.error("[public-api] charge failed, retrying once", {
@@ -283,6 +286,9 @@ export const settleApiRequest = async ({
     if (
       outcome &&
       !isAlreadyCharged &&
+      // A budget charge can land a kopeck above the hold on a newer rate;
+      // that noise would hide a model that ignored the cap.
+      !isEstimateCharged &&
       heldMinor !== undefined &&
       outcome.amount > heldMinor
     ) {

@@ -734,6 +734,8 @@ describe("reasoning asked by effort only", () => {
     { reasoning: { enabled: true } },
     { thinking: { type: "enabled" } },
     { thinking: { type: "adaptive" } },
+    { reasoning: { summary: "auto" } },
+    { reasoning: {} },
   ])("adds %o for an anthropic model", (extra) => {
     // Act
     const estimate = priceOf(extra, ANTHROPIC_MODEL);
@@ -756,7 +758,9 @@ describe("reasoning asked by effort only", () => {
     { reasoning_effort: "none" },
     { reasoning_effort: "minimal" },
     { reasoning: { effort: "minimal" } },
+    { reasoning: { effort: "none", summary: "auto" } },
     { reasoning: { enabled: false } },
+    { reasoning: null },
     { thinking: { type: "disabled" } },
     {},
   ])("adds nothing for %o", (extra) => {
@@ -815,5 +819,71 @@ describe("reasoning asked by effort only", () => {
     expect(estimate.minimumUsd).toBeGreaterThan(
       inputUsd + 32_000 * PRICING.maxOutputUsdPerToken
     );
+  });
+});
+
+describe("an image part with a non-image data URL is a file in disguise", () => {
+  const check = (part: Record<string, unknown>, shape: "chat" | "responses") =>
+    estimateRequestCost({
+      body:
+        shape === "chat"
+          ? { messages: [{ role: "user", content: [part] }] }
+          : { input: [{ role: "user", content: [part] }] },
+      shape,
+      pricing: PRICING,
+      gatewayModelId: INSIDE_CAP_MODEL,
+    });
+
+  it.each([
+    [
+      "image_url string",
+      { type: "image_url", image_url: "data:application/pdf;base64,AAAA" },
+      "chat",
+      "messages[0].content[0]",
+    ],
+    [
+      "image_url object",
+      {
+        type: "image_url",
+        image_url: { url: "data:application/pdf;base64,AAAA" },
+      },
+      "chat",
+      "messages[0].content[0]",
+    ],
+    [
+      "input_image",
+      { type: "input_image", image_url: "DATA:Application/PDF;base64,AAAA" },
+      "responses",
+      "input[0].content[0]",
+    ],
+  ] as const)("refuses a PDF data URL in %s", (_name, part, shape, param) => {
+    // Act
+    const result = check({ ...part }, shape);
+
+    // Assert
+    expect(result).toMatchObject({ kind: "invalid", param });
+    expect((result as { message: string }).message).toContain(
+      "not supported yet"
+    );
+  });
+
+  it.each([
+    [
+      "a PNG data URL",
+      { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+      "chat",
+    ],
+    [
+      "an upper-case PNG data URL",
+      { type: "input_image", image_url: "DATA:IMAGE/PNG;base64,AAAA" },
+      "responses",
+    ],
+    [
+      "an https URL",
+      { type: "image_url", image_url: "https://example.com/a.png" },
+      "chat",
+    ],
+  ] as const)("accepts %s", (_name, part, shape) => {
+    expect(check({ ...part }, shape).kind).toBe("ok");
   });
 });

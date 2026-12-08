@@ -26,9 +26,10 @@ const isReasoningEffort = (value: unknown): boolean =>
   typeof value === "string" && value !== "" && !LOW_EFFORTS.has(value);
 
 /**
- * Whether the body asks for reasoning without a token budget: a
- * `reasoning_effort` or `reasoning.effort` above minimal, `reasoning.enabled:
- * true`, or a `thinking` object of type `enabled` / `adaptive` with no budget.
+ * Whether the body asks for reasoning without a token budget: a `reasoning`
+ * object that does not switch it off (`effort` `none` / `minimal`, `enabled:
+ * false`), a `reasoning_effort` above minimal, or a `thinking` object of type
+ * `enabled` / `adaptive` with no budget.
  */
 export const asksForReasoningByEffort = (
   body: Record<string, unknown>
@@ -37,11 +38,14 @@ export const asksForReasoningByEffort = (
   if (isReasoningEffort(body.reasoning_effort)) {
     return true;
   }
-  if (
-    isRecord(reasoning) &&
-    (isReasoningEffort(reasoning.effort) || reasoning.enabled === true)
-  ) {
-    return true;
+  if (isRecord(reasoning)) {
+    const isSwitchedOff =
+      (typeof reasoning.effort === "string" &&
+        LOW_EFFORTS.has(reasoning.effort)) ||
+      reasoning.enabled === false;
+    if (!isSwitchedOff) {
+      return true;
+    }
   }
 
   return (

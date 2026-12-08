@@ -10,7 +10,7 @@ const UNIQUE_VIOLATION = "23505";
 const MAX_CAUSE_DEPTH = 10;
 
 /** The error and its `.cause` chain, bounded so a cycle cannot hang. */
-const causeChain = (error: unknown): postgres.PostgresError[] => {
+export const causeChain = (error: unknown): postgres.PostgresError[] => {
   const chain: postgres.PostgresError[] = [];
   let current: unknown = error;
 

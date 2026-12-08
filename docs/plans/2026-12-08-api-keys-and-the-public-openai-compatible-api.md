@@ -372,7 +372,9 @@ from it.
   an ordinary generation they are all equal, so nothing changes there. The chat bills the
   market cost of a BYOK step the same way (GIPITI-267, `stepGatewayCostUsd` in
   `app/(chat)/api/chat/_lib/usage.ts`). `zero cost for a priced model` is now logged only
-  when every field is present and zero.
+  when every field is present and zero. The market figure already carries cache discounts
+  (measured on a prompt-cache hit, see the spike addendum), so billing the highest does not
+  overcharge a cached request.
 - **Sanitised answers.** `provider_metadata.gateway` and the cost fields of `usage` (also
   `surcharge_cost` and `reporting_tag_write_cost`) are removed; an event without them is
   forwarded byte for byte.

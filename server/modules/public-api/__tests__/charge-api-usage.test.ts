@@ -475,6 +475,66 @@ describe("settleApiRequest", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  const serverError = (code: string): Error =>
+    Object.assign(new Error("server said no"), {
+      name: "PostgresError",
+      severity: "ERROR",
+      code,
+    });
+
+  it("retries a charge without a reference when the server rolled it back", async () => {
+    // Arrange
+    chargeUsageMock
+      .mockRejectedValueOnce(
+        new Error("failed", { cause: serverError("40P01") })
+      )
+      .mockResolvedValueOnce({
+        amount: 55,
+        subscriptionBalanceAfter: 0,
+        topupBalanceAfter: 0,
+        transactionId: "t3",
+      } as never);
+
+    // Act
+    const result = await settle({
+      generationId: null,
+      estimateReason: "timeout",
+    });
+
+    // Assert
+    expect(chargeUsageMock).toHaveBeenCalledTimes(2);
+    expect(events).toContain("sleep 500");
+    expect(result.chargedMinor).toBe(55);
+  });
+
+  it("does not retry a charge without a reference after an ambiguous failure", async () => {
+    // Arrange
+    chargeUsageMock.mockRejectedValue(
+      Object.assign(new Error("write EPIPE"), { code: "EPIPE" })
+    );
+
+    // Act
+    await settle({ generationId: null });
+
+    // Assert
+    expect(chargeUsageMock).toHaveBeenCalledOnce();
+  });
+
+  it("does not warn about the hold when the reserved budget itself was charged", async () => {
+    // Arrange
+    const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+
+    // Act
+    const result = await settle({ generationId: null, heldMinor: 100 });
+
+    // Assert
+    expect(result.isEstimateCharged).toBe(true);
+    expect(warn).not.toHaveBeenCalledWith(
+      "[public-api] cost above the hold",
+      expect.anything()
+    );
+  });
+
   it("releases after the charge attempt, never before", async () => {
     // Act
     await settle({ costUsd: 0.01 });

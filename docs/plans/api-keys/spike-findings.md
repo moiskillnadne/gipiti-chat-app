@@ -254,3 +254,8 @@ puts the real amount in the market fields:
 - A non-BYOK generation (`openai/gpt-5.4-nano`): `total_cost`, `market_cost` and `gateway_cost` are equal and `upstream_inference_cost` is 0.
 
 So `cost`/`gatewayCost` alone under-bill BYOK to zero; the API bills the highest of the amounts present.
+
+Cache measurement (the market figure already carries cache discounts):
+
+- `openai/gpt-5.4-nano` (not BYOK), 13 369 prompt tokens: first call `cost = marketCost = gatewayCost = 0.00268005`; second call with 13 056 cached tokens `cost = marketCost = gatewayCost = 0.00032997`.
+- `anthropic/claude-haiku-4.5` (BYOK), 15 166 prompt tokens: cache write `cost 0`, `marketCost = upstream_inference_cost = 0.0189755`; cache read `cost 0`, `marketCost = upstream_inference_cost = 0.0015438`.

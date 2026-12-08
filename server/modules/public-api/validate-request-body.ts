@@ -26,6 +26,22 @@ const FILE_PART_TYPES = new Set(["file", "input_file"]);
 /** Top-level fields that hold the conversation's content parts. */
 const CONTENT_FIELDS = ["messages", "input"] as const;
 
+/** A `data:` URL whose media type is not an image. */
+const NON_IMAGE_DATA_URL_PATTERN = /^data:(?!image\/)/i;
+const IMAGE_PART_TYPES = new Set(["image_url", "input_image"]);
+
+/** The URL of an image part, whether `image_url` is a string or `{ url }`. */
+const readImagePartUrl = (part: Record<string, unknown>): string | null => {
+  const { image_url: imageUrl } = part;
+  if (typeof imageUrl === "string") {
+    return imageUrl;
+  }
+
+  return isRecord(imageUrl) && typeof imageUrl.url === "string"
+    ? imageUrl.url
+    : null;
+};
+
 /**
  * The first file part in the conversation. PDFs and other files are billed by
  * the provider per page or by their own rules, not by bytes, so a bytes / 3
@@ -50,6 +66,13 @@ const findFilePart = (
   }
   if (typeof value.type === "string" && FILE_PART_TYPES.has(value.type)) {
     return { param: path, message: FILES_MESSAGE };
+  }
+  // An image part with a PDF (or any non-image) data URL is a file in disguise.
+  if (typeof value.type === "string" && IMAGE_PART_TYPES.has(value.type)) {
+    const url = readImagePartUrl(value);
+    if (url !== null && NON_IMAGE_DATA_URL_PATTERN.test(url)) {
+      return { param: path, message: FILES_MESSAGE };
+    }
   }
   for (const [key, child] of Object.entries(value)) {
     const found = findFilePart(child, `${path}.${key}`);
