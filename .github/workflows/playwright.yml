@@ -40,6 +40,8 @@ jobs:
       # isTopupEnabled on through the override cookie. The flag provider itself (FLAGS) stays
       # unset, so flags without an override keep their defaults.
       FLAGS_SECRET: LbcB1zHcIoyxn8-OSvaY1DkC8TjffBDjRtFQVzvpC5w
+      # A made-up terminal id for the widget payload of tests/e2e/payments.test.ts; nothing calls the provider.
+      CLOUDPAYMENTS_PUBLIC_ID: pk_e2e_test_only_not_a_real_terminal
 
     steps:
       - uses: actions/checkout@v4

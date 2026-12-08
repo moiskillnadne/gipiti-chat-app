@@ -1,51 +1,36 @@
 import type { PaymentStatus } from "@/lib/types";
 
-export type PlanType = "basic_monthly" | "tester_paid";
+/** The `code` of a plan from `GET /plans`; the catalogue is data, not a closed set. */
+export type PlanType = string;
 
 export type PaymentState = {
-  selectedPlan: PlanType;
-  loadingPlan: PlanType | null;
   isLoading: boolean;
   status: PaymentStatus | null;
   error: string | null;
 };
 
 export type PaymentAction =
-  | { type: "SELECT_PLAN"; plan: PlanType }
-  | { type: "START_PAYMENT"; plan: PlanType }
+  | { type: "START_PAYMENT" }
   | { type: "SET_STATUS"; status: PaymentStatus }
   | { type: "PAYMENT_FAILED"; error: string | null }
   | { type: "PAYMENT_SUCCEEDED" }
   | { type: "WIDGET_CLOSED" }
   | { type: "RESET" };
 
-export function createInitialState(isTester: boolean): PaymentState {
-  return {
-    selectedPlan: isTester ? "tester_paid" : "basic_monthly",
-    loadingPlan: null,
-    isLoading: false,
-    status: null,
-    error: null,
-  };
-}
+export const initialPaymentState: PaymentState = {
+  isLoading: false,
+  status: null,
+  error: null,
+};
 
 export function paymentReducer(
   state: PaymentState,
   action: PaymentAction
 ): PaymentState {
   switch (action.type) {
-    case "SELECT_PLAN": {
-      return {
-        ...state,
-        selectedPlan: action.plan,
-      };
-    }
-
     case "START_PAYMENT": {
       return {
         ...state,
-        selectedPlan: action.plan,
-        loadingPlan: action.plan,
         isLoading: true,
         status: "processing",
         error: null,
@@ -62,7 +47,6 @@ export function paymentReducer(
     case "PAYMENT_FAILED": {
       return {
         ...state,
-        loadingPlan: null,
         isLoading: false,
         status: "failed",
         error: action.error,
@@ -72,7 +56,6 @@ export function paymentReducer(
     case "PAYMENT_SUCCEEDED": {
       return {
         ...state,
-        loadingPlan: null,
         status: "succeeded",
       };
     }
@@ -80,20 +63,13 @@ export function paymentReducer(
     case "WIDGET_CLOSED": {
       return {
         ...state,
-        loadingPlan: null,
         isLoading: false,
         status: null,
       };
     }
 
     case "RESET": {
-      return {
-        ...state,
-        loadingPlan: null,
-        isLoading: false,
-        status: null,
-        error: null,
-      };
+      return initialPaymentState;
     }
 
     default: {

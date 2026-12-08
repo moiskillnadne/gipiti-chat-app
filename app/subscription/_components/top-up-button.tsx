@@ -11,6 +11,8 @@ type TopUpButtonProps = {
   state: BalanceViewState;
   /** Lower bound in MAJOR units; lowered for testers (matches the server). */
   minAmountMajor: number;
+  /** The exponent of the balance's currency. */
+  minorUnits: number;
 };
 
 /**
@@ -18,7 +20,11 @@ type TopUpButtonProps = {
  * inherits the card's paid-state visibility (active/low/cancelled/past_due).
  * Outline style in past_due so it doesn't compete with "update card".
  */
-export function TopUpButton({ state, minAmountMajor }: TopUpButtonProps) {
+export function TopUpButton({
+  state,
+  minAmountMajor,
+  minorUnits,
+}: TopUpButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const t = useTranslations("auth.subscription.balance.topup");
 
@@ -37,6 +43,7 @@ export function TopUpButton({ state, minAmountMajor }: TopUpButtonProps) {
       <TopUpDialog
         isOpen={isOpen}
         minAmountMajor={minAmountMajor}
+        minorUnits={minorUnits}
         onOpenChange={setIsOpen}
       />
     </>

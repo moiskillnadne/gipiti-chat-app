@@ -1,17 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { useSession } from "next-auth/react";
 import { Suspense } from "react";
 import { Loader } from "@/components/elements/loader";
 import { PaymentLoadingOverlay } from "@/components/payment-loading-overlay";
+import {
+  currencySymbol,
+  formatCurrency,
+  splitMoney,
+} from "@/lib/billing/money";
 import { useTranslations } from "@/lib/i18n/translate";
+import { getOfferPeriodTextKeys } from "./_lib/offer-period";
+import type { PlanOffer } from "./_lib/pick-offered-plan";
 import { FAQ } from "./components/faq";
 import { PlanCardFull, type PlanFeature } from "./components/plan-card-full";
 import { TrustRow } from "./components/trust-row";
-import type { PlanType } from "./hooks/payment-reducer";
 import { usePayment } from "./hooks/use-payment";
-import { formatPrice, getPriceParts } from "./utils/payment-utils";
+
+type ManageSubscriptionPageClientProps = {
+  /** The plan to offer, from `GET /plans`; null when none can be bought. */
+  offer: PlanOffer | null;
+  minorUnits: number;
+};
+
+/** "999" for 99900 minor units, "999,50" for 99950. */
+function formatPriceAmount(amountMinor: number, minorUnits: number): string {
+  const { whole, frac } = splitMoney(amountMinor, minorUnits);
+
+  return Number(frac) > 0 ? `${whole},${frac}` : whole;
+}
 
 function SupportLink({ text, linkText }: { text: string; linkText: string }) {
   return (
@@ -24,10 +41,12 @@ function SupportLink({ text, linkText }: { text: string; linkText: string }) {
   );
 }
 
-export function ManageSubscriptionPageClient() {
+export function ManageSubscriptionPageClient(
+  props: ManageSubscriptionPageClientProps
+) {
   return (
     <Suspense fallback={<ManageSubscriptionFallback />}>
-      <ManageSubscriptionContent />
+      <ManageSubscriptionContent {...props} />
     </Suspense>
   );
 }
@@ -40,35 +59,33 @@ function ManageSubscriptionFallback() {
   );
 }
 
-function ManageSubscriptionContent() {
+function ManageSubscriptionContent({
+  offer,
+  minorUnits,
+}: ManageSubscriptionPageClientProps) {
   const t = useTranslations("auth.subscription");
   const tPlans = useTranslations("auth.subscription.plansPage");
   const tLegal = useTranslations("legal");
   const tSupport = useTranslations("legal.support");
 
-  const { data: session, status: sessionStatus } = useSession();
-  const isSessionLoading = sessionStatus === "loading";
-  const isTester = session?.user?.isTester ?? false;
-
   const { state, subscribe, reset } = usePayment({
-    isTester,
     successRedirectUrl: "/subscription",
   });
 
-  const plan: PlanType = isTester ? "tester_paid" : "basic_monthly";
-  const { amount, currency } = getPriceParts(plan);
-  const period = isTester ? tPlans("perDay") : tPlans("perMonth");
-  const balancePeriod = isTester ? tPlans("eachDay") : tPlans("eachMonth");
-  const name = isTester ? t("tester.name") : t("monthly.name");
-  const description = isTester
-    ? t("tester.description")
-    : tPlans("cardDescription");
+  const periodKeys = offer ? getOfferPeriodTextKeys(offer) : null;
+  const priceText = offer
+    ? formatCurrency(
+        offer.price.amountMinor,
+        offer.price.currencyCode,
+        minorUnits
+      )
+    : "";
 
   const features: PlanFeature[] = [
     {
       label: tPlans("features.balanceLabel", {
-        amount: formatPrice(plan),
-        period: balancePeriod,
+        amount: priceText,
+        period: periodKeys ? tPlans(periodKeys.each) : "",
       }),
       sub: tPlans("features.balanceSub"),
     },
@@ -103,24 +120,27 @@ function ManageSubscriptionContent() {
         </header>
 
         {/* Plan card */}
-        {isSessionLoading ? (
-          <div className="flex items-center justify-center py-8">
-            <Loader />
-          </div>
-        ) : (
+        {offer && periodKeys ? (
           <PlanCardFull
             ctaLabel={tPlans("buy")}
-            currency={currency}
-            description={description}
+            currency={currencySymbol(offer.price.currencyCode)}
+            description={tPlans("cardDescription", {
+              amount: priceText,
+              period: tPlans(periodKeys.each),
+            })}
             features={features}
             isLoading={state.isLoading}
             loadingLabel={t("subscribing")}
-            name={name}
-            onSubscribe={() => subscribe(plan)}
-            period={period}
-            priceAmount={amount}
+            name={offer.displayName}
+            onSubscribe={() => subscribe(offer.code)}
+            period={tPlans(periodKeys.per)}
+            priceAmount={formatPriceAmount(offer.price.amountMinor, minorUnits)}
             whatsIncludedLabel={tPlans("whatsIncluded")}
           />
+        ) : (
+          <p className="mx-auto max-w-[52ch] py-8 text-center text-ink-2">
+            {tPlans("unavailable")}
+          </p>
         )}
 
         {/* Trust */}

@@ -1,159 +1,160 @@
-import { getSubscriptionSeedByCode } from "@/lib/subscription/subscription-tiers";
-import type { PlanType } from "../hooks/payment-reducer";
+/**
+ * Redirect recovery of a subscription payment. Methods that leave the page
+ * (T-Pay, SberPay) bring the user back to `/manage-subscription?intentId=…`,
+ * and the page finds the payment again through what is kept here.
+ */
 
-export type Currency = "RUB" | "USD";
+const INTENT_ID_KEY = "payment_intent_id";
+const EXPIRES_AT_KEY = "payment_intent_expires_at";
+const WIDGET_OPENED_KEY = "payment_widget_opened";
 
 /**
- * Format price for display (always RUB)
+ * What an old tab (before the payments moved to `/api/v1`) keeps, keyed by the
+ * session id of the legacy intent. A tab still running the old code may be
+ * polling that payment right now, so these are never followed and are removed
+ * only once their own expiry has passed (`removeStaleLegacyPaymentSession`).
  */
-export function formatPrice(plan: PlanType): string {
-  const seed = getSubscriptionSeedByCode(plan);
-  return `${(seed?.prices.RUB ?? 0).toLocaleString("ru-RU")} ₽`;
-}
+const LEGACY_STORAGE_KEYS = [
+  "payment_session_id",
+  "payment_expires_at",
+  "payment_plan",
+] as const;
 
-/**
- * Split the RUB price into amount and currency parts for the styled
- * price display (large numeral + smaller currency glyph).
- */
-export function getPriceParts(plan: PlanType): {
-  amount: string;
-  currency: string;
-} {
-  const seed = getSubscriptionSeedByCode(plan);
-  return {
-    amount: (seed?.prices.RUB ?? 0).toLocaleString("ru-RU"),
-    currency: "₽",
-  };
-}
+/** The query parameter an old tab's return URL carries. */
+export const LEGACY_SESSION_QUERY_PARAM = "sessionId";
 
-/**
- * Get the amount for a plan in the specified currency
- */
-export function getAmount(plan: PlanType, currency: Currency): number {
-  const seed = getSubscriptionSeedByCode(plan);
-  const amount = seed?.prices[currency];
+/** The query parameter of the return URL. */
+export const INTENT_QUERY_PARAM = "intentId";
 
-  if (amount != null) {
-    return amount;
-  }
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-  throw new Error(`Price for ${plan} in ${currency} is not defined`);
-}
+export type StoredPaymentIntent = {
+  intentId: string;
+  /** ISO 8601, the intent's `expiresAt`. */
+  expiresAt: string;
+  /** Set once `widget.pay()` was called for it. */
+  widgetOpenedAt: string | null;
+};
 
-/**
- * Get the currency to use for payments
- */
-export function getCurrency(): Currency {
-  return "RUB";
-}
-
-/**
- * Get the display name for a plan
- */
-export function getPlanDisplayName(plan: PlanType): string {
-  return getSubscriptionSeedByCode(plan)?.displayName ?? plan;
-}
-
-/**
- * Get the recurrent config for CloudPayments based on billing period
- */
-export function getRecurrentConfig(plan: PlanType): {
-  interval: "Day" | "Month";
-  period: number;
-} {
-  const seed = getSubscriptionSeedByCode(plan);
-  const billingPeriod = seed?.billingPeriod ?? "monthly";
-  const count = seed?.billingPeriodCount ?? 1;
-
-  if (billingPeriod === "daily") {
-    return { interval: "Day", period: count };
-  }
-
-  if (billingPeriod === "annual") {
-    return { interval: "Month", period: 12 * count };
-  }
-
-  return { interval: "Month", period: count };
-}
-
-/**
- * Build the return URL for CloudPayments redirect recovery
- */
-export function buildReturnUrl(sessionId: string): string {
-  return `${window.location.origin}/manage-subscription?sessionId=${encodeURIComponent(sessionId)}`;
-}
-
-/**
- * Store payment session in localStorage for redirect recovery
- */
-export function storePaymentSession(
-  sessionId: string,
-  expiresAt: string,
-  plan: PlanType
-): void {
-  localStorage.setItem("payment_session_id", sessionId);
-  localStorage.setItem("payment_expires_at", expiresAt);
-  localStorage.setItem("payment_plan", plan);
-}
-
-/**
- * Clear payment session from localStorage
- */
-export function clearPaymentSession(): void {
-  localStorage.removeItem("payment_session_id");
-  localStorage.removeItem("payment_expires_at");
-  localStorage.removeItem("payment_plan");
-  localStorage.removeItem("payment_widget_opened");
-}
-
-/**
- * Store the timestamp when widget.pay() was called.
- * This is used to distinguish between "intent created" and "widget actually opened".
- */
-export function storeWidgetOpened(): void {
-  localStorage.setItem("payment_widget_opened", new Date().toISOString());
-}
-
-/**
- * Check if the widget was opened (widget.pay() was called).
- * Returns the timestamp if set, null otherwise.
- */
-export function getWidgetOpenedTimestamp(): string | null {
-  return localStorage.getItem("payment_widget_opened");
-}
-
-/**
- * Check if the widget was opened for the current session.
- * Used to prevent false verification modals when user refreshes before widget opens.
- */
-export function hasWidgetOpened(): boolean {
-  return localStorage.getItem("payment_widget_opened") !== null;
-}
-
-/**
- * Get stored payment session from localStorage
- */
-export function getStoredPaymentSession(): {
-  sessionId: string | null;
+type RawStoredPayment = {
+  intentId: string | null;
   expiresAt: string | null;
-  plan: PlanType | null;
-  widgetOpened: string | null;
-} {
-  return {
-    sessionId: localStorage.getItem("payment_session_id"),
-    expiresAt: localStorage.getItem("payment_expires_at"),
-    plan: localStorage.getItem("payment_plan") as PlanType | null,
-    widgetOpened: localStorage.getItem("payment_widget_opened"),
-  };
-}
+  widgetOpenedAt: string | null;
+};
+
+export const isIntentId = (value: string | null): value is string =>
+  value !== null && UUID_PATTERN.test(value);
 
 /**
- * Check if a stored payment session has expired
+ * Reads what was stored. Anything that is not a well-formed intent id with a
+ * valid expiry (nothing, a partial write, an entry in the old shape) is
+ * `null`: the caller clears it and carries on as if nothing was stored.
  */
-export function isPaymentSessionExpired(expiresAt: string | null): boolean {
+export const parseStoredPaymentIntent = ({
+  intentId,
+  expiresAt,
+  widgetOpenedAt,
+}: RawStoredPayment): StoredPaymentIntent | null => {
+  if (!(isIntentId(intentId) && expiresAt)) {
+    return null;
+  }
+  if (Number.isNaN(new Date(expiresAt).getTime())) {
+    return null;
+  }
+
+  return { intentId, expiresAt, widgetOpenedAt };
+};
+
+/** True when the stored expiry has passed or is unknown. */
+export function isPaymentSessionExpired(
+  expiresAt: string | null,
+  now: Date = new Date()
+): boolean {
   if (!expiresAt) {
     return true;
   }
 
-  return new Date(expiresAt) < new Date();
+  return new Date(expiresAt) < now;
+}
+
+/** The return URL for redirect-based payment methods. */
+export function buildReturnUrl(intentId: string): string {
+  return `${window.location.origin}/manage-subscription?${INTENT_QUERY_PARAM}=${encodeURIComponent(intentId)}`;
+}
+
+/** Keep the payment of this intent so a page reload or a redirect can find it. */
+export function storePaymentIntent(intentId: string, expiresAt: string): void {
+  // A new intent never inherits the widget flag of the previous one.
+  localStorage.removeItem(WIDGET_OPENED_KEY);
+  localStorage.setItem(INTENT_ID_KEY, intentId);
+  localStorage.setItem(EXPIRES_AT_KEY, expiresAt);
+}
+
+/** Remove the stored payment (the legacy keys are not touched). */
+export function clearPaymentSession(): void {
+  localStorage.removeItem(INTENT_ID_KEY);
+  localStorage.removeItem(EXPIRES_AT_KEY);
+  localStorage.removeItem(WIDGET_OPENED_KEY);
+}
+
+/**
+ * Remove the stored payment only if it is the one of `intentId`: a payment
+ * that ended must not erase the entry of a newer one made meanwhile (by this
+ * tab or another).
+ */
+export function clearStoredPaymentOf(intentId: string): void {
+  if (localStorage.getItem(INTENT_ID_KEY) === intentId) {
+    clearPaymentSession();
+  }
+}
+
+/** True for a legacy entry whose expiry is in the past or cannot be read. */
+export const isLegacyEntryStale = (
+  expiresAt: string | null,
+  now: Date = new Date()
+): boolean => {
+  if (expiresAt === null) {
+    return true;
+  }
+  const expiry = new Date(expiresAt).getTime();
+
+  return Number.isNaN(expiry) || expiry < now.getTime();
+};
+
+/**
+ * Remove the legacy entry of an old tab once it is stale. While its expiry is
+ * in the future it is left alone: that tab may still be following the payment.
+ */
+export function removeStaleLegacyPaymentSession(now: Date = new Date()): void {
+  const hasLegacyEntry = LEGACY_STORAGE_KEYS.some(
+    (key) => localStorage.getItem(key) !== null
+  );
+  if (
+    !hasLegacyEntry ||
+    !isLegacyEntryStale(localStorage.getItem("payment_expires_at"), now)
+  ) {
+    return;
+  }
+  for (const key of LEGACY_STORAGE_KEYS) {
+    localStorage.removeItem(key);
+  }
+}
+
+/**
+ * Store when `widget.pay()` was called. It tells "intent created" from
+ * "widget actually opened": a reload before it must not show a verifying
+ * dialog for a payment nobody started.
+ */
+export function storeWidgetOpened(): void {
+  localStorage.setItem(WIDGET_OPENED_KEY, new Date().toISOString());
+}
+
+/** The stored payment, or null when nothing usable is stored. */
+export function getStoredPaymentIntent(): StoredPaymentIntent | null {
+  return parseStoredPaymentIntent({
+    intentId: localStorage.getItem(INTENT_ID_KEY),
+    expiresAt: localStorage.getItem(EXPIRES_AT_KEY),
+    widgetOpenedAt: localStorage.getItem(WIDGET_OPENED_KEY),
+  });
 }

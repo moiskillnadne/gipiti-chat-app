@@ -6,6 +6,7 @@ import {
   subscription,
   userSubscription,
 } from "@/server/db/schema";
+import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { checkPaymentStatusRateLimit } from "@/server/http/rate-limit";
 import { auth } from "@/server/modules/auth/next-auth";
 import { getBalance } from "@/server/modules/billing/balance";
@@ -19,6 +20,8 @@ export async function GET(request: Request) {
   if (!session?.user) {
     return new Response("Unauthorized", { status: 401 });
   }
+
+  recordLegacyHit("GET /api/payment/status");
 
   try {
     const url = new URL(request.url);
