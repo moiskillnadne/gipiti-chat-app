@@ -101,8 +101,11 @@ export const createStreamUsageReader = (): StreamUsageReader => {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   const captured: StreamCapture = { costUsd: null, generationId: null };
-  let buffer: Uint8Array = new Uint8Array(0);
-  let scanFrom = 0;
+  /** The chunks of the event being read, not yet joined. */
+  let pending: Uint8Array[] = [];
+  let pendingLength = 0;
+  /** The last bytes of `pending`: a blank line may straddle two chunks. */
+  let tail: Uint8Array = new Uint8Array(0);
   let isOverflowedState = false;
 
   const mightCarryFields = (text: string): boolean =>
@@ -160,46 +163,57 @@ export const createStreamUsageReader = (): StreamUsageReader => {
     return encoder.encode(`${rebuilt.join(newline)}${terminator}`);
   };
 
-  const drainEvents = (): Uint8Array[] => {
+  const takePending = (lastPart: Uint8Array): Uint8Array => {
+    const joined = new Uint8Array(pendingLength + lastPart.length);
+    let offset = 0;
+    for (const part of [...pending, lastPart]) {
+      joined.set(part, offset);
+      offset += part.length;
+    }
+    pending = [];
+    pendingLength = 0;
+    tail = new Uint8Array(0);
+
+    return joined;
+  };
+
+  /**
+   * Chunks are only collected until a blank line shows up, and only the new
+   * chunk (with the last bytes before it) is scanned, so a long event costs
+   * one join, not one per chunk.
+   */
+  const push = (chunk: Uint8Array): Uint8Array[] => {
     const output: Uint8Array[] = [];
-    for (;;) {
-      const end = findEventEnd(buffer, scanFrom);
+    let rest = chunk;
+    while (rest.length > 0 && !isOverflowedState) {
+      const scanned = concatenate(tail, rest);
+      const end = findEventEnd(scanned, 0);
       if (end === -1) {
-        // A blank line may straddle the next chunk: rescan the last bytes.
-        scanFrom = Math.max(0, buffer.length - TAIL_BYTES);
+        pending.push(rest);
+        pendingLength += rest.length;
+        tail = scanned.slice(Math.max(0, scanned.length - TAIL_BYTES));
+        if (pendingLength > MAX_BUFFERED_EVENT_BYTES) {
+          pending = [];
+          pendingLength = 0;
+          tail = new Uint8Array(0);
+          isOverflowedState = true;
+        }
         break;
       }
-      output.push(rewriteEvent(buffer.subarray(0, end)));
-      buffer = buffer.subarray(end);
-      scanFrom = 0;
-    }
-
-    if (buffer.length > MAX_BUFFERED_EVENT_BYTES) {
-      buffer = new Uint8Array(0);
-      scanFrom = 0;
-      isOverflowedState = true;
+      const cut = end - tail.length;
+      output.push(rewriteEvent(takePending(rest.subarray(0, cut))));
+      rest = rest.subarray(cut);
     }
 
     return output;
   };
 
-  const push = (chunk: Uint8Array): Uint8Array[] => {
-    if (isOverflowedState) {
-      return [];
-    }
-    buffer = concatenate(buffer, chunk);
-
-    return drainEvents();
-  };
-
   const end = (): Uint8Array[] => {
-    if (isOverflowedState || buffer.length === 0) {
+    if (isOverflowedState || pendingLength === 0) {
       return [];
     }
-    const rest = buffer;
-    buffer = new Uint8Array(0);
 
-    return [rewriteEvent(rest)];
+    return [rewriteEvent(takePending(new Uint8Array(0)))];
   };
 
   return {

@@ -207,6 +207,47 @@ describe("stream usage reader details", () => {
     expect(reader.capture().costUsd).toBeNull();
   });
 
+  it("reads a 5 MB event arriving in 16 KB chunks quickly and unchanged", () => {
+    // Arrange
+    const event = new TextEncoder().encode(
+      `data: {"pad":"${"x".repeat(5 * 1024 * 1024)}"}\n\n`
+    );
+    const reader = createStreamUsageReader();
+    const startedAt = performance.now();
+
+    // Act
+    const output: Uint8Array[] = [];
+    for (let offset = 0; offset < event.length; offset += 16 * 1024) {
+      output.push(...reader.push(event.subarray(offset, offset + 16 * 1024)));
+    }
+    output.push(...reader.end());
+
+    // Assert: one event, byte for byte, in well under a second.
+    expect(output).toHaveLength(1);
+    expect(output[0].length).toBe(event.length);
+    expect(performance.now() - startedAt).toBeLessThan(1000);
+    expect(reader.isOverflowed()).toBe(false);
+  });
+
+  it("finds a blank line split across chunks at every offset", () => {
+    // Arrange
+    const events = new TextEncoder().encode("data: a\r\n\r\ndata: b\n\n");
+
+    for (let cut = 1; cut < events.length; cut++) {
+      // Act
+      const reader = createStreamUsageReader();
+      const output = [
+        ...reader.push(events.subarray(0, cut)),
+        ...reader.push(events.subarray(cut)),
+        ...reader.end(),
+      ];
+
+      // Assert
+      expect(decode(output)).toBe(new TextDecoder().decode(events));
+      expect(output.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
   it("does not report an overflow for events that complete", () => {
     // Act
     const reader = createStreamUsageReader();
