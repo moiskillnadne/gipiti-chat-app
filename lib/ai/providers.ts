@@ -5,6 +5,15 @@ import {
   wrapLanguageModel,
 } from "ai";
 
+import {
+  GATEWAY_MODEL_IDS,
+  type GatewayModelShortId,
+} from "@/lib/ai/gateway-model-ids";
+
+/** A gateway language model, by the app's short id. */
+const gatewayModel = (shortId: GatewayModelShortId) =>
+  gateway.languageModel(GATEWAY_MODEL_IDS[shortId]);
+
 export const myProvider = customProvider({
   languageModels: {
     // xAI grok-4.x streams reasoning natively (not <think> tags), so no
@@ -14,65 +23,65 @@ export const myProvider = customProvider({
     // prices the alias from models.dev's xai entry ($2/$6 per 1M), while the
     // gateway bills grok-4.7 at $1.2/$3.6 — only the "spacexai/" id resolves to
     // the gateway's real price.
-    "grok-4.7": gateway.languageModel("spacexai/grok-4.7"),
-    "grok-4.6": gateway.languageModel("spacexai/grok-4.6"),
-    "grok-4.5": gateway.languageModel("spacexai/grok-4.5"),
-    "grok-4.3": gateway.languageModel("spacexai/grok-4.3"),
-    "title-model": gateway.languageModel("google/gemini-3.1-flash-lite"),
+    "grok-4.7": gatewayModel("grok-4.7"),
+    "grok-4.6": gatewayModel("grok-4.6"),
+    "grok-4.5": gatewayModel("grok-4.5"),
+    "grok-4.3": gatewayModel("grok-4.3"),
+    "title-model": gatewayModel("title-model"),
     "gpt-6.1-terra": wrapLanguageModel({
-      model: gateway.languageModel("openai/gpt-6.1-terra"),
+      model: gatewayModel("gpt-6.1-terra"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
     "gpt-6.2-sol": wrapLanguageModel({
-      model: gateway.languageModel("openai/gpt-6.2-sol"),
+      model: gatewayModel("gpt-6.2-sol"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
     "gpt-6.2-astra": wrapLanguageModel({
-      model: gateway.languageModel("openai/gpt-6.2-astra"),
+      model: gatewayModel("gpt-6.2-astra"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
     "gpt-6.1-sol": wrapLanguageModel({
-      model: gateway.languageModel("openai/gpt-6.1-sol"),
+      model: gatewayModel("gpt-6.1-sol"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
     "gpt-6-astra": wrapLanguageModel({
-      model: gateway.languageModel("openai/gpt-6-astra"),
+      model: gatewayModel("gpt-6-astra"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
     "gpt-6-sol": wrapLanguageModel({
-      model: gateway.languageModel("openai/gpt-6-sol"),
+      model: gatewayModel("gpt-6-sol"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
     "gpt-6-luna": wrapLanguageModel({
-      model: gateway.languageModel("openai/gpt-6-luna"),
+      model: gatewayModel("gpt-6-luna"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
     "gpt-5.6-sol": wrapLanguageModel({
-      model: gateway.languageModel("openai/gpt-5.6-sol"),
+      model: gatewayModel("gpt-5.6-sol"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
     "gpt-5.6-terra": wrapLanguageModel({
-      model: gateway.languageModel("openai/gpt-5.6-terra"),
+      model: gatewayModel("gpt-5.6-terra"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
     "gpt-5.6-luna": wrapLanguageModel({
-      model: gateway.languageModel("openai/gpt-5.6-luna"),
+      model: gatewayModel("gpt-5.6-luna"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
     "gpt-5.5": wrapLanguageModel({
-      model: gateway.languageModel("openai/gpt-5.5"),
+      model: gatewayModel("gpt-5.5"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
     "gpt-5.4-mini": wrapLanguageModel({
-      model: gateway.languageModel("openai/gpt-5.4-mini"),
+      model: gatewayModel("gpt-5.4-mini"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
     "gpt-5.4-nano": wrapLanguageModel({
-      model: gateway.languageModel("openai/gpt-5.4-nano"),
+      model: gatewayModel("gpt-5.4-nano"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
     "gpt-codex-5.3": wrapLanguageModel({
-      model: gateway.languageModel("openai/gpt-5.3-codex"),
+      model: gatewayModel("gpt-codex-5.3"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
     // Gemini 3 streams reasoning natively (with thought signatures), not
@@ -80,77 +89,67 @@ export const myProvider = customProvider({
     // above. Wrapping it mangles the thoughtSignature on persisted assistant
     // turns and breaks multi-turn tool-call continuations (400 "Corrupted
     // thought signature").
-    "gemini-4-neon": gateway.languageModel("google/gemini-4-neon"),
-    "gemini-4-hydrogen": gateway.languageModel("google/gemini-4-hydrogen"),
-    "gemini-4-carbon": gateway.languageModel("google/gemini-4-carbon"),
-    "gemini-4-argon": gateway.languageModel("google/gemini-4-argon"),
-    "gemini-3.1-pro": gateway.languageModel("google/gemini-3.1-pro-preview"),
-    "gemini-3.8-flash": gateway.languageModel("google/gemini-3.8-flash"),
-    "gemini-3.7-flash": gateway.languageModel("google/gemini-3.7-flash"),
-    "gemini-3.6-flash": gateway.languageModel("google/gemini-3.6-flash"),
-    "gemini-3.5-flash": gateway.languageModel("google/gemini-3.5-flash"),
-    "gemini-3.5-flash-lite": gateway.languageModel(
-      "google/gemini-3.5-flash-lite"
-    ),
-    "nano-banana-2.1": gateway.languageModel("google/gemini-nano-banana-2.1"),
-    "gemini-3-pro-image": gateway.languageModel("google/gemini-3-pro-image"),
-    "gemini-3.1-flash-image": gateway.languageModel(
-      "google/gemini-3.1-flash-image"
-    ),
-    "gemini-3.1-flash-lite-image": gateway.languageModel(
-      "google/gemini-3.1-flash-lite-image"
-    ),
-    "fable-5.2": gateway.languageModel("anthropic/claude-fable-5.2"),
-    "fable-5.1": gateway.languageModel("anthropic/claude-fable-5.1"),
-    "opus-5.5": gateway.languageModel("anthropic/claude-opus-5.5"),
-    "opus-5": gateway.languageModel("anthropic/claude-opus-5"),
-    "opus-4.8": gateway.languageModel("anthropic/claude-opus-4.8"),
-    "sonnet-5.5": gateway.languageModel("anthropic/claude-sonnet-5.5"),
-    "sonnet-5": gateway.languageModel("anthropic/claude-sonnet-5"),
-    "sonnet-4.6": gateway.languageModel("anthropic/claude-sonnet-4.6"),
-    "haiku-5.5": gateway.languageModel("anthropic/claude-haiku-5.5"),
-    "haiku-4.5": gateway.languageModel("anthropic/claude-haiku-4.5"),
+    "gemini-4-neon": gatewayModel("gemini-4-neon"),
+    "gemini-4-hydrogen": gatewayModel("gemini-4-hydrogen"),
+    "gemini-4-carbon": gatewayModel("gemini-4-carbon"),
+    "gemini-4-argon": gatewayModel("gemini-4-argon"),
+    "gemini-3.1-pro": gatewayModel("gemini-3.1-pro"),
+    "gemini-3.8-flash": gatewayModel("gemini-3.8-flash"),
+    "gemini-3.7-flash": gatewayModel("gemini-3.7-flash"),
+    "gemini-3.6-flash": gatewayModel("gemini-3.6-flash"),
+    "gemini-3.5-flash": gatewayModel("gemini-3.5-flash"),
+    "gemini-3.5-flash-lite": gatewayModel("gemini-3.5-flash-lite"),
+    "nano-banana-2.1": gatewayModel("nano-banana-2.1"),
+    "gemini-3-pro-image": gatewayModel("gemini-3-pro-image"),
+    "gemini-3.1-flash-image": gatewayModel("gemini-3.1-flash-image"),
+    "gemini-3.1-flash-lite-image": gatewayModel("gemini-3.1-flash-lite-image"),
+    "fable-5.2": gatewayModel("fable-5.2"),
+    "fable-5.1": gatewayModel("fable-5.1"),
+    "opus-5.5": gatewayModel("opus-5.5"),
+    "opus-5": gatewayModel("opus-5"),
+    "opus-4.8": gatewayModel("opus-4.8"),
+    "sonnet-5.5": gatewayModel("sonnet-5.5"),
+    "sonnet-5": gatewayModel("sonnet-5"),
+    "sonnet-4.6": gatewayModel("sonnet-4.6"),
+    "haiku-5.5": gatewayModel("haiku-5.5"),
+    "haiku-4.5": gatewayModel("haiku-4.5"),
     // DeepSeek streams reasoning natively (reasoning_content, normalized by
     // the Gateway to reasoning parts) — no extractReasoningMiddleware wrapper,
     // same as grok-4.3 above.
-    "deepseek-v4.1-flash-1017": gateway.languageModel(
-      "deepseek/deepseek-v4.1-flash-1017"
-    ),
-    "deepseek-v4.1-flash": gateway.languageModel(
-      "deepseek/deepseek-v4.1-flash"
-    ),
-    "deepseek-v4-pro": gateway.languageModel("deepseek/deepseek-v4-pro"),
-    "deepseek-v4-flash": gateway.languageModel("deepseek/deepseek-v4-flash"),
+    "deepseek-v4.1-flash-1017": gatewayModel("deepseek-v4.1-flash-1017"),
+    "deepseek-v4.1-flash": gatewayModel("deepseek-v4.1-flash"),
+    "deepseek-v4-pro": gatewayModel("deepseek-v4-pro"),
+    "deepseek-v4-flash": gatewayModel("deepseek-v4-flash"),
     // Moonshot and Alibaba stream reasoning natively too (reasoning_content,
     // normalized by the Gateway) — verified against the live gateway, no
     // <think> tags in the text stream, so no middleware wrapper.
-    "kimi-k3.1-pro": gateway.languageModel("moonshotai/kimi-k3.1-pro"),
-    "kimi-k3-fast": gateway.languageModel("moonshotai/kimi-k3-fast"),
-    "qwen4-max": gateway.languageModel("alibaba/qwen4-max"),
-    "qwen3.8-max-prime": gateway.languageModel("alibaba/qwen3.8-max-prime"),
-    "qwen3.8-max": gateway.languageModel("alibaba/qwen3.8-max"),
-    "qwen3.8-flash": gateway.languageModel("alibaba/qwen3.8-flash"),
-    "qwen3.7-flash": gateway.languageModel("alibaba/qwen3.7-flash"),
+    "kimi-k3.1-pro": gatewayModel("kimi-k3.1-pro"),
+    "kimi-k3-fast": gatewayModel("kimi-k3-fast"),
+    "qwen4-max": gatewayModel("qwen4-max"),
+    "qwen3.8-max-prime": gatewayModel("qwen3.8-max-prime"),
+    "qwen3.8-max": gatewayModel("qwen3.8-max"),
+    "qwen3.8-flash": gatewayModel("qwen3.8-flash"),
+    "qwen3.7-flash": gatewayModel("qwen3.7-flash"),
     // Mistral, Z.ai and Xiaomi stream reasoning natively through the gateway
     // (reasoning parts, no <think> tags in the text); Meta Muse keeps its
     // reasoning hidden (reasoning tokens billed, no reasoning text). Probed
     // 2026-10-29, so no extractReasoningMiddleware wrapper.
-    "muse-ember": gateway.languageModel("meta/muse-ember"),
-    "muse-wonder-1.0": gateway.languageModel("meta/muse-wonder-1.0"),
-    "muse-spark-1.3": gateway.languageModel("meta/muse-spark-1.3"),
-    "mistral-large-4": gateway.languageModel("mistral/mistral-large-4"),
-    "glm-5.3": gateway.languageModel("zai/glm-5.3"),
+    "muse-ember": gatewayModel("muse-ember"),
+    "muse-wonder-1.0": gatewayModel("muse-wonder-1.0"),
+    "muse-spark-1.3": gatewayModel("muse-spark-1.3"),
+    "mistral-large-4": gatewayModel("mistral-large-4"),
+    "glm-5.3": gatewayModel("glm-5.3"),
     // MiniMax M3.1 Flash streamed native reasoning parts with no <think> tags
     // in the text (probed 2026-10-29, unwrapped). The wrapper is kept as a
     // no-op guard in case a MiniMax route starts emitting literal tags; the
     // model is never told to emit them — usesReasoningTagMiddleware in
     // models.ts stays false for it.
     "minimax-m3.1-flash": wrapLanguageModel({
-      model: gateway.languageModel("minimax/minimax-m3.1-flash"),
+      model: gatewayModel("minimax-m3.1-flash"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
-    "mimo-v2.6-pro": gateway.languageModel("xiaomi/mimo-v2.6-pro"),
-    sonar: gateway.languageModel("perplexity/sonar"),
+    "mimo-v2.6-pro": gatewayModel("mimo-v2.6-pro"),
+    sonar: gatewayModel("sonar"),
     // sonar-pro and sonar-reasoning-pro are hidden from the picker but stay
     // registered so old chats and saved model cookies still resolve. Both ids
     // were removed from the gateway catalog; the gateway still accepts them but
@@ -160,7 +159,7 @@ export const myProvider = customProvider({
     // Sonar's rate instead of the retired Pro rates ($3/$15 and $2/$8 per 1M).
     // Plain Sonar emitted no <think> tags in the same probe, so no
     // extractReasoningMiddleware wrapper.
-    "sonar-pro": gateway.languageModel("perplexity/sonar"),
-    "sonar-reasoning-pro": gateway.languageModel("perplexity/sonar"),
+    "sonar-pro": gatewayModel("sonar-pro"),
+    "sonar-reasoning-pro": gatewayModel("sonar-reasoning-pro"),
   },
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import ru from "../../../messages/ru.json" with { type: "json" };
 import { entitlementsByUserType } from "../entitlements";
+import { GATEWAY_MODEL_IDS } from "../gateway-model-ids";
 import {
   anthropicModelIds,
   type ChatModel,
@@ -172,6 +173,24 @@ describe("text chat model registry wiring", () => {
         (id) => getModelById(id)?.provider !== "anthropic"
       )
     ).toEqual([]);
+  });
+});
+
+describe("gateway model id map", () => {
+  it.each(Object.entries(GATEWAY_MODEL_IDS))(
+    "serves %s through the gateway id %s",
+    (shortId, gatewayId) => {
+      expect(myProvider.languageModel(shortId).modelId).toBe(gatewayId);
+    }
+  );
+
+  it("has an entry for every text chat model visible in the UI", () => {
+    const mappedIds = new Set(Object.keys(GATEWAY_MODEL_IDS));
+    const missing = textChatModels
+      .filter((model) => !mappedIds.has(model.id))
+      .map((model) => model.id);
+
+    expect(missing).toEqual([]);
   });
 });
 
