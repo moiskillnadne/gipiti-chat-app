@@ -1461,6 +1461,41 @@ describe("the log line of a refusal", () => {
   });
 });
 
+describe("unrecognized tool types in the log line", () => {
+  beforeEach(() => {
+    forward.mockResolvedValue(jsonUpstream(CHAT_ANSWER));
+  });
+
+  it("logs a passed tool type outside the known set, lower-cased", async () => {
+    // Act
+    await post(
+      chatBody({
+        tools: [
+          { type: "function", function: { name: "f" } },
+          { type: "Foo_Tool" },
+        ],
+      })
+    );
+
+    // Assert
+    expect(console.info).toHaveBeenCalledWith(
+      "[public-api] request",
+      expect.objectContaining({ unrecognizedToolTypes: ["foo_tool"] })
+    );
+  });
+
+  it("leaves the field out when every tool is known", async () => {
+    // Act
+    await post(
+      chatBody({ tools: [{ type: "function", function: { name: "f" } }] })
+    );
+
+    // Assert
+    const [, fields] = vi.mocked(console.info).mock.calls[0];
+    expect(fields).not.toHaveProperty("unrecognizedToolTypes");
+  });
+});
+
 describe("hosted web search on Responses", () => {
   const searchBody = (model = "gpt-6-luna", extra: object = {}) => ({
     model,

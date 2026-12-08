@@ -1,7 +1,7 @@
 ---
 date: 2026-12-08
-status: accepted
-branch: feat/api-debt
+status: done
+branch: feat/public-api-tool-deny-list
 session: 1646cd48-07cb-4dce-ac05-916043b6407d
 ---
 
@@ -84,7 +84,9 @@ The debt lives in `Balance.topup_amount`, which may go negative. The subscriptio
 - every type starting with `web_search`, under the existing rule: only exact `web_search` on `/v1/responses` for a priced `openai/` model. Gemini under-reported its billable searches, and Grok ignores the cap. `web_search_options` stays refused;
 - the same checks inside a `namespace`. A namespace member may now be any type that is not denied.
 
-Stored references (`file_id`, `file_url`, `previous_response_id`, `conversation`, `prompt`) and file parts stay refused, as today. An unknown type passes: the gateway drops a type it does not know (probed). A fee it does report is charged, and the debt covers an overrun. A fee it does not report shows up only as `cost above the hold` if at all; that is the accepted risk.
+Departure: search-like types (`web_search*`, `google_search*`, `google_maps`, any `*_search` except `tool_search`, e.g. `x_search`) are refused with the search tools (billed per call, not priced); a `web_search` inside a namespace is refused (the estimate prices only a top-level one); types are compared case-insensitively.
+
+Stored references (`file_id`, `file_url`, `previous_response_id`, `conversation`, `prompt`) and file parts stay refused, as today. An unknown type passes: the gateway drops a type it does not know (probed). A fee it does report is charged, and the debt covers an overrun. A fee it does not report is invisible in the charge; that is the accepted risk, and the request log's `unrecognizedToolTypes` is how a new hosted tool is spotted. A namespace inside a namespace is refused.
 
 Docs: the docs page tools line (`messages/ru.json`), CLAUDE.md ("What is refused" and the debt in Billing / Public API), the `requirements.md` note, and a `spike-findings.md` line.
 

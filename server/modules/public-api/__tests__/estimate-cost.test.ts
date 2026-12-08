@@ -404,18 +404,26 @@ describe("estimateRequestCost refusals", () => {
     "code_interpreter",
     "image_generation",
     "file_search",
-    "computer_use",
-    "mcp",
-  ])("refuses the hosted tool %s", (type) => {
+    "x_search",
+  ])("refuses the denied tool %s", (type) => {
     // Act
     const result = refusal({ messages: [], tools: [{ type }] });
 
     // Assert
     expect(result).toMatchObject({ kind: "invalid", param: "tools[0]" });
     expect((result as { message: string }).message).toContain(
-      `The tool "${type}" is not supported yet`
+      type === "x_search" || type === "web_search_preview"
+        ? 'Only {"type": "web_search"} is supported'
+        : `The tool "${type}" is not supported`
     );
   });
+
+  it.each(["computer_use", "mcp", "unknown_tool_xyz"])(
+    "lets the tool %s through",
+    (type) => {
+      expect(refusal({ messages: [], tools: [{ type }] }).kind).toBe("ok");
+    }
+  );
 
   it("names the route and model rule when web_search is refused", () => {
     // Act
@@ -428,7 +436,7 @@ describe("estimateRequestCost refusals", () => {
       toolType: "web_search",
     });
     expect((result as { message: string }).message).toContain(
-      "only for OpenAI models on /v1/responses"
+      "on /v1/responses for OpenAI models"
     );
   });
 
@@ -453,7 +461,7 @@ describe("estimateRequestCost refusals", () => {
     // Act
     const result = refusal({
       messages: [],
-      tools: [{ type: "<script>alert(1)</script>" }],
+      tools: [{ type: "web_search<script>alert(1)</script>" }],
     });
 
     // Assert
