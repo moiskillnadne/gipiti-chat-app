@@ -25,6 +25,7 @@ pnpm check:characterization-diff # fails if an existing characterization test ch
 pnpm api:spec                    # regenerate server/api/v1/openapi.snapshot.json from the v1 contract
 pnpm vitest run lib/ai/__tests__/model-registry.test.ts   # single unit test file
 pnpm test                        # Playwright E2E (starts `pnpm dev` via webServer)
+pnpm test:ru-smoke               # Playwright smoke against the deployed site through a Russian mobile proxy (docs/ru-mobile-proxy-smoke.md)
 pnpm exec playwright test tests/e2e/login.test.ts         # single E2E file
 pnpm models:list                 # list AI Gateway models
 pnpm prompts:sync                # sync prompt library from Google Sheet
