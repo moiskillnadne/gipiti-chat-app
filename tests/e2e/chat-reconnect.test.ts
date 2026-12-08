@@ -2,6 +2,7 @@ import { expect, type Page, type Route, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { SEND_GRACE_AFTER_STOP_MS } from "@/components/composer/send-grace";
 import { chat, message, user } from "@/server/db/schema";
 import { TEST_URLS, TEST_USER, TIMEOUTS } from "../fixtures";
 import { LoginPage } from "../pages/auth";
@@ -166,6 +167,32 @@ const seedUnansweredChat = async (): Promise<string> => {
   } finally {
     await client.end();
   }
+};
+
+/**
+ * Runs in the page: clicks Stop and then, as soon as Send takes its slot, clicks
+ * Send, the way the second click of a double-click lands. Nothing but the app's
+ * own render sits between the two clicks. False when Send never appeared.
+ */
+const clickStopThenSendAtOnce = async (): Promise<boolean> => {
+  const SEND_WAIT_MS = 5000;
+  document
+    .querySelector<HTMLButtonElement>('[data-testid="stop-button"]')
+    ?.click();
+  const deadlineMs = performance.now() + SEND_WAIT_MS;
+  while (performance.now() < deadlineMs) {
+    const sendButton = document.querySelector<HTMLButtonElement>(
+      '[data-testid="send-button"]'
+    );
+    if (sendButton) {
+      sendButton.click();
+      return true;
+    }
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
+  }
+  return false;
 };
 
 const login = async (page: Page): Promise<void> => {
@@ -388,6 +415,39 @@ test.describe("Reconnecting to a turn", () => {
     expect(recorder.afterMessageIds).toHaveLength(1);
     await expect(page.getByTestId(ERROR_ROW_TEST_ID)).toHaveCount(0);
     await expect(page.getByText(PARTIAL_TEXT)).toBeVisible();
+  });
+
+  test("a click on Send right after Stop does not send the draft, a later one does", async ({
+    page,
+  }) => {
+    await page.route("**/api/chat/*/stop", (route) =>
+      route.fulfill({ status: 200, json: {} })
+    );
+    const recorder = await recordTurn(page, {
+      post: (route, postCount) =>
+        postCount === 1
+          ? fulfillWithCutStream(route)
+          : fulfillWithFullAnswer(route),
+      get: neverAnswer,
+    });
+    const draft = "черновик следующего вопроса";
+
+    await sendMessage(page, "вопрос");
+    await expect(page.getByTestId(NOTICE_TEST_ID)).toBeVisible();
+    await page.getByTestId(INPUT_TEST_ID).fill(draft);
+
+    const hasClickedSend = await page.evaluate(clickStopThenSendAtOnce);
+
+    expect(hasClickedSend).toBe(true);
+    await page.waitForTimeout(SEND_GRACE_AFTER_STOP_MS + 100);
+    await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(draft);
+    expect(recorder.userMessageIds).toHaveLength(1);
+
+    // The grace has passed: the same button sends.
+    await page.getByTestId("send-button").click();
+
+    await expect(page.getByText(FULL_TEXT, { exact: true })).toBeVisible();
+    expect(recorder.userMessageIds).toHaveLength(2);
   });
 
   test("a probe answered 401 ends the loop with the session row and asks no more", async ({
