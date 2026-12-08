@@ -1,5 +1,6 @@
 import {
   OUTPUT_CAP_FIELDS,
+  REASONING_BUDGET_PATHS,
   type RequestShape,
 } from "@/server/modules/public-api/estimate-cost";
 
@@ -13,13 +14,19 @@ import {
 const STRIPPED_TOP_LEVEL_FIELDS = ["models", "provider"] as const;
 
 /**
- * Everything the gateway reads from `providerOptions.gateway` (`order`,
- * `only`, `sort`, `models`, `byok`, `providerTimeouts`, `caching`, reporting
- * `user` and `tags`) changes routing, credentials or billing on our gateway
- * account, so the whole `gateway` key goes. Options of the model's own
- * provider (`providerOptions.openai`, ...) pass through.
+ * Fields stripped because they change what the request costs or reads beyond
+ * its priced tokens. `providerOptions` goes whole, not only its `gateway` key:
+ * the gateway's routing options sit there (`order`, `only`, `sort`, `models`,
+ * `byok`, `caching`, ...), and so do the model providers' own switches for
+ * priced extras (a thinking budget, hosted search, a priority tier), none of
+ * which the estimate sees. `service_tier` selects a priced tier (priority or
+ * flex) with a different rate.
  */
-const GATEWAY_PROVIDER_OPTIONS_KEY = "gateway";
+const STRIPPED_FIELDS = [
+  ...STRIPPED_TOP_LEVEL_FIELDS,
+  "providerOptions",
+  "service_tier",
+] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -29,10 +36,11 @@ export const isBackgroundRequest = (body: Record<string, unknown>): boolean =>
   body.background === true;
 
 /**
- * The JSON to forward: the gateway's model id, the output cap lowered to what
- * the reserved budget pays for (set in the client's own field, `max_tokens` /
- * `max_output_tokens` when it gave none), and without the gateway's own
- * routing options. Everything else is untouched.
+ * The JSON to forward: the gateway's model id, every output cap field lowered
+ * to what the reserved budget pays for (`max_tokens` / `max_output_tokens`
+ * set when the client gave none of its shape's), reasoning budgets lowered to
+ * that cap, `store: false` on Responses, and without the gateway's routing
+ * options, `providerOptions` and `service_tier`. Everything else is untouched.
  */
 export const prepareUpstreamBody = ({
   body,
@@ -47,39 +55,49 @@ export const prepareUpstreamBody = ({
 }): string => {
   const upstream: Record<string, unknown> = Object.fromEntries(
     Object.entries(body).filter(
-      ([field]) =>
-        !(STRIPPED_TOP_LEVEL_FIELDS as readonly string[]).includes(field)
+      ([field]) => !(STRIPPED_FIELDS as readonly string[]).includes(field)
     )
   );
   upstream.model = gatewayModelId;
-  if (isRecord(upstream.providerOptions)) {
-    const kept = Object.fromEntries(
-      Object.entries(upstream.providerOptions).filter(
-        ([provider]) => provider !== GATEWAY_PROVIDER_OPTIONS_KEY
-      )
-    );
-    upstream.providerOptions = kept;
-  }
-  if (
-    isRecord(upstream.providerOptions) &&
-    Object.keys(upstream.providerOptions).length === 0
-  ) {
-    upstream.providerOptions = undefined;
+  if (shape === "responses") {
+    // A stored response is a read of state the estimate does not price.
+    upstream.store = false;
   }
 
-  // Every cap field the client set is lowered, not just one: the gateway may
-  // read either, and the lower one must win.
-  const capFields = OUTPUT_CAP_FIELDS[shape];
-  const givenFields = capFields.filter(
+  // Every cap field the client set is lowered, whatever the route: the
+  // gateway may read any of them, and the lowest must win. The shape's own
+  // field is set when the client gave none of the shape's.
+  const givenFields = OUTPUT_CAP_FIELDS.filter(
     (field) => upstream[field] !== undefined && upstream[field] !== null
   );
-  const fieldsToSet =
-    givenFields.length > 0 ? givenFields : [defaultCapField(shape)];
+  const shapeFields = SHAPE_CAP_FIELDS[shape];
+  const hasShapeField = givenFields.some((field) =>
+    shapeFields.includes(field)
+  );
+  const fieldsToSet = hasShapeField
+    ? givenFields
+    : [...givenFields, defaultCapField(shape)];
   for (const field of fieldsToSet) {
     upstream[field] = outputCap;
   }
 
+  // A reasoning budget never exceeds the output cap it is priced under.
+  for (const [container, field] of REASONING_BUDGET_PATHS) {
+    const holder = upstream[container];
+    if (isRecord(holder) && typeof holder[field] === "number") {
+      upstream[container] = {
+        ...holder,
+        [field]: Math.min(holder[field], outputCap),
+      };
+    }
+  }
+
   return JSON.stringify(upstream);
+};
+
+const SHAPE_CAP_FIELDS: Record<RequestShape, readonly string[]> = {
+  chat: ["max_completion_tokens", "max_tokens"],
+  responses: ["max_output_tokens"],
 };
 
 const defaultCapField = (shape: RequestShape): string =>

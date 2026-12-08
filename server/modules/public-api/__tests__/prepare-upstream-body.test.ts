@@ -36,7 +36,6 @@ describe("prepareUpstreamBody", () => {
       stream: true,
       stream_options: { include_usage: true },
       user: "end-user-1",
-      providerOptions: { openai: { reasoningEffort: "low" } },
     };
 
     // Act
@@ -82,21 +81,12 @@ describe("prepareUpstreamBody", () => {
     });
   });
 
-  it("strips the gateway's routing, fallback and credential options", () => {
+  it("strips the gateway's routing and fallback options", () => {
     // Arrange
     const body = {
       messages: [],
       models: ["openai/other"],
       provider: { sort: "cost" },
-      providerOptions: {
-        gateway: {
-          order: ["a"],
-          only: ["b"],
-          byok: { x: [{ apiKey: "k" }] },
-          user: "u",
-        },
-        anthropic: { thinking: { type: "enabled" } },
-      },
     };
 
     // Act
@@ -105,15 +95,64 @@ describe("prepareUpstreamBody", () => {
     // Assert
     expect(upstream).not.toHaveProperty("models");
     expect(upstream).not.toHaveProperty("provider");
-    expect(upstream.providerOptions).toEqual({
-      anthropic: { thinking: { type: "enabled" } },
+  });
+
+  it("drops providerOptions entirely, the model providers' keys included", () => {
+    // Act
+    const upstream = prepare({
+      messages: [],
+      providerOptions: {
+        gateway: { order: ["a"], byok: { x: [{ apiKey: "k" }] } },
+        anthropic: { thinking: { type: "enabled", budgetTokens: 99_999 } },
+        openai: { serviceTier: "priority" },
+      },
+    });
+
+    // Assert
+    expect(upstream).not.toHaveProperty("providerOptions");
+  });
+
+  it("strips service_tier", () => {
+    expect(
+      prepare({ messages: [], service_tier: "priority" })
+    ).not.toHaveProperty("service_tier");
+  });
+
+  it("forces store: false on Responses and leaves chat bodies without it", () => {
+    // Act + Assert
+    expect(prepare({ input: "x", store: true }, "responses").store).toBe(false);
+    expect(prepare({ input: "x" }, "responses").store).toBe(false);
+    expect(prepare({ messages: [] })).not.toHaveProperty("store");
+  });
+
+  it("lowers a cap field of the other shape and still sets the shape's own", () => {
+    // Act
+    const chat = prepare({ messages: [], max_output_tokens: 9000 });
+    const responses = prepare(
+      { input: "x", max_tokens: 9000, max_completion_tokens: 8000 },
+      "responses"
+    );
+
+    // Assert
+    expect(chat).toMatchObject({ max_output_tokens: 500, max_tokens: 500 });
+    expect(responses).toMatchObject({
+      max_output_tokens: 500,
+      max_tokens: 500,
+      max_completion_tokens: 500,
     });
   });
 
-  it("drops providerOptions when only gateway options were in it", () => {
-    expect(
-      prepare({ providerOptions: { gateway: { caching: "auto" } } })
-    ).not.toHaveProperty("providerOptions");
+  it("lowers a reasoning budget to the output cap and keeps a lower one", () => {
+    // Act
+    const high = prepare({
+      messages: [],
+      reasoning: { max_tokens: 9000, effort: "high" },
+      thinking: { budget_tokens: 9000, budgetTokens: 100 },
+    });
+
+    // Assert
+    expect(high.reasoning).toEqual({ max_tokens: 500, effort: "high" });
+    expect(high.thinking).toEqual({ budget_tokens: 500, budgetTokens: 100 });
   });
 
   it("does not modify the parsed body it was given", () => {
@@ -122,6 +161,7 @@ describe("prepareUpstreamBody", () => {
       model: "x",
       models: ["a"],
       providerOptions: { gateway: {} },
+      reasoning: { max_tokens: 9000 },
     };
     const before = JSON.stringify(body);
 

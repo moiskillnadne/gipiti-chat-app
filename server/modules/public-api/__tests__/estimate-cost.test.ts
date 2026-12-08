@@ -8,7 +8,7 @@ import {
   estimateRequestCost,
   MIN_OUTPUT_TOKENS,
   resolveOutputCap,
-  TOKENS_PER_DATA_URL,
+  TOKENS_PER_IMAGE,
 } from "@/server/modules/public-api/estimate-cost";
 import type { ModelPricing } from "@/server/modules/public-api/model-pricing";
 
@@ -46,38 +46,123 @@ describe("estimateInputTokens", () => {
     expect(estimateInputTokens(body)).toBe(Math.ceil(bytes / 3));
   });
 
-  it("counts a data URL as a flat amount, not by its base64 length", () => {
+  const imagePart = (url: string) => ({
+    type: "image_url",
+    image_url: { url },
+  });
+  const dataImage = (length: number) =>
+    `data:image/png;base64,${"A".repeat(length)}`;
+
+  it("counts an inline image part as a flat amount, not by its base64", () => {
     // Arrange
-    const small = { c: [{ url: `data:image/png;base64,${"A".repeat(10)}` }] };
-    const huge = {
-      c: [{ url: `data:image/png;base64,${"A".repeat(1_000_000)}` }],
-    };
+    const small = { c: [imagePart(dataImage(10))] };
+    const huge = { c: [imagePart(dataImage(1_000_000))] };
 
     // Act + Assert
     expect(estimateInputTokens(huge)).toBe(estimateInputTokens(small));
-    expect(estimateInputTokens(huge)).toBeGreaterThanOrEqual(
-      TOKENS_PER_DATA_URL
+    expect(TOKENS_PER_IMAGE).toBe(3000);
+    expect(estimateInputTokens(huge)).toBeGreaterThanOrEqual(TOKENS_PER_IMAGE);
+  });
+
+  it("counts a remote image part the same flat amount", () => {
+    // Arrange
+    const remote = { c: [imagePart("https://example.com/a.png")] };
+    const inline = { c: [imagePart(dataImage(10))] };
+
+    // Act + Assert
+    expect(estimateInputTokens(remote)).toBeGreaterThanOrEqual(
+      TOKENS_PER_IMAGE
+    );
+    expect(estimateInputTokens(remote)).toBeLessThan(
+      estimateInputTokens(inline) + 50
     );
   });
 
-  it("counts every data URL separately", () => {
+  it("reads a string image_url and a Responses input_image", () => {
     // Arrange
-    const url = "data:image/png;base64,AAAA";
+    const chatString = {
+      c: [{ type: "image_url", image_url: dataImage(500) }],
+    };
+    const responses = {
+      input: [{ type: "input_image", image_url: dataImage(500_000) }],
+    };
 
-    // Act
-    const one = estimateInputTokens({ a: url });
-    const two = estimateInputTokens({ a: url, b: url });
-
-    // Assert
-    expect(two - one).toBeGreaterThanOrEqual(TOKENS_PER_DATA_URL);
+    // Act + Assert
+    expect(estimateInputTokens(chatString)).toBeLessThan(
+      TOKENS_PER_IMAGE + 100
+    );
+    expect(estimateInputTokens(responses)).toBeLessThan(TOKENS_PER_IMAGE + 100);
   });
 
-  it("does not take ordinary text that mentions data: for a data URL", () => {
+  it("counts every image part separately", () => {
+    // Arrange
+    const part = imagePart(dataImage(10));
+
+    // Act
+    const one = estimateInputTokens({ c: [part] });
+    const two = estimateInputTokens({ c: [part, part] });
+
+    // Assert
+    expect(two - one).toBeGreaterThanOrEqual(TOKENS_PER_IMAGE);
+  });
+
+  it.each([
+    [
+      "file_data of a file part",
+      (filler: string) => ({
+        type: "file",
+        file: { file_data: `data:application/pdf;base64,${filler}` },
+      }),
+    ],
+    [
+      "file_data of an input_file",
+      (filler: string) => ({
+        type: "input_file",
+        file_data: `data:application/pdf;base64,${filler}`,
+      }),
+    ],
+    [
+      "audio data",
+      (filler: string) => ({
+        type: "input_audio",
+        input_audio: { data: `data:audio/wav;base64,${filler}` },
+      }),
+    ],
+    [
+      "plain text that starts with data:,",
+      (filler: string) => ({ type: "text", text: `data:,${filler}` }),
+    ],
+    [
+      "a non-image data URL in an image part",
+      (filler: string) => ({
+        type: "image_url",
+        image_url: { url: `data:text/html;base64,${filler}` },
+      }),
+    ],
+    [
+      "a data:image string outside an image part",
+      (filler: string) => ({
+        type: "text",
+        text: `data:image/png;base64,${filler}`,
+      }),
+    ],
+  ])("does not shrink %s to a flat amount", (_name, buildPart) => {
+    // Arrange
+    const part = buildPart("B".repeat(300_000));
+
+    // Act
+    const tokens = estimateInputTokens({ c: [part] });
+
+    // Assert
+    expect(tokens).toBeGreaterThan(100_000);
+  });
+
+  it("does not take ordinary text that mentions data: for an image", () => {
     // Act
     const tokens = estimateInputTokens({ text: "the data: field" });
 
     // Assert
-    expect(tokens).toBeLessThan(TOKENS_PER_DATA_URL);
+    expect(tokens).toBeLessThan(TOKENS_PER_IMAGE);
   });
 });
 
@@ -193,6 +278,267 @@ describe("estimateRequestCost", () => {
 
   it("ignores n on the Responses shape", () => {
     expect(okEstimate({ input: "x", n: 99 }, "responses").choiceCount).toBe(1);
+  });
+});
+
+describe("estimateRequestCost refusals", () => {
+  const refusal = (
+    body: Record<string, unknown>,
+    shape: "chat" | "responses" = "chat"
+  ) => estimateRequestCost({ body, shape, pricing: PRICING });
+
+  it.each([
+    [
+      "a file_url on a file part",
+      {
+        messages: [
+          {
+            role: "user",
+            content: [{ type: "file", file: { file_url: "https://x/f.pdf" } }],
+          },
+        ],
+      },
+      "chat",
+      "messages[0].content[0].file.file_url",
+    ],
+    [
+      "a file_url on input_file",
+      { input: [{ type: "input_file", file_url: "https://x/f.pdf" }] },
+      "responses",
+      "input[0].file_url",
+    ],
+    [
+      "a file_id on a chat file part",
+      {
+        messages: [
+          {
+            role: "user",
+            content: [{ type: "file", file: { file_id: "file-1" } }],
+          },
+        ],
+      },
+      "chat",
+      "messages[0].content[0].file.file_id",
+    ],
+    [
+      "a file_id on an input_image",
+      { input: [{ type: "input_image", file_id: "file-1" }] },
+      "responses",
+      "input[0].file_id",
+    ],
+  ] as const)("refuses %s", (_name, body, shape, param) => {
+    // Act
+    const result = refusal(body as Record<string, unknown>, shape);
+
+    // Assert
+    expect(result).toMatchObject({ kind: "invalid", param });
+    expect((result as { message: string }).message).toContain("inline");
+  });
+
+  it.each([
+    ["previous_response_id", { input: "x", previous_response_id: "resp_1" }],
+    ["conversation", { input: "x", conversation: "conv_1" }],
+    ["prompt", { input: "x", prompt: { id: "pmpt_1" } }],
+  ])("refuses %s on Responses", (param, body) => {
+    expect(refusal(body, "responses")).toMatchObject({
+      kind: "invalid",
+      param,
+    });
+  });
+
+  it("does not touch a property named file_id inside a tool schema", () => {
+    // Arrange
+    const body = {
+      messages: [],
+      tools: [
+        {
+          type: "function",
+          function: {
+            name: "f",
+            parameters: { properties: { file_id: { type: "string" } } },
+          },
+        },
+      ],
+    };
+
+    // Act + Assert
+    expect(refusal(body).kind).toBe("ok");
+  });
+
+  it.each([
+    "web_search",
+    "web_search_preview",
+    "code_interpreter",
+    "image_generation",
+    "file_search",
+    "computer_use",
+    "mcp",
+    "custom",
+  ])("refuses the hosted tool %s", (type) => {
+    // Act
+    const result = refusal({ messages: [], tools: [{ type }] });
+
+    // Assert
+    expect(result).toMatchObject({ kind: "invalid", param: "tools" });
+    expect((result as { message: string }).message).toContain(
+      "not supported yet"
+    );
+  });
+
+  it("refuses one hosted tool among function tools", () => {
+    // Act
+    const result = refusal({
+      messages: [],
+      tools: [
+        { type: "function", function: { name: "f" } },
+        { type: "web_search" },
+      ],
+    });
+
+    // Assert
+    expect(result).toMatchObject({ kind: "invalid", param: "tools" });
+  });
+
+  it("refuses web_search_options", () => {
+    expect(refusal({ messages: [], web_search_options: {} })).toMatchObject({
+      kind: "invalid",
+      param: "web_search_options",
+    });
+  });
+
+  it("allows function tools and a flat tool with a function key but no type", () => {
+    // Act + Assert
+    expect(
+      refusal({
+        messages: [],
+        tools: [
+          { type: "function", function: { name: "f" } },
+          { function: { name: "g" } },
+        ],
+      }).kind
+    ).toBe("ok");
+    expect(
+      refusal(
+        {
+          input: "x",
+          tools: [{ type: "function", name: "f", parameters: {} }],
+        },
+        "responses"
+      ).kind
+    ).toBe("ok");
+  });
+
+  it("validates all three cap fields on every shape", () => {
+    // Act + Assert
+    expect(refusal({ max_output_tokens: 0 })).toMatchObject({
+      kind: "invalid",
+      param: "max_output_tokens",
+    });
+    expect(refusal({ input: "x", max_tokens: -1 }, "responses")).toMatchObject({
+      kind: "invalid",
+      param: "max_tokens",
+    });
+  });
+
+  it("takes the lowest of all three cap fields on every shape", () => {
+    // Act
+    const estimate = okEstimate({
+      max_completion_tokens: 900,
+      max_tokens: 700,
+      max_output_tokens: 300,
+    });
+    const responses = okEstimate(
+      { input: "x", max_output_tokens: 900, max_tokens: 200 },
+      "responses"
+    );
+
+    // Assert
+    expect(estimate.requestedOutputTokens).toBe(300);
+    expect(responses.requestedOutputTokens).toBe(200);
+  });
+});
+
+const outputUsdOf = (estimate: ReturnType<typeof okEstimate>): number =>
+  estimate.wantedUsd - estimate.inputTokens * PRICING.maxInputUsdPerToken;
+
+describe("a requested reasoning budget", () => {
+  it.each([
+    ["reasoning", "max_tokens"],
+    ["thinking", "budget_tokens"],
+    ["thinking", "budgetTokens"],
+  ])("is added to the output estimate (%s.%s)", (container, field) => {
+    // Arrange
+    const plain = okEstimate({ max_tokens: 1000 });
+
+    // Act
+    const withBudget = okEstimate({
+      max_tokens: 1000,
+      [container]: { [field]: 600 },
+    });
+
+    // Assert
+    expect(withBudget.reasoningBudgetTokens).toBe(600);
+    expect(outputUsdOf(withBudget) - outputUsdOf(plain)).toBeCloseTo(
+      600 * PRICING.maxOutputUsdPerToken,
+      12
+    );
+  });
+
+  it("counts at most the output cap", () => {
+    // Arrange
+    const plain = okEstimate({ max_tokens: 1000 });
+
+    // Act
+    const huge = okEstimate({
+      max_tokens: 1000,
+      thinking: { budget_tokens: 5_000_000 },
+    });
+
+    // Assert
+    expect(outputUsdOf(huge) - outputUsdOf(plain)).toBeCloseTo(
+      1000 * PRICING.maxOutputUsdPerToken,
+      12
+    );
+  });
+
+  it("is refused when it is not a positive integer", () => {
+    // Act
+    const result = estimateRequestCost({
+      body: { thinking: { budget_tokens: 0 } },
+      shape: "chat",
+      pricing: PRICING,
+    });
+
+    // Assert
+    expect(result).toMatchObject({
+      kind: "invalid",
+      param: "thinking.budget_tokens",
+    });
+  });
+
+  it("lowers the affordable cap so cap plus budget fit the reserved money", () => {
+    // Arrange
+    const estimate = okEstimate({
+      max_tokens: 4000,
+      reasoning: { max_tokens: 300 },
+    });
+    const inputUsd = estimate.inputTokens * PRICING.maxInputUsdPerToken;
+
+    // Act
+    const small = affordableOutputTokens({
+      budgetUsd: inputUsd + 1000 * PRICING.maxOutputUsdPerToken,
+      estimate,
+      pricing: PRICING,
+    });
+    const tight = affordableOutputTokens({
+      budgetUsd: inputUsd + 400 * PRICING.maxOutputUsdPerToken,
+      estimate,
+      pricing: PRICING,
+    });
+
+    // Assert
+    expect(small).toBe(700);
+    expect(tight).toBe(200);
   });
 });
 
