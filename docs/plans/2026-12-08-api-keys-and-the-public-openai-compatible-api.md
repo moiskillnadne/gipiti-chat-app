@@ -167,8 +167,15 @@ from it.
 - `revokeAllApiKeys(userId, reason, tx)` called inside the transactions of
   `revokeAllAuthSessions` (`server/modules/auth/queries/auth-sessions.ts`) and of
   `updateUserPassword` (`server/modules/users/queries/update-user-password.ts`).
-  `updateUserPassword` also serves `changePassword`, which must not revoke keys, so it
-  gets an explicit parameter and only `resetPassword` sets it.
+  `updateUserPassword` also serves `changePassword`, which must not revoke keys. As built,
+  `updateUserPassword` revokes by default and takes an optional `shouldKeepApiKeys`
+  (default `false`) that only `changePassword` sets to `true`: the reset call's exact
+  shape `{ userId, hashedPassword }` is pinned by `tests/characterization/auth-actions.test.ts`,
+  and a forgotten caller then fails safe. `endAllSessions` is the only caller of
+  `revokeAllAuthSessions` and always revokes (reason `logout_all`).
+  Key creation is refused when the account's token version changed since the password
+  check (`createApiKey` takes `expectedTokenVersion`, as `createAuthSession` does), so a
+  key cannot be issued with a password that a reset or logout-all just invalidated.
 - Integration tests for both paths and for "a plain password change leaves keys alive".
 - Characterization tests of the auth entry points must pass unchanged.
 

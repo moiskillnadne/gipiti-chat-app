@@ -47,7 +47,9 @@ export const revokeApiKey = async ({
 
 /**
  * Revokes every live key of the user and returns how many. Pass `tx` to run
- * inside the caller's transaction (password reset, log out everywhere).
+ * inside a caller's transaction. The password reset and "log out everywhere"
+ * do not use this: they call the query `revokeAllApiKeysOfUser` with their
+ * own transaction handle.
  */
 export const revokeAllApiKeys = ({
   userId,

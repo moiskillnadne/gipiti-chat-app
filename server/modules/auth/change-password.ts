@@ -64,6 +64,8 @@ export const changePassword = async ({
   const [updatedUser] = await updateUserPassword({
     userId,
     hashedPassword: generateHashedPassword(newPassword),
+    // A plain change by the signed-in owner leaves API keys alone.
+    shouldKeepApiKeys: true,
   });
 
   // The account was deleted while its password was being checked.

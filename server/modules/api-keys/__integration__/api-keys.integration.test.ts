@@ -43,6 +43,7 @@ const createKey = async (
   name = "key"
 ): Promise<Extract<CreateApiKeyResult, { kind: "created" }>> => {
   const result = await createApiKey({
+    expectedTokenVersion: 0,
     userId,
     name,
     spendLimitMinor: null,
@@ -88,6 +89,7 @@ describe("createApiKey", () => {
     }
 
     const eleventh = await createApiKey({
+      expectedTokenVersion: 0,
       userId,
       name: "one too many",
       spendLimitMinor: null,
@@ -119,18 +121,21 @@ describe("createApiKey", () => {
       .where(eq(apiKey.id, keys[1].apiKey.id));
 
     const first = await createApiKey({
+      expectedTokenVersion: 0,
       userId,
       name: "after revoke",
       spendLimitMinor: null,
       expiresAt: null,
     });
     const second = await createApiKey({
+      expectedTokenVersion: 0,
       userId,
       name: "after expiry",
       spendLimitMinor: null,
       expiresAt: null,
     });
     const third = await createApiKey({
+      expectedTokenVersion: 0,
       userId,
       name: "full again",
       spendLimitMinor: null,
@@ -151,6 +156,7 @@ describe("createApiKey", () => {
     const results = await Promise.all(
       [1, 2, 3].map((attempt) =>
         createApiKey({
+          expectedTokenVersion: 0,
           userId,
           name: `parallel ${attempt}`,
           spendLimitMinor: null,
@@ -172,6 +178,7 @@ describe("createApiKey", () => {
     const userId = await newUser();
 
     const result = await createApiKey({
+      expectedTokenVersion: 0,
       userId,
       name: "   ",
       spendLimitMinor: null,
@@ -184,6 +191,7 @@ describe("createApiKey", () => {
 
   it("answers user_not_found for an unknown account", async () => {
     const result = await createApiKey({
+      expectedTokenVersion: 0,
       userId: "00000000-0000-4000-8000-000000000000",
       name: "ghost",
       spendLimitMinor: null,
@@ -423,6 +431,7 @@ describe("editing expired keys and malformed ids", () => {
     const userId = await newUser();
     const soon = new Date(Date.now() + 60_000);
     const created = await createApiKey({
+      expectedTokenVersion: 0,
       userId,
       name: "short lived",
       spendLimitMinor: null,

@@ -52,8 +52,7 @@ export const isTopupEnabled = flag<boolean, UserEntities>({
 
 export const isApiKeysEnabled = flag<boolean, UserEntities>({
   key: "isApiKeysEnabled",
-  description:
-    "Controls whether API keys and the public API are available (turn on only after the key revocation on password reset is merged)",
+  description: "Controls whether API keys and the public API are available",
   // Fail closed: nothing about API keys is reachable until the owner turns
   // the flag on for allowlisted users.
   defaultValue: false,
