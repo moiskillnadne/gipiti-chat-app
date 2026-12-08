@@ -196,14 +196,28 @@ from it.
   request. It prices both amounts at `API_USAGE_MARKUP`, reads the key's spend since the
   start of the Moscow month, and atomically holds `min(wanted, free)` against both the
   account balance and the key's remaining limit (`api-budget-holds.ts`; the holds of
-  requests still running count). It returns `reserved` with `{ budgetUsd, heldMinor,
-  currencyCode, release }`, where `budgetUsd` is the most provider cost the request may
-  run up (the held amount converted back, rounded down, so its charge never exceeds
-  the hold), or `no_balance`, `pricing_unavailable` (no FX rate: the API refuses, unlike
-  the chat), `insufficient_balance` or `key_limit_reached`. The caller must `release()`
-  after the charge is written (idempotent, never rejects; the hold also expires with
-  its `ttlMs`) and take an `api` turn slot (`acquireTurnSlot({ kind: "api" })`, 8 per
-  account) as well.
+  requests still running count). After the hold it reads the balance and the key's spend
+  again and keeps the hold only if the balance did not drop and the spend did not rise
+  (a request charged and released in between is otherwise counted nowhere); otherwise it
+  releases and retries, up to 3 attempts. It returns `reserved` with `{ budgetUsd,
+  heldMinor, currencyCode, release }`, where `budgetUsd` is the most provider cost the
+  request may run up (the held amount converted back, rounded down), or `no_balance`,
+  `pricing_unavailable` (no FX rate: the API refuses, unlike the chat),
+  `insufficient_balance`, `key_limit_reached`, `contended` or `unavailable`. The caller
+  must `release()` after the charge is written (idempotent, never rejects; the hold also
+  expires with its `ttlMs`) and take an `api` turn slot (`acquireTurnSlot({ kind:
+  "api" })`, 8 per account) as well.
+- **Fail-closed holds.** When Redis is configured and the hold store fails for any
+  reason, `reserveApiBudget` answers `unavailable` and holds nothing; there is no
+  in-memory fallback (it would be per server instance, so N instances could each let a
+  request spend the whole balance). A Redis outage therefore makes the public API refuse
+  while the chat keeps working. This departs from this plan's earlier wording ("an
+  in-memory fallback as the turn slots have"). The in-memory backend is used only when
+  no Redis client is configured (local development and tests). The Lua script runs for
+  real in the `integration` CI job, which has a `redis:7` service (`TEST_REDIS_URL`);
+  locally that test is skipped.
+- The migration sets `lock_timeout = '5s'` for its transaction: a deploy that cannot get
+  the lock on `Transaction` fails and is retried instead of stalling every chat charge.
 - `spentThisMonth` of PR 2 now reads real numbers.
 - Unit and integration tests; `pnpm check:characterization-diff` must stay clean (the
   pinned behaviour of `chargeUsage` does not change).
@@ -242,6 +256,10 @@ from it.
   Blob store): charge written with the key id and markup 1.5, hold released, 402 on an
   empty balance and on a spent key limit, charge after a client abort, no charge and a
   released hold on an upstream 5xx.
+- `budgetUsd` guarantees "charge <= hold" only at the FX rate of the hold: `chargeUsage`
+  reads the rate again, so an hourly FX refresh in between, like a chat turn spending the
+  same balance without a hold, can end in the floor at zero (accepted in the risk table).
+- `reserveApiBudget` results: `contended` -> 429 with a short retry, `unavailable` -> 503.
 - Built on PR 4; opened once PR 4 is merged.
 
 ### PR 7. Web: keys page and the entry card

@@ -239,14 +239,9 @@ describe("sumApiKeySpendSince", () => {
 });
 
 describe("reserveApiBudget against the real database", () => {
-  const buildReserver = () => {
-    const memory = createMemoryHoldBackend();
-    const holdStore = createApiBudgetHoldStore({
-      primary: memory,
-      fallback: memory,
-    });
-    return createApiBudgetReserver({ holdStore: () => holdStore });
-  };
+  const buildReserver = (
+    holdStore = createApiBudgetHoldStore({ backend: createMemoryHoldBackend() })
+  ) => createApiBudgetReserver({ holdStore: () => holdStore });
 
   const baseInput = {
     wantedUsd: 5,
@@ -352,6 +347,42 @@ describe("reserveApiBudget against the real database", () => {
     expect(
       afterRelease.kind === "reserved" && afterRelease.reservation.heldMinor
     ).toBe(20_000);
+  });
+
+  it("holds no more than the real balance when a charge lands between the read and the hold", async () => {
+    // Arrange: the balance is 20 000 when it is read. Before the hold is taken,
+    // another request is charged 15 000 (charge committed, then its hold gone).
+    const userId = await seedUserWithBalance({ topupAmount: 20_000 });
+    const keyId = await seedApiKey(userId);
+    const innerStore = createApiBudgetHoldStore({
+      backend: createMemoryHoldBackend(),
+    });
+    let isChargeDone = false;
+    const racingStore = {
+      reserve: async (input: Parameters<typeof innerStore.reserve>[0]) => {
+        if (!isChargeDone) {
+          isChargeDone = true;
+          await chargeThroughKey(userId, keyId, 1);
+        }
+        return await innerStore.reserve(input);
+      },
+    };
+
+    // Act
+    const result = await buildReserver(racingStore).reserve({
+      ...baseInput,
+      userId,
+      apiKeyId: keyId,
+      keySpendLimitMinor: null,
+    });
+
+    // Assert: 20 000 - 15 000 = 5 000 is all that is real.
+    const realBalance = (await readBalance(userId)).topupAmount;
+    expect(realBalance).toBe(5000);
+    expect(result.kind).toBe("reserved");
+    expect(
+      result.kind === "reserved" && result.reservation.heldMinor
+    ).toBeLessThanOrEqual(realBalance);
   });
 
   it("answers no_balance for a user without a balance row", async () => {

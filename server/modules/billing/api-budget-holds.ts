@@ -6,9 +6,13 @@ import { getUpstashClient } from "@/server/integrations/redis/client";
  * its charge is written, so N parallel requests cannot each spend the whole
  * balance, and a key's monthly limit counts what is still running.
  *
- * Structured like `turn-slots.ts`: an atomic Redis backend, an in-memory backend
- * with the same semantics, and a store that falls back to memory for a request
- * when Redis fails.
+ * Structured like `turn-slots.ts`: an atomic Redis backend and an in-memory
+ * backend with the same semantics. Unlike the turn slots this is FAIL-CLOSED:
+ * when Redis is configured and fails for any reason, the store reports
+ * `unavailable` and the public API refuses the request (the chat is not
+ * affected). An in-memory fallback would be per server instance, so N instances
+ * would each let a request spend the whole balance. The in-memory backend is
+ * used only when no Redis client is configured (local development and tests).
  */
 
 /** Which side had too little free money for the minimum. */
@@ -62,12 +66,12 @@ export type StoreReserveResult =
       /** Idempotent, never rejects. */
       release: () => Promise<void>;
     }
-  | { kind: "short"; side: ApiBudgetShortSide; freeMinor: number };
+  | { kind: "short"; side: ApiBudgetShortSide; freeMinor: number }
+  /** The backend failed; nothing was held. */
+  | { kind: "unavailable" };
 
 type ApiBudgetHoldStoreOptions = {
-  primary: ApiBudgetHoldBackend;
-  /** Used when the primary backend fails, for the request that hit the failure. */
-  fallback: ApiBudgetHoldBackend;
+  backend: ApiBudgetHoldBackend;
   now?: () => number;
   generateHoldId?: () => string;
 };
@@ -123,8 +127,13 @@ local member = ARGV[7] .. ':' .. string.format('%d', held)
 local expiresAt = now + ttlMs
 redis.call('ZADD', KEYS[1], expiresAt, member)
 redis.call('ZADD', KEYS[2], expiresAt, member)
-redis.call('PEXPIRE', KEYS[1], ttlMs)
-redis.call('PEXPIRE', KEYS[2], ttlMs)
+-- A set is shared by every request of the account, and ttlMs differs per call:
+-- expire it at its largest score, never at this call's ttl, or a short hold
+-- would cut a longer one short.
+for _, key in ipairs(KEYS) do
+  local last = redis.call('ZRANGE', key, -1, -1, 'WITHSCORES')
+  redis.call('PEXPIREAT', key, string.format('%d', tonumber(last[2])))
+end
 return {${STATUS_HELD}, held}
 `;
 
@@ -263,13 +272,11 @@ export const createMemoryHoldBackend = (): ApiBudgetHoldBackend => {
 };
 
 /**
- * Holds money for API requests. A Redis failure on reserve neither lets the
- * request through unchecked nor blocks it: that request is held on the fallback
- * (in-memory) backend instead, which is exact within one process.
+ * Holds money for API requests. A backend failure is not worked around: the
+ * request gets `unavailable` and nothing is held.
  */
 export const createApiBudgetHoldStore = ({
-  primary,
-  fallback,
+  backend,
   now = Date.now,
   generateHoldId = () => crypto.randomUUID(),
 }: ApiBudgetHoldStoreOptions) => {
@@ -282,30 +289,27 @@ export const createApiBudgetHoldStore = ({
       nowMs: now(),
     };
 
-    let holder = primary;
     let result: BackendReserveResult;
     try {
-      result = await primary.reserve(holdInput);
+      result = await backend.reserve(holdInput);
     } catch (error) {
-      console.error("[api-budget] reserve failed, using in-memory holds", {
+      console.error("[api-budget] hold store unavailable", {
         userId: input.userId,
         apiKeyId: input.apiKeyId,
         error,
       });
-      holder = fallback;
-      result = await fallback.reserve(holdInput);
+      return { kind: "unavailable" };
     }
     if (result.kind === "short") {
       return result;
     }
 
-    const heldOn = holder;
     const { heldMinor } = result;
     let releasePromise: Promise<void> | undefined;
     const release = (): Promise<void> => {
       releasePromise ??= (async () => {
         try {
-          await heldOn.release({
+          await backend.release({
             userId: input.userId,
             apiKeyId: input.apiKeyId,
             holdId: holdInput.holdId,
@@ -334,16 +338,19 @@ export type ApiBudgetHoldStore = ReturnType<typeof createApiBudgetHoldStore>;
 
 let defaultStore: ApiBudgetHoldStore | undefined;
 
-/** The process-wide store: Redis when configured, memory otherwise. */
+/**
+ * The process-wide store: Redis when configured (fail-closed), memory only when
+ * no Redis client exists.
+ */
 export const getDefaultApiBudgetHoldStore = (): ApiBudgetHoldStore => {
   if (defaultStore) {
     return defaultStore;
   }
-  const fallback = createMemoryHoldBackend();
   const client = getUpstashClient();
   defaultStore = createApiBudgetHoldStore({
-    primary: client ? createRedisHoldBackend(client) : fallback,
-    fallback,
+    backend: client
+      ? createRedisHoldBackend(client)
+      : createMemoryHoldBackend(),
   });
   return defaultStore;
 };

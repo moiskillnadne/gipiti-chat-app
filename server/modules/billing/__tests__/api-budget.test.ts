@@ -27,6 +27,7 @@ import {
   createMemoryHoldBackend,
 } from "../api-budget-holds";
 
+const TTL_PATTERN = /ttlMs/;
 const WANTED_USD_PATTERN = /wantedUsd/;
 const MINIMUM_USD_PATTERN = /minimumUsd/;
 const USER_ID = "user-1";
@@ -35,10 +36,8 @@ const RUB_PRICING = { minorUnits: 2, fxRate: 100 };
 const NOW = new Date("2026-12-08T10:00:00Z");
 
 const buildReserver = () => {
-  const memory = createMemoryHoldBackend();
   const holdStore = createApiBudgetHoldStore({
-    primary: memory,
-    fallback: memory,
+    backend: createMemoryHoldBackend(),
   });
   return createApiBudgetReserver({ holdStore: () => holdStore });
 };
@@ -304,6 +303,183 @@ describe("reserveApiBudget", () => {
           })
         ).toBeLessThanOrEqual(heldMinor);
       }
+    }
+  });
+});
+
+const balanceOf = (total: number) => ({
+  currencyCode: "RUB",
+  subscriptionAmount: 0,
+  topupAmount: total,
+  total,
+});
+
+describe("reserveApiBudget re-reading after the hold", () => {
+  // One shared store, so a test can probe what is still held at the end.
+  const holdStore = () =>
+    createApiBudgetHoldStore({ backend: createMemoryHoldBackend() });
+
+  /** How much of the balance a fresh request can still hold. */
+  const probeFreeMinor = async (
+    reserver: ReturnType<typeof createApiBudgetReserver>
+  ): Promise<number> => {
+    getBalanceMock.mockReset();
+    getBalanceMock.mockResolvedValue(balanceOf(50_000));
+    const probe = await reserver.reserve({ ...baseInput, wantedUsd: 100 });
+    return probe.kind === "reserved" ? probe.reservation.heldMinor : 0;
+  };
+
+  beforeEach(() => {
+    getBalanceMock.mockReset();
+    getCurrencyPricingMock.mockReset();
+    sumApiKeySpendSinceMock.mockReset();
+    getCurrencyPricingMock.mockResolvedValue(RUB_PRICING);
+    sumApiKeySpendSinceMock.mockResolvedValue(new Map([[KEY_ID, 0]]));
+  });
+
+  it("reserves on the first attempt when the re-read is equal", async () => {
+    // Arrange
+    getBalanceMock.mockResolvedValue(balanceOf(50_000));
+    const reserver = createApiBudgetReserver({ holdStore });
+
+    // Act
+    const result = await reserver.reserve(baseInput);
+
+    // Assert: one read before the hold and one after.
+    expect(result.kind).toBe("reserved");
+    expect(getBalanceMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("accepts a higher balance on the re-read without a retry", async () => {
+    getBalanceMock
+      .mockResolvedValueOnce(balanceOf(50_000))
+      .mockResolvedValueOnce(balanceOf(80_000));
+
+    const result = await buildReserver().reserve(baseInput);
+
+    expect(result.kind).toBe("reserved");
+    expect(getBalanceMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("releases the hold and retries with fresh numbers when the balance dropped", async () => {
+    // Arrange: 50 000 is read, another request is charged 30 000 before the
+    // re-read, and the second attempt sees 20 000.
+    getBalanceMock
+      .mockResolvedValueOnce(balanceOf(50_000))
+      .mockResolvedValueOnce(balanceOf(20_000))
+      .mockResolvedValue(balanceOf(20_000));
+    const store = holdStore();
+    const reserver = createApiBudgetReserver({ holdStore: () => store });
+
+    // Act
+    const result = await reserver.reserve({ ...baseInput, wantedUsd: 10 });
+
+    // Assert: the first hold (50 000) was released, the second is within 20 000.
+    expect(result.kind === "reserved" && result.reservation.heldMinor).toBe(
+      20_000
+    );
+  });
+
+  it("retries when the key's spend rose between the read and the re-read", async () => {
+    // Arrange: limit 40 000; spend reads 0, then 15 000 on the re-read.
+    getBalanceMock.mockResolvedValue(balanceOf(50_000));
+    sumApiKeySpendSinceMock
+      .mockResolvedValueOnce(new Map([[KEY_ID, 0]]))
+      .mockResolvedValueOnce(new Map([[KEY_ID, 15_000]]))
+      .mockResolvedValue(new Map([[KEY_ID, 15_000]]));
+
+    // Act
+    const result = await buildReserver().reserve({
+      ...baseInput,
+      wantedUsd: 10,
+      keySpendLimitMinor: 40_000,
+    });
+
+    // Assert: the retry held only what the key had left.
+    expect(result.kind === "reserved" && result.reservation.heldMinor).toBe(
+      25_000
+    );
+  });
+
+  it("answers contended after three invalidated attempts and leaves no hold", async () => {
+    // Arrange: reads come as (read, re-read) pairs; each re-read is lower.
+    const reads = [50_000, 49_000, 48_000, 47_000, 46_000, 45_000];
+    for (const value of reads) {
+      getBalanceMock.mockResolvedValueOnce(balanceOf(value));
+    }
+    const store = holdStore();
+    const reserver = createApiBudgetReserver({ holdStore: () => store });
+
+    // Act
+    const result = await reserver.reserve(baseInput);
+
+    // Assert
+    expect(result).toEqual({ kind: "contended" });
+    expect(getBalanceMock).toHaveBeenCalledTimes(6);
+    expect(await probeFreeMinor(reserver)).toBe(50_000);
+  });
+
+  it("answers insufficient_balance when the balance fell below the minimum on the retry", async () => {
+    // Arrange: 50 000 read, 50 read after the hold, 50 on the retry; the
+    // minimum is $0.01 = 150 kopecks.
+    getBalanceMock
+      .mockResolvedValueOnce(balanceOf(50_000))
+      .mockResolvedValueOnce(balanceOf(50))
+      .mockResolvedValue(balanceOf(50));
+    const store = holdStore();
+    const reserver = createApiBudgetReserver({ holdStore: () => store });
+
+    // Act
+    const result = await reserver.reserve(baseInput);
+
+    // Assert
+    expect(result).toEqual({
+      kind: "insufficient_balance",
+      availableMinor: 50,
+      requiredMinor: 150,
+      currencyCode: "RUB",
+    });
+    expect(await probeFreeMinor(reserver)).toBe(50_000);
+  });
+
+  it("releases the hold when the re-read itself fails", async () => {
+    getBalanceMock
+      .mockResolvedValueOnce(balanceOf(50_000))
+      .mockRejectedValueOnce(new Error("db down"));
+    const store = holdStore();
+    const reserver = createApiBudgetReserver({ holdStore: () => store });
+
+    await expect(reserver.reserve(baseInput)).rejects.toThrow("db down");
+
+    expect(await probeFreeMinor(reserver)).toBe(50_000);
+  });
+
+  it("answers unavailable when the hold store fails", async () => {
+    getBalanceMock.mockResolvedValue(balanceOf(50_000));
+    const logError = vi.spyOn(console, "error").mockImplementation(vi.fn());
+    const failingStore = createApiBudgetHoldStore({
+      backend: {
+        reserve: () => Promise.reject(new Error("redis down")),
+        release: () => Promise.resolve(),
+      },
+    });
+
+    const result = await createApiBudgetReserver({
+      holdStore: () => failingStore,
+    }).reserve(baseInput);
+
+    expect(result).toEqual({ kind: "unavailable" });
+    logError.mockRestore();
+  });
+
+  it("throws for a ttl that is not a positive integer", async () => {
+    getBalanceMock.mockResolvedValue(balanceOf(50_000));
+    const reserver = buildReserver();
+
+    for (const ttlMs of [0, -1, 1.5, Number.NaN]) {
+      await expect(reserver.reserve({ ...baseInput, ttlMs })).rejects.toThrow(
+        TTL_PATTERN
+      );
     }
   });
 });
