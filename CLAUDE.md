@@ -258,6 +258,10 @@ See `.env.example` (`AUTH_SECRET`, `AI_GATEWAY_API_KEY`, `AI_GATEWAY_STT_API_KEY
 
 ## Agent skills
 
+### Subagents
+
+Each role runs on the model in its definition in `.claude/agents/`, whatever model the main session runs on: `coder` (Sonnet) writes code from a self-contained brief, `scout` (Haiku) searches the code read-only, `review` (Opus) is the critic. Built-in agents started without a model run on Sonnet (`CLAUDE_CODE_SUBAGENT_MODEL` in `.claude/settings.json`). The `PreToolUse` hook `scripts/hooks/guard-agent-model.mjs` refuses `general-purpose` agents, forks (they inherit the main model) and a `model` in the call that differs from the definition: never pass `model`; to change a role's model, edit its file. Workflow scripts are not covered by the hook.
+
 ### Issue tracker
 
 Issues live in Linear (team key `GIPITI`, e.g. GIPITI-98), via the Linear MCP tools. See `docs/agents/issue-tracker.md`.
