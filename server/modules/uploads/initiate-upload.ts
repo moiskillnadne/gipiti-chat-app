@@ -5,6 +5,7 @@ import {
   checkUploadStartRateLimit,
   getRateLimitResetSeconds,
 } from "@/server/http/rate-limit";
+import { getUploadFrontUrl } from "@/server/integrations/blob/blob-config";
 import {
   type ClientUploadRequest,
   signClientUpload,
@@ -30,6 +31,11 @@ export type InitiateUploadInput = {
   filename: string;
   sizeBytes: number;
   mediaType?: string;
+  /**
+   * The request came through our proxy, so the bytes go to its upload front
+   * (when `BLOB_UPLOAD_FRONT_URL` is set) instead of the store's host.
+   */
+  isBehindUploadFront: boolean;
 };
 
 export type InitiateUploadResult =
@@ -63,6 +69,7 @@ export const initiateUpload = async ({
   filename,
   sizeBytes,
   mediaType,
+  isBehindUploadFront,
 }: InitiateUploadInput): Promise<InitiateUploadResult> => {
   const limit = await checkUploadStartRateLimit(userId);
   if (!limit.success) {
@@ -112,6 +119,9 @@ export const initiateUpload = async ({
     mediaType: resolvedMediaType,
     maxSizeBytes,
     validUntil: expiresAt,
+    baseUrl: isBehindUploadFront
+      ? (getUploadFrontUrl() ?? undefined)
+      : undefined,
   });
 
   await insertUpload({

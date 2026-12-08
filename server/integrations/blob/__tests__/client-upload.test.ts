@@ -81,6 +81,30 @@ describe("signClientUpload", () => {
     });
   });
 
+  it("changes only the url when a base URL is given", async () => {
+    // Arrange
+    const input = {
+      pathname: PATHNAME,
+      mediaType: "text/csv",
+      maxSizeBytes: 5,
+      validUntil: NOW,
+    };
+
+    // Act
+    const direct = await signClientUpload(input);
+    const viaFront = await signClientUpload({
+      ...input,
+      baseUrl: "https://front.example.test/_blob-upload",
+    });
+
+    // Assert
+    expect(viaFront.url).toBe(
+      `https://front.example.test/_blob-upload/${PATHNAME}`
+    );
+    expect(viaFront.method).toBe(direct.method);
+    expect(viaFront.headers).toEqual(direct.headers);
+  });
+
   it("fails without a read-write token", async () => {
     // Arrange
     vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");

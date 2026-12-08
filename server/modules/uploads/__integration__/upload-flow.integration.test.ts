@@ -114,6 +114,7 @@ const startUpload = async ({
     filename,
     sizeBytes,
     mediaType,
+    isBehindUploadFront: false,
   });
   if (result.status !== "started") {
     throw new Error(`Expected a started upload, got ${result.status}`);
@@ -366,6 +367,7 @@ describe("starting, sending and completing an upload", () => {
       purpose: "chat_attachment",
       filename: "empty.pdf",
       sizeBytes: 0,
+      isBehindUploadFront: false,
     });
     const result = await completeUpload({ userId, uploadId: started.uploadId });
 
@@ -387,12 +389,14 @@ describe("starting, sending and completing an upload", () => {
       purpose: "chat_attachment",
       filename: "one-more.csv",
       sizeBytes: 10,
+      isBehindUploadFront: false,
     });
     const otherUser = await initiateUpload({
       userId: await newUser(),
       purpose: "chat_attachment",
       filename: "one-more.csv",
       sizeBytes: 10,
+      isBehindUploadFront: false,
     });
 
     // Assert

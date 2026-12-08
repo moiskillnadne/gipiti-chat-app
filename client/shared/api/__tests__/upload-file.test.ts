@@ -526,6 +526,7 @@ describe("uploadFile PUT timeout and logging", () => {
     const [, context] = vi.mocked(clientLog.error).mock.calls[0];
     expect(context).toEqual({
       purpose: "project_file",
+      target: "store",
       put: { kind: "sent", status: 403 },
       errorCode: "CONFLICT",
       sizeBytes: 3,
@@ -534,6 +535,61 @@ describe("uploadFile PUT timeout and logging", () => {
     expect(JSON.stringify(context)).not.toContain("secret-name");
     expect(JSON.stringify(context)).not.toContain("store.example.test");
     expect(JSON.stringify(context)).not.toContain("client-token");
+  });
+
+  it("logs target same_origin when the bytes went to this site's front", async () => {
+    // Arrange
+    vi.stubGlobal("window", {
+      location: { origin: "https://gipiti.ru" },
+    });
+    startUpload.mockResolvedValue({
+      ...startedUpload(),
+      upload: {
+        ...STORE_REQUEST,
+        url: "https://gipiti.ru/_blob-upload/u/user/upload/photo.png",
+      },
+    } as never);
+    vi.stubGlobal("fetch", storeAnswers(403));
+    completeUpload.mockRejectedValue(
+      new ORPCError("CONFLICT", { data: { reason: "upload_not_found" } })
+    );
+
+    // Act
+    await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+      timing: fastTiming,
+    });
+
+    // Assert
+    const [, context] = vi.mocked(clientLog.error).mock.calls[0];
+    expect(context).toMatchObject({ target: "same_origin" });
+    expect(JSON.stringify(context)).not.toContain("gipiti.ru");
+  });
+
+  it("logs target store when the page is on another origin than the store URL", async () => {
+    // Arrange
+    vi.stubGlobal("window", { location: { origin: "https://gipiti.ru" } });
+    startUpload.mockResolvedValue({
+      ...startedUpload(),
+      upload: {
+        ...STORE_REQUEST,
+        url: "https://blob.vercel-storage.com/u/user/upload/photo.png",
+      },
+    } as never);
+    vi.stubGlobal("fetch", storeAnswers(403));
+    completeUpload.mockRejectedValue(
+      new ORPCError("CONFLICT", { data: { reason: "upload_not_found" } })
+    );
+
+    // Act
+    await uploadFile(makeFile(), {
+      purpose: "chat_attachment",
+      timing: fastTiming,
+    });
+
+    // Assert
+    const [, context] = vi.mocked(clientLog.error).mock.calls[0];
+    expect(context).toMatchObject({ target: "store" });
   });
 
   it("logs a network error of the PUT", async () => {

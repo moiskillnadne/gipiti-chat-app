@@ -24,6 +24,11 @@ export type SignClientUploadInput = {
   mediaType: string;
   maxSizeBytes: number;
   validUntil: Date;
+  /**
+   * Where the client sends the `PUT` instead of the store's own URL (our
+   * proxy's upload front). The token and headers do not depend on it.
+   */
+  baseUrl?: string;
 };
 
 /**
@@ -31,13 +36,15 @@ export type SignClientUploadInput = {
  * larger than `maxSizeBytes`, until `validUntil`, and returns the request the
  * client has to make. The pathname is written once: a second `PUT` is refused.
  * `validUntil` is always passed, because the signer's own default is 30
- * seconds.
+ * seconds. `baseUrl` replaces only what precedes the pathname in the returned
+ * `url`.
  */
 export const signClientUpload = async ({
   pathname,
   mediaType,
   maxSizeBytes,
   validUntil,
+  baseUrl,
 }: SignClientUploadInput): Promise<ClientUploadRequest> => {
   const clientToken = await generateClientTokenFromReadWriteToken({
     token: readReadWriteToken(),
@@ -50,7 +57,7 @@ export const signClientUpload = async ({
 
   return {
     method: "PUT",
-    url: `${getBlobApiUrl()}/${pathname}`,
+    url: `${baseUrl ?? getBlobApiUrl()}/${pathname}`,
     headers: {
       authorization: `Bearer ${clientToken}`,
       "x-api-version": BLOB_API_VERSION,
