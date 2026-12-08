@@ -73,7 +73,7 @@ Code under `server/modules/` may not import `next` (`next/headers`, `next/server
 ### AI integration
 
 - Model registry: `lib/ai/models.ts` — every model's capabilities (attachments, `pdfAttachments`, `toolCalling`, thinking config, image/video gen configs, `isVisibleInUI`) plus helpers (`isImageGenerationModel`, `isVideoGenerationModel`, `supportsToolCalling`, gateway-id maps…). UI visibility list in `lib/ai/entitlements.ts`. `lib/ai/__tests__/model-registry.test.ts` guards registry consistency.
-- Providers: `lib/ai/providers.ts`; system prompts: `lib/ai/prompts.ts`; tools: `lib/ai/tools/` (web search, URL extract, calculator, generateImage, generatePdf/Docx/Markdown/Txt/Csv).
+- Providers: `lib/ai/providers.ts`, which reads every gateway model id from `lib/ai/gateway-model-ids.ts` (short id → gateway id, the one place they are written; the public API uses it too). A snapshot in `lib/ai/__tests__/model-registry.test.ts` pins them: after adding or deliberately changing an id, update it with `pnpm vitest run lib/ai/__tests__/model-registry.test.ts -u`; system prompts: `lib/ai/prompts.ts`; tools: `lib/ai/tools/` (web search, URL extract, calculator, generateImage, generatePdf/Docx/Markdown/Txt/Csv).
 - Recipes for adding a model, a tool, or changing the DB schema: `repo-recipes` skill (`.claude/skills/repo-recipes/SKILL.md`).
 
 ### Chat request flow (`POST /api/chat`, `app/(chat)/api/chat/route.ts`, 800s max)

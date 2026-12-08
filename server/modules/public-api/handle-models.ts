@@ -6,14 +6,13 @@ import {
   type RateLimitResult,
   recordPublicApiBadKeyAttempt,
 } from "@/server/http/rate-limit";
-import {
-  type GatewayCatalog,
-  getGatewayCatalog,
-} from "@/server/integrations/ai-gateway/catalog";
+import { getGatewayCatalog } from "@/server/integrations/ai-gateway/catalog";
+import type { GatewayCatalog } from "@/server/integrations/ai-gateway/parse-catalog";
 import {
   type ApiKeyRefusal,
   authenticateApiKey,
   isBadKeyRefusal,
+  type LookupPermission,
 } from "@/server/modules/public-api/authenticate-key";
 import {
   buildPublicApiErrorResponse,
@@ -54,6 +53,26 @@ const rateLimitedResponse = (limit: RateLimitResult): Response =>
     retryAfterSeconds: getRateLimitResetSeconds(limit.reset),
   });
 
+/**
+ * The per-address budget of key lookups, only looked at (a lookup that finds
+ * a working key costs nothing). No known address, no limiting.
+ */
+const checkLookupBudget = async (
+  clientIp: string | null
+): Promise<LookupPermission> => {
+  if (!clientIp) {
+    return { isAllowed: true };
+  }
+  const budget = await checkPublicApiBadKeyIpLimit(clientIp);
+
+  return budget.success
+    ? { isAllowed: true }
+    : {
+        isAllowed: false,
+        retryAfterSeconds: getRateLimitResetSeconds(budget.reset),
+      };
+};
+
 const scheduleKeyUse = (
   runAfterResponse: PublicApiRequestDeps["runAfterResponse"],
   keyId: string,
@@ -92,9 +111,10 @@ const modelListResponse = (catalog: GatewayCatalog): Response =>
 
 /**
  * `GET /v1/models` of the public API: a plain `Request` in, a `Response` out.
- * The order is the cheap checks first: the address's bad-key budget (before
- * any database lookup), the key, the per-key and per-account limits, then
- * the catalog. Every failure is in OpenAI's error format. The key and the
+ * The order is the cheap checks first: the key's shape, the address's budget
+ * of key lookups (only for a well-formed key, right before the lookup by
+ * hash), the key itself, the per-key and per-account limits, then the
+ * catalog. Every failure is in OpenAI's error format. The key and the
  * `Authorization` header never reach a log or a message.
  */
 export const handleModelsRequest = async (
@@ -106,18 +126,17 @@ export const handleModelsRequest = async (
   let apiKeyId: string | null = null;
 
   try {
-    if (deps.clientIp) {
-      const addressBudget = await checkPublicApiBadKeyIpLimit(deps.clientIp);
-      if (!addressBudget.success) {
-        return rateLimitedResponse(addressBudget);
-      }
-    }
-
     const authentication = await authenticateApiKey({
       authorizationHeader: request.headers.get("authorization"),
       isEnabledForUser: deps.isEnabledForUser,
+      checkLookupAllowed: () => checkLookupBudget(deps.clientIp),
       now: now(),
     });
+    if (authentication.kind === "lookup_limited") {
+      return buildPublicApiErrorResponse("rate_limit_exceeded", {
+        retryAfterSeconds: authentication.retryAfterSeconds,
+      });
+    }
     if (authentication.kind !== "authenticated") {
       if (isBadKeyRefusal(authentication.kind) && deps.clientIp) {
         await recordPublicApiBadKeyAttempt(deps.clientIp);

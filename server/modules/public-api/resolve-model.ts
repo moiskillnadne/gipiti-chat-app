@@ -1,7 +1,7 @@
 import { GATEWAY_MODEL_IDS } from "@/lib/ai/gateway-model-ids";
 import type { ChatModel, ModelProvider } from "@/lib/ai/models";
 import { pickableChatModels } from "@/lib/ai/pickable-models";
-import type { GatewayCatalog } from "@/server/integrations/ai-gateway/catalog";
+import type { GatewayCatalog } from "@/server/integrations/ai-gateway/parse-catalog";
 import {
   getModelPricing,
   type ModelPricing,

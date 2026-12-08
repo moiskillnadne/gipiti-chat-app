@@ -60,6 +60,11 @@ export const PUBLIC_API_ERRORS = {
     type: "invalid_request_error",
     message: "Такого адреса нет. / Unknown request URL.",
   },
+  method_not_allowed: {
+    status: 405,
+    type: "invalid_request_error",
+    message: "Метод не поддерживается. / Method not allowed.",
+  },
   rate_limit_exceeded: {
     status: 429,
     type: "rate_limit_error",
@@ -97,7 +102,10 @@ export type PublicApiErrorBody = {
  */
 export const buildPublicApiErrorResponse = (
   code: PublicApiErrorCode,
-  { retryAfterSeconds }: { retryAfterSeconds?: number } = {}
+  {
+    retryAfterSeconds,
+    extraHeaders,
+  }: { retryAfterSeconds?: number; extraHeaders?: Record<string, string> } = {}
 ): Response => {
   const definition: PublicApiErrorDefinition = PUBLIC_API_ERRORS[code];
   const body: PublicApiErrorBody = {
@@ -112,6 +120,9 @@ export const buildPublicApiErrorResponse = (
     "Content-Type": "application/json",
     "Cache-Control": "no-store",
   });
+  for (const [name, value] of Object.entries(extraHeaders ?? {})) {
+    headers.set(name, value);
+  }
   if (definition.status === 429 && retryAfterSeconds !== undefined) {
     headers.set(
       "Retry-After",

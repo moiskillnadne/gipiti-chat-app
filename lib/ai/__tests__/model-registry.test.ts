@@ -184,6 +184,12 @@ describe("gateway model id map", () => {
     }
   );
 
+  // Changing an existing gateway id is a deliberate act: update the snapshot
+  // with `pnpm vitest run lib/ai/__tests__/model-registry.test.ts -u`.
+  it("keeps every gateway id as it was", () => {
+    expect(GATEWAY_MODEL_IDS).toMatchSnapshot();
+  });
+
   it("has an entry for every text chat model visible in the UI", () => {
     const mappedIds = new Set(Object.keys(GATEWAY_MODEL_IDS));
     const missing = textChatModels

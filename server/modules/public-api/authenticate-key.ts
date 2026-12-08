@@ -24,19 +24,23 @@ export type ApiKeyRefusal =
 
 export type ApiKeyAuthentication =
   | { kind: "authenticated"; apiKey: AuthenticatedApiKey; userId: string }
+  /** The caller's address spent its budget for key lookups; nothing was read. */
+  | { kind: "lookup_limited"; retryAfterSeconds: number }
   | { kind: ApiKeyRefusal };
 
+/** The answer of the injected step that guards the database lookup. */
+export type LookupPermission =
+  | { isAllowed: true }
+  | { isAllowed: false; retryAfterSeconds: number };
+
 /**
- * Refusals that say the caller does not hold a working key. They count
- * against the per-IP limiter for bad keys; the others are about an account
- * whose key is genuine.
+ * Refusals that count against the per-address budget of key lookups: a
+ * well-formed key that cost a lookup and did not work. `missing` and
+ * `malformed` cost no database work and are never counted; the others are
+ * about an account whose key is genuine.
  */
 export const isBadKeyRefusal = (kind: ApiKeyAuthentication["kind"]): boolean =>
-  kind === "missing" ||
-  kind === "malformed" ||
-  kind === "unknown" ||
-  kind === "revoked" ||
-  kind === "expired";
+  kind === "unknown" || kind === "revoked" || kind === "expired";
 
 const BEARER_HEADER = /^Bearer\s+(\S+)$/i;
 
@@ -54,16 +58,24 @@ const readBearerToken = (authorizationHeader: string | null): string | null => {
  * database, no session is trusted), then the feature flag for the owner,
  * which the caller passes in (this module may not import the flag).
  *
+ * `checkLookupAllowed` is a step injected by the caller (the per-address
+ * limiter): it runs only for a well-formed key, right before the lookup by
+ * hash, so `missing` and `malformed` never reach it. The accepted cost: an
+ * address over its budget is refused here even with a valid key, because the
+ * budget exists to bound lookups of unknown hashes, not to guess-proof keys.
+ *
  * The balance is not checked here: that is the budget step of the paid
  * endpoints. Never throws for bad input; a database failure does throw.
  */
 export const authenticateApiKey = async ({
   authorizationHeader,
   isEnabledForUser,
+  checkLookupAllowed,
   now,
 }: {
   authorizationHeader: string | null;
   isEnabledForUser: (userId: string) => Promise<boolean>;
+  checkLookupAllowed: () => Promise<LookupPermission>;
   now: Date;
 }): Promise<ApiKeyAuthentication> => {
   const token = readBearerToken(authorizationHeader);
@@ -72,6 +84,14 @@ export const authenticateApiKey = async ({
   }
   if (!isWellFormedApiKey(token)) {
     return { kind: "malformed" };
+  }
+
+  const lookupPermission = await checkLookupAllowed();
+  if (!lookupPermission.isAllowed) {
+    return {
+      kind: "lookup_limited",
+      retryAfterSeconds: lookupPermission.retryAfterSeconds,
+    };
   }
 
   const row = await getApiKeyByHash(hashApiKey(token));

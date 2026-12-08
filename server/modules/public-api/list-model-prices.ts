@@ -1,5 +1,5 @@
 import { API_USAGE_MARKUP } from "@/lib/billing/constants";
-import type { GatewayCatalog } from "@/server/integrations/ai-gateway/catalog";
+import type { GatewayCatalog } from "@/server/integrations/ai-gateway/parse-catalog";
 import { usdPerTokenToMinorPerMillion } from "@/server/modules/public-api/price-per-million";
 import {
   listPublicModels,

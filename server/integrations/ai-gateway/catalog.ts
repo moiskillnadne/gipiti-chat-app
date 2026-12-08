@@ -1,5 +1,10 @@
 import { z } from "zod/v4";
 
+import {
+  type GatewayCatalog,
+  type GatewayCatalogEntry,
+  parseGatewayCatalog,
+} from "@/server/integrations/ai-gateway/parse-catalog";
 import { getUpstashClient } from "@/server/integrations/redis/client";
 
 /** The public catalog; it needs no credentials. */
@@ -15,129 +20,9 @@ export const CATALOG_FRESH_FOR_MS = 60 * 60 * 1000;
  */
 const CATALOG_REDIS_TTL_SECONDS = 24 * 60 * 60;
 
-const CATALOG_REDIS_KEY = "ai-gateway:catalog:v1";
+const CATALOG_REDIS_KEY = "ai-gateway:catalog:v2";
 const CATALOG_FETCH_TIMEOUT_MS = 8000;
 const CATALOG_RETRY_BACKOFF_MS = 30 * 1000;
-const LANGUAGE_MODEL_TYPE = "language";
-
-/** One token-count tier: the price that applies from `minTokens` upwards. */
-export type GatewayPriceTier = {
-  minTokens: number;
-  usdPerToken: number;
-};
-
-/**
- * What the app uses of a language model's price. Every number is USD per
- * token (the catalog calls them strings; `0.00000025` is $0.25 per million).
- * `null` means the catalog states no usable price.
- */
-export type GatewayModelPricing = {
-  inputUsdPerToken: number | null;
-  outputUsdPerToken: number | null;
-  inputCacheReadUsdPerToken: number | null;
-  inputTiers: GatewayPriceTier[];
-  outputTiers: GatewayPriceTier[];
-  /** True when the price depends on the provider that serves the request. */
-  variesByProvider: boolean;
-};
-
-export type GatewayCatalogEntry = {
-  /** The gateway's id, `provider/model`. */
-  id: string;
-  name: string | null;
-  ownedBy: string | null;
-  pricing: GatewayModelPricing;
-};
-
-/** The language models of the catalog by gateway id. */
-export type GatewayCatalog = ReadonlyMap<string, GatewayCatalogEntry>;
-
-/** A price as the catalog writes it: a decimal string, or something else. */
-const parsePrice = (value: unknown): number | null => {
-  if (typeof value !== "string" || value.trim() === "") {
-    return null;
-  }
-  const parsed = Number(value);
-
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-};
-
-const tierSchema = z.object({
-  cost: z.unknown(),
-  min: z.number().optional(),
-});
-
-const parseTiers = (value: unknown): GatewayPriceTier[] => {
-  const parsedList = z.array(tierSchema).safeParse(value);
-  if (!parsedList.success) {
-    return [];
-  }
-
-  return parsedList.data.flatMap((tier) => {
-    const usdPerToken = parsePrice(tier.cost);
-
-    return usdPerToken === null
-      ? []
-      : [{ minTokens: tier.min ?? 0, usdPerToken }];
-  });
-};
-
-// Strict about what the app uses (id, type), loose about the rest: the
-// catalog holds dozens of pricing keys of other model kinds and adds more.
-const rawPricingSchema = z.looseObject({
-  input: z.unknown().optional(),
-  output: z.unknown().optional(),
-  input_cache_read: z.unknown().optional(),
-  input_tiers: z.unknown().optional(),
-  output_tiers: z.unknown().optional(),
-  varies_by_provider: z.unknown().optional(),
-});
-
-const rawEntrySchema = z.looseObject({
-  id: z.string().min(1),
-  type: z.string(),
-  name: z.string().optional(),
-  owned_by: z.string().optional(),
-  pricing: rawPricingSchema.optional(),
-});
-
-const rawCatalogSchema = z.looseObject({ data: z.array(z.unknown()) });
-
-const toEntry = (raw: z.infer<typeof rawEntrySchema>): GatewayCatalogEntry => ({
-  id: raw.id,
-  name: raw.name ?? null,
-  ownedBy: raw.owned_by ?? null,
-  pricing: {
-    inputUsdPerToken: parsePrice(raw.pricing?.input),
-    outputUsdPerToken: parsePrice(raw.pricing?.output),
-    inputCacheReadUsdPerToken: parsePrice(raw.pricing?.input_cache_read),
-    inputTiers: parseTiers(raw.pricing?.input_tiers),
-    outputTiers: parseTiers(raw.pricing?.output_tiers),
-    variesByProvider: raw.pricing?.varies_by_provider === true,
-  },
-});
-
-/**
- * Reads the catalog's response body into language-model entries. One entry
- * that does not fit the schema is skipped, not the whole catalog; a body that
- * is not a catalog at all, or has no language model, is an error, so a
- * broken response never replaces a good copy.
- */
-export const parseGatewayCatalog = (body: unknown): GatewayCatalogEntry[] => {
-  const envelope = rawCatalogSchema.parse(body);
-  const entries = envelope.data.flatMap((candidate) => {
-    const parsed = rawEntrySchema.safeParse(candidate);
-
-    return parsed.success && parsed.data.type === LANGUAGE_MODEL_TYPE
-      ? [toEntry(parsed.data)]
-      : [];
-  });
-  if (entries.length === 0) {
-    throw new Error("The gateway catalog has no language model");
-  }
-
-  return entries;
-};
 
 const tierOutputSchema = z.object({
   minTokens: z.number(),

@@ -19,11 +19,13 @@ const API_KEY_CREATE_LIMIT = 10;
 const API_KEY_CREATE_WINDOW = "1 h";
 
 // Public API (/api/public/v1/*): requests per key and per account per sliding
-// window, and requests with a bad key per client address.
+// window, and database lookups of keys that turned out not to work, per
+// client address (it bounds lookups of unknown hashes, not guessing: a key has
+// about 238 bits of entropy).
 const PUBLIC_API_KEY_LIMIT = 120;
 const PUBLIC_API_ACCOUNT_LIMIT = 300;
 const PUBLIC_API_WINDOW = "1 m";
-const PUBLIC_API_BAD_KEY_IP_LIMIT = 20;
+const PUBLIC_API_BAD_KEY_IP_LIMIT = 100;
 const PUBLIC_API_BAD_KEY_IP_WINDOW = "10 m";
 
 /** A new email verification code can be asked for once in this many seconds. */
@@ -169,8 +171,9 @@ if (upstashClient) {
     prefix: "ratelimit:public-api-account",
   });
 
-  // Requests that came with a missing, malformed, unknown, revoked or expired
-  // key, from one address. Slows down key guessing before the database.
+  // Well-formed keys from one address that were unknown, revoked or expired.
+  // Once spent, that address is refused before the next key lookup, whatever
+  // key it brings: the limiter bounds database lookups of unknown hashes.
   publicApiBadKeyIpRateLimiter = new Ratelimit({
     redis: upstashClient,
     limiter: Ratelimit.slidingWindow(
@@ -643,8 +646,8 @@ export const checkPublicApiAccountRateLimit = (
   });
 
 /**
- * Whether a client address has already sent too many requests with a bad key
- * and so is refused before any database lookup. Only looks: nothing is
+ * Whether a client address has already sent too many keys that did not work
+ * and so is refused before the next key lookup. Only looks: nothing is
  * counted (see `recordPublicApiBadKeyAttempt`). Allowed when the limiter
  * cannot be checked.
  * @param ip A valid IP address, as returned by `getClientIp`

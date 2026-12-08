@@ -50,6 +50,7 @@ const authenticate = (secret: string, isEnabled = true) =>
   authenticateApiKey({
     authorizationHeader: `Bearer ${secret}`,
     isEnabledForUser: () => Promise.resolve(isEnabled),
+    checkLookupAllowed: () => Promise.resolve({ isAllowed: true }),
     now: NOW,
   });
 

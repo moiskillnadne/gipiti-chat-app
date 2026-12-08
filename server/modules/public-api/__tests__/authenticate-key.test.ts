@@ -6,7 +6,11 @@ import { generateApiKey } from "@/server/modules/api-keys/key-format";
 import { getApiKeyByHash } from "@/server/modules/api-keys/queries/get-api-key-by-hash";
 import { getUserById } from "@/server/modules/users/queries/get-by-id";
 
-import { authenticateApiKey, isBadKeyRefusal } from "../authenticate-key";
+import {
+  authenticateApiKey,
+  isBadKeyRefusal,
+  type LookupPermission,
+} from "../authenticate-key";
 
 vi.mock("@/server/modules/api-keys/queries/get-api-key-by-hash", () => ({
   getApiKeyByHash: vi.fn(),
@@ -40,15 +44,22 @@ const owner = (emailVerified: boolean): User =>
   ({ id: USER_ID, emailVerified }) as User;
 
 const isEnabledForUser = vi.fn<(userId: string) => Promise<boolean>>();
+const checkLookupAllowed = vi.fn<() => Promise<LookupPermission>>();
 
 const authenticate = (authorizationHeader: string | null) =>
-  authenticateApiKey({ authorizationHeader, isEnabledForUser, now: NOW });
+  authenticateApiKey({
+    authorizationHeader,
+    isEnabledForUser,
+    checkLookupAllowed,
+    now: NOW,
+  });
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getApiKeyByHash).mockResolvedValue(keyRow());
   vi.mocked(getUserById).mockResolvedValue(owner(true));
   isEnabledForUser.mockResolvedValue(true);
+  checkLookupAllowed.mockResolvedValue({ isAllowed: true });
 });
 
 describe("authenticateApiKey", () => {
@@ -98,6 +109,7 @@ describe("authenticateApiKey", () => {
     // Assert
     expect(result).toEqual({ kind: "missing" });
     expect(getApiKeyByHash).not.toHaveBeenCalled();
+    expect(checkLookupAllowed).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -119,10 +131,36 @@ describe("authenticateApiKey", () => {
 
       // Assert
       expect(result).toEqual({ kind: "malformed" });
+      expect(checkLookupAllowed).not.toHaveBeenCalled();
       expect(getApiKeyByHash).not.toHaveBeenCalled();
       expect(getUserById).not.toHaveBeenCalled();
     }
   );
+
+  it("asks the lookup step before the lookup by hash", async () => {
+    // Act
+    await authenticate(`Bearer ${SECRET}`);
+
+    // Assert
+    expect(checkLookupAllowed).toHaveBeenCalledOnce();
+    expect(checkLookupAllowed.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(getApiKeyByHash).mock.invocationCallOrder[0]
+    );
+  });
+
+  it("refuses a valid key from an address over its lookup budget, with no database call", async () => {
+    // The accepted cost of the limiter: it bounds lookups of unknown hashes.
+    checkLookupAllowed.mockResolvedValue({
+      isAllowed: false,
+      retryAfterSeconds: 90,
+    });
+
+    expect(await authenticate(`Bearer ${SECRET}`)).toEqual({
+      kind: "lookup_limited",
+      retryAfterSeconds: 90,
+    });
+    expect(getApiKeyByHash).not.toHaveBeenCalled();
+  });
 
   it("says unknown for a well-formed key that has no row", async () => {
     vi.mocked(getApiKeyByHash).mockResolvedValue(null);
@@ -185,17 +223,21 @@ describe("authenticateApiKey", () => {
 });
 
 describe("isBadKeyRefusal", () => {
-  it.each(["missing", "malformed", "unknown", "revoked", "expired"] as const)(
+  it.each(["unknown", "revoked", "expired"] as const)(
     "counts %s against the address",
     (kind) => {
       expect(isBadKeyRefusal(kind)).toBe(true);
     }
   );
 
-  it.each(["authenticated", "disabled", "email_not_verified"] as const)(
-    "does not count %s",
-    (kind) => {
-      expect(isBadKeyRefusal(kind)).toBe(false);
-    }
-  );
+  it.each([
+    "missing",
+    "malformed",
+    "authenticated",
+    "lookup_limited",
+    "disabled",
+    "email_not_verified",
+  ] as const)("does not count %s", (kind) => {
+    expect(isBadKeyRefusal(kind)).toBe(false);
+  });
 });

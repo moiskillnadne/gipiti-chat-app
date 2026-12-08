@@ -103,7 +103,7 @@ beforeEach(() => {
   vi.mocked(checkPublicApiBadKeyIpLimit).mockResolvedValue(ALLOWED);
   vi.mocked(checkPublicApiKeyRateLimit).mockResolvedValue(ALLOWED);
   vi.mocked(checkPublicApiAccountRateLimit).mockResolvedValue(ALLOWED);
-  vi.mocked(authenticateApiKey).mockResolvedValue(AUTHENTICATED);
+  vi.mocked(authenticateApiKey).mockReset().mockResolvedValue(AUTHENTICATED);
   getCatalog.mockResolvedValue(
     catalogOf(PLAIN_ENTRY, TIERED_ENTRY, UNPRICED_ENTRY)
   );
@@ -202,32 +202,50 @@ describe("GET /models, refusals", () => {
     expect(getCatalog).not.toHaveBeenCalled();
   });
 
-  it("counts a bad key against the address", async () => {
-    vi.mocked(authenticateApiKey).mockResolvedValue({ kind: "unknown" });
+  it.each(["unknown", "revoked", "expired"] as const)(
+    "counts a %s key against the address",
+    async (kind) => {
+      vi.mocked(authenticateApiKey).mockResolvedValue({ kind });
 
-    await handleModelsRequest(request(), buildDeps());
+      await handleModelsRequest(request(), buildDeps());
 
-    expect(recordPublicApiBadKeyAttempt).toHaveBeenCalledWith(CLIENT_IP);
-  });
+      expect(recordPublicApiBadKeyAttempt).toHaveBeenCalledWith(CLIENT_IP);
+    }
+  );
 
-  it.each(["disabled", "email_not_verified"] as const)(
-    "does not count a %s account against the address",
+  it.each(["missing", "malformed", "disabled", "email_not_verified"] as const)(
+    "does not count a %s request against the address",
     async (kind) => {
       vi.mocked(authenticateApiKey).mockResolvedValue({ kind });
 
       await handleModelsRequest(request(), buildDeps());
 
       expect(recordPublicApiBadKeyAttempt).not.toHaveBeenCalled();
+      expect(checkPublicApiBadKeyIpLimit).not.toHaveBeenCalled();
     }
   );
 
-  it("refuses an address that used up its bad-key budget before any key lookup", async () => {
-    // Arrange
+  it("refuses an address that used up its lookup budget, through the injected step", async () => {
+    // Arrange: the step runs where the authenticator would call it, before
+    // the lookup. The accepted cost: even a valid key from that address is
+    // refused, because the budget bounds lookups of unknown hashes.
     vi.mocked(checkPublicApiBadKeyIpLimit).mockResolvedValue({
       success: false,
       remaining: 0,
       reset: 1_042_000,
     });
+    vi.mocked(authenticateApiKey).mockImplementation(
+      async ({ checkLookupAllowed }) => {
+        const permission = await checkLookupAllowed();
+
+        return permission.isAllowed
+          ? AUTHENTICATED
+          : {
+              kind: "lookup_limited",
+              retryAfterSeconds: permission.retryAfterSeconds,
+            };
+      }
+    );
 
     // Act
     const response = await handleModelsRequest(request(), buildDeps());
@@ -236,7 +254,9 @@ describe("GET /models, refusals", () => {
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("42");
     expect((await response.json()).error.code).toBe("rate_limit_exceeded");
-    expect(authenticateApiKey).not.toHaveBeenCalled();
+    expect(checkPublicApiBadKeyIpLimit).toHaveBeenCalledWith(CLIENT_IP);
+    expect(recordPublicApiBadKeyAttempt).not.toHaveBeenCalled();
+    expect(afterTasks).toHaveLength(0);
   });
 
   it("works without a known address, with no address limiting", async () => {
@@ -337,6 +357,7 @@ describe("GET /models, failures and secrets", () => {
     expect(authenticateApiKey).toHaveBeenCalledWith({
       authorizationHeader: `Bearer ${SECRET}`,
       isEnabledForUser: expect.any(Function),
+      checkLookupAllowed: expect.any(Function),
       now: NOW,
     });
   });

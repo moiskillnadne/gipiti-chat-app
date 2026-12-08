@@ -2,7 +2,7 @@ import {
   type GatewayCatalog,
   type GatewayCatalogEntry,
   parseGatewayCatalog,
-} from "@/server/integrations/ai-gateway/catalog";
+} from "@/server/integrations/ai-gateway/parse-catalog";
 
 /**
  * Entries shaped like the live catalog (`GET /v1/models`, December 2026):
