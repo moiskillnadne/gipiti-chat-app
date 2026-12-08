@@ -82,7 +82,7 @@ export type GenerationDeps = PublicApiRequestDeps & {
     ttlMs: number;
   }) => Promise<TurnSlot | null>;
   settleOptions?: Pick<SettleInput, "schedule" | "sleep" | "nowMs">;
-  /** Test seam: the stream's idle timeout and its deadline from the forward. */
+  /** Test seam: the deadline of the answer, counted from the forward. */
   streamLimits?: StreamLimits;
   nowMs?: () => number;
 };
@@ -406,12 +406,11 @@ export const handleGenerationRequest = async (
 const isPriced = (pricing: ModelPricing): boolean =>
   pricing.maxInputUsdPerToken > 0 || pricing.maxOutputUsdPerToken > 0;
 
-/** The stream's limits once the forward has already used `elapsedMs`. */
+/** The answer's limits once the forward has already used `elapsedMs`. */
 const remainingStreamLimits = (
   limits: StreamLimits,
   elapsedMs: number
 ): StreamLimits => ({
-  idleTimeoutMs: limits.idleTimeoutMs,
   deadlineMs: Math.max(0, limits.deadlineMs - elapsedMs),
 });
 

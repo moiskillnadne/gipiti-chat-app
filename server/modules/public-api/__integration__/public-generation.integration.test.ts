@@ -598,7 +598,7 @@ describe("generations that outlive a timeout", () => {
     serverResponse.write(toSseBytes([CHAT_STREAM_EVENTS[0]]));
   };
 
-  it("charges the lookup's cost for a stream that goes silent, and closes the client's stream", async () => {
+  it("charges the lookup's cost for a stream that stalls past the deadline, and closes the client's stream", async () => {
     // Arrange
     const account = await seedAccount({ topupAmount: 100_000 });
     fake.respond(stallAfterFirstEvent);
@@ -609,7 +609,7 @@ describe("generations that outlive a timeout", () => {
       account,
       chatBody({ stream: true }),
       CHAT_COMPLETIONS_ROUTE,
-      buildDeps({ streamLimits: { idleTimeoutMs: 60, deadlineMs: 5000 } })
+      buildDeps({ streamLimits: { deadlineMs: 80 } })
     );
     const text = await response.text();
     await settleAfterResponse();
@@ -620,6 +620,37 @@ describe("generations that outlive a timeout", () => {
     expect(fake.lookups).toContain(GENERATION_ID);
     const [debit] = await readTransactions(account.userId);
     expect(Number(debit.usdCost)).toBe(0.0031);
+    expect(debit.referenceId).toBe(GENERATION_ID);
+    expect(await reserveEverything(account)).toBe(
+      (await readBalance(account.userId)).topupAmount
+    );
+  });
+
+  it("charges the lookup's cost when a non-streamed body stalls after its headers", async () => {
+    // Arrange: headers and the start of a body, then silence.
+    const account = await seedAccount({ topupAmount: 100_000 });
+    fake.respond((_request, serverResponse) => {
+      serverResponse.writeHead(200, {
+        "content-type": "application/json",
+        "x-generation-id": GENERATION_ID,
+      });
+      serverResponse.write('{"id":"');
+    });
+    fake.setLookup(0.0027, 1);
+
+    // Act
+    const response = await callApi(
+      account,
+      chatBody(),
+      CHAT_COMPLETIONS_ROUTE,
+      buildDeps({ streamLimits: { deadlineMs: 80 } })
+    );
+    await settleAfterResponse();
+
+    // Assert
+    expect(response.status).toBe(502);
+    const [debit] = await readTransactions(account.userId);
+    expect(Number(debit.usdCost)).toBe(0.0027);
     expect(debit.referenceId).toBe(GENERATION_ID);
     expect(await reserveEverything(account)).toBe(
       (await readBalance(account.userId)).topupAmount

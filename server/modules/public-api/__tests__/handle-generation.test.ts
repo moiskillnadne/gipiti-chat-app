@@ -553,8 +553,73 @@ describe("a non-streamed answer the gateway generated but we cannot read", () =>
   });
 });
 
+describe("a non-streamed answer whose body stalls", () => {
+  const stalledBody = (headers: Record<string, string>) => {
+    let isCancelled = false;
+    const response = new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"id":'));
+        },
+        cancel() {
+          isCancelled = true;
+        },
+      }),
+      { headers: { "content-type": "application/json", ...headers } }
+    );
+
+    return { response, cancelled: () => isCancelled };
+  };
+
+  it("cancels the body at the deadline, answers 502 and looks the cost up by the header's id", async () => {
+    // Arrange
+    const { response: upstream, cancelled } = stalledBody({
+      "x-generation-id": GENERATION_ID,
+    });
+    forward.mockResolvedValue(upstream);
+    lookupGeneration.mockResolvedValue({ costUsd: 0.08 });
+
+    // Act
+    const response = await post(chatBody(), CHAT_COMPLETIONS_ROUTE, {
+      ...buildDeps(),
+      streamLimits: { deadlineMs: 60 },
+    });
+    await settleAfterResponse();
+
+    // Assert
+    expect(response.status).toBe(502);
+    expect((await response.json()).error.code).toBe("upstream_error");
+    expect(cancelled()).toBe(true);
+    expect(lookupGeneration).toHaveBeenCalledWith(GENERATION_ID);
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usdCost: 0.08 })
+    );
+    expectHoldsReleasedOnce();
+  });
+
+  it("charges the reserved budget without a retry when there is no id", async () => {
+    // Arrange
+    forward.mockResolvedValue(stalledBody({}).response);
+    vi.mocked(chargeUsage).mockReset().mockRejectedValue(new Error("db down"));
+
+    // Act
+    await post(chatBody(), CHAT_COMPLETIONS_ROUTE, {
+      ...buildDeps(),
+      streamLimits: { deadlineMs: 60 },
+    });
+    await settleAfterResponse();
+
+    // Assert
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] charged the estimate",
+      expect.objectContaining({ reason: "timeout" })
+    );
+    expect(chargeUsage).toHaveBeenCalledOnce();
+  });
+});
+
 describe("a streamed request that does not end by itself", () => {
-  const LIMITS = { idleTimeoutMs: 30, deadlineMs: 400 };
+  const LIMITS = { deadlineMs: 80 };
 
   /** A body that sends `events` and then neither ends nor errors. */
   const stallingUpstream = (
@@ -610,7 +675,7 @@ describe("a streamed request that does not end by itself", () => {
     );
   });
 
-  it("ends after the idle timeout, cancels the upstream, closes the client and settles", async () => {
+  it("ends at the deadline of a silent upstream, cancels it, closes the client and settles", async () => {
     // Arrange
     const { response: upstream, cancelled } = stallingUpstream(
       [toSseBytes([CHAT_STREAM_EVENTS[0]])],
@@ -636,12 +701,54 @@ describe("a streamed request that does not end by itself", () => {
     expect(cancelled()).toBe(true);
     expect(console.error).toHaveBeenCalledWith(
       "[public-api] stream stopped",
-      expect.objectContaining({ reason: "idle", apiKeyId: KEY_ID })
+      expect.objectContaining({ reason: "deadline", apiKeyId: KEY_ID })
     );
     expect(chargeUsage).toHaveBeenCalledWith(
       expect.objectContaining({ usdCost: 0.05 })
     );
     expectHoldsReleasedOnce();
+  });
+
+  it("does not cut an upstream that stays silent for a while before its last events", async () => {
+    // Arrange: 150 ms of silence, longer than the old idle timeout would allow.
+    const chunks = CHAT_STREAM_EVENTS.map((event) => toSseBytes([event]));
+    let pulled = 0;
+    forward.mockResolvedValue(
+      new Response(
+        new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            if (pulled === 1) {
+              await new Promise((resolve) => setTimeout(resolve, 150));
+            }
+            controller.enqueue(chunks[pulled]);
+            pulled += 1;
+            if (pulled === chunks.length) {
+              controller.close();
+            }
+          },
+        }),
+        { headers: { "content-type": "text/event-stream" } }
+      )
+    );
+
+    // Act
+    const response = await post(
+      chatBody({ stream: true }),
+      CHAT_COMPLETIONS_ROUTE,
+      { ...buildDeps(), streamLimits: { deadlineMs: 5000 } }
+    );
+    const text = await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    expect(text).toContain("[DONE]");
+    expect(console.error).not.toHaveBeenCalledWith(
+      "[public-api] stream stopped",
+      expect.anything()
+    );
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usdCost: COST_USD })
+    );
   });
 
   it("ends at the overall deadline even while bytes keep arriving", async () => {
@@ -674,7 +781,7 @@ describe("a streamed request that does not end by itself", () => {
       CHAT_COMPLETIONS_ROUTE,
       {
         ...buildDeps(),
-        streamLimits: { idleTimeoutMs: 1000, deadlineMs: 80 },
+        streamLimits: { deadlineMs: 80 },
       }
     );
     await response.text();
@@ -738,7 +845,7 @@ describe("a streamed request that does not end by itself", () => {
       {
         ...buildDeps(),
         nowMs: () => nowMs,
-        streamLimits: { idleTimeoutMs: 10_000, deadlineMs: 1000 },
+        streamLimits: { deadlineMs: 1000 },
       }
     );
     await response.text();

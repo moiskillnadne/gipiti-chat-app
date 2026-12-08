@@ -10,30 +10,24 @@ import { readWithLimits } from "@/server/modules/public-api/stream-limits";
 import { createStreamUsageReader } from "@/server/modules/public-api/stream-usage";
 
 /** Why the pump stopped reading the upstream. */
-type StreamEnd =
-  | "finished"
-  | "upstream_error"
-  | "idle"
-  | "deadline"
-  | "overflow";
+type StreamEnd = "finished" | "upstream_error" | "deadline" | "overflow";
 
 /** The budget is charged for these ends when no cost can be found. */
 const ESTIMATE_REASON_BY_END: Partial<Record<StreamEnd, EstimateReason>> = {
-  idle: "timeout",
   deadline: "timeout",
   overflow: "stream_overflow",
 };
 
 /** The ends where this side stops the stream and cancels the upstream. */
 const isStoppedHere = (end: StreamEnd): boolean =>
-  end === "idle" || end === "deadline" || end === "overflow";
+  end === "deadline" || end === "overflow";
 
 /**
  * A streamed answer: the client gets a stream at once, fed by a pump that
  * reads the gateway to its END whether or not the client is still there (the
  * gateway bills the whole run either way). The pump also ends when the
- * upstream is silent for the idle timeout, when the overall deadline passes,
- * and when one event outgrows the reader's buffer: it then cancels the
+ * overall deadline passes (a silent upstream is not cut earlier: reasoning
+ * can take minutes), and when one event outgrows the reader's buffer: it then cancels the
  * upstream, closes the client's stream and settles like any other end (the
  * cost in the stream, else the generation lookup by the id of the header or
  * the stream, else the reserved budget). The pump's end triggers the charge;
@@ -46,7 +40,7 @@ export const relayStream = (
 ): Response => {
   const reader = upstream.body?.getReader();
   const usageReader = createStreamUsageReader();
-  const { idleTimeoutMs, deadlineMs } = context.streamLimits;
+  const { deadlineMs } = context.streamLimits;
   const deadlineAtMs = Date.now() + deadlineMs;
   let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
   let isClientGone = false;
@@ -79,11 +73,7 @@ export const relayStream = (
       return "finished";
     }
     for (;;) {
-      const read = await readWithLimits({
-        reader,
-        idleTimeoutMs,
-        deadlineAtMs,
-      });
+      const read = await readWithLimits({ reader, deadlineAtMs });
       if (read.kind === "done") {
         // What is buffered is the stream's last event.
         send(usageReader.end());

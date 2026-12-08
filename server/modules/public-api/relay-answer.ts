@@ -9,39 +9,54 @@ import {
   settle,
 } from "@/server/modules/public-api/relay-settlement";
 import { relayStream } from "@/server/modules/public-api/relay-stream";
+import { readWithLimits } from "@/server/modules/public-api/stream-limits";
 
 export type { RelayContext } from "@/server/modules/public-api/relay-settlement";
 
 /** The most a non-streamed answer may weigh. */
 export const MAX_ANSWER_BODY_BYTES = 16 * 1024 * 1024;
 
-/** Reads a body up to a cap; null when it is longer or cannot be read. */
+type BodyRead =
+  | { kind: "text"; text: string }
+  | { kind: "unreadable" }
+  | { kind: "timeout" };
+
+/**
+ * Reads a body up to a size cap and a deadline. Too long, or a failing
+ * stream, is "unreadable"; the deadline cancels the body ("timeout").
+ */
 const readBodyCapped = async (
   response: Response,
-  maxBytes: number
-): Promise<string | null> => {
+  { maxBytes, deadlineMs }: { maxBytes: number; deadlineMs: number }
+): Promise<BodyRead> => {
   if (!response.body) {
-    return "";
+    return { kind: "text", text: "" };
   }
   const reader = response.body.getReader();
+  const deadlineAtMs = Date.now() + deadlineMs;
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
   try {
     for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
+      const read = await readWithLimits({ reader, deadlineAtMs });
+      if (read.kind === "deadline") {
+        await cancelQuietly(reader);
+
+        return { kind: "timeout" };
+      }
+      if (read.kind === "done") {
         break;
       }
-      totalBytes += value.byteLength;
+      totalBytes += read.value.byteLength;
       if (totalBytes > maxBytes) {
         await cancelQuietly(reader);
 
-        return null;
+        return { kind: "unreadable" };
       }
-      chunks.push(value);
+      chunks.push(read.value);
     }
   } catch {
-    return null;
+    return { kind: "unreadable" };
   }
 
   const bytes = new Uint8Array(totalBytes);
@@ -51,7 +66,7 @@ const readBodyCapped = async (
     offset += chunk.byteLength;
   }
 
-  return new TextDecoder().decode(bytes);
+  return { kind: "text", text: new TextDecoder().decode(bytes) };
 };
 
 const jsonAnswerHeaders = (generationId: string | null): Headers => {
@@ -76,11 +91,31 @@ const relayJsonAnswer = async (
   upstream: Response,
   context: ActiveRelay
 ): Promise<Response> => {
-  const text = await readBodyCapped(upstream, MAX_ANSWER_BODY_BYTES);
+  const read = await readBodyCapped(upstream, {
+    maxBytes: MAX_ANSWER_BODY_BYTES,
+    deadlineMs: context.streamLimits.deadlineMs,
+  });
+  if (read.kind === "timeout") {
+    // Headers came, the body never finished: the gateway generated. The
+    // header's generation id (if any) is looked up, else the budget is charged.
+    console.error("[public-api] answer body timed out", {
+      apiKeyId: context.apiKeyId,
+      userId: context.userId,
+      modelId: context.modelId,
+    });
+    keepAlive(
+      context,
+      settle(context, { costUsd: null, generationId: null }, "timeout").then(
+        (result) => logSettled(context, 502, { costUsd: null }, result)
+      )
+    );
+
+    return buildPublicApiErrorResponse("upstream_error");
+  }
 
   let parsed: unknown = null;
   try {
-    parsed = text === null ? null : JSON.parse(text);
+    parsed = read.kind === "text" ? JSON.parse(read.text) : null;
   } catch {
     parsed = null;
   }
