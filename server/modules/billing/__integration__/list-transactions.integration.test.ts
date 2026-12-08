@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-
 import { decodeCursor, encodeCursor } from "@/server/api/_kit/pagination";
 import { db } from "@/server/db/connection";
+import { apiKey } from "@/server/db/schema";
 import { listTransactions } from "@/server/modules/billing/list-transactions";
 import {
   buildCountUserTransactionsQuery,
@@ -223,6 +225,202 @@ describe("listing transactions by cursor against a real database", () => {
         chatTitle: "Trip plan",
       },
     ]);
+  });
+
+  describe("with a source filter", () => {
+    const seedKey = async (userId: string, name: string): Promise<string> => {
+      const [row] = await db
+        .insert(apiKey)
+        .values({
+          userId,
+          name,
+          keyHash: randomUUID().replaceAll("-", "").padEnd(64, "0"),
+          keyPrefix: "sk-gipiti-abcd",
+          keyLast4: "wxyz",
+        })
+        .returning({ id: apiKey.id });
+
+      return row.id;
+    };
+
+    /** Two users, each with chat rows and rows made through a key. */
+    const seedBothKinds = async () => {
+      const userId = await seedUserWithBalance();
+      const otherUserId = await seedUserWithBalance();
+      const keyId = await seedKey(userId, "Cursor");
+      const otherKeyId = await seedKey(otherUserId, "Other");
+      const chatIds = [
+        await seedTransaction({ userId, createdAt: "2026-01-01 10:00:00" }),
+        await seedTransaction({ userId, createdAt: "2026-01-03 10:00:00" }),
+      ];
+      const apiIds = [
+        await seedTransaction({
+          userId,
+          createdAt: "2026-01-02 10:00:00",
+          apiKeyId: keyId,
+        }),
+        await seedTransaction({
+          userId,
+          createdAt: "2026-01-04 10:00:00",
+          apiKeyId: keyId,
+        }),
+        await seedTransaction({
+          userId,
+          createdAt: "2026-01-05 10:00:00",
+          apiKeyId: keyId,
+        }),
+      ];
+      await seedTransaction({
+        userId: otherUserId,
+        createdAt: "2026-01-06 10:00:00",
+        apiKeyId: otherKeyId,
+      });
+      await seedTransaction({
+        userId: otherUserId,
+        createdAt: "2026-01-06 11:00:00",
+      });
+
+      return { userId, keyId, chatIds, apiIds };
+    };
+
+    it("returns only the rows of the asked source, each with its own total", async () => {
+      // Arrange
+      const { userId, chatIds, apiIds } = await seedBothKinds();
+
+      // Act
+      const all = await listTransactions({ userId, limit: 20, after: null });
+      const chats = await listTransactions({
+        userId,
+        limit: 20,
+        after: null,
+        source: "chat",
+      });
+      const api = await listTransactions({
+        userId,
+        limit: 20,
+        after: null,
+        source: "api",
+      });
+
+      // Assert
+      expect(all.totalCount).toBe(5);
+      expect(chats.totalCount).toBe(2);
+      expect(chats.transactions.map((row) => row.id).sort()).toEqual(
+        [...chatIds].sort()
+      );
+      expect(api.totalCount).toBe(3);
+      expect(api.transactions.map((row) => row.id).sort()).toEqual(
+        [...apiIds].sort()
+      );
+    });
+
+    it("names the key on a row made through it and nothing on a chat row", async () => {
+      // Arrange
+      const { userId } = await seedBothKinds();
+
+      // Act
+      const all = await listTransactions({ userId, limit: 20, after: null });
+
+      // Assert
+      const names = all.transactions.map((row) => row.apiKeyName);
+      expect(names.filter((name) => name === "Cursor")).toHaveLength(3);
+      expect(names.filter((name) => name === null)).toHaveLength(2);
+    });
+
+    it("walks pages under a filter with a cursor, the total staying the filtered one", async () => {
+      // Arrange
+      const { userId, apiIds } = await seedBothKinds();
+      const walked: string[] = [];
+      const totals: number[] = [];
+      let cursor: string | null = null;
+
+      // Act
+      do {
+        const decoded = cursor === null ? null : decodeCursor(cursor);
+        if (decoded?.status === "invalid") {
+          throw new Error("the service produced a cursor the codec refuses");
+        }
+        const page = await listTransactions({
+          userId,
+          limit: 2,
+          after: decoded?.position ?? null,
+          source: "api",
+        });
+        walked.push(...page.transactions.map((row) => row.id));
+        totals.push(page.totalCount);
+        const last = page.transactions.at(-1);
+        cursor =
+          page.hasMore && last
+            ? encodeCursor({ createdAt: last.createdAtText, id: last.id })
+            : null;
+      } while (cursor !== null);
+
+      // Assert: newest first (05, 04, 02), two pages, total 3 each time
+      expect(walked).toEqual([apiIds[2], apiIds[1], apiIds[0]]);
+      expect(totals).toEqual([3, 3]);
+    });
+
+    it("keeps the row but loses the name after the key row is deleted", async () => {
+      // Arrange
+      const { userId, keyId } = await seedBothKinds();
+
+      // Act
+      await db.delete(apiKey).where(eq(apiKey.id, keyId));
+      const all = await listTransactions({ userId, limit: 20, after: null });
+      const api = await listTransactions({
+        userId,
+        limit: 20,
+        after: null,
+        source: "api",
+      });
+
+      // Assert: ON DELETE SET NULL turns the rows into plain ones with no name
+      expect(all.totalCount).toBe(5);
+      expect(all.transactions.every((row) => row.apiKeyName === null)).toBe(
+        true
+      );
+      expect(api.totalCount).toBe(0);
+    });
+
+    it("plans each variant on an index, never on a table scan", async () => {
+      // Arrange
+      const { userId } = await seedBothKinds();
+      const after = {
+        createdAt: "2026-03-02 00:00:00.000001",
+        id: "00000000-0000-4000-8000-000000000000",
+      };
+
+      // Act
+      const plans = await Promise.all(
+        (["api", "chat", undefined] as const).map(async (source) => {
+          const page = buildTransactionPageQuery({
+            userId,
+            limit: 20,
+            after,
+            source,
+          }).toSQL();
+          const count = buildCountUserTransactionsQuery(
+            userId,
+            undefined,
+            source
+          ).toSQL();
+
+          return {
+            source,
+            page: await explain(page.sql, page.params),
+            count: await explain(count.sql, count.params),
+          };
+        })
+      );
+
+      // Assert
+      for (const { page, count } of plans) {
+        expect(page).toContain("Index");
+        expect(count).toContain("Index");
+        expect(page).not.toContain("Seq Scan");
+        expect(count).not.toContain("Seq Scan");
+      }
+    });
   });
 
   it("serves the page from transaction_user_created_idx with a range on created_at", async () => {

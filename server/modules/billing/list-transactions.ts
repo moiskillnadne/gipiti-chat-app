@@ -3,13 +3,14 @@ import {
   countUserTransactions,
   listTransactionsPage,
   type TransactionPageRow,
+  type TransactionSource,
 } from "@/server/modules/billing/queries/list-transactions-page";
 
 export type ListTransactionsResult = {
   transactions: TransactionPageRow[];
   /** A next page exists; it starts after the last of `transactions`. */
   hasMore: boolean;
-  /** All the user's transactions, whatever the page. */
+  /** All the user's transactions (of the source), whatever the page. */
   totalCount: number;
 };
 
@@ -22,14 +23,17 @@ export const listTransactions = async ({
   userId,
   limit,
   after,
+  source,
 }: {
   userId: string;
   limit: number;
   after: KeysetPosition | null;
+  /** Absent: every row. The count follows the same filter. */
+  source?: TransactionSource;
 }): Promise<ListTransactionsResult> => {
   const [page, totalCount] = await Promise.all([
-    listTransactionsPage({ userId, limit, after }),
-    countUserTransactions(userId),
+    listTransactionsPage({ userId, limit, after, source }),
+    countUserTransactions(userId, undefined, source),
   ]);
 
   return {

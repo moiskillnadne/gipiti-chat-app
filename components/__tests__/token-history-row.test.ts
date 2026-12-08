@@ -13,6 +13,7 @@ const baseTransaction: TransactionDto = {
   createdAt: "2026-11-20T12:10:00.000Z",
   modelId: "openai/gpt-5",
   chatTitle: "Бумажный кораблик",
+  apiKeyName: null,
   description: "ignored when a chat title exists",
 };
 

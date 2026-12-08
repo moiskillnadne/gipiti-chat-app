@@ -90,13 +90,22 @@ export const transactionSchema = z.object({
   chatTitle: z.string().nullable().meta({
     description: "The title of the chat a usage debit belongs to, if any.",
   }),
+  apiKeyName: z.string().nullable().meta({
+    description:
+      "The current name of the API key the row was made through. Null for a row made in a chat, and for a key that no longer exists.",
+  }),
   description: z.string().nullable(),
   createdAt: isoDate,
 });
 
 export type TransactionDto = z.infer<typeof transactionSchema>;
 
-export const transactionListInputSchema = pageQuerySchema;
+export const transactionListInputSchema = pageQuerySchema.extend({
+  source: z.enum(["chat", "api"]).optional().meta({
+    description:
+      "Only rows made in a chat (`chat`) or through an API key (`api`). Leave it out for all of them. `totalCount` follows the filter.",
+  }),
+});
 
 export const transactionListSchema = pageOutputSchema(transactionSchema).extend(
   {
