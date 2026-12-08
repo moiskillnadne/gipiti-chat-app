@@ -1,3 +1,4 @@
+import { apiModelsRouter } from "@/server/api/v1/api-models/router";
 import { authRouter } from "@/server/api/v1/auth/router";
 import { chatsRouter } from "@/server/api/v1/chats/router";
 import { configRouter } from "@/server/api/v1/config/router";
@@ -15,6 +16,7 @@ import { voiceSessionsRouter } from "@/server/api/v1/voice-sessions/router";
 export const v1Router = v1.router({
   config: configRouter,
   models: modelsRouter,
+  apiModels: apiModelsRouter,
   plans: plansRouter,
   prompts: promptsRouter,
   chats: chatsRouter,

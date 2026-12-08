@@ -1,3 +1,4 @@
+import { apiModelsContract } from "@/server/api/v1/api-models/contract";
 import { authContract } from "@/server/api/v1/auth/contract";
 import { chatsContract } from "@/server/api/v1/chats/contract";
 import { configContract } from "@/server/api/v1/config/contract";
@@ -19,6 +20,7 @@ import { voiceSessionsContract } from "@/server/api/v1/voice-sessions/contract";
 export const v1Contract = {
   config: configContract,
   models: modelsContract,
+  apiModels: apiModelsContract,
   plans: plansContract,
   prompts: promptsContract,
   chats: chatsContract,
