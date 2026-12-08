@@ -119,6 +119,7 @@ export const meApiKeysRouter = {
         case "unavailable":
           throw errors.FORBIDDEN({ data: { reason: "api_keys_unavailable" } });
         case "email_not_verified":
+        case "subscription_required":
         case "no_balance":
         case "invalid_password":
           throw errors.FORBIDDEN({ data: { reason: result.kind } });

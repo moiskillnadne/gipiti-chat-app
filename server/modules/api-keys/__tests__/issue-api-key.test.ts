@@ -188,7 +188,11 @@ describe("issueApiKey", () => {
     expect(authenticateCredentials).not.toHaveBeenCalled();
   });
 
-  it.each(["email_not_verified", "no_balance"] as const)(
+  it.each([
+    "email_not_verified",
+    "subscription_required",
+    "no_balance",
+  ] as const)(
     "refuses with %s before the password is checked",
     async (state) => {
       // Arrange

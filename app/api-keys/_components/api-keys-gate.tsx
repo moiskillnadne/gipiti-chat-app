@@ -4,7 +4,11 @@ import Link from "next/link";
 import dash from "@/app/subscription/_components/dashboard.module.css";
 import tu from "@/app/subscription/_components/top-up.module.css";
 import { useTranslations } from "@/lib/i18n/translate";
-import { BALANCE_PATH, VERIFY_EMAIL_PATH } from "../_lib/paths";
+import {
+  BALANCE_PATH,
+  MANAGE_SUBSCRIPTION_PATH,
+  VERIFY_EMAIL_PATH,
+} from "../_lib/paths";
 import styles from "./api-keys.module.css";
 import { CheckMarkIcon, LockIcon } from "./key-icons";
 
@@ -58,15 +62,18 @@ function GateStep({
 type ApiKeysGateProps = {
   email: string | null;
   isEmailVerified: boolean;
+  /** False when the access state says the account holds no subscription. */
+  hasSubscription: boolean;
   /** The balance as the page formats it, e.g. "0 ₽". */
   balanceText: string;
   hasBalance: boolean;
 };
 
-/** The screen before the two conditions of access are met. */
+/** The screen before the three conditions of access are met. */
 export function ApiKeysGate({
   email,
   isEmailVerified,
+  hasSubscription,
   balanceText,
   hasBalance,
 }: ApiKeysGateProps) {
@@ -96,11 +103,20 @@ export function ApiKeysGate({
           title={t("emailTitle")}
         />
         <GateStep
+          actionHref={MANAGE_SUBSCRIPTION_PATH}
+          actionLabel={t("subscriptionAction")}
+          isActionPrimary
+          isDone={hasSubscription}
+          number={2}
+          text={hasSubscription ? t("subscriptionDone") : t("subscriptionText")}
+          title={t("subscriptionTitle")}
+        />
+        <GateStep
           actionHref={BALANCE_PATH}
           actionLabel={t("balanceAction")}
-          isActionPrimary
+          isActionPrimary={hasSubscription}
           isDone={hasBalance}
-          number={2}
+          number={3}
           text={
             hasBalance
               ? t("balanceDone", { amount: balanceText })

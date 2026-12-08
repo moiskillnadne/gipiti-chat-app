@@ -18,6 +18,7 @@ describe("the public API error table", () => {
     ["api_key_expired", 401, "authentication_error"],
     ["api_disabled", 403, "permission_error"],
     ["email_not_verified", 403, "permission_error"],
+    ["subscription_required", 403, "permission_error"],
     ["model_not_found", 404, "invalid_request_error"],
     ["method_not_allowed", 405, "invalid_request_error"],
     ["rate_limit_exceeded", 429, "rate_limit_error"],

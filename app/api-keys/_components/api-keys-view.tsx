@@ -84,6 +84,7 @@ export function ApiKeysView({
           balanceText={formatMoney(balance, minorUnits)}
           email={email}
           hasBalance={balance.amountMinor > 0}
+          hasSubscription={list.access.state !== "subscription_required"}
           isEmailVerified={list.access.state !== "email_not_verified"}
         />
       );

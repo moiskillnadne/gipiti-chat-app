@@ -56,7 +56,9 @@ const readBearerToken = (authorizationHeader: string | null): string | null => {
  * cheapest: the header, the key's shape and checksum (no database), the row
  * by hash, revoked, expired, the owner's verified email (read from the
  * database, no session is trusted), then the feature flag for the owner,
- * which the caller passes in (this module may not import the flag).
+ * which the caller passes in (this module may not import the flag). The held
+ * subscription is checked by the caller after the rate limits
+ * (`authenticatePublicRequest`).
  *
  * `checkLookupAllowed` is a step injected by the caller (the per-address
  * limiter): it runs only for a well-formed key, right before the lookup by

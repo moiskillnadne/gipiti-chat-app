@@ -26,6 +26,7 @@ import {
   type GenerationDeps,
   handleGenerationRequest,
 } from "@/server/modules/public-api/handle-generation";
+import { holdsSubscription } from "@/server/modules/subscription/holds-subscription";
 
 import {
   CHAT_ANSWER,
@@ -57,6 +58,9 @@ vi.mock(
     authenticateApiKey: vi.fn(),
   })
 );
+vi.mock("@/server/modules/subscription/holds-subscription", () => ({
+  holdsSubscription: vi.fn().mockResolvedValue(true),
+}));
 vi.mock("@/server/modules/public-api/record-key-use", () => ({
   recordApiKeyUse: vi.fn(),
 }));
@@ -941,6 +945,20 @@ describe("refusals before anything is forwarded", () => {
 
     // Assert
     expect(response.status).toBe(401);
+    expect(acquireSlot).not.toHaveBeenCalled();
+    expect(forward).not.toHaveBeenCalled();
+  });
+
+  it("answers 403 subscription_required for an owner without a subscription and takes nothing", async () => {
+    // Arrange
+    vi.mocked(holdsSubscription).mockResolvedValueOnce(false);
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect((await response.json()).error.code).toBe("subscription_required");
     expect(acquireSlot).not.toHaveBeenCalled();
     expect(forward).not.toHaveBeenCalled();
   });

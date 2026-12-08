@@ -1,4 +1,4 @@
-import { type InferSelectModel, sql } from "drizzle-orm";
+import { desc, type InferSelectModel, sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
@@ -474,6 +474,12 @@ export const userSubscription = pgTable(
       .on(table.userId)
       .where(sql`${table.status} = 'active'`),
     statusIdx: index("user_subscription_status_idx").on(table.status),
+    // The latest subscription of a user (`getLatestSubscription`), read on
+    // every public API request.
+    userPeriodEndIdx: index("user_subscription_user_period_end_idx").on(
+      table.userId,
+      desc(table.currentPeriodEnd)
+    ),
     nextBillingIdx: index("user_subscription_next_billing_idx").on(
       table.nextBillingDate
     ),

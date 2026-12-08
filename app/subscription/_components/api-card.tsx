@@ -3,7 +3,10 @@ import {
   ArrowRightLineIcon,
   KeyIcon,
 } from "@/app/api-keys/_components/key-icons";
-import { API_KEYS_PATH } from "@/app/api-keys/_lib/paths";
+import {
+  API_KEYS_PATH,
+  MANAGE_SUBSCRIPTION_PATH,
+} from "@/app/api-keys/_lib/paths";
 import { getTranslations } from "@/lib/i18n/translate";
 import cardStyles from "./api-card.module.css";
 import styles from "./dashboard.module.css";
@@ -13,6 +16,8 @@ type ApiCardProps = {
   activeKeyCount: number | null;
   /** This month's spend of all keys, already formatted; null when unknown. */
   spentThisMonthText: string | null;
+  /** Keys need a subscription the account does not hold. */
+  isSubscriptionRequired?: boolean;
 };
 
 /**
@@ -22,6 +27,7 @@ type ApiCardProps = {
 export async function ApiCard({
   activeKeyCount,
   spentThisMonthText,
+  isSubscriptionRequired = false,
 }: ApiCardProps) {
   const t = await getTranslations("apiKeys.card");
   const hasKeys = activeKeyCount !== null && activeKeyCount > 0;
@@ -48,13 +54,22 @@ export async function ApiCard({
         )}
       </div>
       <div className={cardStyles.apiCard}>
-        <p className={cardStyles.apiCardText}>{t("text")}</p>
+        <p className={cardStyles.apiCardText}>
+          {isSubscriptionRequired ? t("subscriptionText") : t("text")}
+        </p>
         <Link
           className={`${styles.btn} ${styles.btnOutline} ${styles.btnSm}`}
-          href={API_KEYS_PATH}
+          href={
+            isSubscriptionRequired ? MANAGE_SUBSCRIPTION_PATH : API_KEYS_PATH
+          }
         >
-          {hasKeys ? <ArrowRightLineIcon /> : <KeyIcon />}
-          {hasKeys ? t("manage") : t("create")}
+          {hasKeys || isSubscriptionRequired ? (
+            <ArrowRightLineIcon />
+          ) : (
+            <KeyIcon />
+          )}
+          {isSubscriptionRequired && t("subscribe")}
+          {!isSubscriptionRequired && (hasKeys ? t("manage") : t("create"))}
         </Link>
       </div>
     </section>

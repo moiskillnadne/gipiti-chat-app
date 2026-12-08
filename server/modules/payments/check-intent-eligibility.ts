@@ -10,6 +10,7 @@ import { isSubscriptionPurchaseAllowed } from "@/server/modules/billing/tester-p
 import { getTopupBounds } from "@/server/modules/billing/topup-bounds";
 import type { PaymentIntentRequest } from "@/server/modules/payments/decide-replay";
 import { getLatestSubscription } from "@/server/modules/subscription/get-latest-subscription";
+import { holdsSubscription } from "@/server/modules/subscription/holds-subscription";
 import { deriveSubscriptionUiState } from "@/server/modules/subscription/subscription-state";
 
 type MoneyBound = { amountMinor: number; currencyCode: string };
@@ -43,17 +44,6 @@ type EligibilityInput = {
   request: PaymentIntentRequest;
   /** The `isTopupEnabled` flag, evaluated for this user. */
   isTopupEnabled: boolean;
-};
-
-/** Whether the user's latest subscription still holds (see `GET /me/subscription`). */
-export const holdsSubscription = async (userId: string): Promise<boolean> => {
-  const latest = await getLatestSubscription(userId);
-  const state = deriveSubscriptionUiState({
-    subscription: latest?.subscription ?? null,
-    plan: null,
-  });
-
-  return state === "active" || state === "cancelled";
 };
 
 const checkSubscriptionEligibility = async ({
