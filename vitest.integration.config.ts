@@ -22,6 +22,9 @@ export default defineConfig({
     globalSetup: ["tests/integration/global-setup.ts"],
     // One database is shared by every file, and each file resets its tables.
     fileParallelism: false,
+    // next-auth imports `next/server` without the extension, which Node ESM
+    // refuses; Vite resolves it. Needed by tests that load the v1 router.
+    server: { deps: { inline: ["next-auth"] } },
     env: {
       // `server/db/connection.ts` reads POSTGRES_URL once, at import.
       POSTGRES_URL: testDatabase.connectionString,
@@ -30,6 +33,8 @@ export default defineConfig({
       // The email client refuses to load without them; no request leaves the
       // process, tests that send mail stub `fetch`.
       RESEND_API_KEY: "re_integration_test",
+      // Loading the v1 router builds the NextAuth config, which needs a secret.
+      AUTH_SECRET: "integration-test-auth-secret-0123456789abcdef",
       NEXT_PUBLIC_APP_URL: "http://localhost:3000",
     },
   },
