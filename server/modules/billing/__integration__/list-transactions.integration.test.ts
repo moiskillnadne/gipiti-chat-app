@@ -72,6 +72,52 @@ const explain = async (queryText: string, params: unknown[]) =>
     return rows.map((row) => String(row["QUERY PLAN"])).join("\n");
   });
 
+/**
+ * Rows of several users, most of them made in chats and a few through keys,
+ * so that one user's API rows are a small part of the table and the small
+ * partial index for them is the cheaper way to read them. Kept under 50 rows
+ * in all, the threshold at which autovacuum would analyze the table: its
+ * statistics would outlive the truncate between tests and change the plans
+ * that the tests of an almost empty table expect. No `ANALYZE` is run for the
+ * same reason (it updates `pg_class` outside the transaction).
+ */
+const seedUsersWithMostlyChatRows = async (): Promise<string> => {
+  const userIds = [
+    await seedUserWithBalance(),
+    await seedUserWithBalance(),
+    await seedUserWithBalance(),
+  ];
+  for (const [userIndex, userId] of userIds.entries()) {
+    const keyId = await seedApiKeyRow(userId);
+    for (let rowIndex = 0; rowIndex < 14; rowIndex += 1) {
+      const day = String((rowIndex % 28) + 1).padStart(2, "0");
+      await seedTransaction({
+        userId,
+        createdAt: `2026-02-${day} 10:${String(userIndex).padStart(2, "0")}:00`,
+        // One row in five is made through the user's key.
+        apiKeyId: rowIndex % 5 === 0 ? keyId : undefined,
+      });
+    }
+  }
+
+  return userIds[0];
+};
+
+const seedApiKeyRow = async (userId: string): Promise<string> => {
+  const [row] = await db
+    .insert(apiKey)
+    .values({
+      userId,
+      name: "Planner",
+      keyHash: randomUUID().replaceAll("-", "").padEnd(64, "0"),
+      keyPrefix: "sk-gipiti-abcd",
+      keyLast4: "wxyz",
+    })
+    .returning({ id: apiKey.id });
+
+  return row.id;
+};
+
 describe("listing transactions by cursor against a real database", () => {
   beforeEach(async () => {
     await resetMoneyTables();
@@ -426,5 +472,45 @@ describe("listing transactions by cursor against a real database", () => {
     expect(plan).toContain(
       "Index Only Scan using transaction_user_created_idx"
     );
+  });
+
+  describe("with the rows of several users", () => {
+    it("serves the API filter's page from transaction_user_api_created_idx", async () => {
+      // Arrange
+      const userId = await seedUsersWithMostlyChatRows();
+      const { sql: queryText, params } = buildTransactionPageQuery({
+        userId,
+        limit: 20,
+        after: {
+          createdAt: "2026-03-02 00:00:00.000001",
+          id: "00000000-0000-4000-8000-000000000000",
+        },
+        source: "api",
+      }).toSQL();
+
+      // Act
+      const plan = await explain(queryText, params);
+
+      // Assert
+      expect(plan).toContain("transaction_user_api_created_idx");
+      expect(plan).not.toContain("transaction_user_created_idx");
+    });
+
+    it("counts the API filter's rows from transaction_user_api_created_idx", async () => {
+      // Arrange
+      const userId = await seedUsersWithMostlyChatRows();
+      const { sql: queryText, params } = buildCountUserTransactionsQuery(
+        userId,
+        db,
+        "api"
+      ).toSQL();
+
+      // Act
+      const plan = await explain(queryText, params);
+
+      // Assert
+      expect(plan).toContain("transaction_user_api_created_idx");
+      expect(plan).not.toContain("transaction_user_created_idx");
+    });
   });
 });

@@ -8,9 +8,11 @@ export type ErrorRow = {
 };
 
 /**
- * The answers of the public API a client should handle, one row per code. The
- * codes that exist in `server/modules/public-api/errors.ts` are checked against
- * that table by a unit test; the paid endpoints' codes arrive with them.
+ * The answers of the public API a client should handle, one row per code. A
+ * unit test checks the rows against `PUBLIC_API_ERRORS` in
+ * `server/modules/public-api/errors.ts`: every code of a row exists there with
+ * the same HTTP status, and every code there has a row (or is named in the
+ * test's list of deliberate exclusions).
  */
 export const ERROR_ROWS: readonly ErrorRow[] = [
   { code: "invalid_request", status: 400, messageKey: "invalidRequest" },
@@ -32,6 +34,7 @@ export const ERROR_ROWS: readonly ErrorRow[] = [
   { code: "email_not_verified", status: 403, messageKey: "emailNotVerified" },
   { code: "model_not_found", status: 404, messageKey: "modelNotFound" },
   { code: "model_not_supported", status: 400, messageKey: "modelNotSupported" },
+  { code: "not_found", status: 404, messageKey: "notFound" },
   { code: "method_not_allowed", status: 405, messageKey: "methodNotAllowed" },
   { code: "request_too_large", status: 413, messageKey: "requestTooLarge" },
   { code: "rate_limit_exceeded", status: 429, messageKey: "rateLimitExceeded" },
@@ -40,6 +43,7 @@ export const ERROR_ROWS: readonly ErrorRow[] = [
     status: 429,
     messageKey: "concurrencyLimitExceeded",
   },
+  { code: "internal_error", status: 500, messageKey: "internalError" },
   { code: "upstream_error", status: 502, messageKey: "upstreamError" },
   {
     code: "service_unavailable",
