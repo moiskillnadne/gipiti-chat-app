@@ -12,6 +12,7 @@ import { formatRelativeRu, formatRuDateTime } from "@/lib/utils/format-billing";
 import { auth } from "@/server/modules/auth/next-auth";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { getQuizResponse } from "@/server/modules/quiz/queries/get-quiz-response";
+import { ApiCard } from "./_components/api-card";
 import { BalanceHero } from "./_components/balance-hero";
 import styles from "./_components/dashboard.module.css";
 import { FreeSideCard } from "./_components/free-side-card";
@@ -28,6 +29,7 @@ import {
 } from "./_lib/balance-view-state";
 import { buildPlanCardData } from "./_lib/build-plan-card-data";
 import { formatMoneyOrDash } from "./_lib/format-money";
+import { loadApiCardData } from "./_lib/load-api-card-data";
 import { loadBalancePageData } from "./_lib/load-balance-page-data";
 import { resolveHeroReset } from "./_lib/resolve-hero-reset";
 
@@ -40,12 +42,14 @@ export default async function SubscriptionPage() {
     redirect("/login");
   }
 
-  const [data, onboardingQuizResponse] = await Promise.all([
+  // The API card is an extra: its loader never throws, so it cannot break the page.
+  const [data, onboardingQuizResponse, apiCardData] = await Promise.all([
     loadBalancePageData(),
     getQuizResponse({
       userId: session.user.id,
       quizKey: ONBOARDING_QUIZ_KEY,
     }),
+    loadApiCardData(),
   ]);
   const { balance, subscription, spendHistory, topup } = data;
 
@@ -172,6 +176,13 @@ export default async function SubscriptionPage() {
           {showQuizBanner ? (
             <QuizRewardBanner
               bonusAmount={formatBonus(ONBOARDING_QUIZ_BONUS_MAJOR_UNITS)}
+            />
+          ) : null}
+
+          {apiCardData ? (
+            <ApiCard
+              activeKeyCount={apiCardData.activeKeyCount}
+              spentThisMonthText={apiCardData.spentThisMonthText}
             />
           ) : null}
 

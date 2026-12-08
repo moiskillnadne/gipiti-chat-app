@@ -140,6 +140,17 @@ describe("proxy without a session", () => {
     expect(isSessionVersionCurrent).not.toHaveBeenCalled();
   });
 
+  it.each(["/api-keys", "/api-keys/docs"])(
+    "sends an anonymous visitor from %s to the login",
+    async (pathname) => {
+      // Act
+      const response = await proxy(requestTo(pathname));
+
+      // Assert
+      expect(redirectTargetOf(response)).toBe("/login");
+    }
+  );
+
   it("does not read the session on a page where it decides nothing", async () => {
     // Act
     const response = await proxy(signedInRequestTo("/legal/terms"));
