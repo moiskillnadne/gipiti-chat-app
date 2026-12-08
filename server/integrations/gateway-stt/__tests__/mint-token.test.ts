@@ -8,7 +8,7 @@ const { getToken, createGateway } = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("ai-v7", () => ({
+vi.mock("ai", () => ({
   createGateway,
 }));
 

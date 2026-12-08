@@ -30,8 +30,9 @@ vi.mock("@/app/(chat)/api/chat/_lib/charge", () => ({
 // Text handler dependencies.
 vi.mock("ai", () => ({
   convertToModelMessages: async () => [],
-  stepCountIs: () => () => false,
+  isStepCount: () => () => false,
   streamText: streamTextMock,
+  toUIMessageStream: () => new ReadableStream(),
 }));
 vi.mock("@/lib/ai/docx-extract", () => ({
   attachDocxContentForModel: attachDocxContentMock,
@@ -97,7 +98,7 @@ import { STALL_FIRST_CHUNK_MS, STALL_GAP_MS } from "../turn-watchdog";
 
 type TurnCallbacks = {
   onChunk: (event: { chunk: { type: string; text?: string } }) => void;
-  onStepFinish: (step: unknown) => void;
+  onStepEnd: (step: unknown) => void;
   onAbort: () => void;
 };
 
@@ -159,7 +160,7 @@ describe("a stalled text turn", () => {
     vi.spyOn(console, "info").mockImplementation(vi.fn());
     streamTextMock.mockReturnValue({
       consumeStream: () => new Promise<void>(vi.fn()),
-      toUIMessageStream: () => new ReadableStream(),
+      stream: new ReadableStream(),
     });
   });
 
@@ -170,8 +171,8 @@ describe("a stalled text turn", () => {
   it("charges the finished steps only, with no estimate, and frees the slot", async () => {
     const { ctx, release, callbacks } = await startTurn();
     callbacks.onChunk(chunk());
-    callbacks.onStepFinish({ id: "step-1" });
-    callbacks.onStepFinish({ id: "step-2" });
+    callbacks.onStepEnd({ id: "step-1" });
+    callbacks.onStepEnd({ id: "step-2" });
     callbacks.onChunk(chunk());
 
     await vi.advanceTimersByTimeAsync(STALL_GAP_MS);
@@ -237,7 +238,7 @@ describe("a stalled text turn", () => {
   it("bills finished steps only when a stall comes first and the user stops after", async () => {
     const { ctx, callbacks } = await startTurn();
     callbacks.onChunk(chunk());
-    callbacks.onStepFinish({ id: "step-1" });
+    callbacks.onStepEnd({ id: "step-1" });
     callbacks.onChunk(chunk());
 
     await vi.advanceTimersByTimeAsync(STALL_GAP_MS);

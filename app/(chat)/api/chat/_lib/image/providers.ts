@@ -21,6 +21,7 @@ import { resolveLatestImageUrl } from "@/lib/ai/resolve-latest-image";
 import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
 import { getDocumentByGenerationId } from "@/lib/db/query/document/get-document-by-generation-id";
 import { ChatSDKError } from "@/lib/errors";
+import { sanitizeFilePartsForModel } from "@/server/modules/chat/drop-unparsable-file-parts";
 import { fetchAttachmentBytes } from "@/server/modules/uploads/attachment-fetch-policy";
 import {
   ImageGenerationError,
@@ -423,6 +424,7 @@ const multimodalImageProvider: ImageProvider = async ({
   prompt,
   settings,
   uiMessages,
+  chatId,
   abortSignal,
   onReasoning,
 }): Promise<ImageGenResult> => {
@@ -442,7 +444,9 @@ const multimodalImageProvider: ImageProvider = async ({
           ],
         },
       ]
-    : await convertToModelMessages(uiMessages);
+    : await convertToModelMessages(
+        sanitizeFilePartsForModel(uiMessages, chatId ?? "unknown")
+      );
 
   const modelDef = getModelById(modelId);
   let mergedProviderOptions: SharedV2ProviderOptions =
@@ -468,7 +472,7 @@ const multimodalImageProvider: ImageProvider = async ({
 
   const result = streamText({
     model: myProvider.languageModel(modelId),
-    system: MULTIMODAL_IMAGE_SYSTEM_PROMPT,
+    instructions: MULTIMODAL_IMAGE_SYSTEM_PROMPT,
     messages,
     providerOptions: mergedProviderOptions,
     abortSignal,
@@ -484,9 +488,12 @@ const multimodalImageProvider: ImageProvider = async ({
   let finishReason: string | undefined;
   let textPreview = "";
   let hasFinishedStep = false;
+  // SDK 7 delivers a file produced inside the model's reasoning as its own part
+  // (SDK 6 sent it as `file`). It is used only when no `file` part arrives.
+  let reasoningFile: { base64: string; mediaType: string } | undefined;
   const deltaCounts: Record<string, number> = {};
 
-  for await (const delta of result.fullStream) {
+  for await (const delta of result.stream) {
     deltaCounts[delta.type] = (deltaCounts[delta.type] ?? 0) + 1;
 
     if (delta.type === "reasoning-delta") {
@@ -508,10 +515,21 @@ const multimodalImageProvider: ImageProvider = async ({
     }
 
     if (delta.type === "file") {
-      const file = delta.file as { base64Data?: string; mediaType: string };
-      if (file.base64Data) {
-        base64 = file.base64Data;
-        mediaType = file.mediaType;
+      // `base64` is the public getter; it also works for a file built from bytes.
+      const fileBase64 = delta.file.base64;
+      if (fileBase64) {
+        base64 = fileBase64;
+        mediaType = delta.file.mediaType;
+      }
+    }
+
+    if (delta.type === "reasoning-file") {
+      const reasoningFileBase64 = delta.file.base64;
+      if (reasoningFileBase64) {
+        reasoningFile = {
+          base64: reasoningFileBase64,
+          mediaType: delta.file.mediaType,
+        };
       }
     }
 
@@ -521,7 +539,9 @@ const multimodalImageProvider: ImageProvider = async ({
 
     if (delta.type === "finish-step") {
       hasFinishedStep = true;
-      const metadata = await result.providerMetadata;
+      // Read from the part: after a stop, the result's promise rejects at once,
+      // and a finished (paid) image would be lost.
+      const metadata = delta.providerMetadata;
       if (metadata) {
         // The gateway namespaces Google usage under "vertex" (its serving
         // provider), not "google" — check both, plus xai for grok.
@@ -551,6 +571,14 @@ const multimodalImageProvider: ImageProvider = async ({
         }
       }
     }
+  }
+
+  if (!base64 && reasoningFile) {
+    console.warn("[image-generation] using the file from reasoning", {
+      modelId,
+    });
+    base64 = reasoningFile.base64;
+    mediaType = reasoningFile.mediaType;
   }
 
   // An aborted streamText ends its stream quietly instead of throwing, and its

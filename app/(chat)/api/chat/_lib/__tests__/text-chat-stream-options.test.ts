@@ -10,7 +10,7 @@ import { toStreamErrorCode } from "../stream-error-code";
 const CHAT_API_DIR = join(process.cwd(), "app/(chat)/api/chat");
 const CALL_WINDOW_CHARS = 300;
 // The text just before a `toUIMessageStream(` call: the wrapper's opening.
-const WRAPPED_CALL_PREFIX = /dropFieldsUnknownToOldClients\(\s*[\w.]*$/;
+const WRAPPED_CALL_PREFIX = /adaptUiChunksForClients\(\s*[\w.]*$/;
 const TEXT_HANDLER_PATH = join(CHAT_API_DIR, "_lib/handlers/text-chat.ts");
 const GENERATE_IMAGE_PATH = join(
   process.cwd(),
@@ -56,7 +56,7 @@ describe("toUIMessageStream calls in the chat API", () => {
 });
 
 describe("text handler UI stream wiring", () => {
-  it("passes every toUIMessageStream result through dropFieldsUnknownToOldClients", () => {
+  it("passes every toUIMessageStream result through adaptUiChunksForClients", () => {
     const source = readFileSync(TEXT_HANDLER_PATH, "utf8");
     const calls = [...source.matchAll(/toUIMessageStream\(/g)];
 

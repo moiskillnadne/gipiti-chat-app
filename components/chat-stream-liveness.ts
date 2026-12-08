@@ -65,11 +65,17 @@ const createLivenessError = (): TypeError => {
  * The AI SDK treats a `TypeError` whose message contains "fetch" or "network"
  * (browsers word a cut read differently, e.g. "network error", "Failed to
  * fetch", "NetworkError when attempting to fetch resource.", "The network
- * connection was lost.") as a disconnect and keeps the
- * partial answer for its own `resumeStream()`, which then continues that
- * answer. This app reconnects on its own: it drops the partial answer and the
- * server replays the whole stream from the start with the same message id.
- * Together the two would show the text twice. The class stays `TypeError`,
+ * connection was lost.") as a disconnect and remembers the partial answer in
+ * its `resumableStreamState`. This app reconnects on its own: it drops the
+ * partial answer and the server replays the whole stream from the start with
+ * the same message id. The neutral message keeps the SDK from remembering the
+ * partial answer at all. The SDK's own second guard is the replay reset: a
+ * resumed stream resets its state at the first `start` part while the
+ * transport's `resumeStreamIsReplay` is true (the `DefaultChatTransport`
+ * default, forwarded by `useChat` in `@ai-sdk/react` 4.x), so the text is not
+ * doubled even for a raw network wording. Keep both: this one does not depend
+ * on the transport flag.
+ * The class stays `TypeError`,
  * so `describeChatError` classifies it as before. Anything else (above all an
  * `AbortError`) is returned unchanged.
  */
