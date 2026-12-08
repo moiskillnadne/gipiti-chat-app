@@ -28,6 +28,7 @@ Every API fact was read from the installed type declarations (`node_modules/@orp
 | S9 | `client/pages` and `client/app` produce no routes. | Decision D2 stands; no rename. |
 | S11 (Phase 5) | `oasdiff` 1.41.0 reads the 3.1.1 snapshot, passes additive changes and fails seven kinds of breaking change, including a field made nullable through `anyOf`. | CI job `api-breaking` (`--fail-on WARN`, base read from `HEAD^1`); label `api-unreleased-change` turns a failure into a warning. |
 | S16 (Phase 5) | A client token signed by `@vercel/blob@0.24.1` lets a client store a file with one plain `PUT`, from Node and from a browser page. The store enforces the token's pathname, declared content type, size (on the bytes received) and lifetime. It never looks at the bytes, and it refused every second `PUT` to a pathname that exists. | The upload design of the Phase 5 plan (P12 to P14) stands. `complete` must check the content itself and decides by what is in the store, not by what the client saw; the token must say `addRandomSuffix: false` and carry its own `validUntil`. |
+| S17 (Phase 5) | On the live CloudPayments terminal: `subscriptions/find` works and returns every subscription of an account in every status; a cancelled subscription reads `Cancelled` at once; cancelling it again answers `Success: true`; the cancel call returns before the notification reaches us, and the notification is of type `recurrent`. | Decisions 1 and 2 of the 5e re-read stand: no row lock across provider calls, adopt only when exactly one `Active` subscription matches amount and interval. A repeated cancel needs no special case. `X-Request-ID` on `create` is still untested. |
 
 ## S1. Error encoding, the generator, zod and `openEnum`
 
@@ -309,6 +310,32 @@ Two consequences for B3:
 
 **Not tested:** Safari, Firefox and a native client; a file near the 25 MB cap; progress events during a large upload; a pathname with non-ASCII characters; two `PUT`s racing for one pathname; multipart uploads; a hand-made `allowOverwrite` in the token payload or an overwrite request header; a client-sent `x-cache-control-max-age` header (a browser cannot send it, a native client can); whether the server-side `put` of this SDK is refused in the same way when a pathname exists.
 
+## S17. The CloudPayments subscription API on the live terminal (run in Phase 5)
+
+Run on 2026-12-08, before step E3 of the Phase 5 plan, with the owner's go-ahead for each writing call. There is no test terminal, so the probe used the live one and the owner's own 5 RUB daily tester subscription, bought minutes earlier through the new payment flow (E5). A script called `api.cloudpayments.ru` with the terminal's public id and API secret from the local environment; nothing in the application ran.
+
+| Call | Answer | Time |
+|---|---|---|
+| `POST /test` | 200, `Success: true` | 0.6 s |
+| `POST /subscriptions/find { accountId }` | 200, `Success: true`, `Model` is an array of the account's subscriptions, live or not: 10 for this account, back to December 2025 (1 `Active`, 4 `Cancelled`, 5 `Rejected`) | 0.4 s |
+| `POST /subscriptions/get { Id }` on the new subscription | `Status: "Active"`, `StatusCode: 0`, `Amount: 5`, `Currency: "RUB"`, `Interval: "Day"`, `Period: 1` | 0.4 s |
+| `POST /subscriptions/cancel { Id }` with an `X-Request-ID` | 200, `Success: true`, `Message: null` | 0.55 s |
+| the same call again with the same `X-Request-ID`, sent as soon as the first answered | the same answer | 0.16 s |
+| `POST /subscriptions/cancel { Id }` with no request id, on the now cancelled subscription | 200, `Success: true`, `Message: null` | 0.54 s |
+| `POST /subscriptions/get { Id }` 0.1 s, 2.5 s and 10.7 s after that | `Status: "Cancelled"`, `StatusCode: 3` all three times | 0.1 to 0.4 s |
+
+**What `find` returns.** `findSubscriptions` in `server/integrations/cloudpayments/cloudpayments.ts` had never been called before; its request shape (`{ accountId }`) is right. The answer is not limited to live subscriptions, so the adoption rule of resume must filter by `Status === "Active"` itself, and then by amount and interval. Decision 2 names those two; `Period` has to be compared with them, because an annual plan is `Month` with a period of 12 (`recurrent-interval.ts`). `Amount` is in major units. Status values seen: `Active` (0), `Rejected` (2), `Cancelled` (3). The provider's documentation also lists `PastDue` and `Expired`, without codes; neither was seen. A subscription made by the widget's `recurrent` block has `StartDateIso` equal to its first renewal, not to the purchase, and `SuccessfulTransactionsNumber: 0` until that renewal: the purchase itself is not counted.
+
+**After a cancel.** The status is `Cancelled` on the very next read. `NextTransactionDateIso` kept its old value on the subscription just cancelled (the four older cancelled ones read `null`), so it says nothing about whether a charge will happen. Cancelling a cancelled subscription is a success, not an error: "a repeat makes no CloudPayments call" is an economy, not a need.
+
+**The notification.** One notification arrived for the three cancel calls, of type `recurrent`, not `cancel` (its `Status` field was not logged). Our function logged it 0.25 s after the first cancel call had returned. So the provider's cancel does not wait for its notification, and the notification follows it closely: with a row lock held across the provider calls of a cancel (a confirming `get` comes after it), the webhook would wait on that lock. This is what decision 1 of the 5e re-read avoids. Our row changed the way the handler's `Cancelled` branch changes it (`cancelAtPeriodEnd` and `cancelledAt` set), and `GET /me/subscription` read `state: "cancelled"` with the period end unchanged.
+
+**`X-Request-ID`.** The second cancel with the same id got the same answer faster, which fits a stored result, but a plain second cancel also answers `Success: true`, so this run cannot tell a replayed answer from a second execution. Nothing here contradicts the documentation (the result is kept for an hour).
+
+**Five earlier subscriptions of this account read `Rejected`, each with `FailedTransactionsNumber: 1`.** Their last charges are from February to May 2026. The provider's documentation says a subscription becomes `Rejected` after three failed attempts in a row, so the counter and that rule do not agree, and what ended them is not known. One possibility, not established: our check handler expects a check notification for a renewal (it looks the plan up by `SubscriptionId`), and a check answered by Vercel's Security Checkpoint (next section) declines the charge. A renewal was not observed in this run, and the reason codes of those failed charges are in the merchant dashboard and were not read.
+
+**Not tested:** `subscriptions/create`, with or without a repeated `X-Request-ID` (it would start a real recurring charge); `find` right after a `create` (the new subscription was 25 minutes old when it was searched for); a `get` that races a cancel; a request id reused after the hour; how many concurrent requests the live terminal accepts (the documentation gives a limit for test terminals only); the `PastDue` and `Expired` statuses; `find` for an account with no subscriptions (whether `Model` is `[]` or `null`); a `find` that fails or times out; a renewal; resume as a whole.
+
 ## A finding outside the spikes: Vercel's Security Checkpoint
 
 On 2026-11-17 plain `curl` requests to production were answered like this:
@@ -323,6 +350,16 @@ On 2026-11-17 plain `curl` requests to production were answered like this:
 So the Vercel Firewall challenges requests that do not come from a browser on at least some paths. A browser passes the challenge without the user noticing; a native mobile client cannot run it. **If the same rule covers `/api/v1/*`, the mobile app's requests will be answered with a 429 challenge page instead of JSON.** The firewall configuration could not be read with the tools at hand (the Vercel connection has no firewall access), so which rule does this, and since when, is not known.
 
 **For the owner, before Phase 3b ships an endpoint:** look at the project's Firewall settings (Bot Protection, Attack Challenge Mode, custom rules) and decide how `/api/v1/*` is exempted or handled for the mobile client.
+
+**2026-12-08: the checkpoint stopped CloudPayments' check notification, and why.** This answers part of "which rule does this" above. Three real payments were declined in the widget with "Платеж не может быть принят"; the merchant dashboard showed "Обработка check запроса: ошибка формата, код 3005" and, as the answer to `POST https://gipiti.ru/api/webhooks/cloudpayments?type=check`, the HTML of the Security Checkpoint. Our function never saw those requests. What was found, reading the firewall with the Vercel CLI (`vercel firewall status`, `rules list`, `traffic inspect`; the MCP connection still has no firewall access):
+
+- `vercel firewall status` lists the configuration in the order it is evaluated, and the CLI's documentation gives the same order: system bypass, system mitigations (automatic DDoS mitigation), attack mode, IP blocks, custom rules, managed rulesets (Bot Protection is set to challenge). The project has a custom rule that bypasses every path containing `/api/webhooks/cloudpayments`, and another for `/api/v1/`. A custom bypass does not exempt a request from system mitigations.
+- The site has an nginx reverse proxy in front of it for traffic from Russia: a request sent to the proxy's address with the site's host name is answered by nginx and carries Vercel's request id. Resolved from Spain, `gipiti.ru` points straight to Vercel, which is why the same request sent from a developer's machine passed; how the name resolves inside Russia was not checked directly. In the minutes of the failed checks the only addresses Vercel challenged were the developer's own and the proxy's, and the proxy's was challenged by the rule `sys_dos_mitigation` (9 requests in one minute, 4 in another). So Vercel sees one address for that traffic, CloudPayments' notifications included.
+- A system bypass for CloudPayments' published notification addresses changed nothing (they are not what Vercel sees). A system bypass for the proxy's address did: the next check and pay notifications arrived and the payment went through.
+- The cost: traffic through the proxy is no longer covered by Vercel's DDoS mitigation, and Vercel cannot tell its clients apart. Rate limiting for that traffic has to live on the proxy.
+- For the mobile client the question of the paragraph above is answered for custom rules (`/api/v1/` is bypassed) and still open for system mitigations: a native client behind the proxy shares its address.
+
+To see who was challenged and by which rule, narrow `vercel firewall traffic inspect action challenge --since <ISO> --until <ISO> --group-by ip` (then `rule`, `asn`) to the minute, with no path filter: the path-filtered breakdown came back empty.
 
 ## Open items
 
