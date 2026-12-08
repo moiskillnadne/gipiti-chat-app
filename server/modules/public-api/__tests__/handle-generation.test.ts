@@ -1,0 +1,890 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  checkPublicApiAccountRateLimit,
+  checkPublicApiBadKeyIpLimit,
+  checkPublicApiKeyRateLimit,
+} from "@/server/http/rate-limit";
+import {
+  catalogOf,
+  PLAIN_ENTRY,
+} from "@/server/integrations/ai-gateway/__tests__/catalog-fixtures";
+import { GatewayCredentialError } from "@/server/integrations/ai-gateway/gateway-credential";
+import {
+  type GatewayHttpClient,
+  GatewayNetworkError,
+} from "@/server/integrations/ai-gateway/gateway-http";
+import { generateApiKey } from "@/server/modules/api-keys/key-format";
+import { chargeUsage } from "@/server/modules/billing/balance";
+import { authenticateApiKey } from "@/server/modules/public-api/authenticate-key";
+import {
+  CHAT_COMPLETIONS_ROUTE,
+  CURSOR_CHAT_COMPLETIONS_ROUTE,
+  RESPONSES_ROUTE,
+} from "@/server/modules/public-api/generation-routes";
+import {
+  type GenerationDeps,
+  handleGenerationRequest,
+} from "@/server/modules/public-api/handle-generation";
+
+import {
+  CHAT_ANSWER,
+  CHAT_STREAM_EVENTS,
+  COST_USD,
+  GENERATION_ID,
+  RESPONSES_ANSWER,
+  toSseBytes,
+} from "./gateway-fixtures";
+
+vi.mock("@/server/http/rate-limit", () => ({
+  checkPublicApiKeyRateLimit: vi.fn(),
+  checkPublicApiAccountRateLimit: vi.fn(),
+  checkPublicApiBadKeyIpLimit: vi.fn(),
+  recordPublicApiBadKeyAttempt: vi.fn(),
+  getRateLimitResetSeconds: () => 3,
+}));
+vi.mock("server-only", () => ({}));
+vi.mock("@/server/db/connection", () => ({ db: {} }));
+vi.mock(
+  "@/server/modules/public-api/authenticate-key",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@/server/modules/public-api/authenticate-key")
+    >()),
+    authenticateApiKey: vi.fn(),
+  })
+);
+vi.mock("@/server/modules/public-api/record-key-use", () => ({
+  recordApiKeyUse: vi.fn(),
+}));
+vi.mock("@/server/modules/billing/balance", () => ({ chargeUsage: vi.fn() }));
+
+const COST_LEAK = /provider_metadata|gateway_cost|market_cost|"cost"|is_byok/;
+const noop = (): void => {
+  // Replaced by the test once it has a gate to open.
+};
+const USER_ID = "3f0c1b7e-7c0a-4a52-9d1b-1d2a3b4c5d6e";
+const KEY_ID = "5a1e0f64-2b7c-4d3e-9a8b-0c1d2e3f4a5b";
+const { secret: SECRET } = generateApiKey();
+const ALLOWED = { success: true, remaining: 10, reset: 1_030_000 };
+const SECRET_PROMPT = "my-private-prompt-text-8841";
+const SECRET_ANSWER = "Привет, друг";
+
+const catalog = catalogOf(PLAIN_ENTRY);
+const afterTasks: (() => Promise<void>)[] = [];
+
+const budgetRelease = vi.fn();
+const slotRelease = vi.fn();
+const events: string[] = [];
+
+const buildReservation = (budgetUsd = 1) => ({
+  budgetUsd,
+  heldMinor: 1000,
+  currencyCode: "RUB",
+  release: budgetRelease,
+});
+
+const forward = vi.fn();
+const lookupGeneration = vi.fn();
+const reserveBudget = vi.fn();
+const acquireSlot = vi.fn();
+const gateway: GatewayHttpClient = { forward, lookupGeneration };
+
+const buildDeps = (
+  overrides: Partial<GenerationDeps> = {}
+): GenerationDeps => ({
+  isEnabledForUser: vi.fn().mockResolvedValue(true),
+  clientIp: "203.0.113.7",
+  runAfterResponse: (task) => {
+    afterTasks.push(task);
+  },
+  getCatalog: () => Promise.resolve(catalog),
+  gateway,
+  reserveBudget,
+  acquireSlot,
+  settleOptions: { sleep: () => Promise.resolve() },
+  ...overrides,
+});
+
+const post = (
+  body: unknown,
+  route = CHAT_COMPLETIONS_ROUTE,
+  deps = buildDeps()
+) =>
+  handleGenerationRequest(
+    new Request("https://api.test/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${SECRET}`,
+        "content-type": "application/json",
+      },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    }),
+    deps,
+    route
+  );
+
+const chatBody = (extra: object = {}) => ({
+  model: "sonnet-5.5",
+  messages: [{ role: "user", content: SECRET_PROMPT }],
+  ...extra,
+});
+
+const settleAfterResponse = async (): Promise<void> => {
+  while (afterTasks.length > 0) {
+    await afterTasks.shift()?.();
+  }
+};
+
+const jsonUpstream = (body: unknown, status = 200): Response =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+const streamUpstream = (chunks: Uint8Array[]): Response =>
+  new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) {
+          controller.enqueue(chunk);
+        }
+        controller.close();
+      },
+    }),
+    {
+      headers: {
+        "content-type": "text/event-stream",
+        "x-generation-id": GENERATION_ID,
+      },
+    }
+  );
+
+const forwardedBody = (): Record<string, unknown> =>
+  JSON.parse(forward.mock.calls[0][0].body as string);
+
+const loggedText = (): string =>
+  [console.info, console.error, console.warn, console.log]
+    .flatMap((spy) => vi.mocked(spy).mock.calls)
+    .map((call) => JSON.stringify(call))
+    .join("\n");
+
+beforeEach(() => {
+  afterTasks.length = 0;
+  events.length = 0;
+  vi.mocked(authenticateApiKey).mockResolvedValue({
+    kind: "authenticated",
+    userId: USER_ID,
+    apiKey: {
+      id: KEY_ID,
+      userId: USER_ID,
+      name: "Cursor",
+      spendLimitMinor: null,
+    },
+  });
+  vi.mocked(checkPublicApiBadKeyIpLimit).mockResolvedValue(ALLOWED);
+  vi.mocked(checkPublicApiKeyRateLimit).mockResolvedValue(ALLOWED);
+  vi.mocked(checkPublicApiAccountRateLimit).mockResolvedValue(ALLOWED);
+  budgetRelease.mockReset().mockImplementation(() => {
+    events.push("release budget");
+
+    return Promise.resolve();
+  });
+  slotRelease.mockReset().mockImplementation(() => {
+    events.push("release slot");
+
+    return Promise.resolve();
+  });
+  reserveBudget.mockReset().mockResolvedValue({
+    kind: "reserved",
+    reservation: buildReservation(),
+  });
+  acquireSlot.mockReset().mockResolvedValue({
+    release: slotRelease,
+    whenReleased: Promise.resolve(),
+  });
+  forward.mockReset();
+  lookupGeneration.mockReset().mockResolvedValue(null);
+  vi.mocked(chargeUsage)
+    .mockReset()
+    .mockImplementation(() => {
+      events.push("charge");
+
+      return Promise.resolve({
+        amount: 77,
+        subscriptionBalanceAfter: 0,
+        topupBalanceAfter: 0,
+        transactionId: "t",
+      });
+    });
+  vi.spyOn(console, "info").mockReturnValue(undefined);
+  vi.spyOn(console, "error").mockReturnValue(undefined);
+  vi.spyOn(console, "warn").mockReturnValue(undefined);
+  vi.spyOn(console, "log").mockReturnValue(undefined);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const expectNothingCharged = (): void => {
+  // biome-ignore lint/suspicious/noMisplacedAssertion: shared assertion helper
+  expect(chargeUsage).not.toHaveBeenCalled();
+};
+
+const expectHoldsReleasedOnce = (): void => {
+  // biome-ignore lint/suspicious/noMisplacedAssertion: shared assertion helper
+  expect(budgetRelease).toHaveBeenCalledTimes(1);
+  // biome-ignore lint/suspicious/noMisplacedAssertion: shared assertion helper
+  expect(slotRelease).toHaveBeenCalledTimes(1);
+};
+
+describe("a successful non-streamed request", () => {
+  beforeEach(() => {
+    forward.mockResolvedValue(jsonUpstream(CHAT_ANSWER));
+  });
+
+  it("forwards a body with the gateway model id, a lowered cap and no routing options", async () => {
+    // Act
+    await post(
+      chatBody({
+        max_tokens: 99_999_999,
+        models: ["x/y"],
+        providerOptions: { gateway: { order: ["a"] } },
+      })
+    );
+
+    // Assert
+    expect(forward.mock.calls[0][0].path).toBe("/v1/chat/completions");
+    const upstream = forwardedBody();
+    expect(upstream.model).toBe("anthropic/claude-sonnet-5.5");
+    expect(upstream).not.toHaveProperty("models");
+    expect(upstream).not.toHaveProperty("providerOptions");
+    // The budget of $1 at $0.00001 an output token pays for under 100 000.
+    expect(upstream.max_tokens).toBeLessThan(100_000);
+    expect(upstream.max_tokens).toBeGreaterThan(256);
+  });
+
+  it("sets max_tokens from the budget when the client gave no cap", async () => {
+    // Act
+    await post(chatBody());
+
+    // Assert
+    expect(forwardedBody().max_tokens).toBe(16_384);
+  });
+
+  it("answers with sanitised JSON, headers, and no cost fields", async () => {
+    // Act
+    const response = await post(chatBody());
+    const text = await response.text();
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/json");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-request-id")).toBe(GENERATION_ID);
+    expect(text).not.toMatch(COST_LEAK);
+    expect(JSON.parse(text).choices[0].message.content).toBe(SECRET_ANSWER);
+    expect(JSON.parse(text).usage.prompt_tokens).toBe(15);
+  });
+
+  it("charges the gateway's cost, then releases the hold, then the slot", async () => {
+    // Act
+    await post(chatBody());
+
+    // Assert
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: USER_ID,
+        usdCost: COST_USD,
+        modelId: "sonnet-5.5",
+        apiKeyId: KEY_ID,
+        markup: 1.5,
+        reference: { type: "gateway_generation", id: GENERATION_ID },
+      })
+    );
+    expect(events).toEqual(["charge", "release budget", "release slot"]);
+    expectHoldsReleasedOnce();
+  });
+
+  it("asks the budget for the worst case of the request and takes an api slot", async () => {
+    // Act
+    await post(chatBody({ max_tokens: 1000 }));
+
+    // Assert
+    expect(acquireSlot).toHaveBeenCalledWith({
+      userId: USER_ID,
+      kind: "api",
+      ttlMs: 15 * 60 * 1000,
+    });
+    const input = reserveBudget.mock.calls[0][0];
+    expect(input).toMatchObject({
+      userId: USER_ID,
+      apiKeyId: KEY_ID,
+      keySpendLimitMinor: null,
+    });
+    expect(input.wantedUsd).toBeGreaterThan(input.minimumUsd);
+    expect(input.minimumUsd).toBeGreaterThan(0);
+  });
+
+  it("writes one log line with ids and cost and nothing of the content", async () => {
+    // Act
+    await post(chatBody());
+
+    // Assert
+    expect(console.info).toHaveBeenCalledTimes(1);
+    expect(console.info).toHaveBeenCalledWith(
+      "[public-api] request",
+      expect.objectContaining({
+        apiKeyId: KEY_ID,
+        userId: USER_ID,
+        modelId: "sonnet-5.5",
+        route: "/v1/chat/completions",
+        isStream: false,
+        status: 200,
+        costUsd: COST_USD,
+        chargedMinor: 77,
+        isEstimateCharged: false,
+      })
+    );
+    const logged = loggedText();
+    expect(logged).not.toContain(SECRET);
+    expect(logged).not.toContain(SECRET_PROMPT);
+    expect(logged).not.toContain(SECRET_ANSWER);
+    expect(logged.toLowerCase()).not.toContain("bearer");
+  });
+
+  it("answers first and settles after the response when the answer carries no cost", async () => {
+    // Arrange
+    forward.mockResolvedValue(
+      jsonUpstream({
+        id: GENERATION_ID,
+        object: "chat.completion",
+        choices: [{ index: 0, message: { role: "assistant", content: "x" } }],
+      })
+    );
+    lookupGeneration.mockResolvedValue({ costUsd: 0.04 });
+
+    let openGate: () => void = noop;
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+
+    // Act: the lookup's first wait does not end until the gate opens.
+    const response = await post(
+      chatBody(),
+      CHAT_COMPLETIONS_ROUTE,
+      buildDeps({ settleOptions: { sleep: () => gate } })
+    );
+
+    // Assert: answered, nothing charged or released yet.
+    expect(response.status).toBe(200);
+    expectNothingCharged();
+    expect(budgetRelease).not.toHaveBeenCalled();
+    openGate();
+    await settleAfterResponse();
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usdCost: 0.04 })
+    );
+    expectHoldsReleasedOnce();
+  });
+});
+
+describe("the Responses and Cursor routes", () => {
+  it("sends the Responses shape to /v1/responses with max_output_tokens", async () => {
+    // Arrange
+    forward.mockResolvedValue(jsonUpstream(RESPONSES_ANSWER));
+
+    // Act
+    const response = await post(
+      { model: "sonnet-5.5", input: "hi" },
+      RESPONSES_ROUTE
+    );
+
+    // Assert
+    expect(forward.mock.calls[0][0].path).toBe("/v1/responses");
+    expect(forwardedBody().max_output_tokens).toBe(16_384);
+    expect(forwardedBody()).not.toHaveProperty("max_tokens");
+    expect(JSON.stringify(await response.json())).not.toContain(
+      "provider_metadata"
+    );
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usdCost: COST_USD })
+    );
+  });
+
+  it("sends the Cursor route to the Cursor path and detects a Responses-shaped body", async () => {
+    // Arrange
+    forward.mockResolvedValue(jsonUpstream(CHAT_ANSWER));
+
+    // Act
+    await post(
+      { model: "sonnet-5.5", input: "hi" },
+      CURSOR_CHAT_COMPLETIONS_ROUTE
+    );
+
+    // Assert
+    expect(forward.mock.calls[0][0].path).toBe("/cursor/v1/chat/completions");
+    expect(forwardedBody().max_output_tokens).toBe(16_384);
+  });
+});
+
+describe("a streamed request", () => {
+  it("relays the stream without the cost fields and charges after it ends", async () => {
+    // Arrange
+    forward.mockResolvedValue(streamUpstream([toSseBytes(CHAT_STREAM_EVENTS)]));
+
+    // Act
+    const response = await post(chatBody({ stream: true }));
+    const text = await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    expect(response.headers.get("content-type")).toBe(
+      "text/event-stream; charset=utf-8"
+    );
+    expect(response.headers.get("cache-control")).toBe(
+      "no-store, no-transform"
+    );
+    expect(response.headers.get("x-accel-buffering")).toBe("no");
+    expect(response.headers.get("x-request-id")).toBe(GENERATION_ID);
+    expect(text).toContain("data: [DONE]");
+    expect(text).not.toMatch(COST_LEAK);
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usdCost: COST_USD, apiKeyId: KEY_ID })
+    );
+    expect(events).toEqual(["charge", "release budget", "release slot"]);
+  });
+
+  it("keeps reading the upstream and charges when the client cancels", async () => {
+    // Arrange: the upstream delivers its chunks late, after the cancel.
+    const chunks = CHAT_STREAM_EVENTS.map((event) => toSseBytes([event]));
+    let pulled = 0;
+    const upstreamBody = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        controller.enqueue(chunks[pulled]);
+        pulled += 1;
+        if (pulled === chunks.length) {
+          controller.close();
+        }
+      },
+    });
+    forward.mockResolvedValue(
+      new Response(upstreamBody, {
+        headers: { "content-type": "text/event-stream" },
+      })
+    );
+
+    // Act
+    const response = await post(chatBody({ stream: true }));
+    const reader = response.body?.getReader();
+    await reader?.read();
+    await reader?.cancel();
+    await settleAfterResponse();
+
+    // Assert
+    expect(pulled).toBe(chunks.length);
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usdCost: COST_USD })
+    );
+    expectHoldsReleasedOnce();
+  });
+
+  it("looks the cost up when the upstream breaks before the cost chunk", async () => {
+    // Arrange
+    let step = 0;
+    forward.mockResolvedValue(
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            step += 1;
+            if (step === 1) {
+              controller.enqueue(
+                toSseBytes([CHAT_STREAM_EVENTS[0], CHAT_STREAM_EVENTS[1]])
+              );
+            } else {
+              controller.error(new Error("socket hang up"));
+            }
+          },
+        }),
+        { headers: { "content-type": "text/event-stream" } }
+      )
+    );
+    lookupGeneration.mockResolvedValue({ costUsd: 0.07 });
+
+    // Act
+    const response = await post(chatBody({ stream: true }));
+    await expect(response.text()).rejects.toThrow();
+    await settleAfterResponse();
+
+    // Assert
+    expect(lookupGeneration).toHaveBeenCalledWith(GENERATION_ID);
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usdCost: 0.07 })
+    );
+    expectHoldsReleasedOnce();
+  });
+});
+
+describe("refusals before anything is forwarded", () => {
+  it("returns the authentication refusal and takes nothing", async () => {
+    // Arrange
+    vi.mocked(authenticateApiKey).mockResolvedValue({ kind: "unknown" });
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(401);
+    expect(acquireSlot).not.toHaveBeenCalled();
+    expect(forward).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["invalid JSON", "{nope", 400, "invalid_json"],
+    ["a missing model", "{}", 400, "invalid_request"],
+  ])(
+    "answers %s with %s before a slot is taken",
+    async (_name, body, status, code) => {
+      // Act
+      const response = await post(body);
+
+      // Assert
+      expect(response.status).toBe(status);
+      expect((await response.json()).error.code).toBe(code);
+      expect(acquireSlot).not.toHaveBeenCalled();
+    }
+  );
+
+  it("answers 413 for a body over 4 MB", async () => {
+    // Act
+    const response = await post(
+      chatBody({ padding: "a".repeat(4 * 1024 * 1024) })
+    );
+
+    // Assert
+    expect(response.status).toBe(413);
+    expect(forward).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 model_not_found for an unknown model", async () => {
+    // Act
+    const response = await post(chatBody({ model: "no-such-model" }));
+
+    // Assert
+    expect(response.status).toBe(404);
+    expect((await response.json()).error.code).toBe("model_not_found");
+    expect(acquireSlot).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 model_not_supported for a model of the app that is not offered", async () => {
+    // Act: a known registry model with no entry in this catalog.
+    const response = await post(chatBody({ model: "grok-4.7" }));
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("model_not_supported");
+    expect(forward).not.toHaveBeenCalled();
+  });
+
+  it("answers 503 when there is no catalog", async () => {
+    // Act
+    const response = await post(
+      chatBody(),
+      CHAT_COMPLETIONS_ROUTE,
+      buildDeps({ getCatalog: () => Promise.resolve(null) })
+    );
+
+    // Assert
+    expect(response.status).toBe(503);
+  });
+
+  it("refuses background requests", async () => {
+    // Act
+    const response = await post(
+      { model: "sonnet-5.5", input: "x", background: true },
+      RESPONSES_ROUTE
+    );
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.param).toBe("background");
+  });
+
+  it.each([
+    ["max_tokens 0", { max_tokens: 0 }],
+    ["max_tokens 1.5", { max_tokens: 1.5 }],
+    ["n 9", { n: 9 }],
+  ])("answers 400 for %s", async (_name, extra) => {
+    // Act
+    const response = await post(chatBody(extra));
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(acquireSlot).not.toHaveBeenCalled();
+  });
+
+  it("answers 429 with Retry-After 5 when no api slot is free", async () => {
+    // Arrange
+    acquireSlot.mockResolvedValue(null);
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("5");
+    expect((await response.json()).error.code).toBe(
+      "concurrency_limit_exceeded"
+    );
+    expect(reserveBudget).not.toHaveBeenCalled();
+  });
+});
+
+describe("reserving the budget", () => {
+  it.each([
+    [{ kind: "no_balance" }, 402, "insufficient_balance", undefined],
+    [
+      {
+        kind: "insufficient_balance",
+        availableMinor: 1,
+        requiredMinor: 2,
+        currencyCode: "RUB",
+      },
+      402,
+      "insufficient_balance",
+      undefined,
+    ],
+    [
+      {
+        kind: "key_limit_reached",
+        limitMinor: 1,
+        spentMinor: 1,
+        currencyCode: "RUB",
+      },
+      402,
+      "key_spend_limit_reached",
+      undefined,
+    ],
+    [{ kind: "pricing_unavailable" }, 503, "service_unavailable", undefined],
+    [{ kind: "unavailable" }, 503, "service_unavailable", undefined],
+    [{ kind: "contended" }, 429, "rate_limit_exceeded", "1"],
+  ])(
+    "maps %j to %s %s and releases the slot",
+    async (result, status, code, retryAfter) => {
+      // Arrange
+      reserveBudget.mockResolvedValue(result);
+
+      // Act
+      const response = await post(chatBody());
+
+      // Assert
+      expect(response.status).toBe(status);
+      expect((await response.json()).error.code).toBe(code);
+      expect(response.headers.get("retry-after")).toBe(retryAfter ?? null);
+      expect(forward).not.toHaveBeenCalled();
+      expect(slotRelease).toHaveBeenCalledTimes(1);
+      expectNothingCharged();
+    }
+  );
+
+  it("mentions where to top up in the 402 message", async () => {
+    // Arrange
+    reserveBudget.mockResolvedValue({ kind: "no_balance" });
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect((await response.json()).error.message).toContain(
+      "https://gipiti.ru/subscription"
+    );
+  });
+
+  it("refuses with 402 and releases both when the budget cannot pay the minimum output", async () => {
+    // Arrange: a budget of a hair above the input only.
+    reserveBudget.mockResolvedValue({
+      kind: "reserved",
+      reservation: buildReservation(0.000_001),
+    });
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(402);
+    expect(forward).not.toHaveBeenCalled();
+    expectHoldsReleasedOnce();
+  });
+
+  it("lowers the cap to what a small budget pays for", async () => {
+    // Arrange: $0.005 at $0.00001 an output token is under 500 tokens.
+    reserveBudget.mockResolvedValue({
+      kind: "reserved",
+      reservation: buildReservation(0.005),
+    });
+    forward.mockResolvedValue(jsonUpstream(CHAT_ANSWER));
+
+    // Act
+    await post(chatBody({ max_tokens: 4000 }));
+
+    // Assert
+    const cap = forwardedBody().max_tokens as number;
+    expect(cap).toBeGreaterThanOrEqual(256);
+    expect(cap).toBeLessThan(500);
+  });
+
+  it("releases the slot when reserving throws and answers 500", async () => {
+    // Arrange
+    reserveBudget.mockRejectedValue(new Error("db down"));
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(500);
+    expect(slotRelease).toHaveBeenCalledTimes(1);
+    expect(budgetRelease).not.toHaveBeenCalled();
+    expect(loggedText()).not.toContain(SECRET_PROMPT);
+  });
+});
+
+describe("the gateway's refusals", () => {
+  it.each([400, 404, 413, 422])(
+    "passes an upstream %s through with no charge",
+    async (status) => {
+      // Arrange
+      forward.mockResolvedValue(
+        jsonUpstream(
+          { error: { message: "bad", type: "invalid_request_error" } },
+          status
+        )
+      );
+
+      // Act
+      const response = await post(chatBody());
+
+      // Assert
+      expect(response.status).toBe(status);
+      expect((await response.json()).error.message).toBe("bad");
+      expectNothingCharged();
+      expectHoldsReleasedOnce();
+    }
+  );
+
+  it.each([401, 402, 403, 500, 502, 503])(
+    "answers 502 for an upstream %s and shows nothing of it",
+    async (status) => {
+      // Arrange
+      forward.mockResolvedValue(
+        jsonUpstream({ error: { message: "gateway secret detail" } }, status)
+      );
+
+      // Act
+      const response = await post(chatBody());
+      const text = await response.text();
+
+      // Assert
+      expect(response.status).toBe(502);
+      expect(text).not.toContain("gateway secret detail");
+      expectNothingCharged();
+      expectHoldsReleasedOnce();
+      expect(loggedText()).not.toContain("gateway secret detail");
+    }
+  );
+
+  it("answers 503 with Retry-After for an upstream 429", async () => {
+    // Arrange
+    forward.mockResolvedValue(jsonUpstream({ error: {} }, 429));
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("5");
+    expectNothingCharged();
+    expectHoldsReleasedOnce();
+  });
+
+  it("answers 502 and charges nothing when the gateway cannot be reached", async () => {
+    // Arrange
+    forward.mockRejectedValue(new GatewayNetworkError("timeout"));
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(502);
+    expectNothingCharged();
+    expectHoldsReleasedOnce();
+  });
+
+  it("answers 503 when there is no gateway credential", async () => {
+    // Arrange
+    forward.mockRejectedValue(new GatewayCredentialError());
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(503);
+    expectNothingCharged();
+    expectHoldsReleasedOnce();
+  });
+
+  it("releases and answers 500 on an unexpected error from the gateway client", async () => {
+    // Arrange
+    forward.mockRejectedValue(new TypeError("boom"));
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(500);
+    expectNothingCharged();
+    expectHoldsReleasedOnce();
+  });
+
+  it("charges the estimate and answers 502 when a 2xx answer cannot be read", async () => {
+    // Arrange
+    forward.mockResolvedValue(
+      new Response("<html>", {
+        headers: { "content-type": "application/json" },
+      })
+    );
+
+    // Act
+    const response = await post(chatBody());
+    await settleAfterResponse();
+
+    // Assert
+    expect(response.status).toBe(502);
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usdCost: 1 })
+    );
+    expectHoldsReleasedOnce();
+  });
+});
+
+describe("what never reaches a log", () => {
+  it("keeps the key, headers and bodies out of every console call on the failure paths", async () => {
+    // Arrange
+    forward.mockResolvedValue(
+      jsonUpstream({ error: { message: SECRET_ANSWER } }, 500)
+    );
+
+    // Act
+    await post(chatBody());
+    forward.mockRejectedValue(new GatewayNetworkError("network"));
+    await post(chatBody());
+
+    // Assert
+    const logged = loggedText();
+    for (const secret of [SECRET, SECRET_PROMPT, SECRET_ANSWER]) {
+      expect(logged).not.toContain(secret);
+    }
+    expect(logged.toLowerCase()).not.toContain("authorization");
+  });
+});

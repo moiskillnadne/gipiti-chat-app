@@ -1,93 +1,18 @@
-import {
-  checkPublicApiAccountRateLimit,
-  checkPublicApiBadKeyIpLimit,
-  checkPublicApiKeyRateLimit,
-  getRateLimitResetSeconds,
-  type RateLimitResult,
-  recordPublicApiBadKeyAttempt,
-} from "@/server/http/rate-limit";
 import { getGatewayCatalog } from "@/server/integrations/ai-gateway/catalog";
 import type { GatewayCatalog } from "@/server/integrations/ai-gateway/parse-catalog";
 import {
-  type ApiKeyRefusal,
-  authenticateApiKey,
-  isBadKeyRefusal,
-  type LookupPermission,
-} from "@/server/modules/public-api/authenticate-key";
-import {
-  buildPublicApiErrorResponse,
-  type PublicApiErrorCode,
-} from "@/server/modules/public-api/errors";
-import { recordApiKeyUse } from "@/server/modules/public-api/record-key-use";
+  authenticatePublicRequest,
+  type PublicApiRequestDeps,
+} from "@/server/modules/public-api/authenticate-request";
+import { buildPublicApiErrorResponse } from "@/server/modules/public-api/errors";
 import { listPublicModels } from "@/server/modules/public-api/resolve-model";
+
+export type { PublicApiRequestDeps } from "@/server/modules/public-api/authenticate-request";
 
 /** What `created` says for every model: the API has no per-model date. */
 const MODEL_CREATED_UNIX_SECONDS = 1_767_225_600;
 
 const FALLBACK_OWNER = "gipiti";
-
-export type PublicApiRequestDeps = {
-  /** The feature flag for the key's owner (evaluated by the route). */
-  isEnabledForUser: (userId: string) => Promise<boolean>;
-  /** The caller's address as the platform reported it; null when unknown. */
-  clientIp: string | null;
-  /** Runs work after the response is sent (the route passes Next's `after`). */
-  runAfterResponse: (task: () => Promise<void>) => void;
-  /** Test seams. */
-  getCatalog?: () => Promise<GatewayCatalog | null>;
-  now?: () => Date;
-};
-
-const ERROR_CODE_BY_REFUSAL: Record<ApiKeyRefusal, PublicApiErrorCode> = {
-  missing: "invalid_api_key",
-  malformed: "invalid_api_key",
-  unknown: "invalid_api_key",
-  revoked: "api_key_revoked",
-  expired: "api_key_expired",
-  disabled: "api_disabled",
-  email_not_verified: "email_not_verified",
-};
-
-const rateLimitedResponse = (limit: RateLimitResult): Response =>
-  buildPublicApiErrorResponse("rate_limit_exceeded", {
-    retryAfterSeconds: getRateLimitResetSeconds(limit.reset),
-  });
-
-/**
- * The per-address budget of key lookups, only looked at (a lookup that finds
- * a working key costs nothing). No known address, no limiting.
- */
-const checkLookupBudget = async (
-  clientIp: string | null
-): Promise<LookupPermission> => {
-  if (!clientIp) {
-    return { isAllowed: true };
-  }
-  const budget = await checkPublicApiBadKeyIpLimit(clientIp);
-
-  return budget.success
-    ? { isAllowed: true }
-    : {
-        isAllowed: false,
-        retryAfterSeconds: getRateLimitResetSeconds(budget.reset),
-      };
-};
-
-const scheduleKeyUse = (
-  runAfterResponse: PublicApiRequestDeps["runAfterResponse"],
-  keyId: string,
-  now: Date
-): void => {
-  try {
-    runAfterResponse(() => recordApiKeyUse(keyId, now));
-  } catch (error) {
-    // `after()` throws outside a request scope; the touch is a courtesy.
-    console.error("[public-api] could not schedule the key use", {
-      apiKeyId: keyId,
-      error: error instanceof Error ? error.name : "unknown error",
-    });
-  }
-};
 
 const modelListResponse = (catalog: GatewayCatalog): Response =>
   new Response(
@@ -126,40 +51,17 @@ export const handleModelsRequest = async (
   let apiKeyId: string | null = null;
 
   try {
-    const authentication = await authenticateApiKey({
-      authorizationHeader: request.headers.get("authorization"),
-      isEnabledForUser: deps.isEnabledForUser,
-      checkLookupAllowed: () => checkLookupBudget(deps.clientIp),
-      now: now(),
-    });
-    if (authentication.kind === "lookup_limited") {
-      return buildPublicApiErrorResponse("rate_limit_exceeded", {
-        retryAfterSeconds: authentication.retryAfterSeconds,
-      });
-    }
-    if (authentication.kind !== "authenticated") {
-      if (isBadKeyRefusal(authentication.kind) && deps.clientIp) {
-        await recordPublicApiBadKeyAttempt(deps.clientIp);
+    const authentication = await authenticatePublicRequest(
+      request,
+      deps,
+      now(),
+      (knownKeyId) => {
+        apiKeyId = knownKeyId;
       }
-
-      return buildPublicApiErrorResponse(
-        ERROR_CODE_BY_REFUSAL[authentication.kind]
-      );
-    }
-
-    apiKeyId = authentication.apiKey.id;
-    const keyBudget = await checkPublicApiKeyRateLimit(apiKeyId);
-    if (!keyBudget.success) {
-      return rateLimitedResponse(keyBudget);
-    }
-    const accountBudget = await checkPublicApiAccountRateLimit(
-      authentication.userId
     );
-    if (!accountBudget.success) {
-      return rateLimitedResponse(accountBudget);
+    if (authentication.kind === "refused") {
+      return authentication.response;
     }
-
-    scheduleKeyUse(deps.runAfterResponse, apiKeyId, now());
 
     const catalog = await getCatalog();
     if (!catalog) {

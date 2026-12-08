@@ -1,0 +1,337 @@
+import { getGatewayCatalog } from "@/server/integrations/ai-gateway/catalog";
+import { GatewayCredentialError } from "@/server/integrations/ai-gateway/gateway-credential";
+import {
+  type GatewayForwardPath,
+  type GatewayHttpClient,
+  GatewayNetworkError,
+  getGatewayHttpClient,
+} from "@/server/integrations/ai-gateway/gateway-http";
+import {
+  type ReserveApiBudgetInput,
+  type ReserveApiBudgetResult,
+  reserveApiBudget,
+} from "@/server/modules/billing/api-budget";
+import {
+  acquireTurnSlot,
+  type TurnSlot,
+} from "@/server/modules/billing/turn-slots";
+import {
+  authenticatePublicRequest,
+  type PublicApiRequestDeps,
+} from "@/server/modules/public-api/authenticate-request";
+import type { SettleInput } from "@/server/modules/public-api/charge-api-usage";
+import {
+  buildPublicApiErrorResponse,
+  type PublicApiErrorCode,
+} from "@/server/modules/public-api/errors";
+import {
+  affordableOutputTokens,
+  detectShape,
+  estimateRequestCost,
+  MIN_OUTPUT_TOKENS,
+  type RequestShape,
+  resolveOutputCap,
+} from "@/server/modules/public-api/estimate-cost";
+import {
+  isBackgroundRequest,
+  prepareUpstreamBody,
+} from "@/server/modules/public-api/prepare-upstream-body";
+import { readRequestBody } from "@/server/modules/public-api/read-request-body";
+import { relayUpstreamAnswer } from "@/server/modules/public-api/relay-answer";
+import { createRequestHolds } from "@/server/modules/public-api/request-holds";
+import { createRequestLog } from "@/server/modules/public-api/request-log";
+import {
+  isKnownButNotOffered,
+  resolvePublicModel,
+} from "@/server/modules/public-api/resolve-model";
+import {
+  isPassThroughStatus,
+  refuseForUpstream,
+  relayClientError,
+} from "@/server/modules/public-api/upstream-refusal";
+
+/** How long a hold or a slot lives if it is never released (a crashed run). */
+const HOLD_TTL_MS = 15 * 60 * 1000;
+const CONCURRENCY_RETRY_SECONDS = 5;
+const CONTENDED_RETRY_SECONDS = 1;
+
+export type GenerationRoute = {
+  /** The route as clients know it, for the log. */
+  name: string;
+  upstreamPath: GatewayForwardPath;
+  allowedShapes: readonly RequestShape[];
+};
+
+export type GenerationDeps = PublicApiRequestDeps & {
+  /** Test seams. */
+  gateway?: GatewayHttpClient;
+  reserveBudget?: (
+    input: ReserveApiBudgetInput
+  ) => Promise<ReserveApiBudgetResult>;
+  acquireSlot?: (input: {
+    userId: string;
+    kind: "api";
+    ttlMs: number;
+  }) => Promise<TurnSlot | null>;
+  settleOptions?: Pick<SettleInput, "schedule" | "sleep" | "nowMs">;
+  nowMs?: () => number;
+};
+
+const refuse = (
+  code: PublicApiErrorCode,
+  options?: Parameters<typeof buildPublicApiErrorResponse>[1]
+): Response => buildPublicApiErrorResponse(code, options);
+
+/**
+ * `POST` of the three paid routes: a plain `Request` in, a `Response` out.
+ * In order: authenticate, read the body, find the model, take an `api` slot,
+ * estimate and reserve the budget, forward, then relay the answer and charge
+ * what the gateway reports. Every path that ends the request without a
+ * charge releases the budget hold and the slot; the paths that charge hand
+ * both to `settleApiRequest`, which releases them after the charge. Nothing
+ * of a key, a header, a request or a response body reaches a log.
+ */
+export const handleGenerationRequest = async (
+  request: Request,
+  deps: GenerationDeps,
+  route: GenerationRoute
+): Promise<Response> => {
+  const now = deps.now ?? (() => new Date());
+  const nowMs = deps.nowMs ?? Date.now;
+  const gateway = deps.gateway ?? getGatewayHttpClient();
+  const getCatalog = deps.getCatalog ?? getGatewayCatalog;
+  const reserve = deps.reserveBudget ?? reserveApiBudget;
+  const acquireSlot = deps.acquireSlot ?? acquireTurnSlot;
+  const requestLog = createRequestLog({ route: route.name, nowMs });
+  const { state } = requestLog;
+
+  let slot: TurnSlot | null = null;
+  let reservation:
+    | Extract<ReserveApiBudgetResult, { kind: "reserved" }>["reservation"]
+    | null = null;
+  let isRelaying = false;
+
+  const releaseHeld = async (): Promise<void> => {
+    if (reservation) {
+      await createRequestHolds({
+        budget: reservation,
+        slot: slot ?? { release: () => Promise.resolve() },
+      }).release();
+    } else {
+      await slot?.release();
+    }
+  };
+
+  /** Ends a request that charges nothing: release, log, answer. */
+  const end = async (response: Response, isHeld = true): Promise<Response> => {
+    if (isHeld) {
+      await releaseHeld();
+    }
+    requestLog.finish({ status: response.status });
+
+    return response;
+  };
+
+  try {
+    const authentication = await authenticatePublicRequest(
+      request,
+      deps,
+      now(),
+      (keyId) => {
+        state.apiKeyId = keyId;
+      }
+    );
+    if (authentication.kind === "refused") {
+      return await end(authentication.response, false);
+    }
+    const { apiKey, userId } = authentication;
+    state.userId = userId;
+
+    const read = await readRequestBody(request);
+    if (read.kind === "refused") {
+      return await end(refuse(read.code, { message: read.message }), false);
+    }
+    const { body } = read;
+    state.isStream = body.stream === true;
+
+    const catalog = await getCatalog();
+    if (!catalog) {
+      return await end(refuse("service_unavailable"), false);
+    }
+    const model = resolvePublicModel(read.model, catalog);
+    if (!model) {
+      return await end(
+        refuse(
+          isKnownButNotOffered(read.model)
+            ? "model_not_supported"
+            : "model_not_found"
+        ),
+        false
+      );
+    }
+    state.modelId = model.id;
+
+    const shape = detectShape(body, route.allowedShapes);
+    if (isBackgroundRequest(body)) {
+      return await end(
+        refuse("invalid_request", {
+          param: "background",
+          message:
+            "Фоновые запросы (`background`) не поддерживаются. / Background requests (`background`) are not supported.",
+        }),
+        false
+      );
+    }
+    const estimated = estimateRequestCost({
+      body,
+      shape,
+      pricing: model.pricing,
+    });
+    if (estimated.kind === "invalid") {
+      return await end(
+        refuse("invalid_request", {
+          message: estimated.message,
+          param: estimated.param,
+        }),
+        false
+      );
+    }
+    const { estimate } = estimated;
+
+    slot = await acquireSlot({ userId, kind: "api", ttlMs: HOLD_TTL_MS });
+    if (!slot) {
+      return await end(
+        refuse("concurrency_limit_exceeded", {
+          retryAfterSeconds: CONCURRENCY_RETRY_SECONDS,
+        }),
+        false
+      );
+    }
+
+    const reserved = await reserve({
+      userId,
+      apiKeyId: apiKey.id,
+      keySpendLimitMinor: apiKey.spendLimitMinor,
+      wantedUsd: estimate.wantedUsd,
+      minimumUsd: estimate.minimumUsd,
+      ttlMs: HOLD_TTL_MS,
+      now: now(),
+    });
+    if (reserved.kind !== "reserved") {
+      return await end(refuseForReservation(reserved));
+    }
+    reservation = reserved.reservation;
+
+    const affordableTokens = affordableOutputTokens({
+      budgetUsd: reservation.budgetUsd,
+      estimate,
+      pricing: model.pricing,
+    });
+    if (affordableTokens < MIN_OUTPUT_TOKENS) {
+      return await end(refuse("insufficient_balance"));
+    }
+
+    const upstreamBody = prepareUpstreamBody({
+      body,
+      gatewayModelId: model.gatewayId,
+      shape,
+      outputCap: resolveOutputCap({ estimate, affordableTokens }),
+    });
+
+    let upstream: Response;
+    try {
+      upstream = await gateway.forward({
+        path: route.upstreamPath,
+        body: upstreamBody,
+      });
+    } catch (error) {
+      if (error instanceof GatewayCredentialError) {
+        console.error("[public-api] no gateway credential", {
+          apiKeyId: apiKey.id,
+        });
+
+        return await end(refuse("service_unavailable"));
+      }
+      if (error instanceof GatewayNetworkError) {
+        console.error("[public-api] gateway unreachable", {
+          apiKeyId: apiKey.id,
+          modelId: model.id,
+          reason: error.reason,
+        });
+
+        return await end(refuse("upstream_error"));
+      }
+      throw error;
+    }
+    if (!upstream.ok) {
+      if (isPassThroughStatus(upstream.status)) {
+        return await end(await relayClientError(upstream));
+      }
+
+      return await end(
+        await refuseForUpstream({
+          upstream,
+          apiKeyId: apiKey.id,
+          modelId: model.id,
+        })
+      );
+    }
+
+    // From here the relay owns the holds: it releases them after the charge.
+    isRelaying = true;
+    return await relayUpstreamAnswer(upstream, {
+      userId,
+      apiKeyId: apiKey.id,
+      modelId: model.id,
+      gateway,
+      holds: createRequestHolds({
+        budget: reservation,
+        slot,
+      }),
+      fallbackUsd: reservation.budgetUsd,
+      settleOptions: deps.settleOptions,
+      runAfterResponse: deps.runAfterResponse,
+      requestLog,
+    });
+  } catch (error) {
+    console.error("[public-api] generation request failed", {
+      apiKeyId: state.apiKeyId,
+      userId: state.userId,
+      modelId: state.modelId,
+      isRelaying,
+      error:
+        error instanceof Error
+          ? `${error.name}: ${error.message}`
+          : "unknown error",
+    });
+
+    // Once the relay has the holds it settles and releases them itself.
+    if (!isRelaying) {
+      await releaseHeld();
+    }
+    requestLog.finish({ status: 500 });
+
+    return refuse("internal_error");
+  }
+};
+
+const refuseForReservation = (
+  result: Exclude<ReserveApiBudgetResult, { kind: "reserved" }>
+): Response => {
+  switch (result.kind) {
+    case "no_balance":
+    case "insufficient_balance":
+      return refuse("insufficient_balance");
+    case "key_limit_reached":
+      return refuse("key_spend_limit_reached");
+    case "contended":
+      return refuse("rate_limit_exceeded", {
+        retryAfterSeconds: CONTENDED_RETRY_SECONDS,
+      });
+    case "pricing_unavailable":
+    case "unavailable":
+      return refuse("service_unavailable");
+    default:
+      return refuse("internal_error");
+  }
+};

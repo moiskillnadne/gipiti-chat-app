@@ -262,6 +262,51 @@ from it.
 - `reserveApiBudget` results: `contended` -> 429 with a short retry, `unavailable` -> 503.
 - Built on PR 4; opened once PR 4 is merged.
 
+**As built (PR 6).** Departures and decisions the plan did not fix:
+
+- **Modules.** One handler for the three routes, `handle-generation.ts`, parameterised by
+  `{ upstreamPath, allowedShapes }` (`generation-routes.ts`), instead of
+  `handle-chat-completions.ts` and `handle-responses.ts`. The front part of
+  `handle-models.ts` (key, limiters, last-used touch) moved to `authenticate-request.ts`
+  and both handlers call it. `GET /cursor/v1/models` is a fourth route over the models
+  handler. `chargeUsage` gained one optional `reference` (`{ type, id }`), written to
+  `Transaction.reference_type`/`reference_id`; API charges carry
+  `gateway_generation` and the generation id.
+- **Gateway credential**, per request, in this order: `AI_GATEWAY_PUBLIC_API_KEY` (new,
+  optional, a key reserved for this traffic), `AI_GATEWAY_API_KEY`, the Vercel OIDC token
+  (`VERCEL_OIDC_TOKEN`, else the `x-vercel-oidc-token` header of the request context),
+  sent with `ai-gateway-auth-method` as `@ai-sdk/gateway` does. `@vercel/functions/oidc`
+  is not imported: its entry pulls an optional AWS peer that Turbopack cannot resolve
+  (the build failed), so the two reads are repeated in `gateway-credential.ts`. No
+  credential is a 503 `service_unavailable`.
+- **Estimate.** Input tokens = ceil(UTF-8 bytes of the body / 3) + 2 000 per `data:` URL
+  (replaced by a marker first); an over-estimate on purpose. Output cap = the client's
+  `max_completion_tokens`/`max_tokens` (chat) or `max_output_tokens` (Responses), the
+  lowest if both are given, else 16 384; `n` (1..8) multiplies the output side. Wanted =
+  input x highest input price + cap x n x highest output price; minimum uses 256 tokens.
+  After the reservation the cap sent upstream is the lower of the requested and what the
+  held budget pays for; below 256 the answer is 402. Every cap field the client set is
+  lowered; with none, `max_tokens` (chat) or `max_output_tokens` is added.
+- **Stripped from requests** (source: the gateway's OpenAI Chat Completions configuration
+  page, `/docs/ai-gateway/sdks-and-apis/openai-chat-completions/advanced`): the top-level
+  `models` (fallbacks) and `provider` (`sort` shorthand), and `providerOptions.gateway`
+  whole (`order`, `only`, `sort`, `models`, `byok`, `providerTimeouts`, `caching`,
+  reporting fields). `providerOptions` of the model's own provider pass through.
+  `background: true` is a 400. The `ai-reporting-user` header is not sent.
+- **Upstream statuses.** 400, 404, 413, 422 pass through (sanitised; a non-JSON body is
+  replaced by the API's own error); 429 becomes 503 with `Retry-After: 5`; 401, 402, 403,
+  other 4xx and every 5xx become 502 `upstream_error` and are logged without the body.
+  None of them charges. A network failure or a timeout of the headers (120 s) is 502.
+- **Settlement.** A known cost is charged before a non-streamed answer is sent; a missing
+  one is looked up (8 s, then every 4 s, until 40 s) and finally replaced by the reserved
+  budget, logged as `charged the estimate`, with the settlement started at once and handed
+  to `runAfterResponse`. A stream is pumped to its end whether or not the client is
+  there, and its settlement is handed to `runAfterResponse` when the response is returned.
+  The budget hold is released after the charge attempt, then the slot, once.
+- **Sanitised answers.** `provider_metadata.gateway` and the cost fields of `usage` (also
+  `surcharge_cost` and `reporting_tag_write_cost`) are removed; an event without them is
+  forwarded byte for byte.
+
 ### PR 7. Web: keys page and the entry card
 
 - `app/api-keys/page.tsx` (list A, empty state, "not available" state with the two

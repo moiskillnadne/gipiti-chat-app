@@ -1,0 +1,645 @@
+import { eq } from "drizzle-orm";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+import { db } from "@/server/db/connection";
+import { transaction, user } from "@/server/db/schema";
+import {
+  catalogOf,
+  PLAIN_ENTRY,
+} from "@/server/integrations/ai-gateway/__tests__/catalog-fixtures";
+import { createGatewayHttpClient } from "@/server/integrations/ai-gateway/gateway-http";
+import { createApiKey } from "@/server/modules/api-keys/create-api-key";
+import { createApiBudgetReserver } from "@/server/modules/billing/api-budget";
+import {
+  createApiBudgetHoldStore,
+  createMemoryHoldBackend,
+} from "@/server/modules/billing/api-budget-holds";
+import { chargeUsage } from "@/server/modules/billing/balance";
+import {
+  acquireTurnSlot,
+  type TurnSlot,
+} from "@/server/modules/billing/turn-slots";
+import {
+  CHAT_ANSWER,
+  CHAT_STREAM_EVENTS,
+  COST_USD,
+  GENERATION_ID,
+  RESPONSES_ANSWER,
+  RESPONSES_STREAM_EVENTS,
+  toSseBytes,
+} from "@/server/modules/public-api/__tests__/gateway-fixtures";
+import {
+  CHAT_COMPLETIONS_ROUTE,
+  CURSOR_CHAT_COMPLETIONS_ROUTE,
+  RESPONSES_ROUTE,
+} from "@/server/modules/public-api/generation-routes";
+import {
+  type GenerationDeps,
+  handleGenerationRequest,
+} from "@/server/modules/public-api/handle-generation";
+import {
+  closeDatabaseConnection,
+  readBalance,
+  readTransactions,
+  resetMoneyTables,
+  seedCurrency,
+  seedFxRate,
+  seedUserWithBalance,
+} from "@/tests/integration/helpers";
+
+import {
+  type FakeGateway,
+  sendJson,
+  sendSse,
+  startFakeGateway,
+} from "./fake-gateway";
+
+const COST_LEAK = /provider_metadata|gateway_cost|market_cost|"cost"/;
+const noop = (): void => {
+  // Replaced by the test once it has a gate to open.
+};
+/** Reads a response to its end; a stream that breaks is expected here. */
+const drainQuietly = async (response: Response): Promise<void> => {
+  try {
+    await response.text();
+  } catch {
+    // The upstream broke on purpose.
+  }
+};
+const RUB_PER_USD = 100;
+const MARKUP = 1.5;
+const GATEWAY_TOKEN = "test-gateway-token";
+const FAST_LOOKUP = { firstDelayMs: 5, intervalMs: 5, giveUpAfterMs: 400 };
+
+let fake: FakeGateway;
+const afterTasks: (() => Promise<void>)[] = [];
+const holdStore = createApiBudgetHoldStore({
+  backend: createMemoryHoldBackend(),
+});
+const reserver = createApiBudgetReserver({ holdStore: () => holdStore });
+
+/** The minor units a USD cost is charged at, as `usdToMinorUnits` rounds. */
+const expectedMinor = (usd: number): number =>
+  Math.ceil(Number((usd * RUB_PER_USD * MARKUP * 100).toFixed(6)));
+
+type Account = { userId: string; apiKeyId: string; secret: string };
+
+const seedAccount = async ({
+  topupAmount = 1_000_000,
+  spendLimitMinor = null,
+}: {
+  topupAmount?: number;
+  spendLimitMinor?: number | null;
+} = {}): Promise<Account> => {
+  const userId = await seedUserWithBalance({ topupAmount });
+  await db.update(user).set({ emailVerified: true }).where(eq(user.id, userId));
+  const created = await createApiKey({
+    expectedTokenVersion: 0,
+    userId,
+    name: "integration",
+    spendLimitMinor,
+    expiresAt: null,
+  });
+  if (created.kind !== "created") {
+    throw new Error(`expected created, got ${created.kind}`);
+  }
+
+  return { userId, apiKeyId: created.apiKey.id, secret: created.secret };
+};
+
+const buildDeps = (
+  overrides: Partial<GenerationDeps> = {}
+): GenerationDeps => ({
+  isEnabledForUser: () => Promise.resolve(true),
+  clientIp: null,
+  runAfterResponse: (task) => {
+    afterTasks.push(task);
+  },
+  getCatalog: () => Promise.resolve(catalogOf(PLAIN_ENTRY)),
+  gateway: createGatewayHttpClient({
+    baseUrl: fake.baseUrl,
+    resolveCredential: () =>
+      Promise.resolve({ token: GATEWAY_TOKEN, authMethod: "api-key" }),
+  }),
+  reserveBudget: reserver.reserve,
+  settleOptions: { schedule: FAST_LOOKUP },
+  ...overrides,
+});
+
+const callApi = (
+  account: Account,
+  body: unknown,
+  route = CHAT_COMPLETIONS_ROUTE,
+  deps: GenerationDeps = buildDeps()
+): Promise<Response> =>
+  handleGenerationRequest(
+    new Request("https://api.test/v1", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${account.secret}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    }),
+    deps,
+    route
+  );
+
+const settleAfterResponse = async (): Promise<void> => {
+  while (afterTasks.length > 0) {
+    await afterTasks.shift()?.();
+  }
+};
+
+const chatBody = (extra: object = {}) => ({
+  model: "sonnet-5.5",
+  messages: [{ role: "user", content: "привет" }],
+  ...extra,
+});
+
+const answerWith =
+  (body: unknown) =>
+  (_request: unknown, serverResponse: Parameters<typeof sendJson>[0]) =>
+    sendJson(serverResponse, 200, body);
+
+const splitEvents = (text: string): string[] =>
+  text.split("\n\n").filter((event) => event !== "");
+
+/** A hold taken with a huge want gets everything the balance still allows. */
+const reserveEverything = async (account: Account) => {
+  const result = await reserver.reserve({
+    userId: account.userId,
+    apiKeyId: account.apiKeyId,
+    keySpendLimitMinor: null,
+    wantedUsd: 1_000_000,
+    minimumUsd: 0.000_001,
+    ttlMs: 60_000,
+  });
+  if (result.kind !== "reserved") {
+    throw new Error(`expected reserved, got ${result.kind}`);
+  }
+  await result.reservation.release();
+
+  return result.reservation.heldMinor;
+};
+
+const countFreeApiSlots = async (userId: string): Promise<number> => {
+  const taken: TurnSlot[] = [];
+  for (;;) {
+    const slot = await acquireTurnSlot({ userId, kind: "api", ttlMs: 60_000 });
+    if (!slot) {
+      break;
+    }
+    taken.push(slot);
+  }
+  await Promise.all(taken.map((slot) => slot.release()));
+
+  return taken.length;
+};
+
+beforeAll(async () => {
+  fake = await startFakeGateway();
+});
+
+beforeEach(async () => {
+  await resetMoneyTables();
+  await seedCurrency();
+  await seedFxRate(RUB_PER_USD);
+  fake.reset();
+  afterTasks.length = 0;
+  vi.spyOn(console, "info").mockReturnValue(undefined);
+  vi.spyOn(console, "error").mockReturnValue(undefined);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+afterAll(async () => {
+  await fake.close();
+  await closeDatabaseConnection();
+});
+
+describe("a non-streamed chat completion", () => {
+  it("charges the gateway's cost at the API markup and tells the client nothing of it", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    fake.respond(answerWith(CHAT_ANSWER));
+
+    // Act
+    const response = await callApi(account, chatBody());
+    const text = await response.text();
+    await settleAfterResponse();
+
+    // Assert: the row.
+    const [debit] = await readTransactions(account.userId);
+    expect(debit).toMatchObject({
+      type: "usage_debit",
+      apiKeyId: account.apiKeyId,
+      modelId: "sonnet-5.5",
+      amount: -expectedMinor(COST_USD),
+      referenceType: "gateway_generation",
+      referenceId: GENERATION_ID,
+    });
+    expect(Number(debit.markup)).toBe(MARKUP);
+    expect(Number(debit.usdCost)).toBe(COST_USD);
+    expect((await readBalance(account.userId)).topupAmount).toBe(
+      100_000 - expectedMinor(COST_USD)
+    );
+
+    // Assert: the client's answer.
+    expect(response.status).toBe(200);
+    expect(text).not.toMatch(COST_LEAK);
+    expect(JSON.parse(text).choices[0].message.content).toBe("Привет, друг");
+
+    // Assert: the gateway saw our credential and the lowered cap, not the user's key.
+    const [upstream] = fake.requests;
+    expect(upstream.url).toBe("/v1/chat/completions");
+    expect(upstream.headers.authorization).toBe(`Bearer ${GATEWAY_TOKEN}`);
+    expect(upstream.headers["ai-reporting-user"]).toBeUndefined();
+    expect(JSON.stringify(upstream.headers)).not.toContain(account.secret);
+    expect(JSON.parse(upstream.body)).toMatchObject({
+      model: "anthropic/claude-sonnet-5.5",
+      max_tokens: 16_384,
+    });
+  });
+
+  it("releases the hold and the slot, so the next request can reserve the full balance", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    fake.respond(answerWith(CHAT_ANSWER));
+
+    // Act
+    await callApi(account, chatBody());
+    await settleAfterResponse();
+
+    // Assert
+    const { topupAmount } = await readBalance(account.userId);
+    expect(await reserveEverything(account)).toBe(topupAmount);
+    expect(await countFreeApiSlots(account.userId)).toBe(8);
+  });
+});
+
+describe("a streamed chat completion", () => {
+  it("relays the stream, sanitising only the cost chunk, and charges the same", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    const upstreamBytes = toSseBytes(CHAT_STREAM_EVENTS);
+    fake.respond((_request, serverResponse) =>
+      sendSse(serverResponse, [upstreamBytes], { generationId: GENERATION_ID })
+    );
+
+    // Act
+    const response = await callApi(account, chatBody({ stream: true }));
+    const text = await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    const upstreamEvents = splitEvents(new TextDecoder().decode(upstreamBytes));
+    const clientEvents = splitEvents(text);
+    expect(clientEvents).toHaveLength(upstreamEvents.length);
+    upstreamEvents.forEach((event, index) => {
+      if (event.includes("provider_metadata")) {
+        expect(clientEvents[index]).not.toMatch(COST_LEAK);
+      } else {
+        expect(clientEvents[index]).toBe(event);
+      }
+    });
+    const [debit] = await readTransactions(account.userId);
+    expect(debit).toMatchObject({
+      apiKeyId: account.apiKeyId,
+      amount: -expectedMinor(COST_USD),
+      referenceId: GENERATION_ID,
+    });
+    expect(await countFreeApiSlots(account.userId)).toBe(8);
+  });
+
+  it("keeps reading the upstream to its end and charges when the client cancels after one chunk", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    const chunks = CHAT_STREAM_EVENTS.map((event) => toSseBytes([event]));
+    fake.respond((_request, serverResponse) =>
+      sendSse(serverResponse, chunks, {
+        generationId: GENERATION_ID,
+        delayMs: 20,
+      })
+    );
+
+    // Act
+    const response = await callApi(account, chatBody({ stream: true }));
+    const reader = response.body?.getReader();
+    await reader?.read();
+    await reader?.cancel();
+    await settleAfterResponse();
+
+    // Assert
+    const [debit] = await readTransactions(account.userId);
+    expect(debit.amount).toBe(-expectedMinor(COST_USD));
+    expect(Number(debit.usdCost)).toBe(COST_USD);
+    expect(await reserveEverything(account)).toBe(
+      (await readBalance(account.userId)).topupAmount
+    );
+  });
+
+  it("charges what the lookup says when the upstream breaks before the cost chunk", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    const chunks = CHAT_STREAM_EVENTS.map((event) => toSseBytes([event]));
+    fake.respond((_request, serverResponse) =>
+      sendSse(serverResponse, chunks, {
+        generationId: GENERATION_ID,
+        breakAfterChunks: 2,
+      })
+    );
+    fake.setLookup(0.0042, 2);
+
+    // Act
+    const response = await callApi(account, chatBody({ stream: true }));
+    await drainQuietly(response);
+    await settleAfterResponse();
+
+    // Assert
+    expect(fake.lookups).toEqual([GENERATION_ID, GENERATION_ID, GENERATION_ID]);
+    const [debit] = await readTransactions(account.userId);
+    expect(Number(debit.usdCost)).toBe(0.0042);
+    expect(debit.amount).toBe(-expectedMinor(0.0042));
+    expect(console.error).not.toHaveBeenCalledWith(
+      "[public-api] charged the estimate",
+      expect.anything()
+    );
+  });
+
+  it("charges the reserved budget and logs it when the lookup never answers", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    const chunks = CHAT_STREAM_EVENTS.map((event) => toSseBytes([event]));
+    fake.respond((_request, serverResponse) =>
+      sendSse(serverResponse, chunks, {
+        generationId: GENERATION_ID,
+        breakAfterChunks: 2,
+      })
+    );
+    const reserveSpy = vi.fn(reserver.reserve);
+
+    // Act
+    const response = await callApi(
+      account,
+      chatBody({ stream: true }),
+      CHAT_COMPLETIONS_ROUTE,
+      buildDeps({ reserveBudget: reserveSpy })
+    );
+    await drainQuietly(response);
+    await settleAfterResponse();
+
+    // Assert
+    const result = await reserveSpy.mock.results[0].value;
+    const budgetUsd = result.reservation.budgetUsd as number;
+    const [debit] = await readTransactions(account.userId);
+    expect(Number(debit.usdCost)).toBeCloseTo(budgetUsd, 12);
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] charged the estimate",
+      expect.objectContaining({
+        apiKeyId: account.apiKeyId,
+        userId: account.userId,
+        generationId: GENERATION_ID,
+      })
+    );
+  });
+});
+
+describe("the Responses endpoint", () => {
+  it("charges the cost of a non-streamed Responses answer", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    fake.respond(answerWith(RESPONSES_ANSWER));
+
+    // Act
+    const response = await callApi(
+      account,
+      { model: "sonnet-5.5", input: "hi" },
+      RESPONSES_ROUTE
+    );
+    const text = await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    expect(fake.requests[0].url).toBe("/v1/responses");
+    expect(JSON.parse(fake.requests[0].body).max_output_tokens).toBe(16_384);
+    expect(text).not.toContain("provider_metadata");
+    const [debit] = await readTransactions(account.userId);
+    expect(Number(debit.usdCost)).toBe(COST_USD);
+    expect(debit.referenceId).toBe(GENERATION_ID);
+  });
+
+  it("charges the cost in response.completed of a streamed Responses answer", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    fake.respond((_request, serverResponse) =>
+      sendSse(serverResponse, [toSseBytes(RESPONSES_STREAM_EVENTS)], {
+        generationId: GENERATION_ID,
+      })
+    );
+
+    // Act
+    const response = await callApi(
+      account,
+      { model: "sonnet-5.5", input: "hi", stream: true },
+      RESPONSES_ROUTE
+    );
+    const text = await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    expect(text).toContain("event: response.completed");
+    expect(text).not.toContain("provider_metadata");
+    const [debit] = await readTransactions(account.userId);
+    expect(Number(debit.usdCost)).toBe(COST_USD);
+  });
+});
+
+describe("the Cursor path", () => {
+  it("forwards to /cursor/v1/chat/completions", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    fake.respond(answerWith(CHAT_ANSWER));
+
+    // Act
+    const response = await callApi(
+      account,
+      chatBody({ tools: [{ type: "function", name: "f", parameters: {} }] }),
+      CURSOR_CHAT_COMPLETIONS_ROUTE
+    );
+    await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    expect(fake.requests[0].url).toBe("/cursor/v1/chat/completions");
+    expect(await readTransactions(account.userId)).toHaveLength(1);
+  });
+});
+
+describe("refusals that forward nothing", () => {
+  it("answers 402 for an empty balance", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 0 });
+
+    // Act
+    const response = await callApi(account, chatBody());
+
+    // Assert
+    expect(response.status).toBe(402);
+    expect((await response.json()).error.code).toBe("insufficient_balance");
+    expect(fake.requests).toHaveLength(0);
+    expect(await countFreeApiSlots(account.userId)).toBe(8);
+  });
+
+  it("answers 402 for a key whose monthly limit is spent", async () => {
+    // Arrange
+    const account = await seedAccount({
+      topupAmount: 1_000_000,
+      spendLimitMinor: 100,
+    });
+    await chargeUsage({
+      userId: account.userId,
+      usdCost: 1,
+      apiKeyId: account.apiKeyId,
+      markup: MARKUP,
+    });
+
+    // Act
+    const response = await callApi(account, chatBody());
+
+    // Assert
+    expect(response.status).toBe(402);
+    expect((await response.json()).error.code).toBe("key_spend_limit_reached");
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  it("answers 400 or 404 for a model that is not offered", async () => {
+    // Arrange
+    const account = await seedAccount();
+
+    // Act
+    const unsupported = await callApi(account, chatBody({ model: "grok-4.7" }));
+    const unknown = await callApi(account, chatBody({ model: "nope" }));
+
+    // Assert
+    expect(unsupported.status).toBe(400);
+    expect(unknown.status).toBe(404);
+    expect(fake.requests).toHaveLength(0);
+  });
+});
+
+describe("the gateway's failures", () => {
+  it("answers 502 for an upstream 500, charges nothing and releases", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    fake.respond((_request, serverResponse) =>
+      sendJson(serverResponse, 500, { error: { message: "gateway down" } })
+    );
+
+    // Act
+    const response = await callApi(account, chatBody());
+
+    // Assert
+    expect(response.status).toBe(502);
+    expect(await readTransactions(account.userId)).toHaveLength(0);
+    expect(await reserveEverything(account)).toBe(100_000);
+    expect(await countFreeApiSlots(account.userId)).toBe(8);
+  });
+
+  it("passes an upstream 400 through without a charge", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    const error = {
+      error: {
+        message: "bad tools",
+        type: "invalid_request_error",
+        param: "tools.0",
+      },
+    };
+    fake.respond((_request, serverResponse) =>
+      sendJson(serverResponse, 400, error)
+    );
+
+    // Act
+    const response = await callApi(account, chatBody());
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual(error);
+    expect(await readTransactions(account.userId)).toHaveLength(0);
+    expect(await reserveEverything(account)).toBe(100_000);
+  });
+});
+
+describe("two requests at once on a balance that pays for one worst case", () => {
+  it("lowers the cap of the second and never holds more than the balance", async () => {
+    // Arrange: one default worst case is about 2 500 kopecks.
+    const balanceMinor = 3000;
+    const account = await seedAccount({ topupAmount: balanceMinor });
+    const reservations: number[] = [];
+    const reserveSpy = vi.fn(
+      async (input: Parameters<typeof reserver.reserve>[0]) => {
+        const result = await reserver.reserve(input);
+        if (result.kind === "reserved") {
+          reservations.push(result.reservation.heldMinor);
+        }
+
+        return result;
+      }
+    );
+    let openGate: () => void = noop;
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    fake.respond(async (_request, serverResponse) => {
+      await gate;
+      sendJson(serverResponse, 200, CHAT_ANSWER);
+    });
+
+    // Act: both are in flight at the gateway before either answers.
+    const first = callApi(
+      account,
+      chatBody(),
+      CHAT_COMPLETIONS_ROUTE,
+      buildDeps({ reserveBudget: reserveSpy })
+    );
+    await vi.waitFor(() => expect(fake.requests).toHaveLength(1));
+    const second = callApi(
+      account,
+      chatBody(),
+      CHAT_COMPLETIONS_ROUTE,
+      buildDeps({ reserveBudget: reserveSpy })
+    );
+    await vi.waitFor(() => expect(fake.requests).toHaveLength(2));
+    openGate();
+    await Promise.all([first, second]);
+    await settleAfterResponse();
+
+    // Assert
+    const caps = fake.requests.map(
+      (request) => JSON.parse(request.body).max_tokens as number
+    );
+    expect(caps[0]).toBe(16_384);
+    expect(caps[1]).toBeLessThan(caps[0]);
+    expect(caps[1]).toBeGreaterThanOrEqual(256);
+    expect(
+      reservations.reduce((sum, held) => sum + held, 0)
+    ).toBeLessThanOrEqual(balanceMinor);
+    const debits = await db
+      .select()
+      .from(transaction)
+      .where(eq(transaction.userId, account.userId));
+    expect(debits).toHaveLength(2);
+  });
+});
