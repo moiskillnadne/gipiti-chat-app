@@ -792,6 +792,36 @@ export const voiceSession = pgTable(
 
 export type VoiceSession = InferSelectModel<typeof voiceSession>;
 
+export const apiKey = pgTable(
+  "ApiKey",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 64 }).notNull(),
+    // SHA-256 hex of the full key; the key itself is never stored.
+    keyHash: varchar("key_hash", { length: 64 }).notNull(),
+    // `sk-gipiti-` and the first 4 random characters, for the masked display.
+    keyPrefix: varchar("key_prefix", { length: 16 }).notNull(),
+    keyLast4: varchar("key_last4", { length: 4 }).notNull(),
+    // Monthly limit in minor units of the user's currency; null is no limit.
+    spendLimitMinor: bigint("spend_limit_minor", { mode: "number" }),
+    expiresAt: timestamp("expires_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at"),
+    revokedAt: timestamp("revoked_at"),
+    // A varchar with a TS-only union (`ApiKeyRevocationReason` in the module).
+    revokedReason: varchar("revoked_reason", { length: 32 }),
+  },
+  (table) => ({
+    keyHashIdx: uniqueIndex("api_key_key_hash_idx").on(table.keyHash),
+    userIdIdx: index("api_key_user_id_idx").on(table.userId),
+  })
+);
+
+export type ApiKey = InferSelectModel<typeof apiKey>;
+
 export const projectFile = pgTable(
   "ProjectFile",
   {
