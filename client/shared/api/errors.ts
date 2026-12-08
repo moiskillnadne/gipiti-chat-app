@@ -71,7 +71,7 @@ export const getApiErrorReason = (error: unknown): string | undefined => {
  * `fetch` rejects with a `TypeError` when the request never reached the
  * server (offline, DNS, connection reset).
  */
-const isNetworkFailure = (error: unknown): boolean =>
+export const isNetworkFailure = (error: unknown): boolean =>
   error instanceof TypeError;
 
 /**

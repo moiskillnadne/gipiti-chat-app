@@ -233,8 +233,9 @@ The phase is not finished: B4 waits for the owner, and 5e (E2 to E5) has not sta
 | B4 | open, CI green, waits for the preview check and the owner | #335 |
 | D1, D2, D3 | merged | #327, #329 (and #330, a fix found on the way), #332 |
 | E1 | merged | #328 |
-| E2 | built on a branch, waits for review | `orpc-v1-roadmap/phase-5e-reread.md` (decisions of 2026-11-30) |
-| E3 to E5 | not started | |
+| E2 | merged | #337 (`orpc-v1-roadmap/phase-5e-reread.md`, decisions of 2026-11-30) |
+| E3, E4 | not started | |
+| E5 | built on a branch, before E3 and E4, waits for review and the owner's preview run | `feat/gipiti-266-web-payments-on-v1` |
 
 ### Departures from the plan
 
@@ -252,6 +253,7 @@ The phase is not finished: B4 waits for the owner, and 5e (E2 to E5) has not sta
 - **P21.** The server caller was added in 5b (#326), but its first users are the `/subscription` pages of D3 (#332); the project page follows in B4.
 - **D3, visible changes.** The manage page's payment history lists only real card charges (the zero renewal row that ending a subscription writes is gone), and a balance that is not in RUB shows no top-up button.
 - **E2.** Departures from the plan as written: the two endpoints answer `invalid_plan` for an unknown, inactive, tester-only (for a non-tester) or unpriced plan, so there is no `plan_not_available`; a subscription is refused with 409 `already_subscribed` while the account's `state` is `active` or `cancelled`; there is no `hasActivity`; a failure is a `failureCode`, not free text; the top-up rollout flag (`isTopupEnabled`) is checked as `topup_unavailable`, as the legacy route does. The recurrent interval mapping moved from `resume-subscription.ts` to `server/modules/subscription/recurrent-interval.ts` so the widget payload and resume share it. Two characterization fixtures gained `idempotencyKey: null` (a type-only change forced by the new column).
+- **E5, done before E3 and E4.** The web payment flows (subscription purchase, top-up) switch to `POST /payment-intents` and `GET /payment-intents/{intentId}` while cancel and resume still run on their legacy routes: E5 needs only E2, and the two flows it touches share nothing with E3 and E4. Departures from the plan as written: the poll is every 2 seconds, not 500 ms (finding 9); the purchase page takes its plan from `GET /plans` through the server caller, and `PlanType` is a plain plan code (finding 6); redirect recovery is keyed by the intent id and clears an entry in the old `sessionId` shape; the widget gets `intent.cloudpayments` as it is, plus `jsonData.returnUrl` added by the client for a subscription; the legacy create and status routes count `recordLegacyHit`; and the subscription polls stop after 30 s as before. After E5 no client code imports `lib/subscription/subscription-tiers.ts`; it was not moved. The test-mode run on a preview (a subscription, a top-up, the reconciliation query) is still the owner's.
 - **E3 will be split** (see the re-reading, finding 32): the behaviour change on the live money routes is its own PR for the owner, the endpoints over it another.
 
 ### Open, for the owner

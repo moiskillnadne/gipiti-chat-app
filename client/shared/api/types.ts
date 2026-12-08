@@ -76,3 +76,15 @@ export type ApiKeyDto = ApiKeyListDto["items"][number];
 
 /** What making a key answers with: the key and, once, its full secret. */
 export type CreatedApiKeyDto = ApiOutputs["me"]["apiKeys"]["create"];
+
+/** A plan on sale, as `GET /plans` answers. */
+export type PlanDto = ApiOutputs["plans"]["list"]["items"][number];
+
+/** A payment the client pays through the widget, as `POST /payment-intents` answers. */
+export type PaymentIntentDto = ApiOutputs["paymentIntents"]["create"];
+
+/** What the widget is opened with: `cloudpayments` of a payment intent. */
+export type CloudPaymentsWidgetDto = PaymentIntentDto["cloudpayments"];
+
+/** The state of a payment, as `GET /payment-intents/{intentId}` answers. */
+export type PaymentIntentStatusDto = ApiOutputs["paymentIntents"]["get"];

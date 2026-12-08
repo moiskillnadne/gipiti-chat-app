@@ -1,40 +1,61 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-
+import { ORPCError } from "@orpc/client";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   checkStatusOnce,
   endOfPolling,
   readStatusResponse,
   stageFromPollResult,
 } from "@/app/subscription/_components/top-up-poll-outcome";
+import { fetchPaymentIntentStatus } from "@/client/shared/api/payment-intent";
 
-const payment = { sessionId: "session-1", amountMajor: 1000 };
+vi.mock("@/client/shared/api/payment-intent", () => ({
+  fetchPaymentIntentStatus: vi.fn(),
+}));
+
+const mockedFetchStatus = vi.mocked(fetchPaymentIntentStatus);
+
+/** A status answer of the API with only what the dialog reads filled in. */
+const statusAnswer = (
+  status: string,
+  balanceTotalMinor: number | null = null
+) =>
+  ({
+    id: "intent-1",
+    kind: "topup",
+    status,
+    amount: { amountMinor: 100_000, currencyCode: "RUB" },
+    expiresAt: "2030-01-01T00:00:00.000Z",
+    failureCode: null,
+    subscription: null,
+    balance:
+      balanceTotalMinor === null
+        ? null
+        : {
+            subscription: { amountMinor: 0, currencyCode: "RUB" },
+            topup: { amountMinor: balanceTotalMinor, currencyCode: "RUB" },
+            total: { amountMinor: balanceTotalMinor, currencyCode: "RUB" },
+          },
+  }) as Awaited<ReturnType<typeof fetchPaymentIntentStatus>>;
+
+const payment = { intentId: "intent-1", amountMajor: 1000 };
 
 describe("readStatusResponse", () => {
   it("reads a succeeded top-up with the new balance", () => {
-    expect(
-      readStatusResponse({
-        status: "succeeded",
-        topup: {
-          amountMinor: 100_000,
-          currencyCode: "RUB",
-          balanceTotalMinor: 250_000,
-          balanceTopupMinor: 100_000,
-        },
-      })
-    ).toEqual({ kind: "succeeded", balanceTotalMinor: 250_000 });
+    expect(readStatusResponse(statusAnswer("succeeded", 250_000))).toEqual({
+      kind: "succeeded",
+      balanceTotalMinor: 250_000,
+    });
   });
 
   it("keeps polling on a failed status after the widget reported success: it is not a decline", () => {
     // The widget reported a payment, but a late fail notification marked the
     // intent failed before the pay notification arrived: the money may well
     // be charged, and the pay notification still credits a failed intent.
-    expect(
-      readStatusResponse({ status: "failed", failureReason: "Insufficient" })
-    ).toBeNull();
+    expect(readStatusResponse(statusAnswer("failed"))).toBeNull();
   });
 
   it("does not read an expired intent as declined: the money may be charged", () => {
-    expect(readStatusResponse({ status: "expired" })).toEqual({
+    expect(readStatusResponse(statusAnswer("expired"))).toEqual({
       kind: "unconfirmed",
       cause: "timeout",
     });
@@ -43,7 +64,7 @@ describe("readStatusResponse", () => {
   it.each(["pending", "processing", "verifying", "activating"] as const)(
     "keeps polling while the status is %s",
     (status) => {
-      expect(readStatusResponse({ status })).toBeNull();
+      expect(readStatusResponse(statusAnswer(status))).toBeNull();
     }
   );
 });
@@ -86,7 +107,7 @@ describe("stageFromPollResult", () => {
         stageFromPollResult({ kind: "unconfirmed", cause }, payment)
       ).toEqual({
         name: "unconfirmed",
-        sessionId: "session-1",
+        intentId: "intent-1",
         amountMajor: 1000,
         cause,
         isChecking: false,
@@ -101,58 +122,50 @@ describe("stageFromPollResult", () => {
 });
 
 describe("checkStatusOnce", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
+  beforeEach(() => {
+    mockedFetchStatus.mockReset();
   });
 
-  it("returns a confirmed success", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      Response.json({ status: "succeeded" })
-    );
+  it("returns a confirmed success with the new balance", async () => {
+    mockedFetchStatus.mockResolvedValue(statusAnswer("succeeded", 7000));
 
-    await expect(checkStatusOnce("session-1")).resolves.toEqual({
+    await expect(checkStatusOnce("intent-1")).resolves.toEqual({
       kind: "succeeded",
-      balanceTotalMinor: 0,
+      balanceTotalMinor: 7000,
     });
   });
 
   it("reports a failed status as unconfirmed, never as a decline", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      Response.json({ status: "failed" })
-    );
+    mockedFetchStatus.mockResolvedValue(statusAnswer("failed"));
 
-    await expect(checkStatusOnce("session-1")).resolves.toEqual({
+    await expect(checkStatusOnce("intent-1")).resolves.toEqual({
       kind: "unconfirmed",
       cause: "timeout",
     });
   });
 
   it("reports a still pending payment as a timeout", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      Response.json({ status: "pending" })
-    );
+    mockedFetchStatus.mockResolvedValue(statusAnswer("pending"));
 
-    await expect(checkStatusOnce("session-1")).resolves.toEqual({
+    await expect(checkStatusOnce("intent-1")).resolves.toEqual({
       kind: "unconfirmed",
       cause: "timeout",
     });
   });
 
   it("reports a network error as an unreachable server", async () => {
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("offline"));
+    mockedFetchStatus.mockRejectedValue(new TypeError("offline"));
 
-    await expect(checkStatusOnce("session-1")).resolves.toEqual({
+    await expect(checkStatusOnce("intent-1")).resolves.toEqual({
       kind: "unconfirmed",
       cause: "unreachable",
     });
   });
 
-  it("reports an error response as an unreachable server", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response("boom", { status: 500 })
-    );
+  it("reports an error answer as an unreachable server", async () => {
+    mockedFetchStatus.mockRejectedValue(new ORPCError("TOO_MANY_REQUESTS"));
 
-    await expect(checkStatusOnce("session-1")).resolves.toEqual({
+    await expect(checkStatusOnce("intent-1")).resolves.toEqual({
       kind: "unconfirmed",
       cause: "unreachable",
     });
