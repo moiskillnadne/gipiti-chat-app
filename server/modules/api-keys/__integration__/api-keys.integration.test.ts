@@ -14,6 +14,7 @@ import {
   LAST_USED_WRITE_INTERVAL_MS,
   MAX_ACTIVE_API_KEYS,
 } from "@/server/modules/api-keys/policy";
+import { countActiveApiKeysOfUser } from "@/server/modules/api-keys/queries/count-active-api-keys";
 import { getApiKeyByHash } from "@/server/modules/api-keys/queries/get-api-key-by-hash";
 import { touchApiKeyLastUsed } from "@/server/modules/api-keys/queries/touch-api-key-last-used";
 import {
@@ -378,6 +379,80 @@ describe("updateApiKey", () => {
       kind: "invalid_input",
       error: "invalid_spend_limit",
     });
+  });
+});
+
+describe("editing expired keys and malformed ids", () => {
+  it("cannot reactivate an expired key past the limit", async () => {
+    const userId = await newUser();
+    for (let index = 0; index < MAX_ACTIVE_API_KEYS; index += 1) {
+      await createKey(userId, `key ${index}`);
+    }
+    // The 11th create would be refused, so insert the expired key directly.
+    const [spare] = await db
+      .insert(apiKey)
+      .values({
+        userId,
+        name: "expired",
+        keyHash: hashApiKey("expired-key-for-test"),
+        keyPrefix: "sk-gipiti-xxxx",
+        keyLast4: "test",
+        expiresAt: new Date(Date.now() - 1000),
+      })
+      .returning();
+
+    const toFuture = await updateApiKey({
+      userId,
+      keyId: spare.id,
+      expiresAt: FUTURE,
+    });
+    const toNull = await updateApiKey({
+      userId,
+      keyId: spare.id,
+      expiresAt: null,
+    });
+
+    expect(toFuture).toEqual({ kind: "not_found" });
+    expect(toNull).toEqual({ kind: "not_found" });
+    expect(await countActiveApiKeysOfUser({ userId, now: new Date() })).toBe(
+      MAX_ACTIVE_API_KEYS
+    );
+  });
+
+  it("extends the expiry of a still-active key", async () => {
+    const userId = await newUser();
+    const soon = new Date(Date.now() + 60_000);
+    const created = await createApiKey({
+      userId,
+      name: "short lived",
+      spendLimitMinor: null,
+      expiresAt: soon,
+    });
+    if (created.kind !== "created") {
+      throw new Error("expected created");
+    }
+
+    const result = await updateApiKey({
+      userId,
+      keyId: created.apiKey.id,
+      expiresAt: FUTURE,
+    });
+
+    expect(result.kind).toBe("updated");
+    if (result.kind === "updated") {
+      expect(result.apiKey.expiresAt?.getTime()).toBe(FUTURE.getTime());
+    }
+  });
+
+  it("answers not_found for a malformed key id", async () => {
+    const userId = await newUser();
+
+    expect(await updateApiKey({ userId, keyId: "abc", name: "x" })).toEqual({
+      kind: "not_found",
+    });
+    expect(
+      await revokeApiKey({ userId, keyId: "abc", reason: "user" })
+    ).toEqual({ kind: "not_found" });
   });
 });
 

@@ -1,4 +1,5 @@
 import type { DatabaseExecutor } from "@/server/db/connection";
+import { isUuid } from "@/server/modules/api-keys/is-uuid";
 import type { ApiKeyRevocationReason } from "@/server/modules/api-keys/policy";
 import { getApiKeyOfUser } from "@/server/modules/api-keys/queries/get-api-key-of-user";
 import {
@@ -9,7 +10,7 @@ import {
 export type RevokeApiKeyResult =
   /** Also the answer for a key that was already revoked. */
   | { kind: "revoked" }
-  /** Missing, or another user's. */
+  /** Missing, another user's, or a malformed id. */
   | { kind: "not_found" };
 
 export const revokeApiKey = async ({
@@ -23,6 +24,10 @@ export const revokeApiKey = async ({
   reason: ApiKeyRevocationReason;
   now?: Date;
 }): Promise<RevokeApiKeyResult> => {
+  if (!isUuid(keyId)) {
+    return { kind: "not_found" };
+  }
+
   const hasRevokedNow = await revokeApiKeyOfUser({
     keyId,
     userId,
