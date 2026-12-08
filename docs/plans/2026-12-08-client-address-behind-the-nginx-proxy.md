@@ -109,6 +109,16 @@ it does today.
    through the proxy that sends its own `X-Gipiti-Client-Ip: 1.2.3.4` must not produce a key
    with `1.2.3.4`.
 
+## Rollout state
+
+- 2026-12-08: `TRUSTED_PROXY_SECRET` added to Vercel, Production only, as a sensitive variable
+  (step 2). It takes effect with the first production deploy after that.
+- 2026-12-08: nginx on the proxy includes `snippets/gipiti-proxy-identity.conf` (mode 600) in
+  the `gipiti.ru *.gipiti.ru` server block, tested and reloaded (step 3). The file before the
+  change is in `/root/backup-20261208-proxy-identity/` on the proxy. Since then `nginx -T`
+  prints the secret: read single files instead.
+- Open: the deploy of this change, then the checks of step 4.
+
 ## Tests
 
 `client-ip.test.ts`, AAA, table-driven like the existing cases. "Trusted" below means: platform
