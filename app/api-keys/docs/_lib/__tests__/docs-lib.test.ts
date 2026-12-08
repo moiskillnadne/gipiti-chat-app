@@ -114,15 +114,35 @@ describe("ERROR_ROWS", () => {
     }
   });
 
-  it("agrees with the status of every code the API table already has", () => {
+  it("names only codes the API has, with the status the API gives them", () => {
     // Arrange
     const table: Record<string, { status: number }> = PUBLIC_API_ERRORS;
 
     // Act and Assert
     for (const row of ERROR_ROWS) {
-      if (row.code && row.code in table) {
-        expect(table[row.code].status).toBe(row.status);
+      if (row.code === null) {
+        continue;
       }
+      expect(Object.keys(table), `unknown code ${row.code}`).toContain(
+        row.code
+      );
+      expect(table[row.code].status, `status of ${row.code}`).toBe(row.status);
     }
+  });
+
+  it("has a row for every code a client can receive", () => {
+    // Arrange: codes the API defines that the table deliberately leaves out.
+    // Add a code here only with a reason; a new code fails this test until
+    // someone decides between a row and an entry in this list.
+    const excludedCodes: readonly string[] = [];
+    const documentedCodes = new Set(ERROR_ROWS.map((row) => row.code));
+
+    // Act
+    const missingCodes = Object.keys(PUBLIC_API_ERRORS).filter(
+      (code) => !(documentedCodes.has(code) || excludedCodes.includes(code))
+    );
+
+    // Assert
+    expect(missingCodes).toEqual([]);
   });
 });

@@ -11,6 +11,7 @@ import {
   countUserTransactions,
 } from "@/server/modules/billing/queries/list-transactions-page";
 import { seedChat } from "@/server/modules/chat/__integration__/seed-chat-data";
+import { explainWithOnlyIndex } from "@/tests/integration/explain-with-only-index";
 import {
   closeDatabaseConnection,
   resetMoneyTables,
@@ -59,18 +60,43 @@ const walkPages = async ({
   return { ids, totals };
 };
 
-const explain = async (queryText: string, params: unknown[]) =>
-  await db.$client.begin(async (transaction) => {
-    // The planner is told not to scan the table, so the answer shows which
-    // index it would pick, whatever the size of the test table.
-    await transaction.unsafe("SET LOCAL enable_seqscan = off");
-    const rows = await transaction.unsafe(
-      `EXPLAIN ${queryText}`,
-      params as string[]
-    );
+const seedApiKeyRow = async (userId: string): Promise<string> => {
+  const [row] = await db
+    .insert(apiKey)
+    .values({
+      userId,
+      name: "Planner",
+      keyHash: randomUUID().replaceAll("-", "").padEnd(64, "0"),
+      keyPrefix: "sk-gipiti-abcd",
+      keyLast4: "wxyz",
+    })
+    .returning({ id: apiKey.id });
 
-    return rows.map((row) => String(row["QUERY PLAN"])).join("\n");
-  });
+  return row.id;
+};
+
+/** Rows of several users, some made in chats and some through the user's key. */
+const seedUsersWithChatAndApiRows = async (): Promise<string> => {
+  const userIds = [
+    await seedUserWithBalance(),
+    await seedUserWithBalance(),
+    await seedUserWithBalance(),
+  ];
+  for (const [userIndex, userId] of userIds.entries()) {
+    const keyId = await seedApiKeyRow(userId);
+    for (let rowIndex = 0; rowIndex < 14; rowIndex += 1) {
+      const day = String((rowIndex % 28) + 1).padStart(2, "0");
+      await seedTransaction({
+        userId,
+        createdAt: `2026-02-${day} 10:${String(userIndex).padStart(2, "0")}:00`,
+        // One row in five is made through the user's key.
+        apiKeyId: rowIndex % 5 === 0 ? keyId : undefined,
+      });
+    }
+  }
+
+  return userIds[0];
+};
 
 describe("listing transactions by cursor against a real database", () => {
   beforeEach(async () => {
@@ -404,7 +430,11 @@ describe("listing transactions by cursor against a real database", () => {
     }).toSQL();
 
     // Act
-    const plan = await explain(queryText, params);
+    const plan = await explainWithOnlyIndex(
+      "transaction_user_created_idx",
+      queryText,
+      params
+    );
 
     // Assert
     expect(plan).toContain("transaction_user_created_idx");
@@ -420,11 +450,63 @@ describe("listing transactions by cursor against a real database", () => {
     // Act
     const { sql: queryText, params } =
       buildCountUserTransactionsQuery(userId).toSQL();
-    const plan = await explain(queryText, params);
+    const plan = await explainWithOnlyIndex(
+      "transaction_user_created_idx",
+      queryText,
+      params
+    );
 
     // Assert
     expect(plan).toContain(
       "Index Only Scan using transaction_user_created_idx"
     );
+  });
+
+  describe("the API filter against the partial index for API rows", () => {
+    it("serves the API filter's page from transaction_user_api_created_idx", async () => {
+      // Arrange
+      const userId = await seedUsersWithChatAndApiRows();
+      const { sql: queryText, params } = buildTransactionPageQuery({
+        userId,
+        limit: 20,
+        after: {
+          createdAt: "2026-03-02 00:00:00.000001",
+          id: "00000000-0000-4000-8000-000000000000",
+        },
+        source: "api",
+      }).toSQL();
+
+      // Act
+      const plan = await explainWithOnlyIndex(
+        "transaction_user_api_created_idx",
+        queryText,
+        params
+      );
+
+      // Assert
+      expect(plan).toContain("transaction_user_api_created_idx");
+      expect(plan).not.toContain("Seq Scan");
+    });
+
+    it("counts the API filter's rows from transaction_user_api_created_idx", async () => {
+      // Arrange
+      const userId = await seedUsersWithChatAndApiRows();
+      const { sql: queryText, params } = buildCountUserTransactionsQuery(
+        userId,
+        db,
+        "api"
+      ).toSQL();
+
+      // Act
+      const plan = await explainWithOnlyIndex(
+        "transaction_user_api_created_idx",
+        queryText,
+        params
+      );
+
+      // Assert
+      expect(plan).toContain("transaction_user_api_created_idx");
+      expect(plan).not.toContain("Seq Scan");
+    });
   });
 });
