@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 
 const FORWARDED_FOR_HEADER = "x-forwarded-for";
@@ -9,20 +10,124 @@ const IPV6_GROUP_COUNT = 8;
 const IPV6_NETWORK_GROUPS = 4;
 const IPV4_MAPPED_PREFIX = /^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i;
 
+/** Header our nginx proxy sets to the address of the visitor that reached it. */
+export const PROXY_CLIENT_IP_HEADER = "x-gipiti-client-ip";
+/** Header our nginx proxy sets to the shared secret, `TRUSTED_PROXY_SECRET`. */
+const PROXY_SECRET_HEADER = "x-gipiti-proxy-secret";
+const MIN_PROXY_SECRET_LENGTH = 32;
+
 /**
- * The client's IP address as the platform reported it, or null when no header
- * carries a valid address (localhost without a proxy, unit tests).
- *
- * On Vercel `x-forwarded-for` is written by the platform and holds the
- * client's address; behind other proxies it is a comma-separated chain whose
- * first entry is the client. The value is used only as a rate-limit key, never
- * for an access decision.
+ * Addresses of our own reverse proxies (nginx for visitors from Russia). A
+ * request whose platform address is listed here is trusted to name the
+ * visitor's address only together with the proxy secret. Change this list when
+ * the proxy is retired or moves.
  */
-export const getClientIp = (headers: Headers): string | null => {
+export const TRUSTED_PROXY_IPS: ReadonlySet<string> = new Set([
+  "193.233.231.180",
+]);
+
+let hasWarnedUntrustedProxyRequest = false;
+
+const sha256 = (value: string): Buffer =>
+  createHash("sha256").update(value).digest();
+
+/**
+ * Whether the request carries the secret of our proxy. The secret is read at
+ * call time. An unset, empty or short variable counts as no secret, so nothing
+ * is trusted. Both values are hashed first, so the comparison takes the same
+ * time whatever their lengths.
+ */
+const isProxySecretValid = (headers: Headers): boolean => {
+  const expectedSecret = process.env.TRUSTED_PROXY_SECRET?.trim() ?? "";
+
+  if (expectedSecret.length < MIN_PROXY_SECRET_LENGTH) {
+    return false;
+  }
+
+  const sentSecret = headers.get(PROXY_SECRET_HEADER)?.trim() ?? "";
+
+  return timingSafeEqual(sha256(expectedSecret), sha256(sentSecret));
+};
+
+/**
+ * The visitor's address that our proxy vouches for, or null when the secret is
+ * wrong or the address header is not a valid IP.
+ */
+const getProxiedAddress = (headers: Headers): string | null => {
+  if (!isProxySecretValid(headers)) {
+    return null;
+  }
+
+  const proxiedAddress = headers.get(PROXY_CLIENT_IP_HEADER)?.trim();
+
+  return proxiedAddress && isIP(proxiedAddress) !== 0 ? proxiedAddress : null;
+};
+
+const warnUntrustedProxyRequest = (): void => {
+  if (hasWarnedUntrustedProxyRequest) {
+    return;
+  }
+
+  hasWarnedUntrustedProxyRequest = true;
+  console.warn(
+    "[ClientIp] A request from a trusted proxy carried no valid proxy secret " +
+      "or client address; such traffic is keyed by the proxy's address, " +
+      "shared by all its visitors. Check TRUSTED_PROXY_SECRET and the nginx " +
+      "headers."
+  );
+};
+
+/**
+ * The address the platform reports for the connection, or null when no header
+ * carries a valid one.
+ */
+const getPlatformAddress = (headers: Headers): string | null => {
   const forwardedFor = headers.get(FORWARDED_FOR_HEADER)?.split(",")[0]?.trim();
   const candidate = forwardedFor || headers.get(REAL_IP_HEADER)?.trim();
 
   return candidate && isIP(candidate) !== 0 ? candidate : null;
+};
+
+/**
+ * The client's IP address, or null when no header carries a valid one
+ * (localhost without a proxy, unit tests).
+ *
+ * The platform address is the first entry of `x-forwarded-for`, else
+ * `x-real-ip`. Vercel writes both from the TCP peer. It is the result, unless
+ * it is one of `TRUSTED_PROXY_IPS` and the request also carries the proxy
+ * secret (`x-gipiti-proxy-secret` equal to `TRUSTED_PROXY_SECRET`). Then the
+ * client is the address in `x-gipiti-client-ip`. A request from a listed proxy
+ * without the secret or a valid address is keyed by the proxy's own address,
+ * as before, and logged once.
+ *
+ * It cannot be spoofed: a client that connects to Vercel directly has its own
+ * platform address and does not know the secret. nginx replaces both headers a
+ * client sends to the proxy, and if it ever stops, the client still does not
+ * know the secret. Nobody can make the platform address the proxy's, because
+ * Vercel writes it from the TCP peer.
+ *
+ * The value is used as a rate-limit key and recorded with sessions and payment
+ * intents; never for an access decision.
+ */
+export const getClientIp = (headers: Headers): string | null => {
+  const platformAddress = getPlatformAddress(headers);
+
+  if (platformAddress === null) {
+    return null;
+  }
+
+  if (!TRUSTED_PROXY_IPS.has(platformAddress.replace(IPV4_MAPPED_PREFIX, ""))) {
+    return platformAddress;
+  }
+
+  const proxiedAddress = getProxiedAddress(headers);
+
+  if (proxiedAddress === null) {
+    warnUntrustedProxyRequest();
+    return platformAddress;
+  }
+
+  return proxiedAddress;
 };
 
 /**

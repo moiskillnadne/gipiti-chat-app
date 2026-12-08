@@ -4,6 +4,7 @@ import type { PaymentIntentResponse } from "@/lib/types";
 import { createSubscriptionIntentRequestSchema } from "@/lib/validation/subscription-intent";
 import { db } from "@/server/db/connection";
 import { paymentIntent } from "@/server/db/schema";
+import { getClientIp } from "@/server/http/client-ip";
 import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
 import {
@@ -77,7 +78,7 @@ export async function POST(request: Request) {
 
     // Get client info for metadata
     const headers = request.headers;
-    const clientIp = headers.get("x-forwarded-for") || headers.get("x-real-ip");
+    const clientIp = getClientIp(headers);
     const userAgent = headers.get("user-agent");
 
     // Generate unique session ID
