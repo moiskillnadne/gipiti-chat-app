@@ -36,6 +36,10 @@ type AttemptOutcome =
 const isRetriableStartError = (error: unknown): boolean =>
   error instanceof TypeError;
 
+/** The SDK's "no transcript" error, by name: `ai` is never imported statically here. */
+const isNoTranscriptError = (error: unknown): boolean =>
+  error instanceof Error && error.name === "AI_NoTranscriptGeneratedError";
+
 /**
  * One session: starts it, connects and streams until the audio ends. A failure
  * before the gateway answered is a retry on the first attempt and an error on
@@ -51,19 +55,23 @@ const runAttempt = async (
     return { type: "done" };
   }
   run.hasOpened = false;
+  run.hasSocketOpened = false;
 
   let session: VoiceSessionDto;
+  run.attempts += 1;
   try {
     session = await startVoiceSession();
   } catch (error) {
     const failure = new VoiceDictationError("session", error);
     if (!isLastAttempt && isRetriableStartError(error)) {
+      run.retriedAfter = "start";
       return { type: "retry", failure };
     }
     throw failure;
   }
 
   run.sessionId = session.id;
+  run.model = session.model;
   if (run.isStopping) {
     // Stopped while the session was starting: nothing was streamed.
     reportVoiceSessionFinish(run, session.id, 0, { isPageHide: false });
@@ -83,16 +91,24 @@ const runAttempt = async (
         run.hasOpened = true;
         capture.markStreamOpened();
       },
+      onSocketOpen: () => {
+        run.hasSocketOpened = true;
+      },
       onTranscriptEvent: callbacks.onTranscriptEvent,
     });
   } catch (error) {
     if (run.abortController.signal.aborted) {
       return { type: "done" };
     }
+    if (run.isStopping && isNoTranscriptError(error)) {
+      // Stopped and the gateway heard nothing: not a failure.
+      return { type: "done" };
+    }
     const failure = new VoiceDictationError("stream", error);
     if (!(run.hasOpened || run.isStopping || isLastAttempt)) {
       // The socket never opened: give the session back and try a new one.
       reportVoiceSessionFinish(run, session.id, 0, { isPageHide: false });
+      run.retriedAfter = "connect";
       return { type: "retry", failure };
     }
     throw failure;

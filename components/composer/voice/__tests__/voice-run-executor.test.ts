@@ -127,6 +127,9 @@ describe("executeVoiceRun", () => {
     expect(mocks.startVoiceSession).toHaveBeenCalledTimes(2);
     expect(mocks.finishVoiceSession).toHaveBeenCalledTimes(1);
     expect(mocks.finishVoiceSession).toHaveBeenCalledWith("first", 0);
+    expect(run.attempts).toBe(2);
+    expect(run.retriedAfter).toBe("connect");
+    expect(run.model).toBe("model");
   });
 
   it("reports the failure of the last attempt and gives the first session back", async () => {
@@ -135,9 +138,11 @@ describe("executeVoiceRun", () => {
       .mockResolvedValueOnce(makeSession("second"));
     failBeforeOpen();
     failBeforeOpen();
+    const run = makeRun();
 
-    const failure = await executeVoiceRun(makeRun(), makeCallbacks());
+    const failure = await executeVoiceRun(run, makeCallbacks());
 
+    expect(run.attempts).toBe(2);
     expect(failure).toBeInstanceOf(VoiceDictationError);
     expect(failure?.kind).toBe("stream");
     expect(mocks.startVoiceSession).toHaveBeenCalledTimes(2);
@@ -154,10 +159,14 @@ describe("executeVoiceRun", () => {
       }
     );
 
-    const failure = await executeVoiceRun(makeRun(), makeCallbacks());
+    const run = makeRun();
+
+    const failure = await executeVoiceRun(run, makeCallbacks());
 
     expect(failure?.kind).toBe("stream");
     expect(mocks.startVoiceSession).toHaveBeenCalledTimes(1);
+    expect(run.attempts).toBe(1);
+    expect(run.retriedAfter).toBeNull();
   });
 
   it("returns a session failure without a retry for a client error", async () => {
@@ -174,11 +183,14 @@ describe("executeVoiceRun", () => {
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce(makeSession("second"));
     mocks.consumeTranscriptionStream.mockResolvedValueOnce(undefined);
+    const run = makeRun();
 
-    const failure = await executeVoiceRun(makeRun(), makeCallbacks());
+    const failure = await executeVoiceRun(run, makeCallbacks());
 
     expect(failure).toBeNull();
     expect(mocks.startVoiceSession).toHaveBeenCalledTimes(2);
+    expect(run.attempts).toBe(2);
+    expect(run.retriedAfter).toBe("start");
   });
 
   it("does not retry a start the gateway refused with a 502", async () => {
@@ -208,6 +220,47 @@ describe("executeVoiceRun", () => {
     expect(mocks.finishVoiceSession).toHaveBeenCalledWith("late", 0);
     expect(mocks.consumeTranscriptionStream).not.toHaveBeenCalled();
     expect(callbacks.onSessionStarted).not.toHaveBeenCalled();
+    expect(run.attempts).toBe(1);
+  });
+
+  it("treats a stop with no transcript as done, not as a failure", async () => {
+    mocks.startVoiceSession.mockResolvedValueOnce(makeSession("silent"));
+    const noTranscript = Object.assign(new Error("no transcript"), {
+      name: "AI_NoTranscriptGeneratedError",
+    });
+    mocks.consumeTranscriptionStream.mockImplementationOnce(
+      ({ onOpen }: StreamOptions) => {
+        onOpen();
+        run.isStopping = true;
+
+        return Promise.reject(noTranscript);
+      }
+    );
+    const run = makeRun();
+
+    const failure = await executeVoiceRun(run, makeCallbacks());
+
+    expect(failure).toBeNull();
+    expect(mocks.startVoiceSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("still fails on a no-transcript error when nobody stopped the run", async () => {
+    mocks.startVoiceSession.mockResolvedValueOnce(makeSession("odd"));
+    mocks.consumeTranscriptionStream.mockImplementationOnce(
+      ({ onOpen }: StreamOptions) => {
+        onOpen();
+
+        return Promise.reject(
+          Object.assign(new Error("x"), {
+            name: "AI_NoTranscriptGeneratedError",
+          })
+        );
+      }
+    );
+
+    const failure = await executeVoiceRun(makeRun(), makeCallbacks());
+
+    expect(failure?.kind).toBe("stream");
   });
 
   it("ends without a retry when cancelled while the connection is opening", async () => {
