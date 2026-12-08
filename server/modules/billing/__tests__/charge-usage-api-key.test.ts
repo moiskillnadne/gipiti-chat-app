@@ -6,6 +6,8 @@ type InsertedTransaction = {
   amount: number;
   markup: string;
   apiKeyId?: string;
+  referenceType?: string;
+  referenceId?: string;
 };
 
 const { state, getCurrencyPricingMock } = vi.hoisted(() => ({
@@ -88,5 +90,25 @@ describe("chargeUsage for API-key traffic", () => {
     expect(state.inserted[0].markup).toBe(USAGE_MARKUP.toString());
     expect(state.inserted[0].markup).toBe("2");
     expect("apiKeyId" in state.inserted[0]).toBe(false);
+  });
+
+  it("records the reference only when one is given", async () => {
+    // Act
+    await chargeUsage({
+      userId: "user-1",
+      usdCost: 1,
+      apiKeyId: "key-1",
+      markup: API_USAGE_MARKUP,
+      reference: { type: "gateway_generation", id: "gen_1" },
+    });
+    await chargeUsage({ userId: "user-1", usdCost: 1 });
+
+    // Assert
+    expect(state.inserted[0]).toMatchObject({
+      referenceType: "gateway_generation",
+      referenceId: "gen_1",
+    });
+    expect("referenceType" in state.inserted[1]).toBe(false);
+    expect("referenceId" in state.inserted[1]).toBe(false);
   });
 });

@@ -642,6 +642,17 @@ export const transaction = pgTable(
       table.referenceType,
       table.referenceId
     ),
+    // One charge per gateway generation: a retried settlement cannot charge
+    // the same generation twice. Other reference types are not constrained.
+    generationReferenceUniqueIdx: uniqueIndex(
+      "transaction_generation_reference_unique_idx"
+    )
+      .on(table.referenceType, table.referenceId)
+      .where(sql`${table.referenceType} = 'gateway_generation'`),
+    // The usage table's "API" filter: one user's key-made rows, newest first.
+    userApiCreatedIdx: index("transaction_user_api_created_idx")
+      .on(table.userId, table.createdAt)
+      .where(sql`${table.apiKeyId} IS NOT NULL`),
     // The spend of a key this month: only the few rows made through a key.
     apiKeyCreatedIdx: index("transaction_api_key_created_idx")
       .on(table.apiKeyId, table.createdAt)

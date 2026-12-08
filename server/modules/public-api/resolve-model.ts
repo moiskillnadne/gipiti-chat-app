@@ -1,5 +1,9 @@
 import { GATEWAY_MODEL_IDS } from "@/lib/ai/gateway-model-ids";
-import type { ChatModel, ModelProvider } from "@/lib/ai/models";
+import {
+  type ChatModel,
+  chatModelIds,
+  type ModelProvider,
+} from "@/lib/ai/models";
 import { pickableChatModels } from "@/lib/ai/pickable-models";
 import type { GatewayCatalog } from "@/server/integrations/ai-gateway/parse-catalog";
 import {
@@ -72,3 +76,16 @@ export const resolvePublicModel = (
   listPublicModels(catalog).find(
     (model) => model.id === requestedId || model.gatewayId === requestedId
   ) ?? null;
+
+const gatewayModelIds: ReadonlySet<string> = new Set(
+  Object.values(GATEWAY_MODEL_IDS)
+);
+
+/**
+ * True for an id the app itself knows (a registry model of any kind, or a
+ * gateway id it maps) that `resolvePublicModel` does not offer: an image or
+ * video model, a hidden one, one without a catalog price. The API answers
+ * "not supported" for it, and "not found" for an id nobody knows.
+ */
+export const isKnownButNotOffered = (requestedId: string): boolean =>
+  chatModelIds.includes(requestedId) || gatewayModelIds.has(requestedId);

@@ -1,0 +1,148 @@
+import {
+  checkPublicApiAccountRateLimit,
+  checkPublicApiBadKeyIpLimit,
+  checkPublicApiKeyRateLimit,
+  getRateLimitResetSeconds,
+  type RateLimitResult,
+  recordPublicApiBadKeyAttempt,
+} from "@/server/http/rate-limit";
+import type { GatewayCatalog } from "@/server/integrations/ai-gateway/parse-catalog";
+import {
+  type ApiKeyRefusal,
+  type AuthenticatedApiKey,
+  authenticateApiKey,
+  isBadKeyRefusal,
+  type LookupPermission,
+} from "@/server/modules/public-api/authenticate-key";
+import {
+  buildPublicApiErrorResponse,
+  type PublicApiErrorCode,
+} from "@/server/modules/public-api/errors";
+import { recordApiKeyUse } from "@/server/modules/public-api/record-key-use";
+
+export type PublicApiRequestDeps = {
+  /** The feature flag for the key's owner (evaluated by the route). */
+  isEnabledForUser: (userId: string) => Promise<boolean>;
+  /** The caller's address as the platform reported it; null when unknown. */
+  clientIp: string | null;
+  /** Runs work after the response is sent (the route passes Next's `after`). */
+  runAfterResponse: (task: () => Promise<void>) => void;
+  /** Test seams. */
+  getCatalog?: () => Promise<GatewayCatalog | null>;
+  now?: () => Date;
+};
+
+const ERROR_CODE_BY_REFUSAL: Record<ApiKeyRefusal, PublicApiErrorCode> = {
+  missing: "invalid_api_key",
+  malformed: "invalid_api_key",
+  unknown: "invalid_api_key",
+  revoked: "api_key_revoked",
+  expired: "api_key_expired",
+  disabled: "api_disabled",
+  email_not_verified: "email_not_verified",
+};
+
+const rateLimitedResponse = (limit: RateLimitResult): Response =>
+  buildPublicApiErrorResponse("rate_limit_exceeded", {
+    retryAfterSeconds: getRateLimitResetSeconds(limit.reset),
+  });
+
+/**
+ * The per-address budget of key lookups, only looked at (a lookup that finds
+ * a working key costs nothing). No known address, no limiting.
+ */
+const checkLookupBudget = async (
+  clientIp: string | null
+): Promise<LookupPermission> => {
+  if (!clientIp) {
+    return { isAllowed: true };
+  }
+  const budget = await checkPublicApiBadKeyIpLimit(clientIp);
+
+  return budget.success
+    ? { isAllowed: true }
+    : {
+        isAllowed: false,
+        retryAfterSeconds: getRateLimitResetSeconds(budget.reset),
+      };
+};
+
+const scheduleKeyUse = (
+  runAfterResponse: PublicApiRequestDeps["runAfterResponse"],
+  keyId: string,
+  now: Date
+): void => {
+  try {
+    runAfterResponse(() => recordApiKeyUse(keyId, now));
+  } catch (error) {
+    // `after()` throws outside a request scope; the touch is a courtesy.
+    console.error("[public-api] could not schedule the key use", {
+      apiKeyId: keyId,
+      error: error instanceof Error ? error.name : "unknown error",
+    });
+  }
+};
+
+export type PublicRequestAuthentication =
+  | { kind: "authenticated"; apiKey: AuthenticatedApiKey; userId: string }
+  | { kind: "refused"; response: Response };
+
+/**
+ * The front part every public endpoint shares: the key's shape, the address's
+ * budget of key lookups (only for a well-formed key, right before the lookup
+ * by hash), the key itself, the per-key and per-account limits, and the touch
+ * of `last_used_at`. Every refusal is a ready OpenAI-format response. The key
+ * and the `Authorization` header never reach a log or a message. A database
+ * failure throws; the caller maps it to a 500.
+ */
+export const authenticatePublicRequest = async (
+  request: Request,
+  deps: Pick<
+    PublicApiRequestDeps,
+    "isEnabledForUser" | "clientIp" | "runAfterResponse"
+  >,
+  now: Date,
+  onKeyKnown?: (apiKeyId: string) => void
+): Promise<PublicRequestAuthentication> => {
+  const authentication = await authenticateApiKey({
+    authorizationHeader: request.headers.get("authorization"),
+    isEnabledForUser: deps.isEnabledForUser,
+    checkLookupAllowed: () => checkLookupBudget(deps.clientIp),
+    now,
+  });
+  if (authentication.kind === "lookup_limited") {
+    return {
+      kind: "refused",
+      response: buildPublicApiErrorResponse("rate_limit_exceeded", {
+        retryAfterSeconds: authentication.retryAfterSeconds,
+      }),
+    };
+  }
+  if (authentication.kind !== "authenticated") {
+    if (isBadKeyRefusal(authentication.kind) && deps.clientIp) {
+      await recordPublicApiBadKeyAttempt(deps.clientIp);
+    }
+
+    return {
+      kind: "refused",
+      response: buildPublicApiErrorResponse(
+        ERROR_CODE_BY_REFUSAL[authentication.kind]
+      ),
+    };
+  }
+
+  const { apiKey, userId } = authentication;
+  onKeyKnown?.(apiKey.id);
+  const keyBudget = await checkPublicApiKeyRateLimit(apiKey.id);
+  if (!keyBudget.success) {
+    return { kind: "refused", response: rateLimitedResponse(keyBudget) };
+  }
+  const accountBudget = await checkPublicApiAccountRateLimit(userId);
+  if (!accountBudget.success) {
+    return { kind: "refused", response: rateLimitedResponse(accountBudget) };
+  }
+
+  scheduleKeyUse(deps.runAfterResponse, apiKey.id, now);
+
+  return { kind: "authenticated", apiKey, userId };
+};

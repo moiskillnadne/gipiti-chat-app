@@ -123,6 +123,7 @@ export async function chargeUsage({
   description,
   apiKeyId,
   markup = USAGE_MARKUP,
+  reference,
 }: {
   userId: string;
   usdCost: number;
@@ -132,6 +133,8 @@ export async function chargeUsage({
   description?: string;
   apiKeyId?: string;
   markup?: number;
+  /** What the charge is for outside the app (the gateway's generation id). */
+  reference?: { type: string; id: string };
 }): Promise<BalanceChangeResult | null> {
   if (usdCost <= 0) {
     return null;
@@ -211,6 +214,9 @@ export async function chargeUsage({
         messageId,
         // Left out for the chat, so its insert is exactly what it was.
         ...(apiKeyId ? { apiKeyId } : {}),
+        ...(reference
+          ? { referenceType: reference.type, referenceId: reference.id }
+          : {}),
         description,
         metadata: shortfallMetadata,
       })

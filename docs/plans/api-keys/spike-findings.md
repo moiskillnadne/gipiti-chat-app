@@ -239,3 +239,23 @@ The same holds for the header request: 15 x 3e-8 + 1682 x 1.3e-7 = 0.00021911 = 
 - Cause of qwen3.7-flash ignoring `max_tokens: 64` not investigated.
 - Two requests with 400 answers (plain `/v1` with flat tools, plain `/v1` with `input` body) were counted as paid although they probably were not billed.
 - Nothing was read or printed from `.env.local`; the script never logs request headers or the key.
+
+## BYOK addendum
+
+The spike measured only non-BYOK models. For a generation served with the gateway team's own
+provider key (`anthropic/claude-haiku-4.5`, routing removed) the gateway reports zero cost and
+puts the real amount in the market fields:
+
+- Chat answer and last stream chunk, `provider_metadata.gateway`:
+  `{"cost":"0","marketCost":"0.000029","surchargeCost":"0","gatewayCost":"0","generationId":"gen_..."}`;
+  `usage`: `{"prompt_tokens":9,"completion_tokens":4,"total_tokens":13,"cost":0,"is_byok":true,"cost_details":{"upstream_inference_cost":0.000029,"upstream_inference_prompt_cost":0,"upstream_inference_completions_cost":0},"market_cost":0.000029}`.
+- Responses: top-level `provider_metadata.gateway` is the same object; `usage` has no cost fields.
+- `GET /v1/generation?id=`: `{"total_cost":0,"market_cost":0.000718,"gateway_cost":0,"surcharge_cost":0,"upstream_inference_cost":0.000718,"usage":0,"is_byok":true}`.
+- A non-BYOK generation (`openai/gpt-5.4-nano`): `total_cost`, `market_cost` and `gateway_cost` are equal and `upstream_inference_cost` is 0.
+
+So `cost`/`gatewayCost` alone under-bill BYOK to zero; the API bills the highest of the amounts present.
+
+Cache measurement (the market figure already carries cache discounts):
+
+- `openai/gpt-5.4-nano` (not BYOK), 13 369 prompt tokens: first call `cost = marketCost = gatewayCost = 0.00268005`; second call with 13 056 cached tokens `cost = marketCost = gatewayCost = 0.00032997`.
+- `anthropic/claude-haiku-4.5` (BYOK), 15 166 prompt tokens: cache write `cost 0`, `marketCost = upstream_inference_cost = 0.0189755`; cache read `cost 0`, `marketCost = upstream_inference_cost = 0.0015438`.

@@ -5,7 +5,6 @@
  *
  * One table, one string per error holding both languages ("Russian / English"):
  * the client of a public API may speak either, and the body has no locale.
- * Later PRs add entries (400 and 402 for the paid endpoints) here.
  */
 
 /** OpenAI's vocabulary for `error.type`. */
@@ -14,6 +13,7 @@ export type PublicApiErrorType =
   | "authentication_error"
   | "permission_error"
   | "rate_limit_error"
+  | "insufficient_quota"
   | "api_error";
 
 type PublicApiErrorDefinition = {
@@ -50,10 +50,45 @@ export const PUBLIC_API_ERRORS = {
     message:
       "Подтвердите почту аккаунта. / Verify the account's email address.",
   },
+  invalid_json: {
+    status: 400,
+    type: "invalid_request_error",
+    message:
+      "Тело запроса не является корректным JSON. / The request body is not valid JSON.",
+  },
+  invalid_request: {
+    status: 400,
+    type: "invalid_request_error",
+    message: "Некорректный запрос. / Invalid request.",
+  },
+  model_not_supported: {
+    status: 400,
+    type: "invalid_request_error",
+    message:
+      "Эта модель недоступна через API: поддерживаются только текстовые модели из GET /v1/models. / This model is not available through the API: only the text models of GET /v1/models are supported.",
+  },
+  insufficient_balance: {
+    status: 402,
+    type: "insufficient_quota",
+    message:
+      "Недостаточно средств на балансе. Пополните его на https://gipiti.ru/subscription. / Insufficient balance. Top it up at https://gipiti.ru/subscription.",
+  },
+  key_spend_limit_reached: {
+    status: 402,
+    type: "insufficient_quota",
+    message:
+      "Исчерпан месячный лимит расходов этого ключа. / The monthly spend limit of this key is used up.",
+  },
   model_not_found: {
     status: 404,
     type: "invalid_request_error",
     message: "Модель не найдена. / The model does not exist.",
+  },
+  request_too_large: {
+    status: 413,
+    type: "invalid_request_error",
+    message:
+      "Запрос слишком большой (максимум 4 МБ). / The request is too large (4 MB at most).",
   },
   not_found: {
     status: 404,
@@ -71,10 +106,22 @@ export const PUBLIC_API_ERRORS = {
     message:
       "Слишком много запросов. Повторите позже. / Too many requests. Try again later.",
   },
+  concurrency_limit_exceeded: {
+    status: 429,
+    type: "rate_limit_error",
+    message:
+      "Слишком много одновременных запросов. Дождитесь завершения текущих. / Too many concurrent requests. Wait for the running ones to finish.",
+  },
   internal_error: {
     status: 500,
     type: "api_error",
     message: "Внутренняя ошибка сервера. / Internal server error.",
+  },
+  upstream_error: {
+    status: 502,
+    type: "api_error",
+    message:
+      "Ошибка при обращении к поставщику модели. / The model provider failed to answer.",
   },
   service_unavailable: {
     status: 503,
@@ -91,7 +138,7 @@ export type PublicApiErrorBody = {
     message: string;
     type: PublicApiErrorType;
     code: PublicApiErrorCode;
-    param: null;
+    param: string | null;
   };
 };
 
@@ -105,15 +152,24 @@ export const buildPublicApiErrorResponse = (
   {
     retryAfterSeconds,
     extraHeaders,
-  }: { retryAfterSeconds?: number; extraHeaders?: Record<string, string> } = {}
+    message,
+    param,
+  }: {
+    retryAfterSeconds?: number;
+    extraHeaders?: Record<string, string>;
+    /** A specific text for the code (validation details); never user data. */
+    message?: string;
+    /** The request field the error is about. */
+    param?: string;
+  } = {}
 ): Response => {
   const definition: PublicApiErrorDefinition = PUBLIC_API_ERRORS[code];
   const body: PublicApiErrorBody = {
     error: {
-      message: definition.message,
+      message: message ?? definition.message,
       type: definition.type,
       code,
-      param: null,
+      param: param ?? null,
     },
   };
   const headers = new Headers({
