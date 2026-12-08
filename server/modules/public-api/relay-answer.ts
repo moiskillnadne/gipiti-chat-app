@@ -22,6 +22,8 @@ export type RelayContext = {
   holds: RequestHolds;
   /** The request's reserved budget in USD: charged when no cost is found. */
   fallbackUsd: number;
+  /** The catalog prices the model above zero (a cost of 0 is then logged). */
+  isModelPriced: boolean;
   settleOptions?: Pick<SettleInput, "schedule" | "sleep" | "nowMs">;
   runAfterResponse: (task: () => Promise<void>) => void;
   requestLog: RequestLog;
@@ -45,6 +47,7 @@ const settle = (
     costUsd: usage.costUsd,
     generationId: usage.generationId,
     fallbackUsd: context.fallbackUsd,
+    isModelPriced: context.isModelPriced,
     gateway: context.gateway,
     holds: context.holds,
     ...context.settleOptions,

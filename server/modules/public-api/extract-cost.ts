@@ -65,28 +65,39 @@ const collectHolders = (root: JsonRecord): JsonRecord[] => {
   return holders;
 };
 
+/**
+ * The billed amount among a field pair: the first of the two that parses to a
+ * positive number (a 0 in `gatewayCost` must not hide a real `cost`), else 0
+ * when one of them is an explicit zero, else null.
+ */
+const pickAmount = (billed: unknown, reported: unknown): number | null => {
+  const amounts = [parseUsdAmount(billed), parseUsdAmount(reported)];
+  const positive = amounts.find((amount) => amount !== null && amount > 0);
+  if (positive !== undefined && positive !== null) {
+    return positive;
+  }
+
+  return amounts.includes(0) ? 0 : null;
+};
+
 const findCost = (holders: JsonRecord[]): number | null => {
+  const candidates: (number | null)[] = [];
   for (const holder of holders) {
     const gateway = readGatewayMetadata(holder);
-    const cost =
-      parseUsdAmount(gateway?.gatewayCost) ?? parseUsdAmount(gateway?.cost);
-    if (cost !== null) {
-      return cost;
-    }
+    candidates.push(pickAmount(gateway?.gatewayCost, gateway?.cost));
   }
   // The same amounts sit in `usage` next to the token counts.
   for (const holder of holders) {
     if (isRecord(holder.usage)) {
-      const cost =
-        parseUsdAmount(holder.usage.gateway_cost) ??
-        parseUsdAmount(holder.usage.cost);
-      if (cost !== null) {
-        return cost;
-      }
+      candidates.push(pickAmount(holder.usage.gateway_cost, holder.usage.cost));
     }
   }
+  const positive = candidates.find((cost) => cost !== null && cost > 0);
+  if (positive !== undefined) {
+    return positive;
+  }
 
-  return null;
+  return candidates.includes(0) ? 0 : null;
 };
 
 const findGenerationId = (

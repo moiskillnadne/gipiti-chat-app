@@ -289,6 +289,9 @@ export const handleGenerationRequest = async (
         slot,
       }),
       fallbackUsd: reservation.budgetUsd,
+      isModelPriced:
+        model.pricing.maxInputUsdPerToken > 0 ||
+        model.pricing.maxOutputUsdPerToken > 0,
       settleOptions: deps.settleOptions,
       runAfterResponse: deps.runAfterResponse,
       requestLog,

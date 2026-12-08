@@ -188,6 +188,7 @@ describe("settleApiRequest", () => {
         modelId: "sonnet-5.5",
         generationId: "gen_abc",
         fallbackUsd: 0.5,
+        reason: "cost_not_found",
       }
     );
   });
@@ -219,7 +220,7 @@ describe("settleApiRequest", () => {
 
   it("never throws when the charge fails, logs with ids and releases", async () => {
     // Arrange
-    chargeUsageMock.mockRejectedValueOnce(new Error("db down"));
+    chargeUsageMock.mockRejectedValue(new Error("db down"));
 
     // Act
     const result = await settle({ costUsd: 0.01 });
@@ -239,6 +240,143 @@ describe("settleApiRequest", () => {
       error: "Error: db down",
     });
     expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("logs the reason when the budget is charged for a timeout", async () => {
+    // Act
+    const result = await settle({
+      generationId: null,
+      estimateReason: "timeout",
+    });
+
+    // Assert
+    expect(result.isEstimateCharged).toBe(true);
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] charged the estimate",
+      expect.objectContaining({ reason: "timeout", fallbackUsd: 0.5 })
+    );
+  });
+
+  it("warns about a zero cost for a model the catalog prices", async () => {
+    // Arrange
+    const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+
+    // Act
+    const result = await settle({ costUsd: 0, isModelPriced: true });
+
+    // Assert
+    expect(chargeUsageMock).not.toHaveBeenCalled();
+    expect(result.usdCharged).toBe(0);
+    expect(warn).toHaveBeenCalledWith(
+      "[public-api] zero cost for a priced model",
+      {
+        apiKeyId: "key-1",
+        userId: "user-1",
+        modelId: "sonnet-5.5",
+        generationId: "gen_abc",
+      }
+    );
+  });
+
+  it("does not warn about a zero cost for a free model", async () => {
+    // Arrange
+    const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+
+    // Act
+    await settle({ costUsd: 0, isModelPriced: false });
+
+    // Assert
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("charges without a reference when the generation id is too long", async () => {
+    // Arrange
+    const longId = `gen_${"x".repeat(200)}`;
+
+    // Act
+    const result = await settle({ costUsd: 0.01, generationId: longId });
+
+    // Assert
+    expect(chargeUsageMock.mock.calls[0][0].reference).toBeUndefined();
+    expect(result.chargedMinor).toBe(321);
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] generation id too long for a reference",
+      expect.objectContaining({ apiKeyId: "key-1", length: longId.length })
+    );
+  });
+
+  it("keeps a reference of exactly 128 characters", async () => {
+    // Arrange
+    const edgeId = "g".repeat(128);
+
+    // Act
+    await settle({ costUsd: 0.01, generationId: edgeId });
+
+    // Assert
+    expect(chargeUsageMock.mock.calls[0][0].reference).toEqual({
+      type: "gateway_generation",
+      id: edgeId,
+    });
+  });
+
+  it("treats a unique violation on the reference as already charged", async () => {
+    // Arrange
+    const info = vi.spyOn(console, "info").mockReturnValue(undefined);
+    const violation = new Error("insert failed", {
+      cause: Object.assign(new Error("duplicate key"), { code: "23505" }),
+    });
+    chargeUsageMock.mockRejectedValueOnce(violation);
+
+    // Act
+    const result = await settle({ costUsd: 0.01 });
+
+    // Assert
+    expect(chargeUsageMock).toHaveBeenCalledOnce();
+    expect(result).toEqual({
+      usdCharged: 0.01,
+      chargedMinor: null,
+      isEstimateCharged: false,
+    });
+    expect(info).toHaveBeenCalledWith(
+      "[public-api] generation already charged",
+      expect.objectContaining({ generationId: "gen_abc" })
+    );
+    expect(console.error).not.toHaveBeenCalledWith(
+      "[public-api] charge failed",
+      expect.anything()
+    );
+  });
+
+  it("retries once after 500 ms when the charge throws, and succeeds", async () => {
+    // Arrange
+    chargeUsageMock
+      .mockRejectedValueOnce(new Error("connection reset"))
+      .mockResolvedValueOnce({
+        amount: 77,
+        subscriptionBalanceAfter: 0,
+        topupBalanceAfter: 0,
+        transactionId: "t2",
+      } as never);
+
+    // Act
+    const result = await settle({ costUsd: 0.01 });
+
+    // Assert
+    expect(chargeUsageMock).toHaveBeenCalledTimes(2);
+    expect(events).toContain("sleep 500");
+    expect(result.chargedMinor).toBe(77);
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("does not retry more than once", async () => {
+    // Arrange
+    chargeUsageMock.mockRejectedValue(new Error("db down"));
+
+    // Act
+    await settle({ costUsd: 0.01 });
+
+    // Assert
+    expect(chargeUsageMock).toHaveBeenCalledTimes(2);
   });
 
   it("releases after the charge attempt, never before", async () => {

@@ -129,6 +129,29 @@ describe("extractUsage", () => {
     expect(costUsd).toBe(0);
   });
 
+  it("takes cost when gatewayCost is zero but cost is positive", () => {
+    // Act
+    const fromMetadata = extractUsage({
+      provider_metadata: { gateway: { gatewayCost: "0", cost: "0.4" } },
+    });
+    const fromUsage = extractUsage({ usage: { gateway_cost: 0, cost: 0.3 } });
+
+    // Assert
+    expect(fromMetadata.costUsd).toBe(0.4);
+    expect(fromUsage.costUsd).toBe(0.3);
+  });
+
+  it("prefers a positive cost further down over a zero in the metadata", () => {
+    // Act
+    const { costUsd } = extractUsage({
+      provider_metadata: { gateway: { gatewayCost: "0", cost: "0" } },
+      usage: { cost: 0.2 },
+    });
+
+    // Assert
+    expect(costUsd).toBe(0.2);
+  });
+
   it("keeps other provider_metadata entries and drops the empty remainder", () => {
     // Act
     const kept = extractUsage({

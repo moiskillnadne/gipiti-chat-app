@@ -23,6 +23,7 @@ import {
   createApiBudgetHoldStore,
   createMemoryHoldBackend,
 } from "@/server/modules/billing/api-budget-holds";
+import * as balanceModule from "@/server/modules/billing/balance";
 import { chargeUsage } from "@/server/modules/billing/balance";
 import {
   acquireTurnSlot,
@@ -37,6 +38,7 @@ import {
   RESPONSES_STREAM_EVENTS,
   toSseBytes,
 } from "@/server/modules/public-api/__tests__/gateway-fixtures";
+import { settleApiRequest } from "@/server/modules/public-api/charge-api-usage";
 import {
   CHAT_COMPLETIONS_ROUTE,
   CURSOR_CHAT_COMPLETIONS_ROUTE,
@@ -602,9 +604,21 @@ describe("two requests at once on a balance that pays for one worst case", () =>
     const gate = new Promise<void>((resolve) => {
       openGate = resolve;
     });
+    let answerCount = 0;
     fake.respond(async (_request, serverResponse) => {
       await gate;
-      sendJson(serverResponse, 200, CHAT_ANSWER);
+      // One charge per generation: each answer is its own generation.
+      answerCount += 1;
+      sendJson(
+        serverResponse,
+        200,
+        JSON.parse(
+          JSON.stringify(CHAT_ANSWER).replaceAll(
+            GENERATION_ID,
+            `${GENERATION_ID}_${answerCount}`
+          )
+        )
+      );
     });
 
     // Act: both are in flight at the gateway before either answers.
@@ -641,5 +655,84 @@ describe("two requests at once on a balance that pays for one worst case", () =>
       .from(transaction)
       .where(eq(transaction.userId, account.userId));
     expect(debits).toHaveLength(2);
+  });
+});
+
+describe("settling one generation more than once", () => {
+  const settle = (account: Account, generationId: string) =>
+    settleApiRequest({
+      userId: account.userId,
+      apiKeyId: account.apiKeyId,
+      modelId: "sonnet-5.5",
+      costUsd: COST_USD,
+      generationId,
+      fallbackUsd: 1,
+      gateway: { lookupGeneration: () => Promise.resolve(null) },
+      holds: { release: () => Promise.resolve() },
+      sleep: () => Promise.resolve(),
+    });
+
+  it("writes no second row and does not throw when the generation is charged again", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    await settle(account, "gen_twice");
+
+    // Act
+    const second = await settle(account, "gen_twice");
+
+    // Assert
+    const rows = await readTransactions(account.userId);
+    expect(rows).toHaveLength(1);
+    expect((await readBalance(account.userId)).topupAmount).toBe(
+      100_000 - expectedMinor(COST_USD)
+    );
+    expect(second).toMatchObject({
+      usdCharged: COST_USD,
+      chargedMinor: null,
+      isEstimateCharged: false,
+    });
+  });
+
+  it("charges two different generations of the same user", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+
+    // Act
+    await settle(account, "gen_one");
+    await settle(account, "gen_two");
+
+    // Assert
+    expect(await readTransactions(account.userId)).toHaveLength(2);
+  });
+
+  it("writes exactly one row when the first attempt fails and the retry succeeds", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    const real = balanceModule.chargeUsage;
+    const chargeSpy = vi
+      .spyOn(balanceModule, "chargeUsage")
+      .mockRejectedValueOnce(new Error("connection reset"))
+      .mockImplementation(real);
+
+    // Act
+    const result = await settle(account, "gen_retry");
+
+    // Assert
+    expect(chargeSpy).toHaveBeenCalledTimes(2);
+    expect(await readTransactions(account.userId)).toHaveLength(1);
+    expect(result.chargedMinor).toBe(expectedMinor(COST_USD));
+  });
+
+  it("charges a generation id longer than the column without a reference", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+
+    // Act
+    await settle(account, `gen_${"x".repeat(200)}`);
+
+    // Assert
+    const [debit] = await readTransactions(account.userId);
+    expect(debit.referenceId).toBeNull();
+    expect(debit.amount).toBe(-expectedMinor(COST_USD));
   });
 });

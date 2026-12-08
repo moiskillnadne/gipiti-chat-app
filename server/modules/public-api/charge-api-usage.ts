@@ -1,4 +1,5 @@
 import { API_USAGE_MARKUP } from "@/lib/billing/constants";
+import { isUniqueViolation } from "@/server/db/unique-violation";
 import type { GatewayHttpClient } from "@/server/integrations/ai-gateway/gateway-http";
 import { chargeUsage } from "@/server/modules/billing/balance";
 import type { RequestHolds } from "@/server/modules/public-api/request-holds";
@@ -20,6 +21,16 @@ export const DEFAULT_LOOKUP_SCHEDULE: LookupSchedule = {
   giveUpAfterMs: 40_000,
 };
 
+/** The widest reference id the `Transaction` column holds. */
+export const MAX_REFERENCE_ID_LENGTH = 128;
+/** The reference type of a charge made for one gateway generation. */
+export const GENERATION_REFERENCE_TYPE = "gateway_generation";
+/** How long to wait before the one retry of a charge that threw. */
+export const CHARGE_RETRY_DELAY_MS = 500;
+
+/** Why the reserved budget was charged instead of a real cost. */
+export type EstimateReason = "cost_not_found" | "timeout";
+
 export type SettleInput = {
   userId: string;
   apiKeyId: string;
@@ -30,6 +41,10 @@ export type SettleInput = {
   generationId: string | null;
   /** Charged when no real cost can be found: the request's reserved budget. */
   fallbackUsd: number;
+  /** Why no cost is known, for the log when the estimate is charged. */
+  estimateReason?: EstimateReason;
+  /** The catalog prices the model above zero: a cost of 0 is then suspect. */
+  isModelPriced?: boolean;
   gateway: Pick<GatewayHttpClient, "lookupGeneration">;
   /** Released in `finally`, after the charge attempt. */
   holds: RequestHolds;
@@ -82,6 +97,89 @@ const pollGenerationCost = async ({
   }
 };
 
+type ChargeOutcome = Awaited<ReturnType<typeof chargeUsage>>;
+
+/** The reference of a charge, or none when the id would not fit its column. */
+const buildReference = ({
+  generationId,
+  apiKeyId,
+  userId,
+  modelId,
+}: {
+  generationId: string | null;
+  apiKeyId: string;
+  userId: string;
+  modelId: string;
+}): { type: string; id: string } | undefined => {
+  if (!generationId) {
+    return;
+  }
+  if (generationId.length > MAX_REFERENCE_ID_LENGTH) {
+    // The money matters more than the join: charge without the reference.
+    console.error("[public-api] generation id too long for a reference", {
+      apiKeyId,
+      userId,
+      modelId,
+      length: generationId.length,
+    });
+
+    return;
+  }
+
+  return { type: GENERATION_REFERENCE_TYPE, id: generationId };
+};
+
+const describeError = (error: unknown): string =>
+  error instanceof Error ? `${error.name}: ${error.message}` : "unknown error";
+
+/**
+ * Writes the charge. A unique violation on the generation reference means an
+ * earlier attempt already charged this generation: that is success. Any other
+ * failure is retried once after `CHARGE_RETRY_DELAY_MS`; a second failure is
+ * thrown to the caller, which logs the loss.
+ */
+const chargeWithRetry = async ({
+  charge,
+  sleep,
+  log,
+}: {
+  charge: () => Promise<ChargeOutcome>;
+  sleep: (ms: number) => Promise<void>;
+  log: Record<string, unknown>;
+}): Promise<{ outcome: ChargeOutcome; isAlreadyCharged: boolean }> => {
+  const attempt = async (): Promise<
+    { outcome: ChargeOutcome; isAlreadyCharged: boolean } | { error: unknown }
+  > => {
+    try {
+      return { outcome: await charge(), isAlreadyCharged: false };
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        console.info("[public-api] generation already charged", log);
+
+        return { outcome: null, isAlreadyCharged: true };
+      }
+
+      return { error };
+    }
+  };
+
+  const first = await attempt();
+  if (!("error" in first)) {
+    return first;
+  }
+  console.error("[public-api] charge failed, retrying once", {
+    ...log,
+    error: describeError(first.error),
+  });
+  await sleep(CHARGE_RETRY_DELAY_MS);
+  const second = await attempt();
+  if ("error" in second) {
+    throw second.error;
+  }
+
+  return second;
+};
+
 /**
  * Decides what a finished request costs and charges it. The sources, in
  * order: the cost the answer carried; the generation lookup (the stream was
@@ -98,6 +196,8 @@ export const settleApiRequest = async ({
   costUsd,
   generationId,
   fallbackUsd,
+  estimateReason = "cost_not_found",
+  isModelPriced = false,
   gateway,
   holds,
   schedule = DEFAULT_LOOKUP_SCHEDULE,
@@ -126,27 +226,49 @@ export const settleApiRequest = async ({
         modelId,
         generationId,
         fallbackUsd,
+        reason: estimateReason,
       });
     }
 
     if (usdToCharge <= 0) {
+      if (isModelPriced) {
+        // A free answer from a model that costs money: charged nothing, but
+        // someone should look at it.
+        console.warn("[public-api] zero cost for a priced model", {
+          apiKeyId,
+          userId,
+          modelId,
+          generationId,
+        });
+      }
+
       return { usdCharged: 0, chargedMinor: null, isEstimateCharged };
     }
 
-    const result = await chargeUsage({
-      userId,
-      usdCost: usdToCharge,
-      modelId,
+    const usdCost = usdToCharge;
+    const reference = buildReference({
+      generationId,
       apiKeyId,
-      markup: API_USAGE_MARKUP,
-      reference: generationId
-        ? { type: "gateway_generation", id: generationId }
-        : undefined,
+      userId,
+      modelId,
+    });
+    const { outcome, isAlreadyCharged } = await chargeWithRetry({
+      charge: () =>
+        chargeUsage({
+          userId,
+          usdCost,
+          modelId,
+          apiKeyId,
+          markup: API_USAGE_MARKUP,
+          reference,
+        }),
+      sleep,
+      log: { apiKeyId, userId, modelId, generationId },
     });
 
     return {
       usdCharged: usdToCharge,
-      chargedMinor: result ? result.amount : null,
+      chargedMinor: outcome && !isAlreadyCharged ? outcome.amount : null,
       isEstimateCharged,
     };
   } catch (error) {
