@@ -20,6 +20,8 @@ export type RequestLogFields = {
   errorSource: ErrorSource | null;
   /** The `type` of a refused hosted tool, when it is a plain identifier. */
   refusedToolType: string | null;
+  /** Passed tool types outside the known set; absent when there are none. */
+  unrecognizedToolTypes?: string[];
 };
 
 export type ErrorSource = "api" | "gateway";
@@ -69,6 +71,7 @@ export const createRequestLog = ({
     userId: null as string | null,
     modelId: null as string | null,
     isStream: false,
+    unrecognizedToolTypes: [] as string[],
   };
   let isWritten = false;
 
@@ -86,8 +89,10 @@ export const createRequestLog = ({
       return;
     }
     isWritten = true;
+    const { unrecognizedToolTypes, ...rest } = state;
     logRequestFinished({
-      ...state,
+      ...rest,
+      ...(unrecognizedToolTypes.length > 0 ? { unrecognizedToolTypes } : {}),
       route,
       costUsd: null,
       chargedMinor: null,

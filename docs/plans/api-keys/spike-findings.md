@@ -284,6 +284,8 @@ What the public API does with it: see `docs/plans/2026-12-08-public-api-web-sear
 
 ## Client-run tools addendum (2026-12-08)
 
+From 2026-12-08 (evening) the API uses a deny-list instead of an allow-list: an unknown tool type is passed, because the gateway drops a type it does not know (probed on `openai/` models only; other providers were not probed).
+
 Dictator TG (on Hermes Agent) sends `/v1/responses` with `{"type": "namespace", "tools": [...]}`, which was refused as a hosted tool. Probes through the gateway with `openai/gpt-6-luna`, `store: false`:
 
 | Tool | Answer | Output items | Cost reported |
@@ -300,4 +302,4 @@ Dictator TG (on Hermes Agent) sends `/v1/responses` with `{"type": "namespace", 
 | `code_interpreter` | 200 | `code_interpreter_call` | $0.000186: the tokens only, no container fee |
 | `image_generation` (low, 1024x1024) | 200 | `image_generation_call` | $0.000194: the tokens only, no image fee |
 
-So tools the client runs cost what their definitions and calls cost in tokens, which the estimate already counts (it serialises the whole body, tools included), and they are allowed. Tools the provider runs are refused: the gateway's reported cost did not carry the container or image fee, so even charging after the fact would not recover it. An unknown `type` stays refused although the gateway drops it today: a hosted tool the gateway learns later would otherwise be served with its fee unpriced.
+So tools the client runs cost what their definitions and calls cost in tokens, which the estimate already counts (it serialises the whole body, tools included), and they are allowed. Tools the provider runs are refused: the gateway's reported cost did not carry the container or image fee, so even charging after the fact would not recover it. An unknown `type` stays refused although the gateway drops it today: a hosted tool the gateway learns later would otherwise be served with its fee unpriced. (superseded 2026-12-08: deny-list)

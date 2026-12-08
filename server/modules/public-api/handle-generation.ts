@@ -63,7 +63,10 @@ import {
   refuseForUpstream,
   relayClientError,
 } from "@/server/modules/public-api/upstream-refusal";
-import type { WebSearchRule } from "@/server/modules/public-api/validate-request-body";
+import {
+  listUnrecognizedToolTypes,
+  type WebSearchRule,
+} from "@/server/modules/public-api/validate-request-body";
 
 /** How long a hold or a slot lives if it is never released (a crashed run). */
 const HOLD_TTL_MS = 15 * 60 * 1000;
@@ -309,6 +312,7 @@ export const handleGenerationRequest = async (
       );
     }
     const { estimate } = estimated;
+    state.unrecognizedToolTypes = listUnrecognizedToolTypes(body);
 
     slot = await acquireSlot({ userId, kind: "api", ttlMs: HOLD_TTL_MS });
     if (!slot) {
