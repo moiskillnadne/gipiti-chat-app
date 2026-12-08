@@ -265,6 +265,64 @@ describe("gateway http client: lookupGeneration", () => {
     expect(init.method).toBe("GET");
   });
 
+  it("bills the market cost of a BYOK generation, whose total and gateway cost are 0", async () => {
+    // Arrange
+    const fetchImpl = vi.fn().mockResolvedValue(
+      Response.json({
+        data: {
+          total_cost: 0,
+          market_cost: 0.000_718,
+          gateway_cost: 0,
+          surcharge_cost: 0,
+          upstream_inference_cost: 0.000_718,
+          usage: 0,
+          is_byok: true,
+        },
+      })
+    );
+
+    // Act
+    const found = await buildClient(fetchImpl).lookupGeneration("gen_byok");
+
+    // Assert
+    expect(found).toEqual({ costUsd: 0.000_718 });
+  });
+
+  it("is unchanged for an ordinary generation, with or without a surcharge", async () => {
+    // Arrange
+    const plain = vi.fn().mockResolvedValue(
+      Response.json({
+        data: {
+          total_cost: 0.0002,
+          market_cost: 0.0002,
+          gateway_cost: 0.0002,
+          surcharge_cost: 0,
+          upstream_inference_cost: 0,
+          is_byok: false,
+        },
+      })
+    );
+    const surcharged = vi.fn().mockResolvedValue(
+      Response.json({
+        data: {
+          total_cost: 0.000_21,
+          market_cost: 0.0002,
+          gateway_cost: 0.000_21,
+          surcharge_cost: 0.000_01,
+          upstream_inference_cost: 0,
+        },
+      })
+    );
+
+    // Act + Assert
+    expect(await buildClient(plain).lookupGeneration("g")).toEqual({
+      costUsd: 0.0002,
+    });
+    expect(await buildClient(surcharged).lookupGeneration("g")).toEqual({
+      costUsd: 0.000_21,
+    });
+  });
+
   it("falls back to total_cost", async () => {
     // Arrange
     const fetchImpl = vi

@@ -34,7 +34,11 @@ export type FakeGateway = {
   /** What every POST answers until changed. */
   respond: (handler: FakeGatewayHandler) => void;
   /** The lookup answers 404 for `notFoundCalls` calls, then this cost. */
-  setLookup: (cost: number | null, notFoundCalls?: number) => void;
+  setLookup: (
+    cost: number | null,
+    notFoundCalls?: number,
+    options?: { isByok?: boolean }
+  ) => void;
   reset: () => void;
   close: () => Promise<void>;
 };
@@ -90,6 +94,7 @@ export const startFakeGateway = async (): Promise<FakeGateway> => {
     sendJson(response, 500, { error: { message: "no script" } });
   let lookupCost: number | null = null;
   let lookupNotFoundCalls = 0;
+  let isLookupByok = false;
 
   const server = createServer((incoming, response) => {
     response.on("close", () => {
@@ -117,8 +122,19 @@ export const startFakeGateway = async (): Promise<FakeGateway> => {
 
           return;
         }
+        // A BYOK generation: nothing debited, the amount is the provider's.
         sendJson(response, 200, {
-          data: { id, total_cost: lookupCost, gateway_cost: lookupCost },
+          data: isLookupByok
+            ? {
+                id,
+                total_cost: 0,
+                gateway_cost: 0,
+                surcharge_cost: 0,
+                market_cost: lookupCost,
+                upstream_inference_cost: lookupCost,
+                is_byok: true,
+              }
+            : { id, total_cost: lookupCost, gateway_cost: lookupCost },
         });
 
         return;
@@ -141,9 +157,10 @@ export const startFakeGateway = async (): Promise<FakeGateway> => {
     respond: (next) => {
       handler = next;
     },
-    setLookup: (cost, notFoundCalls = 0) => {
+    setLookup: (cost, notFoundCalls = 0, options = {}) => {
       lookupCost = cost;
       lookupNotFoundCalls = notFoundCalls;
+      isLookupByok = options.isByok ?? false;
     },
     reset: () => {
       requests.length = 0;
@@ -151,6 +168,7 @@ export const startFakeGateway = async (): Promise<FakeGateway> => {
       finished = 0;
       lookupCost = null;
       lookupNotFoundCalls = 0;
+      isLookupByok = false;
     },
     close: () =>
       new Promise<void>((resolve) => {

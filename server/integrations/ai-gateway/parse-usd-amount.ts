@@ -14,3 +14,30 @@ export const parseUsdAmount = (value: unknown): number | null => {
 
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 };
+
+/**
+ * The sum of the amounts that are present; a missing or unusable addend counts
+ * as 0. Null when none of them is present.
+ */
+export const sumPresentAmounts = (
+  values: readonly unknown[]
+): number | null => {
+  const amounts = values
+    .map(parseUsdAmount)
+    .filter((amount): amount is number => amount !== null);
+
+  return amounts.length === 0
+    ? null
+    : amounts.reduce((sum, amount) => sum + amount, 0);
+};
+
+/** The highest of the candidates that are present; null when none is. */
+export const highestAmount = (
+  candidates: readonly (number | null)[]
+): number | null => {
+  const present = candidates.filter(
+    (amount): amount is number => amount !== null
+  );
+
+  return present.length === 0 ? null : Math.max(...present);
+};

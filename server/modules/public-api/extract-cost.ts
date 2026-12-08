@@ -1,4 +1,8 @@
-import { parseUsdAmount } from "@/server/integrations/ai-gateway/parse-usd-amount";
+import {
+  highestAmount,
+  parseUsdAmount,
+  sumPresentAmounts,
+} from "@/server/integrations/ai-gateway/parse-usd-amount";
 
 /** The cost fields of `usage` the client never sees (token counts stay). */
 const USAGE_COST_FIELDS = [
@@ -66,38 +70,45 @@ const collectHolders = (root: JsonRecord): JsonRecord[] => {
 };
 
 /**
- * The billed amount among a field pair: the first of the two that parses to a
- * positive number (a 0 in `gatewayCost` must not hide a real `cost`), else 0
- * when one of them is an explicit zero, else null.
+ * What a generation costs the owner is what the gateway debits plus what the
+ * provider bills directly, and the answer spreads that over several fields. A
+ * BYOK generation (the gateway team's own provider key) reports `cost` and
+ * `gatewayCost` as 0, because nothing is debited from the gateway balance, and
+ * carries the real amount only in `marketCost` (+ `surchargeCost`) or
+ * `upstream_inference_cost`. So the highest of the candidates that are present
+ * is billed; for an ordinary generation they are all equal. The chat bills the
+ * market cost of a BYOK step the same way (GIPITI-267, `stepGatewayCostUsd` in
+ * `app/(chat)/api/chat/_lib/usage.ts`).
  */
-const pickAmount = (billed: unknown, reported: unknown): number | null => {
-  const amounts = [parseUsdAmount(billed), parseUsdAmount(reported)];
-  const positive = amounts.find((amount) => amount !== null && amount > 0);
-  if (positive !== undefined && positive !== null) {
-    return positive;
-  }
+const gatewayObjectCost = (gateway: JsonRecord | null): number | null =>
+  gateway === null
+    ? null
+    : highestAmount([
+        parseUsdAmount(gateway.gatewayCost),
+        parseUsdAmount(gateway.cost),
+        sumPresentAmounts([gateway.marketCost, gateway.surchargeCost]),
+      ]);
 
-  return amounts.includes(0) ? 0 : null;
+const usageCost = (usage: JsonRecord): number | null => {
+  const details = isRecord(usage.cost_details) ? usage.cost_details : {};
+
+  return highestAmount([
+    parseUsdAmount(usage.gateway_cost),
+    parseUsdAmount(usage.cost),
+    sumPresentAmounts([usage.market_cost, usage.surcharge_cost]),
+    sumPresentAmounts([details.upstream_inference_cost, usage.gateway_cost]),
+  ]);
 };
 
 const findCost = (holders: JsonRecord[]): number | null => {
   const candidates: (number | null)[] = [];
   for (const holder of holders) {
-    const gateway = readGatewayMetadata(holder);
-    candidates.push(pickAmount(gateway?.gatewayCost, gateway?.cost));
-  }
-  // The same amounts sit in `usage` next to the token counts.
-  for (const holder of holders) {
-    if (isRecord(holder.usage)) {
-      candidates.push(pickAmount(holder.usage.gateway_cost, holder.usage.cost));
-    }
-  }
-  const positive = candidates.find((cost) => cost !== null && cost > 0);
-  if (positive !== undefined) {
-    return positive;
+    candidates.push(gatewayObjectCost(readGatewayMetadata(holder)));
+    // The same amounts sit in `usage` next to the token counts.
+    candidates.push(isRecord(holder.usage) ? usageCost(holder.usage) : null);
   }
 
-  return candidates.includes(0) ? 0 : null;
+  return highestAmount(candidates);
 };
 
 const findGenerationId = (

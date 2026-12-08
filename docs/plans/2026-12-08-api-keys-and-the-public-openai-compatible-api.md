@@ -361,6 +361,18 @@ from it.
   to `runAfterResponse`. A stream is pumped to its end whether or not the client is
   there, and its settlement is handed to `runAfterResponse` when the response is returned.
   The budget hold is released after the charge attempt, then the slot, once.
+- **BYOK.** The gateway team has its own Anthropic key. For a BYOK generation the gateway
+  reports `cost` and `gatewayCost` as 0 (nothing is debited from the gateway balance; the
+  provider bills the owner directly) and carries the real amount in `marketCost` (+
+  `surchargeCost`), `usage.market_cost` and `cost_details.upstream_inference_cost`; the
+  lookup has `total_cost` and `gateway_cost` 0 and `market_cost` and
+  `upstream_inference_cost` set. What a generation costs the owner is what the gateway
+  debits plus what the provider bills, so the highest of the amounts present is billed
+  (`extract-cost.ts` for answers, `readLookupCost` in `gateway-http.ts` for the lookup); for
+  an ordinary generation they are all equal, so nothing changes there. The chat bills the
+  market cost of a BYOK step the same way (GIPITI-267, `stepGatewayCostUsd` in
+  `app/(chat)/api/chat/_lib/usage.ts`). `zero cost for a priced model` is now logged only
+  when every field is present and zero.
 - **Sanitised answers.** `provider_metadata.gateway` and the cost fields of `usage` (also
   `surcharge_cost` and `reporting_tag_write_cost`) are removed; an event without them is
   forwarded byte for byte.

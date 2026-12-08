@@ -221,6 +221,7 @@ beforeEach(async () => {
   afterTasks.length = 0;
   vi.spyOn(console, "info").mockReturnValue(undefined);
   vi.spyOn(console, "error").mockReturnValue(undefined);
+  vi.spyOn(console, "warn").mockReturnValue(undefined);
 });
 
 afterEach(() => {
@@ -582,6 +583,75 @@ describe("the gateway's failures", () => {
     expect(await response.json()).toEqual(error);
     expect(await readTransactions(account.userId)).toHaveLength(0);
     expect(await reserveEverything(account)).toBe(100_000);
+  });
+});
+
+describe("a BYOK generation: the gateway reports zero, the provider bills the owner", () => {
+  const MARKET_USD = 0.000_718;
+
+  /** The sanitised fixture with the cost fields of a BYOK answer. */
+  const byokAnswer = (withCost: boolean) => {
+    const answer = JSON.parse(JSON.stringify(CHAT_ANSWER));
+    const gateway = answer.choices[0].message.provider_metadata.gateway;
+    if (withCost) {
+      Object.assign(gateway, {
+        cost: "0",
+        gatewayCost: "0",
+        marketCost: String(MARKET_USD),
+        surchargeCost: "0",
+      });
+      Object.assign(answer.usage, {
+        cost: 0,
+        gateway_cost: 0,
+        market_cost: MARKET_USD,
+        is_byok: true,
+      });
+    } else {
+      answer.choices[0].message.provider_metadata = undefined;
+      answer.usage = { prompt_tokens: 9, completion_tokens: 4 };
+    }
+
+    return answer;
+  };
+
+  it("charges the market cost at the API markup, with the generation as reference", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    fake.respond(answerWith(byokAnswer(true)));
+
+    // Act
+    const response = await callApi(account, chatBody());
+    const text = await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    expect(text).not.toMatch(COST_LEAK);
+    const [debit] = await readTransactions(account.userId);
+    expect(Number(debit.usdCost)).toBe(MARKET_USD);
+    expect(debit.amount).toBe(-expectedMinor(MARKET_USD));
+    expect(debit.referenceId).toBe(GENERATION_ID);
+    expect(console.warn).not.toHaveBeenCalledWith(
+      "[public-api] zero cost for a priced model",
+      expect.anything()
+    );
+  });
+
+  it("charges the same through the lookup when the answer carries no cost", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    fake.respond(answerWith(byokAnswer(false)));
+    fake.setLookup(MARKET_USD, 0, { isByok: true });
+
+    // Act
+    const response = await callApi(account, chatBody());
+    await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    const [debit] = await readTransactions(account.userId);
+    expect(Number(debit.usdCost)).toBe(MARKET_USD);
+    expect(debit.amount).toBe(-expectedMinor(MARKET_USD));
+    expect(debit.referenceId).toBe(GENERATION_ID);
   });
 });
 

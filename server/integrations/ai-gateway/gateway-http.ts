@@ -2,7 +2,11 @@ import {
   type GatewayCredential,
   resolveGatewayCredential,
 } from "@/server/integrations/ai-gateway/gateway-credential";
-import { parseUsdAmount } from "@/server/integrations/ai-gateway/parse-usd-amount";
+import {
+  highestAmount,
+  parseUsdAmount,
+  sumPresentAmounts,
+} from "@/server/integrations/ai-gateway/parse-usd-amount";
 
 /** The one place the gateway's address is written; tests inject their own. */
 export const GATEWAY_BASE_URL = "https://ai-gateway.vercel.sh";
@@ -144,8 +148,11 @@ const buildHeaders = (
   });
 
 /**
- * The lookup's number is the one the answers carry as `gatewayCost`: what the
- * gateway debits (`gateway_cost`, equal to `total_cost`).
+ * The lookup's cost: the highest of `total_cost`, `market_cost` +
+ * `surcharge_cost` and `gateway_cost` + `upstream_inference_cost` that are
+ * present. A BYOK generation has `total_cost` and `gateway_cost` at 0 (the
+ * provider bills the owner directly) and the real amount in the others; for
+ * an ordinary one they are all equal.
  */
 const readLookupCost = (payload: unknown): number | null => {
   if (typeof payload !== "object" || payload === null) {
@@ -157,9 +164,11 @@ const readLookupCost = (payload: unknown): number | null => {
   }
   const record = data as Record<string, unknown>;
 
-  return (
-    parseUsdAmount(record.gateway_cost) ?? parseUsdAmount(record.total_cost)
-  );
+  return highestAmount([
+    parseUsdAmount(record.total_cost),
+    sumPresentAmounts([record.market_cost, record.surcharge_cost]),
+    sumPresentAmounts([record.gateway_cost, record.upstream_inference_cost]),
+  ]);
 };
 
 export const createGatewayHttpClient = ({

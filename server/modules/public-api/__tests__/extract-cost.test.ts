@@ -190,3 +190,152 @@ describe("extractUsage", () => {
     expect(extractUsage("text").generationId).toBeNull();
   });
 });
+
+const LEAK = /is_byok|market_cost|marketCost|cost_details|"cost"|gatewayCost/;
+
+describe("a BYOK generation (the gateway debits nothing, the provider bills the owner)", () => {
+  const MARKET = 0.000_029;
+  const byokGateway = {
+    cost: "0",
+    marketCost: "0.000029",
+    surchargeCost: "0",
+    gatewayCost: "0",
+    generationId: "gen_byok",
+    routing: { finalProvider: "anthropic" },
+  };
+  const byokUsage = {
+    prompt_tokens: 9,
+    completion_tokens: 4,
+    total_tokens: 13,
+    cost: 0,
+    is_byok: true,
+    cost_details: {
+      upstream_inference_cost: 0.000_029,
+      upstream_inference_prompt_cost: 0,
+      upstream_inference_completions_cost: 0,
+    },
+    market_cost: 0.000_029,
+  };
+
+  it("bills the market cost of a non-streamed chat answer and leaks nothing", () => {
+    // Arrange
+    const answer = {
+      id: "gen_byok",
+      choices: [
+        {
+          message: {
+            role: "assistant",
+            content: "hi",
+            provider_metadata: { gateway: byokGateway },
+          },
+        },
+      ],
+      usage: byokUsage,
+    };
+
+    // Act
+    const result = extractUsage(answer);
+
+    // Assert
+    expect(result.costUsd).toBe(MARKET);
+    expect(result.generationId).toBe("gen_byok");
+    expect(JSON.stringify(result.sanitized)).not.toMatch(LEAK);
+    expect(JSON.stringify(result.sanitized)).not.toContain("provider_metadata");
+    expect(result.sanitized).toMatchObject({
+      usage: { prompt_tokens: 9, completion_tokens: 4, total_tokens: 13 },
+    });
+  });
+
+  it("bills the market cost from the last chunk of a stream", () => {
+    // Arrange
+    const chunk = {
+      id: "gen_byok",
+      choices: [{ delta: { provider_metadata: { gateway: byokGateway } } }],
+      usage: byokUsage,
+    };
+
+    // Act
+    const result = extractUsage(chunk);
+
+    // Assert
+    expect(result.costUsd).toBe(MARKET);
+    expect(result.hasChanged).toBe(true);
+    expect(JSON.stringify(result.sanitized)).not.toMatch(LEAK);
+  });
+
+  it("bills the market cost of a Responses answer that carries only the gateway object", () => {
+    // Arrange
+    const answer = {
+      id: "gen_byok",
+      output: [],
+      usage: { input_tokens: 9, output_tokens: 4 },
+      provider_metadata: { gateway: byokGateway },
+    };
+
+    // Act
+    const result = extractUsage(answer);
+
+    // Assert
+    expect(result.costUsd).toBe(MARKET);
+    expect(JSON.stringify(result.sanitized)).not.toMatch(LEAK);
+  });
+
+  it("bills the upstream inference cost when only usage carries it", () => {
+    // Act
+    const result = extractUsage({
+      usage: {
+        cost: 0,
+        gateway_cost: 0,
+        cost_details: { upstream_inference_cost: 0.0004 },
+      },
+    });
+
+    // Assert
+    expect(result.costUsd).toBe(0.0004);
+  });
+
+  it("still reports a known zero when every field is zero", () => {
+    // Act
+    const result = extractUsage({
+      provider_metadata: {
+        gateway: { cost: "0", marketCost: "0", gatewayCost: "0" },
+      },
+    });
+
+    // Assert
+    expect(result.costUsd).toBe(0);
+  });
+
+  it("is unchanged for an ordinary generation, with and without a surcharge", () => {
+    // Act
+    const plain = extractUsage({
+      provider_metadata: {
+        gateway: {
+          cost: "0.0002",
+          marketCost: "0.0002",
+          gatewayCost: "0.0002",
+        },
+      },
+    });
+    const surcharged = extractUsage({
+      provider_metadata: {
+        gateway: {
+          cost: "0.00021",
+          marketCost: "0.0002",
+          surchargeCost: "0.00001",
+          gatewayCost: "0.00021",
+        },
+      },
+      usage: {
+        cost: 0.000_21,
+        gateway_cost: 0.000_21,
+        market_cost: 0.0002,
+        surcharge_cost: 0.000_01,
+      },
+    });
+
+    // Assert
+    expect(plain.costUsd).toBe(0.0002);
+    expect(surcharged.costUsd).toBeCloseTo(0.000_21, 12);
+  });
+});
