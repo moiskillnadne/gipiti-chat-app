@@ -281,3 +281,23 @@ Replay: sending the first answer's `output` back as `input` (with `store: false`
 Prompt re-reads (review question): `openai/gpt-6-luna`, a unique uncacheable prompt of 101 512 input tokens on its own; the same prompt with `max_tool_calls: 3` and a question needing three searches gave 117 989 input tokens, 4 `web_search_call` items (`action.type: search`), `billableWebSearchCalls: 3`, cost $0.0447. The prompt is billed once per request, not once per search; each search added about 4 000 to 5 500 tokens, inside the 24 000 the hold allows.
 
 What the public API does with it: see `docs/plans/2026-12-08-public-api-web-search-on-v1-responses-for-openai-m.md`.
+
+## Client-run tools addendum (2026-12-08)
+
+Dictator TG (on Hermes Agent) sends `/v1/responses` with `{"type": "namespace", "tools": [...]}`, which was refused as a hosted tool. Probes through the gateway with `openai/gpt-6-luna`, `store: false`:
+
+| Tool | Answer | Output items | Cost reported |
+|---|---|---|---|
+| `namespace` of one function | 200 | `function_call` with `namespace: "weather"` | tokens only |
+| `namespace` with `defer_loading` + `{type: "tool_search"}` | 200 | `tool_search_call`, `tool_search_output`, `function_call` | $0.0000749, tokens only |
+| replay of the above with `function_call_output` (with and without the tool_search items) | 200 | `message` | tokens only |
+| `custom` | 200 | `custom_tool_call` | $0.0000151 |
+| `apply_patch` | 200 | `apply_patch_call` | $0.0000784 |
+| `shell` (no `environment`) | 200 | `shell_call` | $0.0000414 |
+| `shell` with `environment: {type: "container_auto"}` | 500 (the gateway's type validation) | — | — |
+| `local_shell` | 400 "no longer supported" | — | — |
+| `computer_use_preview`, an invented `type` | 200 | the tool is dropped silently (11 and 8 input tokens) | tokens only |
+| `code_interpreter` | 200 | `code_interpreter_call` | $0.000186: the tokens only, no container fee |
+| `image_generation` (low, 1024x1024) | 200 | `image_generation_call` | $0.000194: the tokens only, no image fee |
+
+So tools the client runs cost what their definitions and calls cost in tokens, which the estimate already counts (it serialises the whole body, tools included), and they are allowed. Tools the provider runs are refused: the gateway's reported cost did not carry the container or image fee, so even charging after the fact would not recover it. An unknown `type` stays refused although the gateway drops it today: a hosted tool the gateway learns later would otherwise be served with its fee unpriced.

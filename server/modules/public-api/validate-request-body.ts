@@ -142,14 +142,56 @@ const findStoredFile = (
   return null;
 };
 
-/** A function tool: `type: "function"`, or a flat one without a `type`. */
-const isFunctionTool = (tool: unknown): boolean =>
-  isRecord(tool) &&
-  (tool.type === "function" ||
-    (tool.type === undefined && isRecord(tool.function)));
+/**
+ * Tool types the client's own code runs: the model only writes the call, so
+ * they cost the tokens of their definitions and calls, which the estimate
+ * counts. Probed through the gateway on 2026-12-08: each answered with its
+ * `*_call` item and a cost of tokens only. `tool_search` is run by the
+ * provider, but only searches the definitions the request already carries.
+ */
+const CLIENT_RUN_TOOL_TYPES = new Set([
+  "function",
+  "custom",
+  "apply_patch",
+  "tool_search",
+]);
 
-const HOSTED_TOOLS_MESSAGE =
-  "Встроенные инструменты (web_search, code_interpreter, file_search и другие) пока не поддерживаются: допустимы только функции. / Hosted tools (web_search, code_interpreter, file_search and others) are not supported yet: only function tools are allowed.";
+/** What a `namespace` tool may group (OpenAI: function and custom tools). */
+const NAMESPACE_MEMBER_TYPES = new Set(["function", "custom"]);
+
+const NAMESPACE_TOOL_TYPE = "namespace";
+
+/**
+ * `shell` runs on the client unless it names a hosted container
+ * (`environment.type` other than `local`), which the provider bills apart.
+ */
+const isLocalShellTool = (tool: Record<string, unknown>): boolean =>
+  tool.type === "shell" &&
+  (tool.environment === undefined ||
+    (isRecord(tool.environment) && tool.environment.type === "local"));
+
+/** A tool the client runs: a listed type, or a flat function without one. */
+const isClientRunTool = (tool: unknown): boolean => {
+  if (!isRecord(tool)) {
+    return false;
+  }
+  if (tool.type === undefined) {
+    return isRecord(tool.function);
+  }
+
+  return (
+    (typeof tool.type === "string" && CLIENT_RUN_TOOL_TYPES.has(tool.type)) ||
+    isLocalShellTool(tool)
+  );
+};
+
+const ALLOWED_TOOLS_TEXT =
+  "допустимы инструменты, которые выполняет ваше приложение (function, custom, namespace, apply_patch, shell), tool_search и web_search для моделей OpenAI";
+
+const ALLOWED_TOOLS_TEXT_EN =
+  "tools your application runs (function, custom, namespace, apply_patch, shell), tool_search, and web_search for OpenAI models are allowed";
+
+const HOSTED_TOOLS_MESSAGE = `Инструменты, которые выполняет провайдер (code_interpreter, file_search, image_generation и другие), пока не поддерживаются: ${ALLOWED_TOOLS_TEXT}. / Tools the provider runs (code_interpreter, file_search, image_generation and others) are not supported yet: ${ALLOWED_TOOLS_TEXT_EN}.`;
 
 /** A tool `type` safe to repeat back: the client's own short identifier. */
 const SAFE_TOOL_TYPE = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -167,7 +209,18 @@ const hostedToolMessage = (type: string | null): string => {
     return HOSTED_TOOLS_MESSAGE;
   }
 
-  return `Встроенный инструмент «${type}» пока не поддерживается: допустимы только функции (type: "function"). / The hosted tool "${type}" is not supported yet: only function tools (type: "function") are allowed.`;
+  return `Инструмент «${type}» пока не поддерживается: ${ALLOWED_TOOLS_TEXT}. / The tool "${type}" is not supported yet: ${ALLOWED_TOOLS_TEXT_EN}.`;
+};
+
+/** A refusal of one tool, naming its type when it is a plain identifier. */
+const refuseTool = (tool: unknown, param: string): InvalidRequestField => {
+  const toolType = readSafeToolType(tool);
+
+  return {
+    param,
+    message: hostedToolMessage(toolType),
+    ...(toolType === null ? {} : { toolType }),
+  };
 };
 
 /** Whether a `web_search` tool may be used, and if not, why. */
@@ -191,19 +244,86 @@ const WEB_SEARCH_ONCE_MESSAGE =
 const isWebSearchTool = (tool: unknown): boolean =>
   isRecord(tool) && tool.type === WEB_SEARCH_TOOL_TYPE;
 
+const isNamespaceTool = (tool: unknown): tool is Record<string, unknown> =>
+  isRecord(tool) && tool.type === NAMESPACE_TOOL_TYPE;
+
 /**
- * The first tool that is not a function tool, as a refusal, or null. A
- * `web_search` tool passes when the route, model and price allow it (once).
+ * The first member of a namespace that is not a function or custom tool, as
+ * a refusal naming its path, or null. A namespace without a `tools` array is
+ * left to the gateway to refuse: it holds nothing that costs.
+ */
+const findRefusedNamespaceMember = (
+  namespace: Record<string, unknown>,
+  param: string
+): InvalidRequestField | null => {
+  const members = Array.isArray(namespace.tools) ? namespace.tools : [];
+  const index = members.findIndex(
+    (member) =>
+      !(
+        isRecord(member) &&
+        typeof member.type === "string" &&
+        NAMESPACE_MEMBER_TYPES.has(member.type)
+      )
+  );
+
+  return index === -1
+    ? null
+    : refuseTool(members[index], `${param}.tools[${index}]`);
+};
+
+/** The refusal of a `web_search` tool, or null when it may be used. */
+const checkWebSearchTool = (
+  param: string,
+  webSearch: WebSearchRule
+): InvalidRequestField | null => {
+  if (webSearch === "allowed") {
+    return null;
+  }
+
+  return {
+    param,
+    message:
+      webSearch === "unpriced"
+        ? WEB_SEARCH_UNPRICED_MESSAGE
+        : WEB_SEARCH_UNAVAILABLE_MESSAGE,
+    toolType: WEB_SEARCH_TOOL_TYPE,
+  };
+};
+
+/** The refusal of one tool, or null when it may be sent. */
+const checkTool = (
+  tool: unknown,
+  param: string,
+  webSearch: WebSearchRule
+): InvalidRequestField | null => {
+  if (isClientRunTool(tool)) {
+    return null;
+  }
+  if (isNamespaceTool(tool)) {
+    return findRefusedNamespaceMember(tool, param);
+  }
+  if (isWebSearchTool(tool)) {
+    return checkWebSearchTool(param, webSearch);
+  }
+
+  return refuseTool(tool, param);
+};
+
+/**
+ * The first tool that may not be sent, as a refusal, or null. Tools the
+ * client runs pass; a tool the provider runs costs money the gateway does not
+ * always report (a probe of `code_interpreter` and `image_generation` came
+ * back with the tokens' cost only), so only `web_search` passes, when the
+ * route, model and price allow it, once.
  */
 const findHostedTool = (
   tools: unknown,
   webSearch: WebSearchRule
 ): InvalidRequestField | null => {
-  const isWebSearchAllowed = webSearch === "allowed";
   if (!Array.isArray(tools)) {
     return { param: "tools", message: HOSTED_TOOLS_MESSAGE };
   }
-  if (isWebSearchAllowed) {
+  if (webSearch === "allowed") {
     const secondIndex = tools.findIndex(
       (tool, position) =>
         isWebSearchTool(tool) && tools.findIndex(isWebSearchTool) !== position
@@ -216,31 +336,14 @@ const findHostedTool = (
       };
     }
   }
-  const index = tools.findIndex(
-    (tool) =>
-      !(isFunctionTool(tool) || (isWebSearchAllowed && isWebSearchTool(tool)))
-  );
-  if (index === -1) {
-    return null;
+  for (const [index, tool] of tools.entries()) {
+    const refusal = checkTool(tool, `tools[${index}]`, webSearch);
+    if (refusal) {
+      return refusal;
+    }
   }
 
-  const toolType = readSafeToolType(tools[index]);
-  if (toolType === WEB_SEARCH_TOOL_TYPE) {
-    return {
-      param: `tools[${index}]`,
-      message:
-        webSearch === "unpriced"
-          ? WEB_SEARCH_UNPRICED_MESSAGE
-          : WEB_SEARCH_UNAVAILABLE_MESSAGE,
-      toolType,
-    };
-  }
-
-  return {
-    param: `tools[${index}]`,
-    message: hostedToolMessage(toolType),
-    ...(toolType === null ? {} : { toolType }),
-  };
+  return null;
 };
 
 /**
@@ -262,7 +365,10 @@ export const findUnsupportedInput = (
   }
 
   if (isPresent(body.web_search_options)) {
-    return { param: "web_search_options", message: HOSTED_TOOLS_MESSAGE };
+    return {
+      param: "web_search_options",
+      message: WEB_SEARCH_UNAVAILABLE_MESSAGE,
+    };
   }
   const hostedTool = isPresent(body.tools)
     ? findHostedTool(body.tools, webSearch)
