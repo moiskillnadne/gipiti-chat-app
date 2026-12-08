@@ -84,6 +84,7 @@ describe("changePassword", () => {
     expect(updateUserPassword).toHaveBeenCalledExactlyOnceWith({
       userId: USER_ID,
       hashedPassword: HASHED_NEW_PASSWORD,
+      shouldKeepApiKeys: true,
     });
     expect(result).toEqual({
       status: "password_changed",

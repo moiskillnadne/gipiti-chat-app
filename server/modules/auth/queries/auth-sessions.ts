@@ -8,6 +8,8 @@ import {
   refreshToken,
   user,
 } from "@/server/db/schema";
+import { API_KEY_REVOCATION_REASONS } from "@/server/modules/api-keys/policy";
+import { revokeAllApiKeysOfUser } from "@/server/modules/api-keys/queries/revoke-api-keys";
 import {
   DEAD_SESSION_RETENTION_MS,
   MAX_LIVE_SESSIONS_PER_ACCOUNT,
@@ -249,7 +251,8 @@ export async function revokeAuthSession({
 
 /**
  * Ends every session of an account: revokes its API sessions and raises its
- * token version, which also ends its web cookies. One transaction.
+ * token version, which also ends its web cookies, and revokes its API keys.
+ * One transaction.
  *
  * @returns the new token version, or null when the account does not exist
  */
@@ -280,6 +283,11 @@ export async function revokeAllAuthSessions({
         .where(
           and(eq(authSession.userId, userId), isNull(authSession.revokedAt))
         );
+
+      await revokeAllApiKeysOfUser(
+        { userId, reason: API_KEY_REVOCATION_REASONS.logoutAll, now },
+        tx
+      );
 
       return account.tokenVersion;
     });

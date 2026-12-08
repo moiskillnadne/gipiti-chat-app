@@ -2,6 +2,8 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { ChatSDKError } from "@/lib/errors";
 import { db } from "@/server/db/connection";
 import { authSession, type User, user } from "@/server/db/schema";
+import { API_KEY_REVOCATION_REASONS } from "@/server/modules/api-keys/policy";
+import { revokeAllApiKeysOfUser } from "@/server/modules/api-keys/queries/revoke-api-keys";
 
 /** `AuthSession.revoked_reason` of a session ended by a new password. */
 export const PASSWORD_CHANGED_REVOCATION_REASON = "password_changed";
@@ -16,6 +18,9 @@ export const PASSWORD_CHANGED_REVOCATION_REASON = "password_changed";
  * - the account's API sessions are revoked, so their refresh tokens stop
  *   working too.
  *
+ * - unless `shouldKeepApiKeys` is set, every API key of the account is
+ *   revoked too (reason `password_reset`).
+ *
  * A new password that left old sessions alive would not lock out whoever
  * made the owner change it.
  *
@@ -27,9 +32,18 @@ export const PASSWORD_CHANGED_REVOCATION_REASON = "password_changed";
 export async function updateUserPassword({
   userId,
   hashedPassword,
+  shouldKeepApiKeys = false,
 }: {
   userId: string;
   hashedPassword: string;
+  /**
+   * Revoking is the default: a password set without the old one (the emailed
+   * reset) means the account may be compromised, and a forgotten caller must
+   * fail safe. Only a plain change by the signed-in owner keeps the keys (the
+   * owner's decision of 2026-12-07). The reset call's shape, without this
+   * field, is pinned by `tests/characterization/auth-actions.test.ts`.
+   */
+  shouldKeepApiKeys?: boolean;
 }): Promise<User[]> {
   try {
     return await db.transaction(async (tx) => {
@@ -56,6 +70,17 @@ export async function updateUserPassword({
         .where(
           and(eq(authSession.userId, userId), isNull(authSession.revokedAt))
         );
+
+      if (!shouldKeepApiKeys) {
+        await revokeAllApiKeysOfUser(
+          {
+            userId,
+            reason: API_KEY_REVOCATION_REASONS.passwordReset,
+            now,
+          },
+          tx
+        );
+      }
 
       return updatedUsers;
     });
