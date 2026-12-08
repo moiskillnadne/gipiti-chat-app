@@ -27,6 +27,10 @@ export default defineConfig({
       POSTGRES_URL: testDatabase.connectionString,
       CLOUDPAYMENTS_PUBLIC_ID: "pk_integration_test",
       CLOUDPAYMENTS_API_SECRET: "integration-test-api-secret",
+      // The email client refuses to load without them; no request leaves the
+      // process, tests that send mail stub `fetch`.
+      RESEND_API_KEY: "re_integration_test",
+      NEXT_PUBLIC_APP_URL: "http://localhost:3000",
     },
   },
   resolve: {

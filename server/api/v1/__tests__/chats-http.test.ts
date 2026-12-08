@@ -18,6 +18,9 @@ import { setMessageVote } from "@/server/modules/chat/set-message-vote";
 // process are replaced, as in `prompts-quiz-http.test.ts`.
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/db/connection", () => ({ db: {} }));
+vi.mock("@/server/modules/email/send-api-key-created", () => ({
+  sendApiKeyCreatedEmail: vi.fn(),
+}));
 vi.mock("@/server/flags", () => ({
   isSignupEnabled: vi.fn(),
   isTopupEnabled: { run: vi.fn() },
