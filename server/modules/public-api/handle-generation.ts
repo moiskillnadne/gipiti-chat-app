@@ -40,10 +40,14 @@ import {
   isBackgroundRequest,
   prepareUpstreamBody,
 } from "@/server/modules/public-api/prepare-upstream-body";
+import { readErrorFields } from "@/server/modules/public-api/read-error-fields";
 import { readRequestBody } from "@/server/modules/public-api/read-request-body";
 import { relayUpstreamAnswer } from "@/server/modules/public-api/relay-answer";
 import { createRequestHolds } from "@/server/modules/public-api/request-holds";
-import { createRequestLog } from "@/server/modules/public-api/request-log";
+import {
+  createRequestLog,
+  type RequestErrorFields,
+} from "@/server/modules/public-api/request-log";
 import {
   isKnownButNotOffered,
   resolvePublicModel,
@@ -86,6 +90,9 @@ export type GenerationDeps = PublicApiRequestDeps & {
   streamLimits?: StreamLimits;
   nowMs?: () => number;
 };
+
+/** A refusal that comes from the gateway, not from this API's own checks. */
+const FROM_GATEWAY: RequestErrorFields = { errorSource: "gateway" };
 
 const refuse = (
   code: PublicApiErrorCode,
@@ -132,12 +139,25 @@ export const handleGenerationRequest = async (
     }
   };
 
-  /** Ends a request that charges nothing: release, log, answer. */
-  const end = async (response: Response, isHeld = true): Promise<Response> => {
+  /**
+   * Ends a request that charges nothing: release, log, answer. A refusal
+   * logs its code and field (read from the answer) and who refused.
+   */
+  const end = async (
+    response: Response,
+    isHeld = true,
+    details: RequestErrorFields = {}
+  ): Promise<Response> => {
     if (isHeld) {
       await releaseHeld();
     }
-    requestLog.finish({ status: response.status });
+    const errorFields = response.ok
+      ? {}
+      : {
+          ...(await readErrorFields(response)),
+          errorSource: "api" as const,
+        };
+    requestLog.finish({ status: response.status, ...errorFields, ...details });
 
     return response;
   };
@@ -167,7 +187,7 @@ export const handleGenerationRequest = async (
         reason: error.reason,
       });
 
-      return await end(refuse("upstream_error"));
+      return await end(refuse("upstream_error"), true, FROM_GATEWAY);
     }
     const { apiKeyId, userId } = state;
     if (
@@ -184,7 +204,7 @@ export const handleGenerationRequest = async (
         reason: error.reason,
       });
 
-      return await end(refuse("upstream_error"));
+      return await end(refuse("upstream_error"), true, FROM_GATEWAY);
     }
 
     // The settlement releases the holds, so the catch below must not.
@@ -208,6 +228,8 @@ export const handleGenerationRequest = async (
       costUsd: result.usdCharged,
       chargedMinor: result.chargedMinor,
       isEstimateCharged: result.isEstimateCharged,
+      errorCode: "upstream_error",
+      ...FROM_GATEWAY,
     });
 
     return refuse("upstream_error");
@@ -275,7 +297,8 @@ export const handleGenerationRequest = async (
           message: estimated.message,
           param: estimated.param,
         }),
-        false
+        false,
+        { refusedToolType: estimated.toolType ?? null }
       );
     }
     const { estimate } = estimated;
@@ -347,7 +370,7 @@ export const handleGenerationRequest = async (
     }
     if (!upstream.ok) {
       if (isPassThroughStatus(upstream.status)) {
-        return await end(await relayClientError(upstream));
+        return await end(await relayClientError(upstream), true, FROM_GATEWAY);
       }
 
       return await end(
@@ -355,7 +378,9 @@ export const handleGenerationRequest = async (
           upstream,
           apiKeyId: apiKey.id,
           modelId: model.id,
-        })
+        }),
+        true,
+        FROM_GATEWAY
       );
     }
 
@@ -397,7 +422,11 @@ export const handleGenerationRequest = async (
     if (!isRelaying) {
       await releaseHeld();
     }
-    requestLog.finish({ status: 500 });
+    requestLog.finish({
+      status: 500,
+      errorCode: "internal_error",
+      errorSource: "api",
+    });
 
     return refuse("internal_error");
   }

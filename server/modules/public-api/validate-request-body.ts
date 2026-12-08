@@ -6,7 +6,12 @@
  */
 import type { RequestShape } from "@/server/modules/public-api/estimate-cost";
 
-export type InvalidRequestField = { param: string; message: string };
+export type InvalidRequestField = {
+  param: string;
+  message: string;
+  /** The type of a refused hosted tool, for the log; a plain identifier. */
+  toolType?: string;
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -149,10 +154,16 @@ const HOSTED_TOOLS_MESSAGE =
 /** A tool `type` safe to repeat back: the client's own short identifier. */
 const SAFE_TOOL_TYPE = /^[A-Za-z0-9_.-]{1,64}$/;
 
-/** Names the refused tool's type, so a client sees which tool to turn off. */
-const hostedToolMessage = (tool: unknown): string => {
+/** A tool's `type` when it is a plain identifier, else null. */
+const readSafeToolType = (tool: unknown): string | null => {
   const type = isRecord(tool) ? tool.type : undefined;
-  if (typeof type !== "string" || !SAFE_TOOL_TYPE.test(type)) {
+
+  return typeof type === "string" && SAFE_TOOL_TYPE.test(type) ? type : null;
+};
+
+/** Names the refused tool's type, so a client sees which tool to turn off. */
+const hostedToolMessage = (type: string | null): string => {
+  if (type === null) {
     return HOSTED_TOOLS_MESSAGE;
   }
 
@@ -169,7 +180,13 @@ const findHostedTool = (tools: unknown): InvalidRequestField | null => {
     return null;
   }
 
-  return { param: `tools[${index}]`, message: hostedToolMessage(tools[index]) };
+  const toolType = readSafeToolType(tools[index]);
+
+  return {
+    param: `tools[${index}]`,
+    message: hostedToolMessage(toolType),
+    ...(toolType === null ? {} : { toolType }),
+  };
 };
 
 /**

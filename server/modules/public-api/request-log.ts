@@ -10,10 +10,43 @@ export type RequestLogFields = {
   chargedMinor: number | null;
   durationMs: number;
   isEstimateCharged: boolean;
+  /** The `error.code` of a refusal: ours, or the gateway's when passed through. */
+  errorCode: string | null;
+  /** The `error.param` of a refusal: the request field it is about. */
+  errorParam: string | null;
+  /** Who refused: this API, or the gateway (a passed-through or hidden error). */
+  errorSource: ErrorSource | null;
+  /** The `type` of a refused hosted tool, when it is a plain identifier. */
+  refusedToolType: string | null;
 };
 
-/** Ids, model, status, cost and timing only: never a key, header or body. */
+export type ErrorSource = "api" | "gateway";
+
+/** What a refusal adds to the log line; every field is a short identifier. */
+export type RequestErrorFields = Partial<
+  Pick<
+    RequestLogFields,
+    "errorCode" | "errorParam" | "errorSource" | "refusedToolType"
+  >
+>;
+
+const SERVER_ERROR_STATUS = 500;
+const CLIENT_ERROR_STATUS = 400;
+
+/**
+ * Ids, model, status, cost, timing and the identifiers of a refusal only:
+ * never a key, header, body or error message. A refusal is a warning and a
+ * server-side failure an error, so the Vercel log filters by level find them.
+ */
 export const logRequestFinished = (fields: RequestLogFields): void => {
+  if (fields.status >= SERVER_ERROR_STATUS) {
+    console.error("[public-api] request", fields);
+    return;
+  }
+  if (fields.status >= CLIENT_ERROR_STATUS) {
+    console.warn("[public-api] request", fields);
+    return;
+  }
   console.info("[public-api] request", fields);
 };
 
@@ -41,7 +74,8 @@ export const createRequestLog = ({
     outcome: Pick<RequestLogFields, "status"> &
       Partial<
         Pick<RequestLogFields, "costUsd" | "chargedMinor" | "isEstimateCharged">
-      >
+      > &
+      RequestErrorFields
   ): void => {
     if (isWritten) {
       return;
@@ -53,6 +87,10 @@ export const createRequestLog = ({
       costUsd: null,
       chargedMinor: null,
       isEstimateCharged: false,
+      errorCode: null,
+      errorParam: null,
+      errorSource: null,
+      refusedToolType: null,
       ...outcome,
       durationMs: nowMs() - startedAtMs,
     });
