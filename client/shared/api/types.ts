@@ -76,3 +76,9 @@ export type ApiKeyDto = ApiKeyListDto["items"][number];
 
 /** What making a key answers with: the key and, once, its full secret. */
 export type CreatedApiKeyDto = ApiOutputs["me"]["apiKeys"]["create"];
+
+/** The models the public API serves, with their prices. */
+export type ApiModelListDto = ApiOutputs["apiModels"]["list"];
+
+/** One model of that list. */
+export type ApiModelDto = ApiModelListDto["items"][number];

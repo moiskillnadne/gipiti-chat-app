@@ -20,6 +20,9 @@ const WRONG_PASSWORD_TEXT =
 const OLD_KEY_NAME = "E2E старый";
 const PHONE_VIEWPORT = { width: 390, height: 844 };
 const KEY_LINK_REGEX = /ключ/i;
+const BASE_URL_REGEX = /https?:\/\/\S+\/v1$/;
+const CURSOR_URL_REGEX = /\/cursor\/v1$/;
+const COPY_MODEL_ID_REGEX = /Скопировать идентификатор/;
 const SEED_PASSWORD = "TestPassword123!";
 const STALE_AFTER_MS = 60 * 60 * 1000;
 const SEED_BALANCE_MINOR = 100_000;
@@ -303,5 +306,33 @@ test.describe("API keys page", () => {
     await page.getByRole("link", { name: KEY_LINK_REGEX }).first().click();
 
     await expect(page).toHaveURL(API_KEYS_URL_REGEX);
+  });
+
+  test("the docs page shows the base URL and the model table for a flagged account", async ({
+    page,
+  }) => {
+    await seedAccount({ email });
+    await signIn(page, email);
+
+    await page.goto("/api-keys/docs");
+
+    await expect(
+      page.getByRole("heading", { name: "Подключение" })
+    ).toBeVisible();
+    // The base URL as the keys page shows it: the same address ends in /v1.
+    await expect(page.getByText(BASE_URL_REGEX).first()).toBeVisible();
+    await expect(page.getByText(CURSOR_URL_REGEX).first()).toBeVisible();
+    // At least one model row with a copy button of its own.
+    await expect(
+      page.getByRole("button", { name: COPY_MODEL_ID_REGEX }).first()
+    ).toBeVisible();
+  });
+
+  test("the docs page sends an anonymous visitor to the login page", async ({
+    page,
+  }) => {
+    await page.goto("/api-keys/docs");
+
+    await expect(page).toHaveURL(LOGIN_URL_REGEX);
   });
 });

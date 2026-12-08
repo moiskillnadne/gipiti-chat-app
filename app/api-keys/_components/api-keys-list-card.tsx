@@ -29,7 +29,7 @@ export function ApiKeysListCard({
       aria-labelledby="api-keys-list-title"
       className={`${dash.card} ${dash.cardTight}`}
     >
-      <div className={dash.cardHead}>
+      <div className={`${dash.cardHead} ${styles.listHead}`}>
         <h2 className={dash.cardTitle} id="api-keys-list-title">
           {t("title")}
         </h2>
