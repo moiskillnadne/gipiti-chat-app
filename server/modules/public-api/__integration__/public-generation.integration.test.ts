@@ -584,6 +584,185 @@ describe("the gateway's failures", () => {
   });
 });
 
+describe("generations that outlive a timeout", () => {
+  /** Never ends: one event is sent, then the connection stays silent. */
+  const stallAfterFirstEvent = (
+    _request: unknown,
+    serverResponse: Parameters<typeof sendJson>[0]
+  ): void => {
+    serverResponse.writeHead(200, {
+      "content-type": "text/event-stream",
+      "x-generation-id": GENERATION_ID,
+    });
+    serverResponse.write(toSseBytes([CHAT_STREAM_EVENTS[0]]));
+  };
+
+  it("charges the lookup's cost for a stream that goes silent, and closes the client's stream", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    fake.respond(stallAfterFirstEvent);
+    fake.setLookup(0.0031, 1);
+
+    // Act
+    const response = await callApi(
+      account,
+      chatBody({ stream: true }),
+      CHAT_COMPLETIONS_ROUTE,
+      buildDeps({ streamLimits: { idleTimeoutMs: 60, deadlineMs: 5000 } })
+    );
+    const text = await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    expect(text).toContain("data:");
+    expect(text).not.toContain("[DONE]");
+    expect(fake.lookups).toContain(GENERATION_ID);
+    const [debit] = await readTransactions(account.userId);
+    expect(Number(debit.usdCost)).toBe(0.0031);
+    expect(debit.referenceId).toBe(GENERATION_ID);
+    expect(await reserveEverything(account)).toBe(
+      (await readBalance(account.userId)).topupAmount
+    );
+  });
+
+  it("charges the reserved budget when a non-streamed answer's headers time out", async () => {
+    // Arrange: the gateway takes longer than the client's headers timeout.
+    const account = await seedAccount({ topupAmount: 100_000 });
+    fake.respond(async (_request, serverResponse) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      sendJson(serverResponse, 200, CHAT_ANSWER);
+    });
+    const reserveSpy = vi.fn(reserver.reserve);
+
+    // Act
+    const response = await callApi(
+      account,
+      chatBody(),
+      CHAT_COMPLETIONS_ROUTE,
+      buildDeps({
+        reserveBudget: reserveSpy,
+        gateway: createGatewayHttpClient({
+          baseUrl: fake.baseUrl,
+          headersTimeoutMs: 60,
+          resolveCredential: () =>
+            Promise.resolve({ token: GATEWAY_TOKEN, authMethod: "api-key" }),
+        }),
+      })
+    );
+    await settleAfterResponse();
+
+    // Assert
+    expect(response.status).toBe(502);
+    const result = await reserveSpy.mock.results[0].value;
+    const [debit] = await readTransactions(account.userId);
+    expect(Number(debit.usdCost)).toBeCloseTo(
+      result.reservation.budgetUsd as number,
+      12
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] charged the estimate",
+      expect.objectContaining({ reason: "timeout" })
+    );
+    expect(await reserveEverything(account)).toBe(
+      (await readBalance(account.userId)).topupAmount
+    );
+  });
+
+  it("charges nothing when nothing listens at the gateway's address", async () => {
+    // Arrange: a port that was open a moment ago and is closed now.
+    const account = await seedAccount({ topupAmount: 100_000 });
+    const closed = await startFakeGateway();
+    const closedUrl = closed.baseUrl;
+    await closed.close();
+
+    // Act
+    const response = await callApi(
+      account,
+      chatBody(),
+      CHAT_COMPLETIONS_ROUTE,
+      buildDeps({
+        gateway: createGatewayHttpClient({
+          baseUrl: closedUrl,
+          resolveCredential: () =>
+            Promise.resolve({ token: GATEWAY_TOKEN, authMethod: "api-key" }),
+        }),
+      })
+    );
+    await settleAfterResponse();
+
+    // Assert
+    expect(response.status).toBe(502);
+    expect(await readTransactions(account.userId)).toHaveLength(0);
+    expect((await readBalance(account.userId)).topupAmount).toBe(100_000);
+    // Real undici: the refused connection is classified as "not sent".
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] gateway unreachable",
+      expect.objectContaining({ apiKeyId: account.apiKeyId })
+    );
+    expect(console.error).not.toHaveBeenCalledWith(
+      "[public-api] upstream failed after send, not charged",
+      expect.anything()
+    );
+  });
+
+  it("charges nothing, and says so loudly, when the connection drops after the send", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    fake.respond((_request, serverResponse) => {
+      serverResponse.destroy();
+    });
+
+    // Act
+    const response = await callApi(account, chatBody());
+    await settleAfterResponse();
+
+    // Assert
+    expect(response.status).toBe(502);
+    expect(await readTransactions(account.userId)).toHaveLength(0);
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] upstream failed after send, not charged",
+      expect.objectContaining({ apiKeyId: account.apiKeyId })
+    );
+  });
+});
+
+describe("what is stripped before the gateway sees the request", () => {
+  it("drops providerOptions and service_tier, forces store false, refuses hosted tools", async () => {
+    // Arrange
+    const account = await seedAccount({ topupAmount: 100_000 });
+    fake.respond(answerWith(RESPONSES_ANSWER));
+
+    // Act
+    const sent = await callApi(
+      account,
+      {
+        model: "sonnet-5.5",
+        input: "привет",
+        store: true,
+        service_tier: "priority",
+        providerOptions: { anthropic: { thinking: { budgetTokens: 99_999 } } },
+        max_output_tokens: 1_000_000,
+      },
+      RESPONSES_ROUTE
+    );
+    await settleAfterResponse();
+    const refused = await callApi(
+      account,
+      chatBody({ tools: [{ type: "web_search" }] })
+    );
+
+    // Assert
+    expect(sent.status).toBe(200);
+    const upstream = JSON.parse(fake.requests[0].body);
+    expect(upstream).not.toHaveProperty("providerOptions");
+    expect(upstream).not.toHaveProperty("service_tier");
+    expect(upstream.store).toBe(false);
+    expect(upstream.max_output_tokens).toBeLessThan(1_000_000);
+    expect(refused.status).toBe(400);
+    expect(fake.requests).toHaveLength(1);
+  });
+});
+
 describe("two requests at once on a balance that pays for one worst case", () => {
   it("lowers the cap of the second and never holds more than the balance", async () => {
     // Arrange: one default worst case is about 2 500 kopecks.

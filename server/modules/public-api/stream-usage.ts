@@ -1,7 +1,11 @@
 import { extractUsage } from "@/server/modules/public-api/extract-cost";
 
-/** One buffered event may not grow past this: a malformed stream is flushed. */
-export const MAX_BUFFERED_EVENT_BYTES = 1024 * 1024;
+/**
+ * One buffered event may not grow past this. The cap is generous because a
+ * single legitimate event can carry a whole image or tool result; an event
+ * that still overflows ends the stream (see `isOverflowed`).
+ */
+export const MAX_BUFFERED_EVENT_BYTES = 24 * 1024 * 1024;
 
 const TERMINATOR_PATTERN = /(\r?\n){0,2}$/;
 const LINE_BREAK_PATTERN = /\r?\n/;
@@ -28,6 +32,14 @@ export type StreamUsageReader = {
   /** The upstream ended: flush what is buffered. */
   end: () => Uint8Array[];
   capture: () => StreamCapture;
+  /**
+   * True once one event outgrew `MAX_BUFFERED_EVENT_BYTES`. The reader then
+   * drops the oversized bytes and returns nothing more: unparsed gateway
+   * bytes may carry cost fields, so they must never reach the client. The
+   * caller ends the client's stream, cancels the upstream and settles from
+   * the generation id.
+   */
+  isOverflowed: () => boolean;
 };
 
 /** Index just after the first blank line at or after `from`, or -1. */
@@ -82,8 +94,8 @@ const splitTerminator = (
  *
  * Events are decoded only when complete, so a multi-byte character split
  * across chunks is safe. A single event buffered past
- * `MAX_BUFFERED_EVENT_BYTES` is flushed as it is (and the rest of that event
- * is forwarded raw) so a malformed stream cannot exhaust memory.
+ * `MAX_BUFFERED_EVENT_BYTES` is dropped, not forwarded, and the reader reports
+ * `isOverflowed()` so a malformed stream cannot exhaust memory or leak fields.
  */
 export const createStreamUsageReader = (): StreamUsageReader => {
   const decoder = new TextDecoder();
@@ -91,9 +103,7 @@ export const createStreamUsageReader = (): StreamUsageReader => {
   const captured: StreamCapture = { costUsd: null, generationId: null };
   let buffer: Uint8Array = new Uint8Array(0);
   let scanFrom = 0;
-  /** Set after an oversized event was flushed: raw until its blank line. */
-  let isRawUntilEventEnd = false;
-  let rawTail: Uint8Array = new Uint8Array(0);
+  let isOverflowedState = false;
 
   const mightCarryFields = (text: string): boolean =>
     COST_MARKERS.some((marker) => text.includes(marker)) ||
@@ -165,44 +175,25 @@ export const createStreamUsageReader = (): StreamUsageReader => {
     }
 
     if (buffer.length > MAX_BUFFERED_EVENT_BYTES) {
-      output.push(buffer);
-      rawTail = buffer.slice(Math.max(0, buffer.length - TAIL_BYTES));
       buffer = new Uint8Array(0);
       scanFrom = 0;
-      isRawUntilEventEnd = true;
+      isOverflowedState = true;
     }
 
     return output;
   };
 
   const push = (chunk: Uint8Array): Uint8Array[] => {
-    if (!isRawUntilEventEnd) {
-      buffer = concatenate(buffer, chunk);
-
-      return drainEvents();
+    if (isOverflowedState) {
+      return [];
     }
+    buffer = concatenate(buffer, chunk);
 
-    const searched = concatenate(rawTail, chunk);
-    const end = findEventEnd(searched, 0);
-    if (end === -1) {
-      rawTail = searched.slice(Math.max(0, searched.length - TAIL_BYTES));
-
-      return [chunk];
-    }
-    // The blank line ends the oversized event: forward through it raw, then
-    // resume normal reading with what follows.
-    const rawLength = end - rawTail.length;
-    isRawUntilEventEnd = false;
-    rawTail = new Uint8Array(0);
-    const output: Uint8Array[] = [chunk.subarray(0, rawLength)];
-    buffer = chunk.subarray(rawLength);
-    scanFrom = 0;
-
-    return [...output, ...drainEvents()];
+    return drainEvents();
   };
 
   const end = (): Uint8Array[] => {
-    if (buffer.length === 0) {
+    if (isOverflowedState || buffer.length === 0) {
       return [];
     }
     const rest = buffer;
@@ -211,5 +202,10 @@ export const createStreamUsageReader = (): StreamUsageReader => {
     return [rewriteEvent(rest)];
   };
 
-  return { push, end, capture: () => ({ ...captured }) };
+  return {
+    push,
+    end,
+    capture: () => ({ ...captured }),
+    isOverflowed: () => isOverflowedState,
+  };
 };

@@ -3,8 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createGatewayHttpClient,
   GATEWAY_BASE_URL,
+  GATEWAY_HEADERS_TIMEOUT_MS,
   GATEWAY_PATHS,
   GatewayNetworkError,
+  NOT_SENT_ERROR_CODES,
+  wasRequestSent,
 } from "@/server/integrations/ai-gateway/gateway-http";
 
 const CREDENTIAL = { token: "gw-secret-token", authMethod: "api-key" } as const;
@@ -91,6 +94,108 @@ describe("gateway http client: forward", () => {
     await expect(failure).rejects.toBeInstanceOf(GatewayNetworkError);
     await expect(failure).rejects.toMatchObject({ reason: "network" });
     await expect(failure).rejects.not.toThrow("gw-secret-token");
+  });
+
+  it("waits 700 s for the headers of a non-streamed answer", () => {
+    expect(GATEWAY_HEADERS_TIMEOUT_MS).toBe(700_000);
+  });
+
+  const fetchFailure = (code: string): TypeError =>
+    new TypeError("fetch failed", {
+      cause: Object.assign(new Error(code), { code }),
+    });
+
+  it.each([...NOT_SENT_ERROR_CODES])(
+    "says the request was not sent for %s",
+    async (code) => {
+      // Arrange
+      const fetchImpl = vi.fn().mockRejectedValue(fetchFailure(code));
+
+      // Act
+      const failure = buildClient(fetchImpl).forward({
+        path: GATEWAY_PATHS.responses,
+        body: "{}",
+      });
+
+      // Assert
+      await expect(failure).rejects.toMatchObject({
+        reason: "network",
+        isRequestSent: false,
+      });
+    }
+  );
+
+  it.each(["ECONNRESET", "UND_ERR_SOCKET", "EPIPE", "UND_ERR_BODY_TIMEOUT"])(
+    "treats %s as possibly sent",
+    async (code) => {
+      // Arrange
+      const fetchImpl = vi.fn().mockRejectedValue(fetchFailure(code));
+
+      // Act
+      const failure = buildClient(fetchImpl).forward({
+        path: GATEWAY_PATHS.responses,
+        body: "{}",
+      });
+
+      // Assert
+      await expect(failure).rejects.toMatchObject({ isRequestSent: true });
+    }
+  );
+
+  it("treats an error without a code as possibly sent", () => {
+    expect(wasRequestSent(new Error("boom"))).toBe(true);
+    expect(wasRequestSent("not an error")).toBe(true);
+  });
+
+  it("finds the code of an AggregateError of failed addresses", () => {
+    // Arrange
+    const refused = Object.assign(new Error("refused"), {
+      code: "ECONNREFUSED",
+    });
+    const aggregate = new AggregateError([refused, refused], "all failed");
+
+    // Act + Assert
+    expect(
+      wasRequestSent(new TypeError("fetch failed", { cause: aggregate }))
+    ).toBe(false);
+  });
+
+  it("treats a mix of pre-send and other codes as possibly sent", () => {
+    // Arrange
+    const mixed = new AggregateError(
+      [
+        Object.assign(new Error("a"), { code: "ECONNREFUSED" }),
+        Object.assign(new Error("b"), { code: "ECONNRESET" }),
+      ],
+      "mixed"
+    );
+
+    // Act + Assert
+    expect(wasRequestSent(new TypeError("x", { cause: mixed }))).toBe(true);
+  });
+
+  it("says a timeout was sent even when the abort has no cause code", async () => {
+    // Arrange
+    const fetchImpl = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(fetchFailure("UND_ERR_CONNECT_TIMEOUT"))
+          );
+        })
+    );
+
+    // Act
+    const failure = buildClient(
+      fetchImpl as unknown as typeof fetch,
+      20
+    ).forward({ path: GATEWAY_PATHS.responses, body: "{}" });
+
+    // Assert
+    await expect(failure).rejects.toMatchObject({
+      reason: "timeout",
+      isRequestSent: true,
+    });
   });
 
   it("times out when the headers do not arrive, as a timeout error", async () => {

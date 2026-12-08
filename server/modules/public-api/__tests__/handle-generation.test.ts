@@ -527,6 +527,285 @@ describe("a streamed request", () => {
   });
 });
 
+describe("a non-streamed answer the gateway generated but we cannot read", () => {
+  it("looks the cost up by the id of the x-generation-id header", async () => {
+    // Arrange
+    forward.mockResolvedValue(
+      new Response("<html>not json</html>", {
+        headers: {
+          "content-type": "application/json",
+          "x-generation-id": GENERATION_ID,
+        },
+      })
+    );
+    lookupGeneration.mockResolvedValue({ costUsd: 0.03 });
+
+    // Act
+    const response = await post(chatBody());
+    await settleAfterResponse();
+
+    // Assert
+    expect(response.status).toBe(502);
+    expect(lookupGeneration).toHaveBeenCalledWith(GENERATION_ID);
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usdCost: 0.03 })
+    );
+  });
+});
+
+describe("a streamed request that does not end by itself", () => {
+  const LIMITS = { idleTimeoutMs: 30, deadlineMs: 400 };
+
+  /** A body that sends `events` and then neither ends nor errors. */
+  const stallingUpstream = (
+    events: Uint8Array[],
+    headers: Record<string, string> = {}
+  ): { response: Response; cancelled: () => boolean } => {
+    let isCancelled = false;
+    const response = new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const event of events) {
+            controller.enqueue(event);
+          }
+        },
+        cancel() {
+          isCancelled = true;
+        },
+      }),
+      { headers: { "content-type": "text/event-stream", ...headers } }
+    );
+
+    return { response, cancelled: () => isCancelled };
+  };
+
+  it("seeds the generation id from the header and looks the cost up when the body has none", async () => {
+    // Arrange: nothing in the stream names the generation or its cost.
+    const { response: upstream } = stallingUpstream(
+      [new TextEncoder().encode('data: {"choices":[{"delta":{}}]}\n\n')],
+      { "x-generation-id": GENERATION_ID }
+    );
+    forward.mockResolvedValue(upstream);
+    lookupGeneration.mockResolvedValue({ costUsd: 0.09 });
+
+    // Act
+    const response = await post(
+      chatBody({ stream: true }),
+      CHAT_COMPLETIONS_ROUTE,
+      {
+        ...buildDeps(),
+        streamLimits: LIMITS,
+      }
+    );
+    await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    expect(lookupGeneration).toHaveBeenCalledWith(GENERATION_ID);
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        usdCost: 0.09,
+        reference: { type: "gateway_generation", id: GENERATION_ID },
+      })
+    );
+  });
+
+  it("ends after the idle timeout, cancels the upstream, closes the client and settles", async () => {
+    // Arrange
+    const { response: upstream, cancelled } = stallingUpstream(
+      [toSseBytes([CHAT_STREAM_EVENTS[0]])],
+      { "x-generation-id": GENERATION_ID }
+    );
+    forward.mockResolvedValue(upstream);
+    lookupGeneration.mockResolvedValue({ costUsd: 0.05 });
+
+    // Act
+    const response = await post(
+      chatBody({ stream: true }),
+      CHAT_COMPLETIONS_ROUTE,
+      {
+        ...buildDeps(),
+        streamLimits: LIMITS,
+      }
+    );
+    const text = await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    expect(text).not.toContain("[DONE]");
+    expect(cancelled()).toBe(true);
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] stream stopped",
+      expect.objectContaining({ reason: "idle", apiKeyId: KEY_ID })
+    );
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usdCost: 0.05 })
+    );
+    expectHoldsReleasedOnce();
+  });
+
+  it("ends at the overall deadline even while bytes keep arriving", async () => {
+    // Arrange: a byte every 10 ms, for ever.
+    let isCancelled = false;
+    forward.mockResolvedValue(
+      new Response(
+        new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            controller.enqueue(new TextEncoder().encode(": keep-alive\n\n"));
+          },
+          cancel() {
+            isCancelled = true;
+          },
+        }),
+        {
+          headers: {
+            "content-type": "text/event-stream",
+            "x-generation-id": GENERATION_ID,
+          },
+        }
+      )
+    );
+    lookupGeneration.mockResolvedValue({ costUsd: 0.06 });
+
+    // Act
+    const response = await post(
+      chatBody({ stream: true }),
+      CHAT_COMPLETIONS_ROUTE,
+      {
+        ...buildDeps(),
+        streamLimits: { idleTimeoutMs: 1000, deadlineMs: 80 },
+      }
+    );
+    await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    expect(isCancelled).toBe(true);
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] stream stopped",
+      expect.objectContaining({ reason: "deadline" })
+    );
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usdCost: 0.06 })
+    );
+  });
+
+  it("charges the reserved budget for a timeout when no cost can be found", async () => {
+    // Arrange: no header, no id in the stream.
+    const { response: upstream } = stallingUpstream([]);
+    forward.mockResolvedValue(upstream);
+
+    // Act
+    const response = await post(
+      chatBody({ stream: true }),
+      CHAT_COMPLETIONS_ROUTE,
+      {
+        ...buildDeps(),
+        streamLimits: LIMITS,
+      }
+    );
+    await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usdCost: 1 })
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] charged the estimate",
+      expect.objectContaining({ reason: "timeout" })
+    );
+  });
+
+  it("lowers the stream deadline by the time the forward took", async () => {
+    // Arrange: the forward "took" 900 ms of a 1 s deadline.
+    let nowMs = 0;
+    forward.mockImplementation(() => {
+      nowMs += 900;
+
+      return Promise.resolve(
+        stallingUpstream([], { "x-generation-id": GENERATION_ID }).response
+      );
+    });
+    lookupGeneration.mockResolvedValue({ costUsd: 0.02 });
+    const startedAt = Date.now();
+
+    // Act
+    const response = await post(
+      chatBody({ stream: true }),
+      CHAT_COMPLETIONS_ROUTE,
+      {
+        ...buildDeps(),
+        nowMs: () => nowMs,
+        streamLimits: { idleTimeoutMs: 10_000, deadlineMs: 1000 },
+      }
+    );
+    await response.text();
+    await settleAfterResponse();
+
+    // Assert: it stopped after about 100 ms, not 1 s or 10 s.
+    expect(Date.now() - startedAt).toBeLessThan(800);
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] stream stopped",
+      expect.objectContaining({ reason: "deadline" })
+    );
+  });
+
+  it("drops an event that overflows the buffer and settles from the header's id", async () => {
+    // Arrange: a first event, then one that never ends and outgrows 24 MB.
+    const big = new Uint8Array(1024 * 1024).fill(120);
+    let sent = 0;
+    let isCancelled = false;
+    forward.mockResolvedValue(
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (sent === 0) {
+              controller.enqueue(toSseBytes([CHAT_STREAM_EVENTS[0]]));
+            } else if (sent === 1) {
+              controller.enqueue(
+                new TextEncoder().encode('data: {"cost":"9",')
+              );
+            } else {
+              controller.enqueue(big);
+            }
+            sent += 1;
+          },
+          cancel() {
+            isCancelled = true;
+          },
+        }),
+        {
+          headers: {
+            "content-type": "text/event-stream",
+            "x-generation-id": GENERATION_ID,
+          },
+        }
+      )
+    );
+    lookupGeneration.mockResolvedValue({ costUsd: 0.04 });
+
+    // Act
+    const response = await post(chatBody({ stream: true }));
+    const text = await response.text();
+    await settleAfterResponse();
+
+    // Assert: only the complete first event reached the client.
+    expect(text).not.toContain("xxxx");
+    expect(text).not.toContain('"cost"');
+    expect(isCancelled).toBe(true);
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] stream stopped",
+      expect.objectContaining({ reason: "overflow" })
+    );
+    expect(lookupGeneration).toHaveBeenCalledWith(GENERATION_ID);
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usdCost: 0.04 })
+    );
+  });
+});
+
 describe("refusals before anything is forwarded", () => {
   it("returns the authentication refusal and takes nothing", async () => {
     // Arrange
@@ -808,9 +1087,11 @@ describe("the gateway's refusals", () => {
     expectHoldsReleasedOnce();
   });
 
-  it("answers 502 and charges nothing when the gateway cannot be reached", async () => {
+  it("answers 502 and charges nothing when the request was never sent", async () => {
     // Arrange
-    forward.mockRejectedValue(new GatewayNetworkError("timeout"));
+    forward.mockRejectedValue(
+      new GatewayNetworkError("network", { isRequestSent: false })
+    );
 
     // Act
     const response = await post(chatBody());
@@ -819,6 +1100,54 @@ describe("the gateway's refusals", () => {
     expect(response.status).toBe(502);
     expectNothingCharged();
     expectHoldsReleasedOnce();
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] gateway unreachable",
+      expect.objectContaining({ apiKeyId: KEY_ID })
+    );
+  });
+
+  it("answers 502 and charges the reserved budget when the headers time out", async () => {
+    // Arrange
+    forward.mockRejectedValue(new GatewayNetworkError("timeout"));
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(502);
+    expect((await response.json()).error.code).toBe("upstream_error");
+    expect(chargeUsage).toHaveBeenCalledOnce();
+    expect(chargeUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ usdCost: 1, apiKeyId: KEY_ID, userId: USER_ID })
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] charged the estimate",
+      expect.objectContaining({ reason: "timeout", fallbackUsd: 1 })
+    );
+    expect(events).toEqual(["charge", "release budget", "release slot"]);
+    expect(lookupGeneration).not.toHaveBeenCalled();
+  });
+
+  it("answers 502, charges nothing and logs loudly for another failure after the send", async () => {
+    // Arrange
+    forward.mockRejectedValue(new GatewayNetworkError("network"));
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(502);
+    expectNothingCharged();
+    expectHoldsReleasedOnce();
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] upstream failed after send, not charged",
+      {
+        apiKeyId: KEY_ID,
+        userId: USER_ID,
+        modelId: "sonnet-5.5",
+        reason: "network",
+      }
+    );
   });
 
   it("answers 503 when there is no gateway credential", async () => {

@@ -29,7 +29,7 @@ export const GENERATION_REFERENCE_TYPE = "gateway_generation";
 export const CHARGE_RETRY_DELAY_MS = 500;
 
 /** Why the reserved budget was charged instead of a real cost. */
-export type EstimateReason = "cost_not_found" | "timeout";
+export type EstimateReason = "cost_not_found" | "timeout" | "stream_overflow";
 
 export type SettleInput = {
   userId: string;

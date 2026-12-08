@@ -19,7 +19,10 @@ import {
   authenticatePublicRequest,
   type PublicApiRequestDeps,
 } from "@/server/modules/public-api/authenticate-request";
-import type { SettleInput } from "@/server/modules/public-api/charge-api-usage";
+import {
+  type SettleInput,
+  settleApiRequest,
+} from "@/server/modules/public-api/charge-api-usage";
 import {
   buildPublicApiErrorResponse,
   type PublicApiErrorCode,
@@ -32,6 +35,7 @@ import {
   type RequestShape,
   resolveOutputCap,
 } from "@/server/modules/public-api/estimate-cost";
+import type { ModelPricing } from "@/server/modules/public-api/model-pricing";
 import {
   isBackgroundRequest,
   prepareUpstreamBody,
@@ -44,6 +48,10 @@ import {
   isKnownButNotOffered,
   resolvePublicModel,
 } from "@/server/modules/public-api/resolve-model";
+import {
+  DEFAULT_STREAM_LIMITS,
+  type StreamLimits,
+} from "@/server/modules/public-api/stream-limits";
 import {
   isPassThroughStatus,
   refuseForUpstream,
@@ -74,6 +82,8 @@ export type GenerationDeps = PublicApiRequestDeps & {
     ttlMs: number;
   }) => Promise<TurnSlot | null>;
   settleOptions?: Pick<SettleInput, "schedule" | "sleep" | "nowMs">;
+  /** Test seam: the stream's idle timeout and its deadline from the forward. */
+  streamLimits?: StreamLimits;
   nowMs?: () => number;
 };
 
@@ -130,6 +140,76 @@ export const handleGenerationRequest = async (
     requestLog.finish({ status: response.status });
 
     return response;
+  };
+
+  /**
+   * The forward failed. Before the request can have reached the gateway: no
+   * charge. After the 700 s headers timeout: the gateway may be generating,
+   * so the reserved budget is charged as "cost unknown" (no generation id is
+   * known, so there is no lookup). Any other failure after the send: no
+   * charge (nothing is known to have been generated), logged loudly.
+   */
+  const answerNetworkFailure = async ({
+    error,
+    modelId,
+    fallbackUsd,
+    isModelPriced,
+  }: {
+    error: GatewayNetworkError;
+    modelId: string;
+    fallbackUsd: number;
+    isModelPriced: boolean;
+  }): Promise<Response> => {
+    if (!error.isRequestSent) {
+      console.error("[public-api] gateway unreachable", {
+        apiKeyId: state.apiKeyId,
+        modelId,
+        reason: error.reason,
+      });
+
+      return await end(refuse("upstream_error"));
+    }
+    const { apiKeyId, userId } = state;
+    if (
+      error.reason !== "timeout" ||
+      !reservation ||
+      !slot ||
+      !userId ||
+      !apiKeyId
+    ) {
+      console.error("[public-api] upstream failed after send, not charged", {
+        apiKeyId: state.apiKeyId,
+        userId: state.userId,
+        modelId,
+        reason: error.reason,
+      });
+
+      return await end(refuse("upstream_error"));
+    }
+
+    // The settlement releases the holds, so the catch below must not.
+    isRelaying = true;
+    const result = await settleApiRequest({
+      userId,
+      apiKeyId,
+      modelId,
+      costUsd: null,
+      generationId: null,
+      fallbackUsd,
+      estimateReason: "timeout",
+      isModelPriced,
+      gateway,
+      holds: createRequestHolds({ budget: reservation, slot }),
+      ...deps.settleOptions,
+    });
+    requestLog.finish({
+      status: 502,
+      costUsd: result.usdCharged,
+      chargedMinor: result.chargedMinor,
+      isEstimateCharged: result.isEstimateCharged,
+    });
+
+    return refuse("upstream_error");
   };
 
   try {
@@ -238,6 +318,7 @@ export const handleGenerationRequest = async (
       outputCap: resolveOutputCap({ estimate, affordableTokens }),
     });
 
+    const forwardedAtMs = nowMs();
     let upstream: Response;
     try {
       upstream = await gateway.forward({
@@ -253,13 +334,12 @@ export const handleGenerationRequest = async (
         return await end(refuse("service_unavailable"));
       }
       if (error instanceof GatewayNetworkError) {
-        console.error("[public-api] gateway unreachable", {
-          apiKeyId: apiKey.id,
+        return await answerNetworkFailure({
+          error,
           modelId: model.id,
-          reason: error.reason,
+          fallbackUsd: reservation.budgetUsd,
+          isModelPriced: isPriced(model.pricing),
         });
-
-        return await end(refuse("upstream_error"));
       }
       throw error;
     }
@@ -289,9 +369,11 @@ export const handleGenerationRequest = async (
         slot,
       }),
       fallbackUsd: reservation.budgetUsd,
-      isModelPriced:
-        model.pricing.maxInputUsdPerToken > 0 ||
-        model.pricing.maxOutputUsdPerToken > 0,
+      streamLimits: remainingStreamLimits(
+        deps.streamLimits ?? DEFAULT_STREAM_LIMITS,
+        nowMs() - forwardedAtMs
+      ),
+      isModelPriced: isPriced(model.pricing),
       settleOptions: deps.settleOptions,
       runAfterResponse: deps.runAfterResponse,
       requestLog,
@@ -317,6 +399,18 @@ export const handleGenerationRequest = async (
     return refuse("internal_error");
   }
 };
+
+const isPriced = (pricing: ModelPricing): boolean =>
+  pricing.maxInputUsdPerToken > 0 || pricing.maxOutputUsdPerToken > 0;
+
+/** The stream's limits once the forward has already used `elapsedMs`. */
+const remainingStreamLimits = (
+  limits: StreamLimits,
+  elapsedMs: number
+): StreamLimits => ({
+  idleTimeoutMs: limits.idleTimeoutMs,
+  deadlineMs: Math.max(0, limits.deadlineMs - elapsedMs),
+});
 
 const refuseForReservation = (
   result: Exclude<ReserveApiBudgetResult, { kind: "reserved" }>

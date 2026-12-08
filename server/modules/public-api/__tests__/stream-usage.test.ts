@@ -178,27 +178,41 @@ describe("stream usage reader details", () => {
     expect(capture.costUsd).toBeNull();
   });
 
-  it("flushes an oversized event as it is and resumes at the next blank line", () => {
-    // Arrange: one event without a blank line, longer than the cap.
-    const filler = new TextEncoder().encode(
-      `data: ${"x".repeat(MAX_BUFFERED_EVENT_BYTES + 10)}`
+  it("allows an event up to 24 MB", () => {
+    expect(MAX_BUFFERED_EVENT_BYTES).toBe(24 * 1024 * 1024);
+  });
+
+  it("drops an oversized event, forwards nothing of it and reports the overflow", () => {
+    // Arrange: a complete event first, then one without a blank line past the cap.
+    const complete = toSseBytes([CHAT_STREAM_EVENTS[0]]);
+    const oversized = new TextEncoder().encode(
+      `data: {"cost":"9","pad":"${"x".repeat(MAX_BUFFERED_EVENT_BYTES + 10)}`
     );
     const after = toSseBytes([CHAT_STREAM_EVENTS[4]]);
-    const tail = new TextEncoder().encode("yyy\n\n");
 
     // Act
     const reader = createStreamUsageReader();
-    const output: Uint8Array[] = [...reader.push(filler)];
-    output.push(...reader.push(tail));
+    const output: Uint8Array[] = [...reader.push(complete)];
+    output.push(...reader.push(oversized));
+    const isOverflowedAfterPush = reader.isOverflowed();
     output.push(...reader.push(after));
     output.push(...reader.end());
     const text = decode(output);
 
-    // Assert: the filler is forwarded untouched, the next event is rewritten.
-    expect(text.startsWith(`${new TextDecoder().decode(filler)}yyy\n\n`)).toBe(
-      true
-    );
-    expect(reader.capture().costUsd).toBe(COST_USD);
-    expect(text).not.toMatch(COST_FIELD_PATTERN);
+    // Assert: only the complete event came out; nothing after the overflow.
+    expect(isOverflowedAfterPush).toBe(true);
+    expect(reader.isOverflowed()).toBe(true);
+    expect(text).toBe(new TextDecoder().decode(complete));
+    expect(text).not.toContain("xxxx");
+    expect(reader.capture().costUsd).toBeNull();
+  });
+
+  it("does not report an overflow for events that complete", () => {
+    // Act
+    const reader = createStreamUsageReader();
+    reader.push(toSseBytes(CHAT_STREAM_EVENTS));
+
+    // Assert
+    expect(reader.isOverflowed()).toBe(false);
   });
 });
