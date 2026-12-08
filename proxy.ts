@@ -31,6 +31,7 @@ const PROTECTED_ROUTE_PATTERNS = [
   /^\/prompts$/,
   /^\/subscription(?:\/(?:manage|usage|verify-email))?$/,
   /^\/manage-subscription$/,
+  /^\/api-keys(?:\/docs)?$/,
 ];
 
 const isProtectedRoute = (pathname: string): boolean =>

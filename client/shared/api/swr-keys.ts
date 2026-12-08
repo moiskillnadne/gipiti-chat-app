@@ -90,3 +90,6 @@ export const getTransactionPageKey = (
 
 /** The caller's projects (the whole list). The composer picker and the gallery share it. */
 export const PROJECTS_SWR_KEY = ["v1", "projects"] as const;
+
+/** The caller's API keys with the access state and the summary (one request). */
+export const API_KEYS_SWR_KEY = ["v1", "me", "api-keys"] as const;

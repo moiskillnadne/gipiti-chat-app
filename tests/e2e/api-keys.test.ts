@@ -1,0 +1,266 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, type Page, test } from "@playwright/test";
+import { genSaltSync, hashSync } from "bcrypt-ts";
+import { and, eq, like, lt } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { encryptOverrides } from "flags";
+import postgres from "postgres";
+import { apiKey, balance, currency, user } from "@/server/db/schema";
+import { TIMEOUTS } from "../fixtures";
+import { LoginPage } from "../pages/auth";
+
+const CHAT_URL_REGEX = /\/chat/;
+const LOGIN_URL_REGEX = /\/login/;
+const API_KEYS_URL_REGEX = /\/api-keys$/;
+const SECRET_REGEX = /sk-gipiti-[A-Za-z0-9_-]+/;
+const OLD_KEY_NAME_REGEX = /E2E старый/;
+const KEY_LINK_REGEX = /ключ/i;
+const SEED_PASSWORD = "TestPassword123!";
+const STALE_AFTER_MS = 60 * 60 * 1000;
+const SEED_BALANCE_MINOR = 100_000;
+const FLAG_COOKIE_NAME = "vercel-flag-overrides";
+
+type SeededAccount = { userId: string; email: string };
+
+const openDatabase = () => {
+  const connectionString = process.env.POSTGRES_URL;
+  if (!connectionString) {
+    throw new Error("POSTGRES_URL is required to seed API key data");
+  }
+  const client = postgres(connectionString);
+  return { client, db: drizzle(client) };
+};
+
+type Database = ReturnType<typeof openDatabase>["db"];
+
+const withDatabase = async <TResult>(
+  work: (db: Database) => Promise<TResult>
+): Promise<TResult> => {
+  const { client, db } = openDatabase();
+  try {
+    return await work(db);
+  } finally {
+    await client.end();
+  }
+};
+
+/** Accounts of this spec that a killed run left behind (over an hour old). */
+async function sweepStaleAccounts(): Promise<void> {
+  await withDatabase(async (db) => {
+    const staleBefore = new Date(Date.now() - STALE_AFTER_MS);
+    await db
+      .delete(user)
+      .where(
+        and(like(user.email, "e2e-api-keys-%"), lt(user.createdAt, staleBefore))
+      );
+  });
+}
+
+/** An account of its own, with a RUB balance; `isEmailVerified` and the balance can be switched off. */
+async function seedAccount({
+  email,
+  isEmailVerified = true,
+  balanceMinor = SEED_BALANCE_MINOR,
+}: {
+  email: string;
+  isEmailVerified?: boolean;
+  balanceMinor?: number;
+}): Promise<SeededAccount> {
+  return await withDatabase(async (db) => {
+    await db
+      .insert(currency)
+      .values({ code: "RUB", name: "Russian ruble", symbol: "₽" })
+      .onConflictDoNothing();
+    const [account] = await db
+      .insert(user)
+      .values({
+        email,
+        password: hashSync(SEED_PASSWORD, genSaltSync(10)),
+        emailVerified: isEmailVerified,
+      })
+      .returning({ id: user.id });
+    await db.insert(balance).values({
+      userId: account.id,
+      currencyCode: "RUB",
+      subscriptionAmount: 0,
+      topupAmount: balanceMinor,
+    });
+
+    return { userId: account.id, email };
+  });
+}
+
+/** A key that is already there, so a test can start from a list. */
+async function seedKey(userId: string, name: string): Promise<void> {
+  await withDatabase(async (db) => {
+    await db.insert(apiKey).values({
+      userId,
+      name,
+      keyHash: randomUUID().replaceAll("-", "").padEnd(64, "0"),
+      keyPrefix: "sk-gipiti-Seed",
+      keyLast4: "a91Q",
+    });
+  });
+}
+
+const countKeysOf = async (userId: string): Promise<number> =>
+  await withDatabase(async (db) => {
+    const rows = await db
+      .select({ id: apiKey.id })
+      .from(apiKey)
+      .where(eq(apiKey.userId, userId));
+
+    return rows.length;
+  });
+
+const removeAccount = async (email: string): Promise<void> => {
+  await withDatabase(async (db) => {
+    await db.delete(user).where(eq(user.email, email));
+  });
+};
+
+/** Turns `isApiKeysEnabled` on for this browser through the flags override cookie. */
+const enableApiKeysFlag = async (page: Page): Promise<void> => {
+  const value = await encryptOverrides(
+    { isApiKeysEnabled: true },
+    process.env.FLAGS_SECRET
+  );
+  await page.context().addCookies([
+    {
+      name: FLAG_COOKIE_NAME,
+      value,
+      url: page.url(),
+    },
+  ]);
+};
+
+const signIn = async (page: Page, email: string): Promise<void> => {
+  const loginPage = new LoginPage(page);
+  await loginPage.goto();
+  await loginPage.login(email, SEED_PASSWORD);
+  await page.waitForURL(CHAT_URL_REGEX, { timeout: TIMEOUTS.formSubmission });
+  await enableApiKeysFlag(page);
+};
+
+test.describe("API keys page", () => {
+  let email = "";
+
+  test.beforeAll(async () => {
+    await sweepStaleAccounts();
+  });
+
+  test.beforeEach(() => {
+    email = `e2e-api-keys-${randomUUID().slice(0, 8)}@example.com`;
+  });
+
+  test.afterEach(async () => {
+    await removeAccount(email);
+  });
+
+  test("an anonymous visitor is sent to the login page", async ({ page }) => {
+    await page.goto("/api-keys");
+
+    await expect(page).toHaveURL(LOGIN_URL_REGEX);
+  });
+
+  test("an account with no keys sees the empty state and creates a key", async ({
+    page,
+  }) => {
+    const account = await seedAccount({ email });
+    await signIn(page, email);
+
+    await page.goto("/api-keys");
+    await expect(page.getByText("Ключей пока нет")).toBeVisible();
+    await page.getByRole("button", { name: "Создать первый ключ" }).click();
+
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Название").fill("E2E ключ");
+    await dialog.getByLabel("Пароль от аккаунта").fill(SEED_PASSWORD);
+    await dialog.getByRole("button", { name: "Создать ключ" }).click();
+
+    // The secret is on screen once, with the warning beside it.
+    await expect(dialog.getByText("Сохраните ключ")).toBeVisible();
+    await expect(dialog.getByText(SECRET_REGEX).first()).toBeVisible();
+    await expect(dialog.getByText("Мы показываем ключ один раз")).toBeVisible();
+    expect(await countKeysOf(account.userId)).toBe(1);
+
+    // Closing without a copy asks first; going back keeps the secret.
+    await dialog.getByRole("button", { name: "Закрыть" }).first().click();
+    await expect(page.getByText("Закрыть, не скопировав ключ?")).toBeVisible();
+    await page.getByRole("button", { name: "Вернуться к ключу" }).click();
+    await expect(dialog.getByText(SECRET_REGEX).first()).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Я сохранил ключ" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // The list now has the key, masked, and the secret is nowhere in the page.
+    await expect(page.getByText("E2E ключ").first()).toBeVisible();
+    await expect(page.getByText("Активных: 1")).toBeVisible();
+  });
+
+  test("a wrong password keeps the form open with the reason and creates nothing", async ({
+    page,
+  }) => {
+    const account = await seedAccount({ email });
+    await signIn(page, email);
+
+    await page.goto("/api-keys");
+    await page.getByRole("button", { name: "Создать первый ключ" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Название").fill("E2E ключ");
+    await dialog.getByLabel("Пароль от аккаунта").fill("WrongPassword123!");
+    await dialog.getByRole("button", { name: "Создать ключ" }).click();
+
+    await expect(dialog.getByRole("alert").first()).toBeVisible();
+    await expect(dialog.getByText("Сохраните ключ")).toHaveCount(0);
+    expect(await countKeysOf(account.userId)).toBe(0);
+  });
+
+  test("a key can be revoked from its menu, and the list then shows it as revoked", async ({
+    page,
+  }) => {
+    const account = await seedAccount({ email });
+    await seedKey(account.userId, "E2E старый");
+    await signIn(page, email);
+
+    await page.goto("/api-keys");
+    await page
+      .getByRole("button", { name: OLD_KEY_NAME_REGEX })
+      .first()
+      .click();
+    await page.getByRole("menuitem", { name: "Отозвать ключ" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Отозвать", exact: true })
+      .click();
+
+    await expect(page.getByText("Ключ «E2E старый» отозван")).toBeVisible();
+    await expect(page.getByText("Активных: 0")).toBeVisible();
+  });
+
+  test("an unverified email sees the gate instead of the form", async ({
+    page,
+  }) => {
+    await seedAccount({ email, isEmailVerified: false });
+    await signIn(page, email);
+
+    await page.goto("/api-keys");
+
+    await expect(page).toHaveURL(API_KEYS_URL_REGEX);
+    await expect(page.getByText("Ключей пока нет")).toHaveCount(0);
+    await expect(page.getByText("подтвердите email").first()).toBeVisible();
+  });
+
+  test("the balance page carries the API card that links to the keys", async ({
+    page,
+  }) => {
+    await seedAccount({ email });
+    await signIn(page, email);
+
+    await page.goto("/subscription");
+    await page.getByRole("link", { name: KEY_LINK_REGEX }).first().click();
+
+    await expect(page).toHaveURL(API_KEYS_URL_REGEX);
+  });
+});

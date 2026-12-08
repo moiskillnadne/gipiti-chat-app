@@ -1,0 +1,118 @@
+"use client";
+
+import { type FormEvent, useState } from "react";
+import dash from "@/app/subscription/_components/dashboard.module.css";
+import tu from "@/app/subscription/_components/top-up.module.css";
+import type { ApiKeyFormError } from "@/client/shared/api/api-key-error-message";
+import type { CreatedApiKeyDto } from "@/client/shared/api/types";
+import { useTranslations } from "@/lib/i18n/translate";
+import { type ExpiryChoice, NEW_KEY_EXPIRY_CHOICES } from "../_lib/expiry";
+import { buildCreateRequest, type KeyFormErrors } from "../_lib/key-form";
+import { DEFAULT_LIMIT_CHOICE, type LimitChoice } from "../_lib/spend-limit";
+import styles from "./api-keys.module.css";
+import { KeyDialogFrame } from "./key-dialog-frame";
+import { ExpiryField, NameField, PasswordField } from "./key-fields";
+import { LimitField } from "./limit-field";
+import { useCreateApiKey } from "./use-create-api-key";
+import { useKeyFormErrorTexts } from "./use-key-form-error-texts";
+
+type CreateKeyDialogProps = {
+  minorUnits: number;
+  currencyCode: string;
+  onCreated: (created: CreatedApiKeyDto) => void;
+  onClose: () => void;
+};
+
+/** The "new key" form: name, monthly limit, expiry and the account password. */
+export function CreateKeyDialog({
+  minorUnits,
+  currencyCode,
+  onCreated,
+  onClose,
+}: CreateKeyDialogProps) {
+  const t = useTranslations("apiKeys.create");
+  const [name, setName] = useState("");
+  const [limit, setLimit] = useState<LimitChoice>(DEFAULT_LIMIT_CHOICE);
+  const [expiry, setExpiry] = useState<ExpiryChoice>("never");
+  const [password, setPassword] = useState("");
+  const [localErrors, setLocalErrors] = useState<KeyFormErrors>({});
+  const [serverError, setServerError] = useState<ApiKeyFormError | null>(null);
+  const { isSubmitting, create } = useCreateApiKey();
+
+  const texts = useKeyFormErrorTexts(localErrors, serverError, {
+    minorUnits,
+    currencyCode,
+  });
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (isSubmitting) {
+      return;
+    }
+
+    const build = buildCreateRequest(
+      { name, limit, expiry, password },
+      { minorUnits, now: new Date() }
+    );
+    setServerError(null);
+    if (!build.isValid) {
+      setLocalErrors(build.errors);
+      return;
+    }
+    setLocalErrors({});
+    // The password leaves the form state now: it lives only in the request.
+    setPassword("");
+
+    const result = await create(build.request);
+    if (result.kind === "created") {
+      onCreated(result.created);
+      return;
+    }
+    setServerError(result.error);
+  };
+
+  return (
+    <KeyDialogFrame
+      isCloseDisabled={isSubmitting}
+      onOpenChange={onClose}
+      title={t("title")}
+    >
+      <form className={styles.form} noValidate onSubmit={handleSubmit}>
+        <NameField errorText={texts.name} onChange={setName} value={name} />
+        <LimitField
+          choice={limit}
+          currencyCode={currencyCode}
+          errorText={texts.limit}
+          minorUnits={minorUnits}
+          onChange={setLimit}
+        />
+        <ExpiryField
+          choices={NEW_KEY_EXPIRY_CHOICES}
+          errorText={texts.expiry}
+          onChange={setExpiry}
+          value={expiry}
+        />
+        <PasswordField
+          errorText={texts.password}
+          onChange={setPassword}
+          value={password}
+        />
+
+        {texts.form && (
+          <p className={styles.formError} role="alert">
+            {texts.form}
+          </p>
+        )}
+
+        <button
+          className={`${dash.btn} ${dash.btnPrimary} ${dash.btnFull}`}
+          disabled={isSubmitting}
+          type="submit"
+        >
+          {isSubmitting ? t("submitting") : t("submit")}
+        </button>
+        <div className={tu.fine}>{t("fine")}</div>
+      </form>
+    </KeyDialogFrame>
+  );
+}
