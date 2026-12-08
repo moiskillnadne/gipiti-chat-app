@@ -352,3 +352,15 @@ steps, which I will list again at the end:
   tools; with the flag off, `GET https://gipiti.ru/api/public/v1/models` with a made-up
   key answers 401 in the OpenAI error format.
 - Live clients (Cursor, Dictator): the owner, with the tester flag, once the host is up.
+
+## As built (PR 8)
+
+- `/api-keys/docs` carries the instructions and the price table; at 720 px and below the keys
+  card head stacks.
+- `GET /me/billing/transactions` takes an optional `source=chat|api` (`totalCount` follows the
+  filter) and every row carries `apiKeyName` (the key's current name; null for a chat row or a
+  deleted key). Both are additive. The `api` count and page use the partial index
+  `transaction_api_key_created_idx`, the `chat` and unfiltered ones `transaction_user_created_idx`.
+- The usage page shows an "All / Chats / API" radio group only when `isApiKeysEnabled` is on;
+  with it off nothing changes and no `source` is sent. The SWR key has a source slot, the cursor
+  stack resets to the first page on a filter change, a key-made row reads "API · <name>".

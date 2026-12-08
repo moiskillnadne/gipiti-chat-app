@@ -78,3 +78,36 @@ describe("toHistoryRow", () => {
     expect(row.type).toBe("adjustment");
   });
 });
+
+describe("the title of a row made through an API key", () => {
+  const keyRow: TransactionDto = {
+    ...baseTransaction,
+    chatTitle: null,
+    apiKeyName: "Cursor",
+  };
+
+  it("reads «API · key name» with the model line kept", () => {
+    // Act
+    const row = toHistoryRow(keyRow);
+
+    // Assert
+    expect(row.title).toBe("API \u00b7 Cursor");
+    expect(row.modelId).toBe("openai/gpt-5");
+  });
+
+  it("reads just «API» under the API filter when the key has no name", () => {
+    // Act
+    const row = toHistoryRow({ ...keyRow, apiKeyName: null }, true);
+
+    // Assert
+    expect(row.title).toBe("API");
+  });
+
+  it("keeps the chat title of a chat row, filter or not", () => {
+    // Act
+    const row = toHistoryRow(baseTransaction, false);
+
+    // Assert
+    expect(row.title).toBe("Бумажный кораблик");
+  });
+});

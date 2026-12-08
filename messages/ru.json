@@ -314,6 +314,14 @@
         "title": "История транзакций",
         "backToSubscription": "К подписке",
         "empty": "Транзакций пока нет",
+        "emptyApi": "Списаний через API пока нет",
+        "apiLabel": "API",
+        "filter": {
+          "label": "Источник операций",
+          "all": "Все",
+          "chat": "Чаты",
+          "api": "API"
+        },
         "columns": {
           "date": "Дата",
           "type": "Тип",

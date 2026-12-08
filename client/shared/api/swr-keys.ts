@@ -67,7 +67,13 @@ export const BILLING_BALANCE_SWR_KEY = [
 /** How many transactions one page of the usage table holds. */
 export const TRANSACTION_PAGE_SIZE = 20;
 
-/** The key of one page of the usage table; `cursor` is `null` for the first. */
+/** Which rows the usage table shows; `null` is all of them (nothing is sent). */
+export type TransactionSourceFilter = "chat" | "api" | null;
+
+/**
+ * The key of one page of the usage table; `cursor` is `null` for the first and
+ * `source` is `null` for the unfiltered list.
+ */
 export type TransactionPageKey = readonly [
   "v1",
   "me",
@@ -75,10 +81,12 @@ export type TransactionPageKey = readonly [
   "transactions",
   typeof TRANSACTION_PAGE_SIZE,
   string | null,
+  TransactionSourceFilter,
 ];
 
 export const getTransactionPageKey = (
-  cursor: string | null
+  cursor: string | null,
+  source: TransactionSourceFilter = null
 ): TransactionPageKey => [
   "v1",
   "me",
@@ -86,6 +94,7 @@ export const getTransactionPageKey = (
   "transactions",
   TRANSACTION_PAGE_SIZE,
   cursor,
+  source,
 ];
 
 /** The caller's projects (the whole list). The composer picker and the gallery share it. */

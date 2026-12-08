@@ -7,6 +7,7 @@ import {
   getPageRange,
   popCursor,
   pushCursor,
+  resetStackOnFilterChange,
 } from "@/components/token-history-pager";
 
 describe("the cursor stack of the usage table pager", () => {
@@ -74,5 +75,30 @@ describe("getPageRange", () => {
 
     // Assert
     expect(range).toBeNull();
+  });
+});
+
+describe("resetting the stack when the filter changes", () => {
+  it("goes back to the first page when the filter changes", () => {
+    // Arrange
+    const stack = pushCursor(pushCursor(EMPTY_CURSOR_STACK, "c1"), "c2");
+
+    // Act
+    const next = resetStackOnFilterChange(stack, null, "api");
+
+    // Assert
+    expect(next).toEqual([]);
+    expect(getPageIndex(next)).toBe(0);
+  });
+
+  it("keeps the very same stack when the filter is unchanged", () => {
+    // Arrange
+    const stack = pushCursor(EMPTY_CURSOR_STACK, "c1");
+
+    // Act
+    const next = resetStackOnFilterChange(stack, "chat", "chat");
+
+    // Assert
+    expect(next).toBe(stack);
   });
 });

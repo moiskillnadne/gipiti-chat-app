@@ -6,7 +6,13 @@ import { and, eq, like, lt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { encryptOverrides } from "flags";
 import postgres from "postgres";
-import { apiKey, balance, currency, user } from "@/server/db/schema";
+import {
+  apiKey,
+  balance,
+  currency,
+  transaction,
+  user,
+} from "@/server/db/schema";
 import { TIMEOUTS } from "../fixtures";
 import { LoginPage } from "../pages/auth";
 
@@ -110,6 +116,42 @@ async function seedKey(userId: string, name: string): Promise<void> {
     });
   });
 }
+
+/** A usage debit; with `apiKeyId` it counts as made through that key. */
+async function seedUsageDebit({
+  userId,
+  description,
+  apiKeyId = null,
+}: {
+  userId: string;
+  description: string;
+  apiKeyId?: string | null;
+}): Promise<void> {
+  await withDatabase(async (db) => {
+    await db.insert(transaction).values({
+      userId,
+      type: "usage_debit",
+      currencyCode: "RUB",
+      pool: "topup",
+      amount: -150,
+      subscriptionBalanceAfter: 0,
+      topupBalanceAfter: SEED_BALANCE_MINOR - 150,
+      modelId: "openai/gpt-5",
+      description,
+      apiKeyId,
+    });
+  });
+}
+
+const findKeyId = async (userId: string): Promise<string> =>
+  await withDatabase(async (db) => {
+    const [row] = await db
+      .select({ id: apiKey.id })
+      .from(apiKey)
+      .where(eq(apiKey.userId, userId));
+
+    return row.id;
+  });
 
 const countKeysOf = async (userId: string): Promise<number> =>
   await withDatabase(async (db) => {
@@ -281,6 +323,39 @@ test.describe("API keys page", () => {
       page.getByText(`Ключ «${OLD_KEY_NAME}» отозван`)
     ).toBeVisible();
     await expect(page.getByText("Активных: 0")).toBeVisible();
+  });
+
+  test("the usage table filters rows by API and chats", async ({ page }) => {
+    const account = await seedAccount({ email });
+    await seedKey(account.userId, OLD_KEY_NAME);
+    const keyId = await findKeyId(account.userId);
+    await seedUsageDebit({
+      userId: account.userId,
+      description: "E2E chat row",
+    });
+    await seedUsageDebit({
+      userId: account.userId,
+      description: "E2E api row",
+      apiKeyId: keyId,
+    });
+    await signIn(page, email);
+
+    await page.goto("/subscription/usage");
+    const table = page.locator("table");
+    await expect(table.getByText(`API \u00b7 ${OLD_KEY_NAME}`)).toBeVisible();
+    await expect(table.getByText("E2E chat row")).toBeVisible();
+
+    await page.getByRole("radio", { name: "API", exact: true }).check({
+      force: true,
+    });
+    await expect(table.getByText(`API \u00b7 ${OLD_KEY_NAME}`)).toBeVisible();
+    await expect(table.getByText("E2E chat row")).toBeHidden();
+
+    await page.getByRole("radio", { name: "Чаты", exact: true }).check({
+      force: true,
+    });
+    await expect(table.getByText("E2E chat row")).toBeVisible();
+    await expect(table.getByText(`API \u00b7 ${OLD_KEY_NAME}`)).toBeHidden();
   });
 
   test("an unverified email sees the gate instead of the form", async ({
