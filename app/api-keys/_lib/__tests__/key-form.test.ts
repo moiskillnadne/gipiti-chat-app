@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildCreateRequest,
   buildUpdatePatch,
+  isEmptyPatch,
   MAX_KEY_NAME_LENGTH,
 } from "../key-form";
 
@@ -106,7 +107,11 @@ describe("buildCreateRequest", () => {
 });
 
 describe("buildUpdatePatch", () => {
-  const existing = { name: "Cursor", spendLimitMinor: 100_000 };
+  const existing = {
+    name: "Cursor",
+    spendLimitMinor: 100_000,
+    expiresAt: "2027-01-01T00:00:00.000Z",
+  };
 
   it("gives an empty patch when nothing changed", () => {
     // Act
@@ -194,5 +199,110 @@ describe("buildUpdatePatch", () => {
       isValid: false,
       errors: { name: "required", limit: undefined },
     });
+  });
+
+  it("does not send a null expiry for a key that has none, as in a rename", () => {
+    // Arrange
+    const neverExpires = { ...existing, expiresAt: null };
+
+    // Act
+    const result = buildUpdatePatch(
+      neverExpires,
+      {
+        name: "Renamed",
+        limit: { kind: "preset", major: 1000 },
+        expiry: "never",
+      },
+      OPTIONS
+    );
+
+    // Assert
+    expect(result).toEqual({ isValid: true, patch: { name: "Renamed" } });
+  });
+
+  it("still sets an expiry on a key that has none", () => {
+    // Arrange
+    const neverExpires = { ...existing, expiresAt: null };
+
+    // Act
+    const result = buildUpdatePatch(
+      neverExpires,
+      {
+        name: "Cursor",
+        limit: { kind: "preset", major: 1000 },
+        expiry: "days30",
+      },
+      OPTIONS
+    );
+
+    // Assert
+    expect(result).toEqual({
+      isValid: true,
+      patch: { expiresAt: "2027-01-07T10:00:00.000Z" },
+    });
+  });
+
+  it("lets a rename through when the stored limit is above the typed-amount cap", () => {
+    // Arrange: 5 000 000 in major units, the cap being 1 000 000.
+    const hugeLimit = { ...existing, spendLimitMinor: 500_000_000 };
+
+    // Act
+    const result = buildUpdatePatch(
+      hugeLimit,
+      {
+        name: "Renamed",
+        limit: { kind: "custom", text: "5000000" },
+        expiry: "keep",
+      },
+      OPTIONS
+    );
+
+    // Assert: no limit error and no limit in the patch.
+    expect(result).toEqual({ isValid: true, patch: { name: "Renamed" } });
+  });
+
+  it("still checks a limit the user changed above the cap", () => {
+    // Arrange
+    const hugeLimit = { ...existing, spendLimitMinor: 500_000_000 };
+
+    // Act
+    const result = buildUpdatePatch(
+      hugeLimit,
+      {
+        name: "Cursor",
+        limit: { kind: "custom", text: "6000000" },
+        expiry: "keep",
+      },
+      OPTIONS
+    );
+
+    // Assert
+    expect(result).toMatchObject({
+      isValid: false,
+      errors: { limit: "tooLarge" },
+    });
+  });
+
+  it("sees an untouched limit with no cap as no change", () => {
+    // Arrange
+    const noLimit = { ...existing, spendLimitMinor: null };
+
+    // Act
+    const result = buildUpdatePatch(
+      noLimit,
+      { name: "Cursor", limit: { kind: "none" }, expiry: "keep" },
+      OPTIONS
+    );
+
+    // Assert
+    expect(result).toEqual({ isValid: true, patch: {} });
+  });
+});
+
+describe("isEmptyPatch", () => {
+  it("is true only for a patch with no fields", () => {
+    // Act and Assert
+    expect(isEmptyPatch({})).toBe(true);
+    expect(isEmptyPatch({ expiresAt: null })).toBe(false);
   });
 });

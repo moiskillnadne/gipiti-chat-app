@@ -8,6 +8,7 @@ import { KeyCreatedDialog } from "./key-created-dialog";
 type CreatedSecret = { keyName: string; secret: string };
 
 type CreateKeyFlowProps = {
+  email: string | null;
   minorUnits: number;
   currencyCode: string;
   baseUrl: string;
@@ -20,6 +21,7 @@ type CreateKeyFlowProps = {
  * drops the secret from memory: nothing else ever holds it.
  */
 export function CreateKeyFlow({
+  email,
   minorUnits,
   currencyCode,
   baseUrl,
@@ -41,6 +43,7 @@ export function CreateKeyFlow({
   return (
     <CreateKeyDialog
       currencyCode={currencyCode}
+      email={email}
       minorUnits={minorUnits}
       onClose={onClose}
       onCreated={({ key, secret }) => setCreated({ keyName: key.name, secret })}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { writeTextToClipboard } from "../clipboard";
+import { copyWithSelectionIn, writeTextToClipboard } from "../clipboard";
 
 describe("writeTextToClipboard", () => {
   it("is true when the async API writes the text", async () => {
@@ -79,5 +79,66 @@ describe("writeTextToClipboard", () => {
 
     // Assert
     expect(result).toBe(false);
+  });
+});
+
+describe("copyWithSelectionIn", () => {
+  const makeField = () => ({
+    value: "",
+    style: { position: "", opacity: "" },
+    setAttribute: vi.fn(),
+    select: vi.fn(),
+    remove: vi.fn(),
+  });
+
+  it("puts the field inside the given container, not on the body", () => {
+    // Arrange
+    const field = makeField();
+    const append = vi.fn();
+    const doc = {
+      createElement: vi.fn().mockReturnValue(field),
+      execCommand: vi.fn().mockReturnValue(true),
+    };
+
+    // Act
+    const result = copyWithSelectionIn("sk-gipiti-abc", { append }, doc);
+
+    // Assert
+    expect(result).toBe(true);
+    expect(append).toHaveBeenCalledWith(field);
+    expect(field.value).toBe("sk-gipiti-abc");
+    expect(field.select).toHaveBeenCalled();
+    expect(doc.execCommand).toHaveBeenCalledWith("copy");
+  });
+
+  it("removes the field when the copy fails", () => {
+    // Arrange
+    const field = makeField();
+    const doc = {
+      createElement: vi.fn().mockReturnValue(field),
+      execCommand: vi.fn().mockReturnValue(false),
+    };
+
+    // Act
+    const result = copyWithSelectionIn("x", { append: vi.fn() }, doc);
+
+    // Assert
+    expect(result).toBe(false);
+    expect(field.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes the field when the command throws", () => {
+    // Arrange
+    const field = makeField();
+    const doc = {
+      createElement: vi.fn().mockReturnValue(field),
+      execCommand: vi.fn().mockImplementation(() => {
+        throw new Error("blocked");
+      }),
+    };
+
+    // Act and Assert
+    expect(() => copyWithSelectionIn("x", { append: vi.fn() }, doc)).toThrow();
+    expect(field.remove).toHaveBeenCalledTimes(1);
   });
 });

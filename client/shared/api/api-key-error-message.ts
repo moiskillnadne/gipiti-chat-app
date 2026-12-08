@@ -26,19 +26,35 @@ export type ApiKeyFormError = {
 };
 
 /**
- * "30 с", "5 мин", "2 ч": how long to wait, for the text of a 429. Rounded up
- * so the user never retries too early.
+ * How long to wait, for the text of a 429: the text key of the unit (seconds,
+ * minutes or hours) and the count in it. Rounded up so the user never retries
+ * too early. The unit words live in `ru.errors.json`, not here.
  */
-export const formatRetryAfter = (seconds: number): string => {
+export const getRetryAfterMessage = (
+  seconds: number
+): { key: ErrorMessage["key"]; count: number } => {
+  const keys = DOMAIN_API_ERROR_MESSAGE_KEYS;
   if (seconds < SECONDS_PER_MINUTE) {
-    return `${Math.max(1, Math.ceil(seconds))} с`;
+    return {
+      key: keys.apiKeyTooManyRequestsSeconds,
+      count: Math.max(1, Math.ceil(seconds)),
+    };
   }
   if (seconds < SECONDS_PER_HOUR) {
-    return `${Math.ceil(seconds / SECONDS_PER_MINUTE)} мин`;
+    return {
+      key: keys.apiKeyTooManyRequestsMinutes,
+      count: Math.ceil(seconds / SECONDS_PER_MINUTE),
+    };
   }
 
-  return `${Math.ceil(seconds / SECONDS_PER_HOUR)} ч`;
+  return {
+    key: keys.apiKeyTooManyRequestsHours,
+    count: Math.ceil(seconds / SECONDS_PER_HOUR),
+  };
 };
+
+/** `create` asks for the password; changing and revoking do not. */
+export type ApiKeyAction = "create" | "other";
 
 const toFormError = (
   target: ApiKeyErrorTarget,
@@ -85,7 +101,10 @@ const getBadRequestError = (reason: string | undefined): ApiKeyFormError => {
  *
  * Returns `null` when the call was cancelled by the page itself.
  */
-export const getApiKeyFormError = (error: unknown): ApiKeyFormError | null => {
+export const getApiKeyFormError = (
+  error: unknown,
+  action: ApiKeyAction = "other"
+): ApiKeyFormError | null => {
   const code = getApiErrorCode(error);
   const reason = getApiErrorReason(error);
   const keys = DOMAIN_API_ERROR_MESSAGE_KEYS;
@@ -107,12 +126,13 @@ export const getApiKeyFormError = (error: unknown): ApiKeyFormError | null => {
   if (code === "TOO_MANY_REQUESTS") {
     const retryAfterSeconds = readErrorDataNumber(error, "retryAfterSeconds");
     if (retryAfterSeconds !== undefined) {
-      return toFormError("form", keys.apiKeyTooManyRequests, {
-        time: formatRetryAfter(retryAfterSeconds),
-      });
+      const { key, count } = getRetryAfterMessage(retryAfterSeconds);
+
+      return toFormError("form", key, { count: String(count) });
     }
   }
-  if (code === "SERVICE_UNAVAILABLE") {
+  if (code === "SERVICE_UNAVAILABLE" && action === "create") {
+    // Only making a key checks the password, so only it has this limiter.
     return toFormError("form", keys.apiKeyLimiterUnavailable);
   }
 

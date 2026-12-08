@@ -180,7 +180,10 @@ export default async function SubscriptionPage() {
           ) : null}
 
           {apiCardData ? (
-            <ApiCard activeKeyCount={apiCardData.activeKeyCount} />
+            <ApiCard
+              activeKeyCount={apiCardData.activeKeyCount}
+              spentThisMonthText={apiCardData.spentThisMonthText}
+            />
           ) : null}
 
           <TransactionHistoryCard

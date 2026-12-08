@@ -1,9 +1,14 @@
+import { unstable_rethrow } from "next/navigation";
 import { checkApiKeysFlag } from "@/app/api-keys/_lib/check-api-keys-flag";
 import { createServerCaller } from "@/server/api/_kit/server-caller";
+import { getMinorUnits } from "@/server/modules/billing/currencies";
+import { formatMoney } from "../_lib/format-money";
 
 export type ApiCardData = {
   /** How many active keys the account holds; null when it could not be read. */
   activeKeyCount: number | null;
+  /** All keys' spend this month, formatted; null when the API has none. */
+  spentThisMonthText: string | null;
 };
 
 /**
@@ -22,10 +27,18 @@ export const loadApiCardData = async (): Promise<ApiCardData | null> => {
       return null;
     }
 
-    return { activeKeyCount: list.summary.activeCount };
+    const spent = list.summary.spentThisMonth;
+    const spentThisMonthText = spent
+      ? formatMoney(spent, await getMinorUnits(spent.currencyCode))
+      : null;
+
+    return { activeKeyCount: list.summary.activeCount, spentThisMonthText };
   } catch (error) {
+    // Next's own control flow (redirect, not-found, a dynamic bailout) is not a
+    // failure of the card.
+    unstable_rethrow(error);
     console.error("[api-keys] Could not read the keys for the API card", error);
 
-    return { activeKeyCount: null };
+    return { activeKeyCount: null, spentThisMonthText: null };
   }
 };

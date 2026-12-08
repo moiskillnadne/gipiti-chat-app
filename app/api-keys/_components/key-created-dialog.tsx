@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import dash from "@/app/subscription/_components/dashboard.module.css";
 import tu from "@/app/subscription/_components/top-up.module.css";
@@ -9,7 +9,7 @@ import { splitCodeSegments } from "../_lib/split-code-segments";
 import styles from "./api-keys.module.css";
 import { CopyButton } from "./copy-button";
 import { KeyDialogFrame } from "./key-dialog-frame";
-import { CheckMarkIcon, WarnTriangleIcon } from "./key-icons";
+import { CheckMarkIcon, CopyIcon, WarnTriangleIcon } from "./key-icons";
 import { useCopyToClipboard } from "./use-copy-to-clipboard";
 
 const CONNECT_STEP_KEYS = ["step1", "step2", "step3"] as const;
@@ -56,8 +56,10 @@ export function KeyCreatedDialog({
   onClose,
 }: KeyCreatedDialogProps) {
   const t = useTranslations("apiKeys.created");
-  const secretCopy = useCopyToClipboard();
-  const baseUrlCopy = useCopyToClipboard();
+  // The dialog's own box: the fallback copy works inside the modal.
+  const secretBoxRef = useRef<HTMLDivElement>(null);
+  const secretCopy = useCopyToClipboard(secretBoxRef);
+  const baseUrlCopy = useCopyToClipboard(secretBoxRef);
   const [isConfirmingClose, setIsConfirmingClose] = useState(false);
   const confirmTitleId = useId();
 
@@ -77,12 +79,22 @@ export function KeyCreatedDialog({
   };
 
   return (
-    <KeyDialogFrame onOpenChange={handleRequestClose} title={t("title")}>
+    <KeyDialogFrame
+      lead={
+        <span className={`${styles.orb} ${styles.orbOk}`}>
+          <CheckMarkIcon />
+        </span>
+      }
+      onOpenChange={handleRequestClose}
+      title={t("title")}
+    >
       <p className={styles.hint}>{t("text", { name: keyName })}</p>
 
-      <div className={styles.secretBox}>
+      <div className={styles.secretBox} ref={secretBoxRef}>
         <div className={tu.lbl}>{t("secretLabel")}</div>
-        <code className={styles.secret}>{secret}</code>
+        <code className={styles.secret} translate="no">
+          {secret}
+        </code>
         <button
           className={`${dash.btn} ${dash.btnPrimary} ${dash.btnFull}`}
           onClick={handleCopySecret}
@@ -93,7 +105,9 @@ export function KeyCreatedDialog({
               <CheckMarkIcon /> {t("copied")}
             </span>
           ) : (
-            <span>{t("copy")}</span>
+            <span>
+              <CopyIcon /> {t("copy")}
+            </span>
           )}
         </button>
       </div>
@@ -106,7 +120,7 @@ export function KeyCreatedDialog({
       <div>
         <div className={tu.lbl}>{t("baseUrl")}</div>
         <div className={styles.fieldRow}>
-          <span>{baseUrl}</span>
+          <span translate="no">{baseUrl}</span>
           <CopyButton
             copiedLabel={t("copied")}
             idleLabel={t("copy")}

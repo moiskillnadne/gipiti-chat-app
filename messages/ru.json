@@ -2165,7 +2165,6 @@
       "expiredLabel": "срок истёк",
       "limitOf": "из {limit} · {month}",
       "noLimit": "без лимита · {month}",
-      "monthOnly": "{month}",
       "statusActive": "активен",
       "statusRevoked": "отозван",
       "statusExpired": "истёк",
@@ -2173,7 +2172,10 @@
       "edit": "Изменить",
       "revoke": "Отозвать",
       "view": "Подробнее",
-      "menuLabel": "Действия с ключом «{name}»"
+      "menuLabel": "Действия с ключом «{name}»",
+      "editAria": "Изменить ключ «{name}»",
+      "revokeAria": "Отозвать ключ «{name}»",
+      "viewAria": "Подробнее о ключе «{name}»"
     },
     "lastUsed": {
       "justNow": "только что",
@@ -2192,8 +2194,7 @@
       "modelHint": "любая из каталога, например `gpt-6-luna`",
       "docsLink": "Инструкции и модели",
       "copy": "Копировать",
-      "copied": "Скопировано",
-      "copyBaseUrlAria": "Скопировать Base URL"
+      "copied": "Скопировано"
     },
     "footnote": "Ключ показывается один раз · списания по факту использования · до {max} активных ключей",
     "empty": {
@@ -2280,8 +2281,6 @@
       "spent": "Сумма",
       "used": "Использован",
       "limitOf": "{spent} из {limit}",
-      "spentOnly": "{spent}",
-      "noLimit": "без лимита",
       "limitRenews": "лимит обновится {date}",
       "expiresLabel": "Истекает",
       "notExpires": "не истекает",
@@ -2313,6 +2312,7 @@
       "badge": "новое",
       "text": "Используйте баланс GIPITI в Cursor и других приложениях",
       "activeKeys": "{count, plural, one {# активный ключ} few {# активных ключа} many {# активных ключей} other {# активного ключа}}",
+      "activeKeysWithSpend": "{count, plural, one {# активный ключ} few {# активных ключа} many {# активных ключей} other {# активного ключа}} · {amount} в этом месяце",
       "manage": "Управлять ключами",
       "create": "Создать ключ"
     }

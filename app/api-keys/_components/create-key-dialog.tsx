@@ -17,6 +17,8 @@ import { useCreateApiKey } from "./use-create-api-key";
 import { useKeyFormErrorTexts } from "./use-key-form-error-texts";
 
 type CreateKeyDialogProps = {
+  /** The account's email, for a password manager to pair the password with. */
+  email: string | null;
   minorUnits: number;
   currencyCode: string;
   onCreated: (created: CreatedApiKeyDto) => void;
@@ -25,6 +27,7 @@ type CreateKeyDialogProps = {
 
 /** The "new key" form: name, monthly limit, expiry and the account password. */
 export function CreateKeyDialog({
+  email,
   minorUnits,
   currencyCode,
   onCreated,
@@ -92,6 +95,18 @@ export function CreateKeyDialog({
           onChange={setExpiry}
           value={expiry}
         />
+        {email && (
+          <input
+            aria-hidden="true"
+            autoComplete="username"
+            className={styles.srOnly}
+            name="username"
+            readOnly
+            tabIndex={-1}
+            type="text"
+            value={email}
+          />
+        )}
         <PasswordField
           errorText={texts.password}
           onChange={setPassword}

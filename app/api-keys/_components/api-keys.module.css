@@ -699,36 +699,6 @@
 
 /* ---- API card on the balance page ---- */
 
-.apiCard {
-  align-items: center;
-  display: flex;
-  gap: 16px;
-  justify-content: space-between;
-}
-
-.apiCardText {
-  color: var(--ink-2);
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.newTag {
-  background: var(--citrus-soft);
-  border-radius: 999px;
-  color: var(--ink);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  padding: 2px 8px;
-  text-transform: uppercase;
-}
-
-.apiCardTitle {
-  align-items: center;
-  display: flex;
-  gap: 10px;
-}
-
 @media (max-width: 720px) {
   .headActions {
     align-items: stretch;
@@ -779,11 +749,6 @@
     grid-template-columns: repeat(2, 1fr);
   }
 
-  .apiCard {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
   .twoColumns {
     grid-template-columns: 1fr;
   }
@@ -795,4 +760,15 @@
   .step > :last-child {
     grid-column: 1 / -1;
   }
+}
+
+.dialogOrb {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.orbOk {
+  background: var(--success-soft);
+  color: var(--success-ink);
 }

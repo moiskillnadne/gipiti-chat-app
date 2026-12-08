@@ -14,7 +14,11 @@ const CHAT_URL_REGEX = /\/chat/;
 const LOGIN_URL_REGEX = /\/login/;
 const API_KEYS_URL_REGEX = /\/api-keys$/;
 const SECRET_REGEX = /sk-gipiti-[A-Za-z0-9_-]+/;
-const OLD_KEY_NAME_REGEX = /E2E старый/;
+const FULL_KEY_REGEX = /sk-gipiti-[A-Za-z0-9]{46}/;
+const WRONG_PASSWORD_TEXT =
+  "Пароль не подошёл. Проверьте его и попробуйте ещё раз.";
+const OLD_KEY_NAME = "E2E старый";
+const PHONE_VIEWPORT = { width: 390, height: 844 };
 const KEY_LINK_REGEX = /ключ/i;
 const SEED_PASSWORD = "TestPassword123!";
 const STALE_AFTER_MS = 60 * 60 * 1000;
@@ -181,7 +185,10 @@ test.describe("API keys page", () => {
 
     // The secret is on screen once, with the warning beside it.
     await expect(dialog.getByText("Сохраните ключ")).toBeVisible();
-    await expect(dialog.getByText(SECRET_REGEX).first()).toBeVisible();
+    const secretLocator = dialog.getByText(SECRET_REGEX).first();
+    await expect(secretLocator).toBeVisible();
+    const secret = (await secretLocator.innerText()).trim();
+    expect(secret).toMatch(FULL_KEY_REGEX);
     await expect(dialog.getByText("Мы показываем ключ один раз")).toBeVisible();
     expect(await countKeysOf(account.userId)).toBe(1);
 
@@ -197,6 +204,9 @@ test.describe("API keys page", () => {
     // The list now has the key, masked, and the secret is nowhere in the page.
     await expect(page.getByText("E2E ключ").first()).toBeVisible();
     await expect(page.getByText("Активных: 1")).toBeVisible();
+    const html = await page.content();
+    expect(html).not.toContain(secret);
+    expect(html).not.toMatch(FULL_KEY_REGEX);
   });
 
   test("a wrong password keeps the form open with the reason and creates nothing", async ({
@@ -212,30 +222,61 @@ test.describe("API keys page", () => {
     await dialog.getByLabel("Пароль от аккаунта").fill("WrongPassword123!");
     await dialog.getByRole("button", { name: "Создать ключ" }).click();
 
-    await expect(dialog.getByRole("alert").first()).toBeVisible();
+    // The refusal is worded for a wrong password, and the password is gone.
+    await expect(
+      dialog.getByRole("alert").filter({ hasText: WRONG_PASSWORD_TEXT })
+    ).toHaveText(WRONG_PASSWORD_TEXT);
+    await expect(dialog.getByLabel("Пароль от аккаунта")).toHaveValue("");
     await expect(dialog.getByText("Сохраните ключ")).toHaveCount(0);
     expect(await countKeysOf(account.userId)).toBe(0);
   });
 
-  test("a key can be revoked from its menu, and the list then shows it as revoked", async ({
+  test("a key can be revoked with the button of its own row on a wide screen", async ({
     page,
   }) => {
     const account = await seedAccount({ email });
-    await seedKey(account.userId, "E2E старый");
+    await seedKey(account.userId, OLD_KEY_NAME);
+    await seedKey(account.userId, "E2E другой");
     await signIn(page, email);
 
     await page.goto("/api-keys");
-    await page
-      .getByRole("button", { name: OLD_KEY_NAME_REGEX })
-      .first()
+    const row = page.getByRole("listitem").filter({ hasText: OLD_KEY_NAME });
+    await row
+      .getByRole("button", { name: `Отозвать ключ «${OLD_KEY_NAME}»` })
       .click();
-    await page.getByRole("menuitem", { name: "Отозвать ключ" }).click();
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "Отозвать", exact: true })
       .click();
 
-    await expect(page.getByText("Ключ «E2E старый» отозван")).toBeVisible();
+    await expect(
+      page.getByText(`Ключ «${OLD_KEY_NAME}» отозван`)
+    ).toBeVisible();
+    // The other key is untouched.
+    await expect(page.getByText("Активных: 1")).toBeVisible();
+  });
+
+  test("a key can be revoked from the menu of its row on a phone", async ({
+    page,
+  }) => {
+    const account = await seedAccount({ email });
+    await seedKey(account.userId, OLD_KEY_NAME);
+    await signIn(page, email);
+    await page.setViewportSize(PHONE_VIEWPORT);
+
+    await page.goto("/api-keys");
+    await page
+      .getByRole("button", { name: `Действия с ключом «${OLD_KEY_NAME}»` })
+      .click();
+    await page.getByRole("menuitem", { name: "Отозвать", exact: true }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Отозвать", exact: true })
+      .click();
+
+    await expect(
+      page.getByText(`Ключ «${OLD_KEY_NAME}» отозван`)
+    ).toBeVisible();
     await expect(page.getByText("Активных: 0")).toBeVisible();
   });
 

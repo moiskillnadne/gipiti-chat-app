@@ -2,8 +2,8 @@ import { ORPCError } from "@orpc/client";
 import { describe, expect, it } from "vitest";
 
 import {
-  formatRetryAfter,
   getApiKeyFormError,
+  getRetryAfterMessage,
 } from "@/client/shared/api/api-key-error-message";
 import errors from "@/messages/ru.errors.json" with { type: "json" };
 
@@ -84,8 +84,8 @@ describe("getApiKeyFormError", () => {
 
     // Assert
     expect(result?.message).toEqual({
-      key: "api.apiKeyTooManyRequests",
-      values: { time: "2 мин" },
+      key: "api.apiKeyTooManyRequestsMinutes",
+      values: { count: "2" },
     });
   });
 
@@ -97,12 +97,23 @@ describe("getApiKeyFormError", () => {
     expect(result?.message.key).toBe("api.TOO_MANY_REQUESTS");
   });
 
-  it("explains that the password limiter is down", () => {
+  it("explains that the password limiter is down when making a key", () => {
+    // Act
+    const result = getApiKeyFormError(
+      new ORPCError("SERVICE_UNAVAILABLE"),
+      "create"
+    );
+
+    // Assert
+    expect(result?.message.key).toBe("api.apiKeyLimiterUnavailable");
+  });
+
+  it("uses the generic unavailable text when changing or revoking a key", () => {
     // Act
     const result = getApiKeyFormError(new ORPCError("SERVICE_UNAVAILABLE"));
 
     // Assert
-    expect(result?.message.key).toBe("api.apiKeyLimiterUnavailable");
+    expect(result?.message.key).toBe("api.SERVICE_UNAVAILABLE");
   });
 
   it("maps a lost connection to the network text", () => {
@@ -139,7 +150,11 @@ describe("getApiKeyFormError", () => {
       badRequest("invalid_expiry"),
       new ORPCError("TOO_MANY_REQUESTS", { data: { retryAfterSeconds: 5 } }),
       new ORPCError("SERVICE_UNAVAILABLE"),
-    ].map((error) => getApiKeyFormError(error)?.message.key);
+    ].map((error) => getApiKeyFormError(error, "create")?.message.key);
+    // The three wait texts, one per unit.
+    results.push(
+      ...[1, 90, 7200].map((seconds) => getRetryAfterMessage(seconds).key)
+    );
 
     // Act and Assert
     for (const key of results) {
@@ -149,18 +164,18 @@ describe("getApiKeyFormError", () => {
   });
 });
 
-describe("formatRetryAfter", () => {
+describe("getRetryAfterMessage", () => {
   it.each([
-    [1, "1 с"],
-    [30, "30 с"],
-    [59.2, "60 с"],
-    [60, "1 мин"],
-    [90, "2 мин"],
-    [3599, "60 мин"],
-    [3600, "1 ч"],
-    [7201, "3 ч"],
-  ])("formats %s seconds as %s", (seconds, expected) => {
+    [1, "api.apiKeyTooManyRequestsSeconds", 1],
+    [30, "api.apiKeyTooManyRequestsSeconds", 30],
+    [59.2, "api.apiKeyTooManyRequestsSeconds", 60],
+    [60, "api.apiKeyTooManyRequestsMinutes", 1],
+    [90, "api.apiKeyTooManyRequestsMinutes", 2],
+    [3599, "api.apiKeyTooManyRequestsMinutes", 60],
+    [3600, "api.apiKeyTooManyRequestsHours", 1],
+    [7201, "api.apiKeyTooManyRequestsHours", 3],
+  ] as const)("picks the unit of %s seconds", (seconds, key, count) => {
     // Act and Assert
-    expect(formatRetryAfter(seconds)).toBe(expected);
+    expect(getRetryAfterMessage(seconds)).toEqual({ key, count });
   });
 });

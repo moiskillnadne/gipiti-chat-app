@@ -6,6 +6,7 @@ import {
   type ApiKeyFormError,
   getApiKeyFormError,
 } from "@/client/shared/api/api-key-error-message";
+import { getApiErrorCode } from "@/client/shared/api/errors";
 import { api } from "@/client/shared/api/orpc-client";
 import type { CreatedApiKeyDto } from "@/client/shared/api/types";
 import type { CreateKeyRequest } from "../_lib/key-form";
@@ -38,7 +39,15 @@ export const useCreateApiKey = (): CreateApiKey => {
 
         return { kind: "created", created };
       } catch (error) {
-        return { kind: "failed", error: getApiKeyFormError(error) };
+        // A refusal about access or the key limit means the page's picture
+        // of the account is stale: reload it so the button and the view
+        // catch up.
+        const code = getApiErrorCode(error);
+        if (code === "FORBIDDEN" || code === "CONFLICT") {
+          revalidateApiKeys(mutate);
+        }
+
+        return { kind: "failed", error: getApiKeyFormError(error, "create") };
       } finally {
         setIsSubmitting(false);
       }

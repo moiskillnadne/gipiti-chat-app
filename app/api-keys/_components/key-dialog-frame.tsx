@@ -6,6 +6,7 @@ import tu from "@/app/subscription/_components/top-up.module.css";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useTranslations } from "@/lib/i18n/translate";
+import styles from "./api-keys.module.css";
 
 const SHEET_CLASS =
   "top-auto bottom-0 left-0 w-full max-w-none translate-x-0 translate-y-0 rounded-t-[20px] rounded-b-none data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom";
@@ -19,6 +20,8 @@ type KeyDialogFrameProps = {
   isWide?: boolean;
   /** Keeps the dialog open while a request is running. */
   isCloseDisabled?: boolean;
+  /** A round icon drawn above the head (the "done" mark of a success). */
+  lead?: ReactNode;
   children: ReactNode;
 };
 
@@ -31,6 +34,7 @@ export function KeyDialogFrame({
   onOpenChange,
   isWide = false,
   isCloseDisabled = false,
+  lead,
   children,
 }: KeyDialogFrameProps) {
   const isMobile = useIsMobile();
@@ -52,6 +56,7 @@ export function KeyDialogFrame({
     <Dialog onOpenChange={handleOpenChange} open>
       <DialogContent aria-describedby={undefined} className={contentClass}>
         <div className={`${tu.body} ${isMobile ? tu.bodySheet : ""}`}>
+          {lead ? <div className={styles.dialogOrb}>{lead}</div> : null}
           <div className={tu.head}>
             <DialogTitle className={tu.title}>{title}</DialogTitle>
             <button

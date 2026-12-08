@@ -9,12 +9,15 @@ const fetchApiKeys = (): Promise<ApiKeyListDto> => api.me.apiKeys.list();
 
 /**
  * The caller's keys, the access state and the summary. The page reads them on
- * the server and passes them in, so the first paint has the list and the
- * browser asks again only after a change, on focus or on a retry.
+ * the server and passes them in, so the first paint has the list; with
+ * `revalidateIfStale: false` SWR does not refetch it right after hydration,
+ * and the browser asks again only after a change (`mutate`), on focus or on a
+ * retry.
  */
 export const useApiKeys = (
   initialData: ApiKeyListDto
 ): SWRResponse<ApiKeyListDto> =>
   useSWR<ApiKeyListDto>(API_KEYS_SWR_KEY, fetchApiKeys, {
     fallbackData: initialData,
+    revalidateIfStale: false,
   });

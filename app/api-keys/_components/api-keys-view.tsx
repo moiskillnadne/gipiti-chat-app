@@ -128,6 +128,7 @@ export function ApiKeysView({
         <CreateKeyFlow
           baseUrl={list.baseUrl}
           currencyCode={currencyCode}
+          email={email}
           minorUnits={minorUnits}
           onClose={() => setIsCreating(false)}
         />

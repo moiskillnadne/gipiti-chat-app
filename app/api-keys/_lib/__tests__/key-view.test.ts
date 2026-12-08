@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import type { ApiKeyDto, ApiKeyListDto } from "@/client/shared/api/types";
 import {
-  countKeysByStatus,
   getLimitProgressPercent,
   hasReachedKeyLimit,
   isKeyEditable,
@@ -87,24 +86,6 @@ describe("getLimitProgressPercent", () => {
 
   it("counts a missing spend as zero", () => {
     expect(getLimitProgressPercent(makeKey({ spentThisMonth: null }))).toBe(0);
-  });
-});
-
-describe("countKeysByStatus", () => {
-  it("counts each status", () => {
-    // Arrange
-    const keys = [
-      makeKey({ id: "1" }),
-      makeKey({ id: "2" }),
-      makeKey({ id: "3", status: "revoked" }),
-      makeKey({ id: "4", status: "weird" }),
-    ];
-
-    // Act
-    const counts = countKeysByStatus(keys);
-
-    // Assert
-    expect(counts).toEqual({ active: 2, revoked: 1, expired: 0, unknown: 1 });
   });
 });
 

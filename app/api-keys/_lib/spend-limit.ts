@@ -84,3 +84,18 @@ export const choiceFromLimitMinor = (
 
   return { kind: "custom", text: String(major).replace(".", ",") };
 };
+
+/** Whether two form states stand for the same limit as typed. */
+export const isSameLimitChoice = (
+  first: LimitChoice,
+  second: LimitChoice
+): boolean => {
+  if (first.kind === "preset" && second.kind === "preset") {
+    return first.major === second.major;
+  }
+  if (first.kind === "custom" && second.kind === "custom") {
+    return first.text === second.text;
+  }
+
+  return first.kind === "none" && second.kind === "none";
+};

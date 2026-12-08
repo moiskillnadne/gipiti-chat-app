@@ -11,7 +11,11 @@ import {
   NEW_KEY_EXPIRY_CHOICES,
 } from "../_lib/expiry";
 import { formatDateFull } from "../_lib/format-key-dates";
-import { buildUpdatePatch, type KeyFormErrors } from "../_lib/key-form";
+import {
+  buildUpdatePatch,
+  isEmptyPatch,
+  type KeyFormErrors,
+} from "../_lib/key-form";
 import { choiceFromLimitMinor, type LimitChoice } from "../_lib/spend-limit";
 import styles from "./api-keys.module.css";
 import { ExpiryField, NameField } from "./key-fields";
@@ -58,6 +62,7 @@ export function KeyEditForm({
       {
         name: apiKey.name,
         spendLimitMinor: apiKey.spendLimit?.amountMinor ?? null,
+        expiresAt: apiKey.expiresAt,
       },
       { name, limit, expiry },
       { minorUnits, now: new Date() }
@@ -68,7 +73,7 @@ export function KeyEditForm({
       return;
     }
     setLocalErrors({});
-    if (Object.keys(build.patch).length === 0) {
+    if (isEmptyPatch(build.patch)) {
       onClose();
       return;
     }

@@ -25,6 +25,8 @@ export const DOMAIN_API_ERROR_MESSAGE_KEYS = {
   apiKeyInvalidName: "api.apiKeyInvalidName",
   apiKeyInvalidSpendLimit: "api.apiKeyInvalidSpendLimit",
   apiKeyInvalidExpiry: "api.apiKeyInvalidExpiry",
-  apiKeyTooManyRequests: "api.apiKeyTooManyRequests",
+  apiKeyTooManyRequestsSeconds: "api.apiKeyTooManyRequestsSeconds",
+  apiKeyTooManyRequestsMinutes: "api.apiKeyTooManyRequestsMinutes",
+  apiKeyTooManyRequestsHours: "api.apiKeyTooManyRequestsHours",
   apiKeyLimiterUnavailable: "api.apiKeyLimiterUnavailable",
 } as const satisfies Record<string, ApiErrorMessageKey>;

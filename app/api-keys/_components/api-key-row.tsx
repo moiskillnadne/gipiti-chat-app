@@ -117,6 +117,7 @@ export function ApiKeyRow({
         {isEditable ? (
           <>
             <button
+              aria-label={t("editAria", { name: apiKey.name })}
               className={`${dash.btn} ${dash.btnGhost} ${dash.btnSm}`}
               onClick={() => onOpenDetails(apiKey.id)}
               type="button"
@@ -124,6 +125,7 @@ export function ApiKeyRow({
               {t("edit")}
             </button>
             <button
+              aria-label={t("revokeAria", { name: apiKey.name })}
               className={`${dash.btn} ${dash.btnGhost} ${dash.btnSm} ${styles.dangerText}`}
               onClick={() => onRevoke(apiKey.id)}
               type="button"
@@ -133,6 +135,7 @@ export function ApiKeyRow({
           </>
         ) : (
           <button
+            aria-label={t("viewAria", { name: apiKey.name })}
             className={`${dash.btn} ${dash.btnGhost} ${dash.btnSm}`}
             onClick={() => onOpenDetails(apiKey.id)}
             type="button"

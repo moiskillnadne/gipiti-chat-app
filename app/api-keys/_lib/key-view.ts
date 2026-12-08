@@ -92,20 +92,3 @@ export const getLimitProgressPercent = (
 
   return Math.min(PERCENT, Math.max(0, percent));
 };
-
-/** The number of keys of each status, for the list header. */
-export const countKeysByStatus = (
-  keys: readonly ApiKeyDto[]
-): Record<KeyStatus, number> => {
-  const counts: Record<KeyStatus, number> = {
-    active: 0,
-    revoked: 0,
-    expired: 0,
-    unknown: 0,
-  };
-  for (const key of keys) {
-    counts[resolveKeyStatus(key)] += 1;
-  }
-
-  return counts;
-};

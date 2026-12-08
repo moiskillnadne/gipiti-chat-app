@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { browserClipboard, writeTextToClipboard } from "../_lib/clipboard";
 
 const COPIED_RESET_MS = 2000;
@@ -14,7 +20,13 @@ export type CopyToClipboard = {
   copy: (text: string) => Promise<boolean>;
 };
 
-export const useCopyToClipboard = (): CopyToClipboard => {
+/**
+ * `containerRef` is the dialog the copy button is in: the fallback copy needs
+ * its temporary field inside it (see `copyWithSelectionIn`).
+ */
+export const useCopyToClipboard = (
+  containerRef?: RefObject<HTMLElement | null>
+): CopyToClipboard => {
   const [isCopied, setIsCopied] = useState(false);
   const [hasEverCopied, setHasEverCopied] = useState(false);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -28,20 +40,29 @@ export const useCopyToClipboard = (): CopyToClipboard => {
     []
   );
 
-  const copy = useCallback(async (text: string): Promise<boolean> => {
-    const hasCopied = await writeTextToClipboard(text, browserClipboard());
-    if (!hasCopied) {
-      return false;
-    }
-    setIsCopied(true);
-    setHasEverCopied(true);
-    if (resetTimer.current) {
-      clearTimeout(resetTimer.current);
-    }
-    resetTimer.current = setTimeout(() => setIsCopied(false), COPIED_RESET_MS);
+  const copy = useCallback(
+    async (text: string): Promise<boolean> => {
+      const hasCopied = await writeTextToClipboard(
+        text,
+        browserClipboard(containerRef?.current ?? null)
+      );
+      if (!hasCopied) {
+        return false;
+      }
+      setIsCopied(true);
+      setHasEverCopied(true);
+      if (resetTimer.current) {
+        clearTimeout(resetTimer.current);
+      }
+      resetTimer.current = setTimeout(
+        () => setIsCopied(false),
+        COPIED_RESET_MS
+      );
 
-    return true;
-  }, []);
+      return true;
+    },
+    [containerRef]
+  );
 
   return { isCopied, hasEverCopied, copy };
 };

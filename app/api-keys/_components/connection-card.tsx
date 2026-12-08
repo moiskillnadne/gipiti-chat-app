@@ -45,7 +45,9 @@ export function ConnectionCard({ baseUrl }: ConnectionCardProps) {
       <div className={styles.kv}>
         <span className={styles.kvKey}>{t("baseUrl")}</span>
         <span className={styles.kvValue}>
-          <span className={styles.mono}>{baseUrl}</span>
+          <span className={styles.mono} translate="no">
+            {baseUrl}
+          </span>
           <CopyButton
             copiedLabel={t("copied")}
             idleLabel={t("copy")}

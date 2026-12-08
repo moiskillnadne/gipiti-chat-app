@@ -1,5 +1,10 @@
 import { type ExpiryChoice, resolveExpiresAt } from "./expiry";
-import { type LimitChoice, resolveSpendLimit } from "./spend-limit";
+import {
+  choiceFromLimitMinor,
+  isSameLimitChoice,
+  type LimitChoice,
+  resolveSpendLimit,
+} from "./spend-limit";
 
 /** The longest key name the API takes. */
 export const MAX_KEY_NAME_LENGTH = 64;
@@ -82,14 +87,28 @@ export const buildCreateRequest = (
 /**
  * Checks the details form and builds the patch with the fields that differ
  * from the stored key. An empty patch means there is nothing to save.
+ *
+ * A field the user left alone is neither checked nor sent: a stored limit
+ * above the cap the form puts on a typed amount must not block a rename, and
+ * a key with no expiry must not send `expiresAt: null` for a rename.
  */
 export const buildUpdatePatch = (
-  existing: { name: string; spendLimitMinor: number | null },
+  existing: {
+    name: string;
+    spendLimitMinor: number | null;
+    expiresAt: string | null;
+  },
   values: KeyFormValues,
   { minorUnits, now }: { minorUnits: number; now: Date }
 ): UpdateKeyBuild => {
   const nameError = validateName(values.name);
-  const limit = resolveSpendLimit(values.limit, minorUnits);
+  const isLimitUntouched = isSameLimitChoice(
+    values.limit,
+    choiceFromLimitMinor(existing.spendLimitMinor, minorUnits)
+  );
+  const limit = isLimitUntouched
+    ? ({ isValid: true, minor: existing.spendLimitMinor } as const)
+    : resolveSpendLimit(values.limit, minorUnits);
 
   if (nameError || !limit.isValid) {
     return {
@@ -106,13 +125,19 @@ export const buildUpdatePatch = (
   if (trimmedName !== existing.name) {
     patch.name = trimmedName;
   }
-  if (limit.minor !== existing.spendLimitMinor) {
+  if (!isLimitUntouched && limit.minor !== existing.spendLimitMinor) {
     patch.spendLimitMinor = limit.minor;
   }
   const expiresAt = resolveExpiresAt(values.expiry, now);
-  if (expiresAt !== undefined) {
+  const isAlreadyWithoutExpiry =
+    expiresAt === null && existing.expiresAt === null;
+  if (expiresAt !== undefined && !isAlreadyWithoutExpiry) {
     patch.expiresAt = expiresAt;
   }
 
   return { isValid: true, patch };
 };
+
+/** Whether the patch changes nothing, so no request is worth sending. */
+export const isEmptyPatch = (patch: UpdateKeyPatch): boolean =>
+  Object.keys(patch).length === 0;
