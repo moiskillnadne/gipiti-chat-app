@@ -1,6 +1,6 @@
 ---
 date: 2026-12-08
-status: accepted
+status: done
 session: c90625d5-a148-4c57-85b7-d48671f4e107
 ---
 
@@ -57,8 +57,8 @@ One request through the public API:
    so N parallel requests cannot each spend the whole balance), and the rest of the key's
    monthly limit. `max_tokens` missing or too large is lowered to what the budget pays
    for; if that is below a small floor, 402.
-5. Replace the short model id with the gateway id, force usage reporting in the stream,
-   forward, and pipe the answer back unchanged.
+5. Replace the short model id with the gateway id (the stream's usage is not forced: the
+   gateway sends it anyway, see the spike), forward, and pipe the answer back unchanged.
 6. Charge after the answer, also when the client went away mid-stream (the upstream is
    read to its end inside `after()`), with the key's id on the `Transaction` row. Release
    the hold and the slot after the charge.
@@ -118,7 +118,8 @@ source is used; details and the decisions taken from the spike are in
 `docs/plans/api-keys/spike-findings.md`. Two things differ from the text above: the
 `ai-reporting-user` header is not sent (it costs $0.000075 per request), and the answer
 is not piped back fully unchanged: the gateway's cost and routing metadata are removed
-from it.
+from it. A third: `stream_options.include_usage` is not forced, because the gateway sends
+usage and cost in the last chunk without it.
 
 ### PR 1. Keys: table, module, flag
 
@@ -143,7 +144,7 @@ from it.
 
 - `GET /me/api-keys` -> `{ items, access, limits: { maxKeys }, baseUrl, summary }`.
   A key on the wire: `{ id, name, displayKey, status (open enum: active, revoked,
-  expired), spendLimit (Money | null), spentThisMonth (Money), expiresAt, createdAt,
+  expired), spendLimit (Money | null), spentThisMonth (Money | null: null when the owner has no balance row), expiresAt, createdAt,
   lastUsedAt, revokedAt }`. `access.state` (open enum): `available`,
   `email_not_verified`, `no_balance`, `disabled`.
 - `POST /me/api-keys` `{ name, spendLimitMinor?, expiresAt?, password }` -> 201
@@ -188,7 +189,7 @@ from it.
 - `API_USAGE_MARKUP = 1.5` in `lib/billing/constants.ts`. `chargeUsage` takes optional
   `apiKeyId` and `markup` (default `USAGE_MARKUP`); the chat's calls are untouched.
 - `server/modules/billing/`: `TurnSlotKind` gains `api` with its own limit;
-  `getApiKeySpendSince` (sum of debits of a key; the month starts at 00:00 Moscow time
+  `sumApiKeySpendSince` (sum of debits of keys since an instant, with `getApiKeySpendThisMonth` in `server/modules/api-keys/` as its caller for the endpoints; the month starts at 00:00 Moscow time
   on the 1st); the budget check of step 4 above with the in-flight holds (Redis, with an
   in-memory fallback as the turn slots have).
 - `reserveApiBudget({ userId, apiKeyId, keySpendLimitMinor, wantedUsd, minimumUsd, ttlMs })`
@@ -231,7 +232,7 @@ from it.
 - `server/integrations/ai-gateway/`: catalog fetch with a zod schema, cached for an hour
   (Redis, in-memory fallback), the last good copy kept when a refresh fails.
 - `server/modules/public-api/`: `authenticate-key.ts`, `resolve-model.ts`,
-  `model-pricing.ts`, `errors.ts` (`{ error: { message, type, code } }`, Russian and
+  `model-pricing.ts`, `errors.ts` (`{ error: { message, type, code, param } }`, Russian and
   English text), `handle-models.ts`.
 - `app/api/public/v1/models/route.ts`; limiters per key, per account and per IP for bad
   keys. No CORS headers. Neither the key nor `Authorization` is ever logged.
@@ -354,7 +355,8 @@ from it.
   id over 128 characters are not retried. A real cost above the held amount logs
   `cost above the hold` (`heldMinor`, `costMinor`). Migration `0057` adds
   `transaction_user_api_created_idx` on `(user_id, created_at)` for API rows, for the usage
-  table's API filter in the next PR; nothing reads it yet.
+  table's API filter, which PR 8 reads (the planner assertions are in
+  `server/modules/billing/__integration__/list-transactions.integration.test.ts`).
   A known cost is charged before a non-streamed answer is sent; a missing
   one is looked up (8 s, then every 4 s, until 40 s) and finally replaced by the reserved
   budget, logged as `charged the estimate`, with the settlement started at once and handed
@@ -390,7 +392,8 @@ from it.
 - `/api-keys` added to `PROTECTED_ROUTE_PATTERNS` in `proxy.ts`; the page is
   `notFound()` when the flag is off.
 - Strings in `messages/ru.json` (`apiKeys.*`), error texts through
-  `client/shared/api/errors.ts`. Styles from the account pages' CSS module; components
+  `client/shared/api/api-key-error-message.ts` (`getApiKeyFormError`, `getRetryAfterMessage`) and
+  the `api.apiKey*` keys of `domain-error-keys.ts`. Styles from the account pages' CSS module; components
   under 200 lines.
 - Playwright e2e: create a key, see it once, revoke it.
 
@@ -478,8 +481,64 @@ steps, which I will list again at the end:
   filter) and every row carries `apiKeyName` (the key's current name; null for a chat row or a
   deleted key). Both are additive. `chat` means spends made in the app (`type = 'usage_debit'`
   and no key); top-ups, bonuses, refunds and pool resets appear only unfiltered. The per-user
-  partial index for `api` (`transaction_user_api_created_idx`) comes with migration 0057 of the
-  PR 6 branch.
+  partial index for `api` (`transaction_user_api_created_idx`) comes with migration 0057 (PR 6).
 - The usage page shows an "All / Chats / API" radio group only when `isApiKeysEnabled` is on;
   with it off nothing changes and no `source` is sent. The SWR key has a source slot, the cursor
   stack resets to the first page on a filter change, a key-made row reads "API · <name>".
+
+## Implementation notes: PR 9
+
+- Documentation and two tests; no production behaviour changes. `CLAUDE.md` gained the
+  section "Public API (API keys)" (routes, host and rewrites, flag, key, one request step by
+  step with the file of each step, charging, failures, BYOK, reasoning, limits, errors, logs,
+  tests), the management endpoints and the `source` / `apiKeyName` additions under "API v1",
+  the markup, `Transaction.api_key_id` and the monthly spend under "Billing", the revocation
+  of keys under "Authentication", the keys screens under "Web API client", the gateway
+  catalog under "AI integration", the two variables under "Environment Variables", and gotchas
+  14 to 20.
+- `app/api-keys/docs/_lib/__tests__/docs-lib.test.ts` now checks the docs page's error table
+  against `PUBLIC_API_ERRORS` both ways: every row names an existing code with its HTTP status,
+  and every code has a row or sits in the test's explicit list of exclusions (empty). Two
+  rows were missing and are added (`not_found` 404, `internal_error` 500, texts under
+  `apiKeys.docs.errors.rows` in `messages/ru.json`).
+- `list-transactions.integration.test.ts` asserts that the page query and the count query of
+  `source: "api"` use `transaction_user_api_created_idx`. The test seeds 42 rows of three
+  users (a fifth of them made through a key), no `ANALYZE`: statistics, from `ANALYZE` or from
+  autovacuum (which starts above 50 changed rows), outlive the truncate between tests and made
+  the existing planner tests of an almost empty table choose `transaction_user_id_idx`.
+
+## What was built differently from the plan
+
+- The spike found the cost in the answer itself, so the cost source order is the answer, the
+  generation lookup, the reserved budget, and the budget is charged only as a last resort.
+- The gateway's cost and routing metadata are removed from answers, so they are not piped back
+  unchanged; `stream_options.include_usage` is not forced; the `ai-reporting-user` header is
+  not sent.
+- Holds are fail-closed, with no in-memory fallback when Redis is configured (the plan said the
+  turn slots' fallback).
+- One handler (`handle-generation.ts`) for the three paid routes instead of
+  `handle-chat-completions.ts` and `handle-responses.ts`; `GET /cursor/v1/models` is a fourth
+  route; the front part of `handle-models.ts` is `authenticate-request.ts`.
+- Migrations are `0054` (key), `0055` (`api_key_id`), `0056` (one charge per generation) and
+  `0057` (the usage filter's index), not `0052` / `0053` as first numbered.
+- `AI_GATEWAY_PUBLIC_API_KEY` (a dedicated gateway key) and the OIDC token are credential
+  sources; `@vercel/functions/oidc` is not imported (Turbopack cannot resolve its optional AWS
+  peer), the two reads are repeated in `gateway-credential.ts`.
+- Refused inputs the plan did not list: file parts, `file_id` / `file_url`, non-image
+  `data:` URLs, `previous_response_id`, `conversation`, `prompt`, hosted tools, `background`.
+  Stripped from requests: `models`, `provider`, `providerOptions`, `service_tier`.
+- Reasoning tokens: an effort-only reserve of 32 000 tokens for providers that count thinking
+  on top of the cap; the estimate prices the highest tier, doubled when the price varies by
+  provider.
+- BYOK generations are billed at the market cost (the highest of the amounts present), the
+  chat's rule since GIPITI-267.
+- `chargeUsage` gained `reference`; a unique partial index allows one charge per generation,
+  and a charge is retried only when a second debit is impossible.
+- Upstream 429 is 503 with `Retry-After: 5`; 401, 402, 403, other 4xx and 5xx are 502.
+- One deadline (700 s from the forward) and no idle timeout; the request log is one line
+  per request.
+- A key's `spentThisMonth` is `null` for an owner without a balance row; the "API" card shows
+  the month's spend of all keys, not seven days.
+- Not built (second stage, as the plan said): `POST /messages`, pausing a key after a series of
+  bad requests, GitHub secret scanning registration, a public developer page. Live clients
+  (Cursor, Dictator) are not yet tried with a real key.
