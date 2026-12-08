@@ -14,6 +14,8 @@ import {
   priceForCurrency,
 } from "@/server/modules/billing/subscriptions";
 import { isSubscriptionPurchaseAllowed } from "@/server/modules/billing/tester-plans";
+import { toLogSafePlan } from "@/server/webhooks/cloudpayments/log-safe-rows";
+
 import {
   findTopupIntent,
   parseWebhookData,
@@ -140,7 +142,12 @@ export async function handleCheckWebhook(
 
   const sub = await getSubscriptionByCode(planName);
 
-  console.log("[CloudPayments:Check] Plan:", planName, "Subscription:", sub);
+  console.log(
+    "[CloudPayments:Check] Plan:",
+    planName,
+    "Subscription:",
+    toLogSafePlan(sub)
+  );
 
   if (!sub || !sub.isActive) {
     console.error(`[CloudPayments:Check] Invalid plan: ${planName}`);

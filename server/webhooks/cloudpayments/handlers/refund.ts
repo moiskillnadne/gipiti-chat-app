@@ -10,6 +10,7 @@ import { cancelSubscription } from "@/server/integrations/cloudpayments/cloudpay
 import type { CloudPaymentsRefundWebhook } from "@/server/integrations/cloudpayments/cloudpayments-types";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { applyPaymentRefund } from "@/server/modules/billing/refund";
+import { toLogSafePayload } from "@/server/webhooks/cloudpayments/log-safe-payload";
 
 import { toNumber, toTransactionId } from "./utils";
 
@@ -38,7 +39,7 @@ export async function handleRefundWebhook(
   if (!(refundTransactionId && paymentTransactionId) || !amountValue) {
     console.error(
       `${LOG_PREFIX} Malformed refund payload, manual reconciliation required:`,
-      JSON.stringify(payload)
+      JSON.stringify(toLogSafePayload(payload))
     );
     return Response.json({ code: 0 });
   }
