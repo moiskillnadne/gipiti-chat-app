@@ -558,15 +558,15 @@ describe("a streamed request that does not end by itself", () => {
 
   /** A body that sends `events` and then neither ends nor errors. */
   const stallingUpstream = (
-    events: Uint8Array[],
+    initialChunks: Uint8Array[],
     headers: Record<string, string> = {}
   ): { response: Response; cancelled: () => boolean } => {
     let isCancelled = false;
     const response = new Response(
       new ReadableStream<Uint8Array>({
         start(controller) {
-          for (const event of events) {
-            controller.enqueue(event);
+          for (const chunk of initialChunks) {
+            controller.enqueue(chunk);
           }
         },
         cancel() {

@@ -19,6 +19,10 @@ export const DEFAULT_STREAM_LIMITS: StreamLimits = {
   deadlineMs: STREAM_DEADLINE_MS,
 };
 
+const ignoreFailure = (): void => {
+  // Nobody is left to tell.
+};
+
 export type TimedRead =
   | { kind: "chunk"; value: Uint8Array }
   | { kind: "done" }
@@ -55,7 +59,7 @@ export const readWithLimits = async ({
   });
   const read = reader.read();
   // If the timer wins, a later failure of this read has nobody to tell.
-  read.catch(() => {});
+  read.catch(ignoreFailure);
 
   try {
     return await Promise.race([

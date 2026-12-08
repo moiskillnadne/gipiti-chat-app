@@ -279,25 +279,63 @@ from it.
   is not imported: its entry pulls an optional AWS peer that Turbopack cannot resolve
   (the build failed), so the two reads are repeated in `gateway-credential.ts`. No
   credential is a 503 `service_unavailable`.
-- **Estimate.** Input tokens = ceil(UTF-8 bytes of the body / 3) + 2 000 per `data:` URL
-  (replaced by a marker first); an over-estimate on purpose. Output cap = the client's
-  `max_completion_tokens`/`max_tokens` (chat) or `max_output_tokens` (Responses), the
-  lowest if both are given, else 16 384; `n` (1..8) multiplies the output side. Wanted =
-  input x highest input price + cap x n x highest output price; minimum uses 256 tokens.
-  After the reservation the cap sent upstream is the lower of the requested and what the
-  held budget pays for; below 256 the answer is 402. Every cap field the client set is
-  lowered; with none, `max_tokens` (chat) or `max_output_tokens` is added.
+- **Estimate.** Input tokens = ceil(UTF-8 bytes of the body / 3) + 3 000 per image part
+  (`TOKENS_PER_IMAGE`); an over-estimate on purpose. The walk is structural: only a part
+  typed `image_url` / `input_image` whose URL is an inline `data:image/` or a remote
+  `http(s)` image is flat-priced (its URL is left out of the byte count); every other
+  string, including any other `data:` URL (`file_data`, `input_audio.data`, text that
+  starts with `data:,`), counts by its full length. Output cap = the lowest of
+  `max_completion_tokens`, `max_tokens` and `max_output_tokens` the client gave (all three
+  validated on every route and shape), else 16 384; `n` (1..8) multiplies the output side.
+  A reasoning budget the client asked for (`reasoning.max_tokens`, `thinking.budget_tokens`,
+  `thinking.budgetTokens`) is lowered to at most the cap and added to the output tokens
+  priced. Wanted = input x highest input price + (cap + budget) x n x highest output
+  price; minimum uses 256 tokens. After the reservation the cap sent upstream is the lower
+  of the requested and what the held budget pays for; below 256 the answer is 402. Every
+  cap field the client set is lowered, a reasoning budget is lowered to the cap, and the
+  shape's own field (`max_tokens` for chat, `max_output_tokens`) is added when the client
+  gave none of its shape's.
+- **Refused inputs (400 `invalid_request`, `param` names the field, bilingual message).**
+  Inputs the gateway would fetch or bill outside the request's bytes: any string
+  `file_id` or `file_url` (a file part, `input_file`, `input_image`), and on Responses
+  `previous_response_id`, `conversation` and `prompt`; the client must send the content
+  inline. Hosted tools: any tool whose `type` is not `function` (a tool with no `type` is
+  allowed when it has a `function` key), so `web_search`, `web_search_preview`,
+  `code_interpreter`, `image_generation`, `file_search`, `computer_use`, `mcp`, `custom`
+  are refused with `param: "tools"`, and so is a top-level `web_search_options`. A
+  doubt: the exact flat tool `type` Cursor sends is still unknown (the spike used
+  `function`); a Cursor tool with another `type` is refused until it is seen.
 - **Stripped from requests** (source: the gateway's OpenAI Chat Completions configuration
   page, `/docs/ai-gateway/sdks-and-apis/openai-chat-completions/advanced`): the top-level
-  `models` (fallbacks) and `provider` (`sort` shorthand), and `providerOptions.gateway`
-  whole (`order`, `only`, `sort`, `models`, `byok`, `providerTimeouts`, `caching`,
-  reporting fields). `providerOptions` of the model's own provider pass through.
-  `background: true` is a 400. The `ai-reporting-user` header is not sent.
+  `models` (fallbacks) and `provider` (`sort` shorthand), `providerOptions` whole (the
+  gateway's routing options and the model providers' own switches for priced extras: a
+  thinking budget, hosted search, a priority tier, none of which the estimate sees), and
+  `service_tier`. Responses are sent with `store: false`. `background: true` is a 400. The
+  `ai-reporting-user` header is not sent.
 - **Upstream statuses.** 400, 404, 413, 422 pass through (sanitised; a non-JSON body is
   replaced by the API's own error); 429 becomes 503 with `Retry-After: 5`; 401, 402, 403,
   other 4xx and every 5xx become 502 `upstream_error` and are logged without the body.
-  None of them charges. A network failure or a timeout of the headers (120 s) is 502.
-- **Settlement.** A known cost is charged before a non-streamed answer is sent; a missing
+  None of them charges. A network failure is 502 (see Settlement for who is charged).
+- **Settlement.** The gateway's `x-generation-id` header is read before any body byte and
+  seeds the settlement, so a lookup is possible whatever the body delivers. A non-streamed
+  request waits 700 s for the headers (`GATEWAY_HEADERS_TIMEOUT_MS`, under the route's 800
+  s). If they never come the gateway may be generating: 502 `upstream_error`, and the
+  reserved budget is charged as cost unknown (`charged the estimate`, `reason: timeout`;
+  there is no id to look up). A failure that provably came before the request was sent
+  (`NOT_SENT_ERROR_CODES` in `gateway-http.ts`: ENOTFOUND, EAI_AGAIN, ECONNREFUSED,
+  EHOSTUNREACH, ENETUNREACH, ENETDOWN, EADDRNOTAVAIL, UND_ERR_CONNECT_TIMEOUT and the TLS
+  certificate errors, read from `cause` and `AggregateError.errors`) is 502 and no
+  charge; any other failure after the send is 502, no charge, logged as `upstream failed
+  after send, not charged`. A relayed stream ends after 120 s without a byte or 700 s from
+  the forward (`stream-limits.ts`): the upstream is cancelled, the client's stream closed
+  (no `[DONE]`), the timer that fired is logged (`stream stopped`) and the request is
+  settled as below; an event over 24 MB does the same and its bytes are dropped, never
+  forwarded. A cost is `gatewayCost` when positive, else a positive `cost`; a final 0 for a
+  priced model charges nothing and logs `zero cost for a priced model`. A generation id
+  over 128 characters is charged without the reference. A unique index (migration `0056`,
+  `reference_type = 'gateway_generation'`) allows one charge per generation: a unique
+  violation is "already charged", any other charge error is retried once after 500 ms.
+  A known cost is charged before a non-streamed answer is sent; a missing
   one is looked up (8 s, then every 4 s, until 40 s) and finally replaced by the reserved
   budget, logged as `charged the estimate`, with the settlement started at once and handed
   to `runAfterResponse`. A stream is pumped to its end whether or not the client is

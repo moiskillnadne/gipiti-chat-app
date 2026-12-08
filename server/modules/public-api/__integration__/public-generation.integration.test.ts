@@ -23,6 +23,7 @@ import {
   createApiBudgetHoldStore,
   createMemoryHoldBackend,
 } from "@/server/modules/billing/api-budget-holds";
+// biome-ignore lint/performance/noNamespaceImport: vi.spyOn needs the module object
 import * as balanceModule from "@/server/modules/billing/balance";
 import { chargeUsage } from "@/server/modules/billing/balance";
 import {
