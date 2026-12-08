@@ -113,6 +113,13 @@ table. The plan below holds for all three; only `charge-api-usage.ts` differs. I
 spike shows that none of the three gives a trustworthy cost, the work stops and the
 owner is asked.
 
+**Outcome (2026-12-08):** the cost is in the answer itself, in every mode, so the first
+source is used; details and the decisions taken from the spike are in
+`docs/plans/api-keys/spike-findings.md`. Two things differ from the text above: the
+`ai-reporting-user` header is not sent (it costs $0.000075 per request), and the answer
+is not piped back fully unchanged: the gateway's cost and routing metadata are removed
+from it.
+
 ### PR 1. Keys: table, module, flag
 
 > Note: the plan said `0052_api_key.sql`; main has moved on (`0052_chat_model_id`,
