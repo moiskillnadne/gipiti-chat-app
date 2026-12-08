@@ -63,6 +63,10 @@ const getProxiedAddress = (headers: Headers): string | null => {
   return proxiedAddress && isIP(proxiedAddress) !== 0 ? proxiedAddress : null;
 };
 
+/** Whether the platform address is one of our proxies (IPv4-mapped form too). */
+const isTrustedProxyAddress = (platformAddress: string): boolean =>
+  TRUSTED_PROXY_IPS.has(platformAddress.replace(IPV4_MAPPED_PREFIX, ""));
+
 const warnUntrustedProxyRequest = (): void => {
   if (hasWarnedUntrustedProxyRequest) {
     return;
@@ -116,7 +120,7 @@ export const getClientIp = (headers: Headers): string | null => {
     return null;
   }
 
-  if (!TRUSTED_PROXY_IPS.has(platformAddress.replace(IPV4_MAPPED_PREFIX, ""))) {
+  if (!isTrustedProxyAddress(platformAddress)) {
     return platformAddress;
   }
 
@@ -128,6 +132,23 @@ export const getClientIp = (headers: Headers): string | null => {
   }
 
   return proxiedAddress;
+};
+
+/**
+ * Whether the request reached us through one of `TRUSTED_PROXY_IPS`. It is
+ * used to choose where the browser sends upload bytes: a visitor behind our
+ * proxy cannot always reach the Blob store directly.
+ *
+ * The proxy secret is not checked. Vercel writes the platform address from the
+ * TCP peer, so the address alone proves the connection came from the proxy;
+ * the secret only vouches for the visitor's address in `x-gipiti-client-ip`,
+ * which is not read here. Nothing is gained by faking it: a request that is not
+ * from the proxy gets the store's own URL, as before.
+ */
+export const isFromTrustedProxy = (headers: Headers): boolean => {
+  const platformAddress = getPlatformAddress(headers);
+
+  return platformAddress !== null && isTrustedProxyAddress(platformAddress);
 };
 
 /**

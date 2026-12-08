@@ -170,6 +170,37 @@ describe("POST /uploads", () => {
     expect(initiateUpload).toHaveBeenCalledExactlyOnceWith({
       userId: USER_ID,
       ...START_BODY,
+      isBehindUploadFront: false,
+    });
+  });
+
+  it("tells the service the request came through our proxy", async () => {
+    // Act
+    await call("POST", "/uploads", {
+      headers: { ...BEARER, "x-forwarded-for": "193.233.231.180" },
+      body: START_BODY,
+    });
+
+    // Assert
+    expect(initiateUpload).toHaveBeenCalledExactlyOnceWith({
+      userId: USER_ID,
+      ...START_BODY,
+      isBehindUploadFront: true,
+    });
+  });
+
+  it("does not take a visitor's own address for the proxy", async () => {
+    // Act
+    await call("POST", "/uploads", {
+      headers: { ...BEARER, "x-forwarded-for": "203.0.113.7" },
+      body: START_BODY,
+    });
+
+    // Assert
+    expect(initiateUpload).toHaveBeenCalledExactlyOnceWith({
+      userId: USER_ID,
+      ...START_BODY,
+      isBehindUploadFront: false,
     });
   });
 

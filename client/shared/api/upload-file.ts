@@ -190,19 +190,40 @@ const completeWithRetries = async (
   }
 };
 
+/** `same_origin` when the bytes went to this site, else the store itself. */
+const getPutTarget = (requestUrl: string): "same_origin" | "store" => {
+  if (typeof window === "undefined") {
+    return "store";
+  }
+
+  try {
+    return new URL(requestUrl).origin === window.location.origin
+      ? "same_origin"
+      : "store";
+  } catch {
+    return "store";
+  }
+};
+
 /**
  * One log entry for an upload whose bytes did not reach the store (a blocked
  * host, a timeout, an HTTP error): the purpose, what the store answered, the
- * API code, the size and the type. Never the name, a URL or a token.
+ * API code, the size, the type and `target`: whether the bytes went to this
+ * site (the upload front behind our proxy) or to the store's own host. Never
+ * the name, a URL or a token.
  */
 const logFailedPut = (
   file: File,
   purpose: UploadPurpose,
-  put: PutOutcome,
-  error: unknown
+  {
+    put,
+    error,
+    requestUrl,
+  }: { put: PutOutcome; error: unknown; requestUrl: string }
 ): void => {
   clientLog.error("Upload failed: the store did not take the file", {
     purpose,
+    target: getPutTarget(requestUrl),
     put: put.kind === "sent" ? { kind: put.kind, status: put.status } : put,
     errorCode: getApiErrorCode(error),
     sizeBytes: file.size,
@@ -268,7 +289,11 @@ export const uploadFile = async (
     return { status: "aborted" };
   }
   if (!isPutSuccessful(put)) {
-    logFailedPut(file, purpose, put, outcome.error);
+    logFailedPut(file, purpose, {
+      put,
+      error: outcome.error,
+      requestUrl: started.upload.url,
+    });
   }
 
   return { status: "failed", error: outcome.error, put };

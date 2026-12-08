@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getClientIp, toRateLimitIpKey } from "@/server/http/client-ip";
+import {
+  getClientIp,
+  isFromTrustedProxy,
+  toRateLimitIpKey,
+} from "@/server/http/client-ip";
 
 // Keeps the expected warning out of the test output.
 const silence = (): void => {
@@ -60,6 +64,49 @@ describe("getClientIp", () => {
 
     // Assert
     expect(clientIp).toBeNull();
+  });
+});
+
+describe("isFromTrustedProxy", () => {
+  it.each([
+    ["the proxy address", { "x-forwarded-for": "193.233.231.180" }],
+    [
+      "the proxy first in a list",
+      { "x-forwarded-for": "193.233.231.180, 10.0.0.1" },
+    ],
+    [
+      "the proxy as an IPv4-mapped address",
+      { "x-forwarded-for": "::ffff:193.233.231.180" },
+    ],
+    ["the proxy in x-real-ip alone", { "x-real-ip": "193.233.231.180" }],
+  ])("is true for %s, without any secret header", (_case, entries) => {
+    // Act
+    const isProxy = isFromTrustedProxy(headersOf(entries));
+
+    // Assert
+    expect(isProxy).toBe(true);
+  });
+
+  it.each([
+    ["another address", { "x-forwarded-for": "203.0.113.7" }],
+    [
+      "the proxy only as a later entry",
+      { "x-forwarded-for": "203.0.113.7, 193.233.231.180" },
+    ],
+    [
+      "the proxy named only in x-gipiti-client-ip",
+      {
+        "x-forwarded-for": "203.0.113.7",
+        "x-gipiti-client-ip": "193.233.231.180",
+      },
+    ],
+    ["no headers", {}],
+  ])("is false for %s", (_case, entries) => {
+    // Act
+    const isProxy = isFromTrustedProxy(headersOf(entries));
+
+    // Assert
+    expect(isProxy).toBe(false);
   });
 });
 

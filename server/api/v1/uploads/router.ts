@@ -4,6 +4,7 @@ import {
   toStartUploadDto,
 } from "@/server/api/v1/_mappers/upload";
 import { v1 } from "@/server/api/v1/implementer";
+import { isFromTrustedProxy } from "@/server/http/client-ip";
 import { completeUpload } from "@/server/modules/uploads/complete-upload";
 import { initiateUpload } from "@/server/modules/uploads/initiate-upload";
 
@@ -17,6 +18,7 @@ export const uploadsRouter = {
         filename: input.filename,
         sizeBytes: input.sizeBytes,
         mediaType: input.mediaType,
+        isBehindUploadFront: isFromTrustedProxy(context.request.headers),
       });
 
       switch (result.status) {

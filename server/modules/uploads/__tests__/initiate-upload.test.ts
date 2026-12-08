@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { checkUploadStartRateLimit } from "@/server/http/rate-limit";
+import { getUploadFrontUrl } from "@/server/integrations/blob/blob-config";
 import { signClientUpload } from "@/server/integrations/blob/client-upload";
 import { initiateUpload } from "@/server/modules/uploads/initiate-upload";
 import { countPendingUploadsOfUser } from "@/server/modules/uploads/queries/count-pending-uploads";
@@ -16,6 +17,9 @@ vi.mock("@/server/db/connection", () => ({ db: {} }));
 vi.mock("@/server/http/rate-limit", () => ({
   checkUploadStartRateLimit: vi.fn(),
   getRateLimitResetSeconds: vi.fn(() => 42),
+}));
+vi.mock("@/server/integrations/blob/blob-config", () => ({
+  getUploadFrontUrl: vi.fn(),
 }));
 vi.mock("@/server/integrations/blob/client-upload", () => ({
   signClientUpload: vi.fn(),
@@ -42,6 +46,7 @@ beforeEach(() => {
   vi.mocked(checkUploadStartRateLimit).mockResolvedValue({ success: true });
   vi.mocked(signClientUpload).mockResolvedValue(REQUEST);
   vi.mocked(countPendingUploadsOfUser).mockResolvedValue(0);
+  vi.mocked(getUploadFrontUrl).mockReturnValue(null);
 });
 
 afterEach(() => {
@@ -57,6 +62,7 @@ describe("initiateUpload", () => {
       filename: "Отчёт.pdf",
       sizeBytes: 1000,
       mediaType: "application/pdf",
+      isBehindUploadFront: false,
     });
 
     // Assert
@@ -99,6 +105,7 @@ describe("initiateUpload", () => {
       filename: "data.csv",
       sizeBytes: 10,
       mediaType: "application/vnd.ms-excel",
+      isBehindUploadFront: false,
     });
 
     // Assert
@@ -113,6 +120,7 @@ describe("initiateUpload", () => {
       filename: "big.pdf",
       sizeBytes: 10 * 1024 * 1024 + 1,
       mediaType: "application/pdf",
+      isBehindUploadFront: false,
     });
 
     // Assert
@@ -132,6 +140,7 @@ describe("initiateUpload", () => {
       filename: "big.pdf",
       sizeBytes: 24 * 1024 * 1024,
       mediaType: "application/pdf",
+      isBehindUploadFront: false,
     });
 
     // Assert
@@ -148,6 +157,7 @@ describe("initiateUpload", () => {
       purpose: "chat_attachment",
       filename: "big.zip",
       sizeBytes: 11 * 1024 * 1024,
+      isBehindUploadFront: false,
     });
 
     // Assert
@@ -162,6 +172,7 @@ describe("initiateUpload", () => {
       filename: "photo.png",
       sizeBytes: 10,
       mediaType: "image/png",
+      isBehindUploadFront: false,
     });
 
     // Assert
@@ -183,6 +194,7 @@ describe("initiateUpload", () => {
       filename: "a.pdf",
       sizeBytes: 10,
       mediaType: "application/pdf",
+      isBehindUploadFront: false,
     });
 
     // Assert
@@ -199,6 +211,7 @@ describe("initiateUpload", () => {
       filename: "empty.pdf",
       sizeBytes: 0,
       mediaType: "application/pdf",
+      isBehindUploadFront: false,
     });
 
     // Assert
@@ -214,6 +227,7 @@ describe("initiateUpload", () => {
       filename: "scan.pdf",
       sizeBytes: 10,
       mediaType: "application/octet-stream",
+      isBehindUploadFront: false,
     });
 
     // Assert
@@ -231,6 +245,7 @@ describe("initiateUpload", () => {
       filename: "scan",
       sizeBytes: 10,
       mediaType: "application/pdf",
+      isBehindUploadFront: false,
     });
 
     // Assert
@@ -252,6 +267,7 @@ describe("initiateUpload", () => {
       filename: "a.pdf",
       sizeBytes: 10,
       mediaType: "application/pdf",
+      isBehindUploadFront: false,
     });
 
     // Assert
@@ -273,6 +289,7 @@ describe("initiateUpload", () => {
       filename: "a.pdf",
       sizeBytes: 10,
       mediaType: "application/pdf",
+      isBehindUploadFront: false,
     });
 
     // Assert
@@ -280,6 +297,56 @@ describe("initiateUpload", () => {
     expect(countPendingUploadsOfUser).toHaveBeenCalledWith({
       userId: USER_ID,
       since: new Date(NOW.getTime() - UPLOAD_COMPLETION_WINDOW_MS),
+    });
+  });
+
+  describe("the upload front", () => {
+    const FRONT_URL = "https://front.example.test/_blob-upload";
+    const startWith = (isBehindUploadFront: boolean) =>
+      initiateUpload({
+        userId: USER_ID,
+        purpose: "chat_attachment",
+        filename: "file.pdf",
+        sizeBytes: 1000,
+        mediaType: "application/pdf",
+        isBehindUploadFront,
+      });
+
+    it("signs for the front when behind it and the variable is set", async () => {
+      // Arrange
+      vi.mocked(getUploadFrontUrl).mockReturnValue(FRONT_URL);
+
+      // Act
+      await startWith(true);
+
+      // Assert
+      expect(vi.mocked(signClientUpload).mock.calls[0][0].baseUrl).toBe(
+        FRONT_URL
+      );
+    });
+
+    it("signs for the store when behind the front but the variable is unset", async () => {
+      // Act
+      await startWith(true);
+
+      // Assert
+      expect(
+        vi.mocked(signClientUpload).mock.calls[0][0].baseUrl
+      ).toBeUndefined();
+    });
+
+    it("signs for the store and does not read the variable when not behind the front", async () => {
+      // Arrange
+      vi.mocked(getUploadFrontUrl).mockReturnValue(FRONT_URL);
+
+      // Act
+      await startWith(false);
+
+      // Assert
+      expect(
+        vi.mocked(signClientUpload).mock.calls[0][0].baseUrl
+      ).toBeUndefined();
+      expect(getUploadFrontUrl).not.toHaveBeenCalled();
     });
   });
 });
