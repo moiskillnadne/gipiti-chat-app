@@ -45,7 +45,7 @@ export type CostEstimate = {
 
 export type EstimateResult =
   | { kind: "ok"; estimate: CostEstimate }
-  | { kind: "invalid"; message: string; param: string };
+  | { kind: "invalid"; message: string; param: string; toolType?: string };
 
 /**
  * Which API shape a body is. A route that serves one shape decides; the

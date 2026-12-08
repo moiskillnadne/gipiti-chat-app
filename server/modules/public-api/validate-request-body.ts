@@ -6,7 +6,12 @@
  */
 import type { RequestShape } from "@/server/modules/public-api/estimate-cost";
 
-export type InvalidRequestField = { param: string; message: string };
+export type InvalidRequestField = {
+  param: string;
+  message: string;
+  /** The type of a refused hosted tool, for the log; a plain identifier. */
+  toolType?: string;
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -146,6 +151,44 @@ const isFunctionTool = (tool: unknown): boolean =>
 const HOSTED_TOOLS_MESSAGE =
   "Встроенные инструменты (web_search, code_interpreter, file_search и другие) пока не поддерживаются: допустимы только функции. / Hosted tools (web_search, code_interpreter, file_search and others) are not supported yet: only function tools are allowed.";
 
+/** A tool `type` safe to repeat back: the client's own short identifier. */
+const SAFE_TOOL_TYPE = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/** A tool's `type` when it is a plain identifier, else null. */
+const readSafeToolType = (tool: unknown): string | null => {
+  const type = isRecord(tool) ? tool.type : undefined;
+
+  return typeof type === "string" && SAFE_TOOL_TYPE.test(type) ? type : null;
+};
+
+/** Names the refused tool's type, so a client sees which tool to turn off. */
+const hostedToolMessage = (type: string | null): string => {
+  if (type === null) {
+    return HOSTED_TOOLS_MESSAGE;
+  }
+
+  return `Встроенный инструмент «${type}» пока не поддерживается: допустимы только функции (type: "function"). / The hosted tool "${type}" is not supported yet: only function tools (type: "function") are allowed.`;
+};
+
+/** The first tool that is not a function tool, as a refusal, or null. */
+const findHostedTool = (tools: unknown): InvalidRequestField | null => {
+  if (!Array.isArray(tools)) {
+    return { param: "tools", message: HOSTED_TOOLS_MESSAGE };
+  }
+  const index = tools.findIndex((tool) => !isFunctionTool(tool));
+  if (index === -1) {
+    return null;
+  }
+
+  const toolType = readSafeToolType(tools[index]);
+
+  return {
+    param: `tools[${index}]`,
+    message: hostedToolMessage(toolType),
+    ...(toolType === null ? {} : { toolType }),
+  };
+};
+
 /**
  * The first unsupported input of a body, or null. The gateway bills hosted
  * tools and stored-reference reads on top of the tokens, and neither is in
@@ -166,11 +209,9 @@ export const findUnsupportedInput = (
   if (isPresent(body.web_search_options)) {
     return { param: "web_search_options", message: HOSTED_TOOLS_MESSAGE };
   }
-  if (
-    isPresent(body.tools) &&
-    (!Array.isArray(body.tools) || !body.tools.every(isFunctionTool))
-  ) {
-    return { param: "tools", message: HOSTED_TOOLS_MESSAGE };
+  const hostedTool = isPresent(body.tools) ? findHostedTool(body.tools) : null;
+  if (hostedTool) {
+    return hostedTool;
   }
 
   for (const field of CONTENT_FIELDS) {

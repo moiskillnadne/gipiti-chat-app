@@ -1,9 +1,8 @@
 import dash from "@/app/subscription/_components/dashboard.module.css";
 import { getTranslations } from "@/lib/i18n/translate";
-import keysStyles from "../../_components/api-keys.module.css";
-import { CopyValue } from "./copy-value";
 import styles from "./docs.module.css";
 import { RichLine } from "./rich-line";
+import { UrlField } from "./url-field";
 
 type CursorCardProps = { cursorBaseUrl: string };
 
@@ -29,19 +28,12 @@ export async function CursorCard({ cursorBaseUrl }: CursorCardProps) {
           </li>
         ))}
       </ol>
-      <div className={keysStyles.kv}>
-        <span className={keysStyles.kvKey}>{t("urlLabel")}</span>
-        <span className={keysStyles.kvValue}>
-          <span className={keysStyles.mono} translate="no">
-            {cursorBaseUrl}
-          </span>
-          <CopyValue
-            copiedLabel={tGeneric("copied")}
-            idleLabel={tGeneric("copy")}
-            value={cursorBaseUrl}
-          />
-        </span>
-      </div>
+      <UrlField
+        copiedLabel={tGeneric("copied")}
+        copyLabel={tGeneric("copy")}
+        label={t("urlLabel")}
+        url={cursorBaseUrl}
+      />
       <p className={styles.note}>
         <RichLine message={t("urlNote")} />
       </p>

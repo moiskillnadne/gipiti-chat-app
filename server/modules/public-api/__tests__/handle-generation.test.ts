@@ -1324,3 +1324,103 @@ describe("what never reaches a log", () => {
     expect(logged.toLowerCase()).not.toContain("authorization");
   });
 });
+
+describe("the log line of a refusal", () => {
+  it("logs a refused hosted tool as a warning with its field and type", async () => {
+    // Act
+    const response = await post(
+      chatBody({
+        tools: [
+          { type: "function", function: { name: "f" } },
+          { type: "web_search" },
+        ],
+      })
+    );
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(console.info).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledWith(
+      "[public-api] request",
+      expect.objectContaining({
+        status: 400,
+        errorCode: "invalid_request",
+        errorParam: "tools[1]",
+        errorSource: "api",
+        refusedToolType: "web_search",
+      })
+    );
+    expect(loggedText()).not.toContain(SECRET_PROMPT);
+  });
+
+  it("logs the code and field of a gateway refusal that is passed through", async () => {
+    // Arrange
+    forward.mockResolvedValue(
+      jsonUpstream(
+        {
+          error: {
+            message: SECRET_ANSWER,
+            type: "invalid_request_error",
+            code: "invalid_value",
+            param: "tools.0.type",
+          },
+        },
+        400
+      )
+    );
+
+    // Act
+    await post(chatBody());
+
+    // Assert
+    expect(console.warn).toHaveBeenCalledWith(
+      "[public-api] request",
+      expect.objectContaining({
+        status: 400,
+        errorCode: "invalid_value",
+        errorParam: "tools.0.type",
+        errorSource: "gateway",
+        refusedToolType: null,
+      })
+    );
+    expect(loggedText()).not.toContain(SECRET_ANSWER);
+  });
+
+  it("logs a hidden gateway failure as an error", async () => {
+    // Arrange
+    forward.mockResolvedValue(jsonUpstream({ error: { message: "x" } }, 503));
+
+    // Act
+    await post(chatBody());
+
+    // Assert
+    expect(console.error).toHaveBeenCalledWith(
+      "[public-api] request",
+      expect.objectContaining({
+        status: 502,
+        errorCode: "upstream_error",
+        errorSource: "gateway",
+      })
+    );
+  });
+
+  it("leaves the error fields empty on a success", async () => {
+    // Arrange
+    forward.mockResolvedValue(jsonUpstream(CHAT_ANSWER));
+
+    // Act
+    await post(chatBody());
+
+    // Assert
+    expect(console.info).toHaveBeenCalledWith(
+      "[public-api] request",
+      expect.objectContaining({
+        status: 200,
+        errorCode: null,
+        errorParam: null,
+        errorSource: null,
+        refusedToolType: null,
+      })
+    );
+  });
+});
