@@ -15,6 +15,229 @@
   },
   "openapi": "3.1.1",
   "paths": {
+    "/api-models": {
+      "get": {
+        "description": "Prices per million tokens in the account's currency, the provider's price times the API markup, rounded up. Needs an access token or a browser session; an API key is not accepted here.\n\n403 `api_keys_unavailable` when the feature is off for the account. 503 when the provider's price list cannot be read.",
+        "operationId": "apiModels.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "description": "The id an API client sends as `model`.",
+                            "type": "string"
+                          },
+                          "inputPricePerMillion": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "amountMinor": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "currencyCode": {
+                                    "maxLength": 3,
+                                    "minLength": 3,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "amountMinor",
+                                  "currencyCode"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Per 1 000 000 input tokens, base price, in the account's currency, markup included. Null when the account has no balance or no exchange rate is known. Long contexts cost more."
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "outputPricePerMillion": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "amountMinor": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "currencyCode": {
+                                    "maxLength": 3,
+                                    "minLength": 3,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "amountMinor",
+                                  "currencyCode"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Per 1 000 000 output tokens; as above."
+                          },
+                          "provider": {
+                            "anyOf": [
+                              {
+                                "description": "One of: openai, google, anthropic, xai, bfl, recraft, klingai, bytedance, deepseek, perplexity, moonshotai, alibaba, meta, mistral, zai, minimax, xiaomi, microsoft. Clients must accept other values.",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "provider",
+                          "inputPricePerMillion",
+                          "outputPricePerMillion"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "markup": {
+                      "description": "The factor applied to the provider's price.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "markup"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: FORBIDDEN. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "403"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: SERVICE_UNAVAILABLE. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Models the public API serves, with prices",
+        "tags": [
+          "api-keys"
+        ]
+      }
+    },
     "/auth/email-verification/send": {
       "post": {
         "description": "Emails a 6-digit code, good for 30 minutes and 5 guesses, to the address of the signed-in account. The address is never taken from the request. A new code replaces the previous one. Needs an access token or a browser session.\n\n409 `already_verified`. 429 with `data.retryAfterSeconds` when a code was sent less than `cooldownSeconds` ago.",

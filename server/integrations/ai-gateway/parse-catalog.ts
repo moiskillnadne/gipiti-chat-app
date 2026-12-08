@@ -1,0 +1,166 @@
+import { z } from "zod/v4";
+
+const LANGUAGE_MODEL_TYPE = "language";
+
+/** One token-count tier: the price that applies from `minTokens` upwards. */
+export type GatewayPriceTier = {
+  minTokens: number;
+  usdPerToken: number;
+};
+
+/**
+ * What the app uses of a language model's price. Every number is USD per
+ * token (the catalog calls them strings; `0.00000025` is $0.25 per million).
+ * `null` means the catalog states no usable price; a model whose input or
+ * output price is null is never served.
+ */
+export type GatewayModelPricing = {
+  inputUsdPerToken: number | null;
+  outputUsdPerToken: number | null;
+  inputCacheReadUsdPerToken: number | null;
+  inputTiers: GatewayPriceTier[];
+  outputTiers: GatewayPriceTier[];
+  /** True when the price depends on the provider that serves the request. */
+  variesByProvider: boolean;
+};
+
+export type GatewayCatalogEntry = {
+  /** The gateway's id, `provider/model`. */
+  id: string;
+  name: string | null;
+  ownedBy: string | null;
+  pricing: GatewayModelPricing;
+};
+
+/** The language models of the catalog by gateway id. */
+export type GatewayCatalog = ReadonlyMap<string, GatewayCatalogEntry>;
+
+/** A price as the catalog writes it: a decimal string, or something else. */
+const parsePrice = (value: unknown): number | null => {
+  if (typeof value !== "string" || value.trim() === "") {
+    return null;
+  }
+  const parsed = Number(value);
+
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+};
+
+const tierSchema = z.object({
+  cost: z.unknown(),
+  min: z.number().optional(),
+});
+
+/**
+ * A tiers field that is present must parse completely: a dropped tier would
+ * make the highest known price too low, and the worst-case hold of a request
+ * too small. Null means "unreadable"; an absent field is an empty list.
+ */
+const parseTiers = (value: unknown): GatewayPriceTier[] | null => {
+  if (value === undefined) {
+    return [];
+  }
+  const parsedList = z.array(tierSchema).safeParse(value);
+  if (!parsedList.success) {
+    return null;
+  }
+
+  const tiers: GatewayPriceTier[] = [];
+  for (const tier of parsedList.data) {
+    const usdPerToken = parsePrice(tier.cost);
+    if (usdPerToken === null) {
+      return null;
+    }
+    tiers.push({ minTokens: tier.min ?? 0, usdPerToken });
+  }
+
+  return tiers;
+};
+
+// Strict about what the app uses (id, type), loose about the rest: the
+// catalog holds dozens of pricing keys of other model kinds and adds more.
+const rawPricingSchema = z.looseObject({
+  input: z.unknown().optional(),
+  output: z.unknown().optional(),
+  input_cache_read: z.unknown().optional(),
+  input_tiers: z.unknown().optional(),
+  output_tiers: z.unknown().optional(),
+  varies_by_provider: z.unknown().optional(),
+});
+
+const rawEntrySchema = z.looseObject({
+  id: z.string().min(1),
+  type: z.string(),
+  name: z.string().optional(),
+  owned_by: z.string().optional(),
+  pricing: rawPricingSchema.optional(),
+});
+
+const rawCatalogSchema = z.looseObject({ data: z.array(z.unknown()) });
+
+const isPositive = (price: number | null): price is number =>
+  price !== null && price > 0;
+
+const toEntry = (raw: z.infer<typeof rawEntrySchema>): GatewayCatalogEntry => {
+  const inputTiers = parseTiers(raw.pricing?.input_tiers);
+  const outputTiers = parseTiers(raw.pricing?.output_tiers);
+  const inputUsdPerToken = parsePrice(raw.pricing?.input);
+  const outputUsdPerToken = parsePrice(raw.pricing?.output);
+
+  // Warned once per catalog load (this runs when a body is parsed). Either
+  // way the model ends up with no price and is never served.
+  const hasUnreadableTiers = inputTiers === null || outputTiers === null;
+  if (hasUnreadableTiers) {
+    console.warn("[ai-gateway] catalog entry with unreadable price tiers", {
+      modelId: raw.id,
+    });
+  } else if (
+    (inputUsdPerToken !== null && !isPositive(inputUsdPerToken)) ||
+    (outputUsdPerToken !== null && !isPositive(outputUsdPerToken))
+  ) {
+    console.warn("[ai-gateway] catalog entry with a non-positive price", {
+      modelId: raw.id,
+    });
+  }
+
+  const isPriceUsable =
+    !hasUnreadableTiers &&
+    isPositive(inputUsdPerToken) &&
+    isPositive(outputUsdPerToken);
+
+  return {
+    id: raw.id,
+    name: raw.name ?? null,
+    ownedBy: raw.owned_by ?? null,
+    pricing: {
+      inputUsdPerToken: isPriceUsable ? inputUsdPerToken : null,
+      outputUsdPerToken: isPriceUsable ? outputUsdPerToken : null,
+      // A zero cached-read price alone is allowed.
+      inputCacheReadUsdPerToken: parsePrice(raw.pricing?.input_cache_read),
+      inputTiers: inputTiers ?? [],
+      outputTiers: outputTiers ?? [],
+      variesByProvider: raw.pricing?.varies_by_provider === true,
+    },
+  };
+};
+
+/**
+ * Reads the catalog's response body into language-model entries. One entry
+ * that does not fit the schema is skipped, not the whole catalog; a body that
+ * is not a catalog at all, or has no language model, is an error, so a
+ * broken response never replaces a good copy.
+ */
+export const parseGatewayCatalog = (body: unknown): GatewayCatalogEntry[] => {
+  const envelope = rawCatalogSchema.parse(body);
+  const entries = envelope.data.flatMap((candidate) => {
+    const parsed = rawEntrySchema.safeParse(candidate);
+
+    return parsed.success && parsed.data.type === LANGUAGE_MODEL_TYPE
+      ? [toEntry(parsed.data)]
+      : [];
+  });
+  if (entries.length === 0) {
+    throw new Error("The gateway catalog has no language model");
+  }
+
+  return entries;
+};

@@ -18,6 +18,16 @@ const VOICE_SESSION_START_WINDOW = "10 m";
 const API_KEY_CREATE_LIMIT = 10;
 const API_KEY_CREATE_WINDOW = "1 h";
 
+// Public API (/api/public/v1/*): requests per key and per account per sliding
+// window, and database lookups of keys that turned out not to work, per
+// client address (it bounds lookups of unknown hashes, not guessing: a key has
+// about 238 bits of entropy).
+const PUBLIC_API_KEY_LIMIT = 120;
+const PUBLIC_API_ACCOUNT_LIMIT = 300;
+const PUBLIC_API_WINDOW = "1 m";
+const PUBLIC_API_BAD_KEY_IP_LIMIT = 100;
+const PUBLIC_API_BAD_KEY_IP_WINDOW = "10 m";
+
 /** A new email verification code can be asked for once in this many seconds. */
 export const VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 
@@ -34,6 +44,9 @@ let chatRequestRateLimiter: Ratelimit | null = null;
 let uploadStartRateLimiter: Ratelimit | null = null;
 let voiceSessionStartRateLimiter: Ratelimit | null = null;
 let apiKeyCreateRateLimiter: Ratelimit | null = null;
+let publicApiKeyRateLimiter: Ratelimit | null = null;
+let publicApiAccountRateLimiter: Ratelimit | null = null;
+let publicApiBadKeyIpRateLimiter: Ratelimit | null = null;
 
 const upstashClient = getUpstashClient();
 if (upstashClient) {
@@ -139,6 +152,36 @@ if (upstashClient) {
     ),
     analytics: true,
     prefix: "ratelimit:api-key-create",
+  });
+
+  publicApiKeyRateLimiter = new Ratelimit({
+    redis: upstashClient,
+    limiter: Ratelimit.slidingWindow(PUBLIC_API_KEY_LIMIT, PUBLIC_API_WINDOW),
+    analytics: true,
+    prefix: "ratelimit:public-api-key",
+  });
+
+  publicApiAccountRateLimiter = new Ratelimit({
+    redis: upstashClient,
+    limiter: Ratelimit.slidingWindow(
+      PUBLIC_API_ACCOUNT_LIMIT,
+      PUBLIC_API_WINDOW
+    ),
+    analytics: true,
+    prefix: "ratelimit:public-api-account",
+  });
+
+  // Well-formed keys from one address that were unknown, revoked or expired.
+  // Once spent, that address is refused before the next key lookup, whatever
+  // key it brings: the limiter bounds database lookups of unknown hashes.
+  publicApiBadKeyIpRateLimiter = new Ratelimit({
+    redis: upstashClient,
+    limiter: Ratelimit.slidingWindow(
+      PUBLIC_API_BAD_KEY_IP_LIMIT,
+      PUBLIC_API_BAD_KEY_IP_WINDOW
+    ),
+    analytics: true,
+    prefix: "ratelimit:public-api-bad-key-ip",
   });
 }
 
@@ -570,3 +613,67 @@ export const checkVoiceSessionStartRateLimit = (
     policy: "fail-open",
     label: "voice session start",
   });
+
+/**
+ * Check if a public API key has used up its requests for the window. Allowed
+ * when the limiter cannot be checked: the money is protected by the budget
+ * check, not by this limit.
+ * @param apiKeyId The id of the key (never the key itself)
+ */
+export const checkPublicApiKeyRateLimit = (
+  apiKeyId: string
+): Promise<RateLimitResult> =>
+  checkLimit({
+    limiter: publicApiKeyRateLimiter,
+    key: apiKeyId,
+    policy: "fail-open",
+    label: "public api key",
+  });
+
+/**
+ * Check if an account has used up its public API requests for the window,
+ * across all its keys. Allowed when the limiter cannot be checked.
+ * @param userId The owner of the key
+ */
+export const checkPublicApiAccountRateLimit = (
+  userId: string
+): Promise<RateLimitResult> =>
+  checkLimit({
+    limiter: publicApiAccountRateLimiter,
+    key: userId,
+    policy: "fail-open",
+    label: "public api account",
+  });
+
+/**
+ * Whether a client address has already sent too many keys that did not work
+ * and so is refused before the next key lookup. Only looks: nothing is
+ * counted (see `recordPublicApiBadKeyAttempt`). Allowed when the limiter
+ * cannot be checked.
+ * @param ip A valid IP address, as returned by `getClientIp`
+ */
+export const checkPublicApiBadKeyIpLimit = (
+  ip: string
+): Promise<RateLimitResult> =>
+  peekLimit({
+    limiter: publicApiBadKeyIpRateLimiter,
+    key: toRateLimitIpKey(ip),
+    policy: "fail-open",
+    label: "public api bad key",
+  });
+
+/**
+ * Counts one request with a bad key against its client address. Never
+ * throws; a limiter that cannot be reached counts nothing.
+ * @param ip A valid IP address, as returned by `getClientIp`
+ */
+export const recordPublicApiBadKeyAttempt = async (
+  ip: string
+): Promise<void> => {
+  await checkLimit({
+    limiter: publicApiBadKeyIpRateLimiter,
+    key: toRateLimitIpKey(ip),
+    policy: "fail-open",
+    label: "public api bad key",
+  });
+};
