@@ -9,7 +9,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import styles from "./api-keys.module.css";
 
 const SHEET_CLASS =
-  "top-auto bottom-0 left-0 w-full max-w-none translate-x-0 translate-y-0 rounded-t-[20px] rounded-b-none data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom";
+  "top-auto bottom-0 left-0 w-full max-w-none translate-x-0 translate-y-0 rounded-t-[20px] rounded-b-none data-[state=open]:slide-in-from-bottom-full data-[state=closed]:slide-out-to-bottom-full";
 const NARROW_CLASS = "w-[460px] max-w-[calc(100vw-2rem)]";
 const WIDE_CLASS = "w-[540px] max-w-[calc(100vw-2rem)]";
 

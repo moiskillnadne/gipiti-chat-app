@@ -109,7 +109,7 @@ export function CancelFlowDialog({
         : t("doneTitle");
 
   const contentClass = isMobile
-    ? "top-auto bottom-0 left-0 w-full max-w-none translate-x-0 translate-y-0 rounded-t-[20px] rounded-b-none data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom"
+    ? "top-auto bottom-0 left-0 w-full max-w-none translate-x-0 translate-y-0 rounded-t-[20px] rounded-b-none data-[state=open]:slide-in-from-bottom-full data-[state=closed]:slide-out-to-bottom-full"
     : "w-[460px] max-w-[calc(100vw-2rem)]";
 
   return (
