@@ -7,7 +7,7 @@ import { ResumeButton } from "./resume-button";
 type CancelledBannerProps = {
   dateFull: string;
   subAmount: string;
-  topupAmount: string;
+  topupAmount: string | null;
   resumeData: ResumeDialogData;
 };
 
@@ -26,7 +26,11 @@ export async function CancelledBanner({
       <InfoIcon className={dash.bannerIcon} />
       <div className={dash.bannerBody}>
         <b>{t("title", { date: dateFull })}</b>
-        <span>{t("body", { subAmount, topupAmount })}</span>
+        <span>
+          {topupAmount === null
+            ? t("bodyNoTopup", { subAmount })
+            : t("body", { subAmount, topupAmount })}
+        </span>
       </div>
       <div className={dash.bannerActions}>
         <ResumeButton data={resumeData} label={t("resume")} variant="outline" />

@@ -124,11 +124,11 @@ export default async function SubscriptionPage() {
             currencyCode,
             minorUnits
           )}
-          cancelledTopupAmount={formatCurrency(
-            topupAmount,
-            currencyCode,
-            minorUnits
-          )}
+          cancelledTopupAmount={
+            topupAmount > 0
+              ? formatCurrency(topupAmount, currencyCode, minorUnits)
+              : null
+          }
           pastDueCardMask={subscription?.cardMask ?? null}
           pastDuePrice={formatMoneyOrDash(
             subscription?.price ?? null,

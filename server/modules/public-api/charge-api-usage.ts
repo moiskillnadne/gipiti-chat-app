@@ -1,9 +1,13 @@
-import { API_USAGE_MARKUP } from "@/lib/billing/constants";
+import {
+  API_DEBT_LIMIT_MAJOR_UNITS,
+  API_USAGE_MARKUP,
+} from "@/lib/billing/constants";
 import { isRolledBackByServer } from "@/server/db/server-rejected-error";
 import { isUniqueViolationOf } from "@/server/db/unique-violation";
 import type { GatewayHttpClient } from "@/server/integrations/ai-gateway/gateway-http";
 import { chargeUsage } from "@/server/modules/billing/balance";
 import type { RequestHolds } from "@/server/modules/public-api/request-holds";
+import { mayTakeApiDebt } from "@/server/modules/subscription/may-take-api-debt";
 
 /**
  * When to ask the generation lookup for a cost the answer did not carry. The
@@ -133,6 +137,34 @@ const buildReference = ({
   }
 
   return { type: GENERATION_REFERENCE_TYPE, id: generationId };
+};
+
+/**
+ * Whether this settlement may take the account into debt, read once before
+ * the charge (and so the same for its retry). A failed read charges without
+ * debt: the floor is the safe side, and the settlement must not break.
+ */
+const readDebtPermission = async ({
+  userId,
+  apiKeyId,
+  modelId,
+}: {
+  userId: string;
+  apiKeyId: string;
+  modelId: string;
+}): Promise<boolean> => {
+  try {
+    return await mayTakeApiDebt(userId);
+  } catch (error) {
+    console.error("[public-api] could not read the debt permission", {
+      apiKeyId,
+      userId,
+      modelId,
+      error: describeError(error),
+    });
+
+    return false;
+  }
 };
 
 const describeError = (error: unknown): string =>
@@ -269,6 +301,12 @@ export const settleApiRequest = async ({
       userId,
       modelId,
     });
+    // Decided once, outside the retried closure: a retry must not change it.
+    const isDebtAllowed = await readDebtPermission({
+      userId,
+      apiKeyId,
+      modelId,
+    });
     const { outcome, isAlreadyCharged } = await chargeWithRetry({
       charge: () =>
         chargeUsage({
@@ -278,6 +316,9 @@ export const settleApiRequest = async ({
           apiKeyId,
           markup: API_USAGE_MARKUP,
           reference,
+          ...(isDebtAllowed
+            ? { debtLimitMajorUnits: API_DEBT_LIMIT_MAJOR_UNITS }
+            : {}),
         }),
       canRetry: reference !== undefined,
       sleep,

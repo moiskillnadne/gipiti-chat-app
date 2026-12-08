@@ -62,6 +62,8 @@ type SeedUserSubscriptionInput = {
   userId: string;
   subscriptionId: string;
   externalSubscriptionId: string;
+  /** Defaults to 30 days from now. */
+  currentPeriodEnd?: Date;
 };
 
 /**
@@ -221,9 +223,11 @@ export const seedActiveUserSubscription = async ({
   userId,
   subscriptionId,
   externalSubscriptionId,
+  currentPeriodEnd,
 }: SeedUserSubscriptionInput): Promise<void> => {
   const now = new Date();
-  const periodEnd = new Date(now.getTime() + THIRTY_DAYS_MS);
+  const periodEnd =
+    currentPeriodEnd ?? new Date(now.getTime() + THIRTY_DAYS_MS);
 
   await db.insert(userSubscription).values({
     userId,
@@ -238,8 +242,12 @@ export const seedActiveUserSubscription = async ({
 };
 
 /** Give a user an active subscription on a fresh plan (`holdsSubscription` is true). */
-export const seedActiveSubscription = async (userId: string): Promise<void> => {
+export const seedActiveSubscription = async (
+  userId: string,
+  currentPeriodEnd?: Date
+): Promise<void> => {
   await seedActiveUserSubscription({
+    currentPeriodEnd,
     userId,
     subscriptionId: await seedSubscriptionPlan(),
     externalSubscriptionId: `sub_${randomUUID()}`,

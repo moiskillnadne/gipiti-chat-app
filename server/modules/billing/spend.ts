@@ -192,7 +192,7 @@ export async function getSpendProgress(
     .where(
       and(eq(transaction.userId, userId), ne(transaction.type, "usage_debit"))
     )
-    .orderBy(desc(transaction.createdAt))
+    .orderBy(desc(transaction.createdAt), desc(transaction.id))
     .limit(1);
 
   if (!lastCredit) {

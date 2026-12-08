@@ -6,8 +6,8 @@ export type CancelDialogData = {
   dateShort: string;
   /** Formatted subscription-pool remainder (burns at period end). */
   subAmount: string;
-  /** Formatted top-up pool remainder (stays on the balance). */
-  topupAmount: string;
+  /** Formatted top-up pool remainder (stays on the balance); null when it is not above zero. */
+  topupAmount: string | null;
   cardMask: string | null;
 };
 

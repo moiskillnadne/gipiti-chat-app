@@ -17,6 +17,7 @@ import {
 import { getMinorUnits } from "./currencies";
 import { assertEmailVerified } from "./email-verification";
 import { getCurrencyPricing } from "./fx";
+import { splitCharge } from "./split-charge";
 
 export type BalanceSummary = {
   currencyCode: string;
@@ -39,6 +40,13 @@ type TransactionMetadata = {
   requestedAmount?: number;
   /** Usage debit floored at zero: the part of `requestedAmount` not debited. */
   shortfallAmount?: number;
+  /**
+   * Usage debit that took the top-up pool below zero (API debt): the minor
+   * units of this charge that went into debt.
+   */
+  debtAmount?: number;
+  /** `debt_repayment`: the minor units moved from the subscription pool to the debt. */
+  repaidAmount?: number;
 };
 
 type BalanceChangeResult = {
@@ -105,10 +113,18 @@ export async function ensureBalance(
 /**
  * Charge a provider USD cost to the user's balance, converting via the latest
  * cached FX rate and the configured markup. Drains the subscription pool first,
- * then top-up, flooring at zero (never negative). Records one `usage_debit`
+ * then top-up, flooring at zero by default. Records one `usage_debit`
  * transaction snapshotting the pricing inputs; when the floor cut the charge,
  * the uncharged remainder goes into its metadata and a warning. Returns null
  * when there is nothing to charge or no balance/FX rate is available.
+ *
+ * `debtLimitMajorUnits` (default 0: the chat never goes into debt) lets what
+ * the pools cannot bear take the top-up pool below zero, down to minus that
+ * many major units of the balance's currency in total (a pool already in debt
+ * leaves only the rest of the room). The debt part is in `totalCharged`, in
+ * `metadata.debtAmount` and in a warning; only what is past the limit is
+ * floored. Debt is taken only on a RUB balance (the limit is in rubles). A
+ * pool below zero is never drawn from, for any caller.
  *
  * `markup` defaults to `USAGE_MARKUP` (the chat); API-key traffic passes
  * `API_USAGE_MARKUP`. It prices the charge and is snapshotted on the row.
@@ -124,6 +140,7 @@ export async function chargeUsage({
   apiKeyId,
   markup = USAGE_MARKUP,
   reference,
+  debtLimitMajorUnits = 0,
 }: {
   userId: string;
   usdCost: number;
@@ -135,6 +152,8 @@ export async function chargeUsage({
   markup?: number;
   /** What the charge is for outside the app (the gateway's generation id). */
   reference?: { type: string; id: string };
+  /** How far below zero the top-up pool may go, in major units. */
+  debtLimitMajorUnits?: number;
 }): Promise<BalanceChangeResult | null> {
   if (usdCost <= 0) {
     return null;
@@ -175,15 +194,31 @@ export async function chargeUsage({
       return null;
     }
 
-    const fromSubscription = Math.min(amount, row.subscriptionAmount);
-    const fromTopup = Math.min(amount - fromSubscription, row.topupAmount);
-    const totalCharged = fromSubscription + fromTopup;
-    const newSubscription = row.subscriptionAmount - fromSubscription;
-    const newTopup = row.topupAmount - fromTopup;
-    const shortfallAmount = amount - totalCharged;
-    const shortfallMetadata: TransactionMetadata | undefined =
-      shortfallAmount > 0
-        ? { requestedAmount: amount, shortfallAmount }
+    // The limit is in rubles: debt is taken only on a RUB balance.
+    const debtLimitMinor =
+      row.currencyCode === DEFAULT_CURRENCY_CODE
+        ? majorToMinorUnits(debtLimitMajorUnits, minorUnits)
+        : 0;
+    const {
+      fromSubscription,
+      debtAmount,
+      shortfallAmount,
+      totalCharged,
+      newSubscription,
+      newTopup,
+    } = splitCharge({
+      amount,
+      subscriptionAmount: row.subscriptionAmount,
+      topupAmount: row.topupAmount,
+      debtLimitMinor,
+    });
+    const chargeMetadata: TransactionMetadata | undefined =
+      shortfallAmount > 0 || debtAmount > 0
+        ? {
+            requestedAmount: amount,
+            ...(shortfallAmount > 0 ? { shortfallAmount } : {}),
+            ...(debtAmount > 0 ? { debtAmount } : {}),
+          }
         : undefined;
 
     await tx
@@ -218,11 +253,24 @@ export async function chargeUsage({
           ? { referenceType: reference.type, referenceId: reference.id }
           : {}),
         description,
-        metadata: shortfallMetadata,
+        metadata: chargeMetadata,
       })
       .returning({ id: transaction.id });
 
-    if (shortfallMetadata) {
+    if (debtAmount > 0) {
+      console.warn("[billing] usage charge went into debt", {
+        userId,
+        apiKeyId,
+        modelId,
+        currencyCode: row.currencyCode,
+        requestedAmount: amount,
+        debtAmount,
+        topupBalanceAfter: newTopup,
+        transactionId: debit.id,
+      });
+    }
+
+    if (shortfallAmount > 0) {
       console.warn("[billing] usage charge floored at zero", {
         userId,
         chatId,
@@ -233,6 +281,8 @@ export async function chargeUsage({
         requestedAmount: amount,
         chargedAmount: totalCharged,
         shortfallAmount,
+        topupBalanceAfter: newTopup,
+        debtLimitMinor,
         transactionId: debit.id,
       });
     }
@@ -679,8 +729,16 @@ export async function grantQuizBonus(
 /**
  * Set the subscription pool to a fixed amount (renewal/purchase). The unused
  * remainder of the previous period is discarded (resets), then re-credited to
- * the new amount. Top-up pool is untouched. Records a `subscription_renewal`
- * (or `subscription_purchase`) transaction.
+ * the new amount. Records a `subscription_renewal` (or `subscription_purchase`)
+ * transaction with the pool at the full new amount, as the card charge is read
+ * from it (`chargedMinorOf`).
+ *
+ * A top-up pool below zero (API debt) is then paid from the new subscription
+ * pool, in the same transaction: `min(amount, debt)` moves from the
+ * subscription pool to the top-up pool and is recorded as its own
+ * `debt_repayment` row (amount 0, the total does not change). Otherwise the
+ * top-up pool is untouched. The result describes the renewal row;
+ * `repaidAmount` is what the repayment moved (0 for none).
  */
 export async function resetSubscriptionPool({
   userId,
@@ -696,7 +754,7 @@ export async function resetSubscriptionPool({
   type?: "subscription_renewal" | "subscription_purchase";
   referenceId?: string;
   metadata?: TransactionMetadata;
-}): Promise<BalanceChangeResult> {
+}): Promise<BalanceChangeResult & { repaidAmount: number }> {
   if (amount < 0) {
     throw new Error("Subscription pool amount cannot be negative");
   }
@@ -739,13 +797,43 @@ export async function resetSubscriptionPool({
           previousSubscriptionAmount: row.subscriptionAmount,
         },
       })
-      .returning({ id: transaction.id });
+      .returning({ id: transaction.id, createdAt: transaction.createdAt });
+
+    const repaidAmount = Math.min(amount, Math.max(0, -row.topupAmount));
+    if (repaidAmount > 0) {
+      const subscriptionAfterRepayment = amount - repaidAmount;
+      const topupAfterRepayment = row.topupAmount + repaidAmount;
+      await tx
+        .update(balance)
+        .set({
+          subscriptionAmount: subscriptionAfterRepayment,
+          topupAmount: topupAfterRepayment,
+        })
+        .where(eq(balance.userId, userId));
+      await tx.insert(transaction).values({
+        userId,
+        type: "debt_repayment",
+        currencyCode: row.currencyCode,
+        pool: "subscription",
+        amount: 0,
+        subscriptionBalanceAfter: subscriptionAfterRepayment,
+        topupBalanceAfter: topupAfterRepayment,
+        referenceType: "subscription",
+        referenceId,
+        // After the renewal row, so the history order and the spend epoch
+        // (`ORDER BY created_at DESC`) are not a tie.
+        createdAt: new Date(txn.createdAt.getTime() + 1),
+        description: "API debt repaid from the subscription pool",
+        metadata: { repaidAmount },
+      });
+    }
 
     return {
       amount: delta,
       subscriptionBalanceAfter: amount,
       topupBalanceAfter: row.topupAmount,
       transactionId: txn.id,
+      repaidAmount,
     };
   });
 }
