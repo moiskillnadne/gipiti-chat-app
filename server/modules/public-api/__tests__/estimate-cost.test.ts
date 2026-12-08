@@ -406,7 +406,6 @@ describe("estimateRequestCost refusals", () => {
     "file_search",
     "computer_use",
     "mcp",
-    "custom",
   ])("refuses the hosted tool %s", (type) => {
     // Act
     const result = refusal({ messages: [], tools: [{ type }] });
@@ -414,7 +413,7 @@ describe("estimateRequestCost refusals", () => {
     // Assert
     expect(result).toMatchObject({ kind: "invalid", param: "tools[0]" });
     expect((result as { message: string }).message).toContain(
-      `The hosted tool "${type}" is not supported yet`
+      `The tool "${type}" is not supported yet`
     );
   });
 

@@ -105,3 +105,130 @@ describe("findUnsupportedInput and web_search", () => {
     expect(found?.toolType).toBe("web_search");
   });
 });
+
+describe("findUnsupportedInput and tools the client runs", () => {
+  const weatherFunction = {
+    type: "function",
+    name: "get_weather",
+    parameters: { type: "object", properties: {} },
+  };
+
+  it.each([
+    ["custom", { type: "custom", name: "run_sql" }],
+    ["apply_patch", { type: "apply_patch" }],
+    ["tool_search", { type: "tool_search" }],
+    ["a local shell", { type: "shell" }],
+    [
+      "a shell with a local environment",
+      { type: "shell", environment: { type: "local" } },
+    ],
+  ])("lets %s through", (_name, tool) => {
+    // Act
+    const found = findUnsupportedInput(
+      { input: "hi", tools: [tool] },
+      "responses",
+      notAllowed
+    );
+
+    // Assert
+    expect(found).toBeNull();
+  });
+
+  it("lets a namespace of function and custom tools through", () => {
+    // Arrange
+    const body = {
+      input: "hi",
+      tools: [
+        {
+          type: "namespace",
+          name: "weather",
+          description: "Weather tools",
+          tools: [
+            { ...weatherFunction, defer_loading: true },
+            { type: "custom", name: "raw" },
+          ],
+        },
+        { type: "tool_search" },
+      ],
+    };
+
+    // Act
+    const found = findUnsupportedInput(body, "responses", notAllowed);
+
+    // Assert
+    expect(found).toBeNull();
+  });
+
+  it("refuses a provider-run tool inside a namespace and names its path", () => {
+    // Arrange
+    const body = {
+      input: "hi",
+      tools: [
+        weatherFunction,
+        {
+          type: "namespace",
+          name: "mixed",
+          tools: [weatherFunction, { type: "code_interpreter" }],
+        },
+      ],
+    };
+
+    // Act
+    const found = findUnsupportedInput(body, "responses", allowed);
+
+    // Assert
+    expect(found).toMatchObject({
+      param: "tools[1].tools[1]",
+      toolType: "code_interpreter",
+    });
+  });
+
+  it("refuses web_search inside a namespace even when web search is allowed", () => {
+    // Act
+    const found = findUnsupportedInput(
+      {
+        input: "hi",
+        tools: [
+          { type: "namespace", name: "n", tools: [{ type: "web_search" }] },
+        ],
+      },
+      "responses",
+      allowed
+    );
+
+    // Assert
+    expect(found).toMatchObject({
+      param: "tools[0].tools[0]",
+      toolType: "web_search",
+    });
+  });
+
+  it("refuses a shell that runs in a hosted container", () => {
+    // Act
+    const found = findUnsupportedInput(
+      {
+        input: "hi",
+        tools: [{ type: "shell", environment: { type: "container_auto" } }],
+      },
+      "responses",
+      notAllowed
+    );
+
+    // Assert
+    expect(found).toMatchObject({ param: "tools[0]", toolType: "shell" });
+  });
+
+  it("lists what is allowed in the refusal of an unknown tool", () => {
+    // Act
+    const found = findUnsupportedInput(
+      { input: "hi", tools: [{ type: "image_generation" }] },
+      "responses",
+      notAllowed
+    );
+
+    // Assert
+    expect(found?.message).toContain("«image_generation»");
+    expect(found?.message).toContain("namespace");
+    expect(found?.message).toContain("tool_search");
+  });
+});

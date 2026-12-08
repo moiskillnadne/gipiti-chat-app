@@ -2265,7 +2265,7 @@
         "body": "Тело запроса — до 4 МБ.",
         "endpoints": "Доступны `GET /models`, `POST /chat/completions` и `POST /responses`.",
         "choices": "В `/chat/completions` параметр `n` — не больше 8.",
-        "tools": "Инструменты — `function` и веб-поиск. Поиск (`{\"type\": \"web_search\"}`) работает в `POST /responses` для моделей OpenAI: до 3 поисков на запрос, каждый оплачивается отдельно вместе с найденным текстом. Остальные инструменты на стороне провайдера отклоняются.",
+        "tools": "Инструменты — `function` и веб-поиск. Поиск (`{\"type\": \"web_search\"}`) работает в `POST /responses` для моделей OpenAI: до 3 поисков на запрос, каждый оплачивается отдельно вместе с найденным текстом. Инструменты, которые выполняет ваше приложение, тоже разрешены: `custom`, `namespace`, `apply_patch`, `tool_search` и `shell` без облачного контейнера. Инструменты, которые выполняет провайдер (`code_interpreter`, `image_generation`, `file_search`, `mcp`), отклоняются.",
         "unsupported": "Пока не поддерживаются и отвечают 400: файлы во входных данных (части `file` и `input_file`), `previous_response_id` и `background: true`."
       },
       "errors": {
