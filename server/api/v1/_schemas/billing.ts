@@ -20,6 +20,7 @@ export const KNOWN_TRANSACTION_TYPES = [
   "usage_debit",
   "refund",
   "adjustment",
+  "debt_repayment",
 ] as const;
 
 export const KNOWN_BALANCE_POOLS = ["subscription", "topup"] as const;

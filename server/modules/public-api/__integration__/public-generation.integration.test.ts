@@ -103,14 +103,16 @@ const seedAccount = async ({
   topupAmount = 1_000_000,
   spendLimitMinor = null,
   hasSubscription = true,
+  subscriptionPeriodEnd,
 }: {
   topupAmount?: number;
   spendLimitMinor?: number | null;
   hasSubscription?: boolean;
+  subscriptionPeriodEnd?: Date;
 } = {}): Promise<Account> => {
   const userId = await seedUserWithBalance({ topupAmount });
   if (hasSubscription) {
-    await seedActiveSubscription(userId);
+    await seedActiveSubscription(userId, subscriptionPeriodEnd);
   }
   await db.update(user).set({ emailVerified: true }).where(eq(user.id, userId));
   const created = await createApiKey({
@@ -718,6 +720,104 @@ describe("a BYOK generation: the gateway reports zero, the provider bills the ow
     expect(Number(debit.usdCost)).toBe(MARKET_USD);
     expect(debit.amount).toBe(-expectedMinor(MARKET_USD));
     expect(debit.referenceId).toBe(GENERATION_ID);
+  });
+});
+
+describe("a charge above the balance: API debt", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const DEBT_LIMIT_MINOR = 100_000;
+
+  /** A plain answer whose every cost field says `costUsd`. */
+  const answerCosting = (costUsd: number) => {
+    const answer = JSON.parse(JSON.stringify(CHAT_ANSWER));
+    Object.assign(answer.choices[0].message.provider_metadata.gateway, {
+      cost: String(costUsd),
+      marketCost: String(costUsd),
+      gatewayCost: String(costUsd),
+      inferenceCost: String(costUsd),
+    });
+    Object.assign(answer.usage, {
+      cost: costUsd,
+      market_cost: costUsd,
+      gateway_cost: costUsd,
+    });
+
+    return answer;
+  };
+
+  const sendCostly = async (account: Account, costUsd: number) => {
+    fake.respond(answerWith(answerCosting(costUsd)));
+    const response = await callApi(account, chatBody());
+    await response.text();
+    await settleAfterResponse();
+  };
+
+  it("leaves the balance negative, then refuses the next request with nothing forwarded", async () => {
+    // Arrange: 2 USD costs 30 000 minor at the API markup, the balance 20 000.
+    const account = await seedAccount({ topupAmount: 20_000 });
+
+    // Act
+    await sendCostly(account, 2);
+    const next = await callApi(account, chatBody());
+
+    // Assert
+    const [debit] = await readTransactions(account.userId);
+    expect(debit.amount).toBe(-30_000);
+    expect(debit.metadata).toMatchObject({ debtAmount: 10_000 });
+    expect((await readBalance(account.userId)).topupAmount).toBe(-10_000);
+    expect(next.status).toBe(402);
+    expect((await next.json()).error.code).toBe("insufficient_balance");
+    expect(fake.requests).toHaveLength(1);
+  });
+
+  it("stops at the debt limit and floors the rest", async () => {
+    // Arrange: 100 USD costs 1 500 000 minor.
+    const account = await seedAccount({ topupAmount: 20_000 });
+
+    // Act
+    await sendCostly(account, 100);
+
+    // Assert
+    expect((await readBalance(account.userId)).topupAmount).toBe(
+      -DEBT_LIMIT_MINOR
+    );
+    const [debit] = await readTransactions(account.userId);
+    expect(debit.amount).toBe(-(20_000 + DEBT_LIMIT_MINOR));
+    expect(debit.metadata).toMatchObject({
+      debtAmount: DEBT_LIMIT_MINOR,
+      shortfallAmount: 1_500_000 - 20_000 - DEBT_LIMIT_MINOR,
+    });
+  });
+
+  it("floors at zero for a subscription more than 3 days past its period end", async () => {
+    // Arrange
+    const account = await seedAccount({
+      topupAmount: 20_000,
+      subscriptionPeriodEnd: new Date(Date.now() - 4 * DAY_MS),
+    });
+
+    // Act
+    await sendCostly(account, 2);
+
+    // Assert
+    expect((await readBalance(account.userId)).topupAmount).toBe(0);
+    const [debit] = await readTransactions(account.userId);
+    expect(debit.amount).toBe(-20_000);
+    expect(debit.metadata).toMatchObject({ shortfallAmount: 10_000 });
+  });
+
+  it("still takes debt 2 days past the period end", async () => {
+    // Arrange
+    const account = await seedAccount({
+      topupAmount: 20_000,
+      subscriptionPeriodEnd: new Date(Date.now() - 2 * DAY_MS),
+    });
+
+    // Act
+    await sendCostly(account, 2);
+
+    // Assert
+    expect((await readBalance(account.userId)).topupAmount).toBe(-10_000);
   });
 });
 

@@ -12,7 +12,8 @@ export type TransactionType =
   | "topup_purchase"
   | "usage_debit"
   | "refund"
-  | "adjustment";
+  | "adjustment"
+  | "debt_repayment";
 
 /** One transaction prepared for display; both the phone list and the table render it. */
 export type HistoryRow = {
@@ -43,6 +44,7 @@ export const BADGE_CLASS_BY_TYPE: Record<TransactionType, string> = {
   usage_debit: "bg-paper-2 text-ink-2",
   refund: "bg-info-soft text-info-ink",
   adjustment: "",
+  debt_repayment: "bg-info-soft text-info-ink",
 };
 
 /** What the badge falls back to for a type a newer server may send. */

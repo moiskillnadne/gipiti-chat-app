@@ -1,6 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
-import { chargeUsage } from "@/server/modules/billing/balance";
+import {
+  chargeUsage,
+  resetSubscriptionPool,
+} from "@/server/modules/billing/balance";
 import {
   closeDatabaseConnection,
   connectionPoolSize,
@@ -91,6 +94,82 @@ describe("chargeUsage against a real database", () => {
       requestedAmount: MINOR_UNITS_PER_USD_COST,
       shortfallAmount: MINOR_UNITS_PER_USD_COST - 5000,
     });
+  });
+
+  it("takes the shortfall into debt within the limit and records it", async () => {
+    // Arrange
+    const userId = await seedUserWithBalance({
+      subscriptionAmount: 3000,
+      topupAmount: 2000,
+    });
+
+    // Act: 1 USD is 20 000 minor, the pools hold 5 000, the limit is 1 000 major.
+    await chargeUsage({ userId, usdCost: 1, debtLimitMajorUnits: 1000 });
+
+    // Assert
+    const balanceAfter = await readBalance(userId);
+    expect(balanceAfter.subscriptionAmount).toBe(0);
+    expect(balanceAfter.topupAmount).toBe(-15_000);
+    const [debit] = await readTransactions(userId);
+    expect(debit).toMatchObject({
+      amount: -MINOR_UNITS_PER_USD_COST,
+      topupBalanceAfter: -15_000,
+    });
+    expect(debit.metadata).toEqual({
+      requestedAmount: MINOR_UNITS_PER_USD_COST,
+      debtAmount: 15_000,
+    });
+  });
+
+  it("floors what is past the debt limit", async () => {
+    // Arrange
+    const userId = await seedUserWithBalance({ topupAmount: 2000 });
+
+    // Act: 10 USD is 200 000 minor, the limit 100 000.
+    await chargeUsage({ userId, usdCost: 10, debtLimitMajorUnits: 1000 });
+
+    // Assert
+    expect((await readBalance(userId)).topupAmount).toBe(-100_000);
+    const [debit] = await readTransactions(userId);
+    expect(debit.amount).toBe(-102_000);
+    expect(debit.metadata).toMatchObject({
+      debtAmount: 100_000,
+      shortfallAmount: 98_000,
+    });
+  });
+
+  it("takes only the room left when a repeated charge finds the pool in debt", async () => {
+    // Arrange
+    const userId = await seedUserWithBalance({ topupAmount: 0 });
+
+    // Act: 3 USD = 60 000 minor twice; the second finds -60 000, room 40 000.
+    await chargeUsage({ userId, usdCost: 3, debtLimitMajorUnits: 1000 });
+    await chargeUsage({ userId, usdCost: 3, debtLimitMajorUnits: 1000 });
+
+    // Assert
+    expect((await readBalance(userId)).topupAmount).toBe(-100_000);
+    const debits = await readTransactions(userId);
+    expect(debits.map((debit) => debit.amount).sort((a, b) => a - b)).toEqual([
+      -60_000, -40_000,
+    ]);
+  });
+
+  it("never turns a debit into a credit on a pool in debt without a limit", async () => {
+    // Arrange
+    const userId = await seedUserWithBalance({
+      subscriptionAmount: 3000,
+      topupAmount: -5000,
+    });
+
+    // Act
+    await chargeUsage({ userId, usdCost: 1 });
+
+    // Assert
+    const balanceAfter = await readBalance(userId);
+    expect(balanceAfter.subscriptionAmount).toBe(0);
+    expect(balanceAfter.topupAmount).toBe(-5000);
+    const [debit] = await readTransactions(userId);
+    expect(debit.amount).toBe(-3000);
   });
 
   it("charges nothing when there is no FX rate for the balance currency", async () => {
@@ -184,5 +263,76 @@ describe("chargeUsage against a real database", () => {
     expect(transactionsPerUser.map(({ length }) => length)).toEqual(
       userIds.map(() => 1)
     );
+  });
+
+  describe("repayment on a subscription renewal", () => {
+    it("writes the renewal row unchanged and a separate debt_repayment row", async () => {
+      // Arrange
+      const userId = await seedUserWithBalance({
+        subscriptionAmount: 700,
+        topupAmount: -30_000,
+      });
+
+      // Act
+      const result = await resetSubscriptionPool({
+        userId,
+        amount: 100_000,
+        type: "subscription_renewal",
+        referenceId: "sub-1",
+      });
+
+      // Assert
+      expect(result).toMatchObject({
+        amount: 100_000 - 700,
+        subscriptionBalanceAfter: 100_000,
+        repaidAmount: 30_000,
+      });
+      const balanceAfter = await readBalance(userId);
+      expect(balanceAfter.subscriptionAmount).toBe(70_000);
+      expect(balanceAfter.topupAmount).toBe(0);
+
+      const rows = await readTransactions(userId);
+      expect(rows).toHaveLength(2);
+      const renewal = rows.find((row) => row.type === "subscription_renewal");
+      const repayment = rows.find((row) => row.type === "debt_repayment");
+      expect(renewal).toMatchObject({
+        amount: 100_000 - 700,
+        subscriptionBalanceAfter: 100_000,
+        topupBalanceAfter: -30_000,
+      });
+      expect(repayment).toMatchObject({
+        amount: 0,
+        pool: "subscription",
+        subscriptionBalanceAfter: 70_000,
+        topupBalanceAfter: 0,
+        metadata: { repaidAmount: 30_000 },
+      });
+    });
+
+    it("repays only what the new subscription pool covers", async () => {
+      // Arrange
+      const userId = await seedUserWithBalance({ topupAmount: -100_000 });
+
+      // Act
+      await resetSubscriptionPool({ userId, amount: 40_000 });
+
+      // Assert
+      const balanceAfter = await readBalance(userId);
+      expect(balanceAfter.subscriptionAmount).toBe(0);
+      expect(balanceAfter.topupAmount).toBe(-60_000);
+    });
+
+    it("writes no repayment row when there is no debt", async () => {
+      // Arrange
+      const userId = await seedUserWithBalance({ topupAmount: 5000 });
+
+      // Act
+      await resetSubscriptionPool({ userId, amount: 40_000 });
+
+      // Assert
+      const rows = await readTransactions(userId);
+      expect(rows.map((row) => row.type)).toEqual(["subscription_renewal"]);
+      expect((await readBalance(userId)).topupAmount).toBe(5000);
+    });
   });
 });

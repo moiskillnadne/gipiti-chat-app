@@ -1,7 +1,7 @@
 ---
 date: 2026-12-08
 status: accepted
-branch: feat/api-keys-subscribers-only
+branch: feat/api-debt
 session: 1646cd48-07cb-4dce-ac05-916043b6407d
 ---
 
@@ -50,6 +50,8 @@ The debt lives in `Balance.topup_amount`, which may go negative. The subscriptio
   - The row records `metadata.debtAmount`, and a warning `[billing] usage charge went into debt` carries userId, apiKeyId, amounts and the transaction id.
 - `server/modules/public-api/charge-api-usage.ts`: passes `debtLimitMinor`, but only while the account's subscription is still within its paid period plus a short grace (`currentPeriodEnd` + 3 days). Review of PR 1: a CloudPayments-recurring row whose webhooks never arrive stays `active` forever, and `holdsSubscription` alone would make that a 1000 ₽ credit line. Past the grace the API charge floors at zero as today. `deriveSubscriptionUiState` is not changed.
   - `API_DEBT_LIMIT_MAJOR_UNITS = 1000` goes in `lib/billing/constants.ts`, converted with the currency's minor units.
+    - Departure: `chargeUsage` takes `debtLimitMajorUnits` (not minor) and converts inside its transaction, where the currency is read; `charge-api-usage.ts` passes the key only when debt is allowed. The split maths is the pure `splitCharge` (`server/modules/billing/split-charge.ts`); the permission is `server/modules/subscription/may-take-api-debt.ts`. `resetSubscriptionPool` also returns `repaidAmount`. The `debt_repayment` row shows an amount of 0 in the usage table.
+    - Review fixes: debt only on a RUB balance (`chargeUsage` floors as before for other currencies). The `recurrent` Active webhook skips `resetSubscriptionPool` when `lastPaymentDate` (read before its own update; `pay` sets it on both paths) is within `RECURRENT_RESET_DEDUP_WINDOW_MS` (1 h) and `currentPeriodEnd` is still ahead, so `pay` then `recurrent` of one charge cannot refill the pool and erase the repaid debt. The repayment row is written 1 ms after the renewal row, and `getSpendProgress` ties break by `id`. The manage and balance pages drop the "extra stays on the balance" sentence when topup is not above zero.
   - Charging the estimate (the budget fallback) also goes through this path.
 - **Repayment.**
   - A top-up and a bonus add to the topup pool, so they net the debt by themselves (no change).

@@ -10,6 +10,23 @@ import {
 } from "@/server/modules/subscription/billing-periods";
 import { toNumber } from "./utils";
 
+/**
+ * A `recurrent` Active webhook arriving within this long after the last
+ * payment of a still-running period belongs to a charge that `pay` already
+ * applied (a new purchase sends both). Resetting the pool again would refill
+ * what was spent in between and erase the API debt `pay` just repaid.
+ */
+export const RECURRENT_RESET_DEDUP_WINDOW_MS = 60 * 60 * 1000;
+
+const wasChargeAlreadyApplied = (
+  userSub: { lastPaymentDate: Date | null; currentPeriodEnd: Date },
+  now: Date
+): boolean =>
+  userSub.lastPaymentDate !== null &&
+  now.getTime() - userSub.lastPaymentDate.getTime() <
+    RECURRENT_RESET_DEDUP_WINDOW_MS &&
+  userSub.currentPeriodEnd.getTime() > now.getTime();
+
 const findSubscription = async (accountId: string, externalId: string) => {
   const byExternal = await db
     .select()
@@ -53,6 +70,8 @@ export async function handleRecurrentWebhook(
   const paymentAmount = toNumber(Amount);
 
   if (Status === "Active") {
+    // Read before this handler's own update moves `lastPaymentDate`.
+    const isChargeAlreadyApplied = wasChargeAlreadyApplied(userSub, now);
     // Pull the catalog subscription for period math + pricing.
     const [catalog] = await db
       .select()
@@ -94,6 +113,15 @@ export async function handleRecurrentWebhook(
         updatedAt: now,
       })
       .where(eq(userSubscription.id, userSub.id));
+
+    if (isChargeAlreadyApplied) {
+      console.log(
+        "[CloudPayments:Recurrent] pool already reset by pay, skipped",
+        { userId: AccountId }
+      );
+
+      return Response.json({ code: 0 });
+    }
 
     // Reset the subscription balance pool to the plan price on successful renewal.
     try {

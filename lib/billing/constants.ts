@@ -84,3 +84,9 @@ export const API_TURN_SLOT_LIMIT = 8;
 export const MIN_TEXT_TURN_BALANCE_MINOR = 100;
 export const MIN_IMAGE_TURN_BALANCE_MINOR = 2000;
 export const MIN_VIDEO_TURN_BALANCE_MINOR = 20_000;
+
+// A public-API charge whose real cost exceeds the balance may take the top-up
+// pool below zero, down to minus this many major units (the account's
+// subscription must still be in its paid period plus a grace). The chat never
+// goes into debt.
+export const API_DEBT_LIMIT_MAJOR_UNITS = 1000;

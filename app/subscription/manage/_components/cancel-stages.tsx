@@ -67,10 +67,12 @@ export function CancelConfirmStage({
             {t("rowBurn", { amount: data.subAmount, date: data.dateShort })}
           </span>
         </div>
-        <div className={styles.conseqRow}>
-          <InfinityIcon />
-          <span>{t("rowTopup", { amount: data.topupAmount })}</span>
-        </div>
+        {data.topupAmount !== null && (
+          <div className={styles.conseqRow}>
+            <InfinityIcon />
+            <span>{t("rowTopup", { amount: data.topupAmount })}</span>
+          </div>
+        )}
         {data.cardMask && (
           <div className={styles.conseqRow}>
             <CardIcon />
@@ -191,11 +193,16 @@ export function CancelDoneStage({ data, onDone }: CancelDoneStageProps) {
       </div>
       <h4 className={tu.resultTitle}>{t("doneTitle")}</h4>
       <p className={tu.resultText}>
-        {t("doneBody", {
-          date: data.dateFull,
-          subAmount: data.subAmount,
-          topupAmount: data.topupAmount,
-        })}
+        {data.topupAmount === null
+          ? t("doneBodyNoTopup", {
+              date: data.dateFull,
+              subAmount: data.subAmount,
+            })
+          : t("doneBody", {
+              date: data.dateFull,
+              subAmount: data.subAmount,
+              topupAmount: data.topupAmount,
+            })}
       </p>
       <div className={tu.resultActions}>
         <button

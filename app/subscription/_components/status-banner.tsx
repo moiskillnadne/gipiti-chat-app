@@ -12,7 +12,7 @@ export type StatusBannerProps = {
   state: BalanceViewState;
   cancelledDate: string | null;
   cancelledSubAmount: string;
-  cancelledTopupAmount: string;
+  cancelledTopupAmount: string | null;
   pastDuePrice: string;
   pastDueCardMask: string | null;
   pastDueRetryIn: string | null;
@@ -49,7 +49,12 @@ function CancelledBanner({
       <div className={styles.bannerBody}>
         <b>{t("title", { date: cancelledDate ?? "—" })}</b>
         <span>
-          {t("body", { sub: cancelledSubAmount, topup: cancelledTopupAmount })}
+          {cancelledTopupAmount === null
+            ? t("bodyNoTopup", { sub: cancelledSubAmount })
+            : t("body", {
+                sub: cancelledSubAmount,
+                topup: cancelledTopupAmount,
+              })}
         </span>
       </div>
       <div className={styles.bannerActions}>

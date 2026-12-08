@@ -101,6 +101,56 @@ describe("chargeUsage shortfall", () => {
     warn.mockRestore();
   });
 
+  it("takes debt on a RUB balance when a debt limit is given", async () => {
+    // Arrange
+    state.row = {
+      userId: "user-1",
+      currencyCode: "RUB",
+      subscriptionAmount: 0,
+      topupAmount: 2000,
+    };
+    vi.spyOn(console, "warn").mockImplementation(vi.fn());
+
+    // Act
+    const result = await chargeUsage({
+      userId: "user-1",
+      usdCost: 1,
+      debtLimitMajorUnits: 1000,
+    });
+
+    // Assert
+    expect(result?.amount).toBe(20_000);
+    expect(result?.topupBalanceAfter).toBe(-18_000);
+    vi.restoreAllMocks();
+  });
+
+  it("floors as before when the balance is not in RUB, even with a debt limit", async () => {
+    // Arrange
+    state.row = {
+      userId: "user-1",
+      currencyCode: "USD",
+      subscriptionAmount: 0,
+      topupAmount: 2000,
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(vi.fn());
+
+    // Act
+    const result = await chargeUsage({
+      userId: "user-1",
+      usdCost: 1,
+      debtLimitMajorUnits: 1000,
+    });
+
+    // Assert
+    expect(result?.amount).toBe(2000);
+    expect(result?.topupBalanceAfter).toBe(0);
+    expect(warn).toHaveBeenCalledWith(
+      "[billing] usage charge floored at zero",
+      expect.objectContaining({ topupBalanceAfter: 0, debtLimitMinor: 0 })
+    );
+    warn.mockRestore();
+  });
+
   it("writes no shortfall when the balance covers the cost", async () => {
     state.row = {
       userId: "user-1",

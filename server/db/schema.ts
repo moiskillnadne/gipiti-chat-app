@@ -205,7 +205,11 @@ export type FxRate = InferSelectModel<typeof fxRate>;
 //   - subscriptionAmount: wiped to 0 and re-credited on each renewal.
 //   - topupAmount: persistent, accumulates across time (top-up purchase flow
 //     is out of scope for now; the welcome grant lands here so it never resets).
-// Deduction order: subscription pool first, then top-up.
+//     Negative only as API debt: a public-API charge may take it down to
+//     -API_DEBT_LIMIT_MAJOR_UNITS (`chargeUsage`), and the next subscription
+//     renewal or purchase repays it from the new subscription pool.
+// Deduction order: subscription pool first, then top-up. No column is
+// constrained; the subscription pool is never negative.
 export const balance = pgTable("Balance", {
   userId: uuid("user_id")
     .primaryKey()
@@ -567,6 +571,7 @@ export const transactionTypeEnum = pgEnum("transaction_type", [
   "usage_debit",
   "refund",
   "adjustment",
+  "debt_repayment",
 ]);
 
 export const balancePoolEnum = pgEnum("balance_pool", [
@@ -626,6 +631,10 @@ export const transaction = pgTable(
       refundedAmount?: number;
       previousSubscriptionAmount?: number;
       previousTopupAmount?: number;
+      requestedAmount?: number;
+      shortfallAmount?: number;
+      debtAmount?: number;
+      repaidAmount?: number;
     }>(),
 
     createdAt: timestamp("created_at").notNull().defaultNow(),

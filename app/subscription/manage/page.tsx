@@ -81,7 +81,9 @@ export default async function ManageSubscriptionPage() {
   );
 
   const subAmount = formatBalanceAmount(balance?.subscription.amountMinor);
-  const topupAmount = formatBalanceAmount(balance?.topup.amountMinor);
+  // A topup pool at or below zero (API debt) has nothing that "stays".
+  const topupMinor = balance?.topup.amountMinor ?? 0;
+  const topupAmount = topupMinor > 0 ? formatBalanceAmount(topupMinor) : null;
   const { cardMask } = subscription;
 
   const cancelData: CancelDialogData = {

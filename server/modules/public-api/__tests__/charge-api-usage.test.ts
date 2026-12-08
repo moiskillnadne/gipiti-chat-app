@@ -1,16 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { API_USAGE_MARKUP } from "@/lib/billing/constants";
+import {
+  API_DEBT_LIMIT_MAJOR_UNITS,
+  API_USAGE_MARKUP,
+} from "@/lib/billing/constants";
 import { chargeUsage } from "@/server/modules/billing/balance";
 import {
   DEFAULT_LOOKUP_SCHEDULE,
   settleApiRequest,
 } from "@/server/modules/public-api/charge-api-usage";
+import { mayTakeApiDebt } from "@/server/modules/subscription/may-take-api-debt";
 
 vi.mock("@/server/modules/billing/balance", () => ({ chargeUsage: vi.fn() }));
 vi.mock("@/server/db/connection", () => ({ db: {} }));
+vi.mock("@/server/modules/subscription/may-take-api-debt", () => ({
+  mayTakeApiDebt: vi.fn(),
+}));
 
 const chargeUsageMock = vi.mocked(chargeUsage);
+const mayTakeApiDebtMock = vi.mocked(mayTakeApiDebt);
 
 const BASE = {
   userId: "user-1",
@@ -50,6 +58,8 @@ describe("settleApiRequest", () => {
   beforeEach(() => {
     events.length = 0;
     chargeUsageMock.mockReset();
+    mayTakeApiDebtMock.mockReset();
+    mayTakeApiDebtMock.mockResolvedValue(false);
     chargeUsageMock.mockImplementation(() => {
       events.push("charge");
 
@@ -541,5 +551,83 @@ describe("settleApiRequest", () => {
 
     // Assert
     expect(events).toEqual(["charge", "release"]);
+  });
+
+  describe("debt", () => {
+    it("passes the debt limit when the account may take debt", async () => {
+      // Arrange
+      mayTakeApiDebtMock.mockResolvedValue(true);
+
+      // Act
+      await settle({ costUsd: 0.01 });
+
+      // Assert
+      expect(chargeUsageMock.mock.calls[0][0].debtLimitMajorUnits).toBe(
+        API_DEBT_LIMIT_MAJOR_UNITS
+      );
+    });
+
+    it("passes no limit when the account may not take debt", async () => {
+      // Act
+      await settle({ costUsd: 0.01 });
+
+      // Assert
+      expect(chargeUsageMock.mock.calls[0][0]).not.toHaveProperty(
+        "debtLimitMajorUnits"
+      );
+    });
+
+    it("passes the limit when the estimate is charged", async () => {
+      // Arrange
+      mayTakeApiDebtMock.mockResolvedValue(true);
+
+      // Act
+      await settle({ generationId: null });
+
+      // Assert
+      expect(chargeUsageMock.mock.calls[0][0].debtLimitMajorUnits).toBe(
+        API_DEBT_LIMIT_MAJOR_UNITS
+      );
+    });
+
+    it("charges without debt, and still charges, when the read fails", async () => {
+      // Arrange
+      mayTakeApiDebtMock.mockRejectedValue(new Error("db down"));
+
+      // Act
+      const result = await settle({ costUsd: 0.01 });
+
+      // Assert
+      expect(result.chargedMinor).toBe(321);
+      expect(chargeUsageMock.mock.calls[0][0]).not.toHaveProperty(
+        "debtLimitMajorUnits"
+      );
+      expect(console.error).toHaveBeenCalledWith(
+        "[public-api] could not read the debt permission",
+        expect.objectContaining({ userId: "user-1", error: "Error: db down" })
+      );
+    });
+
+    it("reads the permission once and uses it again on the retry", async () => {
+      // Arrange
+      mayTakeApiDebtMock.mockResolvedValue(true);
+      chargeUsageMock
+        .mockRejectedValueOnce(new Error("connection reset"))
+        .mockResolvedValueOnce({
+          amount: 77,
+          subscriptionBalanceAfter: 0,
+          topupBalanceAfter: 0,
+          transactionId: "t2",
+        } as never);
+
+      // Act
+      await settle({ costUsd: 0.01 });
+
+      // Assert
+      expect(mayTakeApiDebtMock).toHaveBeenCalledOnce();
+      expect(
+        chargeUsageMock.mock.calls.map(([args]) => args.debtLimitMajorUnits)
+      ).toEqual([API_DEBT_LIMIT_MAJOR_UNITS, API_DEBT_LIMIT_MAJOR_UNITS]);
+    });
   });
 });

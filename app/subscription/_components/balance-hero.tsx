@@ -44,6 +44,8 @@ export async function BalanceHero({
   const whole = wholeGrouped.replaceAll(" ", " ");
   const symbol = currencySymbol(currencyCode);
   const isZero = total === 0;
+  // The top-up pool is negative only as API debt.
+  const hasDebt = topupAmount < 0;
 
   const heroClass = [
     styles.hero,
@@ -78,6 +80,14 @@ export async function BalanceHero({
         </div>
 
         {isZero && <div className={styles.balanceSub}>{t("zeroNote")}</div>}
+
+        {hasDebt && (
+          <div className={styles.balanceSub}>
+            {t("debtNote", {
+              amount: formatCurrency(-topupAmount, currencyCode, minorUnits),
+            })}
+          </div>
+        )}
 
         <div className={styles.poolChips}>
           <div
