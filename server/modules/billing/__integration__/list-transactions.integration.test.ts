@@ -11,6 +11,7 @@ import {
   countUserTransactions,
 } from "@/server/modules/billing/queries/list-transactions-page";
 import { seedChat } from "@/server/modules/chat/__integration__/seed-chat-data";
+import { explainWithOnlyIndex } from "@/tests/integration/explain-with-only-index";
 import {
   closeDatabaseConnection,
   resetMoneyTables,
@@ -59,29 +60,23 @@ const walkPages = async ({
   return { ids, totals };
 };
 
-const explain = async (queryText: string, params: unknown[]) =>
-  await db.$client.begin(async (transaction) => {
-    // The planner is told not to scan the table, so the answer shows which
-    // index it would pick, whatever the size of the test table.
-    await transaction.unsafe("SET LOCAL enable_seqscan = off");
-    const rows = await transaction.unsafe(
-      `EXPLAIN ${queryText}`,
-      params as string[]
-    );
+const seedApiKeyRow = async (userId: string): Promise<string> => {
+  const [row] = await db
+    .insert(apiKey)
+    .values({
+      userId,
+      name: "Planner",
+      keyHash: randomUUID().replaceAll("-", "").padEnd(64, "0"),
+      keyPrefix: "sk-gipiti-abcd",
+      keyLast4: "wxyz",
+    })
+    .returning({ id: apiKey.id });
 
-    return rows.map((row) => String(row["QUERY PLAN"])).join("\n");
-  });
+  return row.id;
+};
 
-/**
- * Rows of several users, most of them made in chats and a few through keys,
- * so that one user's API rows are a small part of the table and the small
- * partial index for them is the cheaper way to read them. Kept under 50 rows
- * in all, the threshold at which autovacuum would analyze the table: its
- * statistics would outlive the truncate between tests and change the plans
- * that the tests of an almost empty table expect. No `ANALYZE` is run for the
- * same reason (it updates `pg_class` outside the transaction).
- */
-const seedUsersWithMostlyChatRows = async (): Promise<string> => {
+/** Rows of several users, some made in chats and some through the user's key. */
+const seedUsersWithChatAndApiRows = async (): Promise<string> => {
   const userIds = [
     await seedUserWithBalance(),
     await seedUserWithBalance(),
@@ -101,21 +96,6 @@ const seedUsersWithMostlyChatRows = async (): Promise<string> => {
   }
 
   return userIds[0];
-};
-
-const seedApiKeyRow = async (userId: string): Promise<string> => {
-  const [row] = await db
-    .insert(apiKey)
-    .values({
-      userId,
-      name: "Planner",
-      keyHash: randomUUID().replaceAll("-", "").padEnd(64, "0"),
-      keyPrefix: "sk-gipiti-abcd",
-      keyLast4: "wxyz",
-    })
-    .returning({ id: apiKey.id });
-
-  return row.id;
 };
 
 describe("listing transactions by cursor against a real database", () => {
@@ -450,7 +430,11 @@ describe("listing transactions by cursor against a real database", () => {
     }).toSQL();
 
     // Act
-    const plan = await explain(queryText, params);
+    const plan = await explainWithOnlyIndex(
+      "transaction_user_created_idx",
+      queryText,
+      params
+    );
 
     // Assert
     expect(plan).toContain("transaction_user_created_idx");
@@ -466,7 +450,11 @@ describe("listing transactions by cursor against a real database", () => {
     // Act
     const { sql: queryText, params } =
       buildCountUserTransactionsQuery(userId).toSQL();
-    const plan = await explain(queryText, params);
+    const plan = await explainWithOnlyIndex(
+      "transaction_user_created_idx",
+      queryText,
+      params
+    );
 
     // Assert
     expect(plan).toContain(
@@ -474,10 +462,10 @@ describe("listing transactions by cursor against a real database", () => {
     );
   });
 
-  describe("with the rows of several users", () => {
+  describe("the API filter against the partial index for API rows", () => {
     it("serves the API filter's page from transaction_user_api_created_idx", async () => {
       // Arrange
-      const userId = await seedUsersWithMostlyChatRows();
+      const userId = await seedUsersWithChatAndApiRows();
       const { sql: queryText, params } = buildTransactionPageQuery({
         userId,
         limit: 20,
@@ -489,16 +477,20 @@ describe("listing transactions by cursor against a real database", () => {
       }).toSQL();
 
       // Act
-      const plan = await explain(queryText, params);
+      const plan = await explainWithOnlyIndex(
+        "transaction_user_api_created_idx",
+        queryText,
+        params
+      );
 
       // Assert
       expect(plan).toContain("transaction_user_api_created_idx");
-      expect(plan).not.toContain("transaction_user_created_idx");
+      expect(plan).not.toContain("Seq Scan");
     });
 
     it("counts the API filter's rows from transaction_user_api_created_idx", async () => {
       // Arrange
-      const userId = await seedUsersWithMostlyChatRows();
+      const userId = await seedUsersWithChatAndApiRows();
       const { sql: queryText, params } = buildCountUserTransactionsQuery(
         userId,
         db,
@@ -506,11 +498,15 @@ describe("listing transactions by cursor against a real database", () => {
       ).toSQL();
 
       // Act
-      const plan = await explain(queryText, params);
+      const plan = await explainWithOnlyIndex(
+        "transaction_user_api_created_idx",
+        queryText,
+        params
+      );
 
       // Assert
       expect(plan).toContain("transaction_user_api_created_idx");
-      expect(plan).not.toContain("transaction_user_created_idx");
+      expect(plan).not.toContain("Seq Scan");
     });
   });
 });

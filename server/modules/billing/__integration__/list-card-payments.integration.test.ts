@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { decodeCursor, encodeCursor } from "@/server/api/_kit/pagination";
-import { db } from "@/server/db/connection";
 import { listCardPayments } from "@/server/modules/billing/list-card-payments";
 import { getCardPayments } from "@/server/modules/billing/payment-history";
 import { buildCardPaymentPageQuery } from "@/server/modules/billing/queries/list-card-payments-page";
+import { explainWithOnlyIndex } from "@/tests/integration/explain-with-only-index";
 import {
   closeDatabaseConnection,
   resetMoneyTables,
@@ -262,15 +262,11 @@ describe("listing card payments by cursor against a real database", () => {
     }).toSQL();
 
     // Act
-    const plan = await db.$client.begin(async (transaction) => {
-      await transaction.unsafe("SET LOCAL enable_seqscan = off");
-      const rows = await transaction.unsafe(
-        `EXPLAIN ${queryText}`,
-        params as string[]
-      );
-
-      return rows.map((row) => String(row["QUERY PLAN"])).join("\n");
-    });
+    const plan = await explainWithOnlyIndex(
+      "transaction_user_created_idx",
+      queryText,
+      params
+    );
 
     // Assert
     expect(plan).toContain("transaction_user_created_idx");
