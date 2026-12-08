@@ -191,7 +191,8 @@ usage and cost in the last chunk without it.
 - `server/modules/billing/`: `TurnSlotKind` gains `api` with its own limit;
   `sumApiKeySpendSince` (sum of debits of keys since an instant, with `getApiKeySpendThisMonth` in `server/modules/api-keys/` as its caller for the endpoints; the month starts at 00:00 Moscow time
   on the 1st); the budget check of step 4 above with the in-flight holds (Redis, with an
-  in-memory fallback as the turn slots have).
+  in-memory fallback as the turn slots have; not built so, see "Fail-closed holds" below and
+  "What was built differently").
 - `reserveApiBudget({ userId, apiKeyId, keySpendLimitMinor, wantedUsd, minimumUsd, ttlMs })`
   (`server/modules/billing/api-budget.ts`) is what PR 6 calls before forwarding a
   request. It prices both amounts at `API_USAGE_MARKUP`, reads the key's spend since the
@@ -371,9 +372,10 @@ usage and cost in the last chunk without it.
   `upstream_inference_cost` set. What a generation costs the owner is what the gateway
   debits plus what the provider bills, so the highest of the amounts present is billed
   (`extract-cost.ts` for answers, `readLookupCost` in `gateway-http.ts` for the lookup); for
-  an ordinary generation they are all equal, so nothing changes there. The chat bills the
-  market cost of a BYOK step the same way (GIPITI-267, `stepGatewayCostUsd` in
-  `app/(chat)/api/chat/_lib/usage.ts`). `zero cost for a priced model` is now logged only
+  an ordinary generation they are all equal, so nothing changes there. The chat has a
+  narrower rule (GIPITI-267, `stepGatewayCostUsd` in `app/(chat)/api/chat/_lib/usage.ts`): the
+  first positive of `cost`, then `marketCost`, no maximum; the two agree only while BYOK
+  reports `cost` as exactly 0. `zero cost for a priced model` is now logged only
   when every field is present and zero. The market figure already carries cache discounts
   (measured on a prompt-cache hit, see the spike addendum), so billing the highest does not
   overcharge a cached request.
@@ -502,10 +504,14 @@ steps, which I will list again at the end:
   rows were missing and are added (`not_found` 404, `internal_error` 500, texts under
   `apiKeys.docs.errors.rows` in `messages/ru.json`).
 - `list-transactions.integration.test.ts` asserts that the page query and the count query of
-  `source: "api"` use `transaction_user_api_created_idx`. The test seeds 42 rows of three
-  users (a fifth of them made through a key), no `ANALYZE`: statistics, from `ANALYZE` or from
-  autovacuum (which starts above 50 changed rows), outlive the truncate between tests and made
-  the existing planner tests of an almost empty table choose `transaction_user_id_idx`.
+  `source: "api"` can use `transaction_user_api_created_idx` and do, with no sequential scan.
+  The assertion does not depend on statistics: `explainWithOnlyIndex` runs `EXPLAIN` of the
+  service's own query on one reserved connection inside a transaction that is always rolled
+  back, with sequential and bitmap scans off and every other index of `Transaction` (except
+  constraint keys) dropped, so the plan names the index only if the query implies its
+  predicate (`api_key_id IS NOT NULL`). Nothing is committed. Checked to fail: with the
+  `api` condition removed from the query the plan is a `Seq Scan` and both tests fail. The two
+  older planner tests of the file (the unfiltered page and count) use the same helper.
 
 ## What was built differently from the plan
 
@@ -530,8 +536,11 @@ steps, which I will list again at the end:
 - Reasoning tokens: an effort-only reserve of 32 000 tokens for providers that count thinking
   on top of the cap; the estimate prices the highest tier, doubled when the price varies by
   provider.
-- BYOK generations are billed at the market cost (the highest of the amounts present), the
-  chat's rule since GIPITI-267.
+- BYOK generations are billed at the highest of the amounts present (market cost included).
+  The chat's rule since GIPITI-267 is narrower: the first positive of `cost`, then
+  `marketCost`.
+- Names: the plan's `getApiKeySpendSince` is `sumApiKeySpendSince` (the query) and
+  `getApiKeySpendThisMonth` (its caller in `server/modules/api-keys/`).
 - `chargeUsage` gained `reference`; a unique partial index allows one charge per generation,
   and a charge is retried only when a second debit is impossible.
 - Upstream 429 is 503 with `Retry-After: 5`; 401, 402, 403, other 4xx and 5xx are 502.
