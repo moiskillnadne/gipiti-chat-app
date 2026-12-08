@@ -553,3 +553,44 @@ describe("the upload start limiter", () => {
     expect(result).toEqual({ success: true });
   });
 });
+
+describe("the API key creation limiter", () => {
+  beforeEach(() => {
+    limitMock.mockReset();
+    getUpstashClientMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("is keyed by the user id and reports a refusal", async () => {
+    // Arrange
+    getUpstashClientMock.mockReturnValue({});
+    limitMock.mockResolvedValue({ success: false, remaining: 0, reset: 9 });
+    const { checkApiKeyCreateRateLimit } = await loadRateLimit();
+
+    // Act
+    const result = await checkApiKeyCreateRateLimit("user_1");
+
+    // Assert
+    expect(result).toEqual({ success: false, remaining: 0, reset: 9 });
+    expect(limitMock).toHaveBeenCalledWith("user_1");
+  });
+
+  it("lets the request through when the check fails", async () => {
+    // Arrange
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    vi.stubEnv("VERCEL_ENV", "production");
+    getUpstashClientMock.mockReturnValue({});
+    limitMock.mockRejectedValue(new Error("Upstash is down"));
+    const { checkApiKeyCreateRateLimit } = await loadRateLimit();
+
+    // Act
+    const result = await checkApiKeyCreateRateLimit("user_1");
+
+    // Assert
+    expect(result).toEqual({ success: true });
+  });
+});

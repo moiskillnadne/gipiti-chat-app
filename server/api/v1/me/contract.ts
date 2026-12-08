@@ -3,6 +3,7 @@ import { oc } from "@orpc/contract";
 import { callerAccess } from "@/server/api/_kit/caller-access";
 import { unauthorizedError } from "@/server/api/_kit/common-errors";
 import { meSchema } from "@/server/api/v1/_schemas/me";
+import { meApiKeysContract } from "@/server/api/v1/me/api-keys/contract";
 import { meBillingContract } from "@/server/api/v1/me/billing/contract";
 import { meFavoritePromptsContract } from "@/server/api/v1/me/favorite-prompts/contract";
 import { meQuizzesContract } from "@/server/api/v1/me/quizzes/contract";
@@ -24,4 +25,5 @@ export const meContract = {
   quizzes: meQuizzesContract,
   billing: meBillingContract,
   subscription: meSubscriptionContract,
+  apiKeys: meApiKeysContract,
 };

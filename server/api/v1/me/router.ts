@@ -1,5 +1,6 @@
 import { requireAuth } from "@/server/api/_kit/middleware";
 import { v1 } from "@/server/api/v1/implementer";
+import { meApiKeysRouter } from "@/server/api/v1/me/api-keys/router";
 import { meBillingRouter } from "@/server/api/v1/me/billing/router";
 import { meFavoritePromptsRouter } from "@/server/api/v1/me/favorite-prompts/router";
 import { loadMe } from "@/server/api/v1/me/load-me";
@@ -22,4 +23,5 @@ export const meRouter = {
   quizzes: meQuizzesRouter,
   billing: meBillingRouter,
   subscription: meSubscriptionRouter,
+  apiKeys: meApiKeysRouter,
 };

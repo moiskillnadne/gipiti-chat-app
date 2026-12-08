@@ -14,6 +14,10 @@ const UPLOAD_START_WINDOW = "10 m";
 const VOICE_SESSION_START_LIMIT = 30;
 const VOICE_SESSION_START_WINDOW = "10 m";
 
+// POST /api/v1/me/api-keys: keys issued per user per sliding window.
+const API_KEY_CREATE_LIMIT = 10;
+const API_KEY_CREATE_WINDOW = "1 h";
+
 /** A new email verification code can be asked for once in this many seconds. */
 export const VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 
@@ -29,6 +33,7 @@ let paymentStatusRateLimiter: Ratelimit | null = null;
 let chatRequestRateLimiter: Ratelimit | null = null;
 let uploadStartRateLimiter: Ratelimit | null = null;
 let voiceSessionStartRateLimiter: Ratelimit | null = null;
+let apiKeyCreateRateLimiter: Ratelimit | null = null;
 
 const upstashClient = getUpstashClient();
 if (upstashClient) {
@@ -124,6 +129,16 @@ if (upstashClient) {
     ),
     analytics: true,
     prefix: "ratelimit:voice-session-start",
+  });
+
+  apiKeyCreateRateLimiter = new Ratelimit({
+    redis: upstashClient,
+    limiter: Ratelimit.slidingWindow(
+      API_KEY_CREATE_LIMIT,
+      API_KEY_CREATE_WINDOW
+    ),
+    analytics: true,
+    prefix: "ratelimit:api-key-create",
   });
 }
 
@@ -523,6 +538,22 @@ export const checkUploadStartRateLimit = (
     key: userId,
     policy: "fail-open",
     label: "upload start",
+  });
+
+/**
+ * Check if a user's POST /api/v1/me/api-keys request is rate limited. The
+ * request is allowed when the limiter cannot be checked: the password the
+ * request must carry has its own fail-closed login limits.
+ * @param userId The authenticated user asking for a new API key
+ */
+export const checkApiKeyCreateRateLimit = (
+  userId: string
+): Promise<RateLimitResult> =>
+  checkLimit({
+    limiter: apiKeyCreateRateLimiter,
+    key: userId,
+    policy: "fail-open",
+    label: "api key create",
   });
 
 /**
