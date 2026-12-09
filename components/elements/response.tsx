@@ -2,6 +2,7 @@
 
 import { type ComponentProps, memo, type ReactNode } from "react";
 import { Streamdown } from "streamdown";
+import { useBlobReadUrl } from "@/contexts/blob-read-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { useMediaLightbox } from "./media-lightbox-provider";
@@ -91,6 +92,7 @@ const MarkdownImage = ({
 }: MarkdownImageProps): ReactNode => {
   const t = useTranslations("chat.media");
   const lightbox = useMediaLightbox();
+  const toReadUrl = useBlobReadUrl();
   const imageClassName = cn("max-w-full rounded-lg", className);
 
   if (typeof src !== "string" || !src) {
@@ -100,7 +102,12 @@ const MarkdownImage = ({
   const image = (
     // biome-ignore lint/performance/noImgElement: arbitrary markdown image URL, no Next loader
     // biome-ignore lint/nursery/useImageSize: dimensions unknown
-    <img alt={alt ?? ""} className={imageClassName} src={src} {...props} />
+    <img
+      alt={alt ?? ""}
+      className={imageClassName}
+      src={toReadUrl(src)}
+      {...props}
+    />
   );
 
   if (!lightbox) {

@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { ChevronDownIcon } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import type { VoteDto } from "@/client/shared/api/types";
+import { useBlobReadUrl } from "@/contexts/blob-read-context";
 import { useMediaDownload } from "@/hooks/use-media-download";
 import { getModelById } from "@/lib/ai/models";
 import { downloadFromUrl } from "@/lib/download";
@@ -164,6 +165,7 @@ const PurePreviewMessage = ({
   };
 
   const downloadMedia = useMediaDownload();
+  const toReadUrl = useBlobReadUrl();
 
   const downloadDocument = async (
     documentUrl: string,
@@ -173,7 +175,7 @@ const PurePreviewMessage = ({
     const { extension } = DOCUMENT_FORMAT_LABELS[format];
     try {
       await downloadFromUrl(
-        documentUrl,
+        toReadUrl(documentUrl),
         `${title?.trim() || "document"}.${extension}`
       );
     } catch {

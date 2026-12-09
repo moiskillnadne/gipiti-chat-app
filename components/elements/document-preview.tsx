@@ -2,6 +2,7 @@
 
 import { DownloadIcon, FileText, Maximize2Icon } from "lucide-react";
 import type { ReactNode } from "react";
+import { useBlobReadUrl } from "@/contexts/blob-read-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import type { MediaPreviewState } from "./media-preview";
@@ -145,6 +146,8 @@ export const DocumentCard = ({
   downloadLabel,
   className,
 }: DocumentCardProps) => {
+  const toReadUrl = useBlobReadUrl();
+  const readHref = href ? toReadUrl(href) : undefined;
   const body = (
     <>
       {icon}
@@ -159,10 +162,10 @@ export const DocumentCard = ({
 
   return (
     <div className={cn(CARD, className)} title={title}>
-      {href ? (
+      {readHref ? (
         <a
           className="flex min-w-0 flex-1 items-center gap-3 rounded-md"
-          href={href}
+          href={readHref}
           rel="noopener noreferrer"
           target="_blank"
         >
@@ -172,11 +175,11 @@ export const DocumentCard = ({
         <div className="flex min-w-0 flex-1 items-center gap-3">{body}</div>
       )}
       <div className="flex shrink-0 items-center gap-1.5">
-        {href && (
+        {readHref && (
           <a
             aria-label={openLabel}
             className="flex size-[34px] items-center justify-center rounded-md border border-rule bg-card text-ink-2 transition-colors duration-fast ease-canon hover:border-rule-strong hover:bg-paper-2 hover:text-ink"
-            href={href}
+            href={readHref}
             rel="noopener noreferrer"
             target="_blank"
             title={openLabel}

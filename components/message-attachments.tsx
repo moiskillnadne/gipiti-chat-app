@@ -2,7 +2,7 @@
 
 import type { FileUIPart } from "ai";
 import Image from "next/image";
-
+import { useBlobReadUrl } from "@/contexts/blob-read-context";
 import {
   formatFileSize,
   getAttachmentDisplayName,
@@ -73,6 +73,7 @@ const FileAttachment = ({
 }) => {
   const t = useTranslations("chat.media");
   const tMessages = useTranslations("chat.messages");
+  const toReadUrl = useBlobReadUrl();
   const size = getAttachmentSize(part);
   const badge = getFileExtensionBadge(displayName) ?? GENERIC_FILE_BADGE;
   const meta =
@@ -80,7 +81,7 @@ const FileAttachment = ({
 
   const handleDownload = async (): Promise<void> => {
     try {
-      await downloadFromUrl(part.url, displayName, displayName);
+      await downloadFromUrl(toReadUrl(part.url), displayName, displayName);
     } catch (error) {
       console.error("Attachment download failed:", { url: part.url, error });
       toast({ type: "error", description: tMessages("downloadFileError") });

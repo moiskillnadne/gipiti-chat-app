@@ -26,7 +26,16 @@ describe("readRuSmokeEnv", () => {
       baseUrl: "https://gipiti.ru",
       proxy: null,
       account: null,
+      isReadFrontLive: false,
     });
+  });
+
+  it("reads the read-front flag only when it is 1", () => {
+    const live = readRuSmokeEnv({ RU_SMOKE_READ_FRONT_LIVE: "1" });
+    const other = readRuSmokeEnv({ RU_SMOKE_READ_FRONT_LIVE: "true" });
+
+    expect(live.isReadFrontLive).toBe(true);
+    expect(other.isReadFrontLive).toBe(false);
   });
 
   it("rejects a base URL that is not https", () => {

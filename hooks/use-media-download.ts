@@ -2,6 +2,7 @@
 
 import { useCallback } from "react";
 import { toast } from "@/components/toast";
+import { useBlobReadUrl } from "@/contexts/blob-read-context";
 import { downloadFromUrl } from "@/lib/download";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { ChatMediaType } from "@/lib/media/collect-chat-media";
@@ -20,16 +21,20 @@ export const useMediaDownload = (): ((
   mediaType: ChatMediaType
 ) => Promise<void>) => {
   const t = useTranslations("chat.messages");
+  const toReadUrl = useBlobReadUrl();
 
   return useCallback(
     async (mediaUrl: string, mediaType: ChatMediaType): Promise<void> => {
       try {
-        await downloadFromUrl(mediaUrl, FALLBACK_FILENAMES[mediaType]);
+        await downloadFromUrl(
+          toReadUrl(mediaUrl),
+          FALLBACK_FILENAMES[mediaType]
+        );
       } catch (error) {
         console.error("Media download failed:", { mediaUrl, error });
         toast({ type: "error", description: t("downloadError") });
       }
     },
-    [t]
+    [t, toReadUrl]
   );
 };

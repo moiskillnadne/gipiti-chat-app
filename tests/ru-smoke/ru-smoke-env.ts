@@ -28,6 +28,11 @@ export type RuSmokeEnv = {
   proxy: RuSmokeProxy | null;
   /** Null: the account tests skip. */
   account: RuSmokeAccount | null;
+  /**
+   * `RU_SMOKE_READ_FRONT_LIVE=1`: the `/_blob-read/` location is deployed, so
+   * a 404 from the front read fails the test instead of warning.
+   */
+  isReadFrontLive: boolean;
 };
 
 export type NetworkPath = "ru-proxy" | "vercel-direct" | "unknown";
@@ -131,6 +136,7 @@ export const readRuSmokeEnv = (source: EnvSource): RuSmokeEnv => ({
   baseUrl: readBaseUrl(source),
   proxy: readProxy(source),
   account: readAccount(source),
+  isReadFrontLive: readValue(source, "RU_SMOKE_READ_FRONT_LIVE") === "1",
 });
 
 /**

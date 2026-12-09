@@ -182,6 +182,12 @@ const readBlobBack = async (page: Page, url: string): Promise<BlobReadBack> => {
   }
 };
 
+/** `<site>/_blob-read/<pathname><search>` for a stored store URL. */
+const buildFrontReadUrl = (storedUrl: string): string => {
+  const { pathname, search } = new URL(storedUrl);
+  return `${env.baseUrl}/_blob-read${pathname}${search}`;
+};
+
 /**
  * How long the composer's preview image took to decode (it loads from the
  * public Blob host too), or null when it did not within the timeout.
@@ -208,7 +214,7 @@ const measurePreviewDecode = async (page: Page): Promise<number | null> => {
   }
 };
 
-test.describe("media upload (browser -> upload front or Vercel Blob)", () => {
+test.describe("media upload (PUT via front or store, read direct and via front)", () => {
   for (const uploadCase of UPLOAD_CASES) {
     test(uploadCase.title, async ({ page }, testInfo) => {
       test.setTimeout(TEST_TIMEOUT_MS);
@@ -268,6 +274,27 @@ test.describe("media upload (browser -> upload front or Vercel Blob)", () => {
         } else {
           expect(readBack.status).toBeLessThan(300);
           expect(readBack.receivedBytes).toBe(completed.sizeBytes);
+        }
+        // The same file through our nginx front, read after the direct one
+        // (a warm cache may flatter it). Before the `/_blob-read/` location is
+        // deployed the app answers 404 there; the test cannot tell that from
+        // the store's own 404, so a 404 only warns until
+        // RU_SMOKE_READ_FRONT_LIVE=1 says the front is live.
+        const frontReadBack = await readBlobBack(
+          page,
+          buildFrontReadUrl(completed.url)
+        );
+        measurements.frontReadBack = frontReadBack;
+        if (frontReadBack.error) {
+          warn(
+            testInfo,
+            `Front read-back did not finish: ${frontReadBack.error}`
+          );
+        } else if (frontReadBack.status === 404 && !env.isReadFrontLive) {
+          warn(testInfo, "Front read-back answered 404: is nginx rolled out?");
+        } else {
+          expect(frontReadBack.status).toBeLessThan(300);
+          expect(frontReadBack.receivedBytes).toBe(completed.sizeBytes);
         }
         if (uploadCase.isImage) {
           measurements.previewDecodedAfterMs = await measurePreviewDecode(page);
