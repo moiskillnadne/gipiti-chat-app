@@ -2,6 +2,7 @@
 
 import { FileText, Loader2, X } from "lucide-react";
 import Image from "next/image";
+import { useBlobReadUrl } from "@/contexts/blob-read-context";
 import { formatFileSize } from "@/lib/attachments/attachment-display";
 import type { Attachment } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -78,6 +79,7 @@ export function AttachmentItem({
   openLabel,
   onOpen,
 }: AttachmentItemProps) {
+  const toReadUrl = useBlobReadUrl();
   const { name, url, contentType, size } = attachment;
   const isPdfFile = isPdf(contentType);
   const code = codeExtension(name);
@@ -98,7 +100,7 @@ export function AttachmentItem({
             alt={name ?? "image"}
             className="size-full object-cover"
             height={36}
-            src={url}
+            src={toReadUrl(url)}
             unoptimized
             width={36}
           />
@@ -115,7 +117,7 @@ export function AttachmentItem({
               alt={name ?? "image"}
               className="size-full object-cover"
               height={36}
-              src={url}
+              src={toReadUrl(url)}
               unoptimized
               width={36}
             />

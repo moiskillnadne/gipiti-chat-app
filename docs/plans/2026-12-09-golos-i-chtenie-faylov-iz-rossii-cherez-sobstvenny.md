@@ -121,7 +121,8 @@ Vercel напрямую и которые российские мобильны�
        proxy_read_timeout 300s;
    }
    ```
-   Хост привязан к нашему стору: фронт не читает чужие сторы. Описать в `docs/ops/ru-front-read.md`.
+   Примечание: выкатываемый блок отличается от этого: путь берётся из `$request_uri` (стор получает его ровно в кодировке браузера), `proxy_hide_header Set-Cookie`, заголовки `X-Content-Type-Options: nosniff` и `Content-Security-Policy: script-src 'none'; object-src 'none'; base-uri 'none'` (файлы теперь отдаются с gipiti.ru рядом с cookie сессии, SVG/HTML не должны исполняться), `proxy_buffering off`; точный блок в `docs/ops/ru-front-read.md`.
+Хост привязан к нашему стору: фронт не читает чужие сторы. Описать в `docs/ops/ru-front-read.md`.
 6. Vercel Production: `BLOB_READ_FRONT_URL=https://gipiti.ru/_blob-read`, тот же порядок, что у голоса.
 
 ### Смоук-тесты (в PR 2 и PR 3)

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getApiErrorCode } from "@/client/shared/api/errors";
 import { api } from "@/client/shared/api/orpc-client";
 import type { ProjectDto, ProjectFileDto } from "@/client/shared/api/types";
+import { useBlobReadUrl } from "@/contexts/blob-read-context";
 import { useProject } from "@/contexts/project-context";
 import { formatFileSize } from "@/lib/attachments/attachment-display";
 import { useTranslations } from "@/lib/i18n/translate";
@@ -51,6 +52,7 @@ const formatDate = (date: Date): string =>
   date.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
 
 export function EditorV1(props: EditorV1Props) {
+  const toReadUrl = useBlobReadUrl();
   const router = useRouter();
   const tCommon = useTranslations("common");
   const tProjects = useTranslations("projects");
@@ -477,7 +479,7 @@ export function EditorV1(props: EditorV1Props) {
                     </span>
                     <a
                       className="editor-v1-file-nm"
-                      href={f.url}
+                      href={toReadUrl(f.url)}
                       rel="noreferrer"
                       target="_blank"
                     >

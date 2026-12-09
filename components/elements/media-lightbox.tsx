@@ -16,6 +16,7 @@ import "yet-another-react-lightbox/styles.css";
 import "yet-another-react-lightbox/plugins/captions.css";
 import "yet-another-react-lightbox/plugins/counter.css";
 
+import { useBlobReadUrl } from "@/contexts/blob-read-context";
 import { useDoubleClickZoomToggle } from "@/hooks/use-double-click-zoom-toggle";
 import { getModelById } from "@/lib/ai/models";
 import { type TranslateFn, useTranslations } from "@/lib/i18n/translate";
@@ -114,7 +115,8 @@ const buildDescription = (
 
 const buildSlide = (
   item: ChatMediaItem,
-  resolveModelLabel: (modelId?: string) => string | undefined
+  resolveModelLabel: (modelId?: string) => string | undefined,
+  toReadUrl: (url: string) => string
 ): Slide => {
   const caption = {
     title: resolveModelLabel(item.modelId),
@@ -127,13 +129,13 @@ const buildSlide = (
   if (item.mediaType === "video") {
     return {
       type: "video",
-      sources: [{ src: item.url, type: "video/mp4" }],
+      sources: [{ src: toReadUrl(item.url), type: "video/mp4" }],
       ...videoDimensions(item.aspectRatio),
       ...caption,
     };
   }
 
-  return { src: item.url, alt: item.prompt ?? "", ...caption };
+  return { src: toReadUrl(item.url), alt: item.prompt ?? "", ...caption };
 };
 
 const buildLabels = (t: TranslateFn): Labels => ({
@@ -176,6 +178,7 @@ export const MediaLightbox = ({
 }: MediaLightboxProps) => {
   const t = useTranslations("chat.media.lightbox");
   const tModels = useTranslations("modelList");
+  const toReadUrl = useBlobReadUrl();
   const zoomRef = useRef<ZoomRef>(null);
   useDoubleClickZoomToggle(zoomRef, isOpen);
 
@@ -189,7 +192,9 @@ export const MediaLightbox = ({
     const label = tModels(model.name);
     return label.includes(".") ? undefined : label;
   };
-  const slides = items.map((item) => buildSlide(item, resolveModelLabel));
+  const slides = items.map((item) =>
+    buildSlide(item, resolveModelLabel, toReadUrl)
+  );
 
   const isGallery = items.length > 1;
   const plugins: Plugin[] = isGallery
