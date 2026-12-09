@@ -32,9 +32,9 @@ export const ERROR_ROWS: readonly ErrorRow[] = [
   },
   { code: "api_disabled", status: 403, messageKey: "apiDisabled" },
   {
-    code: "subscription_required",
+    code: "purchase_required",
     status: 403,
-    messageKey: "subscriptionRequired",
+    messageKey: "purchaseRequired",
   },
   { code: "email_not_verified", status: 403, messageKey: "emailNotVerified" },
   { code: "model_not_found", status: 404, messageKey: "modelNotFound" },

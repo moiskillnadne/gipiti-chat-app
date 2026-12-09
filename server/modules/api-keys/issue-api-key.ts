@@ -6,6 +6,7 @@ import {
 import { createApiKey } from "@/server/modules/api-keys/create-api-key";
 import { formatDisplayKey } from "@/server/modules/api-keys/display-key";
 import { getApiKeyAccess } from "@/server/modules/api-keys/get-api-key-access";
+import type { PaymentAmount } from "@/server/modules/api-keys/get-api-payment-progress";
 import {
   type ApiKeyInputError,
   validateApiKeyInput,
@@ -31,7 +32,12 @@ export type IssueApiKeyResult =
   /** The feature flag is off for this user. */
   | { kind: "unavailable" }
   | { kind: "email_not_verified" }
-  | { kind: "subscription_required" }
+  /** Less than the threshold paid in total; carries the numbers for the text. */
+  | {
+      kind: "purchase_required";
+      paid: PaymentAmount;
+      required: PaymentAmount;
+    }
   | { kind: "no_balance" }
   /**
    * Too many keys issued in an hour, or too many wrong passwords. The wait is
@@ -49,7 +55,7 @@ export type IssueApiKeyResult =
 /**
  * Issues a key on proof of the account password. The checks run in this
  * order, each one cheaper or more telling than the next: feature flag,
- * verified email, a held subscription, a positive balance, the input rules, the creation limiter, the password
+ * verified email, enough paid in total, a positive balance, the input rules, the creation limiter, the password
  * (through `authenticateCredentials`, so guessing it here is held back by the
  * login limits), then the key limit and the insert (refused when the account's token version changed since the password check). The caller announces the new key to the account's email (off the
  * response path), using `notice`.
@@ -82,12 +88,15 @@ export const issueApiKey = async ({
   if (access.state === "disabled") {
     return { kind: "unavailable" };
   }
-  if (
-    access.state === "email_not_verified" ||
-    access.state === "subscription_required" ||
-    access.state === "no_balance"
-  ) {
+  if (access.state === "email_not_verified" || access.state === "no_balance") {
     return { kind: access.state };
+  }
+  if (access.state === "purchase_required") {
+    if (!access.payments) {
+      return { kind: "user_not_found" };
+    }
+
+    return { kind: "purchase_required", ...access.payments };
   }
 
   // Before the limiter and bcrypt: a request that cannot succeed costs neither.

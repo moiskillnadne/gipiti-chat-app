@@ -11,7 +11,7 @@ import {
 } from "vitest";
 
 import { db } from "@/server/db/connection";
-import { transaction, user } from "@/server/db/schema";
+import { user } from "@/server/db/schema";
 import {
   catalogOf,
   PLAIN_ENTRY,
@@ -53,10 +53,11 @@ import {
 } from "@/server/modules/public-api/handle-generation";
 import {
   closeDatabaseConnection,
+  readTransactions as readAllTransactions,
   readBalance,
-  readTransactions,
   resetMoneyTables,
   seedActiveSubscription,
+  seedCardPayment,
   seedCurrency,
   seedFxRate,
   seedUserWithBalance,
@@ -97,20 +98,36 @@ const reserver = createApiBudgetReserver({ holdStore: () => holdStore });
 const expectedMinor = (usd: number): number =>
   Math.ceil(Number((usd * RUB_PER_USD * MARKUP * 100).toFixed(6)));
 
+/**
+ * The account's rows without the card top-up that `seedAccount` writes to
+ * pass the payment threshold: these tests look at what the API calls wrote.
+ */
+const readTransactions = async (userId: string) =>
+  (await readAllTransactions(userId)).filter(
+    (row) => row.type !== "topup_purchase"
+  );
+
 type Account = { userId: string; apiKeyId: string; secret: string };
 
 const seedAccount = async ({
   topupAmount = 1_000_000,
   spendLimitMinor = null,
   hasSubscription = true,
+  hasPaid = true,
   subscriptionPeriodEnd,
 }: {
   topupAmount?: number;
   spendLimitMinor?: number | null;
+  /** A subscription matters only for the API debt; keys need a payment. */
   hasSubscription?: boolean;
+  /** Paid the threshold by card (a 500 RUB top-up). */
+  hasPaid?: boolean;
   subscriptionPeriodEnd?: Date;
 } = {}): Promise<Account> => {
   const userId = await seedUserWithBalance({ topupAmount });
+  if (hasPaid) {
+    await seedCardPayment(userId);
+  }
   if (hasSubscription) {
     await seedActiveSubscription(userId, subscriptionPeriodEnd);
   }
@@ -556,16 +573,16 @@ describe("refusals that forward nothing", () => {
     expect(await countFreeApiSlots(account.userId)).toBe(8);
   });
 
-  it("answers 403 subscription_required for a key whose owner holds no subscription, charging and holding nothing", async () => {
+  it("answers 403 purchase_required for a key whose owner has not paid the threshold, even with a subscription, charging and holding nothing", async () => {
     // Arrange
-    const account = await seedAccount({ hasSubscription: false });
+    const account = await seedAccount({ hasPaid: false });
 
     // Act
     const response = await callApi(account, chatBody());
 
     // Assert
     expect(response.status).toBe(403);
-    expect((await response.json()).error.code).toBe("subscription_required");
+    expect((await response.json()).error.code).toBe("purchase_required");
     expect(fake.requests).toHaveLength(0);
     expect(await readTransactions(account.userId)).toHaveLength(0);
     expect(await countFreeApiSlots(account.userId)).toBe(8);
@@ -1097,10 +1114,7 @@ describe("two requests at once on a balance that pays for one worst case", () =>
     expect(
       reservations.reduce((sum, held) => sum + held, 0)
     ).toBeLessThanOrEqual(balanceMinor);
-    const debits = await db
-      .select()
-      .from(transaction)
-      .where(eq(transaction.userId, account.userId));
+    const debits = await readTransactions(account.userId);
     expect(debits).toHaveLength(2);
   });
 });

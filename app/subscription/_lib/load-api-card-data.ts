@@ -1,5 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 import { checkApiKeysFlag } from "@/app/api-keys/_lib/check-api-keys-flag";
+import type { ApiKeyListDto } from "@/client/shared/api/types";
 import { createServerCaller } from "@/server/api/_kit/server-caller";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { formatMoney } from "../_lib/format-money";
@@ -9,8 +10,19 @@ export type ApiCardData = {
   activeKeyCount: number | null;
   /** All keys' spend this month, formatted; null when the API has none. */
   spentThisMonthText: string | null;
-  /** True when keys need a subscription the account does not hold. */
-  isSubscriptionRequired: boolean;
+  /** Set when the account has not paid enough yet; the texts are formatted. */
+  purchaseProgress: { paidText: string; requiredText: string } | null;
+};
+
+const formatPurchaseProgress = async (
+  payments: NonNullable<ApiKeyListDto["access"]["payments"]>
+): Promise<{ paidText: string; requiredText: string }> => {
+  const minorUnits = await getMinorUnits(payments.required.currencyCode);
+
+  return {
+    paidText: formatMoney(payments.paid, minorUnits),
+    requiredText: formatMoney(payments.required, minorUnits),
+  };
 };
 
 /**
@@ -34,10 +46,18 @@ export const loadApiCardData = async (): Promise<ApiCardData | null> => {
       ? formatMoney(spent, await getMinorUnits(spent.currencyCode))
       : null;
 
+    const { payments } = list.access;
+    const hasUnmetPurchase =
+      list.access.state === "purchase_required" && Boolean(payments);
+    const purchaseProgress =
+      hasUnmetPurchase && payments
+        ? await formatPurchaseProgress(payments)
+        : null;
+
     return {
       activeKeyCount: list.summary.activeCount,
       spentThisMonthText,
-      isSubscriptionRequired: list.access.state === "subscription_required",
+      purchaseProgress,
     };
   } catch (error) {
     // Next's own control flow (redirect, not-found, a dynamic bailout) is not a
@@ -48,7 +68,7 @@ export const loadApiCardData = async (): Promise<ApiCardData | null> => {
     return {
       activeKeyCount: null,
       spentThisMonthText: null,
-      isSubscriptionRequired: false,
+      purchaseProgress: null,
     };
   }
 };

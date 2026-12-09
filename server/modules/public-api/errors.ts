@@ -44,11 +44,11 @@ export const PUBLIC_API_ERRORS = {
     message:
       "Доступ к API закрыт для этого аккаунта. / API access is disabled for this account.",
   },
-  subscription_required: {
+  purchase_required: {
     status: 403,
     type: "permission_error",
     message:
-      "API-ключи работают только при активной подписке. Оформите подписку на gipiti.ru. / API keys work only while the subscription is active. Subscribe at gipiti.ru.",
+      "Для API нужно оплатить в GIPITI от 500 ₽ за всё время (подписка или пополнение). Пополнить: https://gipiti.ru/subscription / The API needs at least 500 RUB paid in GIPITI in total (subscription or top-up). Top up: https://gipiti.ru/subscription",
   },
   email_not_verified: {
     status: 403,

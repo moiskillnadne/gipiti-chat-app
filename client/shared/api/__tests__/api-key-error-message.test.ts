@@ -5,6 +5,7 @@ import {
   getApiKeyFormError,
   getRetryAfterMessage,
 } from "@/client/shared/api/api-key-error-message";
+import { formatCurrency } from "@/lib/billing/money";
 import errors from "@/messages/ru.errors.json" with { type: "json" };
 
 const forbidden = (reason: string) =>
@@ -36,6 +37,40 @@ describe("getApiKeyFormError", () => {
 
     // Assert
     expect(result).toEqual({ target: "form", message: { key, values: {} } });
+  });
+
+  it("says how much is paid of the threshold for purchase_required", () => {
+    // Arrange
+    const error = new ORPCError("FORBIDDEN", {
+      data: {
+        reason: "purchase_required",
+        paid: { amountMinor: 500, currencyCode: "RUB" },
+        required: { amountMinor: 50_000, currencyCode: "RUB" },
+      },
+    });
+
+    // Act
+    const result = getApiKeyFormError(error);
+
+    // Assert
+    expect(result).toEqual({
+      target: "form",
+      message: {
+        key: "api.apiKeyPurchaseRequired",
+        values: {
+          paid: formatCurrency(500, "RUB"),
+          required: formatCurrency(50_000, "RUB"),
+        },
+      },
+    });
+  });
+
+  it("falls back to the generic text for purchase_required without amounts", () => {
+    // Act
+    const result = getApiKeyFormError(forbidden("purchase_required"));
+
+    // Assert
+    expect(result?.message.key).toBe("api.FORBIDDEN");
   });
 
   it("falls back to the generic forbidden text for an unknown reason", () => {

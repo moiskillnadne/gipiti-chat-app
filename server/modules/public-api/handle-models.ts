@@ -38,8 +38,8 @@ const modelListResponse = (catalog: GatewayCatalog): Response =>
  * `GET /v1/models` of the public API: a plain `Request` in, a `Response` out.
  * The order is the cheap checks first: the key's shape, the address's budget
  * of key lookups (only for a well-formed key, right before the lookup by
- * hash), the key itself, the per-key and per-account limits, then the
- * catalog. Every failure is in OpenAI's error format. The key and the
+ * hash), the key itself, the per-key and per-account limits (no payment
+ * threshold: the list costs nothing), then the catalog. Every failure is in OpenAI's error format. The key and the
  * `Authorization` header never reach a log or a message.
  */
 export const handleModelsRequest = async (
@@ -53,7 +53,7 @@ export const handleModelsRequest = async (
   try {
     const authentication = await authenticatePublicRequest(
       request,
-      deps,
+      { ...deps, shouldCheckPayments: false },
       now(),
       (knownKeyId) => {
         apiKeyId = knownKeyId;

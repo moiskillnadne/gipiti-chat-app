@@ -7,7 +7,10 @@ import type {
 import type { ApiKey } from "@/server/db/schema";
 import { deriveApiKeyStatus } from "@/server/modules/api-keys/api-key-status";
 import { formatDisplayKey } from "@/server/modules/api-keys/display-key";
-import type { ApiKeyAccessState } from "@/server/modules/api-keys/get-api-key-access";
+import type {
+  ApiKeyAccess,
+  ApiKeyAccessState,
+} from "@/server/modules/api-keys/get-api-key-access";
 
 /**
  * One key on the wire. Leaves out the owner and the hash. `currencyCode` is
@@ -43,6 +46,7 @@ export const toApiKeyDto = ({
 
 export const toApiKeyListDto = ({
   state,
+  payments,
   currencyCode,
   keys,
   spentByKeyId,
@@ -51,6 +55,7 @@ export const toApiKeyListDto = ({
   now,
 }: {
   state: ApiKeyAccessState;
+  payments: ApiKeyAccess["payments"];
   currencyCode: string | null;
   keys: readonly ApiKey[];
   spentByKeyId: ReadonlyMap<string, number>;
@@ -73,7 +78,7 @@ export const toApiKeyListDto = ({
 
   return {
     items,
-    access: { state },
+    access: { state, payments },
     limits: { maxKeys },
     baseUrl,
     summary: {

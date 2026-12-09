@@ -11,7 +11,10 @@ export const KNOWN_API_KEY_STATUSES = ["active", "revoked", "expired"] as const;
 export const KNOWN_API_KEY_ACCESS_STATES = [
   "available",
   "email_not_verified",
+  // No longer produced: the payment threshold replaced the subscription rule.
+  // Kept so a client that knows the value still decodes the enum.
   "subscription_required",
+  "purchase_required",
   "no_balance",
   "disabled",
 ] as const;
@@ -20,7 +23,9 @@ export const KNOWN_API_KEY_ACCESS_STATES = [
 export const KNOWN_API_KEY_FORBIDDEN_REASONS = [
   "api_keys_unavailable",
   "email_not_verified",
+  // No longer produced (see `KNOWN_API_KEY_ACCESS_STATES`).
   "subscription_required",
+  "purchase_required",
   "no_balance",
   "invalid_password",
   "cross_site_request",
@@ -42,6 +47,13 @@ const isoDate = z.string().meta({ description: "ISO 8601, UTC." });
 
 export const apiKeyForbiddenDataSchema = z.object({
   reason: openEnum(KNOWN_API_KEY_FORBIDDEN_REASONS),
+  paid: moneySchema.optional().meta({
+    description:
+      "With `purchase_required`: what the account has paid in total (card charges minus refunds, RUB).",
+  }),
+  required: moneySchema.optional().meta({
+    description: "With `purchase_required`: what an API key needs paid.",
+  }),
 });
 
 export const apiKeyConflictDataSchema = z.object({
@@ -98,9 +110,25 @@ export const apiKeyListSchema = z.object({
       "Every key, newest first, revoked and expired ones included. Empty while `access.state` is `disabled`.",
   }),
   access: z.object({
+    payments: z
+      .object({
+        paid: moneySchema.meta({
+          description:
+            "What the account has paid in total: card charges for subscriptions and top-ups minus refunds, RUB. Bonuses do not count.",
+        }),
+        required: moneySchema.meta({
+          description: "The total an API key needs paid.",
+        }),
+      })
+      .nullable()
+      .optional()
+      .meta({
+        description:
+          "Progress toward the payment threshold. Null while `state` is `disabled`.",
+      }),
     state: openEnum(KNOWN_API_KEY_ACCESS_STATES).meta({
       description:
-        "Whether a key may be created now: `available`; `email_not_verified` (confirm the email first); `subscription_required` (keys work only while the account holds a subscription); `no_balance` (the balance must be positive); `disabled` (the feature is off for this account).",
+        "Whether a key may be created now: `available`; `email_not_verified` (confirm the email first); `purchase_required` (keys work once the account has paid 500 RUB in total, by subscription or top-up; see `access.payments`); `no_balance` (the balance must be positive); `disabled` (the feature is off for this account).",
     }),
   }),
   limits: z.object({

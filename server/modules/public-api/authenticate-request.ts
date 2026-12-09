@@ -7,6 +7,7 @@ import {
   recordPublicApiBadKeyAttempt,
 } from "@/server/http/rate-limit";
 import type { GatewayCatalog } from "@/server/integrations/ai-gateway/parse-catalog";
+import { getApiPaymentProgress } from "@/server/modules/api-keys/get-api-payment-progress";
 import {
   type ApiKeyRefusal,
   type AuthenticatedApiKey,
@@ -18,8 +19,8 @@ import {
   buildPublicApiErrorResponse,
   type PublicApiErrorCode,
 } from "@/server/modules/public-api/errors";
+import { buildPurchaseRequiredMessage } from "@/server/modules/public-api/purchase-required-message";
 import { recordApiKeyUse } from "@/server/modules/public-api/record-key-use";
-import { holdsSubscription } from "@/server/modules/subscription/holds-subscription";
 
 export type PublicApiRequestDeps = {
   /** The feature flag for the key's owner (evaluated by the route). */
@@ -91,7 +92,7 @@ export type PublicRequestAuthentication =
 /**
  * The front part every public endpoint shares: the key's shape, the address's
  * budget of key lookups (only for a well-formed key, right before the lookup
- * by hash), the key itself, the per-key and per-account limits, and the touch
+ * by hash), the key itself, the per-key and per-account limits, the payment threshold, and the touch
  * of `last_used_at`. Every refusal is a ready OpenAI-format response. The key
  * and the `Authorization` header never reach a log or a message. A database
  * failure throws; the caller maps it to a 500.
@@ -101,7 +102,14 @@ export const authenticatePublicRequest = async (
   deps: Pick<
     PublicApiRequestDeps,
     "isEnabledForUser" | "clientIp" | "runAfterResponse"
-  >,
+  > & {
+    /**
+     * Whether the account must have paid the threshold (default true). Off
+     * for the model list, which costs nothing and which clients read before
+     * they chat.
+     */
+    shouldCheckPayments?: boolean;
+  },
   now: Date,
   onKeyKnown?: (apiKeyId: string) => void
 ): Promise<PublicRequestAuthentication> => {
@@ -144,12 +152,17 @@ export const authenticatePublicRequest = async (
   }
 
   // After the limiters, so a throttled client never reaches this query. A key
-  // of an account without a subscription is refused, not revoked.
-  if (!(await holdsSubscription(userId))) {
-    return {
-      kind: "refused",
-      response: buildPublicApiErrorResponse("subscription_required"),
-    };
+  // of an account that has not paid enough is refused, not revoked.
+  if (deps.shouldCheckPayments ?? true) {
+    const progress = await getApiPaymentProgress(userId);
+    if (!progress.isMet) {
+      return {
+        kind: "refused",
+        response: buildPublicApiErrorResponse("purchase_required", {
+          message: buildPurchaseRequiredMessage(progress),
+        }),
+      };
+    }
   }
 
   scheduleKeyUse(deps.runAfterResponse, apiKey.id, now);

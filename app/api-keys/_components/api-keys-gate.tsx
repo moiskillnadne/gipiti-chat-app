@@ -20,6 +20,8 @@ type GateStepProps = {
   actionHref: string;
   actionLabel: string;
   isActionPrimary: boolean;
+  /** A second way to do the same step (subscribe instead of top up). */
+  secondaryAction?: { href: string; label: string };
 };
 
 function GateStep({
@@ -30,6 +32,7 @@ function GateStep({
   actionHref,
   actionLabel,
   isActionPrimary,
+  secondaryAction,
 }: GateStepProps) {
   const t = useTranslations("apiKeys.gate");
 
@@ -46,14 +49,24 @@ function GateStep({
         </span>
       </div>
       {isDone ? null : (
-        <Link
-          className={`${dash.btn} ${dash.btnSm} ${
-            isActionPrimary ? dash.btnPrimary : dash.btnOutline
-          }`}
-          href={actionHref}
-        >
-          {actionLabel}
-        </Link>
+        <span className={styles.stepActions}>
+          <Link
+            className={`${dash.btn} ${dash.btnSm} ${
+              isActionPrimary ? dash.btnPrimary : dash.btnOutline
+            }`}
+            href={actionHref}
+          >
+            {actionLabel}
+          </Link>
+          {secondaryAction && (
+            <Link
+              className={`${dash.btn} ${dash.btnSm} ${dash.btnOutline}`}
+              href={secondaryAction.href}
+            >
+              {secondaryAction.label}
+            </Link>
+          )}
+        </span>
       )}
     </li>
   );
@@ -62,8 +75,11 @@ function GateStep({
 type ApiKeysGateProps = {
   email: string | null;
   isEmailVerified: boolean;
-  /** False when the access state says the account holds no subscription. */
-  hasSubscription: boolean;
+  /** False when the account has paid less than the threshold. */
+  isPaymentMet: boolean;
+  /** What is paid and what is needed, as the page formats them, e.g. "5 ₽". */
+  paidText: string;
+  requiredText: string;
   /** The balance as the page formats it, e.g. "0 ₽". */
   balanceText: string;
   hasBalance: boolean;
@@ -73,7 +89,9 @@ type ApiKeysGateProps = {
 export function ApiKeysGate({
   email,
   isEmailVerified,
-  hasSubscription,
+  isPaymentMet,
+  paidText,
+  requiredText,
   balanceText,
   hasBalance,
 }: ApiKeysGateProps) {
@@ -85,7 +103,9 @@ export function ApiKeysGate({
         <LockIcon />
       </span>
       <h2>{t("title")}</h2>
-      <p className={styles.stateText}>{t("text")}</p>
+      <p className={styles.stateText}>
+        {t("text", { required: requiredText })}
+      </p>
       <ol className={styles.steps}>
         <GateStep
           actionHref={VERIFY_EMAIL_PATH}
@@ -103,18 +123,26 @@ export function ApiKeysGate({
           title={t("emailTitle")}
         />
         <GateStep
-          actionHref={MANAGE_SUBSCRIPTION_PATH}
-          actionLabel={t("subscriptionAction")}
+          actionHref={BALANCE_PATH}
+          actionLabel={t("paymentAction")}
           isActionPrimary
-          isDone={hasSubscription}
+          isDone={isPaymentMet}
           number={2}
-          text={hasSubscription ? t("subscriptionDone") : t("subscriptionText")}
-          title={t("subscriptionTitle")}
+          secondaryAction={{
+            href: MANAGE_SUBSCRIPTION_PATH,
+            label: t("paymentSecondaryAction"),
+          }}
+          text={
+            isPaymentMet
+              ? t("paymentDone", { paid: paidText })
+              : t("paymentText", { paid: paidText, required: requiredText })
+          }
+          title={t("paymentTitle", { required: requiredText })}
         />
         <GateStep
           actionHref={BALANCE_PATH}
           actionLabel={t("balanceAction")}
-          isActionPrimary={hasSubscription}
+          isActionPrimary={isPaymentMet}
           isDone={hasBalance}
           number={3}
           text={

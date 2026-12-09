@@ -155,6 +155,11 @@ const respondWithIssue = (result: IssueApiKeyResult): void => {
   vi.mocked(issueApiKey).mockResolvedValue(result);
 };
 
+const PAID_ENOUGH = {
+  paid: { amountMinor: 50_000, currencyCode: "RUB" },
+  required: { amountMinor: 50_000, currencyCode: "RUB" },
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getCookieSessionUserId).mockResolvedValue(null);
@@ -166,6 +171,7 @@ beforeEach(() => {
     state: "available",
     currencyCode: "RUB",
     email: "user@example.test",
+    payments: PAID_ENOUGH,
   });
   vi.mocked(listApiKeys).mockResolvedValue([apiKeyRow()]);
   respondWithIssue({
@@ -205,7 +211,13 @@ describe("GET /me/api-keys", () => {
           revokedAt: null,
         },
       ],
-      access: { state: "available" },
+      access: {
+        state: "available",
+        payments: {
+          paid: { amountMinor: 50_000, currencyCode: "RUB" },
+          required: { amountMinor: 50_000, currencyCode: "RUB" },
+        },
+      },
       limits: { maxKeys: 10 },
       baseUrl: expect.stringContaining("/api/public/v1"),
       summary: {
@@ -258,6 +270,7 @@ describe("GET /me/api-keys", () => {
       state: "disabled",
       currencyCode: "RUB",
       email: "user@example.test",
+      payments: null,
     });
 
     // Act
@@ -283,6 +296,7 @@ describe("GET /me/api-keys", () => {
       state: "no_balance",
       currencyCode: "RUB",
       email: "user@example.test",
+      payments: PAID_ENOUGH,
     });
 
     // Act
@@ -299,6 +313,7 @@ describe("GET /me/api-keys", () => {
       state: "no_balance",
       currencyCode: null,
       email: "user@example.test",
+      payments: PAID_ENOUGH,
     });
 
     // Act
@@ -457,7 +472,6 @@ describe("POST /me/api-keys", () => {
   it.each([
     ["unavailable", "api_keys_unavailable"],
     ["email_not_verified", "email_not_verified"],
-    ["subscription_required", "subscription_required"],
     ["no_balance", "no_balance"],
     ["invalid_password", "invalid_password"],
   ] as const)("answers 403 for %s", async (kind, reason) => {
@@ -475,6 +489,26 @@ describe("POST /me/api-keys", () => {
       defined: true,
       code: "FORBIDDEN",
       data: { reason },
+    });
+  });
+
+  it("answers 403 purchase_required with what is paid and what is needed", async () => {
+    // Arrange
+    const paid = { amountMinor: 500, currencyCode: "RUB" };
+    const required = { amountMinor: 50_000, currencyCode: "RUB" };
+    respondWithIssue({ kind: "purchase_required", paid, required });
+
+    // Act
+    const response = await call("POST", "/me/api-keys", {
+      body: VALID_CREATE_BODY,
+    });
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      defined: true,
+      code: "FORBIDDEN",
+      data: { reason: "purchase_required", paid, required },
     });
   });
 
