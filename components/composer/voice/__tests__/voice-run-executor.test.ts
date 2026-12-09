@@ -132,6 +132,24 @@ describe("executeVoiceRun", () => {
     expect(run.model).toBe("model");
   });
 
+  it("hands the whole session, with its gateway front, to the stream", async () => {
+    mocks.startVoiceSession.mockResolvedValueOnce({
+      ...makeSession("first"),
+      gatewayBaseUrl: "https://front.test/_ai-gateway/v4/ai",
+    });
+    mocks.consumeTranscriptionStream.mockResolvedValueOnce(undefined);
+
+    await executeVoiceRun(makeRun(), makeCallbacks());
+
+    expect(mocks.consumeTranscriptionStream).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session: expect.objectContaining({
+          gatewayBaseUrl: "https://front.test/_ai-gateway/v4/ai",
+        }),
+      })
+    );
+  });
+
   it("reports the failure of the last attempt and gives the first session back", async () => {
     mocks.startVoiceSession
       .mockResolvedValueOnce(makeSession("first"))

@@ -4,6 +4,10 @@ import {
   getRateLimitResetSeconds,
 } from "@/server/http/rate-limit";
 import { mintSttToken } from "@/server/integrations/gateway-stt/mint-token";
+import {
+  getVoiceGatewayFrontUrl,
+  toFrontGatewayBaseUrl,
+} from "@/server/integrations/gateway-stt/voice-front";
 import { isUserEmailVerified } from "@/server/modules/billing/email-verification";
 import { deleteVoiceSessionOfUser } from "@/server/modules/voice/queries/delete-voice-session";
 import { getVoiceUsageOfDay } from "@/server/modules/voice/queries/get-voice-usage-of-day";
@@ -23,6 +27,12 @@ export type StartVoiceSessionInput = {
   userId: string;
   /** The `isVoiceInputEnabled` flag, evaluated for this user. */
   isVoiceInputEnabled: boolean;
+  /**
+   * The request reached us through our proxy in Russia, so the browser should
+   * stream through its gateway front (when `VOICE_GATEWAY_FRONT_URL` is set)
+   * instead of the gateway's own host, which some mobile networks cut.
+   */
+  isBehindProxy: boolean;
   /** Injectable clock for tests. */
   now?: Date;
 };
@@ -40,6 +50,11 @@ export type StartVoiceSessionResult =
       remainingSecondsToday: number;
       /** When the token stops being accepted for connecting. */
       expiresAt: Date;
+      /**
+       * `baseURL` for the client's gateway: set only for a request behind the
+       * proxy with a valid front; null means the default gateway.
+       */
+      gatewayBaseUrl: string | null;
     }
   | { status: "rate_limited"; retryAfterSeconds: number }
   /** The flag is off, or no gateway API key is configured. */
@@ -107,6 +122,22 @@ const reserveSeconds = ({
   });
 };
 
+const resolveGatewayBaseUrl = ({
+  isBehindProxy,
+  mintedUrl,
+}: {
+  isBehindProxy: boolean;
+  mintedUrl: string;
+}): string | null => {
+  if (!isBehindProxy) {
+    return null;
+  }
+
+  const frontUrl = getVoiceGatewayFrontUrl();
+
+  return frontUrl ? toFrontGatewayBaseUrl(mintedUrl, frontUrl) : null;
+};
+
 /**
  * Starts a live dictation: checks the limits, reserves the session's seconds
  * from the day's allowance and mints the single-use gateway token the browser
@@ -121,6 +152,7 @@ const reserveSeconds = ({
 export const startVoiceSession = async ({
   userId,
   isVoiceInputEnabled,
+  isBehindProxy,
   now = new Date(),
 }: StartVoiceSessionInput): Promise<StartVoiceSessionResult> => {
   const limit = await checkVoiceSessionStartRateLimit(userId);
@@ -186,5 +218,9 @@ export const startVoiceSession = async ({
     maxDurationSeconds: reservation.reservedSeconds,
     remainingSecondsToday: reservation.remaining,
     expiresAt: minted.expiresAt,
+    gatewayBaseUrl: resolveGatewayBaseUrl({
+      isBehindProxy,
+      mintedUrl: minted.url,
+    }),
   };
 };

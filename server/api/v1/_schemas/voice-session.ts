@@ -63,6 +63,10 @@ export const startVoiceSessionOutputSchema = z.object({
     description:
       "ISO 8601, UTC. The token must be used to connect before it; it does not limit the recording's length.",
   }),
+  gatewayBaseUrl: z.string().optional().meta({
+    description:
+      "Base URL for the gateway client (`createGateway({ baseURL })`). Present only when the client should reach the transcription WebSocket through our front; absent means the default gateway.",
+  }),
 });
 
 export type StartVoiceSessionDto = z.infer<

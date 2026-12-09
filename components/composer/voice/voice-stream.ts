@@ -6,6 +6,8 @@ export type VoiceStreamSession = {
   token: string;
   model: string;
   sampleRateHz: number;
+  /** Set when the server says to reach the gateway through our front. */
+  gatewayBaseUrl?: string;
 };
 
 type GatewayWebSocket = NonNullable<
@@ -64,6 +66,8 @@ export const consumeTranscriptionStream = async ({
   const result = streamTranscription({
     model: createGateway({
       apiKey: session.token,
+      // Absent means the SDK's default gateway.
+      ...(session.gatewayBaseUrl ? { baseURL: session.gatewayBaseUrl } : {}),
       // The browser WebSocket fits the SDK's `WebSocketLike` at run time; only
       // its handler parameter types differ (`Event` vs `unknown`).
       webSocket: ReportingWebSocket as unknown as GatewayWebSocket,

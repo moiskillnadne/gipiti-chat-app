@@ -1,6 +1,7 @@
 import { requireAuth } from "@/server/api/_kit/middleware";
 import { v1 } from "@/server/api/v1/implementer";
 import { isVoiceInputEnabled } from "@/server/flags";
+import { isFromTrustedProxy } from "@/server/http/client-ip";
 import { finishVoiceSession } from "@/server/modules/voice/finish-voice-session";
 import { startVoiceSession } from "@/server/modules/voice/start-voice-session";
 
@@ -22,6 +23,7 @@ export const voiceSessionsRouter = {
         isVoiceInputEnabled: await isVoiceInputEnabled.run({
           identify: { user: { id: userId } },
         }),
+        isBehindProxy: isFromTrustedProxy(context.request.headers),
       });
 
       // Usage and refusals, never the token or the gateway URL.
@@ -30,6 +32,8 @@ export const voiceSessionsRouter = {
           userId,
           outcome: result.status,
           remainingSecondsToday: result.remainingSecondsToday,
+          // Which road the browser was told to take; never the URL.
+          via: result.gatewayBaseUrl ? "front" : "direct",
           country,
         });
       } else {
@@ -50,6 +54,10 @@ export const voiceSessionsRouter = {
             maxDurationSeconds: result.maxDurationSeconds,
             remainingSecondsToday: result.remainingSecondsToday,
             expiresAt: result.expiresAt.toISOString(),
+            // Omitted, not null, so a direct answer is the old one byte for byte.
+            ...(result.gatewayBaseUrl
+              ? { gatewayBaseUrl: result.gatewayBaseUrl }
+              : {}),
           };
         case "rate_limited":
           throw errors.TOO_MANY_REQUESTS({

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   checkVoiceSessionStartRateLimit,
@@ -42,10 +42,19 @@ vi.mock("@/server/modules/voice/queries/delete-voice-session", () => ({
   deleteVoiceSessionOfUser: vi.fn(),
 }));
 
+const silence = (): void => {
+  // intentionally empty
+};
+
 const USER_ID = "3f0c1b7e-7c0a-4a52-9d1b-1d2a3b4c5d6e";
 const SESSION_ID = "9a1d3c52-0b7e-4f55-8a54-6a2f8f1c7b10";
 const NOW = new Date("2026-03-04T05:06:07.000Z");
 const EXPIRES_AT = new Date("2026-03-04T05:07:07.000Z");
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -63,13 +72,18 @@ beforeEach(() => {
   vi.mocked(mintSttToken).mockResolvedValue({
     status: "minted",
     token: "vcst_test",
-    url: "wss://gateway.example.test/stt",
+    url: "wss://ai-gateway.example.test/v4/ai/transcription-model?ai-model-id=x",
     expiresAt: EXPIRES_AT,
   });
 });
 
-const start = () =>
-  startVoiceSession({ userId: USER_ID, isVoiceInputEnabled: true, now: NOW });
+const start = ({ isBehindProxy = false }: { isBehindProxy?: boolean } = {}) =>
+  startVoiceSession({
+    userId: USER_ID,
+    isVoiceInputEnabled: true,
+    isBehindProxy,
+    now: NOW,
+  });
 
 describe("startVoiceSession", () => {
   it("reserves 180 seconds and mints a token for a fresh day", async () => {
@@ -86,6 +100,7 @@ describe("startVoiceSession", () => {
       maxDurationSeconds: 180,
       remainingSecondsToday: 3420,
       expiresAt: EXPIRES_AT,
+      gatewayBaseUrl: null,
     });
     expect(insertVoiceSession).toHaveBeenCalledWith(
       expect.objectContaining({ userId: USER_ID, reservedSeconds: 180 }),
@@ -195,6 +210,7 @@ describe("startVoiceSession", () => {
     const result = await startVoiceSession({
       userId: USER_ID,
       isVoiceInputEnabled: false,
+      isBehindProxy: false,
       now: NOW,
     });
 
@@ -262,5 +278,61 @@ describe("startVoiceSession", () => {
       expect.any(String),
       expect.objectContaining({ userId: USER_ID, sessionId: SESSION_ID })
     );
+  });
+
+  describe("gatewayBaseUrl", () => {
+    it("is the front's URL behind the proxy with the variable set", async () => {
+      // Arrange
+      vi.stubEnv("VOICE_GATEWAY_FRONT_URL", "https://gipiti.test/_ai-gateway");
+
+      // Act
+      const result = await start({ isBehindProxy: true });
+
+      // Assert
+      expect(result).toMatchObject({
+        status: "started",
+        gatewayBaseUrl: "https://gipiti.test/_ai-gateway/v4/ai",
+      });
+    });
+
+    it("is null behind the proxy without the variable", async () => {
+      // Arrange
+      vi.stubEnv("VOICE_GATEWAY_FRONT_URL", "");
+
+      // Act
+      const result = await start({ isBehindProxy: true });
+
+      // Assert
+      expect(result).toMatchObject({ status: "started", gatewayBaseUrl: null });
+    });
+
+    it("is null when the request did not come through the proxy", async () => {
+      // Arrange
+      vi.stubEnv("VOICE_GATEWAY_FRONT_URL", "https://gipiti.test/_ai-gateway");
+
+      // Act
+      const result = await start({ isBehindProxy: false });
+
+      // Assert
+      expect(result).toMatchObject({ status: "started", gatewayBaseUrl: null });
+    });
+
+    it("is null when the minted URL cannot be converted", async () => {
+      // Arrange
+      vi.stubEnv("VOICE_GATEWAY_FRONT_URL", "https://gipiti.test/_ai-gateway");
+      vi.spyOn(console, "warn").mockImplementation(silence);
+      vi.mocked(mintSttToken).mockResolvedValue({
+        status: "minted",
+        token: "vcst_test",
+        url: "wss://ai-gateway.example.test/other",
+        expiresAt: EXPIRES_AT,
+      });
+
+      // Act
+      const result = await start({ isBehindProxy: true });
+
+      // Assert
+      expect(result).toMatchObject({ status: "started", gatewayBaseUrl: null });
+    });
   });
 });

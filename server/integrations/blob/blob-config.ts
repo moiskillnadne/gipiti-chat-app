@@ -1,10 +1,10 @@
+import { readFrontUrl } from "@/server/http/front-url";
 import { BlobStoreError } from "@/server/integrations/blob/blob-store-error";
 
 const BLOB_TOKEN_PREFIX = "vercel_blob_rw_";
 /** `vercel_blob_rw_<storeId>_<secret>`: the store id is the fourth segment. */
 const BLOB_TOKEN_STORE_ID_INDEX = 3;
 const DEFAULT_BLOB_API_URL = "https://blob.vercel-storage.com";
-const TRAILING_SLASHES = /\/+$/;
 const BLOB_PUBLIC_HOST_SUFFIX = ".public.blob.vercel-storage.com";
 
 /** Read at call time, so a test or a rotated variable is seen at once. */
@@ -21,20 +21,6 @@ export const readReadWriteToken = (): string => {
 export const getBlobApiUrl = (): string =>
   process.env.VERCEL_BLOB_API_URL || DEFAULT_BLOB_API_URL;
 
-let hasWarnedInvalidUploadFrontUrl = false;
-
-const warnInvalidUploadFrontUrl = (): void => {
-  if (hasWarnedInvalidUploadFrontUrl) {
-    return;
-  }
-
-  hasWarnedInvalidUploadFrontUrl = true;
-  console.warn(
-    "[BlobUpload] BLOB_UPLOAD_FRONT_URL is not an https URL without a query, " +
-      "a hash or credentials; it is ignored and uploads go to the store directly."
-  );
-};
-
 /**
  * The base URL our proxy forwards upload `PUT`s from (`BLOB_UPLOAD_FRONT_URL`,
  * e.g. `https://gipiti.ru/_blob-upload`), without a trailing slash, or null
@@ -42,30 +28,12 @@ const warnInvalidUploadFrontUrl = (): void => {
  * once, never printed, and treated as unset: the browser then goes to the
  * store, which is always a working answer.
  */
-export const getUploadFrontUrl = (): string | null => {
-  const rawValue = process.env.BLOB_UPLOAD_FRONT_URL?.trim();
-  if (!rawValue) {
-    return null;
-  }
-
-  try {
-    const parsed = new URL(rawValue);
-    const isValid =
-      parsed.protocol === "https:" &&
-      !parsed.search &&
-      !parsed.hash &&
-      !parsed.username &&
-      !parsed.password;
-    if (isValid) {
-      return `${parsed.origin}${parsed.pathname.replace(TRAILING_SLASHES, "")}`;
-    }
-  } catch {
-    // An unparsable value is reported below, with the other invalid ones.
-  }
-
-  warnInvalidUploadFrontUrl();
-  return null;
-};
+export const getUploadFrontUrl = (): string | null =>
+  readFrontUrl(
+    "BLOB_UPLOAD_FRONT_URL",
+    "[BlobUpload]",
+    "uploads go to the store directly"
+  );
 
 /**
  * The one definition of the public host of the app's own store, derived from

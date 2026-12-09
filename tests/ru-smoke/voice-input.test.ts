@@ -15,6 +15,8 @@ const FIRST_TEXT_WAIT_MS = 30_000;
 const FINAL_TEXT_WAIT_MS = 30_000;
 const TEST_TIMEOUT_MS = 3 * 60 * 1000;
 const VOICE_SESSIONS_PATH = "/api/v1/voice-sessions";
+/** nginx forwards this prefix of the site's own host to the gateway. */
+const GATEWAY_FRONT_PATH_PREFIX = "/_ai-gateway/";
 const READ_TIMEOUT_MS = 1000;
 
 test.use({ storageState: SMOKE_STORAGE_STATE_PATH });
@@ -23,15 +25,20 @@ const isStartRequest = (request: Request): boolean =>
   request.method() === "POST" &&
   new URL(request.url()).pathname === VOICE_SESSIONS_PATH;
 
-test.describe("voice dictation (browser -> AI Gateway WebSocket, bypasses nginx)", () => {
+test.describe("voice dictation (browser -> AI Gateway socket, via our front or direct)", () => {
   test("dictates a Russian phrase into the composer", async ({
     page,
   }, testInfo) => {
     test.setTimeout(TEST_TIMEOUT_MS);
     skipWithoutAccount(env);
-    // The gateway socket is the only one that is not on our own host.
+    // The gateway socket is on another host (direct) or, behind our proxy, on
+    // our own host under the front's path; nothing else opens a socket here.
     const siteHost = new URL(env.baseUrl).host;
-    const sockets = watchSockets(page, (host) => host !== siteHost);
+    const sockets = watchSockets(
+      page,
+      (host, pathname) =>
+        host !== siteHost || pathname.startsWith(GATEWAY_FRONT_PATH_PREFIX)
+    );
     const measurements: Record<string, unknown> = {};
     page.on("response", (response) => {
       if (isStartRequest(response.request())) {
@@ -94,6 +101,14 @@ test.describe("voice dictation (browser -> AI Gateway WebSocket, bypasses nginx)
         await composerInput.inputValue().catch(() => "")
       ).length;
       measurements.sockets = sockets;
+      const gatewaySocket = sockets[0];
+      if (gatewaySocket) {
+        measurements.gatewaySocketTarget = gatewaySocket.target.startsWith(
+          `${siteHost}${GATEWAY_FRONT_PATH_PREFIX}`
+        )
+          ? "front"
+          : "direct";
+      }
       // A recording left open keeps its whole reservation of the day's budget;
       // cancel makes the client send `finish`, which lowers it.
       const isStillRecording = await recordingBar

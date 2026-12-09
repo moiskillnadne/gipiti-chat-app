@@ -1,0 +1,164 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createHandler } from "@/server/api/_kit/create-handler";
+import { v1Router } from "@/server/api/v1/router";
+import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
+import { resolveBearerSession } from "@/server/modules/auth/sessions";
+import { startVoiceSession } from "@/server/modules/voice/start-voice-session";
+
+// The handler, the router, the middlewares, the schemas and the mappers are
+// real. The upload services and what reaches outside the process are
+// replaced, as in `projects-http.test.ts`.
+vi.mock("server-only", () => ({}));
+vi.mock("@/server/db/connection", () => ({ db: {} }));
+vi.mock("@/server/modules/email/send-api-key-created", () => ({
+  sendApiKeyCreatedEmail: vi.fn(),
+}));
+vi.mock("@/server/flags", () => ({
+  isSignupEnabled: vi.fn(),
+  isTopupEnabled: { run: vi.fn() },
+  isVoiceInputEnabled: { run: vi.fn(async () => true) },
+}));
+vi.mock("@/server/modules/auth/cookie-session", () => ({
+  getCookieSessionUserId: vi.fn(),
+}));
+vi.mock("@/server/modules/auth/sessions", () => ({
+  resolveBearerSession: vi.fn(),
+}));
+vi.mock("@/server/modules/auth/authenticate-credentials", () => ({
+  authenticateCredentials: vi.fn(),
+}));
+vi.mock("@/server/modules/auth/change-password", () => ({
+  changePassword: vi.fn(),
+}));
+vi.mock("@/server/modules/auth/register-user", () => ({
+  registerUser: vi.fn(),
+}));
+vi.mock("@/server/modules/auth/request-password-reset", () => ({
+  requestPasswordReset: vi.fn(),
+}));
+vi.mock("@/server/modules/auth/reset-password", () => ({
+  resetPassword: vi.fn(),
+}));
+vi.mock("@/server/modules/auth/send-verification-code", () => ({
+  sendVerificationCode: vi.fn(),
+}));
+vi.mock("@/server/modules/auth/verify-email-code", () => ({
+  verifyEmailCode: vi.fn(),
+}));
+vi.mock("@/server/modules/billing/currencies", () => ({
+  getMinorUnits: vi.fn(),
+}));
+vi.mock("@/server/modules/billing/subscriptions", () => ({
+  listActiveSubscriptionsWithPrices: vi.fn(),
+}));
+vi.mock("@/server/modules/billing/balance", () => ({ getBalance: vi.fn() }));
+vi.mock("@/server/modules/users/queries/get-by-id", () => ({
+  getUserById: vi.fn(),
+}));
+vi.mock(
+  "@/server/modules/subscription/queries/get-active-user-subscription",
+  () => ({
+    getActiveUserSubscription: vi.fn(),
+  })
+);
+vi.mock("@/server/modules/voice/start-voice-session", () => ({
+  startVoiceSession: vi.fn(),
+}));
+vi.mock("@/server/modules/voice/finish-voice-session", () => ({
+  finishVoiceSession: vi.fn(),
+}));
+
+const ORIGIN = "https://gipiti.test";
+const PREFIX = "/api/v1";
+const USER_ID = "3f0c1b7e-7c0a-4a52-9d1b-1d2a3b4c5d6e";
+const SESSION_ID = "9d1b3f0c-1b7e-4a52-8c0a-6e5d4c3b2a1d";
+const VOICE_SESSION_ID = "5a1e0f64-2b7c-4d3e-9a8b-0c1d2e3f4a5b";
+const ACCESS_TOKEN = "header.payload.signature";
+const BEARER = { authorization: `Bearer ${ACCESS_TOKEN}` };
+const FRONT_BASE_URL = "https://gipiti.test/_ai-gateway/v4/ai";
+const EXPIRES_AT = new Date("2026-03-04T05:07:07.000Z");
+
+const startedResult = (gatewayBaseUrl: string | null) =>
+  ({
+    status: "started",
+    sessionId: VOICE_SESSION_ID,
+    token: "vcst_test",
+    model: "model",
+    sampleRateHz: 24_000,
+    maxDurationSeconds: 180,
+    remainingSecondsToday: 3420,
+    expiresAt: EXPIRES_AT,
+    gatewayBaseUrl,
+  }) as const;
+
+const handlers = createHandler(v1Router, { prefix: PREFIX });
+
+const start = (headers: Record<string, string> = {}): Promise<Response> =>
+  handlers.POST(
+    new Request(`${ORIGIN}${PREFIX}/voice-sessions`, {
+      method: "POST",
+      headers: { ...BEARER, ...headers },
+    })
+  );
+
+const silence = (): void => {
+  // intentionally empty
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(console, "log").mockImplementation(silence);
+  vi.mocked(getCookieSessionUserId).mockResolvedValue(null);
+  vi.mocked(resolveBearerSession).mockImplementation(async (token) =>
+    token === ACCESS_TOKEN ? { userId: USER_ID, sessionId: SESSION_ID } : null
+  );
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("POST /voice-sessions", () => {
+  it("omits gatewayBaseUrl and logs via direct when there is none", async () => {
+    // Arrange
+    vi.mocked(startVoiceSession).mockResolvedValue(startedResult(null));
+
+    // Act
+    const response = await start();
+
+    // Assert
+    expect(response.status).toBe(201);
+    const body = await response.json();
+    expect(body).not.toHaveProperty("gatewayBaseUrl");
+    expect(body.id).toBe(VOICE_SESSION_ID);
+    expect(startVoiceSession).toHaveBeenCalledWith(
+      expect.objectContaining({ isBehindProxy: false })
+    );
+    expect(console.log).toHaveBeenCalledWith(
+      "[voice] start",
+      expect.objectContaining({ via: "direct" })
+    );
+  });
+
+  it("answers with gatewayBaseUrl and logs via front when there is one", async () => {
+    // Arrange
+    vi.mocked(startVoiceSession).mockResolvedValue(
+      startedResult(FRONT_BASE_URL)
+    );
+
+    // Act
+    const response = await start({ "x-forwarded-for": "193.233.231.180" });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect((await response.json()).gatewayBaseUrl).toBe(FRONT_BASE_URL);
+    expect(startVoiceSession).toHaveBeenCalledWith(
+      expect.objectContaining({ isBehindProxy: true })
+    );
+    expect(console.log).toHaveBeenCalledWith(
+      "[voice] start",
+      expect.objectContaining({ via: "front" })
+    );
+  });
+});
