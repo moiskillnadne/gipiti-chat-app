@@ -21,7 +21,7 @@ import {
 } from "@/server/modules/public-api/authenticate-request";
 import {
   buildMoneyRefusalText,
-  type MoneyRefusalCode,
+  type MoneyRefusalFigures,
 } from "@/server/modules/public-api/build-money-refusal-text";
 import {
   type SettleInput,
@@ -353,14 +353,12 @@ export const handleGenerationRequest = async (
     state.userId = userId;
 
     // A refusal of money, with the numbers of this account and this key.
-    const refuseForMoney = async (code: MoneyRefusalCode): Promise<Response> =>
+    const refuseForMoney = async (
+      figures: MoneyRefusalFigures
+    ): Promise<Response> =>
       await refuseWithText({
-        code,
-        text: await buildMoneyRefusalText({
-          code,
-          userId,
-          spendLimitMinor: apiKey.spendLimitMinor,
-        }),
+        code: figures.code,
+        text: await buildMoneyRefusalText({ figures, userId }),
         shouldAnswerAsText: apiKey.shouldAnswerErrorsAsText,
         isHeld: true,
       });
@@ -446,14 +444,31 @@ export const handleGenerationRequest = async (
       ttlMs: HOLD_TTL_MS,
       now: now(),
     });
-    if (
-      reserved.kind === "no_balance" ||
-      reserved.kind === "insufficient_balance"
-    ) {
-      return await refuseForMoney("insufficient_balance");
+    // The numbers come from the reservation that refused, not a second read.
+    if (reserved.kind === "no_balance") {
+      return await refuseForMoney({
+        code: "insufficient_balance",
+        currencyCode: null,
+        availableMinor: null,
+        requiredMinor: null,
+      });
+    }
+    if (reserved.kind === "insufficient_balance") {
+      return await refuseForMoney({
+        code: "insufficient_balance",
+        currencyCode: reserved.currencyCode,
+        availableMinor: reserved.availableMinor,
+        requiredMinor: reserved.requiredMinor,
+      });
     }
     if (reserved.kind === "key_limit_reached") {
-      return await refuseForMoney("key_spend_limit_reached");
+      return await refuseForMoney({
+        code: "key_spend_limit_reached",
+        currencyCode: reserved.currencyCode,
+        limitMinor: reserved.limitMinor,
+        spentMinor: reserved.spentMinor,
+        requiredMinor: null,
+      });
     }
     if (reserved.kind !== "reserved") {
       return await end(refuseForReservation(reserved));
@@ -472,7 +487,14 @@ export const handleGenerationRequest = async (
       searchCalls,
     });
     if (affordableTokens < MIN_OUTPUT_TOKENS) {
-      return await refuseForMoney("insufficient_balance");
+      // What the hold pays for is all the code knows of the shortfall: the
+      // minimum output's price is in USD only.
+      return await refuseForMoney({
+        code: "insufficient_balance",
+        currencyCode: reservation.currencyCode,
+        availableMinor: reservation.heldMinor,
+        requiredMinor: null,
+      });
     }
 
     const upstreamBody = prepareUpstreamBody({

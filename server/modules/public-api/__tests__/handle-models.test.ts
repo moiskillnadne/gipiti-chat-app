@@ -226,6 +226,43 @@ describe("GET /models, refusals", () => {
     expect(getCatalog).not.toHaveBeenCalled();
   });
 
+  it.each(["revoked", "expired", "disabled", "email_not_verified"] as const)(
+    "lists the models for a %s key that has errors as answer on",
+    async (kind) => {
+      // Arrange
+      vi.mocked(authenticateApiKey).mockResolvedValue({
+        kind,
+        shouldAnswerErrorsAsText: true,
+        revokedReason: null,
+      } as unknown as ApiKeyAuthentication);
+
+      // Act
+      const response = await handleModelsRequest(request(), buildDeps());
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect((await response.json()).object).toBe("list");
+      expect(getApiPaymentProgress).not.toHaveBeenCalled();
+    }
+  );
+
+  it("keeps the error for an unknown key and for a rate-limited address", async () => {
+    // Arrange
+    vi.mocked(authenticateApiKey).mockResolvedValue({ kind: "unknown" });
+
+    // Act
+    const unknown = await handleModelsRequest(request(), buildDeps());
+    vi.mocked(authenticateApiKey).mockResolvedValue({
+      kind: "lookup_limited",
+      retryAfterSeconds: 5,
+    });
+    const limited = await handleModelsRequest(request(), buildDeps());
+
+    // Assert
+    expect(unknown.status).toBe(401);
+    expect(limited.status).toBe(429);
+  });
+
   it("lists the models for an owner under the payment threshold, without reading the payments", async () => {
     // Arrange
     vi.mocked(getApiPaymentProgress).mockResolvedValue(progressOf(0));

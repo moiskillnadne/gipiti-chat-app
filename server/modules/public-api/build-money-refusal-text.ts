@@ -1,4 +1,7 @@
-import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
+import {
+  DEFAULT_CURRENCY_CODE,
+  RUB_MINOR_UNITS,
+} from "@/lib/billing/constants";
 import { getBalance } from "@/server/modules/billing/balance";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import {
@@ -8,52 +11,79 @@ import {
   type MoneyFormat,
 } from "@/server/modules/public-api/refusal-texts";
 
-export type MoneyRefusalCode =
-  | "insufficient_balance"
-  | "key_spend_limit_reached";
+/**
+ * The numbers of a money refusal, taken from the budget reservation that
+ * refused (no second read). Any figure may be null when the code does not
+ * have it. `currencyCode` null means the reservation had none: the account's
+ * balance is read as a fallback.
+ */
+export type MoneyRefusalFigures =
+  | {
+      code: "insufficient_balance";
+      currencyCode: string | null;
+      /** May be negative (API debt). */
+      availableMinor: number | null;
+      requiredMinor: number | null;
+    }
+  | {
+      code: "key_spend_limit_reached";
+      currencyCode: string | null;
+      limitMinor: number | null;
+      spentMinor: number | null;
+      requiredMinor: number | null;
+    };
 
 const FALLBACK_FORMAT: MoneyFormat = {
   currencyCode: DEFAULT_CURRENCY_CODE,
-  minorUnits: 2,
+  minorUnits: RUB_MINOR_UNITS,
 };
 
-type MoneyContext = { balanceMinor: number | null; format: MoneyFormat };
+/** RUB needs no query; another currency reads its exponent. */
+const readFormat = async (currencyCode: string): Promise<MoneyFormat> => ({
+  currencyCode,
+  minorUnits:
+    currencyCode === DEFAULT_CURRENCY_CODE
+      ? RUB_MINOR_UNITS
+      : await getMinorUnits(currencyCode),
+});
 
-const readMoneyContext = async (userId: string): Promise<MoneyContext> => {
+const readFallbackBalance = async (
+  userId: string
+): Promise<{ availableMinor: number | null; format: MoneyFormat }> => {
   const balance = await getBalance(userId);
   if (!balance) {
-    return { balanceMinor: null, format: FALLBACK_FORMAT };
+    return { availableMinor: null, format: FALLBACK_FORMAT };
   }
 
   return {
-    balanceMinor: balance.total,
-    format: {
-      currencyCode: balance.currencyCode,
-      minorUnits: await getMinorUnits(balance.currencyCode),
-    },
+    availableMinor: balance.total,
+    format: await readFormat(balance.currencyCode),
   };
 };
 
 /**
- * The text of a money refusal with the current numbers: the balance (it may be
- * negative while the account is in API debt) or the key's monthly limit, both
- * formatted with the currency's minor units. Read on the refusal path only. A
- * failed read is logged and the text goes out without the number: the refusal
+ * The text of a money refusal with the reservation's figures, formatted with
+ * the currency's minor units. A failed read of the exponent or of the fallback
+ * balance is logged and the text goes out without that number: the refusal
  * itself must not turn into a 500.
  */
 export const buildMoneyRefusalText = async ({
-  code,
+  figures,
   userId,
-  spendLimitMinor,
 }: {
-  code: MoneyRefusalCode;
+  figures: MoneyRefusalFigures;
   userId: string;
-  /** The key's monthly limit in minor units; null when it has none. */
-  spendLimitMinor: number | null;
 }): Promise<BilingualText> => {
-  let context: MoneyContext = { balanceMinor: null, format: FALLBACK_FORMAT };
+  let format = FALLBACK_FORMAT;
+  let fallbackAvailable: number | null = null;
   try {
-    context = await readMoneyContext(userId);
+    if (figures.currencyCode) {
+      format = await readFormat(figures.currencyCode);
+    } else if (figures.code === "insufficient_balance") {
+      const balance = await readFallbackBalance(userId);
+      format = balance.format;
+      fallbackAvailable = balance.availableMinor;
+    }
   } catch (error) {
     console.error("[public-api] could not read the balance for a refusal", {
       userId,
@@ -61,13 +91,18 @@ export const buildMoneyRefusalText = async ({
     });
   }
 
-  return code === "insufficient_balance"
-    ? buildInsufficientBalanceText({
-        balanceMinor: context.balanceMinor,
-        format: context.format,
-      })
-    : buildKeySpendLimitText({
-        limitMinor: spendLimitMinor,
-        format: context.format,
-      });
+  if (figures.code === "insufficient_balance") {
+    return buildInsufficientBalanceText({
+      availableMinor: figures.availableMinor ?? fallbackAvailable,
+      requiredMinor: figures.requiredMinor,
+      format,
+    });
+  }
+
+  return buildKeySpendLimitText({
+    limitMinor: figures.limitMinor,
+    spentMinor: figures.spentMinor,
+    requiredMinor: figures.requiredMinor,
+    format,
+  });
 };

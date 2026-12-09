@@ -21,36 +21,58 @@ describe("refusal texts", () => {
     expect(toAnswerText(text)).toBe("Привет\n\nHello");
   });
 
-  it("names a negative balance with its sign in both languages", () => {
+  it("names the needed and the available amount, a negative one with its sign", () => {
     // Act
     const text = buildInsufficientBalanceText({
-      balanceMinor: -1240,
+      availableMinor: -1240,
+      requiredMinor: 5000,
       format: RUB,
     });
 
     // Assert
-    const balance = formatCurrency(-1240, "RUB");
-    expect(text.ru).toContain(`сейчас: ${balance}`);
-    expect(text.en).toContain(`now: ${balance}`);
+    const available = formatCurrency(-1240, "RUB");
+    const required = formatCurrency(5000, "RUB");
+    expect(text.ru).toContain(
+      `запросу нужно не меньше ${required}, доступно ${available}`
+    );
+    expect(text.en).toContain(
+      `needs at least ${required}, available ${available}`
+    );
     expect(text.ru).toContain("https://gipiti.ru/subscription");
   });
 
-  it("leaves the balance out when it is not known", () => {
+  it("names only the available amount when the need is not known", () => {
     // Act
     const text = buildInsufficientBalanceText({
-      balanceMinor: null,
+      availableMinor: 300,
+      requiredMinor: null,
       format: RUB,
     });
 
     // Assert
-    expect(text.ru).not.toContain("сейчас");
-    expect(text.en).not.toContain("now:");
+    expect(text.ru).toContain(`: доступно ${formatCurrency(300, "RUB")}.`);
+    expect(text.ru).not.toContain("нужно");
+  });
+
+  it("leaves the figures out when nothing is known", () => {
+    // Act
+    const text = buildInsufficientBalanceText({
+      availableMinor: null,
+      requiredMinor: null,
+      format: RUB,
+    });
+
+    // Assert
+    expect(text.ru).not.toContain("доступно");
+    expect(text.en).not.toContain("available");
   });
 
   it("formats an amount with the exponent of its currency", () => {
     // Act
     const text = buildKeySpendLimitText({
       limitMinor: 5000,
+      spentMinor: 5000,
+      requiredMinor: null,
       format: { currencyCode: "JPY", minorUnits: 0 },
     });
 
@@ -58,15 +80,39 @@ describe("refusal texts", () => {
     expect(text.ru).toContain(formatCurrency(5000, "JPY", 0));
   });
 
-  it("gives the key's limit, the reset and the link", () => {
+  it("gives what the key spent of its limit, the reset and the link", () => {
     // Act
-    const text = buildKeySpendLimitText({ limitMinor: 50_000, format: RUB });
+    const text = buildKeySpendLimitText({
+      limitMinor: 50_000,
+      spentMinor: 49_900,
+      requiredMinor: null,
+      format: RUB,
+    });
 
     // Assert
-    expect(text.ru).toContain(`(${formatCurrency(50_000, "RUB")})`);
+    expect(text.ru).toContain(
+      `Израсходовано ${formatCurrency(49_900, "RUB")} из месячного лимита ${formatCurrency(50_000, "RUB")} этого ключа.`
+    );
+    expect(text.ru).not.toContain("нужно ещё");
     expect(text.ru).toContain("1-го числа по московскому времени");
     expect(text.en).toContain("Moscow time");
     expect(text.ru).toContain("https://gipiti.ru/api-keys");
+  });
+
+  it("says what the request needs more when that is known", () => {
+    // Act
+    const text = buildKeySpendLimitText({
+      limitMinor: 50_000,
+      spentMinor: 49_900,
+      requiredMinor: 700,
+      format: RUB,
+    });
+
+    // Assert
+    expect(text.ru).toContain(
+      `запросу нужно ещё ${formatCurrency(700, "RUB")}`
+    );
+    expect(text.en).toContain(`needs ${formatCurrency(700, "RUB")} more`);
   });
 
   it.each([

@@ -28,45 +28,73 @@ export type MoneyFormat = { currencyCode: string; minorUnits: number };
 const formatMoney = (amountMinor: number, format: MoneyFormat): string =>
   formatCurrency(amountMinor, format.currencyCode, format.minorUnits);
 
-/** `balanceMinor` may be negative (API debt); null when it is not known. */
+/**
+ * `availableMinor` may be negative (API debt); `requiredMinor` is what the
+ * request needed. Either is null when it is not known.
+ */
 export const buildInsufficientBalanceText = ({
-  balanceMinor,
+  availableMinor,
+  requiredMinor,
   format,
 }: {
-  balanceMinor: number | null;
+  availableMinor: number | null;
+  requiredMinor: number | null;
   format: MoneyFormat;
 }): BilingualText => {
-  const hasBalance = balanceMinor !== null;
-  const balanceText = hasBalance ? formatMoney(balanceMinor, format) : "";
+  const available =
+    availableMinor === null ? null : formatMoney(availableMinor, format);
+  const required =
+    requiredMinor === null ? null : formatMoney(requiredMinor, format);
+  let ruFigures = "";
+  let enFigures = "";
+  if (available !== null && required !== null) {
+    ruFigures = `: запросу нужно не меньше ${required}, доступно ${available}`;
+    enFigures = `: the request needs at least ${required}, available ${available}`;
+  } else if (available !== null) {
+    ruFigures = `: доступно ${available}`;
+    enFigures = `: available ${available}`;
+  }
 
   return {
-    ru: `Недостаточно средств на балансе GIPITI${
-      hasBalance ? ` (сейчас: ${balanceText})` : ""
-    }. Пополните баланс или оформите подписку: ${TOP_UP_URL}`,
-    en: `Insufficient GIPITI balance${
-      hasBalance ? ` (now: ${balanceText})` : ""
-    }. Top up or subscribe: ${TOP_UP_URL}`,
+    ru: `Недостаточно средств на балансе GIPITI${ruFigures}. Пополните баланс или оформите подписку: ${TOP_UP_URL}`,
+    en: `Insufficient GIPITI balance${enFigures}. Top up or subscribe: ${TOP_UP_URL}`,
   };
 };
 
-/** `limitMinor` is the key's monthly limit; null when it is not known. */
+/**
+ * What the key spent this month (with what its running requests hold) of its
+ * monthly limit; `requiredMinor` is the extra the request needs, when known.
+ */
 export const buildKeySpendLimitText = ({
   limitMinor,
+  spentMinor,
+  requiredMinor,
   format,
 }: {
   limitMinor: number | null;
+  spentMinor: number | null;
+  requiredMinor: number | null;
   format: MoneyFormat;
 }): BilingualText => {
-  const hasLimit = limitMinor !== null;
-  const limitText = hasLimit ? formatMoney(limitMinor, format) : "";
+  const limit = limitMinor === null ? null : formatMoney(limitMinor, format);
+  const spent = spentMinor === null ? null : formatMoney(spentMinor, format);
+  const needs =
+    requiredMinor === null ? null : formatMoney(requiredMinor, format);
+  const hasFigures = limit !== null && spent !== null;
+  const ruHead = hasFigures
+    ? `Израсходовано ${spent} из месячного лимита ${limit} этого ключа${
+        needs ? `; запросу нужно ещё ${needs}` : ""
+      }.`
+    : "Исчерпан месячный лимит расходов этого ключа.";
+  const enHead = hasFigures
+    ? `Spent ${spent} of the monthly limit of ${limit} of this key${
+        needs ? `; the request needs ${needs} more` : ""
+      }.`
+    : "The monthly spend limit of this key is used up.";
 
   return {
-    ru: `Исчерпан месячный лимит расходов этого ключа${
-      hasLimit ? ` (${limitText})` : ""
-    }. Он обновится 1-го числа по московскому времени; изменить лимит: ${API_KEYS_URL}`,
-    en: `The monthly spend limit of this key${
-      hasLimit ? ` (${limitText})` : ""
-    } is used up. It resets on the 1st of the month, Moscow time; change the limit: ${API_KEYS_URL}`,
+    ru: `${ruHead} Он обновится 1-го числа по московскому времени; изменить лимит: ${API_KEYS_URL}`,
+    en: `${enHead} It resets on the 1st of the month, Moscow time; change the limit: ${API_KEYS_URL}`,
   };
 };
 

@@ -1797,9 +1797,15 @@ describe("a key with errors as answer on", () => {
     expect(body).not.toContain(SECRET_PROMPT);
   });
 
-  it("answers insufficient_balance after the hold with the balance, and releases both", async () => {
+  it("answers insufficient_balance with the needed and the available amount of the reservation, without a second balance read", async () => {
     // Arrange
-    reserveBudget.mockResolvedValue({ kind: "no_balance" });
+    vi.mocked(getBalance).mockClear();
+    reserveBudget.mockResolvedValue({
+      kind: "insufficient_balance",
+      availableMinor: -1240,
+      requiredMinor: 5000,
+      currencyCode: "RUB",
+    });
 
     // Act
     const response = await post(chatBody());
@@ -1810,7 +1816,10 @@ describe("a key with errors as answer on", () => {
       "insufficient_balance"
     );
     const text = await answerText(response);
-    expect(text).toContain(`сейчас: ${formatCurrency(-1240, "RUB")}`);
+    expect(text).toContain(
+      `запросу нужно не меньше ${formatCurrency(5000, "RUB")}, доступно ${formatCurrency(-1240, "RUB")}`
+    );
+    expect(getBalance).not.toHaveBeenCalled();
     expectNoRequestContent(text);
     expect(forward).not.toHaveBeenCalled();
     expect(slotRelease).toHaveBeenCalledTimes(1);
@@ -1858,7 +1867,10 @@ describe("a key with errors as answer on", () => {
       "key_spend_limit_reached"
     );
     const text = await answerText(response);
-    expect(text).toContain(`(${formatCurrency(50_000, "RUB")})`);
+    expect(text).toContain(
+      `Израсходовано ${formatCurrency(50_000, "RUB")} из месячного лимита ${formatCurrency(50_000, "RUB")}`
+    );
+    expect(text).not.toContain("нужно ещё");
     expect(text).toContain("1-го числа");
     expect(slotRelease).toHaveBeenCalledTimes(1);
   });
@@ -1955,9 +1967,14 @@ describe("the same refusals for a key with the option off", () => {
     expect(response.headers.get("x-gipiti-error-code")).toBeNull();
   });
 
-  it("keeps a 402 for the balance and says what the balance is", async () => {
+  it("keeps a 402 for the balance and says what is available", async () => {
     // Arrange
-    reserveBudget.mockResolvedValue({ kind: "no_balance" });
+    reserveBudget.mockResolvedValue({
+      kind: "insufficient_balance",
+      availableMinor: 0,
+      requiredMinor: 100,
+      currencyCode: "RUB",
+    });
 
     // Act
     const response = await post(chatBody());
@@ -1966,7 +1983,7 @@ describe("the same refusals for a key with the option off", () => {
     expect(response.status).toBe(402);
     const { error } = await response.json();
     expect(error.code).toBe("insufficient_balance");
-    expect(error.message).toContain(`сейчас: ${formatCurrency(0, "RUB")}`);
+    expect(error.message).toContain(`доступно ${formatCurrency(0, "RUB")}`);
     expect(slotRelease).toHaveBeenCalledTimes(1);
   });
 });
