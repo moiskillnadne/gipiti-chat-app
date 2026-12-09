@@ -10338,6 +10338,10 @@
                       "description": "ISO 8601, UTC. The token must be used to connect before it; it does not limit the recording's length.",
                       "type": "string"
                     },
+                    "gatewayBaseUrl": {
+                      "description": "Base URL for the gateway client (`createGateway({ baseURL })`). Present only when the client should reach the transcription WebSocket through our front; absent means the default gateway.",
+                      "type": "string"
+                    },
                     "id": {
                       "description": "Send it to `finish` when the recording ends.",
                       "format": "uuid",

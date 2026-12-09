@@ -37,6 +37,14 @@ export const stripQuery = (rawUrl: string): string => {
   }
 };
 
+const pathnameOf = (rawUrl: string): string => {
+  try {
+    return new URL(rawUrl).pathname;
+  } catch {
+    return "";
+  }
+};
+
 const hostOf = (rawUrl: string): string => {
   try {
     return new URL(rawUrl).host;
@@ -58,16 +66,17 @@ export const attachJson = (
 
 /**
  * Records the page's WebSockets (target without query string, frame counts,
- * errors, close). `isTracked` can narrow it to some hosts.
+ * errors, close). `isTracked` can narrow it by host and path.
  */
 export const watchSockets = (
   page: Page,
-  isTracked: (socketHost: string) => boolean = () => true
+  isTracked: (socketHost: string, socketPathname: string) => boolean = () =>
+    true
 ): SocketRecord[] => {
   const startedAt = Date.now();
   const records: SocketRecord[] = [];
   page.on("websocket", (socket) => {
-    if (!isTracked(hostOf(socket.url()))) {
+    if (!isTracked(hostOf(socket.url()), pathnameOf(socket.url()))) {
       return;
     }
     const record: SocketRecord = {

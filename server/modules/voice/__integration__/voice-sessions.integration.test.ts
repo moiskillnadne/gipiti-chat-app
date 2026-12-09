@@ -65,7 +65,11 @@ const stubGatewayFailure = (): void => {
 };
 
 const startFor = (userId: string) =>
-  startVoiceSession({ userId, isVoiceInputEnabled: true });
+  startVoiceSession({
+    userId,
+    isVoiceInputEnabled: true,
+    isBehindProxy: false,
+  });
 
 const rowsOf = (userId: string) =>
   db.select().from(voiceSession).where(eq(voiceSession.userId, userId));
@@ -346,6 +350,7 @@ describe("voice sessions against a real database", () => {
     const disabledResult = await startVoiceSession({
       userId: verifiedId,
       isVoiceInputEnabled: false,
+      isBehindProxy: false,
     });
 
     // Assert
