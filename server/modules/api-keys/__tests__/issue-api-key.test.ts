@@ -48,6 +48,7 @@ const apiKeyRow = {
   lastUsedAt: null,
   revokedAt: null,
   revokedReason: null,
+  shouldAnswerErrorsAsText: false,
 } satisfies ApiKey;
 
 const issue = () =>

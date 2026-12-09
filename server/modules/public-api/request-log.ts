@@ -22,6 +22,11 @@ export type RequestLogFields = {
   refusedToolType: string | null;
   /** Passed tool types outside the known set; absent when there are none. */
   unrecognizedToolTypes?: string[];
+  /**
+   * A refusal that went out as a 200 model answer (the key's "errors as
+   * answer" option). `errorCode` still names the refusal. Absent otherwise.
+   */
+  isAnsweredAsText?: true;
 };
 
 export type ErrorSource = "api" | "gateway";
@@ -30,7 +35,11 @@ export type ErrorSource = "api" | "gateway";
 export type RequestErrorFields = Partial<
   Pick<
     RequestLogFields,
-    "errorCode" | "errorParam" | "errorSource" | "refusedToolType"
+    | "errorCode"
+    | "errorParam"
+    | "errorSource"
+    | "refusedToolType"
+    | "isAnsweredAsText"
   >
 >;
 
@@ -43,6 +52,11 @@ const CLIENT_ERROR_STATUS = 400;
  * server-side failure an error, so the Vercel log filters by level find them.
  */
 export const logRequestFinished = (fields: RequestLogFields): void => {
+  // A refusal answered as text has status 200 but is still a refusal.
+  if (fields.isAnsweredAsText) {
+    console.warn("[public-api] request", fields);
+    return;
+  }
   if (fields.status >= SERVER_ERROR_STATUS) {
     console.error("[public-api] request", fields);
     return;

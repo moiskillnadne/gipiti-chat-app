@@ -70,6 +70,7 @@ export const issueApiKey = async ({
   name,
   spendLimitMinor,
   expiresAt,
+  shouldAnswerErrorsAsText,
 }: {
   userId: string;
   /** The feature flag evaluated for this user by the caller. */
@@ -80,6 +81,7 @@ export const issueApiKey = async ({
   name: string;
   spendLimitMinor: number | null;
   expiresAt: Date | null;
+  shouldAnswerErrorsAsText?: boolean;
 }): Promise<IssueApiKeyResult> => {
   const access = await getApiKeyAccess({ userId, isEnabled });
   if (!access?.email) {
@@ -141,6 +143,7 @@ export const issueApiKey = async ({
     name,
     spendLimitMinor,
     expiresAt,
+    shouldAnswerErrorsAsText,
   });
   if (created.kind === "user_not_found") {
     return { kind: "user_not_found" };

@@ -9,6 +9,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import { type ExpiryChoice, NEW_KEY_EXPIRY_CHOICES } from "../_lib/expiry";
 import { buildCreateRequest, type KeyFormErrors } from "../_lib/key-form";
 import { DEFAULT_LIMIT_CHOICE, type LimitChoice } from "../_lib/spend-limit";
+import { AnswerErrorsField } from "./answer-errors-field";
 import styles from "./api-keys.module.css";
 import { KeyDialogFrame } from "./key-dialog-frame";
 import { ExpiryField, NameField, PasswordField } from "./key-fields";
@@ -37,6 +38,8 @@ export function CreateKeyDialog({
   const [name, setName] = useState("");
   const [limit, setLimit] = useState<LimitChoice>(DEFAULT_LIMIT_CHOICE);
   const [expiry, setExpiry] = useState<ExpiryChoice>("never");
+  const [shouldAnswerErrorsAsText, setShouldAnswerErrorsAsText] =
+    useState(false);
   const [password, setPassword] = useState("");
   const [localErrors, setLocalErrors] = useState<KeyFormErrors>({});
   const [serverError, setServerError] = useState<ApiKeyFormError | null>(null);
@@ -54,7 +57,7 @@ export function CreateKeyDialog({
     }
 
     const build = buildCreateRequest(
-      { name, limit, expiry, password },
+      { name, limit, expiry, shouldAnswerErrorsAsText, password },
       { minorUnits, now: new Date() }
     );
     setServerError(null);
@@ -94,6 +97,10 @@ export function CreateKeyDialog({
           errorText={texts.expiry}
           onChange={setExpiry}
           value={expiry}
+        />
+        <AnswerErrorsField
+          isChecked={shouldAnswerErrorsAsText}
+          onChange={setShouldAnswerErrorsAsText}
         />
         {email && (
           <input

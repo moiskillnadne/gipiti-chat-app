@@ -9,6 +9,7 @@ export type NewApiKeyValues = {
   keyLast4: string;
   spendLimitMinor: number | null;
   expiresAt: Date | null;
+  shouldAnswerErrorsAsText?: boolean;
 };
 
 export const insertApiKey = async (

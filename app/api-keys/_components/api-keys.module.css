@@ -428,6 +428,21 @@
   border-color: var(--danger);
 }
 
+.checkField {
+  align-items: flex-start;
+  cursor: pointer;
+  display: grid;
+  gap: 2px 10px;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.checkField input {
+  grid-row: 1 / span 2;
+  height: 16px;
+  margin-top: 2px;
+  width: 16px;
+}
+
 .hint {
   color: var(--ink-3);
   font-size: 12px;

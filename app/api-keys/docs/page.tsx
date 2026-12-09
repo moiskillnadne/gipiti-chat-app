@@ -6,6 +6,7 @@ import { auth } from "@/server/modules/auth/next-auth";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { ApiKeysTopNav } from "../_components/api-keys-top-nav";
 import { checkApiKeysFlag } from "../_lib/check-api-keys-flag";
+import { AnswerErrorsCard } from "./_components/answer-errors-card";
 import { CursorCard } from "./_components/cursor-card";
 import styles from "./_components/docs.module.css";
 import { DocsHeader } from "./_components/docs-header";
@@ -66,6 +67,7 @@ export default async function ApiKeysDocsPage() {
             <LimitsCard maxKeys={keys.limits.maxKeys} />
           </div>
         </div>
+        <AnswerErrorsCard />
         <ErrorsCard />
       </main>
     </>

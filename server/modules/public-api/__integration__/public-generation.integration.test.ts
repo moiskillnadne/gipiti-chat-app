@@ -115,6 +115,7 @@ const seedAccount = async ({
   hasSubscription = true,
   hasPaid = true,
   subscriptionPeriodEnd,
+  shouldAnswerErrorsAsText = false,
 }: {
   topupAmount?: number;
   spendLimitMinor?: number | null;
@@ -123,6 +124,8 @@ const seedAccount = async ({
   /** Paid the threshold by card (a 500 RUB top-up). */
   hasPaid?: boolean;
   subscriptionPeriodEnd?: Date;
+  /** The key's "errors as answer" option. */
+  shouldAnswerErrorsAsText?: boolean;
 } = {}): Promise<Account> => {
   const userId = await seedUserWithBalance({ topupAmount });
   if (hasPaid) {
@@ -138,6 +141,7 @@ const seedAccount = async ({
     name: "integration",
     spendLimitMinor,
     expiresAt: null,
+    shouldAnswerErrorsAsText,
   });
   if (created.kind !== "created") {
     throw new Error(`expected created, got ${created.kind}`);
@@ -589,6 +593,49 @@ describe("refusals that forward nothing", () => {
     expect(await reserveEverything(account)).toBe(
       (await readBalance(account.userId)).topupAmount
     );
+  });
+
+  it("answers a flagged key on an empty balance with a 200 text, writing no transaction and releasing the slot", async () => {
+    // Arrange
+    const account = await seedAccount({
+      topupAmount: 0,
+      shouldAnswerErrorsAsText: true,
+    });
+
+    // Act
+    const response = await callApi(account, chatBody());
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-gipiti-error-code")).toBe(
+      "insufficient_balance"
+    );
+    const text = (await response.json()).choices[0].message.content;
+    expect(text).toContain("Недостаточно средств на балансе GIPITI");
+    expect(text).toContain("Insufficient GIPITI balance");
+    expect(fake.requests).toHaveLength(0);
+    expect(await readTransactions(account.userId)).toHaveLength(0);
+    expect(await countFreeApiSlots(account.userId)).toBe(8);
+  });
+
+  it("streams the text of a flagged key whose owner has not paid, writing no transaction", async () => {
+    // Arrange
+    const account = await seedAccount({
+      hasPaid: false,
+      shouldAnswerErrorsAsText: true,
+    });
+
+    // Act
+    const response = await callApi(account, chatBody({ stream: true }));
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/event-stream");
+    const events = splitEvents(await response.text());
+    expect(events.at(-1)).toBe("data: [DONE]");
+    expect(events[0]).toContain("Оплачено");
+    expect(fake.requests).toHaveLength(0);
+    expect(await readTransactions(account.userId)).toHaveLength(0);
   });
 
   it("answers 402 for a key whose monthly limit is spent", async () => {

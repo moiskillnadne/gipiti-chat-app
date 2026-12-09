@@ -11,6 +11,8 @@ export type AuthenticatedApiKey = {
   name: string;
   /** Monthly limit in minor units of the account's currency; null is none. */
   spendLimitMinor: number | null;
+  /** The key's option: a refusal is answered as a normal model answer. */
+  shouldAnswerErrorsAsText: boolean;
 };
 
 export type ApiKeyRefusal =
@@ -22,11 +24,26 @@ export type ApiKeyRefusal =
   | "email_not_verified"
   | "disabled";
 
+/** Refusals about a key that was found: its row is known, so its option is. */
+export type KnownKeyRefusal = Extract<
+  ApiKeyRefusal,
+  "revoked" | "expired" | "email_not_verified" | "disabled"
+>;
+
 export type ApiKeyAuthentication =
   | { kind: "authenticated"; apiKey: AuthenticatedApiKey; userId: string }
   /** The caller's address spent its budget for key lookups; nothing was read. */
   | { kind: "lookup_limited"; retryAfterSeconds: number }
-  | { kind: ApiKeyRefusal };
+  /**
+   * A refusal about a key that exists. Carries its option, and for `revoked`
+   * the stored reason (null for the other refusals).
+   */
+  | {
+      kind: KnownKeyRefusal;
+      shouldAnswerErrorsAsText: boolean;
+      revokedReason: string | null;
+    }
+  | { kind: Exclude<ApiKeyRefusal, KnownKeyRefusal> };
 
 /** The answer of the injected step that guards the database lookup. */
 export type LookupPermission =
@@ -102,8 +119,13 @@ export const authenticateApiKey = async ({
   }
 
   const status = deriveApiKeyStatus(row, now);
+  const { shouldAnswerErrorsAsText } = row;
   if (status === "revoked" || status === "expired") {
-    return { kind: status };
+    return {
+      kind: status,
+      shouldAnswerErrorsAsText,
+      revokedReason: row.revokedReason,
+    };
   }
 
   const owner = await getUserById(row.userId);
@@ -111,10 +133,14 @@ export const authenticateApiKey = async ({
     return { kind: "unknown" };
   }
   if (!owner.emailVerified) {
-    return { kind: "email_not_verified" };
+    return {
+      kind: "email_not_verified",
+      shouldAnswerErrorsAsText,
+      revokedReason: null,
+    };
   }
   if (!(await isEnabledForUser(row.userId))) {
-    return { kind: "disabled" };
+    return { kind: "disabled", shouldAnswerErrorsAsText, revokedReason: null };
   }
 
   return {
@@ -125,6 +151,7 @@ export const authenticateApiKey = async ({
       userId: row.userId,
       name: row.name,
       spendLimitMinor: row.spendLimitMinor,
+      shouldAnswerErrorsAsText,
     },
   };
 };

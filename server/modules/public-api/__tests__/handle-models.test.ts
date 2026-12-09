@@ -71,6 +71,19 @@ const NOW = new Date("2026-12-08T10:00:00.000Z");
 const CLIENT_IP = "203.0.113.7";
 const ALLOWED = { success: true, remaining: 10, reset: 1_030_000 };
 
+/** A refusal as the authentication returns it, whatever the kind. */
+const refusalOf = (
+  kind: Exclude<
+    ApiKeyAuthentication["kind"],
+    "authenticated" | "lookup_limited"
+  >
+): ApiKeyAuthentication =>
+  ({
+    kind,
+    shouldAnswerErrorsAsText: false,
+    revokedReason: null,
+  }) as ApiKeyAuthentication;
+
 const AUTHENTICATED: ApiKeyAuthentication = {
   kind: "authenticated",
   userId: USER_ID,
@@ -79,6 +92,7 @@ const AUTHENTICATED: ApiKeyAuthentication = {
     userId: USER_ID,
     name: "Cursor",
     spendLimitMinor: null,
+    shouldAnswerErrorsAsText: false,
   },
 };
 
@@ -198,7 +212,7 @@ describe("GET /models, refusals", () => {
     ["email_not_verified", 403, "email_not_verified"],
   ] as const)("answers a %s key with %i %s", async (kind, status, code) => {
     // Arrange
-    vi.mocked(authenticateApiKey).mockResolvedValue({ kind });
+    vi.mocked(authenticateApiKey).mockResolvedValue(refusalOf(kind));
 
     // Act
     const response = await handleModelsRequest(request(), buildDeps());
@@ -244,7 +258,7 @@ describe("GET /models, refusals", () => {
   it.each(["unknown", "revoked", "expired"] as const)(
     "counts a %s key against the address",
     async (kind) => {
-      vi.mocked(authenticateApiKey).mockResolvedValue({ kind });
+      vi.mocked(authenticateApiKey).mockResolvedValue(refusalOf(kind));
 
       await handleModelsRequest(request(), buildDeps());
 
@@ -255,7 +269,7 @@ describe("GET /models, refusals", () => {
   it.each(["missing", "malformed", "disabled", "email_not_verified"] as const)(
     "does not count a %s request against the address",
     async (kind) => {
-      vi.mocked(authenticateApiKey).mockResolvedValue({ kind });
+      vi.mocked(authenticateApiKey).mockResolvedValue(refusalOf(kind));
 
       await handleModelsRequest(request(), buildDeps());
 

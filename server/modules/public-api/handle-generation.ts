@@ -20,6 +20,10 @@ import {
   type PublicApiRequestDeps,
 } from "@/server/modules/public-api/authenticate-request";
 import {
+  buildMoneyRefusalText,
+  type MoneyRefusalCode,
+} from "@/server/modules/public-api/build-money-refusal-text";
+import {
   type SettleInput,
   settleApiRequest,
 } from "@/server/modules/public-api/charge-api-usage";
@@ -44,6 +48,15 @@ import {
 } from "@/server/modules/public-api/prepare-upstream-body";
 import { readErrorFields } from "@/server/modules/public-api/read-error-fields";
 import { readRequestBody } from "@/server/modules/public-api/read-request-body";
+import {
+  buildRefusalAnswer,
+  isAnswerableRefusal,
+} from "@/server/modules/public-api/refusal-as-answer";
+import {
+  type BilingualText,
+  toAnswerText,
+  toErrorMessage,
+} from "@/server/modules/public-api/refusal-texts";
 import { relayUpstreamAnswer } from "@/server/modules/public-api/relay-answer";
 import { createRequestHolds } from "@/server/modules/public-api/request-holds";
 import {
@@ -98,6 +111,13 @@ export type GenerationDeps = PublicApiRequestDeps & {
   nowMs?: () => number;
 };
 
+/** What a refusal answered as text needs to know about the request. */
+type AnswerRequestInfo = {
+  shape: RequestShape;
+  isStream: boolean;
+  model: string;
+};
+
 /** A refusal that comes from the gateway, not from this API's own checks. */
 const FROM_GATEWAY: RequestErrorFields = { errorSource: "gateway" };
 
@@ -134,6 +154,7 @@ export const handleGenerationRequest = async (
     | Extract<ReserveApiBudgetResult, { kind: "reserved" }>["reservation"]
     | null = null;
   let isRelaying = false;
+  let answerInfo: AnswerRequestInfo | null = null;
 
   const releaseHeld = async (): Promise<void> => {
     if (reservation) {
@@ -167,6 +188,75 @@ export const handleGenerationRequest = async (
     requestLog.finish({ status: response.status, ...errorFields, ...details });
 
     return response;
+  };
+
+  /**
+   * The request's shape, mode and model for an answer in place of an error:
+   * known once the body has been read; a refusal of the authentication comes
+   * before that, so the body is read now. Null when it cannot be read.
+   */
+  const readAnswerInfo = async (): Promise<AnswerRequestInfo | null> => {
+    if (answerInfo) {
+      return answerInfo;
+    }
+    const read = await readRequestBody(request);
+    if (read.kind === "refused") {
+      return null;
+    }
+    answerInfo = {
+      shape: detectShape(read.body, route.allowedShapes),
+      isStream: read.body.stream === true,
+      model: read.model,
+    };
+
+    return answerInfo;
+  };
+
+  /**
+   * Ends a refusal with its text: a standard error, or, when the key asked for
+   * it and the code is one a key may ask for, a 200 model answer carrying the
+   * same text. Nothing is charged either way and the holds are released as in
+   * `end`. A body that cannot be read leaves the standard error.
+   */
+  const refuseWithText = async ({
+    code,
+    text,
+    shouldAnswerAsText,
+    isHeld,
+  }: {
+    code: PublicApiErrorCode;
+    text: BilingualText | null;
+    shouldAnswerAsText: boolean;
+    isHeld: boolean;
+  }): Promise<Response> => {
+    const errorResponse = refuse(
+      code,
+      text ? { message: toErrorMessage(text) } : undefined
+    );
+    if (!(text && shouldAnswerAsText && isAnswerableRefusal(code))) {
+      return await end(errorResponse, isHeld);
+    }
+    const info = await readAnswerInfo();
+    if (!info) {
+      return await end(errorResponse, isHeld);
+    }
+    state.isStream = info.isStream;
+    if (isHeld) {
+      await releaseHeld();
+    }
+    requestLog.finish({
+      status: 200,
+      errorCode: code,
+      errorSource: "api",
+      isAnsweredAsText: true,
+    });
+
+    return buildRefusalAnswer({
+      ...info,
+      text: toAnswerText(text),
+      code,
+      now: now(),
+    });
   };
 
   /**
@@ -252,10 +342,28 @@ export const handleGenerationRequest = async (
       }
     );
     if (authentication.kind === "refused") {
-      return await end(authentication.response, false);
+      const { refusal } = authentication;
+      if (!(refusal.text && refusal.shouldAnswerAsText)) {
+        return await end(authentication.response, false);
+      }
+
+      return await refuseWithText({ ...refusal, isHeld: false });
     }
     const { apiKey, userId } = authentication;
     state.userId = userId;
+
+    // A refusal of money, with the numbers of this account and this key.
+    const refuseForMoney = async (code: MoneyRefusalCode): Promise<Response> =>
+      await refuseWithText({
+        code,
+        text: await buildMoneyRefusalText({
+          code,
+          userId,
+          spendLimitMinor: apiKey.spendLimitMinor,
+        }),
+        shouldAnswerAsText: apiKey.shouldAnswerErrorsAsText,
+        isHeld: true,
+      });
 
     const read = await readRequestBody(request);
     if (read.kind === "refused") {
@@ -263,6 +371,11 @@ export const handleGenerationRequest = async (
     }
     const { body } = read;
     state.isStream = body.stream === true;
+    answerInfo = {
+      shape: detectShape(body, route.allowedShapes),
+      isStream: state.isStream,
+      model: read.model,
+    };
 
     const catalog = await getCatalog();
     if (!catalog) {
@@ -333,6 +446,15 @@ export const handleGenerationRequest = async (
       ttlMs: HOLD_TTL_MS,
       now: now(),
     });
+    if (
+      reserved.kind === "no_balance" ||
+      reserved.kind === "insufficient_balance"
+    ) {
+      return await refuseForMoney("insufficient_balance");
+    }
+    if (reserved.kind === "key_limit_reached") {
+      return await refuseForMoney("key_spend_limit_reached");
+    }
     if (reserved.kind !== "reserved") {
       return await end(refuseForReservation(reserved));
     }
@@ -350,7 +472,7 @@ export const handleGenerationRequest = async (
       searchCalls,
     });
     if (affordableTokens < MIN_OUTPUT_TOKENS) {
-      return await end(refuse("insufficient_balance"));
+      return await refuseForMoney("insufficient_balance");
     }
 
     const upstreamBody = prepareUpstreamBody({
@@ -475,15 +597,20 @@ const remainingStreamLimits = (
   deadlineMs: Math.max(0, limits.deadlineMs - elapsedMs),
 });
 
+/** The refusals of the hold that are not about money (those carry numbers). */
 const refuseForReservation = (
-  result: Exclude<ReserveApiBudgetResult, { kind: "reserved" }>
+  result: Exclude<
+    ReserveApiBudgetResult,
+    {
+      kind:
+        | "reserved"
+        | "no_balance"
+        | "insufficient_balance"
+        | "key_limit_reached";
+    }
+  >
 ): Response => {
   switch (result.kind) {
-    case "no_balance":
-    case "insufficient_balance":
-      return refuse("insufficient_balance");
-    case "key_limit_reached":
-      return refuse("key_spend_limit_reached");
     case "contended":
       return refuse("rate_limit_exceeded", {
         retryAfterSeconds: CONTENDED_RETRY_SECONDS,
