@@ -21,6 +21,8 @@ const BIG_PNG_PATH = resolve(
 const LARGE_PNG_BYTES = Math.round(9.5 * 1024 * 1024);
 const UPLOAD_COMPLETE_PATH = /\/api\/v1\/uploads\/[^/]+\/complete$/;
 const BLOB_API_HOST = "blob.vercel-storage.com";
+// Behind our nginx proxy the server hands out this front instead of the store.
+const UPLOAD_FRONT_PATH_PREFIX = "/_blob-upload/";
 const UPLOAD_DEADLINE_MS = 4 * 60 * 1000;
 // Measured, not asserted: MegaFon read 3 MB from the public Blob host in 41 s.
 const READ_BACK_TIMEOUT_MS = 3 * 60 * 1000;
@@ -82,6 +84,30 @@ const buildFile = (kind: UploadKind): Buffer => {
   }
   // The same PNG with random bytes after IEND: still a valid image.
   return Buffer.concat([png, randomBytes(LARGE_PNG_BYTES - png.length)]);
+};
+
+type PutTarget = "store" | "front";
+
+/**
+ * Which road an upload PUT took: straight to the store, or through the upload
+ * front on our own host (nginx in Russia forwards it to the store). Null for
+ * any other response.
+ */
+const readPutTarget = (
+  response: Response,
+  siteHost: string
+): PutTarget | null => {
+  if (response.request().method() !== "PUT") {
+    return null;
+  }
+  const { host, pathname } = new URL(response.url());
+  if (host === BLOB_API_HOST) {
+    return "store";
+  }
+  if (host === siteHost && pathname.startsWith(UPLOAD_FRONT_PATH_PREFIX)) {
+    return "front";
+  }
+  return null;
 };
 
 const isCompleteRequest = (response: Response): boolean =>
@@ -182,7 +208,7 @@ const measurePreviewDecode = async (page: Page): Promise<number | null> => {
   }
 };
 
-test.describe("media upload (browser -> Vercel Blob, bypasses nginx)", () => {
+test.describe("media upload (browser -> upload front or Vercel Blob)", () => {
   for (const uploadCase of UPLOAD_CASES) {
     test(uploadCase.title, async ({ page }, testInfo) => {
       test.setTimeout(TEST_TIMEOUT_MS);
@@ -193,14 +219,13 @@ test.describe("media upload (browser -> Vercel Blob, bypasses nginx)", () => {
         file: uploadCase.fileName,
         uploadedBytes: file.length,
       };
-      const blobPutStatuses: number[] = [];
+      const siteHost = new URL(env.baseUrl).host;
+      const blobPuts: { target: PutTarget; status: number }[] = [];
       const completeStatuses: number[] = [];
       page.on("response", (response) => {
-        const isBlobPut =
-          new URL(response.url()).host === BLOB_API_HOST &&
-          response.request().method() === "PUT";
-        if (isBlobPut) {
-          blobPutStatuses.push(response.status());
+        const target = readPutTarget(response, siteHost);
+        if (target) {
+          blobPuts.push({ target, status: response.status() });
         }
         if (isCompleteRequest(response)) {
           completeStatuses.push(response.status());
@@ -231,8 +256,8 @@ test.describe("media upload (browser -> Vercel Blob, bypasses nginx)", () => {
         const completed = (await completeResponse?.json()) as CompleteBody;
         measurements.reportedBytes = completed.sizeBytes;
 
-        expect(blobPutStatuses.length).toBeGreaterThan(0);
-        expect(blobPutStatuses.every((status) => status < 300)).toBe(true);
+        expect(blobPuts.length, "no upload PUT was seen").toBeGreaterThan(0);
+        expect(blobPuts.every(({ status }) => status < 300)).toBe(true);
 
         // The read-back measures the public Blob host; only a wrong answer
         // fails the test, a slow or broken link is recorded with a warning.
@@ -251,7 +276,7 @@ test.describe("media upload (browser -> Vercel Blob, bypasses nginx)", () => {
           }
         }
       } finally {
-        measurements.blobPutStatuses = blobPutStatuses;
+        measurements.blobPuts = blobPuts;
         measurements.completeStatuses = completeStatuses;
         await attachJson(testInfo, "upload.json", measurements);
       }
