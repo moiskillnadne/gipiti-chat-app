@@ -4,12 +4,8 @@ import {
   buildApiPaymentProgress,
   getApiPaymentProgress,
 } from "@/server/modules/api-keys/get-api-payment-progress";
-import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { sumNetCardPaymentsMinor } from "@/server/modules/billing/queries/sum-net-card-payments";
 
-vi.mock("@/server/modules/billing/currencies", () => ({
-  getMinorUnits: vi.fn(),
-}));
 vi.mock("@/server/modules/billing/queries/sum-net-card-payments", () => ({
   sumNetCardPaymentsMinor: vi.fn(),
 }));
@@ -41,7 +37,6 @@ describe("buildApiPaymentProgress", () => {
 describe("getApiPaymentProgress", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getMinorUnits).mockResolvedValue(2);
   });
 
   it("requires 500 rubles in the minor units of RUB", async () => {
@@ -52,7 +47,6 @@ describe("getApiPaymentProgress", () => {
     const progress = await getApiPaymentProgress(USER_ID);
 
     // Assert
-    expect(getMinorUnits).toHaveBeenCalledWith("RUB");
     expect(progress.required.amountMinor).toBe(50_000);
     expect(progress.paid.amountMinor).toBe(10_000);
     expect(progress.isMet).toBe(false);

@@ -27,6 +27,8 @@ type ApiKeysViewProps = {
   balanceTotal: MoneyDto | null;
   currencyCode: string;
   minorUnits: number;
+  /** Whether a top-up is possible for this user (flag on, bounds known). */
+  canTopUp: boolean;
   /** When the server rendered the page (ISO), the clock's first reading. */
   renderedAt: string;
 };
@@ -37,6 +39,7 @@ export function ApiKeysView({
   balanceTotal,
   currencyCode,
   minorUnits,
+  canTopUp,
   renderedAt,
 }: ApiKeysViewProps) {
   const t = useTranslations("apiKeys");
@@ -87,6 +90,7 @@ export function ApiKeysView({
       return (
         <ApiKeysGate
           balanceText={formatMoney(balance, minorUnits)}
+          canTopUp={canTopUp}
           email={email}
           hasBalance={balance.amountMinor > 0}
           isEmailVerified={list.access.state !== "email_not_verified"}
@@ -103,6 +107,7 @@ export function ApiKeysView({
   return (
     <main className={dash.body}>
       <ApiKeysHeader
+        canTopUp={canTopUp}
         createBlock={createBlock}
         hasCreateButton={hasKeys}
         maxKeys={list.limits.maxKeys}

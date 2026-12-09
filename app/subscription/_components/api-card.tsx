@@ -17,7 +17,11 @@ type ApiCardProps = {
   /** This month's spend of all keys, already formatted; null when unknown. */
   spentThisMonthText: string | null;
   /** Set while the account has paid less than keys need; formatted texts. */
-  purchaseProgress?: { paidText: string; requiredText: string } | null;
+  purchaseProgress?: {
+    paidText: string;
+    requiredText: string;
+    canTopUp: boolean;
+  } | null;
 };
 
 /**
@@ -57,10 +61,15 @@ export async function ApiCard({
       <div className={cardStyles.apiCard}>
         <p className={cardStyles.apiCardText}>
           {purchaseProgress
-            ? t("purchaseText", {
-                paid: purchaseProgress.paidText,
-                required: purchaseProgress.requiredText,
-              })
+            ? t(
+                purchaseProgress.canTopUp
+                  ? "purchaseText"
+                  : "purchaseTextSubscriptionOnly",
+                {
+                  paid: purchaseProgress.paidText,
+                  required: purchaseProgress.requiredText,
+                }
+              )
             : t("text")}
         </p>
         <Link

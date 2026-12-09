@@ -77,6 +77,8 @@ type ApiKeysGateProps = {
   isEmailVerified: boolean;
   /** False when the account has paid less than the threshold. */
   isPaymentMet: boolean;
+  /** Whether a top-up is possible for this user (decided by the page). */
+  canTopUp: boolean;
   /** What is paid and what is needed, as the page formats them, e.g. "5 ₽". */
   paidText: string;
   requiredText: string;
@@ -90,6 +92,7 @@ export function ApiKeysGate({
   email,
   isEmailVerified,
   isPaymentMet,
+  canTopUp,
   paidText,
   requiredText,
   balanceText,
@@ -104,7 +107,9 @@ export function ApiKeysGate({
       </span>
       <h2>{t("title")}</h2>
       <p className={styles.stateText}>
-        {t("text", { required: requiredText })}
+        {t(canTopUp ? "text" : "textSubscriptionOnly", {
+          required: requiredText,
+        })}
       </p>
       <ol className={styles.steps}>
         <GateStep
@@ -123,15 +128,21 @@ export function ApiKeysGate({
           title={t("emailTitle")}
         />
         <GateStep
-          actionHref={BALANCE_PATH}
-          actionLabel={t("paymentAction")}
+          actionHref={canTopUp ? BALANCE_PATH : MANAGE_SUBSCRIPTION_PATH}
+          actionLabel={
+            canTopUp ? t("paymentTopUpAction") : t("paymentSubscribeAction")
+          }
           isActionPrimary
           isDone={isPaymentMet}
           number={2}
-          secondaryAction={{
-            href: MANAGE_SUBSCRIPTION_PATH,
-            label: t("paymentSecondaryAction"),
-          }}
+          secondaryAction={
+            canTopUp
+              ? {
+                  href: MANAGE_SUBSCRIPTION_PATH,
+                  label: t("paymentSubscribeAction"),
+                }
+              : undefined
+          }
           text={
             isPaymentMet
               ? t("paymentDone", { paid: paidText })

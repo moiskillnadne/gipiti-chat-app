@@ -1,4 +1,9 @@
 import dash from "@/app/subscription/_components/dashboard.module.css";
+import {
+  API_KEYS_MIN_PAID_MAJOR_UNITS,
+  RUB_MINOR_UNITS,
+} from "@/lib/billing/constants";
+import { formatCurrency, majorToMinorUnits } from "@/lib/billing/money";
 import { getTranslations } from "@/lib/i18n/translate";
 import { ERROR_ROWS } from "../_lib/error-rows";
 import styles from "./docs.module.css";
@@ -8,6 +13,11 @@ import { RichLine } from "./rich-line";
 export async function ErrorsCard() {
   const t = await getTranslations("apiKeys.docs.errors");
   const tRows = await getTranslations("apiKeys.docs.errors.rows");
+  const requiredText = formatCurrency(
+    majorToMinorUnits(API_KEYS_MIN_PAID_MAJOR_UNITS, RUB_MINOR_UNITS),
+    "RUB",
+    RUB_MINOR_UNITS
+  );
 
   return (
     <section
@@ -36,7 +46,9 @@ export async function ErrorsCard() {
                 {row.code ?? t("noCode")}
               </td>
               <td>
-                <RichLine message={tRows(row.messageKey)} />
+                <RichLine
+                  message={tRows(row.messageKey, { required: requiredText })}
+                />
               </td>
             </tr>
           ))}

@@ -1,10 +1,17 @@
-import { API_KEYS_MIN_PAID_MAJOR_UNITS } from "@/lib/billing/constants";
+import {
+  API_KEYS_MIN_PAID_MAJOR_UNITS,
+  RUB_MINOR_UNITS,
+} from "@/lib/billing/constants";
 import { majorToMinorUnits } from "@/lib/billing/money";
-import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { sumNetCardPaymentsMinor } from "@/server/modules/billing/queries/sum-net-card-payments";
 
 /** The threshold is counted in rubles, whatever the balance's currency. */
 const PAID_CURRENCY_CODE = "RUB";
+
+const REQUIRED_MINOR = majorToMinorUnits(
+  API_KEYS_MIN_PAID_MAJOR_UNITS,
+  RUB_MINOR_UNITS
+);
 
 export type PaymentAmount = { amountMinor: number; currencyCode: string };
 
@@ -37,13 +44,10 @@ export const buildApiPaymentProgress = ({
 export const getApiPaymentProgress = async (
   userId: string
 ): Promise<ApiPaymentProgress> => {
-  const [paidMinor, minorUnits] = await Promise.all([
-    sumNetCardPaymentsMinor(userId),
-    getMinorUnits(PAID_CURRENCY_CODE),
-  ]);
+  const paidMinor = await sumNetCardPaymentsMinor(userId);
 
   return buildApiPaymentProgress({
     paidMinor,
-    requiredMinor: majorToMinorUnits(API_KEYS_MIN_PAID_MAJOR_UNITS, minorUnits),
+    requiredMinor: REQUIRED_MINOR,
   });
 };

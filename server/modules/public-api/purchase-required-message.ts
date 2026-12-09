@@ -23,9 +23,9 @@ export const buildPurchaseRequiredMessage = ({
 
   return [
     `Для API нужно оплатить в GIPITI от ${requiredText} за всё время`,
-    `(подписка или пополнение). Оплачено: ${paidText}. Пополнить: ${TOP_UP_URL}`,
+    `(подписка или пополнение). Оплачено: ${paidText}. Оплатить подписку или пополнить баланс: ${TOP_UP_URL}`,
     "/",
     `The API needs at least ${requiredText} paid in GIPITI in total`,
-    `(subscription or top-up). Paid: ${paidText}. Top up: ${TOP_UP_URL}`,
+    `(subscription or top-up). Paid: ${paidText}. Pay for a subscription or top up: ${TOP_UP_URL}`,
   ].join(" ");
 };

@@ -2,6 +2,7 @@ import { unstable_rethrow } from "next/navigation";
 import { checkApiKeysFlag } from "@/app/api-keys/_lib/check-api-keys-flag";
 import type { ApiKeyListDto } from "@/client/shared/api/types";
 import { createServerCaller } from "@/server/api/_kit/server-caller";
+import { isTopupEnabled } from "@/server/flags";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { formatMoney } from "../_lib/format-money";
 
@@ -11,17 +12,24 @@ export type ApiCardData = {
   /** All keys' spend this month, formatted; null when the API has none. */
   spentThisMonthText: string | null;
   /** Set when the account has not paid enough yet; the texts are formatted. */
-  purchaseProgress: { paidText: string; requiredText: string } | null;
+  purchaseProgress: {
+    paidText: string;
+    requiredText: string;
+    /** Whether a top-up is possible for this user. */
+    canTopUp: boolean;
+  } | null;
 };
 
 const formatPurchaseProgress = async (
-  payments: NonNullable<ApiKeyListDto["access"]["payments"]>
-): Promise<{ paidText: string; requiredText: string }> => {
+  payments: NonNullable<ApiKeyListDto["access"]["payments"]>,
+  canTopUp: boolean
+): Promise<{ paidText: string; requiredText: string; canTopUp: boolean }> => {
   const minorUnits = await getMinorUnits(payments.required.currencyCode);
 
   return {
     paidText: formatMoney(payments.paid, minorUnits),
     requiredText: formatMoney(payments.required, minorUnits),
+    canTopUp,
   };
 };
 
@@ -36,7 +44,8 @@ export const loadApiCardData = async (): Promise<ApiCardData | null> => {
   }
 
   try {
-    const list = await createServerCaller().me.apiKeys.list();
+    const api = createServerCaller();
+    const [list, me] = await Promise.all([api.me.apiKeys.list(), api.me.get()]);
     if (list.access.state === "disabled") {
       return null;
     }
@@ -47,11 +56,12 @@ export const loadApiCardData = async (): Promise<ApiCardData | null> => {
       : null;
 
     const { payments } = list.access;
+    const canTopUp = (await isTopupEnabled()) && me.topup !== null;
     const hasUnmetPurchase =
       list.access.state === "purchase_required" && Boolean(payments);
     const purchaseProgress =
       hasUnmetPurchase && payments
-        ? await formatPurchaseProgress(payments)
+        ? await formatPurchaseProgress(payments, canTopUp)
         : null;
 
     return {

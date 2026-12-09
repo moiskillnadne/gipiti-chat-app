@@ -1,3 +1,5 @@
+import { API_KEYS_MIN_PAID_MAJOR_UNITS } from "@/lib/billing/constants";
+
 /**
  * Errors of the public API, in OpenAI's format so that every OpenAI client
  * shows `error.message` and can branch on `error.code`:
@@ -47,8 +49,7 @@ export const PUBLIC_API_ERRORS = {
   purchase_required: {
     status: 403,
     type: "permission_error",
-    message:
-      "Для API нужно оплатить в GIPITI от 500 ₽ за всё время (подписка или пополнение). Пополнить: https://gipiti.ru/subscription / The API needs at least 500 RUB paid in GIPITI in total (subscription or top-up). Top up: https://gipiti.ru/subscription",
+    message: `Для API нужно оплатить в GIPITI от ${API_KEYS_MIN_PAID_MAJOR_UNITS} ₽ за всё время (подписка или пополнение). Оплатить подписку или пополнить баланс: https://gipiti.ru/subscription / The API needs at least ${API_KEYS_MIN_PAID_MAJOR_UNITS} RUB paid in GIPITI in total (subscription or top-up). Pay for a subscription or top up: https://gipiti.ru/subscription`,
   },
   email_not_verified: {
     status: 403,

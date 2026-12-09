@@ -24,6 +24,8 @@ type ApiKeysHeaderProps = {
   /** The paid and required amounts as the page formats them, e.g. "5 ₽". */
   paidText: string;
   requiredText: string;
+  /** Whether a top-up is possible for this user (decided by the page). */
+  canTopUp: boolean;
   onCreate: () => void;
 };
 
@@ -33,6 +35,7 @@ export function ApiKeysHeader({
   maxKeys,
   paidText,
   requiredText,
+  canTopUp,
   onCreate,
 }: ApiKeysHeaderProps) {
   const t = useTranslations("apiKeys.header");
@@ -69,8 +72,12 @@ export function ApiKeysHeader({
               {createBlock === "purchase_required" && (
                 <>
                   {" "}
-                  <Link href={BALANCE_PATH}>{t("topUpLink")}</Link>
-                  {" · "}
+                  {canTopUp && (
+                    <>
+                      <Link href={BALANCE_PATH}>{t("topUpLink")}</Link>
+                      {" · "}
+                    </>
+                  )}
                   <Link href={MANAGE_SUBSCRIPTION_PATH}>
                     {t("subscribeLink")}
                   </Link>

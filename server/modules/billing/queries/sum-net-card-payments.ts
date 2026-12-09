@@ -1,4 +1,4 @@
-import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { and, eq, type SQL, sql } from "drizzle-orm";
 
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { transaction } from "@/server/db/schema";
@@ -8,16 +8,13 @@ import { isRealCardCharge } from "@/server/modules/billing/queries/list-card-pay
 const PAID_CURRENCY_CODE = "RUB";
 
 /**
- * Listed in the query so that Postgres can prove the predicate of the partial
- * index `transaction_user_payment_idx` (migration `0060`), which has exactly
- * these types.
+ * The predicate of the partial index `transaction_user_payment_idx`
+ * (migration `0060`), as SQL literals, character for character the list the
+ * migration has. Not `inArray`: that sends bind parameters, and with them a
+ * generic plan cannot prove that the query implies the index predicate, so
+ * the index would go unused.
  */
-const PAYMENT_ROW_TYPES = [
-  "subscription_purchase",
-  "subscription_renewal",
-  "topup_purchase",
-  "refund",
-] as const;
+const PAYMENT_ROW_TYPES_SQL: SQL = sql`${transaction.type} IN ('subscription_purchase', 'subscription_renewal', 'topup_purchase', 'refund')`;
 
 /**
  * The card charge of a row, in SQL: the same rule as `chargedMinorOf`
@@ -60,7 +57,7 @@ export const buildNetCardPaymentsQuery = (
       and(
         eq(transaction.userId, userId),
         eq(transaction.currencyCode, PAID_CURRENCY_CODE),
-        inArray(transaction.type, [...PAYMENT_ROW_TYPES])
+        PAYMENT_ROW_TYPES_SQL
       )
     );
 
