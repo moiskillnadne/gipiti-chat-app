@@ -1,10 +1,10 @@
 import {
   checkPublicApiAccountRateLimit,
-  checkPublicApiBadKeyIpLimit,
   checkPublicApiKeyRateLimit,
+  checkPublicApiUnknownKeyIpLimit,
   getRateLimitResetSeconds,
   type RateLimitResult,
-  recordPublicApiBadKeyAttempt,
+  recordPublicApiUnknownKeyAttempt,
 } from "@/server/http/rate-limit";
 import type { GatewayCatalog } from "@/server/integrations/ai-gateway/parse-catalog";
 import { getApiPaymentProgress } from "@/server/modules/api-keys/get-api-payment-progress";
@@ -13,9 +13,10 @@ import {
   type ApiKeyRefusal,
   type AuthenticatedApiKey,
   authenticateApiKey,
-  isBadKeyRefusal,
+  countsAgainstLookupBudget,
   type LookupPermission,
 } from "@/server/modules/public-api/authenticate-key";
+import { sharedDeadKeyCache } from "@/server/modules/public-api/dead-key-cache";
 import {
   buildPublicApiErrorResponse,
   type PublicApiErrorCode,
@@ -68,7 +69,7 @@ const checkLookupBudget = async (
   if (!clientIp) {
     return { isAllowed: true };
   }
-  const budget = await checkPublicApiBadKeyIpLimit(clientIp);
+  const budget = await checkPublicApiUnknownKeyIpLimit(clientIp);
 
   return budget.success
     ? { isAllowed: true }
@@ -105,6 +106,9 @@ export type PublicRequestRefusal = {
   text: BilingualText | null;
 };
 
+/** Whose key a request carries, once a key row was found. */
+export type KnownKey = { apiKeyId: string; userId: string };
+
 export type PublicRequestAuthentication =
   | { kind: "authenticated"; apiKey: AuthenticatedApiKey; userId: string }
   | { kind: "refused"; response: Response; refusal: PublicRequestRefusal };
@@ -140,10 +144,14 @@ const readKnownKeyText = (
 /**
  * The front part every public endpoint shares: the key's shape, the address's
  * budget of key lookups (only for a well-formed key, right before the lookup
- * by hash), the key itself, the per-key and per-account limits, the payment threshold, and the touch
- * of `last_used_at`. Every refusal is a ready OpenAI-format response. The key
- * and the `Authorization` header never reach a log or a message. A database
- * failure throws; the caller maps it to a 500.
+ * by hash; only `unknown` keys spend it), the key itself, the per-key and
+ * per-account limits, the payment threshold, and the touch of `last_used_at`.
+ * Every refusal is a ready OpenAI-format response. `onKeyKnown` is called as
+ * soon as a key row is known, also when that key is then refused (revoked,
+ * expired, disabled, unverified email, a limit, the payment threshold), so
+ * the request log can name it. The key and the `Authorization` header never
+ * reach a log or a message. A database failure throws; the caller maps it to
+ * a 500.
  */
 export const authenticatePublicRequest = async (
   request: Request,
@@ -159,12 +167,13 @@ export const authenticatePublicRequest = async (
     shouldCheckPayments?: boolean;
   },
   now: Date,
-  onKeyKnown?: (apiKeyId: string) => void
+  onKeyKnown?: (knownKey: KnownKey) => void
 ): Promise<PublicRequestAuthentication> => {
   const authentication = await authenticateApiKey({
     authorizationHeader: request.headers.get("authorization"),
     isEnabledForUser: deps.isEnabledForUser,
     checkLookupAllowed: () => checkLookupBudget(deps.clientIp),
+    deadKeys: sharedDeadKeyCache,
     now,
   });
   if (authentication.kind === "lookup_limited") {
@@ -176,8 +185,14 @@ export const authenticatePublicRequest = async (
     );
   }
   if (authentication.kind !== "authenticated") {
-    if (isBadKeyRefusal(authentication.kind) && deps.clientIp) {
-      await recordPublicApiBadKeyAttempt(deps.clientIp);
+    if ("apiKeyId" in authentication) {
+      onKeyKnown?.({
+        apiKeyId: authentication.apiKeyId,
+        userId: authentication.userId,
+      });
+    }
+    if (countsAgainstLookupBudget(authentication.kind) && deps.clientIp) {
+      await recordPublicApiUnknownKeyAttempt(deps.clientIp);
     }
 
     const code = ERROR_CODE_BY_REFUSAL[authentication.kind];
@@ -200,7 +215,7 @@ export const authenticatePublicRequest = async (
   }
 
   const { apiKey, userId } = authentication;
-  onKeyKnown?.(apiKey.id);
+  onKeyKnown?.({ apiKeyId: apiKey.id, userId });
   const keyBudget = await checkPublicApiKeyRateLimit(apiKey.id);
   if (!keyBudget.success) {
     return plainRefusal("rate_limit_exceeded", rateLimitedResponse(keyBudget));

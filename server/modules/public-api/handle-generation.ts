@@ -337,8 +337,9 @@ export const handleGenerationRequest = async (
       request,
       deps,
       now(),
-      (keyId) => {
-        state.apiKeyId = keyId;
+      (knownKey) => {
+        state.apiKeyId = knownKey.apiKeyId;
+        state.userId = knownKey.userId;
       }
     );
     if (authentication.kind === "refused") {

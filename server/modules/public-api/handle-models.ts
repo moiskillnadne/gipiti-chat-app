@@ -70,8 +70,8 @@ export const handleModelsRequest = async (
       request,
       { ...deps, shouldCheckPayments: false },
       now(),
-      (knownKeyId) => {
-        apiKeyId = knownKeyId;
+      (knownKey) => {
+        apiKeyId = knownKey.apiKeyId;
       }
     );
     // A key with "errors as answer" on must reach the chat call, where the

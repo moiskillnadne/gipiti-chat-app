@@ -2,6 +2,7 @@ import { deriveApiKeyStatus } from "@/server/modules/api-keys/api-key-status";
 import { hashApiKey } from "@/server/modules/api-keys/hash-key";
 import { isWellFormedApiKey } from "@/server/modules/api-keys/key-format";
 import { getApiKeyByHash } from "@/server/modules/api-keys/queries/get-api-key-by-hash";
+import type { DeadKeyCache } from "@/server/modules/public-api/dead-key-cache";
 import { getUserById } from "@/server/modules/users/queries/get-by-id";
 
 /** The fields of a key the public API needs; never the hash. */
@@ -15,35 +16,34 @@ export type AuthenticatedApiKey = {
   shouldAnswerErrorsAsText: boolean;
 };
 
-export type ApiKeyRefusal =
-  | "missing"
-  | "malformed"
-  | "unknown"
+/** Refusals where no key row was found (or none was looked for). */
+export type AnonymousKeyRefusal = "missing" | "malformed" | "unknown";
+
+/** Refusals of a key that exists: whose it is goes to the request log. */
+export type KnownKeyRefusal =
   | "revoked"
   | "expired"
   | "email_not_verified"
   | "disabled";
 
-/** Refusals about a key that was found: its row is known, so its option is. */
-export type KnownKeyRefusal = Extract<
-  ApiKeyRefusal,
-  "revoked" | "expired" | "email_not_verified" | "disabled"
->;
+export type ApiKeyRefusal = AnonymousKeyRefusal | KnownKeyRefusal;
 
 export type ApiKeyAuthentication =
   | { kind: "authenticated"; apiKey: AuthenticatedApiKey; userId: string }
   /** The caller's address spent its budget for key lookups; nothing was read. */
   | { kind: "lookup_limited"; retryAfterSeconds: number }
+  | { kind: AnonymousKeyRefusal }
   /**
-   * A refusal about a key that exists. Carries its option, and for `revoked`
-   * the stored reason (null for the other refusals).
+   * A refusal about a key that exists: whose it is (for the request log), its
+   * option, and for `revoked` the stored reason (null for the other refusals).
    */
   | {
       kind: KnownKeyRefusal;
+      apiKeyId: string;
+      userId: string;
       shouldAnswerErrorsAsText: boolean;
       revokedReason: string | null;
-    }
-  | { kind: Exclude<ApiKeyRefusal, KnownKeyRefusal> };
+    };
 
 /** The answer of the injected step that guards the database lookup. */
 export type LookupPermission =
@@ -51,13 +51,18 @@ export type LookupPermission =
   | { isAllowed: false; retryAfterSeconds: number };
 
 /**
- * Refusals that count against the per-address budget of key lookups: a
- * well-formed key that cost a lookup and did not work. `missing` and
- * `malformed` cost no database work and are never counted; the others are
- * about an account whose key is genuine.
+ * The one refusal that counts against the per-address budget of key lookups:
+ * a well-formed key with no row. Only those lookups are unbounded (anyone can
+ * make up hashes). `missing` and `malformed` cost no database work. A revoked
+ * or expired key was a real key, so the lookups it can cost are bounded by
+ * the keys that ever existed, and the dead-key cache answers its repeats; it
+ * is not counted, so that a hosted client (a bot, an editor's backend)
+ * holding a few users' stale keys does not get its address, and with it
+ * every other user of that client, refused. The rest are about a live key.
  */
-export const isBadKeyRefusal = (kind: ApiKeyAuthentication["kind"]): boolean =>
-  kind === "unknown" || kind === "revoked" || kind === "expired";
+export const countsAgainstLookupBudget = (
+  kind: ApiKeyAuthentication["kind"]
+): boolean => kind === "unknown";
 
 const BEARER_HEADER = /^Bearer\s+(\S+)$/i;
 
@@ -77,11 +82,14 @@ const readBearerToken = (authorizationHeader: string | null): string | null => {
  * subscription is checked by the caller after the rate limits
  * (`authenticatePublicRequest`).
  *
- * `checkLookupAllowed` is a step injected by the caller (the per-address
- * limiter): it runs only for a well-formed key, right before the lookup by
- * hash, so `missing` and `malformed` never reach it. The accepted cost: an
- * address over its budget is refused here even with a valid key, because the
- * budget exists to bound lookups of unknown hashes, not to guess-proof keys.
+ * A key this instance already found revoked or expired is answered from
+ * `deadKeys` with no I/O at all (both states are final). Otherwise
+ * `checkLookupAllowed`, a step injected by the caller (the per-address
+ * limiter), runs right before the lookup by hash, so `missing` and
+ * `malformed` never reach it. The accepted cost: an address over its budget
+ * is refused here even with a valid key, because the budget exists to bound
+ * lookups of unknown hashes, not to guess-proof keys; only `unknown` keys
+ * spend it (`countsAgainstLookupBudget`).
  *
  * The balance is not checked here: that is the budget step of the paid
  * endpoints. Never throws for bad input; a database failure does throw.
@@ -90,11 +98,13 @@ export const authenticateApiKey = async ({
   authorizationHeader,
   isEnabledForUser,
   checkLookupAllowed,
+  deadKeys,
   now,
 }: {
   authorizationHeader: string | null;
   isEnabledForUser: (userId: string) => Promise<boolean>;
   checkLookupAllowed: () => Promise<LookupPermission>;
+  deadKeys: DeadKeyCache;
   now: Date;
 }): Promise<ApiKeyAuthentication> => {
   const token = readBearerToken(authorizationHeader);
@@ -105,6 +115,12 @@ export const authenticateApiKey = async ({
     return { kind: "malformed" };
   }
 
+  const keyHash = hashApiKey(token);
+  const knownDeadKey = deadKeys.get(keyHash);
+  if (knownDeadKey) {
+    return { ...knownDeadKey };
+  }
+
   const lookupPermission = await checkLookupAllowed();
   if (!lookupPermission.isAllowed) {
     return {
@@ -113,19 +129,26 @@ export const authenticateApiKey = async ({
     };
   }
 
-  const row = await getApiKeyByHash(hashApiKey(token));
+  const row = await getApiKeyByHash(keyHash);
   if (!row) {
     return { kind: "unknown" };
   }
+  const { shouldAnswerErrorsAsText } = row;
+  const keyIdentity = {
+    apiKeyId: row.id,
+    userId: row.userId,
+    shouldAnswerErrorsAsText,
+  };
 
   const status = deriveApiKeyStatus(row, now);
-  const { shouldAnswerErrorsAsText } = row;
   if (status === "revoked" || status === "expired") {
-    return {
+    const deadKey = {
       kind: status,
-      shouldAnswerErrorsAsText,
+      ...keyIdentity,
       revokedReason: row.revokedReason,
     };
+    deadKeys.remember(keyHash, deadKey);
+    return { ...deadKey };
   }
 
   const owner = await getUserById(row.userId);
@@ -135,12 +158,12 @@ export const authenticateApiKey = async ({
   if (!owner.emailVerified) {
     return {
       kind: "email_not_verified",
-      shouldAnswerErrorsAsText,
+      ...keyIdentity,
       revokedReason: null,
     };
   }
   if (!(await isEnabledForUser(row.userId))) {
-    return { kind: "disabled", shouldAnswerErrorsAsText, revokedReason: null };
+    return { kind: "disabled", ...keyIdentity, revokedReason: null };
   }
 
   return {
