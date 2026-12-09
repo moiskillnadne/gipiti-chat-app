@@ -307,8 +307,13 @@ describe("checkIntentEligibility for a top-up", () => {
       "a cancelled one with no time left",
       latest({ cancelAtPeriodEnd: true, currentPeriodEnd: PAST }),
     ],
+    ["a past_due account", latest({ status: "past_due" })],
+    [
+      "a cancelled one with time left",
+      latest({ cancelAtPeriodEnd: true, currentPeriodEnd: FUTURE }),
+    ],
   ])(
-    "answers subscription_required for an account with %s",
+    "is eligible for a top-up without a subscription: %s",
     async (_name, found) => {
       // Arrange
       vi.mocked(getLatestSubscription).mockResolvedValue(found);
@@ -321,30 +326,10 @@ describe("checkIntentEligibility for a top-up", () => {
       });
 
       // Assert
-      expect(result).toEqual({ status: "subscription_required" });
+      expect(result.status).toBe("eligible");
+      expect(getLatestSubscription).not.toHaveBeenCalled();
     }
   );
-
-  it.each([
-    ["a past_due account", latest({ status: "past_due" })],
-    [
-      "a cancelled one with time left",
-      latest({ cancelAtPeriodEnd: true, currentPeriodEnd: FUTURE }),
-    ],
-  ])("lets %s top up", async (_name, found) => {
-    // Arrange
-    vi.mocked(getLatestSubscription).mockResolvedValue(found);
-
-    // Act
-    const result = await checkIntentEligibility({
-      user: user(),
-      request: topupRequest(75_000),
-      isTopupEnabled: true,
-    });
-
-    // Assert
-    expect(result.status).toBe("eligible");
-  });
 
   it.each([
     ["not a whole number of major units", 75_050],

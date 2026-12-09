@@ -311,7 +311,6 @@ describe("createPaymentIntent", () => {
     ["invalid_plan"],
     ["already_subscribed"],
     ["topup_unavailable"],
-    ["subscription_required"],
   ] as const)(
     "returns the refusal %s without opening a transaction",
     async (status) => {

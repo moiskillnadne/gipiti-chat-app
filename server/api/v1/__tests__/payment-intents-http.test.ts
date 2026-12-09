@@ -382,7 +382,7 @@ describe("POST /payment-intents", () => {
     });
   });
 
-  it.each([["topup_unavailable"], ["subscription_required"]] as const)(
+  it.each([["topup_unavailable"]] as const)(
     "answers 403 %s",
     async (status) => {
       // Arrange

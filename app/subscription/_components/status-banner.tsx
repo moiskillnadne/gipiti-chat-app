@@ -16,6 +16,8 @@ export type StatusBannerProps = {
   pastDuePrice: string;
   pastDueCardMask: string | null;
   pastDueRetryIn: string | null;
+  /** A top-up is offered to this user (flag on, balance in RUB). */
+  canTopUp: boolean;
 };
 
 export function StatusBanner(props: StatusBannerProps) {
@@ -27,7 +29,7 @@ export function StatusBanner(props: StatusBannerProps) {
     case "low":
       return <LowBanner />;
     case "free_zero":
-      return <ZeroBanner />;
+      return <ZeroBanner canTopUp={props.canTopUp} />;
     default:
       return null;
   }
@@ -121,7 +123,7 @@ function LowBanner() {
   );
 }
 
-function ZeroBanner() {
+function ZeroBanner({ canTopUp }: { canTopUp: boolean }) {
   const router = useRouter();
   const t = useTranslations("auth.subscription.balance.banner.zero");
 
@@ -132,7 +134,7 @@ function ZeroBanner() {
       <WarnIcon className={styles.bannerIcon} />
       <div className={styles.bannerBody}>
         <b>{t("title")}</b>
-        <span>{t("body")}</span>
+        <span>{canTopUp ? t("body") : t("bodyNoTopup")}</span>
       </div>
       <div className={styles.bannerActions}>
         <button

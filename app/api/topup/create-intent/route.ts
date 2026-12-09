@@ -14,8 +14,6 @@ import { getClientIp } from "@/server/http/client-ip";
 import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
 import { ensureBalance } from "@/server/modules/billing/balance";
-import { getLatestSubscription } from "@/server/modules/subscription/get-latest-subscription";
-import { deriveSubscriptionUiState } from "@/server/modules/subscription/subscription-state";
 import { getUserById } from "@/server/modules/users/queries/get-by-id";
 
 const RUB_MINOR_UNITS = 2;
@@ -59,21 +57,6 @@ export async function POST(request: Request) {
     );
     if (!parsed.success) {
       return Response.json({ error: "Invalid top-up amount" }, { status: 400 });
-    }
-
-    // Top-up requires a subscription (mirrors the dashboard button: it only
-    // renders in paid states). "none" ⇔ no subscription row ⇔ no button.
-    const latest = await getLatestSubscription(session.user.id);
-    const uiState = deriveSubscriptionUiState({
-      subscription: latest?.subscription ?? null,
-      plan: null,
-    });
-
-    if (uiState === "none") {
-      return Response.json(
-        { error: "Top-up requires a subscription" },
-        { status: 403 }
-      );
     }
 
     // The widget charges RUB only; reject mismatched balance currencies.

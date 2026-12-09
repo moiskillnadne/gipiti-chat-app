@@ -37,7 +37,10 @@ export const KNOWN_PAYMENT_INTENT_BAD_REQUEST_REASONS = [
   "invalid_amount",
 ] as const;
 
-/** `data.reason` of a 403 from `POST /payment-intents`. */
+/**
+ * `data.reason` of a 403 from `POST /payment-intents`. `subscription_required`
+ * is no longer produced (a top-up needs no subscription); it stays for old clients.
+ */
 export const KNOWN_PAYMENT_INTENT_FORBIDDEN_REASONS = [
   "topup_unavailable",
   "subscription_required",

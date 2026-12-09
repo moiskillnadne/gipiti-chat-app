@@ -74,7 +74,6 @@ export const paymentIntentsRouter = {
             },
           });
         case "topup_unavailable":
-        case "subscription_required":
           throw errors.FORBIDDEN({ data: { reason: result.status } });
         case "rate_limited":
           throw errors.TOO_MANY_REQUESTS({

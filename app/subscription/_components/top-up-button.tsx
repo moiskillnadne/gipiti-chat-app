@@ -13,17 +13,20 @@ type TopUpButtonProps = {
   minAmountMajor: number;
   /** The exponent of the balance's currency. */
   minorUnits: number;
+  /** Fills the width of its container (the free card's stacked buttons). */
+  isFullWidth?: boolean;
 };
 
 /**
- * Entry point for one-time top-ups. Rendered only inside the plan card, so it
- * inherits the card's paid-state visibility (active/low/cancelled/past_due).
- * Outline style in past_due so it doesn't compete with "update card".
+ * Entry point for one-time top-ups, shown in the plan card and in the free
+ * card; a top-up needs no subscription. Outline style in past_due so it
+ * doesn't compete with "update card".
  */
 export function TopUpButton({
   state,
   minAmountMajor,
   minorUnits,
+  isFullWidth = false,
 }: TopUpButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const t = useTranslations("auth.subscription.balance.topup");
@@ -33,7 +36,9 @@ export function TopUpButton({
   return (
     <>
       <button
-        className={`${dash.btn} ${variantClass} ${dash.btnSm}`}
+        className={`${dash.btn} ${variantClass} ${
+          isFullWidth ? dash.btnFull : dash.btnSm
+        }`}
         onClick={() => setIsOpen(true)}
         type="button"
       >

@@ -1,16 +1,33 @@
 import Link from "next/link";
+import type { MoneyDto } from "@/client/shared/api/types";
+import { minorToMajorUnits } from "@/lib/billing/money";
 import { getTranslations } from "@/lib/i18n/translate";
+import type { BalanceViewState } from "@/server/modules/subscription/subscription-state";
 import styles from "./dashboard.module.css";
 import { ArrowRightIcon, BoltIcon, GiftIcon, InfinityIcon } from "./icons";
+import { TopUpButton } from "./top-up-button";
 
 const SUBSCRIBE_HREF = "/manage-subscription";
 
 export type FreeSideCardProps = {
   welcomeAmount: string;
+  state: BalanceViewState;
+  /** The flag is on for the user and the balance can be topped up. */
+  canTopUp: boolean;
+  topupMin: MoneyDto | null;
+  /** Minor-unit exponent of `topupMin.currencyCode`. */
+  topupMinorUnits: number;
 };
 
-export async function FreeSideCard({ welcomeAmount }: FreeSideCardProps) {
+export async function FreeSideCard({
+  welcomeAmount,
+  state,
+  canTopUp,
+  topupMin,
+  topupMinorUnits,
+}: FreeSideCardProps) {
   const t = await getTranslations("auth.subscription.balance.free");
+  const subscribeVariant = canTopUp ? styles.btnOutline : styles.btnPrimary;
 
   return (
     <section aria-label={t("title")} className={styles.card}>
@@ -46,8 +63,19 @@ export async function FreeSideCard({ welcomeAmount }: FreeSideCardProps) {
       </div>
 
       <div className={styles.freeCtas}>
+        {canTopUp && topupMin !== null && (
+          <TopUpButton
+            isFullWidth
+            minAmountMajor={minorToMajorUnits(
+              topupMin.amountMinor,
+              topupMinorUnits
+            )}
+            minorUnits={topupMinorUnits}
+            state={state}
+          />
+        )}
         <Link
-          className={`${styles.btn} ${styles.btnPrimary} ${styles.btnFull}`}
+          className={`${styles.btn} ${subscribeVariant} ${styles.btnFull}`}
           href={SUBSCRIBE_HREF}
         >
           {t("subscribe")}

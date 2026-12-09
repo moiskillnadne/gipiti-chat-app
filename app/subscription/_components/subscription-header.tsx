@@ -13,6 +13,8 @@ type SubscriptionHeaderProps = {
   periodStart: Date | null;
   periodEnd: Date | null;
   pastDueRetryIn: string | null;
+  /** A top-up is offered to this user (flag on, balance in RUB). */
+  canTopUp: boolean;
 };
 
 export async function SubscriptionHeader({
@@ -20,9 +22,12 @@ export async function SubscriptionHeader({
   periodStart,
   periodEnd,
   pastDueRetryIn,
+  canTopUp,
 }: SubscriptionHeaderProps) {
   const t = await getTranslations("auth.subscription.balance.header");
   const isFree = FREE_STATES.has(state);
+  const ledeKey =
+    isFree && !canTopUp ? `sub.${state}_no_topup` : `sub.${state}`;
 
   let cycleLabel: string | null = null;
   let cycleValue: string | null = null;
@@ -49,7 +54,7 @@ export async function SubscriptionHeader({
           {t("title")}
           <em>{isFree ? t("emFree") : t("emPaid")}</em>
         </h1>
-        <p className={styles.headLede}>{t(`sub.${state}`)}</p>
+        <p className={styles.headLede}>{t(ledeKey)}</p>
       </div>
       {cycleLabel && cycleValue && (
         <div className={styles.cycle}>
