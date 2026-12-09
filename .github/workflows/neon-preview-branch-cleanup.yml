@@ -1,0 +1,84 @@
+name: Neon preview branch cleanup
+
+# The Vercel-Managed Neon integration creates a Neon branch `preview/<git-branch>` for every git
+# branch that gets a preview deployment, and deletes it only when Vercel deletes that branch's
+# last deployment: a week after it at the earliest (the project's preview retention), and never
+# while the deployment is among the 20 latest previews. Every Neon branch over the plan's
+# allowance is billed by the hour, so this deletes the Neon branch as soon as its git branch is
+# done: when its PR is closed or merged, or when the git branch is deleted (merged branches are
+# deleted automatically). A merge fires both events; the second run finds nothing and succeeds.
+#
+# Needs the repository secret NEON_API_KEY and the repository variable NEON_PROJECT_ID.
+
+on:
+  pull_request:
+    types: [closed]
+  delete:
+
+permissions: {}
+
+concurrency:
+  group: neon-preview-cleanup-${{ github.event.pull_request.head.ref || github.event.ref }}
+  cancel-in-progress: false
+
+jobs:
+  delete-preview-branch:
+    name: Delete the Neon preview branch
+    # A pull request from a fork gets no secrets and has no preview database of its own.
+    if: >-
+      (github.event_name == 'delete' && github.event.ref_type == 'branch') ||
+      (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Delete preview/<git branch> if it exists
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_API_HOST: https://console.neon.tech/api/v2
+          # Passed through the environment, never spliced into the script: a branch name is
+          # chosen by whoever pushes it.
+          GIT_BRANCH: ${{ github.event.pull_request.head.ref || github.event.ref }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${NEON_API_KEY}" || -z "${NEON_PROJECT_ID}" ]]; then
+            echo "::error::Set the NEON_API_KEY secret and the NEON_PROJECT_ID variable in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+          branch_name="preview/${GIT_BRANCH}"
+          branches_url="${NEON_API_HOST}/projects/${NEON_PROJECT_ID}/branches"
+          search="$(jq -rn --arg value "${branch_name}" '$value | @uri')"
+
+          # `search` matches partial names, so the exact name is picked below. The default and
+          # protected branches are never touched.
+          branches="$(curl --fail-with-body --silent --show-error --retry 3 \
+            --header "Authorization: Bearer ${NEON_API_KEY}" \
+            --header "Accept: application/json" \
+            "${branches_url}?search=${search}&limit=10000")"
+          branch_ids="$(jq -r --arg name "${branch_name}" '.branches[]
+            | select(.name == $name and (.default | not) and (.protected | not))
+            | .id' <<<"${branches}")"
+
+          if [[ -z "${branch_ids}" ]]; then
+            echo "No Neon branch ${branch_name}, nothing to delete."
+            exit 0
+          fi
+
+          while read -r branch_id; do
+            status="$(curl --silent --show-error --retry 3 --output /dev/null \
+              --write-out '%{http_code}' --request DELETE \
+              --header "Authorization: Bearer ${NEON_API_KEY}" \
+              "${branches_url}/${branch_id}")"
+            case "${status}" in
+              200 | 204) echo "Deleted Neon branch ${branch_name} (${branch_id})." ;;
+              # Deleted in between, by the other event's run or by the integration.
+              404) echo "Neon branch ${branch_name} (${branch_id}) is already gone." ;;
+              *)
+                echo "::error::Could not delete Neon branch ${branch_id}: HTTP ${status}."
+                exit 1
+                ;;
+            esac
+          done <<<"${branch_ids}"
