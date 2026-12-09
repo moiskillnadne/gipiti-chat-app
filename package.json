@@ -19,6 +19,7 @@
     "db:up": "drizzle-kit up",
     "test": "export PLAYWRIGHT=True && pnpm exec playwright test",
     "test:unit": "vitest run",
+    "test:ru-smoke": "playwright test -c playwright.ru-smoke.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "check": "tsx scripts/check.ts",
     "check:fast": "tsx scripts/check.ts --skip-build",
