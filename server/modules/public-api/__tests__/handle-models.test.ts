@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   checkPublicApiAccountRateLimit,
-  checkPublicApiBadKeyIpLimit,
   checkPublicApiKeyRateLimit,
-  recordPublicApiBadKeyAttempt,
+  checkPublicApiUnknownKeyIpLimit,
+  recordPublicApiUnknownKeyAttempt,
 } from "@/server/http/rate-limit";
 import {
   catalogOf,
@@ -16,6 +16,7 @@ import { getApiPaymentProgress } from "@/server/modules/api-keys/get-api-payment
 import { generateApiKey } from "@/server/modules/api-keys/key-format";
 import {
   type ApiKeyAuthentication,
+  type ApiKeyRefusal,
   authenticateApiKey,
 } from "@/server/modules/public-api/authenticate-key";
 import {
@@ -27,14 +28,14 @@ import { recordApiKeyUse } from "@/server/modules/public-api/record-key-use";
 vi.mock("@/server/http/rate-limit", () => ({
   checkPublicApiKeyRateLimit: vi.fn(),
   checkPublicApiAccountRateLimit: vi.fn(),
-  checkPublicApiBadKeyIpLimit: vi.fn(),
-  recordPublicApiBadKeyAttempt: vi.fn(),
+  checkPublicApiUnknownKeyIpLimit: vi.fn(),
+  recordPublicApiUnknownKeyAttempt: vi.fn(),
   getRateLimitResetSeconds: (reset?: number) =>
     reset ? Math.ceil((reset - 1_000_000) / 1000) : 0,
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/db/connection", () => ({ db: {} }));
-// The real `isBadKeyRefusal` stays; only the lookup is replaced.
+// The real `countsAgainstLookupBudget` stays; only the lookup is replaced.
 vi.mock(
   "@/server/modules/public-api/authenticate-key",
   async (importOriginal) => ({
@@ -72,18 +73,6 @@ const CLIENT_IP = "203.0.113.7";
 const ALLOWED = { success: true, remaining: 10, reset: 1_030_000 };
 
 /** A refusal as the authentication returns it, whatever the kind. */
-const refusalOf = (
-  kind: Exclude<
-    ApiKeyAuthentication["kind"],
-    "authenticated" | "lookup_limited"
-  >
-): ApiKeyAuthentication =>
-  ({
-    kind,
-    shouldAnswerErrorsAsText: false,
-    revokedReason: null,
-  }) as ApiKeyAuthentication;
-
 const AUTHENTICATED: ApiKeyAuthentication = {
   kind: "authenticated",
   userId: USER_ID,
@@ -95,6 +84,18 @@ const AUTHENTICATED: ApiKeyAuthentication = {
     shouldAnswerErrorsAsText: false,
   },
 };
+
+/** A refusal as the authenticator gives it: a known key carries its ids. */
+const refusalOf = (kind: ApiKeyRefusal): ApiKeyAuthentication =>
+  kind === "missing" || kind === "malformed" || kind === "unknown"
+    ? { kind }
+    : {
+        kind,
+        apiKeyId: KEY_ID,
+        userId: USER_ID,
+        shouldAnswerErrorsAsText: false,
+        revokedReason: null,
+      };
 
 const afterTasks: (() => Promise<void>)[] = [];
 const getCatalog = vi.fn();
@@ -123,7 +124,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockReturnValue(undefined);
   vi.spyOn(console, "warn").mockReturnValue(undefined);
   vi.spyOn(console, "log").mockReturnValue(undefined);
-  vi.mocked(checkPublicApiBadKeyIpLimit).mockResolvedValue(ALLOWED);
+  vi.mocked(checkPublicApiUnknownKeyIpLimit).mockResolvedValue(ALLOWED);
   vi.mocked(checkPublicApiKeyRateLimit).mockResolvedValue(ALLOWED);
   vi.mocked(checkPublicApiAccountRateLimit).mockResolvedValue(ALLOWED);
   vi.mocked(authenticateApiKey).mockReset().mockResolvedValue(AUTHENTICATED);
@@ -292,26 +293,32 @@ describe("GET /models, refusals", () => {
     expect(getApiPaymentProgress).not.toHaveBeenCalled();
   });
 
-  it.each(["unknown", "revoked", "expired"] as const)(
-    "counts a %s key against the address",
-    async (kind) => {
-      vi.mocked(authenticateApiKey).mockResolvedValue(refusalOf(kind));
+  it("counts an unknown key against the address", async () => {
+    vi.mocked(authenticateApiKey).mockResolvedValue({ kind: "unknown" });
 
-      await handleModelsRequest(request(), buildDeps());
+    await handleModelsRequest(request(), buildDeps());
 
-      expect(recordPublicApiBadKeyAttempt).toHaveBeenCalledWith(CLIENT_IP);
-    }
-  );
+    expect(recordPublicApiUnknownKeyAttempt).toHaveBeenCalledWith(CLIENT_IP);
+  });
 
-  it.each(["missing", "malformed", "disabled", "email_not_verified"] as const)(
+  it.each([
+    "missing",
+    "malformed",
+    "revoked",
+    "expired",
+    "disabled",
+    "email_not_verified",
+  ] as const)(
     "does not count a %s request against the address",
     async (kind) => {
+      // A revoked or expired key was real: a hosted client that still sends
+      // one user's stale key must not lock out its other users.
       vi.mocked(authenticateApiKey).mockResolvedValue(refusalOf(kind));
 
       await handleModelsRequest(request(), buildDeps());
 
-      expect(recordPublicApiBadKeyAttempt).not.toHaveBeenCalled();
-      expect(checkPublicApiBadKeyIpLimit).not.toHaveBeenCalled();
+      expect(recordPublicApiUnknownKeyAttempt).not.toHaveBeenCalled();
+      expect(checkPublicApiUnknownKeyIpLimit).not.toHaveBeenCalled();
     }
   );
 
@@ -319,7 +326,7 @@ describe("GET /models, refusals", () => {
     // Arrange: the step runs where the authenticator would call it, before
     // the lookup. The accepted cost: even a valid key from that address is
     // refused, because the budget bounds lookups of unknown hashes.
-    vi.mocked(checkPublicApiBadKeyIpLimit).mockResolvedValue({
+    vi.mocked(checkPublicApiUnknownKeyIpLimit).mockResolvedValue({
       success: false,
       remaining: 0,
       reset: 1_042_000,
@@ -344,8 +351,8 @@ describe("GET /models, refusals", () => {
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("42");
     expect((await response.json()).error.code).toBe("rate_limit_exceeded");
-    expect(checkPublicApiBadKeyIpLimit).toHaveBeenCalledWith(CLIENT_IP);
-    expect(recordPublicApiBadKeyAttempt).not.toHaveBeenCalled();
+    expect(checkPublicApiUnknownKeyIpLimit).toHaveBeenCalledWith(CLIENT_IP);
+    expect(recordPublicApiUnknownKeyAttempt).not.toHaveBeenCalled();
     expect(afterTasks).toHaveLength(0);
   });
 
@@ -356,7 +363,7 @@ describe("GET /models, refusals", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(checkPublicApiBadKeyIpLimit).not.toHaveBeenCalled();
+    expect(checkPublicApiUnknownKeyIpLimit).not.toHaveBeenCalled();
   });
 
   it("answers 429 with Retry-After when the key is over its limit", async () => {
@@ -448,6 +455,7 @@ describe("GET /models, failures and secrets", () => {
       authorizationHeader: `Bearer ${SECRET}`,
       isEnabledForUser: expect.any(Function),
       checkLookupAllowed: expect.any(Function),
+      deadKeys: expect.any(Object),
       now: NOW,
     });
   });

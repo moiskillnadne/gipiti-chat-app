@@ -634,14 +634,14 @@ describe("the public API limiters", () => {
     expect(limitMock).toHaveBeenCalledWith("user_1");
   });
 
-  it("only looks at the bad-key count of an address, and refuses at zero", async () => {
+  it("only looks at the unknown-key count of an address, and refuses at zero", async () => {
     // Arrange
     getUpstashClientMock.mockReturnValue({});
     getRemainingMock.mockResolvedValue({ remaining: 0, reset: 9 });
-    const { checkPublicApiBadKeyIpLimit } = await loadRateLimit();
+    const { checkPublicApiUnknownKeyIpLimit } = await loadRateLimit();
 
     // Act
-    const result = await checkPublicApiBadKeyIpLimit(CLIENT_IP);
+    const result = await checkPublicApiUnknownKeyIpLimit(CLIENT_IP);
 
     // Assert
     expect(result).toEqual({ success: false, remaining: 0, reset: 9 });
@@ -649,14 +649,14 @@ describe("the public API limiters", () => {
     expect(limitMock).not.toHaveBeenCalled();
   });
 
-  it("counts one bad-key attempt against the address", async () => {
+  it("counts one unknown-key attempt against the address", async () => {
     // Arrange
     getUpstashClientMock.mockReturnValue({});
     limitMock.mockResolvedValue({ success: true, remaining: 19, reset: 9 });
-    const { recordPublicApiBadKeyAttempt } = await loadRateLimit();
+    const { recordPublicApiUnknownKeyAttempt } = await loadRateLimit();
 
     // Act
-    await recordPublicApiBadKeyAttempt(CLIENT_IP);
+    await recordPublicApiUnknownKeyAttempt(CLIENT_IP);
 
     // Assert
     expect(limitMock).toHaveBeenCalledWith(CLIENT_IP);
@@ -671,7 +671,7 @@ describe("the public API limiters", () => {
     getRemainingMock.mockRejectedValue(new Error("Upstash is down"));
     const {
       checkPublicApiAccountRateLimit,
-      checkPublicApiBadKeyIpLimit,
+      checkPublicApiUnknownKeyIpLimit,
       checkPublicApiKeyRateLimit,
     } = await loadRateLimit();
 
@@ -679,7 +679,7 @@ describe("the public API limiters", () => {
     const results = [
       await checkPublicApiKeyRateLimit("key_1"),
       await checkPublicApiAccountRateLimit("user_1"),
-      await checkPublicApiBadKeyIpLimit(CLIENT_IP),
+      await checkPublicApiUnknownKeyIpLimit(CLIENT_IP),
     ];
 
     // Assert

@@ -19,14 +19,15 @@ const API_KEY_CREATE_LIMIT = 10;
 const API_KEY_CREATE_WINDOW = "1 h";
 
 // Public API (/api/public/v1/*): requests per key and per account per sliding
-// window, and database lookups of keys that turned out not to work, per
+// window, and database lookups of well-formed keys that have no row, per
 // client address (it bounds lookups of unknown hashes, not guessing: a key has
-// about 238 bits of entropy).
+// about 238 bits of entropy). Revoked and expired keys are not counted: one
+// address may be a hosted client that sends many users' keys.
 const PUBLIC_API_KEY_LIMIT = 120;
 const PUBLIC_API_ACCOUNT_LIMIT = 300;
 const PUBLIC_API_WINDOW = "1 m";
-const PUBLIC_API_BAD_KEY_IP_LIMIT = 100;
-const PUBLIC_API_BAD_KEY_IP_WINDOW = "10 m";
+const PUBLIC_API_UNKNOWN_KEY_IP_LIMIT = 100;
+const PUBLIC_API_UNKNOWN_KEY_IP_WINDOW = "10 m";
 
 /** A new email verification code can be asked for once in this many seconds. */
 export const VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
@@ -46,7 +47,7 @@ let voiceSessionStartRateLimiter: Ratelimit | null = null;
 let apiKeyCreateRateLimiter: Ratelimit | null = null;
 let publicApiKeyRateLimiter: Ratelimit | null = null;
 let publicApiAccountRateLimiter: Ratelimit | null = null;
-let publicApiBadKeyIpRateLimiter: Ratelimit | null = null;
+let publicApiUnknownKeyIpRateLimiter: Ratelimit | null = null;
 
 const upstashClient = getUpstashClient();
 if (upstashClient) {
@@ -171,14 +172,15 @@ if (upstashClient) {
     prefix: "ratelimit:public-api-account",
   });
 
-  // Well-formed keys from one address that were unknown, revoked or expired.
-  // Once spent, that address is refused before the next key lookup, whatever
-  // key it brings: the limiter bounds database lookups of unknown hashes.
-  publicApiBadKeyIpRateLimiter = new Ratelimit({
+  // Well-formed keys from one address that have no row. Once spent, that
+  // address is refused before the next key lookup, whatever key it brings:
+  // the limiter bounds database lookups of unknown hashes. The prefix keeps
+  // its old name so the counters carry over a deploy.
+  publicApiUnknownKeyIpRateLimiter = new Ratelimit({
     redis: upstashClient,
     limiter: Ratelimit.slidingWindow(
-      PUBLIC_API_BAD_KEY_IP_LIMIT,
-      PUBLIC_API_BAD_KEY_IP_WINDOW
+      PUBLIC_API_UNKNOWN_KEY_IP_LIMIT,
+      PUBLIC_API_UNKNOWN_KEY_IP_WINDOW
     ),
     analytics: true,
     prefix: "ratelimit:public-api-bad-key-ip",
@@ -646,34 +648,34 @@ export const checkPublicApiAccountRateLimit = (
   });
 
 /**
- * Whether a client address has already sent too many keys that did not work
- * and so is refused before the next key lookup. Only looks: nothing is
- * counted (see `recordPublicApiBadKeyAttempt`). Allowed when the limiter
+ * Whether a client address has already sent too many well-formed keys that
+ * have no row and so is refused before the next key lookup. Only looks: nothing is
+ * counted (see `recordPublicApiUnknownKeyAttempt`). Allowed when the limiter
  * cannot be checked.
  * @param ip A valid IP address, as returned by `getClientIp`
  */
-export const checkPublicApiBadKeyIpLimit = (
+export const checkPublicApiUnknownKeyIpLimit = (
   ip: string
 ): Promise<RateLimitResult> =>
   peekLimit({
-    limiter: publicApiBadKeyIpRateLimiter,
+    limiter: publicApiUnknownKeyIpRateLimiter,
     key: toRateLimitIpKey(ip),
     policy: "fail-open",
-    label: "public api bad key",
+    label: "public api unknown key",
   });
 
 /**
- * Counts one request with a bad key against its client address. Never
+ * Counts one request with an unknown key (no row) against its client address. Never
  * throws; a limiter that cannot be reached counts nothing.
  * @param ip A valid IP address, as returned by `getClientIp`
  */
-export const recordPublicApiBadKeyAttempt = async (
+export const recordPublicApiUnknownKeyAttempt = async (
   ip: string
 ): Promise<void> => {
   await checkLimit({
-    limiter: publicApiBadKeyIpRateLimiter,
+    limiter: publicApiUnknownKeyIpRateLimiter,
     key: toRateLimitIpKey(ip),
     policy: "fail-open",
-    label: "public api bad key",
+    label: "public api unknown key",
   });
 };

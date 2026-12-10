@@ -10,6 +10,7 @@ import { LAST_USED_WRITE_INTERVAL_MS } from "@/server/modules/api-keys/policy";
 import { revokeApiKey } from "@/server/modules/api-keys/revoke-api-key";
 import { deleteUsers } from "@/server/modules/projects/__integration__/seed-project-data";
 import { authenticateApiKey } from "@/server/modules/public-api/authenticate-key";
+import { createDeadKeyCache } from "@/server/modules/public-api/dead-key-cache";
 import { recordApiKeyUse } from "@/server/modules/public-api/record-key-use";
 import { closeDatabaseConnection } from "@/tests/integration/helpers";
 
@@ -51,6 +52,7 @@ const authenticate = (secret: string, isEnabled = true) =>
     authorizationHeader: `Bearer ${secret}`,
     isEnabledForUser: () => Promise.resolve(isEnabled),
     checkLookupAllowed: () => Promise.resolve({ isAllowed: true }),
+    deadKeys: createDeadKeyCache(),
     now: NOW,
   });
 

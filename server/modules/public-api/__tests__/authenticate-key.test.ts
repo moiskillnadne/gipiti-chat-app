@@ -8,9 +8,10 @@ import { getUserById } from "@/server/modules/users/queries/get-by-id";
 
 import {
   authenticateApiKey,
-  isBadKeyRefusal,
+  countsAgainstLookupBudget,
   type LookupPermission,
 } from "../authenticate-key";
+import { createDeadKeyCache, type DeadKeyCache } from "../dead-key-cache";
 
 vi.mock("@/server/modules/api-keys/queries/get-api-key-by-hash", () => ({
   getApiKeyByHash: vi.fn(),
@@ -46,17 +47,22 @@ const owner = (emailVerified: boolean): User =>
 
 const isEnabledForUser = vi.fn<(userId: string) => Promise<boolean>>();
 const checkLookupAllowed = vi.fn<() => Promise<LookupPermission>>();
+let deadKeys: DeadKeyCache = createDeadKeyCache();
+
+const KNOWN_KEY = { apiKeyId: KEY_ID, userId: USER_ID };
 
 const authenticate = (authorizationHeader: string | null) =>
   authenticateApiKey({
     authorizationHeader,
     isEnabledForUser,
     checkLookupAllowed,
+    deadKeys,
     now: NOW,
   });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  deadKeys = createDeadKeyCache();
   vi.mocked(getApiKeyByHash).mockResolvedValue(keyRow());
   vi.mocked(getUserById).mockResolvedValue(owner(true));
   isEnabledForUser.mockResolvedValue(true);
@@ -178,6 +184,7 @@ describe("authenticateApiKey", () => {
 
     expect(await authenticate(`Bearer ${SECRET}`)).toEqual({
       kind: "revoked",
+      ...KNOWN_KEY,
       shouldAnswerErrorsAsText: false,
       revokedReason: null,
     });
@@ -203,6 +210,7 @@ describe("authenticateApiKey", () => {
 
     expect(await authenticate(`Bearer ${SECRET}`)).toEqual({
       kind: "expired",
+      ...KNOWN_KEY,
       shouldAnswerErrorsAsText: false,
       revokedReason: null,
     });
@@ -213,6 +221,7 @@ describe("authenticateApiKey", () => {
 
     expect(await authenticate(`Bearer ${SECRET}`)).toEqual({
       kind: "email_not_verified",
+      ...KNOWN_KEY,
       shouldAnswerErrorsAsText: false,
       revokedReason: null,
     });
@@ -224,6 +233,7 @@ describe("authenticateApiKey", () => {
 
     expect(await authenticate(`Bearer ${SECRET}`)).toEqual({
       kind: "disabled",
+      ...KNOWN_KEY,
       shouldAnswerErrorsAsText: false,
       revokedReason: null,
     });
@@ -240,6 +250,7 @@ describe("authenticateApiKey", () => {
 
     expect(await authenticate(`Bearer ${SECRET}`)).toEqual({
       kind: "revoked",
+      ...KNOWN_KEY,
       shouldAnswerErrorsAsText: true,
       revokedReason: "password_reset",
     });
@@ -293,22 +304,138 @@ describe("authenticateApiKey", () => {
   });
 });
 
-describe("isBadKeyRefusal", () => {
-  it.each(["unknown", "revoked", "expired"] as const)(
-    "counts %s against the address",
-    (kind) => {
-      expect(isBadKeyRefusal(kind)).toBe(true);
+describe("authenticateApiKey, dead keys", () => {
+  it.each([
+    ["revoked", { revokedAt: new Date("2026-12-02T00:00:00.000Z") }],
+    ["expired", { expiresAt: new Date("2026-12-08T09:00:00.000Z") }],
+  ] as const)(
+    "answers a repeated %s key without the lookup step or the database",
+    async (kind, overrides) => {
+      // Arrange
+      vi.mocked(getApiKeyByHash).mockResolvedValue(keyRow(overrides));
+      await authenticate(`Bearer ${SECRET}`);
+      vi.clearAllMocks();
+
+      // Act
+      const result = await authenticate(`Bearer ${SECRET}`);
+
+      // Assert
+      expect(result).toEqual({
+        kind,
+        ...KNOWN_KEY,
+        shouldAnswerErrorsAsText: false,
+        revokedReason: null,
+      });
+      expect(checkLookupAllowed).not.toHaveBeenCalled();
+      expect(getApiKeyByHash).not.toHaveBeenCalled();
     }
   );
+
+  it("keeps a repeated revoked key's option and revocation reason", async () => {
+    // Arrange
+    vi.mocked(getApiKeyByHash).mockResolvedValue(
+      keyRow({
+        revokedAt: new Date("2026-12-02T00:00:00.000Z"),
+        revokedReason: "logout_all",
+        shouldAnswerErrorsAsText: true,
+      })
+    );
+    await authenticate(`Bearer ${SECRET}`);
+    vi.clearAllMocks();
+
+    // Act
+    const result = await authenticate(`Bearer ${SECRET}`);
+
+    // Assert
+    expect(result).toEqual({
+      kind: "revoked",
+      ...KNOWN_KEY,
+      shouldAnswerErrorsAsText: true,
+      revokedReason: "logout_all",
+    });
+    expect(getApiKeyByHash).not.toHaveBeenCalled();
+  });
+
+  it("answers a known dead key even from an address over its lookup budget", async () => {
+    // Arrange
+    vi.mocked(getApiKeyByHash).mockResolvedValue(
+      keyRow({ revokedAt: new Date("2026-12-02T00:00:00.000Z") })
+    );
+    await authenticate(`Bearer ${SECRET}`);
+    checkLookupAllowed.mockResolvedValue({
+      isAllowed: false,
+      retryAfterSeconds: 90,
+    });
+
+    // Act
+    const result = await authenticate(`Bearer ${SECRET}`);
+
+    // Assert
+    expect(result.kind).toBe("revoked");
+  });
+
+  it.each([
+    ["unknown", () => vi.mocked(getApiKeyByHash).mockResolvedValue(null)],
+    [
+      "email_not_verified",
+      () => vi.mocked(getUserById).mockResolvedValue(owner(false)),
+    ],
+    ["disabled", () => isEnabledForUser.mockResolvedValue(false)],
+  ] as const)(
+    "does not remember a %s key: it may work later",
+    async (_kind, arrange) => {
+      // Arrange
+      arrange();
+      await authenticate(`Bearer ${SECRET}`);
+      vi.mocked(getApiKeyByHash).mockResolvedValue(keyRow());
+      vi.mocked(getUserById).mockResolvedValue(owner(true));
+      isEnabledForUser.mockResolvedValue(true);
+
+      // Act
+      const result = await authenticate(`Bearer ${SECRET}`);
+
+      // Assert
+      expect(result.kind).toBe("authenticated");
+      expect(getApiKeyByHash).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it("keeps the key and its hash out of what it remembers", async () => {
+    // Arrange
+    const remember = vi.spyOn(deadKeys, "remember");
+    vi.mocked(getApiKeyByHash).mockResolvedValue(
+      keyRow({ revokedAt: new Date("2026-12-02T00:00:00.000Z") })
+    );
+
+    // Act
+    await authenticate(`Bearer ${SECRET}`);
+
+    // Assert
+    expect(remember).toHaveBeenCalledWith(hashApiKey(SECRET), {
+      kind: "revoked",
+      ...KNOWN_KEY,
+      shouldAnswerErrorsAsText: false,
+      revokedReason: null,
+    });
+    expect(JSON.stringify(remember.mock.calls[0][1])).not.toContain(SECRET);
+  });
+});
+
+describe("countsAgainstLookupBudget", () => {
+  it("counts an unknown key against the address", () => {
+    expect(countsAgainstLookupBudget("unknown")).toBe(true);
+  });
 
   it.each([
     "missing",
     "malformed",
     "authenticated",
     "lookup_limited",
+    "revoked",
+    "expired",
     "disabled",
     "email_not_verified",
   ] as const)("does not count %s", (kind) => {
-    expect(isBadKeyRefusal(kind)).toBe(false);
+    expect(countsAgainstLookupBudget(kind)).toBe(false);
   });
 });

@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatCurrency } from "@/lib/billing/money";
 import {
   checkPublicApiAccountRateLimit,
-  checkPublicApiBadKeyIpLimit,
   checkPublicApiKeyRateLimit,
+  checkPublicApiUnknownKeyIpLimit,
 } from "@/server/http/rate-limit";
 import {
   catalogOf,
@@ -43,8 +43,8 @@ import {
 vi.mock("@/server/http/rate-limit", () => ({
   checkPublicApiKeyRateLimit: vi.fn(),
   checkPublicApiAccountRateLimit: vi.fn(),
-  checkPublicApiBadKeyIpLimit: vi.fn(),
-  recordPublicApiBadKeyAttempt: vi.fn(),
+  checkPublicApiUnknownKeyIpLimit: vi.fn(),
+  recordPublicApiUnknownKeyAttempt: vi.fn(),
   getRateLimitResetSeconds: () => 3,
 }));
 vi.mock("server-only", () => ({}));
@@ -215,7 +215,7 @@ beforeEach(() => {
       shouldAnswerErrorsAsText: false,
     },
   });
-  vi.mocked(checkPublicApiBadKeyIpLimit).mockResolvedValue(ALLOWED);
+  vi.mocked(checkPublicApiUnknownKeyIpLimit).mockResolvedValue(ALLOWED);
   vi.mocked(checkPublicApiKeyRateLimit).mockResolvedValue(ALLOWED);
   vi.mocked(checkPublicApiAccountRateLimit).mockResolvedValue(ALLOWED);
   budgetRelease.mockReset().mockImplementation(() => {
@@ -981,6 +981,82 @@ describe("refusals before anything is forwarded", () => {
     expect(error.message).toContain(`Paid: ${paidText}`);
     expect(acquireSlot).not.toHaveBeenCalled();
     expect(forward).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["revoked", 401, "api_key_revoked"],
+    ["expired", 401, "api_key_expired"],
+    ["disabled", 403, "api_disabled"],
+    ["email_not_verified", 403, "email_not_verified"],
+  ] as const)(
+    "logs whose key it was when a %s key is refused",
+    async (kind, status, code) => {
+      // Arrange
+      vi.mocked(authenticateApiKey).mockResolvedValue({
+        kind,
+        apiKeyId: KEY_ID,
+        userId: USER_ID,
+        shouldAnswerErrorsAsText: false,
+        revokedReason: null,
+      });
+
+      // Act
+      const response = await post(chatBody());
+
+      // Assert
+      expect(response.status).toBe(status);
+      expect(console.warn).toHaveBeenCalledWith(
+        "[public-api] request",
+        expect.objectContaining({
+          status,
+          errorCode: code,
+          apiKeyId: KEY_ID,
+          userId: USER_ID,
+        })
+      );
+    }
+  );
+
+  it("logs the key and its owner when the owner is under the payment threshold", async () => {
+    // Arrange
+    vi.mocked(getApiPaymentProgress).mockResolvedValueOnce({
+      paid: { amountMinor: 500, currencyCode: "RUB" },
+      required: { amountMinor: 50_000, currencyCode: "RUB" },
+      isMet: false,
+    });
+
+    // Act
+    await post(chatBody());
+
+    // Assert
+    expect(console.warn).toHaveBeenCalledWith(
+      "[public-api] request",
+      expect.objectContaining({
+        status: 403,
+        errorCode: "purchase_required",
+        apiKeyId: KEY_ID,
+        userId: USER_ID,
+      })
+    );
+  });
+
+  it("logs no ids for an unknown key", async () => {
+    // Arrange
+    vi.mocked(authenticateApiKey).mockResolvedValue({ kind: "unknown" });
+
+    // Act
+    await post(chatBody());
+
+    // Assert
+    expect(console.warn).toHaveBeenCalledWith(
+      "[public-api] request",
+      expect.objectContaining({
+        status: 401,
+        errorCode: "invalid_api_key",
+        apiKeyId: null,
+        userId: null,
+      })
+    );
   });
 
   it.each([
