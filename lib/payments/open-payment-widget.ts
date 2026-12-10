@@ -13,6 +13,34 @@ type OpenPaymentWidgetInput = {
   callbacks: WidgetCallbacks;
   /** Where a redirect-based method (T-Pay, SberPay) sends the user back to. */
   returnUrl?: string;
+  /** Offer SBP, T-Pay and SberPay. One-time payments only; see `shouldOfferAlternativeMethods`. */
+  hasAlternativeMethods?: boolean;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * Whether SBP, T-Pay and SberPay may be shown for this payment. An allow-list
+ * that fails closed: only a top-up payload (`data.kind === "topup"`, as
+ * `buildWidgetPayload` in `server/modules/payments/build-widget-payload.ts`
+ * builds it) gets these methods. A payload that creates a subscription, or
+ * one this client does not recognise, never does, because auto-renewal needs
+ * a token and it is not confirmed that these methods give one.
+ */
+export const shouldOfferAlternativeMethods = (
+  cloudpayments: CloudPaymentsWidgetDto,
+  hasAlternativeMethods: boolean
+): boolean => {
+  if (hasAlternativeMethods !== true) {
+    return false;
+  }
+  const { data } = cloudpayments;
+  if (!isRecord(data) || data.kind !== "topup") {
+    return false;
+  }
+  const widgetData = data.CloudPayments;
+  return !(isRecord(widgetData) && "recurrent" in widgetData);
 };
 
 const isWidgetScheme = (scheme: string): scheme is "auth" | "charge" =>
@@ -31,6 +59,7 @@ export const openPaymentWidget = ({
   cloudpayments,
   callbacks,
   returnUrl,
+  hasAlternativeMethods = false,
 }: OpenPaymentWidgetInput): void => {
   const { scheme, ...serverOptions } = cloudpayments;
   if (!isWidgetScheme(scheme)) {
@@ -45,7 +74,10 @@ export const openPaymentWidget = ({
   } as CloudPaymentsPaymentOptions;
 
   const widget = new window.cp.CloudPayments(
-    createWidgetOptions(cloudpayments.email)
+    createWidgetOptions(
+      cloudpayments.email,
+      shouldOfferAlternativeMethods(cloudpayments, hasAlternativeMethods)
+    )
   );
   widget.pay(scheme, options, callbacks);
 };

@@ -43,6 +43,7 @@ const FULL_PAYLOAD = {
   Status: "Completed",
   OperationType: "Payment",
   GatewayName: "Tinkoff",
+  PaymentMethod: "Sbp",
   InvoiceId: "inv_7",
   AccountId: "0b8f3c1e-6a0d-4c57-9d0e-2f1a5b7c9d11",
   SubscriptionId: "sc_8cf8a9338fb8ebf7202b08d09c938",
@@ -118,6 +119,7 @@ describe("toLogSafePayload", () => {
       SubscriptionId: "sc_8cf8a9338fb8ebf7202b08d09c938",
       TestMode: false,
       GatewayName: "Tinkoff",
+      PaymentMethod: "Sbp",
       Data: SAFE_DATA,
     });
   });

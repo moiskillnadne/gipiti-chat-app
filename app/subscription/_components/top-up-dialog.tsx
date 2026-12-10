@@ -48,6 +48,8 @@ type TopUpDialogProps = {
   /** The exponent of the balance's currency (2 for RUB), to send the amount in minor units. */
   minorUnits: number;
   onOpenChange: (open: boolean) => void;
+  /** The top-up widget also offers SBP, T-Pay and SberPay. */
+  hasAlternativePaymentMethods: boolean;
 };
 
 function delay(ms: number, signal: AbortSignal): Promise<void> {
@@ -69,6 +71,7 @@ export function TopUpDialog({
   minAmountMajor,
   minorUnits,
   onOpenChange,
+  hasAlternativePaymentMethods,
 }: TopUpDialogProps) {
   const router = useRouter();
   const isMobile = useIsMobile();
@@ -243,6 +246,7 @@ export function TopUpDialog({
 
       openPaymentWidget({
         cloudpayments: intent.cloudpayments,
+        hasAlternativeMethods: hasAlternativePaymentMethods,
         callbacks: {
           onSuccess: () => {
             if (!isCurrentFlow()) {
@@ -310,7 +314,15 @@ export function TopUpDialog({
       );
       setStage({ name: "amount", isSubmitting: false });
     }
-  }, [amount, minorUnits, t, tErrors, pollStatus, router]);
+  }, [
+    amount,
+    minorUnits,
+    hasAlternativePaymentMethods,
+    t,
+    tErrors,
+    pollStatus,
+    router,
+  ]);
 
   const handleRetry = useCallback(() => {
     flowGuardRef.current.cancel();

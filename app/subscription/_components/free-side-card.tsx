@@ -17,6 +17,8 @@ export type FreeSideCardProps = {
   topupMin: MoneyDto | null;
   /** Minor-unit exponent of `topupMin.currencyCode`. */
   topupMinorUnits: number;
+  /** The top-up widget also offers SBP, T-Pay and SberPay. */
+  hasAlternativePaymentMethods: boolean;
 };
 
 export async function FreeSideCard({
@@ -25,6 +27,7 @@ export async function FreeSideCard({
   canTopUp,
   topupMin,
   topupMinorUnits,
+  hasAlternativePaymentMethods,
 }: FreeSideCardProps) {
   const t = await getTranslations("auth.subscription.balance.free");
   const subscribeVariant = canTopUp ? styles.btnOutline : styles.btnPrimary;
@@ -65,6 +68,7 @@ export async function FreeSideCard({
       <div className={styles.freeCtas}>
         {canTopUp && topupMin !== null && (
           <TopUpButton
+            hasAlternativePaymentMethods={hasAlternativePaymentMethods}
             isFullWidth
             minAmountMajor={minorToMajorUnits(
               topupMin.amountMinor,

@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CloudPaymentsWidgetDto } from "@/client/shared/api/types";
-import { openPaymentWidget } from "@/lib/payments/open-payment-widget";
+import {
+  openPaymentWidget,
+  shouldOfferAlternativeMethods,
+} from "@/lib/payments/open-payment-widget";
 
 const CLOUDPAYMENTS: CloudPaymentsWidgetDto = {
   publicId: "pk_test",
@@ -15,6 +18,15 @@ const CLOUDPAYMENTS: CloudPaymentsWidgetDto = {
   data: {
     sessionId: "ps_abc",
     CloudPayments: { recurrent: { interval: "Month", period: 1 } },
+  },
+};
+
+const TOPUP: CloudPaymentsWidgetDto = {
+  ...CLOUDPAYMENTS,
+  data: {
+    kind: "topup",
+    sessionId: "ps_top",
+    CloudPayments: { CustomerReceipt: { Items: [] } },
   },
 };
 
@@ -91,5 +103,119 @@ describe("openPaymentWidget", () => {
       openPaymentWidget({ cloudpayments: unknownScheme, callbacks })
     ).toThrow("Unsupported CloudPayments scheme");
     expect(pay).not.toHaveBeenCalled();
+  });
+
+  it("builds the widget with exactly these options when the flag is off", () => {
+    // Act
+    openPaymentWidget({ cloudpayments: TOPUP, callbacks });
+
+    // Assert
+    expect(constructorSpy).toHaveBeenCalledWith({
+      language: "ru",
+      email: "user@example.com",
+      applePaySupport: false,
+      googlePaySupport: false,
+      yandexPaySupport: false,
+      masterPassSupport: false,
+      tinkoffInstallmentSupport: false,
+      loanSupport: false,
+      dolyameSupport: false,
+      mirPaySupport: true,
+      speiSupport: false,
+      cashSupport: false,
+      cardInstallmentSupport: false,
+      foreignSupport: false,
+      sbpSupport: false,
+      sberPaySupport: false,
+      tinkoffPaySupport: false,
+    });
+  });
+
+  it("keeps SBP, T-Pay and SberPay off by default", () => {
+    // Act
+    openPaymentWidget({ cloudpayments: TOPUP, callbacks });
+
+    // Assert
+    expect(constructorSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sbpSupport: false,
+        sberPaySupport: false,
+        tinkoffPaySupport: false,
+      })
+    );
+  });
+
+  it("turns the alternative methods on for a top-up when asked", () => {
+    // Act
+    openPaymentWidget({
+      cloudpayments: TOPUP,
+      callbacks,
+      hasAlternativeMethods: true,
+    });
+
+    // Assert
+    expect(constructorSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sbpSupport: true,
+        sberPaySupport: true,
+        tinkoffPaySupport: true,
+        mirPaySupport: true,
+      })
+    );
+  });
+
+  it("never turns them on for a payload with a recurrent block", () => {
+    // Act
+    openPaymentWidget({
+      cloudpayments: CLOUDPAYMENTS,
+      callbacks,
+      hasAlternativeMethods: true,
+    });
+
+    // Assert
+    expect(constructorSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sbpSupport: false,
+        sberPaySupport: false,
+        tinkoffPaySupport: false,
+      })
+    );
+  });
+});
+
+describe("shouldOfferAlternativeMethods", () => {
+  it("is false unless asked, whatever the payload", () => {
+    expect(shouldOfferAlternativeMethods(TOPUP, false)).toBe(false);
+  });
+
+  it("is true for a one-time payload when asked", () => {
+    expect(shouldOfferAlternativeMethods(TOPUP, true)).toBe(true);
+  });
+
+  it("is false when data.CloudPayments has a recurrent block", () => {
+    expect(shouldOfferAlternativeMethods(CLOUDPAYMENTS, true)).toBe(false);
+  });
+
+  it.each([
+    ["null data", null],
+    ["string data", "text"],
+    ["array data", []],
+    ["data without kind", { sessionId: "x", CloudPayments: {} }],
+    ["subscription kind", { kind: "subscription", CloudPayments: {} }],
+    [
+      "top-up kind with a recurrent block",
+      { kind: "topup", CloudPayments: { recurrent: { interval: "Month" } } },
+    ],
+  ])("refuses %s", (_name, data) => {
+    // The wire type says `data` is an object; a newer server may break that.
+    const unexpected = { ...TOPUP, data } as unknown as CloudPaymentsWidgetDto;
+
+    expect(shouldOfferAlternativeMethods(unexpected, true)).toBe(false);
+  });
+
+  it("accepts a top-up whose CloudPayments is not an object", () => {
+    const topup = { ...TOPUP, data: { kind: "topup", CloudPayments: "x" } };
+
+    expect(shouldOfferAlternativeMethods(topup, true)).toBe(true);
   });
 });

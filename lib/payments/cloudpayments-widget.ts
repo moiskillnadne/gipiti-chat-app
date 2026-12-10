@@ -77,9 +77,13 @@ export function buildReceipt(
 }
 
 /**
- * Create CloudPayments widget options with consistent configuration
+ * Create CloudPayments widget options with consistent configuration.
+ * `hasAlternativeMethods` turns on SBP, T-Pay and SberPay (off by default).
  */
-export function createWidgetOptions(email: string): CloudPaymentsWidgetOptions {
+export function createWidgetOptions(
+  email: string,
+  hasAlternativeMethods = false
+): CloudPaymentsWidgetOptions {
   return {
     language: "ru",
     email,
@@ -95,8 +99,8 @@ export function createWidgetOptions(email: string): CloudPaymentsWidgetOptions {
     cashSupport: false,
     cardInstallmentSupport: false,
     foreignSupport: false,
-    sbpSupport: false,
-    sberPaySupport: false,
-    tinkoffPaySupport: false,
+    sbpSupport: hasAlternativeMethods,
+    sberPaySupport: hasAlternativeMethods,
+    tinkoffPaySupport: hasAlternativeMethods,
   };
 }

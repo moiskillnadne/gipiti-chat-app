@@ -28,6 +28,7 @@ import {
   resolveBalanceViewState,
 } from "./_lib/balance-view-state";
 import { buildPlanCardData } from "./_lib/build-plan-card-data";
+import { checkTopupAltPaymentsFlag } from "./_lib/check-topup-alt-payments-flag";
 import { formatMoneyOrDash } from "./_lib/format-money";
 import { loadApiCardData } from "./_lib/load-api-card-data";
 import { loadBalancePageData } from "./_lib/load-balance-page-data";
@@ -42,14 +43,21 @@ export default async function SubscriptionPage() {
     redirect("/login");
   }
 
-  // The API card is an extra: its loader never throws, so it cannot break the page.
-  const [data, onboardingQuizResponse, apiCardData] = await Promise.all([
+  // The API card and the flag are extras: their loaders never throw, so they
+  // cannot break the page.
+  const [
+    data,
+    onboardingQuizResponse,
+    apiCardData,
+    hasAlternativePaymentMethods,
+  ] = await Promise.all([
     loadBalancePageData(),
     getQuizResponse({
       userId: session.user.id,
       quizKey: ONBOARDING_QUIZ_KEY,
     }),
     loadApiCardData(),
+    checkTopupAltPaymentsFlag(),
   ]);
   const { balance, subscription, spendHistory, topup } = data;
   const canTopUp = topup !== null;
@@ -158,6 +166,7 @@ export default async function SubscriptionPage() {
               <PlanCard
                 data={planCardData}
                 dimmed={state === "cancelled" || state === "past_due"}
+                hasAlternativePaymentMethods={hasAlternativePaymentMethods}
                 state={state}
                 topupMin={topup?.min ?? null}
                 topupMinorUnits={topupMinorUnits}
@@ -165,6 +174,7 @@ export default async function SubscriptionPage() {
             ) : (
               <FreeSideCard
                 canTopUp={canTopUp}
+                hasAlternativePaymentMethods={hasAlternativePaymentMethods}
                 state={state}
                 topupMin={topup?.min ?? null}
                 topupMinorUnits={topupMinorUnits}
