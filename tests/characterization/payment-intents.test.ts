@@ -310,23 +310,24 @@ describe("POST /api/topup/create-intent", () => {
     expect(dbMock.insert).not.toHaveBeenCalled();
   });
 
-  it("answers 403 for a user who never subscribed", async () => {
+  it("stores a top-up intent for a user who never subscribed", async () => {
     // Arrange
     arrangeTopupEligibleUser();
-    vi.mocked(getLatestSubscription).mockResolvedValue(null);
 
     // Act
     const response = await topupCreateIntentPost(
       createTopupIntentRequest(JSON.stringify({ amount: TOPUP_AMOUNT_MAJOR }))
     );
+    const body: { sessionId: string } = await response.json();
 
     // Assert
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({
-      error: "Top-up requires a subscription",
+    expect(response.status).toBe(200);
+    expect(body).toEqual({
+      sessionId: expect.stringMatching(TOPUP_SESSION_ID_PATTERN),
+      expiresAt: EXPECTED_EXPIRES_AT.toISOString(),
+      amountMajor: TOPUP_AMOUNT_MAJOR,
     });
-    expect(ensureBalance).not.toHaveBeenCalled();
-    expect(dbMock.insert).not.toHaveBeenCalled();
+    expect(insertValues).toHaveBeenCalledTimes(1);
   });
 
   it("answers 400 when the balance is not held in RUB", async () => {

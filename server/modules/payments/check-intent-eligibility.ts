@@ -9,9 +9,7 @@ import {
 import { isSubscriptionPurchaseAllowed } from "@/server/modules/billing/tester-plans";
 import { getTopupBounds } from "@/server/modules/billing/topup-bounds";
 import type { PaymentIntentRequest } from "@/server/modules/payments/decide-replay";
-import { getLatestSubscription } from "@/server/modules/subscription/get-latest-subscription";
 import { holdsSubscription } from "@/server/modules/subscription/holds-subscription";
-import { deriveSubscriptionUiState } from "@/server/modules/subscription/subscription-state";
 
 type MoneyBound = { amountMinor: number; currencyCode: string };
 
@@ -35,8 +33,6 @@ export type IntentEligibility =
   | { status: "already_subscribed" }
   /** The flag is off for the user, or the balance is not in RUB. */
   | { status: "topup_unavailable" }
-  /** A top-up needs a subscription whose state is not `none`. */
-  | { status: "subscription_required" }
   | { status: "invalid_amount"; min: MoneyBound; max: MoneyBound };
 
 type EligibilityInput = {
@@ -100,10 +96,9 @@ const checkTopupEligibility = async ({
     return { status: "topup_unavailable" };
   }
 
-  const [balance, minorUnits, latest] = await Promise.all([
+  const [balance, minorUnits] = await Promise.all([
     getBalance(user.id),
     getMinorUnits(DEFAULT_CURRENCY_CODE),
-    getLatestSubscription(user.id),
   ]);
   const bounds = getTopupBounds({
     isTester: user.isTester,
@@ -112,16 +107,6 @@ const checkTopupEligibility = async ({
   });
   if (!bounds) {
     return { status: "topup_unavailable" };
-  }
-
-  // The same derivation as `GET /me/subscription`: `none` is no subscription,
-  // or one that has ended.
-  const state = deriveSubscriptionUiState({
-    subscription: latest?.subscription ?? null,
-    plan: null,
-  });
-  if (state === "none") {
-    return { status: "subscription_required" };
   }
 
   const isWholeMajorUnits = amountMinor % 10 ** minorUnits === 0;
@@ -147,9 +132,9 @@ const checkTopupEligibility = async ({
  * Whether the user may be given an intent for this request, read from the
  * database (the session's copy of the tester flag can be stale). The order is
  * the order of the contract's description: for a subscription, the plan, then
- * an existing subscription; for a top-up, availability, then the subscription,
- * then the amount. The amount for a subscription is the catalog price, never
- * the client's.
+ * an existing subscription; for a top-up, availability, then the amount (a
+ * top-up needs no subscription). The amount for a subscription is the catalog
+ * price, never the client's.
  */
 export const checkIntentEligibility = ({
   user,

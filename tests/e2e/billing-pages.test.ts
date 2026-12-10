@@ -342,10 +342,10 @@ const recordRequests = (page: Page): RecordedRequest[] => {
   return recorded;
 };
 
-/** Turns the top-up flag on for this browser, as the local setup does with its override cookie. */
-const enableTopupFlag = async (page: Page): Promise<void> => {
+/** Sets the top-up flag for this browser, as the local setup does with its override cookie. */
+const setTopupFlag = async (page: Page, isEnabled: boolean): Promise<void> => {
   const value = await encryptOverrides(
-    { isTopupEnabled: true },
+    { isTopupEnabled: isEnabled },
     process.env.FLAGS_SECRET
   );
   await page.context().addCookies([
@@ -472,6 +472,8 @@ test.describe("Billing pages on /api/v1", () => {
       topupPoolMinor: TOPUP_POOL_MINOR,
     });
     await signIn(page, email);
+    // The flag may default to on in a local environment: pin it off here.
+    await setTopupFlag(page, false);
 
     await page.goto("/subscription");
     const body = await textOf(page, "main");
@@ -479,6 +481,11 @@ test.describe("Billing pages on /api/v1", () => {
     expect(body).toContain("Подписаться");
     expect(body).toMatch(TOPUP_POOL_REGEX);
     expect(body).not.toContain("Следующий платёж");
+    // With the flag off, neither the button nor the copy offers a top-up.
+    expect(body).toContain("Тратьте остаток баланса или оформите подписку");
+    await expect(
+      page.getByRole("button", { name: "Пополнить баланс" })
+    ).toHaveCount(0);
 
     // Nothing to manage: the manage page sends the user back to the balance.
     await page.goto("/subscription/manage");
@@ -579,7 +586,24 @@ test.describe("Billing pages on /api/v1", () => {
     });
     await seedSubscription(account.userId, planCode);
     await signIn(page, email);
-    await enableTopupFlag(page);
+    await setTopupFlag(page, true);
+
+    await page.goto("/subscription");
+    await page.getByRole("button", { name: "Пополнить баланс" }).click();
+
+    await expect(page.getByText("₽ · от 500 до")).toBeVisible();
+  });
+
+  test("an account without a subscription is offered a top-up", async ({
+    page,
+  }) => {
+    account = await seedAccount({
+      email,
+      subscriptionPoolMinor: 0,
+      topupPoolMinor: TOPUP_POOL_MINOR,
+    });
+    await signIn(page, email);
+    await setTopupFlag(page, true);
 
     await page.goto("/subscription");
     await page.getByRole("button", { name: "Пополнить баланс" }).click();
@@ -668,7 +692,7 @@ test.describe("Billing pages on /api/v1", () => {
     await seedSpendAndCharges(account.userId, planCode);
     await seedCardlessRenewal(account.userId);
     await signIn(page, email);
-    await enableTopupFlag(page);
+    await setTopupFlag(page, true);
 
     await page.goto("/subscription");
     await page.getByRole("button", { name: "Пополнить баланс" }).click();
@@ -694,7 +718,7 @@ test.describe("Billing pages on /api/v1", () => {
       currencyCode: SECOND_CURRENCY_CODE,
     });
     await signIn(page, email);
-    await enableTopupFlag(page);
+    await setTopupFlag(page, true);
 
     await page.goto("/subscription");
 
