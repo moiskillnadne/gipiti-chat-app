@@ -100,6 +100,10 @@ export const apiKeySchema = z.object({
     description: "Updated at most every 5 minutes.",
   }),
   revokedAt: isoDate.nullable(),
+  answerErrorsAsText: z.boolean().meta({
+    description:
+      "The public API answers this key's access and money refusals as a normal 200 model answer whose text is the reason, for chat clients that do not show API errors. Off by default.",
+  }),
 });
 
 export type ApiKeyDto = z.infer<typeof apiKeySchema>;
@@ -152,6 +156,10 @@ export type ApiKeyListDto = z.infer<typeof apiKeyListSchema>;
 const nameField = z.string().trim().min(1).max(MAX_API_KEY_NAME_LENGTH);
 const spendLimitField = z.number().int().positive().nullable();
 const expiresAtField = z.iso.datetime({ offset: true }).nullable();
+const answerErrorsAsTextField = z.boolean().meta({
+  description:
+    "Answer this key's access and money refusals as a normal model answer (header `x-gipiti-error-code` carries the code).",
+});
 
 export const createApiKeyInputSchema = z.object({
   name: nameField.meta({
@@ -163,6 +171,9 @@ export const createApiKeyInputSchema = z.object({
   }),
   expiresAt: expiresAtField.optional().meta({
     description: "ISO 8601 date-time in the future. Null or absent: never.",
+  }),
+  answerErrorsAsText: answerErrorsAsTextField.optional().meta({
+    description: "Absent: off.",
   }),
   password: z.string().min(1).max(256).meta({
     description:
@@ -191,4 +202,5 @@ export const updateApiKeyInputSchema = apiKeyIdInputSchema.extend({
   expiresAt: expiresAtField.optional().meta({
     description: "`null` removes the expiry.",
   }),
+  answerErrorsAsText: answerErrorsAsTextField.optional(),
 });

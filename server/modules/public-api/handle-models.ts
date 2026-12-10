@@ -3,8 +3,12 @@ import type { GatewayCatalog } from "@/server/integrations/ai-gateway/parse-cata
 import {
   authenticatePublicRequest,
   type PublicApiRequestDeps,
+  type PublicRequestRefusal,
 } from "@/server/modules/public-api/authenticate-request";
-import { buildPublicApiErrorResponse } from "@/server/modules/public-api/errors";
+import {
+  buildPublicApiErrorResponse,
+  type PublicApiErrorCode,
+} from "@/server/modules/public-api/errors";
 import { listPublicModels } from "@/server/modules/public-api/resolve-model";
 
 export type { PublicApiRequestDeps } from "@/server/modules/public-api/authenticate-request";
@@ -13,6 +17,17 @@ export type { PublicApiRequestDeps } from "@/server/modules/public-api/authentic
 const MODEL_CREATED_UNIX_SECONDS = 1_767_225_600;
 
 const FALLBACK_OWNER = "gipiti";
+
+const LISTED_DESPITE_REFUSAL_CODES: readonly PublicApiErrorCode[] = [
+  "api_key_revoked",
+  "api_key_expired",
+  "api_disabled",
+  "email_not_verified",
+];
+
+const isListedDespiteRefusal = (refusal: PublicRequestRefusal): boolean =>
+  refusal.shouldAnswerAsText &&
+  LISTED_DESPITE_REFUSAL_CODES.includes(refusal.code);
 
 const modelListResponse = (catalog: GatewayCatalog): Response =>
   new Response(
@@ -59,7 +74,13 @@ export const handleModelsRequest = async (
         apiKeyId = knownKeyId;
       }
     );
-    if (authentication.kind === "refused") {
+    // A key with "errors as answer" on must reach the chat call, where the
+    // reason is shown as text: the list stays open to it for the refusals
+    // of that kind. An unknown key and the limits keep their errors.
+    if (
+      authentication.kind === "refused" &&
+      !isListedDespiteRefusal(authentication.refusal)
+    ) {
       return authentication.response;
     }
 

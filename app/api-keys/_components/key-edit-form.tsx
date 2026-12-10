@@ -17,6 +17,7 @@ import {
   type KeyFormErrors,
 } from "../_lib/key-form";
 import { choiceFromLimitMinor, type LimitChoice } from "../_lib/spend-limit";
+import { AnswerErrorsField } from "./answer-errors-field";
 import styles from "./api-keys.module.css";
 import { ExpiryField, NameField } from "./key-fields";
 import { LimitField } from "./limit-field";
@@ -45,6 +46,9 @@ export function KeyEditForm({
   const [expiry, setExpiry] = useState<ExpiryChoice>(
     apiKey.expiresAt ? "keep" : "never"
   );
+  const [shouldAnswerErrorsAsText, setShouldAnswerErrorsAsText] = useState(
+    apiKey.answerErrorsAsText
+  );
   const [localErrors, setLocalErrors] = useState<KeyFormErrors>({});
   const [serverError, setServerError] = useState<ApiKeyFormError | null>(null);
   const { isSaving, update } = useUpdateApiKey();
@@ -63,8 +67,9 @@ export function KeyEditForm({
         name: apiKey.name,
         spendLimitMinor: apiKey.spendLimit?.amountMinor ?? null,
         expiresAt: apiKey.expiresAt,
+        answerErrorsAsText: apiKey.answerErrorsAsText,
       },
-      { name, limit, expiry },
+      { name, limit, expiry, shouldAnswerErrorsAsText },
       { minorUnits, now: new Date() }
     );
     setServerError(null);
@@ -119,6 +124,10 @@ export function KeyEditForm({
           </div>
         </div>
       </div>
+      <AnswerErrorsField
+        isChecked={shouldAnswerErrorsAsText}
+        onChange={setShouldAnswerErrorsAsText}
+      />
 
       {texts.form && (
         <p className={styles.formError} role="alert">

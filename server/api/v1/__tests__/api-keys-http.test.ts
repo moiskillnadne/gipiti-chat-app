@@ -110,6 +110,7 @@ const apiKeyRow = (overrides: Partial<ApiKey> = {}): ApiKey => ({
   keyHash: "a".repeat(64),
   keyPrefix: "sk-gipiti-Xk3f",
   keyLast4: "a91Q",
+  shouldAnswerErrorsAsText: false,
   spendLimitMinor: 100_000,
   expiresAt: null,
   createdAt: CREATED_AT,
@@ -209,6 +210,7 @@ describe("GET /me/api-keys", () => {
           createdAt: "2026-12-07T11:32:00.000Z",
           lastUsedAt: null,
           revokedAt: null,
+          answerErrorsAsText: false,
         },
       ],
       access: {
@@ -362,7 +364,42 @@ describe("POST /me/api-keys", () => {
       name: "Cursor",
       spendLimitMinor: 100_000,
       expiresAt: null,
+      shouldAnswerErrorsAsText: undefined,
     });
+  });
+
+  it("passes the errors-as-answer option to the service and shows it on the key", async () => {
+    // Arrange
+    respondWithIssue({
+      kind: "issued",
+      apiKey: apiKeyRow({ shouldAnswerErrorsAsText: true }),
+      secret: SECRET,
+      currencyCode: "RUB",
+      notice: NOTICE,
+    });
+
+    // Act
+    const response = await call("POST", "/me/api-keys", {
+      body: { ...VALID_CREATE_BODY, answerErrorsAsText: true },
+    });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect((await response.json()).key.answerErrorsAsText).toBe(true);
+    expect(issueApiKey).toHaveBeenCalledWith(
+      expect.objectContaining({ shouldAnswerErrorsAsText: true })
+    );
+  });
+
+  it("refuses an option that is not a boolean", async () => {
+    // Act
+    const response = await call("POST", "/me/api-keys", {
+      body: { ...VALID_CREATE_BODY, answerErrorsAsText: "yes" },
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(issueApiKey).not.toHaveBeenCalled();
   });
 
   it("sends the notice with the data of the issued key, and only then", async () => {
@@ -673,7 +710,20 @@ describe("PATCH /me/api-keys/{keyId}", () => {
       name: "Renamed",
       spendLimitMinor: undefined,
       expiresAt: undefined,
+      shouldAnswerErrorsAsText: undefined,
     });
+  });
+
+  it("passes the errors-as-answer option through", async () => {
+    // Act
+    await call("PATCH", `/me/api-keys/${KEY_ID}`, {
+      body: { answerErrorsAsText: true },
+    });
+
+    // Assert
+    expect(updateApiKey).toHaveBeenCalledWith(
+      expect.objectContaining({ shouldAnswerErrorsAsText: true })
+    );
   });
 
   it("passes null through to clear the limit and the expiry", async () => {

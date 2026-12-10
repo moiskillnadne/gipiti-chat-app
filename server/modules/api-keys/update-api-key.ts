@@ -25,6 +25,7 @@ export const updateApiKey = async ({
   name,
   spendLimitMinor,
   expiresAt,
+  shouldAnswerErrorsAsText,
   now = new Date(),
 }: {
   userId: string;
@@ -50,6 +51,7 @@ export const updateApiKey = async ({
       name: name?.trim(),
       spendLimitMinor,
       expiresAt,
+      shouldAnswerErrorsAsText,
     },
   });
 

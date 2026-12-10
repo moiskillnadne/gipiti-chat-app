@@ -13,6 +13,7 @@ const validCreateValues = {
   name: "  Cursor ",
   limit: { kind: "preset", major: 1000 },
   expiry: "never",
+  shouldAnswerErrorsAsText: false,
   password: "s3cret-pass",
 } as const;
 
@@ -28,6 +29,7 @@ describe("buildCreateRequest", () => {
         name: "Cursor",
         spendLimitMinor: 100_000,
         expiresAt: null,
+        answerErrorsAsText: false,
         password: "s3cret-pass",
       },
     });
@@ -106,11 +108,28 @@ describe("buildCreateRequest", () => {
   });
 });
 
+describe("buildCreateRequest and the option", () => {
+  it("sends the chosen value of the errors-as-answer option", () => {
+    // Act
+    const result = buildCreateRequest(
+      { ...validCreateValues, shouldAnswerErrorsAsText: true },
+      OPTIONS
+    );
+
+    // Assert
+    expect(result).toMatchObject({
+      isValid: true,
+      request: { answerErrorsAsText: true },
+    });
+  });
+});
+
 describe("buildUpdatePatch", () => {
   const existing = {
     name: "Cursor",
     spendLimitMinor: 100_000,
     expiresAt: "2027-01-01T00:00:00.000Z",
+    answerErrorsAsText: false,
   };
 
   it("gives an empty patch when nothing changed", () => {
@@ -121,6 +140,7 @@ describe("buildUpdatePatch", () => {
         name: "Cursor",
         limit: { kind: "preset", major: 1000 },
         expiry: "keep",
+        shouldAnswerErrorsAsText: false,
       },
       OPTIONS
     );
@@ -137,6 +157,7 @@ describe("buildUpdatePatch", () => {
         name: " Dictation ",
         limit: { kind: "preset", major: 1000 },
         expiry: "keep",
+        shouldAnswerErrorsAsText: false,
       },
       OPTIONS
     );
@@ -149,7 +170,12 @@ describe("buildUpdatePatch", () => {
     // Act
     const result = buildUpdatePatch(
       existing,
-      { name: "Cursor", limit: { kind: "none" }, expiry: "keep" },
+      {
+        name: "Cursor",
+        limit: { kind: "none" },
+        expiry: "keep",
+        shouldAnswerErrorsAsText: false,
+      },
       OPTIONS
     );
 
@@ -165,6 +191,7 @@ describe("buildUpdatePatch", () => {
         name: "Cursor",
         limit: { kind: "preset", major: 1000 },
         expiry: "never",
+        shouldAnswerErrorsAsText: false,
       },
       OPTIONS
     );
@@ -174,6 +201,7 @@ describe("buildUpdatePatch", () => {
         name: "Cursor",
         limit: { kind: "preset", major: 1000 },
         expiry: "days90",
+        shouldAnswerErrorsAsText: false,
       },
       OPTIONS
     );
@@ -190,7 +218,12 @@ describe("buildUpdatePatch", () => {
     // Act
     const result = buildUpdatePatch(
       existing,
-      { name: "", limit: { kind: "preset", major: 1000 }, expiry: "keep" },
+      {
+        name: "",
+        limit: { kind: "preset", major: 1000 },
+        expiry: "keep",
+        shouldAnswerErrorsAsText: false,
+      },
       OPTIONS
     );
 
@@ -212,6 +245,7 @@ describe("buildUpdatePatch", () => {
         name: "Renamed",
         limit: { kind: "preset", major: 1000 },
         expiry: "never",
+        shouldAnswerErrorsAsText: false,
       },
       OPTIONS
     );
@@ -231,6 +265,7 @@ describe("buildUpdatePatch", () => {
         name: "Cursor",
         limit: { kind: "preset", major: 1000 },
         expiry: "days30",
+        shouldAnswerErrorsAsText: false,
       },
       OPTIONS
     );
@@ -253,6 +288,7 @@ describe("buildUpdatePatch", () => {
         name: "Renamed",
         limit: { kind: "custom", text: "5000000" },
         expiry: "keep",
+        shouldAnswerErrorsAsText: false,
       },
       OPTIONS
     );
@@ -272,6 +308,7 @@ describe("buildUpdatePatch", () => {
         name: "Cursor",
         limit: { kind: "custom", text: "6000000" },
         expiry: "keep",
+        shouldAnswerErrorsAsText: false,
       },
       OPTIONS
     );
@@ -290,12 +327,54 @@ describe("buildUpdatePatch", () => {
     // Act
     const result = buildUpdatePatch(
       noLimit,
-      { name: "Cursor", limit: { kind: "none" }, expiry: "keep" },
+      {
+        name: "Cursor",
+        limit: { kind: "none" },
+        expiry: "keep",
+        shouldAnswerErrorsAsText: false,
+      },
       OPTIONS
     );
 
     // Assert
     expect(result).toEqual({ isValid: true, patch: {} });
+  });
+
+  it("sends the option only when it differs from the stored one", () => {
+    // Arrange
+    const values = {
+      name: "Cursor",
+      limit: { kind: "preset", major: 1000 },
+      expiry: "keep",
+    } as const;
+
+    // Act
+    const turnedOn = buildUpdatePatch(
+      existing,
+      { ...values, shouldAnswerErrorsAsText: true },
+      OPTIONS
+    );
+    const turnedOff = buildUpdatePatch(
+      { ...existing, answerErrorsAsText: true },
+      { ...values, shouldAnswerErrorsAsText: false },
+      OPTIONS
+    );
+    const unchanged = buildUpdatePatch(
+      { ...existing, answerErrorsAsText: true },
+      { ...values, shouldAnswerErrorsAsText: true },
+      OPTIONS
+    );
+
+    // Assert
+    expect(turnedOn).toEqual({
+      isValid: true,
+      patch: { answerErrorsAsText: true },
+    });
+    expect(turnedOff).toEqual({
+      isValid: true,
+      patch: { answerErrorsAsText: false },
+    });
+    expect(unchanged).toEqual({ isValid: true, patch: {} });
   });
 });
 

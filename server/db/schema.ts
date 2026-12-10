@@ -854,6 +854,10 @@ export const apiKey = pgTable(
     revokedAt: timestamp("revoked_at"),
     // A varchar with a TS-only union (`ApiKeyRevocationReason` in the module).
     revokedReason: varchar("revoked_reason", { length: 32 }),
+    // Chat clients that hide API errors get a refusal as a normal answer.
+    shouldAnswerErrorsAsText: boolean("answer_errors_as_text")
+      .notNull()
+      .default(false),
   },
   (table) => ({
     keyHashIdx: uniqueIndex("api_key_key_hash_idx").on(table.keyHash),

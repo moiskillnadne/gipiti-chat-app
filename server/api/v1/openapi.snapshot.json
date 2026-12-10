@@ -4208,6 +4208,10 @@
                       "description": "Every key, newest first, revoked and expired ones included. Empty while `access.state` is `disabled`.",
                       "items": {
                         "properties": {
+                          "answerErrorsAsText": {
+                            "description": "The public API answers this key's access and money refusals as a normal 200 model answer whose text is the reason, for chat clients that do not show API errors. Off by default.",
+                            "type": "boolean"
+                          },
                           "createdAt": {
                             "description": "ISO 8601, UTC.",
                             "type": "string"
@@ -4326,7 +4330,8 @@
                           "expiresAt",
                           "createdAt",
                           "lastUsedAt",
-                          "revokedAt"
+                          "revokedAt",
+                          "answerErrorsAsText"
                         ],
                         "type": "object"
                       },
@@ -4454,6 +4459,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "answerErrorsAsText": {
+                    "description": "Absent: off.",
+                    "type": "boolean"
+                  },
                   "expiresAt": {
                     "anyOf": [
                       {
@@ -4511,6 +4520,10 @@
                   "properties": {
                     "key": {
                       "properties": {
+                        "answerErrorsAsText": {
+                          "description": "The public API answers this key's access and money refusals as a normal 200 model answer whose text is the reason, for chat clients that do not show API errors. Off by default.",
+                          "type": "boolean"
+                        },
                         "createdAt": {
                           "description": "ISO 8601, UTC.",
                           "type": "string"
@@ -4629,7 +4642,8 @@
                         "expiresAt",
                         "createdAt",
                         "lastUsedAt",
-                        "revokedAt"
+                        "revokedAt",
+                        "answerErrorsAsText"
                       ],
                       "type": "object"
                     },
@@ -5022,6 +5036,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "answerErrorsAsText": {
+                    "description": "Answer this key's access and money refusals as a normal model answer (header `x-gipiti-error-code` carries the code).",
+                    "type": "boolean"
+                  },
                   "expiresAt": {
                     "anyOf": [
                       {
@@ -5066,6 +5084,10 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "answerErrorsAsText": {
+                      "description": "The public API answers this key's access and money refusals as a normal 200 model answer whose text is the reason, for chat clients that do not show API errors. Off by default.",
+                      "type": "boolean"
+                    },
                     "createdAt": {
                       "description": "ISO 8601, UTC.",
                       "type": "string"
@@ -5184,7 +5206,8 @@
                     "expiresAt",
                     "createdAt",
                     "lastUsedAt",
-                    "revokedAt"
+                    "revokedAt",
+                    "answerErrorsAsText"
                   ],
                   "type": "object"
                 }

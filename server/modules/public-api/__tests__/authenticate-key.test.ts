@@ -37,6 +37,7 @@ const keyRow = (overrides: Partial<ApiKey> = {}): ApiKey => ({
   lastUsedAt: null,
   revokedAt: null,
   revokedReason: null,
+  shouldAnswerErrorsAsText: false,
   ...overrides,
 });
 
@@ -76,6 +77,7 @@ describe("authenticateApiKey", () => {
         userId: USER_ID,
         name: "Cursor",
         spendLimitMinor: 100_000,
+        shouldAnswerErrorsAsText: false,
       },
     });
     expect(getApiKeyByHash).toHaveBeenCalledWith(hashApiKey(SECRET));
@@ -174,7 +176,11 @@ describe("authenticateApiKey", () => {
       keyRow({ revokedAt: new Date("2026-12-02T00:00:00.000Z") })
     );
 
-    expect(await authenticate(`Bearer ${SECRET}`)).toEqual({ kind: "revoked" });
+    expect(await authenticate(`Bearer ${SECRET}`)).toEqual({
+      kind: "revoked",
+      shouldAnswerErrorsAsText: false,
+      revokedReason: null,
+    });
     expect(getUserById).not.toHaveBeenCalled();
     expect(isEnabledForUser).not.toHaveBeenCalled();
   });
@@ -195,7 +201,11 @@ describe("authenticateApiKey", () => {
       keyRow({ expiresAt: new Date("2026-12-08T10:00:00.000Z") })
     );
 
-    expect(await authenticate(`Bearer ${SECRET}`)).toEqual({ kind: "expired" });
+    expect(await authenticate(`Bearer ${SECRET}`)).toEqual({
+      kind: "expired",
+      shouldAnswerErrorsAsText: false,
+      revokedReason: null,
+    });
   });
 
   it("says email_not_verified when the owner's email is not verified", async () => {
@@ -203,6 +213,8 @@ describe("authenticateApiKey", () => {
 
     expect(await authenticate(`Bearer ${SECRET}`)).toEqual({
       kind: "email_not_verified",
+      shouldAnswerErrorsAsText: false,
+      revokedReason: null,
     });
     expect(isEnabledForUser).not.toHaveBeenCalled();
   });
@@ -212,7 +224,66 @@ describe("authenticateApiKey", () => {
 
     expect(await authenticate(`Bearer ${SECRET}`)).toEqual({
       kind: "disabled",
+      shouldAnswerErrorsAsText: false,
+      revokedReason: null,
     });
+  });
+
+  it("carries the key's option and the revocation reason on a revoked key", async () => {
+    vi.mocked(getApiKeyByHash).mockResolvedValue(
+      keyRow({
+        revokedAt: new Date("2026-12-02T00:00:00.000Z"),
+        revokedReason: "password_reset",
+        shouldAnswerErrorsAsText: true,
+      })
+    );
+
+    expect(await authenticate(`Bearer ${SECRET}`)).toEqual({
+      kind: "revoked",
+      shouldAnswerErrorsAsText: true,
+      revokedReason: "password_reset",
+    });
+  });
+
+  it.each([
+    ["an expired key", { expiresAt: new Date("2026-12-08T10:00:00.000Z") }],
+    ["a live key", {}],
+  ])("carries the option of %s", async (_name, overrides) => {
+    vi.mocked(getApiKeyByHash).mockResolvedValue(
+      keyRow({ ...overrides, shouldAnswerErrorsAsText: true })
+    );
+    vi.mocked(getUserById).mockResolvedValue(owner(false));
+
+    const result = await authenticate(`Bearer ${SECRET}`);
+
+    expect(result).toMatchObject({ shouldAnswerErrorsAsText: true });
+  });
+
+  it("carries the option on a disabled key and on an unverified one", async () => {
+    vi.mocked(getApiKeyByHash).mockResolvedValue(
+      keyRow({ shouldAnswerErrorsAsText: true })
+    );
+    isEnabledForUser.mockResolvedValue(false);
+
+    expect(await authenticate(`Bearer ${SECRET}`)).toMatchObject({
+      kind: "disabled",
+      shouldAnswerErrorsAsText: true,
+    });
+
+    isEnabledForUser.mockResolvedValue(true);
+    vi.mocked(getUserById).mockResolvedValue(owner(false));
+    expect(await authenticate(`Bearer ${SECRET}`)).toMatchObject({
+      kind: "email_not_verified",
+      shouldAnswerErrorsAsText: true,
+    });
+  });
+
+  it("never carries the option on a missing, malformed or unknown key", async () => {
+    vi.mocked(getApiKeyByHash).mockResolvedValue(null);
+
+    expect(await authenticate(`Bearer ${SECRET}`)).toEqual({ kind: "unknown" });
+    expect(await authenticate(null)).toEqual({ kind: "missing" });
+    expect(await authenticate("Bearer nope")).toEqual({ kind: "malformed" });
   });
 
   it("says unknown when the owner no longer exists", async () => {

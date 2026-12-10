@@ -9,6 +9,7 @@ import {
 import type { GatewayCatalog } from "@/server/integrations/ai-gateway/parse-catalog";
 import { getApiPaymentProgress } from "@/server/modules/api-keys/get-api-payment-progress";
 import {
+  type ApiKeyAuthentication,
   type ApiKeyRefusal,
   type AuthenticatedApiKey,
   authenticateApiKey,
@@ -19,8 +20,16 @@ import {
   buildPublicApiErrorResponse,
   type PublicApiErrorCode,
 } from "@/server/modules/public-api/errors";
-import { buildPurchaseRequiredMessage } from "@/server/modules/public-api/purchase-required-message";
+import { buildPurchaseRequiredText } from "@/server/modules/public-api/purchase-required-message";
 import { recordApiKeyUse } from "@/server/modules/public-api/record-key-use";
+import {
+  API_DISABLED_TEXT,
+  type BilingualText,
+  buildRevokedKeyText,
+  EMAIL_NOT_VERIFIED_TEXT,
+  EXPIRED_KEY_TEXT,
+  toErrorMessage,
+} from "@/server/modules/public-api/refusal-texts";
 
 export type PublicApiRequestDeps = {
   /** The feature flag for the key's owner (evaluated by the route). */
@@ -85,9 +94,48 @@ const scheduleKeyUse = (
   }
 };
 
+/**
+ * What the handler needs to decide whether a refusal becomes a model answer:
+ * the code, the key's option (always false when the key is not known) and the
+ * specific text the response carries (null: the table's own text).
+ */
+export type PublicRequestRefusal = {
+  code: PublicApiErrorCode;
+  shouldAnswerAsText: boolean;
+  text: BilingualText | null;
+};
+
 export type PublicRequestAuthentication =
   | { kind: "authenticated"; apiKey: AuthenticatedApiKey; userId: string }
-  | { kind: "refused"; response: Response };
+  | { kind: "refused"; response: Response; refusal: PublicRequestRefusal };
+
+/** A refusal with no specific text and no option: ours to answer as an error. */
+const plainRefusal = (
+  code: PublicApiErrorCode,
+  response: Response
+): PublicRequestAuthentication => ({
+  kind: "refused",
+  response,
+  refusal: { code, shouldAnswerAsText: false, text: null },
+});
+
+const readKnownKeyText = (
+  authentication: Extract<
+    ApiKeyAuthentication,
+    { shouldAnswerErrorsAsText: boolean }
+  >
+): BilingualText => {
+  switch (authentication.kind) {
+    case "revoked":
+      return buildRevokedKeyText(authentication.revokedReason);
+    case "expired":
+      return EXPIRED_KEY_TEXT;
+    case "disabled":
+      return API_DISABLED_TEXT;
+    default:
+      return EMAIL_NOT_VERIFIED_TEXT;
+  }
+};
 
 /**
  * The front part every public endpoint shares: the key's shape, the address's
@@ -120,23 +168,34 @@ export const authenticatePublicRequest = async (
     now,
   });
   if (authentication.kind === "lookup_limited") {
-    return {
-      kind: "refused",
-      response: buildPublicApiErrorResponse("rate_limit_exceeded", {
+    return plainRefusal(
+      "rate_limit_exceeded",
+      buildPublicApiErrorResponse("rate_limit_exceeded", {
         retryAfterSeconds: authentication.retryAfterSeconds,
-      }),
-    };
+      })
+    );
   }
   if (authentication.kind !== "authenticated") {
     if (isBadKeyRefusal(authentication.kind) && deps.clientIp) {
       await recordPublicApiBadKeyAttempt(deps.clientIp);
     }
 
+    const code = ERROR_CODE_BY_REFUSAL[authentication.kind];
+    if (!("shouldAnswerErrorsAsText" in authentication)) {
+      return plainRefusal(code, buildPublicApiErrorResponse(code));
+    }
+    const text = readKnownKeyText(authentication);
+
     return {
       kind: "refused",
-      response: buildPublicApiErrorResponse(
-        ERROR_CODE_BY_REFUSAL[authentication.kind]
-      ),
+      response: buildPublicApiErrorResponse(code, {
+        message: toErrorMessage(text),
+      }),
+      refusal: {
+        code,
+        shouldAnswerAsText: authentication.shouldAnswerErrorsAsText,
+        text,
+      },
     };
   }
 
@@ -144,11 +203,14 @@ export const authenticatePublicRequest = async (
   onKeyKnown?.(apiKey.id);
   const keyBudget = await checkPublicApiKeyRateLimit(apiKey.id);
   if (!keyBudget.success) {
-    return { kind: "refused", response: rateLimitedResponse(keyBudget) };
+    return plainRefusal("rate_limit_exceeded", rateLimitedResponse(keyBudget));
   }
   const accountBudget = await checkPublicApiAccountRateLimit(userId);
   if (!accountBudget.success) {
-    return { kind: "refused", response: rateLimitedResponse(accountBudget) };
+    return plainRefusal(
+      "rate_limit_exceeded",
+      rateLimitedResponse(accountBudget)
+    );
   }
 
   // After the limiters, so a throttled client never reaches this query. A key
@@ -156,11 +218,18 @@ export const authenticatePublicRequest = async (
   if (deps.shouldCheckPayments ?? true) {
     const progress = await getApiPaymentProgress(userId);
     if (!progress.isMet) {
+      const text = buildPurchaseRequiredText(progress);
+
       return {
         kind: "refused",
         response: buildPublicApiErrorResponse("purchase_required", {
-          message: buildPurchaseRequiredMessage(progress),
+          message: toErrorMessage(text),
         }),
+        refusal: {
+          code: "purchase_required",
+          shouldAnswerAsText: apiKey.shouldAnswerErrorsAsText,
+          text,
+        },
       };
     }
   }

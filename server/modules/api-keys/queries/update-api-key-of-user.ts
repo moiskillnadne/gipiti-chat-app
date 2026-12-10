@@ -7,6 +7,7 @@ export type ApiKeyChanges = {
   name?: string;
   spendLimitMinor?: number | null;
   expiresAt?: Date | null;
+  shouldAnswerErrorsAsText?: boolean;
 };
 
 /**
@@ -30,9 +31,12 @@ export const updateApiKeyOfUser = async (
     isNull(apiKey.revokedAt),
     or(isNull(apiKey.expiresAt), gt(apiKey.expiresAt, now))
   );
-  // Built field by field: only these three columns may ever be written here.
+  // Built field by field: only these four columns may ever be written here.
   const definedChanges: Partial<
-    Pick<ApiKey, "name" | "spendLimitMinor" | "expiresAt">
+    Pick<
+      ApiKey,
+      "name" | "spendLimitMinor" | "expiresAt" | "shouldAnswerErrorsAsText"
+    >
   > = {};
   if (changes.name !== undefined) {
     definedChanges.name = changes.name;
@@ -42,6 +46,9 @@ export const updateApiKeyOfUser = async (
   }
   if (changes.expiresAt !== undefined) {
     definedChanges.expiresAt = changes.expiresAt;
+  }
+  if (changes.shouldAnswerErrorsAsText !== undefined) {
+    definedChanges.shouldAnswerErrorsAsText = changes.shouldAnswerErrorsAsText;
   }
 
   // An empty SET is invalid SQL: with nothing to change, only read.

@@ -16,7 +16,7 @@ import {
 } from "@/server/integrations/ai-gateway/gateway-http";
 import { getApiPaymentProgress } from "@/server/modules/api-keys/get-api-payment-progress";
 import { generateApiKey } from "@/server/modules/api-keys/key-format";
-import { chargeUsage } from "@/server/modules/billing/balance";
+import { chargeUsage, getBalance } from "@/server/modules/billing/balance";
 import { authenticateApiKey } from "@/server/modules/public-api/authenticate-key";
 import {
   CHAT_COMPLETIONS_ROUTE,
@@ -68,7 +68,13 @@ vi.mock("@/server/modules/api-keys/get-api-payment-progress", () => ({
 vi.mock("@/server/modules/public-api/record-key-use", () => ({
   recordApiKeyUse: vi.fn(),
 }));
-vi.mock("@/server/modules/billing/balance", () => ({ chargeUsage: vi.fn() }));
+vi.mock("@/server/modules/billing/balance", () => ({
+  chargeUsage: vi.fn(),
+  getBalance: vi.fn(),
+}));
+vi.mock("@/server/modules/billing/currencies", () => ({
+  getMinorUnits: vi.fn().mockResolvedValue(2),
+}));
 
 const COST_LEAK = /provider_metadata|gateway_cost|market_cost|"cost"|is_byok/;
 const noop = (): void => {
@@ -206,6 +212,7 @@ beforeEach(() => {
       userId: USER_ID,
       name: "Cursor",
       spendLimitMinor: null,
+      shouldAnswerErrorsAsText: false,
     },
   });
   vi.mocked(checkPublicApiBadKeyIpLimit).mockResolvedValue(ALLOWED);
@@ -1668,5 +1675,315 @@ describe("hosted web search on Responses", () => {
     expect(response.status).toBe(402);
     expect(forward).not.toHaveBeenCalled();
     expectHoldsReleasedOnce();
+  });
+});
+
+describe("a key with errors as answer on", () => {
+  const authenticatedWithOption = (overrides: object = {}) => ({
+    kind: "authenticated" as const,
+    userId: USER_ID,
+    apiKey: {
+      id: KEY_ID,
+      userId: USER_ID,
+      name: "Cursor",
+      spendLimitMinor: null,
+      shouldAnswerErrorsAsText: true,
+      ...overrides,
+    },
+  });
+
+  const refusedKey = (
+    kind: "revoked" | "expired" | "disabled" | "email_not_verified",
+    revokedReason: string | null = null
+  ) =>
+    ({
+      kind,
+      shouldAnswerErrorsAsText: true,
+      revokedReason,
+    }) as unknown as Awaited<ReturnType<typeof authenticateApiKey>>;
+
+  const answerText = async (response: Response): Promise<string> =>
+    (await response.json()).choices[0].message.content;
+
+  const expectNoRequestContent = (text: string): void => {
+    // biome-ignore lint/suspicious/noMisplacedAssertion: shared assertion helper
+    expect(text).not.toContain(SECRET_PROMPT);
+    // biome-ignore lint/suspicious/noMisplacedAssertion: shared assertion helper
+    expect(text).not.toContain("Cursor");
+  };
+
+  beforeEach(() => {
+    vi.mocked(authenticateApiKey).mockResolvedValue(authenticatedWithOption());
+    vi.mocked(getBalance).mockResolvedValue({
+      currencyCode: "RUB",
+      subscriptionAmount: 0,
+      topupAmount: -1240,
+      total: -1240,
+    });
+  });
+
+  it.each([
+    ["revoked", "logout_all", "api_key_revoked", "выйти на всех устройствах"],
+    ["revoked", "password_reset", "api_key_revoked", "после сброса пароля"],
+    ["revoked", "user", "api_key_revoked", "вручную"],
+    ["expired", null, "api_key_expired", "https://gipiti.ru/api-keys"],
+    ["disabled", null, "api_disabled", "https://gipiti.ru"],
+    [
+      "email_not_verified",
+      null,
+      "email_not_verified",
+      "https://gipiti.ru/subscription/verify-email",
+    ],
+  ] as const)(
+    "answers a %s key (%s) with 200 and the reason, before anything is taken",
+    async (kind, reason, code, expectedText) => {
+      // Arrange
+      vi.mocked(authenticateApiKey).mockResolvedValue(refusedKey(kind, reason));
+
+      // Act
+      const response = await post(chatBody());
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-gipiti-error-code")).toBe(code);
+      const text = await answerText(response);
+      expect(text).toContain(expectedText);
+      expect(text).toContain("\n\n");
+      expectNoRequestContent(text);
+      expect(acquireSlot).not.toHaveBeenCalled();
+      expect(forward).not.toHaveBeenCalled();
+      expectNothingCharged();
+    }
+  );
+
+  it("answers purchase_required with the paid amount as a 200", async () => {
+    // Arrange
+    vi.mocked(getApiPaymentProgress).mockResolvedValueOnce({
+      paid: { amountMinor: 500, currencyCode: "RUB" },
+      required: { amountMinor: 50_000, currencyCode: "RUB" },
+      isMet: false,
+    });
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-gipiti-error-code")).toBe(
+      "purchase_required"
+    );
+    expect(await answerText(response)).toContain(
+      `Оплачено: ${formatCurrency(500, "RUB")}`
+    );
+    expect(acquireSlot).not.toHaveBeenCalled();
+  });
+
+  it("answers in the Responses shape and streams when the request streams", async () => {
+    // Arrange
+    vi.mocked(authenticateApiKey).mockResolvedValue(refusedKey("expired"));
+
+    // Act
+    const response = await post(
+      { model: "sonnet-5.5", input: SECRET_PROMPT, stream: true },
+      RESPONSES_ROUTE
+    );
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/event-stream");
+    const body = await response.text();
+    expect(body).toContain("event: response.completed");
+    expect(body).toContain("Срок действия API-ключа истёк");
+    expect(body).not.toContain(SECRET_PROMPT);
+  });
+
+  it("answers insufficient_balance with the needed and the available amount of the reservation, without a second balance read", async () => {
+    // Arrange
+    vi.mocked(getBalance).mockClear();
+    reserveBudget.mockResolvedValue({
+      kind: "insufficient_balance",
+      availableMinor: -1240,
+      requiredMinor: 5000,
+      currencyCode: "RUB",
+    });
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-gipiti-error-code")).toBe(
+      "insufficient_balance"
+    );
+    const text = await answerText(response);
+    expect(text).toContain(
+      `запросу нужно не меньше ${formatCurrency(5000, "RUB")}, доступно ${formatCurrency(-1240, "RUB")}`
+    );
+    expect(getBalance).not.toHaveBeenCalled();
+    expectNoRequestContent(text);
+    expect(forward).not.toHaveBeenCalled();
+    expect(slotRelease).toHaveBeenCalledTimes(1);
+    expectNothingCharged();
+  });
+
+  it("answers a budget too small for the minimum output as text and releases the hold and the slot", async () => {
+    // Arrange
+    reserveBudget.mockResolvedValue({
+      kind: "reserved",
+      reservation: buildReservation(0.000_001),
+    });
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-gipiti-error-code")).toBe(
+      "insufficient_balance"
+    );
+    expect(forward).not.toHaveBeenCalled();
+    expectHoldsReleasedOnce();
+    expectNothingCharged();
+  });
+
+  it("answers key_spend_limit_reached with the key's limit", async () => {
+    // Arrange
+    vi.mocked(authenticateApiKey).mockResolvedValue(
+      authenticatedWithOption({ spendLimitMinor: 50_000 })
+    );
+    reserveBudget.mockResolvedValue({
+      kind: "key_limit_reached",
+      limitMinor: 50_000,
+      spentMinor: 50_000,
+      currencyCode: "RUB",
+    });
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-gipiti-error-code")).toBe(
+      "key_spend_limit_reached"
+    );
+    const text = await answerText(response);
+    expect(text).toContain(
+      `Израсходовано ${formatCurrency(50_000, "RUB")} из месячного лимита ${formatCurrency(50_000, "RUB")}`
+    );
+    expect(text).not.toContain("нужно ещё");
+    expect(text).toContain("1-го числа");
+    expect(slotRelease).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs the code, a warning and isAnsweredAsText for an answered refusal", async () => {
+    // Arrange
+    reserveBudget.mockResolvedValue({ kind: "no_balance" });
+
+    // Act
+    await post(chatBody());
+
+    // Assert
+    expect(console.info).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledWith(
+      "[public-api] request",
+      expect.objectContaining({
+        status: 200,
+        errorCode: "insufficient_balance",
+        errorSource: "api",
+        isAnsweredAsText: true,
+      })
+    );
+    expect(loggedText()).not.toContain(SECRET_PROMPT);
+  });
+
+  it("keeps the standard error when the body cannot be read", async () => {
+    // Arrange
+    vi.mocked(authenticateApiKey).mockResolvedValue(refusedKey("revoked"));
+
+    // Act
+    const response = await post("{nope");
+
+    // Assert
+    expect(response.status).toBe(401);
+    expect((await response.json()).error.code).toBe("api_key_revoked");
+  });
+
+  it("keeps the status of a refusal that is not on the list", async () => {
+    // Act
+    const unknownModel = await post(chatBody({ model: "no-such-model" }));
+    vi.mocked(checkPublicApiKeyRateLimit).mockResolvedValue({
+      ...ALLOWED,
+      success: false,
+    });
+    const limited = await post(chatBody());
+
+    // Assert
+    expect(unknownModel.status).toBe(404);
+    expect(limited.status).toBe(429);
+  });
+
+  it("never answers an unknown key as text", async () => {
+    // Arrange
+    vi.mocked(authenticateApiKey).mockResolvedValue({ kind: "unknown" });
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(401);
+    expect((await response.json()).error.code).toBe("invalid_api_key");
+  });
+});
+
+describe("the same refusals for a key with the option off", () => {
+  beforeEach(() => {
+    vi.mocked(getBalance).mockResolvedValue({
+      currencyCode: "RUB",
+      subscriptionAmount: 0,
+      topupAmount: 0,
+      total: 0,
+    });
+  });
+
+  it.each([
+    ["revoked", 401, "api_key_revoked"],
+    ["expired", 401, "api_key_expired"],
+    ["disabled", 403, "api_disabled"],
+    ["email_not_verified", 403, "email_not_verified"],
+  ] as const)("keeps %s as %i %s", async (kind, status, code) => {
+    // Arrange
+    vi.mocked(authenticateApiKey).mockResolvedValue({
+      kind,
+      shouldAnswerErrorsAsText: false,
+      revokedReason: null,
+    } as unknown as Awaited<ReturnType<typeof authenticateApiKey>>);
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(status);
+    expect((await response.json()).error.code).toBe(code);
+    expect(response.headers.get("x-gipiti-error-code")).toBeNull();
+  });
+
+  it("keeps a 402 for the balance and says what is available", async () => {
+    // Arrange
+    reserveBudget.mockResolvedValue({
+      kind: "insufficient_balance",
+      availableMinor: 0,
+      requiredMinor: 100,
+      currencyCode: "RUB",
+    });
+
+    // Act
+    const response = await post(chatBody());
+
+    // Assert
+    expect(response.status).toBe(402);
+    const { error } = await response.json();
+    expect(error.code).toBe("insufficient_balance");
+    expect(error.message).toContain(`доступно ${formatCurrency(0, "RUB")}`);
+    expect(slotRelease).toHaveBeenCalledTimes(1);
   });
 });

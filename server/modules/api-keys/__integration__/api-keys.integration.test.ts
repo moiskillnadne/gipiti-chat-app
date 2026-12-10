@@ -65,6 +65,26 @@ afterAll(async () => {
 });
 
 describe("createApiKey", () => {
+  it("stores the errors-as-answer option, off unless asked", async () => {
+    const userId = await newUser();
+
+    const plain = await createKey(userId);
+    const asked = await createApiKey({
+      expectedTokenVersion: 0,
+      userId,
+      name: "asked",
+      spendLimitMinor: null,
+      expiresAt: null,
+      shouldAnswerErrorsAsText: true,
+    });
+
+    expect(plain.apiKey.shouldAnswerErrorsAsText).toBe(false);
+    expect(asked).toMatchObject({
+      kind: "created",
+      apiKey: { shouldAnswerErrorsAsText: true },
+    });
+  });
+
   it("stores only the hash of the secret and finds the key by it", async () => {
     const userId = await newUser();
 
@@ -350,6 +370,41 @@ describe("updateApiKey", () => {
       expect(cleared.apiKey.spendLimitMinor).toBeNull();
       expect(cleared.apiKey.expiresAt).toBeNull();
     }
+  });
+
+  it("turns the errors-as-answer option on and off without touching the rest", async () => {
+    const userId = await newUser();
+    const { apiKey: created } = await createKey(userId);
+
+    const turnedOn = await updateApiKey({
+      userId,
+      keyId: created.id,
+      shouldAnswerErrorsAsText: true,
+    });
+    const renamed = await updateApiKey({
+      userId,
+      keyId: created.id,
+      name: "renamed",
+    });
+    const turnedOff = await updateApiKey({
+      userId,
+      keyId: created.id,
+      shouldAnswerErrorsAsText: false,
+    });
+
+    expect(created.shouldAnswerErrorsAsText).toBe(false);
+    expect(turnedOn).toMatchObject({
+      kind: "updated",
+      apiKey: { shouldAnswerErrorsAsText: true },
+    });
+    expect(renamed).toMatchObject({
+      kind: "updated",
+      apiKey: { shouldAnswerErrorsAsText: true, name: "renamed" },
+    });
+    expect(turnedOff).toMatchObject({
+      kind: "updated",
+      apiKey: { shouldAnswerErrorsAsText: false },
+    });
   });
 
   it("is not_found for a revoked key and for another user's key", async () => {

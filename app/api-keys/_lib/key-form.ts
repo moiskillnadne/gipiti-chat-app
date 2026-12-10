@@ -13,6 +13,8 @@ export type KeyFormValues = {
   name: string;
   limit: LimitChoice;
   expiry: ExpiryChoice;
+  /** The "errors as answer" option. */
+  shouldAnswerErrorsAsText: boolean;
 };
 
 export type KeyFormErrors = {
@@ -26,6 +28,7 @@ export type CreateKeyRequest = {
   name: string;
   spendLimitMinor: number | null;
   expiresAt: string | null;
+  answerErrorsAsText: boolean;
   password: string;
 };
 
@@ -34,6 +37,7 @@ export type UpdateKeyPatch = {
   name?: string;
   spendLimitMinor?: number | null;
   expiresAt?: string | null;
+  answerErrorsAsText?: boolean;
 };
 
 export type CreateKeyBuild =
@@ -79,6 +83,7 @@ export const buildCreateRequest = (
       name: values.name.trim(),
       spendLimitMinor: limit.minor,
       expiresAt: resolveExpiresAt(values.expiry, now) ?? null,
+      answerErrorsAsText: values.shouldAnswerErrorsAsText,
       password: values.password,
     },
   };
@@ -97,6 +102,7 @@ export const buildUpdatePatch = (
     name: string;
     spendLimitMinor: number | null;
     expiresAt: string | null;
+    answerErrorsAsText: boolean;
   },
   values: KeyFormValues,
   { minorUnits, now }: { minorUnits: number; now: Date }
@@ -133,6 +139,9 @@ export const buildUpdatePatch = (
     expiresAt === null && existing.expiresAt === null;
   if (expiresAt !== undefined && !isAlreadyWithoutExpiry) {
     patch.expiresAt = expiresAt;
+  }
+  if (values.shouldAnswerErrorsAsText !== existing.answerErrorsAsText) {
+    patch.answerErrorsAsText = values.shouldAnswerErrorsAsText;
   }
 
   return { isValid: true, patch };

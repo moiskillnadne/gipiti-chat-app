@@ -46,6 +46,7 @@ export const createApiKey = ({
   name,
   spendLimitMinor,
   expiresAt,
+  shouldAnswerErrorsAsText = false,
   now = new Date(),
 }: {
   userId: string;
@@ -54,6 +55,8 @@ export const createApiKey = ({
   name: string;
   spendLimitMinor: number | null;
   expiresAt: Date | null;
+  /** Refusals come back as a normal model answer (off by default). */
+  shouldAnswerErrorsAsText?: boolean;
   now?: Date;
 }): Promise<CreateApiKeyResult> => {
   const validation = validateApiKeyInput(
@@ -96,6 +99,7 @@ export const createApiKey = ({
         keyLast4,
         spendLimitMinor,
         expiresAt,
+        shouldAnswerErrorsAsText,
       },
       tx
     );

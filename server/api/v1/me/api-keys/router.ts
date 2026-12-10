@@ -102,6 +102,7 @@ export const meApiKeysRouter = {
         name: input.name,
         spendLimitMinor: input.spendLimitMinor ?? null,
         expiresAt: toDateOrNullable(input.expiresAt) ?? null,
+        shouldAnswerErrorsAsText: input.answerErrorsAsText,
       });
 
       switch (result.kind) {
@@ -168,6 +169,7 @@ export const meApiKeysRouter = {
         name: input.name,
         spendLimitMinor: input.spendLimitMinor,
         expiresAt: toDateOrNullable(input.expiresAt),
+        shouldAnswerErrorsAsText: input.answerErrorsAsText,
       });
 
       switch (result.kind) {

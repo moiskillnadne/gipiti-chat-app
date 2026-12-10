@@ -23,6 +23,7 @@ const makeKey = (overrides: Partial<ApiKeyDto> = {}): ApiKeyDto => ({
   createdAt: "2026-12-02T10:00:00.000Z",
   lastUsedAt: null,
   revokedAt: null,
+  answerErrorsAsText: false,
   ...overrides,
 });
 

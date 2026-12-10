@@ -42,6 +42,7 @@ export const toApiKeyDto = ({
   createdAt: row.createdAt.toISOString(),
   lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
   revokedAt: row.revokedAt?.toISOString() ?? null,
+  answerErrorsAsText: row.shouldAnswerErrorsAsText,
 });
 
 export const toApiKeyListDto = ({

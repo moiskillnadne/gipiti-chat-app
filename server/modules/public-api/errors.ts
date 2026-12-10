@@ -1,4 +1,12 @@
 import { API_KEYS_MIN_PAID_MAJOR_UNITS } from "@/lib/billing/constants";
+import {
+  API_DISABLED_TEXT,
+  API_KEYS_URL,
+  EMAIL_NOT_VERIFIED_TEXT,
+  EXPIRED_KEY_TEXT,
+  TOP_UP_URL,
+  toErrorMessage,
+} from "@/server/modules/public-api/refusal-texts";
 
 /**
  * Errors of the public API, in OpenAI's format so that every OpenAI client
@@ -33,18 +41,17 @@ export const PUBLIC_API_ERRORS = {
   api_key_revoked: {
     status: 401,
     type: "authentication_error",
-    message: "API-ключ отозван. / The API key has been revoked.",
+    message: `API-ключ отозван. Создайте новый ключ: ${API_KEYS_URL} / The API key has been revoked. Create a new key: ${API_KEYS_URL}`,
   },
   api_key_expired: {
     status: 401,
     type: "authentication_error",
-    message: "Срок действия API-ключа истёк. / The API key has expired.",
+    message: toErrorMessage(EXPIRED_KEY_TEXT),
   },
   api_disabled: {
     status: 403,
     type: "permission_error",
-    message:
-      "Доступ к API закрыт для этого аккаунта. / API access is disabled for this account.",
+    message: toErrorMessage(API_DISABLED_TEXT),
   },
   purchase_required: {
     status: 403,
@@ -54,8 +61,7 @@ export const PUBLIC_API_ERRORS = {
   email_not_verified: {
     status: 403,
     type: "permission_error",
-    message:
-      "Подтвердите почту аккаунта. / Verify the account's email address.",
+    message: toErrorMessage(EMAIL_NOT_VERIFIED_TEXT),
   },
   invalid_json: {
     status: 400,
@@ -77,14 +83,12 @@ export const PUBLIC_API_ERRORS = {
   insufficient_balance: {
     status: 402,
     type: "insufficient_quota",
-    message:
-      "Недостаточно средств на балансе. Пополните его на https://gipiti.ru/subscription. / Insufficient balance. Top it up at https://gipiti.ru/subscription.",
+    message: `Недостаточно средств на балансе GIPITI. Пополните баланс или оформите подписку: ${TOP_UP_URL} / Insufficient GIPITI balance. Top up or subscribe: ${TOP_UP_URL}`,
   },
   key_spend_limit_reached: {
     status: 402,
     type: "insufficient_quota",
-    message:
-      "Исчерпан месячный лимит расходов этого ключа. / The monthly spend limit of this key is used up.",
+    message: `Исчерпан месячный лимит расходов этого ключа. Он обновится 1-го числа по московскому времени; изменить лимит: ${API_KEYS_URL} / The monthly spend limit of this key is used up. It resets on the 1st of the month, Moscow time; change the limit: ${API_KEYS_URL}`,
   },
   model_not_found: {
     status: 404,

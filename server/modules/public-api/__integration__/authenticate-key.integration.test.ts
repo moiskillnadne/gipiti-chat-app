@@ -90,6 +90,7 @@ describe("authenticateApiKey against real rows", () => {
         userId,
         name: "integration",
         spendLimitMinor: 50_000,
+        shouldAnswerErrorsAsText: false,
       },
     });
   });

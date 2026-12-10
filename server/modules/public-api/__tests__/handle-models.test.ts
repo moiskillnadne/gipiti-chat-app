@@ -71,6 +71,19 @@ const NOW = new Date("2026-12-08T10:00:00.000Z");
 const CLIENT_IP = "203.0.113.7";
 const ALLOWED = { success: true, remaining: 10, reset: 1_030_000 };
 
+/** A refusal as the authentication returns it, whatever the kind. */
+const refusalOf = (
+  kind: Exclude<
+    ApiKeyAuthentication["kind"],
+    "authenticated" | "lookup_limited"
+  >
+): ApiKeyAuthentication =>
+  ({
+    kind,
+    shouldAnswerErrorsAsText: false,
+    revokedReason: null,
+  }) as ApiKeyAuthentication;
+
 const AUTHENTICATED: ApiKeyAuthentication = {
   kind: "authenticated",
   userId: USER_ID,
@@ -79,6 +92,7 @@ const AUTHENTICATED: ApiKeyAuthentication = {
     userId: USER_ID,
     name: "Cursor",
     spendLimitMinor: null,
+    shouldAnswerErrorsAsText: false,
   },
 };
 
@@ -198,7 +212,7 @@ describe("GET /models, refusals", () => {
     ["email_not_verified", 403, "email_not_verified"],
   ] as const)("answers a %s key with %i %s", async (kind, status, code) => {
     // Arrange
-    vi.mocked(authenticateApiKey).mockResolvedValue({ kind });
+    vi.mocked(authenticateApiKey).mockResolvedValue(refusalOf(kind));
 
     // Act
     const response = await handleModelsRequest(request(), buildDeps());
@@ -210,6 +224,43 @@ describe("GET /models, refusals", () => {
     });
     expect(afterTasks).toHaveLength(0);
     expect(getCatalog).not.toHaveBeenCalled();
+  });
+
+  it.each(["revoked", "expired", "disabled", "email_not_verified"] as const)(
+    "lists the models for a %s key that has errors as answer on",
+    async (kind) => {
+      // Arrange
+      vi.mocked(authenticateApiKey).mockResolvedValue({
+        kind,
+        shouldAnswerErrorsAsText: true,
+        revokedReason: null,
+      } as unknown as ApiKeyAuthentication);
+
+      // Act
+      const response = await handleModelsRequest(request(), buildDeps());
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect((await response.json()).object).toBe("list");
+      expect(getApiPaymentProgress).not.toHaveBeenCalled();
+    }
+  );
+
+  it("keeps the error for an unknown key and for a rate-limited address", async () => {
+    // Arrange
+    vi.mocked(authenticateApiKey).mockResolvedValue({ kind: "unknown" });
+
+    // Act
+    const unknown = await handleModelsRequest(request(), buildDeps());
+    vi.mocked(authenticateApiKey).mockResolvedValue({
+      kind: "lookup_limited",
+      retryAfterSeconds: 5,
+    });
+    const limited = await handleModelsRequest(request(), buildDeps());
+
+    // Assert
+    expect(unknown.status).toBe(401);
+    expect(limited.status).toBe(429);
   });
 
   it("lists the models for an owner under the payment threshold, without reading the payments", async () => {
@@ -244,7 +295,7 @@ describe("GET /models, refusals", () => {
   it.each(["unknown", "revoked", "expired"] as const)(
     "counts a %s key against the address",
     async (kind) => {
-      vi.mocked(authenticateApiKey).mockResolvedValue({ kind });
+      vi.mocked(authenticateApiKey).mockResolvedValue(refusalOf(kind));
 
       await handleModelsRequest(request(), buildDeps());
 
@@ -255,7 +306,7 @@ describe("GET /models, refusals", () => {
   it.each(["missing", "malformed", "disabled", "email_not_verified"] as const)(
     "does not count a %s request against the address",
     async (kind) => {
-      vi.mocked(authenticateApiKey).mockResolvedValue({ kind });
+      vi.mocked(authenticateApiKey).mockResolvedValue(refusalOf(kind));
 
       await handleModelsRequest(request(), buildDeps());
 

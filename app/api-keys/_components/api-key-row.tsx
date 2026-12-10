@@ -84,6 +84,7 @@ export function ApiKeyRow({
     apiKey.expiresAt && isEditable
       ? t("expiresOn", { date: formatDayMonthShort(apiKey.expiresAt) })
       : null,
+    apiKey.answerErrorsAsText && isEditable ? t("answerErrorsOn") : null,
   ]
     .filter(Boolean)
     .join(" · ");
