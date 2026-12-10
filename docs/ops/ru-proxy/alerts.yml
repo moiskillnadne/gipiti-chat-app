@@ -1,0 +1,109 @@
+groups:
+  - name: vps_alerts
+    rules:
+      - alert: HighCPU
+        expr: 100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU: {{ $value | printf \"%.1f\" }}%"
+
+      - alert: HighMemory
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory: {{ $value | printf \"%.1f\" }}%"
+
+      - alert: DiskSpaceLow
+        expr: (1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * 100 > 85
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Disk usage: {{ $value | printf \"%.1f\" }}%"
+
+      - alert: NginxDown
+        expr: nginx_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "NGINX is down"
+
+  - name: ru_fronts
+    rules:
+      - alert: RuFrontVercelChallenge
+        expr: max by (front) (gipiti_ru_front_challenged) == 1
+        labels:
+          severity: critical
+        annotations:
+          summary: "Vercel блокирует фронт {{ $labels.front }}: проба через nginx получила x-vercel-mitigated. Пользователи из РФ на этом пути получают 403. Что делать: docs/ops/ru-front-alerts.md"
+
+      - alert: RuFrontUnexpectedAnswer
+        expr: (max by (front) (gipiti_ru_front_probe_expected) == 0) and on (front) (max by (front) (gipiti_ru_front_challenged) == 0)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Фронт {{ $labels.front }} 10 минут отвечает пробе не так, как обычно (не 403/404/401 от Vercel). Смотри gipiti_ru_front_probe_http_status и лог nginx."
+
+      - alert: RuFrontProbeStale
+        expr: (time() - max(gipiti_ru_front_probe_last_run_timestamp_seconds) > 600) or absent(gipiti_ru_front_probe_last_run_timestamp_seconds)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Проба RU-фронтов не запускалась больше 10 минут: проверь systemctl status ru-front-probe.timer и textfile в node-exporter."
+
+  - name: site
+    rules:
+      - alert: SiteHigh5xx
+        # The share is the left operand, so it is the value the message prints.
+        expr: |
+          sum(increase(promtail_custom_nginx_site_requests_total{status=~"5.."}[5m]))
+            / sum(increase(promtail_custom_nginx_site_requests_total[5m])) > 0.05
+          and
+          sum(increase(promtail_custom_nginx_site_requests_total{status=~"5.."}[5m])) >= 10
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Сайт отдаёт 5xx через RU-прокси: {{ $value | humanizePercentage }} запросов посетителей за 5 минут. Смотри панель «Ответы 5xx» на дашборде и error-лог nginx."
+
+      - alert: SiteVisitorsChallenged
+        # Not increase(): promtail creates the counter at the first challenge, and increase() cannot
+        # see the first value of a new series, which is the very burst this rule is for. The
+        # difference with 10 minutes ago counts it. After a promtail restart the counter starts
+        # again from zero, so the rule is blind for up to 10 minutes.
+        expr: clamp_min(sum(promtail_custom_nginx_site_vercel_mitigated_total) - (sum(promtail_custom_nginx_site_vercel_mitigated_total offset 10m) or vector(0)), 0) >= 5
+        labels:
+          severity: warning
+        annotations:
+          summary: "Vercel отвечает challenge на запросы посетителей через RU-прокси ({{ $value | printf \"%.0f\" }} за 10 минут). Смотри панель «Запросы, на которые Vercel ответил challenge»."
+
+      - alert: TlsCertExpiresSoon
+        expr: min(gipiti_tls_cert_not_after_timestamp_seconds) - time() < 14 * 86400
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Сертификат gipiti.ru, который отдаёт nginx, истекает через {{ $value | humanizeDuration }}. certbot обновляет его за 30 дней, значит обновление сломано: systemctl status certbot.timer, certbot renew --dry-run."
+
+      - alert: TlsCertCheckStale
+        expr: (time() - max(gipiti_tls_cert_last_check_timestamp_seconds) > 3 * 3600) or absent(gipiti_tls_cert_last_check_timestamp_seconds)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Проверка сертификата не работает больше 3 часов: systemctl status tls-cert-metrics.timer."
+
+      - alert: MonitoringTargetDown
+        expr: up == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Prometheus не может собрать метрики с {{ $labels.job }} ({{ $labels.instance }}) уже 5 минут: часть алёртов слепа. docker ps в /opt/monitoring."

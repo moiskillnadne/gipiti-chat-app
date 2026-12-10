@@ -1,0 +1,75 @@
+server:
+  http_listen_port: 9080
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: nginx
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: nginx
+          __path__: /var/log/nginx/access.log
+    pipeline_stages:
+      - json:
+          expressions:
+            host: host
+            remote_addr: remote_addr
+            request: request
+            status: status
+            request_time: request_time
+            upstream_response_time: upstream_response_time
+            user_agent: http_user_agent
+      - labels:
+          status:
+          host:
+      - timestamp:
+          source: time
+          format: "2006-01-02T15:04:05-07:00"
+
+      # The front probe (ru-front-probe.sh) calls nginx from this server every minute. Its lines are
+      # kept, under their own label value, so that counts of visitor traffic can leave them out.
+      - match:
+          selector: '{job="nginx"} |= "\"remote_addr\":\"127.0.0.1\""'
+          stages:
+            - static_labels:
+                traffic: probe
+
+      # Counters for the alert rules in Prometheus (scraped from :9080/metrics as promtail_custom_*).
+      # Only the site's own hosts are counted: the Host header of a scanner is arbitrary, and a
+      # counter per value would let anyone grow the number of series.
+      - match:
+          selector: '{job="nginx", host=~"gipiti\\.ru|api\\.gipiti\\.ru|www\\.gipiti\\.ru", traffic!="probe"}'
+          stages:
+            - metrics:
+                nginx_site_requests_total:
+                  type: Counter
+                  description: "Visitor requests to the site's hosts, by host and status."
+                  max_idle_duration: 24h
+                  config:
+                    match_all: true
+                    action: inc
+            - match:
+                selector: '{job="nginx"} |~ "\"vercel_mitigated\":\"[a-z]+\""'
+                stages:
+                  - metrics:
+                      nginx_site_vercel_mitigated_total:
+                        type: Counter
+                        description: "Visitor requests that Vercel answered with x-vercel-mitigated."
+                        max_idle_duration: 24h
+                        config:
+                          match_all: true
+                          action: inc
+
+  - job_name: nginx_error
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: nginx_error
+          __path__: /var/log/nginx/error.log

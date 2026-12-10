@@ -58,6 +58,8 @@ node-exporter).
 - The nginx access log has a `vercel_mitigated` field
   (`$upstream_http_x_vercel_mitigated`), so the `vps-logs` tools show which
   visitor requests were challenged.
+- The full list of this server's alerts, the traffic dashboard and the access-log
+  fields are described in `ru-proxy-monitoring.md`.
 
 The probe is about 4 300 tiny requests a day, which is small next to the
 traffic of the fronts themselves. It also probes a front that the app does not

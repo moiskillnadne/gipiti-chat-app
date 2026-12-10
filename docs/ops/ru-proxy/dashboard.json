@@ -1,0 +1,1635 @@
+{
+  "uid": "ru-proxy",
+  "title": "GIPITI · RU-прокси",
+  "tags": ["gipiti", "nginx"],
+  "timezone": "Europe/Moscow",
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "editable": false,
+  "graphTooltip": 1,
+  "schemaVersion": 41,
+  "version": 1,
+  "templating": {
+    "list": [
+      {
+        "name": "host",
+        "label": "Сайт",
+        "type": "custom",
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "query": "gipiti.ru,api.gipiti.ru,www.gipiti.ru,monitoring.gipiti.ru,mcp-monitoring-ru.gipiti.ru",
+        "current": {
+          "selected": true,
+          "text": ["gipiti.ru", "api.gipiti.ru"],
+          "value": ["gipiti.ru", "api.gipiti.ru"]
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "gipiti.ru",
+            "value": "gipiti.ru"
+          },
+          {
+            "selected": true,
+            "text": "api.gipiti.ru",
+            "value": "api.gipiti.ru"
+          },
+          {
+            "selected": false,
+            "text": "www.gipiti.ru",
+            "value": "www.gipiti.ru"
+          },
+          {
+            "selected": false,
+            "text": "monitoring.gipiti.ru",
+            "value": "monitoring.gipiti.ru"
+          },
+          {
+            "selected": false,
+            "text": "mcp-monitoring-ru.gipiti.ru",
+            "value": "mcp-monitoring-ru.gipiti.ru"
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Сейчас",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "RPS сейчас",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "sum(rate({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"}[1m]))",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "area",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "decimals": 2
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "За 24 часа",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "sum(count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"}[24h]))",
+          "queryType": "instant"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "За 7 дней",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "sum(count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"}[7d]))",
+          "queryType": "instant"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "За 30 дней",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "sum(count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"}[30d]))",
+          "queryType": "instant"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Уникальных IP за период",
+      "description": "До 8 декабря 2026 (примерно до 15:00 МСК) nginx стоял за локальным stream-блоком, и все посетители записаны в лог как 127.0.0.1. Для периода, который захватывает более ранние дни, этот адрес окажется первым в списке, а уникальных IP будет меньше, чем на самом деле.",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "count(sum by (remote_addr) (count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"} | json remote_addr=\"remote_addr\" [$__range])))",
+          "queryType": "instant"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Доля 5xx за период",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "(sum(count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\", status=~\"5..\"}[$__range])) or vector(0)) / sum(count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"}[$__range]))",
+          "queryType": "instant"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.01
+              },
+              {
+                "color": "red",
+                "value": 0.05
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Фронты",
+      "description": "Проба раз в минуту шлёт запросы в upload-, read- и voice-фронт через nginx. Сбой: Vercel ответил не так, как обычно",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cfiqwjm4cc1s0a"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cfiqwjm4cc1s0a"
+          },
+          "expr": "gipiti_ru_front_probe_expected",
+          "instant": true,
+          "legendFormat": "{{front}}"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "сбой",
+                  "color": "red",
+                  "index": 1
+                },
+                "1": {
+                  "text": "OK",
+                  "color": "green",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Сертификат, дней",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cfiqwjm4cc1s0a"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cfiqwjm4cc1s0a"
+          },
+          "expr": "(min(gipiti_tls_cert_not_after_timestamp_seconds) - time()) / 86400",
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 14
+              },
+              {
+                "color": "green",
+                "value": 21
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Трафик",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "RPS по классам ответов",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 16,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "sum(rate({job=\"nginx\", host=~\"$host\", traffic!=\"probe\", status=~\"2..\"}[$__auto]))",
+          "queryType": "range",
+          "legendFormat": "2xx"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "sum(rate({job=\"nginx\", host=~\"$host\", traffic!=\"probe\", status=~\"3..\"}[$__auto]))",
+          "queryType": "range",
+          "legendFormat": "3xx"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "sum(rate({job=\"nginx\", host=~\"$host\", traffic!=\"probe\", status=~\"4..\"}[$__auto]))",
+          "queryType": "range",
+          "legendFormat": "4xx"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "sum(rate({job=\"nginx\", host=~\"$host\", traffic!=\"probe\", status=~\"5..\"}[$__auto]))",
+          "queryType": "range",
+          "legendFormat": "5xx"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "drawStyle": "bars",
+            "lineWidth": 0,
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "2xx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "3xx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "4xx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "5xx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Запросов за сутки",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 10,
+        "w": 8,
+        "h": 8
+      },
+      "description": "Каждый столбик: запросы за 24 часа до отмеченного момента, то есть столбик стоит в конце своих суток. Текущие неполные сутки могут не попасть на график.",
+      "interval": "1d",
+      "timeFrom": "30d",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "sum(count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"}[1d]))",
+          "queryType": "range",
+          "step": "1d"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Время ответа, p50 и p95",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 7
+      },
+      "description": "Полное время запроса по логу nginx. Ответы чата идут потоком и длятся минуты, поэтому p95 бывает большим",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "quantile_over_time(0.5, {job=\"nginx\", host=~\"$host\", traffic!=\"probe\"} | json request_time=\"request_time\" | unwrap request_time | __error__=\"\" [$__auto]) by ()",
+          "queryType": "range",
+          "legendFormat": "p50"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "quantile_over_time(0.95, {job=\"nginx\", host=~\"$host\", traffic!=\"probe\"} | json request_time=\"request_time\" | unwrap request_time | __error__=\"\" [$__auto]) by ()",
+          "queryType": "range",
+          "legendFormat": "p95"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "scaleDistribution": {
+              "type": "log",
+              "log": 10
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Активные соединения nginx",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cfiqwjm4cc1s0a"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cfiqwjm4cc1s0a"
+          },
+          "expr": "nginx_connections_active",
+          "range": true,
+          "legendFormat": "активные"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 15,
+      "type": "row",
+      "title": "Кто заходит",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 16,
+      "type": "table",
+      "title": "Топ IP",
+      "description": "До 8 декабря 2026 (примерно до 15:00 МСК) nginx стоял за локальным stream-блоком, и все посетители записаны в лог как 127.0.0.1. Для периода, который захватывает более ранние дни, этот адрес окажется первым в списке, а уникальных IP будет меньше, чем на самом деле. Страна и город пишутся в лог с 10 декабря 2026, 18:53 МСК; у более ранних запросов эти колонки пустые, и один адрес может идти двумя строками.",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 15,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "topk(50, sum by (remote_addr, asn_org, country_name, city) (count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"} | json remote_addr=\"remote_addr\", asn_org=\"asn_org\", country_name=\"country_name\", city=\"city\" [$__range])))",
+          "queryType": "instant"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "remote_addr": "IP",
+              "asn_org": "Провайдер",
+              "Value #A": "Запросов",
+              "country_name": "Страна",
+              "city": "Город"
+            },
+            "indexByName": {
+              "remote_addr": 0,
+              "country_name": 1,
+              "city": 2,
+              "asn_org": 3,
+              "Value #A": 4
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Запросов",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "IP"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 140
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Запросов"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Страна"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Город"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      }
+    },
+    {
+      "id": 17,
+      "type": "table",
+      "title": "Топ провайдеров",
+      "description": "Провайдер определяется по IP с момента, когда nginx начал писать его в лог; более старые запросы сюда не попадают.",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 15,
+        "y": 26,
+        "w": 9,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "topk(20, sum by (asn_org) (count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"} | json asn_org=\"asn_org\" | asn_org != \"\" [$__range])))",
+          "queryType": "instant"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "asn_org": "Провайдер",
+              "Value #A": "Запросов"
+            },
+            "indexByName": {
+              "asn_org": 0,
+              "Value #A": 1
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Запросов",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Запросов"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      }
+    },
+    {
+      "id": 18,
+      "type": "piechart",
+      "title": "Браузеры",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "sum by (ua_browser) (count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"} | json ua_browser=\"ua_browser\" | ua_browser != \"\" [$__range]))",
+          "queryType": "instant",
+          "legendFormat": "{{ua_browser}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "pieType": "donut",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": true
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "values": ["value", "percent"]
+        }
+      }
+    },
+    {
+      "id": 19,
+      "type": "piechart",
+      "title": "Устройства",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 36,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "sum by (ua_device) (count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"} | json ua_device=\"ua_device\" | ua_device != \"\" [$__range]))",
+          "queryType": "instant",
+          "legendFormat": "{{ua_device}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "pieType": "donut",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": true
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "values": ["value", "percent"]
+        }
+      }
+    },
+    {
+      "id": 20,
+      "type": "piechart",
+      "title": "Операционные системы",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 36,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "sum by (ua_os) (count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"} | json ua_os=\"ua_os\" | ua_os != \"\" [$__range]))",
+          "queryType": "instant",
+          "legendFormat": "{{ua_os}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "pieType": "donut",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": true
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "values": ["value", "percent"]
+        }
+      }
+    },
+    {
+      "id": 21,
+      "type": "piechart",
+      "title": "Провайдеры, доля среди топ-8",
+      "description": "Проценты считаются только среди восьми крупнейших провайдеров, остальные в круг не входят.",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 36,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "topk(8, sum by (asn_org) (count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"} | json asn_org=\"asn_org\" | asn_org != \"\" [$__range])))",
+          "queryType": "instant",
+          "legendFormat": "{{asn_org}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "pieType": "donut",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": true
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "values": ["value", "percent"]
+        }
+      }
+    },
+    {
+      "id": 32,
+      "type": "table",
+      "title": "Страны",
+      "description": "Страна по IP-адресу (база DB-IP City Lite). Уникальных IP — примерное число посетителей. Данные есть с 10 декабря 2026, 18:53 МСК.",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "count by (country_name) (sum by (country_name, remote_addr) (count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"} | json country_name=\"country_name\", remote_addr=\"remote_addr\" | country_name != \"\" [$__range])))",
+          "queryType": "instant"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "sum by (country_name) (count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"} | json country_name=\"country_name\" | country_name != \"\" [$__range]))",
+          "queryType": "instant"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "exclude": {
+              "names": ["Time"]
+            }
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "country_name": "Страна",
+              "Value #A": "Уникальных IP",
+              "Value #B": "Запросов"
+            },
+            "indexByName": {
+              "country_name": 0,
+              "Value #A": 1,
+              "Value #B": 2
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Уникальных IP",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Уникальных IP"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Запросов"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      }
+    },
+    {
+      "id": 33,
+      "type": "table",
+      "title": "Города",
+      "description": "Топ-50 городов по числу уникальных IP. Город определяется по IP-адресу приблизительно: телефон на мобильном операторе часто попадает в Москву или в региональный узел оператора. Названия городов в базе только на английском. Данные есть с 10 декабря 2026, 18:53 МСК.",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 44,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "topk(50, count by (city, country_name) (sum by (city, country_name, remote_addr) (count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"} | json city=\"city\", country_name=\"country_name\", remote_addr=\"remote_addr\" | city != \"\" [$__range]))))",
+          "queryType": "instant"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "city": "Город",
+              "country_name": "Страна",
+              "Value #A": "Уникальных IP"
+            },
+            "indexByName": {
+              "city": 0,
+              "country_name": 1,
+              "Value #A": 2
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Уникальных IP",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Уникальных IP"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      }
+    },
+    {
+      "id": 22,
+      "type": "table",
+      "title": "Топ user agent",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 54,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "topk(25, sum by (user_agent) (count_over_time({job=\"nginx\", host=~\"$host\", traffic!=\"probe\"} | json user_agent=\"http_user_agent\" [$__range])))",
+          "queryType": "instant"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "user_agent": "User agent",
+              "Value #A": "Запросов"
+            },
+            "indexByName": {
+              "user_agent": 0,
+              "Value #A": 1
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Запросов",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Запросов"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      }
+    },
+    {
+      "id": 23,
+      "type": "row",
+      "title": "Проблемы",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 62,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 24,
+      "type": "logs",
+      "title": "Ответы 5xx",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 63,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "{job=\"nginx\", host=~\"$host\", traffic!=\"probe\", status=~\"5..\"}",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    },
+    {
+      "id": 25,
+      "type": "logs",
+      "title": "Запросы, на которые Vercel ответил challenge",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 63,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "{job=\"nginx\", host=~\"$host\", traffic!=\"probe\"} |~ `\"vercel_mitigated\":\"[a-z]+\"`",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    },
+    {
+      "id": 26,
+      "type": "logs",
+      "title": "Error-лог nginx",
+      "datasource": {
+        "type": "loki",
+        "uid": "afis3w07zuk1sa"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 72,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "afis3w07zuk1sa"
+          },
+          "expr": "{job=\"nginx_error\"}",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    },
+    {
+      "id": 27,
+      "type": "row",
+      "title": "Сервер",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 80,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "CPU",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cfiqwjm4cc1s0a"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 81,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cfiqwjm4cc1s0a"
+          },
+          "expr": "100 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[$__rate_interval])) * 100",
+          "range": true,
+          "legendFormat": "CPU"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 29,
+      "type": "timeseries",
+      "title": "Память",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cfiqwjm4cc1s0a"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 81,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cfiqwjm4cc1s0a"
+          },
+          "expr": "(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100",
+          "range": true,
+          "legendFormat": "память"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 30,
+      "type": "timeseries",
+      "title": "Диск /",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cfiqwjm4cc1s0a"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 81,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cfiqwjm4cc1s0a"
+          },
+          "expr": "(1 - node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"}) * 100",
+          "range": true,
+          "legendFormat": "диск /"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 31,
+      "type": "text",
+      "title": "",
+      "transparent": true,
+      "gridPos": {
+        "x": 0,
+        "y": 88,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Провайдер, страна и город по IP: данные [DB-IP](https://db-ip.com), лицензия CC BY 4.0. Источник: access-лог nginx на RU-прокси, запросы пробы фронтов исключены."
+      }
+    }
+  ]
+}
