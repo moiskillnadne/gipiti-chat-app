@@ -16,7 +16,7 @@ export type StatusBannerProps = {
   pastDuePrice: string;
   pastDueCardMask: string | null;
   pastDueRetryIn: string | null;
-  /** A top-up is offered to this user (flag on, balance in RUB). */
+  /** A top-up is offered to this user (balance in RUB). */
   canTopUp: boolean;
 };
 

@@ -4,12 +4,11 @@ import type {
   BillingBalanceDto,
 } from "@/client/shared/api/types";
 import { createServerCaller } from "@/server/api/_kit/server-caller";
-import { isTopupEnabled } from "@/server/flags";
 
 export type ApiKeysPageData = {
   apiKeys: ApiKeyListDto;
   balance: BillingBalanceDto["balance"];
-  /** The flag is on and the top-up bounds are known for this user. */
+  /** The top-up bounds are known for this user. */
   canTopUp: boolean;
 };
 
@@ -22,17 +21,16 @@ export const loadApiKeysPageData = (): Promise<ApiKeysPageData> => {
   const api = createServerCaller();
 
   return withLoginRedirect(async () => {
-    const [apiKeys, balance, me, isTopupOn] = await Promise.all([
+    const [apiKeys, balance, me] = await Promise.all([
       api.me.apiKeys.list(),
       api.me.billing.balance.get(),
       api.me.get(),
-      isTopupEnabled(),
     ]);
 
     return {
       apiKeys,
       balance: balance.balance,
-      canTopUp: isTopupOn && me.topup !== null,
+      canTopUp: me.topup !== null,
     };
   });
 };

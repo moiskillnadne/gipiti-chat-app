@@ -27,7 +27,7 @@ type ApiKeysViewProps = {
   balanceTotal: MoneyDto | null;
   currencyCode: string;
   minorUnits: number;
-  /** Whether a top-up is possible for this user (flag on, bounds known). */
+  /** Whether a top-up is possible for this user (the balance is in RUB). */
   canTopUp: boolean;
   /** When the server rendered the page (ISO), the clock's first reading. */
   renderedAt: string;

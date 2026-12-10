@@ -25,9 +25,7 @@ export const minTopupMajorUnits = (isTester: boolean): number =>
  * widget charges the default currency only, so a balance in another currency
  * is refused by the create-intent route. A user with no balance row is
  * served in the default currency (the route creates the row in it).
- *
- * Whether the account also has a subscription (the route refuses a top-up
- * without one) is not part of the bounds.
+ * A subscription is not required.
  */
 export const getTopupBounds = ({
   isTester,

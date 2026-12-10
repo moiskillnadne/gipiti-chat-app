@@ -887,7 +887,7 @@
                         "features": {
                           "properties": {
                             "topup": {
-                              "description": "One-time balance top-up is offered to this user.",
+                              "description": "One-time balance top-up is offered to this user (the balance is in RUB). Always equal to `topup` being non-null.",
                               "type": "boolean"
                             }
                           },
@@ -959,7 +959,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "The smallest and the largest one-time top-up this user may make, in the currency the payment widget charges. The amount must be a whole number of major units (750 RUB is accepted, 750.50 is refused). Null when the balance is in another currency, where a top-up is refused. A top-up is offered when `features.topup` is true and this is not null, with or without a subscription. A tester's minimum is lower."
+                          "description": "The smallest and the largest one-time top-up this user may make, in the currency the payment widget charges. The amount must be a whole number of major units (750 RUB is accepted, 750.50 is refused). Null when the balance is in another currency, where a top-up is refused. A top-up is offered when this is not null, with or without a subscription. A tester's minimum is lower."
                         }
                       },
                       "required": [
@@ -2060,7 +2060,7 @@
                         "features": {
                           "properties": {
                             "topup": {
-                              "description": "One-time balance top-up is offered to this user.",
+                              "description": "One-time balance top-up is offered to this user (the balance is in RUB). Always equal to `topup` being non-null.",
                               "type": "boolean"
                             }
                           },
@@ -2132,7 +2132,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "The smallest and the largest one-time top-up this user may make, in the currency the payment widget charges. The amount must be a whole number of major units (750 RUB is accepted, 750.50 is refused). Null when the balance is in another currency, where a top-up is refused. A top-up is offered when `features.topup` is true and this is not null, with or without a subscription. A tester's minimum is lower."
+                          "description": "The smallest and the largest one-time top-up this user may make, in the currency the payment widget charges. The amount must be a whole number of major units (750 RUB is accepted, 750.50 is refused). Null when the balance is in another currency, where a top-up is refused. A top-up is offered when this is not null, with or without a subscription. A tester's minimum is lower."
                         }
                       },
                       "required": [
@@ -3985,7 +3985,7 @@
                     "features": {
                       "properties": {
                         "topup": {
-                          "description": "One-time balance top-up is offered to this user.",
+                          "description": "One-time balance top-up is offered to this user (the balance is in RUB). Always equal to `topup` being non-null.",
                           "type": "boolean"
                         }
                       },
@@ -4057,7 +4057,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "The smallest and the largest one-time top-up this user may make, in the currency the payment widget charges. The amount must be a whole number of major units (750 RUB is accepted, 750.50 is refused). Null when the balance is in another currency, where a top-up is refused. A top-up is offered when `features.topup` is true and this is not null, with or without a subscription. A tester's minimum is lower."
+                      "description": "The smallest and the largest one-time top-up this user may make, in the currency the payment widget charges. The amount must be a whole number of major units (750 RUB is accepted, 750.50 is refused). Null when the balance is in another currency, where a top-up is refused. A top-up is offered when this is not null, with or without a subscription. A tester's minimum is lower."
                     }
                   },
                   "required": [
@@ -7156,7 +7156,7 @@
     },
     "/payment-intents": {
       "post": {
-        "description": "Makes the intent a client pays through the CloudPayments widget, for a subscription plan or a one-time top-up, and answers with everything the widget needs in `cloudpayments`. Pay it within 30 minutes (`expiresAt`), then poll `GET /payment-intents/{intentId}`.\n\nThe request is checked in this order, and the first failure answers:\n1. Authentication, and for a browser session that the request comes from a page of this site (403 `cross_site_request`).\n2. The `Idempotency-Key` header: missing is 400 `idempotency_key_required`, one that is not 16 to 128 characters of `A-Z a-z 0-9 _ -` is 400 `idempotency_key_invalid`.\n3. A replay. If the caller already made an intent with this key, nothing below runs and nothing counts toward the limit: a different body (kind, plan or amount) is 409 `idempotency_key_mismatch`; the same body answers 201 with the same intent, `cloudpayments` rebuilt, only while the intent can still be paid and was made at most 120 seconds ago; after that, or once it is paid, failed or expired, it is 409 `idempotency_key_spent` (use a fresh key). A replay of a subscription request is answered 409 `already_subscribed` instead when the account has become subscribed in the meantime (see step 4). The key lives as long as the intent does, but it is for a lost answer, not for resuming a checkout later. Use a fresh key for every click, and the same one only to retry a request whose answer was lost.\n4. Eligibility, read from the database. Subscription: 400 `invalid_plan` for an unknown plan, an inactive one, one with no RUB price, one only testers may buy, and any plan for an account whose balance is not in RUB (one reason for all five); 409 `already_subscribed` when the account has a subscription whose `state` (`GET /me/subscription`) is `active` or `cancelled`, so a `past_due` account or one with no subscription may buy. Top-up: 403 `topup_unavailable` (the feature is off for the account, or its balance is not in RUB), no subscription is needed, 400 `invalid_amount` with `data.min` and `data.max` (as `topup` of `GET /me`) for an amount that is not a whole number of major units or is outside them.\n5. The limit: 429 with `data.retryAfterSeconds` at 20 intents made with a key in the last hour. Intents the legacy routes and the renewal notifications made carry no key and do not count.\n\nThe amount of a subscription is the catalog price; the client cannot set it. Needs an access token or a browser session.",
+        "description": "Makes the intent a client pays through the CloudPayments widget, for a subscription plan or a one-time top-up, and answers with everything the widget needs in `cloudpayments`. Pay it within 30 minutes (`expiresAt`), then poll `GET /payment-intents/{intentId}`.\n\nThe request is checked in this order, and the first failure answers:\n1. Authentication, and for a browser session that the request comes from a page of this site (403 `cross_site_request`).\n2. The `Idempotency-Key` header: missing is 400 `idempotency_key_required`, one that is not 16 to 128 characters of `A-Z a-z 0-9 _ -` is 400 `idempotency_key_invalid`.\n3. A replay. If the caller already made an intent with this key, nothing below runs and nothing counts toward the limit: a different body (kind, plan or amount) is 409 `idempotency_key_mismatch`; the same body answers 201 with the same intent, `cloudpayments` rebuilt, only while the intent can still be paid and was made at most 120 seconds ago; after that, or once it is paid, failed or expired, it is 409 `idempotency_key_spent` (use a fresh key). A replay of a subscription request is answered 409 `already_subscribed` instead when the account has become subscribed in the meantime (see step 4). The key lives as long as the intent does, but it is for a lost answer, not for resuming a checkout later. Use a fresh key for every click, and the same one only to retry a request whose answer was lost.\n4. Eligibility, read from the database. Subscription: 400 `invalid_plan` for an unknown plan, an inactive one, one with no RUB price, one only testers may buy, and any plan for an account whose balance is not in RUB (one reason for all five); 409 `already_subscribed` when the account has a subscription whose `state` (`GET /me/subscription`) is `active` or `cancelled`, so a `past_due` account or one with no subscription may buy. Top-up: 403 `topup_unavailable` (the balance is not in RUB), no subscription is needed, 400 `invalid_amount` with `data.min` and `data.max` (as `topup` of `GET /me`) for an amount that is not a whole number of major units or is outside them.\n5. The limit: 429 with `data.retryAfterSeconds` at 20 intents made with a key in the last hour. Intents the legacy routes and the renewal notifications made carry no key and do not count.\n\nThe amount of a subscription is the catalog price; the client cannot set it. Needs an access token or a browser session.",
         "operationId": "paymentIntents.create",
         "parameters": [
           {

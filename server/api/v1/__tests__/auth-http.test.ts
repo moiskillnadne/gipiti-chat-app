@@ -26,7 +26,6 @@ vi.mock("@/server/modules/email/send-api-key-created", () => ({
 }));
 vi.mock("@/server/flags", () => ({
   isSignupEnabled: vi.fn(),
-  isTopupEnabled: { run: vi.fn() },
 }));
 vi.mock("@/server/api/v1/me/load-me", () => ({ loadMe: vi.fn() }));
 vi.mock("@/server/modules/auth/authenticate-credentials", () => ({

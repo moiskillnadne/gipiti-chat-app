@@ -31,15 +31,13 @@ export type IntentEligibility =
   | { status: "invalid_plan" }
   /** The account has a subscription that is `active` or `cancelled` with time left. */
   | { status: "already_subscribed" }
-  /** The flag is off for the user, or the balance is not in RUB. */
+  /** The balance is not in RUB. */
   | { status: "topup_unavailable" }
   | { status: "invalid_amount"; min: MoneyBound; max: MoneyBound };
 
 type EligibilityInput = {
   user: User;
   request: PaymentIntentRequest;
-  /** The `isTopupEnabled` flag, evaluated for this user. */
-  isTopupEnabled: boolean;
 };
 
 const checkSubscriptionEligibility = async ({
@@ -86,16 +84,10 @@ const checkSubscriptionEligibility = async ({
 const checkTopupEligibility = async ({
   user,
   amountMinor,
-  isTopupEnabled,
 }: {
   user: User;
   amountMinor: number;
-  isTopupEnabled: boolean;
 }): Promise<IntentEligibility> => {
-  if (!isTopupEnabled) {
-    return { status: "topup_unavailable" };
-  }
-
   const [balance, minorUnits] = await Promise.all([
     getBalance(user.id),
     getMinorUnits(DEFAULT_CURRENCY_CODE),
@@ -139,12 +131,7 @@ const checkTopupEligibility = async ({
 export const checkIntentEligibility = ({
   user,
   request,
-  isTopupEnabled,
 }: EligibilityInput): Promise<IntentEligibility> =>
   request.kind === "subscription"
     ? checkSubscriptionEligibility({ user, planCode: request.planCode })
-    : checkTopupEligibility({
-        user,
-        amountMinor: request.amountMinor,
-        isTopupEnabled,
-      });
+    : checkTopupEligibility({ user, amountMinor: request.amountMinor });

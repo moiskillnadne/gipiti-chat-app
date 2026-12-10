@@ -131,7 +131,7 @@ describe("legacy layout rules", () => {
         '"use client";',
         'import { createPayment } from "@/server/integrations/cloudpayments/cloudpayments";',
         'import { handlePay } from "@/server/webhooks/cloudpayments/handlers/pay";',
-        'import { isTopupEnabled } from "@/server/flags";',
+        'import { isSignupEnabled } from "@/server/flags";',
         'import type { CloudPaymentsCheckWebhook } from "@/server/integrations/cloudpayments/cloudpayments-types";',
       ].join("\n"),
     });

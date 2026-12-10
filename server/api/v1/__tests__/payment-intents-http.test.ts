@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createHandler } from "@/server/api/_kit/create-handler";
 import { v1Router } from "@/server/api/v1/router";
-import { isTopupEnabled } from "@/server/flags";
 import { getCloudPaymentsPublicId } from "@/server/integrations/cloudpayments/cloudpayments-config";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 import { resolveBearerSession } from "@/server/modules/auth/sessions";
@@ -23,7 +22,6 @@ vi.mock("@/server/modules/email/send-api-key-created", () => ({
 }));
 vi.mock("@/server/flags", () => ({
   isSignupEnabled: vi.fn(),
-  isTopupEnabled: { run: vi.fn() },
 }));
 vi.mock("@/server/integrations/cloudpayments/cloudpayments-config", () => ({
   getCloudPaymentsPublicId: vi.fn(),
@@ -165,7 +163,6 @@ beforeEach(() => {
   vi.mocked(resolveBearerSession).mockImplementation(async (token) =>
     token === ACCESS_TOKEN ? { userId: USER_ID, sessionId: SESSION_ID } : null
   );
-  vi.mocked(isTopupEnabled.run).mockResolvedValue(true);
   vi.mocked(getCloudPaymentsPublicId).mockReturnValue("pk_test_public_id");
   respondWith({ status: "ready", view: topupView(), isReplay: false });
 });
@@ -204,7 +201,6 @@ describe("POST /payment-intents", () => {
       userId: USER_ID,
       idempotencyKey: KEY,
       request: { kind: "topup", amountMinor: 75_000 },
-      isTopupEnabled: true,
     });
   });
 
@@ -231,7 +227,6 @@ describe("POST /payment-intents", () => {
         },
       },
     });
-    expect(isTopupEnabled.run).not.toHaveBeenCalled();
   });
 
   it("inserts nothing when the public id is not configured", async () => {

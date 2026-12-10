@@ -5,7 +5,7 @@ import { createHandler } from "@/server/api/_kit/create-handler";
 import { KNOWN_MODEL_PROVIDERS } from "@/server/api/v1/_schemas/model";
 import { v1Router } from "@/server/api/v1/router";
 import type { Subscription, User, UserSubscription } from "@/server/db/schema";
-import { isSignupEnabled, isTopupEnabled } from "@/server/flags";
+import { isSignupEnabled } from "@/server/flags";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 import { resolveBearerSession } from "@/server/modules/auth/sessions";
 import { getBalance } from "@/server/modules/billing/balance";
@@ -26,7 +26,6 @@ vi.mock("@/server/modules/email/send-api-key-created", () => ({
 }));
 vi.mock("@/server/flags", () => ({
   isSignupEnabled: vi.fn(),
-  isTopupEnabled: { run: vi.fn() },
 }));
 vi.mock("@/server/modules/auth/cookie-session", () => ({
   getCookieSessionUserId: vi.fn(),
@@ -140,7 +139,6 @@ beforeEach(() => {
   getCookieSession.mockResolvedValue(null);
   vi.mocked(resolveBearerSession).mockResolvedValue(null);
   vi.mocked(isSignupEnabled).mockResolvedValue(true);
-  vi.mocked(isTopupEnabled.run).mockResolvedValue(false);
   vi.mocked(getMinorUnits).mockResolvedValue(2);
   vi.mocked(listActiveSubscriptionsWithPrices).mockResolvedValue([
     catalogEntry("basic_monthly"),
@@ -582,7 +580,6 @@ describe("GET /me", () => {
       topupAmount: 5000,
       total: 95_000,
     });
-    vi.mocked(isTopupEnabled.run).mockResolvedValue(true);
 
     // Act
     const response = await call("/me");
@@ -610,9 +607,6 @@ describe("GET /me", () => {
     expect(getActiveUserSubscription).toHaveBeenCalledWith({
       userId: USER_ID,
     });
-    expect(isTopupEnabled.run).toHaveBeenCalledWith({
-      identify: { user: { id: USER_ID } },
-    });
   });
 
   it("returns a null balance for an account without a balance row", async () => {
@@ -625,7 +619,7 @@ describe("GET /me", () => {
     // Assert
     expect(body.balance).toBeNull();
     expect(body.hasActiveSubscription).toBe(false);
-    expect(body.features).toEqual({ topup: false });
+    expect(body.features).toEqual({ topup: true });
   });
 
   it("offers the public top-up bounds to an account without a balance row", async () => {
@@ -657,6 +651,7 @@ describe("GET /me", () => {
 
     // Assert
     expect(body.topup).toBeNull();
+    expect(body.features).toEqual({ topup: false });
   });
 
   it("answers 401 when the account behind the session no longer exists", async () => {

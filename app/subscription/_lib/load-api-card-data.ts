@@ -2,7 +2,6 @@ import { unstable_rethrow } from "next/navigation";
 import { checkApiKeysFlag } from "@/app/api-keys/_lib/check-api-keys-flag";
 import type { ApiKeyListDto } from "@/client/shared/api/types";
 import { createServerCaller } from "@/server/api/_kit/server-caller";
-import { isTopupEnabled } from "@/server/flags";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { formatMoney } from "../_lib/format-money";
 
@@ -56,7 +55,7 @@ export const loadApiCardData = async (): Promise<ApiCardData | null> => {
       : null;
 
     const { payments } = list.access;
-    const canTopUp = (await isTopupEnabled()) && me.topup !== null;
+    const canTopUp = me.topup !== null;
     const hasUnmetPurchase =
       list.access.state === "purchase_required" && Boolean(payments);
     const purchaseProgress =

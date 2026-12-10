@@ -23,7 +23,6 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/server/db/connection", () => ({ db: {} }));
 vi.mock("@/server/flags", () => ({
   isSignupEnabled: vi.fn(),
-  isTopupEnabled: { run: vi.fn() },
   isApiKeysEnabled: { run: vi.fn() },
 }));
 vi.mock("@/server/modules/email/send-api-key-created", () => ({

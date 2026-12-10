@@ -281,8 +281,7 @@ test.describe("API keys page", () => {
     await page.goto("/api-keys");
 
     await expect(page.getByText("Оплатите от").first()).toBeVisible();
-    // Subscribing is always offered; a top-up only where the top-up flag is
-    // on for the user, so the test accepts either and checks where it leads.
+    // A RUB account is offered both a subscription and a top-up.
     await expect(
       page.getByRole("link", { name: "Оформить подписку" })
     ).toHaveAttribute("href", "/manage-subscription");
@@ -290,9 +289,7 @@ test.describe("API keys page", () => {
       name: "Пополнить",
       exact: true,
     });
-    if ((await topUpLink.count()) > 0) {
-      await expect(topUpLink).toHaveAttribute("href", "/subscription");
-    }
+    await expect(topUpLink).toHaveAttribute("href", "/subscription");
   });
 
   test("a wrong password keeps the form open with the reason and creates nothing", async ({
