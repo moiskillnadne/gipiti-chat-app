@@ -27,6 +27,8 @@ type ApiKeysViewProps = {
   balanceTotal: MoneyDto | null;
   currencyCode: string;
   minorUnits: number;
+  /** Whether a top-up is possible for this user (flag on, bounds known). */
+  canTopUp: boolean;
   /** When the server rendered the page (ISO), the clock's first reading. */
   renderedAt: string;
 };
@@ -37,6 +39,7 @@ export function ApiKeysView({
   balanceTotal,
   currencyCode,
   minorUnits,
+  canTopUp,
   renderedAt,
 }: ApiKeysViewProps) {
   const t = useTranslations("apiKeys");
@@ -54,6 +57,11 @@ export function ApiKeysView({
   const isGateShown = accessView !== "available" && !hasKeys;
   const isListShown = hasKeys;
   const balance = balanceTotal ?? { amountMinor: 0, currencyCode };
+  const { payments } = list.access;
+  const paidText = payments ? formatMoney(payments.paid, minorUnits) : "";
+  const requiredText = payments
+    ? formatMoney(payments.required, minorUnits)
+    : "";
 
   const renderBody = () => {
     if (isListShown) {
@@ -82,10 +90,13 @@ export function ApiKeysView({
       return (
         <ApiKeysGate
           balanceText={formatMoney(balance, minorUnits)}
+          canTopUp={canTopUp}
           email={email}
           hasBalance={balance.amountMinor > 0}
-          hasSubscription={list.access.state !== "subscription_required"}
           isEmailVerified={list.access.state !== "email_not_verified"}
+          isPaymentMet={list.access.state !== "purchase_required"}
+          paidText={paidText}
+          requiredText={requiredText}
         />
       );
     }
@@ -96,10 +107,13 @@ export function ApiKeysView({
   return (
     <main className={dash.body}>
       <ApiKeysHeader
+        canTopUp={canTopUp}
         createBlock={createBlock}
         hasCreateButton={hasKeys}
         maxKeys={list.limits.maxKeys}
         onCreate={() => setIsCreating(true)}
+        paidText={paidText}
+        requiredText={requiredText}
       />
 
       <div className={dash.grid}>

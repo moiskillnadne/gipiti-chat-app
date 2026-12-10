@@ -80,6 +80,7 @@ export const meApiKeysRouter = {
 
       return toApiKeyListDto({
         state: access.state,
+        payments: access.payments,
         currencyCode: access.currencyCode,
         keys,
         spentByKeyId,
@@ -118,8 +119,15 @@ export const meApiKeysRouter = {
           };
         case "unavailable":
           throw errors.FORBIDDEN({ data: { reason: "api_keys_unavailable" } });
+        case "purchase_required":
+          throw errors.FORBIDDEN({
+            data: {
+              reason: "purchase_required",
+              paid: result.paid,
+              required: result.required,
+            },
+          });
         case "email_not_verified":
-        case "subscription_required":
         case "no_balance":
         case "invalid_password":
           throw errors.FORBIDDEN({ data: { reason: result.kind } });

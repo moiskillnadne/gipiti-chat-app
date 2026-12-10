@@ -30,7 +30,7 @@ import { chargeUsage } from "@/server/modules/billing/balance";
 import { deleteUsers } from "@/server/modules/projects/__integration__/seed-project-data";
 import {
   closeDatabaseConnection,
-  seedActiveSubscription,
+  seedCardPayment,
   seedCurrency,
 } from "@/tests/integration/helpers";
 
@@ -44,13 +44,14 @@ const CLIENT_IP = "203.0.113.7";
 type SeedUserInput = {
   isVerified?: boolean;
   topupAmount?: number | null;
-  hasSubscription?: boolean;
+  /** Paid the threshold by card (a 500 RUB top-up). */
+  hasPaid?: boolean;
 };
 
 const seedUser = async ({
   isVerified = true,
   topupAmount = 5000,
-  hasSubscription = true,
+  hasPaid = true,
 }: SeedUserInput = {}): Promise<{ id: string; email: string }> => {
   const email = `api-keys-it-${randomUUID()}@example.test`;
   const [created] = await db
@@ -69,8 +70,8 @@ const seedUser = async ({
       .values({ userId: created.id, currencyCode: "RUB", topupAmount });
   }
 
-  if (hasSubscription) {
-    await seedActiveSubscription(created.id);
+  if (hasPaid) {
+    await seedCardPayment(created.id);
   }
 
   return { id: created.id, email };
@@ -143,6 +144,7 @@ describe("issuing and listing keys against a real database", () => {
     const access = await getApiKeyAccess({ userId: owner.id, isEnabled: true });
     const list = toApiKeyListDto({
       state: access?.state ?? "disabled",
+      payments: access?.payments ?? null,
       currencyCode: access?.currencyCode ?? null,
       keys,
       spentByKeyId: await getApiKeySpendThisMonth(keys.map((key) => key.id)),
@@ -217,15 +219,19 @@ describe("issuing and listing keys against a real database", () => {
     expect(await countKeysOf(owner.id)).toBe(0);
   });
 
-  it("refuses an account without a subscription and creates nothing", async () => {
+  it("refuses an account that has not paid the threshold and creates nothing", async () => {
     // Arrange
-    const owner = await seedUser({ hasSubscription: false });
+    const owner = await seedUser({ hasPaid: false });
 
     // Act
     const result = await issue(owner.id);
 
     // Assert
-    expect(result).toEqual({ kind: "subscription_required" });
+    expect(result).toEqual({
+      kind: "purchase_required",
+      paid: { amountMinor: 0, currencyCode: "RUB" },
+      required: { amountMinor: 50_000, currencyCode: "RUB" },
+    });
     expect(await countKeysOf(owner.id)).toBe(0);
   });
 
@@ -445,6 +451,7 @@ describe("the spend of a key on the list", () => {
     const access = await getApiKeyAccess({ userId, isEnabled: true });
     return toApiKeyListDto({
       state: access?.state ?? "disabled",
+      payments: access?.payments ?? null,
       currencyCode: access?.currencyCode ?? null,
       keys,
       spentByKeyId: await getApiKeySpendThisMonth(keys.map((key) => key.id)),

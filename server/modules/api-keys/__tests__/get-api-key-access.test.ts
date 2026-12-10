@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { User } from "@/server/db/schema";
 import { getApiKeyAccess } from "@/server/modules/api-keys/get-api-key-access";
+import { getApiPaymentProgress } from "@/server/modules/api-keys/get-api-payment-progress";
 import { getBalance } from "@/server/modules/billing/balance";
-import { holdsSubscription } from "@/server/modules/subscription/holds-subscription";
 import { getUserById } from "@/server/modules/users/queries/get-by-id";
 
 vi.mock("@/server/modules/billing/balance", () => ({ getBalance: vi.fn() }));
-vi.mock("@/server/modules/subscription/holds-subscription", () => ({
-  holdsSubscription: vi.fn(),
+vi.mock("@/server/modules/api-keys/get-api-payment-progress", () => ({
+  getApiPaymentProgress: vi.fn(),
 }));
 vi.mock("@/server/modules/users/queries/get-by-id", () => ({
   getUserById: vi.fn(),
@@ -30,6 +30,12 @@ const balanceOf = (subscriptionAmount: number, topupAmount: number) => ({
   total: subscriptionAmount + topupAmount,
 });
 
+const progressOf = (paidMinor: number) => ({
+  paid: { amountMinor: paidMinor, currencyCode: "RUB" },
+  required: { amountMinor: 50_000, currencyCode: "RUB" },
+  isMet: paidMinor >= 50_000,
+});
+
 const access = (isEnabled = true) =>
   getApiKeyAccess({ userId: USER_ID, isEnabled });
 
@@ -37,7 +43,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getUserById).mockResolvedValue(userRow(true));
   vi.mocked(getBalance).mockResolvedValue(balanceOf(0, 5000));
-  vi.mocked(holdsSubscription).mockResolvedValue(true);
+  vi.mocked(getApiPaymentProgress).mockResolvedValue(progressOf(50_000));
 });
 
 describe("getApiKeyAccess", () => {
@@ -46,6 +52,10 @@ describe("getApiKeyAccess", () => {
       state: "available",
       currencyCode: "RUB",
       email: "user@example.test",
+      payments: {
+        paid: { amountMinor: 50_000, currencyCode: "RUB" },
+        required: { amountMinor: 50_000, currencyCode: "RUB" },
+      },
     });
   });
 
@@ -83,22 +93,34 @@ describe("getApiKeyAccess", () => {
     expect(result?.state).toBe("email_not_verified");
   });
 
-  it("is subscription_required without a held subscription, before no_balance", async () => {
+  it("is purchase_required below the paid threshold, before no_balance", async () => {
     // Arrange
-    vi.mocked(holdsSubscription).mockResolvedValue(false);
+    vi.mocked(getApiPaymentProgress).mockResolvedValue(progressOf(500));
     vi.mocked(getBalance).mockResolvedValue(null);
 
     // Act
     const result = await access();
 
     // Assert
-    expect(result?.state).toBe("subscription_required");
+    expect(result?.state).toBe("purchase_required");
+    expect(result?.payments).toEqual({
+      paid: { amountMinor: 500, currencyCode: "RUB" },
+      required: { amountMinor: 50_000, currencyCode: "RUB" },
+    });
   });
 
-  it("is email_not_verified before subscription_required", async () => {
+  it("reveals no payment progress while the feature is off", async () => {
+    // Act
+    const result = await access(false);
+
+    // Assert
+    expect(result?.payments).toBeNull();
+  });
+
+  it("is email_not_verified before purchase_required", async () => {
     // Arrange
     vi.mocked(getUserById).mockResolvedValue(userRow(false));
-    vi.mocked(holdsSubscription).mockResolvedValue(false);
+    vi.mocked(getApiPaymentProgress).mockResolvedValue(progressOf(500));
 
     // Act
     const result = await access();

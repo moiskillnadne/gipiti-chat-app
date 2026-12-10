@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
+import { formatCurrency } from "@/lib/billing/money";
 import {
   checkPublicApiAccountRateLimit,
   checkPublicApiBadKeyIpLimit,
@@ -14,6 +14,7 @@ import {
   type GatewayHttpClient,
   GatewayNetworkError,
 } from "@/server/integrations/ai-gateway/gateway-http";
+import { getApiPaymentProgress } from "@/server/modules/api-keys/get-api-payment-progress";
 import { generateApiKey } from "@/server/modules/api-keys/key-format";
 import { chargeUsage } from "@/server/modules/billing/balance";
 import { authenticateApiKey } from "@/server/modules/public-api/authenticate-key";
@@ -26,7 +27,6 @@ import {
   type GenerationDeps,
   handleGenerationRequest,
 } from "@/server/modules/public-api/handle-generation";
-import { holdsSubscription } from "@/server/modules/subscription/holds-subscription";
 
 import {
   CHAT_ANSWER,
@@ -58,8 +58,12 @@ vi.mock(
     authenticateApiKey: vi.fn(),
   })
 );
-vi.mock("@/server/modules/subscription/holds-subscription", () => ({
-  holdsSubscription: vi.fn().mockResolvedValue(true),
+vi.mock("@/server/modules/api-keys/get-api-payment-progress", () => ({
+  getApiPaymentProgress: vi.fn().mockResolvedValue({
+    paid: { amountMinor: 50_000, currencyCode: "RUB" },
+    required: { amountMinor: 50_000, currencyCode: "RUB" },
+    isMet: true,
+  }),
 }));
 vi.mock("@/server/modules/public-api/record-key-use", () => ({
   recordApiKeyUse: vi.fn(),
@@ -949,16 +953,25 @@ describe("refusals before anything is forwarded", () => {
     expect(forward).not.toHaveBeenCalled();
   });
 
-  it("answers 403 subscription_required for an owner without a subscription and takes nothing", async () => {
+  it("answers 403 purchase_required with the paid amount for an owner under the threshold and takes nothing", async () => {
     // Arrange
-    vi.mocked(holdsSubscription).mockResolvedValueOnce(false);
+    vi.mocked(getApiPaymentProgress).mockResolvedValueOnce({
+      paid: { amountMinor: 500, currencyCode: "RUB" },
+      required: { amountMinor: 50_000, currencyCode: "RUB" },
+      isMet: false,
+    });
 
     // Act
     const response = await post(chatBody());
 
     // Assert
     expect(response.status).toBe(403);
-    expect((await response.json()).error.code).toBe("subscription_required");
+    const { error } = await response.json();
+    expect(error.code).toBe("purchase_required");
+    // Intl puts a no-break space before the sign.
+    const paidText = formatCurrency(500, "RUB");
+    expect(error.message).toContain(`Оплачено: ${paidText}`);
+    expect(error.message).toContain(`Paid: ${paidText}`);
     expect(acquireSlot).not.toHaveBeenCalled();
     expect(forward).not.toHaveBeenCalled();
   });

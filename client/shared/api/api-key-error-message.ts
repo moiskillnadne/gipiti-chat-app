@@ -1,6 +1,7 @@
 import { DOMAIN_API_ERROR_MESSAGE_KEYS } from "@/client/shared/api/domain-error-keys";
 import {
   type ErrorMessage,
+  readErrorDataMoney,
   readErrorDataNumber,
 } from "@/client/shared/api/error-message";
 import {
@@ -8,6 +9,7 @@ import {
   getApiErrorMessageKey,
   getApiErrorReason,
 } from "@/client/shared/api/errors";
+import { formatCurrency } from "@/lib/billing/money";
 
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
@@ -62,7 +64,28 @@ const toFormError = (
   values: Record<string, string> = {}
 ): ApiKeyFormError => ({ target, message: { key, values } });
 
-const getForbiddenError = (reason: string | undefined): ApiKeyFormError => {
+/** "Paid X of Y", from the `data.paid` and `data.required` of the refusal. */
+const getPurchaseRequiredError = (error: unknown): ApiKeyFormError => {
+  const paid = readErrorDataMoney(error, "paid");
+  const required = readErrorDataMoney(error, "required");
+  if (!(paid && required)) {
+    return toFormError("form", "api.FORBIDDEN");
+  }
+
+  return toFormError(
+    "form",
+    DOMAIN_API_ERROR_MESSAGE_KEYS.apiKeyPurchaseRequired,
+    {
+      paid: formatCurrency(paid.amountMinor, paid.currencyCode),
+      required: formatCurrency(required.amountMinor, required.currencyCode),
+    }
+  );
+};
+
+const getForbiddenError = (
+  reason: string | undefined,
+  error: unknown
+): ApiKeyFormError => {
   const keys = DOMAIN_API_ERROR_MESSAGE_KEYS;
 
   switch (reason) {
@@ -72,6 +95,8 @@ const getForbiddenError = (reason: string | undefined): ApiKeyFormError => {
       return toFormError("form", keys.apiKeysUnavailable);
     case "email_not_verified":
       return toFormError("form", keys.apiKeyEmailNotVerified);
+    case "purchase_required":
+      return getPurchaseRequiredError(error);
     case "subscription_required":
       return toFormError("form", keys.apiKeySubscriptionRequired);
     case "no_balance":
@@ -112,7 +137,7 @@ export const getApiKeyFormError = (
   const keys = DOMAIN_API_ERROR_MESSAGE_KEYS;
 
   if (code === "FORBIDDEN") {
-    return getForbiddenError(reason);
+    return getForbiddenError(reason, error);
   }
   if (code === "BAD_REQUEST") {
     return getBadRequestError(reason);

@@ -192,7 +192,7 @@ export default async function SubscriptionPage() {
           {apiCardData ? (
             <ApiCard
               activeKeyCount={apiCardData.activeKeyCount}
-              isSubscriptionRequired={apiCardData.isSubscriptionRequired}
+              purchaseProgress={apiCardData.purchaseProgress}
               spentThisMonthText={apiCardData.spentThisMonthText}
             />
           ) : null}

@@ -90,3 +90,13 @@ export const MIN_VIDEO_TURN_BALANCE_MINOR = 20_000;
 // subscription must still be in its paid period plus a grace). The chat never
 // goes into debt.
 export const API_DEBT_LIMIT_MAJOR_UNITS = 1000;
+
+// An API key is issued and used once the account has paid this much in total
+// over its lifetime (card charges for subscriptions and top-ups, minus
+// refunds, RUB only; bonuses do not count). Major units of RUB.
+export const API_KEYS_MIN_PAID_MAJOR_UNITS = 500;
+
+// The minor-unit exponent of RUB (kopecks). The API-key threshold is counted
+// in rubles and read on every paid request, so it does not look the exponent
+// up in the currency table.
+export const RUB_MINOR_UNITS = 2;

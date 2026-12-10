@@ -241,7 +241,7 @@ export const seedActiveUserSubscription = async ({
   });
 };
 
-/** Give a user an active subscription on a fresh plan (`holdsSubscription` is true). */
+/** Give a user an active subscription on a fresh plan (`holdsSubscription` is true; it does not count as a payment). */
 export const seedActiveSubscription = async (
   userId: string,
   currentPeriodEnd?: Date
@@ -251,6 +251,29 @@ export const seedActiveSubscription = async (
     userId,
     subscriptionId: await seedSubscriptionPlan(),
     externalSubscriptionId: `sub_${randomUUID()}`,
+  });
+};
+
+/**
+ * A real card top-up of the given size (a `topup_purchase` row tied to a
+ * payment intent, which is what `isRealCardCharge` counts). Gives the account
+ * what API keys need paid; `amountMinor` defaults to 500 RUB. The currency
+ * must exist (`seedCurrency`).
+ */
+export const seedCardPayment = async (
+  userId: string,
+  amountMinor = 50_000
+): Promise<void> => {
+  await db.insert(transaction).values({
+    userId,
+    type: "topup_purchase",
+    currencyCode: TEST_CURRENCY_CODE,
+    pool: "topup",
+    amount: amountMinor,
+    subscriptionBalanceAfter: 0,
+    topupBalanceAfter: amountMinor,
+    referenceType: "payment_intent",
+    referenceId: randomUUID(),
   });
 };
 

@@ -1,6 +1,8 @@
 import { unstable_rethrow } from "next/navigation";
 import { checkApiKeysFlag } from "@/app/api-keys/_lib/check-api-keys-flag";
+import type { ApiKeyListDto } from "@/client/shared/api/types";
 import { createServerCaller } from "@/server/api/_kit/server-caller";
+import { isTopupEnabled } from "@/server/flags";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { formatMoney } from "../_lib/format-money";
 
@@ -9,8 +11,26 @@ export type ApiCardData = {
   activeKeyCount: number | null;
   /** All keys' spend this month, formatted; null when the API has none. */
   spentThisMonthText: string | null;
-  /** True when keys need a subscription the account does not hold. */
-  isSubscriptionRequired: boolean;
+  /** Set when the account has not paid enough yet; the texts are formatted. */
+  purchaseProgress: {
+    paidText: string;
+    requiredText: string;
+    /** Whether a top-up is possible for this user. */
+    canTopUp: boolean;
+  } | null;
+};
+
+const formatPurchaseProgress = async (
+  payments: NonNullable<ApiKeyListDto["access"]["payments"]>,
+  canTopUp: boolean
+): Promise<{ paidText: string; requiredText: string; canTopUp: boolean }> => {
+  const minorUnits = await getMinorUnits(payments.required.currencyCode);
+
+  return {
+    paidText: formatMoney(payments.paid, minorUnits),
+    requiredText: formatMoney(payments.required, minorUnits),
+    canTopUp,
+  };
 };
 
 /**
@@ -24,7 +44,8 @@ export const loadApiCardData = async (): Promise<ApiCardData | null> => {
   }
 
   try {
-    const list = await createServerCaller().me.apiKeys.list();
+    const api = createServerCaller();
+    const [list, me] = await Promise.all([api.me.apiKeys.list(), api.me.get()]);
     if (list.access.state === "disabled") {
       return null;
     }
@@ -34,10 +55,19 @@ export const loadApiCardData = async (): Promise<ApiCardData | null> => {
       ? formatMoney(spent, await getMinorUnits(spent.currencyCode))
       : null;
 
+    const { payments } = list.access;
+    const canTopUp = (await isTopupEnabled()) && me.topup !== null;
+    const hasUnmetPurchase =
+      list.access.state === "purchase_required" && Boolean(payments);
+    const purchaseProgress =
+      hasUnmetPurchase && payments
+        ? await formatPurchaseProgress(payments, canTopUp)
+        : null;
+
     return {
       activeKeyCount: list.summary.activeCount,
       spentThisMonthText,
-      isSubscriptionRequired: list.access.state === "subscription_required",
+      purchaseProgress,
     };
   } catch (error) {
     // Next's own control flow (redirect, not-found, a dynamic bailout) is not a
@@ -48,7 +78,7 @@ export const loadApiCardData = async (): Promise<ApiCardData | null> => {
     return {
       activeKeyCount: null,
       spentThisMonthText: null,
-      isSubscriptionRequired: false,
+      purchaseProgress: null,
     };
   }
 };

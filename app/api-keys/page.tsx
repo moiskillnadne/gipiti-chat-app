@@ -20,7 +20,7 @@ export default async function ApiKeysPage() {
     notFound();
   }
 
-  const { apiKeys, balance } = await loadApiKeysPageData();
+  const { apiKeys, balance, canTopUp } = await loadApiKeysPageData();
 
   // The API itself says the feature is closed for this account.
   if (apiKeys.access.state === "disabled") {
@@ -38,6 +38,7 @@ export default async function ApiKeysPage() {
       <ApiKeysTopNav balanceText={balanceText} />
       <ApiKeysView
         balanceTotal={balance?.total ?? null}
+        canTopUp={canTopUp}
         currencyCode={currencyCode}
         email={session.user.email ?? null}
         initialData={apiKeys}

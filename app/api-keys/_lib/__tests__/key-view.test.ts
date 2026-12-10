@@ -47,7 +47,7 @@ describe("resolveAccessView", () => {
   it.each([
     ["available", "available"],
     ["email_not_verified", "gate"],
-    ["subscription_required", "gate"],
+    ["purchase_required", "gate"],
     ["no_balance", "gate"],
     ["disabled", "unavailable"],
     ["something_new", "unavailable"],
@@ -110,7 +110,7 @@ describe("resolveCreateBlock", () => {
 
   it.each([
     ["email_not_verified", "email_not_verified"],
-    ["subscription_required", "subscription_required"],
+    ["purchase_required", "purchase_required"],
     ["no_balance", "no_balance"],
     ["disabled", "unavailable"],
     ["something_new", "unavailable"],

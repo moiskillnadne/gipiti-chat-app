@@ -668,6 +668,12 @@ export const transaction = pgTable(
     userApiCreatedIdx: index("transaction_user_api_created_idx")
       .on(table.userId, table.createdAt)
       .where(sql`${table.apiKeyId} IS NOT NULL`),
+    // "How much has this account paid": card charges and refunds only.
+    userPaymentIdx: index("transaction_user_payment_idx")
+      .on(table.userId)
+      .where(
+        sql`${table.type} IN ('subscription_purchase', 'subscription_renewal', 'topup_purchase', 'refund')`
+      ),
     // The spend of a key this month: only the few rows made through a key.
     apiKeyCreatedIdx: index("transaction_api_key_created_idx")
       .on(table.apiKeyId, table.createdAt)

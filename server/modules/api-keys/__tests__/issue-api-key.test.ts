@@ -30,6 +30,11 @@ const TOKEN_VERSION = 4;
 const SECRET = "sk-gipiti-secret";
 const CREATED_AT = new Date("2026-12-07T11:32:00.000Z");
 
+const PAYMENTS = {
+  paid: { amountMinor: 50_000, currencyCode: "RUB" },
+  required: { amountMinor: 50_000, currencyCode: "RUB" },
+};
+
 const apiKeyRow = {
   id: "5a1e0f64-2b7c-4d3e-9a8b-0c1d2e3f4a5b",
   userId: USER_ID,
@@ -62,6 +67,7 @@ beforeEach(() => {
     state: "available",
     currencyCode: "RUB",
     email: EMAIL,
+    payments: PAYMENTS,
   });
   vi.mocked(checkApiKeyCreateRateLimit).mockResolvedValue({ success: true });
   vi.mocked(getRateLimitResetSeconds).mockReturnValue(90);
@@ -177,6 +183,7 @@ describe("issueApiKey", () => {
       state: "disabled",
       currencyCode: "RUB",
       email: EMAIL,
+      payments: PAYMENTS,
     });
 
     // Act
@@ -188,11 +195,7 @@ describe("issueApiKey", () => {
     expect(authenticateCredentials).not.toHaveBeenCalled();
   });
 
-  it.each([
-    "email_not_verified",
-    "subscription_required",
-    "no_balance",
-  ] as const)(
+  it.each(["email_not_verified", "no_balance"] as const)(
     "refuses with %s before the password is checked",
     async (state) => {
       // Arrange
@@ -200,6 +203,7 @@ describe("issueApiKey", () => {
         state,
         currencyCode: "RUB",
         email: EMAIL,
+        payments: PAYMENTS,
       });
 
       // Act
@@ -211,6 +215,29 @@ describe("issueApiKey", () => {
       expect(createApiKey).not.toHaveBeenCalled();
     }
   );
+
+  it("refuses with purchase_required and the numbers before the password is checked", async () => {
+    // Arrange
+    const paid = { amountMinor: 500, currencyCode: "RUB" };
+    vi.mocked(getApiKeyAccess).mockResolvedValue({
+      state: "purchase_required",
+      currencyCode: "RUB",
+      email: EMAIL,
+      payments: { paid, required: PAYMENTS.required },
+    });
+
+    // Act
+    const result = await issue();
+
+    // Assert
+    expect(result).toEqual({
+      kind: "purchase_required",
+      paid,
+      required: PAYMENTS.required,
+    });
+    expect(authenticateCredentials).not.toHaveBeenCalled();
+    expect(createApiKey).not.toHaveBeenCalled();
+  });
 
   it("is user_not_found when the account is gone", async () => {
     // Arrange

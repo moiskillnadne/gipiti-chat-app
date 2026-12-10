@@ -12,8 +12,8 @@ import {
   TIERED_ENTRY,
   UNPRICED_ENTRY,
 } from "@/server/integrations/ai-gateway/__tests__/catalog-fixtures";
+import { getApiPaymentProgress } from "@/server/modules/api-keys/get-api-payment-progress";
 import { generateApiKey } from "@/server/modules/api-keys/key-format";
-
 import {
   type ApiKeyAuthentication,
   authenticateApiKey,
@@ -23,7 +23,6 @@ import {
   type PublicApiRequestDeps,
 } from "@/server/modules/public-api/handle-models";
 import { recordApiKeyUse } from "@/server/modules/public-api/record-key-use";
-import { holdsSubscription } from "@/server/modules/subscription/holds-subscription";
 
 vi.mock("@/server/http/rate-limit", () => ({
   checkPublicApiKeyRateLimit: vi.fn(),
@@ -45,8 +44,8 @@ vi.mock(
     authenticateApiKey: vi.fn(),
   })
 );
-vi.mock("@/server/modules/subscription/holds-subscription", () => ({
-  holdsSubscription: vi.fn(),
+vi.mock("@/server/modules/api-keys/get-api-payment-progress", () => ({
+  getApiPaymentProgress: vi.fn(),
 }));
 vi.mock("@/server/modules/public-api/record-key-use", () => ({
   recordApiKeyUse: vi.fn(),
@@ -58,6 +57,12 @@ vi.mock("@/server/integrations/ai-gateway/catalog", async (importOriginal) => ({
   >()),
   getGatewayCatalog: vi.fn(),
 }));
+
+const progressOf = (paidMinor: number) => ({
+  paid: { amountMinor: paidMinor, currencyCode: "RUB" },
+  required: { amountMinor: 50_000, currencyCode: "RUB" },
+  isMet: paidMinor >= 50_000,
+});
 
 const USER_ID = "3f0c1b7e-7c0a-4a52-9d1b-1d2a3b4c5d6e";
 const KEY_ID = "5a1e0f64-2b7c-4d3e-9a8b-0c1d2e3f4a5b";
@@ -108,7 +113,7 @@ beforeEach(() => {
   vi.mocked(checkPublicApiKeyRateLimit).mockResolvedValue(ALLOWED);
   vi.mocked(checkPublicApiAccountRateLimit).mockResolvedValue(ALLOWED);
   vi.mocked(authenticateApiKey).mockReset().mockResolvedValue(AUTHENTICATED);
-  vi.mocked(holdsSubscription).mockResolvedValue(true);
+  vi.mocked(getApiPaymentProgress).mockResolvedValue(progressOf(50_000));
   getCatalog.mockResolvedValue(
     catalogOf(PLAIN_ENTRY, TIERED_ENTRY, UNPRICED_ENTRY)
   );
@@ -207,24 +212,20 @@ describe("GET /models, refusals", () => {
     expect(getCatalog).not.toHaveBeenCalled();
   });
 
-  it("answers 403 subscription_required for an owner without a subscription, not counted against the address", async () => {
+  it("lists the models for an owner under the payment threshold, without reading the payments", async () => {
     // Arrange
-    vi.mocked(holdsSubscription).mockResolvedValue(false);
+    vi.mocked(getApiPaymentProgress).mockResolvedValue(progressOf(0));
 
     // Act
     const response = await handleModelsRequest(request(), buildDeps());
 
     // Assert
-    expect(response.status).toBe(403);
-    expect(await response.json()).toMatchObject({
-      error: { code: "subscription_required", param: null },
-    });
-    expect(recordPublicApiBadKeyAttempt).not.toHaveBeenCalled();
-    expect(afterTasks).toHaveLength(0);
-    expect(getCatalog).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(getApiPaymentProgress).not.toHaveBeenCalled();
+    expect(afterTasks).toHaveLength(1);
   });
 
-  it("answers 429 for a key over its rate limit without reading the subscription", async () => {
+  it("answers 429 for a key over its rate limit without reading the payments", async () => {
     // Arrange
     vi.mocked(checkPublicApiKeyRateLimit).mockResolvedValue({
       success: false,
@@ -237,7 +238,7 @@ describe("GET /models, refusals", () => {
 
     // Assert
     expect(response.status).toBe(429);
-    expect(holdsSubscription).not.toHaveBeenCalled();
+    expect(getApiPaymentProgress).not.toHaveBeenCalled();
   });
 
   it.each(["unknown", "revoked", "expired"] as const)(

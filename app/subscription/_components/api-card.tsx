@@ -16,8 +16,12 @@ type ApiCardProps = {
   activeKeyCount: number | null;
   /** This month's spend of all keys, already formatted; null when unknown. */
   spentThisMonthText: string | null;
-  /** Keys need a subscription the account does not hold. */
-  isSubscriptionRequired?: boolean;
+  /** Set while the account has paid less than keys need; formatted texts. */
+  purchaseProgress?: {
+    paidText: string;
+    requiredText: string;
+    canTopUp: boolean;
+  } | null;
 };
 
 /**
@@ -27,10 +31,11 @@ type ApiCardProps = {
 export async function ApiCard({
   activeKeyCount,
   spentThisMonthText,
-  isSubscriptionRequired = false,
+  purchaseProgress = null,
 }: ApiCardProps) {
   const t = await getTranslations("apiKeys.card");
   const hasKeys = activeKeyCount !== null && activeKeyCount > 0;
+  const isPurchaseRequired = purchaseProgress !== null;
 
   return (
     <section aria-labelledby="api-card-title" className={styles.card}>
@@ -55,21 +60,25 @@ export async function ApiCard({
       </div>
       <div className={cardStyles.apiCard}>
         <p className={cardStyles.apiCardText}>
-          {isSubscriptionRequired ? t("subscriptionText") : t("text")}
+          {purchaseProgress
+            ? t(
+                purchaseProgress.canTopUp
+                  ? "purchaseText"
+                  : "purchaseTextSubscriptionOnly",
+                {
+                  paid: purchaseProgress.paidText,
+                  required: purchaseProgress.requiredText,
+                }
+              )
+            : t("text")}
         </p>
         <Link
           className={`${styles.btn} ${styles.btnOutline} ${styles.btnSm}`}
-          href={
-            isSubscriptionRequired ? MANAGE_SUBSCRIPTION_PATH : API_KEYS_PATH
-          }
+          href={isPurchaseRequired ? MANAGE_SUBSCRIPTION_PATH : API_KEYS_PATH}
         >
-          {hasKeys || isSubscriptionRequired ? (
-            <ArrowRightLineIcon />
-          ) : (
-            <KeyIcon />
-          )}
-          {isSubscriptionRequired && t("subscribe")}
-          {!isSubscriptionRequired && (hasKeys ? t("manage") : t("create"))}
+          {hasKeys || isPurchaseRequired ? <ArrowRightLineIcon /> : <KeyIcon />}
+          {isPurchaseRequired && t("subscribe")}
+          {!isPurchaseRequired && (hasKeys ? t("manage") : t("create"))}
         </Link>
       </div>
     </section>
