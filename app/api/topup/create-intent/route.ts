@@ -9,7 +9,6 @@ import type { TopupIntentResponse } from "@/lib/types";
 import { createTopupIntentRequestSchema } from "@/lib/validation/topup";
 import { db } from "@/server/db/connection";
 import { paymentIntent } from "@/server/db/schema";
-import { isTopupEnabled } from "@/server/flags";
 import { getClientIp } from "@/server/http/client-ip";
 import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
@@ -37,12 +36,6 @@ export async function POST(request: Request) {
   }
 
   recordLegacyHit("POST /api/topup/create-intent");
-
-  // Mirrors the dashboard button: while the rollout flag is off for this
-  // user, the endpoint does not exist for them.
-  if (!(await isTopupEnabled())) {
-    return Response.json({ error: "Top-up is not available" }, { status: 403 });
-  }
 
   try {
     // Fresh DB read — the session JWT copy of isTester is login-time and can

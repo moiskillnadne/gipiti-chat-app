@@ -4,7 +4,6 @@ import { expect, type Page, test } from "@playwright/test";
 import { genSaltSync, hashSync } from "bcrypt-ts";
 import { and, eq, inArray, like, lt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { encryptOverrides } from "flags";
 import postgres from "postgres";
 // Import schema types directly (schema doesn't have server-only)
 import {
@@ -342,21 +341,6 @@ const recordRequests = (page: Page): RecordedRequest[] => {
   return recorded;
 };
 
-/** Sets the top-up flag for this browser, as the local setup does with its override cookie. */
-const setTopupFlag = async (page: Page, isEnabled: boolean): Promise<void> => {
-  const value = await encryptOverrides(
-    { isTopupEnabled: isEnabled },
-    process.env.FLAGS_SECRET
-  );
-  await page.context().addCookies([
-    {
-      name: "vercel-flag-overrides",
-      value,
-      url: page.url(),
-    },
-  ]);
-};
-
 const signIn = async (page: Page, email: string): Promise<void> => {
   const loginPage = new LoginPage(page);
   await loginPage.goto();
@@ -472,8 +456,6 @@ test.describe("Billing pages on /api/v1", () => {
       topupPoolMinor: TOPUP_POOL_MINOR,
     });
     await signIn(page, email);
-    // The flag may default to on in a local environment: pin it off here.
-    await setTopupFlag(page, false);
 
     await page.goto("/subscription");
     const body = await textOf(page, "main");
@@ -481,11 +463,11 @@ test.describe("Billing pages on /api/v1", () => {
     expect(body).toContain("Подписаться");
     expect(body).toMatch(TOPUP_POOL_REGEX);
     expect(body).not.toContain("Следующий платёж");
-    // With the flag off, neither the button nor the copy offers a top-up.
-    expect(body).toContain("Тратьте остаток баланса или оформите подписку");
+    // The balance is in RUB, so the copy and the button offer a top-up.
+    expect(body).toContain("Тратьте остаток баланса, пополняйте его");
     await expect(
       page.getByRole("button", { name: "Пополнить баланс" })
-    ).toHaveCount(0);
+    ).toBeVisible();
 
     // Nothing to manage: the manage page sends the user back to the balance.
     await page.goto("/subscription/manage");
@@ -586,7 +568,6 @@ test.describe("Billing pages on /api/v1", () => {
     });
     await seedSubscription(account.userId, planCode);
     await signIn(page, email);
-    await setTopupFlag(page, true);
 
     await page.goto("/subscription");
     await page.getByRole("button", { name: "Пополнить баланс" }).click();
@@ -603,7 +584,6 @@ test.describe("Billing pages on /api/v1", () => {
       topupPoolMinor: TOPUP_POOL_MINOR,
     });
     await signIn(page, email);
-    await setTopupFlag(page, true);
 
     await page.goto("/subscription");
     await page.getByRole("button", { name: "Пополнить баланс" }).click();
@@ -692,7 +672,6 @@ test.describe("Billing pages on /api/v1", () => {
     await seedSpendAndCharges(account.userId, planCode);
     await seedCardlessRenewal(account.userId);
     await signIn(page, email);
-    await setTopupFlag(page, true);
 
     await page.goto("/subscription");
     await page.getByRole("button", { name: "Пополнить баланс" }).click();
@@ -718,7 +697,6 @@ test.describe("Billing pages on /api/v1", () => {
       currencyCode: SECOND_CURRENCY_CODE,
     });
     await signIn(page, email);
-    await setTopupFlag(page, true);
 
     await page.goto("/subscription");
 

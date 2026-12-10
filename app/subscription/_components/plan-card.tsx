@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { MoneyDto } from "@/client/shared/api/types";
 import { minorToMajorUnits } from "@/lib/billing/money";
 import { getTranslations } from "@/lib/i18n/translate";
-import { isTopupEnabled } from "@/server/flags";
 import type { BalanceViewState } from "@/server/modules/subscription/subscription-state";
 import { cn } from "../../../lib/utils";
 import styles from "./dashboard.module.css";
@@ -42,11 +41,8 @@ export async function PlanCard({
   topupMinorUnits,
   dimmed = false,
 }: PlanCardProps) {
-  const [t, isTopupOn] = await Promise.all([
-    getTranslations("auth.subscription.balance.plan"),
-    isTopupEnabled(),
-  ]);
-  const showTopup = isTopupOn && topupMin !== null;
+  const t = await getTranslations("auth.subscription.balance.plan");
+  const showTopup = topupMin !== null;
   const cardClass = [styles.card, dimmed ? styles.cardDimmed : ""]
     .filter(Boolean)
     .join(" ");

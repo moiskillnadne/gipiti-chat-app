@@ -17,7 +17,6 @@ vi.mock("@/server/modules/email/send-api-key-created", () => ({
 }));
 vi.mock("@/server/flags", () => ({
   isSignupEnabled: vi.fn(),
-  isTopupEnabled: { run: vi.fn() },
 }));
 vi.mock("@/server/modules/auth/cookie-session", () => ({
   getCookieSessionUserId: vi.fn(),

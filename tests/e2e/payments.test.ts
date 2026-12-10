@@ -11,7 +11,6 @@ import {
 import { genSaltSync, hashSync } from "bcrypt-ts";
 import { and, eq, like, lt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { encryptOverrides } from "flags";
 import postgres from "postgres";
 // Import schema types directly (schema doesn't have server-only)
 import {
@@ -242,17 +241,6 @@ const signIn = async (page: Page, email: string): Promise<void> => {
   await loginPage.goto();
   await loginPage.login(email, SEED_PASSWORD);
   await page.waitForURL(CHAT_URL_REGEX, { timeout: TIMEOUTS.formSubmission });
-};
-
-/** Turns the top-up flag on for this browser, as the local setup does with its override cookie. */
-const enableTopupFlag = async (page: Page): Promise<void> => {
-  const value = await encryptOverrides(
-    { isTopupEnabled: true },
-    process.env.FLAGS_SECRET
-  );
-  await page
-    .context()
-    .addCookies([{ name: "vercel-flag-overrides", value, url: page.url() }]);
 };
 
 /** Serves the fake widget script in place of CloudPayments' own. */
@@ -570,9 +558,7 @@ test.describe("Payments on /api/v1/payment-intents", () => {
   test("a top-up sends minor units, opens the widget with the answer and shows the credited balance", async ({
     page,
   }) => {
-    // The create and status calls are answered here: the server decides the
-    // top-up flag with `isTopupEnabled.run({ identify })`; not verified that the
-    // override cookie reaches `run`, and a test must not turn a real flag on.
+    // The create and status calls are answered here, so no real intent is made.
     account = await seedAccount(email);
     await seedActiveSubscription(account.userId, planId);
     await installFakeWidget(page);
@@ -622,7 +608,6 @@ test.describe("Payments on /api/v1/payment-intents", () => {
       });
     });
     await signIn(page, email);
-    await enableTopupFlag(page);
     await page.goto("/subscription");
 
     const request = await submitTopup(page, TOPUP_AMOUNT_MAJOR);

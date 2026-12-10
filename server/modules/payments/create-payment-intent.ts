@@ -43,8 +43,6 @@ export type CreatePaymentIntentInput = {
   /** Already checked for shape by the caller. */
   idempotencyKey: string;
   request: PaymentIntentRequest;
-  /** The `isTopupEnabled` flag, evaluated for this user. */
-  isTopupEnabled: boolean;
 };
 
 type RefusedEligibility = Exclude<IntentEligibility, { status: "eligible" }>;
@@ -217,7 +215,6 @@ export const createPaymentIntent = async ({
   userId,
   idempotencyKey,
   request,
-  isTopupEnabled,
 }: CreatePaymentIntentInput): Promise<CreatePaymentIntentResult> => {
   const now = Date.now();
   const user = await getUserById(userId);
@@ -240,11 +237,7 @@ export const createPaymentIntent = async ({
     return answerExisting(earlier);
   }
 
-  const eligibility = await checkIntentEligibility({
-    user,
-    request,
-    isTopupEnabled,
-  });
+  const eligibility = await checkIntentEligibility({ user, request });
   if (eligibility.status !== "eligible") {
     return eligibility;
   }

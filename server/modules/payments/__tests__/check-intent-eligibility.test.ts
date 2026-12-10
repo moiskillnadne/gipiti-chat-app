@@ -80,7 +80,6 @@ describe("checkIntentEligibility for a subscription", () => {
     const result = await checkIntentEligibility({
       user: user(),
       request: SUBSCRIPTION_REQUEST,
-      isTopupEnabled: false,
     });
 
     // Assert
@@ -104,7 +103,6 @@ describe("checkIntentEligibility for a subscription", () => {
     const result = await checkIntentEligibility({
       user: user(),
       request: SUBSCRIPTION_REQUEST,
-      isTopupEnabled: false,
     });
 
     // Assert
@@ -119,7 +117,6 @@ describe("checkIntentEligibility for a subscription", () => {
     const result = await checkIntentEligibility({
       user: user(),
       request: SUBSCRIPTION_REQUEST,
-      isTopupEnabled: false,
     });
 
     // Assert
@@ -139,7 +136,6 @@ describe("checkIntentEligibility for a subscription", () => {
     const result = await checkIntentEligibility({
       user: user(),
       request: SUBSCRIPTION_REQUEST,
-      isTopupEnabled: false,
     });
 
     // Assert
@@ -154,7 +150,6 @@ describe("checkIntentEligibility for a subscription", () => {
     const result = await checkIntentEligibility({
       user: user(),
       request: SUBSCRIPTION_REQUEST,
-      isTopupEnabled: false,
     });
 
     // Assert
@@ -171,7 +166,6 @@ describe("checkIntentEligibility for a subscription", () => {
     const result = await checkIntentEligibility({
       user: user({ isTester: false }),
       request: { kind: "subscription", planCode: "tester_paid" },
-      isTopupEnabled: false,
     });
 
     // Assert
@@ -188,7 +182,6 @@ describe("checkIntentEligibility for a subscription", () => {
     const result = await checkIntentEligibility({
       user: user({ isTester: true }),
       request: { kind: "subscription", planCode: "tester_paid" },
-      isTopupEnabled: false,
     });
 
     // Assert
@@ -211,7 +204,6 @@ describe("checkIntentEligibility for a subscription", () => {
       const result = await checkIntentEligibility({
         user: user(),
         request: SUBSCRIPTION_REQUEST,
-        isTopupEnabled: false,
       });
 
       // Assert
@@ -237,7 +229,6 @@ describe("checkIntentEligibility for a subscription", () => {
       const result = await checkIntentEligibility({
         user: user(),
         request: SUBSCRIPTION_REQUEST,
-        isTopupEnabled: false,
       });
 
       // Assert
@@ -256,7 +247,6 @@ describe("checkIntentEligibility for a top-up", () => {
     const result = await checkIntentEligibility({
       user: user(),
       request: topupRequest(75_000),
-      isTopupEnabled: true,
     });
 
     // Assert
@@ -266,18 +256,6 @@ describe("checkIntentEligibility for a top-up", () => {
       amountMinor: 75_000,
       currencyCode: "RUB",
     });
-  });
-
-  it("answers topup_unavailable while the feature is off", async () => {
-    // Act
-    const result = await checkIntentEligibility({
-      user: user(),
-      request: topupRequest(75_000),
-      isTopupEnabled: false,
-    });
-
-    // Assert
-    expect(result).toEqual({ status: "topup_unavailable" });
   });
 
   it("answers topup_unavailable for a balance that is not in RUB", async () => {
@@ -293,7 +271,6 @@ describe("checkIntentEligibility for a top-up", () => {
     const result = await checkIntentEligibility({
       user: user(),
       request: topupRequest(75_000),
-      isTopupEnabled: true,
     });
 
     // Assert
@@ -322,7 +299,6 @@ describe("checkIntentEligibility for a top-up", () => {
       const result = await checkIntentEligibility({
         user: user(),
         request: topupRequest(75_000),
-        isTopupEnabled: true,
       });
 
       // Assert
@@ -344,7 +320,6 @@ describe("checkIntentEligibility for a top-up", () => {
       const result = await checkIntentEligibility({
         user: user(),
         request: topupRequest(amountMinor),
-        isTopupEnabled: true,
       });
 
       // Assert
@@ -361,7 +336,6 @@ describe("checkIntentEligibility for a top-up", () => {
     const result = await checkIntentEligibility({
       user: user({ isTester: true }),
       request: topupRequest(100),
-      isTopupEnabled: true,
     });
 
     // Assert

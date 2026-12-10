@@ -1,16 +1,12 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
-  DEFAULT_CURRENCY_CODE,
   TOPUP_MAX_MAJOR_UNITS,
   TOPUP_MIN_MAJOR_UNITS,
   TOPUP_TESTER_MIN_MAJOR_UNITS,
 } from "@/lib/billing/constants";
-import { toMeDto } from "@/server/api/v1/_mappers/me";
+import type { Me } from "@/server/api/v1/_schemas/me";
+import { loadMe } from "@/server/api/v1/me/load-me";
 import { seedUserInCurrency } from "@/server/modules/billing/__integration__/seed-billing-data";
-import { getBalance } from "@/server/modules/billing/balance";
-import { getMinorUnits } from "@/server/modules/billing/currencies";
-import { getTopupBounds } from "@/server/modules/billing/topup-bounds";
-import { getUserById } from "@/server/modules/users/queries/get-by-id";
 import {
   closeDatabaseConnection,
   resetMoneyTables,
@@ -19,30 +15,14 @@ import {
 
 const MINOR_UNITS_PER_MAJOR = 100;
 
-/**
- * `loadMe` without the feature flag, which needs the Next.js runtime: the
- * same reads, the same bounds, the same mapper.
- */
-const loadMeWithoutFlag = async (userId: string) => {
-  const [user, balance] = await Promise.all([
-    getUserById(userId),
-    getBalance(userId),
-  ]);
-  if (!user) {
+/** `loadMe` for a seeded user, who must exist. */
+const loadSeededMe = async (userId: string): Promise<Me> => {
+  const me = await loadMe(userId);
+  if (!me) {
     throw new Error("seeded user is missing");
   }
 
-  return toMeDto({
-    user,
-    hasActiveSubscription: false,
-    balance,
-    isTopupEnabled: true,
-    topupBounds: getTopupBounds({
-      isTester: user.isTester,
-      minorUnits: await getMinorUnits(DEFAULT_CURRENCY_CODE),
-      balanceCurrencyCode: balance?.currencyCode ?? null,
-    }),
-  });
+  return me;
 };
 
 describe("the top-up bounds of GET /me against a real database", () => {
@@ -61,9 +41,10 @@ describe("the top-up bounds of GET /me against a real database", () => {
     const userId = await seedUserInCurrency({ currencyCode: "RUB" });
 
     // Act
-    const me = await loadMeWithoutFlag(userId);
+    const me = await loadSeededMe(userId);
 
     // Assert
+    expect(me.features.topup).toBe(true);
     expect(me.topup).toEqual({
       min: {
         amountMinor: TOPUP_MIN_MAJOR_UNITS * MINOR_UNITS_PER_MAJOR,
@@ -84,7 +65,7 @@ describe("the top-up bounds of GET /me against a real database", () => {
     });
 
     // Act
-    const me = await loadMeWithoutFlag(userId);
+    const me = await loadSeededMe(userId);
 
     // Assert
     expect(me.topup?.min.amountMinor).toBe(
@@ -100,10 +81,11 @@ describe("the top-up bounds of GET /me against a real database", () => {
     const userId = await seedUserInCurrency({ currencyCode: "USD" });
 
     // Act
-    const me = await loadMeWithoutFlag(userId);
+    const me = await loadSeededMe(userId);
 
     // Assert
     expect(me.balance?.total.currencyCode).toBe("USD");
     expect(me.topup).toBeNull();
+    expect(me.features.topup).toBe(false);
   });
 });

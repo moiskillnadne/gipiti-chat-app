@@ -9,7 +9,6 @@ import {
 } from "@/server/modules/billing/subscriptions";
 import { getUserById } from "@/server/modules/users/queries/get-by-id";
 import type { PaymentIntent, Subscription, User } from "@/server/db/schema";
-import { isTopupEnabled } from "@/server/flags";
 import { checkPaymentStatusRateLimit } from "@/server/http/rate-limit";
 import {
   getLatestSubscription,
@@ -50,7 +49,6 @@ const { selectResults, insertValues, dbMock } = vi.hoisted(() => {
 });
 
 vi.mock("@/server/modules/auth/next-auth", () => ({ auth: vi.fn() }));
-vi.mock("@/server/flags", () => ({ isTopupEnabled: vi.fn() }));
 vi.mock("@/server/http/legacy-hit", () => ({ recordLegacyHit: vi.fn() }));
 vi.mock("@/server/http/rate-limit", () => ({
   checkPaymentStatusRateLimit: vi.fn(),
@@ -73,10 +71,6 @@ vi.mock("@/server/modules/subscription/get-latest-subscription", () => ({
 
 // `auth` is overloaded (route wrapper and session getter); tests use the getter.
 const mockedAuth = vi.mocked(auth as unknown as () => Promise<Session | null>);
-// The flag is a callable with SDK metadata attached; the routes only call it.
-const mockedIsTopupEnabled = vi.mocked(
-  isTopupEnabled as unknown as () => Promise<boolean>
-);
 
 const NOW = new Date("2030-01-01T00:00:00.000Z");
 const INTENT_TTL_MS = 30 * 60 * 1000;
@@ -167,10 +161,9 @@ const arrangeSession = (): void => {
   } as Session);
 };
 
-/** A signed-in subscriber with a RUB balance and the top-up flag on. */
+/** A signed-in subscriber with a RUB balance. */
 const arrangeTopupEligibleUser = (): void => {
   arrangeSession();
-  mockedIsTopupEnabled.mockResolvedValue(true);
   vi.mocked(getUserById).mockResolvedValue({
     id: USER_ID,
     isTester: false,
@@ -268,24 +261,6 @@ describe("POST /api/topup/create-intent", () => {
     // Assert
     expect(response.status).toBe(401);
     expect(await response.text()).toBe("Unauthorized");
-    expect(mockedIsTopupEnabled).not.toHaveBeenCalled();
-  });
-
-  it("answers 403 while the top-up flag is off for the user", async () => {
-    // Arrange
-    arrangeTopupEligibleUser();
-    mockedIsTopupEnabled.mockResolvedValue(false);
-
-    // Act
-    const response = await topupCreateIntentPost(
-      createTopupIntentRequest(JSON.stringify({ amount: TOPUP_AMOUNT_MAJOR }))
-    );
-
-    // Assert
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: "Top-up is not available" });
-    expect(getUserById).not.toHaveBeenCalled();
-    expect(dbMock.insert).not.toHaveBeenCalled();
   });
 
   it.each([

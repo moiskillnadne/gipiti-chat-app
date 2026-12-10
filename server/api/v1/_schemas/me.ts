@@ -27,11 +27,12 @@ export const meSchema = z.object({
     .meta({ description: "Null until the account has a balance row." }),
   topup: z.object({ min: moneySchema, max: moneySchema }).nullable().meta({
     description:
-      "The smallest and the largest one-time top-up this user may make, in the currency the payment widget charges. The amount must be a whole number of major units (750 RUB is accepted, 750.50 is refused). Null when the balance is in another currency, where a top-up is refused. A top-up is offered when `features.topup` is true and this is not null, with or without a subscription. A tester's minimum is lower.",
+      "The smallest and the largest one-time top-up this user may make, in the currency the payment widget charges. The amount must be a whole number of major units (750 RUB is accepted, 750.50 is refused). Null when the balance is in another currency, where a top-up is refused. A top-up is offered when this is not null, with or without a subscription. A tester's minimum is lower.",
   }),
   features: z.object({
     topup: z.boolean().meta({
-      description: "One-time balance top-up is offered to this user.",
+      description:
+        "One-time balance top-up is offered to this user (the balance is in RUB). Always equal to `topup` being non-null.",
     }),
   }),
 });

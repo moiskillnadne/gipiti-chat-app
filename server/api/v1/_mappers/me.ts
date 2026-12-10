@@ -7,7 +7,6 @@ type MeInput = {
   user: User;
   hasActiveSubscription: boolean;
   balance: BalanceSummary | null;
-  isTopupEnabled: boolean;
   topupBounds: TopupBounds | null;
 };
 
@@ -27,7 +26,6 @@ export const toMeDto = ({
   user,
   hasActiveSubscription,
   balance,
-  isTopupEnabled,
   topupBounds,
 }: MeInput): Me => ({
   id: user.id,
@@ -48,5 +46,5 @@ export const toMeDto = ({
         },
       }
     : null,
-  features: { topup: isTopupEnabled },
+  features: { topup: topupBounds !== null },
 });

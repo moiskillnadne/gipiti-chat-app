@@ -100,7 +100,6 @@ const run = (
     userId: USER_ID,
     idempotencyKey: KEY,
     request: TOPUP_REQUEST,
-    isTopupEnabled: true,
     ...overrides,
   });
 

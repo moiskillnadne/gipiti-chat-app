@@ -1,6 +1,6 @@
 ---
 date: 2026-12-09
-status: accepted
+status: done
 branch: feat/api-keys-paid-threshold
 session: f72841e7-0cb6-46ea-8657-a1138dba96c6
 ---

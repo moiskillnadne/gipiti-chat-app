@@ -97,7 +97,6 @@ describe("POST /payment-intents against a real database", () => {
       userId,
       idempotencyKey,
       request: { kind: "topup", amountMinor },
-      isTopupEnabled: true,
     });
 
   const requestSubscription = (
@@ -108,7 +107,6 @@ describe("POST /payment-intents against a real database", () => {
       userId,
       idempotencyKey,
       request: { kind: "subscription", planCode },
-      isTopupEnabled: false,
     });
 
   const intentRowsOf = async (userId: string) =>
@@ -537,7 +535,6 @@ describe("POST /payment-intents against a real database", () => {
         userId,
         idempotencyKey: newKey(),
         request: { kind: "subscription", planCode: "no_such_plan" },
-        isTopupEnabled: false,
       });
 
       // Assert

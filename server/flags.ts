@@ -36,20 +36,6 @@ const identifyUser = dedupe(
   }
 );
 
-export const isTopupEnabled = flag<boolean, UserEntities>({
-  key: "isTopupEnabled",
-  description: "Controls whether one-time balance top-up is available",
-  // Fail closed: the rollout is gated to allowlisted users while the
-  // purchase flow is verified in production.
-  defaultValue: false,
-  options: [
-    { value: false, label: "Off" },
-    { value: true, label: "On" },
-  ],
-  identify: identifyUser,
-  adapter: vercelAdapter(),
-});
-
 export const isApiKeysEnabled = flag<boolean, UserEntities>({
   key: "isApiKeysEnabled",
   description: "Controls whether API keys and the public API are available",

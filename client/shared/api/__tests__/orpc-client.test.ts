@@ -9,7 +9,7 @@ import {
   isApiError,
 } from "@/client/shared/api/errors";
 import { api } from "@/client/shared/api/orpc-client";
-import { isSignupEnabled, isTopupEnabled } from "@/server/flags";
+import { isSignupEnabled } from "@/server/flags";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 import { requestPasswordReset } from "@/server/modules/auth/request-password-reset";
 import { resolveBearerSession } from "@/server/modules/auth/sessions";
@@ -24,7 +24,6 @@ vi.mock("@/server/modules/email/send-api-key-created", () => ({
 }));
 vi.mock("@/server/flags", () => ({
   isSignupEnabled: vi.fn(),
-  isTopupEnabled: { run: vi.fn() },
 }));
 vi.mock("@/server/modules/auth/cookie-session", () => ({
   getCookieSessionUserId: vi.fn(),
@@ -84,7 +83,6 @@ describe("the web API client against the real v1 route handler", () => {
     vi.mocked(getCookieSessionUserId).mockResolvedValue(null);
     vi.mocked(resolveBearerSession).mockResolvedValue(null);
     vi.mocked(isSignupEnabled).mockResolvedValue(true);
-    vi.mocked(isTopupEnabled.run).mockResolvedValue(false);
     vi.mocked(getMinorUnits).mockResolvedValue(2);
   });
 

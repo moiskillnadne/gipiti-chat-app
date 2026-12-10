@@ -5,7 +5,6 @@ import {
   toPaymentIntentStatusDto,
 } from "@/server/api/v1/_mappers/payment-intent";
 import { v1 } from "@/server/api/v1/implementer";
-import { isTopupEnabled } from "@/server/flags";
 import { getCloudPaymentsPublicId } from "@/server/integrations/cloudpayments/cloudpayments-config";
 import { createPaymentIntent } from "@/server/modules/payments/create-payment-intent";
 import { getPaymentIntentStatus } from "@/server/modules/payments/get-payment-intent-status";
@@ -42,11 +41,6 @@ export const paymentIntentsRouter = {
           body.kind === "subscription"
             ? { kind: "subscription", planCode: body.planCode }
             : { kind: "topup", amountMinor: body.amountMinor },
-        // Evaluated for this user explicitly: a bearer caller has no cookie.
-        isTopupEnabled:
-          body.kind === "topup"
-            ? await isTopupEnabled.run({ identify: { user: { id: userId } } })
-            : false,
       });
 
       switch (result.status) {

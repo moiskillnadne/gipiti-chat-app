@@ -12,7 +12,7 @@ const SUBSCRIBE_HREF = "/manage-subscription";
 export type FreeSideCardProps = {
   welcomeAmount: string;
   state: BalanceViewState;
-  /** The flag is on for the user and the balance can be topped up. */
+  /** The balance can be topped up. */
   canTopUp: boolean;
   topupMin: MoneyDto | null;
   /** Minor-unit exponent of `topupMin.currencyCode`. */

@@ -9,7 +9,6 @@ import { formatCurrency, majorToMinorUnits } from "@/lib/billing/money";
 import { getTranslations } from "@/lib/i18n/translate";
 import { ONBOARDING_QUIZ_KEY } from "@/lib/quiz/types";
 import { formatRelativeRu, formatRuDateTime } from "@/lib/utils/format-billing";
-import { isTopupEnabled } from "@/server/flags";
 import { auth } from "@/server/modules/auth/next-auth";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { getQuizResponse } from "@/server/modules/quiz/queries/get-quiz-response";
@@ -44,18 +43,16 @@ export default async function SubscriptionPage() {
   }
 
   // The API card is an extra: its loader never throws, so it cannot break the page.
-  const [data, onboardingQuizResponse, apiCardData, isTopupOn] =
-    await Promise.all([
-      loadBalancePageData(),
-      getQuizResponse({
-        userId: session.user.id,
-        quizKey: ONBOARDING_QUIZ_KEY,
-      }),
-      loadApiCardData(),
-      isTopupEnabled(),
-    ]);
+  const [data, onboardingQuizResponse, apiCardData] = await Promise.all([
+    loadBalancePageData(),
+    getQuizResponse({
+      userId: session.user.id,
+      quizKey: ONBOARDING_QUIZ_KEY,
+    }),
+    loadApiCardData(),
+  ]);
   const { balance, subscription, spendHistory, topup } = data;
-  const canTopUp = isTopupOn && topup !== null;
+  const canTopUp = topup !== null;
 
   const t = await getTranslations("auth.subscription.balance");
   const now = new Date();
