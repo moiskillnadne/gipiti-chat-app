@@ -15,6 +15,8 @@ type TopUpButtonProps = {
   minorUnits: number;
   /** Fills the width of its container (the free card's stacked buttons). */
   isFullWidth?: boolean;
+  /** The top-up widget also offers SBP, T-Pay and SberPay. */
+  hasAlternativePaymentMethods: boolean;
 };
 
 /**
@@ -27,6 +29,7 @@ export function TopUpButton({
   minAmountMajor,
   minorUnits,
   isFullWidth = false,
+  hasAlternativePaymentMethods,
 }: TopUpButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const t = useTranslations("auth.subscription.balance.topup");
@@ -46,6 +49,7 @@ export function TopUpButton({
         {t("button")}
       </button>
       <TopUpDialog
+        hasAlternativePaymentMethods={hasAlternativePaymentMethods}
         isOpen={isOpen}
         minAmountMajor={minAmountMajor}
         minorUnits={minorUnits}

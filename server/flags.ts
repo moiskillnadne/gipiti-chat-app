@@ -50,6 +50,19 @@ export const isApiKeysEnabled = flag<boolean, UserEntities>({
   adapter: vercelAdapter(),
 });
 
+export const isTopupAltPaymentsEnabled = flag<boolean, UserEntities>({
+  key: "isTopupAltPaymentsEnabled",
+  description:
+    "Controls whether the top-up widget offers SBP, T-Pay and SberPay",
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
 export const isVoiceInputEnabled = flag<boolean, UserEntities>({
   key: "isVoiceInputEnabled",
   description:

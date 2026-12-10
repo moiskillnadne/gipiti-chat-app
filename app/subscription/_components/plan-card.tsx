@@ -32,6 +32,8 @@ type PlanCardProps = {
   /** Minor-unit exponent of `topupMin.currencyCode` (not of the balance's currency). */
   topupMinorUnits: number;
   dimmed?: boolean;
+  /** The top-up widget also offers SBP, T-Pay and SberPay. */
+  hasAlternativePaymentMethods: boolean;
 };
 
 export async function PlanCard({
@@ -40,6 +42,7 @@ export async function PlanCard({
   topupMin,
   topupMinorUnits,
   dimmed = false,
+  hasAlternativePaymentMethods,
 }: PlanCardProps) {
   const t = await getTranslations("auth.subscription.balance.plan");
   const showTopup = topupMin !== null;
@@ -102,6 +105,7 @@ export async function PlanCard({
       <div className={styles.planActions}>
         {showTopup && (
           <TopUpButton
+            hasAlternativePaymentMethods={hasAlternativePaymentMethods}
             minAmountMajor={minorToMajorUnits(
               topupMin.amountMinor,
               topupMinorUnits

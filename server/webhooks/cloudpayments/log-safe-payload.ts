@@ -17,6 +17,7 @@ const SAFE_PAYLOAD_FIELDS = [
   "SubscriptionId",
   "TestMode",
   "GatewayName",
+  "PaymentMethod",
 ] as const;
 
 /**
@@ -107,7 +108,8 @@ export const toLogSafeData = (rawData: unknown): LogSafeData | null => {
 
 /**
  * What may be logged from a CloudPayments notification: ids, amount, currency,
- * operation, status, test mode, gateway, and the session, plan and kind from
+ * operation, status, test mode, gateway, payment method (it names a method,
+ * not a person or a card), and the session, plan and kind from
  * `Data`. Card data, the recurrent token, the payer's email, name, IP address
  * and location, the auth code and the receipt are never returned.
  *
