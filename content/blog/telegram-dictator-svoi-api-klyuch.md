@@ -42,7 +42,7 @@ Dictator — ИИ-агент от Telegram для macOS. Он запускает
 | Поле в Dictator | Что ввести |
 | --- | --- |
 | Название (необязательно) | `GIPITI` |
-| Адрес, например https://api.example.com/v1 | `https://api.gipiti.ru/v1` |
+| Адрес (в поле подсказка `https://api.example.com/v1`) | `https://api.gipiti.ru/v1` |
 | Модель (пусто — первая) | идентификатор модели, например `sonnet-5.5` |
 | Ключ API (необязательно) | ваш ключ `sk-gipiti-…` |
 | API | «Авто» |
