@@ -23,8 +23,8 @@ date. The gaps:
 - Articles have no breadcrumb markup; the cover image, the largest element of the first screen,
   loads lazily.
 
-New titles and descriptions for the posts are not part of this change: they go to the owner as a
-list for approval.
+New titles and descriptions for the posts went to the owner as a list; he approved it on
+11.12.2026 and it is change 7 below.
 
 ## What changes
 
@@ -49,6 +49,10 @@ list for approval.
 6. **Cover loading.** `components/blog/blog-image.tsx` takes an optional flag that makes the
    image load eagerly with high priority; the article cover and the featured card of `/blog` set
    it.
+7. **Titles and descriptions (added after the owner's approval).** Seven titles shortened to at
+   most 69 characters with the " | GIPITI" suffix, and five descriptions rewritten to about 150
+   characters so the offer is not cut off in search results. Frontmatter only, except the link
+   text in two posts that quoted an old title. The `updated` dates are left as they were.
 
 ## Order of work
 
@@ -67,7 +71,7 @@ pages, then the strings and styles.
 
 ## Out of scope
 
-Tag pages, new titles and descriptions, in-text links inside the posts, covers for the API guides,
+Tag pages, in-text links inside the posts, covers for the API guides,
 a "related" section in the markdown view.
 
 ## Verification
