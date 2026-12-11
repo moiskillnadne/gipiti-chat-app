@@ -216,14 +216,14 @@ describe("runVideoGeneration through a language model (Gemini Omni)", () => {
         content: [
           {
             type: "text",
-            text: "a fox running\n\nGenerate a 4 second 9:16 video.",
+            text: "a fox running\n\nGenerate a 4 second 9:16 video. The video must be exactly 4 seconds long in 9:16 aspect ratio; ignore any other length or aspect ratio mentioned above.",
           },
         ],
       },
     ]);
   });
 
-  it("puts the asked length in a system prompt and caps no output tokens", async () => {
+  it("sends no system instructions (the gateway refuses them) and caps no output tokens", async () => {
     streamTextMock.mockReturnValue(streamOf([videoFile(), finishStep("0.5")]));
 
     await runVideoGeneration(
@@ -232,10 +232,10 @@ describe("runVideoGeneration through a language model (Gemini Omni)", () => {
     );
 
     const call = streamTextMock.mock.calls[0][0];
-    expect(call.instructions).toContain("exactly 8 seconds");
-    expect(call.instructions).toContain("16:9");
-    expect(call.instructions).toContain("Ignore any other length");
+    expect(call).not.toHaveProperty("instructions");
+    expect(call).not.toHaveProperty("system");
     expect(call).not.toHaveProperty("maxOutputTokens");
+    expect(call.messages[0].content[0].text).toContain("exactly 8 seconds");
   });
 
   it("attaches the current message's image and drops the ratio from the prompt", async () => {
@@ -248,7 +248,10 @@ describe("runVideoGeneration through a language model (Gemini Omni)", () => {
 
     const [turn] = streamTextMock.mock.calls[0][0].messages;
     expect(turn.content).toEqual([
-      { type: "text", text: "a fox running\n\nGenerate a 4 second video." },
+      {
+        type: "text",
+        text: "a fox running\n\nGenerate a 4 second video. The video must be exactly 4 seconds long; ignore any other length mentioned above.",
+      },
       { type: "image", image: IMAGE_BYTES, mediaType: "image/png" },
     ]);
     expect(fetchAttachmentBytesMock).toHaveBeenCalledWith(IMAGE_URL, {
@@ -454,6 +457,61 @@ describe("runVideoGeneration through a language model (Gemini Omni)", () => {
       expect.objectContaining({ usdCost: 0.5 }),
       expect.any(String)
     );
+  });
+
+  it("warns once when the reported cost is above the estimate", async () => {
+    streamTextMock.mockReturnValue(streamOf([videoFile(), finishStep("1.8")]));
+
+    await runVideoGeneration(buildContext({ model }), buildWriter().writer);
+
+    const calls = vi
+      .mocked(console.warn)
+      .mock.calls.filter(([message]) =>
+        String(message).includes("omni cost above the estimate")
+      );
+    expect(calls).toHaveLength(1);
+    expect(calls[0][1]).toMatchObject({
+      chatId: "chat-1",
+      modelId: model,
+      costUsd: 1.8,
+      estimatedCostUsd: 1.5,
+    });
+  });
+
+  it("does not warn when the cost is within the estimate, or after a stop within it", async () => {
+    const ctx = buildContext({ model });
+    streamTextMock.mockReturnValue(
+      streamOf([videoFile(), finishStep("0.56")], () =>
+        ctx.turnAbort.requestAbort()
+      )
+    );
+
+    await runVideoGeneration(ctx, buildWriter().writer);
+
+    expect(
+      vi
+        .mocked(console.warn)
+        .mock.calls.some(([message]) =>
+          String(message).includes("omni cost above the estimate")
+        )
+    ).toBe(false);
+  });
+
+  it("warns after a stop too when the cost is above the estimate", async () => {
+    const ctx = buildContext({ model });
+    streamTextMock.mockReturnValue(
+      streamOf([videoFile(), finishStep("1.6")], () =>
+        ctx.turnAbort.requestAbort()
+      )
+    );
+
+    await runVideoGeneration(ctx, buildWriter().writer);
+
+    expect(console.warn).toHaveBeenCalledWith(
+      "[video-generation] omni cost above the estimate",
+      expect.objectContaining({ costUsd: 1.6 })
+    );
+    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
   });
 
   it("abandons a read that outlives the deadline and charges nothing when no cost was seen", async () => {

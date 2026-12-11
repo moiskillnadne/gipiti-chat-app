@@ -45,7 +45,10 @@ export type OmniVideoResult = {
 /**
  * Gemini Omni takes the clip's length and shape from the prompt, not from an
  * option (probed 2026-12-11: "a 4 second video" gave 4.03 s, "an 8 second
- * vertical 9:16 video" gave 720x1280 and 8.04 s, no length gave 10 s).
+ * vertical 9:16 video" gave 720x1280 and 8.04 s, no length gave 10 s). It
+ * refuses system instructions (400), and it follows a length the user writes
+ * ("30 s" gave 15 s) over a plain suffix, so the constraint comes after the
+ * user's text and says it overrides anything above.
  */
 export const buildOmniPrompt = ({
   prompt,
@@ -56,20 +59,9 @@ export const buildOmniPrompt = ({
   "prompt" | "durationSeconds" | "aspectRatio"
 >): string => {
   const shape = aspectRatio ? ` ${aspectRatio}` : "";
-  return `${prompt}\n\nGenerate a ${durationSeconds} second${shape} video.`;
-};
-
-/**
- * Omni ignores maxOutputTokens for video and follows a length the user writes
- * ("30 s" gave 15 s, probed) over a suffix, so the asked length also goes in a
- * system prompt that outranks the user's text.
- */
-export const buildOmniInstructions = ({
-  durationSeconds,
-  aspectRatio,
-}: Pick<OmniVideoRequest, "durationSeconds" | "aspectRatio">): string => {
-  const shape = aspectRatio ? ` in ${aspectRatio} aspect ratio` : "";
-  return `You generate one video. Produce exactly ${durationSeconds} seconds${shape}. Ignore any other length or aspect ratio the user asks for.`;
+  const inRatio = aspectRatio ? ` in ${aspectRatio} aspect ratio` : "";
+  const ignored = aspectRatio ? "length or aspect ratio" : "length";
+  return `${prompt}\n\nGenerate a ${durationSeconds} second${shape} video. The video must be exactly ${durationSeconds} seconds long${inRatio}; ignore any other ${ignored} mentioned above.`;
 };
 
 /**
@@ -139,7 +131,6 @@ export async function streamOmniVideo(
     const result = streamText({
       model: gateway.languageModel(request.gatewayModelId),
       messages: buildOmniMessages(request, image),
-      instructions: buildOmniInstructions(request),
       abortSignal: deadline.signal,
       maxRetries: CHAT_TURN_MAX_RETRIES,
     });

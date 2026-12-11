@@ -163,6 +163,21 @@ export async function runVideoGeneration(
   // report a cost only together with a finished clip.
   const chargeReportedOmniCost = async (): Promise<void> => {
     if (isLanguageModelTransport && costUsd > 0) {
+      // Nothing caps an Omni clip (no output cap, no system prompt), so a run
+      // that overshoots its estimate is logged to be seen.
+      const estimatedCostUsd = videoConfig.estimatedCostUsd;
+      if (
+        !isCharged &&
+        estimatedCostUsd !== undefined &&
+        costUsd > estimatedCostUsd
+      ) {
+        console.warn("[video-generation] omni cost above the estimate", {
+          chatId: ctx.chatId,
+          modelId: ctx.model,
+          costUsd,
+          estimatedCostUsd,
+        });
+      }
       await chargeVideoCost();
     }
   };
