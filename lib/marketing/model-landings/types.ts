@@ -55,12 +55,29 @@ export type LandingStep = {
 };
 
 /**
- * A real render shipped with an image landing, shown inside the result frame.
+ * A real render shipped with an image or video landing, shown inside the
+ * result frame.
  *
- * Assets live in `public/images/model-landings/{slug}/` and are produced by the
- * model the landing is about — the caption next to them describes what was
- * asked, so a sample must not be reused across models. The intrinsic size is
- * stored because audience tiles keep the render's own proportions.
+ * Assets are produced by the model the landing is about — the caption next to
+ * them describes what was asked, so a sample must not be reused across models.
+ * The intrinsic size is stored because audience tiles keep the render's own
+ * proportions.
+ *
+ * `src` is always a webp under `public/images/model-landings/{slug}/`. For an
+ * image landing it is the render. For a video landing `src`, `width`, `height`
+ * and `alt` describe the POSTER (a frame of the clip, same proportions) and
+ * `video` points at the clip under `public/videos/model-landings/{slug}/`.
+ * Clips get no long-lived cache header (default revalidation), so replacing a
+ * file in place is safe; still prefer a new filename when content changes.
+ *
+ * @example
+ * {
+ *   src: "/images/model-landings/some-video/hero.webp",
+ *   alt: "Кадр из ролика: …",
+ *   width: 1280,
+ *   height: 720,
+ *   video: { src: "/videos/model-landings/some-video/hero.mp4", type: "video/mp4" },
+ * }
  */
 export type LandingMediaSample = {
   src: string;
@@ -68,6 +85,8 @@ export type LandingMediaSample = {
   alt: string;
   width: number;
   height: number;
+  /** Short muted clip played in the frame; `src` stays its poster. */
+  video?: { src: string; type: "video/mp4" };
 };
 
 /**
