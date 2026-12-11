@@ -29,6 +29,8 @@ describe("parseGatewayCatalog", () => {
       id: "anthropic/claude-sonnet-5.5",
       name: "Claude Sonnet 5.5",
       ownedBy: "anthropic",
+      contextWindowTokens: 1_000_000,
+      maxOutputTokens: 64_000,
       pricing: {
         inputUsdPerToken: 0.000_002,
         outputUsdPerToken: 0.000_01,
@@ -59,6 +61,31 @@ describe("parseGatewayCatalog", () => {
 
     expect(entry.pricing.webSearchUsdPerCall).toBeNull();
   });
+
+  it.each([
+    ["missing", undefined],
+    ["zero", 0],
+    ["negative", -5],
+    ["not an integer", 1.5],
+    ["a string", "1000000"],
+    ["null", null],
+  ])(
+    "gives null limits for a %s value and keeps the entry",
+    (_label, value) => {
+      // Act
+      const [entry] = parseGatewayCatalog(
+        rawCatalogBody([
+          { ...PLAIN_ENTRY, context_window: value, max_tokens: value },
+        ])
+      );
+
+      // Assert
+      expect(entry.id).toBe(PLAIN_ENTRY.id);
+      expect(entry.contextWindowTokens).toBeNull();
+      expect(entry.maxOutputTokens).toBeNull();
+      expect(entry.pricing.inputUsdPerToken).toBe(0.000_002);
+    }
+  );
 
   it("reads the token-count tiers", () => {
     // Act

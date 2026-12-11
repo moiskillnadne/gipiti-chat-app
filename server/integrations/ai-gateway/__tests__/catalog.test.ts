@@ -249,6 +249,8 @@ describe("the catalog loader", () => {
 
       // Assert
       expect(catalog?.has(PLAIN_ENTRY.id)).toBe(true);
+      expect(catalog?.get(PLAIN_ENTRY.id)?.contextWindowTokens).toBe(1_000_000);
+      expect(catalog?.get(PLAIN_ENTRY.id)?.maxOutputTokens).toBe(64_000);
       expect(secondFetch).not.toHaveBeenCalled();
     });
 

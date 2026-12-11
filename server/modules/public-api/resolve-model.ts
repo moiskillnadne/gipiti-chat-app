@@ -20,6 +20,10 @@ export type PublicModel = {
   /** The registry's translation key of the display name. */
   nameKey: string;
   provider: ModelProvider | null;
+  /** The catalog's context window in tokens, null when it states none. */
+  contextWindowTokens: number | null;
+  /** The catalog's output limit in tokens, null when it states none. */
+  maxOutputTokens: number | null;
   pricing: ModelPricing;
 };
 
@@ -60,6 +64,8 @@ export const listPublicModels = (catalog: GatewayCatalog): PublicModel[] =>
         gatewayId,
         nameKey: model.name,
         provider: model.provider ?? null,
+        contextWindowTokens: entry?.contextWindowTokens ?? null,
+        maxOutputTokens: entry?.maxOutputTokens ?? null,
         pricing,
       },
     ];

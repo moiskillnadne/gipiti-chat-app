@@ -163,9 +163,32 @@ describe("GET /models, the answer", () => {
           object: "model",
           created: expect.any(Number),
           owned_by: "anthropic",
+          context_length: 1_000_000,
+          context_window: 1_000_000,
+          max_output_tokens: 64_000,
         },
       ],
     });
+  });
+
+  it("leaves out the limits a model has none of, and never sends max_tokens", async () => {
+    // Act
+    const response = await handleModelsRequest(request(), buildDeps());
+
+    // Assert
+    const { data } = (await response.json()) as {
+      data: Record<string, unknown>[];
+    };
+    const [withoutLimits, withLimits] = data;
+    for (const key of [
+      "context_length",
+      "context_window",
+      "max_output_tokens",
+    ]) {
+      expect(key in withoutLimits).toBe(false);
+    }
+    expect(Object.keys(withLimits)).not.toContain("max_tokens");
+    expect(Object.keys(withoutLimits)).not.toContain("max_tokens");
   });
 
   it("answers 503 service_unavailable when there is no catalog", async () => {

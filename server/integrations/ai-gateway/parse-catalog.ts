@@ -31,6 +31,10 @@ export type GatewayCatalogEntry = {
   id: string;
   name: string | null;
   ownedBy: string | null;
+  /** The context window in tokens; null when the catalog states none. */
+  contextWindowTokens: number | null;
+  /** The output limit in tokens; null when the catalog states none. */
+  maxOutputTokens: number | null;
   pricing: GatewayModelPricing;
 };
 
@@ -95,6 +99,8 @@ const rawEntrySchema = z.looseObject({
   type: z.string(),
   name: z.string().optional(),
   owned_by: z.string().optional(),
+  context_window: z.unknown().optional(),
+  max_tokens: z.unknown().optional(),
   pricing: rawPricingSchema.optional(),
 });
 
@@ -113,6 +119,12 @@ const parseWebSearchUsdPerCall = (value: unknown): number | null => {
     ? perThousand / WEB_SEARCH_CALLS_PER_PRICE_UNIT
     : null;
 };
+
+/** A token limit: a positive safe integer, else null (never an error). */
+const parseTokenLimit = (value: unknown): number | null =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0
+    ? value
+    : null;
 
 const toEntry = (raw: z.infer<typeof rawEntrySchema>): GatewayCatalogEntry => {
   const inputTiers = parseTiers(raw.pricing?.input_tiers);
@@ -145,6 +157,8 @@ const toEntry = (raw: z.infer<typeof rawEntrySchema>): GatewayCatalogEntry => {
     id: raw.id,
     name: raw.name ?? null,
     ownedBy: raw.owned_by ?? null,
+    contextWindowTokens: parseTokenLimit(raw.context_window),
+    maxOutputTokens: parseTokenLimit(raw.max_tokens),
     pricing: {
       inputUsdPerToken: isPriceUsable ? inputUsdPerToken : null,
       outputUsdPerToken: isPriceUsable ? outputUsdPerToken : null,
