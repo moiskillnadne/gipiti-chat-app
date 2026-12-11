@@ -8,7 +8,7 @@ import { canonicalUrl } from "@/lib/seo/site";
 export const metadata: Metadata = {
   title: "Регистрация",
   description: `Создайте аккаунт GIPITI и получите доступ к AI-чату с ChatGPT, Gemini, Claude и Grok. ${NEW_USER_BONUS_SHORT_RU}.`,
-  robots: { index: true, follow: true },
+  robots: { index: false, follow: true },
   alternates: { canonical: canonicalUrl("/register") },
   openGraph: {
     title: "Регистрация в GIPITI",

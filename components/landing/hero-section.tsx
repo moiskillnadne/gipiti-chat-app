@@ -57,8 +57,9 @@ export const HeroSection = () => {
         {/* Subtitle */}
         <div className="animate-landing-rise [--landing-rise-delay:100ms]">
           <p className="mx-auto mb-10 max-w-2xl text-lg text-zinc-400 md:text-xl">
-            GIPITI — единая платформа для общения с передовыми AI-моделями.
-            Генерируйте текст, изображения и видео, анализируйте документы.
+            GIPITI (Джипити) — единая платформа для общения с передовыми
+            AI-моделями. Генерируйте текст, изображения и видео, анализируйте
+            документы.
           </p>
         </div>
 

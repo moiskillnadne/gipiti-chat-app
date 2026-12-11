@@ -24,7 +24,7 @@ import { absoluteUrl } from "../constants";
  */
 
 const INTRO = [
-  "GIPITI (Гипити) — российская платформа-агрегатор нейросетей: доступ к 70+ AI-моделям",
+  "GIPITI (Джипити, Гипити) — российская платформа-агрегатор нейросетей: доступ к 70+ AI-моделям",
   "от 18 провайдеров (OpenAI, Google, Anthropic, xAI, Meta, DeepSeek, Alibaba, Moonshot AI,",
   "Mistral AI, Z.ai, MiniMax, Xiaomi, Perplexity, Microsoft, Kling AI, ByteDance, BFL, Recraft)",
   "в одном чате. Работает без VPN, интерфейс на русском языке,",
@@ -110,7 +110,7 @@ const buildLinks = (): string[] => [
 
 export const buildHomeMarkdown = (): string =>
   [
-    "# GIPITI — AI-чат с ChatGPT, Gemini, Claude, Grok, Flux и Recraft",
+    "# GIPITI (Джипити) — AI-чат с ChatGPT, Gemini, Claude и Grok",
     "",
     INTRO,
     "",
