@@ -7,7 +7,7 @@ const VIDEO_MEDIA_TYPE_PREFIX = "video/";
 
 /**
  * The read of the model's answer is abandoned after this long. The route lives
- * 800 s; the charge and the upload need the rest.
+ * 800 s; the upload and the charge need the rest.
  */
 export const OMNI_READ_DEADLINE_MS = 600_000;
 
@@ -22,19 +22,13 @@ export type OmniVideoRequest = {
   imageUrl?: string;
   imageMediaType?: string;
   /**
-   * The user's stop. It cancels only the download of the seed image: once the
-   * model is running the gateway bills the whole run whether or not the client
-   * is still there, so the answer is read to its end (or the deadline) and the
-   * cost is reported through `onCost`.
+   * The user's stop. It cancels the seed image download and the model call
+   * (together with the deadline). A user pays only for a delivered result, so
+   * nothing is kept running after a stop.
    */
   abortSignal: AbortSignal;
   /** Overrides `OMNI_READ_DEADLINE_MS` (tests). */
   deadlineMs?: number;
-  /**
-   * Called with the running provider cost (USD) as soon as a step reports it,
-   * so the caller can charge it whatever happens to the clip afterwards.
-   */
-  onCost: (costUsd: number) => void;
 };
 
 export type OmniVideoResult = {
@@ -104,8 +98,9 @@ const readStepCostUsd = (
  * model that answers with text or an image yields no video. The cost comes
  * from the finish-step part (`providerMetadata.gateway.cost`).
  *
- * The user's stop is not forwarded to the model call (see `abortSignal`); the
- * read ends with the stream or at the deadline, whichever comes first.
+ * The stream ends with the model, the user's stop or the deadline. After a
+ * stop, a clip with its finish-step that had fully arrived is returned (it is
+ * paid for and delivered); anything less throws the stop's reason.
  */
 export async function streamOmniVideo(
   request: OmniVideoRequest
@@ -131,7 +126,7 @@ export async function streamOmniVideo(
     const result = streamText({
       model: gateway.languageModel(request.gatewayModelId),
       messages: buildOmniMessages(request, image),
-      abortSignal: deadline.signal,
+      abortSignal: AbortSignal.any([deadline.signal, request.abortSignal]),
       maxRetries: CHAT_TURN_MAX_RETRIES,
     });
 
@@ -163,10 +158,14 @@ export async function streamOmniVideo(
       if (delta.type === "finish-step") {
         hasFinishedStep = true;
         costUsd += readStepCostUsd(delta.providerMetadata);
-        if (costUsd > 0) {
-          request.onCost(costUsd);
-        }
       }
+    }
+
+    // An aborted stream ends quietly and drops the chunk it was reading, so a
+    // clip without its finish-step counts as a stop too.
+    const foundVideo = video ?? reasoningVideo;
+    if (request.abortSignal.aborted && (!foundVideo || !hasFinishedStep)) {
+      throw request.abortSignal.reason;
     }
 
     // The deadline ends the stream quietly. Without a finished step no cost is
@@ -187,7 +186,7 @@ export async function streamOmniVideo(
           );
     }
 
-    return { video: video ?? reasoningVideo, costUsd };
+    return { video: foundVideo, costUsd };
   } finally {
     clearTimeout(deadlineTimer);
   }

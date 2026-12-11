@@ -259,17 +259,6 @@ describe("runVideoGeneration through a language model (Gemini Omni)", () => {
     });
   });
 
-  it("does not hand the user's stop signal to the model call", async () => {
-    const ctx = buildContext({ model });
-    streamTextMock.mockReturnValue(streamOf([videoFile(), finishStep("0.5")]));
-
-    await runVideoGeneration(ctx, buildWriter().writer);
-
-    expect(streamTextMock.mock.calls[0][0].abortSignal).not.toBe(
-      ctx.turnAbort.signal
-    );
-  });
-
   it("uploads, charges once and leaves the length off the done card", async () => {
     streamTextMock.mockReturnValue(streamOf([videoFile(), finishStep("0.56")]));
     const { writer, write } = buildWriter();
@@ -303,7 +292,7 @@ describe("runVideoGeneration through a language model (Gemini Omni)", () => {
     expect(uploadGeneratedVideoMock).toHaveBeenCalledWith(VIDEO_BYTES);
   });
 
-  it("ignores a file part that is not a video and still charges the reported cost", async () => {
+  it("ignores a file part that is not a video: error card, no charge", async () => {
     streamTextMock.mockReturnValue(
       streamOf([videoFile("image/png"), finishStep("0.3")])
     );
@@ -314,28 +303,20 @@ describe("runVideoGeneration through a language model (Gemini Omni)", () => {
     expect(uploadGeneratedVideoMock).not.toHaveBeenCalled();
     expect(saveDocumentMock).not.toHaveBeenCalled();
     expect(mediaParts(write).at(-1)?.status).toBe("error");
-    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
-    expect(chargeUsageSafeMock).toHaveBeenCalledWith(
-      expect.objectContaining({ usdCost: 0.3 }),
-      expect.any(String)
-    );
+    expect(chargeUsageSafeMock).not.toHaveBeenCalled();
   });
 
-  it("charges the reported cost of a text-only answer, without a file", async () => {
+  it("charges nothing for a text-only answer, without a file", async () => {
     streamTextMock.mockReturnValue(
       streamOf([{ type: "text-delta", text: "I cannot" }, finishStep("0.04")])
     );
 
     await runVideoGeneration(buildContext({ model }), buildWriter().writer);
 
-    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
-    expect(chargeUsageSafeMock).toHaveBeenCalledWith(
-      expect.objectContaining({ usdCost: 0.04 }),
-      expect.any(String)
-    );
+    expect(chargeUsageSafeMock).not.toHaveBeenCalled();
   });
 
-  it("charges even when the upload fails afterwards", async () => {
+  it("charges nothing when the upload fails", async () => {
     streamTextMock.mockReturnValue(streamOf([videoFile(), finishStep("0.56")]));
     uploadGeneratedVideoMock.mockRejectedValue(new Error("blob down"));
     const { writer, write } = buildWriter();
@@ -343,14 +324,10 @@ describe("runVideoGeneration through a language model (Gemini Omni)", () => {
     await runVideoGeneration(buildContext({ model }), writer);
 
     expect(mediaParts(write).at(-1)?.status).toBe("error");
-    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
-    expect(chargeUsageSafeMock).toHaveBeenCalledWith(
-      expect.objectContaining({ usdCost: 0.56 }),
-      expect.any(String)
-    );
+    expect(chargeUsageSafeMock).not.toHaveBeenCalled();
   });
 
-  it("charges the reported cost when the stream fails after the step finished", async () => {
+  it("charges nothing when the stream fails after the step finished", async () => {
     streamTextMock.mockReturnValue({
       stream: (async function* () {
         await Promise.resolve();
@@ -361,11 +338,7 @@ describe("runVideoGeneration through a language model (Gemini Omni)", () => {
 
     await runVideoGeneration(buildContext({ model }), buildWriter().writer);
 
-    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
-    expect(chargeUsageSafeMock).toHaveBeenCalledWith(
-      expect.objectContaining({ usdCost: 0.2 }),
-      expect.any(String)
-    );
+    expect(chargeUsageSafeMock).not.toHaveBeenCalled();
   });
 
   it("charges nothing for an answer that reported no cost", async () => {
@@ -378,34 +351,40 @@ describe("runVideoGeneration through a language model (Gemini Omni)", () => {
     expect(chargeUsageSafeMock).not.toHaveBeenCalled();
   });
 
-  it("stops before the finish-step: stopped card at once, read to the end, charged once", async () => {
+  it("hands the model call a signal that the user's stop aborts", async () => {
     const ctx = buildContext({ model });
-    streamTextMock.mockReturnValue(
-      streamOf([videoFile(), finishStep("0.56")], () =>
-        ctx.turnAbort.requestAbort()
-      )
+    streamTextMock.mockReturnValue(streamOf([videoFile(), finishStep("0.5")]));
+
+    await runVideoGeneration(ctx, buildWriter().writer);
+
+    const { abortSignal } = streamTextMock.mock.calls[0][0];
+    expect(abortSignal.aborted).toBe(false);
+    ctx.turnAbort.requestAbort();
+    expect(abortSignal.aborted).toBe(true);
+  });
+
+  it("stops mid-read: stopped card, stream aborted, no charge, no upload, no Document", async () => {
+    const ctx = buildContext({ model });
+    let streamSignal: AbortSignal | undefined;
+    streamTextMock.mockImplementation(
+      ({ abortSignal }: { abortSignal: AbortSignal }) => {
+        streamSignal = abortSignal;
+        return streamOf([], () => ctx.turnAbort.requestAbort());
+      }
     );
     const { writer, write } = buildWriter();
 
     await runVideoGeneration(ctx, writer);
 
-    expect(
-      mediaParts(write)
-        .map((part) => part.status)
-        .at(-1)
-    ).toBe("stopped");
+    expect(streamSignal?.aborted).toBe(true);
+    expect(mediaParts(write).at(-1)?.status).toBe("stopped");
     expect(ctx.turnOutcome).toBe("aborted");
-    // The clip was not fully here when the stop came: not delivered.
     expect(uploadGeneratedVideoMock).not.toHaveBeenCalled();
     expect(saveDocumentMock).not.toHaveBeenCalled();
-    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
-    expect(chargeUsageSafeMock).toHaveBeenCalledWith(
-      expect.objectContaining({ usdCost: 0.56 }),
-      expect.any(String)
-    );
+    expect(chargeUsageSafeMock).not.toHaveBeenCalled();
   });
 
-  it("charges nothing for a stop when the read ends with no reported cost", async () => {
+  it("counts a clip without its finish-step as a stop", async () => {
     const ctx = buildContext({ model });
     streamTextMock.mockReturnValue(
       streamOf([videoFile()], () => ctx.turnAbort.requestAbort())
@@ -418,30 +397,11 @@ describe("runVideoGeneration through a language model (Gemini Omni)", () => {
     expect(chargeUsageSafeMock).not.toHaveBeenCalled();
   });
 
-  it("stops after the finish-step with a cost and no file: stopped card, charged once", async () => {
-    const ctx = buildContext({ model });
-    streamTextMock.mockReturnValue({
-      stream: (async function* () {
-        await Promise.resolve();
-        yield finishStep("0.3");
-        ctx.turnAbort.requestAbort();
-      })(),
-    });
-    const { writer, write } = buildWriter();
-
-    await runVideoGeneration(ctx, writer);
-
-    expect(mediaParts(write).at(-1)?.status).toBe("stopped");
-    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
-    expect(chargeUsageSafeMock).toHaveBeenCalledWith(
-      expect.objectContaining({ usdCost: 0.3 }),
-      expect.any(String)
-    );
-  });
-
   it("delivers and charges once a clip that fully arrived before the stop", async () => {
     const ctx = buildContext({ model });
-    streamTextMock.mockReturnValue(streamOf([videoFile(), finishStep("0.5")]));
+    streamTextMock.mockReturnValue(
+      streamOf([videoFile(), finishStep("0.5")], undefined)
+    );
     uploadGeneratedVideoMock.mockImplementation(() => {
       ctx.turnAbort.requestAbort();
       return Promise.resolve("https://blob.example/v.mp4");
@@ -478,15 +438,10 @@ describe("runVideoGeneration through a language model (Gemini Omni)", () => {
     });
   });
 
-  it("does not warn when the cost is within the estimate, or after a stop within it", async () => {
-    const ctx = buildContext({ model });
-    streamTextMock.mockReturnValue(
-      streamOf([videoFile(), finishStep("0.56")], () =>
-        ctx.turnAbort.requestAbort()
-      )
-    );
+  it("does not warn when the cost is within the estimate", async () => {
+    streamTextMock.mockReturnValue(streamOf([videoFile(), finishStep("0.56")]));
 
-    await runVideoGeneration(ctx, buildWriter().writer);
+    await runVideoGeneration(buildContext({ model }), buildWriter().writer);
 
     expect(
       vi
@@ -495,22 +450,6 @@ describe("runVideoGeneration through a language model (Gemini Omni)", () => {
           String(message).includes("omni cost above the estimate")
         )
     ).toBe(false);
-  });
-
-  it("warns after a stop too when the cost is above the estimate", async () => {
-    const ctx = buildContext({ model });
-    streamTextMock.mockReturnValue(
-      streamOf([videoFile(), finishStep("1.6")], () =>
-        ctx.turnAbort.requestAbort()
-      )
-    );
-
-    await runVideoGeneration(ctx, buildWriter().writer);
-
-    expect(console.warn).toHaveBeenCalledWith(
-      "[video-generation] omni cost above the estimate",
-      expect.objectContaining({ costUsd: 1.6 })
-    );
     expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
   });
 

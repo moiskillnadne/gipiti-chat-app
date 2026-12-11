@@ -138,49 +138,6 @@ export async function runVideoGeneration(
 
   let videoUrl: string | undefined;
   let costUsd = 0;
-  let isCharged = false;
-  const chargeVideoCost = async (): Promise<void> => {
-    if (isCharged) {
-      return;
-    }
-    isCharged = true;
-    // Charge the provider USD cost to the user's balance (no-ops when costUsd
-    // is 0). Mirrors the image-generation charge site.
-    await chargeUsageSafe(
-      {
-        userId: ctx.userId,
-        usdCost: costUsd,
-        modelId: ctx.model,
-        chatId: ctx.chatId,
-        description: "Video generation",
-      },
-      "video generation usage"
-    );
-  };
-  // Gemini Omni bills output tokens whether or not a clip comes out of them, so
-  // once a step has reported a cost it is charged whatever happens next (a
-  // stop, an upload failure, an answer with no video). The other video models
-  // report a cost only together with a finished clip.
-  const chargeReportedOmniCost = async (): Promise<void> => {
-    if (isLanguageModelTransport && costUsd > 0) {
-      // Nothing caps an Omni clip (no output cap, no system prompt), so a run
-      // that overshoots its estimate is logged to be seen.
-      const estimatedCostUsd = videoConfig.estimatedCostUsd;
-      if (
-        !isCharged &&
-        estimatedCostUsd !== undefined &&
-        costUsd > estimatedCostUsd
-      ) {
-        console.warn("[video-generation] omni cost above the estimate", {
-          chatId: ctx.chatId,
-          modelId: ctx.model,
-          costUsd,
-          estimatedCostUsd,
-        });
-      }
-      await chargeVideoCost();
-    }
-  };
   // A stop is honoured only while the provider is still working: once it has
   // returned, the result is paid for and is delivered.
   let isProviderResolved = false;
@@ -188,8 +145,9 @@ export async function runVideoGeneration(
     let videoBytes: Uint8Array | undefined;
 
     if (isLanguageModelTransport) {
-      let isOmniSettled = false;
-      const omniRun = streamOmniVideo({
+      // The user's stop and the read deadline both end the call; a clip that
+      // had fully arrived before the stop is still delivered (see streamOmniVideo).
+      const omni = await streamOmniVideo({
         gatewayModelId: videoConfig.gatewayModelId,
         prompt: userPrompt,
         durationSeconds,
@@ -200,58 +158,11 @@ export async function runVideoGeneration(
             ? imageAttachment.mediaType
             : undefined,
         abortSignal: ctx.turnAbort.signal,
-        onCost: (reportedCostUsd) => {
-          costUsd = reportedCostUsd;
-        },
-      }).then((answer) => {
-        isOmniSettled = true;
-        return answer;
       });
-
-      // The gateway keeps generating, and bills, after the client leaves, so a
-      // stop shows its card at once but the answer is still read to its end and
-      // its cost charged. A clip that was not fully here when the stop came is
-      // not delivered.
-      const stopSignal = ctx.turnAbort.signal;
-      const stopArrived = new Promise<"stopped">((resolve) => {
-        if (stopSignal.aborted) {
-          resolve("stopped");
-          return;
-        }
-        stopSignal.addEventListener("abort", () => resolve("stopped"), {
-          once: true,
-        });
-      });
-      const first = await Promise.race([omniRun, stopArrived]);
-
-      if (first === "stopped" && !isOmniSettled) {
-        clearInterval(keepAliveInterval);
-        console.info("[media-stop]", {
-          chatId: ctx.chatId,
-          modelId: ctx.model,
-          mediaType: "video",
-          elapsedMs: Date.now() - generationStartTime,
-        });
-        writeMedia("stopped");
-        ctx.turnOutcome = "aborted";
-        try {
-          await omniRun;
-        } catch (error) {
-          console.error("Video generation failed after a stop:", {
-            modelId: ctx.model,
-            error,
-          });
-        }
-        await chargeReportedOmniCost();
-        return;
-      }
-
-      const omni = await omniRun;
       isProviderResolved = true;
       clearInterval(keepAliveInterval);
       costUsd = omni.costUsd;
       videoBytes = omni.video;
-      await chargeReportedOmniCost();
     } else {
       const videoPrompt = referenceImageUrl
         ? { image: referenceImageUrl, text: userPrompt }
@@ -304,13 +215,11 @@ export async function runVideoGeneration(
       });
       writeMedia("stopped");
       ctx.turnOutcome = "aborted";
-      await chargeReportedOmniCost();
       return;
     }
     console.error("Video generation failed:", { modelId: ctx.model, error });
     writeMedia("error");
     ctx.turnOutcome = "completed";
-    await chargeReportedOmniCost();
     return;
   }
 
@@ -321,7 +230,6 @@ export async function runVideoGeneration(
       modelId: ctx.model,
     });
     writeMedia("error");
-    await chargeReportedOmniCost();
     return;
   }
 
@@ -357,7 +265,34 @@ export async function runVideoGeneration(
     );
   }
 
-  await chargeVideoCost();
+  // Nothing caps an Omni clip (no output cap, no system prompt), so a run that
+  // overshoots its estimate is logged to be seen.
+  if (
+    isLanguageModelTransport &&
+    videoConfig.estimatedCostUsd !== undefined &&
+    costUsd > videoConfig.estimatedCostUsd
+  ) {
+    console.warn("[video-generation] omni cost above the estimate", {
+      chatId: ctx.chatId,
+      modelId: ctx.model,
+      costUsd,
+      estimatedCostUsd: videoConfig.estimatedCostUsd,
+    });
+  }
+
+  // Charge the provider USD cost to the user's balance (no-ops when costUsd
+  // is 0). Mirrors the image-generation charge site. A user pays only for a
+  // result delivered: a failed, stopped or empty turn returns above uncharged.
+  await chargeUsageSafe(
+    {
+      userId: ctx.userId,
+      usdCost: costUsd,
+      modelId: ctx.model,
+      chatId: ctx.chatId,
+      description: "Video generation",
+    },
+    "video generation usage"
+  );
 
   const directVideoUsage: AppUsage = {
     modelId: ctx.model,
