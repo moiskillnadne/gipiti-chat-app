@@ -1,0 +1,81 @@
+import type { PollResult } from "./top-up-poll-outcome";
+import {
+  clearStoredTopup,
+  clearStoredTopupOf,
+  decideTopupRecovery,
+  getStoredTopup,
+} from "./top-up-recovery";
+
+export type RecoveredTopup = {
+  amountMajor: number;
+  balanceTotalMinor: number;
+};
+
+export type TopupRecoveryCheckDeps = {
+  /** How many times the payment is asked about. */
+  attempts: number;
+  signal: AbortSignal;
+  /** Read fresh each time: the dialog may open while a check is awaited. */
+  isDialogOpen: () => boolean;
+  checkStatus: (intentId: string, signal: AbortSignal) => Promise<PollResult>;
+  /** Pause between two checks; resolves early when the signal aborts. */
+  wait: (signal: AbortSignal) => Promise<void>;
+  now: () => Date;
+  onRecovered: (recovered: RecoveredTopup) => void;
+};
+
+/**
+ * Looks for a top-up the dialog no longer follows and reports it once it is
+ * credited. An entry past its grace is discarded. A payment that is not
+ * credited reports nothing and keeps its entry. While the dialog is open it
+ * follows its own payment: nothing is checked, and an answer that arrives
+ * after it opened is dropped with the entry kept (the next check, when the
+ * dialog closes, picks it up). The entry is cleared in the same synchronous
+ * step that reports, so a payment is reported at most once.
+ */
+export const runTopupRecoveryCheck = async ({
+  attempts,
+  signal,
+  isDialogOpen,
+  checkStatus,
+  wait,
+  now,
+  onRecovered,
+}: TopupRecoveryCheckDeps): Promise<void> => {
+  if (isDialogOpen()) {
+    return;
+  }
+  const decision = decideTopupRecovery({
+    stored: getStoredTopup(),
+    now: now(),
+  });
+  if (decision.action === "discard") {
+    clearStoredTopup();
+    return;
+  }
+  if (decision.action === "ignore") {
+    return;
+  }
+  const { entry } = decision;
+
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (signal.aborted || isDialogOpen()) {
+      return;
+    }
+    const result = await checkStatus(entry.intentId, signal);
+    if (signal.aborted || isDialogOpen()) {
+      return;
+    }
+    if (result.kind === "succeeded") {
+      clearStoredTopupOf(entry.intentId);
+      onRecovered({
+        amountMajor: entry.amountMajor,
+        balanceTotalMinor: result.balanceTotalMinor,
+      });
+      return;
+    }
+    if (attempt < attempts - 1) {
+      await wait(signal);
+    }
+  }
+};

@@ -84,21 +84,13 @@ await createSubscription({
 ### Handling Webhooks
 Webhooks are received at `/api/webhooks/cloudpayments?type={webhookType}` and automatically validated. The handler processes different webhook types and updates the database accordingly.
 
+### Payment methods
+- Top-ups offer SBP, T-Pay and SberPay behind the `isTopupAltPaymentsEnabled` flag; subscriptions stay card and Mir Pay only until CloudPayments confirms that these methods give a token for auto-renewal.
+- Notifications carry `PaymentMethod`: `TinkoffPay` for T-Pay (gateway `Tbank`; the docs' example says `T-Pay`), `Sbp` for SBP per the docs. The top-up handlers read no card field.
+- SBP refunds are asynchronous: the final status comes in the Refund notification.
+- `check` for a top-up refuses an expired intent, while `pay` still credits it.
+
 ### Testing
 - Use test mode credentials for development
 - Test webhooks can be simulated using CloudPayments test cards
 - Check `TestMode` field in webhook payloads
-```
-
-This file:
-1. Follows the same `.mdc` format as your other rules
-2. Includes important CloudPayments documentation links
-3. Documents your implementation details
-4. Provides quick reference for common tasks
-5. Can be referenced by the AI assistant when working with payment code
-
-The file is set to `alwaysApply: false`, so it's only loaded when relevant. You can change this to `true` if you want it always available.
-
-Should I add any specific CloudPayments documentation sections or links?
-alwaysApply: true
----

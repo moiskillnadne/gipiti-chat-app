@@ -123,7 +123,7 @@ export type CloudPaymentsWebhookPayload = {
   AccountId?: string;
   SubscriptionId?: string;
   Token?: string;
-  /** `"Sbp"`, `"T-Pay"`, …; absent for a plain card payment in older notifications. */
+  /** `"TinkoffPay"` (T-Pay, seen in production), `"Sbp"` (per the docs); absent for a plain card payment in older notifications. */
   PaymentMethod?: string;
   Name?: string;
   Email?: string;

@@ -81,31 +81,39 @@ The flag lets the owner check it on his own account first. It is removed after t
 - `messages/ru.json`, `auth.subscription.balance.topup.declined.body`: replace
   "выберите другую карту" with "оплатите другим способом".
 
-### 5. Coming back after the bank app (second commit, after the device check)
+### 5. Coming back after the bank app
 
 On a phone the user leaves for the bank app. If the tab survives, the widget reports
 success and the current flow continues. If the tab was reloaded or the bank opened a new
 one, the dialog is gone and the user sees no confirmation.
 
-- `app/subscription/_components/top-up-recovery.ts` (pure, with tests): store
-  `{ intentId, expiresAt, amountMajor }` in `localStorage` when the widget opens; decide on
-  page load whether to follow it (live, not expired); clear it on a final outcome.
-- `top-up-dialog.tsx` passes `returnUrl: <origin>/subscription` to `openPaymentWidget`
-  (the mechanism the subscription flow already uses).
-- `top-up-button.tsx`: on mount, a stored live intent is checked with `checkStatusOnce`
-  (`top-up-poll-outcome.ts`) and then polled quietly for up to a minute. `succeeded` opens
-  the dialog on its success stage and calls `router.refresh()`. Nothing is shown while it
-  is pending, so a user who simply closed the widget is not bothered.
-
-The device check in step 3 of the order decides the details: whether the widget honours
-`jsonData.returnUrl` at all, and which callbacks fire.
+- `app/subscription/_components/top-up-recovery.ts` (pure, with tests): stores
+  `{ intentId, expiresAt, amountMajor }` under its own `topup_intent_*` `localStorage` keys
+  right after the widget opens; `decideTopupRecovery` follows an entry until 15 minutes
+  after `expiresAt` (`TOPUP_RECOVERY_GRACE_MS`: `pay` credits an expired intent) and
+  discards it after that. A throwing storage counts as "nothing stored".
+- No `returnUrl` for a top-up: the payload verified in production stays byte for byte the
+  same, `jsonData.returnUrl` is not documented for `widget.pay`, and the recovery is keyed
+  by `localStorage`, not by the URL.
+- `top-up-dialog.tsx` stores the entry after `openPaymentWidget`, clears it only when the
+  success screen has been seen, not on `onFail` (the user may pick SBP or T-Pay in the same
+  widget after a declined card), not on `onComplete` (redirect methods close the widget
+  before the payment completes) and not on `unconfirmed`; otherwise it ends by age.
+- `use-topup-recovery.ts`, used by `top-up-button.tsx`: on mount (up to 5 checks 2 s
+  apart), each time the tab becomes visible and when the dialog closes (one check each) a
+  live entry is checked with `checkStatusOnce` by `runTopupRecoveryCheck`
+  (`run-topup-recovery-check.ts`, plain async, tested with fakes). A check never reports
+  into an open dialog: it stops and keeps the entry. `succeeded` clears the entry and opens
+  the dialog on its success stage (`recoveredTopup`); the dialog's own refresh on opening
+  updates the balance. Anything else shows nothing and keeps the
+  entry, so a user who simply closed the widget is not bothered.
 
 ### 6. Docs
 
 - `CLAUDE.md` ("Web API client", payment screens; "Payments"): the flag, which methods a
   top-up offers, the guard for subscriptions, the recovery.
-- `.cursor/rules/cloudpayments.mdc`: `PaymentMethod` values (`Sbp`, `T-Pay`), SBP refunds
-  are asynchronous.
+- `.cursor/rules/cloudpayments.mdc`: `PaymentMethod` values (`Sbp`, `TinkoffPay`), SBP
+  refunds are asynchronous.
 
 ## Order of work
 
@@ -170,3 +178,12 @@ Branch `feat/topup-alt-payments` from `main` in a worktree (the current checkout
   4. Refund one SBP payment in the back office: the Refund notification debits the top-up
      pool once.
   5. `/manage-subscription`: the widget still shows cards and Mir Pay only.
+
+## Results
+
+- 2026-12-10: two T-Pay top-ups were credited in production (`check` approved, `pay` 12 to
+  15 s later; `Data` echoed `kind: "topup"` and `sessionId`). `PaymentMethod` is
+  `TinkoffPay` (gateway `Tbank`), not `T-Pay`.
+- 2026-12-11: `isTopupAltPaymentsEnabled` was turned on for everyone.
+- Still open: an SBP QR paid after 30 minutes, a refund of an SBP payment, subscriptions
+  through these methods (waiting for CloudPayments), removing the flag.
