@@ -10,6 +10,8 @@ type BlogImageProps = {
   shape: string;
   /** Placeholder caption shown when there is no image. */
   placeholderLabel?: string;
+  /** Load eagerly with high fetch priority (above-the-fold LCP image). */
+  isPriority?: boolean;
 };
 
 /**
@@ -23,6 +25,7 @@ export const BlogImage = ({
   sizes,
   shape,
   placeholderLabel,
+  isPriority = false,
 }: BlogImageProps) => {
   if (!src) {
     return (
@@ -36,7 +39,15 @@ export const BlogImage = ({
 
   return (
     <div className={`blog-img ${shape}`}>
-      <Image alt={alt} fill sizes={sizes} src={src} />
+      <Image
+        alt={alt}
+        fetchPriority={isPriority ? "high" : undefined}
+        fill
+        loading={isPriority ? "eager" : undefined}
+        preload={isPriority}
+        sizes={sizes}
+        src={src}
+      />
     </div>
   );
 };

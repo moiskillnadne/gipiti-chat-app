@@ -107,6 +107,7 @@ export const BlogPreviewTool = () => {
             frontmatter={previewFrontmatter}
             readingLabel={t("article.readingFull")}
             readingTimeMinutes={readingTimeMinutes}
+            updatedLabel={t("article.updated")}
           />
         </section>
       </div>

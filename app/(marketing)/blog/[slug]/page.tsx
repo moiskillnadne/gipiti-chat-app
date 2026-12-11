@@ -3,19 +3,29 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArticleView } from "@/components/blog/article-view";
 import { BlogCta } from "@/components/blog/blog-cta";
+import { RelatedPosts } from "@/components/blog/related-posts";
 import { LandingFooter } from "@/components/landing/landing-footer";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { IS_BLOG_INDEX_ENABLED } from "@/lib/blog/config";
 import { resolveBlogCtaVariant } from "@/lib/blog/cta-variant";
-import { getAllPublishedSlugs, getPostBySlug } from "@/lib/blog/posts";
-import { getModifiedDate } from "@/lib/blog/schema";
+import {
+  buildArticleBreadcrumbJsonLd,
+  buildArticleJsonLd,
+} from "@/lib/blog/json-ld";
+import {
+  getAllPublishedPosts,
+  getAllPublishedSlugs,
+  getPostBySlug,
+} from "@/lib/blog/posts";
+import { pickRelatedPosts } from "@/lib/blog/related-posts";
 import { getTranslations } from "@/lib/i18n/translate";
+import { toJsonLdString } from "@/lib/marketing/json-ld";
+import { DEFAULT_OG_IMAGE } from "@/lib/seo/open-graph";
+import { SITE_URL } from "@/lib/seo/site";
 
 export const dynamic = "force-static";
 export const dynamicParams = false;
 export const revalidate = 3600;
-
-const SITE_URL = "https://gipiti.ru";
 
 type ArticlePageProps = {
   params: Promise<{ slug: string }>;
@@ -48,12 +58,16 @@ export async function generateMetadata({
       title: frontmatter.title,
       description: frontmatter.description,
       url: canonical,
+      siteName: "GIPITI",
+      locale: "ru_RU",
       publishedTime: frontmatter.date,
       modifiedTime: frontmatter.updated,
       tags: frontmatter.tags,
-      images: frontmatter.coverImage
-        ? [{ url: `${SITE_URL}${frontmatter.coverImage}` }]
-        : undefined,
+      images: [
+        frontmatter.coverImage
+          ? { url: `${SITE_URL}${frontmatter.coverImage}` }
+          : DEFAULT_OG_IMAGE,
+      ],
     },
     twitter: { card: "summary_large_image" },
   };
@@ -77,22 +91,8 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
     ? t("article.backToBlog")
     : t("article.backToHome");
 
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Article",
-    headline: frontmatter.title,
-    description: frontmatter.description,
-    datePublished: frontmatter.date,
-    dateModified: getModifiedDate(frontmatter),
-    author: { "@type": "Organization", name: "GIPITI", url: SITE_URL },
-    publisher: { "@type": "Organization", name: "GIPITI", url: SITE_URL },
-    mainEntityOfPage: `${SITE_URL}/blog/${slug}`,
-    inLanguage: "ru",
-    keywords: frontmatter.tags.join(", "),
-    ...(frontmatter.coverImage
-      ? { image: `${SITE_URL}${frontmatter.coverImage}` }
-      : {}),
-  };
+  const allPosts = await getAllPublishedPosts();
+  const relatedPosts = pickRelatedPosts(post, allPosts);
 
   return (
     <>
@@ -101,7 +101,16 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
       <script
         // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD for SEO
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+          __html: toJsonLdString(buildArticleJsonLd(post)),
+        }}
+        type="application/ld+json"
+      />
+      <script
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD for SEO
+        dangerouslySetInnerHTML={{
+          __html: toJsonLdString(
+            buildArticleBreadcrumbJsonLd(post, IS_BLOG_INDEX_ENABLED)
+          ),
         }}
         type="application/ld+json"
       />
@@ -112,6 +121,12 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
           frontmatter={frontmatter}
           readingLabel={t("article.readingFull")}
           readingTimeMinutes={post.readingTimeMinutes}
+          updatedLabel={t("article.updated")}
+        />
+        <RelatedPosts
+          heading={t("article.related")}
+          posts={relatedPosts}
+          readingLabel={t("article.readingFull")}
         />
         <BlogCta variant={resolveBlogCtaVariant(frontmatter.category)} />
         <div className="back">

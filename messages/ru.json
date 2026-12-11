@@ -2151,8 +2151,8 @@
   "blog": {
     "hero": {
       "kicker": "Блог GIPITI",
-      "title": "Что нового",
-      "titleAccent": "у нас",
+      "title": "Блог о нейросетях",
+      "titleAccent": "в России",
       "subtitle": "Запуски моделей, инженерные разборы и гайды по работе с нейросетями — из первых рук от команды GIPITI."
     },
     "filters": {
@@ -2177,6 +2177,8 @@
     "article": {
       "readingFull": "мин чтения",
       "backToBlog": "Все статьи блога",
+      "related": "Читайте также",
+      "updated": "Обновлено",
       "backToHome": "На главную"
     },
     "preview": {

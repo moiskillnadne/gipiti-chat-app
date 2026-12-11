@@ -950,3 +950,61 @@
     transition: none !important;
   }
 }
+
+/* ============================================================
+   RELATED POSTS
+   ============================================================ */
+.related {
+  max-width: var(--readw);
+  margin: 56px auto 0;
+  padding: 0 24px;
+}
+.related h2 {
+  margin: 0 0 16px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text);
+}
+.related-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.related-card {
+  display: flex;
+  /* The title comes first in the DOM (link name); the meta line shows above it. */
+  flex-direction: column-reverse;
+  gap: 8px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-soft);
+  transition:
+    border-color 0.2s var(--ease),
+    background-color 0.2s var(--ease);
+}
+.related-card:hover {
+  border-color: var(--indigo-500);
+  background: rgba(255, 255, 255, 0.06);
+}
+.related-card:focus-visible {
+  outline: 2px solid var(--indigo-500);
+  outline-offset: 2px;
+}
+.related-meta {
+  display: flex;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--text-3);
+}
+.related-title {
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--text);
+}

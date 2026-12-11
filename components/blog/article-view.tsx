@@ -9,6 +9,8 @@ type ArticleViewProps = {
   readingTimeMinutes: number;
   /** e.g. "мин чтения" */
   readingLabel: string;
+  /** e.g. "Обновлено" */
+  updatedLabel: string;
 };
 
 /**
@@ -21,6 +23,7 @@ export const ArticleView = ({
   content,
   readingTimeMinutes,
   readingLabel,
+  updatedLabel,
 }: ArticleViewProps) => {
   return (
     <article>
@@ -32,7 +35,20 @@ export const ArticleView = ({
           <h1 className="article-title">{frontmatter.title}</h1>
           <p className="article-dek">{frontmatter.description}</p>
           <div className="byline">
-            <span>{formatRussianDate(frontmatter.date)}</span>
+            <time dateTime={frontmatter.date}>
+              {formatRussianDate(frontmatter.date)}
+            </time>
+            {frontmatter.updated && frontmatter.updated !== frontmatter.date ? (
+              <>
+                <span className="byline-sep">·</span>
+                <span>
+                  {updatedLabel}{" "}
+                  <time dateTime={frontmatter.updated}>
+                    {formatRussianDate(frontmatter.updated)}
+                  </time>
+                </span>
+              </>
+            ) : null}
             <span className="byline-sep">·</span>
             <span>
               {readingTimeMinutes} {readingLabel}
@@ -45,6 +61,7 @@ export const ArticleView = ({
         <div className="cover">
           <BlogImage
             alt={frontmatter.title}
+            isPriority
             shape="cmedia"
             sizes="(max-width: 1000px) 100vw, 1000px"
             src={frontmatter.coverImage}
