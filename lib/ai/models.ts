@@ -109,9 +109,10 @@ export type ImageGenConfig = {
   aspectRatio?: ImageGenAspectRatioConfig;
   style?: ImageGenStyleConfig;
   /**
-   * Provider USD cost of one generation at the defaults above, from the AI
-   * Gateway catalog. Sets the minimum balance for a turn; without it the
-   * per-mode floor in lib/billing/constants.ts applies.
+   * Provider USD cost of the most expensive generation the app's options can
+   * reach, measured through the gateway, plus headroom. Sets the minimum
+   * balance for a turn (one number per model); without it the per-mode floor in
+   * lib/billing/constants.ts applies.
    */
   estimatedCostUsd?: number;
 };
@@ -156,8 +157,17 @@ export type VideoGenOptionSection = {
   default: string;
 };
 
+/**
+ * How the clip is requested. "video-model" (default): `gateway.videoModel` and
+ * `generateVideo`. "language-model": a chat model that returns the clip as a
+ * file part of its answer (Gemini Omni); it is not a `GATEWAY_MODEL_IDS` entry.
+ */
+export type VideoTransport = "video-model" | "language-model";
+
 export type VideoGenConfig = {
   gatewayModelId: string;
+  /** Default "video-model". */
+  transport?: VideoTransport;
   /** Fallback clip length when the model has no duration section/setting. */
   durationSeconds: number;
   imageInput: VideoImageInput;
@@ -169,9 +179,16 @@ export type VideoGenConfig = {
   /** Kling render mode ("std" | "pro") — its quality knob. */
   mode?: VideoGenOptionSection;
   /**
-   * Provider USD cost of one clip at the defaults above (and the default
-   * duration), from the AI Gateway catalog. Sets the minimum balance for a
-   * turn; without it the per-mode floor in lib/billing/constants.ts applies.
+   * A resolution token the handler always sends, on text-to-video and
+   * image-to-video, with no picker. HappyWan renders 1080p at $0.20/s unless
+   * told "480P" ($0.05/s), so the app pins the cheap tier.
+   */
+  fixedResolution?: string;
+  /**
+   * Provider USD cost of the most expensive clip the app's options can reach
+   * (the longest duration, the highest resolution offered), measured through
+   * the gateway, plus headroom. Sets the minimum balance for a turn; without it
+   * the per-mode floor in lib/billing/constants.ts applies.
    */
   estimatedCostUsd?: number;
 };
@@ -468,6 +485,43 @@ const FLUX_VIDEO_GEN_SECTIONS = {
   duration: {
     options: [5, 10].map(videoDurationOption),
     default: "5",
+  },
+} satisfies Partial<VideoGenConfig>;
+
+// FLUX 3.1 Video (probed 2026-12-11): 16:9 and 9:16 only, 5 s and 10 s. With no
+// resolution the clip is 1280x704 (704x1280) at $0.06/s; "fhd" is 1920x1088 at
+// $0.11/s and is not offered. Audio is always on (generateAudio:false is ignored
+// with a warning), so there is no toggle. 20 s was not probed.
+const FLUX31_VIDEO_GEN_SECTIONS = {
+  aspectRatio: {
+    options: [VIDEO_ASPECT_OPTIONS["16:9"], VIDEO_ASPECT_OPTIONS["9:16"]],
+    default: "16:9",
+  },
+  duration: {
+    options: [5, 10].map(videoDurationOption),
+    default: "5",
+  },
+} satisfies Partial<VideoGenConfig>;
+
+// HappyWan and HappyWan Prime (probed 2026-12-11): 16:9 and 9:16, 5 s and 10 s,
+// always at 480P (see `fixedResolution`), so no resolution picker. 15 s and 20 s
+// ran too but are not offered: a 10 s clip on HappyWan took 163 s of the 800 s
+// route budget, 20 s took 264 s and the timing is noisy (one 288 s outlier).
+const HAPPYWAN_VIDEO_GEN_SECTIONS = {
+  ...FLUX31_VIDEO_GEN_SECTIONS,
+} satisfies Partial<VideoGenConfig>;
+
+// Gemini Omni 1.2 Flash returns the clip from a language model. The prompt, not
+// an option, sets the length and shape ("a 4 second video", "vertical 9:16"),
+// so the handler writes both into the prompt. 1280x720 or 720x1280, with audio.
+const OMNI_VIDEO_GEN_SECTIONS = {
+  aspectRatio: {
+    options: [VIDEO_ASPECT_OPTIONS["16:9"], VIDEO_ASPECT_OPTIONS["9:16"]],
+    default: "16:9",
+  },
+  duration: {
+    options: [4, 8].map(videoDurationOption),
+    default: "8",
   },
 } satisfies Partial<VideoGenConfig>;
 
@@ -865,6 +919,36 @@ export const chatModels: ChatModel[] = [
     },
     showInUI: true,
     thinkingConfig: GEMINI31_THINKING_CONFIG,
+  },
+  {
+    id: "nano-banana-3",
+    name: "nanoBanana3.name",
+    description: "nanoBanana3.description",
+    provider: "google",
+    // Served as a language model, like nano-banana-2.1: `reasoning` is what
+    // routes it to the multimodal image provider.
+    capabilities: {
+      reasoning: true,
+      attachments: true,
+      imageGeneration: true,
+    },
+    showInUI: true,
+    // No mediaResolution: this model answers 400 "invalid google provider
+    // options" to it (probed 2026-12-11), unlike nano-banana-2.1. No thinking
+    // level is pinned either; the model picks its own. imageSize 512 is a
+    // placebo (a 1K image billed as 1K), so the picker offers 1K, 2K and 4K.
+    providerOptions: {
+      google: {
+        imageConfig: {
+          imageSize: "2K",
+          aspectRatio: "16:9",
+        },
+      } satisfies GoogleGenerativeAIProviderOptions,
+    },
+    // Measured maximum: $0.1194 for a 4K image at the default thinking level,
+    // and thinking "high" adds about $0.02 at 1K; 4K with high thinking was not
+    // measured (extrapolated at or below $0.15). The rest is headroom.
+    imageGenConfig: { ...GOOGLE_IMAGE_GEN_CONFIG, estimatedCostUsd: 0.17 },
   },
   {
     id: "nano-banana-2.1",
@@ -1290,6 +1374,22 @@ export const chatModels: ChatModel[] = [
     showInUI: true,
   },
   {
+    id: "qwen4-35b-a3b",
+    name: "qwen435bA3b.name",
+    description: "qwen435bA3b.description",
+    provider: "alibaba",
+    capabilities: {
+      reasoning: true,
+      attachments: true,
+      // Images only: a PDF part is a hard 400 "Only image and video file parts
+      // are supported" (probed 2026-12-11). Reasoning is on by default and the
+      // top-level reasoningEffort does nothing, so there is no picker; the real
+      // on/off switch (providerOptions.alibaba.enableThinking) is not wired.
+      pdfInput: false,
+    },
+    showInUI: true,
+  },
+  {
     id: "qwen3.8-max-prime",
     name: "qwen38MaxPrime.name",
     description: "qwen38MaxPrime.description",
@@ -1389,6 +1489,20 @@ export const chatModels: ChatModel[] = [
     showInUI: true,
   },
   {
+    id: "glm-5.4",
+    name: "glm54.name",
+    description: "glm54.description",
+    provider: "zai",
+    capabilities: {
+      // Always reasons: no effort value changes the reasoning (probed
+      // 2026-12-11, all seven accepted, none consistent), so no picker. Reads
+      // images and PDFs, unlike GLM-5.3.
+      reasoning: true,
+      attachments: true,
+    },
+    showInUI: true,
+  },
+  {
     id: "glm-5.3",
     name: "glm53.name",
     description: "glm53.description",
@@ -1396,6 +1510,22 @@ export const chatModels: ChatModel[] = [
     capabilities: {
       // Text-only model (no image or PDF input) — no attachments.
       reasoning: true,
+    },
+    showInUI: true,
+  },
+  {
+    id: "minimax-m4",
+    name: "minimaxM4.name",
+    description: "minimaxM4.description",
+    provider: "minimax",
+    capabilities: {
+      // Reasoning cannot be turned off (thinking "disabled" is a 400) and no
+      // effort value changes it, so no picker. Native reasoning parts, no
+      // <think> tags, so no middleware. Reads images and PDFs (a one-line PDF
+      // costs about 2.9k input tokens). The stream also carries `custom`
+      // parts; adaptUiChunksForClients drops them.
+      reasoning: true,
+      attachments: true,
     },
     showInUI: true,
   },
@@ -1702,6 +1832,103 @@ export const chatModels: ChatModel[] = [
     },
   },
   {
+    id: "gemini-omni-1.2-flash",
+    name: "geminiOmni12Flash.name",
+    description: "geminiOmni12Flash.description",
+    provider: "google",
+    // A language model that answers with a video file (probed 2026-12-11), so
+    // it is not in GATEWAY_MODEL_IDS or myProvider: the video handler calls
+    // gateway.languageModel itself. No reasoning or image-generation flag, so
+    // nothing routes it to the text or image handlers.
+    capabilities: {
+      videoGeneration: true,
+      attachments: true,
+    },
+    showInUI: true,
+    videoGenConfig: {
+      gatewayModelId: "google/gemini-omni-1.2-flash",
+      transport: "language-model",
+      // Used only when the setting is missing; the default option is also 8.
+      durationSeconds: 8,
+      // Image-to-video probed OK: an image part on the user turn animates it.
+      imageInput: "optional",
+      // Billed per output token (about 5.8k per second of video) and
+      // maxOutputTokens is ignored for video output, so nothing caps a clip.
+      // Measured: 4 s $0.283, 8 s $0.563, no length 10 s $0.701, and a run that
+      // ignored the asked length 15 s $1.05 (the worst seen). The true ceiling
+      // is unknown; 1.5 is that worst case plus headroom.
+      estimatedCostUsd: 1.5,
+      ...OMNI_VIDEO_GEN_SECTIONS,
+    },
+  },
+  {
+    id: "flux-3.1-video",
+    name: "flux31Video.name",
+    description: "flux31Video.description",
+    provider: "bfl",
+    capabilities: {
+      videoGeneration: true,
+      attachments: true,
+    },
+    showInUI: true,
+    videoGenConfig: {
+      gatewayModelId: "bfl/flux-3.1-video",
+      durationSeconds: 5,
+      // Image-to-video probed OK through prompt.image (first frame matches the
+      // source); the clip keeps the image's shape and costs the same as
+      // text-to-video. No resolution is sent: the default is $0.06/s.
+      imageInput: "optional",
+      // Measured maximum offered: a 10 s clip at the default tier, $0.60. The
+      // rest is headroom. Image-to-video with a 2560x1408 input still renders
+      // 1280x704 at $0.06/s (probed).
+      estimatedCostUsd: 0.8,
+      ...FLUX31_VIDEO_GEN_SECTIONS,
+    },
+  },
+  {
+    id: "happywan-prime",
+    name: "happywanPrime.name",
+    description: "happywanPrime.description",
+    provider: "alibaba",
+    capabilities: {
+      videoGeneration: true,
+      attachments: true,
+    },
+    showInUI: true,
+    videoGenConfig: {
+      gatewayModelId: "alibaba/happywan-prime",
+      durationSeconds: 5,
+      fixedResolution: "480P",
+      imageInput: "optional",
+      // Measured maximum offered: a 10 s clip at 480P, $0.68 ($0.068/s); about
+      // 70 s of wall time. The rest is headroom.
+      estimatedCostUsd: 0.9,
+      ...HAPPYWAN_VIDEO_GEN_SECTIONS,
+    },
+  },
+  {
+    id: "happywan",
+    name: "happywan.name",
+    description: "happywan.description",
+    provider: "alibaba",
+    capabilities: {
+      videoGeneration: true,
+      attachments: true,
+    },
+    showInUI: true,
+    videoGenConfig: {
+      gatewayModelId: "alibaba/happywan",
+      durationSeconds: 5,
+      fixedResolution: "480P",
+      imageInput: "optional",
+      // Measured maximum offered: a 10 s clip at 480P, $0.50 ($0.05/s); about
+      // 165 s of wall time (one outlier at 288 s). Without the 480P token the
+      // gateway renders 1080p at $0.20/s. The rest is headroom.
+      estimatedCostUsd: 0.7,
+      ...HAPPYWAN_VIDEO_GEN_SECTIONS,
+    },
+  },
+  {
     id: "flux-3-video",
     name: "flux3Video.name",
     description: "flux3Video.description",
@@ -1716,6 +1943,27 @@ export const chatModels: ChatModel[] = [
       durationSeconds: 5,
       imageInput: "optional",
       ...FLUX_VIDEO_GEN_SECTIONS,
+    },
+  },
+  {
+    id: "flux-3.1-image",
+    name: "flux31Image.name",
+    description: "flux31Image.description",
+    provider: "bfl",
+    capabilities: {
+      // Edit probed OK with one and two reference images.
+      attachments: true,
+      imageGeneration: true,
+    },
+    showInUI: true,
+    // The picker maps to a fixed `size` (about 1 MP, $0.015) in the dedicated
+    // provider; see image/fixed-image-sizes.ts. A call with no size, or with
+    // only aspectRatio, is billed at the $0.14 top tier whatever it renders.
+    // Measured maximum: $0.015 for every size the app sends, on generation and
+    // on edits; the estimate is headroom for a price change.
+    imageGenConfig: {
+      ...THREE_RATIO_IMAGE_GEN_CONFIG,
+      estimatedCostUsd: 0.03,
     },
   },
   {
@@ -1751,6 +1999,29 @@ export const chatModels: ChatModel[] = [
     imageGenConfig: {
       ...THREE_RATIO_IMAGE_GEN_CONFIG,
       estimatedCostUsd: 0.012,
+    },
+  },
+  {
+    id: "minimax-h3-image",
+    name: "minimaxH3Image.name",
+    description: "minimaxH3Image.description",
+    provider: "minimax",
+    capabilities: {
+      // Edit probed OK with one and two reference images.
+      attachments: true,
+      imageGeneration: true,
+    },
+    showInUI: true,
+    // Token priced (cost follows the pixels and the reference images). The
+    // picker maps to a fixed `size` of about 2 MP in the dedicated provider
+    // (image/fixed-image-sizes.ts): the default render is 16 MP and an edit with
+    // no size returns 4096x4096 at $0.073. Measured at those sizes: $0.020 to
+    // $0.023 for generation, $0.025 to $0.028 for edits with one or two
+    // references. The estimate assumes a normal-size reference photo; a 20+ MP
+    // photo adds about $0.05 of input tokens.
+    imageGenConfig: {
+      ...THREE_RATIO_IMAGE_GEN_CONFIG,
+      estimatedCostUsd: 0.05,
     },
   },
   {
@@ -1801,6 +2072,21 @@ export const chatModels: ChatModel[] = [
     },
     showInUI: true,
     imageGenConfig: { estimatedCostUsd: 0.007 },
+  },
+  {
+    id: "recraft-v4.1-flash-v2",
+    name: "recraftV41FlashV2.name",
+    description: "recraftV41FlashV2.description",
+    provider: "recraft",
+    // Text-to-image only: an edit is a hard 400 (probed 2026-12-11), so
+    // attachments stay off. aspectRatio is dropped with a warning (the model
+    // takes `size`), so there is no picker; the model picks the proportions
+    // itself (probes gave 1344x768, 1024x1024 and 896x1216) at a flat $0.007.
+    capabilities: {
+      imageGeneration: true,
+    },
+    showInUI: true,
+    imageGenConfig: { estimatedCostUsd: 0.01 },
   },
   {
     id: "seedream-5.5",
@@ -2014,10 +2300,13 @@ type DedicatedImageModelId =
   | "grok-imagine-image-2.0"
   | "flux-3-image"
   | "flux-3-image-klein"
+  | "flux-3.1-image"
+  | "minimax-h3-image"
   | "flux-2-max"
   | "flux-kontext-max"
   | "recraft-v4.1-pro"
   | "recraft-v4.1-flash"
+  | "recraft-v4.1-flash-v2"
   | "seedream-5.5"
   | "seedream-5.0-pro"
   | "seedream-5.0-lite"
@@ -2035,6 +2324,8 @@ const DEDICATED_IMAGE_GATEWAY_MAP: Record<DedicatedImageModelId, string> = {
   "grok-imagine-image-2.0": "spacexai/grok-imagine-image-2.0",
   "flux-3-image": "bfl/flux-3-image",
   "flux-3-image-klein": "bfl/flux-3-image-klein",
+  "flux-3.1-image": "bfl/flux-3.1-image",
+  "minimax-h3-image": "minimax/minimax-h3-image",
   "mai-image-2.7": "microsoft/mai-image-2.7",
   "mai-image-2.7-flash": "microsoft/mai-image-2.7-flash",
   "mai-image-2.6": "microsoft/mai-image-2.6",
@@ -2045,6 +2336,7 @@ const DEDICATED_IMAGE_GATEWAY_MAP: Record<DedicatedImageModelId, string> = {
   // Served by the generic dedicated provider: recraft-client.ts hard-codes the
   // Pro gateway id, so routing Flash through it would bill Pro.
   "recraft-v4.1-flash": "recraft/recraft-v4.1-flash",
+  "recraft-v4.1-flash-v2": "recraft/recraft-v4.1-flash-v2",
   "seedream-5.5": "bytedance/seedream-5.5",
   "seedream-5.0-pro": "bytedance/seedream-5.0-pro",
   "seedream-5.0-lite": "bytedance/seedream-5.0-lite",

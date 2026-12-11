@@ -21,10 +21,13 @@ import {
 import {
   FLUX_3_IMAGE_KLEIN_SLUG,
   FLUX_3_IMAGE_SLUG,
+  FLUX_31_IMAGE_SLUG,
+  FLUX_31_VIDEO_SLUG,
   FLUX_SLUG,
   FLUX_VIDEO_SLUG,
   GPT_IMAGE_25_SUNBURST_SLUG,
   MAI_IMAGE_27_FLASH_SLUG,
+  MINIMAX_H3_IMAGE_SLUG,
   NANO_BANANA_PRO_SLUG,
   RECRAFT_FLASH_SLUG,
   RECRAFT_SLUG,
@@ -33,6 +36,136 @@ import {
 import type { ModelLanding } from "./types";
 
 export const bflImageLandings: ModelLanding[] = [
+  {
+    kind: "image",
+    slug: FLUX_31_IMAGE_SLUG,
+    modelId: "flux-3.1-image",
+    name: "Flux 3.1 Image",
+    vendor: "Black Forest Labs",
+    accent: "violet",
+    badge: "Black Forest Labs · Новинка · Изображения",
+    h1Top: "Flux 3.1 Image —",
+    h1Gradient: "новая нейросеть Black Forest Labs",
+    sub: `Обновлённая модель Black Forest Labs уже в GIPITI — рисует по описанию на русском, правит готовые изображения и отдаёт кадр размером около 1 мегапикселя в трёх форматах. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    ctaMain: "Попробовать Flux 3.1 Image",
+    metaTitle: "Flux 3.1 Image — нейросеть для картинок от BFL | GIPITI",
+    metaDescription:
+      "Flux 3.1 Image в GIPITI — новая модель Black Forest Labs: генерация и правка изображений по описанию на русском, форматы 1:1, 16:9 и 9:16. Без VPN, оплата картами РФ.",
+    heroMedia: {
+      userMessage:
+        "Узкая улочка старого европейского города после дождя в синий час: тёплые окна, мокрая брусчатка, велосипедист, 16:9",
+      aiIntro: "Готово — **16:9**. Могу поменять время суток или погоду:",
+      aspect: "16:9",
+      resultCaption: "Старый город после дождя · синий час, велосипедист",
+      resultMeta: "16:9 · около 1 Мп",
+      sample: {
+        src: "/images/model-landings/flux-3-1-image/rainy-old-town-street.webp",
+        alt: "Мокрая брусчатка узкой улицы старого города в сумерках, слева светится пекарня, справа книжная лавка, по улице едет велосипедист — изображение, созданное Flux 3.1 Image в GIPITI",
+        width: 1280,
+        height: 731,
+      },
+    },
+    benefits: [
+      {
+        icon: "sparkles",
+        title: "Следующая ступень после Flux 3",
+        text: "Обновление линейки Black Forest Labs: мелкие детали, фактуры и надписи на картинке, фотореализм и иллюстрации.",
+      },
+      {
+        icon: "layers",
+        title: "Рисует и правит",
+        text: "Создайте кадр с нуля или прикрепите свой и попросите изменить деталь — переключаться между моделями для этого не нужно.",
+      },
+      {
+        icon: "ratio",
+        title: "Три формата кадра",
+        text: "Квадрат 1:1, горизонтальный 16:9 и вертикальный 9:16 — выбираются перед генерацией. Размер кадра около 1 мегапикселя: хватает для соцсетей, карточек и презентаций.",
+      },
+      vpnBenefit,
+    ],
+    steps: buildImageSteps(
+      "Flux 3.1 Image",
+      "Опишите сцену и выберите формат — или прикрепите изображение и скажите, что в нём изменить."
+    ),
+    audience: [
+      {
+        title: "Интернет-магазины",
+        text: "Предметные кадры для каталога и рекламы без студии, света и реквизита.",
+        userMessage:
+          "Керамическая кружка с кофе и маленький чайник для пуровера на светлом дубовом столе, мягкий свет из окна, минимализм",
+        aiReply: "**Предметный кадр 1:1** · кружка и чайник на дубе",
+        sample: {
+          src: "/images/model-landings/flux-3-1-image/ceramic-mug-kettle.webp",
+          alt: "Матовая керамическая кружка с кофе и маленький чайник на светлом деревянном столе у светлой стены",
+          width: 900,
+          height: 900,
+        },
+      },
+      {
+        title: "Блогеры и фотографы",
+        text: "Вертикальные портреты и атмосферные кадры для сторис, Reels и обложек.",
+        userMessage:
+          "Портрет девушки в горчичном пальто на туманной осенней улице, естественный свет, 9:16",
+        aiReply: "**Портрет 9:16** · горчичное пальто, осенний туман",
+        sample: {
+          src: "/images/model-landings/flux-3-1-image/mustard-coat-portrait.webp",
+          alt: "Портрет девушки в горчичном пальто и светлом шарфе на туманной осенней улице среди опавших листьев",
+          width: 600,
+          height: 1050,
+        },
+      },
+      {
+        title: "Иллюстраторы и издатели",
+        text: "Стилизованные иллюстрации и 3D-образы для обложек, статей и презентаций.",
+        userMessage:
+          "Изометрический 3D: крошечная уютная книжная лавка в разрезе, светящиеся окна, на прилавке кот, пастельные цвета",
+        aiReply: "**Иллюстрация 1:1** · лавка с котом в разрезе",
+        sample: {
+          src: "/images/model-landings/flux-3-1-image/isometric-bookshop.webp",
+          alt: "Изометрическая 3D-иллюстрация книжной лавки в разрезе с полками, розовым креслом, лестницей и рыжим котом на прилавке",
+          width: 900,
+          height: 900,
+        },
+      },
+    ],
+    faq: [
+      {
+        question: "Что такое Flux 3.1 Image?",
+        answer:
+          "Flux 3.1 Image — модель Black Forest Labs для генерации и редактирования изображений, новая версия после Flux 3 Image. В GIPITI она доступна без VPN, с промптом на русском и оплатой российскими картами.",
+      },
+      {
+        question: "Чем Flux 3.1 Image отличается от Flux 3 Image?",
+        answer:
+          "Это более новая версия той же линейки. Flux 3 Image остаётся в GIPITI, как и Flux 2 Max: запустите один запрос на разных моделях и сравните результат на своей задаче.",
+      },
+      {
+        question: "Какой размер и формат картинки?",
+        answer:
+          "Формат выбирается перед генерацией: 1:1, 16:9 или 9:16. Размер кадра около 1 мегапикселя — например, 1344 × 768 для 16:9. Если нужен более крупный файл, выберите модель с настройкой качества, например Nano Banana 3.",
+      },
+      {
+        question: "Можно ли отредактировать свою картинку?",
+        answer:
+          "Да. Прикрепите изображение и опишите, что изменить — модель вернёт новую версию кадра в выбранном формате.",
+      },
+      ...sharedMediaFaq,
+    ],
+    otherModels: buildChips([
+      { name: "Flux 3 Image", tag: "Изображения", slug: FLUX_3_IMAGE_SLUG },
+      { name: "Flux 3.1 Video", tag: "Видео", slug: FLUX_31_VIDEO_SLUG },
+      {
+        name: "MiniMax H3 Image",
+        tag: "Изображения",
+        slug: MINIMAX_H3_IMAGE_SLUG,
+      },
+      {
+        name: "Nano Banana Pro",
+        tag: "Изображения",
+        slug: NANO_BANANA_PRO_SLUG,
+      },
+    ]),
+  },
   {
     kind: "image",
     slug: FLUX_3_IMAGE_KLEIN_SLUG,
@@ -170,14 +303,14 @@ export const bflImageLandings: ModelLanding[] = [
     name: "Flux 3 Image",
     vendor: "Black Forest Labs",
     accent: "violet",
-    badge: "Black Forest Labs · Новый флагман · Изображения",
+    badge: "Black Forest Labs · Предыдущее поколение · Изображения",
     h1Top: "Flux 3 Image —",
     h1Gradient: "генерация и правки в одной модели",
-    sub: `Новый флагман Black Forest Labs уже в GIPITI — рисует по описанию на русском и правит готовые изображения той же моделью, без ручных масок. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Предыдущий флагман Black Forest Labs остался в GIPITI — рисует по описанию на русском и правит готовые изображения той же моделью, без ручных масок. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Flux 3 Image",
     metaTitle: "Flux 3 Image — нейросеть для картинок от BFL | GIPITI",
     metaDescription:
-      "Flux 3 Image в GIPITI — флагман Black Forest Labs: генерация изображений и точечные правки в одной модели, промпт на русском. Без VPN, оплата картами РФ.",
+      "Flux 3 Image в GIPITI — предыдущий флагман Black Forest Labs: генерация изображений и точечные правки в одной модели, промпт на русском. Без VPN, оплата картами РФ.",
     heroMedia: {
       userMessage:
         "Скандинавская гостиная: серый диван, большое окно, растения в кадках, утренний свет",
@@ -205,8 +338,8 @@ export const bflImageLandings: ModelLanding[] = [
       },
       {
         icon: "sparkles",
-        title: "Флагман нового поколения",
-        text: "Главная модель Black Forest Labs, вышедшая в октябре 2026 года, — следующая ступень после Flux 2 Max.",
+        title: "Проверенный флагман прошлого поколения",
+        text: "Главная модель Black Forest Labs осени 2026 года — следующая ступень после Flux 2 Max. Новее — Flux 3.1 Image.",
       },
       vpnBenefit,
     ],
@@ -259,7 +392,7 @@ export const bflImageLandings: ModelLanding[] = [
       {
         question: "Что такое Flux 3 Image?",
         answer:
-          "Flux 3 Image — флагманская модель Black Forest Labs для генерации и редактирования изображений, вышедшая в октябре 2026 года. В GIPITI она доступна без VPN, с промптом на русском и оплатой российскими картами.",
+          "Flux 3 Image — флагманская модель Black Forest Labs для генерации и редактирования изображений, вышедшая в октябре 2026 года. Новее — Flux 3.1 Image, а эта модель остаётся в GIPITI. Здесь она доступна без VPN, с промптом на русском и оплатой российскими картами.",
       },
       {
         question: "Чем Flux 3 Image отличается от Flux 2 Max?",
@@ -274,6 +407,7 @@ export const bflImageLandings: ModelLanding[] = [
       ...sharedMediaFaq,
     ],
     otherModels: buildChips([
+      { name: "Flux 3.1 Image", tag: "Изображения", slug: FLUX_31_IMAGE_SLUG },
       {
         name: "Flux 3 Image Klein",
         tag: "Изображения",

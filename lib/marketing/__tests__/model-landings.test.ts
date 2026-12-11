@@ -36,6 +36,80 @@ const shippedSamplesOf = (landing: MediaModelLanding): LandingMediaSample[] =>
     (sample): sample is LandingMediaSample => sample !== undefined
   );
 
+/** Every sample of every landing (hero and audience tiles), image or video. */
+const allSamples = (): { slug: string; sample: LandingMediaSample }[] =>
+  modelLandings.flatMap((landing) =>
+    landing.kind === "text"
+      ? []
+      : [landing.heroMedia.sample, ...landing.audience.map((c) => c.sample)]
+          .filter(
+            (sample): sample is LandingMediaSample => sample !== undefined
+          )
+          .map((sample) => ({ slug: landing.slug, sample }))
+  );
+
+/** Problems with a video sample: poster/clip location, format, missing files. */
+const videoSampleProblems = (
+  slug: string,
+  sample: LandingMediaSample,
+  fileExists: (publicPath: string) => boolean
+): string[] => {
+  if (!sample.video) {
+    return [];
+  }
+  const problems: string[] = [];
+  const posterPattern = new RegExp(
+    `^/images/model-landings/${slug}/[\\w-]+\\.webp$`
+  );
+  const clipPattern = new RegExp(
+    `^/videos/model-landings/${slug}/[\\w-]+\\.mp4$`
+  );
+  if (!posterPattern.test(sample.src)) {
+    problems.push(
+      `poster is not a webp under the landing's folder: ${sample.src}`
+    );
+  }
+  if (!clipPattern.test(sample.video.src)) {
+    problems.push(
+      `clip is not an mp4 under the landing's folder: ${sample.video.src}`
+    );
+  }
+  for (const path of [sample.src, sample.video.src]) {
+    if (!fileExists(path)) {
+      problems.push(`missing asset: ${path}`);
+    }
+  }
+  return problems;
+};
+
+describe("videoSampleProblems", () => {
+  const exists = () => true;
+  const good: LandingMediaSample = {
+    src: "/images/model-landings/vid/a.webp",
+    alt: "x",
+    width: 16,
+    height: 9,
+    video: { src: "/videos/model-landings/vid/a.mp4", type: "video/mp4" },
+  };
+
+  it("accepts a well-formed entry and ignores image samples", () => {
+    expect(videoSampleProblems("vid", good, exists)).toEqual([]);
+    expect(
+      videoSampleProblems("vid", { ...good, video: undefined }, () => false)
+    ).toEqual([]);
+  });
+
+  it("flags a wrong poster, a wrong clip and missing files", () => {
+    const bad: LandingMediaSample = {
+      ...good,
+      src: "/images/model-landings/other/a.png",
+      video: { src: "/videos/hero/a.webm", type: "video/mp4" },
+    };
+
+    expect(videoSampleProblems("vid", bad, () => false)).toHaveLength(4);
+  });
+});
+
 describe("model landings", () => {
   it("covers every model in the public catalog", () => {
     const landingModelIds = new Set(
@@ -117,6 +191,16 @@ describe("model landings", () => {
     }
   });
 
+  it("ships every video sample with a webp poster and existing files", () => {
+    for (const { slug, sample } of allSamples()) {
+      const problems = videoSampleProblems(slug, sample, (path) =>
+        existsSync(join(PUBLIC_DIR, path))
+      );
+
+      expect(problems, `${slug} has a bad video sample`).toEqual([]);
+    }
+  });
+
   it("never shows one model's render on another model's landing", () => {
     const sources = imageLandings.flatMap((landing) =>
       shippedSamplesOf(landing).map((sample) => sample.src)
@@ -136,6 +220,17 @@ describe("model landings", () => {
         ).toBe(true);
         expect(slug, `${landing.slug} links to itself`).not.toBe(landing.slug);
       }
+    }
+  });
+
+  it("keeps FAQ questions unique within each landing", () => {
+    for (const landing of modelLandings) {
+      const questions = landing.faq.map((item) => item.question);
+
+      expect(
+        new Set(questions).size,
+        `${landing.slug} repeats a FAQ question`
+      ).toBe(questions.length);
     }
   });
 });

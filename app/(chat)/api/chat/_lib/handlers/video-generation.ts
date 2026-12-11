@@ -19,6 +19,7 @@ import {
   MEDIA_FILE_TYPES,
   type MediaPartBase,
 } from "../media-part";
+import { streamOmniVideo } from "./omni-video";
 
 const DEFAULT_VIDEO_ASPECT_RATIO = "16:9";
 // Re-emit the (reconciled) "generating" part on this cadence to keep the
@@ -68,6 +69,8 @@ export async function runVideoGeneration(
   }
 
   const videoConfig = getVideoGenConfig(ctx.model);
+  // Gemini Omni answers with the clip as a file part of a language model call.
+  const isLanguageModelTransport = videoConfig.transport === "language-model";
 
   // Seed image-to-video generation from the first image attachment, if any.
   // Text-to-video-only models never receive an image, even when one is attached.
@@ -98,10 +101,12 @@ export async function runVideoGeneration(
     ? Number.parseInt(settings.duration, 10)
     : videoConfig.durationSeconds;
   // Veo takes resolution as a top-level "720p"/"1080p" token; other providers
-  // either use providerOptions (Grok) or stay on their default.
+  // either use providerOptions (Grok) or stay on their default. A model with a
+  // fixed resolution (HappyWan, "480P") always sends it, on image-to-video too.
   const veoResolution = videoConfig.gatewayModelId.startsWith("google/veo")
     ? settings?.resolution
     : undefined;
+  const resolution = veoResolution ?? videoConfig.fixedResolution;
   const providerOptions = buildVideoProviderOptions(videoConfig, settings);
   const cardAspectRatio = normalizeAspectRatio(aspectRatio);
 
@@ -137,39 +142,65 @@ export async function runVideoGeneration(
   // returned, the result is paid for and is delivered.
   let isProviderResolved = false;
   try {
-    const videoPrompt = referenceImageUrl
-      ? { image: referenceImageUrl, text: userPrompt }
-      : userPrompt;
+    let videoBytes: Uint8Array | undefined;
 
-    const result = await generateVideo({
-      model: gateway.videoModel(videoConfig.gatewayModelId),
-      prompt: videoPrompt,
-      ...(aspectRatio && {
-        aspectRatio: aspectRatio as `${number}:${number}`,
-      }),
-      duration: durationSeconds,
-      // The gateway takes Veo resolution as a "720p"/"1080p" token even though
-      // the SDK types the param as pixel dims.
-      ...(veoResolution && {
-        resolution: veoResolution as `${number}x${number}`,
-      }),
-      ...(providerOptions && { providerOptions }),
-      abortSignal: ctx.turnAbort.signal,
-      maxRetries: CHAT_TURN_MAX_RETRIES,
-    });
+    if (isLanguageModelTransport) {
+      // The user's stop and the read deadline both end the call; a clip that
+      // had fully arrived before the stop is still delivered (see streamOmniVideo).
+      const omni = await streamOmniVideo({
+        gatewayModelId: videoConfig.gatewayModelId,
+        prompt: userPrompt,
+        durationSeconds,
+        aspectRatio,
+        imageUrl: referenceImageUrl,
+        imageMediaType:
+          imageAttachment?.type === "file"
+            ? imageAttachment.mediaType
+            : undefined,
+        abortSignal: ctx.turnAbort.signal,
+      });
+      isProviderResolved = true;
+      clearInterval(keepAliveInterval);
+      costUsd = omni.costUsd;
+      videoBytes = omni.video;
+    } else {
+      const videoPrompt = referenceImageUrl
+        ? { image: referenceImageUrl, text: userPrompt }
+        : userPrompt;
 
-    isProviderResolved = true;
-    clearInterval(keepAliveInterval);
+      const result = await generateVideo({
+        model: gateway.videoModel(videoConfig.gatewayModelId),
+        prompt: videoPrompt,
+        ...(aspectRatio && {
+          aspectRatio: aspectRatio as `${number}:${number}`,
+        }),
+        duration: durationSeconds,
+        // The gateway takes Veo resolution as a "720p"/"1080p" token even
+        // though the SDK types the param as pixel dims. HappyWan's "480P" is
+        // the same kind of token.
+        ...(resolution && {
+          resolution: resolution as `${number}x${number}`,
+        }),
+        ...(providerOptions && { providerOptions }),
+        abortSignal: ctx.turnAbort.signal,
+        maxRetries: CHAT_TURN_MAX_RETRIES,
+      });
 
-    // Read the provider USD cost from gateway metadata, mirroring image
-    // generation (see _lib/image/providers.ts).
-    const gatewayCost = (
-      result.providerMetadata?.gateway as Record<string, unknown> | undefined
-    )?.cost;
-    costUsd = gatewayCost == null ? 0 : Number.parseFloat(String(gatewayCost));
+      isProviderResolved = true;
+      clearInterval(keepAliveInterval);
 
-    if (result.video) {
-      videoUrl = await uploadGeneratedVideo(result.video.uint8Array);
+      // Read the provider USD cost from gateway metadata, mirroring image
+      // generation (see _lib/image/providers.ts).
+      const gatewayCost = (
+        result.providerMetadata?.gateway as Record<string, unknown> | undefined
+      )?.cost;
+      costUsd =
+        gatewayCost == null ? 0 : Number.parseFloat(String(gatewayCost));
+      videoBytes = result.video?.uint8Array;
+    }
+
+    if (videoBytes) {
+      videoUrl = await uploadGeneratedVideo(videoBytes);
     }
   } catch (error) {
     // Cleared first: a keep-alive tick after the final part would resurrect the
@@ -207,9 +238,11 @@ export async function runVideoGeneration(
   );
   const responseId = `vgen-${generateUUID()}`;
 
+  // Omni's length follows the prompt and may differ from the asked one, so its
+  // card does not claim one.
   writeMedia("done", {
     url: videoUrl,
-    durationSeconds,
+    ...(!isLanguageModelTransport && { durationSeconds }),
   });
   writer.write({
     type: "file",
@@ -232,8 +265,24 @@ export async function runVideoGeneration(
     );
   }
 
+  // Nothing caps an Omni clip (no output cap, no system prompt), so a run that
+  // overshoots its estimate is logged to be seen.
+  if (
+    isLanguageModelTransport &&
+    videoConfig.estimatedCostUsd !== undefined &&
+    costUsd > videoConfig.estimatedCostUsd
+  ) {
+    console.warn("[video-generation] omni cost above the estimate", {
+      chatId: ctx.chatId,
+      modelId: ctx.model,
+      costUsd,
+      estimatedCostUsd: videoConfig.estimatedCostUsd,
+    });
+  }
+
   // Charge the provider USD cost to the user's balance (no-ops when costUsd
-  // is 0). Mirrors the image-generation charge site.
+  // is 0). Mirrors the image-generation charge site. A user pays only for a
+  // result delivered: a failed, stopped or empty turn returns above uncharged.
   await chargeUsageSafe(
     {
       userId: ctx.userId,

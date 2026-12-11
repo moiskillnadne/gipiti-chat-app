@@ -10,6 +10,7 @@ import type {
 
 import { accentClasses } from "./accent-styles";
 import { EmphasizedText } from "./emphasized-text";
+import { LandingVideoSample } from "./landing-video-sample";
 
 /**
  * Sizing for the hero result frame. A 9:16 frame is capped in width so a
@@ -41,8 +42,9 @@ type MediaResultFrameProps = {
 
 /**
  * Frame holding a generated image or video result. Image landings ship real
- * renders from the model they describe; video landings and any frame without a
- * sample fall back to an abstract accent gradient.
+ * renders from the model they describe; video landings play a short muted clip
+ * (poster first) when the sample has one. Any frame without a sample falls back
+ * to an abstract accent gradient.
  */
 export const MediaResultFrame = ({
   accent,
@@ -59,7 +61,13 @@ export const MediaResultFrame = ({
     className={`relative overflow-hidden rounded-xl border border-white/10 ${accentClasses[accent].mediaCanvas} ${sizeClassName}`}
     style={frameStyle}
   >
-    {sample ? (
+    {sample?.video ? (
+      <LandingVideoSample
+        isPriority={isPriority}
+        sample={sample}
+        video={sample.video}
+      />
+    ) : sample ? (
       <Image
         alt={sample.alt}
         className="object-cover"
@@ -87,7 +95,7 @@ export const MediaResultFrame = ({
       }`}
     />
 
-    {isVideo ? (
+    {isVideo && !sample?.video ? (
       <>
         <div
           aria-hidden="true"

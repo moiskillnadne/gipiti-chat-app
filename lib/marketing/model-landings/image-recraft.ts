@@ -13,12 +13,14 @@ import { NEW_USER_BONUS_SHORT_RU } from "@/lib/marketing/landing-content";
 import { buildChips, buildImageSteps, sharedMediaFaq } from "./media-shared";
 import {
   FLUX_3_IMAGE_KLEIN_SLUG,
+  FLUX_31_IMAGE_SLUG,
   FLUX_SLUG,
   GPT_IMAGE_25_FLARE_SLUG,
-  GPT_IMAGE_26_FLARE_SLUG,
   MAI_IMAGE_27_FLASH_SLUG,
+  NANO_BANANA_3_SLUG,
   NANO_BANANA_PRO_SLUG,
   RECRAFT_FLASH_SLUG,
+  RECRAFT_FLASH_V2_SLUG,
   RECRAFT_SLUG,
   SEEDREAM_LITE_SLUG,
   vpnBenefit,
@@ -28,15 +30,143 @@ import type { ModelLanding } from "./types";
 export const recraftImageLandings: ModelLanding[] = [
   {
     kind: "image",
+    slug: RECRAFT_FLASH_V2_SLUG,
+    modelId: "recraft-v4.1-flash-v2",
+    name: "Recraft V4.1 Flash V2",
+    vendor: "Recraft",
+    accent: "emerald",
+    badge: "Recraft · Быстро и недорого · Изображения",
+    h1Top: "Recraft V4.1 Flash V2 —",
+    h1Gradient: "обновлённая быстрая модель Recraft",
+    sub: `Обновлённая быстрая и недорогая модель Recraft уже в GIPITI — фотографии, портреты, коллажи и концепты логотипов по описанию на русском. Подходит для больших серий и частых проб. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    ctaMain: "Попробовать Recraft V4.1 Flash V2",
+    metaTitle:
+      "Recraft V4.1 Flash V2 — быстрая нейросеть для картинок | GIPITI",
+    metaDescription:
+      "Recraft V4.1 Flash V2 в GIPITI — быстрая и недорогая генерация изображений: фото, портреты, коллажи и концепты логотипов по описанию на русском. Без VPN, оплата картами РФ.",
+    heroMedia: {
+      userMessage:
+        "Угловая пекарня на рассвете: тёплый свет в витрине, свежие батоны и круассаны, на каменной ступеньке спит рыжий кот",
+      aiIntro: "Готово. Могу добавить дождя или сменить время суток:",
+      aspect: "16:9",
+      resultCaption: "Пекарня на рассвете · рыжий кот у витрины",
+      resultMeta: "Фотореализм · атмосфера",
+      sample: {
+        src: "/images/model-landings/recraft-v4-1-flash-v2/bakery-cat-dawn.webp",
+        alt: "Угловая пекарня на рассвете: в витрине круассаны и батоны, на каменной ступеньке спит рыжий кот, вдоль улицы лежит туман — изображение, созданное Recraft V4.1 Flash V2 в GIPITI",
+        width: 1280,
+        height: 731,
+      },
+    },
+    benefits: [
+      {
+        icon: "zap",
+        title: "Для частых проб и серий",
+        text: "Flash V2 создана для большого потока генераций: результат приходит за секунды, а стоит недорого, поэтому можно пробовать формулировку за формулировкой.",
+      },
+      {
+        icon: "image",
+        title: "Фото, портреты и коллажи",
+        text: "Сильные стороны модели — фотореалистичные сцены, портреты, настроение кадра и смешанные техники вроде бумажного коллажа.",
+      },
+      {
+        icon: "palette",
+        title: "Концепты логотипов",
+        text: "Нужен набросок знака для первой идеи? Опишите форму и палитру — получите концепт, который можно показать клиенту или команде.",
+      },
+      vpnBenefit,
+    ],
+    steps: buildImageSteps(
+      "Recraft V4.1 Flash V2",
+      "Опишите сцену или знак: объект, свет, настроение и палитру — модель только создаёт картинки по тексту.",
+      "Изображение появится прямо в чате — скачайте его или опишите новый вариант следующим сообщением."
+    ),
+    audience: [
+      {
+        title: "Авторы и редакции",
+        text: "Портретные сцены и иллюстрации к материалам, когда нужен образ, а не архивное фото.",
+        userMessage:
+          "Портрет крупным планом: пожилой часовщик в круглых очках за верстаком, тёплый свет настольной лампы",
+        aiReply: "**Портрет** · часовщик за верстаком",
+        sample: {
+          src: "/images/model-landings/recraft-v4-1-flash-v2/watchmaker-portrait.webp",
+          alt: "Портрет пожилого часовщика в круглых очках, который работает с мелкой деталью у настольной лампы",
+          width: 600,
+          height: 814,
+        },
+      },
+      {
+        title: "Дизайнеры и иллюстраторы",
+        text: "Смешанные техники для обложек и афиш: бумага, яркие плоские цвета, фактуры.",
+        userMessage:
+          "Бумажный коллаж: летний город из цветной бумаги, большое оранжевое солнце и маленький синий автобус, яркие цвета, без текста",
+        aiReply: "**Коллаж** · город из цветной бумаги",
+        sample: {
+          src: "/images/model-landings/recraft-v4-1-flash-v2/paper-collage-city.webp",
+          alt: "Бумажный коллаж: разноцветные дома из бумаги на фоне большого оранжевого солнца и синий автобус на дороге",
+          width: 900,
+          height: 514,
+        },
+      },
+      {
+        title: "Малый бизнес",
+        text: "Первые наброски знака для названия или идеи — прежде чем нанимать дизайнера.",
+        userMessage:
+          "Концепт логотипа проката горных велосипедов: колесо, сросшееся с горной вершиной, два цвета, белый фон, без текста",
+        aiReply: "**Концепт знака** · колесо и горная вершина",
+        sample: {
+          src: "/images/model-landings/recraft-v4-1-flash-v2/bike-rental-logo.webp",
+          alt: "Концепт логотипа: оранжевая и чёрная горные вершины, в которые вписано велосипедное колесо, на белом фоне",
+          width: 900,
+          height: 900,
+        },
+      },
+    ],
+    faq: [
+      {
+        question: "Что такое Recraft V4.1 Flash V2?",
+        answer:
+          "Recraft V4.1 Flash V2 — обновлённая быстрая недорогая модель Recraft для массовой генерации и частых проб: фото, портреты, коллажи и концепты логотипов. В GIPITI она работает без VPN и с оплатой российскими картами.",
+      },
+      {
+        question: "Чем V2 отличается от Recraft V4.1 Flash?",
+        answer:
+          "V2 — следующая версия той же быстрой модели; Recraft V4.1 Flash остаётся в GIPITI, и один запрос можно запустить на обеих, чтобы сравнить результат. Сценарии те же: работа только по тексту, без правок.",
+      },
+      {
+        question: "Можно ли отредактировать готовую картинку?",
+        answer:
+          "Нет, Flash V2 работает только по тексту: прикрепить изображение для правки нельзя. Для правок выберите, например, Nano Banana 3 или Flux 3.1 Image.",
+      },
+      {
+        question: "Можно ли выбрать формат кадра или стиль?",
+        answer:
+          "Нет: ни формата, ни готовых стилей модель в GIPITI не предлагает — пропорции она подбирает сама по описанию. Вид картинки задаётся только текстом, поэтому пишите, что должно быть в кадре, какой свет и настроение.",
+      },
+      ...sharedMediaFaq,
+    ],
+    otherModels: buildChips([
+      {
+        name: "Recraft V4.1 Flash",
+        tag: "Изображения",
+        slug: RECRAFT_FLASH_SLUG,
+      },
+      { name: "Recraft v4.1 Pro", tag: "Изображения", slug: RECRAFT_SLUG },
+      { name: "Flux 3.1 Image", tag: "Изображения", slug: FLUX_31_IMAGE_SLUG },
+      { name: "Nano Banana 3", tag: "Изображения", slug: NANO_BANANA_3_SLUG },
+    ]),
+  },
+  {
+    kind: "image",
     slug: RECRAFT_FLASH_SLUG,
     modelId: "recraft-v4.1-flash",
     name: "Recraft V4.1 Flash",
     vendor: "Recraft",
     accent: "emerald",
-    badge: "Recraft · Быстро и недорого · Изображения",
+    badge: "Recraft · Предыдущее поколение · Изображения",
     h1Top: "Recraft V4.1 Flash —",
     h1Gradient: "быстрые кадры и концепты логотипов",
-    sub: `Быстрая и недорогая модель Recraft уже в GIPITI — фотографии, портреты, атмосферные сцены, коллажи и концепты логотипов по описанию на русском. Подходит для больших серий и частых проб. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Предыдущая быстрая и недорогая модель Recraft осталась в GIPITI — фотографии, портреты, атмосферные сцены, коллажи и концепты логотипов по описанию на русском. Подходит для больших серий и частых проб. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Recraft V4.1 Flash",
     metaTitle: "Recraft V4.1 Flash — быстрая нейросеть для картинок | GIPITI",
     metaDescription:
@@ -123,7 +253,7 @@ export const recraftImageLandings: ModelLanding[] = [
       {
         question: "Что такое Recraft V4.1 Flash?",
         answer:
-          "Recraft V4.1 Flash — быстрая недорогая модель Recraft для массовой генерации и частых проб: фото, портреты, атмосферные сцены, смешанные техники и концепты логотипов. В GIPITI она работает без VPN и с оплатой российскими картами.",
+          "Recraft V4.1 Flash — быстрая недорогая модель Recraft для массовой генерации и частых проб: фото, портреты, атмосферные сцены, смешанные техники и концепты логотипов. Новее — Recraft V4.1 Flash V2, а эта модель остаётся в GIPITI. Здесь она работает без VPN и с оплатой российскими картами.",
       },
       {
         question: "Чем Flash отличается от Recraft v4.1 Pro?",
@@ -150,9 +280,9 @@ export const recraftImageLandings: ModelLanding[] = [
         slug: FLUX_3_IMAGE_KLEIN_SLUG,
       },
       {
-        name: "GPT Image 2.6 Flare",
+        name: "Recraft V4.1 Flash V2",
         tag: "Изображения",
-        slug: GPT_IMAGE_26_FLARE_SLUG,
+        slug: RECRAFT_FLASH_V2_SLUG,
       },
       {
         name: "MAI-Image 2.7 Flash",
