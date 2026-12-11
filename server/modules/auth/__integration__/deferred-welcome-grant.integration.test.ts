@@ -8,6 +8,7 @@ import {
 import { db } from "@/server/db/connection";
 import { balance, user } from "@/server/db/schema";
 import { hashToken } from "@/server/modules/auth/reset-token";
+import type { SignupSignals } from "@/server/modules/auth/signup-bonus-policy";
 import { verifyEmailCode } from "@/server/modules/auth/verify-email-code";
 import {
   grantDeferredWelcomeBonus,
@@ -31,6 +32,7 @@ import {
 } from "@/tests/integration/helpers";
 
 const PASSWORD = "Integration-Passw0rd!";
+const NO_SIGNALS: SignupSignals = { ipKey: null, deviceId: null };
 const CODE = "123456";
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
 
@@ -47,6 +49,7 @@ const signUpThroughApi = async (email: string): Promise<string> => {
     email,
     password: PASSWORD,
     signupPlatform: "ios",
+    signals: NO_SIGNALS,
   });
   return created.id;
 };
@@ -62,14 +65,14 @@ const sendCode = async (email: string): Promise<void> => {
 const transactionTypesOf = async (userId: string): Promise<string[]> =>
   (await readTransactions(userId)).map((entry) => entry.type).sort();
 
+afterAll(async () => {
+  await closeDatabaseConnection();
+});
+
 describe("the welcome grant of an API sign-up, against a real database", () => {
   beforeEach(async () => {
     await resetMoneyTables();
     await seedCurrency();
-  });
-
-  afterAll(async () => {
-    await closeDatabaseConnection();
   });
 
   it("creates the account with its platform, a zero balance and no welcome grant", async () => {
@@ -118,7 +121,13 @@ describe("the welcome grant of an API sign-up, against a real database", () => {
     const apiEmail = uniqueEmail();
     const apiUserId = await signUpThroughApi(apiEmail);
     await markEmailAsVerified({ email: apiEmail });
-    const websiteUser = await createUser(uniqueEmail(), PASSWORD);
+    const websiteUser = await createUser(
+      uniqueEmail(),
+      PASSWORD,
+      undefined,
+      undefined,
+      NO_SIGNALS
+    );
 
     // Act
     await grantDeferredWelcomeBonus(apiUserId);
@@ -186,7 +195,13 @@ describe("the welcome grant of an API sign-up, against a real database", () => {
   it("leaves a website sign-up as it was: the grant at registration, only the bonus at verification", async () => {
     // Arrange
     const email = uniqueEmail();
-    const created = await createUser(email, PASSWORD);
+    const created = await createUser(
+      email,
+      PASSWORD,
+      undefined,
+      undefined,
+      NO_SIGNALS
+    );
     const balanceAtSignUp = (await readBalance(created.id)).topupAmount;
     await sendCode(email);
 
@@ -293,5 +308,83 @@ describe("the welcome grant of an API sign-up, against a real database", () => {
     expect((await readBalance(userId)).topupAmount).toBe(
       WELCOME_MINOR + EMAIL_BONUS_MINOR
     );
+  });
+});
+
+describe("an account refused the new-user bonuses, against a real database", () => {
+  beforeEach(async () => {
+    await resetMoneyTables();
+    await seedCurrency();
+  });
+
+  const withhold = async (userId: string): Promise<void> => {
+    await db
+      .update(user)
+      .set({ signupBonusWithheldReason: "address" })
+      .where(eq(user.id, userId));
+  };
+
+  it("gets no welcome grant after an API sign-up verifies its email", async () => {
+    // Arrange
+    const email = uniqueEmail();
+    const userId = await signUpThroughApi(email);
+    await withhold(userId);
+    await markEmailAsVerified({ email });
+
+    // Act
+    const grant = await grantDeferredWelcomeBonus(userId);
+
+    // Assert
+    expect(grant).toBeNull();
+    expect(await readTransactions(userId)).toEqual([]);
+    expect((await readBalance(userId)).topupAmount).toBe(0);
+  });
+
+  it("gets no email bonus when the email is verified", async () => {
+    // Arrange
+    const email = uniqueEmail();
+    const created = await createUser(
+      email,
+      PASSWORD,
+      undefined,
+      undefined,
+      NO_SIGNALS
+    );
+    await db
+      .update(user)
+      .set({ signupBonusWithheldReason: "device" })
+      .where(eq(user.id, created.id));
+
+    // Act
+    const grant = await grantEmailVerificationBonus(created.id);
+
+    // Assert
+    expect(grant).toBeNull();
+    expect((await readBalance(created.id)).topupAmount).toBe(WELCOME_MINOR);
+    expect(await transactionTypesOf(created.id)).toEqual(["welcome"]);
+  });
+
+  it("verifies the email and credits nothing end to end", async () => {
+    // Arrange: a withheld sign-up through the website path
+    const email = uniqueEmail();
+    await createUser(email, PASSWORD, undefined, undefined, NO_SIGNALS);
+    const [stored] = await readUsersByEmail(email);
+    await db
+      .update(user)
+      .set({ signupBonusWithheldReason: "same_mailbox" })
+      .where(eq(user.id, stored.id));
+    await db
+      .update(balance)
+      .set({ topupAmount: 0 })
+      .where(eq(balance.userId, stored.id));
+    await sendCode(email);
+
+    // Act
+    const result = await verifyEmailCode({ email, code: CODE });
+
+    // Assert
+    expect(result).toMatchObject({ status: "verified", isBonusGranted: false });
+    expect(await transactionTypesOf(stored.id)).toEqual(["welcome"]);
+    expect((await readBalance(stored.id)).topupAmount).toBe(0);
   });
 });

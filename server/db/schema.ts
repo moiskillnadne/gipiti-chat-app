@@ -65,10 +65,34 @@ export const user = pgTable(
     // gets its welcome grant when the email is verified, not at sign-up.
     signupPlatform: varchar("signup_platform", { length: 16 }),
 
+    // Signals of the sign-up, kept to decide the new-user bonuses once
+    // (see server/modules/auth/signup-bonus-policy.ts). Null for an account
+    // that predates them, and for a signal that was not known.
+    // The email as `canonicalizeEmail` writes it (dots and tags folded).
+    emailCanonical: varchar("email_canonical", { length: 320 }),
+    // `toRateLimitIpKey` of the sign-up address (an IPv6 address is its /64).
+    signupIpKey: varchar("signup_ip_key", { length: 64 }),
+    // The browser's device cookie at sign-up (the website only).
+    signupDeviceId: uuid("signup_device_id"),
+    // Why the account gets no welcome, email or quiz bonus: `same_mailbox`,
+    // `device` or `address`. Null means it is eligible.
+    signupBonusWithheldReason: varchar("signup_bonus_withheld_reason", {
+      length: 16,
+    }),
+
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => ({
+    emailCanonicalIdx: index("user_email_canonical_idx").on(
+      table.emailCanonical
+    ),
+    signupIpKeyCreatedIdx: index("user_signup_ip_key_created_idx")
+      .on(table.signupIpKey, table.createdAt)
+      .where(sql`${table.signupIpKey} IS NOT NULL`),
+    signupDeviceCreatedIdx: index("user_signup_device_created_idx")
+      .on(table.signupDeviceId, table.createdAt)
+      .where(sql`${table.signupDeviceId} IS NOT NULL`),
     // One account per address, case-insensitively. Emails are normalised on
     // write (see server/modules/auth/normalize-email.ts), but the index is functional so
     // it also constrains legacy mixed-case rows without a data backfill, and

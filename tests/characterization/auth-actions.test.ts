@@ -398,7 +398,8 @@ describe("register", () => {
         utmContent: null,
         utmTerm: null,
       },
-      { ...GEO_HEADERS, language: LANGUAGE }
+      { ...GEO_HEADERS, language: LANGUAGE },
+      { ipKey: CLIENT_IP, deviceId: null }
     );
     expect(cookieDeleteMock).toHaveBeenCalledTimes(1);
     expect(cookieDeleteMock).toHaveBeenCalledWith(UTM_COOKIE_NAME);
@@ -420,7 +421,8 @@ describe("register", () => {
       USER_EMAIL,
       STRONG_PASSWORD,
       undefined,
-      { ...GEO_HEADERS, language: LANGUAGE }
+      { ...GEO_HEADERS, language: LANGUAGE },
+      { ipKey: CLIENT_IP, deviceId: null }
     );
     expect(cookieDeleteMock).not.toHaveBeenCalled();
   });
@@ -438,7 +440,8 @@ describe("register", () => {
       USER_EMAIL,
       STRONG_PASSWORD,
       undefined,
-      { ...GEO_HEADERS, language: LANGUAGE }
+      { ...GEO_HEADERS, language: LANGUAGE },
+      { ipKey: CLIENT_IP, deviceId: null }
     );
     expect(cookieDeleteMock).toHaveBeenCalledWith(UTM_COOKIE_NAME);
   });

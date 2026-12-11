@@ -15,7 +15,8 @@ const VERIFY_EMAIL_PATH = "/subscription/verify-email";
 
 export type RewardBannerProps = {
   email: string;
-  bonusAmount: string;
+  /** Null when the account gets no bonus: the banner only asks to confirm. */
+  bonusAmount: string | null;
 };
 
 const INITIAL_STATE: ResendVerificationActionState = { status: "idle" };
@@ -56,12 +57,14 @@ export function RewardBanner({ email, bonusAmount }: RewardBannerProps) {
 
       <div className={styles.bannerBody}>
         <b>
-          {t("title")}
-          <span className={styles.rewardAmount}>
-            {t("amount", { amount: bonusAmount })}
-          </span>
+          {bonusAmount === null ? t("titleNoBonus") : t("title")}
+          {bonusAmount !== null && (
+            <span className={styles.rewardAmount}>
+              {t("amount", { amount: bonusAmount })}
+            </span>
+          )}
         </b>
-        <span>{t("body")}</span>
+        <span>{bonusAmount === null ? t("bodyNoBonus") : t("body")}</span>
       </div>
 
       <form action={formAction} className={styles.bannerActions}>

@@ -9,10 +9,24 @@ import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { type User, user } from "@/server/db/schema";
 import { isUniqueViolation } from "@/server/db/unique-violation";
 import { generateHashedPassword } from "@/server/db/utils";
+import { canonicalizeEmail } from "@/server/modules/auth/canonical-email";
 import { normalizeEmail } from "@/server/modules/auth/normalize-email";
 import type { RegistrationGeo } from "@/server/modules/auth/registration-geo";
+import {
+  decideSignupBonus,
+  SIGNUP_BONUS_ADDRESS_WINDOW_MS,
+  SIGNUP_BONUS_DEVICE_WINDOW_MS,
+  type SignupBonusWithheldReason,
+  type SignupSignals,
+} from "@/server/modules/auth/signup-bonus-policy";
 import { creditBalance, ensureBalance } from "@/server/modules/billing/balance";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
+import {
+  countRecentEligibleAccountsFromAddress,
+  hasOtherAccountWithCanonicalEmail,
+  hasRecentAccountWithDevice,
+  lockSignupKey,
+} from "@/server/modules/users/queries/signup-bonus-signals";
 import type { SignupPlatform } from "@/server/modules/users/signup-platform";
 
 /**
@@ -35,6 +49,9 @@ type NewUserValues = {
   utmData?: UtmData;
   registrationGeo?: RegistrationGeo;
   signupPlatform?: SignupPlatform;
+  emailCanonical: string;
+  signals: SignupSignals;
+  bonusWithheldReason: SignupBonusWithheldReason | null;
 };
 
 /**
@@ -51,6 +68,9 @@ const insertUser = async (
     utmData,
     registrationGeo,
     signupPlatform,
+    emailCanonical,
+    signals,
+    bonusWithheldReason,
   }: NewUserValues
 ): Promise<User> => {
   try {
@@ -73,6 +93,10 @@ const insertUser = async (
           registrationLanguage: registrationGeo.language,
         }),
         ...(signupPlatform !== undefined && { signupPlatform }),
+        emailCanonical,
+        signupIpKey: signals.ipKey,
+        signupDeviceId: signals.deviceId,
+        signupBonusWithheldReason: bonusWithheldReason,
       })
       .returning();
 
@@ -95,6 +119,53 @@ type NewAccountInput = {
   registrationGeo?: RegistrationGeo;
   /** Set for a sign-up through the API; its welcome grant is deferred. */
   signupPlatform?: SignupPlatform;
+  /** Where the sign-up came from; decides whether the bonuses are paid. */
+  signals: SignupSignals;
+};
+
+type BonusDecisionOutcome = {
+  reason: SignupBonusWithheldReason | null;
+  addressAccounts: number;
+};
+
+/**
+ * Reads the signals of earlier sign-ups and decides the bonuses. Runs in the
+ * account's transaction, after the address lock, so a parallel sign-up from
+ * the same address waits and then sees this account.
+ */
+const decideBonusForNewAccount = async (
+  executor: DatabaseExecutor,
+  emailCanonical: string,
+  { ipKey, deviceId }: SignupSignals
+): Promise<BonusDecisionOutcome> => {
+  const now = Date.now();
+  const hasSameMailbox = await hasOtherAccountWithCanonicalEmail(
+    executor,
+    emailCanonical
+  );
+  const hasDeviceAccount =
+    deviceId !== null &&
+    (await hasRecentAccountWithDevice(
+      executor,
+      deviceId,
+      new Date(now - SIGNUP_BONUS_DEVICE_WINDOW_MS)
+    ));
+  const addressAccounts =
+    ipKey === null
+      ? 0
+      : await countRecentEligibleAccountsFromAddress(
+          executor,
+          ipKey,
+          new Date(now - SIGNUP_BONUS_ADDRESS_WINDOW_MS)
+        );
+  const decision = decideSignupBonus({
+    hasSameMailbox,
+    hasDeviceAccount,
+    eligibleAddressAccounts: addressAccounts,
+    isAddressCheckable: ipKey !== null,
+  });
+
+  return { reason: decision.reason, addressAccounts };
 };
 
 /**
@@ -108,29 +179,59 @@ const createAccount = async ({
   utmData,
   registrationGeo,
   signupPlatform,
+  signals,
 }: NewAccountInput): Promise<User> => {
   // Hashed before the transaction: bcrypt is slow and must not hold a
   // connection.
   const hashedPassword = generateHashedPassword(password);
   const normalizedEmail = normalizeEmail(email);
+  const emailCanonical = canonicalizeEmail(email);
 
   // Every query below goes through `tx`. A query through `db` here would wait
   // for a second pool connection while this transaction holds the first.
   return await db.transaction(async (tx) => {
+    // One fixed order in every sign-up: mailbox, device, address.
+    await lockSignupKey(tx, "mail", emailCanonical);
+    if (signals.deviceId !== null) {
+      await lockSignupKey(tx, "device", signals.deviceId);
+    }
+    if (signals.ipKey !== null) {
+      await lockSignupKey(tx, "ip", signals.ipKey);
+    }
+
+    const { reason, addressAccounts } = await decideBonusForNewAccount(
+      tx,
+      emailCanonical,
+      signals
+    );
+
     const newUser = await insertUser(tx, {
       email: normalizedEmail,
       hashedPassword,
       utmData,
       registrationGeo,
       signupPlatform,
+      emailCanonical,
+      signals,
+      bonusWithheldReason: reason,
+    });
+
+    console.info("[signup] bonus", {
+      userId: newUser.id,
+      decision: reason === null ? "granted" : "withheld",
+      reason,
+      ipKey: signals.ipKey,
+      addressAccounts24h: addressAccounts,
+      hasDeviceId: signals.deviceId !== null,
+      platform: signupPlatform ?? "web",
     });
 
     // Seed the currency-based balance with a zeroed row.
     await ensureBalance(newUser.id, DEFAULT_CURRENCY_CODE, tx);
 
     // The welcome grant of an API sign-up waits for the email to be verified
-    // (`grantDeferredWelcomeBonus`).
-    if (signupPlatform !== undefined) {
+    // (`grantDeferredWelcomeBonus`). A withheld account gets no grant at all.
+    if (signupPlatform !== undefined || reason !== null) {
       return newUser;
     }
 
@@ -160,16 +261,23 @@ const createAccount = async ({
  * outlived a failed grant could not be repaired, because the register action
  * reports a failure and every retry then finds the email taken.
  *
+ * A repeat sign-up (same mailbox, device or address) still gets the account
+ * but no welcome grant, and no later email or quiz bonus either: the decision
+ * is stored in `signup_bonus_withheld_reason` and every grant reads it. See
+ * `decideSignupBonus`.
+ *
  * @throws DuplicateEmailError when the address already has an account; nothing
  * is granted
  */
+// biome-ignore lint/nursery/useMaxParams: the characterization tests pin this positional signature, with the signals as its 5th argument
 export function createUser(
   email: string,
   password: string,
-  utmData?: UtmData,
-  registrationGeo?: RegistrationGeo
+  utmData: UtmData | undefined,
+  registrationGeo: RegistrationGeo | undefined,
+  signals: SignupSignals
 ): Promise<User> {
-  return createAccount({ email, password, utmData, registrationGeo });
+  return createAccount({ email, password, utmData, registrationGeo, signals });
 }
 
 /**
@@ -184,7 +292,7 @@ export function createUser(
  */
 export function createUserWithDeferredWelcomeGrant(
   input: Required<
-    Pick<NewAccountInput, "email" | "password" | "signupPlatform">
+    Pick<NewAccountInput, "email" | "password" | "signupPlatform" | "signals">
   > &
     Pick<NewAccountInput, "utmData" | "registrationGeo">
 ): Promise<User> {

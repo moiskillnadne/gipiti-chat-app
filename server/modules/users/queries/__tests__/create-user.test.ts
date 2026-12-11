@@ -24,9 +24,17 @@ const EMAIL = "new.user@example.com";
 const PASSWORD = "Password1!";
 const RUB_MINOR_UNITS = 2;
 const UNIQUE_VIOLATION = "23505";
+const NO_SIGNALS = { ipKey: null, deviceId: null };
+const DEVICE_ID = "22222222-2222-4222-8222-222222222222";
 
 // Hoisted with the mock factories below, which run before this module's body.
-const { state, rejectGlobalQuery } = vi.hoisted(() => ({
+const { state, rejectGlobalQuery, signalMocks } = vi.hoisted(() => ({
+  signalMocks: {
+    lockSignupKey: vi.fn(),
+    hasSameMailbox: vi.fn(),
+    hasDeviceAccount: vi.fn(),
+    countAddressAccounts: vi.fn(),
+  },
   state: {
     currencyRows: [] as StoredRow[],
     balanceRows: [] as StoredRow[],
@@ -119,6 +127,15 @@ const buildTx = () => ({
   },
 });
 
+// What earlier sign-ups say is replaced; the query text is covered by the
+// integration test.
+vi.mock("@/server/modules/users/queries/signup-bonus-signals", () => ({
+  lockSignupKey: signalMocks.lockSignupKey,
+  hasOtherAccountWithCanonicalEmail: signalMocks.hasSameMailbox,
+  hasRecentAccountWithDevice: signalMocks.hasDeviceAccount,
+  countRecentEligibleAccountsFromAddress: signalMocks.countAddressAccounts,
+}));
+
 vi.mock("@/server/db/connection", () => ({
   db: {
     select: rejectGlobalQuery,
@@ -159,6 +176,10 @@ describe("createUser", () => {
     state.transactionInsertError = null;
     state.openedTransactions = 0;
     state.openedSavepoints = 0;
+    vi.clearAllMocks();
+    signalMocks.hasSameMailbox.mockResolvedValue(false);
+    signalMocks.hasDeviceAccount.mockResolvedValue(false);
+    signalMocks.countAddressAccounts.mockResolvedValue(0);
   });
 
   it("writes the user, the balance row and the grant through one transaction", async () => {
@@ -166,12 +187,26 @@ describe("createUser", () => {
     const grantMinor = WELCOME_GRANT_MAJOR_UNITS * 10 ** RUB_MINOR_UNITS;
 
     // Act: any query through the global db would throw.
-    const createdUser = await createUser(` ${EMAIL.toUpperCase()} `, PASSWORD);
+    const createdUser = await createUser(
+      ` ${EMAIL.toUpperCase()} `,
+      PASSWORD,
+      undefined,
+      undefined,
+      NO_SIGNALS
+    );
 
     // Assert
     expect(createdUser).toMatchObject({ id: USER_ID, email: EMAIL });
     expect(state.insertedUsers).toEqual([
-      { id: USER_ID, email: EMAIL, password: `hashed:${PASSWORD}` },
+      {
+        id: USER_ID,
+        email: EMAIL,
+        password: `hashed:${PASSWORD}`,
+        emailCanonical: EMAIL,
+        signupIpKey: null,
+        signupDeviceId: null,
+        signupBonusWithheldReason: null,
+      },
     ]);
     expect(state.balanceRows).toHaveLength(1);
     expect(state.balanceRows[0]).toMatchObject({
@@ -207,7 +242,8 @@ describe("createUser", () => {
         utmContent: "header",
         utmTerm: "ai",
       },
-      { country: "RU", region: "MOW", city: "Moscow", language: "ru" }
+      { country: "RU", region: "MOW", city: "Moscow", language: "ru" },
+      NO_SIGNALS
     );
 
     // Assert
@@ -224,12 +260,73 @@ describe("createUser", () => {
     });
   });
 
+  it("stores the signals and takes the locks in order before reading them", async () => {
+    // Act
+    await createUser(EMAIL, PASSWORD, undefined, undefined, {
+      ipKey: "203.0.113.7",
+      deviceId: DEVICE_ID,
+    });
+
+    // Assert
+    expect(
+      signalMocks.lockSignupKey.mock.calls.map(([, kind]) => kind)
+    ).toEqual(["mail", "device", "ip"]);
+    expect(state.insertedUsers[0]).toMatchObject({
+      signupIpKey: "203.0.113.7",
+      signupDeviceId: DEVICE_ID,
+      signupBonusWithheldReason: null,
+    });
+  });
+
+  it("takes only the mailbox lock when there is no device and no address", async () => {
+    // Act
+    await createUser(EMAIL, PASSWORD, undefined, undefined, NO_SIGNALS);
+
+    // Assert
+    expect(signalMocks.lockSignupKey).toHaveBeenCalledTimes(1);
+    expect(signalMocks.countAddressAccounts).not.toHaveBeenCalled();
+    expect(signalMocks.hasDeviceAccount).not.toHaveBeenCalled();
+  });
+
+  it("creates the account without a grant when the mailbox is taken", async () => {
+    // Arrange
+    signalMocks.hasSameMailbox.mockResolvedValue(true);
+
+    // Act
+    await createUser(EMAIL, PASSWORD, undefined, undefined, NO_SIGNALS);
+
+    // Assert
+    expect(state.insertedUsers[0]).toMatchObject({
+      signupBonusWithheldReason: "same_mailbox",
+    });
+    expect(state.insertedTransactions).toHaveLength(0);
+    expect(state.balanceRows).toHaveLength(1);
+    expect(state.balanceRows[0]).toMatchObject({ topupAmount: 0 });
+  });
+
+  it("withholds the grant at the address limit", async () => {
+    // Arrange
+    signalMocks.countAddressAccounts.mockResolvedValue(2);
+
+    // Act
+    await createUser(EMAIL, PASSWORD, undefined, undefined, {
+      ipKey: "203.0.113.7",
+      deviceId: null,
+    });
+
+    // Assert
+    expect(state.insertedUsers[0]).toMatchObject({
+      signupBonusWithheldReason: "address",
+    });
+    expect(state.insertedTransactions).toHaveLength(0);
+  });
+
   it("sizes the grant with the currency's minor-unit exponent", async () => {
     // Arrange: a currency without minor units, read through the transaction.
     state.currencyRows = [{ code: "RUB", minorUnits: 0 }];
 
     // Act
-    await createUser(EMAIL, PASSWORD);
+    await createUser(EMAIL, PASSWORD, undefined, undefined, NO_SIGNALS);
 
     // Assert
     expect(state.insertedTransactions[0].amount).toBe(
@@ -242,7 +339,13 @@ describe("createUser", () => {
     state.userInsertError = uniqueViolation();
 
     // Act
-    const attempt = createUser(EMAIL, PASSWORD);
+    const attempt = createUser(
+      EMAIL,
+      PASSWORD,
+      undefined,
+      undefined,
+      NO_SIGNALS
+    );
 
     // Assert
     await expect(attempt).rejects.toBeInstanceOf(DuplicateEmailError);
@@ -255,7 +358,13 @@ describe("createUser", () => {
     state.userInsertError = new Error("connection reset");
 
     // Act
-    const attempt = createUser(EMAIL, PASSWORD);
+    const attempt = createUser(
+      EMAIL,
+      PASSWORD,
+      undefined,
+      undefined,
+      NO_SIGNALS
+    );
 
     // Assert
     await expect(attempt).rejects.toBeInstanceOf(ChatSDKError);
@@ -269,7 +378,13 @@ describe("createUser", () => {
     state.transactionInsertError = grantFailure;
 
     // Act
-    const attempt = createUser(EMAIL, PASSWORD);
+    const attempt = createUser(
+      EMAIL,
+      PASSWORD,
+      undefined,
+      undefined,
+      NO_SIGNALS
+    );
 
     // Assert: the error leaves the transaction callback, which is what makes
     // the driver roll the user insert back.

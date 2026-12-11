@@ -906,6 +906,10 @@
                         "isTester": {
                           "type": "boolean"
                         },
+                        "signupBonuses": {
+                          "description": "Whether the new-user bonuses (welcome, email confirmation, quiz) are credited to this account: `available`, or `withheld` when the sign-up repeated a mailbox, device or address that already received them. The reason is not exposed. Absent in older servers: treat as `available`.",
+                          "type": "string"
+                        },
                         "topup": {
                           "anyOf": [
                             {
@@ -2078,6 +2082,10 @@
                         },
                         "isTester": {
                           "type": "boolean"
+                        },
+                        "signupBonuses": {
+                          "description": "Whether the new-user bonuses (welcome, email confirmation, quiz) are credited to this account: `available`, or `withheld` when the sign-up repeated a mailbox, device or address that already received them. The reason is not exposed. Absent in older servers: treat as `available`.",
+                          "type": "string"
                         },
                         "topup": {
                           "anyOf": [
@@ -4003,6 +4011,10 @@
                     },
                     "isTester": {
                       "type": "boolean"
+                    },
+                    "signupBonuses": {
+                      "description": "Whether the new-user bonuses (welcome, email confirmation, quiz) are credited to this account: `available`, or `withheld` when the sign-up repeated a mailbox, device or address that already received them. The reason is not exposed. Absent in older servers: treat as `available`.",
+                      "type": "string"
                     },
                     "topup": {
                       "anyOf": [

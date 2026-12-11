@@ -46,5 +46,6 @@ export const toMeDto = ({
         },
       }
     : null,
+  signupBonuses: user.signupBonusWithheldReason ? "withheld" : "available",
   features: { topup: topupBounds !== null },
 });

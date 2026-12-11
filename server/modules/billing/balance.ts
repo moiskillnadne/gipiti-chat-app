@@ -481,11 +481,43 @@ export async function creditTopupForIntent({
 }
 
 /**
+ * Whether the account was refused the new-user bonuses at sign-up
+ * (`User.signup_bonus_withheld_reason`, see `decideSignupBonus`). Logs the
+ * refusal so a support question can be traced. Read inside the grant's locked
+ * transaction.
+ */
+async function isSignupBonusWithheld(
+  executor: DatabaseExecutor,
+  userId: string,
+  kind: "email" | "welcome" | "quiz"
+): Promise<boolean> {
+  const [account] = await executor
+    .select({ reason: user.signupBonusWithheldReason })
+    .from(user)
+    .where(eq(user.id, userId))
+    .limit(1);
+
+  if (!account?.reason) {
+    return false;
+  }
+
+  console.info("[signup] bonus withheld at grant", {
+    userId,
+    kind,
+    reason: account.reason,
+  });
+  return true;
+}
+
+/**
  * Credit the one-time email-verification bonus to the persistent top-up pool.
  *
  * Idempotent: if an `email_bonus` transaction already exists for the user this
  * is a no-op and returns null. The existence check and the credit run inside a
  * single row-locked transaction, so concurrent callers cannot double-credit.
+ *
+ * Also a no-op, returning null, for an account that was refused the new-user
+ * bonuses at sign-up (`signup_bonus_withheld_reason` is set).
  */
 export async function grantEmailVerificationBonus(
   userId: string
@@ -507,6 +539,10 @@ export async function grantEmailVerificationBonus(
 
     if (!row) {
       throw new Error(`Balance not found for user ${userId}`);
+    }
+
+    if (await isSignupBonusWithheld(tx, userId, "email")) {
+      return null;
     }
 
     const [existing] = await tx
@@ -566,7 +602,9 @@ export async function grantEmailVerificationBonus(
  * - the account has a sign-up platform (a website or older account either
  *   got the grant at registration or predates it, and must not get one now);
  * - its email is verified;
- * - it has no `welcome` transaction yet.
+ * - it has no `welcome` transaction yet;
+ * - it was not refused the new-user bonuses at sign-up
+ *   (`signup_bonus_withheld_reason` is null).
  *
  * Inside a transaction, pass it as `executor`: the grant is then written on
  * that transaction and commits or rolls back with the caller's other writes.
@@ -607,6 +645,10 @@ export async function grantDeferredWelcomeBonus(
       return null;
     }
 
+    if (await isSignupBonusWithheld(tx, userId, "welcome")) {
+      return null;
+    }
+
     const [existing] = await tx
       .select({ id: transaction.id })
       .from(transaction)
@@ -644,6 +686,8 @@ export async function grantDeferredWelcomeBonus(
  *
  * Requires a confirmed email (read from the database): throws
  * `EmailNotVerifiedError` before any write when the email is not verified.
+ * An account that was refused the new-user bonuses at sign-up
+ * (`signup_bonus_withheld_reason` is set) gets null and nothing is written.
  *
  * Inside a transaction, pass it as `executor`: the grant is then written on
  * that transaction (the balance row stays locked until it ends) and commits
@@ -674,6 +718,10 @@ export async function grantQuizBonus(
 
     if (!row) {
       throw new Error(`Balance not found for user ${userId}`);
+    }
+
+    if (await isSignupBonusWithheld(tx, userId, "quiz")) {
+      return null;
     }
 
     const [existing] = await tx

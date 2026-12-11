@@ -9,8 +9,9 @@
  *
  * Deliberately does NOT strip plus-tags (`me+shop@gmail.com`) or dots
  * (`m.e@gmail.com`). Those are provider-specific aliasing rules, and collapsing
- * them would reject addresses that real users treat as their primary one. They
- * are a separate anti-abuse decision, not a correctness fix.
+ * them would reject addresses that real users treat as their primary one. The
+ * anti-abuse rule for the sign-up bonuses is `canonicalizeEmail`
+ * (`canonical-email.ts`), which never decides who may log in.
  */
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();

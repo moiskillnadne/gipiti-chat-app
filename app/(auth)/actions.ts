@@ -2,6 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
+import { DEVICE_COOKIE_NAME, parseDeviceId } from "@/lib/auth/device-cookie";
 import { UTM_COOKIE_NAME } from "@/lib/utm/constants";
 import { isSignupEnabled } from "@/server/flags";
 import { getClientIp } from "@/server/http/client-ip";
@@ -155,6 +156,7 @@ export const register = async (
       ip: getClientIp(await headers()),
       utm: utmData ?? undefined,
       geo: { ...geoHeaders, language },
+      deviceId: parseDeviceId(cookieStore.get(DEVICE_COOKIE_NAME)?.value),
     });
 
     switch (result.status) {

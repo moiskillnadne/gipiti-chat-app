@@ -1,10 +1,12 @@
 import type { UtmData } from "@/lib/utm/constants";
 import { isSignupEnabled } from "@/server/flags";
+import { TRUSTED_PROXY_IPS, toRateLimitIpKey } from "@/server/http/client-ip";
 import { checkRegisterRateLimit } from "@/server/http/rate-limit";
 import { type Account, toAccount } from "@/server/modules/auth/account";
 import { isDisposableEmail } from "@/server/modules/auth/disposable-email-domains";
 import { isAcceptablePassword } from "@/server/modules/auth/password-policy";
 import type { RegistrationGeo } from "@/server/modules/auth/registration-geo";
+import type { SignupSignals } from "@/server/modules/auth/signup-bonus-policy";
 import {
   createUser,
   createUserWithDeferredWelcomeGrant,
@@ -21,6 +23,8 @@ export type RegisterUserInput = {
   ip: string | null;
   utm?: UtmData;
   geo: RegistrationGeo;
+  /** The device cookie's id (the website only); null or absent otherwise. */
+  deviceId?: string | null;
   /**
    * Set for a sign-up through the API (`ios`, `android`). Such an account
    * gets its welcome grant when the email is verified, not now: the API is
@@ -43,6 +47,32 @@ export type RegisterUserResult =
   | { status: "user_exists" };
 
 /**
+ * The signals the bonus decision reads. The address key is dropped when the
+ * address is one of our own proxies: the proxy secret is then broken, and all
+ * of Russia would share one key and lose the bonuses.
+ */
+const buildSignupSignals = (
+  ip: string | null,
+  deviceId: string | null
+): SignupSignals => {
+  if (ip === null) {
+    return { ipKey: null, deviceId };
+  }
+
+  const ipKey = toRateLimitIpKey(ip);
+
+  // `toRateLimitIpKey` maps an IPv4-mapped address to its IPv4 form.
+  if (TRUSTED_PROXY_IPS.has(ipKey)) {
+    console.warn(
+      "[signup] client address is the proxy's; the address check is skipped"
+    );
+    return { ipKey: null, deviceId };
+  }
+
+  return { ipKey, deviceId };
+};
+
+/**
  * Creates an account. The checks run in this order: the sign-up flag, the
  * password rule, the per-address limit, the throwaway-mailbox list, an
  * existing account.
@@ -56,6 +86,7 @@ export const registerUser = async ({
   ip,
   utm,
   geo,
+  deviceId = null,
   signupPlatform,
 }: RegisterUserInput): Promise<RegisterUserResult> => {
   // Sign-up can be switched off remotely.
@@ -84,16 +115,19 @@ export const registerUser = async ({
     return { status: "user_exists" };
   }
 
+  const signals = buildSignupSignals(ip, deviceId);
+
   try {
     const user =
       signupPlatform === undefined
-        ? await createUser(email, password, utm, geo)
+        ? await createUser(email, password, utm, geo, signals)
         : await createUserWithDeferredWelcomeGrant({
             email,
             password,
             utmData: utm,
             registrationGeo: geo,
             signupPlatform,
+            signals,
           });
 
     return { status: "registered", account: toAccount(user) };

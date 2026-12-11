@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import { emailConfig, resend } from "@/server/integrations/resend/client";
+import { maskEmail } from "@/server/modules/email/mask-email";
 import { setEmailVerificationCode } from "@/server/modules/users/queries/set-email-verification-code";
 import { hashToken } from "../auth/reset-token";
 import {
@@ -94,7 +95,7 @@ export async function sendVerificationEmail({
     }
 
     console.info(
-      `[SendVerificationEmail] Verification email sent successfully to ${email}`
+      `[SendVerificationEmail] Verification email sent successfully to ${maskEmail(email)}`
     );
 
     return {

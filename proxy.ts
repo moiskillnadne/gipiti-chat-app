@@ -1,6 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { isMarkdownNegotiablePath } from "./lib/agent-discovery/markdown/paths";
+import {
+  DEVICE_COOKIE_MAX_AGE_SECONDS,
+  DEVICE_COOKIE_NAME,
+  parseDeviceId,
+} from "./lib/auth/device-cookie";
 import { isDevelopmentEnvironment } from "./server/env";
 import { isSignupEnabled } from "./server/flags";
 import { sessionCookieNamesAmong } from "./server/http/session-cookie";
@@ -84,6 +89,32 @@ const withoutSessionCookies = (
   return response;
 };
 
+/**
+ * Gives a browser without a valid device cookie a new one. The sign-up
+ * records it, so a repeat sign-up from the same browser gets no bonuses.
+ * Sign-out does not clear it.
+ */
+const withDeviceCookie = (
+  request: NextRequest,
+  response: NextResponse
+): NextResponse => {
+  if (parseDeviceId(request.cookies.get(DEVICE_COOKIE_NAME)?.value) !== null) {
+    return response;
+  }
+
+  response.cookies.set({
+    name: DEVICE_COOKIE_NAME,
+    value: crypto.randomUUID(),
+    maxAge: DEVICE_COOKIE_MAX_AGE_SECONDS,
+    path: "/",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: !isDevelopmentEnvironment,
+  });
+
+  return response;
+};
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -103,7 +134,7 @@ export async function proxy(request: NextRequest) {
 
   if (pathname.startsWith("/register")) {
     if (await isSignupEnabled()) {
-      return NextResponse.next();
+      return withDeviceCookie(request, NextResponse.next());
     }
     return NextResponse.redirect(new URL("/login", request.url));
   }
