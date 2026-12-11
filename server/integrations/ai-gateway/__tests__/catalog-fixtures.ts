@@ -16,6 +16,15 @@ export const PLAIN_ENTRY = {
   type: "language",
   context_window: 1_000_000,
   max_tokens: 64_000,
+  supported_parameters: [
+    "max_tokens",
+    "tools",
+    "reasoning",
+    "include_reasoning",
+  ],
+  reasoning_options: [
+    { type: "effort", values: ["low", "medium", "high", "xhigh", "max"] },
+  ],
   pricing: {
     input: "0.000002",
     output: "0.00001",

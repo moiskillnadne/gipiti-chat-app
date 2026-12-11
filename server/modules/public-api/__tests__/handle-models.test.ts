@@ -166,6 +166,8 @@ describe("GET /models, the answer", () => {
           context_length: 1_000_000,
           context_window: 1_000_000,
           max_output_tokens: 64_000,
+          supported_parameters: PLAIN_ENTRY.supported_parameters,
+          reasoning_options: PLAIN_ENTRY.reasoning_options,
         },
       ],
     });
@@ -189,6 +191,51 @@ describe("GET /models, the answer", () => {
     }
     expect(Object.keys(withLimits)).not.toContain("max_tokens");
     expect(Object.keys(withoutLimits)).not.toContain("max_tokens");
+  });
+
+  it("leaves out reasoning data a model has none of", async () => {
+    // Act
+    const response = await handleModelsRequest(request(), buildDeps());
+
+    // Assert
+    const { data } = (await response.json()) as {
+      data: Record<string, unknown>[];
+    };
+    const [withoutReasoning, withReasoning] = data;
+    expect("supported_parameters" in withoutReasoning).toBe(false);
+    expect("reasoning_options" in withoutReasoning).toBe(false);
+    expect(withReasoning.reasoning_options).toEqual([
+      { type: "effort", values: ["low", "medium", "high", "xhigh", "max"] },
+    ]);
+  });
+
+  it("does not advertise parameters the API refuses or strips", async () => {
+    // Arrange
+    getCatalog.mockResolvedValue(
+      catalogOf(
+        {
+          ...PLAIN_ENTRY,
+          supported_parameters: ["tools", "web_search_options", "service_tier"],
+        },
+        {
+          ...TIERED_ENTRY,
+          supported_parameters: ["background", "providerOptions"],
+        }
+      )
+    );
+
+    // Act
+    const response = await handleModelsRequest(request(), buildDeps());
+
+    // Assert
+    const { data } = (await response.json()) as {
+      data: Record<string, unknown>[];
+    };
+    const advertised = data.map((model) => model.supported_parameters);
+    expect(advertised).toContainEqual(["tools"]);
+    expect(advertised.filter((list) => list !== undefined)).toEqual([
+      ["tools"],
+    ]);
   });
 
   it("answers 503 service_unavailable when there is no catalog", async () => {

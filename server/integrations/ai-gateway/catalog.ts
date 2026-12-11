@@ -20,7 +20,7 @@ export const CATALOG_FRESH_FOR_MS = 60 * 60 * 1000;
  */
 const CATALOG_REDIS_TTL_SECONDS = 24 * 60 * 60;
 
-const CATALOG_REDIS_KEY = "ai-gateway:catalog:v4";
+const CATALOG_REDIS_KEY = "ai-gateway:catalog:v5";
 const CATALOG_FETCH_TIMEOUT_MS = 8000;
 const CATALOG_RETRY_BACKOFF_MS = 30 * 1000;
 
@@ -30,6 +30,13 @@ const tierOutputSchema = z.object({
 });
 
 const nullableNumber = z.number().nullable();
+
+const reasoningOptionSchema = z.object({
+  type: z.string(),
+  values: z.array(z.string()).optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+});
 
 /** The shape kept in Redis: the parsed entries and when they were fetched. */
 const storedCatalogSchema = z.object({
@@ -42,6 +49,8 @@ const storedCatalogSchema = z.object({
         ownedBy: z.string().nullable(),
         contextWindowTokens: nullableNumber,
         maxOutputTokens: nullableNumber,
+        supportedParameters: z.array(z.string()),
+        reasoningOptions: z.array(reasoningOptionSchema),
         pricing: z.object({
           inputUsdPerToken: nullableNumber,
           outputUsdPerToken: nullableNumber,
