@@ -1,10 +1,17 @@
 /**
  * Which public paths have a Markdown representation.
  *
- * Deliberately dependency-free: `proxy.ts` imports this to decide whether to
+ * Deliberately dependency-free (apart from the launch switch, a plain
+ * constant): `proxy.ts` imports this to decide whether to
  * rewrite a request, and must not pull in the filesystem-backed blog loader
  * that the Markdown builders use.
  */
+
+import {
+  DEVELOPERS_DOCS_PATH,
+  DEVELOPERS_PATH,
+  IS_DEVELOPERS_SECTION_ENABLED,
+} from "@/lib/marketing/developers-config";
 
 export const BLOG_PREFIX = "/blog/";
 export const MODELS_PREFIX = "/models/";
@@ -20,7 +27,14 @@ const isNestedUnder = (pathname: string, prefix: string): boolean =>
  *
  * `/blog/preview` is excluded: it is the secret-gated author tool, not content.
  */
-export const isMarkdownNegotiablePath = (pathname: string): boolean => {
+export const isMarkdownNegotiablePath = (
+  pathname: string,
+  isDevelopersSectionEnabled: boolean = IS_DEVELOPERS_SECTION_ENABLED
+): boolean => {
+  if (pathname === DEVELOPERS_PATH || pathname === DEVELOPERS_DOCS_PATH) {
+    return isDevelopersSectionEnabled;
+  }
+
   if (pathname === "/" || pathname === "/models" || pathname === "/blog") {
     return true;
   }

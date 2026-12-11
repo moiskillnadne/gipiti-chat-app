@@ -38,6 +38,26 @@ describe("isMarkdownNegotiablePath", () => {
   });
 });
 
+describe("isMarkdownNegotiablePath developers pages", () => {
+  it.each(["/developers", "/developers/docs"])(
+    "accepts %s when the section is on",
+    (pathname) => {
+      expect(isMarkdownNegotiablePath(pathname, true)).toBe(true);
+    }
+  );
+
+  it.each(["/developers", "/developers/docs"])(
+    "rejects %s while the section is off",
+    (pathname) => {
+      expect(isMarkdownNegotiablePath(pathname, false)).toBe(false);
+    }
+  );
+
+  it("rejects a deeper developers path", () => {
+    expect(isMarkdownNegotiablePath("/developers/docs/x", true)).toBe(false);
+  });
+});
+
 describe("apiCatalog", () => {
   it("uses the RFC 9264 relation-keyed shape, not Link-header syntax", () => {
     const [entry] = apiCatalog.linkset;

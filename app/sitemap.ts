@@ -1,6 +1,8 @@
 import type { MetadataRoute } from "next";
 import { IS_BLOG_INDEX_ENABLED } from "@/lib/blog/config";
 import { getSitemapEntries } from "@/lib/blog/posts";
+import { IS_DEVELOPERS_SECTION_ENABLED } from "@/lib/marketing/developers-config";
+import { getDevelopersSitemapEntries } from "@/lib/marketing/developers-sitemap";
 import { modelLandings } from "@/lib/marketing/model-landings";
 import { catalogSections } from "@/lib/marketing/models-catalog";
 
@@ -50,6 +52,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly" as const,
       priority: 0.8,
     })),
+    ...getDevelopersSitemapEntries(baseUrl, IS_DEVELOPERS_SECTION_ENABLED),
     {
       url: `${baseUrl}/legal/offer`,
       changeFrequency: "yearly",

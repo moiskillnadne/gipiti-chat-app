@@ -2,7 +2,15 @@ import { notFound, redirect } from "next/navigation";
 import dash from "@/app/subscription/_components/dashboard.module.css";
 import { FALLBACK_MODEL_ID } from "@/lib/api-docs/code-snippets";
 import { deriveCursorBaseUrl } from "@/lib/api-docs/cursor-base-url";
-import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
+import {
+  MAX_REQUEST_BODY_MEGABYTES,
+  PUBLIC_API_ACCOUNT_LIMIT,
+  PUBLIC_API_KEY_LIMIT,
+} from "@/lib/api-docs/public-api-limits";
+import {
+  API_TURN_SLOT_LIMIT,
+  DEFAULT_CURRENCY_CODE,
+} from "@/lib/billing/constants";
 import { formatCurrency } from "@/lib/billing/money";
 import { auth } from "@/server/modules/auth/next-auth";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
@@ -64,7 +72,13 @@ export default async function ApiKeysDocsPage() {
               models={models}
               providerOrder={PROVIDER_ORDER}
             />
-            <LimitsCard maxKeys={keys.limits.maxKeys} />
+            <LimitsCard
+              bodyMegabytes={MAX_REQUEST_BODY_MEGABYTES}
+              maxKeys={keys.limits.maxKeys}
+              parallelRequests={API_TURN_SLOT_LIMIT}
+              perAccountPerMinute={PUBLIC_API_ACCOUNT_LIMIT}
+              perKeyPerMinute={PUBLIC_API_KEY_LIMIT}
+            />
           </div>
         </div>
         <AnswerErrorsCard />

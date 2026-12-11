@@ -46,6 +46,17 @@ add the branch to `getMarkdownForPath` in `lib/agent-discovery/markdown/index.ts
 Generate the text from the same module the React page renders — the point of
 that directory is that the two views cannot drift.
 
+### The developers pages
+
+`/developers` (the hub for the public OpenAI-compatible API) and
+`/developers/docs` (Base URL, snippets, limits, error table and a price table
+in rubles) have Markdown views too (`lib/agent-discovery/markdown/developers.ts`;
+the hub is built from `lib/marketing/developers-content.ts`, the docs from
+`lib/api-docs/` and the live price list). Both exist only while
+`IS_DEVELOPERS_SECTION_ENABLED` (`lib/marketing/developers-config.ts`) is
+`true`: while it is `false` the pages are 404, `isMarkdownNegotiablePath`
+refuses them and they are not in the sitemap.
+
 ## Needs DNS changes (not code)
 
 DNS-based discovery (DNS-AID, `draft-mozleywilliams-dnsop-dnsaid`) advertises
@@ -83,8 +94,8 @@ returning nothing.
 | Metadata | Why not | What it would take |
 | --- | --- | --- |
 | `/.well-known/openid-configuration`, `/.well-known/oauth-authorization-server` | GIPITI is not an OAuth/OIDC authorization server. Auth is NextAuth credentials (email + password) with a session cookie; there is no `authorization_endpoint`, `token_endpoint` or `jwks_uri` to advertise. | Standing up an authorization server and issuing tokens to third-party clients. |
-| `/.well-known/oauth-protected-resource` (RFC 9728) | No API accepts bearer tokens, so there is no protected resource to describe and no authorization server to name. | The above, plus token auth on the API routes. |
-| `/auth.md` | The WorkOS agent-registration flow assumes agents can register and obtain credentials. GIPITI has no programmatic sign-up and issues no API keys. | A registration endpoint and an agent credential model. |
+| `/.well-known/oauth-protected-resource` (RFC 9728) | The API does accept bearer tokens now (`/api/v1` access tokens, the public API's `sk-gipiti-…` keys), but they are issued by our own login and the keys page, not by an authorization server a third-party client could discover; there is no authorization server to name. | The above, plus token auth on the API routes. |
+| `/auth.md` | The WorkOS agent-registration flow assumes agents can register and obtain credentials. Sign-up exists in the first-party API (`POST /api/v1/auth/register`), but it is not an agent-registration flow, and API keys are created by a signed-in user on the keys page. | A registration endpoint and an agent credential model. |
 | `/.well-known/mcp/server-card.json` (SEP-1649) | There is no MCP server. A server card declares a transport endpoint and capabilities; ours would point nowhere. | Building and hosting an MCP server exposing GIPITI's chat capability. |
 | MPP payment metadata (`x-payment-info`) | Payments run through CloudPayments' hosted widget against a logged-in account. No operation can be paid for by an agent over HTTP. | An agent-callable paid API plus an MPP-compatible payment flow. |
 

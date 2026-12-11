@@ -125,7 +125,9 @@ export const BlogIndex = ({ posts }: BlogIndexProps) => {
           >
             {t("filters.all")}
           </button>
-          {BLOG_CATEGORIES.map((category) => (
+          {BLOG_CATEGORIES.filter((category) =>
+            posts.some((post) => post.frontmatter.category === category)
+          ).map((category) => (
             <button
               className={`chip ${activeCategory === category ? "on" : ""}`}
               key={category}

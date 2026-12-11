@@ -1,4 +1,8 @@
 import { Ratelimit } from "@upstash/ratelimit";
+import {
+  PUBLIC_API_ACCOUNT_LIMIT,
+  PUBLIC_API_KEY_LIMIT,
+} from "@/lib/api-docs/public-api-limits";
 import { toRateLimitIpKey } from "@/server/http/client-ip";
 import { getUpstashClient } from "@/server/integrations/redis/client";
 
@@ -23,8 +27,6 @@ const API_KEY_CREATE_WINDOW = "1 h";
 // client address (it bounds lookups of unknown hashes, not guessing: a key has
 // about 238 bits of entropy). Revoked and expired keys are not counted: one
 // address may be a hosted client that sends many users' keys.
-const PUBLIC_API_KEY_LIMIT = 120;
-const PUBLIC_API_ACCOUNT_LIMIT = 300;
 const PUBLIC_API_WINDOW = "1 m";
 const PUBLIC_API_UNKNOWN_KEY_IP_LIMIT = 100;
 const PUBLIC_API_UNKNOWN_KEY_IP_WINDOW = "10 m";

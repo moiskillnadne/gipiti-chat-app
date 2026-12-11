@@ -4,17 +4,10 @@ import Link from "next/link";
 
 import { isLandingSectionLink } from "@/lib/marketing/landing-links";
 import {
+  footerProductLinks,
   landingCatalogSectionLinks,
   landingRegisterLink,
 } from "@/lib/marketing/landing-nav-links";
-
-// Root-relative so the anchors resolve to the landing-page sections from any
-// route (e.g. the blog), not only when already on "/".
-const productLinks = [
-  { label: "Возможности", href: "/#features" },
-  { label: "Модели", href: "/models" },
-  { label: "Тарифы", href: "/#pricing" },
-];
 
 const companyLinks = [
   { label: "Блог", href: "/blog" },
@@ -54,7 +47,7 @@ export const LandingFooter = () => (
         <div>
           <h4 className="mb-4 font-medium text-sm text-white">Продукт</h4>
           <ul className="space-y-2.5">
-            {productLinks.map((link) => (
+            {footerProductLinks.map((link) => (
               <li key={link.href}>
                 <Link
                   className="text-sm text-zinc-400 transition-colors hover:text-white"

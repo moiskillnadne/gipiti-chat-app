@@ -6,6 +6,7 @@ import { BlogCta } from "@/components/blog/blog-cta";
 import { LandingFooter } from "@/components/landing/landing-footer";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { IS_BLOG_INDEX_ENABLED } from "@/lib/blog/config";
+import { resolveBlogCtaVariant } from "@/lib/blog/cta-variant";
 import { getAllPublishedSlugs, getPostBySlug } from "@/lib/blog/posts";
 import { getModifiedDate } from "@/lib/blog/schema";
 import { getTranslations } from "@/lib/i18n/translate";
@@ -112,7 +113,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
           readingLabel={t("article.readingFull")}
           readingTimeMinutes={post.readingTimeMinutes}
         />
-        <BlogCta />
+        <BlogCta variant={resolveBlogCtaVariant(frontmatter.category)} />
         <div className="back">
           <Link href={backHref}>
             <span aria-hidden="true">←</span> {backLabel}
