@@ -38,6 +38,16 @@ const modelListResponse = (catalog: GatewayCatalog): Response =>
         object: "model",
         created: MODEL_CREATED_UNIX_SECONDS,
         owned_by: model.provider ?? FALLBACK_OWNER,
+        // Known limits only: an unknown one is left out, never null.
+        ...(model.contextWindowTokens === null
+          ? {}
+          : {
+              context_length: model.contextWindowTokens,
+              context_window: model.contextWindowTokens,
+            }),
+        ...(model.maxOutputTokens === null
+          ? {}
+          : { max_output_tokens: model.maxOutputTokens }),
       })),
     }),
     {

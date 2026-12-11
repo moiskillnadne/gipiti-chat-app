@@ -14,6 +14,8 @@ export const PLAIN_ENTRY = {
   owned_by: "anthropic",
   name: "Claude Sonnet 5.5",
   type: "language",
+  context_window: 1_000_000,
+  max_tokens: 64_000,
   pricing: {
     input: "0.000002",
     output: "0.00001",

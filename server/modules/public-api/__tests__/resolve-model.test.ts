@@ -34,6 +34,19 @@ const catalog = catalogOf(
 );
 
 describe("listPublicModels", () => {
+  it("carries the catalog's limits, null when it states none", () => {
+    // Act
+    const models = listPublicModels(catalog);
+
+    // Assert
+    const sonnet = models.find((model) => model.id === "sonnet-5.5");
+    const grok = models.find((model) => model.id === "grok-4.7");
+    expect(sonnet?.contextWindowTokens).toBe(1_000_000);
+    expect(sonnet?.maxOutputTokens).toBe(64_000);
+    expect(grok?.contextWindowTokens).toBeNull();
+    expect(grok?.maxOutputTokens).toBeNull();
+  });
+
   it("lists the priced text models the picker shows, by short id, in registry order", () => {
     expect(listPublicModels(catalog).map((model) => model.id)).toEqual(
       ["grok-4.7", "sonnet-5.5", "deepseek-v4-flash", "sonar"].sort(
