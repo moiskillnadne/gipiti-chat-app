@@ -4,7 +4,10 @@ import { BlogIndex } from "@/components/blog/blog-index";
 import { LandingFooter } from "@/components/landing/landing-footer";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { IS_BLOG_INDEX_ENABLED } from "@/lib/blog/config";
+import { buildBlogIndexJsonLd } from "@/lib/blog/json-ld";
 import { getAllPublishedPosts } from "@/lib/blog/posts";
+import { toJsonLdString } from "@/lib/marketing/json-ld";
+import { DEFAULT_OG_IMAGE } from "@/lib/seo/open-graph";
 
 export const dynamic = "force-static";
 export const revalidate = 3600;
@@ -22,7 +25,12 @@ export const metadata: Metadata = {
     description:
       "Запуски моделей, инженерные разборы и гайды по работе с нейросетями от команды GIPITI.",
     url: "https://gipiti.ru/blog",
+    siteName: "GIPITI",
+    locale: "ru_RU",
+    images: [DEFAULT_OG_IMAGE],
   },
+  // Without its own `twitter` the page inherits the home page's card title.
+  twitter: { card: "summary_large_image" },
 };
 
 export default async function BlogIndexPage() {
@@ -35,6 +43,13 @@ export default async function BlogIndexPage() {
 
   return (
     <>
+      <script
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD for SEO
+        dangerouslySetInnerHTML={{
+          __html: toJsonLdString(buildBlogIndexJsonLd(posts)),
+        }}
+        type="application/ld+json"
+      />
       <LandingNav />
       <main>
         <BlogIndex posts={posts} />

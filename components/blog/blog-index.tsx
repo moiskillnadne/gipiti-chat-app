@@ -51,6 +51,7 @@ const FeaturedCard = ({
         <div className="fimg">
           <BlogImage
             alt={frontmatter.title}
+            isPriority
             shape="fmedia"
             sizes="(max-width: 900px) 100vw, 50vw"
             src={frontmatter.coverImage}
