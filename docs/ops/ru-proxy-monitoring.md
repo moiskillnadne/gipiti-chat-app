@@ -218,7 +218,10 @@ Loki retention is off: it keeps everything (150 MB on 2026-12-10).
 promtail counts visitor requests to `gipiti.ru`, `api.gipiti.ru` and `www.gipiti.ru`
 (only those hosts: a scanner's Host header is arbitrary and must not become a label) as
 `promtail_custom_nginx_site_requests_total{host, status}`, and those Vercel answered with
-`x-vercel-mitigated` as `promtail_custom_nginx_site_vercel_mitigated_total`. Prometheus
+`x-vercel-mitigated` as `promtail_custom_nginx_site_vercel_mitigated_total`. Requests of Yandex's crawler
+(`YandexBot/`, `YandexMobileBot/` in the user agent) are counted as
+`promtail_custom_nginx_yandexbot_requests_total{host, status}`; it was added after Yandex
+got 403 from 2026-11-26 to 2026-12-08 and nobody noticed. Prometheus
 scrapes them from `promtail:9080` (job `promtail`). The counters restart from zero on
 every `docker restart promtail`, and a series disappears after 24 hours without a
 matching request (`max_idle_duration`).
@@ -247,6 +250,7 @@ RESOLVED message when it clears; how delivery works is in `ru-front-alerts.md`).
 | `RuFrontProbeStale`       | warning  | the front probe has not run for 10 minutes                       | 5 min |
 | `SiteHigh5xx`             | critical | 10 or more visitor 5xx in 5 minutes and above 5% of requests     | 2 min |
 | `SiteVisitorsChallenged`  | warning  | 5 or more visitor requests answered with a challenge in 10 minutes | none |
+| `YandexBotRefused`        | warning  | 3 or more answers 403, 429 or 5xx to Yandex's crawler in 30 minutes (404 not counted) | none |
 | `TlsCertExpiresSoon`      | warning  | the served certificate expires in under 14 days                  | 10 min |
 | `TlsCertCheckStale`       | warning  | no certificate check for 3 hours                                 | 10 min |
 | `MonitoringTargetDown`    | warning  | any Prometheus target is down (`up == 0`)                        | 5 min |
@@ -256,10 +260,11 @@ share as its left operand, so the message prints the share. `SiteVisitorsChallen
 compares the counter with its value 10 minutes ago instead of using `increase()`:
 `increase()` cannot see the first value of a series that has just appeared, which is the
 burst this rule exists for. After a promtail restart the counter starts again from zero,
-so the rule is blind for up to 10 minutes.
+so the rule is blind for up to 10 minutes. `YandexBotRefused` subtracts per series (a new
+or restarted series counts from its own value), so it has no blind window.
 
 Groups: `vps_alerts` (the first four), `ru_fronts` (the next three, described in
-`ru-front-alerts.md`) and `site` (the last five, added 2026-12-10).
+`ru-front-alerts.md`) and `site` (the last six; the first five added 2026-12-10, `YandexBotRefused` 2026-12-11).
 
 The `SiteVisitorsChallenged` threshold (5 in 10 minutes) is a first guess, to be adjusted
 after some days of data.

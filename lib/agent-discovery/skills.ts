@@ -54,7 +54,7 @@ const buildGettingStartedBody = (): string =>
   [
     "# Начало работы с GIPITI",
     "",
-    "GIPITI (Гипити) — российская платформа-агрегатор нейросетей: один чат с доступом",
+    "GIPITI (Джипити, Гипити) — российская платформа-агрегатор нейросетей: один чат с доступом",
     "к моделям OpenAI, Google, Anthropic, xAI, DeepSeek, Perplexity, Kling AI,",
     "ByteDance, BFL и Recraft. Работает без VPN, интерфейс на русском языке.",
     "",

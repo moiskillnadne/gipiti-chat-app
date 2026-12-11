@@ -84,6 +84,23 @@ groups:
         annotations:
           summary: "Vercel отвечает challenge на запросы посетителей через RU-прокси ({{ $value | printf \"%.0f\" }} за 10 минут). Смотри панель «Запросы, на которые Vercel ответил challenge»."
 
+      - alert: YandexBotRefused
+        # Subtracted per series: a series that appeared within the window counts whole (increase()
+        # cannot see the first value of a new series), and one that restarted (promtail restart,
+        # idle expiry) counts from its restart value, because a negative difference is dropped in
+        # favour of the raw value. No blind window. 404 is left out on purpose: the robot keeps
+        # asking for removed pages.
+        expr: |
+          sum(
+            (promtail_custom_nginx_yandexbot_requests_total{status=~"403|429|5.."}
+              - promtail_custom_nginx_yandexbot_requests_total{status=~"403|429|5.."} offset 30m >= 0)
+            or promtail_custom_nginx_yandexbot_requests_total{status=~"403|429|5.."}
+          ) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "Робот Яндекса получил {{ $value | printf \"%.0f\" }} отказов (403/429/5xx) через RU-прокси за 30 минут. Страницы выпадают из индекса. Смотри vercel_mitigated в логе nginx и панель challenge на дашборде."
+
       - alert: TlsCertExpiresSoon
         expr: min(gipiti_tls_cert_not_after_timestamp_seconds) - time() < 14 * 86400
         for: 10m

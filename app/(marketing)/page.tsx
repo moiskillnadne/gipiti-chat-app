@@ -30,9 +30,9 @@ const MODEL_REACH = [
 
 export const metadata: Metadata = {
   title: {
-    absolute: "GIPITI - AI-чат с ChatGPT, Gemini, Claude, Grok, Flux и Recraft",
+    absolute: "GIPITI (Джипити) — AI-чат с ChatGPT, Gemini, Claude и Grok",
   },
-  description: `GIPITI — платформа с доступом к ${MODEL_REACH}. Генерация текста, изображений и видео, генерация кода, анализ документов.`,
+  description: `GIPITI (Джипити) — AI-чат на русском: ChatGPT, Gemini, Claude, Grok и ещё ${catalogModelCountFloor}+ моделей. Работает в России, оплата в рублях.`,
   alternates: {
     canonical: "https://gipiti.ru",
   },
@@ -42,7 +42,7 @@ const jsonLd = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   name: "GIPITI",
-  alternateName: ["Гипити", "гипити"],
+  alternateName: ["Гипити", "гипити", "Джипити", "джипити"],
   applicationCategory: "BusinessApplication",
   operatingSystem: "Web",
   description: `AI-чат платформа с доступом к ${MODEL_REACH}`,
@@ -70,7 +70,8 @@ const jsonLd = {
 };
 
 // WebSite + Organization graph. The `alternateName` aliases tell search engines
-// that the Cyrillic spelling «Гипити» is the same brand as the Latin "GIPITI".
+// that the Cyrillic spellings «Джипити» (how GIPITI is read aloud) and «Гипити»
+// are the same brand as the Latin "GIPITI".
 // TODO: add real social profile URLs to Organization.sameAs (VK, Telegram, etc.)
 // once available — co-occurrence there reinforces the brand-alias association.
 const siteJsonLd = {
@@ -80,7 +81,15 @@ const siteJsonLd = {
       "@type": "WebSite",
       "@id": "https://gipiti.ru/#website",
       name: "GIPITI",
-      alternateName: ["Гипити", "гипити", "ГИПИТИ", "Gipiti", "GIPITI чат"],
+      alternateName: [
+        "Гипити",
+        "гипити",
+        "ГИПИТИ",
+        "Джипити",
+        "джипити",
+        "Gipiti",
+        "GIPITI чат",
+      ],
       url: "https://gipiti.ru",
       inLanguage: "ru",
       publisher: { "@id": "https://gipiti.ru/#organization" },
@@ -89,7 +98,7 @@ const siteJsonLd = {
       "@type": "Organization",
       "@id": "https://gipiti.ru/#organization",
       name: "GIPITI",
-      alternateName: ["Гипити", "гипити"],
+      alternateName: ["Гипити", "гипити", "Джипити", "джипити"],
       url: "https://gipiti.ru",
       logo: "https://gipiti.ru/icon.png",
     },

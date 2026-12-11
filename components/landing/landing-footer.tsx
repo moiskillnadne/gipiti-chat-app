@@ -37,7 +37,7 @@ export const LandingFooter = () => (
             GIPITI
           </Link>
           <p className="mt-3 max-w-xs text-sm text-zinc-500 leading-relaxed">
-            GIPITI (Гипити) — единая платформа для общения с лучшими
+            GIPITI (Джипити, Гипити) — единая платформа для общения с лучшими
             AI-моделями. Доступно из России, оплата в рублях.
           </p>
           <Link

@@ -65,6 +65,20 @@ scrape_configs:
                         config:
                           match_all: true
                           action: inc
+            # Yandex's crawler is counted on its own: from 2026-11-26 to 2026-12-08 it got 403 from
+            # Vercel's challenge unnoticed. The user agent is spoofable, so the alert counts only
+            # refusals (see YandexBotRefused).
+            - match:
+                selector: '{job="nginx"} |~ "\"http_user_agent\":\"[^\"]*(YandexBot|YandexMobileBot)/"'
+                stages:
+                  - metrics:
+                      nginx_yandexbot_requests_total:
+                        type: Counter
+                        description: "Yandex crawler requests to the site's hosts, by host and status."
+                        max_idle_duration: 24h
+                        config:
+                          match_all: true
+                          action: inc
 
   - job_name: nginx_error
     static_configs:
