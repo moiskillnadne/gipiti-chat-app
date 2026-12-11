@@ -602,11 +602,27 @@ describe("GET /me", () => {
         min: { amountMinor: 100, currencyCode: "RUB" },
         max: { amountMinor: 5_000_000, currencyCode: "RUB" },
       },
+      signupBonuses: "available",
       features: { topup: true },
     });
     expect(getActiveUserSubscription).toHaveBeenCalledWith({
       userId: USER_ID,
     });
+  });
+
+  it("says the sign-up bonuses are withheld, without the reason", async () => {
+    // Arrange
+    signIn();
+    vi.mocked(getUserById).mockResolvedValue(
+      userRow({ signupBonusWithheldReason: "device" })
+    );
+
+    // Act
+    const body = await (await call("/me")).json();
+
+    // Assert
+    expect(body.signupBonuses).toBe("withheld");
+    expect(JSON.stringify(body)).not.toContain("device");
   });
 
   it("returns a null balance for an account without a balance row", async () => {

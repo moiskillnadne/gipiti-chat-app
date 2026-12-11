@@ -10,7 +10,8 @@ import { TopUpButton } from "./top-up-button";
 const SUBSCRIBE_HREF = "/manage-subscription";
 
 export type FreeSideCardProps = {
-  welcomeAmount: string;
+  /** Null when the account gets no welcome bonus: the line is not shown. */
+  welcomeAmount: string | null;
   state: BalanceViewState;
   /** The balance can be topped up. */
   canTopUp: boolean;
@@ -59,10 +60,12 @@ export async function FreeSideCard({
           <InfinityIcon />
           {t("features.payg")}
         </span>
-        <span className={styles.freeFeature}>
-          <GiftIcon />
-          {t("features.welcome", { amount: welcomeAmount })}
-        </span>
+        {welcomeAmount !== null && (
+          <span className={styles.freeFeature}>
+            <GiftIcon />
+            {t("features.welcome", { amount: welcomeAmount })}
+          </span>
+        )}
       </div>
 
       <div className={styles.freeCtas}>

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { User } from "@/server/db/schema";
 import { isSignupEnabled } from "@/server/flags";
+import { TRUSTED_PROXY_IPS } from "@/server/http/client-ip";
 import { checkRegisterRateLimit } from "@/server/http/rate-limit";
 import {
   type RegisterUserInput,
@@ -34,6 +35,7 @@ vi.mock("@/server/modules/users/queries/get-by-email", () => ({
 const EMAIL = "new@example.test";
 const PASSWORD = "Str0ng!Pass";
 const IP = "203.0.113.7";
+const DEVICE_ID = "22222222-2222-4222-8222-222222222222";
 const UTM = {
   utmSource: "newsletter",
   utmMedium: null,
@@ -85,9 +87,72 @@ describe("registerUser", () => {
       EMAIL,
       PASSWORD,
       UTM,
-      GEO
+      GEO,
+      { ipKey: IP, deviceId: null }
     );
     expect(checkRegisterRateLimit).toHaveBeenCalledWith(IP);
+  });
+
+  it("passes the device id on", async () => {
+    // Act
+    await registerUser({ ...input, deviceId: DEVICE_ID });
+
+    // Assert
+    expect(createUser).toHaveBeenCalledExactlyOnceWith(
+      EMAIL,
+      PASSWORD,
+      UTM,
+      GEO,
+      { ipKey: IP, deviceId: DEVICE_ID }
+    );
+  });
+
+  it("keys an IPv6 address by its /64", async () => {
+    // Act
+    await registerUser({ ...input, ip: "2001:db8:1:2:aaaa:bbbb:cccc:dddd" });
+
+    // Assert
+    expect(createUser).toHaveBeenCalledExactlyOnceWith(
+      EMAIL,
+      PASSWORD,
+      UTM,
+      GEO,
+      { ipKey: "2001:db8:1:2::/64", deviceId: null }
+    );
+  });
+
+  it("passes no address key when the address is unknown", async () => {
+    // Act
+    await registerUser({ ...input, ip: null });
+
+    // Assert
+    expect(createUser).toHaveBeenCalledExactlyOnceWith(
+      EMAIL,
+      PASSWORD,
+      UTM,
+      GEO,
+      { ipKey: null, deviceId: null }
+    );
+  });
+
+  it("skips the address check and warns when the address is our proxy's", async () => {
+    // Arrange
+    const [proxyAddress] = [...TRUSTED_PROXY_IPS];
+    const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+
+    // Act
+    await registerUser({ ...input, ip: `::ffff:${proxyAddress}` });
+
+    // Assert
+    expect(createUser).toHaveBeenCalledExactlyOnceWith(
+      EMAIL,
+      PASSWORD,
+      UTM,
+      GEO,
+      { ipKey: null, deviceId: null }
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 
   it("creates a website account with its welcome grant when no platform is given", async () => {
@@ -110,6 +175,7 @@ describe("registerUser", () => {
       utmData: UTM,
       registrationGeo: GEO,
       signupPlatform: "ios",
+      signals: { ipKey: IP, deviceId: null },
     });
     expect(createUser).not.toHaveBeenCalled();
   });

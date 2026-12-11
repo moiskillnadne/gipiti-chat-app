@@ -1,5 +1,6 @@
 import { z } from "zod/v4";
 
+import { openEnum } from "@/server/api/_kit/open-enum";
 import { moneySchema } from "@/server/api/v1/_schemas/money";
 
 export const balanceSchema = z.object({
@@ -28,6 +29,10 @@ export const meSchema = z.object({
   topup: z.object({ min: moneySchema, max: moneySchema }).nullable().meta({
     description:
       "The smallest and the largest one-time top-up this user may make, in the currency the payment widget charges. The amount must be a whole number of major units (750 RUB is accepted, 750.50 is refused). Null when the balance is in another currency, where a top-up is refused. A top-up is offered when this is not null, with or without a subscription. A tester's minimum is lower.",
+  }),
+  signupBonuses: openEnum(["available", "withheld"]).optional().meta({
+    description:
+      "Whether the new-user bonuses (welcome, email confirmation, quiz) are credited to this account: `available`, or `withheld` when the sign-up repeated a mailbox, device or address that already received them. The reason is not exposed. Absent in older servers: treat as `available`.",
   }),
   features: z.object({
     topup: z.boolean().meta({

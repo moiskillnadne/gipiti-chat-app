@@ -110,8 +110,9 @@ const getPlatformAddress = (headers: Headers): string | null => {
  * know the secret. Nobody can make the platform address the proxy's, because
  * Vercel writes it from the TCP peer.
  *
- * The value is used as a rate-limit key and recorded with sessions and payment
- * intents; never for an access decision.
+ * The value is used as a rate-limit key, recorded with sessions and payment
+ * intents, and keys the sign-up bonus decision (a bonus is withheld, never
+ * access); never for an access decision.
  */
 export const getClientIp = (headers: Headers): string | null => {
   const platformAddress = getPlatformAddress(headers);

@@ -15,12 +15,14 @@ export type BalancePageData = {
   subscription: SubscriptionDto | null;
   spendHistory: SpendHistoryDto;
   topup: TopupBoundsDto;
+  /** The new-user bonuses are not credited to this account. */
+  isSignupBonusWithheld: boolean;
 };
 
 /**
  * Everything the balance page reads from `/api/v1`, in one round of parallel
  * calls: the balance, the subscription, the per-chat spend and the user (for
- * the top-up bounds). The calls run in this process as the cookie's user.
+ * the top-up bounds and whether the sign-up bonuses are withheld). The calls run in this process as the cookie's user.
  */
 export const loadBalancePageData = (): Promise<BalancePageData> => {
   const api = createServerCaller();
@@ -38,6 +40,7 @@ export const loadBalancePageData = (): Promise<BalancePageData> => {
       subscription: subscription.subscription,
       spendHistory,
       topup: me.topup,
+      isSignupBonusWithheld: me.signupBonuses === "withheld",
     };
   });
 };

@@ -14,6 +14,7 @@ import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { getQuizResponse } from "@/server/modules/quiz/queries/get-quiz-response";
 import { ApiCard } from "./_components/api-card";
 import { BalanceHero } from "./_components/balance-hero";
+import { BonusWithheldNotice } from "./_components/bonus-withheld-notice";
 import styles from "./_components/dashboard.module.css";
 import { FreeSideCard } from "./_components/free-side-card";
 import { PlanCard } from "./_components/plan-card";
@@ -59,7 +60,8 @@ export default async function SubscriptionPage() {
     loadApiCardData(),
     checkTopupAltPaymentsFlag(),
   ]);
-  const { balance, subscription, spendHistory, topup } = data;
+  const { balance, subscription, spendHistory, topup, isSignupBonusWithheld } =
+    data;
   const canTopUp = topup !== null;
 
   const t = await getTranslations("auth.subscription.balance");
@@ -107,13 +109,22 @@ export default async function SubscriptionPage() {
   // Reward banner: invites users who have not confirmed their email to do so
   // in exchange for a one-time bonus. Hidden once the email is verified.
   const userEmail = session.user.email ?? null;
+  // The withheld notice explains why the email banner promises no bonus, so
+  // it shows only while that banner does. A withheld account can never get
+  // the quiz bonus, so the quiz must not keep the notice up forever.
+  const showWithheldNotice =
+    isSignupBonusWithheld && !session.user.emailVerified;
   const showRewardBanner = !session.user.emailVerified && userEmail !== null;
 
   // Quiz banner: once the email is verified, invite the user to complete the
   // onboarding quiz for a one-time bonus. Mutually exclusive with the email
   // banner; hidden once the quiz is completed.
+  // A withheld account is offered no quiz bonus; the email banner stays, in
+  // its no-bonus variant, because verification is still required.
   const showQuizBanner =
-    session.user.emailVerified && onboardingQuizResponse === null;
+    !isSignupBonusWithheld &&
+    session.user.emailVerified &&
+    onboardingQuizResponse === null;
 
   return (
     <>
@@ -178,14 +189,24 @@ export default async function SubscriptionPage() {
                 state={state}
                 topupMin={topup?.min ?? null}
                 topupMinorUnits={topupMinorUnits}
-                welcomeAmount={formatBonus(WELCOME_GRANT_MAJOR_UNITS)}
+                welcomeAmount={
+                  isSignupBonusWithheld
+                    ? null
+                    : formatBonus(WELCOME_GRANT_MAJOR_UNITS)
+                }
               />
             )}
           </div>
 
+          {showWithheldNotice ? <BonusWithheldNotice /> : null}
+
           {showRewardBanner && userEmail ? (
             <RewardBanner
-              bonusAmount={formatBonus(EMAIL_CONFIRM_BONUS_MAJOR_UNITS)}
+              bonusAmount={
+                isSignupBonusWithheld
+                  ? null
+                  : formatBonus(EMAIL_CONFIRM_BONUS_MAJOR_UNITS)
+              }
               email={userEmail}
             />
           ) : null}

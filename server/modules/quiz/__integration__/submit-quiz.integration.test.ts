@@ -233,4 +233,26 @@ describe("submitQuiz against a real database", () => {
     expect(await readQuizBonuses(userId)).toHaveLength(1);
     expect((await readBalance(userId)).topupAmount).toBe(BONUS_MINOR);
   });
+
+  it("saves the answers but pays nothing to an account refused the bonuses", async () => {
+    // Arrange
+    const userId = await seedUser(true);
+    await db
+      .update(user)
+      .set({ signupBonusWithheldReason: "address" })
+      .where(eq(user.id, userId));
+
+    // Act
+    const result = await submit(userId);
+
+    // Assert
+    expect(result).toEqual({
+      status: "completed",
+      isBonusGranted: false,
+      bonus: null,
+    });
+    expect(await readAnswerRows(userId)).toHaveLength(1);
+    expect(await readTransactions(userId)).toEqual([]);
+    expect((await readBalance(userId)).topupAmount).toBe(0);
+  });
 });

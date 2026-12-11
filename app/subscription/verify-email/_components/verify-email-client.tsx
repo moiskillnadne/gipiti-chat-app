@@ -42,7 +42,8 @@ const emptyDigits = (): string[] => new Array<string>(CODE_LENGTH).fill("");
 
 export type VerifyEmailClientProps = {
   email: string;
-  bonusAmount: string;
+  /** Null when the account gets no bonus: the reward lines are not shown. */
+  bonusAmount: string | null;
 };
 
 export function VerifyEmailClient({
@@ -219,15 +220,20 @@ export function VerifyEmailClient({
               <em>{t("titleDoneEmphasis")}</em>.
             </h1>
             <p className={styles.lede}>
-              {t("ledeDonePrefix")} <em>{email}</em> {t("ledeDoneSuffix")}
+              {t("ledeDonePrefix")} <em>{email}</em>{" "}
+              {bonusAmount === null
+                ? t("ledeDoneNoBonus")
+                : t("ledeDoneSuffix")}
             </p>
-            <div className={styles.creditBurst}>
-              <span className={styles.creditLabel}>{t("creditLabel")}</span>
-              <span className={styles.creditAmount}>
-                <span className={styles.creditPlus}>+</span>
-                {bonusAmount}
-              </span>
-            </div>
+            {bonusAmount !== null && (
+              <div className={styles.creditBurst}>
+                <span className={styles.creditLabel}>{t("creditLabel")}</span>
+                <span className={styles.creditAmount}>
+                  <span className={styles.creditPlus}>+</span>
+                  {bonusAmount}
+                </span>
+              </div>
+            )}
             <div className={styles.actions}>
               <button
                 className={`${styles.btn} ${styles.btnPrimary}`}
@@ -249,25 +255,29 @@ export function VerifyEmailClient({
               {t("titleLead")}
               <em>{t("titleEmphasis")}</em>.
             </h1>
-            <p className={styles.lede}>{t("lede")}</p>
+            <p className={styles.lede}>
+              {bonusAmount === null ? t("ledeNoBonus") : t("lede")}
+            </p>
             <span className={styles.sentTo}>
               <MailIcon />
               <b>{email}</b>
             </span>
 
-            <div className={styles.reward}>
-              <span className={styles.rewardGift}>
-                <GiftIcon />
-              </span>
-              <div className={styles.rewardText}>
-                <b>
-                  {t("rewardTitlePrefix")}{" "}
-                  <span className={styles.rewardAmount}>+{bonusAmount}</span>{" "}
-                  {t("rewardTitleSuffix")}
-                </b>
-                <span>{t("rewardBody")}</span>
+            {bonusAmount !== null && (
+              <div className={styles.reward}>
+                <span className={styles.rewardGift}>
+                  <GiftIcon />
+                </span>
+                <div className={styles.rewardText}>
+                  <b>
+                    {t("rewardTitlePrefix")}{" "}
+                    <span className={styles.rewardAmount}>+{bonusAmount}</span>{" "}
+                    {t("rewardTitleSuffix")}
+                  </b>
+                  <span>{t("rewardBody")}</span>
+                </div>
               </div>
-            </div>
+            )}
 
             <OtpInputs
               codeLength={CODE_LENGTH}
