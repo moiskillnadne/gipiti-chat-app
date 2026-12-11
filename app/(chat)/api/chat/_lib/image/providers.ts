@@ -23,6 +23,7 @@ import { getDocumentByGenerationId } from "@/lib/db/query/document/get-document-
 import { ChatSDKError } from "@/lib/errors";
 import { sanitizeFilePartsForModel } from "@/server/modules/chat/drop-unparsable-file-parts";
 import { fetchAttachmentBytes } from "@/server/modules/uploads/attachment-fetch-policy";
+import { resolveFixedImageSize } from "./fixed-image-sizes";
 import {
   ImageGenerationError,
   type ImageGenResult,
@@ -322,8 +323,9 @@ const BYTEDANCE_ASPECT_TO_SIZE: Record<string, `${number}x${number}`> = {
 
 /**
  * The shape parameter a dedicated model actually honours. Everything except
- * ByteDance takes `aspectRatio`; sending it to Seedream is silently ignored,
- * so those models get the equivalent `size` instead.
+ * ByteDance and the fixed-size models (FLUX 3.1 Image, MiniMax H3 Image) takes
+ * `aspectRatio`; sending it to Seedream is silently ignored, so those models
+ * get the equivalent `size` instead.
  */
 const buildImageShapeParams = (
   gatewayModelId: string,
@@ -332,6 +334,13 @@ const buildImageShapeParams = (
   | { aspectRatio: `${number}:${number}` }
   | { size: `${number}x${number}` }
   | undefined => {
+  // Billed by pixels: always an exact size, on generation and on edits, even
+  // when the ratio is missing or unknown (see fixed-image-sizes.ts).
+  const fixedSize = resolveFixedImageSize(gatewayModelId, aspectRatio);
+  if (fixedSize) {
+    return { size: fixedSize };
+  }
+
   if (!aspectRatio) {
     return;
   }
@@ -351,10 +360,18 @@ const buildImageShapeParams = (
  */
 const buildImageProviderOptions = (
   gatewayModelId: string
-): SharedV2ProviderOptions | undefined =>
-  gatewayModelId.startsWith("bytedance/")
-    ? { bytedance: { watermark: false } }
-    : undefined;
+): SharedV2ProviderOptions | undefined => {
+  if (gatewayModelId.startsWith("bytedance/")) {
+    return { bytedance: { watermark: false } };
+  }
+  // MiniMax H3 returns a 5-6 MB JPEG by default; WebP is honoured (probed
+  // 2026-12-11) and the upload takes the media type the SDK reports. The
+  // option is camelCase: `output_format` is silently ignored.
+  if (gatewayModelId.startsWith("minimax/")) {
+    return { minimax: { outputFormat: "webp" } };
+  }
+  return;
+};
 
 /**
  * Dedicated gateway image models (grok-imagine-image, flux-2-max,

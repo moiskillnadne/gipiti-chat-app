@@ -18,6 +18,7 @@ import {
   isOpenAIModel,
   isVideoGenerationModel,
   openaiModelIds,
+  supportsAttachments,
   supportsImageGenConfig,
   supportsPdfInput,
   supportsToolCalling,
@@ -452,18 +453,233 @@ describe("newly added models", () => {
 });
 
 describe("PDF input capability", () => {
-  it("marks only Qwen 4 Max as rejecting PDF files", () => {
+  it("marks only Qwen 4 Max and Qwen 4 35B A3B as rejecting PDF files", () => {
     const rejecting = chatModels
       .filter((model) => model.capabilities?.pdfInput === false)
       .map((model) => model.id);
 
-    expect(rejecting).toEqual(["qwen4-max"]);
+    expect(rejecting).toEqual(["qwen4-max", "qwen4-35b-a3b"]);
   });
 
   it("treats a model without the flag, and an unknown id, as accepting PDFs", () => {
     expect(supportsPdfInput("qwen4-max")).toBe(false);
+    expect(supportsPdfInput("qwen4-35b-a3b")).toBe(false);
+    expect(supportsPdfInput("glm-5.4")).toBe(true);
+    expect(supportsPdfInput("minimax-m4")).toBe(true);
     expect(supportsPdfInput("muse-ember")).toBe(true);
     expect(supportsPdfInput("gpt-6.2-sol")).toBe(true);
     expect(supportsPdfInput("not-a-model")).toBe(true);
+  });
+});
+
+// Models added 2026-12-11.
+const DECEMBER_TEXT_MODELS = [
+  { id: "glm-5.4", gatewayId: "zai/glm-5.4", nameKey: "glm54" },
+  { id: "minimax-m4", gatewayId: "minimax/minimax-m4", nameKey: "minimaxM4" },
+  {
+    id: "qwen4-35b-a3b",
+    gatewayId: "alibaba/qwen4-35b-a3b",
+    nameKey: "qwen435bA3b",
+  },
+] as const;
+
+const DECEMBER_MEDIA_MODELS = [
+  { id: "nano-banana-3", nameKey: "nanoBanana3", costUsd: 0.17 },
+  { id: "flux-3.1-image", nameKey: "flux31Image", costUsd: 0.03 },
+  { id: "minimax-h3-image", nameKey: "minimaxH3Image", costUsd: 0.05 },
+  { id: "recraft-v4.1-flash-v2", nameKey: "recraftV41FlashV2", costUsd: 0.01 },
+  { id: "flux-3.1-video", nameKey: "flux31Video", costUsd: 0.8 },
+  { id: "happywan", nameKey: "happywan", costUsd: 0.7 },
+  { id: "happywan-prime", nameKey: "happywanPrime", costUsd: 0.9 },
+  { id: "gemini-omni-1.2-flash", nameKey: "geminiOmni12Flash", costUsd: 1.5 },
+] as const;
+
+const ratioValuesOf = (modelId: string): string[] =>
+  getModelById(modelId)?.imageGenConfig?.aspectRatio?.options.map(
+    (option) => option.value
+  ) ?? [];
+
+describe("December 2026 models", () => {
+  it.each([...DECEMBER_TEXT_MODELS, ...DECEMBER_MEDIA_MODELS])(
+    "lists $id in the picker with Russian name and description",
+    ({ id, nameKey }) => {
+      const model = getModelById(id);
+
+      expect(model?.showInUI).toBe(true);
+      expect(entitlementsByUserType.regular.availableChatModelIds).toContain(
+        id
+      );
+      expect(model?.name).toBe(`${nameKey}.name`);
+      expect(hasRussianModelText(model?.name ?? "")).toBe(true);
+      expect(hasRussianModelText(model?.description ?? "")).toBe(true);
+    }
+  );
+
+  it.each(DECEMBER_TEXT_MODELS)(
+    "serves $id through $gatewayId as a reasoning model with attachments",
+    ({ id, gatewayId }) => {
+      expect(myProvider.languageModel(id).modelId).toBe(gatewayId);
+      expect(getModelById(id)?.capabilities?.reasoning).toBe(true);
+      expect(getModelById(id)?.capabilities?.attachments).toBe(true);
+      // Native reasoning parts: no <think> tags, no reasoning picker.
+      expect(usesReasoningTagMiddleware(id)).toBe(false);
+      expect(getModelById(id)?.thinkingConfig).toBeUndefined();
+    }
+  );
+
+  it("does not wrap MiniMax M4 in the reasoning-tag middleware", () => {
+    // The M3.1 Flash no-op wrapper changes the model object's shape; M4 is bare.
+    expect(myProvider.languageModel("minimax-m4").modelId).toBe(
+      "minimax/minimax-m4"
+    );
+    expect(
+      Object.getOwnPropertyNames(myProvider.languageModel("minimax-m4"))
+    ).toEqual(Object.getOwnPropertyNames(myProvider.languageModel("glm-5.4")));
+  });
+
+  it.each(DECEMBER_MEDIA_MODELS)(
+    "gates $id at an estimated cost of $costUsd",
+    ({ id, costUsd }) => {
+      expect(getMediaCostEstimateUsd(id)).toBe(costUsd);
+    }
+  );
+
+  it("routes Nano Banana 3 through the multimodal language-model path", () => {
+    const model = getModelById("nano-banana-3");
+
+    expect(model?.capabilities?.reasoning).toBe(true);
+    expect(model?.capabilities?.attachments).toBe(true);
+    expect(isImageGenerationModel("nano-banana-3")).toBe(true);
+    expect(isDedicatedImageModel("nano-banana-3")).toBe(false);
+    expect(myProvider.languageModel("nano-banana-3").modelId).toBe(
+      "google/gemini-nano-banana-3"
+    );
+  });
+
+  it("sends Nano Banana 3 no mediaResolution (a 400 on this model)", () => {
+    const google = getModelById("nano-banana-3")?.providerOptions?.google as
+      | Record<string, unknown>
+      | undefined;
+
+    expect(google).toBeDefined();
+    expect(google).not.toHaveProperty("mediaResolution");
+    expect(google?.imageConfig).toEqual({
+      imageSize: "2K",
+      aspectRatio: "16:9",
+    });
+  });
+
+  it("offers Nano Banana 3 only 1K, 2K and 4K and no thinking picker", () => {
+    const config = getModelById("nano-banana-3")?.imageGenConfig;
+
+    expect(config?.quality?.options.map((option) => option.value)).toEqual([
+      "1K",
+      "2K",
+      "4K",
+    ]);
+    expect(config?.quality?.default).toBe("2K");
+    expect(ratioValuesOf("nano-banana-3")).toEqual(
+      ratioValuesOf("nano-banana-2.1")
+    );
+    expect(getModelById("nano-banana-3")?.thinkingConfig).toBeUndefined();
+  });
+
+  it.each([
+    ["flux-3.1-image", "bfl/flux-3.1-image"],
+    ["minimax-h3-image", "minimax/minimax-h3-image"],
+    ["recraft-v4.1-flash-v2", "recraft/recraft-v4.1-flash-v2"],
+  ])("serves %s through the dedicated map as %s", (id, gatewayId) => {
+    expect(isDedicatedImageModel(id)).toBe(true);
+    expect(getDedicatedImageGatewayModelId(id)).toBe(gatewayId);
+    expect(isRecraftModel(id)).toBe(false);
+  });
+
+  it("offers FLUX 3.1 Image and MiniMax H3 the three-ratio picker with edit", () => {
+    for (const id of ["flux-3.1-image", "minimax-h3-image"]) {
+      expect(ratioValuesOf(id)).toEqual(["1:1", "16:9", "9:16"]);
+      expect(getModelById(id)?.imageGenConfig?.quality).toBeUndefined();
+      expect(supportsAttachments(id)).toBe(true);
+    }
+  });
+
+  it("keeps Recraft Flash V2 text-to-image only, with no settings pill", () => {
+    expect(supportsAttachments("recraft-v4.1-flash-v2")).toBe(false);
+    expect(supportsImageGenConfig("recraft-v4.1-flash-v2")).toBe(false);
+  });
+
+  it.each(["happywan", "happywan-prime"])(
+    "pins %s at 480P with 5 s and 10 s clips in two ratios",
+    (id) => {
+      const config = getVideoGenConfig(id);
+
+      expect(config.gatewayModelId).toBe(`alibaba/${id}`);
+      expect(config.fixedResolution).toBe("480P");
+      expect(config.resolution).toBeUndefined();
+      expect(config.imageInput).toBe("optional");
+      expect(config.duration?.options.map((option) => option.value)).toEqual([
+        "5",
+        "10",
+      ]);
+      expect(config.aspectRatio?.options.map((option) => option.value)).toEqual(
+        ["16:9", "9:16"]
+      );
+      expect(supportsAttachments(id)).toBe(true);
+    }
+  );
+
+  it("leaves Wan 3.0 and the other video models without a fixed resolution", () => {
+    for (const id of [
+      "wan-v3.0-video",
+      "flux-3-video",
+      "flux-3.1-video",
+      "seedance-2.5-flash",
+    ]) {
+      expect(getVideoGenConfig(id).fixedResolution).toBeUndefined();
+    }
+  });
+
+  it("offers FLUX 3.1 Video 5 s and 10 s clips in 16:9 and 9:16 with no resolution", () => {
+    const config = getVideoGenConfig("flux-3.1-video");
+
+    expect(config.gatewayModelId).toBe("bfl/flux-3.1-video");
+    expect(config.resolution).toBeUndefined();
+    expect(config.duration?.options.map((option) => option.value)).toEqual([
+      "5",
+      "10",
+    ]);
+    expect(config.aspectRatio?.options.map((option) => option.value)).toEqual([
+      "16:9",
+      "9:16",
+    ]);
+    expect(config.imageInput).toBe("optional");
+  });
+
+  it("registers Gemini Omni as a video model served through a language model", () => {
+    const config = getVideoGenConfig("gemini-omni-1.2-flash");
+
+    expect(isVideoGenerationModel("gemini-omni-1.2-flash")).toBe(true);
+    expect(isImageGenerationModel("gemini-omni-1.2-flash")).toBe(false);
+    expect(config.transport).toBe("language-model");
+    expect(config.gatewayModelId).toBe("google/gemini-omni-1.2-flash");
+    expect(config.duration?.options.map((option) => option.value)).toEqual([
+      "4",
+      "8",
+    ]);
+    expect(Object.keys(GATEWAY_MODEL_IDS)).not.toContain(
+      "gemini-omni-1.2-flash"
+    );
+    expect(getModelById("gemini-omni-1.2-flash")?.capabilities).toEqual({
+      videoGeneration: true,
+      attachments: true,
+    });
+  });
+
+  it("does not coerce Omni's duration the way Veo's 1080p does", () => {
+    expect(
+      validateVideoGenSetting("gemini-omni-1.2-flash", {
+        duration: "4",
+        aspectRatio: "9:16",
+      })
+    ).toMatchObject({ duration: "4", aspectRatio: "9:16" });
   });
 });

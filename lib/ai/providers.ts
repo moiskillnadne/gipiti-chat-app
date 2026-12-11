@@ -99,6 +99,7 @@ export const myProvider = customProvider({
     "gemini-3.6-flash": gatewayModel("gemini-3.6-flash"),
     "gemini-3.5-flash": gatewayModel("gemini-3.5-flash"),
     "gemini-3.5-flash-lite": gatewayModel("gemini-3.5-flash-lite"),
+    "nano-banana-3": gatewayModel("nano-banana-3"),
     "nano-banana-2.1": gatewayModel("nano-banana-2.1"),
     "gemini-3-pro-image": gatewayModel("gemini-3-pro-image"),
     "gemini-3.1-flash-image": gatewayModel("gemini-3.1-flash-image"),
@@ -126,6 +127,7 @@ export const myProvider = customProvider({
     "kimi-k3.1-pro": gatewayModel("kimi-k3.1-pro"),
     "kimi-k3-fast": gatewayModel("kimi-k3-fast"),
     "qwen4-max": gatewayModel("qwen4-max"),
+    "qwen4-35b-a3b": gatewayModel("qwen4-35b-a3b"),
     "qwen3.8-max-prime": gatewayModel("qwen3.8-max-prime"),
     "qwen3.8-max": gatewayModel("qwen3.8-max"),
     "qwen3.8-flash": gatewayModel("qwen3.8-flash"),
@@ -138,6 +140,7 @@ export const myProvider = customProvider({
     "muse-wonder-1.0": gatewayModel("muse-wonder-1.0"),
     "muse-spark-1.3": gatewayModel("muse-spark-1.3"),
     "mistral-large-4": gatewayModel("mistral-large-4"),
+    "glm-5.4": gatewayModel("glm-5.4"),
     "glm-5.3": gatewayModel("glm-5.3"),
     // MiniMax M3.1 Flash streamed native reasoning parts with no <think> tags
     // in the text (probed 2026-10-29, unwrapped). The wrapper is kept as a
@@ -148,6 +151,9 @@ export const myProvider = customProvider({
       model: gatewayModel("minimax-m3.1-flash"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
+    // MiniMax M4 streams native reasoning parts (and `custom` parts that the
+    // chat stream drops) with no <think> tags: probed 2026-12-11, unwrapped.
+    "minimax-m4": gatewayModel("minimax-m4"),
     "mimo-v2.6-pro": gatewayModel("mimo-v2.6-pro"),
     sonar: gatewayModel("sonar"),
     // sonar-pro and sonar-reasoning-pro are hidden from the picker but stay
