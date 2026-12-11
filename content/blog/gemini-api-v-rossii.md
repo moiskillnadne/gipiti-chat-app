@@ -11,7 +11,7 @@ tags:
   - Google Gemini
   - OpenAI-совместимый API
   - оплата в рублях
-published: false
+published: true
 ---
 
 Ключ Gemini API выдаётся в Google AI Studio, но Россия не входит в список регионов, где сервис доступен. Платный тариф к тому же привязан к зарубежной карте в аккаунте Google Cloud.

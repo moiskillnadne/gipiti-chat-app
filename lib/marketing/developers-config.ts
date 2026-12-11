@@ -13,7 +13,7 @@
  * To launch: flip this to `true` (together with publishing the guides) and
  * redeploy. No other change is required.
  */
-export const IS_DEVELOPERS_SECTION_ENABLED = false;
+export const IS_DEVELOPERS_SECTION_ENABLED = true;
 
 export const DEVELOPERS_PATH = "/developers";
 export const DEVELOPERS_DOCS_PATH = "/developers/docs";

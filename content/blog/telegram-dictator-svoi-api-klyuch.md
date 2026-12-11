@@ -11,7 +11,7 @@ tags:
   - OpenAI-совместимый API
   - ИИ-агент
   - Hermes Agent
-published: false
+published: true
 ---
 
 Dictator — ИИ-агент от Telegram для macOS. Он запускает Hermes Agent в изолированной виртуальной машине на вашем Mac и появляется в Telegram как обычный чат. Самому агенту нужна языковая модель, и её можно подключить по-разному: подпиской ChatGPT, ключом OpenAI, Anthropic, xAI или OpenRouter, локальной моделью или любым API, совместимым с OpenAI.
