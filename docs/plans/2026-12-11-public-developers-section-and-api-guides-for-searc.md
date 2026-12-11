@@ -1,6 +1,6 @@
 ---
 date: 2026-12-11
-status: accepted
+status: done
 branch: feat/developers-section
 session: f85cb7e5-b091-4292-9069-e88c09f09adb
 ---
