@@ -1,8 +1,6 @@
+import { MAX_REQUEST_BODY_BYTES } from "@/lib/api-docs/public-api-limits";
 import { cancelQuietly } from "@/server/modules/public-api/cancel-quietly";
 import type { PublicApiErrorCode } from "@/server/modules/public-api/errors";
-
-/** The most a request body may weigh: images travel inline as data URLs. */
-export const MAX_REQUEST_BODY_BYTES = 4 * 1024 * 1024;
 
 export type ReadRequestBodyResult =
   | { kind: "ok"; body: Record<string, unknown>; model: string }

@@ -4,9 +4,12 @@ import { z } from "zod";
  * Article categories shown as filter chips on the blog index. Stored verbatim in
  * frontmatter and validated as an enum, so an unknown category fails the build.
  */
-export const BLOG_CATEGORIES = ["Гайды", "Анонсы"] as const;
+export const BLOG_CATEGORIES = ["Гайды", "Анонсы", "Разработчикам"] as const;
 
 export type BlogCategory = (typeof BLOG_CATEGORIES)[number];
+
+/** Guides for the public API; they get the developers CTA and the `/developers` hub lists them. */
+export const DEVELOPERS_BLOG_CATEGORY = "Разработчикам" satisfies BlogCategory;
 
 // Lowercase latin letters, digits and single hyphens — no leading/trailing/double hyphen.
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

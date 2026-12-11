@@ -1,3 +1,8 @@
+import {
+  DEVELOPERS_PATH,
+  IS_DEVELOPERS_SECTION_ENABLED,
+} from "./developers-config";
+
 export type LandingNavLink = {
   label: string;
   href: string;
@@ -5,13 +10,41 @@ export type LandingNavLink = {
 
 // Root-relative so the anchors resolve to the landing-page sections from any
 // route (e.g. the blog), not only when already on "/".
-export const landingNavLinks: readonly LandingNavLink[] = [
+const developersNavLink: LandingNavLink = {
+  label: "API",
+  href: DEVELOPERS_PATH,
+};
+
+/** The "API" item comes right after «Модели», and only once the section is launched. */
+export const buildLandingNavLinks = (
+  isDevelopersSectionEnabled: boolean
+): readonly LandingNavLink[] => [
   { label: "Модели", href: "/models" },
+  ...(isDevelopersSectionEnabled ? [developersNavLink] : []),
   { label: "Возможности", href: "/#features" },
   { label: "Тарифы", href: "/#pricing" },
   { label: "FAQ", href: "/#faq" },
   { label: "Блог", href: "/blog" },
 ];
+
+export const landingNavLinks: readonly LandingNavLink[] = buildLandingNavLinks(
+  IS_DEVELOPERS_SECTION_ENABLED
+);
+
+/** The footer's "Продукт" column. */
+export const buildFooterProductLinks = (
+  isDevelopersSectionEnabled: boolean
+): readonly LandingNavLink[] => [
+  { label: "Возможности", href: "/#features" },
+  { label: "Модели", href: "/models" },
+  ...(isDevelopersSectionEnabled
+    ? [{ label: "API для разработчиков", href: DEVELOPERS_PATH }]
+    : []),
+  { label: "Тарифы", href: "/#pricing" },
+];
+
+export const footerProductLinks: readonly LandingNavLink[] =
+  buildFooterProductLinks(IS_DEVELOPERS_SECTION_ENABLED);
 
 // The four catalog sections in the footer. Kept here, not read from
 // `models-catalog.ts`, so the client footer does not pull that ~1000-line copy

@@ -79,3 +79,23 @@ describe("getModifiedDate", () => {
     expect(modified).toBe("2026-07-03");
   });
 });
+
+describe("blogFrontmatterSchema category", () => {
+  it.each(["Гайды", "Анонсы", "Разработчикам"])("accepts %s", (category) => {
+    const result = blogFrontmatterSchema.safeParse({
+      ...baseFrontmatter,
+      category,
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects an unknown category", () => {
+    const result = blogFrontmatterSchema.safeParse({
+      ...baseFrontmatter,
+      category: "Другое",
+    });
+
+    expect(result.success).toBe(false);
+  });
+});

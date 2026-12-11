@@ -1,0 +1,86 @@
+/*
+ * The docs cards are styled only through the light tokens of globals.css.
+ * This scope redefines those tokens to the dark values of the marketing theme,
+ * so the cards render unchanged on the zinc-950 page.
+ */
+.darkScope {
+  --paper: #09090b;
+  --paper-2: #1f1f23;
+  --paper-3: #27272a;
+  --rule: #27272a;
+  --rule-strong: #3f3f46;
+  --card-bg: #18181b;
+  --card-sunk: #1f1f23;
+
+  --ink: #fafafa;
+  --ink-2: #d4d4d8;
+  --ink-3: #a1a1aa;
+  --ink-4: #52525b;
+
+  --citrus: #facc15;
+  --citrus-deep: #eab308;
+  --citrus-soft: rgb(250 204 21 / 0.14);
+  --citrus-ink: #fde047;
+
+  --success: #34d399;
+  --success-soft: rgb(52 211 153 / 0.14);
+  --success-ink: #6ee7b7;
+  --info: #60a5fa;
+  --info-soft: rgb(96 165 250 / 0.14);
+  --info-ink: #93c5fd;
+  --warn: #f59e0b;
+  --warn-soft: rgb(245 158 11 / 0.14);
+  --warn-ink: #fcd34d;
+  --danger: #f87171;
+  --danger-soft: rgb(248 113 113 / 0.14);
+  --danger-ink: #fca5a5;
+  --topup: #22d3ee;
+  --topup-soft: rgb(34 211 238 / 0.14);
+
+  color: var(--ink);
+  margin: 0 auto;
+  max-width: 1080px;
+  padding: 32px 16px 80px;
+}
+
+@media (min-width: 640px) {
+  .darkScope {
+    padding-left: 40px;
+    padding-right: 40px;
+  }
+}
+
+.head {
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 24px;
+  padding-bottom: 22px;
+}
+
+.title {
+  color: var(--ink);
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.lede {
+  color: var(--ink-3);
+  font-size: 15px;
+  line-height: 1.5;
+  margin-top: 8px;
+  max-width: 640px;
+}
+
+.access {
+  color: var(--ink-3);
+  font-size: 14px;
+  line-height: 1.5;
+  margin-top: 8px;
+}
+
+.access a {
+  color: var(--citrus-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

@@ -41,14 +41,16 @@ export const ArticleView = ({
         </div>
       </div>
 
-      <div className="cover">
-        <BlogImage
-          alt={frontmatter.title}
-          shape="cmedia"
-          sizes="(max-width: 1000px) 100vw, 1000px"
-          src={frontmatter.coverImage}
-        />
-      </div>
+      {frontmatter.coverImage ? (
+        <div className="cover">
+          <BlogImage
+            alt={frontmatter.title}
+            shape="cmedia"
+            sizes="(max-width: 1000px) 100vw, 1000px"
+            src={frontmatter.coverImage}
+          />
+        </div>
+      ) : null}
 
       <div className="article-column">
         <ArticleContent content={content} />

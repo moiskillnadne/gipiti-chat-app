@@ -1,6 +1,16 @@
 import { notFound, redirect } from "next/navigation";
 import dash from "@/app/subscription/_components/dashboard.module.css";
-import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
+import { FALLBACK_MODEL_ID } from "@/lib/api-docs/code-snippets";
+import { deriveCursorBaseUrl } from "@/lib/api-docs/cursor-base-url";
+import {
+  MAX_REQUEST_BODY_MEGABYTES,
+  PUBLIC_API_ACCOUNT_LIMIT,
+  PUBLIC_API_KEY_LIMIT,
+} from "@/lib/api-docs/public-api-limits";
+import {
+  API_TURN_SLOT_LIMIT,
+  DEFAULT_CURRENCY_CODE,
+} from "@/lib/billing/constants";
 import { formatCurrency } from "@/lib/billing/money";
 import { auth } from "@/server/modules/auth/next-auth";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
@@ -14,8 +24,6 @@ import { ErrorsCard } from "./_components/errors-card";
 import { GenericCard } from "./_components/generic-card";
 import { LimitsCard } from "./_components/limits-card";
 import { ModelsCard } from "./_components/models-card";
-import { FALLBACK_MODEL_ID } from "./_lib/code-snippets";
-import { deriveCursorBaseUrl } from "./_lib/cursor-base-url";
 import { loadDocsPageData } from "./_lib/load-docs-page-data";
 import { PROVIDER_ORDER } from "./_lib/provider-order";
 
@@ -64,7 +72,13 @@ export default async function ApiKeysDocsPage() {
               models={models}
               providerOrder={PROVIDER_ORDER}
             />
-            <LimitsCard maxKeys={keys.limits.maxKeys} />
+            <LimitsCard
+              bodyMegabytes={MAX_REQUEST_BODY_MEGABYTES}
+              maxKeys={keys.limits.maxKeys}
+              parallelRequests={API_TURN_SLOT_LIMIT}
+              perAccountPerMinute={PUBLIC_API_ACCOUNT_LIMIT}
+              perKeyPerMinute={PUBLIC_API_KEY_LIMIT}
+            />
           </div>
         </div>
         <AnswerErrorsCard />

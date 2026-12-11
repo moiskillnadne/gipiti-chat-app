@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  MAX_REQUEST_BODY_BYTES,
-  readRequestBody,
-} from "@/server/modules/public-api/read-request-body";
+import { MAX_REQUEST_BODY_BYTES } from "@/lib/api-docs/public-api-limits";
+import { readRequestBody } from "@/server/modules/public-api/read-request-body";
 
 const post = (body: BodyInit | null, headers: HeadersInit = {}): Request =>
   new Request("https://api.test/v1/chat/completions", {
