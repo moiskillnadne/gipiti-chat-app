@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  ArrowRightLineIcon,
+  ChevronRightIcon,
   KeyIcon,
 } from "@/app/api-keys/_components/key-icons";
 import {
@@ -27,6 +27,10 @@ type ApiCardProps = {
 /**
  * The way into the API keys page: a card on the balance page, shown only
  * while the feature is on for the visitor (the page decides that).
+ *
+ * The whole card is one tap target: the action link stretches over it. With
+ * keys the action is obvious from the counts, so its text is for screen
+ * readers only and the chevron carries it on screen.
  */
 export async function ApiCard({
   activeKeyCount,
@@ -37,9 +41,33 @@ export async function ApiCard({
   const hasKeys = activeKeyCount !== null && activeKeyCount > 0;
   const isPurchaseRequired = purchaseProgress !== null;
 
+  const text = purchaseProgress
+    ? t(
+        purchaseProgress.canTopUp
+          ? "purchaseText"
+          : "purchaseTextSubscriptionOnly",
+        {
+          paid: purchaseProgress.paidText,
+          required: purchaseProgress.requiredText,
+        }
+      )
+    : t("text");
+  const actionText = isPurchaseRequired
+    ? t("subscribe")
+    : hasKeys
+      ? t("manage")
+      : t("create");
+  const isActionVisible = isPurchaseRequired || !hasKeys;
+
   return (
-    <section aria-labelledby="api-card-title" className={styles.card}>
-      <div className={styles.cardHead}>
+    <section
+      aria-labelledby="api-card-title"
+      className={`${styles.card} ${cardStyles.apiCard}`}
+    >
+      <span aria-hidden="true" className={cardStyles.apiIcon}>
+        <KeyIcon />
+      </span>
+      <div className={cardStyles.apiBody}>
         <h3
           className={`${styles.cardTitle} ${cardStyles.apiCardTitle}`}
           id="api-card-title"
@@ -47,40 +75,31 @@ export async function ApiCard({
           {t("title")}
           <span className={cardStyles.newTag}>{t("badge")}</span>
         </h3>
-        {hasKeys && (
-          <span className={styles.cardMeta}>
+        <p className={cardStyles.apiCardText}>{text}</p>
+        {hasKeys && !isPurchaseRequired && (
+          <p className={cardStyles.apiMeta}>
             {spentThisMonthText
               ? t("activeKeysWithSpend", {
                   count: activeKeyCount,
                   amount: spentThisMonthText,
                 })
               : t("activeKeys", { count: activeKeyCount })}
-          </span>
+          </p>
         )}
-      </div>
-      <div className={cardStyles.apiCard}>
-        <p className={cardStyles.apiCardText}>
-          {purchaseProgress
-            ? t(
-                purchaseProgress.canTopUp
-                  ? "purchaseText"
-                  : "purchaseTextSubscriptionOnly",
-                {
-                  paid: purchaseProgress.paidText,
-                  required: purchaseProgress.requiredText,
-                }
-              )
-            : t("text")}
-        </p>
         <Link
-          className={`${styles.btn} ${styles.btnOutline} ${styles.btnSm}`}
+          className={`${cardStyles.apiAction} ${
+            isActionVisible ? "" : cardStyles.apiActionTextHidden
+          }`}
           href={isPurchaseRequired ? MANAGE_SUBSCRIPTION_PATH : API_KEYS_PATH}
         >
-          {hasKeys || isPurchaseRequired ? <ArrowRightLineIcon /> : <KeyIcon />}
-          {isPurchaseRequired && t("subscribe")}
-          {!isPurchaseRequired && (hasKeys ? t("manage") : t("create"))}
+          {isActionVisible ? (
+            actionText
+          ) : (
+            <span className="sr-only">{actionText}</span>
+          )}
         </Link>
       </div>
+      <ChevronRightIcon aria-hidden="true" className={cardStyles.apiChevron} />
     </section>
   );
 }

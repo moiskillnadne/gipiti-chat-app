@@ -1,14 +1,43 @@
+/* One tap target: the action link's ::after covers the whole card. */
 .apiCard {
-  align-items: center;
+  align-items: flex-start;
   display: flex;
-  gap: 16px;
-  justify-content: space-between;
+  gap: 14px;
+  position: relative;
 }
 
-.apiCardText {
-  color: var(--ink-2);
-  font-size: 14px;
-  line-height: 1.5;
+.apiCard:hover {
+  border-color: var(--rule-strong);
+}
+
+.apiIcon {
+  align-items: center;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  display: flex;
+  flex: none;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+
+.apiIcon svg {
+  height: 20px;
+  width: 20px;
+}
+
+/* Block flow, not flex: the empty action link must take no room. */
+.apiBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.apiCardTitle {
+  align-items: center;
+  display: flex;
+  gap: 10px;
 }
 
 .newTag {
@@ -22,15 +51,70 @@
   text-transform: uppercase;
 }
 
-.apiCardTitle {
-  align-items: center;
-  display: flex;
-  gap: 10px;
+.apiCardText {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+  margin-top: 6px;
 }
 
-@media (max-width: 720px) {
-  .apiCard {
-    align-items: stretch;
-    flex-direction: column;
+.apiMeta {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  margin-top: 8px;
+}
+
+.apiAction {
+  color: var(--ink);
+  display: inline-block;
+  font-size: 14px;
+  font-weight: 500;
+  margin-top: 10px;
+}
+
+/* Only an sr-only span inside: a block takes no line, an inline-block does. */
+.apiActionTextHidden {
+  display: block;
+  margin-top: 0;
+}
+
+.apiAction::after {
+  border-radius: var(--radius-lg);
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+
+.apiAction:focus-visible {
+  outline: none;
+}
+
+.apiAction:focus-visible::after {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.apiChevron {
+  align-self: center;
+  color: var(--ink-3);
+  flex: none;
+  height: 20px;
+  transition: transform var(--d-fast) var(--ease-canon);
+  width: 20px;
+}
+
+.apiCard:hover .apiChevron {
+  color: var(--ink);
+  transform: translateX(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apiChevron {
+    transition: none;
+  }
+
+  .apiCard:hover .apiChevron {
+    transform: none;
   }
 }
