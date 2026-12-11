@@ -83,6 +83,14 @@ export function CheckMarkIcon(props: IconProps) {
   );
 }
 
+export function ChevronRightIcon(props: IconProps) {
+  return (
+    <LineIcon {...props}>
+      <path d="m9 6 6 6-6 6" />
+    </LineIcon>
+  );
+}
+
 export function ArrowRightLineIcon(props: IconProps) {
   return (
     <LineIcon {...props}>
