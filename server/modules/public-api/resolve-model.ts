@@ -5,7 +5,10 @@ import {
   type ModelProvider,
 } from "@/lib/ai/models";
 import { pickableChatModels } from "@/lib/ai/pickable-models";
-import type { GatewayCatalog } from "@/server/integrations/ai-gateway/parse-catalog";
+import type {
+  GatewayCatalog,
+  GatewayReasoningOption,
+} from "@/server/integrations/ai-gateway/parse-catalog";
 import {
   getModelPricing,
   type ModelPricing,
@@ -24,6 +27,10 @@ export type PublicModel = {
   contextWindowTokens: number | null;
   /** The catalog's output limit in tokens, null when it states none. */
   maxOutputTokens: number | null;
+  /** The catalog's `supported_parameters`, empty when it states none. */
+  supportedParameters: string[];
+  /** The catalog's `reasoning_options`, empty when it states none. */
+  reasoningOptions: GatewayReasoningOption[];
   pricing: ModelPricing;
 };
 
@@ -66,6 +73,8 @@ export const listPublicModels = (catalog: GatewayCatalog): PublicModel[] =>
         provider: model.provider ?? null,
         contextWindowTokens: entry?.contextWindowTokens ?? null,
         maxOutputTokens: entry?.maxOutputTokens ?? null,
+        supportedParameters: entry?.supportedParameters ?? [],
+        reasoningOptions: entry?.reasoningOptions ?? [],
         pricing,
       },
     ];

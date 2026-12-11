@@ -9,6 +9,7 @@ import {
   buildPublicApiErrorResponse,
   type PublicApiErrorCode,
 } from "@/server/modules/public-api/errors";
+import { STRIPPED_FIELDS } from "@/server/modules/public-api/prepare-upstream-body";
 import { listPublicModels } from "@/server/modules/public-api/resolve-model";
 
 export type { PublicApiRequestDeps } from "@/server/modules/public-api/authenticate-request";
@@ -17,6 +18,21 @@ export type { PublicApiRequestDeps } from "@/server/modules/public-api/authentic
 const MODEL_CREATED_UNIX_SECONDS = 1_767_225_600;
 
 const FALLBACK_OWNER = "gipiti";
+
+/**
+ * Parameters the catalog lists that the API does not honour, so the list never
+ * advertises them: `web_search_options` and `background` are refused by
+ * `validate-request-body.ts`; `models`, `provider`, `providerOptions` and
+ * `service_tier` are removed by `prepare-upstream-body.ts`.
+ */
+export const UNADVERTISED_PARAMETERS: readonly string[] = [
+  "web_search_options",
+  "background",
+  ...STRIPPED_FIELDS,
+];
+
+const advertisedParameters = (parameters: string[]): string[] =>
+  parameters.filter((name) => !UNADVERTISED_PARAMETERS.includes(name));
 
 const LISTED_DESPITE_REFUSAL_CODES: readonly PublicApiErrorCode[] = [
   "api_key_revoked",
@@ -48,6 +64,17 @@ const modelListResponse = (catalog: GatewayCatalog): Response =>
         ...(model.maxOutputTokens === null
           ? {}
           : { max_output_tokens: model.maxOutputTokens }),
+        // The gateway's own shape, so a client can offer a reasoning picker.
+        ...(advertisedParameters(model.supportedParameters).length === 0
+          ? {}
+          : {
+              supported_parameters: advertisedParameters(
+                model.supportedParameters
+              ),
+            }),
+        ...(model.reasoningOptions.length === 0
+          ? {}
+          : { reasoning_options: model.reasoningOptions }),
       })),
     }),
     {

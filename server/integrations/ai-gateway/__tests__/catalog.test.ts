@@ -251,6 +251,12 @@ describe("the catalog loader", () => {
       expect(catalog?.has(PLAIN_ENTRY.id)).toBe(true);
       expect(catalog?.get(PLAIN_ENTRY.id)?.contextWindowTokens).toBe(1_000_000);
       expect(catalog?.get(PLAIN_ENTRY.id)?.maxOutputTokens).toBe(64_000);
+      expect(catalog?.get(PLAIN_ENTRY.id)?.supportedParameters).toEqual(
+        PLAIN_ENTRY.supported_parameters
+      );
+      expect(catalog?.get(PLAIN_ENTRY.id)?.reasoningOptions).toEqual(
+        PLAIN_ENTRY.reasoning_options
+      );
       expect(secondFetch).not.toHaveBeenCalled();
     });
 

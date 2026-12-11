@@ -22,7 +22,7 @@ const STRIPPED_TOP_LEVEL_FIELDS = ["models", "provider"] as const;
  * which the estimate sees. `service_tier` selects a priced tier (priority or
  * flex) with a different rate.
  */
-const STRIPPED_FIELDS = [
+export const STRIPPED_FIELDS = [
   ...STRIPPED_TOP_LEVEL_FIELDS,
   "providerOptions",
   "service_tier",

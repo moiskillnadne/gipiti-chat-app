@@ -26,6 +26,17 @@ export type GatewayModelPricing = {
   webSearchUsdPerCall: number | null;
 };
 
+/**
+ * One way a model can be asked to reason, as the catalog states it:
+ * `effort` with `values`, `toggle`, or `budget_tokens` with optional bounds.
+ */
+export type GatewayReasoningOption = {
+  type: string;
+  values?: string[];
+  min?: number;
+  max?: number;
+};
+
 export type GatewayCatalogEntry = {
   /** The gateway's id, `provider/model`. */
   id: string;
@@ -35,6 +46,10 @@ export type GatewayCatalogEntry = {
   contextWindowTokens: number | null;
   /** The output limit in tokens; null when the catalog states none. */
   maxOutputTokens: number | null;
+  /** The catalog's `supported_parameters` strings; empty when it states none. */
+  supportedParameters: string[];
+  /** The catalog's `reasoning_options`, cleaned; empty when it states none. */
+  reasoningOptions: GatewayReasoningOption[];
   pricing: GatewayModelPricing;
 };
 
@@ -101,6 +116,8 @@ const rawEntrySchema = z.looseObject({
   owned_by: z.string().optional(),
   context_window: z.unknown().optional(),
   max_tokens: z.unknown().optional(),
+  supported_parameters: z.unknown().optional(),
+  reasoning_options: z.unknown().optional(),
   pricing: rawPricingSchema.optional(),
 });
 
@@ -125,6 +142,45 @@ const parseTokenLimit = (value: unknown): number | null =>
   typeof value === "number" && Number.isSafeInteger(value) && value > 0
     ? value
     : null;
+
+const parseSupportedParameters = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+
+const isNonNegativeSafeInteger = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/** One option, keeping only the keys the app serves; null when it has no type. */
+const parseReasoningOption = (
+  value: unknown
+): GatewayReasoningOption | null => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const { type, values, min, max } = value as Record<string, unknown>;
+  if (typeof type !== "string" || type === "") {
+    return null;
+  }
+  const hasStringValues =
+    Array.isArray(values) && values.every((item) => typeof item === "string");
+
+  return {
+    type,
+    ...(hasStringValues ? { values: values as string[] } : {}),
+    ...(isNonNegativeSafeInteger(min) ? { min } : {}),
+    ...(isNonNegativeSafeInteger(max) ? { max } : {}),
+  };
+};
+
+const parseReasoningOptions = (value: unknown): GatewayReasoningOption[] =>
+  Array.isArray(value)
+    ? value.flatMap((item) => {
+        const option = parseReasoningOption(item);
+
+        return option === null ? [] : [option];
+      })
+    : [];
 
 const toEntry = (raw: z.infer<typeof rawEntrySchema>): GatewayCatalogEntry => {
   const inputTiers = parseTiers(raw.pricing?.input_tiers);
@@ -159,6 +215,8 @@ const toEntry = (raw: z.infer<typeof rawEntrySchema>): GatewayCatalogEntry => {
     ownedBy: raw.owned_by ?? null,
     contextWindowTokens: parseTokenLimit(raw.context_window),
     maxOutputTokens: parseTokenLimit(raw.max_tokens),
+    supportedParameters: parseSupportedParameters(raw.supported_parameters),
+    reasoningOptions: parseReasoningOptions(raw.reasoning_options),
     pricing: {
       inputUsdPerToken: isPriceUsable ? inputUsdPerToken : null,
       outputUsdPerToken: isPriceUsable ? outputUsdPerToken : null,

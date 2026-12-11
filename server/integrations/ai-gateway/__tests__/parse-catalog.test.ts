@@ -31,6 +31,15 @@ describe("parseGatewayCatalog", () => {
       ownedBy: "anthropic",
       contextWindowTokens: 1_000_000,
       maxOutputTokens: 64_000,
+      supportedParameters: [
+        "max_tokens",
+        "tools",
+        "reasoning",
+        "include_reasoning",
+      ],
+      reasoningOptions: [
+        { type: "effort", values: ["low", "medium", "high", "xhigh", "max"] },
+      ],
       pricing: {
         inputUsdPerToken: 0.000_002,
         outputUsdPerToken: 0.000_01,
@@ -86,6 +95,91 @@ describe("parseGatewayCatalog", () => {
       expect(entry.pricing.inputUsdPerToken).toBe(0.000_002);
     }
   );
+
+  it("reads toggle and budget reasoning options", () => {
+    // Act
+    const [entry] = parseGatewayCatalog(
+      rawCatalogBody([
+        {
+          ...PLAIN_ENTRY,
+          reasoning_options: [
+            { type: "toggle" },
+            { type: "budget_tokens", min: 1024, max: 32_000 },
+            { type: "budget_tokens" },
+          ],
+        },
+      ])
+    );
+
+    // Assert
+    expect(entry.reasoningOptions).toEqual([
+      { type: "toggle" },
+      { type: "budget_tokens", min: 1024, max: 32_000 },
+      { type: "budget_tokens" },
+    ]);
+  });
+
+  it("states no reasoning data for an entry without it", () => {
+    // Act
+    const [entry] = parseGatewayCatalog(rawCatalogBody([TIERED_ENTRY]));
+
+    // Assert
+    expect(entry.supportedParameters).toEqual([]);
+    expect(entry.reasoningOptions).toEqual([]);
+  });
+
+  it("cleans bad reasoning shapes and keeps the model", () => {
+    // Act
+    const [entry] = parseGatewayCatalog(
+      rawCatalogBody([
+        {
+          ...PLAIN_ENTRY,
+          supported_parameters: ["tools", 5, null, "reasoning"],
+          reasoning_options: [
+            "effort",
+            null,
+            { values: ["low"] },
+            { type: "" },
+            { type: "effort", values: [1, 2] },
+            { type: "budget_tokens", min: -1, max: 1.5 },
+            { type: "toggle", extra: true, nested: { a: 1 } },
+          ],
+        },
+      ])
+    );
+
+    // Assert
+    expect(entry.id).toBe(PLAIN_ENTRY.id);
+    expect(entry.pricing.inputUsdPerToken).toBe(0.000_002);
+    expect(entry.supportedParameters).toEqual(["tools", "reasoning"]);
+    expect(entry.reasoningOptions).toEqual([
+      { type: "effort" },
+      { type: "budget_tokens" },
+      { type: "toggle" },
+    ]);
+  });
+
+  it.each([
+    ["a string", "reasoning"],
+    ["an object", { a: 1 }],
+    ["null", null],
+  ])("gives empty lists when both fields are %s", (_label, value) => {
+    // Act
+    const [entry] = parseGatewayCatalog(
+      rawCatalogBody([
+        {
+          ...PLAIN_ENTRY,
+          supported_parameters: value,
+          reasoning_options: value,
+        },
+      ])
+    );
+
+    // Assert
+    expect(entry.id).toBe(PLAIN_ENTRY.id);
+    expect(entry.supportedParameters).toEqual([]);
+    expect(entry.reasoningOptions).toEqual([]);
+  });
 
   it("reads the token-count tiers", () => {
     // Act

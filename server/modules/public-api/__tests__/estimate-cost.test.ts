@@ -783,6 +783,7 @@ describe("reasoning asked by effort only", () => {
     { thinking: { type: "adaptive" } },
     { reasoning: { summary: "auto" } },
     { reasoning: {} },
+    { include_reasoning: true },
   ])("adds %o for an anthropic model", (extra) => {
     // Act
     const estimate = priceOf(extra, ANTHROPIC_MODEL);
@@ -790,6 +791,22 @@ describe("reasoning asked by effort only", () => {
     // Assert
     expect(estimate.effortReasoningTokens).toBe(EFFORT_ONLY_REASONING_TOKENS);
     expect(outputTokensOf(estimate)).toBeCloseTo(1000 + 32_000, 3);
+  });
+
+  it.each(["openai/gpt-test", "google/gemini-test"])(
+    "adds nothing for include_reasoning true on %s",
+    (model) => {
+      expect(
+        priceOf({ include_reasoning: true }, model).effortReasoningTokens
+      ).toBe(0);
+    }
+  );
+
+  it("adds nothing for include_reasoning false", () => {
+    expect(
+      priceOf({ include_reasoning: false }, ANTHROPIC_MODEL)
+        .effortReasoningTokens
+    ).toBe(0);
   });
 
   it.each(["openai/gpt-test", "google/gemini-test"])(

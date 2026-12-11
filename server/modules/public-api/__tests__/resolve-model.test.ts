@@ -47,6 +47,21 @@ describe("listPublicModels", () => {
     expect(grok?.maxOutputTokens).toBeNull();
   });
 
+  it("carries the catalog's reasoning data, empty when it states none", () => {
+    // Act
+    const models = listPublicModels(catalog);
+
+    // Assert
+    const sonnet = models.find((model) => model.id === "sonnet-5.5");
+    const grok = models.find((model) => model.id === "grok-4.7");
+    expect(sonnet?.supportedParameters).toContain("reasoning");
+    expect(sonnet?.reasoningOptions).toEqual([
+      { type: "effort", values: ["low", "medium", "high", "xhigh", "max"] },
+    ]);
+    expect(grok?.supportedParameters).toEqual([]);
+    expect(grok?.reasoningOptions).toEqual([]);
+  });
+
   it("lists the priced text models the picker shows, by short id, in registry order", () => {
     expect(listPublicModels(catalog).map((model) => model.id)).toEqual(
       ["grok-4.7", "sonnet-5.5", "deepseek-v4-flash", "sonar"].sort(

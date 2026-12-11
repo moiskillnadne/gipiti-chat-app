@@ -29,12 +29,16 @@ const isReasoningEffort = (value: unknown): boolean =>
  * Whether the body asks for reasoning without a token budget: a `reasoning`
  * object that does not switch it off (`effort` `none` / `minimal`, `enabled:
  * false`), a `reasoning_effort` above minimal, or a `thinking` object of type
- * `enabled` / `adaptive` with no budget.
+ * `enabled` / `adaptive` with no budget, or `include_reasoning: true`
+ * (OpenRouter's spelling of `reasoning: {}`).
  */
 export const asksForReasoningByEffort = (
   body: Record<string, unknown>
 ): boolean => {
   const { reasoning, thinking } = body;
+  if (body.include_reasoning === true) {
+    return true;
+  }
   if (isReasoningEffort(body.reasoning_effort)) {
     return true;
   }
