@@ -68,11 +68,11 @@ export const catalogSections: CatalogSection[] = [
     typePage: {
       h1Top: "Нейросети для генерации",
       h1Gradient: "изображений на русском",
-      sub: "Nano Banana 2.1, GPT Image 2.6, Flux 3 Image, Seedream 5.5, MAI-Image 2.7, Grok Imagine 2.0 и Recraft — создавайте и редактируйте изображения по описанию на русском языке. Без VPN, оплата российскими картами.",
+      sub: "Nano Banana 3, GPT Image 2.6, Flux 3.1 Image, Seedream 5.5, MAI-Image 2.7, Grok Imagine 2.0 и Recraft — создавайте и редактируйте изображения по описанию на русском языке. Без VPN, оплата российскими картами.",
       metaTitle:
         "Нейросети для генерации изображений — Nano Banana, GPT Image, Flux, Seedream | GIPITI",
       metaDescription:
-        "Генерация и редактирование изображений по описанию: Nano Banana, GPT Image 2.6, Flux 2 Max, Seedream 5.5, Recraft и Grok Imagine 2.0 в одной подписке. Без VPN, оплата российскими картами.",
+        "Генерация и редактирование изображений по описанию: Nano Banana 3, GPT Image 2.6, Flux 3.1 Image, Seedream 5.5, Recraft и Grok Imagine 2.0 в одной подписке. Без VPN, оплата российскими картами.",
     },
   },
   {
@@ -84,11 +84,11 @@ export const catalogSections: CatalogSection[] = [
     typePage: {
       h1Top: "Нейросети для генерации",
       h1Gradient: "видео на русском",
-      sub: "Veo 3.1, Kling 3.0, Seedance 2.5, Wan 3.0, Grok Imagine Video 1.5 и Flux 3 Video — создавайте видеоролики по текстовому описанию или из готового изображения. Без VPN, оплата российскими картами.",
+      sub: "Veo 3.1, Kling 3.0, Seedance 2.5, Wan 3.0, HappyWan, Grok Imagine Video 1.5 и Flux 3.1 Video — создавайте видеоролики по текстовому описанию или из готового изображения. Без VPN, оплата российскими картами.",
       metaTitle:
-        "Нейросети для генерации видео — Veo 3.1, Kling 3.0, Seedance 2.5, Flux 3 | GIPITI",
+        "Нейросети для генерации видео — Veo 3.1, Kling 3.0, Seedance 2.5, Flux 3.1 | GIPITI",
       metaDescription:
-        "Видео по промпту или из картинки: Veo 3.1 со звуком, Wan 3.0 со звуком, Kling 3.0, Seedance 2.5 и Grok Imagine Video. Без VPN, на русском.",
+        "Видео по промпту или из картинки: Veo 3.1 со звуком, Wan 3.0 и HappyWan со звуком, Kling 3.0, Seedance 2.5, Flux 3.1 Video и Grok Imagine Video. Без VPN, на русском.",
     },
   },
   {
@@ -540,6 +540,17 @@ export const catalogModels: CatalogModel[] = [
     hue: 65,
   },
   {
+    modelId: "qwen4-35b-a3b",
+    name: "Qwen 4 35B A3B",
+    vendor: "Alibaba",
+    provider: "alibaba",
+    category: "text",
+    description:
+      "Открытая мультимодальная модель Qwen 4, очень недорогая, контекст 1 млн токенов. Читает изображения, но не PDF.",
+    tag: "Новинка",
+    hue: 65,
+  },
+  {
     modelId: "qwen3.8-max-prime",
     name: "Qwen 3.8 Max Prime",
     vendor: "Alibaba",
@@ -625,15 +636,36 @@ export const catalogModels: CatalogModel[] = [
     hue: 40,
   },
   {
+    modelId: "glm-5.4",
+    name: "GLM-5.4",
+    vendor: "Z.ai",
+    provider: "zai",
+    category: "text",
+    description:
+      "Первая модель Z.ai на Loop Transformer: код, агентные задачи, изображения и PDF, контекст свыше 1 млн токенов.",
+    tag: "Новинка",
+    hue: 150,
+  },
+  {
     modelId: "glm-5.3",
     name: "GLM-5.3",
     vendor: "Z.ai",
     provider: "zai",
     category: "text",
     description:
-      "Модель Z.ai для сложной разработки, многошаговых агентных задач и поиска уязвимостей в коде.",
-    tag: "Новинка",
+      "Предыдущее поколение GLM от Z.ai: код, агентные задачи и поиск уязвимостей; новее — GLM-5.4.",
     hue: 150,
+  },
+  {
+    modelId: "minimax-m4",
+    name: "MiniMax M4",
+    vendor: "MiniMax",
+    provider: "minimax",
+    category: "text",
+    description:
+      "Флагман MiniMax с контекстом 1 млн токенов для больших кодовых баз: рассуждения, инструменты, изображения и PDF.",
+    tag: "Новинка",
+    hue: 340,
   },
   {
     modelId: "minimax-m3.1-flash",
@@ -642,8 +674,7 @@ export const catalogModels: CatalogModel[] = [
     provider: "minimax",
     category: "text",
     description:
-      "Недорогая рассуждающая модель MiniMax: код, агентные задачи и понимание изображений.",
-    tag: "Новинка",
+      "Недорогая быстрая модель MiniMax для кода и агентов; флагман — MiniMax M4.",
     hue: 340,
   },
   {
@@ -679,14 +710,24 @@ export const catalogModels: CatalogModel[] = [
     hue: 90,
   },
   {
+    modelId: "nano-banana-3",
+    name: "Nano Banana 3",
+    vendor: "Google",
+    provider: "google",
+    category: "images",
+    description:
+      "Новое поколение Nano Banana: генерация и правка изображений в 1K, 2K и 4K, десять форматов кадра.",
+    tag: "Новинка",
+    hue: 90,
+  },
+  {
     modelId: "nano-banana-2.1",
     name: "Nano Banana 2.1",
     vendor: "Google",
     provider: "google",
     category: "images",
     description:
-      "Новое поколение Nano Banana: генерация и точечное редактирование изображений в 1K, 2K и 4K.",
-    tag: "Новинка",
+      "Предыдущее поколение Nano Banana: генерация и точечное редактирование изображений в 1K, 2K и 4K; новее — Nano Banana 3.",
     hue: 90,
   },
   {
@@ -763,14 +804,24 @@ export const catalogModels: CatalogModel[] = [
     hue: 250,
   },
   {
+    modelId: "flux-3.1-image",
+    name: "Flux 3.1 Image",
+    vendor: "BFL",
+    provider: "bfl",
+    category: "images",
+    description:
+      "Обновлённая модель Black Forest Labs: генерация и правка изображений около 1 Мп, форматы 1:1, 16:9, 9:16.",
+    tag: "Новинка",
+    hue: 315,
+  },
+  {
     modelId: "flux-3-image",
     name: "Flux 3 Image",
     vendor: "BFL",
     provider: "bfl",
     category: "images",
     description:
-      "Новый флагман Black Forest Labs: генерация и точечное редактирование изображений в одной модели.",
-    tag: "Новинка",
+      "Предыдущее поколение Flux: генерация и точечное редактирование изображений; новее — Flux 3.1 Image.",
     hue: 315,
   },
   {
@@ -804,15 +855,36 @@ export const catalogModels: CatalogModel[] = [
     hue: 275,
   },
   {
+    modelId: "recraft-v4.1-flash-v2",
+    name: "Recraft V4.1 Flash V2",
+    vendor: "Recraft",
+    provider: "recraft",
+    category: "images",
+    description:
+      "Быстрая и недорогая модель Recraft: фото, портреты, коллажи и концепты логотипов по тексту.",
+    tag: "Новинка",
+    hue: 275,
+  },
+  {
     modelId: "recraft-v4.1-flash",
     name: "Recraft V4.1 Flash",
     vendor: "Recraft",
     provider: "recraft",
     category: "images",
     description:
-      "Быстрая и недорогая модель Recraft для серий и проб: фото, портреты, атмосфера, коллажи и концепты логотипов.",
-    tag: "Новинка",
+      "Предыдущее поколение Recraft Flash: фото, портреты, коллажи и концепты логотипов; новее — Recraft V4.1 Flash V2.",
     hue: 275,
+  },
+  {
+    modelId: "minimax-h3-image",
+    name: "MiniMax H3 Image",
+    vendor: "MiniMax",
+    provider: "minimax",
+    category: "images",
+    description:
+      "Детальные кадры около 2 Мп: генерация и правка изображений, три формата.",
+    tag: "Новинка",
+    hue: 340,
   },
   {
     modelId: "grok-imagine-image-2.0",
@@ -929,15 +1001,47 @@ export const catalogModels: CatalogModel[] = [
     hue: 170,
   },
   {
+    modelId: "flux-3.1-video",
+    name: "Flux 3.1 Video",
+    vendor: "BFL",
+    provider: "bfl",
+    category: "video",
+    description:
+      "Ролики на 5 или 10 секунд со звуком по описанию или из изображения, форматы 16:9 и 9:16.",
+    tag: "Новинка",
+    hue: 315,
+  },
+  {
     modelId: "flux-3-video",
     name: "Flux 3 Video",
     vendor: "BFL",
     provider: "bfl",
     category: "video",
     description:
-      "Видеомодель Black Forest Labs: ролики со звуком по описанию или из готового изображения.",
-    tag: "Новинка",
+      "Предыдущее поколение видеомодели Black Forest Labs: ролики со звуком по описанию или из изображения; новее — Flux 3.1 Video.",
     hue: 315,
+  },
+  {
+    modelId: "happywan",
+    name: "HappyWan",
+    vendor: "Alibaba",
+    provider: "alibaba",
+    category: "video",
+    description:
+      "Видеомодель Alibaba: ролики со звуком по тексту или из изображения, 480p для недорогих проб.",
+    tag: "Новинка",
+    hue: 65,
+  },
+  {
+    modelId: "happywan-prime",
+    name: "HappyWan Prime",
+    vendor: "Alibaba",
+    provider: "alibaba",
+    category: "video",
+    description:
+      "Ускоренная HappyWan: ролики со звуком, 5 или 10 секунд, 480p.",
+    tag: "Новинка",
+    hue: 65,
   },
   {
     modelId: "wan-v3.0-video",

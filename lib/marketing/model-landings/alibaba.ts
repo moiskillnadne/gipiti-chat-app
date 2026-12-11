@@ -1,5 +1,5 @@
 /**
- * Landings for the Alibaba Qwen text models: 4 Max, 3.8 Max Prime, 3.8 Max, 3.8 Flash
+ * Landings for the Alibaba Qwen text models: 4 Max, 4 35B A3B, 3.8 Max Prime, 3.8 Max, 3.8 Flash
  * and the previous-generation 3.7 Flash.
  */
 
@@ -18,6 +18,7 @@ import {
   MINIMAX_M31_FLASH_SLUG,
   OPUS_55_SLUG,
   priceFaq,
+  QWEN_4_35B_A3B_SLUG,
   QWEN_4_MAX_SLUG,
   QWEN_37_FLASH_SLUG,
   QWEN_38_FLASH_SLUG,
@@ -30,7 +31,7 @@ import {
 } from "./shared";
 import type { LandingBenefit, ModelLanding } from "./types";
 
-/** Both Qwen models take images but reject PDFs, so the copy never claims them. */
+/** The Qwen models here take images but reject PDFs, so the copy never claims them. */
 const imageInputBenefit: LandingBenefit = {
   icon: "image",
   title: "Понимает изображения",
@@ -38,6 +39,119 @@ const imageInputBenefit: LandingBenefit = {
 };
 
 export const alibabaLandings: ModelLanding[] = [
+  {
+    kind: "text",
+    slug: QWEN_4_35B_A3B_SLUG,
+    modelId: "qwen4-35b-a3b",
+    name: "Qwen 4 35B A3B",
+    vendor: "Alibaba",
+    accent: "rose",
+    badge: "Alibaba · Открытая модель Qwen 4 · Текст",
+    h1Top: "Qwen 4 35B A3B —",
+    h1Gradient: "очень недорогая модель Qwen 4 с открытыми весами",
+    sub: `Первая открытая модель семейства Qwen 4 уже в GIPITI — мультимодальная, с контекстом в миллион токенов. Из 35 млрд параметров на каждый токен работают около 3 млрд, поэтому запросы к ней стоят совсем немного. Рассуждает перед ответом и читает изображения. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    ctaMain: "Попробовать Qwen 4 35B A3B",
+    metaTitle: "Qwen 4 35B A3B — недорогая нейросеть Alibaba без VPN | GIPITI",
+    metaDescription:
+      "Qwen 4 35B A3B в GIPITI — открытая мультимодальная модель Alibaba с контекстом 1 млн токенов: код, длинные документы, изображения. Очень недорого, без VPN, на русском.",
+    heroChat: {
+      userMessage:
+        "Вот фото накладной — выпиши позиции и сумму, а потом проверь, сходится ли итог 📷 nakladnaya.jpg",
+      aiIntro: "Разобрал накладную: **12 позиций**, итог не сходится.",
+      aiBullets: [
+        "**Позиции** — перечислил по порядку, с количеством и ценой",
+        "**Сумма** — по строкам получается на 1 240 ₽ меньше, чем в итоге",
+        "**Причина** — похоже, одна позиция посчитана дважды: строки 7 и 8 совпадают",
+      ],
+    },
+    benefits: [
+      {
+        icon: "wallet",
+        title: "Очень недорого",
+        text: "Модель устроена так, что на каждый токен работает лишь около 3 млрд параметров из 35 млрд, — запросы обходятся заметно дешевле, чем у флагманов, и подходят для большого потока задач.",
+      },
+      {
+        icon: "layers",
+        title: "Миллион токенов контекста",
+        text: "Длинные документы, большие файлы с кодом и многостраничные переписки помещаются в запрос целиком — модель не теряет начало, пока читает конец.",
+      },
+      {
+        icon: "code",
+        title: "Код, знания и агенты",
+        text: "Alibaba рассчитывала модель на программирование с агентами, работу со знаниями и длинными документами и массовую обработку запросов.",
+      },
+      imageInputBenefit,
+      vpnBenefit,
+    ],
+    steps: buildSteps(
+      "Qwen 4 35B A3B",
+      "Текстом на русском — или прикрепите скриншот, документ Word либо файл с кодом."
+    ),
+    audience: [
+      {
+        title: "Разработчики",
+        text: "Скрипты, правки и разбор ошибок без оглядки на цену, даже если запросов сотни в день.",
+        userMessage:
+          "Напиши скрипт, который сольёт CSV-файлы из папки и уберёт дубликаты по email",
+        aiReply:
+          "Готово: скрипт читает все **CSV**, объединяет их и оставляет первую запись для каждого email…",
+      },
+      {
+        title: "Менеджеры и бухгалтеры",
+        text: "Накладные, таблицы и отчёты по фото и скриншотам — без ручного переноса цифр.",
+        userMessage: "Переведи эту таблицу со скриншота в CSV 📷 report.png",
+        aiReply:
+          "Перенёс **24 строки и 5 столбцов**. В последнем столбце два значения плохо читаются — отметил их…",
+      },
+      supportAudience,
+    ],
+    faq: [
+      {
+        question: "Что такое Qwen 4 35B A3B?",
+        answer:
+          "Qwen 4 35B A3B — первая открытая модель семейства Qwen 4 от Alibaba. Она мультимодальная, устроена по схеме смеси экспертов: из 35 млрд параметров на каждый токен задействовано около 3 млрд. Контекст — миллион токенов. В GIPITI доступна без VPN, на русском и с оплатой российскими картами.",
+      },
+      {
+        question: "Чем она отличается от Qwen 4 Max?",
+        answer:
+          "Qwen 4 Max — крупный флагман для самых сложных задач, а Qwen 4 35B A3B — компактная и очень недорогая модель того же семейства. Для повседневной работы, больших потоков запросов и длинных документов хватит её; для самых трудных задач с кодом и знаниями попробуйте Qwen 4 Max.",
+      },
+      {
+        question: "Можно ли загрузить PDF?",
+        answer:
+          "Нет, PDF-файлы Qwen 4 35B A3B в GIPITI не принимает: композер откажется их прикрепить. Изображения, документы Word, таблицы CSV и файлы с кодом — можно. Для PDF выберите Gemini, GPT-6 или Claude либо вставьте нужный фрагмент текстом.",
+      },
+      {
+        question: "Почему ответ иногда приходит не сразу?",
+        answer:
+          "Модель рассуждает перед ответом, и на сложных задачах это занимает до полуминуты. Короткие вопросы она обычно отрабатывает быстро. Если нужна мгновенная реакция, выберите Qwen 3.8 Flash.",
+      },
+      vpnFaq,
+      priceFaq,
+    ],
+    otherModels: [
+      {
+        name: "Qwen 4 Max",
+        tag: "Текст",
+        href: `/models/${QWEN_4_MAX_SLUG}`,
+      },
+      {
+        name: "Qwen 3.8 Flash",
+        tag: "Текст",
+        href: `/models/${QWEN_38_FLASH_SLUG}`,
+      },
+      {
+        name: "DeepSeek V4.1 Flash",
+        tag: "Текст",
+        href: `/models/${DEEPSEEK_41_FLASH_1017_SLUG}`,
+      },
+      {
+        name: "MiniMax M3.1 Flash",
+        tag: "Текст",
+        href: `/models/${MINIMAX_M31_FLASH_SLUG}`,
+      },
+    ],
+  },
   {
     kind: "text",
     slug: QWEN_4_MAX_SLUG,
@@ -127,6 +241,11 @@ export const alibabaLandings: ModelLanding[] = [
       priceFaq,
     ],
     otherModels: [
+      {
+        name: "Qwen 4 35B A3B",
+        tag: "Текст",
+        href: `/models/${QWEN_4_35B_A3B_SLUG}`,
+      },
       {
         name: "Qwen 3.8 Max",
         tag: "Текст",
@@ -442,6 +561,11 @@ export const alibabaLandings: ModelLanding[] = [
       priceFaq,
     ],
     otherModels: [
+      {
+        name: "Qwen 4 35B A3B",
+        tag: "Текст",
+        href: `/models/${QWEN_4_35B_A3B_SLUG}`,
+      },
       {
         name: "Qwen 3.7 Flash",
         tag: "Текст",

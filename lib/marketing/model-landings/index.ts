@@ -20,6 +20,7 @@ import { bflImageLandings } from "./image-bfl";
 import { bytedanceImageLandings } from "./image-bytedance";
 import { googleImageLandings } from "./image-google";
 import { microsoftImageLandings } from "./image-microsoft";
+import { minimaxImageLandings } from "./image-minimax";
 import { openaiImageLandings } from "./image-openai";
 import { recraftImageLandings } from "./image-recraft";
 import { xaiImageLandings } from "./image-xai";
@@ -59,6 +60,7 @@ export const modelLandings: ModelLanding[] = [
   ...openaiImageLandings,
   ...bflImageLandings,
   ...recraftImageLandings,
+  ...minimaxImageLandings,
   ...xaiImageLandings,
   ...bytedanceImageLandings,
   ...microsoftImageLandings,

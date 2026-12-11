@@ -11,8 +11,10 @@
 import { NEW_USER_BONUS_SHORT_RU } from "@/lib/marketing/landing-content";
 import { buildChips, buildImageSteps, sharedMediaFaq } from "./media-shared";
 import {
+  FLUX_31_IMAGE_SLUG,
   FLUX_SLUG,
   GPT_IMAGE_25_SUNBURST_SLUG,
+  NANO_BANANA_3_SLUG,
   NANO_BANANA_21_SLUG,
   NANO_BANANA_LITE_SLUG,
   NANO_BANANA_PRO_SLUG,
@@ -26,19 +28,149 @@ import type { ModelLanding } from "./types";
 export const googleImageLandings: ModelLanding[] = [
   {
     kind: "image",
+    slug: NANO_BANANA_3_SLUG,
+    modelId: "nano-banana-3",
+    name: "Nano Banana 3",
+    vendor: "Google",
+    accent: "rose",
+    badge: "Google · Новинка · Изображения",
+    h1Top: "Nano Banana 3 —",
+    h1Gradient: "новая нейросеть Google для картинок",
+    sub: `Новое поколение Nano Banana уже в GIPITI — рисует по описанию на русском, правит ваши изображения и отдаёт кадр в 1K, 2K или 4K в десяти форматах. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    ctaMain: "Попробовать Nano Banana 3",
+    metaTitle: "Nano Banana 3 — нейросеть Google для картинок | GIPITI",
+    metaDescription:
+      "Nano Banana 3 в GIPITI — новая модель Google: генерация и редактирование изображений на русском в 1K, 2K и 4K, десять форматов кадра. Без VPN, оплата картами РФ.",
+    heroMedia: {
+      userMessage:
+        "Широкий кадр: деревянный домик на берегу горного озера на рассвете, туман над водой, 16:9",
+      aiIntro: "Готово — **2K, 16:9**. Скажите, что поправить:",
+      aspect: "16:9",
+      resultCaption: "Домик у горного озера · рассвет, туман над водой",
+      resultMeta: "2K · 16:9",
+      sample: {
+        src: "/images/model-landings/nano-banana-3/mountain-lake-cabin.webp",
+        alt: "Деревянный домик с причалом на берегу горного озера на рассвете, над водой туман, на вершинах снег — изображение, созданное Nano Banana 3 в GIPITI",
+        width: 1280,
+        height: 720,
+      },
+    },
+    benefits: [
+      {
+        icon: "sparkles",
+        title: "Новое поколение Nano Banana",
+        text: "Следующая версия после Nano Banana 2.1 для генерации и правки изображений. Прошлые версии остаются в списке — сравните на своей задаче.",
+      },
+      {
+        icon: "wand",
+        title: "Правки по вашей картинке",
+        text: "Прикрепите изображение и напишите, что изменить: поменять цвет, заменить фон, перенести предмет в другую сцену. Результат приходит в том же чате.",
+      },
+      {
+        icon: "ratio",
+        title: "1K, 2K или 4K и десять форматов",
+        text: "Качество и соотношение сторон выбираются перед генерацией: квадрат для маркетплейса, 9:16 для сторис, 21:9 для широкого баннера. По умолчанию — 2K.",
+      },
+      vpnBenefit,
+    ],
+    steps: buildImageSteps(
+      "Nano Banana 3",
+      "Что должно быть в кадре — или прикрепите изображение и скажите, что в нём поменять."
+    ),
+    audience: [
+      {
+        title: "Маркетологи и SMM",
+        text: "Рекламные креативы с короткой надписью на русском — в нужном формате с первого раза.",
+        userMessage:
+          "Квадратный постер крафтового лимонада: стакан со льдом и дольками лимона, жёлтый фон, крупный заголовок «Свежее лето»",
+        aiReply: "**Постер 1:1** · лимонад и заголовок на русском",
+        sample: {
+          src: "/images/model-landings/nano-banana-3/lemonade-poster.webp",
+          alt: "Квадратный рекламный постер лимонада: стакан со льдом, мятой и дольками лимона на жёлтом фоне, сверху крупная надпись «СВЕЖЕЕ ЛЕТО»",
+          width: 900,
+          height: 900,
+        },
+      },
+      {
+        title: "Дизайнеры интерьеров",
+        text: "Фотореалистичные кадры комнат для презентации идеи клиенту — до закупки мебели.",
+        userMessage:
+          "Светлая современная кухня: деревянный остров, зелёная плитка, две подвесные лампы, большое окно, утренний свет, 3:2",
+        aiReply: "**Интерьер 3:2** · кухня с зелёной плиткой",
+        sample: {
+          src: "/images/model-landings/nano-banana-3/green-tile-kitchen.webp",
+          alt: "Светлая кухня с деревянным островом, зелёной плиткой на стене, двумя подвесными лампами и большим окном",
+          width: 900,
+          height: 600,
+        },
+      },
+      {
+        title: "Иллюстраторы и авторы",
+        text: "Вертикальные иллюстрации для обложек, сторис и книг — в нужной технике.",
+        userMessage:
+          "Книжная иллюстрация 9:16: девочка в жёлтом плаще летит на огромном ките среди бумажных фонариков, акварель и гуашь",
+        aiReply: "**Иллюстрация 9:16** · девочка на ките среди фонариков",
+        sample: {
+          src: "/images/model-landings/nano-banana-3/whale-lanterns-illustration.webp",
+          alt: "Акварельная иллюстрация: девочка в жёлтом плаще летит на ките среди светящихся бумажных фонариков в ночном небе",
+          width: 600,
+          height: 1067,
+        },
+      },
+    ],
+    faq: [
+      {
+        question: "Что такое Nano Banana 3?",
+        answer:
+          "Nano Banana 3 — новая модель Google для генерации и редактирования изображений. В GIPITI она доступна без VPN, с промптом на русском и оплатой российскими картами.",
+      },
+      {
+        question: "Чем Nano Banana 3 отличается от Nano Banana 2.1?",
+        answer:
+          "Это более новое поколение той же линейки Google. Предыдущие версии остаются в GIPITI: если вы привыкли к Nano Banana 2.1 или Pro, можно запустить один и тот же запрос на разных моделях и сравнить результат.",
+      },
+      {
+        question: "В каком качестве и формате можно получить картинку?",
+        answer:
+          "1K, 2K или 4K — качество выбирается в настройках чата перед генерацией, по умолчанию стоит 2K. Там же одно из десяти соотношений сторон: от квадрата до 21:9.",
+      },
+      {
+        question: "Можно ли отредактировать свою картинку?",
+        answer:
+          "Да. Прикрепите изображение и опишите, что изменить: модель вернёт новую версию, а остальное в кадре постарается сохранить.",
+      },
+      ...sharedMediaFaq,
+    ],
+    otherModels: buildChips([
+      {
+        name: "Nano Banana 2.1",
+        tag: "Изображения",
+        slug: NANO_BANANA_21_SLUG,
+      },
+      {
+        name: "Nano Banana Pro",
+        tag: "Изображения",
+        slug: NANO_BANANA_PRO_SLUG,
+      },
+      { name: "Flux 3.1 Image", tag: "Изображения", slug: FLUX_31_IMAGE_SLUG },
+      { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },
+    ]),
+  },
+  {
+    kind: "image",
     slug: NANO_BANANA_21_SLUG,
     modelId: "nano-banana-2.1",
     name: "Nano Banana 2.1",
     vendor: "Google",
     accent: "rose",
-    badge: "Google · Новое поколение · Изображения",
+    badge: "Google · Предыдущее поколение · Изображения",
     h1Top: "Nano Banana 2.1 —",
-    h1Gradient: "новая нейросеть Google для картинок",
-    sub: `Новое поколение Nano Banana уже в GIPITI — рисует по описанию на русском, переносит товар в другую сцену и правит готовые изображения в качестве до 4K. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    h1Gradient: "нейросеть Google для картинок",
+    sub: `Предыдущее поколение Nano Banana осталось в GIPITI — рисует по описанию на русском, переносит товар в другую сцену и правит готовые изображения в качестве до 4K. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Nano Banana 2.1",
     metaTitle: "Nano Banana 2.1 — нейросеть Google для картинок | GIPITI",
     metaDescription:
-      "Nano Banana 2.1 в GIPITI — новая модель Google: генерация и редактирование изображений на русском в 1K, 2K и 4K, десять форматов. Без VPN, оплата картами РФ.",
+      "Nano Banana 2.1 в GIPITI — модель Google предыдущего поколения: генерация и редактирование изображений на русском в 1K, 2K и 4K, десять форматов. Без VPN, оплата картами РФ.",
     heroMedia: {
       userMessage:
         "Нарисуй мастерскую керамиста: гончарный круг, полки с вазами, солнечные лучи сквозь пыль, 16:9",
@@ -56,7 +188,7 @@ export const googleImageLandings: ModelLanding[] = [
     benefits: [
       {
         icon: "sparkles",
-        title: "Следующее поколение Nano Banana",
+        title: "Увереннее ставит товар в сцену",
         text: "Google улучшила и генерацию, и редактирование по сравнению с прошлыми Nano Banana: модель увереннее ставит товар в новую сцену и правдоподобнее изображает реальные места и предметы.",
       },
       {
@@ -120,13 +252,13 @@ export const googleImageLandings: ModelLanding[] = [
       {
         question: "Что такое Nano Banana 2.1?",
         answer:
-          "Nano Banana 2.1 — модель Google для генерации и редактирования изображений, вышедшая в октябре 2026 года как преемник Nano Banana 2. В GIPITI она доступна без VPN, с промптом на русском и оплатой российскими картами.",
+          "Nano Banana 2.1 — модель Google для генерации и редактирования изображений, вышедшая в октябре 2026 года как преемник Nano Banana 2. Новее — Nano Banana 3, а эта модель остаётся в GIPITI. Здесь она доступна без VPN, с промптом на русском и оплатой российскими картами.",
       },
       {
         question:
           "Чем Nano Banana 2.1 отличается от Nano Banana и Nano Banana Pro?",
         answer:
-          "2.1 — самое новое поколение: Google улучшила генерацию и правки, особенно размещение товара в сцене и изображение реальных объектов. Nano Banana Pro по-прежнему хороша для сложных описаний и текста на картинке, а классическая Nano Banana — проверенный вариант для повседневных задач. Все три модели есть в GIPITI.",
+          "По сравнению с Nano Banana и Nano Banana Pro в 2.1 Google улучшила генерацию и правки, особенно размещение товара в сцене и изображение реальных объектов. Новее — Nano Banana 3. Nano Banana Pro по-прежнему хороша для сложных описаний и текста на картинке, а классическая Nano Banana — проверенный вариант для повседневных задач. Все эти модели есть в GIPITI.",
       },
       {
         question: "В каком качестве и формате можно получить картинку?",
@@ -142,11 +274,7 @@ export const googleImageLandings: ModelLanding[] = [
         slug: NANO_BANANA_PRO_SLUG,
       },
       { name: "Nano Banana", tag: "Изображения", slug: NANO_BANANA_SLUG },
-      {
-        name: "GPT Image 2.5 Sunburst",
-        tag: "Изображения",
-        slug: GPT_IMAGE_25_SUNBURST_SLUG,
-      },
+      { name: "Nano Banana 3", tag: "Изображения", slug: NANO_BANANA_3_SLUG },
       { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },
     ]),
   },
