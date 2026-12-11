@@ -106,9 +106,58 @@ const ArticleVideo = ({ src, poster }: ArticleVideoProps): ReactNode => {
   );
 };
 
+type ArticleTableProps = Pick<ComponentProps<"table">, "children">;
+type ArticleTableSectionProps = Pick<ComponentProps<"tbody">, "children">;
+type ArticleTableRowProps = Pick<ComponentProps<"tr">, "children">;
+type ArticleTableCellProps = Pick<ComponentProps<"td">, "children" | "style">;
+
+/**
+ * Tables are rendered as plain elements styled by `article.css`. Streamdown's
+ * own table brings the app's light `bg-muted` fills (grey on the dark blog) and
+ * copy/download buttons, so every table part is replaced here. Only `children`
+ * and the column alignment (`style`) are taken from the Markdown.
+ */
+const ArticleTable = ({ children }: ArticleTableProps): ReactNode => (
+  <div className="article-table">
+    <table>{children}</table>
+  </div>
+);
+
+const ArticleTableHead = ({
+  children,
+}: ArticleTableSectionProps): ReactNode => <thead>{children}</thead>;
+
+const ArticleTableBody = ({
+  children,
+}: ArticleTableSectionProps): ReactNode => <tbody>{children}</tbody>;
+
+const ArticleTableRow = ({ children }: ArticleTableRowProps): ReactNode => (
+  <tr>{children}</tr>
+);
+
+const ArticleTableHeaderCell = ({
+  children,
+  style,
+}: ArticleTableCellProps): ReactNode => (
+  <th scope="col" style={style}>
+    {children}
+  </th>
+);
+
+const ArticleTableCell = ({
+  children,
+  style,
+}: ArticleTableCellProps): ReactNode => <td style={style}>{children}</td>;
+
 const ARTICLE_COMPONENTS = {
   img: ArticleImage,
   video: ArticleVideo,
+  table: ArticleTable,
+  thead: ArticleTableHead,
+  tbody: ArticleTableBody,
+  tr: ArticleTableRow,
+  th: ArticleTableHeaderCell,
+  td: ArticleTableCell,
 };
 // Force a dark Shiki theme for both color schemes — the blog is always dark.
 const SHIKI_THEME: [BundledTheme, BundledTheme] = [

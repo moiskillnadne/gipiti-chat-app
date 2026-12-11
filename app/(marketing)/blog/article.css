@@ -615,6 +615,36 @@
   font-size: 14px;
   line-height: 1.7;
 }
+/* Streamdown's code block (header with the language and copy buttons, then the
+   code) comes with the app's light `bg-muted` fills, grey on the dark blog. It
+   gets the same card as the tables: one border, one background, no inner box. */
+.article-body [data-code-block-container] {
+  margin: 28px 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-soft);
+}
+.article-body [data-code-block-header] {
+  background: transparent;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--border);
+}
+.article-body [data-code-block-header] button {
+  color: var(--text-3);
+}
+.article-body [data-code-block-header] button:hover {
+  color: var(--text);
+}
+.article-body [data-code-block-container] [data-streamdown="code-block"] {
+  border-top: none;
+}
+.article-body [data-code-block-container] pre {
+  margin: 0;
+  padding: 16px 20px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
 .article-body :not(pre) > code {
   font-family: var(--mono);
   font-size: 0.9em;
@@ -624,22 +654,50 @@
   background: rgba(255, 255, 255, 0.04);
   color: #e4e4e7;
 }
+/* Same look as the price table on /developers: one rounded card, row rules only. */
+.article-body .article-table {
+  margin: 28px 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-soft);
+}
 .article-body table {
   width: 100%;
   border-collapse: collapse;
-  margin: 28px 0;
   font-size: 15px;
+  line-height: 1.55;
 }
 .article-body th,
 .article-body td {
-  border: 1px solid var(--border);
-  padding: 10px 14px;
+  padding: 12px 16px;
   text-align: left;
+  vertical-align: top;
 }
 .article-body th {
-  background: var(--surface-soft);
-  color: #fff;
-  font-weight: 600;
+  color: var(--text-2);
+  font-weight: 500;
+  vertical-align: bottom;
+  border-bottom: 1px solid var(--border);
+}
+/* A long identifier or URL may break inside a narrow cell instead of widening it. */
+.article-body td code {
+  overflow-wrap: anywhere;
+}
+/* A table of four or more columns keeps a readable width on a phone and scrolls
+   inside its card; its identifiers then stay on one line. */
+.article-body table:has(th:nth-child(4)) {
+  min-width: 640px;
+}
+.article-body table:has(th:nth-child(4)) td code {
+  white-space: nowrap;
+}
+.article-body td {
+  color: #e4e4e7;
+  font-variant-numeric: tabular-nums;
+}
+.article-body tbody tr + tr > td {
+  border-top: 1px solid var(--border);
 }
 
 /* ---------- tags / back ---------- */
