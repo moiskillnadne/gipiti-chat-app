@@ -36,6 +36,7 @@ import { isGeminiSignatureDebugEnabled } from "@/server/env";
 import { sanitizeFilePartsForModel } from "@/server/modules/chat/drop-unparsable-file-parts";
 import { chargeUsageSafe } from "../charge";
 import type { ChatTurnContext, StreamWriter } from "../context";
+import { prepareFinalStep } from "../final-step";
 import { adaptUiChunksForClients } from "../legacy-ui-chunks";
 import { toStreamErrorCode } from "../stream-error-code";
 import { buildTextTurnTelemetry } from "../text-turn-telemetry";
@@ -79,9 +80,6 @@ export const TEXT_UI_STREAM_OPTIONS = {
   onError: toStreamErrorCode,
   redactToolErrors: true,
 } as const;
-
-const FINAL_ANSWER_REMINDER =
-  "Please provide your final answer now based on the information you've gathered. Do not call any more tools.";
 
 type GooglePayloadPartSummary = {
   type: string;
@@ -469,25 +467,9 @@ async function streamTextTurn(
         reasoningEffort: thinkingSetting.value,
       }),
     providerOptions,
-    prepareStep: ({ steps, stepNumber, messages }) => {
-      // On the second-to-last step with no text yet, disable tools and nudge
-      // the model toward a final answer.
-      if (stepNumber >= stepLimit - 1) {
-        const lastStep = steps.at(-1);
-        const hasTextInLastStep =
-          lastStep?.text && lastStep.text.trim().length > 0;
-
-        if (!hasTextInLastStep) {
-          messages.push({
-            role: "assistant" as const,
-            content: FINAL_ANSWER_REMINDER,
-          });
-          return { activeTools: [], messages };
-        }
-      }
-
-      return {};
-    },
+    // The last step runs without tools and with a reminder to answer.
+    prepareStep: ({ stepNumber, messages }) =>
+      prepareFinalStep({ stepNumber, stepLimit, messages }),
     tools: chatTools,
     telemetry: buildTextTurnTelemetry(),
     onEnd: async ({ finalStep, usage: turnUsage, steps }) => {
