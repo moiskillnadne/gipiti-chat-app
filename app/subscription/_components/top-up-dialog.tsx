@@ -19,6 +19,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import { loadCloudPaymentsScript } from "@/lib/payments/cloudpayments-widget";
 import { openPaymentWidget } from "@/lib/payments/open-payment-widget";
 import { createFlowGuard } from "./flow-guard";
+import type { RecoveredTopup } from "./run-topup-recovery-check";
 import styles from "./top-up.module.css";
 import {
   checkStatusOnce,
@@ -29,6 +30,7 @@ import {
   type TopupStage,
   unconfirmedStage,
 } from "./top-up-poll-outcome";
+import { clearStoredTopupOf, storeTopup } from "./top-up-recovery";
 import {
   TopupAmountStage,
   TopupDeclined,
@@ -50,6 +52,8 @@ type TopUpDialogProps = {
   onOpenChange: (open: boolean) => void;
   /** The top-up widget also offers SBP, T-Pay and SberPay. */
   hasAlternativePaymentMethods: boolean;
+  /** A payment found after a bank app: the dialog opens on its success screen. */
+  recoveredTopup?: RecoveredTopup | null;
 };
 
 function delay(ms: number, signal: AbortSignal): Promise<void> {
@@ -72,6 +76,7 @@ export function TopUpDialog({
   minorUnits,
   onOpenChange,
   hasAlternativePaymentMethods,
+  recoveredTopup = null,
 }: TopUpDialogProps) {
   const router = useRouter();
   const isMobile = useIsMobile();
@@ -79,10 +84,15 @@ export function TopUpDialog({
   const tErrors = useTranslations("errors");
 
   const amount = useTopupAmount(DEFAULT_AMOUNT_MAJOR, minAmountMajor);
-  const [stage, setStage] = useState<TopupStage>({
+  const [flowStage, setStage] = useState<TopupStage>({
     name: "amount",
     isSubmitting: false,
   });
+  // A recovered payment replaces the untouched amount screen only.
+  const stage: TopupStage =
+    recoveredTopup && flowStage.name === "amount"
+      ? { name: "success", ...recoveredTopup }
+      : flowStage;
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -151,6 +161,9 @@ export function TopUpDialog({
       }
       const nextStage = stageFromPollResult(result, { intentId, amountMajor });
       if (nextStage) {
+        if (nextStage.name === "success") {
+          clearStoredTopupOf(intentId);
+        }
         setStage(nextStage);
       }
     },
@@ -281,6 +294,8 @@ export function TopUpDialog({
               return;
             }
             resolvedRef.current = true;
+            // The entry stays: the user may pick another method in the same
+            // widget and leave for a bank app.
             setStage({ name: "declined", amountMajor });
           },
           onComplete: (paymentResult) => {
@@ -294,6 +309,13 @@ export function TopUpDialog({
             }
           },
         },
+      });
+
+      // The widget is open: a reload or a bank app's new tab can find it again.
+      storeTopup({
+        intentId: intent.id,
+        expiresAt: intent.expiresAt,
+        amountMajor,
       });
 
       setStage({

@@ -1,0 +1,111 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { PAYMENT_POLL_INTERVAL_MS } from "@/client/shared/api/payment-intent";
+import { clientLog } from "@/lib/client-logger";
+import {
+  type RecoveredTopup,
+  runTopupRecoveryCheck,
+} from "./run-topup-recovery-check";
+import { checkStatusOnce } from "./top-up-poll-outcome";
+
+/** On mount the payment is asked about this many times, about 10 s in total. */
+export const MOUNT_CHECK_ATTEMPTS = 5;
+
+const waitForPoll = (signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(resolve, PAYMENT_POLL_INTERVAL_MS);
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true }
+    );
+  });
+
+const logRecoveryFailure = (error: unknown): void => {
+  clientLog.error("[TopUp] Recovery check failed", {
+    message: error instanceof Error ? error.name : "unknown",
+  });
+};
+
+type RecoveryOptions = {
+  /** The dialog follows its own payment while open: no recovery then. */
+  isDialogOpen: boolean;
+  onRecovered: (recovered: RecoveredTopup) => void;
+};
+
+/**
+ * Finds a top-up the dialog no longer follows (the page was reloaded or a bank
+ * app opened a new tab) and reports it once it is credited. Checked on mount,
+ * each time the tab becomes visible and when the dialog closes. The dialog
+ * refreshes the page itself when the reported payment opens it.
+ */
+export const useTopupRecovery = ({
+  isDialogOpen,
+  onRecovered,
+}: RecoveryOptions): void => {
+  const isDialogOpenRef = useRef(isDialogOpen);
+  const onRecoveredRef = useRef(onRecovered);
+  const runCheckRef = useRef<((attempts: number) => void) | null>(null);
+  const wasDialogOpenRef = useRef(isDialogOpen);
+
+  // Before an awaited check resumes the refs must be current.
+  useLayoutEffect(() => {
+    isDialogOpenRef.current = isDialogOpen;
+    onRecoveredRef.current = onRecovered;
+  });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let isChecking = false;
+
+    const run = (attempts: number): void => {
+      if (isChecking) {
+        return;
+      }
+      isChecking = true;
+      runTopupRecoveryCheck({
+        attempts,
+        signal: controller.signal,
+        isDialogOpen: () => isDialogOpenRef.current,
+        checkStatus: checkStatusOnce,
+        wait: waitForPoll,
+        now: () => new Date(),
+        onRecovered: (recovered) => onRecoveredRef.current(recovered),
+      })
+        .catch(logRecoveryFailure)
+        .finally(() => {
+          isChecking = false;
+        });
+    };
+
+    const handleVisibility = (): void => {
+      if (document.visibilityState === "visible") {
+        run(1);
+      }
+    };
+
+    runCheckRef.current = run;
+    run(MOUNT_CHECK_ATTEMPTS);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      runCheckRef.current = null;
+      controller.abort();
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, []);
+
+  // A dialog that sat on "processing" without the widget's success is closed
+  // by the user: ask once more, the payment may have been credited meanwhile.
+  useEffect(() => {
+    const wasOpen = wasDialogOpenRef.current;
+    wasDialogOpenRef.current = isDialogOpen;
+    if (wasOpen && !isDialogOpen) {
+      runCheckRef.current?.(1);
+    }
+  }, [isDialogOpen]);
+};
