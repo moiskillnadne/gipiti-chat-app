@@ -1,11 +1,11 @@
 import dash from "@/app/subscription/_components/dashboard.module.css";
+import { ERROR_ROWS } from "@/lib/api-docs/error-rows";
 import {
   API_KEYS_MIN_PAID_MAJOR_UNITS,
   RUB_MINOR_UNITS,
 } from "@/lib/billing/constants";
 import { formatCurrency, majorToMinorUnits } from "@/lib/billing/money";
 import { getTranslations } from "@/lib/i18n/translate";
-import { ERROR_ROWS } from "../_lib/error-rows";
 import styles from "./docs.module.css";
 import { RichLine } from "./rich-line";
 

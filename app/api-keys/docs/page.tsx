@@ -1,5 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import dash from "@/app/subscription/_components/dashboard.module.css";
+import { FALLBACK_MODEL_ID } from "@/lib/api-docs/code-snippets";
+import { deriveCursorBaseUrl } from "@/lib/api-docs/cursor-base-url";
 import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import { formatCurrency } from "@/lib/billing/money";
 import { auth } from "@/server/modules/auth/next-auth";
@@ -14,8 +16,6 @@ import { ErrorsCard } from "./_components/errors-card";
 import { GenericCard } from "./_components/generic-card";
 import { LimitsCard } from "./_components/limits-card";
 import { ModelsCard } from "./_components/models-card";
-import { FALLBACK_MODEL_ID } from "./_lib/code-snippets";
-import { deriveCursorBaseUrl } from "./_lib/cursor-base-url";
 import { loadDocsPageData } from "./_lib/load-docs-page-data";
 import { PROVIDER_ORDER } from "./_lib/provider-order";
 

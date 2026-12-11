@@ -1,7 +1,10 @@
 import dash from "@/app/subscription/_components/dashboard.module.css";
+import {
+  buildCurlSnippet,
+  buildSdkSnippet,
+} from "@/lib/api-docs/code-snippets";
 import { getTranslations } from "@/lib/i18n/translate";
 import keysStyles from "../../_components/api-keys.module.css";
-import { buildCurlSnippet, buildSdkSnippet } from "../_lib/code-snippets";
 import { DocsCodeBlock } from "./docs-code-block";
 import { RichLine } from "./rich-line";
 import { UrlField } from "./url-field";

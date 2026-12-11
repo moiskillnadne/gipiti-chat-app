@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { ApiModelDto } from "@/client/shared/api/types";
+import {
+  buildCurlSnippet,
+  buildSdkSnippet,
+} from "@/lib/api-docs/code-snippets";
+import { deriveCursorBaseUrl } from "@/lib/api-docs/cursor-base-url";
+import { ERROR_ROWS } from "@/lib/api-docs/error-rows";
 import messages from "@/messages/ru.json" with { type: "json" };
 import { PUBLIC_API_ERRORS } from "@/server/modules/public-api/errors";
-import { buildCurlSnippet, buildSdkSnippet } from "../code-snippets";
-import { deriveCursorBaseUrl } from "../cursor-base-url";
-import { ERROR_ROWS } from "../error-rows";
 import { groupModelsByProvider } from "../group-models-by-provider";
 
 const makeModel = (id: string, provider: string | null): ApiModelDto => ({
