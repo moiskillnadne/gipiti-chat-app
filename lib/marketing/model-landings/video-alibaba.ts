@@ -233,7 +233,7 @@ export const alibabaVideoLandings: ModelLanding[] = [
         aiReply: "**Ролик** · повар и пламя на сковороде",
         sample: {
           src: "/images/model-landings/happywan-prime/chef-flambe.webp",
-          alt: "Кадр из ролика: повар в бежевой куртке держит сковороду, над которой вспыхивает пламя, на кухне с кирпичной стеной",
+          alt: "Кадр из ролика: над чёрной сковородой на газовой плите вспыхивает большое пламя, рука повара держит ручку сковороды",
           width: 854,
           height: 480,
           video: clip("happywan-prime", "chef-flambe"),

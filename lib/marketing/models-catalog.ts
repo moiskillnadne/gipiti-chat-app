@@ -1001,6 +1001,17 @@ export const catalogModels: CatalogModel[] = [
     hue: 170,
   },
   {
+    modelId: "gemini-omni-1.2-flash",
+    name: "Gemini Omni 1.2 Flash",
+    vendor: "Google",
+    provider: "google",
+    category: "video",
+    description:
+      "Языковая модель Google, которая отвечает видео: ролики 4 или 8 секунд со звуком по описанию или из картинки.",
+    tag: "Новинка",
+    hue: 200,
+  },
+  {
     modelId: "flux-3.1-video",
     name: "Flux 3.1 Video",
     vendor: "BFL",

@@ -121,6 +121,7 @@ export const KLING_30_I2V_SLUG = "kling-3-0-image-to-video";
 export const KLING_26_SLUG = "kling-2-6";
 export const KLING_25_TURBO_SLUG = "kling-2-5-turbo";
 export const FLUX_31_VIDEO_SLUG = "flux-3-1-video";
+export const GEMINI_OMNI_12_FLASH_SLUG = "gemini-omni-1-2-flash";
 export const FLUX_VIDEO_SLUG = "flux-3-video";
 export const SEEDANCE_25_SLUG = "seedance-2-5";
 export const SEEDANCE_25_FLASH_SLUG = "seedance-2-5-flash";

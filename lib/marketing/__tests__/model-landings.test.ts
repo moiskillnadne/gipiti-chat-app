@@ -222,4 +222,15 @@ describe("model landings", () => {
       }
     }
   });
+
+  it("keeps FAQ questions unique within each landing", () => {
+    for (const landing of modelLandings) {
+      const questions = landing.faq.map((item) => item.question);
+
+      expect(
+        new Set(questions).size,
+        `${landing.slug} repeats a FAQ question`
+      ).toBe(questions.length);
+    }
+  });
 });
