@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 
 import { developersCtaSection } from "@/lib/marketing/developers-content";
 
@@ -18,13 +19,14 @@ export const DevelopersCta = () => (
             {developersCtaSection.text}
           </p>
           <div className="flex flex-col items-center justify-center gap-3.5 sm:flex-row">
-            <Link
+            <TrackedLink
               className="inline-flex items-center justify-center rounded-full bg-gradient-to-r from-indigo-500 to-purple-600 px-8 py-4 font-semibold text-lg text-white shadow-indigo-500/30 shadow-lg transition-shadow hover:shadow-indigo-500/40 hover:shadow-xl"
               href={developersCtaSection.primaryAction.href}
+              placement="developers_cta"
               prefetch={false}
             >
               {developersCtaSection.primaryAction.label}
-            </Link>
+            </TrackedLink>
             <Link
               className="inline-flex items-center justify-center rounded-full border border-zinc-700 px-7 py-4 font-medium text-base text-zinc-200 transition-colors hover:border-zinc-500"
               href={developersCtaSection.secondaryAction.href}

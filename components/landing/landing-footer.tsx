@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 
 import { isLandingSectionLink } from "@/lib/marketing/landing-links";
 import {
@@ -33,14 +34,15 @@ export const LandingFooter = () => (
             GIPITI (Джипити, Гипити) — единая платформа для общения с лучшими
             AI-моделями. Доступно из России, оплата в рублях.
           </p>
-          <Link
+          <TrackedLink
             className="mt-4 inline-flex items-center gap-2 text-indigo-400 text-sm transition-colors hover:text-indigo-300"
             href="/register"
+            placement="landing_footer"
             prefetch={false}
           >
             {landingRegisterLink.label}
             <span aria-hidden="true">&rarr;</span>
-          </Link>
+          </TrackedLink>
         </div>
 
         {/* Product column */}

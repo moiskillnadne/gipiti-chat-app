@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useActionState, useEffect, useState } from "react";
+import { track } from "@/client/shared/analytics/analytics";
 import { AUTH_FORM_FIELD_IDS, AuthForm } from "@/components/auth-form";
 import { AuthPageHeader } from "@/components/auth-page-header";
 import { AuthPageLayout } from "@/components/auth-page-layout";
@@ -71,6 +72,7 @@ export function LoginPageClient({ showSignup }: LoginPageClientProps) {
     }
 
     setIsSuccessful(true);
+    track("login_completed", {});
 
     const redirectPath = getRedirectPath();
 

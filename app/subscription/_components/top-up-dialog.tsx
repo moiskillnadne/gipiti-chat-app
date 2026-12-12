@@ -2,6 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { track } from "@/client/shared/analytics/analytics";
+import {
+  trackPaymentSucceeded,
+  trackWidgetFailure,
+} from "@/client/shared/analytics/track-payment";
 import { isAbortError } from "@/client/shared/api/errors";
 import { getPaymentIntentErrorMessage } from "@/client/shared/api/payment-error-message";
 import {
@@ -191,6 +196,9 @@ export function TopUpDialog({
             return;
           }
           const result = readStatusResponse(data);
+          if (result?.kind === "succeeded") {
+            trackPaymentSucceeded("topup", data);
+          }
 
           if (result) {
             applyPollResult(result, paymentIntentId, amountMajor);
@@ -228,6 +236,10 @@ export function TopUpDialog({
       return;
     }
 
+    track("checkout_started", {
+      kind: "topup",
+      amountMinor: majorToMinorUnits(amount.value, minorUnits),
+    });
     setSubmitError(null);
     setStage({ name: "amount", isSubmitting: true });
     const flowToken = flowGuardRef.current.begin();
@@ -288,11 +300,12 @@ export function TopUpDialog({
               );
             });
           },
-          onFail: () => {
+          onFail: (reason) => {
             // The widget itself reports a declined charge.
             if (!isCurrentFlow()) {
               return;
             }
+            trackWidgetFailure("topup", reason);
             resolvedRef.current = true;
             // The entry stays: the user may pick another method in the same
             // widget and leave for a bank app.
@@ -305,11 +318,14 @@ export function TopUpDialog({
               isCurrentFlow() &&
               !(paymentResult?.success || resolvedRef.current)
             ) {
+              track("checkout_abandoned", { kind: "topup" });
               setStage({ name: "amount", isSubmitting: false });
             }
           },
         },
       });
+
+      track("checkout_widget_opened", { kind: "topup" });
 
       // The widget is open: a reload or a bank app's new tab can find it again.
       storeTopup({

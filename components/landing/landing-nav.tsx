@@ -3,6 +3,7 @@
 import { motion, useMotionValueEvent, useScroll } from "framer-motion";
 import Link from "next/link";
 import { useState } from "react";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 
 import { isLandingSectionLink } from "@/lib/marketing/landing-links";
 import {
@@ -65,13 +66,14 @@ export const LandingNav = () => {
             {landingLoginLink.label}
           </Link>
           {/* Below `sm` the mobile menu carries this action. */}
-          <Link
+          <TrackedLink
             className="hidden rounded-full bg-gradient-to-r from-indigo-500 to-purple-600 px-5 py-2 font-medium text-sm text-white transition-all hover:shadow-indigo-500/25 hover:shadow-lg sm:inline-flex"
             href={landingRegisterLink.href}
+            placement="landing_nav"
             prefetch={false}
           >
             {landingRegisterLink.label}
-          </Link>
+          </TrackedLink>
           <LandingMobileMenu />
         </div>
       </nav>

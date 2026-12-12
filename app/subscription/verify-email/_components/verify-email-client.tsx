@@ -16,6 +16,7 @@ import {
   type VerifyEmailActionState,
   verifyEmail,
 } from "@/app/(auth)/actions";
+import { track } from "@/client/shared/analytics/analytics";
 import { toast } from "@/components/toast";
 import { useTranslations } from "@/lib/i18n/translate";
 import {
@@ -73,6 +74,20 @@ export function VerifyEmailClient({
 
   const lastResendStatus =
     useRef<ResendVerificationActionState["status"]>("idle");
+
+  // Reported on its own effect: the one below re-runs when `t` or `update`
+  // change, and the ref keeps a repeat run from reporting a result twice.
+  const lastTrackedVerifyState = useRef<VerifyEmailActionState | null>(null);
+  useEffect(() => {
+    if (lastTrackedVerifyState.current === verifyState) {
+      return;
+    }
+    lastTrackedVerifyState.current = verifyState;
+
+    if (verifyState.status === "success") {
+      track("email_verified", {});
+    }
+  }, [verifyState]);
 
   // Resend cooldown countdown.
   useEffect(() => {

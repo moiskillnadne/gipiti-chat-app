@@ -1,5 +1,5 @@
 import { CheckIcon } from "lucide-react";
-import Link from "next/link";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 
 import {
   NEW_USER_BONUS_TERMS_RU,
@@ -62,13 +62,14 @@ export const PricingSection = () => (
               </div>
 
               {/* CTA */}
-              <Link
+              <TrackedLink
                 className="inline-flex w-full rounded-full bg-gradient-to-r from-indigo-500 to-purple-600 px-8 py-4 font-semibold text-lg text-white shadow-indigo-500/25 shadow-lg transition-all hover:shadow-2xl hover:shadow-indigo-500/30 motion-safe:hover:scale-[1.02] sm:w-auto"
                 href="/register"
+                placement="landing_pricing"
                 prefetch={false}
               >
                 {landingRegisterLink.label}
-              </Link>
+              </TrackedLink>
 
               <p className="mt-4 text-xs text-zinc-600">
                 Отмена подписки в любой момент. Без скрытых платежей.
