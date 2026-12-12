@@ -11,8 +11,8 @@ import {
   VideoIcon,
   ZapIcon,
 } from "lucide-react";
-import Link from "next/link";
 import type { ElementType } from "react";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 
 import type { HomeFeatureIcon } from "@/lib/marketing/landing-content";
 import { homeFeatures } from "@/lib/marketing/landing-content";
@@ -77,14 +77,15 @@ export const FeaturesSection = () => (
       {/* Inline CTA */}
       <FadeIn delay={0.3}>
         <div className="mt-10 text-center">
-          <Link
+          <TrackedLink
             className="inline-flex items-center gap-2 text-indigo-400 transition-colors hover:text-indigo-300"
             href="/register"
+            placement="landing_features"
             prefetch={false}
           >
             {landingRegisterLink.label}
             <span aria-hidden="true">&rarr;</span>
-          </Link>
+          </TrackedLink>
         </div>
       </FadeIn>
     </div>

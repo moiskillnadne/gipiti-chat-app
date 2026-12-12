@@ -48,6 +48,7 @@ export const analyticsEventSchemas = {
     stage: z.enum(["widget", "poll"]),
     failureCode: identifier.optional(),
   }),
+  payment_unconfirmed: z.strictObject({ kind: checkoutKind }),
   payment_succeeded: z.strictObject({
     kind: checkoutKind,
     amountMinor: z.number().int(),

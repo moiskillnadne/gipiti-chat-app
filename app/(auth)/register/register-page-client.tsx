@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { track } from "@/client/shared/analytics/analytics";
 import { AUTH_FORM_FIELD_IDS, AuthForm } from "@/components/auth-form";
 import { AuthPageHeader } from "@/components/auth-page-header";
 import { AuthPageLayout } from "@/components/auth-page-layout";
@@ -49,6 +50,23 @@ export function RegisterPageClient() {
   );
 
   const { update: updateSession } = useSession();
+
+  // Each submission yields a new state object; the ref keeps a re-run of the
+  // effect (Strict Mode, re-render) from reporting the same result twice.
+  const lastTrackedState = useRef<RegisterActionState | null>(null);
+
+  useEffect(() => {
+    if (lastTrackedState.current === state) {
+      return;
+    }
+    lastTrackedState.current = state;
+
+    if (state.status === "success") {
+      track("signup_completed", {});
+    } else if (state.status !== "idle" && state.status !== "in_progress") {
+      track("signup_failed", { reason: state.status });
+    }
+  }, [state]);
 
   useEffect(() => {
     // Failures are shown inline by `errorControls`.

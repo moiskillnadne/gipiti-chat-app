@@ -4,6 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
+import { track } from "@/client/shared/analytics/analytics";
 import { api } from "@/client/shared/api/orpc-client";
 import { getChatVotesKey } from "@/client/shared/api/swr-keys";
 import { ChatHeader } from "@/components/chat-header";
@@ -38,6 +39,7 @@ import { useChatRetry } from "./use-chat-retry";
 import { useChatStreamEvents } from "./use-chat-stream-events";
 import { useChatTransport } from "./use-chat-transport";
 import { useLoopSettlement } from "./use-loop-settlement";
+import { useMessageSentReporter } from "./use-message-sent-reporter";
 import { useModelSwitch } from "./use-model-switch";
 import { useRefreshStaleEmptyChat } from "./use-refresh-stale-empty-chat";
 import { useSendRecovery } from "./use-send-recovery";
@@ -127,6 +129,7 @@ export function Chat({
     recover,
     onSendUndone: releaseModelLock,
     onQuotaExceeded: () => {
+      track("paywall_shown", { surface: "quota_dialog" });
       setShowQuotaExceededDialog(true);
       errorControlsRef.current?.setMessages((previous) => [
         ...previous,
@@ -263,11 +266,14 @@ export function Chat({
     focusComposer: () => composerFocusRef.current?.(),
   });
 
+  const reportMessageSent = useMessageSentReporter();
+
   const sendTrackedMessage = useSettledSend({
     reconnect,
     sendMessage,
     trackSubmission,
     messageCountRef,
+    onMessageSend: reportMessageSent,
   });
 
   const searchParams = useSearchParams();
@@ -376,6 +382,7 @@ export function Chat({
             <AlertDialogCancel>{tCommon("buttons.close")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
+                track("paywall_cta_clicked", { surface: "quota_dialog" });
                 window.location.href = "/subscription";
               }}
             >

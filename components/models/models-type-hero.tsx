@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 import {
   landingPricingLink,
   landingRegisterLink,
@@ -56,13 +57,14 @@ export const ModelsTypeHero = ({
           {section.typePage.sub}
         </p>
         <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center">
-          <Link
+          <TrackedLink
             className="inline-flex items-center justify-center rounded-full bg-gradient-to-r from-indigo-500 to-purple-600 px-8 py-4 font-semibold text-lg text-white shadow-indigo-500/30 shadow-lg transition-shadow hover:shadow-indigo-500/40 hover:shadow-xl"
             href="/register"
+            placement="models_type_hero"
             prefetch={false}
           >
             {landingRegisterLink.label}
-          </Link>
+          </TrackedLink>
           <Link
             className="inline-flex items-center justify-center rounded-full border border-zinc-700 px-7 py-4 font-medium text-base text-zinc-200 transition-colors hover:border-zinc-500"
             href={landingPricingLink.href}

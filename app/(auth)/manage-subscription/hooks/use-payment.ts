@@ -3,6 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useReducer, useRef } from "react";
+import { track } from "@/client/shared/analytics/analytics";
+import {
+  trackPaymentSucceeded,
+  trackPaymentUnconfirmed,
+  trackPollFailure,
+  trackWidgetFailure,
+} from "@/client/shared/analytics/track-payment";
 import { getApiErrorCode, isAbortError } from "@/client/shared/api/errors";
 import { getPaymentIntentErrorMessage } from "@/client/shared/api/payment-error-message";
 import {
@@ -11,6 +18,7 @@ import {
   PAYMENT_POLL_INTERVAL_MS,
   startPaymentIntent,
 } from "@/client/shared/api/payment-intent";
+import type { PaymentIntentStatusDto } from "@/client/shared/api/types";
 import { clientLog } from "@/lib/client-logger";
 import { useTranslations } from "@/lib/i18n/translate";
 import { loadCloudPaymentsScript } from "@/lib/payments/cloudpayments-widget";
@@ -113,8 +121,15 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
 
       try {
         dispatch({ type: "SET_STATUS", status: "verifying" });
+        // The last answer is kept for the analytics event (amount, currency).
+        const lastRead: { status: PaymentIntentStatusDto | null } = {
+          status: null,
+        };
         const outcome = await followPayment({
-          fetchStatus: fetchPaymentIntentStatus,
+          fetchStatus: async (id, signal) => {
+            lastRead.status = await fetchPaymentIntentStatus(id, signal);
+            return lastRead.status;
+          },
           intentId,
           expiresAt,
           deadlineMs: POLL_DEADLINE_MS,
@@ -134,6 +149,9 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
 
         switch (outcome.kind) {
           case "succeeded": {
+            if (lastRead.status) {
+              trackPaymentSucceeded("subscription", lastRead.status);
+            }
             dispatch({ type: "SET_STATUS", status: "activating" });
             await pause(SUCCESS_STEP_DELAY_MS);
 
@@ -146,17 +164,20 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
             return;
           }
           case "failed": {
+            trackPollFailure("subscription", outcome.failureCode, "failed");
             failPayment(t(getPaymentFailureTextKey(outcome.failureCode)));
             clearStoredPaymentOf(intentId);
             return;
           }
           case "expired": {
+            trackPollFailure("subscription", null, "expired");
             dispatch({ type: "SET_STATUS", status: "expired" });
             failPayment(t("error"));
             clearStoredPaymentOf(intentId);
             return;
           }
           case "timed_out": {
+            trackPaymentUnconfirmed("subscription", intentId);
             // Show the error with a retry option
             dispatch({ type: "PAYMENT_FAILED", error: t("error") });
             return;
@@ -265,6 +286,7 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
 
   const subscribe = useCallback(
     async (planCode: PlanType) => {
+      track("checkout_started", { kind: "subscription", planCode });
       try {
         dispatch({ type: "START_PAYMENT" });
 
@@ -280,14 +302,22 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
         // Kept for redirect recovery, keyed by the intent id.
         storePaymentIntent(intent.id, intent.expiresAt);
 
+        // Set by `onSuccess` and `onFail`: a close after either is not an
+        // abandonment, and `onComplete` also runs after both.
+        let hasWidgetReportedOutcome = false;
+
         openPaymentWidget({
           cloudpayments: intent.cloudpayments,
           returnUrl: buildReturnUrl(intent.id),
           callbacks: {
             onSuccess: async () => {
+              hasWidgetReportedOutcome = true;
               await followIntent(intent.id, intent.expiresAt);
             },
             onFail: (reason) => {
+              hasWidgetReportedOutcome = true;
+              // `reason` is free text: it is logged, never tracked.
+              trackWidgetFailure("subscription", reason);
               clearStoredPaymentOf(intent.id);
               clientLog.error("[CloudPayments] Payment failed", { reason });
               failPayment(t("error"));
@@ -297,11 +327,16 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
               // For redirect-based payments (T-Pay, SberPay), the widget closes before
               // payment completes. localStorage is needed for recovery when user returns.
               if (!paymentResult?.success) {
+                if (!hasWidgetReportedOutcome) {
+                  track("checkout_abandoned", { kind: "subscription" });
+                }
                 dispatch({ type: "WIDGET_CLOSED" });
               }
             },
           },
         });
+
+        track("checkout_widget_opened", { kind: "subscription" });
 
         // Mark that widget.pay() was called - this is the checkpoint for session recovery.
         // A reload before it leaves an entry recovery ignores.

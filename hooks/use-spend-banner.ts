@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect } from "react";
 import { useLocalStorage } from "usehooks-ts";
+import { track } from "@/client/shared/analytics/analytics";
+import { trackOnce } from "@/client/shared/analytics/track-once";
 import { useBillingBalance } from "@/hooks/use-billing-balance";
 
 const NOTICE_THRESHOLD = 50;
@@ -74,6 +76,17 @@ export const useSpendBanner = (): SpendBanner => {
     epochKey === dismissState.epoch &&
     dismissState.dismissed.includes(threshold);
   const isVisible = threshold !== null && !isDismissed;
+
+  // Once per tab session for an epoch and threshold, not on every chat page
+  // that mounts the composer.
+  useEffect(() => {
+    if (!isVisible || threshold === null || !epochKey) {
+      return;
+    }
+    trackOnce(`spend_banner:${epochKey}:${threshold}`, () =>
+      track("paywall_shown", { surface: "spend_banner", threshold })
+    );
+  }, [isVisible, threshold, epochKey]);
 
   const dismiss = useCallback(() => {
     if (threshold === null || !epochKey) {

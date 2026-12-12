@@ -1,3 +1,4 @@
+import { trackPaymentSucceeded } from "@/client/shared/analytics/track-payment";
 import { fetchPaymentIntentStatus } from "@/client/shared/api/payment-intent";
 import type { PaymentIntentStatusDto } from "@/client/shared/api/types";
 
@@ -133,9 +134,11 @@ export const checkStatusOnce = async (
 ): Promise<PollResult> => {
   try {
     const data = await fetchPaymentIntentStatus(intentId, signal);
-    return (
-      readStatusResponse(data) ?? { kind: "unconfirmed", cause: "timeout" }
-    );
+    const result = readStatusResponse(data);
+    if (result?.kind === "succeeded") {
+      trackPaymentSucceeded("topup", data);
+    }
+    return result ?? { kind: "unconfirmed", cause: "timeout" };
   } catch {
     // Not swallowed: the screen tells the user the server was not reached
     // (no answer, or an error answer such as a 429 or a 500).

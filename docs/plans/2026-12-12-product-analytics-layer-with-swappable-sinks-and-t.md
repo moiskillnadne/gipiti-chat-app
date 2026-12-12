@@ -192,6 +192,34 @@ Code is written by the `coder` agent from a brief per stage and reviewed by
 setup, and a checklist for a new feature: add its events, name its flag in
 `readAnalyticsFlags`, note the release date.
 
+## Progress
+
+- Stage 1 (core and Metrika): PR #409.
+- Stage 2 (funnel events): branch `feat/analytics-funnel-events`. Departures
+  from the event table:
+  - `signup_cta_clicked` in `components/blog/blog-cta.tsx` is an `onClick` on the
+    existing `<a>` (no `TrackedLink`), so the blog link keeps its full page load.
+  - `message_sent` is reported through an optional `onMessageSend` callback of
+    `useSettledSend` (also covers the `?query=` auto-send); `modelId` is the
+    model context's current model.
+  - `payment_succeeded` takes amount and currency from the status DTO's
+    `amount` (Money), so no RUB constant is needed; the top-up path reports from
+    the dialog's poll and from `checkStatusOnce` (recheck and the dropped-flow
+    recovery).
+  - Top-up has no poll `payment_failed`: `top-up-poll-outcome.ts` treats
+    `failed` and `expired` as not final, so only the widget's `onFail` reports.
+  - `checkout_abandoned` also fires when a redirect-based method (T-Pay,
+    SberPay) closes the widget before the payment completes; that payment is
+    still followed and reports `payment_succeeded` later.
+  - New event `payment_unconfirmed` (`{ kind }`): the subscription poll's
+    `timed_out` is not a failure (a late webhook can still succeed), so
+    `payment_failed` from the poll is only `failed` and `expired`.
+  - The widget's `onFail("User has cancelled")` (the user closed the widget) is
+    reported as `checkout_abandoned`, any other reason as `payment_failed`
+    (`stage: "widget"`); `payment_succeeded` and `payment_unconfirmed` are once
+    per browser, not per tab. The developers hero and CTA links are tracked
+    (`developers_hero`, `developers_cta`).
+
 ## Risks
 
 - **Metrika queue.** Goals sent before `tag.js` loads rely on Metrika's

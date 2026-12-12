@@ -1,5 +1,4 @@
-import Link from "next/link";
-
+import { TrackedLink } from "@/components/analytics/tracked-link";
 import { NEW_USER_BONUS_TERMS_RU } from "@/lib/marketing/landing-content";
 import { landingRegisterLink } from "@/lib/marketing/landing-nav-links";
 
@@ -27,13 +26,14 @@ export const ModelLandingCta = ({ landing }: { landing: ModelLanding }) => {
               Дарим {NEW_USER_BONUS_TERMS_RU} — хватит на первые вопросы. Карта
               не нужна.
             </p>
-            <Link
+            <TrackedLink
               className={`inline-flex items-center justify-center rounded-full px-8 py-4 font-semibold text-lg text-white shadow-lg transition-shadow hover:shadow-xl ${accent.primaryButton}`}
               href="/register"
+              placement="model_landing_cta"
               prefetch={false}
             >
               {landingRegisterLink.label}
-            </Link>
+            </TrackedLink>
             <p className="mt-5 text-sm text-zinc-500">
               Без VPN · Оплата в рублях · Отмена в любой момент
             </p>
