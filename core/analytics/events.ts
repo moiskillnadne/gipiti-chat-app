@@ -1,0 +1,68 @@
+import { z } from "zod/v4";
+
+/**
+ * The catalogue of analytics events: the only place an event is defined.
+ *
+ * Rules:
+ * - A name is `object_action` in snake_case, past tense, at most 64 characters.
+ * - Props are flat: only string, number and boolean values.
+ * - No personal data in props: no email, message text or file names.
+ * - Every schema is strict, so a stray key is a bug, not silent data.
+ */
+
+const identifier = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[a-z][a-z0-9_]*$/);
+
+const checkoutKind = z.enum(["subscription", "topup"]);
+const paywallSurface = z.enum(["quota_dialog", "spend_banner"]);
+
+export const analyticsEventSchemas = {
+  signup_cta_clicked: z.strictObject({ placement: identifier }),
+  signup_completed: z.strictObject({}),
+  signup_failed: z.strictObject({ reason: identifier }),
+  login_completed: z.strictObject({}),
+  email_verified: z.strictObject({}),
+  message_sent: z.strictObject({
+    modelId: z.string().max(128),
+    mode: z.enum(["text", "image", "video"]),
+    isFirstInChat: z.boolean(),
+    hasAttachments: z.boolean(),
+  }),
+  paywall_shown: z.strictObject({
+    surface: paywallSurface,
+    threshold: z.number().optional(),
+  }),
+  paywall_cta_clicked: z.strictObject({ surface: paywallSurface }),
+  checkout_started: z.strictObject({
+    kind: checkoutKind,
+    planCode: z.string().max(64).optional(),
+    amountMinor: z.number().int().optional(),
+  }),
+  checkout_widget_opened: z.strictObject({ kind: checkoutKind }),
+  checkout_abandoned: z.strictObject({ kind: checkoutKind }),
+  payment_failed: z.strictObject({
+    kind: checkoutKind,
+    stage: z.enum(["widget", "poll"]),
+    failureCode: identifier.optional(),
+  }),
+  payment_succeeded: z.strictObject({
+    kind: checkoutKind,
+    amountMinor: z.number().int(),
+    currencyCode: z.string().length(3),
+  }),
+};
+
+export type AnalyticsEventSchemas = typeof analyticsEventSchemas;
+
+export type AnalyticsEventName = keyof AnalyticsEventSchemas;
+
+export type AnalyticsEventProps<Name extends AnalyticsEventName> = z.infer<
+  AnalyticsEventSchemas[Name]
+>;
+
+export const ANALYTICS_EVENT_NAMES = Object.keys(
+  analyticsEventSchemas
+) as AnalyticsEventName[];
