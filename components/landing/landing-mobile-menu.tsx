@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Dialog } from "radix-ui";
 import { useEffect, useState } from "react";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 import { isLandingSectionLink } from "@/lib/marketing/landing-links";
 import {
   type LandingNavLink,
@@ -106,13 +107,14 @@ export const LandingMobileMenu = () => {
 
             <div className="mt-auto flex flex-col gap-3 pt-8">
               <Dialog.Close asChild>
-                <Link
+                <TrackedLink
                   className="inline-flex min-h-12 items-center justify-center rounded-full bg-gradient-to-r from-indigo-600 to-purple-600 px-5 font-medium text-base text-white"
                   href={landingRegisterLink.href}
+                  placement="landing_mobile_menu"
                   prefetch={false}
                 >
                   {landingRegisterLink.label}
-                </Link>
+                </TrackedLink>
               </Dialog.Close>
               <Dialog.Close asChild>
                 <Link

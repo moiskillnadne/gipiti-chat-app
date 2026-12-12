@@ -72,6 +72,8 @@ type SettledSendParams = {
     wasChatEmpty: boolean
   ) => OutgoingMessage;
   messageCountRef: RefObject<number>;
+  /** Called with each new user message right before it is sent. */
+  onMessageSend?: (message: OutgoingMessage, wasChatEmpty: boolean) => void;
 };
 
 export const useSettledSend = ({
@@ -79,6 +81,7 @@ export const useSettledSend = ({
   sendMessage,
   trackSubmission,
   messageCountRef,
+  onMessageSend,
 }: SettledSendParams): ((message: OutgoingMessage) => Promise<void>) => {
   const { cancelAndSettle, noteRemovedAnswers } = reconnect;
 
@@ -86,9 +89,9 @@ export const useSettledSend = ({
     async (message: OutgoingMessage) => {
       await cancelAndSettle();
       noteRemovedAnswers([]);
-      return sendMessage(
-        trackSubmission(message, messageCountRef.current === 0)
-      );
+      const wasChatEmpty = messageCountRef.current === 0;
+      onMessageSend?.(message, wasChatEmpty);
+      return sendMessage(trackSubmission(message, wasChatEmpty));
     },
     [
       cancelAndSettle,
@@ -96,6 +99,7 @@ export const useSettledSend = ({
       sendMessage,
       trackSubmission,
       messageCountRef,
+      onMessageSend,
     ]
   );
 };

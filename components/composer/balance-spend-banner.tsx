@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import Link from "next/link";
+import { track } from "@/client/shared/analytics/analytics";
 import type { SpendThreshold } from "@/hooks/use-spend-banner";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
@@ -53,6 +54,9 @@ export const BalanceSpendBanner = ({
         <Link
           className="shrink-0 whitespace-nowrap font-medium text-[13.5px] text-ink underline decoration-rule-strong underline-offset-[3px] transition-colors duration-fast ease-canon hover:decoration-ink"
           href="/subscription"
+          onClick={() =>
+            track("paywall_cta_clicked", { surface: "spend_banner" })
+          }
         >
           {t("cta")}
         </Link>

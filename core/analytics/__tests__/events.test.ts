@@ -23,6 +23,7 @@ const validSamples = {
   checkout_started: { kind: "topup", amountMinor: 10_000 },
   checkout_widget_opened: { kind: "subscription" },
   checkout_abandoned: { kind: "topup" },
+  payment_unconfirmed: { kind: "subscription" },
   payment_failed: { kind: "topup", stage: "poll", failureCode: "declined" },
   payment_succeeded: {
     kind: "topup",

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 
 import { developersHero } from "@/lib/marketing/developers-content";
 
@@ -35,13 +36,14 @@ export const DevelopersHero = () => (
           {developersHero.lede}
         </p>
         <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center">
-          <Link
+          <TrackedLink
             className={PRIMARY_BUTTON}
             href={developersHero.primaryAction.href}
+            placement="developers_hero"
             prefetch={false}
           >
             {developersHero.primaryAction.label}
-          </Link>
+          </TrackedLink>
           <Link
             className={SECONDARY_BUTTON}
             href={developersHero.secondaryAction.href}

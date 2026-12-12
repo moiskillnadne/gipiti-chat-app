@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 
 import { landingPricingLink } from "@/lib/marketing/landing-nav-links";
 import type { ModelLanding } from "@/lib/marketing/model-landings/types";
@@ -59,13 +60,14 @@ export const ModelLandingHero = ({ landing }: { landing: ModelLanding }) => {
               {landing.sub}
             </p>
             <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center">
-              <Link
+              <TrackedLink
                 className={`inline-flex items-center justify-center rounded-full px-8 py-4 font-semibold text-lg text-white shadow-lg transition-shadow hover:shadow-xl ${accent.primaryButton}`}
                 href="/register"
+                placement="model_landing_hero"
                 prefetch={false}
               >
                 {landing.ctaMain}
-              </Link>
+              </TrackedLink>
               <Link
                 className="inline-flex items-center justify-center rounded-full border border-zinc-700 px-7 py-4 font-medium text-base text-zinc-200 transition-colors hover:border-zinc-500"
                 href={landingPricingLink.href}

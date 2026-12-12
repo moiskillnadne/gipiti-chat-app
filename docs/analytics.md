@@ -32,23 +32,43 @@ sinks. Call sites never name a tool.
 
 ## Event catalogue
 
-| Event | Props |
-|---|---|
-| `signup_cta_clicked` | `placement` |
-| `signup_completed` | none |
-| `signup_failed` | `reason` |
-| `login_completed` | none |
-| `email_verified` | none |
-| `message_sent` | `modelId`, `mode` (`text` / `image` / `video`), `isFirstInChat`, `hasAttachments` |
-| `paywall_shown` | `surface` (`quota_dialog` / `spend_banner`), `threshold?` |
-| `paywall_cta_clicked` | `surface` |
-| `checkout_started` | `kind` (`subscription` / `topup`), `planCode?`, `amountMinor?` |
-| `checkout_widget_opened` | `kind` |
-| `checkout_abandoned` | `kind` |
-| `payment_failed` | `kind`, `stage` (`widget` / `poll`), `failureCode?` |
-| `payment_succeeded` | `kind`, `amountMinor`, `currencyCode` |
+| Event | Props | Where it fires |
+|---|---|---|
+| `signup_cta_clicked` | `placement` | `TrackedLink` (`components/analytics/tracked-link.tsx`) on every `/register` link of `components/landing/*` and `components/models/*`; `onClick` of the `<a>` in `components/blog/blog-cta.tsx`. Placements: `landing_nav`, `landing_mobile_menu`, `landing_hero`, `landing_pricing`, `landing_cta`, `landing_benefits`, `landing_features`, `landing_footer`, `models_hero`, `models_type_hero`, `models_cta`, `model_landing_hero`, `model_landing_cta`, `developers_hero`, `developers_cta`, `blog_cta` |
+| `signup_completed` | none | `register-page-client.tsx`, effect on the action result (`status: "success"`) |
+| `signup_failed` | `reason` | same effect, any other status except `idle` / `in_progress` (`user_exists`, `rate_limited`, `disposable_email`, `invalid_data`, `failed`) |
+| `login_completed` | none | `login-page-client.tsx`, the success effect |
+| `email_verified` | none | `verify-email-client.tsx`, `verifyState.status === "success"` (not `already_verified`) |
+| `message_sent` | `modelId`, `mode` (`text` / `image` / `video`), `isFirstInChat`, `hasAttachments` | `useSettledSend` (`components/use-settled-actions.ts`) via `onMessageSend` from `components/chat.tsx`; props from `buildMessageSentProps` |
+| `paywall_shown` | `surface` (`quota_dialog` / `spend_banner`), `threshold?` | `onQuotaExceeded` in `components/chat.tsx`; `hooks/use-spend-banner.ts` (through `trackOnce`, key epoch + threshold) |
+| `paywall_cta_clicked` | `surface` | the quota dialog action in `components/chat.tsx` (before the navigation); the link in `components/composer/balance-spend-banner.tsx` |
+| `checkout_started` | `kind` (`subscription` / `topup`), `planCode?`, `amountMinor?` | start of `subscribe` in `use-payment.ts`; start of `handleSubmit` in `top-up-dialog.tsx` |
+| `checkout_widget_opened` | `kind` | right after `openPaymentWidget` in both |
+| `checkout_abandoned` | `kind` | the user closed the widget: `onFail` with CloudPayments' reason `User has cancelled` (the reason is never sent), or `onComplete` with no success when neither `onSuccess` nor `onFail` ran. For SBP / T-Pay / SberPay the widget can close before the payment completes, so it may precede a `payment_succeeded` of the same attempt: read abandonment per attempt with that in mind |
+| `payment_failed` | `kind`, `stage` (`widget` / `poll`), `failureCode?` | widget `onFail` for any reason other than a cancel (`stage: "widget"`, no code: the reason is free text); subscription poll `failed` / `expired` (`stage: "poll"`, `failureCode` the intent's code or the outcome name). Top-up has no poll failure: its `failed` / `expired` are not final |
+| `payment_unconfirmed` | `kind` | the subscription poll ended `timed_out` (30 s without a confirmation); the payment may still succeed through a late webhook, so it is not a failure. Once per intent and browser (`trackOnce`, `scope: "browser"`) |
+| `payment_succeeded` | `kind`, `amountMinor`, `currencyCode` | poll `succeeded` in `use-payment.ts` (also redirect recovery) and in the top-up poll, `checkStatusOnce` (recheck, dropped-flow recovery); once per intent id and browser (`trackOnce`, `scope: "browser"`: a bank app returning into a new tab does not report twice) |
 
-The schemas exist; call sites are added in stage 2.
+`payment_succeeded` on the client means "the browser saw the payment succeed".
+The exact money facts stay in `Transaction`; the funnel counts payments from
+there, not from this event.
+
+An edited or regenerated message is not a `message_sent`; only a new user message
+is. `blog_cta` and the quota dialog's `paywall_cta_clicked` fire right before a
+full page load, so Metrika may lose some of them (the stage 3 beacon sink does
+not have that problem).
+
+`trackOnce(key, fire, { scope })` (`client/shared/analytics/track-once.ts`) guards an event
+that an effect or a recovery path can repeat with a `sessionStorage` marker (`scope: "tab"`, the default) or a `localStorage` one (`scope: "browser"`); a
+storage error means "fire anyway".
+
+## Metrika goals to create
+
+One "JavaScript event" goal per event name, identifier = the name: `signup_cta_clicked`,
+`signup_completed`, `signup_failed`, `login_completed`, `email_verified`,
+`message_sent`, `paywall_shown`, `paywall_cta_clicked`, `checkout_started`,
+`checkout_widget_opened`, `checkout_abandoned`, `payment_failed`,
+`payment_unconfirmed`, `payment_succeeded`. A goal counts only from its creation.
 
 ## How to add an event
 
@@ -114,7 +134,7 @@ debug sink pushes every track, page and identify entry into it.
 ## Stages
 
 1. Core and Metrika (this layer).
-2. Funnel call sites, `TrackedLink`, e2e test.
+2. Funnel call sites, `TrackedLink`, e2e test (`tests/e2e/analytics.test.ts`).
 3. First-party sink, `POST /api/v1/journal`, table `AnalyticsEvent`.
 4. Funnel page in `../admin-dashboard`.
 5. Events for other flows.
