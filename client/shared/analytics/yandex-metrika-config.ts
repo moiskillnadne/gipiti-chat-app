@@ -1,0 +1,1 @@
+export const YANDEX_METRIKA_COUNTER_ID = 106_642_682;

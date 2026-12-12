@@ -3,33 +3,40 @@
 "use client";
 
 import Script from "next/script";
+import { YANDEX_METRIKA_COUNTER_ID } from "@/client/shared/analytics/yandex-metrika-config";
+
+const INIT_OPTIONS = `{ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true}`;
+
+// The queue stub and `init` run before hydration (`beforeInteractive`, which
+// Next honours from a component rendered by the root layout), so `ym` exists
+// before any React effect: goals and hits sent by the analytics layer from the
+// first effects wait in Metrika's own queue until the tag loads.
+const QUEUE_AND_INIT_SCRIPT = `
+  window.ym = window.ym || function(){(window.ym.a = window.ym.a || []).push(arguments)};
+  window.ym.l = 1*new Date();
+  ym(${YANDEX_METRIKA_COUNTER_ID}, 'init', ${INIT_OPTIONS});`;
 
 export function YandexMetrika() {
   return (
     <>
       <Script
         // biome-ignore lint/security/noDangerouslySetInnerHtml: Required for Yandex Metrika initialization script
-        dangerouslySetInnerHTML={{
-          __html: `
-             (function(m,e,t,r,i,k,a){
-        m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
-        m[i].l=1*new Date();
-        for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
-        k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
-      })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=106642682', 'ym');
-
-      ym(106642682, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});`,
-        }}
-        id="yandex-metrika"
+        dangerouslySetInnerHTML={{ __html: QUEUE_AND_INIT_SCRIPT }}
+        id="yandex-metrika-init"
+        strategy="beforeInteractive"
+      />
+      <Script
+        id="yandex-metrika-tag"
         // The 250 KB tag (webvisor included) used to run right as the page
         // hydrated; after `load` it no longer competes with first paint.
+        src={`https://mc.yandex.ru/metrika/tag.js?id=${YANDEX_METRIKA_COUNTER_ID}`}
         strategy="lazyOnload"
       />
       <noscript>
         <div>
           <img
             alt=""
-            src="https://mc.yandex.ru/watch/106642682"
+            src={`https://mc.yandex.ru/watch/${YANDEX_METRIKA_COUNTER_ID}`}
             style={{ position: "absolute", left: "-9999px" }}
           />
         </div>

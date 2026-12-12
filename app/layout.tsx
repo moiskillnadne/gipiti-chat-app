@@ -4,11 +4,13 @@ import { VercelToolbar } from "@vercel/toolbar/next";
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Geist_Mono, Rubik } from "next/font/google";
 import { Toaster } from "sonner";
+import { AnalyticsPageViews } from "@/components/analytics/analytics-page-views";
 import { DomMutationGuard } from "@/components/dom-mutation-guard";
 import { ErrorLogger } from "@/components/error-logger";
 import { ReducedMotionConfig } from "@/components/reduced-motion-config";
 import { UtmCapture } from "@/components/utm-capture";
 import { YandexMetrika } from "@/components/yandex-metrika";
+import { isProductionDeployment } from "@/server/env";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -123,11 +125,12 @@ export default function RootLayout({
         <DomMutationGuard />
         <ErrorLogger />
         <UtmCapture />
+        <AnalyticsPageViews />
         <SpeedInsights />
         <Toaster position="top-center" />
         <ReducedMotionConfig>{children}</ReducedMotionConfig>
         <Analytics />
-        <YandexMetrika />
+        {isProductionDeployment && <YandexMetrika />}
         {shouldInjectToolbar && <VercelToolbar />}
       </body>
     </html>

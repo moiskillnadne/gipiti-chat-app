@@ -9,3 +9,6 @@ export const isDevelopmentEnvironment = process.env.NODE_ENV === "development";
  */
 export const isGeminiSignatureDebugEnabled =
   process.env.DEBUG_GEMINI_SIGNATURES === "true";
+
+/** True on the Vercel production deployment only (not previews, not local). */
+export const isProductionDeployment = process.env.VERCEL_ENV === "production";

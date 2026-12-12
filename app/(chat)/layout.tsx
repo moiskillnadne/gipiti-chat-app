@@ -1,5 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { SessionProvider } from "next-auth/react";
+import { Suspense } from "react";
+import { AnalyticsIdentityLoader } from "@/app/_components/analytics-identity-loader";
 import { AppSidebar } from "@/components/app-sidebar";
 import { DataStreamProvider } from "@/components/data-stream-provider";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -36,6 +38,9 @@ export default async function Layout({
 
   return (
     <SessionProvider>
+      <Suspense fallback={null}>
+        <AnalyticsIdentityLoader />
+      </Suspense>
       <BlobReadProvider front={blobReadFront}>
         <DataStreamProvider>
           <ProjectProvider initialProjectId={projectId}>

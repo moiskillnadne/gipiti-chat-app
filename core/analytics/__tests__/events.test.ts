@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import {
+  ANALYTICS_EVENT_NAMES,
+  analyticsEventSchemas,
+} from "@/core/analytics/events";
+
+const SNAKE_CASE_PATTERN = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/;
+
+const validSamples = {
+  signup_cta_clicked: { placement: "hero" },
+  signup_completed: {},
+  signup_failed: { reason: "user_exists" },
+  login_completed: {},
+  email_verified: {},
+  message_sent: {
+    modelId: "gpt-6-luna",
+    mode: "text",
+    isFirstInChat: true,
+    hasAttachments: false,
+  },
+  paywall_shown: { surface: "quota_dialog", threshold: 0.5 },
+  paywall_cta_clicked: { surface: "spend_banner" },
+  checkout_started: { kind: "topup", amountMinor: 10_000 },
+  checkout_widget_opened: { kind: "subscription" },
+  checkout_abandoned: { kind: "topup" },
+  payment_failed: { kind: "topup", stage: "poll", failureCode: "declined" },
+  payment_succeeded: {
+    kind: "topup",
+    amountMinor: 10_000,
+    currencyCode: "RUB",
+  },
+} as const;
+
+describe("analytics event catalogue", () => {
+  it("names every event in snake_case with at most 64 characters", () => {
+    for (const name of ANALYTICS_EVENT_NAMES) {
+      expect(name).toMatch(SNAKE_CASE_PATTERN);
+      expect(name.length).toBeLessThanOrEqual(64);
+    }
+  });
+
+  it("has a valid sample for every event", () => {
+    expect(Object.keys(validSamples).sort()).toEqual(
+      [...ANALYTICS_EVENT_NAMES].sort()
+    );
+  });
+
+  it.each(ANALYTICS_EVENT_NAMES)("%s accepts its sample", (name) => {
+    const result = analyticsEventSchemas[name].safeParse(validSamples[name]);
+
+    expect(result.success).toBe(true);
+  });
+
+  it.each(ANALYTICS_EVENT_NAMES)("%s rejects an unknown key", (name) => {
+    const result = analyticsEventSchemas[name].safeParse({
+      ...validSamples[name],
+      extra: "x",
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it.each(ANALYTICS_EVENT_NAMES)("%s rejects nested values", (name) => {
+    const key = Object.keys(validSamples[name])[0] ?? "extra";
+    const result = analyticsEventSchemas[name].safeParse({
+      ...validSamples[name],
+      [key]: { nested: true },
+    });
+
+    expect(result.success).toBe(false);
+  });
+});

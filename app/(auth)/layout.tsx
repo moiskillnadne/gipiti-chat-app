@@ -1,4 +1,5 @@
 import { SessionProvider } from "next-auth/react";
+import { AnalyticsIdentity } from "@/components/analytics/analytics-identity";
 
 // Login/register/manage-subscription read the session on the client. Keeping
 // the provider here (not in the root layout) spares public pages the
@@ -8,5 +9,10 @@ export default function AuthLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <SessionProvider>{children}</SessionProvider>;
+  return (
+    <SessionProvider>
+      <AnalyticsIdentity />
+      {children}
+    </SessionProvider>
+  );
 }
