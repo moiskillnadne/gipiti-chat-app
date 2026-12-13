@@ -1,5 +1,5 @@
 import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
-import { streamText } from "ai";
+import { type ModelMessage, streamText } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -96,12 +96,35 @@ const buildModel = () =>
     }),
   });
 
+const INLINE_IMAGE_BYTES = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4]);
+
+const inlineImageMessages: ModelMessage[] = [
+  {
+    role: "user",
+    content: [
+      { type: "text", text: "look" },
+      {
+        type: "file",
+        mediaType: "image/png",
+        data: { type: "data", data: INLINE_IMAGE_BYTES },
+      },
+    ],
+  },
+];
+
 const runTurn = async (
   telemetry: ReturnType<typeof buildTextTurnTelemetry>
 ) => {
   const result = streamText({ model: buildModel(), prompt: "hi", telemetry });
   await result.text;
 };
+
+const recordedPromptAttributes = (spans: RecordedSpan[]): unknown[] =>
+  spans.flatMap((span) =>
+    Object.keys(span.attributes)
+      .filter((key) => key.startsWith("ai.prompt"))
+      .map((key) => span.attributes[key])
+  );
 
 describe("buildTextTurnTelemetry", () => {
   beforeEach(() => {
@@ -145,5 +168,36 @@ describe("buildTextTurnTelemetry", () => {
 
     // Assert
     expect(spans).toEqual([]);
+  });
+
+  it("records the prompt by default", async () => {
+    // Arrange
+    const { tracer, spans } = createRecordingTracer();
+
+    // Act
+    await runTurn(buildTextTurnTelemetry(tracer));
+
+    // Assert
+    expect(recordedPromptAttributes(spans).length).toBeGreaterThan(0);
+  });
+
+  it("records no prompt when inputs are turned off, so inline bytes are not copied", async () => {
+    // Arrange
+    const { tracer, spans } = createRecordingTracer();
+    const telemetry = buildTextTurnTelemetry(tracer, {
+      shouldRecordInputs: false,
+    });
+
+    // Act
+    const result = streamText({
+      model: buildModel(),
+      messages: inlineImageMessages,
+      telemetry,
+    });
+    await result.text;
+
+    // Assert
+    expect(spans.length).toBeGreaterThan(0);
+    expect(recordedPromptAttributes(spans)).toEqual([]);
   });
 });

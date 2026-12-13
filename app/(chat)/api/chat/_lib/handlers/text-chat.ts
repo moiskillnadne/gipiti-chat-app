@@ -24,6 +24,7 @@ import { chargeUsageSafe } from "../charge";
 import { buildChatTools } from "../chat-tools";
 import type { ChatTurnContext, StreamWriter } from "../context";
 import { prepareFinalStep } from "../final-step";
+import { hasInlineFileData } from "../inline-file-data";
 import { adaptUiChunksForClients } from "../legacy-ui-chunks";
 import { buildModelMessages } from "../model-messages";
 import { toStreamErrorCode } from "../stream-error-code";
@@ -281,6 +282,7 @@ async function streamTextTurn(
     chatId: ctx.chatId,
     requestHints: ctx.requestHints,
     projectContext: ctx.projectContext,
+    abortSignal: ctx.turnAbort.signal,
   });
 
   // Resolve the most recent image in the conversation so the generateImage tool
@@ -459,7 +461,9 @@ async function streamTextTurn(
     prepareStep: ({ stepNumber, messages }) =>
       prepareFinalStep({ stepNumber, stepLimit, messages }),
     tools: chatTools,
-    telemetry: buildTextTurnTelemetry(),
+    telemetry: buildTextTurnTelemetry(undefined, {
+      shouldRecordInputs: !hasInlineFileData(chatMessages),
+    }),
     onEnd: async ({ finalStep, usage: turnUsage, steps }) => {
       // `turnUsage` is the sum over all steps and only decides whether the turn
       // used anything. The charge and the stored record must stay what they were

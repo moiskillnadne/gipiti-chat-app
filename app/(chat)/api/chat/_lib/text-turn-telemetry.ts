@@ -22,13 +22,17 @@ const sharedIntegration = new LegacyOpenTelemetry();
  * integration; `LegacyOpenTelemetry` keeps the SDK 6 span names (`ai.streamText`,
  * `ai.streamText.doStream`, `ai.toolCall`). It is passed per call, never through
  * `registerTelemetry`, so no other `ai` call in the process starts tracing.
- * `tracer` is for tests.
+ * `tracer` is for tests. Inputs are not recorded when `shouldRecordInputs` is
+ * false (a turn with inline image bytes: the integration would base64-encode
+ * them into every step's span).
  */
 export const buildTextTurnTelemetry = (
-  tracer?: TextTurnTracer
+  tracer?: TextTurnTracer,
+  { shouldRecordInputs = true }: { shouldRecordInputs?: boolean } = {}
 ): TelemetryOptions => ({
   isEnabled: isProductionEnvironment,
   functionId: "stream-text",
+  ...(shouldRecordInputs ? {} : { recordInputs: false }),
   integrations: tracer
     ? new LegacyOpenTelemetry({ tracer })
     : sharedIntegration,
