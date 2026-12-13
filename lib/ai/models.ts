@@ -568,7 +568,8 @@ const GPT5_THINKING_CONFIG: ThinkingEffortConfig = {
 // GPT-6.1 Sol and GPT-6 Astra have no "none" level. The gateway still accepts
 // `reasoningEffort: "none"` for them, but probing showed it is silently treated
 // as the default effort (same reasoning tokens and cost as "medium"), so a
-// "none" option would be a placebo picker.
+// "none" option would be a placebo picker. For GPT-6.3 Astra the gateway rejects
+// `none` with a 400 (probe 2026-12-13), so the picker must not offer it either.
 const GPT6_ALWAYS_REASONING_THINKING_CONFIG: ThinkingEffortConfig = {
   type: "effort",
   values: ["auto", "low", "medium", "high"] as const,
@@ -652,6 +653,18 @@ export const chatModels: ChatModel[] = [
     id: "gpt-6.2-sol",
     name: "gpt62Sol.name",
     description: "gpt62Sol.description",
+    provider: "openai",
+    capabilities: {
+      reasoning: true,
+      attachments: true,
+    },
+    showInUI: true,
+    thinkingConfig: GPT6_ALWAYS_REASONING_THINKING_CONFIG,
+  },
+  {
+    id: "gpt-6.3-astra",
+    name: "gpt63Astra.name",
+    description: "gpt63Astra.description",
     provider: "openai",
     capabilities: {
       reasoning: true,
@@ -2453,6 +2466,7 @@ export const DEFAULT_REASONING_SUMMARY: ReasoningSummary = "auto";
 
 export const openaiModelIds = [
   "gpt-6.2-sol",
+  "gpt-6.3-astra",
   "gpt-6.2-astra",
   "gpt-6.1-terra",
   "gpt-6.1-sol",

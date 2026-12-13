@@ -22,6 +22,7 @@ import type {
 
 // Text landings
 export const GPT62_SOL_SLUG = "gpt-6-2-sol";
+export const GPT63_ASTRA_SLUG = "gpt-6-3-astra";
 export const GPT62_ASTRA_SLUG = "gpt-6-2-astra";
 export const GPT61_SOL_SLUG = "gpt-6-1-sol";
 export const GPT61_TERRA_SLUG = "gpt-6-1-terra";

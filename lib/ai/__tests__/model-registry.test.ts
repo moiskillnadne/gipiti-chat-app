@@ -216,15 +216,19 @@ describe("newly added models", () => {
     }
   );
 
-  it.each(["gpt-6.1-sol", "gpt-6-astra", "gpt-6.2-sol", "gpt-6.2-astra"])(
-    "never offers a no-reasoning level for %s",
-    (modelId) => {
-      // The gateway accepts "none" for these models but silently treats it as
-      // the default effort, so the picker option would do nothing.
-      expect(getEffortValues(modelId)).not.toContain("none");
-      expect(getEffortValues(modelId)).toContain("auto");
-    }
-  );
+  it.each([
+    "gpt-6.1-sol",
+    "gpt-6-astra",
+    "gpt-6.2-sol",
+    "gpt-6.2-astra",
+    "gpt-6.3-astra",
+  ])("never offers a no-reasoning level for %s", (modelId) => {
+    // The gateway accepts "none" for most of these models but silently treats
+    // it as the default effort, and rejects it with a 400 for GPT-6.3 Astra,
+    // so the picker option would do nothing or fail.
+    expect(getEffortValues(modelId)).not.toContain("none");
+    expect(getEffortValues(modelId)).toContain("auto");
+  });
 
   it.each(["sonnet-5.5", "fable-5.1", "fable-5.2", "haiku-5.5"])(
     "offers only effort levels the Anthropic API accepts for %s",
@@ -318,6 +322,7 @@ describe("newly added models", () => {
     expect(usesReasoningTagMiddleware("gpt-6-astra")).toBe(true);
     expect(usesReasoningTagMiddleware("gpt-6.2-sol")).toBe(true);
     expect(usesReasoningTagMiddleware("gpt-6.2-astra")).toBe(true);
+    expect(usesReasoningTagMiddleware("gpt-6.3-astra")).toBe(true);
     expect(usesReasoningTagMiddleware("fable-5.2")).toBe(false);
     expect(usesReasoningTagMiddleware("sonnet-5.5")).toBe(false);
     expect(usesReasoningTagMiddleware("fable-5.1")).toBe(false);
@@ -682,4 +687,36 @@ describe("December 2026 models", () => {
       })
     ).toMatchObject({ duration: "4", aspectRatio: "9:16" });
   });
+});
+
+// GPT-6.3 Astra, released 2026-12-11.
+const DECEMBER_GPT_TEXT_MODELS = [
+  { id: "gpt-6.3-astra", gatewayId: "openai/gpt-6.3-astra" },
+] as const;
+
+describe("GPT-6.3 Astra", () => {
+  it.each(DECEMBER_GPT_TEXT_MODELS)(
+    "lists $id in the picker with Russian name and description",
+    ({ id }) => {
+      const model = getModelById(id);
+
+      expect(model?.showInUI).toBe(true);
+      expect(entitlementsByUserType.regular.availableChatModelIds).toContain(
+        id
+      );
+      expect(hasRussianModelText(model?.name ?? "")).toBe(true);
+      expect(hasRussianModelText(model?.description ?? "")).toBe(true);
+    }
+  );
+
+  it.each(DECEMBER_GPT_TEXT_MODELS)(
+    "serves $id through $gatewayId as a reasoning model with attachments",
+    ({ id, gatewayId }) => {
+      expect(myProvider.languageModel(id).modelId).toBe(gatewayId);
+      expect(getModelById(id)?.capabilities?.reasoning).toBe(true);
+      expect(getModelById(id)?.capabilities?.attachments).toBe(true);
+      expect(supportsPdfInput(id)).toBe(true);
+      expect(getEffortValues(id)).toEqual(["auto", "low", "medium", "high"]);
+    }
+  );
 });
