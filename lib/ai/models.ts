@@ -1,7 +1,7 @@
 import type { GoogleGenerativeAIProviderOptions } from "@ai-sdk/google";
 import type { SharedV2ProviderOptions } from "@ai-sdk/provider";
 
-export const DEFAULT_CHAT_MODEL: string = "gpt-6-luna";
+export const DEFAULT_CHAT_MODEL: string = "sonnet-5.5";
 
 export type ChatModelCapabilities = {
   reasoning?: boolean;
