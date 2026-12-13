@@ -63,6 +63,7 @@ export async function getTokenlensCatalog(): Promise<ModelCatalog | undefined> {
 /** Usage with the two legacy token counters TokenLens prices from. */
 export type UsageWithLegacyTokenFields = LanguageModelUsage & {
   cachedInputTokens?: number;
+  cacheWriteTokens?: number;
   reasoningTokens?: number;
 };
 
@@ -79,7 +80,81 @@ export function withLegacyTokenFields(
   return {
     ...usage,
     cachedInputTokens: usage.inputTokenDetails?.cacheReadTokens,
+    cacheWriteTokens: usage.inputTokenDetails?.cacheWriteTokens,
     reasoningTokens: usage.outputTokenDetails?.reasoningTokens,
+  };
+}
+
+/** Prompt tokens of a turn by how the provider's prompt cache served them. */
+export type CacheUsageSummary = {
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  noCacheTokens: number;
+};
+
+/**
+ * Sum the prompt-cache usage over ALL steps of a turn: every step is one billed
+ * provider request. A missing value counts as 0. When a step does not report
+ * `noCacheTokens`, it is the input that was neither read from nor written to
+ * the cache.
+ */
+export function summarizeCacheUsage(
+  stepUsages: readonly LanguageModelUsage[]
+): CacheUsageSummary {
+  const summary: CacheUsageSummary = {
+    inputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    noCacheTokens: 0,
+  };
+  for (const usage of stepUsages) {
+    const inputTokens = usage.inputTokens ?? 0;
+    const cacheReadTokens = usage.inputTokenDetails?.cacheReadTokens ?? 0;
+    const cacheWriteTokens = usage.inputTokenDetails?.cacheWriteTokens ?? 0;
+    summary.inputTokens += inputTokens;
+    summary.cacheReadTokens += cacheReadTokens;
+    summary.cacheWriteTokens += cacheWriteTokens;
+    summary.noCacheTokens +=
+      usage.inputTokenDetails?.noCacheTokens ??
+      Math.max(0, inputTokens - cacheReadTokens - cacheWriteTokens);
+  }
+  return summary;
+}
+
+/** What the gateway says about where a step was routed (all fields may be null). */
+export type GatewayRoutingFacts = {
+  finalProvider: string | null;
+  clientSessionIdSource: string | null;
+  isAffinityPinned: boolean | null;
+  affinityPinnedProvider: string | null;
+};
+
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+
+const asString = (value: unknown): string | null =>
+  typeof value === "string" ? value : null;
+
+/**
+ * Read `providerMetadata.gateway.routing` of a step. Everything is `unknown`
+ * at runtime, so anything that is not the expected primitive becomes null.
+ */
+export function readGatewayRouting(
+  providerMetadata: unknown
+): GatewayRoutingFacts {
+  const routing = asRecord(
+    asRecord(asRecord(providerMetadata)?.gateway)?.routing
+  );
+  const affinity = asRecord(routing?.affinity);
+  return {
+    finalProvider: asString(routing?.finalProvider),
+    clientSessionIdSource: asString(routing?.clientSessionIdSource),
+    isAffinityPinned:
+      typeof affinity?.pinned === "boolean" ? affinity.pinned : null,
+    affinityPinnedProvider: asString(affinity?.pinnedProvider),
   };
 }
 

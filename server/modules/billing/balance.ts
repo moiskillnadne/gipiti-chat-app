@@ -47,7 +47,21 @@ type TransactionMetadata = {
   debtAmount?: number;
   /** `debt_repayment`: the minor units moved from the subscription pool to the debt. */
   repaidAmount?: number;
+  /** Usage debit of a text turn: prompt tokens, summed over the turn's steps. */
+  inputTokens?: number;
+  /** Of `inputTokens`, read from the provider's prompt cache. */
+  cacheReadTokens?: number;
+  /** Of `inputTokens`, written to the provider's prompt cache. */
+  cacheWriteTokens?: number;
+  /** Of `inputTokens`, billed uncached. */
+  noCacheTokens?: number;
 };
+
+/** Prompt-cache token sums of a turn, stored in the `usage_debit` metadata. */
+export type ChargeTokenUsage = Pick<
+  TransactionMetadata,
+  "inputTokens" | "cacheReadTokens" | "cacheWriteTokens" | "noCacheTokens"
+>;
 
 type BalanceChangeResult = {
   amount: number;
@@ -141,6 +155,7 @@ export async function chargeUsage({
   markup = USAGE_MARKUP,
   reference,
   debtLimitMajorUnits = 0,
+  tokenUsage,
 }: {
   userId: string;
   usdCost: number;
@@ -154,6 +169,8 @@ export async function chargeUsage({
   reference?: { type: string; id: string };
   /** How far below zero the top-up pool may go, in major units. */
   debtLimitMajorUnits?: number;
+  /** Token counts of the turn; written to the row's metadata only when given. */
+  tokenUsage?: ChargeTokenUsage;
 }): Promise<BalanceChangeResult | null> {
   if (usdCost <= 0) {
     return null;
@@ -212,7 +229,7 @@ export async function chargeUsage({
       topupAmount: row.topupAmount,
       debtLimitMinor,
     });
-    const chargeMetadata: TransactionMetadata | undefined =
+    const floorMetadata: TransactionMetadata | undefined =
       shortfallAmount > 0 || debtAmount > 0
         ? {
             requestedAmount: amount,
@@ -220,6 +237,9 @@ export async function chargeUsage({
             ...(debtAmount > 0 ? { debtAmount } : {}),
           }
         : undefined;
+    const chargeMetadata: TransactionMetadata | undefined = tokenUsage
+      ? { ...floorMetadata, ...tokenUsage }
+      : floorMetadata;
 
     await tx
       .update(balance)

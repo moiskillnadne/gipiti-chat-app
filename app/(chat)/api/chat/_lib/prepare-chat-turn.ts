@@ -60,7 +60,7 @@ const isModelContentPart = (part: ChatPart): boolean =>
  *     reasoning-only message is not valid assistant content) nor blank text
  *     parts; the data parts themselves are ignored by `convertToModelMessages`.
  */
-function sanitizeHistory(messages: ChatMessage[]): ChatMessage[] {
+export function sanitizeHistory(messages: ChatMessage[]): ChatMessage[] {
   const sanitized: ChatMessage[] = [];
 
   for (const message of messages) {
@@ -90,6 +90,32 @@ function sanitizeHistory(messages: ChatMessage[]): ChatMessage[] {
   }
 
   return sanitized;
+}
+
+/**
+ * Whole seconds between the latest stored message other than the one being
+ * sent and `now`; null when the chat has no other message. Read from the
+ * history that is already loaded, for the `[chat-cache]` log.
+ */
+function getSecondsSincePreviousMessage(
+  storedMessages: { id: string; createdAt: Date }[],
+  currentMessageId: string,
+  now: Date
+): number | null {
+  const previousTimes = storedMessages
+    .filter((stored) => stored.id !== currentMessageId)
+    .map((stored) => stored.createdAt.getTime());
+  if (previousTimes.length === 0) {
+    return null;
+  }
+  return Math.max(
+    0,
+    Math.round(
+      (now.getTime() -
+        previousTimes.reduce((latest, time) => Math.max(latest, time))) /
+        1000
+    )
+  );
 }
 
 /**
@@ -240,6 +266,12 @@ export async function prepareChatTurn(
     newMessageCreatedAt
   );
 
+  const secondsSincePreviousTurn = getSecondsSincePreviousMessage(
+    messagesFromDb,
+    message.id,
+    newMessageCreatedAt
+  );
+
   const uiMessages = sanitizeHistory([
     ...convertToUIMessages(messagesFromDb),
     message,
@@ -265,6 +297,8 @@ export async function prepareChatTurn(
     streamId,
     message,
     userMessageCreatedAt,
+    secondsSincePreviousTurn,
+    isResend: messagesFromDb.some((stored) => stored.id === message.id),
     turnId: body.turnId ?? message.id,
     uiMessages,
     model,
