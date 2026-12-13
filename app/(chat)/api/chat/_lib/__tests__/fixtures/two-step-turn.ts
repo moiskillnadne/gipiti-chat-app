@@ -91,6 +91,71 @@ export const buildTwoStepModel = ({
     ],
   });
 
+/** What a provider reports when it failed before counting tokens. */
+export const EMPTY_USAGE: LanguageModelV3Usage = {
+  inputTokens: {
+    total: undefined,
+    noCache: undefined,
+    cacheRead: undefined,
+    cacheWrite: undefined,
+  },
+  outputTokens: { total: undefined, text: undefined, reasoning: undefined },
+};
+
+/** Step 1 as in `buildTwoStepModel` (tool call, gateway cost "0.0125"). */
+const stepOnePartsWithCost = (): LanguageModelV3StreamPart[] => [
+  { type: "stream-start", warnings: [] },
+  {
+    type: "tool-call",
+    toolCallId: "call-1",
+    toolName: TEST_TOOL_NAME,
+    input: "{}",
+  },
+  {
+    type: "finish",
+    finishReason: { unified: "tool-calls", raw: "tool_calls" },
+    usage: STEP_ONE_USAGE,
+    providerMetadata: gatewayMetadata("0.0125"),
+  },
+];
+
+/** Step 1 succeeds (cost 0.0125); the request of step 2 is rejected. */
+export const buildStepTwoRequestFailsModel = (): MockLanguageModelV3 => {
+  let callCount = 0;
+  return new MockLanguageModelV3({
+    provider: "test-provider",
+    modelId: TOKENLENS_TEST_MODEL_ID,
+    doStream: () => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve(buildStreamParts(stepOnePartsWithCost()));
+      }
+      return Promise.reject(
+        new Error("Requests ending with a model turn are not supported.")
+      );
+    },
+  });
+};
+
+/** Step 1 succeeds (cost 0.0125); step 2 has an error part, then an error finish. */
+export const buildStepTwoErrorPartModel = (): MockLanguageModelV3 =>
+  new MockLanguageModelV3({
+    provider: "test-provider",
+    modelId: TOKENLENS_TEST_MODEL_ID,
+    doStream: [
+      buildStreamParts(stepOnePartsWithCost()),
+      buildStreamParts([
+        { type: "stream-start", warnings: [] },
+        { type: "error", error: new Error("provider failed") },
+        {
+          type: "finish",
+          finishReason: { unified: "error", raw: undefined },
+          usage: EMPTY_USAGE,
+        },
+      ]),
+    ],
+  });
+
 const buildStreamPartsV4 = (
   parts: LanguageModelV4StreamPart[]
 ): { stream: ReadableStream<LanguageModelV4StreamPart> } => ({

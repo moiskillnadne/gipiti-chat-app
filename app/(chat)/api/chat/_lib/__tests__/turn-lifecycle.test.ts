@@ -26,6 +26,7 @@ import {
   createInFlightStepTracker,
   usageChargeUsd,
 } from "../usage";
+import { EMPTY_USAGE } from "./fixtures/two-step-turn";
 
 const USAGE: LanguageModelV3Usage = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
@@ -351,7 +352,7 @@ describe("turn lifecycle with a real streamText", () => {
     expect(h.outcomes).toEqual(["completed"]);
   });
 
-  it("an error part followed by a normal finish is billed once, by the completion path", async () => {
+  it("error part then finish: reported errored, billed once by completion", async () => {
     const h = setup();
     await h.push(textStart(), textDelta("x"), {
       type: "error",
@@ -363,7 +364,7 @@ describe("turn lifecycle with a real streamText", () => {
     expect(h.billCompleted).toHaveBeenCalledTimes(1);
     expect(h.billErrored).not.toHaveBeenCalled();
     expect(h.billAborted).not.toHaveBeenCalled();
-    expect(h.outcomes).toEqual(["completed"]);
+    expect(h.outcomes).toEqual(["errored"]);
     expect(h.turnAbort.signal.aborted).toBe(false);
   });
 
@@ -902,7 +903,7 @@ describe("billing of a stream error (no stop)", () => {
     expect(h.outcomes).toEqual(["errored"]);
   });
 
-  it("a failed step 2 request that still reaches onFinish is billed once, by the completion path", async () => {
+  it("failed step 2 request reaching onFinish: reported errored, billed once", async () => {
     const quick = tool({
       description: "quick tool",
       inputSchema: z.object({}),
@@ -923,7 +924,96 @@ describe("billing of a stream error (no stop)", () => {
     expect(h.billCompleted).toHaveBeenCalledTimes(1);
     expect(h.billErrored).not.toHaveBeenCalled();
     expect(h.billAborted).not.toHaveBeenCalled();
-    expect(h.outcomes).toEqual(["completed"]);
+    expect(h.outcomes).toEqual(["errored"]);
+  });
+
+  describe("a stream error that still reaches onEnd", () => {
+    const quick = () =>
+      tool({
+        description: "quick tool",
+        inputSchema: z.object({}),
+        execute: () => Promise.resolve("ok"),
+      });
+    const quickCall: LanguageModelV3StreamPart = {
+      type: "tool-call",
+      toolCallId: "q",
+      toolName: "quick",
+      input: "{}",
+    };
+    const errorFinish: LanguageModelV3StreamPart = {
+      type: "finish",
+      finishReason: { unified: "error", raw: undefined },
+      usage: EMPTY_USAGE,
+    };
+
+    /** What happened to the turn, as counts and outcomes. */
+    const summarize = (h: Harness) => ({
+      completedBills: h.billCompleted.mock.calls.length,
+      erroredBills: h.billErrored.mock.calls.length,
+      abortedBills: h.billAborted.mock.calls.length,
+      outcomes: h.outcomes,
+    });
+    const billedOnceByCompletionPath = {
+      completedBills: 1,
+      erroredBills: 0,
+      abortedBills: 0,
+      outcomes: ["errored"],
+    };
+
+    it("step 2 request rejected after a tool step (case A)", async () => {
+      // Arrange
+      const h = setup({ tools: { quick: quick() } });
+      await h.push(quickCall);
+      h.rejectNextRequest(
+        new Error("Requests ending with a model turn are not supported.")
+      );
+
+      // Act
+      await h.push(toolCallsFinish);
+      await h.finished();
+
+      // Assert
+      expect(summarize(h)).toEqual(billedOnceByCompletionPath);
+      await expect(h.settlement.promise).resolves.toBeUndefined();
+    });
+
+    it("step 2 with an error part then an error finish (case C)", async () => {
+      // Arrange
+      const h = setup({ tools: { quick: quick() } });
+      await h.push(quickCall, toolCallsFinish);
+      await until(() => h.calls() === 2);
+
+      // Act
+      await h.push(
+        { type: "error", error: new Error("provider failed") },
+        errorFinish
+      );
+      await h.finished();
+
+      // Assert
+      expect(summarize(h)).toEqual(billedOnceByCompletionPath);
+      await expect(h.settlement.promise).resolves.toBeUndefined();
+    });
+
+    it("a single step with an error part then a finish (case E)", async () => {
+      // Arrange
+      const h = setup();
+
+      // Act
+      await h.push(
+        { type: "error", error: new Error("provider failed") },
+        {
+          type: "finish",
+          finishReason: { unified: "other", raw: undefined },
+          usage: USAGE,
+        }
+      );
+      await h.finished();
+
+      // Assert
+      expect(summarize(h)).toEqual(billedOnceByCompletionPath);
+      await expect(h.settlement.promise).resolves.toBeUndefined();
+    });
   });
 
   it("an error after a stop is billed as stopped, not as errored", async () => {
@@ -1184,7 +1274,43 @@ describe("turn lifecycle callbacks", () => {
       await lifecycle.streamEnded();
 
       expect(billErrored).not.toHaveBeenCalled();
-      expect(onOutcome.mock.calls).toEqual([["completed"]]);
+      expect(onOutcome.mock.calls).toEqual([["errored"]]);
+    });
+
+    it("completed() reports errored after a stream error, else completed", () => {
+      // Arrange
+      const withError = build();
+      const withoutError = build();
+
+      // Act
+      withError.lifecycle.onStreamError();
+      withError.lifecycle.beginFinish({});
+      withError.lifecycle.completed();
+      withoutError.lifecycle.beginFinish({});
+      withoutError.lifecycle.completed();
+
+      // Assert
+      expect(withError.onOutcome.mock.calls).toEqual([["errored"]]);
+      expect(withoutError.onOutcome.mock.calls).toEqual([["completed"]]);
+    });
+
+    it("a stop wins over a stream error: aborted, and onEnd is refused", () => {
+      const turnAbort = createTurnAbort();
+      const onOutcome = vi.fn<(outcome: TurnOutcome) => void>();
+      const lifecycle = createTurnLifecycle({
+        turnAbort,
+        tracker: createInFlightStepTracker(),
+        settlement: createTurnSettlement(),
+        billAborted: () => Promise.resolve(),
+        billErrored: () => Promise.resolve(),
+        onOutcome,
+      });
+
+      turnAbort.requestAbort();
+      lifecycle.onStreamError();
+
+      expect(lifecycle.beginFinish({})).toBe(false);
+      expect(onOutcome.mock.calls).toEqual([["aborted"]]);
     });
 
     it("refuses the normal and stop paths once settled as errored", async () => {

@@ -9,6 +9,8 @@ import { createTurnAbort } from "../turn-abort";
 import { createTurnSettlement } from "../turn-lifecycle";
 import { TOKENLENS_TEST_MODEL_ID } from "./fixtures/tokenlens-catalog";
 import {
+  buildStepTwoErrorPartModel,
+  buildStepTwoRequestFailsModel,
   buildTwoStepModel,
   buildTwoStepModelV4,
   STEP_ONE_USAGE,
@@ -322,5 +324,56 @@ describe("a two-step text turn on a V4 model is charged the same", () => {
     ];
     expect(chargeArgs.usdCost).toBeCloseTo(0.0102, 12);
     expect(ctx.lastUsage.value?.costUSD?.totalUSD).toBeCloseTo(0.0102, 12);
+  });
+});
+
+describe("a text turn whose stream failed after a finished step", () => {
+  const runFailedTurn = async (
+    model: MockLanguageModelV3 | MockLanguageModelV4
+  ): Promise<ChatTurnContext> => {
+    modelHolder.current = model;
+    const ctx = buildContext();
+    const { writer } = buildWriter();
+    await runTextChat(ctx, writer);
+    await ctx.turnSettlement.promise;
+    return ctx;
+  };
+
+  beforeEach(() => {
+    chargeUsageSafeMock.mockReset();
+    chargeUsageSafeMock.mockResolvedValue(undefined);
+    vi.spyOn(console, "info").mockImplementation(vi.fn());
+    vi.spyOn(console, "warn").mockImplementation(vi.fn());
+    vi.spyOn(console, "error").mockImplementation(vi.fn());
+  });
+
+  /** The one charge the turn made: its description and USD cost. */
+  const readSingleCharge = (): { usdCost: number; description: string } => {
+    const [chargeArgs] = chargeUsageSafeMock.mock.calls[0] as [
+      { usdCost: number; description: string },
+    ];
+    return chargeArgs;
+  };
+
+  it("step 2 request rejected: errored, charged once normally", async () => {
+    // Act
+    const ctx = await runFailedTurn(buildStepTwoRequestFailsModel());
+
+    // Assert
+    expect(ctx.turnOutcome).toBe("errored");
+    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
+    expect(readSingleCharge().description).toBe("Chat completion");
+    expect(readSingleCharge().usdCost).toBeCloseTo(0.0125, 12);
+  });
+
+  it("step 2 error part then error finish: errored, charged once normally", async () => {
+    // Act
+    const ctx = await runFailedTurn(buildStepTwoErrorPartModel());
+
+    // Assert
+    expect(ctx.turnOutcome).toBe("errored");
+    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
+    expect(readSingleCharge().description).toBe("Chat completion");
+    expect(readSingleCharge().usdCost).toBeCloseTo(0.0125, 12);
   });
 });

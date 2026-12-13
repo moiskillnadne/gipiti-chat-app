@@ -5,12 +5,15 @@ import type { AbortedTurnStep, InFlightStepTracker } from "./usage";
 
 /**
  * How a turn ended, as far as billing is concerned:
- *  - `completed`: the normal `onEnd` path billed it (media: the handler
- *    reached a terminal state with a result or a failure);
+ *  - `completed`: the normal `onEnd` path billed it and the stream did not
+ *    fail (media: the handler reached a terminal state with a result or a
+ *    failure);
  *  - `aborted`: a text turn's stop path billed it (the persisted message is
  *    interrupted); a media turn's stop cut the provider call, so nothing was
  *    billed and no interrupted mark is added (the card shows as stopped);
- *  - `errored`: the stream failed without a stop; the finished steps were billed;
+ *  - `errored`: the stream failed without a stop; the finished steps were billed,
+ *    by the error path, or by the normal `onEnd` path when the SDK still ran
+ *    `onEnd` (it does when at least one step was recorded);
  *  - `skipped`: stopped before any model request was made; nothing was billed.
  */
 export type TurnOutcome = "completed" | "aborted" | "errored" | "skipped";
@@ -219,8 +222,9 @@ export function createTurnLifecycle({
      * When the user had stopped the turn, the error is an abort that reached
      * the stream as a plain error: bill it as stopped. Otherwise the turn is
      * billed as errored when the stream ends, unless `onEnd` billed it
-     * first: an error part does not always end the turn, and `onEnd` always
-     * completes before the stream ends.
+     * first: the SDK can still run `onEnd` after a stream error when at least
+     * one step was recorded. Such a turn is billed by the normal path and
+     * reports `errored` (see `completed`).
      */
     onStreamError: () => {
       if (turnAbort.signal.aborted) {
@@ -237,7 +241,9 @@ export function createTurnLifecycle({
      * that completed before the stop landed has real usage and is charged
      * normally. Returns true when the caller must
      * bill the turn normally (and then call `completed`); false when the stop
-     * path handled it, or already billed it.
+     * path handled it, or already billed it. It can be true after a stream
+     * error (the SDK still runs `onEnd` when a step was recorded): the billing
+     * is the normal one, only the outcome differs.
      */
     beginFinish: (turnUsage: FinishUsage): boolean => {
       const hasTotalUsage =
@@ -254,9 +260,13 @@ export function createTurnLifecycle({
       return true;
     },
 
-    /** Normal path: the turn has been charged (or the charge failed). */
+    /**
+     * Normal path: the turn has been charged (or the charge failed). The
+     * outcome is `errored` when the stream reported an error without a stop
+     * (the billing is unchanged).
+     */
     completed: () => {
-      onOutcome("completed");
+      onOutcome(streamErrored ? "errored" : "completed");
       settlement.resolve();
     },
 
