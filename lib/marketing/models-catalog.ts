@@ -121,14 +121,24 @@ export const catalogModels: CatalogModel[] = [
     hue: 250,
   },
   {
+    modelId: "gpt-6.3-astra",
+    name: "GPT-6.3 Astra",
+    vendor: "OpenAI",
+    provider: "openai",
+    category: "text",
+    description:
+      "Флагманская модель OpenAI для сложного кода и исследований: проверяет свою работу, читает текст, фото и PDF.",
+    tag: "Новинка",
+    hue: 250,
+  },
+  {
     modelId: "gpt-6.2-astra",
     name: "GPT-6.2 Astra",
     vendor: "OpenAI",
     provider: "openai",
     category: "text",
     description:
-      "Передовая модель OpenAI для сложного кода и профессиональной работы: дешевле GPT-6 Astra на 20%.",
-    tag: "Новинка",
+      "Предыдущая версия Astra: сложный код и профессиональная работа по той же цене, что у GPT-6.3 Astra.",
     hue: 250,
   },
   {
@@ -159,7 +169,7 @@ export const catalogModels: CatalogModel[] = [
     provider: "openai",
     category: "text",
     description:
-      "Предыдущая версия Astra: сложные рассуждения, код и документы. GPT-6.2 Astra стоит на 20% меньше.",
+      "Предыдущая версия Astra: сложные рассуждения, код и документы. GPT-6.3 Astra стоит на 20% меньше.",
     hue: 250,
   },
   {

@@ -17,7 +17,7 @@ import {
   GPT6_ASTRA_SLUG,
   GPT6_LUNA_SLUG,
   GPT6_SOL_SLUG,
-  GPT62_ASTRA_SLUG,
+  GPT63_ASTRA_SLUG,
   GROK_SLUG,
   HAIKU_55_SLUG,
   lawyersAudience,
@@ -142,9 +142,9 @@ export const anthropicLandings: ModelLanding[] = [
         href: `/models/${OPUS_55_SLUG}`,
       },
       {
-        name: "GPT-6.2 Astra",
+        name: "GPT-6.3 Astra",
         tag: "Текст",
-        href: `/models/${GPT62_ASTRA_SLUG}`,
+        href: `/models/${GPT63_ASTRA_SLUG}`,
       },
       {
         name: "Gemini 4 Carbon",
