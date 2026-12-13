@@ -6,6 +6,7 @@ import {
   generateImage as sdkGenerateImage,
   streamText,
 } from "ai";
+import { buildImageUrlPart } from "@/lib/ai/image-file-part";
 import { generateImageGenerationId } from "@/lib/ai/media-upload";
 import {
   getDedicatedImageGatewayModelId,
@@ -16,7 +17,11 @@ import {
   supportsAttachments,
 } from "@/lib/ai/models";
 import { myProvider } from "@/lib/ai/providers";
-import { generateRecraftImage, isRecraftModel } from "@/lib/ai/recraft-client";
+import {
+  generateRecraftImage,
+  isRecraftModel,
+  RECRAFT_PRO_GATEWAY_MODEL_ID,
+} from "@/lib/ai/recraft-client";
 import { resolveLatestImageUrl } from "@/lib/ai/resolve-latest-image";
 import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
 import { getDocumentByGenerationId } from "@/lib/db/query/document/get-document-by-generation-id";
@@ -112,8 +117,8 @@ type ImageEditPrompt = string | { images: Uint8Array[]; text: string };
 
 /**
  * Run an image generation, editing the most recent chat image when one exists.
- * Not every dedicated gateway model accepts image input (e.g. Recraft returns
- * 404 for the edit route), so a failed edit gracefully falls back to plain
+ * Not every dedicated gateway model accepts image input (e.g. Recraft Pro
+ * rejects it with a 400), so a failed edit gracefully falls back to plain
  * text-to-image instead of erroring. With no source image it's a direct
  * text-to-image call. The `{ images, text }` form is the AI SDK v6 edit input.
  */
@@ -273,13 +278,20 @@ const recraftImageProvider: ImageProvider = async ({
       : "Generating image with Recraft..."
   );
 
+  const size = resolveFixedImageSize(
+    RECRAFT_PRO_GATEWAY_MODEL_ID,
+    settings?.aspectRatio
+  );
+
+  // Through the gateway Pro rejects every image input (400), so the edit
+  // attempt always fails and runImageEdit falls back to text-to-image.
   const recraft = await runImageEdit(
     prompt,
     latestImageUrl,
     abortSignal,
     (imagePrompt) =>
       generateRecraftImage(imagePrompt, {
-        aspectRatio: settings?.aspectRatio,
+        size,
         abortSignal,
       })
   );
@@ -323,9 +335,11 @@ const BYTEDANCE_ASPECT_TO_SIZE: Record<string, `${number}x${number}`> = {
 
 /**
  * The shape parameter a dedicated model actually honours. Everything except
- * ByteDance and the fixed-size models (FLUX 3.1 Image, MiniMax H3 Image) takes
- * `aspectRatio`; sending it to Seedream is silently ignored, so those models
- * get the equivalent `size` instead.
+ * ByteDance and the fixed-size models (FLUX 3.1 Image, MiniMax H3 Image; the
+ * table in fixed-image-sizes.ts also holds Recraft V4.1 Pro, which has its own
+ * provider, `recraftImageProvider`) takes `aspectRatio`; sending it to
+ * Seedream is silently ignored, so those models get the equivalent `size`
+ * instead.
  */
 const buildImageShapeParams = (
   gatewayModelId: string,
@@ -334,8 +348,9 @@ const buildImageShapeParams = (
   | { aspectRatio: `${number}:${number}` }
   | { size: `${number}x${number}` }
   | undefined => {
-  // Billed by pixels: always an exact size, on generation and on edits, even
-  // when the ratio is missing or unknown (see fixed-image-sizes.ts).
+  // Billed by pixels or without `aspectRatio` support: always an exact size,
+  // on generation and on edits, even when the ratio is missing or unknown
+  // (see fixed-image-sizes.ts).
   const fixedSize = resolveFixedImageSize(gatewayModelId, aspectRatio);
   if (fixedSize) {
     return { size: fixedSize };
@@ -457,7 +472,7 @@ const multimodalImageProvider: ImageProvider = async ({
           role: "user",
           content: [
             { type: "text", text: prompt },
-            { type: "image", image: new URL(latestImageUrl) },
+            buildImageUrlPart(latestImageUrl),
           ],
         },
       ]

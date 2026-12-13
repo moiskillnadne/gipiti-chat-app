@@ -28,4 +28,20 @@ describe("generateRecraftImage", () => {
 
     expect(generateImageMock.mock.calls[0][0].maxRetries).toBe(0);
   });
+
+  it("sends the size and no aspectRatio", async () => {
+    await generateRecraftImage("a cat", { size: "2688x1536" });
+
+    const call = generateImageMock.mock.calls[0][0];
+    expect(call.size).toBe("2688x1536");
+    expect(call).not.toHaveProperty("aspectRatio");
+  });
+
+  it("sends neither size nor aspectRatio when no size is given", async () => {
+    await generateRecraftImage("a cat");
+
+    const call = generateImageMock.mock.calls[0][0];
+    expect(call).not.toHaveProperty("size");
+    expect(call).not.toHaveProperty("aspectRatio");
+  });
 });

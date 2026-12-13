@@ -3,6 +3,7 @@ import z from "zod/v4";
 import { isFreeUserById } from "@/server/modules/subscription/is-free-user";
 import { saveDocument } from "../../db/query/document/save-document";
 import { generateUUID } from "../../utils";
+import { buildImageUrlPart } from "../image-file-part";
 import { uploadGeneratedImage } from "../media-upload";
 import { CHAT_TURN_MAX_RETRIES } from "../sdk-retries";
 
@@ -114,7 +115,7 @@ Example prompt transformation:
                   role: "user",
                   content: [
                     { type: "text", text: prompt },
-                    { type: "image", image: new URL(latestImageUrl) },
+                    buildImageUrlPart(latestImageUrl),
                   ],
                 },
               ],

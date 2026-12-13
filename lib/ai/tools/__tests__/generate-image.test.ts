@@ -26,6 +26,7 @@ import { generateImageTool } from "../generate-image";
 // through the SDK's default provider. The stream runs through the REAL
 // `streamText`.
 
+const ANY_URL_PATTERN = /.*/;
 const IMAGE_MODEL_ID = "google/gemini-3-pro-image";
 const FILE_BASE64 = "aGVsbG8gaW1hZ2U=";
 const FILE_BYTES = new Uint8Array(Buffer.from(FILE_BASE64, "base64"));
@@ -43,8 +44,12 @@ const finishPart: LanguageModelV4StreamPart = {
   providerMetadata: { gateway: { cost: GATEWAY_COST_USD } },
 };
 
-const useModelStreaming = (parts: LanguageModelV4StreamPart[]): void => {
+const useModelStreaming = (
+  parts: LanguageModelV4StreamPart[]
+): MockLanguageModelV4 => {
   const model = new MockLanguageModelV4({
+    // Like the gateway: a URL is passed on, never downloaded.
+    supportedUrls: { "*/*": [ANY_URL_PATTERN] },
     doStream: async () => ({
       stream: new ReadableStream<LanguageModelV4StreamPart>({
         start(controller) {
@@ -61,14 +66,18 @@ const useModelStreaming = (parts: LanguageModelV4StreamPart[]): void => {
   globalThis.AI_SDK_DEFAULT_PROVIDER = customProvider({
     languageModels: { [IMAGE_MODEL_ID]: model },
   });
+  return model;
 };
 
 type ToolExecute = (
-  input: { prompt: string; modelId: string },
+  input: { prompt: string; modelId: string; editPreviousImage?: boolean },
   options: { toolCallId: string; messages: [] }
 ) => Promise<{ id: string; imageUrl: string | undefined; content: string }>;
 
-const runTool = () => {
+const runTool = (editOptions?: {
+  latestImageUrl: string;
+  editPreviousImage: boolean;
+}) => {
   const accumulator = {
     totalInputTokens: 0,
     totalOutputTokens: 0,
@@ -79,9 +88,14 @@ const runTool = () => {
     userId: "user-1",
     chatId: "chat-1",
     usageAccumulator: accumulator,
+    latestImageUrl: editOptions?.latestImageUrl,
   });
   const result = (imageTool.execute as unknown as ToolExecute)(
-    { prompt: "a red fox", modelId: IMAGE_MODEL_ID },
+    {
+      prompt: "a red fox",
+      modelId: IMAGE_MODEL_ID,
+      editPreviousImage: editOptions?.editPreviousImage,
+    },
     { toolCallId: "call-1", messages: [] }
   );
   return { result, accumulator };
@@ -181,5 +195,48 @@ describe("generateImage tool with the real streamText", () => {
       "image/png",
     ]);
     expect(output.imageUrl).toBe("https://blob.example/img.png");
+  });
+
+  it("sends the current image as a file part, with no deprecation warning", async () => {
+    // Arrange
+    const sourceUrl = "https://store.public.blob.vercel-storage.com/source.png";
+    const model = useModelStreaming([
+      {
+        type: "file",
+        mediaType: "image/png",
+        data: { type: "data", data: FILE_BASE64 },
+      },
+    ]);
+    const logWarnings = vi.fn();
+    const originalLogger = globalThis.AI_SDK_LOG_WARNINGS;
+    globalThis.AI_SDK_LOG_WARNINGS = logWarnings;
+
+    try {
+      // Act
+      await runTool({ latestImageUrl: sourceUrl, editPreviousImage: true })
+        .result;
+    } finally {
+      globalThis.AI_SDK_LOG_WARNINGS = originalLogger;
+    }
+
+    // Assert
+    const userMessages = model.doStreamCalls[0].prompt.filter(
+      (message) => message.role === "user"
+    );
+    expect(userMessages).toHaveLength(1);
+    expect(userMessages[0]).toEqual({
+      role: "user",
+      content: [
+        { type: "text", text: "a red fox" },
+        {
+          type: "file",
+          mediaType: "image",
+          data: { type: "url", url: new URL(sourceUrl) },
+        },
+      ],
+    });
+    expect(JSON.stringify(logWarnings.mock.calls)).not.toContain(
+      '"image" content part'
+    );
   });
 });

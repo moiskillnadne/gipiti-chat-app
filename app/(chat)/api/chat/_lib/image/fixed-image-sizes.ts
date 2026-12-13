@@ -1,6 +1,7 @@
 /**
- * Dedicated image models that are billed by the pixels they render and must
- * therefore be told an exact `size`, never an `aspectRatio`.
+ * Dedicated image models that must be told an exact `size`, never an
+ * `aspectRatio`: either they are billed by the pixels they render, or their
+ * gateway adapter does not support `aspectRatio` at all.
  *
  * FLUX 3.1 Image (probed 2026-12-11): a call with no size, or with only an
  * aspectRatio, renders about 1 MP but is billed at the $0.14 top tier; a
@@ -11,6 +12,11 @@
  * edit with no size returns 4096x4096 at $0.073; `size` and `aspectRatio`
  * together are a 400 ("size cannot be combined with aspect_ratio"). The sizes
  * below keep one pixel budget of about 2 MP (1440x1440 was accepted, $0.021).
+ *
+ * Recraft V4.1 Pro (probed 2026-12-13): the gateway drops `aspectRatio` with a
+ * warning ("not supported, use size") and the model picks its own ratio. `size`
+ * is honoured exactly and the price is flat ($0.21). Each ratio has exactly
+ * one valid 2K size (Recraft's API appendix).
  */
 export type FixedImageSize = `${number}x${number}`;
 
@@ -40,6 +46,18 @@ export const FIXED_IMAGE_SIZE_TABLES: Record<string, FixedImageSizeTable> = {
       "1:1": "1440x1440",
       "16:9": "1920x1080",
       "9:16": "1080x1920",
+    },
+    fallbackAspectRatio: "1:1",
+  },
+  "recraft/recraft-v4.1-pro": {
+    sizes: {
+      "1:1": "2048x2048",
+      "4:3": "2432x1792",
+      "3:4": "1792x2432",
+      "16:9": "2688x1536",
+      "9:16": "1536x2688",
+      "3:2": "2560x1664",
+      "2:3": "1664x2560",
     },
     fallbackAspectRatio: "1:1",
   },

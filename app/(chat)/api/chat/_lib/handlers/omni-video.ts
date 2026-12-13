@@ -1,5 +1,6 @@
 import { gateway } from "@ai-sdk/gateway";
 import { type ModelMessage, streamText } from "ai";
+import { buildImageDataPart } from "@/lib/ai/image-file-part";
 import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
 import { fetchAttachmentBytes } from "@/server/modules/uploads/attachment-fetch-policy";
 
@@ -71,15 +72,7 @@ export const buildOmniMessages = (
     role: "user",
     content: [
       { type: "text", text: buildOmniPrompt(request) },
-      ...(image
-        ? [
-            {
-              type: "image" as const,
-              image: image.bytes,
-              ...(image.mediaType && { mediaType: image.mediaType }),
-            },
-          ]
-        : []),
+      ...(image ? [buildImageDataPart(image.bytes, image.mediaType)] : []),
     ],
   },
 ];
