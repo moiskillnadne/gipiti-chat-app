@@ -38,3 +38,19 @@ export function resolveUserMessageCreatedAt(
     insertedCreatedAt
   );
 }
+
+/**
+ * True when the turn's user message was stored BEFORE this request, that is,
+ * a regenerate. "The id is in the history read" is not enough: that read runs
+ * in parallel with the insert of a new message and can already contain the row
+ * this request has just written. That row carries exactly `insertedCreatedAt`,
+ * so only a stored timestamp that differs from it proves an earlier row. An
+ * edit deletes the message and re-sends it with a new timestamp, so it looks
+ * like a new message here.
+ */
+export function isStoredUserMessage(
+  userMessageCreatedAt: Date,
+  insertedCreatedAt: Date
+): boolean {
+  return userMessageCreatedAt.getTime() !== insertedCreatedAt.getTime();
+}

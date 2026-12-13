@@ -33,7 +33,10 @@ import type { TurnModel } from "./resolve-turn-model";
 import { stripThoughtSignature } from "./thought-signature";
 import type { TurnAbort } from "./turn-abort";
 import { createTurnSettlement } from "./turn-lifecycle";
-import { resolveUserMessageCreatedAt } from "./turn-superseded";
+import {
+  isStoredUserMessage,
+  resolveUserMessageCreatedAt,
+} from "./turn-superseded";
 
 const PLACEHOLDER_TITLE_MAX_LENGTH = 80;
 
@@ -298,7 +301,7 @@ export async function prepareChatTurn(
     message,
     userMessageCreatedAt,
     secondsSincePreviousTurn,
-    isResend: messagesFromDb.some((stored) => stored.id === message.id),
+    isResend: isStoredUserMessage(userMessageCreatedAt, newMessageCreatedAt),
     turnId: body.turnId ?? message.id,
     uiMessages,
     model,

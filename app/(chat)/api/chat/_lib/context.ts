@@ -39,7 +39,10 @@ export type ChatTurnContext = {
    * message; null for the chat's first turn. Only logged (`[chat-cache]`).
    */
   secondsSincePreviousTurn?: number | null;
-  /** The user message was already stored (a regenerate or an edit re-send). */
+  /**
+   * The user message was stored before this request: a regenerate. An edit
+   * deletes the message and re-sends it as a new one, so it is not a re-send.
+   */
   isResend?: boolean;
   /** Identifies this turn for the stop signal: body `turnId`, else `message.id`. */
   turnId: string;
