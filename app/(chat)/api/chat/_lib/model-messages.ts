@@ -9,6 +9,7 @@ import {
 import { attachTextContentForModel } from "@/lib/ai/text-attachments";
 import type { ChatMessage } from "@/lib/types";
 import { sanitizeFilePartsForModel } from "@/server/modules/chat/drop-unparsable-file-parts";
+import { fitImagesForModel } from "@/server/modules/chat/fit-images-for-model";
 
 /**
  * `convertToModelMessages` can emit an assistant message with no content — e.g.
@@ -31,6 +32,8 @@ type ModelMessagesInput = {
   chatId: string;
   requestHints: RequestHints;
   projectContext: ProjectContextInput | null;
+  /** Stops the image downloads when the turn is stopped. */
+  abortSignal?: AbortSignal;
 };
 
 /**
@@ -43,6 +46,7 @@ export async function buildModelMessages({
   chatId,
   requestHints,
   projectContext,
+  abortSignal,
 }: ModelMessagesInput): Promise<ModelMessage[]> {
   // Static system prompt + dynamic context as a leading message keeps the
   // system block byte-identical across users so the Gateway cache prefix is
@@ -57,14 +61,21 @@ export async function buildModelMessages({
     await attachDocxContentForModel(omitUnsupportedPdfs(uiMessages, model))
   );
   // A message the user stopped mid tool call must not replay the dangling call.
-  const baseMessages = (
-    await convertToModelMessages(
-      sanitizeFilePartsForModel(messagesForModel, chatId),
-      {
-        ignoreIncompleteToolCalls: true,
-      }
-    )
-  ).filter((message) => !isEmptyAssistantMessage(message));
+  const convertedMessages = await convertToModelMessages(
+    sanitizeFilePartsForModel(messagesForModel, chatId),
+    {
+      ignoreIncompleteToolCalls: true,
+    }
+  );
+  // An image over an Anthropic route's limits is shrunk for this request only.
+  const fittedMessages = await fitImagesForModel(convertedMessages, {
+    modelId: model,
+    chatId,
+    abortSignal,
+  });
+  const baseMessages = fittedMessages.filter(
+    (message) => !isEmptyAssistantMessage(message)
+  );
   const contextMessage = buildContextMessage({
     requestHints,
     projectContext,
