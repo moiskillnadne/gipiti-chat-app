@@ -20,7 +20,7 @@ export const CATALOG_FRESH_FOR_MS = 60 * 60 * 1000;
  */
 const CATALOG_REDIS_TTL_SECONDS = 24 * 60 * 60;
 
-const CATALOG_REDIS_KEY = "ai-gateway:catalog:v5";
+const CATALOG_REDIS_KEY = "ai-gateway:catalog:v6";
 const CATALOG_FETCH_TIMEOUT_MS = 8000;
 const CATALOG_RETRY_BACKOFF_MS = 30 * 1000;
 
@@ -55,6 +55,8 @@ const storedCatalogSchema = z.object({
           inputUsdPerToken: nullableNumber,
           outputUsdPerToken: nullableNumber,
           inputCacheReadUsdPerToken: nullableNumber,
+          inputCacheWriteUsdPerToken: nullableNumber,
+          inputCacheWriteTiers: z.array(tierOutputSchema),
           inputTiers: z.array(tierOutputSchema),
           outputTiers: z.array(tierOutputSchema),
           variesByProvider: z.boolean(),

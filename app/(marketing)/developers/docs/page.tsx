@@ -8,6 +8,7 @@ import { ErrorsCard } from "@/app/api-keys/docs/_components/errors-card";
 import { GenericCard } from "@/app/api-keys/docs/_components/generic-card";
 import { LimitsCard } from "@/app/api-keys/docs/_components/limits-card";
 import { ModelsCard } from "@/app/api-keys/docs/_components/models-card";
+import { PromptCacheCard } from "@/app/api-keys/docs/_components/prompt-cache-card";
 import { PROVIDER_ORDER } from "@/app/api-keys/docs/_lib/provider-order";
 import { LandingFooter } from "@/components/landing/landing-footer";
 import { LandingNav } from "@/components/landing/landing-nav";
@@ -108,6 +109,7 @@ export default async function DevelopersDocsPage() {
                 />
               </div>
             </div>
+            <PromptCacheCard />
             <AnswerErrorsCard />
             <ErrorsCard />
           </div>

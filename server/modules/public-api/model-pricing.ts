@@ -20,7 +20,8 @@ export type ModelPricing = {
   cachedInputUsdPerToken: number | null;
   /**
    * The price the estimate before a request uses: the highest price over the
-   * token-count tiers (the base price when there are none), times
+   * token-count tiers (the base price when there are none) and the cache-write
+   * price (a written prompt costs more than a plain one), times
    * `VARIES_BY_PROVIDER_ESTIMATE_FACTOR` when the price varies by provider.
    * A long context or a dearer provider must not make the hold too small.
    */
@@ -72,7 +73,13 @@ export const getModelPricing = (
     outputUsdPerToken,
     cachedInputUsdPerToken: inputCacheReadUsdPerToken,
     maxInputUsdPerToken:
-      highestPrice(inputUsdPerToken, entry.pricing.inputTiers) * estimateFactor,
+      Math.max(
+        highestPrice(inputUsdPerToken, entry.pricing.inputTiers),
+        highestPrice(
+          entry.pricing.inputCacheWriteUsdPerToken ?? 0,
+          entry.pricing.inputCacheWriteTiers
+        )
+      ) * estimateFactor,
     maxOutputUsdPerToken:
       highestPrice(outputUsdPerToken, entry.pricing.outputTiers) *
       estimateFactor,

@@ -18,6 +18,10 @@ export type GatewayModelPricing = {
   inputUsdPerToken: number | null;
   outputUsdPerToken: number | null;
   inputCacheReadUsdPerToken: number | null;
+  /** The cache-write price (above the input price); null when absent. */
+  inputCacheWriteUsdPerToken: number | null;
+  /** The write price by token count (tiered like the input price). */
+  inputCacheWriteTiers: GatewayPriceTier[];
   inputTiers: GatewayPriceTier[];
   outputTiers: GatewayPriceTier[];
   /** True when the price depends on the provider that serves the request. */
@@ -103,6 +107,8 @@ const rawPricingSchema = z.looseObject({
   input: z.unknown().optional(),
   output: z.unknown().optional(),
   input_cache_read: z.unknown().optional(),
+  input_cache_write: z.unknown().optional(),
+  input_cache_write_tiers: z.unknown().optional(),
   input_tiers: z.unknown().optional(),
   output_tiers: z.unknown().optional(),
   varies_by_provider: z.unknown().optional(),
@@ -125,6 +131,9 @@ const rawCatalogSchema = z.looseObject({ data: z.array(z.unknown()) });
 
 const isPositive = (price: number | null): price is number =>
   price !== null && price > 0;
+
+const positiveOrNull = (price: number | null): number | null =>
+  isPositive(price) ? price : null;
 
 /** The catalog states web search as USD per 1000 calls. */
 const WEB_SEARCH_CALLS_PER_PRICE_UNIT = 1000;
@@ -204,6 +213,18 @@ const toEntry = (raw: z.infer<typeof rawEntrySchema>): GatewayCatalogEntry => {
     });
   }
 
+  // Unreadable write tiers fall back to none; the model stays served, but the
+  // hold may then miss a dearer write tier, so it is made visible.
+  const inputCacheWriteTiers = parseTiers(raw.pricing?.input_cache_write_tiers);
+  if (inputCacheWriteTiers === null) {
+    console.warn(
+      "[ai-gateway] catalog entry with unreadable cache-write tiers",
+      {
+        modelId: raw.id,
+      }
+    );
+  }
+
   const isPriceUsable =
     !hasUnreadableTiers &&
     isPositive(inputUsdPerToken) &&
@@ -222,6 +243,11 @@ const toEntry = (raw: z.infer<typeof rawEntrySchema>): GatewayCatalogEntry => {
       outputUsdPerToken: isPriceUsable ? outputUsdPerToken : null,
       // A zero cached-read price alone is allowed.
       inputCacheReadUsdPerToken: parsePrice(raw.pricing?.input_cache_read),
+      // Only a positive write price counts; a zero is as good as none.
+      inputCacheWriteUsdPerToken: positiveOrNull(
+        parsePrice(raw.pricing?.input_cache_write)
+      ),
+      inputCacheWriteTiers: inputCacheWriteTiers ?? [],
       inputTiers: inputTiers ?? [],
       outputTiers: outputTiers ?? [],
       variesByProvider: raw.pricing?.varies_by_provider === true,

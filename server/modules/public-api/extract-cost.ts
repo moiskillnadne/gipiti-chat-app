@@ -3,6 +3,11 @@ import {
   parseUsdAmount,
   sumPresentAmounts,
 } from "@/server/integrations/ai-gateway/parse-usd-amount";
+import {
+  EMPTY_TOKEN_USAGE,
+  extractTokenUsage,
+  type TokenUsage,
+} from "@/server/modules/public-api/extract-token-usage";
 
 /** The cost fields of `usage` the client never sees (token counts stay). */
 const USAGE_COST_FIELDS = [
@@ -21,6 +26,8 @@ export type ExtractedUsage = {
   generationId: string | null;
   /** The gateway's `billableWebSearchCalls`; null when it reports none. */
   webSearchCalls: number | null;
+  /** Prompt, cached and cache-write token counts; null fields when absent. */
+  tokenUsage: TokenUsage;
   /** The object with the gateway's metadata and cost fields removed. */
   sanitized: unknown;
   /** True when something was removed, so a stream event must be rewritten. */
@@ -234,6 +241,7 @@ export const extractUsage = (parsed: unknown): ExtractedUsage => {
       costUsd: null,
       generationId: null,
       webSearchCalls: null,
+      tokenUsage: EMPTY_TOKEN_USAGE,
       sanitized: parsed,
       hasChanged: false,
     };
@@ -250,6 +258,7 @@ export const extractUsage = (parsed: unknown): ExtractedUsage => {
     costUsd,
     generationId,
     webSearchCalls,
+    tokenUsage: extractTokenUsage(parsed),
     sanitized: sanitized.value,
     hasChanged: sanitized.hasChanged,
   };

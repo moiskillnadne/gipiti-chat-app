@@ -28,11 +28,43 @@ describe("getModelPricing", () => {
       inputUsdPerToken: 0.000_002,
       outputUsdPerToken: 0.000_01,
       cachedInputUsdPerToken: 0.000_000_1,
-      maxInputUsdPerToken: 0.000_002,
+      // The cache write (1.25x) is dearer than the plain input price.
+      maxInputUsdPerToken: 0.000_002_5,
       maxOutputUsdPerToken: 0.000_01,
       variesByProvider: false,
       webSearchUsdPerCall: 0.01,
     });
+  });
+
+  it("raises the maximum to the highest cache-write price, tiers included", () => {
+    // Arrange
+    const entry = {
+      id: "anthropic/claude-sonnet-4.5",
+      object: "model",
+      type: "language",
+      pricing: {
+        input: "0.000003",
+        output: "0.000015",
+        input_cache_write: "0.00000375",
+        input_cache_write_tiers: [
+          { cost: "0.00000375", min: 0, max: 200_001 },
+          { cost: "0.0000075", min: 200_001 },
+        ],
+      },
+    };
+
+    // Act
+    const pricing = pricingOf(entry);
+
+    // Assert
+    expect(pricing?.maxInputUsdPerToken).toBe(0.000_007_5);
+    expect(pricing?.inputUsdPerToken).toBe(0.000_003);
+  });
+
+  it("leaves the maximum alone when there is no cache-write price", () => {
+    expect(pricingOf(VARIES_BY_PROVIDER_ENTRY)?.maxInputUsdPerToken).toBe(
+      0.000_000_13 * VARIES_BY_PROVIDER_ESTIMATE_FACTOR
+    );
   });
 
   it("takes the highest tier for the maximum and keeps the base price", () => {

@@ -44,6 +44,8 @@ describe("parseGatewayCatalog", () => {
         inputUsdPerToken: 0.000_002,
         outputUsdPerToken: 0.000_01,
         inputCacheReadUsdPerToken: 0.000_000_1,
+        inputCacheWriteUsdPerToken: 0.000_002_5,
+        inputCacheWriteTiers: [],
         inputTiers: [],
         outputTiers: [],
         variesByProvider: false,
@@ -308,6 +310,61 @@ describe("parseGatewayCatalog, strict prices", () => {
     expect(entry.pricing.outputUsdPerToken).toBeNull();
     expect(console.warn).toHaveBeenCalledWith(
       "[ai-gateway] catalog entry with a non-positive price",
+      { modelId: PLAIN_ENTRY.id }
+    );
+  });
+
+  it("reads the cache-write price and its tiers; a zero or missing one is null", () => {
+    // Act
+    const [tiered] = parseGatewayCatalog(
+      withPricing({
+        input: "0.000003",
+        output: "0.000015",
+        input_cache_write: "0.00000375",
+        input_cache_write_tiers: [
+          { cost: "0.00000375", min: 0 },
+          { cost: "0.0000075", min: 200_001 },
+        ],
+      })
+    );
+    const [zero] = parseGatewayCatalog(
+      withPricing({
+        input: "0.000003",
+        output: "0.000015",
+        input_cache_write: "0",
+      })
+    );
+    const [absent] = parseGatewayCatalog(
+      withPricing({ input: "0.000003", output: "0.000015" })
+    );
+
+    // Assert
+    expect(tiered.pricing.inputCacheWriteUsdPerToken).toBe(0.000_003_75);
+    expect(tiered.pricing.inputCacheWriteTiers).toEqual([
+      { minTokens: 0, usdPerToken: 0.000_003_75 },
+      { minTokens: 200_001, usdPerToken: 0.000_007_5 },
+    ]);
+    expect(zero.pricing.inputCacheWriteUsdPerToken).toBeNull();
+    expect(absent.pricing.inputCacheWriteUsdPerToken).toBeNull();
+    expect(absent.pricing.inputCacheWriteTiers).toEqual([]);
+  });
+
+  it("keeps the model, with no write tiers, and warns when the write tiers are unreadable", () => {
+    // Act
+    const [entry] = parseGatewayCatalog(
+      withPricing({
+        input: "0.000002",
+        output: "0.00001",
+        input_cache_write: "0.0000025",
+        input_cache_write_tiers: [{ cost: "abc", min: 0 }],
+      })
+    );
+
+    // Assert
+    expect(entry.pricing.inputUsdPerToken).toBe(0.000_002);
+    expect(entry.pricing.inputCacheWriteTiers).toEqual([]);
+    expect(console.warn).toHaveBeenCalledWith(
+      "[ai-gateway] catalog entry with unreadable cache-write tiers",
       { modelId: PLAIN_ENTRY.id }
     );
   });

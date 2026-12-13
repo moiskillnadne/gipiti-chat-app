@@ -292,7 +292,10 @@ describe("a successful non-streamed request", () => {
     const upstream = forwardedBody();
     expect(upstream.model).toBe("anthropic/claude-sonnet-5.5");
     expect(upstream).not.toHaveProperty("models");
-    expect(upstream).not.toHaveProperty("providerOptions");
+    // The client's own providerOptions is replaced by ours.
+    expect(upstream.providerOptions).toEqual({
+      gateway: { caching: "auto" },
+    });
     // The budget of $1 at $0.00001 an output token pays for under 100 000.
     expect(upstream.max_tokens).toBeLessThan(100_000);
     expect(upstream.max_tokens).toBeGreaterThan(256);
@@ -358,6 +361,34 @@ describe("a successful non-streamed request", () => {
     });
     expect(input.wantedUsd).toBeGreaterThan(input.minimumUsd);
     expect(input.minimumUsd).toBeGreaterThan(0);
+  });
+
+  it("logs the token counts of a plain answer", async () => {
+    // Arrange
+    forward.mockResolvedValue(
+      jsonUpstream({
+        ...CHAT_ANSWER,
+        usage: {
+          ...CHAT_ANSWER.usage,
+          prompt_tokens: 5000,
+          prompt_tokens_details: { cached_tokens: 4096 },
+          cache_creation_input_tokens: 800,
+        },
+      })
+    );
+
+    // Act
+    await post(chatBody());
+
+    // Assert
+    expect(console.info).toHaveBeenCalledWith(
+      "[public-api] request",
+      expect.objectContaining({
+        inputTokens: 5000,
+        cachedInputTokens: 4096,
+        cacheWriteTokens: 800,
+      })
+    );
   });
 
   it("writes one log line with ids and cost and nothing of the content", async () => {
@@ -487,6 +518,26 @@ describe("a streamed request", () => {
       expect.objectContaining({ usdCost: COST_USD, apiKeyId: KEY_ID })
     );
     expect(events).toEqual(["charge", "release budget", "release slot"]);
+  });
+
+  it("logs the token counts of the last chunk of a stream", async () => {
+    // Arrange
+    forward.mockResolvedValue(streamUpstream([toSseBytes(CHAT_STREAM_EVENTS)]));
+
+    // Act
+    const response = await post(chatBody({ stream: true }));
+    await response.text();
+    await settleAfterResponse();
+
+    // Assert: the fixture's usage carries 15 prompt tokens and no cache.
+    expect(console.info).toHaveBeenCalledWith(
+      "[public-api] request",
+      expect.objectContaining({
+        inputTokens: 15,
+        cachedInputTokens: null,
+        cacheWriteTokens: null,
+      })
+    );
   });
 
   it("keeps reading the upstream and charges when the client cancels", async () => {
