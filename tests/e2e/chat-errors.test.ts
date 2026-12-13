@@ -219,7 +219,10 @@ test.describe("A first send that the server never accepted", () => {
     await expect(input).toHaveValue(text);
 
     await page.getByTestId("model-selector-trigger").click();
-    await page.locator('button[aria-selected="false"]').first().click();
+    await page
+      .locator('[role="option"][aria-selected="false"]')
+      .first()
+      .click();
 
     await expect(page.getByText(NOT_FOUND_TEXT)).toHaveCount(0);
     await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(text);

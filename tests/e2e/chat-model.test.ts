@@ -5,6 +5,7 @@ import { genSaltSync, hashSync } from "bcrypt-ts";
 import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { isOldModelVersion } from "@/lib/ai/model-lineage";
 import {
   type ChatModel,
   DEFAULT_CHAT_MODEL,
@@ -12,6 +13,7 @@ import {
   isVideoGenerationModel,
 } from "@/lib/ai/models";
 import { pickableChatModels } from "@/lib/ai/pickable-models";
+import { getModelKind } from "@/lib/model-picker/picker-rows";
 import { chat, message, prompt, user } from "@/server/db/schema";
 import ruErrors from "../../messages/ru.errors.json" with { type: "json" };
 import ru from "../../messages/ru.json" with { type: "json" };
@@ -40,11 +42,15 @@ const isTextModel = (model: ChatModel): boolean =>
 
 // Picked from the registry, so a retired id never breaks the test.
 const textModels = pickableChatModels.filter(isTextModel);
+// Old versions are not in the picker's main list, so the scenarios use current models.
+const currentTextModels = textModels.filter(
+  (model) => !isOldModelVersion(model.id)
+);
 const FIRST_MODEL = textModels.find((model) => model.id === DEFAULT_CHAT_MODEL);
-const SECOND_MODEL = textModels.find(
+const SECOND_MODEL = currentTextModels.find(
   (model) => model.id !== DEFAULT_CHAT_MODEL
 );
-const THIRD_MODEL = textModels.find(
+const THIRD_MODEL = currentTextModels.find(
   (model) => model.id !== DEFAULT_CHAT_MODEL && model.id !== SECOND_MODEL?.id
 );
 const IMAGE_MODEL = pickableChatModels.find((model) =>
@@ -213,13 +219,21 @@ const sendMessage = async (page: Page, text: string): Promise<void> => {
 
 const openSelector = async (page: Page): Promise<void> => {
   await page.getByTestId(TRIGGER_TEST_ID).click();
-  await expect(
-    page.getByRole("listbox").or(page.getByRole("option").first())
-  ).toBeVisible();
+  await expect(page.getByRole("option").first()).toBeVisible();
 };
+
+const TAB_NAMES = { image: "Картинки", video: "Видео" } as const;
+const OLD_ENTRY_NAME = "Старые версии";
 
 const pickModel = async (page: Page, model: ChatModel): Promise<void> => {
   await openSelector(page);
+  const kind = getModelKind(model.id);
+  if (kind !== "text") {
+    await page.getByRole("tab", { name: TAB_NAMES[kind] }).click();
+  }
+  if (isOldModelVersion(model.id)) {
+    await page.getByRole("button", { name: OLD_ENTRY_NAME }).click();
+  }
   await page.getByTestId(`model-option-${model.id}`).click();
 };
 
@@ -535,6 +549,31 @@ test.describe("The model of a chat", () => {
 
     await expectTriggerModel(page, secondModel);
     expect(page.url()).toBe(urlBefore);
+  });
+
+  test("an old model is picked from the old versions and stays out of the main list", async ({
+    page,
+  }) => {
+    const oldModel = requireModel(
+      pickableChatModels.find((model) => model.id === "opus-5")
+    );
+    await openChat(page, "/chat");
+
+    await pickModel(page, oldModel);
+    await expectTriggerModel(page, oldModel);
+
+    await openSelector(page);
+    await expect(
+      page.getByRole("button", { name: OLD_ENTRY_NAME })
+    ).toContainText(
+      ru.modelList.picker.oldEntry.selected.replace(
+        "{name}",
+        displayNameOf(oldModel)
+      )
+    );
+    await expect(page.getByTestId(`model-option-${oldModel.id}`)).toHaveCount(
+      0
+    );
   });
 
   test("a first send that was taken back leaves the chat free", async ({

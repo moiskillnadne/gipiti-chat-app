@@ -1,60 +1,51 @@
 "use client";
 
-import { forwardRef } from "react";
+import { type ComponentPropsWithoutRef, forwardRef } from "react";
 
-import { useTranslations } from "@/lib/i18n/translate";
-import { getModelSpeedLevel, SPEED_LABEL_KEY } from "@/lib/ai/model-speed";
 import type { ChatModel } from "@/lib/ai/models";
+import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 
 import { ChevronDownIcon } from "../../icons";
-import { inferModelProvider, ModelDot } from "../model-dot";
+import { ProviderLogoTile } from "./provider-logo-tile";
 
-type TriggerProps = {
+type TriggerProps = Omit<ComponentPropsWithoutRef<"button">, "children"> & {
   model: ChatModel | undefined;
   isOpen: boolean;
-  onClick: () => void;
 };
 
 export const ModelSelectorTrigger = forwardRef<HTMLButtonElement, TriggerProps>(
-  function ModelSelectorTrigger({ model, isOpen, onClick }, ref) {
+  function ModelSelectorTrigger({ model, isOpen, className, ...rest }, ref) {
     const t = useTranslations("modelList");
-    const tSpeed = useTranslations("modelList");
-
-    const speedLevel = model ? getModelSpeedLevel(model.id) : 3;
-    const levelLabel = tSpeed(SPEED_LABEL_KEY[speedLevel]);
     const name = model ? t(model.name) : t("trigger.open");
 
     return (
       <button
-        aria-expanded={isOpen}
         aria-haspopup="dialog"
+        {...rest}
+        aria-expanded={isOpen}
         className={cn(
-          "inline-flex max-w-full items-center gap-2 rounded-pill border px-2.5 py-1.5",
-          "whitespace-nowrap text-[12.5px] text-ink leading-none",
-          "transition-all duration-fast ease-canon",
+          "inline-flex max-w-full items-center gap-2 rounded-pill border py-1.5 pr-3 pl-2",
+          "whitespace-nowrap text-[13px] text-ink leading-none",
+          "transition-[background-color,border-color,box-shadow] duration-150 ease-out",
           isOpen
-            ? "border-rule-strong bg-card shadow-sm"
-            : "border-transparent bg-paper-2 hover:bg-paper-3"
+            ? "border-rule-strong bg-white shadow-sm"
+            : "border-transparent bg-paper-2 hover:bg-paper-3",
+          className
         )}
         data-testid="model-selector-trigger"
-        onClick={onClick}
         ref={ref}
         type="button"
       >
         {model ? (
-          <ModelDot provider={inferModelProvider(model.id)} size="sm" />
+          <ProviderLogoTile model={model} name={name} size={18} />
         ) : (
-          <span className="size-2 rounded-full bg-ink-4" />
+          <span className="size-[18px] rounded-[5px] bg-paper-3" />
         )}
         <span className="min-w-0 truncate font-medium">{name}</span>
-        <span className="hidden font-light text-ink-4 sm:inline">·</span>
-        <span className="hidden font-mono text-[9.5px] text-ink-3 uppercase tracking-[0.06em] sm:inline">
-          {levelLabel}
-        </span>
         <span
           className={cn(
-            "inline-flex shrink-0 text-ink-3 transition-transform duration-base ease-canon",
+            "inline-flex shrink-0 text-ink-3 transition-transform duration-200 ease-out",
             isOpen && "rotate-180"
           )}
         >
