@@ -49,6 +49,19 @@ const FIXED_SIZE_MODELS = [
     gatewayId: "minimax/minimax-h3-image",
     sizes: { "1:1": "1440x1440", "16:9": "1920x1080", "9:16": "1080x1920" },
   },
+  {
+    id: "recraft-v4.1-pro",
+    gatewayId: "recraft/recraft-v4.1-pro",
+    sizes: {
+      "1:1": "2048x2048",
+      "4:3": "2432x1792",
+      "3:4": "1792x2432",
+      "16:9": "2688x1536",
+      "9:16": "1536x2688",
+      "3:2": "2560x1664",
+      "2:3": "1664x2560",
+    },
+  },
 ] as const;
 
 const buildInput = (modelId: string, aspectRatio?: string): ImageGenInput => ({
@@ -154,6 +167,28 @@ describe("dedicated provider with a fixed size", () => {
       expect(call).not.toHaveProperty("aspectRatio");
     }
   );
+
+  it("sends the Recraft Pro size to the text-only retry when the edit is rejected", async () => {
+    resolveLatestImageUrlMock.mockReturnValue(SOURCE_IMAGE_URL);
+    sdkGenerateImageMock.mockRejectedValueOnce(
+      new Error("Provider recraft does not support image editing inputs")
+    );
+
+    const result = await resolveImageProvider("recraft-v4.1-pro")(
+      buildInput("recraft-v4.1-pro", "16:9")
+    );
+
+    expect(sdkGenerateImageMock).toHaveBeenCalledTimes(2);
+    const [editCall, textCall] = sdkGenerateImageMock.mock.calls.map(
+      ([call]) => call
+    );
+    expect(editCall.prompt).toHaveProperty("images");
+    expect(editCall.size).toBe("2688x1536");
+    expect(textCall.prompt).toBe("a cat");
+    expect(textCall.size).toBe("2688x1536");
+    expect(textCall).not.toHaveProperty("aspectRatio");
+    expect(result.mediaType).toBe("image/webp");
+  });
 
   it("asks MiniMax H3 for WebP and reports the media type and cost", async () => {
     const result = await resolveImageProvider("minimax-h3-image")(

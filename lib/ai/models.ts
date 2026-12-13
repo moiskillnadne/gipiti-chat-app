@@ -302,6 +302,8 @@ const FLUX_KONTEXT_IMAGE_GEN_CONFIG: ImageGenConfig = {
   },
 };
 
+// The ratios are sent as exact sizes (table in `fixed-image-sizes.ts`): the
+// gateway drops `aspectRatio` for this model.
 const RECRAFT_IMAGE_GEN_CONFIG: ImageGenConfig = {
   aspectRatio: {
     options: [

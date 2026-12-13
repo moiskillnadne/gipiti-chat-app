@@ -252,7 +252,11 @@ describe("runVideoGeneration through a language model (Gemini Omni)", () => {
         type: "text",
         text: "a fox running\n\nGenerate a 4 second video. The video must be exactly 4 seconds long; ignore any other length mentioned above.",
       },
-      { type: "image", image: IMAGE_BYTES, mediaType: "image/png" },
+      {
+        type: "file",
+        mediaType: "image/png",
+        data: { type: "data", data: IMAGE_BYTES },
+      },
     ]);
     expect(fetchAttachmentBytesMock).toHaveBeenCalledWith(IMAGE_URL, {
       signal: expect.any(AbortSignal),

@@ -15,12 +15,18 @@ import type { ImageGenInput } from "../image/types";
 // `finish-step` part is delivered, which a model cannot time on its own: the SDK
 // builds that part when the model stream ends.
 
-const { modelHolder, stopHolder } = vi.hoisted(() => ({
-  modelHolder: {
-    current: undefined as MockLanguageModelV3 | MockLanguageModelV4 | undefined,
-  },
-  stopHolder: { beforeFinishStep: undefined as (() => void) | undefined },
-}));
+const { modelHolder, stopHolder, resolveLatestImageUrlMock } = vi.hoisted(
+  () => ({
+    modelHolder: {
+      current: undefined as
+        | MockLanguageModelV3
+        | MockLanguageModelV4
+        | undefined,
+    },
+    stopHolder: { beforeFinishStep: undefined as (() => void) | undefined },
+    resolveLatestImageUrlMock: vi.fn(),
+  })
+);
 
 vi.mock("ai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("ai")>();
@@ -66,6 +72,9 @@ vi.mock("@/lib/ai/providers", () => ({
 vi.mock("@/lib/ai/media-upload", () => ({
   generateImageGenerationId: () => "generated-id",
 }));
+vi.mock("@/lib/ai/resolve-latest-image", () => ({
+  resolveLatestImageUrl: resolveLatestImageUrlMock,
+}));
 vi.mock("@/lib/ai/recraft-client", () => ({
   generateRecraftImage: vi.fn(),
   isRecraftModel: () => false,
@@ -76,6 +85,7 @@ vi.mock("@/lib/db/query/document/get-document-by-generation-id", () => ({
 
 import { resolveImageProvider } from "../image/providers";
 
+const ANY_URL_PATTERN = /.*/;
 const IMAGE_BASE64 = "aGVsbG8gaW1hZ2U=";
 const IMAGE_BYTES = new Uint8Array(Buffer.from(IMAGE_BASE64, "base64"));
 const GATEWAY_COST_USD = "0.04";
@@ -105,6 +115,8 @@ const buildV4Model = (
   parts: LanguageModelV4StreamPart[]
 ): MockLanguageModelV4 =>
   new MockLanguageModelV4({
+    // Like the gateway: a URL is passed on, never downloaded.
+    supportedUrls: { "*/*": [ANY_URL_PATTERN] },
     doStream: async () => ({
       stream: new ReadableStream<LanguageModelV4StreamPart>({
         start(controller) {
@@ -247,6 +259,53 @@ describe("multimodal image provider with the real streamText", () => {
     expect(warn).toHaveBeenCalledWith(
       "[image-generation] using the file from reasoning",
       expect.objectContaining({ modelId: "image-test-model" })
+    );
+  });
+
+  it("sends the current image as one user turn of text and a file part", async () => {
+    // Arrange
+    const sourceUrl = "https://store.public.blob.vercel-storage.com/source.png";
+    resolveLatestImageUrlMock.mockReturnValue(sourceUrl);
+    const model = buildV4Model([
+      {
+        type: "file",
+        mediaType: "image/png",
+        data: { type: "data", data: IMAGE_BASE64 },
+      },
+    ]);
+    modelHolder.current = model;
+    const logWarnings = vi.fn();
+    const originalLogger = globalThis.AI_SDK_LOG_WARNINGS;
+    globalThis.AI_SDK_LOG_WARNINGS = logWarnings;
+
+    try {
+      // Act
+      await resolveImageProvider("image-test-model")(
+        buildInput(new AbortController().signal)
+      );
+    } finally {
+      globalThis.AI_SDK_LOG_WARNINGS = originalLogger;
+      resolveLatestImageUrlMock.mockReset();
+    }
+
+    // Assert
+    const userMessages = model.doStreamCalls[0].prompt.filter(
+      (message) => message.role === "user"
+    );
+    expect(userMessages).toHaveLength(1);
+    expect(userMessages[0]).toEqual({
+      role: "user",
+      content: [
+        { type: "text", text: "a red fox" },
+        {
+          type: "file",
+          mediaType: "image",
+          data: { type: "url", url: new URL(sourceUrl) },
+        },
+      ],
+    });
+    expect(JSON.stringify(logWarnings.mock.calls)).not.toContain(
+      '"image" content part'
     );
   });
 });
