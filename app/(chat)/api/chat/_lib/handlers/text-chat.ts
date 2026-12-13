@@ -31,6 +31,7 @@ import { generateMarkdown } from "@/lib/ai/tools/generate-markdown";
 import { generatePdf } from "@/lib/ai/tools/generate-pdf";
 import { generateTxt } from "@/lib/ai/tools/generate-txt";
 import { webSearch } from "@/lib/ai/tools/web-search";
+import { withSafeToolErrors } from "@/lib/ai/tools/with-safe-tool-errors";
 import type { AppUsage } from "@/lib/usage";
 import { isGeminiSignatureDebugEnabled } from "@/server/env";
 import { sanitizeFilePartsForModel } from "@/server/modules/chat/drop-unparsable-file-parts";
@@ -66,19 +67,21 @@ import {
 } from "../usage";
 
 /**
- * Options of the text turn's UI stream. `onError` makes the `error` chunk carry
- * a machine code, never the provider's text. With `redactToolErrors` the SDK
- * also uses it for the `errorText` of `tool-input-error` / `tool-output-error`
- * parts (set here so the app does not rely on the SDK default), so those carry
- * a code too: they are saved and replayed to the model on later turns as the
- * tool's error. Accepted: provider text no longer reaches the browser or the
- * database, and within the same turn the model still gets the real error.
+ * Options of the text turn's UI stream. `onError` makes the stream-level
+ * `error` chunk carry a machine code, never the provider's text. Tool errors
+ * are NOT redacted by the SDK (`redactToolErrors: false`, set explicitly so the
+ * app does not rely on the SDK default): the model and the saved UI message
+ * must hold the same text, or the history sent back later differs from what
+ * the model reasoned on. The text is safe because every tool is wrapped by
+ * `withSafeToolErrors`, which throws only a static message with our tool name.
+ * An invalid tool input (`tool-input-error`) carries the SDK's validation
+ * text, which includes the model's own input; it holds no provider text.
  */
 export const TEXT_UI_STREAM_OPTIONS = {
   sendReasoning: true,
   sendSources: true,
   onError: toStreamErrorCode,
-  redactToolErrors: true,
+  redactToolErrors: false,
 } as const;
 
 type GooglePayloadPartSummary = {
@@ -281,37 +284,40 @@ async function streamTextTurn(
   // Models without function calling (Perplexity Sonar — search is built into
   // the model and tool definitions are rejected) run without the app tool set.
   const chatTools = supportsToolCalling(model)
-    ? {
-        calculator,
-        webSearch: webSearch({ session: ctx.session, chatId: ctx.chatId }),
-        extractUrl: extractUrl({ session: ctx.session, chatId: ctx.chatId }),
-        generateImage: generateImage({
-          userId: ctx.userId,
-          chatId: ctx.chatId,
-          usageAccumulator: ctx.imageUsageAccumulator,
-          latestImageUrl,
-        }),
-        generatePdf: generatePdf({
-          userId: ctx.userId,
-          chatId: ctx.chatId,
-        }),
-        generateDocx: generateDocx({
-          userId: ctx.userId,
-          chatId: ctx.chatId,
-        }),
-        generateMarkdown: generateMarkdown({
-          userId: ctx.userId,
-          chatId: ctx.chatId,
-        }),
-        generateTxt: generateTxt({
-          userId: ctx.userId,
-          chatId: ctx.chatId,
-        }),
-        generateCsv: generateCsv({
-          userId: ctx.userId,
-          chatId: ctx.chatId,
-        }),
-      }
+    ? withSafeToolErrors(
+        {
+          calculator,
+          webSearch: webSearch({ session: ctx.session, chatId: ctx.chatId }),
+          extractUrl: extractUrl({ session: ctx.session, chatId: ctx.chatId }),
+          generateImage: generateImage({
+            userId: ctx.userId,
+            chatId: ctx.chatId,
+            usageAccumulator: ctx.imageUsageAccumulator,
+            latestImageUrl,
+          }),
+          generatePdf: generatePdf({
+            userId: ctx.userId,
+            chatId: ctx.chatId,
+          }),
+          generateDocx: generateDocx({
+            userId: ctx.userId,
+            chatId: ctx.chatId,
+          }),
+          generateMarkdown: generateMarkdown({
+            userId: ctx.userId,
+            chatId: ctx.chatId,
+          }),
+          generateTxt: generateTxt({
+            userId: ctx.userId,
+            chatId: ctx.chatId,
+          }),
+          generateCsv: generateCsv({
+            userId: ctx.userId,
+            chatId: ctx.chatId,
+          }),
+        },
+        { chatId: ctx.chatId }
+      )
     : undefined;
 
   // The user stopped before any request was made (e.g. during the preparation

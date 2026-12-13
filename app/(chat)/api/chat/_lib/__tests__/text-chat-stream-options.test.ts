@@ -1,6 +1,14 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
+import { isStepCount, streamText, tool, toUIMessageStream } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import z from "zod/v4";
+import {
+  ToolFailedError,
+  withSafeToolErrors,
+} from "@/lib/ai/tools/with-safe-tool-errors";
 
 vi.mock("server-only", () => ({}));
 
@@ -31,8 +39,8 @@ describe("text chat UI stream options", () => {
     expect(TEXT_UI_STREAM_OPTIONS.onError).toBe(toStreamErrorCode);
   });
 
-  it("redacts tool errors explicitly instead of relying on the SDK default", () => {
-    expect(TEXT_UI_STREAM_OPTIONS.redactToolErrors).toBe(true);
+  it("does not redact tool errors, because the tools throw only a safe message", () => {
+    expect(TEXT_UI_STREAM_OPTIONS.redactToolErrors).toBe(false);
   });
 });
 
@@ -81,5 +89,204 @@ describe("generateImage streamText calls", () => {
 
     expect(callCount).toBe(2);
     expect(retryCount).toBe(callCount);
+  });
+});
+
+// End to end on the real SDK: a failing tool must give the model and the UI the
+// same safe text, and the SDK must not warn about a mismatch.
+
+type ToolErrorChunk = { type: string; errorText?: string; toolCallId?: string };
+
+const ANY_URL_PATTERN = /.*/;
+const SECRET_TEXT =
+  "DB host db-internal-7 refused the connection (code ORDER_LOOKUP_7731)";
+const MISMATCH_WARNING = "differs from the error text";
+// The SDK renders an Error as "<name>: <message>" for the model and the UI.
+const SAFE_TOOL_MESSAGE = `ToolFailedError: ${new ToolFailedError("lookupOrder").message}`;
+
+const buildFinishPart = (
+  unified: "stop" | "tool-calls"
+): LanguageModelV4StreamPart => ({
+  type: "finish",
+  finishReason: { unified, raw: unified },
+  usage: {
+    inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+    outputTokens: { total: 1, text: 1, reasoning: 0 },
+  },
+});
+
+const buildToolCallModel = (toolInput: string): MockLanguageModelV4 => {
+  let callCount = 0;
+  return new MockLanguageModelV4({
+    supportedUrls: { "*/*": [ANY_URL_PATTERN] },
+    doStream: () => {
+      callCount += 1;
+      const parts: LanguageModelV4StreamPart[] =
+        callCount === 1
+          ? [
+              {
+                type: "tool-call",
+                toolCallId: "call-1",
+                toolName: "lookupOrder",
+                input: toolInput,
+              },
+            ]
+          : [
+              { type: "reasoning-start", id: "r1" },
+              { type: "reasoning-delta", id: "r1", delta: "The tool failed." },
+              { type: "reasoning-end", id: "r1" },
+              { type: "text-start", id: "t1" },
+              { type: "text-delta", id: "t1", delta: "It did not work." },
+              { type: "text-end", id: "t1" },
+            ];
+      return Promise.resolve({
+        stream: new ReadableStream<LanguageModelV4StreamPart>({
+          start(controller) {
+            controller.enqueue({ type: "stream-start", warnings: [] });
+            for (const part of parts) {
+              controller.enqueue(part);
+            }
+            controller.enqueue(
+              buildFinishPart(callCount === 1 ? "tool-calls" : "stop")
+            );
+            controller.close();
+          },
+        }),
+      });
+    },
+  });
+};
+
+const buildThrowingTools = () => ({
+  lookupOrder: tool({
+    inputSchema: z.object({ orderId: z.string() }),
+    execute: (): Promise<string> => Promise.reject(new Error(SECRET_TEXT)),
+  }),
+});
+
+const runTurn = async ({
+  tools,
+  toolInput,
+  streamOptions,
+}: {
+  tools: ReturnType<typeof buildThrowingTools>;
+  toolInput: string;
+  streamOptions: Record<string, unknown>;
+}): Promise<{
+  model: MockLanguageModelV4;
+  chunks: ToolErrorChunk[];
+  warnings: string[];
+}> => {
+  const model = buildToolCallModel(toolInput);
+  const warnings: string[] = [];
+  const originalLogger = globalThis.AI_SDK_LOG_WARNINGS;
+  globalThis.AI_SDK_LOG_WARNINGS = ({ warnings: logged }) => {
+    warnings.push(JSON.stringify(logged));
+  };
+  try {
+    const result = streamText({
+      model,
+      prompt: "where is my order",
+      tools,
+      stopWhen: isStepCount(3),
+    });
+    const chunks: ToolErrorChunk[] = [];
+    const reader = toUIMessageStream({
+      stream: result.stream,
+      tools,
+      ...streamOptions,
+    }).getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      chunks.push(value as ToolErrorChunk);
+    }
+    return { model, chunks, warnings };
+  } finally {
+    globalThis.AI_SDK_LOG_WARNINGS = originalLogger;
+  }
+};
+
+const readModelToolResultText = (model: MockLanguageModelV4): string => {
+  const toolMessage = model.doStreamCalls[1].prompt.find(
+    (message) => message.role === "tool"
+  );
+  const toolResult = (
+    toolMessage?.content as { type: string; output: { value: unknown } }[]
+  ).find((part) => part.type === "tool-result");
+  return String(toolResult?.output.value);
+};
+
+describe("tool errors on the real SDK stream", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+  });
+
+  it("gives the model and the UI the same safe text, with no mismatch warning", async () => {
+    // Arrange
+    const tools = withSafeToolErrors(buildThrowingTools(), {
+      chatId: "chat-1",
+    });
+
+    // Act
+    const { model, chunks, warnings } = await runTurn({
+      tools,
+      toolInput: JSON.stringify({ orderId: "42" }),
+      streamOptions: TEXT_UI_STREAM_OPTIONS,
+    });
+
+    // Assert
+    const errorChunk = chunks.find(
+      (chunk) => chunk.type === "tool-output-error"
+    );
+    expect(errorChunk?.errorText).toBe(SAFE_TOOL_MESSAGE);
+    expect(errorChunk?.errorText).not.toContain("db-internal-7");
+    expect(readModelToolResultText(model)).toBe(SAFE_TOOL_MESSAGE);
+    expect(warnings.join("")).not.toContain(MISMATCH_WARNING);
+  });
+
+  it("control: an unwrapped tool with redaction on logs the mismatch warning", async () => {
+    // Arrange
+    const tools = buildThrowingTools();
+
+    // Act
+    const { chunks, warnings } = await runTurn({
+      tools,
+      toolInput: JSON.stringify({ orderId: "42" }),
+      streamOptions: { ...TEXT_UI_STREAM_OPTIONS, redactToolErrors: true },
+    });
+
+    // Assert
+    const errorChunk = chunks.find(
+      (chunk) => chunk.type === "tool-output-error"
+    );
+    expect(errorChunk?.errorText).toBe(
+      toStreamErrorCode(new Error(SECRET_TEXT))
+    );
+    expect(warnings.join("")).toContain(MISMATCH_WARNING);
+  });
+
+  it("an invalid tool input gives the UI the model's text, with no warning", async () => {
+    // Arrange
+    const tools = withSafeToolErrors(buildThrowingTools(), {
+      chatId: "chat-1",
+    });
+
+    // Act
+    const { model, chunks, warnings } = await runTurn({
+      tools,
+      toolInput: JSON.stringify({ orderId: 42 }),
+      streamOptions: TEXT_UI_STREAM_OPTIONS,
+    });
+
+    // Assert
+    const errorChunk = chunks.find(
+      (chunk) => chunk.type === "tool-input-error"
+    );
+    expect(errorChunk?.errorText).toBeTruthy();
+    expect(readModelToolResultText(model)).toBe(errorChunk?.errorText);
+    expect(warnings.join("")).not.toContain(MISMATCH_WARNING);
   });
 });
