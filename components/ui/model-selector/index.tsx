@@ -1,149 +1,135 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useModel } from "@/contexts/model-context";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useTranslations } from "@/lib/i18n/translate";
 
-import { Popover, PopoverContent, PopoverTrigger } from "../popover";
-import { FilterBar } from "./filter-bar";
-import { Footer } from "./footer";
-import { LockedHint } from "./locked-hint";
-import { ModelList } from "./model-list";
-import { SearchInput } from "./search-input";
+import { PickerPanel } from "./picker-panel";
+import { PickerSheet } from "./picker-sheet";
 import { ModelSelectorTrigger } from "./trigger";
-import { useModelSelector } from "./use-model-selector";
 
 type ModelSelectorProps = {
   /** What picking a model does: the chat decides (select it, or open a new chat). */
   onSelectModel: (modelId: string) => void;
 };
 
+// `!` because the base PopoverContent's own enter/exit classes sort later in the CSS.
+const POPOVER_CLASS_NAME = [
+  "h-[min(600px,calc(100dvh-120px))] w-[min(460px,calc(100vw-1rem))] overflow-hidden",
+  "rounded-[14px] border-rule bg-white p-0 shadow-pop",
+  "origin-(--radix-popover-content-transform-origin)",
+  // A smaller start than the default, longer in than out, and no slide.
+  "data-[state=open]:zoom-in-[0.96]! data-[state=closed]:zoom-out-[0.96]!",
+  "data-[side=bottom]:slide-in-from-top-0! data-[side=top]:slide-in-from-bottom-0!",
+  "data-[state=open]:duration-250 data-[state=closed]:duration-150 ease-out",
+  // Reduced motion: fade only, no zoom.
+  "motion-reduce:data-[state=open]:zoom-in-100! motion-reduce:data-[state=closed]:zoom-out-100!",
+].join(" ");
+
 export function ModelSelector({ onSelectModel }: ModelSelectorProps) {
-  const [open, setOpen] = useState(false);
-  const { currentModelId, isModelLocked, availableModels, getModelById } =
-    useModel();
+  const [isOpen, setIsOpen] = useState(false);
+  // Every opening gets a fresh panel, even one that interrupts the exit animation
+  // (Radix keeps the closing content mounted and would reuse its state).
+  const [openingCount, setOpeningCount] = useState(0);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) {
+      setOpeningCount((count) => count + 1);
+    }
+  }
+  const isPhone = useIsMobile();
+  const { currentModelId, getModelById } = useModel();
   const t = useTranslations("modelList");
   const searchRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   const currentModel = getModelById(currentModelId);
 
-  const {
-    query,
-    setQuery,
-    group,
-    setGroup,
-    caps,
-    toggleCap,
-    clearCaps,
-    capCounts,
-    groups,
-    flatRows,
-    resetState,
-  } = useModelSelector({ availableModels, t });
-
-  const handleOpenChange = useCallback(
-    (next: boolean) => {
-      setOpen(next);
-      if (!next) {
-        resetState();
-      }
-    },
-    [resetState]
-  );
+  const handleClose = useCallback(() => setIsOpen(false), []);
 
   const handleSelect = useCallback(
-    (id: string) => {
-      onSelectModel(id);
-      setOpen(false);
-      resetState();
+    (modelId: string) => {
+      onSelectModel(modelId);
+      setIsOpen(false);
     },
-    [onSelectModel, resetState]
+    [onSelectModel]
   );
 
+  // Crossing the breakpoint would mount a second panel in the closing container.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: closes on a breakpoint change only
   useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const isDesktop = window.matchMedia("(min-width: 768px)").matches;
-    if (!isDesktop) {
+    setIsOpen(false);
+  }, [isPhone]);
+
+  useEffect(() => {
+    if (!isOpen || isPhone) {
       return;
     }
     const focusTimer = window.setTimeout(() => {
       searchRef.current?.focus();
     }, 16);
     return () => window.clearTimeout(focusTimer);
-  }, [open]);
+  }, [isOpen, isPhone]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const isToggle =
-        (event.key === "k" || event.key === "K") &&
-        (event.metaKey || event.ctrlKey);
+      // `code` too: on a Russian layout `key` is «л».
+      const isKKey =
+        event.key === "k" || event.key === "K" || event.code === "KeyK";
+      const isToggle = isKKey && (event.metaKey || event.ctrlKey);
       if (!isToggle) {
         return;
       }
       event.preventDefault();
-      setOpen((prev) => !prev);
+      setIsOpen((previous) => !previous);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const panel = (
+    <PickerPanel
+      isPhone={isPhone}
+      key={openingCount}
+      onClose={handleClose}
+      onSelectModel={handleSelect}
+      ref={searchRef}
+    />
+  );
+
   return (
-    <Popover onOpenChange={handleOpenChange} open={open}>
-      <PopoverTrigger asChild>
-        <ModelSelectorTrigger
-          isOpen={open}
-          model={currentModel}
-          onClick={() => setOpen((prev) => !prev)}
-        />
-      </PopoverTrigger>
-      {open && typeof document !== "undefined"
-        ? createPortal(
-            <div
-              aria-hidden="true"
-              className="fade-in fixed inset-0 z-40 animate-in bg-ink/35 backdrop-blur-[2px] duration-base ease-canon md:hidden"
-            />,
-            document.body
-          )
-        : null}
-      <PopoverContent
-        align="start"
-        className="w-[min(420px,calc(100vw-1rem))] overflow-hidden rounded-lg border-rule bg-card p-0 shadow-pop"
-        collisionPadding={8}
-        onOpenAutoFocus={(event) => {
-          if (typeof window === "undefined") {
-            return;
-          }
-          const isDesktop = window.matchMedia("(min-width: 768px)").matches;
-          if (!isDesktop) {
-            event.preventDefault();
-          }
-        }}
-        sideOffset={8}
+    <>
+      <Popover onOpenChange={setIsOpen} open={isOpen && !isPhone}>
+        <PopoverTrigger asChild>
+          <ModelSelectorTrigger
+            isOpen={isOpen}
+            model={currentModel}
+            ref={triggerRef}
+          />
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          aria-label={t("picker.dialogLabel")}
+          className={POPOVER_CLASS_NAME}
+          collisionPadding={8}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          sideOffset={8}
+        >
+          {panel}
+        </PopoverContent>
+      </Popover>
+      <PickerSheet
+        isOpen={isOpen && isPhone}
+        onOpenChange={setIsOpen}
+        searchRef={searchRef}
+        triggerRef={triggerRef}
       >
-        <SearchInput onChange={setQuery} ref={searchRef} value={query} />
-        <FilterBar
-          capCounts={capCounts}
-          caps={caps}
-          group={group}
-          onClearCaps={clearCaps}
-          onGroupChange={setGroup}
-          onToggleCap={toggleCap}
-          totalCount={availableModels.length}
-        />
-        <ModelList
-          flatRows={flatRows}
-          groups={groups}
-          onSelect={handleSelect}
-          query={query}
-          selectedId={currentModelId}
-        />
-        {isModelLocked ? <LockedHint /> : null}
-        <Footer count={flatRows.length} />
-      </PopoverContent>
-    </Popover>
+        {panel}
+      </PickerSheet>
+    </>
   );
 }

@@ -1455,44 +1455,71 @@
       "xiaomi": "Xiaomi",
       "microsoft": "Microsoft"
     },
-    "search": {
-      "placeholder": "Поиск моделей…",
-      "esc": "esc"
-    },
-    "group": {
-      "label": "Группировать",
-      "provider": "Провайдер",
-      "capability": "Возможность"
-    },
-    "capability": {
-      "all": "Все",
-      "text": "Текст",
-      "code": "Код",
-      "image": "Изображение",
-      "video": "Видео"
-    },
-    "speed": {
-      "slow": "Медленная",
-      "reasoning": "Рассуждение",
-      "fast": "Быстрая",
-      "instant": "Мгновенная"
-    },
     "footer": {
-      "navigate": "Навигация",
-      "select": "Выбрать",
+      "lockedHint": "Выбор другой модели откроет новый чат"
+    },
+    "picker": {
+      "dialogLabel": "Выбор модели",
+      "sheetTitle": "Модель",
       "close": "Закрыть",
-      "lockedHint": "Выбор другой модели откроет новый чат",
-      "count": "{count, plural, one {# модель} few {# модели} many {# моделей} other {# моделей}}"
-    },
-    "empty": {
-      "title": "Нет подходящих моделей",
-      "hint": "сбросьте фильтры"
-    },
-    "groupBucket": {
-      "video": "Видео",
-      "image": "Изображение",
-      "code": "Код",
-      "text": "Текст"
+      "searchPlaceholder": "Найти модель, в том числе старую",
+      "searchPlaceholderPhone": "Найти модель",
+      "searchLabel": "Найти модель",
+      "searchClear": "Очистить поиск",
+      "tabsLabel": "Тип модели",
+      "tabs": {
+        "text": "Текст",
+        "image": "Картинки",
+        "video": "Видео"
+      },
+      "listLabel": "Модели",
+      "searchListLabel": "Найденные модели",
+      "sort": {
+        "caption": {
+          "popular": "Сначала популярные",
+          "fast": "Сначала быстрые",
+          "slow": "Сначала медленные",
+          "cheap": "Сначала дешёвые",
+          "pricey": "Сначала дорогие"
+        },
+        "reset": "Вернуть популярные",
+        "speed": "Скорость",
+        "price": "Цена",
+        "activeLabel": "{column}, {order}",
+        "inactiveLabel": "{column}, сортировать"
+      },
+      "oldEntry": {
+        "title": "Старые версии",
+        "count": "{count, plural, one {# модель} few {# модели} many {# моделей} other {# моделей}}",
+        "selected": "выбрана {name}"
+      },
+      "old": {
+        "back": "Назад ко всем моделям",
+        "title": "Старые версии",
+        "captionDesktop": "Работают как раньше. Справа от названия — версия, которая пришла на смену.",
+        "captionPhone": "Работают как раньше. Под названием — версия, которая пришла на смену.",
+        "hint": "есть {name}"
+      },
+      "search": {
+        "status": "{count, plural, one {Нашлась # модель} few {Нашлось # модели} many {Нашлось # моделей} other {Нашлось # моделей}}",
+        "oldHeading": "Старые версии",
+        "emptyTitle": "Ничего не нашлось",
+        "emptyHint": "Попробуйте другое название"
+      },
+      "row": {
+        "oldVersion": "старая версия",
+        "speedLevel": "скорость {level} из 3",
+        "priceLevel": "цена {level} из 3",
+        "speedTitle": "Ответ примерно за {seconds} с",
+        "speedEstimated": ", оценка",
+        "price": {
+          "0": "Почти бесплатно",
+          "1": "Недорого",
+          "2": "Средняя цена",
+          "3": "Дорого"
+        }
+      },
+      "legend": "Больше молний — быстрее ответ. Больше монет — дороже ответ. Модель этого чата сменится только в новом чате."
     },
     "trigger": {
       "open": "Выбрать модель"
