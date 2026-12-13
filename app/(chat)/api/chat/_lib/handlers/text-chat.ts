@@ -44,6 +44,7 @@ import {
 } from "../turn-watchdog";
 import {
   type AbortedTurnStep,
+  type CacheBreakdownStep,
   type CacheUsageSummary,
   computeAbortedTurnUsage,
   computeErroredTurnUsage,
@@ -53,6 +54,7 @@ import {
   readGatewayRouting,
   sumGatewayCostUsd,
   summarizeCacheUsage,
+  summarizeCacheUsageBySteps,
   usageChargeUsd,
 } from "../usage";
 
@@ -188,6 +190,7 @@ type CacheLogInput = {
   modelId: string;
   cacheUsage: CacheUsageSummary;
   stepCount: number;
+  steps: readonly CacheBreakdownStep[];
   lastStepProviderMetadata: unknown;
 };
 
@@ -201,6 +204,7 @@ function logCacheUsage({
   modelId,
   cacheUsage,
   stepCount,
+  steps,
   lastStepProviderMetadata,
 }: CacheLogInput): void {
   try {
@@ -212,6 +216,7 @@ function logCacheUsage({
       modelId,
       steps: stepCount,
       ...cacheUsage,
+      ...summarizeCacheUsageBySteps(steps),
       finalProvider: routing.finalProvider,
       clientSessionIdSource: routing.clientSessionIdSource,
       isAffinityPinned: routing.isAffinityPinned,
@@ -493,6 +498,7 @@ async function streamTextTurn(
             modelId: resolvedModelId,
             cacheUsage,
             stepCount: steps.length,
+            steps,
             lastStepProviderMetadata: steps.at(-1)?.providerMetadata,
           });
         }

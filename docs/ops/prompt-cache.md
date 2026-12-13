@@ -40,13 +40,21 @@ each step is one billed request), `finalProvider`, `clientSessionIdSource`,
 first request, because `affinity` is `{}` then and becomes
 `{ pinned: true, pinnedProvider: "anthropic" }` later), `isResend` (a regenerate only),
 `secondsSincePreviousTurn` (null on the chat's first turn), `thinking` (`effort:<value>` or `budget:<value>`, null when unset) and
-`isFinalStepForced` (the turn used all `stepLimit` steps).
+`isFinalStepForced` (the turn used all `stepLimit` steps), and the per-step breakdown:
+`stepInputTokens`, `stepCacheReadTokens`, `stepCacheWriteTokens` and `stepToolCalls`
+(comma-joined strings, one number per step in step order, e.g. `"7540,9605"`; strings
+because `console.info` cuts arrays after 100 items) and `toolNames` (distinct tool names
+in order of first use, never inputs or outputs).
 
 - `isResend: true` marks a regenerate only: the user message was stored before the
   request, and the previous answer has just been deleted. An edit deletes the message
   and everything after it and re-sends it as a new message, so the line has
   `isResend: false`. In both cases `secondsSincePreviousTurn` is measured from an older
   message and looks longer than the real pause.
+- In a turn 2 or later, the FIRST step's read (the first number of
+  `stepCacheReadTokens`) is how much of the stored chat was reused. A first-step write
+  (`stepCacheWriteTokens`) much larger than the new user message means the previous
+  turn's content was written again; this is seen after turns with tool calls.
 - **Hit rate** = `cacheReadTokens / inputTokens`.
 - A turn 2 or later with `cacheReadTokens = 0` and `secondsSincePreviousTurn` under 300
   means the prefix broke (or the gateway moved the chat to another provider: look at
