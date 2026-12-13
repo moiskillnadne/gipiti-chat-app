@@ -38,13 +38,15 @@ each step is one billed request), `finalProvider`, `clientSessionIdSource`,
 `isAffinityPinned` and `pinnedProvider` (from the last step's
 `providerMetadata.gateway.routing`; `isAffinityPinned` is `null` on a conversation's
 first request, because `affinity` is `{}` then and becomes
-`{ pinned: true, pinnedProvider: "anthropic" }` later), `isResend`,
+`{ pinned: true, pinnedProvider: "anthropic" }` later), `isResend` (a regenerate only),
 `secondsSincePreviousTurn` (null on the chat's first turn), `thinking` (`effort:<value>` or `budget:<value>`, null when unset) and
 `isFinalStepForced` (the turn used all `stepLimit` steps).
 
-- On a re-send (`isResend: true`: a regenerate or an edit) the previous answer has just
-  been deleted, so `secondsSincePreviousTurn` is measured from the turn before it and
-  looks longer than it was.
+- `isResend: true` marks a regenerate only: the user message was stored before the
+  request, and the previous answer has just been deleted. An edit deletes the message
+  and everything after it and re-sends it as a new message, so the line has
+  `isResend: false`. In both cases `secondsSincePreviousTurn` is measured from an older
+  message and looks longer than the real pause.
 - **Hit rate** = `cacheReadTokens / inputTokens`.
 - A turn 2 or later with `cacheReadTokens = 0` and `secondsSincePreviousTurn` under 300
   means the prefix broke (or the gateway moved the chat to another provider: look at

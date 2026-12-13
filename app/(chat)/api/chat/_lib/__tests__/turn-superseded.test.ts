@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isStoredUserMessage,
   isTurnSuperseded,
   resolveUserMessageCreatedAt,
 } from "../turn-superseded";
@@ -64,5 +65,33 @@ describe("resolveUserMessageCreatedAt", () => {
     );
 
     expect(resolved).toBe(INSERTED_AT);
+  });
+});
+
+describe("isStoredUserMessage with resolveUserMessageCreatedAt", () => {
+  const INSERTED_AT = new Date("2026-10-30T10:00:00.000Z");
+  const isResend = (stored: { id: string; createdAt: Date }[]): boolean =>
+    isStoredUserMessage(
+      resolveUserMessageCreatedAt(stored, "m-1", INSERTED_AT),
+      INSERTED_AT
+    );
+
+  it("is false for a new message whose own row is already in the history read", () => {
+    // The read raced with the insert and saw the row this request wrote.
+    expect(isResend([{ id: "m-1", createdAt: new Date(INSERTED_AT) }])).toBe(
+      false
+    );
+  });
+
+  it("is false for a new message absent from the history read", () => {
+    expect(
+      isResend([{ id: "m-0", createdAt: new Date("2026-10-30T09:00:00.000Z") }])
+    ).toBe(false);
+  });
+
+  it("is true for a regenerate: the row exists with an earlier timestamp", () => {
+    expect(
+      isResend([{ id: "m-1", createdAt: new Date("2026-10-30T09:00:00.000Z") }])
+    ).toBe(true);
   });
 });
