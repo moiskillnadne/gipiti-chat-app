@@ -182,6 +182,11 @@ describe("extractUsage", () => {
       costUsd: null,
       generationId: GENERATION_ID,
       webSearchCalls: null,
+      tokenUsage: {
+        inputTokens: null,
+        cachedInputTokens: null,
+        cacheWriteTokens: null,
+      },
       sanitized: chunk,
       hasChanged: false,
     });

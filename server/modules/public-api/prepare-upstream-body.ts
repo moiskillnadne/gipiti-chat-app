@@ -3,6 +3,7 @@ import {
   REASONING_BUDGET_PATHS,
   type RequestShape,
 } from "@/server/modules/public-api/estimate-cost";
+import { stripCacheTtl } from "@/server/modules/public-api/strip-cache-ttl";
 
 /**
  * Top-level fields of the gateway's own routing and fallback options: the
@@ -11,11 +12,28 @@ import {
  * gateway's OpenAI Chat Completions configuration page,
  * https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-chat-completions/advanced
  */
-const STRIPPED_TOP_LEVEL_FIELDS = ["models", "provider"] as const;
+const STRIPPED_TOP_LEVEL_FIELDS = [
+  "models",
+  "provider",
+  // The gateway's own cache switches: a client could ask for the one-hour
+  // lifetime, whose write costs 2x the input price (the estimate does not
+  // see it). We set the cache mode ourselves, see `UPSTREAM_PROVIDER_OPTIONS`.
+  "caching",
+  "cache_ttl",
+  "cache_anchor_items",
+] as const;
+
+/**
+ * What the forwarded body carries instead of the client's `providerOptions`:
+ * the gateway puts Anthropic's cache markers on the prompt itself. Without it
+ * an Anthropic prompt is never cached and all input is billed at full price;
+ * for OpenAI (implicit cache) it changes nothing.
+ */
+const UPSTREAM_PROVIDER_OPTIONS = { gateway: { caching: "auto" } } as const;
 
 /**
  * Fields stripped because they change what the request costs or reads beyond
- * its priced tokens. `providerOptions` goes whole, not only its `gateway` key:
+ * its priced tokens. `providerOptions` goes whole (ours is added back), not only its `gateway` key:
  * the gateway's routing options sit there (`order`, `only`, `sort`, `models`,
  * `byok`, `caching`, ...), and so do the model providers' own switches for
  * priced extras (a thinking budget, hosted search, a priority tier), none of
@@ -40,7 +58,10 @@ export const isBackgroundRequest = (body: Record<string, unknown>): boolean =>
  * to what the reserved budget pays for (`max_tokens` / `max_output_tokens`
  * set when the client gave none of its shape's), reasoning budgets lowered to
  * that cap, `store: false` on Responses, and without the gateway's routing
- * options, `providerOptions` and `service_tier`. Everything else is untouched.
+ * options, `service_tier` and the client's `providerOptions`, which is
+ * replaced by ours (`gateway.caching: "auto"`, so the prompt is cached). The
+ * client's `cache_control` markers pass without their `ttl`. Everything else
+ * is untouched.
  */
 export const prepareUpstreamBody = ({
   body,
@@ -56,12 +77,15 @@ export const prepareUpstreamBody = ({
   /** The searches to allow (`affordableSearchCalls`); 0 sets no limit. */
   searchCalls?: number;
 }): string => {
-  const upstream: Record<string, unknown> = Object.fromEntries(
-    Object.entries(body).filter(
-      ([field]) => !(STRIPPED_FIELDS as readonly string[]).includes(field)
+  const upstream = stripCacheTtl(
+    Object.fromEntries(
+      Object.entries(body).filter(
+        ([field]) => !(STRIPPED_FIELDS as readonly string[]).includes(field)
+      )
     )
   );
   upstream.model = gatewayModelId;
+  upstream.providerOptions = UPSTREAM_PROVIDER_OPTIONS;
   if (shape === "responses") {
     // A stored response is a read of state the estimate does not price.
     upstream.store = false;

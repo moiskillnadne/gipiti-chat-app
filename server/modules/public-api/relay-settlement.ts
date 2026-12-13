@@ -5,6 +5,7 @@ import {
   type SettleResult,
   settleApiRequest,
 } from "@/server/modules/public-api/charge-api-usage";
+import type { TokenUsage } from "@/server/modules/public-api/extract-token-usage";
 import type { RequestHolds } from "@/server/modules/public-api/request-holds";
 import type { RequestLog } from "@/server/modules/public-api/request-log";
 import type { StreamLimits } from "@/server/modules/public-api/stream-limits";
@@ -97,7 +98,11 @@ export const keepAlive = (
 export const logSettled = (
   context: RelayContext,
   status: number,
-  usage: { costUsd: number | null; webSearchCalls?: number | null },
+  usage: {
+    costUsd: number | null;
+    webSearchCalls?: number | null;
+    tokenUsage?: TokenUsage;
+  },
   result: SettleResult
 ): void =>
   context.requestLog.finish({
@@ -106,4 +111,5 @@ export const logSettled = (
     chargedMinor: result.chargedMinor,
     isEstimateCharged: result.isEstimateCharged,
     webSearchCalls: usage.webSearchCalls ?? null,
+    ...usage.tokenUsage,
   });

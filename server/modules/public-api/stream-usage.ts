@@ -1,4 +1,9 @@
 import { extractUsage } from "@/server/modules/public-api/extract-cost";
+import {
+  EMPTY_TOKEN_USAGE,
+  mergeTokenUsage,
+  type TokenUsage,
+} from "@/server/modules/public-api/extract-token-usage";
 
 /**
  * One buffered event may not grow past this. The cap is generous because a
@@ -16,7 +21,13 @@ const CARRIAGE_RETURN = 13;
 const TAIL_BYTES = 3;
 
 /** An event whose text has none of these cannot hold the fields. */
-const COST_MARKERS = ["provider_metadata", '"cost"', "gateway_cost"] as const;
+const COST_MARKERS = [
+  "provider_metadata",
+  '"cost"',
+  "gateway_cost",
+  '"prompt_tokens"',
+  '"input_tokens"',
+] as const;
 const GENERATION_ID_MARKER = "gen_";
 
 export type StreamCapture = {
@@ -26,6 +37,8 @@ export type StreamCapture = {
   generationId: string | null;
   /** The gateway's `billableWebSearchCalls`; null when no event had it. */
   webSearchCalls: number | null;
+  /** The latest token counts seen; null fields when no event had them. */
+  tokenUsage: TokenUsage;
 };
 
 export type StreamUsageReader = {
@@ -106,6 +119,7 @@ export const createStreamUsageReader = (): StreamUsageReader => {
     costUsd: null,
     generationId: null,
     webSearchCalls: null,
+    tokenUsage: EMPTY_TOKEN_USAGE,
   };
   /** The chunks of the event being read, not yet joined. */
   let pending: Uint8Array[] = [];
@@ -153,6 +167,10 @@ export const createStreamUsageReader = (): StreamUsageReader => {
     if (usage.webSearchCalls !== null) {
       captured.webSearchCalls = usage.webSearchCalls;
     }
+    captured.tokenUsage = mergeTokenUsage(
+      captured.tokenUsage,
+      usage.tokenUsage
+    );
     if (!usage.hasChanged) {
       return eventBytes;
     }

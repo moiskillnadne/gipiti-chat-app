@@ -64,6 +64,11 @@ describe.each([
       costUsd: COST_USD,
       generationId: GENERATION_ID,
       webSearchCalls: null,
+      tokenUsage: {
+        inputTokens: 15,
+        cachedInputTokens: null,
+        cacheWriteTokens: null,
+      },
     });
   });
 
@@ -125,6 +130,52 @@ describe.each([
 });
 
 describe("stream usage reader details", () => {
+  it("keeps an earlier cost when a later event has token counts but no cost", () => {
+    // Arrange
+    const bytes = toSseBytes([
+      `data: ${JSON.stringify({
+        id: GENERATION_ID,
+        choices: [],
+        usage: { prompt_tokens: 10, cost: COST_USD },
+      })}`,
+      `data: ${JSON.stringify({
+        id: GENERATION_ID,
+        choices: [],
+        usage: { prompt_tokens: 20 },
+      })}`,
+    ]);
+
+    // Act
+    const { capture } = run([bytes]);
+
+    // Assert
+    expect(capture.costUsd).toBe(COST_USD);
+    expect(capture.tokenUsage.inputTokens).toBe(20);
+  });
+
+  it("keeps earlier token counts when a later event has none", () => {
+    // Arrange
+    const bytes = toSseBytes([
+      `data: ${JSON.stringify({
+        id: GENERATION_ID,
+        choices: [],
+        usage: { prompt_tokens: 10, cost: 0.1 },
+      })}`,
+      `data: ${JSON.stringify({
+        id: GENERATION_ID,
+        choices: [],
+        usage: { cost: COST_USD },
+      })}`,
+    ]);
+
+    // Act
+    const { capture } = run([bytes]);
+
+    // Assert
+    expect(capture.tokenUsage.inputTokens).toBe(10);
+    expect(capture.costUsd).toBe(COST_USD);
+  });
+
   it("passes events without cost fields through byte for byte, comments and DONE included", () => {
     // Arrange
     const bytes = toSseBytes([

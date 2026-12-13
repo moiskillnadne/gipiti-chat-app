@@ -24,6 +24,7 @@ import { ErrorsCard } from "./_components/errors-card";
 import { GenericCard } from "./_components/generic-card";
 import { LimitsCard } from "./_components/limits-card";
 import { ModelsCard } from "./_components/models-card";
+import { PromptCacheCard } from "./_components/prompt-cache-card";
 import { loadDocsPageData } from "./_lib/load-docs-page-data";
 import { PROVIDER_ORDER } from "./_lib/provider-order";
 
@@ -81,6 +82,7 @@ export default async function ApiKeysDocsPage() {
             />
           </div>
         </div>
+        <PromptCacheCard />
         <AnswerErrorsCard />
         <ErrorsCard />
       </main>

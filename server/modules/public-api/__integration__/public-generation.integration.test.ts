@@ -308,6 +308,41 @@ describe("a non-streamed chat completion", () => {
     });
   });
 
+  it("forwards the cache marker and charges the cost the gateway reported for a cached prompt", async () => {
+    // Arrange: modelled on the spike's second request, which read the prompt
+    // from the cache (docs/plans/api-keys/spike-findings.md, caching addendum).
+    const account = await seedAccount({ topupAmount: 100_000 });
+    fake.respond(
+      answerWith({
+        ...CHAT_ANSWER,
+        usage: {
+          ...CHAT_ANSWER.usage,
+          prompt_tokens: 4800,
+          prompt_tokens_details: { cached_tokens: 4608 },
+          cache_creation_input_tokens: 0,
+        },
+      })
+    );
+
+    // Act
+    const response = await callApi(account, chatBody());
+    const text = await response.text();
+    await settleAfterResponse();
+
+    // Assert
+    const [debit] = await readTransactions(account.userId);
+    expect(Number(debit.usdCost)).toBe(COST_USD);
+    expect(debit.amount).toBe(-expectedMinor(COST_USD));
+    expect(JSON.parse(fake.requests[0].body).providerOptions).toEqual({
+      gateway: { caching: "auto" },
+    });
+    // The client still sees the cached count, and no cost.
+    expect(JSON.parse(text).usage.prompt_tokens_details.cached_tokens).toBe(
+      4608
+    );
+    expect(text).not.toMatch(COST_LEAK);
+  });
+
   it("releases the hold and the slot, so the next request can reserve the full balance", async () => {
     // Arrange
     const account = await seedAccount({ topupAmount: 100_000 });
@@ -1086,7 +1121,7 @@ describe("what is stripped before the gateway sees the request", () => {
     // Assert
     expect(sent.status).toBe(200);
     const upstream = JSON.parse(fake.requests[0].body);
-    expect(upstream).not.toHaveProperty("providerOptions");
+    expect(upstream.providerOptions).toEqual({ gateway: { caching: "auto" } });
     expect(upstream).not.toHaveProperty("service_tier");
     expect(upstream.store).toBe(false);
     expect(upstream.max_output_tokens).toBeLessThan(1_000_000);

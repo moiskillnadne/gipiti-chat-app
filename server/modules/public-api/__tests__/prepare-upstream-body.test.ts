@@ -99,7 +99,7 @@ describe("prepareUpstreamBody", () => {
     expect(upstream).not.toHaveProperty("provider");
   });
 
-  it("drops providerOptions entirely, the model providers' keys included", () => {
+  it("replaces providerOptions with the gateway's automatic caching", () => {
     // Act
     const upstream = prepare({
       messages: [],
@@ -111,7 +111,89 @@ describe("prepareUpstreamBody", () => {
     });
 
     // Assert
-    expect(upstream).not.toHaveProperty("providerOptions");
+    expect(upstream.providerOptions).toEqual({ gateway: { caching: "auto" } });
+  });
+
+  it.each(["chat", "responses"] as const)(
+    "adds the cache marker on the %s shape when the client sent none",
+    (shape) => {
+      expect(prepare({ messages: [] }, shape).providerOptions).toEqual({
+        gateway: { caching: "auto" },
+      });
+    }
+  );
+
+  it("replaces a client's gateway caching and order with ours", () => {
+    // Act
+    const upstream = prepare({
+      messages: [],
+      providerOptions: { gateway: { caching: "off", order: ["x"] } },
+    });
+
+    // Assert
+    expect(upstream.providerOptions).toEqual({ gateway: { caching: "auto" } });
+  });
+
+  it("strips the gateway's top-level cache switches", () => {
+    // Act
+    const upstream = prepare({
+      messages: [],
+      caching: "auto",
+      cache_ttl: "1h",
+      cache_anchor_items: 3,
+    });
+
+    // Assert
+    expect(upstream).not.toHaveProperty("caching");
+    expect(upstream).not.toHaveProperty("cache_ttl");
+    expect(upstream).not.toHaveProperty("cache_anchor_items");
+  });
+
+  it("removes the ttl of a client's cache_control at any depth and keeps the rest", () => {
+    // Arrange
+    const body = {
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: "hi",
+              cache_control: { type: "ephemeral", ttl: "1h" },
+            },
+          ],
+        },
+      ],
+      tools: [
+        { type: "function", cache_control: { type: "ephemeral", ttl: "1h" } },
+      ],
+      metadata: { ttl: "keep" },
+    };
+    const snapshot = structuredClone(body);
+
+    // Act
+    const upstream = prepare(body);
+
+    // Assert
+    expect(upstream.messages).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "hi", cache_control: { type: "ephemeral" } },
+        ],
+      },
+    ]);
+    expect(upstream.tools).toEqual([
+      { type: "function", cache_control: { type: "ephemeral" } },
+    ]);
+    expect(upstream.metadata).toEqual({ ttl: "keep" });
+    expect(body).toEqual(snapshot);
+  });
+
+  it("keeps prompt_cache_key", () => {
+    expect(prepare({ messages: [], prompt_cache_key: "k1" })).toMatchObject({
+      prompt_cache_key: "k1",
+    });
   });
 
   it("strips service_tier", () => {

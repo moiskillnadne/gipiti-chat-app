@@ -12,6 +12,10 @@ export type RequestLogFields = {
   isEstimateCharged: boolean;
   /** The gateway's billable web search calls; null when it reported none. */
   webSearchCalls: number | null;
+  /** Prompt tokens, of them read from the cache, of them written to it. */
+  inputTokens: number | null;
+  cachedInputTokens: number | null;
+  cacheWriteTokens: number | null;
   /** The `error.code` of a refusal: ours, or the gateway's when passed through. */
   errorCode: string | null;
   /** The `error.param` of a refusal: the request field it is about. */
@@ -94,7 +98,13 @@ export const createRequestLog = ({
       Partial<
         Pick<
           RequestLogFields,
-          "costUsd" | "chargedMinor" | "isEstimateCharged" | "webSearchCalls"
+          | "costUsd"
+          | "chargedMinor"
+          | "isEstimateCharged"
+          | "webSearchCalls"
+          | "inputTokens"
+          | "cachedInputTokens"
+          | "cacheWriteTokens"
         >
       > &
       RequestErrorFields
@@ -112,6 +122,9 @@ export const createRequestLog = ({
       chargedMinor: null,
       isEstimateCharged: false,
       webSearchCalls: null,
+      inputTokens: null,
+      cachedInputTokens: null,
+      cacheWriteTokens: null,
       errorCode: null,
       errorParam: null,
       errorSource: null,

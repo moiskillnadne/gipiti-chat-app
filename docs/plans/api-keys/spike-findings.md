@@ -303,3 +303,74 @@ Dictator TG (on Hermes Agent) sends `/v1/responses` with `{"type": "namespace", 
 | `image_generation` (low, 1024x1024) | 200 | `image_generation_call` | $0.000194: the tokens only, no image fee |
 
 So tools the client runs cost what their definitions and calls cost in tokens, which the estimate already counts (it serialises the whole body, tools included), and they are allowed. Tools the provider runs are refused: the gateway's reported cost did not carry the container or image fee, so even charging after the fact would not recover it. An unknown `type` stays refused although the gateway drops it today: a hosted tool the gateway learns later would otherwise be served with its fee unpriced. (superseded 2026-12-08: deny-list)
+
+## Prompt caching addendum (2026-12-13)
+
+Why: 30 days of gateway metrics showed 0% cache on Anthropic requests that came through API keys (882 000 input tokens, all billed uncached), while the chat, which sends `providerOptions.gateway.caching: "auto"`, cached. Probes with the gateway key, about $0.05 in all: a system prompt of about 10 400 tokens unique per probe, `Say OK.` as the user message, each request sent twice, 2.5 s apart. Plan: `docs/plans/2026-12-13-prompt-caching-measure-it-turn-it-on-for-the-publi.md`.
+
+### Raw HTTP (what the public API forwards), `anthropic/claude-haiku-5.5` (BYOK)
+
+| Route, what was added to the body | 1st request | 2nd request |
+|---|---|---|
+| `/v1/chat/completions`, nothing | no write, `market_cost` $0.0010455 | no read, same cost |
+| `/v1/chat/completions`, `providerOptions: {gateway: {caching: "auto"}}` | write 10 430, $0.0013062 (1.25x) | **read 10 430, $0.0001067** (10x cheaper) |
+| same, `stream: true` | write 10 433 | read 10 433 (usage in the last chunk) |
+| `/v1/chat/completions`, top-level `caching: "auto"` | **ignored**: no write | no read |
+| `/v1/chat/completions`, client `cache_control: {type: "ephemeral"}` on the system content part | write 10 425 | read 10 425 |
+| `/v1/chat/completions`, `caching: "auto"` + `sessionId` in `providerOptions.gateway` | write | read |
+| `/cursor/v1/chat/completions`, `providerOptions.gateway.caching: "auto"` | write 10 431 | read 10 431 |
+| `/v1/responses`, nothing | no write | no read |
+| `/v1/responses`, `providerOptions.gateway.caching: "auto"` | write 10 430 | read 10 430 |
+| same, `stream: true` | write 10 433 | read 10 433 |
+| same, the system text in `instructions` instead of `input` | write 10 434 | read 10 434 |
+| `/v1/responses`, top-level `caching: "auto"` | write 10 432 | read 10 432 |
+| `/v1/responses`, top-level `caching: "auto"`, `cache_ttl: "1h"` | write 10 435 | read 10 435 (the lifetime is not visible in this usage shape) |
+
+So `providerOptions.gateway.caching: "auto"` in the body is the one switch that works on all three routes, streamed or not. Top-level `caching` works only on Responses.
+
+Usage fields over raw HTTP:
+
+- Chat shape: `usage.prompt_tokens` is the whole prompt (uncached + read + written); the read is `usage.prompt_tokens_details.cached_tokens`; the write is `usage.cache_creation_input_tokens` (top level of `usage`, not inside the details).
+- Responses shape: `usage.input_tokens` is the whole prompt; the read is `usage.input_tokens_details.cached_tokens`; the write is `usage.input_tokens_details.cache_write_tokens`.
+- The reported cost follows the cache: a write is billed at 1.25x the input price and a read at 0.1x (`usage.market_cost` for this BYOK model, `usage.cost` otherwise). The charge needs no change.
+
+`openai/gpt-6-luna` (implicit cache), `/v1/chat/completions`, a 7 300-token prompt: the first request reports `cache_creation_input_tokens: 7303` and costs $0.000916 (**$0.125 per million: OpenAI bills the write at 1.25x too**, with or without `caching: "auto"`), the second reports `cached_tokens: 7303` and costs $0.00008. So the highest price an input token can cost is the cache-write price, not the input price, for OpenAI already today.
+
+### Through the AI SDK (`ai` 7, the gateway provider), for the chat
+
+One-hour lifetime, `anthropic/claude-haiku-5.5`:
+
+| Request | 1st | 2nd |
+|---|---|---|
+| `instructions: {role: "system", content, providerOptions: {anthropic: {cacheControl: {type: "ephemeral", ttl: "1h"}}}}`, no `caching` | write 10 425, all `ephemeral_1h_input_tokens`, $0.0020881 (**2x**) | read 10 425, $0.0001074 |
+| same plus `providerOptions.gateway.caching: "auto"` | write: 10 429 one-hour + 7 five-minute (both kinds of marker coexist) | read 10 436 |
+| string `instructions`, the 1h marker on the user message | write 10 429 one-hour | read 10 429 |
+| `caching: "auto"` only | write 10 430 five-minute, $0.0013062 | read 10 430 |
+
+`instructions` accepts a system message object at runtime. `providerMetadata.anthropic.usage.cache_creation` splits a write into `ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`. `usage.inputTokenDetails` has `noCacheTokens`, `cacheReadTokens`, `cacheWriteTokens`. `providerMetadata.gateway.routing` has `finalProvider`, `clientSessionIdSource` (`fingerprint` when we send no session id) and `affinity` (`{}` on a first request, `{pinned: true, pinnedProvider}` after).
+
+Turning tools off for one step (two tools, the same request after two warm-up runs):
+
+| Model | `toolChoice: "none"` | `activeTools: []` (what `prepareFinalStep` does today) |
+|---|---|---|
+| `anthropic/claude-haiku-5.5` | read 11 241 of 11 245: **cache kept** | read 0, **write 10 450**: the whole prompt is written again (input 10 454: the tools block is gone) |
+| `openai/gpt-6-luna` | read 7 597 of 7 672: cache kept | read 0, write 7 313 |
+| `google/gemini-3.8-flash` | input 8 393 against 8 739 with tools: the tools are dropped as with `activeTools: []`, read 0 | read 4 077 of 8 393 (it shares the prefix the `none` request had just made) |
+
+So `toolChoice: "none"` keeps the cache on Anthropic and OpenAI and changes nothing on Gemini, where the tools are removed either way. Gemini's implicit cache returned about half of an identical 8 700-token prompt (4 056 read), never all of it.
+
+### Follow-up probes after review (same day)
+
+Every provider family the API can serve accepts the body as it is forwarded now. One request to `/v1/chat/completions` and one to `/v1/responses`, each with `providerOptions: {gateway: {caching: "auto"}}`, answered 200 for: `google/gemini-3.5-flash-lite`, `spacexai/grok-4.3`, `deepseek/deepseek-v4-flash`, `moonshotai/kimi-k3-fast`, `alibaba/qwen3.8-flash`, `meta/muse-spark-1.3`, `mistral/mistral-large-4`, `zai/glm-5.3`, `minimax/minimax-m3.1-flash`, `xiaomi/mimo-v2.6-pro`, `perplexity/sonar` (and `anthropic/`, `openai/` above).
+
+Which forms of a longer cache lifetime a client can reach over raw HTTP (`anthropic/claude-haiku-5.5`, the 10 400-token prompt, no `caching` from us):
+
+| What the client sends | Result |
+|---|---|
+| `cache_control: {type: "ephemeral", ttl: "1h"}` on a content part | honoured: write 10 427 at **$0.0020885 (2x)** |
+| the same `cache_control` on the message object | honoured: write 10 428, $0.0020887 (2x) |
+| camelCase `cacheControl: {…, ttl: "1h"}` on a content part | ignored: no write, plain price |
+| `providerOptions: {anthropic: {cacheControl: {…, ttl: "1h"}}}` on a message | ignored: no write, plain price |
+| `openai/gpt-6-luna`, `prompt_cache_retention: "24h"`, chat and Responses | accepted; the write costs the same 1.25x as without it ($0.000916 for 7 307 tokens) |
+
+So the only way to a 2x write is the snake-case `cache_control.ttl`, at any level, which the API now removes.
