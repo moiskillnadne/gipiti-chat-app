@@ -95,7 +95,9 @@ vi.mock("@/app/(chat)/api/chat/_lib/usage", () => ({
   }),
   getTokenlensCatalog: vi.fn(),
   mergeUsage: () => ({}),
+  readGatewayRouting: () => ({}),
   sumGatewayCostUsd: () => 0,
+  summarizeCacheUsage: () => ({}),
   usageChargeUsd: () => 0.01,
 }));
 

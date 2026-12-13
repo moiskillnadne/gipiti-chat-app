@@ -93,9 +93,11 @@ type ContextMessageInput = {
 
 /**
  * Build a leading user-role context message carrying per-request data
- * (geolocation, active project, future extensions). It lives in `messages`,
- * BELOW the Gateway auto-cache breakpoint, so it never disturbs the cacheable
- * system prefix shared across users.
+ * (geolocation, active project, future extensions). It is the first element of
+ * `messages`, so it sits inside the cached prefix, right after the tools and
+ * the system prompt. That is fine only while it is byte-stable for the chat: a
+ * changed city or project context rewrites the whole chat's cache once. The
+ * system prompt itself stays shared across users.
  *
  * Returns `null` when there's nothing to send — caller skips the prepend.
  *

@@ -22,12 +22,34 @@ import {
 // the charge, the provider lookup, the tools and the TokenLens catalog fetch.
 // The usage record and the charge must not change when the AI SDK is upgraded.
 
-const { chargeUsageSafeMock, modelHolder } = vi.hoisted(() => ({
-  chargeUsageSafeMock: vi.fn(),
-  modelHolder: {
-    current: undefined as MockLanguageModelV3 | MockLanguageModelV4 | undefined,
-  },
-}));
+const { chargeUsageSafeMock, summarizeCacheUsageOverride, modelHolder } =
+  vi.hoisted(() => ({
+    chargeUsageSafeMock: vi.fn(),
+    // Set by one test to make the cache summary throw; otherwise the real one.
+    summarizeCacheUsageOverride: {
+      current: undefined as (() => never) | undefined,
+    },
+    modelHolder: {
+      current: undefined as
+        | MockLanguageModelV3
+        | MockLanguageModelV4
+        | undefined,
+    },
+  }));
+
+vi.mock("@/app/(chat)/api/chat/_lib/usage", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/app/(chat)/api/chat/_lib/usage")>();
+  return {
+    ...actual,
+    summarizeCacheUsage: (
+      ...args: Parameters<typeof actual.summarizeCacheUsage>
+    ) =>
+      summarizeCacheUsageOverride.current
+        ? summarizeCacheUsageOverride.current()
+        : actual.summarizeCacheUsage(...args),
+  };
+});
 
 vi.mock("@/app/(chat)/api/chat/_lib/charge", () => ({
   chargeUsageSafe: chargeUsageSafeMock,
@@ -204,6 +226,50 @@ describe("a two-step text turn is charged", () => {
     expect(chargeArgs.userId).toBe("user-1");
     expect(ctx.lastUsage.value?.costUSD?.totalUSD).toBeCloseTo(0.05, 12);
     expect(usagePart?.data?.costUSD?.totalUSD).toBeCloseTo(0.05, 12);
+  });
+
+  it("with the cache token sums of both steps passed along", async () => {
+    // Arrange
+    const sumOf = (field: "total" | "cacheRead" | "cacheWrite" | "noCache") =>
+      (STEP_ONE_USAGE.inputTokens[field] ?? 0) +
+      (STEP_TWO_USAGE.inputTokens[field] ?? 0);
+
+    // Act
+    await runTurn(["0.0125", "0.0375"]);
+
+    // Assert
+    expect(chargeUsageSafeMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tokenUsage: {
+          inputTokens: sumOf("total"),
+          cacheReadTokens: sumOf("cacheRead"),
+          cacheWriteTokens: sumOf("cacheWrite"),
+          noCacheTokens: sumOf("noCache"),
+        },
+      })
+    );
+  });
+
+  it("the same amount, without token sums, when the cache summary throws", async () => {
+    // Arrange
+    summarizeCacheUsageOverride.current = () => {
+      throw new Error("summary broke");
+    };
+
+    try {
+      // Act
+      await runTurn(["0.0125", "0.0375"]);
+    } finally {
+      summarizeCacheUsageOverride.current = undefined;
+    }
+
+    // Assert
+    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
+    const [chargeArgs] = chargeUsageSafeMock.mock.calls[0] as [
+      { usdCost: number; tokenUsage?: unknown },
+    ];
+    expect(chargeArgs.usdCost).toBeCloseTo(0.05, 12);
+    expect(chargeArgs.tokenUsage).toBeUndefined();
   });
 
   it("with the usage of the last step in the record it leaves", async () => {

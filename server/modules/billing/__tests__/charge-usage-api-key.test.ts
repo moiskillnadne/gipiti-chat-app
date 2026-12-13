@@ -8,6 +8,7 @@ type InsertedTransaction = {
   apiKeyId?: string;
   referenceType?: string;
   referenceId?: string;
+  metadata?: unknown;
 };
 
 const { state, getCurrencyPricingMock } = vi.hoisted(() => ({
@@ -110,5 +111,35 @@ describe("chargeUsage for API-key traffic", () => {
     });
     expect("referenceType" in state.inserted[1]).toBe(false);
     expect("referenceId" in state.inserted[1]).toBe(false);
+  });
+});
+
+describe("chargeUsage token usage metadata", () => {
+  beforeEach(() => {
+    state.inserted = [];
+    getCurrencyPricingMock.mockResolvedValue({ minorUnits: 2, fxRate: 100 });
+  });
+
+  it("writes the token fields when given and leaves the amount alone", async () => {
+    // Arrange
+    const tokenUsage = {
+      inputTokens: 1000,
+      cacheReadTokens: 700,
+      cacheWriteTokens: 200,
+      noCacheTokens: 100,
+    };
+
+    // Act
+    const withTokens = await chargeUsage({
+      userId: "user-1",
+      usdCost: 1,
+      tokenUsage,
+    });
+    const without = await chargeUsage({ userId: "user-1", usdCost: 1 });
+
+    // Assert
+    expect(state.inserted[0]).toMatchObject({ metadata: tokenUsage });
+    expect(state.inserted[1].metadata).toBeUndefined();
+    expect(withTokens?.amount).toBe(without?.amount);
   });
 });

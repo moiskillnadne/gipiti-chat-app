@@ -1,0 +1,63 @@
+import type { ToolSet } from "ai";
+import { supportsToolCalling } from "@/lib/ai/models";
+import { calculator } from "@/lib/ai/tools/calculator";
+import { extractUrl } from "@/lib/ai/tools/extract-url";
+import { generateCsv } from "@/lib/ai/tools/generate-csv";
+import { generateDocx } from "@/lib/ai/tools/generate-docx";
+import { generateImage } from "@/lib/ai/tools/generate-image";
+import { generateMarkdown } from "@/lib/ai/tools/generate-markdown";
+import { generatePdf } from "@/lib/ai/tools/generate-pdf";
+import { generateTxt } from "@/lib/ai/tools/generate-txt";
+import { webSearch } from "@/lib/ai/tools/web-search";
+import { withSafeToolErrors } from "@/lib/ai/tools/with-safe-tool-errors";
+import type { ChatTurnContext } from "./context";
+
+/**
+ * The tool set of a text turn, or undefined for a model without function
+ * calling. The set and its order must not change inside a chat: tools are the
+ * first block of the provider's cached prompt prefix.
+ */
+export function buildChatTools(
+  ctx: Pick<
+    ChatTurnContext,
+    "model" | "session" | "chatId" | "userId" | "imageUsageAccumulator"
+  >,
+  latestImageUrl: string | undefined
+): ToolSet | undefined {
+  return supportsToolCalling(ctx.model)
+    ? withSafeToolErrors(
+        {
+          calculator,
+          webSearch: webSearch({ session: ctx.session, chatId: ctx.chatId }),
+          extractUrl: extractUrl({ session: ctx.session, chatId: ctx.chatId }),
+          generateImage: generateImage({
+            userId: ctx.userId,
+            chatId: ctx.chatId,
+            usageAccumulator: ctx.imageUsageAccumulator,
+            latestImageUrl,
+          }),
+          generatePdf: generatePdf({
+            userId: ctx.userId,
+            chatId: ctx.chatId,
+          }),
+          generateDocx: generateDocx({
+            userId: ctx.userId,
+            chatId: ctx.chatId,
+          }),
+          generateMarkdown: generateMarkdown({
+            userId: ctx.userId,
+            chatId: ctx.chatId,
+          }),
+          generateTxt: generateTxt({
+            userId: ctx.userId,
+            chatId: ctx.chatId,
+          }),
+          generateCsv: generateCsv({
+            userId: ctx.userId,
+            chatId: ctx.chatId,
+          }),
+        },
+        { chatId: ctx.chatId }
+      )
+    : undefined;
+}

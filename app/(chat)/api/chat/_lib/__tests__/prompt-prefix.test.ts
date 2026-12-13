@@ -1,0 +1,172 @@
+import { asSchema, type Tool } from "ai";
+import type { Session } from "next-auth";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { ChatMessage } from "@/lib/types";
+
+vi.mock("server-only", () => ({}));
+
+import { DEFAULT_CHAT_MODEL } from "@/lib/ai/models";
+import { buildContextMessage, systemPrompt } from "@/lib/ai/prompts";
+import { createImageUsageAccumulator } from "@/lib/ai/tools/generate-image";
+
+import { buildChatTools } from "../chat-tools";
+import { buildModelMessages } from "../model-messages";
+import { sanitizeHistory } from "../prepare-chat-turn";
+
+// The provider's prompt cache matches a prefix: tools, then system, then
+// messages. These tests pin that the request of turn N+1 starts with the
+// request of turn N. Requests of later steps inside a turn include reasoning
+// parts that `sanitizeHistory` strips on the next turn: a known exception
+// (Stage 4 of the plan), so only first-step requests are compared.
+// Not covered: the real attachment helpers see only plain text parts here, and
+// the gateway's own markers and the provider options are not built.
+
+const MODEL_ID = DEFAULT_CHAT_MODEL;
+const CHAT_ID = "chat-1";
+const REQUEST_HINTS = {
+  city: "Moscow",
+  country: "RU",
+  latitude: "55.75",
+  longitude: "37.61",
+};
+
+const userMessage = (id: string, text: string): ChatMessage => ({
+  id,
+  role: "user",
+  parts: [{ type: "text", text }],
+});
+
+const assistantMessage = (id: string, text: string): ChatMessage => ({
+  id,
+  role: "assistant",
+  parts: [
+    { type: "reasoning", text: "thinking about it" },
+    { type: "text", text },
+  ],
+});
+
+const buildTools = () =>
+  buildChatTools(
+    {
+      model: MODEL_ID,
+      session: { user: { id: "user-1" }, expires: "" } as Session,
+      chatId: CHAT_ID,
+      userId: "user-1",
+      imageUsageAccumulator: createImageUsageAccumulator(),
+    },
+    undefined
+  ) ?? {};
+
+const describeTools = async (): Promise<unknown[]> =>
+  await Promise.all(
+    Object.entries(buildTools()).map(async ([name, tool]) => ({
+      name,
+      description: (tool as Tool).description,
+      inputSchema: await asSchema((tool as Tool).inputSchema).jsonSchema,
+    }))
+  );
+
+const buildFirstRequest = async (uiMessages: ChatMessage[]) => {
+  const sanitized = sanitizeHistory(uiMessages);
+  return {
+    system: systemPrompt({ selectedChatModel: MODEL_ID }),
+    contextMessage: buildContextMessage({
+      requestHints: REQUEST_HINTS,
+      projectContext: null,
+    }),
+    messages: await buildModelMessages({
+      uiMessages: sanitized,
+      model: MODEL_ID,
+      chatId: CHAT_ID,
+      requestHints: REQUEST_HINTS,
+      projectContext: null,
+    }),
+  };
+};
+
+describe("prompt prefix stability between two turns of one chat", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("keeps the system prompt and the context message identical", async () => {
+    // Arrange
+    const turnOne = await buildFirstRequest([userMessage("u1", "Hello")]);
+    const turnTwo = await buildFirstRequest([
+      userMessage("u1", "Hello"),
+      assistantMessage("a1", "Hi!"),
+      userMessage("u2", "And now?"),
+    ]);
+
+    // Assert
+    expect(turnTwo.contextMessage).not.toBeNull();
+    expect(turnTwo.system).toBe(turnOne.system);
+    expect(JSON.stringify(turnTwo.contextMessage)).toBe(
+      JSON.stringify(turnOne.contextMessage)
+    );
+  });
+
+  it("keeps the tools in a fixed order", () => {
+    // Assert: a new tool goes at the END. Tools are the first block of the
+    // cached prefix, so a change of this list rewrites every chat's cache once.
+    expect(Object.keys(buildTools())).toEqual([
+      "calculator",
+      "webSearch",
+      "extractUrl",
+      "generateImage",
+      "generatePdf",
+      "generateDocx",
+      "generateMarkdown",
+      "generateTxt",
+      "generateCsv",
+    ]);
+  });
+
+  it("keeps the tool descriptions and schemas identical a year apart", async () => {
+    // Arrange
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    const earlier = await describeTools();
+    vi.setSystemTime(new Date("2027-01-01T00:00:00Z"));
+
+    // Act
+    const later = await describeTools();
+
+    // Assert
+    expect(earlier.length).toBeGreaterThan(0);
+    expect(JSON.stringify(later)).toBe(JSON.stringify(earlier));
+  });
+
+  it("makes the serialized messages of turn N a prefix of turn N+1", async () => {
+    // Arrange: turn 1 ends with a stored answer, turn 2 adds a user message.
+    const turnOne = await buildFirstRequest([userMessage("u1", "Hello")]);
+    const turnTwo = await buildFirstRequest([
+      userMessage("u1", "Hello"),
+      assistantMessage("a1", "Hi!"),
+      userMessage("u2", "And now?"),
+    ]);
+
+    // Assert
+    expect(turnTwo.messages.length).toBeGreaterThan(turnOne.messages.length);
+    turnOne.messages.forEach((message, index) => {
+      expect(JSON.stringify(turnTwo.messages[index])).toBe(
+        JSON.stringify(message)
+      );
+    });
+  });
+
+  it("puts nothing time-dependent into the system prompt", () => {
+    // Arrange
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    const earlier = systemPrompt({ selectedChatModel: MODEL_ID });
+    vi.setSystemTime(new Date("2027-06-15T13:45:00Z"));
+
+    // Act
+    const later = systemPrompt({ selectedChatModel: MODEL_ID });
+
+    // Assert
+    expect(later).toBe(earlier);
+  });
+});

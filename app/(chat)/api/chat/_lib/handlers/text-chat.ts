@@ -1,12 +1,11 @@
 import type { SharedV2ProviderOptions } from "@ai-sdk/provider";
 import {
-  convertToModelMessages,
   isStepCount,
+  type LanguageModelUsage,
   type ModelMessage,
   streamText,
   toUIMessageStream,
 } from "ai";
-import { attachDocxContentForModel } from "@/lib/ai/docx-extract";
 import {
   getProviderOptions,
   isAutoReasoning,
@@ -14,31 +13,19 @@ import {
   isGoogleModel,
   isReasoningModelId,
   supportsThinkingConfig,
-  supportsToolCalling,
 } from "@/lib/ai/models";
-import { omitUnsupportedPdfs } from "@/lib/ai/pdf-attachments";
-import { buildContextMessage, systemPrompt } from "@/lib/ai/prompts";
+import { systemPrompt } from "@/lib/ai/prompts";
 import { myProvider } from "@/lib/ai/providers";
 import { resolveLatestImageUrl } from "@/lib/ai/resolve-latest-image";
 import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
-import { attachTextContentForModel } from "@/lib/ai/text-attachments";
-import { calculator } from "@/lib/ai/tools/calculator";
-import { extractUrl } from "@/lib/ai/tools/extract-url";
-import { generateCsv } from "@/lib/ai/tools/generate-csv";
-import { generateDocx } from "@/lib/ai/tools/generate-docx";
-import { generateImage } from "@/lib/ai/tools/generate-image";
-import { generateMarkdown } from "@/lib/ai/tools/generate-markdown";
-import { generatePdf } from "@/lib/ai/tools/generate-pdf";
-import { generateTxt } from "@/lib/ai/tools/generate-txt";
-import { webSearch } from "@/lib/ai/tools/web-search";
-import { withSafeToolErrors } from "@/lib/ai/tools/with-safe-tool-errors";
 import type { AppUsage } from "@/lib/usage";
 import { isGeminiSignatureDebugEnabled } from "@/server/env";
-import { sanitizeFilePartsForModel } from "@/server/modules/chat/drop-unparsable-file-parts";
 import { chargeUsageSafe } from "../charge";
+import { buildChatTools } from "../chat-tools";
 import type { ChatTurnContext, StreamWriter } from "../context";
 import { prepareFinalStep } from "../final-step";
 import { adaptUiChunksForClients } from "../legacy-ui-chunks";
+import { buildModelMessages } from "../model-messages";
 import { toStreamErrorCode } from "../stream-error-code";
 import { buildTextTurnTelemetry } from "../text-turn-telemetry";
 import {
@@ -57,12 +44,15 @@ import {
 } from "../turn-watchdog";
 import {
   type AbortedTurnStep,
+  type CacheUsageSummary,
   computeAbortedTurnUsage,
   computeErroredTurnUsage,
   createInFlightStepTracker,
   getTokenlensCatalog,
   mergeUsage,
+  readGatewayRouting,
   sumGatewayCostUsd,
+  summarizeCacheUsage,
   usageChargeUsd,
 } from "../usage";
 
@@ -157,21 +147,6 @@ function summarizeGoogleSignaturePayload(
 }
 
 /**
- * `convertToModelMessages` can emit an assistant message with no content — e.g.
- * a multi-step turn whose leading parts are UI-data/step markers, or a prior
- * failed turn persisted as data-only. Gemini rejects empty content with a 400
- * "must include at least one parts field", so these are dropped before
- * streaming. (GIPITI-82)
- */
-function isEmptyAssistantMessage(message: ModelMessage): boolean {
-  return (
-    message.role === "assistant" &&
-    Array.isArray(message.content) &&
-    message.content.length === 0
-  );
-}
-
-/**
  * Flatten the text the model was sent (system prompt + message text, tool
  * calls and results as JSON; files are skipped) so a stop during the first step
  * can estimate that step's input tokens.
@@ -194,6 +169,63 @@ function extractPromptText(system: string, messages: ModelMessage[]): string {
     }
   }
   return chunks.join("\n");
+}
+
+/** The turn's cache summary, or undefined when it cannot be built. Never throws. */
+function summarizeCacheUsageSafely(
+  steps: readonly { usage: LanguageModelUsage }[]
+): CacheUsageSummary | undefined {
+  try {
+    return summarizeCacheUsage(steps.map((step) => step.usage));
+  } catch (error) {
+    console.warn("[chat-cache] summary failed", error);
+    return;
+  }
+}
+
+type CacheLogInput = {
+  ctx: ChatTurnContext;
+  modelId: string;
+  cacheUsage: CacheUsageSummary;
+  stepCount: number;
+  lastStepProviderMetadata: unknown;
+};
+
+/**
+ * One `[chat-cache]` line per turn: how the provider's prompt cache served the
+ * turn's prompt tokens, summed over all steps. Ids, model names, booleans and
+ * numbers only, never message text. It must never break the stream.
+ */
+function logCacheUsage({
+  ctx,
+  modelId,
+  cacheUsage,
+  stepCount,
+  lastStepProviderMetadata,
+}: CacheLogInput): void {
+  try {
+    const routing = readGatewayRouting(lastStepProviderMetadata);
+    const { thinkingSetting } = ctx;
+    console.info("[chat-cache]", {
+      chatId: ctx.chatId,
+      userId: ctx.userId,
+      modelId,
+      steps: stepCount,
+      ...cacheUsage,
+      finalProvider: routing.finalProvider,
+      clientSessionIdSource: routing.clientSessionIdSource,
+      isAffinityPinned: routing.isAffinityPinned,
+      pinnedProvider: routing.affinityPinnedProvider,
+      isResend: ctx.isResend ?? false,
+      secondsSincePreviousTurn: ctx.secondsSincePreviousTurn ?? null,
+      thinking: thinkingSetting
+        ? `${thinkingSetting.type}:${thinkingSetting.value}`
+        : null,
+      isFinalStepForced: stepCount >= ctx.stepLimit,
+    });
+  } catch (error) {
+    console.warn("[chat-cache] log failed", error);
+  }
 }
 
 /**
@@ -238,33 +270,13 @@ async function streamTextTurn(
     !(thinkingSetting.type === "effort" && thinkingSetting.value === "none") &&
     !(thinkingSetting.type === "budget" && thinkingSetting.value === 0);
 
-  // Static system prompt + dynamic context as a leading message keeps the
-  // system block byte-identical across users so the Gateway cache prefix is
-  // shared. Per-user data (geolocation, project) lives below the cache line.
-  // Replace uploaded .docx and text (.md/.txt/code) attachments with their
-  // extracted text so the model can read them (providers only accept images and
-  // PDFs as file parts). The stored user message keeps its file part, so the UI
-  // still shows the attachment chip.
-  // A model that rejects PDFs gets a text note in place of every PDF part.
-  const messagesForModel = await attachTextContentForModel(
-    await attachDocxContentForModel(omitUnsupportedPdfs(ctx.uiMessages, model))
-  );
-  // A message the user stopped mid tool call must not replay the dangling call.
-  const baseMessages = (
-    await convertToModelMessages(
-      sanitizeFilePartsForModel(messagesForModel, ctx.chatId),
-      {
-        ignoreIncompleteToolCalls: true,
-      }
-    )
-  ).filter((message) => !isEmptyAssistantMessage(message));
-  const contextMessage = buildContextMessage({
+  const chatMessages = await buildModelMessages({
+    uiMessages: ctx.uiMessages,
+    model,
+    chatId: ctx.chatId,
     requestHints: ctx.requestHints,
     projectContext: ctx.projectContext,
   });
-  const chatMessages = contextMessage
-    ? [contextMessage, ...baseMessages]
-    : baseMessages;
 
   // Resolve the most recent image in the conversation so the generateImage tool
   // can use it as an edit base when the model chooses to edit rather than create.
@@ -283,42 +295,7 @@ async function streamTextTurn(
 
   // Models without function calling (Perplexity Sonar — search is built into
   // the model and tool definitions are rejected) run without the app tool set.
-  const chatTools = supportsToolCalling(model)
-    ? withSafeToolErrors(
-        {
-          calculator,
-          webSearch: webSearch({ session: ctx.session, chatId: ctx.chatId }),
-          extractUrl: extractUrl({ session: ctx.session, chatId: ctx.chatId }),
-          generateImage: generateImage({
-            userId: ctx.userId,
-            chatId: ctx.chatId,
-            usageAccumulator: ctx.imageUsageAccumulator,
-            latestImageUrl,
-          }),
-          generatePdf: generatePdf({
-            userId: ctx.userId,
-            chatId: ctx.chatId,
-          }),
-          generateDocx: generateDocx({
-            userId: ctx.userId,
-            chatId: ctx.chatId,
-          }),
-          generateMarkdown: generateMarkdown({
-            userId: ctx.userId,
-            chatId: ctx.chatId,
-          }),
-          generateTxt: generateTxt({
-            userId: ctx.userId,
-            chatId: ctx.chatId,
-          }),
-          generateCsv: generateCsv({
-            userId: ctx.userId,
-            chatId: ctx.chatId,
-          }),
-        },
-        { chatId: ctx.chatId }
-      )
-    : undefined;
+  const chatTools = buildChatTools(ctx, latestImageUrl);
 
   // The user stopped before any request was made (e.g. during the preparation
   // above): there is nothing to abort and nothing to bill.
@@ -498,11 +475,27 @@ async function streamTextTurn(
           catalog,
           gatewayCostUsd: sumGatewayCostUsd(steps),
         });
+        // The cache fields of `merged` (data-usage, lastContext) are the last
+        // step's; the [chat-cache] log and the Transaction metadata carry the
+        // sum over all steps.
         ctx.lastUsage.value = merged;
         writer.write({ type: "data-usage", data: merged });
 
         const chargeUsd = usageChargeUsd(merged);
         console.info("------TOTAL USAGE", chargeUsd);
+
+        // Cache accounting never decides the charge: on any failure the turn is
+        // charged exactly as without it.
+        const cacheUsage = summarizeCacheUsageSafely(steps);
+        if (cacheUsage) {
+          logCacheUsage({
+            ctx,
+            modelId: resolvedModelId,
+            cacheUsage,
+            stepCount: steps.length,
+            lastStepProviderMetadata: steps.at(-1)?.providerMetadata,
+          });
+        }
 
         // Charge whenever the turn was priced. The gateway cost alone is enough:
         // gating on the TokenLens catalog left every turn free on an instance
@@ -515,6 +508,7 @@ async function streamTextTurn(
             modelId: resolvedModelId,
             chatId: ctx.chatId,
             description: "Chat completion",
+            ...(cacheUsage ? { tokenUsage: cacheUsage } : {}),
           });
         }
       } catch (err) {

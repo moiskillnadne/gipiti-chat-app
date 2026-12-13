@@ -34,6 +34,13 @@ export type ChatTurnContext = {
   message: ChatMessage;
   /** `createdAt` stored with the user message; tells if the turn was superseded. */
   userMessageCreatedAt: Date;
+  /**
+   * Seconds between the chat's previous stored message and this turn's user
+   * message; null for the chat's first turn. Only logged (`[chat-cache]`).
+   */
+  secondsSincePreviousTurn?: number | null;
+  /** The user message was already stored (a regenerate or an edit re-send). */
+  isResend?: boolean;
   /** Identifies this turn for the stop signal: body `turnId`, else `message.id`. */
   turnId: string;
   uiMessages: ChatMessage[];

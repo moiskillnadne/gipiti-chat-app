@@ -659,6 +659,10 @@ export const transaction = pgTable(
       shortfallAmount?: number;
       debtAmount?: number;
       repaidAmount?: number;
+      inputTokens?: number;
+      cacheReadTokens?: number;
+      cacheWriteTokens?: number;
+      noCacheTokens?: number;
     }>(),
 
     createdAt: timestamp("created_at").notNull().defaultNow(),
