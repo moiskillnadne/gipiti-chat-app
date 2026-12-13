@@ -122,6 +122,52 @@ export function summarizeCacheUsage(
   return summary;
 }
 
+/** The slice of a finished step the per-step cache breakdown reads. */
+export type CacheBreakdownStep = {
+  usage: LanguageModelUsage;
+  toolCalls?: readonly { toolName?: unknown }[];
+};
+
+/** Per-step cache numbers of a turn, as comma-joined strings for the log. */
+export type CacheUsageBySteps = {
+  stepInputTokens: string;
+  stepCacheReadTokens: string;
+  stepCacheWriteTokens: string;
+  stepToolCalls: string;
+  toolNames: string;
+};
+
+/**
+ * One entry per step, in step order, joined with commas (`"7540,9605"`): a
+ * string is never cut by `console.info`, which prints only 100 array items.
+ * A missing value is 0. `toolNames` are the distinct tool names in order of
+ * first use; inputs and outputs are never read.
+ */
+export function summarizeCacheUsageBySteps(
+  steps: readonly CacheBreakdownStep[]
+): CacheUsageBySteps {
+  const toolNames = new Set<string>();
+  for (const step of steps) {
+    for (const call of step.toolCalls ?? []) {
+      if (typeof call.toolName === "string") {
+        toolNames.add(call.toolName);
+      }
+    }
+  }
+  const join = (values: number[]): string => values.join(",");
+  return {
+    stepInputTokens: join(steps.map((step) => step.usage.inputTokens ?? 0)),
+    stepCacheReadTokens: join(
+      steps.map((step) => step.usage.inputTokenDetails?.cacheReadTokens ?? 0)
+    ),
+    stepCacheWriteTokens: join(
+      steps.map((step) => step.usage.inputTokenDetails?.cacheWriteTokens ?? 0)
+    ),
+    stepToolCalls: join(steps.map((step) => step.toolCalls?.length ?? 0)),
+    toolNames: [...toolNames].join(","),
+  };
+}
+
 /** What the gateway says about where a step was routed (all fields may be null). */
 export type GatewayRoutingFacts = {
   finalProvider: string | null;

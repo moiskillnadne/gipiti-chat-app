@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   readGatewayRouting,
   summarizeCacheUsage,
+  summarizeCacheUsageBySteps,
   withLegacyTokenFields,
 } from "../usage";
 
@@ -150,5 +151,71 @@ describe("withLegacyTokenFields", () => {
     // Assert
     expect(mapped.cachedInputTokens).toBe(40);
     expect(mapped.cacheWriteTokens).toBe(25);
+  });
+});
+
+describe("summarizeCacheUsageBySteps", () => {
+  it("lists tokens and tool calls per step, in step order", () => {
+    // Arrange
+    const steps = [
+      {
+        usage: buildUsage(7540, {
+          cacheReadTokens: 7000,
+          cacheWriteTokens: 500,
+        }),
+        toolCalls: [{ toolName: "webSearch" }],
+      },
+      {
+        usage: buildUsage(9605, {
+          cacheReadTokens: 7500,
+          cacheWriteTokens: 2000,
+        }),
+        toolCalls: [],
+      },
+    ];
+
+    // Act
+    const result = summarizeCacheUsageBySteps(steps);
+
+    // Assert
+    expect(result).toEqual({
+      stepInputTokens: "7540,9605",
+      stepCacheReadTokens: "7000,7500",
+      stepCacheWriteTokens: "500,2000",
+      stepToolCalls: "1,0",
+      toolNames: "webSearch",
+    });
+  });
+
+  it("counts a step with no cache details and no tool calls as zeros", () => {
+    // Act
+    const result = summarizeCacheUsageBySteps([
+      { usage: buildUsage(undefined) },
+    ]);
+
+    // Assert
+    expect(result.stepInputTokens).toBe("0");
+    expect(result.stepCacheReadTokens).toBe("0");
+    expect(result.stepCacheWriteTokens).toBe("0");
+    expect(result.stepToolCalls).toBe("0");
+    expect(result.toolNames).toBe("");
+  });
+
+  it("lists each tool name once, in order of first use", () => {
+    // Arrange
+    const steps = [
+      {
+        usage: buildUsage(1),
+        toolCalls: [{ toolName: "webSearch" }, { toolName: "calculator" }],
+      },
+      { usage: buildUsage(1), toolCalls: [{ toolName: "webSearch" }] },
+    ];
+
+    // Act
+    const result = summarizeCacheUsageBySteps(steps);
+
+    // Assert
+    expect(result.toolNames).toBe("webSearch,calculator");
+    expect(result.stepToolCalls).toBe("2,1");
   });
 });

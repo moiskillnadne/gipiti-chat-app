@@ -250,6 +250,25 @@ describe("a two-step text turn is charged", () => {
     );
   });
 
+  it("with the per-step breakdown in the [chat-cache] line", async () => {
+    // Arrange
+    const infoSpy = vi.spyOn(console, "info");
+
+    // Act
+    await runTurn(["0.0125", "0.0375"]);
+
+    // Assert
+    const logged = infoSpy.mock.calls.find(
+      ([tag]) => tag === "[chat-cache]"
+    )?.[1];
+    expect(logged).toMatchObject({
+      steps: 2,
+      stepInputTokens: `${STEP_ONE_USAGE.inputTokens.total},${STEP_TWO_USAGE.inputTokens.total}`,
+      stepToolCalls: "1,0",
+      toolNames: "calculator",
+    });
+  });
+
   it("the same amount, without token sums, when the cache summary throws", async () => {
     // Arrange
     summarizeCacheUsageOverride.current = () => {
