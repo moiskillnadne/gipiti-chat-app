@@ -19,6 +19,7 @@ export const entitlementsByUserType: Record<UserType, Entitlements> = {
       "grok-4.5",
       "grok-4.3",
       "gpt-6.2-sol",
+      "gpt-6.3-astra",
       "gpt-6.2-astra",
       "gpt-6.1-terra",
       "gpt-6.1-sol",

@@ -36,6 +36,10 @@ export const myProvider = customProvider({
       model: gatewayModel("gpt-6.2-sol"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
     }),
+    "gpt-6.3-astra": wrapLanguageModel({
+      model: gatewayModel("gpt-6.3-astra"),
+      middleware: extractReasoningMiddleware({ tagName: "think" }),
+    }),
     "gpt-6.2-astra": wrapLanguageModel({
       model: gatewayModel("gpt-6.2-astra"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),
