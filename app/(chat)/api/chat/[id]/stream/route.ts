@@ -16,6 +16,10 @@ import { getMessagesByChatId } from "@/server/modules/chat/queries/get-messages-
 import { getMessagesByIdsInChat } from "@/server/modules/chat/queries/get-messages-by-ids-in-chat";
 import { convertToUIMessages } from "@/server/modules/chat/to-ui-messages";
 import {
+  RESUMABLE_STREAM_START_TIMEOUT_MS,
+  raceWithTimeout,
+} from "../../_lib/resumable-turn-stream";
+import {
   decideResumeState,
   shouldReplayLatestStream,
 } from "../../_lib/resume-state";
@@ -224,14 +228,33 @@ export async function GET(
   // 2.2.x also rejects the underlying promise on ack timeout (publisher dead),
   // so wrap the call in try/catch and treat any failure as "no resume" — the
   // 15-second DB replay below handles the persisted-message fallback.
+  // A resume that does not answer in time (Redis stopped responding) counts as
+  // "no resume" too; a stream that arrives after that is cancelled.
   let stream: ReadableStream<string> | null | undefined;
-  try {
-    stream = await streamContext.resumeExistingStream(recentStreamId);
-  } catch (error) {
-    console.warn(
-      "[chat-stream] resumeExistingStream rejected:",
-      error instanceof Error ? error.message : error
-    );
+  const resumeOutcome = await raceWithTimeout(
+    streamContext.resumeExistingStream(recentStreamId),
+    RESUMABLE_STREAM_START_TIMEOUT_MS,
+    (lateOutcome) => {
+      if (lateOutcome.status === "settled" && lateOutcome.value) {
+        lateOutcome.value.cancel().catch(() => {
+          // swallow — nobody reads this stream
+        });
+      }
+    }
+  );
+  if (resumeOutcome.status === "settled") {
+    stream = resumeOutcome.value;
+  } else {
+    if (resumeOutcome.status === "timeout") {
+      console.warn("[chat-stream] resumeExistingStream timed out");
+    } else {
+      console.warn(
+        "[chat-stream] resumeExistingStream rejected:",
+        resumeOutcome.error instanceof Error
+          ? resumeOutcome.error.message
+          : resumeOutcome.error
+      );
+    }
     stream = null;
   }
 

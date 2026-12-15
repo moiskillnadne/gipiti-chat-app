@@ -1,5 +1,7 @@
 import { createClient } from "redis";
 
+import { isRedisUrl, resolveRedisUrl } from "./redis-url";
+
 /**
  * Cross-instance "user pressed Stop" signal for a streaming chat turn (text,
  * image or video).
@@ -60,11 +62,6 @@ type TurnRef = { userId: string; chatId: string; turnId: string };
 const stopKey = ({ userId, chatId, turnId }: TurnRef) =>
   `${KEY_PREFIX}${userId}:${chatId}:${turnId}`;
 
-const REDIS_URL_PATTERN = /^rediss?:\/\//;
-
-const isRedisUrl = (url: string | undefined): url is string =>
-  Boolean(url && REDIS_URL_PATTERN.test(url));
-
 const noop = () => {
   // Intentionally empty: the cleanup promise never rejects.
 };
@@ -120,8 +117,8 @@ function getRedis(): Promise<RedisPair | null> {
     return redisPromise;
   }
 
-  const url = process.env.REDIS_URL || process.env.KV_URL;
-  if (!isRedisUrl(url)) {
+  const url = resolveRedisUrl();
+  if (!(url && isRedisUrl(url))) {
     redisPromise = Promise.resolve(null);
     return redisPromise;
   }
