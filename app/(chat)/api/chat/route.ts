@@ -29,6 +29,7 @@ import {
   resolveRequestedModel,
 } from "./_lib/resolve-mode";
 import { resolveTurnModel, type TurnModel } from "./_lib/resolve-turn-model";
+import { createTurnStream } from "./_lib/resumable-turn-stream";
 import { watchChatStop } from "./_lib/stop-signal";
 import { getStreamContext } from "./_lib/stream-context";
 import { toStreamErrorCode } from "./_lib/stream-error-code";
@@ -162,13 +163,15 @@ export async function POST(request: Request) {
   try {
     // Wrap with resumable-stream so the GET /stream endpoint can replay
     // in-flight chunks via Redis pub/sub when the client reconnects. Falls back
-    // to a bare stream when REDIS_URL is missing (getStreamContext returns null).
+    // to a bare stream when REDIS_URL is missing (getStreamContext returns
+    // null) or when the library does not start the stream in time
+    // (createTurnStream).
     const streamContext = getStreamContext();
 
     // With resumable streams the client may drop and reconnect without meaning
     // to stop, so only an explicit stop aborts. Without them there is nothing
     // to reconnect to: a dropped connection means the user left, stop too.
-    if (!streamContext) {
+    const abortWhenClientLeaves = () => {
       if (request.signal.aborted) {
         turnAbort.requestAbort();
       } else {
@@ -176,6 +179,9 @@ export async function POST(request: Request) {
           once: true,
         });
       }
+    };
+    if (!streamContext) {
+      abortWhenClientLeaves();
     }
 
     const ctx = await prepareChatTurn(parsed.body, session, request, {
@@ -227,10 +233,10 @@ export async function POST(request: Request) {
       ctx.turnSettlement.resolve();
     }
 
-    // Without a stream context nothing else keeps the function alive after the
-    // client disconnects, but an aborted turn still has to be settled (charged)
-    // and persisted in onFinish.
-    if (!streamContext) {
+    // Without resumable streams nothing else keeps the function alive after
+    // the client disconnects, but an aborted turn still has to be settled
+    // (charged) and persisted in onFinish.
+    const keepAliveUntilSettled = () => {
       after(() => turnDone);
       if (mode !== "text") {
         // The charge tail of a media handler must not be cut off by a
@@ -240,6 +246,9 @@ export async function POST(request: Request) {
       // Uncapped on purpose: `maxDuration` bounds it, and a stopped turn must
       // be charged even when persisting did not wait for it.
       after(() => ctx.turnSettlement.promise);
+    };
+    if (!streamContext) {
+      keepAliveUntilSettled();
     }
 
     const waitForTurnEnd = async (): Promise<boolean> => {
@@ -369,12 +378,25 @@ export async function POST(request: Request) {
     // unlike the older `resumableStream` which uses INCR. INCR conflicts with
     // the GET endpoint's `resumeExistingStream` that uses GET to check state,
     // so the explicit new/resume split is more correct.
-    const sseStream = streamContext
-      ? await streamContext.createNewResumableStream(
-          ctx.streamId,
-          buildSseStream
-        )
-      : buildSseStream();
+    let sseStream: ReadableStream<string>;
+    if (streamContext) {
+      const turnStream = await createTurnStream({
+        streamContext,
+        streamId: ctx.streamId,
+        makeStream: buildSseStream,
+        logContext: { chatId: ctx.chatId, turnId: ctx.turnId },
+        // Redis did not answer in time: the turn streams bare, so it behaves
+        // as without Redis (a dropped connection means stop). Registered
+        // before the stream is built, because its producer starts at once.
+        onFallback: () => {
+          abortWhenClientLeaves();
+          keepAliveUntilSettled();
+        },
+      });
+      sseStream = turnStream.stream;
+    } else {
+      sseStream = buildSseStream();
+    }
 
     return new Response(sseStream, { headers: UI_MESSAGE_STREAM_HEADERS });
   } catch (error) {

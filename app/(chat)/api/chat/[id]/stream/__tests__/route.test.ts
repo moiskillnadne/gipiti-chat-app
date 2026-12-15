@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   authMock,
@@ -313,6 +313,67 @@ describe("GET /api/chat/[id]/stream", () => {
     );
 
     expect(body).toContain('"state":"finished"');
+  });
+
+  describe("when Redis stops answering", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.spyOn(console, "warn").mockReturnValue(undefined);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("takes the no-stream path after 5 seconds when resuming never resolves", async () => {
+      // Arrange
+      getStreamContextMock.mockReturnValue({
+        resumeExistingStream: vi.fn(
+          () =>
+            new Promise<ReadableStream<string> | null>(() => {
+              // never settles
+            })
+        ),
+      });
+
+      // Act
+      const pending = callGet(`?afterMessageId=${USER_MESSAGE_ID}`);
+      await vi.advanceTimersByTimeAsync(5000);
+      const body = await readBody(await pending);
+
+      // Assert
+      expect(body).toContain('"state":"finished"');
+      expect(console.warn).toHaveBeenCalledWith(
+        "[chat-stream] resumeExistingStream timed out"
+      );
+    });
+
+    it("cancels a stream that arrives after the timeout", async () => {
+      // Arrange
+      const lateStream = new ReadableStream<string>();
+      const cancelSpy = vi.spyOn(lateStream, "cancel");
+      let resolveResume: (stream: ReadableStream<string>) => void = () => {
+        // replaced below
+      };
+      getStreamContextMock.mockReturnValue({
+        resumeExistingStream: vi.fn(
+          () =>
+            new Promise<ReadableStream<string>>((resolve) => {
+              resolveResume = resolve;
+            })
+        ),
+      });
+
+      // Act
+      const pending = callGet(`?afterMessageId=${USER_MESSAGE_ID}`);
+      await vi.advanceTimersByTimeAsync(5000);
+      await readBody(await pending);
+      resolveResume(lateStream);
+      await vi.advanceTimersByTimeAsync(10);
+
+      // Assert
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("falls back to the state when resuming throws", async () => {
