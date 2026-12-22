@@ -122,7 +122,7 @@ export type LandingHeroChat = {
 };
 
 /** Shape of the hero result frame; wider ratios are rendered as 16:9. */
-export type LandingMediaAspect = "16:9" | "3:2" | "1:1" | "9:16";
+export type LandingMediaAspect = "16:9" | "3:2" | "1:1" | "3:4" | "9:16";
 
 /**
  * Hero mockup for image and video landings: a prompt plus a result frame.

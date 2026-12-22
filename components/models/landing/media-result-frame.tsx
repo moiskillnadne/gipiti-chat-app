@@ -20,6 +20,7 @@ export const mediaAspectClasses: Record<LandingMediaAspect, string> = {
   "16:9": "aspect-video",
   "3:2": "aspect-[3/2]",
   "1:1": "aspect-square",
+  "3:4": "mx-auto aspect-[3/4] max-w-[76%]",
   "9:16": "mx-auto aspect-[9/16] max-w-[58%]",
 };
 

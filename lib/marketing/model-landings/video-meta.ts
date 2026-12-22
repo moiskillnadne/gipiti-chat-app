@@ -108,13 +108,22 @@ export const metaVideoLandings: ModelLanding[] = [
           },
         },
       },
-      // sample: poster-alive
       {
         title: "Афиши и анонсы",
         text: "Готовая афиша оживает и заметнее смотрится в ленте.",
         userMessage:
-          "Оживи афишу: мерцают гирлянды, дрожит луч проектора 📎 poster.png",
+          "Оживи афишу: мерцают гирлянды, дрожит луч проектора, 3:4 📎 poster.png",
         aiReply: "**Афиша ожила** · гирлянды и луч проектора",
+        sample: {
+          src: "/images/model-landings/meta-muse-video-2-0/poster-alive.webp",
+          alt: "Кадр из ролика: ретро-афиша «КИНО ПОД ЗВЁЗДАМИ», над двором горят гирлянды, зрители смотрят фильм на экране в луче проектора",
+          width: 720,
+          height: 960,
+          video: {
+            src: "/videos/model-landings/meta-muse-video-2-0/poster-alive.mp4",
+            type: "video/mp4",
+          },
+        },
       },
     ],
     faq: [
@@ -136,7 +145,7 @@ export const metaVideoLandings: ModelLanding[] = [
       {
         question: "Как оживить готовую картинку?",
         answer:
-          "Прикрепите одно изображение в JPEG или PNG и напишите, что в нём должно двигаться.",
+          "Прикрепите одно изображение в JPEG или PNG и напишите, что в нём должно двигаться. Формат ролика выберите под картинку: для вертикальной афиши подойдёт 3:4 или 9:16, иначе модель достроит кадр до другого формата.",
       },
       ...sharedMediaFaq,
     ],

@@ -7,7 +7,7 @@
  * proportions instead of an aspect setting.
  *
  * Kling 4.5 is a preview and differs: one model for text and one optional image,
- * 480p or 1080p instead of std/pro, six aspect ratios. Kling 3.0 stays current.
+ * 480p or 1080p instead of std/pro, the same three aspect ratios. Kling 3.0 stays current.
  */
 
 import { NEW_USER_BONUS_SHORT_RU } from "@/lib/marketing/landing-content";
@@ -86,8 +86,8 @@ export const klingaiVideoLandings: ModelLanding[] = [
       },
       {
         icon: "ratio",
-        title: "Шесть форматов, 5 или 10 секунд",
-        text: "21:9, 16:9, 4:3, 1:1, 3:4 и 9:16 — формат, длительность и качество выбираются в чате.",
+        title: "Три формата, 5 или 10 секунд",
+        text: "16:9, 9:16 и 1:1 — формат, длительность и качество выбираются в чате.",
       },
       vpnBenefit,
     ],
@@ -130,13 +130,22 @@ export const klingaiVideoLandings: ModelLanding[] = [
           },
         },
       },
-      // sample: perfume-orbit
       {
         title: "Интернет-магазины",
         text: "Фото товара превращается в короткий облёт камеры.",
         userMessage:
           "Камера медленно объезжает флакон, блики скользят по стеклу 📎 perfume.jpg",
         aiReply: "**Черновик 480p** · облёт флакона, 1:1",
+        sample: {
+          src: "/images/model-landings/kling-4-5/perfume-orbit.webp",
+          alt: "Кадр из ролика: стеклянный флакон духов в каплях воды стоит на белом мраморе рядом с веточкой лаванды на тёмном фоне",
+          width: 640,
+          height: 640,
+          video: {
+            src: "/videos/model-landings/kling-4-5/perfume-orbit.mp4",
+            type: "video/mp4",
+          },
+        },
       },
     ],
     faq: [

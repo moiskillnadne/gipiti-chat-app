@@ -84,7 +84,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
       {
         icon: "wallet",
         title: "Почти вдвое дешевле Seedance 2.5 Flash",
-        text: "Новая лёгкая модель ByteDance стоит заметно меньше предыдущей, а от Seedance 2.6 отличается ценой ещё сильнее.",
+        text: "Новая лёгкая модель ByteDance стоит заметно меньше предыдущей, а ролик на ней примерно втрое дешевле, чем на Seedance 2.6.",
       },
       {
         icon: "volume",
