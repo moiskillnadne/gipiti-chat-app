@@ -2,6 +2,7 @@ import { gateway } from "@ai-sdk/gateway";
 import { experimental_generateVideo as generateVideo } from "ai";
 import { uploadGeneratedVideo } from "@/lib/ai/media-upload";
 import {
+  getMediaCostEstimateUsd,
   getVideoGenConfig,
   normalizeAspectRatio,
   type VideoGenConfig,
@@ -53,6 +54,26 @@ const buildVideoProviderOptions = (
 };
 
 /**
+ * The top-level `resolution` to send, or undefined to leave the provider's
+ * default. Veo takes the picker's "720p"/"1080p" as is (Grok's goes through
+ * providerOptions); a model with `resolutionTokens` sends the mapped token; a
+ * model with a fixed resolution always sends it, on image-to-video too.
+ */
+const resolveVideoResolution = (
+  config: VideoGenConfig,
+  settings: VideoGenSetting | undefined
+): string | undefined => {
+  if (config.resolutionTokens) {
+    const pickerValue = settings?.resolution ?? config.resolution?.default;
+    return config.resolutionTokens[pickerValue ?? ""];
+  }
+  const veoResolution = config.gatewayModelId.startsWith("google/veo")
+    ? settings?.resolution
+    : undefined;
+  return veoResolution ?? config.fixedResolution;
+};
+
+/**
  * Run a direct video-generation turn: optional image-to-video seeding, a
  * keep-alive heartbeat to hold the connection through the long generation,
  * upload, Document persistence, a balance charge for the provider cost read
@@ -100,13 +121,7 @@ export async function runVideoGeneration(
   const durationSeconds = settings?.duration
     ? Number.parseInt(settings.duration, 10)
     : videoConfig.durationSeconds;
-  // Veo takes resolution as a top-level "720p"/"1080p" token; other providers
-  // either use providerOptions (Grok) or stay on their default. A model with a
-  // fixed resolution (HappyWan, "480P") always sends it, on image-to-video too.
-  const veoResolution = videoConfig.gatewayModelId.startsWith("google/veo")
-    ? settings?.resolution
-    : undefined;
-  const resolution = veoResolution ?? videoConfig.fixedResolution;
+  const resolution = resolveVideoResolution(videoConfig, settings);
   const providerOptions = buildVideoProviderOptions(videoConfig, settings);
   const cardAspectRatio = normalizeAspectRatio(aspectRatio);
 
@@ -177,7 +192,7 @@ export async function runVideoGeneration(
         duration: durationSeconds,
         // The gateway takes Veo resolution as a "720p"/"1080p" token even
         // though the SDK types the param as pixel dims. HappyWan's "480P" is
-        // the same kind of token.
+        // the same kind of token; Kling 4.5 takes real pixel dims.
         ...(resolution && {
           resolution: resolution as `${number}x${number}`,
         }),
@@ -265,18 +280,21 @@ export async function runVideoGeneration(
     );
   }
 
-  // Nothing caps an Omni clip (no output cap, no system prompt), so a run that
-  // overshoots its estimate is logged to be seen.
-  if (
-    isLanguageModelTransport &&
-    videoConfig.estimatedCostUsd !== undefined &&
-    costUsd > videoConfig.estimatedCostUsd
-  ) {
-    console.warn("[video-generation] omni cost above the estimate", {
+  // Nothing caps an Omni clip (no output cap, no system prompt), and a
+  // per-second estimate is wrong if the provider ignores a setting, so a run
+  // that overshoots the estimate of its own settings is logged to be seen.
+  const isEstimateWatched =
+    isLanguageModelTransport || videoConfig.usdPerSecond !== undefined;
+  const estimatedCostUsd = isEstimateWatched
+    ? getMediaCostEstimateUsd(ctx.model, settings)
+    : undefined;
+  if (estimatedCostUsd !== undefined && costUsd > estimatedCostUsd) {
+    const label = isLanguageModelTransport ? "omni cost" : "cost";
+    console.warn(`[video-generation] ${label} above the estimate`, {
       chatId: ctx.chatId,
       modelId: ctx.model,
       costUsd,
-      estimatedCostUsd: videoConfig.estimatedCostUsd,
+      estimatedCostUsd,
     });
   }
 

@@ -58,6 +58,21 @@ describe("getSuccessorId and isOldModelVersion", () => {
     expect(isOldModelVersion("opus-5")).toBe(true);
   });
 
+  it.each([
+    ["seedance-2.5", "seedance-2.6"],
+    ["seedance-2.0", "seedance-2.6"],
+    ["seedance-2.5-flash", "seedance-2.6-flash"],
+    ["seedance-2.0-fast", "seedance-2.6-flash"],
+  ])("replaces %s with %s", (oldId, newId) => {
+    expect(getSuccessorId(oldId)).toBe(newId);
+  });
+
+  it("keeps Kling 3.0 current next to the Kling 4.5 preview", () => {
+    expect(isOldModelVersion("kling-v3.0-t2v")).toBe(false);
+    expect(isOldModelVersion("kling-4.5")).toBe(false);
+    expect(getSuccessorId("kling-v2.6-t2v")).toBe("kling-v3.0-t2v");
+  });
+
   it("returns undefined for a current model", () => {
     expect(getSuccessorId("opus-5.6")).toBeUndefined();
     expect(isOldModelVersion("opus-5.6")).toBe(false);
