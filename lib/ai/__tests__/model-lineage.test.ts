@@ -54,13 +54,13 @@ describe("MODEL_SUCCESSORS", () => {
 
 describe("getSuccessorId and isOldModelVersion", () => {
   it("returns the successor of an old model", () => {
-    expect(getSuccessorId("opus-5")).toBe("opus-5.5");
+    expect(getSuccessorId("opus-5")).toBe("opus-5.6");
     expect(isOldModelVersion("opus-5")).toBe(true);
   });
 
   it("returns undefined for a current model", () => {
-    expect(getSuccessorId("opus-5.5")).toBeUndefined();
-    expect(isOldModelVersion("opus-5.5")).toBe(false);
+    expect(getSuccessorId("opus-5.6")).toBeUndefined();
+    expect(isOldModelVersion("opus-5.6")).toBe(false);
   });
 
   it("does not read inherited object keys", () => {

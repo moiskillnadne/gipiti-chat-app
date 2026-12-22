@@ -94,6 +94,7 @@ export const myProvider = customProvider({
     // turns and breaks multi-turn tool-call continuations (400 "Corrupted
     // thought signature").
     "gemini-4-neon": gatewayModel("gemini-4-neon"),
+    "gemini-helium": gatewayModel("gemini-helium"),
     "gemini-4-hydrogen": gatewayModel("gemini-4-hydrogen"),
     "gemini-4-carbon": gatewayModel("gemini-4-carbon"),
     "gemini-4-argon": gatewayModel("gemini-4-argon"),
@@ -110,9 +111,11 @@ export const myProvider = customProvider({
     "gemini-3.1-flash-lite-image": gatewayModel("gemini-3.1-flash-lite-image"),
     "fable-5.2": gatewayModel("fable-5.2"),
     "fable-5.1": gatewayModel("fable-5.1"),
+    "opus-5.6": gatewayModel("opus-5.6"),
     "opus-5.5": gatewayModel("opus-5.5"),
     "opus-5": gatewayModel("opus-5"),
     "opus-4.8": gatewayModel("opus-4.8"),
+    "sonnet-5.6": gatewayModel("sonnet-5.6"),
     "sonnet-5.5": gatewayModel("sonnet-5.5"),
     "sonnet-5": gatewayModel("sonnet-5"),
     "sonnet-4.6": gatewayModel("sonnet-4.6"),
@@ -121,6 +124,7 @@ export const myProvider = customProvider({
     // DeepSeek streams reasoning natively (reasoning_content, normalized by
     // the Gateway to reasoning parts) — no extractReasoningMiddleware wrapper,
     // same as grok-4.3 above.
+    "deepseek-v4.1-flash-1214": gatewayModel("deepseek-v4.1-flash-1214"),
     "deepseek-v4.1-flash-1017": gatewayModel("deepseek-v4.1-flash-1017"),
     "deepseek-v4.1-flash": gatewayModel("deepseek-v4.1-flash"),
     "deepseek-v4-pro": gatewayModel("deepseek-v4-pro"),
@@ -138,11 +142,16 @@ export const myProvider = customProvider({
     "qwen3.7-flash": gatewayModel("qwen3.7-flash"),
     // Mistral, Z.ai and Xiaomi stream reasoning natively through the gateway
     // (reasoning parts, no <think> tags in the text); Meta Muse keeps its
-    // reasoning hidden (reasoning tokens billed, no reasoning text). Probed
-    // 2026-10-29, so no extractReasoningMiddleware wrapper.
+    // reasoning hidden (reasoning tokens billed, no reasoning text), except
+    // muse-glimmer-1.5, whose reasoning is visible. Probed 2026-10-29, so no
+    // extractReasoningMiddleware wrapper.
+    "muse-ember-1.1": gatewayModel("muse-ember-1.1"),
     "muse-ember": gatewayModel("muse-ember"),
+    "muse-glimmer-1.5": gatewayModel("muse-glimmer-1.5"),
     "muse-wonder-1.0": gatewayModel("muse-wonder-1.0"),
     "muse-spark-1.3": gatewayModel("muse-spark-1.3"),
+    "mistral-5-flash": gatewayModel("mistral-5-flash"),
+    "mistral-5-nano": gatewayModel("mistral-5-nano"),
     "mistral-large-4": gatewayModel("mistral-large-4"),
     "glm-5.4": gatewayModel("glm-5.4"),
     "glm-5.3": gatewayModel("glm-5.3"),

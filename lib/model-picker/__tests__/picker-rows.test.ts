@@ -25,12 +25,12 @@ const idsOf = (rows: { model: ChatModel }[]): string[] =>
 
 const textModels: ChatModel[] = [
   makeModel("opus-5"),
-  makeModel("opus-5.5", "Opus 5.5"),
+  makeModel("opus-5.6", "Opus 5.6"),
   makeModel("sonnet-4.6"),
   makeModel("sonnet-5"),
   makeModel("sonnet-5.5", "Sonnet 5.5"),
   makeModel("haiku-5.5"),
-  makeModel("deepseek-v4.1-flash-1017"),
+  makeModel("deepseek-v4.1-flash-1214"),
 ];
 
 describe("getModelKind", () => {
@@ -48,7 +48,7 @@ describe("buildPickerRows", () => {
     expect(idsOf(rows)).toEqual(textModels.map((model) => model.id));
     const opusFive = rows[0];
     expect(opusFive.isOld).toBe(true);
-    expect(opusFive.successor?.id).toBe("opus-5.5");
+    expect(opusFive.successor?.id).toBe("opus-5.6");
     expect(rows[1].isOld).toBe(false);
     expect(rows[1].successor).toBeUndefined();
   });
@@ -91,8 +91,8 @@ describe("main and old lists", () => {
 
     expect(idsOf(main)).toEqual([
       "sonnet-5.5",
-      "opus-5.5",
-      "deepseek-v4.1-flash-1017",
+      "opus-5.6",
+      "deepseek-v4.1-flash-1214",
       "haiku-5.5",
     ]);
   });
@@ -108,7 +108,7 @@ describe("main and old lists", () => {
     expect(old.map((row) => row.successor?.id)).toEqual([
       "sonnet-5.5",
       "sonnet-5.5",
-      "opus-5.5",
+      "opus-5.6",
     ]);
   });
 
@@ -126,7 +126,7 @@ describe("main and old lists", () => {
     expect(idsOf(main)).toEqual(["sonnet-5.5", "unlisted-b", "unlisted-a"]);
   });
 
-  it("splits the real catalog into 32 current text models", () => {
+  it("splits the real catalog into 36 current text models", () => {
     const main = buildMainList({
       models: pickableChatModels,
       kind: "text",
@@ -136,7 +136,7 @@ describe("main and old lists", () => {
     expect(
       main,
       "a current text model is missing from TEXT_MODEL_POPULARITY or MODEL_SUCCESSORS"
-    ).toHaveLength(32);
+    ).toHaveLength(36);
     expect(main.every((row) => !row.isOld)).toBe(true);
   });
 
@@ -309,21 +309,21 @@ describe("searchModels", () => {
     makeModel("nano-banana-3", "Nano Banana 3"),
     makeModel("opus-5", "Opus 5"),
     makeModel("sonnet-5.5", "Sonnet 5.5"),
-    makeModel("opus-5.5", "Opus 5.5"),
+    makeModel("opus-5.6", "Opus 5.6"),
     makeModel("seedance-2.5", "Seedance 2.5"),
   ];
 
   it("finds current models first and old models separately", () => {
     const results = searchModels({ models, query: "opus", getName });
 
-    expect(idsOf(results.current)).toEqual(["opus-5.5"]);
+    expect(idsOf(results.current)).toEqual(["opus-5.6"]);
     expect(idsOf(results.old)).toEqual(["opus-5"]);
   });
 
   it("matches case-insensitively", () => {
     const results = searchModels({ models, query: "OPUS", getName });
 
-    expect(idsOf(results.current)).toEqual(["opus-5.5"]);
+    expect(idsOf(results.current)).toEqual(["opus-5.6"]);
     expect(idsOf(results.old)).toEqual(["opus-5"]);
   });
 
@@ -364,7 +364,7 @@ describe("searchModels", () => {
 
     expect(idsOf(results.current)).toEqual([
       "sonnet-5.5",
-      "opus-5.5",
+      "opus-5.6",
       "seedance-2.5",
     ]);
   });

@@ -826,6 +826,18 @@ export const chatModels: ChatModel[] = [
     thinkingConfig: GEMINI31_THINKING_CONFIG,
   },
   {
+    id: "gemini-helium",
+    name: "geminiHelium.name",
+    description: "geminiHelium.description",
+    provider: "google",
+    capabilities: {
+      reasoning: true,
+      attachments: true,
+    },
+    showInUI: true,
+    thinkingConfig: GEMINI31_THINKING_CONFIG,
+  },
+  {
     id: "gemini-4-hydrogen",
     name: "gemini4Hydrogen.name",
     description: "gemini4Hydrogen.description",
@@ -1207,6 +1219,18 @@ export const chatModels: ChatModel[] = [
     thinkingConfig: OPUS_THINKING_CONFIG,
   },
   {
+    id: "opus-5.6",
+    name: "opus56.name",
+    description: "opus56.description",
+    provider: "anthropic",
+    capabilities: {
+      reasoning: true,
+      attachments: true,
+    },
+    showInUI: true,
+    thinkingConfig: OPUS_THINKING_CONFIG,
+  },
+  {
     id: "opus-5.5",
     name: "opus55.name",
     description: "opus55.description",
@@ -1234,6 +1258,18 @@ export const chatModels: ChatModel[] = [
     id: "opus-4.8",
     name: "opus48.name",
     description: "opus48.description",
+    provider: "anthropic",
+    capabilities: {
+      reasoning: true,
+      attachments: true,
+    },
+    showInUI: true,
+    thinkingConfig: OPUS_THINKING_CONFIG,
+  },
+  {
+    id: "sonnet-5.6",
+    name: "sonnet56.name",
+    description: "sonnet56.description",
     provider: "anthropic",
     capabilities: {
       reasoning: true,
@@ -1303,14 +1339,29 @@ export const chatModels: ChatModel[] = [
     thinkingConfig: OPUS_THINKING_CONFIG,
   },
   {
+    id: "deepseek-v4.1-flash-1214",
+    name: "deepseekV41Flash1214.name",
+    description: "deepseekV41Flash1214.description",
+    provider: "deepseek",
+    capabilities: {
+      reasoning: true,
+      // Images only: most providers reject PDF parts and two drop them without
+      // an error, so whether the model sees a PDF depends on routing (probed
+      // per provider 2026-12-22).
+      attachments: true,
+      pdfInput: false,
+    },
+    showInUI: true,
+  },
+  {
     id: "deepseek-v4.1-flash-1017",
     name: "deepseekV41Flash1017.name",
     description: "deepseekV41Flash1017.description",
     provider: "deepseek",
     capabilities: {
       reasoning: true,
-      // Vision only: the gateway drops PDF parts on DeepSeek V4.1 Flash (verified
-      // 2026-09-13); this dated snapshot is assumed to behave the same.
+      // Images and PDF: providers without PDF support answer with an error, so
+      // the gateway falls back to one that reads it (probed 2026-12-22).
       attachments: true,
     },
     showInUI: true,
@@ -1453,6 +1504,17 @@ export const chatModels: ChatModel[] = [
     showInUI: true,
   },
   {
+    id: "muse-ember-1.1",
+    name: "museEmber11.name",
+    description: "museEmber11.description",
+    provider: "meta",
+    capabilities: {
+      reasoning: true,
+      attachments: true,
+    },
+    showInUI: true,
+  },
+  {
     id: "muse-ember",
     name: "museEmber.name",
     description: "museEmber.description",
@@ -1462,6 +1524,20 @@ export const chatModels: ChatModel[] = [
       // Images and PDF both read (probed 2026-11-20). The reasoning is hidden
       // and always billed; reasoningEffort is silently ignored, so no picker.
       attachments: true,
+    },
+    showInUI: true,
+  },
+  {
+    id: "muse-glimmer-1.5",
+    name: "museGlimmer15.name",
+    description: "museGlimmer15.description",
+    provider: "meta",
+    capabilities: {
+      reasoning: true,
+      attachments: true,
+      // Its only provider (DeepInfra) answers 400 to a PDF sent by URL, which
+      // is how the chat sends it (inline bytes do work).
+      pdfInput: false,
     },
     showInUI: true,
   },
@@ -1490,6 +1566,32 @@ export const chatModels: ChatModel[] = [
       attachments: true,
     },
     showInUI: true,
+  },
+  {
+    id: "mistral-5-flash",
+    name: "mistral5Flash.name",
+    description: "mistral5Flash.description",
+    provider: "mistral",
+    capabilities: {
+      reasoning: true,
+      attachments: true,
+    },
+    showInUI: true,
+    // No picker: getProviderOptions sends settings only for openai, google and
+    // anthropic, and effort levels were not probed for Mistral.
+  },
+  {
+    id: "mistral-5-nano",
+    name: "mistral5Nano.name",
+    description: "mistral5Nano.description",
+    provider: "mistral",
+    capabilities: {
+      reasoning: true,
+      attachments: true,
+    },
+    showInUI: true,
+    // No picker: getProviderOptions sends settings only for openai, google and
+    // anthropic, and effort levels were not probed for Mistral.
   },
   {
     id: "mistral-large-4",
@@ -2505,6 +2607,7 @@ export const getOpenAIProviderOptions = (
 
 export const googleModelIds = [
   "gemini-4-neon",
+  "gemini-helium",
   "gemini-4-hydrogen",
   "gemini-4-carbon",
   "gemini-4-argon",
@@ -2541,9 +2644,11 @@ export const getGoogleProviderOptions = (
 export const anthropicModelIds = [
   "fable-5.2",
   "fable-5.1",
+  "opus-5.6",
   "opus-5.5",
   "opus-5",
   "opus-4.8",
+  "sonnet-5.6",
   "sonnet-5.5",
   "sonnet-5",
   "sonnet-4.6",

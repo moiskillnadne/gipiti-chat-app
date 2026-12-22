@@ -458,17 +458,23 @@ describe("newly added models", () => {
 });
 
 describe("PDF input capability", () => {
-  it("marks only Qwen 4 Max and Qwen 4 35B A3B as rejecting PDF files", () => {
+  it("marks only the models probed as not reading PDF files", () => {
     const rejecting = chatModels
       .filter((model) => model.capabilities?.pdfInput === false)
       .map((model) => model.id);
 
-    expect(rejecting).toEqual(["qwen4-max", "qwen4-35b-a3b"]);
+    expect(rejecting).toEqual([
+      "deepseek-v4.1-flash-1214",
+      "qwen4-max",
+      "qwen4-35b-a3b",
+      "muse-glimmer-1.5",
+    ]);
   });
 
   it("treats a model without the flag, and an unknown id, as accepting PDFs", () => {
     expect(supportsPdfInput("qwen4-max")).toBe(false);
     expect(supportsPdfInput("qwen4-35b-a3b")).toBe(false);
+    expect(supportsPdfInput("muse-glimmer-1.5")).toBe(false);
     expect(supportsPdfInput("glm-5.4")).toBe(true);
     expect(supportsPdfInput("minimax-m4")).toBe(true);
     expect(supportsPdfInput("muse-ember")).toBe(true);
@@ -717,6 +723,87 @@ describe("GPT-6.3 Astra", () => {
       expect(getModelById(id)?.capabilities?.attachments).toBe(true);
       expect(supportsPdfInput(id)).toBe(true);
       expect(getEffortValues(id)).toEqual(["auto", "low", "medium", "high"]);
+    }
+  );
+});
+
+// Text models added 2026-12-22.
+const LATE_DECEMBER_TEXT_MODELS = [
+  {
+    id: "opus-5.6",
+    gatewayId: "anthropic/claude-opus-5.6",
+    hasPdfInput: true,
+    effortValues: ["auto", "low", "medium", "high"],
+  },
+  {
+    id: "sonnet-5.6",
+    gatewayId: "anthropic/claude-sonnet-5.6",
+    hasPdfInput: true,
+    effortValues: ["auto", "low", "medium", "high"],
+  },
+  {
+    id: "gemini-helium",
+    gatewayId: "google/gemini-helium",
+    hasPdfInput: true,
+    effortValues: ["auto", "low", "high"],
+  },
+  {
+    id: "deepseek-v4.1-flash-1214",
+    gatewayId: "deepseek/deepseek-v4.1-flash-1214",
+    hasPdfInput: false,
+    effortValues: [],
+  },
+  {
+    id: "muse-ember-1.1",
+    gatewayId: "meta/muse-ember-1.1",
+    hasPdfInput: true,
+    effortValues: [],
+  },
+  {
+    id: "muse-glimmer-1.5",
+    gatewayId: "meta/muse-glimmer-1.5",
+    hasPdfInput: false,
+    effortValues: [],
+  },
+  {
+    id: "mistral-5-flash",
+    gatewayId: "mistral/mistral-5-flash",
+    hasPdfInput: true,
+    effortValues: [],
+  },
+  {
+    id: "mistral-5-nano",
+    gatewayId: "mistral/mistral-5-nano",
+    hasPdfInput: true,
+    effortValues: [],
+  },
+] as const;
+
+describe("late December 2026 text models", () => {
+  it.each(LATE_DECEMBER_TEXT_MODELS)(
+    "lists $id in the picker with Russian name and description",
+    ({ id }) => {
+      const model = getModelById(id);
+
+      expect(model?.showInUI).toBe(true);
+      expect(entitlementsByUserType.regular.availableChatModelIds).toContain(
+        id
+      );
+      expect(hasRussianModelText(model?.name ?? "")).toBe(true);
+      expect(hasRussianModelText(model?.description ?? "")).toBe(true);
+    }
+  );
+
+  it.each(LATE_DECEMBER_TEXT_MODELS)(
+    "serves $id through $gatewayId with the probed capabilities",
+    ({ id, gatewayId, hasPdfInput, effortValues }) => {
+      expect(myProvider.languageModel(id).modelId).toBe(gatewayId);
+      expect(getModelById(id)?.capabilities?.reasoning).toBe(true);
+      expect(getModelById(id)?.capabilities?.attachments).toBe(true);
+      expect(supportsToolCalling(id)).toBe(true);
+      expect(usesReasoningTagMiddleware(id)).toBe(false);
+      expect(supportsPdfInput(id)).toBe(hasPdfInput);
+      expect(getEffortValues(id)).toEqual(effortValues);
     }
   );
 });

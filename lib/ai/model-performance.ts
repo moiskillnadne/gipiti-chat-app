@@ -29,7 +29,8 @@ const PRICE_2_BELOW_USD = 0.018_75;
 /**
  * Speed and price of text models for the picker's bolts and coins.
  *
- * Snapshot of AI Gateway numbers taken 2026-12-13. `tokensPerSecond` and
+ * Snapshot of AI Gateway numbers. 2026-12-13 is the date of the main snapshot;
+ * rows added later carry their own date in a comment. `tokensPerSecond` and
  * `firstTokenMs` are p50 over the last hour; `isSpeedEstimated` marks models
  * with no throughput data, whose speed was estimated from similar models.
  * Prices are USD per million tokens (first tier).
@@ -41,6 +42,63 @@ const PRICE_2_BELOW_USD = 0.018_75;
 export const TEXT_MODEL_PERFORMANCE: Readonly<
   Record<string, ModelPerformance>
 > = {
+  // The rows down to mistral-5-nano: p50 taken 2026-12-22.
+  "opus-5.6": {
+    tokensPerSecond: 140,
+    firstTokenMs: 1591,
+    inputUsdPerMillion: 4,
+    outputUsdPerMillion: 20,
+    isSpeedEstimated: false,
+  },
+  "sonnet-5.6": {
+    tokensPerSecond: 178,
+    firstTokenMs: 892,
+    inputUsdPerMillion: 2,
+    outputUsdPerMillion: 10,
+    isSpeedEstimated: false,
+  },
+  "gemini-helium": {
+    tokensPerSecond: 213,
+    firstTokenMs: 2433,
+    inputUsdPerMillion: 1.5,
+    outputUsdPerMillion: 7.5,
+    isSpeedEstimated: false,
+  },
+  "deepseek-v4.1-flash-1214": {
+    tokensPerSecond: 138,
+    firstTokenMs: 494,
+    inputUsdPerMillion: 0.25,
+    outputUsdPerMillion: 1,
+    isSpeedEstimated: false,
+  },
+  "muse-ember-1.1": {
+    tokensPerSecond: 301,
+    firstTokenMs: 1083,
+    inputUsdPerMillion: 0.07,
+    outputUsdPerMillion: 0.35,
+    isSpeedEstimated: false,
+  },
+  "muse-glimmer-1.5": {
+    tokensPerSecond: 152,
+    firstTokenMs: 2219,
+    inputUsdPerMillion: 0.3,
+    outputUsdPerMillion: 1.2,
+    isSpeedEstimated: false,
+  },
+  "mistral-5-flash": {
+    tokensPerSecond: 120,
+    firstTokenMs: 1286,
+    inputUsdPerMillion: 0.21,
+    outputUsdPerMillion: 0.6,
+    isSpeedEstimated: false,
+  },
+  "mistral-5-nano": {
+    tokensPerSecond: 268,
+    firstTokenMs: 2402,
+    inputUsdPerMillion: 0.105,
+    outputUsdPerMillion: 0.3,
+    isSpeedEstimated: false,
+  },
   "sonnet-5.5": {
     tokensPerSecond: 150,
     firstTokenMs: 493,
@@ -473,10 +531,11 @@ export const TEXT_MODEL_PERFORMANCE: Readonly<
 /** Current text models, most popular first. */
 export const TEXT_MODEL_POPULARITY: readonly string[] = [
   "sonnet-5.5",
+  "sonnet-5.6",
   "gpt-6.2-sol",
-  "gemini-4-hydrogen",
-  "opus-5.5",
-  "deepseek-v4.1-flash-1017",
+  "gemini-helium",
+  "opus-5.6",
+  "deepseek-v4.1-flash-1214",
   "haiku-5.5",
   "gpt-6-luna",
   "grok-4.7",
@@ -491,7 +550,8 @@ export const TEXT_MODEL_POPULARITY: readonly string[] = [
   "glm-5.4",
   "kimi-k3-fast",
   "qwen4-max",
-  "muse-ember",
+  "muse-ember-1.1",
+  "muse-glimmer-1.5",
   "kimi-k3.1-pro",
   "gemini-3.8-flash",
   "gemini-4-carbon",
@@ -500,6 +560,8 @@ export const TEXT_MODEL_POPULARITY: readonly string[] = [
   "qwen3.8-flash",
   "muse-wonder-1.0",
   "muse-spark-1.3",
+  "mistral-5-flash",
+  "mistral-5-nano",
   "mistral-large-4",
   "minimax-m4",
   "minimax-m3.1-flash",
