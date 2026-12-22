@@ -1,5 +1,5 @@
 /**
- * Landings for the Google Gemini text models: 4 Neon, 4 Hydrogen, 4 Carbon, 4 Argon, 3.1 Pro, 3.8 Flash,
+ * Landings for the Google Gemini text models: 4 Neon, Helium, 4 Hydrogen, 4 Carbon, 4 Argon, 3.1 Pro, 3.8 Flash,
  * 3.7 Flash, 3.6 Flash, 3.5 Flash and 3.5 Flash Lite.
  */
 
@@ -18,6 +18,7 @@ import {
   GEMINI_36_FLASH_SLUG,
   GEMINI_37_FLASH_SLUG,
   GEMINI_38_FLASH_SLUG,
+  GEMINI_HELIUM_SLUG,
   GEMINI_PRO_SLUG,
   GPT6_LUNA_SLUG,
   GPT6_SOL_SLUG,
@@ -26,7 +27,7 @@ import {
   GPT63_ASTRA_SLUG,
   KIMI_K31_PRO_SLUG,
   lawyersAudience,
-  OPUS_55_SLUG,
+  OPUS_56_SLUG,
   priceFaq,
   SONAR_SLUG,
   SONNET_SLUG,
@@ -117,9 +118,9 @@ export const googleLandings: ModelLanding[] = [
           "Gemini 4 Neon — быстрая мультимодальная модель Google с рассуждениями для кода, агентных сценариев и сложных задач. Контекст — до миллиона токенов, на вход принимает текст, изображения и PDF. В GIPITI она доступна без VPN, на русском и с оплатой российскими картами.",
       },
       {
-        question: "Чем Gemini 4 Neon отличается от Gemini 4 Hydrogen?",
+        question: "Чем Gemini 4 Neon отличается от Gemini Helium?",
         answer:
-          "Neon нацелена на код, агентные и сложные задачи, а Hydrogen — на повседневную мультимодальную работу и стоит заметно меньше: запросы к ней вдвое дешевле. Если вы пишете код или решаете трудные задачи, берите Neon, для переписки и разбора фото хватит Hydrogen.",
+          "Neon нацелена на код, агентные и сложные задачи, а Helium стоит заметно меньше: запросы к ней вдвое дешевле. Если вы пишете код или решаете трудные задачи, берите Neon, для переписки и разбора фото хватит Helium.",
       },
       {
         question: "Чем Gemini 4 Neon отличается от Gemini 4 Carbon?",
@@ -135,9 +136,9 @@ export const googleLandings: ModelLanding[] = [
     ],
     otherModels: [
       {
-        name: "Gemini 4 Hydrogen",
+        name: "Gemini Helium",
         tag: "Текст",
-        href: `/models/${GEMINI_4_HYDROGEN_SLUG}`,
+        href: `/models/${GEMINI_HELIUM_SLUG}`,
       },
       {
         name: "Gemini 4 Carbon",
@@ -154,20 +155,131 @@ export const googleLandings: ModelLanding[] = [
   },
   {
     kind: "text",
+    slug: GEMINI_HELIUM_SLUG,
+    modelId: "gemini-helium",
+    name: "Gemini Helium",
+    vendor: "Google",
+    accent: "teal",
+    badge: "Google · Новинка · Текст",
+    h1Top: "Gemini Helium —",
+    h1Gradient: "новая мультимодальная нейросеть Google для рассуждений и кода",
+    sub: `Преемница Gemini 4 Hydrogen уже в GIPITI — рассуждения, код и многошаговые задачи, фото и PDF, контекст на миллион токенов. Запросы стоят столько же, сколько к Hydrogen. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    ctaMain: "Попробовать Gemini Helium",
+    metaTitle: "Gemini Helium — новая нейросеть Google без VPN | GIPITI",
+    metaDescription:
+      "Gemini Helium в GIPITI — мультимодальная модель Google для рассуждений, кода и многошаговых задач: фото, PDF, контекст 1 млн токенов. Без VPN, оплата картами РФ.",
+    heroChat: {
+      userMessage:
+        "Вот фото схемы проезда и список адресов в PDF — в каком порядке объехать клиентов? 📷 shema.jpg 📄 adresa.pdf",
+      aiIntro: "Сопоставил схему и адреса. Удобнее ехать в **таком порядке**:",
+      aiBullets: [
+        "**Утро** — два адреса в центре, они рядом друг с другом",
+        "**День** — склад и офис на севере, по пути обратно",
+        "**Вечер** — последний адрес у выезда из города",
+      ],
+    },
+    benefits: [
+      {
+        icon: "sparkles",
+        title: "Рассуждения, код и задачи по шагам",
+        text: "Helium рассчитана на рассуждения, программирование и многошаговые сценарии. Глубину размышлений вы задаёте сами.",
+      },
+      {
+        icon: "image",
+        title: "Фото и PDF в одном чате",
+        text: "Приложите снимок доски, чертежа или экрана, а рядом PDF — Helium прочитает их и ответит по содержимому.",
+      },
+      {
+        icon: "wallet",
+        title: "Та же цена, что у Hydrogen",
+        text: "Запросы к Helium стоят столько же, сколько к Gemini 4 Hydrogen, и вдвое меньше, чем к Gemini 4 Neon.",
+      },
+      vpnBenefit,
+    ],
+    steps: buildSteps("Gemini Helium"),
+    audience: [
+      {
+        title: "Начинающие программисты",
+        text: "Разбор ошибок по скриншоту и объяснение кода простыми словами.",
+        userMessage:
+          "Почему мой скрипт падает на этой строке? Объясни по-простому 📷 traceback.png",
+        aiReply:
+          "Скрипт обращается к **пятому элементу списка из четырёх**. Нумерация начинается с нуля, поэтому последний индекс — 3. Исправить можно так…",
+      },
+      {
+        title: "Путешественники",
+        text: "Маршруты и планы с проверкой свежих сведений через поиск в интернете.",
+        userMessage:
+          "Составь маршрут по Казани на два дня и проверь в поиске, что открыто по понедельникам",
+        aiReply:
+          "Нашёл и разложил **по дням**: в понедельник часть музеев закрыта, поэтому их перенёс на вторник. Ссылки на источники приложил…",
+      },
+      {
+        title: "Администраторы и менеджеры",
+        text: "Расписания, заявки и заметки с фото превращаются в аккуратные таблицы.",
+        userMessage: "Перепиши график смен с фото в таблицу CSV 📷 grafik.jpg",
+        aiReply:
+          "Таблица готова: **6 сотрудников и 14 дней**. Две ячейки читаются неуверенно — отметил их, проверьте по оригиналу…",
+      },
+    ],
+    faq: [
+      {
+        question: "Что такое Gemini Helium?",
+        answer:
+          "Gemini Helium — мультимодальная модель Google для рассуждений, программирования и многошаговых задач, преемница Gemini 4 Hydrogen. Контекст — около миллиона токенов, на вход принимает текст, изображения и PDF. В GIPITI она доступна без VPN, на русском и с оплатой российскими картами.",
+      },
+      {
+        question: "Чем Gemini Helium отличается от Gemini 4 Hydrogen?",
+        answer:
+          "Helium — следующая модель после Hydrogen, и запросы к ней стоят столько же. Hydrogen остаётся в GIPITI — сравните обе на своей задаче и переключайтесь в один клик.",
+      },
+      {
+        question: "Чем Gemini Helium отличается от Gemini 4 Neon?",
+        answer:
+          "Запросы к Helium вдвое дешевле. Neon рассчитана на код, агентные сценарии и сложные задачи. Начните с Helium, а если ответа не хватает, переключитесь на Neon в том же чате.",
+      },
+      {
+        question: "Можно ли выбрать глубину рассуждений?",
+        answer:
+          "Да, в меню «Размышление»: «Авто», «Быстро» или «Расширенно». Чем выше режим, тем больше токенов уходит на размышление и тем дороже ответ.",
+      },
+      ...sharedFaq,
+    ],
+    otherModels: [
+      {
+        name: "Gemini 4 Hydrogen",
+        tag: "Текст",
+        href: `/models/${GEMINI_4_HYDROGEN_SLUG}`,
+      },
+      {
+        name: "Gemini 4 Neon",
+        tag: "Текст",
+        href: `/models/${GEMINI_4_NEON_SLUG}`,
+      },
+      {
+        name: "Gemini 4 Carbon",
+        tag: "Текст",
+        href: `/models/${GEMINI_4_CARBON_SLUG}`,
+      },
+      { name: "GPT-6 Luna", tag: "Текст", href: `/models/${GPT6_LUNA_SLUG}` },
+    ],
+  },
+  {
+    kind: "text",
     slug: GEMINI_4_HYDROGEN_SLUG,
     modelId: "gemini-4-hydrogen",
     name: "Gemini 4 Hydrogen",
     vendor: "Google",
     accent: "teal",
-    badge: "Google · Быстрая и доступная · Текст",
+    badge: "Google · Предыдущая версия · Текст",
     h1Top: "Gemini 4 Hydrogen —",
     h1Gradient: "недорогая мультимодальная нейросеть Google на каждый день",
-    sub: `Быстрая мультимодальная модель Google уже в GIPITI — повседневные вопросы, фото, скриншоты и PDF в одном чате, с рассуждениями и контекстом на миллион токенов. Стоит дешевле Gemini 4 Neon и Gemini 4 Carbon. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Gemini 4 Hydrogen остаётся в GIPITI — повседневные вопросы, фото, скриншоты и PDF в одном чате, с рассуждениями и контекстом на миллион токенов. Новее неё — Gemini Helium по той же цене. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Gemini 4 Hydrogen",
     metaTitle:
       "Gemini 4 Hydrogen — недорогая нейросеть Google без VPN | GIPITI",
     metaDescription:
-      "Gemini 4 Hydrogen в GIPITI — быстрая и недорогая модель Google: фото, скриншоты, PDF и рассуждения, контекст 1 млн токенов. Без VPN, оплата картами РФ.",
+      "Gemini 4 Hydrogen в GIPITI — быстрая и недорогая модель Google: фото, PDF и рассуждения. Новее — Gemini Helium по той же цене. Без VPN, оплата картами РФ.",
     heroChat: {
       userMessage:
         "Вот фото накладной и таблица заказа — сверь, всё ли нам привезли 📷 nakladnaya.jpg",
@@ -230,6 +342,11 @@ export const googleLandings: ModelLanding[] = [
           "Gemini 4 Hydrogen — быстрая мультимодальная модель Google с рассуждениями. Контекст — до миллиона токенов, на вход принимает текст, изображения и PDF. В GIPITI она доступна без VPN, на русском и с оплатой российскими картами.",
       },
       {
+        question: "Чем Gemini 4 Hydrogen отличается от Gemini Helium?",
+        answer:
+          "Gemini Helium — следующая модель после Hydrogen, и запросы к ней стоят столько же. Hydrogen остаётся в GIPITI — сравните обе на своей задаче.",
+      },
+      {
         question: "Чем Gemini 4 Hydrogen отличается от Gemini 4 Neon?",
         answer:
           "Hydrogen создана для быстрой повседневной работы и стоит вдвое меньше. Neon дороже, зато рассчитана на код, агентные сценарии и сложные задачи. Начните с Hydrogen, а к Neon переходите, когда ответа не хватает.",
@@ -247,6 +364,11 @@ export const googleLandings: ModelLanding[] = [
       ...sharedFaq,
     ],
     otherModels: [
+      {
+        name: "Gemini Helium",
+        tag: "Текст",
+        href: `/models/${GEMINI_HELIUM_SLUG}`,
+      },
       {
         name: "Gemini 4 Neon",
         tag: "Текст",
@@ -350,7 +472,7 @@ export const googleLandings: ModelLanding[] = [
       {
         question: "Чем Gemini 4 Carbon отличается от Gemini 4 Neon?",
         answer:
-          "Carbon рассчитана на самые сложные инженерные задачи и долгие процессы, а Neon — на быструю работу с кодом и сложными вопросами. Запросы к Carbon дешевле, чем к Neon, но дороже, чем к Hydrogen. Переключайтесь между моделями в одном чате и сравнивайте.",
+          "Carbon рассчитана на самые сложные инженерные задачи и долгие процессы, а Neon — на быструю работу с кодом и сложными вопросами. Запросы к Carbon примерно на треть дороже, чем к Neon, и почти в 2,7 раза дороже, чем к Gemini Helium. Переключайтесь между моделями в одном чате и сравнивайте.",
       },
       {
         question: "Можно ли выбрать глубину рассуждений?",
@@ -366,9 +488,9 @@ export const googleLandings: ModelLanding[] = [
         href: `/models/${GEMINI_4_NEON_SLUG}`,
       },
       {
-        name: "Gemini 4 Hydrogen",
+        name: "Gemini Helium",
         tag: "Текст",
-        href: `/models/${GEMINI_4_HYDROGEN_SLUG}`,
+        href: `/models/${GEMINI_HELIUM_SLUG}`,
       },
       {
         name: "Claude Fable 5.2",
@@ -489,9 +611,9 @@ export const googleLandings: ModelLanding[] = [
         href: `/models/${GPT61_TERRA_SLUG}`,
       },
       {
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         tag: "Текст",
-        href: `/models/${OPUS_55_SLUG}`,
+        href: `/models/${OPUS_56_SLUG}`,
       },
       {
         name: "Kimi K3.1 Pro",
@@ -580,9 +702,9 @@ export const googleLandings: ModelLanding[] = [
       },
       { name: "GPT-6 Sol", tag: "Текст", href: `/models/${GPT6_SOL_SLUG}` },
       {
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         tag: "Текст",
-        href: `/models/${OPUS_55_SLUG}`,
+        href: `/models/${OPUS_56_SLUG}`,
       },
       {
         name: "Gemini 4 Argon",
@@ -1042,7 +1164,7 @@ export const googleLandings: ModelLanding[] = [
       {
         question: "Для каких задач лучше выбрать другую модель?",
         answer:
-          "Для сложной аналитики, больших документов и ответственных текстов возьмите Gemini 3.1 Pro, GPT-6 Sol или Claude Opus 5.5. Flash Lite создана для потока простых задач, где важнее скорость и цена.",
+          "Для сложной аналитики, больших документов и ответственных текстов возьмите Gemini 3.1 Pro, GPT-6 Sol или Claude Opus 5.6. Flash Lite создана для потока простых задач, где важнее скорость и цена.",
       },
       ...sharedFaq,
     ],
@@ -1059,9 +1181,9 @@ export const googleLandings: ModelLanding[] = [
       },
       { name: "GPT-6 Luna", tag: "Текст", href: `/models/${GPT6_LUNA_SLUG}` },
       {
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         tag: "Текст",
-        href: `/models/${OPUS_55_SLUG}`,
+        href: `/models/${OPUS_56_SLUG}`,
       },
     ],
   },

@@ -8,6 +8,7 @@ import {
 } from "ai";
 import {
   getProviderOptions,
+  isAnthropicModel,
   isAutoReasoning,
   isCertainlyNonReasoningModel,
   isGoogleModel,
@@ -457,9 +458,15 @@ async function streamTextTurn(
         reasoningEffort: thinkingSetting.value,
       }),
     providerOptions,
-    // The last step runs without tools and with a reminder to answer.
+    // The last step may not call tools and gets a reminder to answer. Anthropic
+    // keeps the tool definitions, which its prompt cache depends on.
     prepareStep: ({ stepNumber, messages }) =>
-      prepareFinalStep({ stepNumber, stepLimit, messages }),
+      prepareFinalStep({
+        stepNumber,
+        stepLimit,
+        messages,
+        shouldKeepTools: chatTools !== undefined && isAnthropicModel(model),
+      }),
     tools: chatTools,
     telemetry: buildTextTurnTelemetry(undefined, {
       shouldRecordInputs: !hasInlineFileData(chatMessages),

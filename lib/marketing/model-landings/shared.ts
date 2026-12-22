@@ -36,14 +36,17 @@ export const GPT55_SLUG = "gpt-5-5";
 export const CODEX_SLUG = "gpt-codex-5-3";
 export const FABLE_52_SLUG = "claude-fable-5-2";
 export const FABLE_51_SLUG = "claude-fable-5-1";
+export const OPUS_56_SLUG = "claude-opus-5-6";
 export const OPUS_55_SLUG = "claude-opus-5-5";
 export const OPUS_5_SLUG = "claude-opus-5";
 export const OPUS_48_SLUG = "claude-opus-4-8";
+export const SONNET_56_SLUG = "claude-sonnet-5-6";
 export const SONNET_55_SLUG = "claude-sonnet-5-5";
 export const SONNET_SLUG = "claude-sonnet-5";
 export const SONNET_46_SLUG = "claude-sonnet-4-6";
 export const HAIKU_55_SLUG = "claude-haiku-5-5";
 export const GEMINI_PRO_SLUG = "gemini-3-1-pro";
+export const GEMINI_HELIUM_SLUG = "gemini-helium";
 export const GEMINI_4_NEON_SLUG = "gemini-4-neon";
 export const GEMINI_4_HYDROGEN_SLUG = "gemini-4-hydrogen";
 export const GEMINI_4_CARBON_SLUG = "gemini-4-carbon";
@@ -62,6 +65,7 @@ export const DEEPSEEK_SLUG = "deepseek-v4-pro";
 export const DEEPSEEK_FLASH_SLUG = "deepseek-v4-flash";
 export const DEEPSEEK_41_FLASH_SLUG = "deepseek-v4-1-flash";
 export const DEEPSEEK_41_FLASH_1017_SLUG = "deepseek-v4-1-flash-1017";
+export const DEEPSEEK_41_FLASH_1214_SLUG = "deepseek-v4-1-flash-1214";
 export const KIMI_K3_FAST_SLUG = "kimi-k3-fast";
 export const KIMI_K31_PRO_SLUG = "kimi-k3-1-pro";
 export const QWEN_4_35B_A3B_SLUG = "qwen4-35b-a3b";
@@ -70,9 +74,13 @@ export const QWEN_38_MAX_SLUG = "qwen-3-8-max";
 export const QWEN_38_MAX_PRIME_SLUG = "qwen-3-8-max-prime";
 export const QWEN_38_FLASH_SLUG = "qwen-3-8-flash";
 export const QWEN_37_FLASH_SLUG = "qwen-3-7-flash";
+export const MUSE_EMBER_11_SLUG = "meta-muse-ember-1-1";
+export const MUSE_GLIMMER_15_SLUG = "meta-muse-glimmer-1-5";
 export const MUSE_EMBER_SLUG = "meta-muse-ember";
 export const MUSE_WONDER_10_SLUG = "meta-muse-wonder-1-0";
 export const MUSE_SPARK_13_SLUG = "meta-muse-spark-1-3";
+export const MISTRAL_5_FLASH_SLUG = "mistral-5-flash";
+export const MISTRAL_5_NANO_SLUG = "mistral-5-nano";
 export const MISTRAL_LARGE_4_SLUG = "mistral-large-4";
 export const GLM_54_SLUG = "glm-5-4";
 export const GLM_53_SLUG = "glm-5-3";
@@ -263,7 +271,7 @@ export const supportAudience: LandingAudienceCard = {
 
 /** Chips shared by the GPT landings — only models with a live landing. */
 export const crossLandingChips: LandingModelChip[] = [
-  { name: "Claude Opus 5.5", tag: "Текст", href: `/models/${OPUS_55_SLUG}` },
+  { name: "Claude Opus 5.6", tag: "Текст", href: `/models/${OPUS_56_SLUG}` },
   { name: "Gemini 3.1 Pro", tag: "Текст", href: `/models/${GEMINI_PRO_SLUG}` },
   { name: "Grok 4.7", tag: "Текст", href: `/models/${GROK_47_SLUG}` },
 ];

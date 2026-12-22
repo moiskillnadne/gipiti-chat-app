@@ -1,10 +1,10 @@
 /**
- * Landings for DeepSeek V4.1 Flash 1017, V4.1 Flash, V4 Pro and V4 Flash.
+ * Landings for DeepSeek V4.1 Flash 1214, V4.1 Flash 1017, V4.1 Flash, V4 Pro and V4 Flash.
  *
  * Note: V4 Pro and V4 Flash have no attachments capability in the registry,
  * so their copy deliberately avoids "upload a document" claims — users paste
- * text instead. The V4.1 Flash models read images (photos, screenshots) but the
- * gateway drops PDF parts for them, so their copy claims photos only. The shared documents
+ * text instead. The V4.1 Flash models read images (photos, screenshots). V4.1 Flash
+ * 1017 also reads PDF; V4.1 Flash and 1214 do not, so their copy claims photos only. The shared documents
  * FAQ is replaced with a context-size or attachments one on every landing.
  */
 
@@ -12,6 +12,7 @@ import { NEW_USER_BONUS_SHORT_RU } from "@/lib/marketing/landing-content";
 import {
   buildSteps,
   DEEPSEEK_41_FLASH_1017_SLUG,
+  DEEPSEEK_41_FLASH_1214_SLUG,
   DEEPSEEK_41_FLASH_SLUG,
   DEEPSEEK_FLASH_SLUG,
   DEEPSEEK_SLUG,
@@ -53,19 +54,135 @@ const contextFaq: LandingFaqItem = {
 export const deepseekLandings: ModelLanding[] = [
   {
     kind: "text",
+    slug: DEEPSEEK_41_FLASH_1214_SLUG,
+    modelId: "deepseek-v4.1-flash-1214",
+    name: "DeepSeek V4.1 Flash 1214",
+    vendor: "DeepSeek",
+    accent: "blue",
+    badge: "DeepSeek · Обновление от декабря · Текст",
+    h1Top: "DeepSeek V4.1 Flash 1214 —",
+    h1Gradient: "декабрьское обновление быстрой модели DeepSeek",
+    sub: `Новая версия DeepSeek V4.1 Flash после 1017 уже в GIPITI — рассуждает перед ответом, читает фото и скриншоты и может вызывать несколько инструментов сразу. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    ctaMain: "Попробовать V4.1 Flash 1214",
+    metaTitle: "DeepSeek V4.1 Flash 1214 на русском без VPN | GIPITI",
+    metaDescription:
+      "DeepSeek V4.1 Flash 1214 в GIPITI — декабрьское обновление версии 1017: рассуждения, фото, параллельные вызовы инструментов. Без VPN, оплата картами РФ.",
+    heroChat: {
+      userMessage:
+        "Вот фото двух квитанций за воду — почему в этом месяце вышло дороже? 📷 kvitancii.jpg",
+      aiIntro: "Сравнил обе квитанции. Сумма выросла по **трём причинам**:",
+      aiBullets: [
+        "**Расход горячей воды** — на 2 куба больше, чем месяцем раньше",
+        "**Тариф** — цена куба в новой квитанции выше",
+        "**Перерасчёт** — добавлена отдельная строка за прошлый период",
+      ],
+    },
+    benefits: [
+      {
+        icon: "layers",
+        title: "Несколько инструментов сразу",
+        text: "Модель может вызывать инструменты параллельно — например, запустить несколько поисков разом. Так многошаговая задача решается за меньшее число шагов.",
+      },
+      {
+        icon: "image",
+        title: "Фото и скриншоты",
+        text: "Прикрепите снимок квитанции, ошибки или график — модель разберёт изображение и ответит по тому, что на нём.",
+      },
+      {
+        icon: "file-text",
+        title: "Около миллиона токенов контекста",
+        text: "Длинная переписка, большой фрагмент кода или объёмный текст помещаются в один диалог, а ответ может достигать 262 тысяч токенов.",
+      },
+      vpnBenefit,
+    ],
+    steps: buildSteps(
+      "DeepSeek V4.1 Flash 1214",
+      "Текстом на русском — или прикрепите фото или скриншот."
+    ),
+    audience: [
+      {
+        title: "Разработчики",
+        text: "Разбор кода, логов и ошибок с рассуждением перед ответом.",
+        userMessage:
+          "Почему этот запрос к API иногда приходит дважды? Вставил код",
+        aiReply:
+          "Кнопка не блокируется **на время отправки**, и двойной клик создаёт два запроса. Отключите её до ответа сервера…",
+      },
+      {
+        title: "Интернет-магазины",
+        text: "Описания товаров, ответы на отзывы и разбор выгрузок в CSV.",
+        userMessage:
+          "Напиши описание для складного стула по этим характеристикам",
+        aiReply:
+          "**Складной стул для дачи и кухни:** выдерживает до 120 кг, в сложенном виде помещается за шкафом…",
+      },
+      {
+        title: "Жильцы и собственники",
+        text: "Объявления, квитанции и письма по фото — с объяснением, что к чему.",
+        userMessage:
+          "Что написано в этом объявлении на подъезде? 📷 obyavlenie.jpg",
+        aiReply:
+          "Это предупреждение: **в четверг с 9 до 17 отключат воду**. Ниже — телефон управляющей компании…",
+      },
+    ],
+    faq: [
+      {
+        question: "Что такое DeepSeek V4.1 Flash 1214?",
+        answer:
+          "Это декабрьское обновление быстрой модели DeepSeek V4.1 Flash, следующее после версии 1017. Модель рассуждает перед ответом, читает изображения, вызывает инструменты и работает с контекстом около миллиона токенов. В GIPITI доступна без VPN и на русском.",
+      },
+      {
+        question: "Чем версия 1214 отличается от 1017?",
+        answer:
+          "1214 — обновление версии 1017: она вызывает несколько инструментов параллельно, поэтому агентные задачи проходят за меньшее число шагов. Версия 1017 читает PDF, а 1214 — нет. Версия 1017 остаётся в GIPITI — сравните ответы и стоимость на своей задаче.",
+      },
+      {
+        question: "Можно ли загрузить документ в DeepSeek V4.1 Flash 1214?",
+        answer:
+          "Модель читает фото и скриншоты, а также текстовые файлы, Word и таблицы CSV. PDF она не принимает: для таких документов выберите Gemini, GPT-6 или Claude — они доступны в той же подписке.",
+      },
+      {
+        question: "Можно ли выбрать глубину рассуждений?",
+        answer:
+          "Нет, отдельной настройки для этой модели в GIPITI нет: сколько рассуждать над ответом, она решает сама.",
+      },
+      vpnFaq,
+      priceFaq,
+    ],
+    otherModels: [
+      {
+        name: "DeepSeek V4.1 Flash 1017",
+        tag: "Текст",
+        href: `/models/${DEEPSEEK_41_FLASH_1017_SLUG}`,
+      },
+      {
+        name: "DeepSeek V4 Pro",
+        tag: "Текст",
+        href: `/models/${DEEPSEEK_SLUG}`,
+      },
+      {
+        name: "Qwen 3.8 Flash",
+        tag: "Текст",
+        href: `/models/${QWEN_38_FLASH_SLUG}`,
+      },
+      { name: "GPT-6 Luna", tag: "Текст", href: `/models/${GPT6_LUNA_SLUG}` },
+    ],
+  },
+  {
+    kind: "text",
     slug: DEEPSEEK_41_FLASH_1017_SLUG,
     modelId: "deepseek-v4.1-flash-1017",
     name: "DeepSeek V4.1 Flash 1017",
     vendor: "DeepSeek",
     accent: "blue",
-    badge: "DeepSeek · Обновление от 17 октября · Текст",
+    badge: "DeepSeek · Предыдущая версия · Текст",
     h1Top: "DeepSeek V4.1 Flash 1017 —",
-    h1Gradient: "обновлённая быстрая модель DeepSeek",
-    sub: `Октябрьское обновление DeepSeek V4.1 Flash уже в GIPITI — сильнее в рассуждениях, коде и разборе изображений, а задачи решает быстрее и короче. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    h1Gradient: "быстрая модель DeepSeek, версия от 17 октября",
+    sub: `Октябрьское обновление DeepSeek V4.1 Flash остаётся в GIPITI — рассуждения, код и разбор изображений. Новее — DeepSeek V4.1 Flash 1214. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать V4.1 Flash 1017",
     metaTitle: "DeepSeek V4.1 Flash 1017 на русском без VPN | GIPITI",
     metaDescription:
-      "DeepSeek V4.1 Flash 1017 в GIPITI — октябрьское обновление быстрой модели DeepSeek: рассуждения, код и фото по низкой цене. Без VPN, оплата картами РФ.",
+      "DeepSeek V4.1 Flash 1017 в GIPITI — октябрьское обновление быстрой модели DeepSeek: рассуждения, код и фото. Новее — версия 1214. Без VPN, оплата картами РФ.",
     heroChat: {
       userMessage:
         "Сборка падает после обновления зависимостей — вот скриншот лога 📷 build.png",
@@ -85,7 +202,7 @@ export const deepseekLandings: ModelLanding[] = [
       {
         icon: "zap",
         title: "Короче и по делу",
-        text: "Модель решает задачи быстрее и с более короткими ответами — меньше воды и ожидания, а значит, и расход баланса ниже.",
+        text: "Модель решает задачи быстрее и с более короткими ответами — меньше воды и ожидания.",
       },
       {
         icon: "image",
@@ -96,7 +213,7 @@ export const deepseekLandings: ModelLanding[] = [
     ],
     steps: buildSteps(
       "DeepSeek V4.1 Flash 1017",
-      "Текстом на русском — или прикрепите фото или скриншот."
+      "Текстом на русском — или прикрепите фото, скриншот либо PDF."
     ),
     audience: [
       {
@@ -136,12 +253,22 @@ export const deepseekLandings: ModelLanding[] = [
       {
         question: "Можно ли загрузить документ?",
         answer:
-          "Модель читает изображения — фото, скриншоты, снимки страниц — а также файлы Word и таблицы CSV. PDF она не принимает: для таких документов выберите Gemini, GPT-6 или Claude.",
+          "Да. Модель читает изображения — фото, скриншоты, снимки страниц, — а также PDF, файлы Word и таблицы CSV.",
+      },
+      {
+        question: "Чем версия 1017 отличается от 1214?",
+        answer:
+          "DeepSeek V4.1 Flash 1214 — декабрьское обновление: она вызывает несколько инструментов параллельно. Версия 1017 остаётся в GIPITI — сравните ответы и стоимость на своей задаче.",
       },
       vpnFaq,
       priceFaq,
     ],
     otherModels: [
+      {
+        name: "DeepSeek V4.1 Flash 1214",
+        tag: "Текст",
+        href: `/models/${DEEPSEEK_41_FLASH_1214_SLUG}`,
+      },
       {
         name: "DeepSeek V4.1 Flash",
         tag: "Текст",
@@ -171,15 +298,15 @@ export const deepseekLandings: ModelLanding[] = [
     name: "DeepSeek V4.1 Flash",
     vendor: "DeepSeek",
     accent: "blue",
-    badge: "DeepSeek · Новая быстрая модель · Текст",
+    badge: "DeepSeek · Быстрая модель · Текст",
     h1Top: "DeepSeek V4.1 Flash\u00A0—",
     h1Gradient: "быстрая нейросеть с пониманием фото",
-    sub: `Новое поколение быстрой модели DeepSeek уже в GIPITI — рассуждения, работа с фото и скриншотами и низкая цена запроса. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Быстрая модель DeepSeek остаётся в GIPITI — рассуждения, работа с фото и скриншотами и низкая цена запроса. Новее — DeepSeek V4.1 Flash 1214. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать V4.1 Flash",
     metaTitle:
       "DeepSeek V4.1 Flash — быстрая нейросеть DeepSeek на русском | GIPITI",
     metaDescription:
-      "DeepSeek V4.1 Flash в GIPITI — новая быстрая модель DeepSeek с рассуждениями и пониманием изображений по минимальной цене. Без VPN, на русском, оплата российскими картами.",
+      "DeepSeek V4.1 Flash в GIPITI — быстрая модель DeepSeek с рассуждениями и пониманием изображений по минимальной цене. Без VPN, на русском, оплата российскими картами.",
     heroChat: {
       userMessage:
         "Вот скриншот ошибки из консоли — что сломалось и как починить? 📷 error.png",
@@ -233,7 +360,7 @@ export const deepseekLandings: ModelLanding[] = [
       {
         question: "Что такое DeepSeek V4.1 Flash?",
         answer:
-          "DeepSeek V4.1 Flash — новая быстрая модель DeepSeek на обновлённой архитектуре: рассуждения, понимание изображений и низкая цена запроса. В GIPITI она доступна без VPN, с интерфейсом на русском языке и оплатой российскими картами.",
+          "DeepSeek V4.1 Flash — быстрая модель DeepSeek на обновлённой архитектуре: рассуждения, понимание изображений и низкая цена запроса. В GIPITI она доступна без VPN, с интерфейсом на русском языке и оплатой российскими картами.",
       },
       {
         question: "Чем V4.1 Flash отличается от V4 Flash?",
@@ -256,9 +383,9 @@ export const deepseekLandings: ModelLanding[] = [
         href: `/models/${DEEPSEEK_SLUG}`,
       },
       {
-        name: "DeepSeek V4.1 Flash 1017",
+        name: "DeepSeek V4.1 Flash 1214",
         tag: "Текст",
-        href: `/models/${DEEPSEEK_41_FLASH_1017_SLUG}`,
+        href: `/models/${DEEPSEEK_41_FLASH_1214_SLUG}`,
       },
       {
         name: "Gemini 3.8 Flash",

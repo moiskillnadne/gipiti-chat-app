@@ -8,10 +8,12 @@
  */
 export const MODEL_SUCCESSORS: Readonly<Record<string, string>> = {
   // Claude
+  // sonnet-5.5 stays current next to sonnet-5.6 until the default model is switched.
   "sonnet-5": "sonnet-5.5",
   "sonnet-4.6": "sonnet-5.5",
-  "opus-5": "opus-5.5",
-  "opus-4.8": "opus-5.5",
+  "opus-5": "opus-5.6",
+  "opus-4.8": "opus-5.6",
+  "opus-5.5": "opus-5.6",
   "haiku-4.5": "haiku-5.5",
   "fable-5.1": "fable-5.2",
 
@@ -28,14 +30,19 @@ export const MODEL_SUCCESSORS: Readonly<Record<string, string>> = {
   "gpt-5.6-terra": "gpt-6.1-terra",
 
   // Gemini
-  "gemini-3.1-pro": "gemini-4-hydrogen",
+  "gemini-3.1-pro": "gemini-helium",
+  "gemini-4-hydrogen": "gemini-helium",
   "gemini-3.7-flash": "gemini-3.8-flash",
   "gemini-3.6-flash": "gemini-3.8-flash",
   "gemini-3.5-flash": "gemini-3.8-flash",
 
   // DeepSeek
-  "deepseek-v4-flash": "deepseek-v4.1-flash-1017",
-  "deepseek-v4.1-flash": "deepseek-v4.1-flash-1017",
+  "deepseek-v4-flash": "deepseek-v4.1-flash-1214",
+  "deepseek-v4.1-flash": "deepseek-v4.1-flash-1214",
+  "deepseek-v4.1-flash-1017": "deepseek-v4.1-flash-1214",
+
+  // Meta
+  "muse-ember": "muse-ember-1.1",
 
   // Grok
   "grok-4.6": "grok-4.7",

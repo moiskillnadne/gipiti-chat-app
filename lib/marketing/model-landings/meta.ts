@@ -1,4 +1,7 @@
-/** Landings for the Meta text models: Muse Ember, Muse Wonder 1.0 and Muse Spark 1.3. */
+/**
+ * Landings for the Meta text models: Muse Ember 1.1, Muse Glimmer 1.5, Muse Ember,
+ * Muse Wonder 1.0 and Muse Spark 1.3.
+ */
 
 import { NEW_USER_BONUS_SHORT_RU } from "@/lib/marketing/landing-content";
 import {
@@ -6,14 +9,16 @@ import {
   buildSteps,
   DEEPSEEK_41_FLASH_SLUG,
   GEMINI_4_ARGON_SLUG,
-  GEMINI_4_HYDROGEN_SLUG,
   GEMINI_38_FLASH_SLUG,
+  GEMINI_HELIUM_SLUG,
   GPT6_LUNA_SLUG,
   KIMI_K31_PRO_SLUG,
+  MUSE_EMBER_11_SLUG,
   MUSE_EMBER_SLUG,
+  MUSE_GLIMMER_15_SLUG,
   MUSE_SPARK_13_SLUG,
   MUSE_WONDER_10_SLUG,
-  OPUS_55_SLUG,
+  OPUS_56_SLUG,
   priceFaq,
   QWEN_38_FLASH_SLUG,
   sharedFaq,
@@ -25,20 +30,257 @@ import type { ModelLanding } from "./types";
 export const metaLandings: ModelLanding[] = [
   {
     kind: "text",
+    slug: MUSE_EMBER_11_SLUG,
+    modelId: "muse-ember-1.1",
+    name: "Meta Muse Ember 1.1",
+    vendor: "Meta",
+    accent: "emerald",
+    badge: "Meta · Новинка · Текст",
+    h1Top: "Meta Muse Ember 1.1 —",
+    h1Gradient: "новая недорогая нейросеть Meta",
+    sub: `Преемница Muse Ember уже в GIPITI — рассуждает перед ответом, читает фото, скриншоты и PDF и держит контекст около миллиона токенов. Запросы к ней стоят примерно на 30% меньше, чем к прежней Muse Ember. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    ctaMain: "Попробовать Muse Ember 1.1",
+    metaTitle: "Meta Muse Ember 1.1 — нейросеть Meta без VPN | GIPITI",
+    metaDescription:
+      "Meta Muse Ember 1.1 в GIPITI — преемница Muse Ember, дешевле примерно на 30%: фото, PDF, контекст около 1 млн токенов. Без VPN, оплата картами РФ.",
+    heroChat: {
+      userMessage:
+        "Прочитай правила возврата из этого файла: могу ли я вернуть наушники через три недели? 📄 pravila.pdf",
+      aiIntro: "Нашёл нужные пункты. Ответ зависит от **трёх условий**:",
+      aiBullets: [
+        "**Срок** — в правилах указано 30 дней, три недели в него укладываются",
+        "**Состояние** — упаковка и комплект должны быть сохранены",
+        "**Брак** — если наушники неисправны, действует другой порядок",
+      ],
+    },
+    benefits: [
+      {
+        icon: "wallet",
+        title: "Дешевле прежней версии",
+        text: "Запросы к Muse Ember 1.1 стоят примерно на 30% меньше, чем к Muse Ember. Подходит для рутины, где вопросов много и каждый небольшой.",
+      },
+      {
+        icon: "file-text",
+        title: "Фото, скриншоты и PDF",
+        text: "Прикрепите снимок, скриншот или PDF-файл — модель прочитает материал и ответит по содержимому прямо в чате.",
+      },
+      {
+        icon: "layers",
+        title: "Около миллиона токенов контекста",
+        text: "Объёмный документ и долгий разговор о нём помещаются в один диалог.",
+      },
+      vpnBenefit,
+    ],
+    steps: buildSteps(
+      "Meta Muse Ember 1.1",
+      "Текстом на русском — или прикрепите фото, скриншот либо PDF."
+    ),
+    audience: [
+      {
+        title: "Репетиторы и учителя",
+        text: "Задания, проверочные работы и разбор ошибок по фото тетради.",
+        userMessage: "Составь пять задач на дроби для пятого класса с ответами",
+        aiReply:
+          "Готово, от простой к сложной. **Задача 1:** в пакете было 3/4 кг муки, израсходовали треть…",
+      },
+      {
+        title: "Администраторы и мастера",
+        text: "Ответы на отзывы, напоминания клиентам и тексты объявлений.",
+        userMessage:
+          "Ответь на отзыв: клиентке пришлось ждать 20 минут в салоне",
+        aiReply:
+          "Спасибо за отзыв! Нам жаль, что вам **пришлось ждать**. Мы пересмотрим интервалы между записями…",
+      },
+      {
+        title: "Домашние дела",
+        text: "Рецепты, списки и инструкции по фотографии того, что под рукой.",
+        userMessage: "Что приготовить на ужин из этого? 📷 holodilnik.jpg",
+        aiReply:
+          "Вижу яйца, помидоры, сыр и зелень. Быстрее всего — **шакшука**: потушите помидоры, вбейте яйца…",
+      },
+    ],
+    faq: [
+      {
+        question: "Что такое Meta Muse Ember 1.1?",
+        answer:
+          "Это мультимодальная модель Meta для диалогов, рассуждений и агентных сценариев, преемница Muse Ember. Она понимает текст, изображения и документы, вызывает инструменты и работает с контекстом около миллиона токенов. В GIPITI доступна без VPN и на русском.",
+      },
+      {
+        question: "Чем Muse Ember 1.1 отличается от Muse Ember?",
+        answer:
+          "Это следующая версия той же линейки, и запросы к ней стоят примерно на 30% меньше. Прежняя Muse Ember остаётся в GIPITI — сравните ответы обеих на своей задаче.",
+      },
+      {
+        question: "Показывает ли модель свои рассуждения?",
+        answer:
+          "Нет: модель всегда рассуждает перед ответом, но ход рассуждений скрыт. Токены на размышление входят в стоимость запроса.",
+      },
+      {
+        question: "Можно ли выбрать глубину рассуждений?",
+        answer:
+          "Нет, отдельной настройки для этой модели в GIPITI нет: сколько думать над ответом, она решает сама.",
+      },
+      ...sharedFaq,
+    ],
+    otherModels: [
+      { name: "Muse Ember", tag: "Текст", href: `/models/${MUSE_EMBER_SLUG}` },
+      {
+        name: "Meta Muse Glimmer 1.5",
+        tag: "Текст",
+        href: `/models/${MUSE_GLIMMER_15_SLUG}`,
+      },
+      {
+        name: "Muse Spark 1.3",
+        tag: "Текст",
+        href: `/models/${MUSE_SPARK_13_SLUG}`,
+      },
+      {
+        name: "Gemini Helium",
+        tag: "Текст",
+        href: `/models/${GEMINI_HELIUM_SLUG}`,
+      },
+    ],
+  },
+  {
+    kind: "text",
+    slug: MUSE_GLIMMER_15_SLUG,
+    modelId: "muse-glimmer-1.5",
+    name: "Meta Muse Glimmer 1.5",
+    vendor: "Meta",
+    accent: "violet",
+    badge: "Meta · Открытые веса · Текст",
+    h1Top: "Meta Muse Glimmer 1.5 —",
+    h1Gradient: "открытая модель Meta для кода и инструментов",
+    sub: `Модель Meta на 30 миллиардов параметров с открытыми весами уже в GIPITI — сделана для агентного программирования и работы с инструментами, читает фото и скриншоты. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    ctaMain: "Попробовать Muse Glimmer 1.5",
+    metaTitle: "Meta Muse Glimmer 1.5 — нейросеть для кода без VPN | GIPITI",
+    metaDescription:
+      "Meta Muse Glimmer 1.5 в GIPITI — открытая модель на 30 млрд параметров для кода и инструментов: фото, скриншоты, контекст около 1 млн токенов. Оплата картами РФ.",
+    heroChat: {
+      userMessage:
+        "Напиши скрипт на Python: раз в день проверять, что сайт открывается, и писать в журнал",
+      aiIntro: "Вот скрипт. В нём **три части**:",
+      aiBullets: [
+        "**Запрос** — открывает страницу и ждёт ответа не дольше 10 секунд",
+        "**Журнал** — дата, код ответа и время загрузки в одной строке",
+        "**Расписание** — как запускать его каждый день в Windows и Linux",
+      ],
+    },
+    benefits: [
+      {
+        icon: "code",
+        title: "Создана для кода",
+        text: "Muse Glimmer 1.5 рассчитана на агентное программирование: написать скрипт, найти ошибку, доработать функцию.",
+      },
+      {
+        icon: "zap",
+        title: "Работает с инструментами",
+        text: "Модель умеет вызывать инструменты: искать в интернете, считать и собирать результат в файл прямо из чата.",
+      },
+      {
+        icon: "globe",
+        title: "Открытые веса",
+        text: "30 миллиардов параметров, веса модели открыты. В GIPITI разворачивать ничего не нужно: она уже работает в чате.",
+      },
+      vpnBenefit,
+    ],
+    steps: buildSteps(
+      "Meta Muse Glimmer 1.5",
+      "Текстом на русском — вставьте код или прикрепите скриншот."
+    ),
+    audience: [
+      {
+        title: "Программисты",
+        text: "Тесты, мелкие доработки и разбор чужого кода.",
+        userMessage:
+          "Объясни, что делает это регулярное выражение, и упрости его",
+        aiReply:
+          "Оно проверяет **номер телефона**: код страны, скобки и дефисы. Скобки можно сделать необязательными — вот короткий вариант…",
+      },
+      {
+        title: "Начинающие разработчики",
+        text: "Основы языка, понятные примеры и ответы на вопросы новичка.",
+        userMessage: "Чем список отличается от кортежа в Python?",
+        aiReply:
+          "Список **можно менять**, кортеж — нет. Для координат и настроек берите кортеж, для корзины покупок — список…",
+      },
+      {
+        title: "Офисные сотрудники",
+        text: "Небольшая автоматизация: формулы, макросы и скрипты для таблиц.",
+        userMessage:
+          "Нужна формула: сумма продаж по менеджеру за выбранный месяц",
+        aiReply:
+          "Подойдёт **СУММЕСЛИМН** с тремя условиями: менеджер, начало месяца и его конец…",
+      },
+    ],
+    faq: [
+      {
+        question: "Что такое Meta Muse Glimmer 1.5?",
+        answer:
+          "Это мультимодальная модель Meta на 30 миллиардов параметров с открытыми весами, рассчитанная на агентное программирование и работу с инструментами. Она читает текст и изображения, контекст — около миллиона токенов. В GIPITI доступна без VPN и на русском.",
+      },
+      {
+        question: "Запускает ли модель код сама?",
+        answer:
+          "Нет. В чате она пишет и объясняет код, а запускаете и проверяете его вы на своём компьютере. Вставьте текст ошибки обратно в чат — модель поможет исправить.",
+      },
+      {
+        question: "Чем Muse Glimmer 1.5 отличается от Muse Ember 1.1?",
+        answer:
+          "Glimmer ориентирована на код и инструменты и имеет открытые веса. Ember 1.1 — модель общего назначения, и запросы к ней заметно дешевле. Обе доступны в одном чате.",
+      },
+      {
+        question: "Можно ли выбрать глубину рассуждений?",
+        answer:
+          "Нет, отдельной настройки для этой модели в GIPITI нет: сколько рассуждать перед ответом, она решает сама.",
+      },
+      {
+        question: "Можно ли загрузить документ в Muse Glimmer 1.5?",
+        answer:
+          "Модель читает фото и скриншоты, а также текстовые файлы, Word и таблицы CSV. PDF она не принимает: для таких документов выберите Gemini, GPT-6 или Claude — они доступны в той же подписке.",
+      },
+      vpnFaq,
+      priceFaq,
+    ],
+    otherModels: [
+      {
+        name: "Meta Muse Ember 1.1",
+        tag: "Текст",
+        href: `/models/${MUSE_EMBER_11_SLUG}`,
+      },
+      {
+        name: "Muse Spark 1.3",
+        tag: "Текст",
+        href: `/models/${MUSE_SPARK_13_SLUG}`,
+      },
+      {
+        name: "Muse Wonder 1.0",
+        tag: "Текст",
+        href: `/models/${MUSE_WONDER_10_SLUG}`,
+      },
+      {
+        name: "Qwen 3.8 Flash",
+        tag: "Текст",
+        href: `/models/${QWEN_38_FLASH_SLUG}`,
+      },
+    ],
+  },
+  {
+    kind: "text",
     slug: MUSE_EMBER_SLUG,
     modelId: "muse-ember",
     name: "Muse Ember",
     vendor: "Meta",
     accent: "emerald",
-    badge: "Meta · Новинка · Текст",
+    badge: "Meta · Предыдущая версия · Текст",
     h1Top: "Meta Muse Ember —",
     h1Gradient: "недорогая мультимодальная нейросеть Meta",
-    sub: `Мультимодальная модель Meta уже в GIPITI — рассуждает перед ответом, читает фото, скриншоты и PDF и держит контекст около миллиона токенов. Запросы к ней в разы дешевле, чем к Muse Spark 1.3 и Muse Wonder 1.0. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Прежняя Muse Ember остаётся в GIPITI — рассуждает перед ответом, читает фото, скриншоты и PDF и держит контекст около миллиона токенов. Запросы к ней в разы дешевле, чем к Muse Spark 1.3 и Muse Wonder 1.0. Новее неё — Muse Ember 1.1. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Muse Ember",
     metaTitle:
       "Meta Muse Ember — недорогая нейросеть на русском без VPN | GIPITI",
     metaDescription:
-      "Meta Muse Ember в GIPITI — недорогая мультимодальная модель с рассуждениями: фото, PDF, контекст около 1 млн токенов. Без VPN, на русском, оплата картами РФ.",
+      "Meta Muse Ember в GIPITI — недорогая мультимодальная модель с рассуждениями: фото, PDF, контекст около 1 млн токенов. Новее — Muse Ember 1.1. Без VPN, оплата картами РФ.",
     heroChat: {
       userMessage:
         "Вот фото расписания занятий — переложи его в таблицу по дням недели 📷 raspisanie.jpg",
@@ -53,7 +295,7 @@ export const metaLandings: ModelLanding[] = [
       {
         icon: "wallet",
         title: "Очень низкая цена запроса",
-        text: "Muse Ember — самая недорогая модель Meta в GIPITI: запросы к ней в разы дешевле, чем к Muse Spark 1.3, и в десятки раз дешевле, чем к Muse Wonder 1.0. Не жалко использовать для рутины и длинных диалогов.",
+        text: "Запросы к Muse Ember в разы дешевле, чем к Muse Spark 1.3, и в десятки раз дешевле, чем к Muse Wonder 1.0. Не жалко использовать для рутины и длинных диалогов.",
       },
       {
         icon: "file-text",
@@ -113,9 +355,19 @@ export const metaLandings: ModelLanding[] = [
         answer:
           "Нет: Ember рассуждает перед ответом, но ход рассуждений скрыт, и в чате вы видите только готовый текст. Токены, потраченные на размышление, входят в стоимость запроса — поэтому даже на простой вопрос цена чуть выше, чем у одного видимого ответа.",
       },
+      {
+        question: "Чем Muse Ember отличается от Muse Ember 1.1?",
+        answer:
+          "Muse Ember 1.1 — следующая версия, запросы к ней стоят примерно на 30% меньше. Прежняя Muse Ember остаётся в GIPITI — сравните обе на своей задаче.",
+      },
       ...sharedFaq,
     ],
     otherModels: [
+      {
+        name: "Meta Muse Ember 1.1",
+        tag: "Текст",
+        href: `/models/${MUSE_EMBER_11_SLUG}`,
+      },
       {
         name: "Muse Spark 1.3",
         tag: "Текст",
@@ -127,9 +379,9 @@ export const metaLandings: ModelLanding[] = [
         href: `/models/${MUSE_WONDER_10_SLUG}`,
       },
       {
-        name: "Gemini 4 Hydrogen",
+        name: "Gemini Helium",
         tag: "Текст",
-        href: `/models/${GEMINI_4_HYDROGEN_SLUG}`,
+        href: `/models/${GEMINI_HELIUM_SLUG}`,
       },
       {
         name: "GPT-6 Luna",
@@ -229,7 +481,11 @@ export const metaLandings: ModelLanding[] = [
       priceFaq,
     ],
     otherModels: [
-      { name: "Muse Ember", tag: "Текст", href: `/models/${MUSE_EMBER_SLUG}` },
+      {
+        name: "Meta Muse Ember 1.1",
+        tag: "Текст",
+        href: `/models/${MUSE_EMBER_11_SLUG}`,
+      },
       {
         name: "Muse Spark 1.3",
         tag: "Текст",
@@ -246,9 +502,9 @@ export const metaLandings: ModelLanding[] = [
         href: `/models/${GEMINI_4_ARGON_SLUG}`,
       },
       {
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         tag: "Текст",
-        href: `/models/${OPUS_55_SLUG}`,
+        href: `/models/${OPUS_56_SLUG}`,
       },
     ],
   },
@@ -349,7 +605,11 @@ export const metaLandings: ModelLanding[] = [
       priceFaq,
     ],
     otherModels: [
-      { name: "Muse Ember", tag: "Текст", href: `/models/${MUSE_EMBER_SLUG}` },
+      {
+        name: "Meta Muse Ember 1.1",
+        tag: "Текст",
+        href: `/models/${MUSE_EMBER_11_SLUG}`,
+      },
       {
         name: "Muse Wonder 1.0",
         tag: "Текст",

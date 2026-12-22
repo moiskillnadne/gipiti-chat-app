@@ -30,7 +30,7 @@ type ModelChip = { name: string; dotColor: string };
 const MODEL_CHIPS: ModelChip[] = [
   { name: "GPT-6", dotColor: "#008a48" },
   { name: "Gemini 3.1 Pro", dotColor: "#2580c1" },
-  { name: "Claude Opus 5.5", dotColor: "#c96900" },
+  { name: "Claude Opus 5.6", dotColor: "#c96900" },
   { name: "Grok 4.7", dotColor: "#51536c" },
 ];
 

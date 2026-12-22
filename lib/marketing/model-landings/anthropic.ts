@@ -1,6 +1,6 @@
 /**
- * Landings for the Anthropic Claude models: Fable 5.2, Fable 5.1, Opus 5.5, Opus 5,
- * Opus 4.8, Sonnet 5.5, Sonnet 5, the previous-generation Sonnet 4.6 and
+ * Landings for the Anthropic Claude models: Fable 5.2, Fable 5.1, Opus 5.6, Opus 5.5,
+ * Opus 5, Opus 4.8, Sonnet 5.6, Sonnet 5.5, Sonnet 5, the previous-generation Sonnet 4.6 and
  * Haiku 5.5.
  */
 
@@ -17,6 +17,7 @@ import {
   GPT6_ASTRA_SLUG,
   GPT6_LUNA_SLUG,
   GPT6_SOL_SLUG,
+  GPT62_SOL_SLUG,
   GPT63_ASTRA_SLUG,
   GROK_SLUG,
   HAIKU_55_SLUG,
@@ -24,9 +25,11 @@ import {
   OPUS_5_SLUG,
   OPUS_48_SLUG,
   OPUS_55_SLUG,
+  OPUS_56_SLUG,
   SOL_SLUG,
   SONNET_46_SLUG,
   SONNET_55_SLUG,
+  SONNET_56_SLUG,
   SONNET_SLUG,
   sharedFaq,
   studentsAudience,
@@ -76,7 +79,7 @@ export const anthropicLandings: ModelLanding[] = [
       {
         icon: "wallet",
         title: "Дешевле Fable 5.1",
-        text: "Запросы к Fable 5.2 стоят на 20% меньше, чем к Fable 5.1, но вдвое больше, чем к Opus 5.5. Для повседневной работы хватает Opus или Sonnet, а Fable — для самых ответственных задач.",
+        text: "Запросы к Fable 5.2 стоят на 20% меньше, чем к Fable 5.1, но вдвое больше, чем к Opus 5.6. Для повседневной работы хватает Opus или Sonnet, а Fable — для самых ответственных задач.",
       },
       vpnBenefit,
     ],
@@ -119,9 +122,9 @@ export const anthropicLandings: ModelLanding[] = [
           "Это следующая версия премиальной линейки: запросы к ней на 20% дешевле, чем к Fable 5.1. Прежняя Fable 5.1 остаётся в GIPITI — сравните обе версии на своей задаче и переключайтесь в один клик.",
       },
       {
-        question: "Чем Fable 5.2 отличается от Opus 5.5?",
+        question: "Чем Fable 5.2 отличается от Opus 5.6?",
         answer:
-          "Fable — премиальная линейка: запросы к ней вдвое дороже, чем к Opus 5.5. Opus 5.5 подходит для большинства сложных задач, а Fable стоит брать для самых ответственных и долгих.",
+          "Fable — премиальная линейка: запросы к ней вдвое дороже, чем к Opus 5.6. Opus 5.6 подходит для большинства сложных задач, а Fable стоит брать для самых ответственных и долгих.",
       },
       {
         question: "Можно ли выбрать глубину рассуждений?",
@@ -137,9 +140,9 @@ export const anthropicLandings: ModelLanding[] = [
         href: `/models/${FABLE_51_SLUG}`,
       },
       {
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         tag: "Текст",
-        href: `/models/${OPUS_55_SLUG}`,
+        href: `/models/${OPUS_56_SLUG}`,
       },
       {
         name: "GPT-6.3 Astra",
@@ -191,7 +194,7 @@ export const anthropicLandings: ModelLanding[] = [
       {
         icon: "scale",
         title: "Премиальный тариф для сложных задач",
-        text: "Запросы к Fable 5.1 в 2,5 раза дороже, чем к Opus 5.5. Для повседневной работы хватает Sonnet или Opus, а Fable — для самых долгих и ответственных задач.",
+        text: "Запросы к Fable 5.1 в 2,5 раза дороже, чем к Opus 5.6. Для повседневной работы хватает Sonnet или Opus, а Fable — для самых долгих и ответственных задач.",
       },
       vpnBenefit,
     ],
@@ -222,9 +225,9 @@ export const anthropicLandings: ModelLanding[] = [
           "Claude Fable 5.1 — премиальная модель Anthropic для долгих агентных задач по коду, работы со знаниями и исследований, контекст — миллион токенов. В GIPITI она доступна без VPN, с интерфейсом на русском языке и оплатой российскими картами.",
       },
       {
-        question: "Чем Fable 5.1 отличается от Opus 5.5?",
+        question: "Чем Fable 5.1 отличается от Opus 5.6?",
         answer:
-          "Fable 5.1 — премиальная линейка с более высокой ценой: запросы к ней в 2,5 раза дороже, чем к Opus 5.5. Opus 5.5 подходит для большинства сложных задач, Fable — для самых долгих и ответственных. Обе модели доступны в GIPITI — сравните их на своей задаче.",
+          "Fable 5.1 — премиальная линейка с более высокой ценой: запросы к ней в 2,5 раза дороже, чем к Opus 5.6. Opus 5.6 подходит для большинства сложных задач, Fable — для самых долгих и ответственных. Обе модели доступны в GIPITI — сравните их на своей задаче.",
       },
       {
         question: "Чем Fable 5.1 отличается от Fable 5.2?",
@@ -245,14 +248,14 @@ export const anthropicLandings: ModelLanding[] = [
         href: `/models/${FABLE_52_SLUG}`,
       },
       {
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         tag: "Текст",
-        href: `/models/${OPUS_55_SLUG}`,
+        href: `/models/${OPUS_56_SLUG}`,
       },
       {
-        name: "Claude Sonnet 5.5",
+        name: "Claude Sonnet 5.6",
         tag: "Текст",
-        href: `/models/${SONNET_55_SLUG}`,
+        href: `/models/${SONNET_56_SLUG}`,
       },
       { name: "GPT-6 Astra", tag: "Текст", href: `/models/${GPT6_ASTRA_SLUG}` },
       {
@@ -264,18 +267,133 @@ export const anthropicLandings: ModelLanding[] = [
   },
   {
     kind: "text",
+    slug: OPUS_56_SLUG,
+    modelId: "opus-5.6",
+    name: "Claude Opus 5.6",
+    vendor: "Anthropic",
+    accent: "warm",
+    badge: "Anthropic · Новейший Opus · Текст",
+    h1Top: "Claude Opus 5.6 —",
+    h1Gradient: "новейший Opus от Anthropic",
+    sub: `Новая модель линейки Opus уже в GIPITI — долгие агентные задачи по коду и работа со знаниями, а пишет она лаконичнее, чем Opus 5.5. Запросы стоят столько же. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    ctaMain: "Попробовать Claude Opus 5.6",
+    metaTitle: "Claude Opus 5.6 — нейросеть Claude Opus без VPN | GIPITI",
+    metaDescription: `Claude Opus 5.6 — новейшая модель линейки Opus от Anthropic в GIPITI: долгие агентные задачи по коду, работа со знаниями, PDF и изображения. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    heroChat: {
+      userMessage:
+        "Сделай одной HTML-страницей анимацию, которая объясняет ребёнку смену времён года",
+      aiIntro: "Написал страницу с анимацией. В ней **три части**:",
+      aiBullets: [
+        "**Орбита** — Земля обходит Солнце, а ось всё время наклонена в одну сторону",
+        "**Лучи** — видно, почему летом они падают круче и греют сильнее",
+        "**Ползунок** — ребёнок сам переключает месяцы и читает короткую подпись",
+      ],
+    },
+    benefits: [
+      {
+        icon: "code",
+        title: "Долгие задачи по коду и знаниям",
+        text: "Opus 5.6 создана для длинных агентных задач по коду и работы со знаниями. Контекст — миллион токенов, ответ — до 128 тысяч.",
+      },
+      {
+        icon: "pen",
+        title: "Пишет лаконичнее",
+        text: "Ответы Opus 5.6 короче и собраннее, чем у Opus 5.5: меньше приходится пролистывать, прежде чем дойти до сути.",
+      },
+      {
+        icon: "layers",
+        title: "3D-сцены и наглядные объяснения",
+        text: "Модель пишет код 3D-сцен, симуляций и анимированных объяснений. Сохраните его в файл и откройте в браузере.",
+      },
+      vpnBenefit,
+    ],
+    steps: buildSteps("Claude Opus 5.6"),
+    audience: [
+      {
+        title: "Разработчики",
+        text: "Большие задачи по коду, где нужно держать в голове весь проект и не потерять нить.",
+        userMessage:
+          "Найди, где при отмене заказа может не вернуться товар на склад 📄 orders-service.ts",
+        aiReply:
+          "Товар не возвращается в **одном случае**: отмена приходит, пока оплата ещё обрабатывается. Вот исправление и тест на него…",
+      },
+      {
+        title: "Преподаватели и авторы курсов",
+        text: "Симуляции и интерактивные схемы, на которых тема становится понятной без длинной лекции.",
+        userMessage:
+          "Напиши симуляцию очереди в кафе: сколько касс нужно, чтобы не стоять дольше пяти минут",
+        aiReply:
+          "Готово: в коде **два ползунка** — поток гостей и число касс. График показывает, когда очередь начинает расти без остановки…",
+      },
+      {
+        title: "Финансовые специалисты",
+        text: "Отчётность, бюджеты и пояснительные записки по большим документам.",
+        userMessage:
+          "Сравни бюджет с фактом за квартал и напиши пояснительную записку на страницу 📄 budget.pdf",
+        aiReply:
+          "Перерасход сосредоточен в **двух статьях** — логистика и подрядчики. Записку уложил в страницу: причины, суммы и что решить…",
+      },
+    ],
+    faq: [
+      {
+        question: "Что такое Claude Opus 5.6?",
+        answer:
+          "Claude Opus 5.6 — новейшая модель линейки Opus от Anthropic для долгих агентных задач по коду и работы со знаниями. Контекст — миллион токенов, ответ — до 128 тысяч токенов, на вход принимает текст, изображения и PDF. В GIPITI она доступна без VPN, на русском и с оплатой российскими картами.",
+      },
+      {
+        question: "Чем Opus 5.6 отличается от Opus 5.5?",
+        answer:
+          "Это более новая версия: она пишет лаконичнее, а запросы к ней стоят столько же. Opus 5.5 остаётся в GIPITI — сравните обе модели на своей задаче и переключайтесь в один клик.",
+      },
+      {
+        question: "Чем Opus 5.6 отличается от Sonnet 5.6?",
+        answer:
+          "Opus — для самых долгих и сложных задач, Sonnet — для повседневного кода и документов. Запросы к Sonnet 5.6 вдвое дешевле, поэтому для обычной работы разумно начать с него.",
+      },
+      {
+        question: "Можно ли выбрать глубину рассуждений?",
+        answer:
+          "Да, в меню «Размышление»: «Авто», «Быстро», «Стандартно» или «Расширенно». Чем выше режим, тем больше токенов уходит на размышление и тем дороже ответ.",
+      },
+      ...sharedFaq,
+    ],
+    otherModels: [
+      {
+        name: "Claude Opus 5.5",
+        tag: "Текст",
+        href: `/models/${OPUS_55_SLUG}`,
+      },
+      {
+        name: "Claude Sonnet 5.6",
+        tag: "Текст",
+        href: `/models/${SONNET_56_SLUG}`,
+      },
+      {
+        name: "Claude Fable 5.2",
+        tag: "Текст",
+        href: `/models/${FABLE_52_SLUG}`,
+      },
+      {
+        name: "GPT-6.3 Astra",
+        tag: "Текст",
+        href: `/models/${GPT63_ASTRA_SLUG}`,
+      },
+    ],
+  },
+  {
+    kind: "text",
     slug: OPUS_55_SLUG,
     modelId: "opus-5.5",
     name: "Claude Opus 5.5",
     vendor: "Anthropic",
     accent: "warm",
-    badge: "Anthropic · Новейший Opus · Текст",
+    badge: "Anthropic · Предыдущий Opus · Текст",
     h1Top: "Claude Opus 5.5 —",
-    h1Gradient: "новейший Opus от Anthropic",
-    sub: `Новейшая модель линейки Opus уже в GIPITI — длинные агентные задачи, сильный код и понятные отчёты о том, что сделано и что дальше. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    h1Gradient: "нейросеть Anthropic для длинных задач",
+    sub: `Opus 5.5 остаётся в GIPITI — длинные агентные задачи, сильный код и понятные отчёты о том, что сделано и что дальше. Новее неё — Opus 5.6 по той же цене. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Claude Opus 5.5",
     metaTitle: "Claude Opus 5.5 — нейросеть Claude Opus без VPN | GIPITI",
-    metaDescription: `Claude Opus 5.5 — новейшая модель линейки Opus от Anthropic в GIPITI: длинные агентные задачи, программирование, анализ документов и изображений. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    metaDescription: `Claude Opus 5.5 — предыдущая версия Opus в GIPITI: длинные агентные задачи, код, документы и изображения. Новее — Opus 5.6 по той же цене. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroChat: {
       userMessage:
         "Вот выгрузка из CRM за полгода — почему упала повторная выручка и что делать? 📄 crm.csv",
@@ -289,8 +407,8 @@ export const anthropicLandings: ModelLanding[] = [
     benefits: [
       {
         icon: "sparkles",
-        title: "Новая вершина линейки Opus",
-        text: "Opus 5.5 — новая вершина линейки Opus: сильнее Opus 5 в программировании, длинных агентных задачах и профессиональной работе с документами.",
+        title: "Шаг вперёд после Opus 5",
+        text: "Opus 5.5 сильнее Opus 5 в программировании, длинных агентных задачах и профессиональной работе с документами.",
       },
       {
         icon: "layers",
@@ -321,7 +439,12 @@ export const anthropicLandings: ModelLanding[] = [
       {
         question: "Что такое Claude Opus 5.5?",
         answer:
-          "Claude Opus 5.5 — новейшая модель линейки Opus от Anthropic: агентное программирование, длинные многошаговые задачи, работа с документами и изображениями и контекст на миллион токенов. В GIPITI она доступна без VPN, с интерфейсом на русском языке и оплатой российскими картами.",
+          "Claude Opus 5.5 — модель линейки Opus от Anthropic: агентное программирование, длинные многошаговые задачи, работа с документами и изображениями и контекст на миллион токенов. В GIPITI она доступна без VPN, с интерфейсом на русском языке и оплатой российскими картами.",
+      },
+      {
+        question: "Чем Opus 5.5 отличается от Opus 5.6?",
+        answer:
+          "Opus 5.6 — более новая версия: она пишет лаконичнее, а запросы к ней стоят столько же. Opus 5.5 остаётся в GIPITI — сравните обе модели на своей задаче.",
       },
       {
         question: "Чем Opus 5.5 отличается от Opus 5?",
@@ -334,15 +457,24 @@ export const anthropicLandings: ModelLanding[] = [
           "Claude особенно силён в аккуратной работе с текстом, редактуре и анализе длинных документов. В GIPITI доступны и Claude, и GPT-6 — сравните их на своей задаче в одном интерфейсе.",
       },
       {
-        question: "Чем Opus 5.5 отличается от Sonnet 5?",
+        question: "Чем Opus 5.5 отличается от Sonnet 5.6?",
         answer:
-          "Opus — максимум качества для сложной аналитики, длинных задач и больших текстов. Sonnet 5 — быстрее и дешевле для повседневной работы и кода. Обе модели доступны в GIPITI — переключайтесь в один клик.",
+          "Opus — максимум качества для сложной аналитики, длинных задач и больших текстов. Sonnet 5.6 — для повседневной работы и кода, запросы к нему вдвое дешевле. Обе модели доступны в GIPITI — переключайтесь в один клик.",
       },
       ...sharedFaq,
     ],
     otherModels: [
+      {
+        name: "Claude Opus 5.6",
+        tag: "Текст",
+        href: `/models/${OPUS_56_SLUG}`,
+      },
       { name: "Claude Opus 5", tag: "Текст", href: `/models/${OPUS_5_SLUG}` },
-      { name: "Claude Sonnet 5", tag: "Текст", href: `/models/${SONNET_SLUG}` },
+      {
+        name: "Claude Sonnet 5.6",
+        tag: "Текст",
+        href: `/models/${SONNET_56_SLUG}`,
+      },
       { name: "GPT-6 Sol", tag: "Текст", href: `/models/${GPT6_SOL_SLUG}` },
       {
         name: "Gemini 3.1 Pro",
@@ -406,12 +538,12 @@ export const anthropicLandings: ModelLanding[] = [
       {
         question: "Что такое Claude Opus 5?",
         answer:
-          "Claude Opus 5 — предыдущий флагман Anthropic: глубокие рассуждения над сложными задачами, работа с большим контекстом и эталонное качество текста. Новее неё — Claude Opus 5.5. Обе модели доступны в GIPITI без VPN, с интерфейсом на русском языке и оплатой российскими картами.",
+          "Claude Opus 5 — предыдущий флагман Anthropic: глубокие рассуждения над сложными задачами, работа с большим контекстом и эталонное качество текста. Новее неё — Claude Opus 5.6. Обе модели доступны в GIPITI без VPN, с интерфейсом на русском языке и оплатой российскими картами.",
       },
       {
-        question: "Чем Opus 5 отличается от Opus 5.5?",
+        question: "Чем Opus 5 отличается от Opus 5.6?",
         answer:
-          "Opus 5.5 — следующий шаг: сильнее в коде и длинных задачах, лучше понимает изображения, а запросы к ней примерно на 20% дешевле. Opus 5 остаётся доступен в GIPITI для тех, кому важно привычное поведение модели.",
+          "Opus 5.6 — более новая модель для долгих агентных задач по коду и работы со знаниями, а запросы к ней примерно на 20% дешевле. Opus 5 остаётся доступен в GIPITI для тех, кому важно привычное поведение модели.",
       },
       {
         question: "Чем Opus 5 отличается от Opus 4.8?",
@@ -432,9 +564,9 @@ export const anthropicLandings: ModelLanding[] = [
     ],
     otherModels: [
       {
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         tag: "Текст",
-        href: `/models/${OPUS_55_SLUG}`,
+        href: `/models/${OPUS_56_SLUG}`,
       },
       {
         name: "Claude Opus 4.8",
@@ -505,7 +637,7 @@ export const anthropicLandings: ModelLanding[] = [
       {
         question: "Чем Opus 4.8 отличается от Opus 5?",
         answer:
-          "Opus 5 — следующее поколение: сильнее в коде, профессиональных задачах и длинных рассуждениях, а новейшая модель линейки — Opus 5.5. Opus 4.8 — проверенный предшественник с тем же качеством языка. Все три модели доступны в GIPITI — переключайтесь в один клик.",
+          "Opus 5 — следующее поколение: сильнее в коде, профессиональных задачах и длинных рассуждениях, а новейшая модель линейки — Opus 5.6. Opus 4.8 — проверенный предшественник с тем же качеством языка. Все три модели доступны в GIPITI — переключайтесь в один клик.",
       },
       {
         question: "Чем Claude отличается от ChatGPT?",
@@ -521,9 +653,9 @@ export const anthropicLandings: ModelLanding[] = [
     ],
     otherModels: [
       {
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         tag: "Текст",
-        href: `/models/${OPUS_55_SLUG}`,
+        href: `/models/${OPUS_56_SLUG}`,
       },
       { name: "Claude Opus 5", tag: "Текст", href: `/models/${OPUS_5_SLUG}` },
       { name: "Claude Sonnet 5", tag: "Текст", href: `/models/${SONNET_SLUG}` },
@@ -536,18 +668,129 @@ export const anthropicLandings: ModelLanding[] = [
   },
   {
     kind: "text",
+    slug: SONNET_56_SLUG,
+    modelId: "sonnet-5.6",
+    name: "Claude Sonnet 5.6",
+    vendor: "Anthropic",
+    accent: "rose",
+    badge: "Anthropic · Новейший Sonnet · Текст",
+    h1Top: "Claude Sonnet 5.6 —",
+    h1Gradient: "нейросеть на каждый день для кода и документов",
+    sub: `Новый Sonnet уже в GIPITI — повседневный код и работа со знаниями, контекст на миллион токенов, фото и PDF. Запросы стоят столько же, сколько к Sonnet 5.5. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    ctaMain: "Попробовать Claude Sonnet 5.6",
+    metaTitle: "Claude Sonnet 5.6 — чат с нейросетью Claude без VPN | GIPITI",
+    metaDescription: `Claude Sonnet 5.6 — новейший Sonnet от Anthropic в GIPITI: повседневный код, документы, таблицы, разбор PDF и фото. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    heroChat: {
+      userMessage:
+        "Вот протокол собрания жильцов — собери, что решили и что осталось открытым 📄 protokol.pdf",
+      aiIntro: "Прочитал протокол. **Коротко по итогам**:",
+      aiBullets: [
+        "**Решили** — ремонт подъезда начинается в мае",
+        "**Открыто** — кто выбирает подрядчика и как собирать деньги",
+        "**Ждут вас** — проголосовать за цвет стен до пятницы",
+      ],
+    },
+    benefits: [
+      {
+        icon: "code",
+        title: "Повседневный код",
+        text: "Функция, тест, исправление бага или разбор чужого файла — задачи, с которыми к Sonnet приходят каждый день.",
+      },
+      {
+        icon: "file-text",
+        title: "Работа с документами",
+        text: "Читает PDF и фото, держит в контексте до миллиона токенов и готовит ответ, письмо или таблицу по материалам.",
+      },
+      {
+        icon: "wallet",
+        title: "Та же цена, что у Sonnet 5.5",
+        text: "Запросы к Sonnet 5.6 стоят столько же, сколько к Sonnet 5.5, и вдвое меньше, чем к Opus 5.6.",
+      },
+      vpnBenefit,
+    ],
+    steps: buildSteps("Claude Sonnet 5.6"),
+    audience: [
+      {
+        title: "Разработчики",
+        text: "Небольшие, но частые задачи: проверка функций, скрипты и понятные объяснения ошибок.",
+        userMessage:
+          "Проверь функцию расчёта доставки: где она ошибётся? 📄 delivery.ts",
+        aiReply:
+          "Нашёл **одну ошибку**: при заказе ровно на 5 000 ₽ доставка останется платной — в условии стоит «больше», а нужно «больше или равно»…",
+      },
+      {
+        title: "Специалисты по кадрам",
+        text: "Вакансии, письма кандидатам и памятки для новых сотрудников.",
+        userMessage:
+          "Сделай из этого регламента памятку новому сотруднику на одну страницу в Word 📄 reglament.pdf",
+        aiReply:
+          "Готово, документ Word на **одну страницу**: первый день, доступы, отпуска и к кому идти с вопросами…",
+      },
+      {
+        title: "Предприниматели",
+        text: "Сметы, договорённости и ответы партнёрам — когда нужно быстро навести порядок.",
+        userMessage:
+          "Сравни два предложения по аренде офиса 📄 ofis-1.pdf 📄 ofis-2.pdf",
+        aiReply:
+          "Первый офис дешевле на **15 000 ₽ в месяц**, но коммунальные платежи в нём оплачиваются отдельно. Ниже таблица по всем условиям…",
+      },
+    ],
+    faq: [
+      {
+        question: "Что такое Claude Sonnet 5.6?",
+        answer:
+          "Claude Sonnet 5.6 — новейшая модель линейки Sonnet от Anthropic для повседневного кода и работы со знаниями. Контекст — миллион токенов, ответ — до 128 тысяч токенов, на вход принимает текст, изображения и PDF. В GIPITI она доступна без VPN, на русском и с оплатой российскими картами.",
+      },
+      {
+        question: "Чем Sonnet 5.6 отличается от Sonnet 5.5?",
+        answer:
+          "Sonnet 5.6 — более новая версия, а цена за токен у них одинаковая. Sonnet 5.5 остаётся в GIPITI — сравните обе модели на своей задаче и переключайтесь в один клик.",
+      },
+      {
+        question: "Когда взять Opus 5.6 вместо Sonnet 5.6?",
+        answer:
+          "Когда задача долгая и сложная: большой проект, много связанных шагов, объёмная аналитика. Запросы к Opus 5.6 вдвое дороже, поэтому для писем, тестов и выжимок хватает Sonnet.",
+      },
+      {
+        question: "Можно ли выбрать глубину рассуждений?",
+        answer:
+          "Да, в меню «Размышление»: «Авто», «Быстро», «Стандартно» или «Расширенно». Начните с «Авто» и поднимайте глубину, если ответ получился поверхностным.",
+      },
+      ...sharedFaq,
+    ],
+    otherModels: [
+      {
+        name: "Claude Sonnet 5.5",
+        tag: "Текст",
+        href: `/models/${SONNET_55_SLUG}`,
+      },
+      {
+        name: "Claude Opus 5.6",
+        tag: "Текст",
+        href: `/models/${OPUS_56_SLUG}`,
+      },
+      {
+        name: "Claude Haiku 5.5",
+        tag: "Текст",
+        href: `/models/${HAIKU_55_SLUG}`,
+      },
+      { name: "GPT-6.2 Sol", tag: "Текст", href: `/models/${GPT62_SOL_SLUG}` },
+    ],
+  },
+  {
+    kind: "text",
     slug: SONNET_55_SLUG,
     modelId: "sonnet-5.5",
     name: "Claude Sonnet 5.5",
     vendor: "Anthropic",
     accent: "rose",
-    badge: "Anthropic · Новейший Sonnet · Текст",
+    badge: "Anthropic · Для работы и кода · Текст",
     h1Top: "Claude Sonnet 5.5 —",
     h1Gradient: "нейросеть для работы, кода и документов",
-    sub: `Новейший Sonnet уже в GIPITI — повседневный код, документы, презентации и таблицы с ясным, аккуратным текстом. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Sonnet 5.5 в GIPITI — повседневный код, документы, презентации и таблицы с ясным, аккуратным текстом. Есть и более новая версия, Sonnet 5.6, по той же цене. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Claude Sonnet 5.5",
     metaTitle: "Claude Sonnet 5.5 — чат с нейросетью Claude без VPN | GIPITI",
-    metaDescription: `Claude Sonnet 5.5 — новейший Sonnet от Anthropic в GIPITI: код, документы, презентации и таблицы для повседневной работы. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    metaDescription: `Claude Sonnet 5.5 в GIPITI: код, документы, презентации и таблицы для повседневной работы. Есть более новый Sonnet 5.6 по той же цене. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroChat: {
       userMessage:
         "Заказ не создаётся, если в корзине один товар. Найди причину и исправь 📄 cart.ts",
@@ -572,7 +815,7 @@ export const anthropicLandings: ModelLanding[] = [
       {
         icon: "wallet",
         title: "Та же цена, что у Sonnet 5",
-        text: "Запросы к Sonnet 5.5 стоят столько же, сколько к Sonnet 5, и вдвое меньше, чем к Opus 5.5 — апгрейд без доплаты.",
+        text: "Запросы к Sonnet 5.5 стоят столько же, сколько к Sonnet 5, и вдвое меньше, чем к Opus 5.6 — апгрейд без доплаты.",
       },
       vpnBenefit,
     ],
@@ -600,7 +843,12 @@ export const anthropicLandings: ModelLanding[] = [
       {
         question: "Что такое Claude Sonnet 5.5?",
         answer:
-          "Claude Sonnet 5.5 — новейшая сбалансированная модель Anthropic для повседневной работы: код, документы, презентации и таблицы, контекст — миллион токенов. В GIPITI она доступна без VPN, с интерфейсом на русском языке и оплатой российскими картами.",
+          "Claude Sonnet 5.5 — сбалансированная модель Anthropic для повседневной работы: код, документы, презентации и таблицы, контекст — миллион токенов. В GIPITI она доступна без VPN, с интерфейсом на русском языке и оплатой российскими картами.",
+      },
+      {
+        question: "Чем Sonnet 5.5 отличается от Sonnet 5.6?",
+        answer:
+          "Sonnet 5.6 — более новая версия, а цена за токен у них одинаковая. Sonnet 5.5 остаётся в GIPITI — сравните обе модели на своей задаче.",
       },
       {
         question: "Чем Sonnet 5.5 отличается от Sonnet 5?",
@@ -608,18 +856,23 @@ export const anthropicLandings: ModelLanding[] = [
           "Sonnet 5.5 — следующая версия: лучше справляется с повседневными задачами по коду и документам и пишет яснее, а запросы к ней стоят столько же. Sonnet 5 остаётся доступен в GIPITI — сравните обе модели на своей задаче.",
       },
       {
-        question: "Чем Sonnet 5.5 отличается от Opus 5.5?",
+        question: "Чем Sonnet 5.5 отличается от Opus 5.6?",
         answer:
-          "Sonnet 5.5 — баланс скорости, качества и цены для ежедневной работы, запросы к нему вдвое дешевле. Opus 5.5 — больше глубины для сложной аналитики и длинных задач. Обе модели доступны в GIPITI — переключайтесь в один клик.",
+          "Sonnet 5.5 — баланс скорости, качества и цены для ежедневной работы, запросы к нему вдвое дешевле. Opus 5.6 — больше глубины для сложной аналитики и длинных задач. Обе модели доступны в GIPITI — переключайтесь в один клик.",
       },
       ...sharedFaq,
     ],
     otherModels: [
+      {
+        name: "Claude Sonnet 5.6",
+        tag: "Текст",
+        href: `/models/${SONNET_56_SLUG}`,
+      },
       { name: "Claude Sonnet 5", tag: "Текст", href: `/models/${SONNET_SLUG}` },
       {
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         tag: "Текст",
-        href: `/models/${OPUS_55_SLUG}`,
+        href: `/models/${OPUS_56_SLUG}`,
       },
       {
         name: "Claude Fable 5.1",
@@ -691,12 +944,12 @@ export const anthropicLandings: ModelLanding[] = [
       {
         question: "Что такое Claude Sonnet 5?",
         answer:
-          "Claude Sonnet 5 — сбалансированная модель Anthropic прошлого поколения: быстрые рассуждения, сильная генерация кода и уверенная работа с текстом. Новее неё — Claude Sonnet 5.5. В GIPITI обе доступны без VPN, с интерфейсом на русском языке и оплатой российскими картами.",
+          "Claude Sonnet 5 — сбалансированная модель Anthropic прошлого поколения: быстрые рассуждения, сильная генерация кода и уверенная работа с текстом. Новее неё — Claude Sonnet 5.6. В GIPITI обе доступны без VPN, с интерфейсом на русском языке и оплатой российскими картами.",
       },
       {
-        question: "Чем Sonnet 5 отличается от Opus 5.5?",
+        question: "Чем Sonnet 5 отличается от Opus 5.6?",
         answer:
-          "Sonnet 5 — баланс скорости, качества и цены для ежедневной работы. Opus 5.5 — максимум глубины для сложной аналитики, длинных задач и больших документов. Обе модели доступны в GIPITI — переключайтесь в один клик.",
+          "Sonnet 5 — баланс скорости, качества и цены для ежедневной работы. Opus 5.6 — максимум глубины для сложной аналитики, длинных задач и больших документов. Обе модели доступны в GIPITI — переключайтесь в один клик.",
       },
       {
         question: "Чем Sonnet 5 отличается от Sonnet 4.6?",
@@ -707,9 +960,9 @@ export const anthropicLandings: ModelLanding[] = [
     ],
     otherModels: [
       {
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         tag: "Текст",
-        href: `/models/${OPUS_55_SLUG}`,
+        href: `/models/${OPUS_56_SLUG}`,
       },
       { name: "GPT-5.6 Terra", tag: "Текст", href: `/models/${TERRA_SLUG}` },
       {
@@ -718,9 +971,9 @@ export const anthropicLandings: ModelLanding[] = [
         href: `/models/${GEMINI_PRO_SLUG}`,
       },
       {
-        name: "Claude Sonnet 5.5",
+        name: "Claude Sonnet 5.6",
         tag: "Текст",
-        href: `/models/${SONNET_55_SLUG}`,
+        href: `/models/${SONNET_56_SLUG}`,
       },
     ],
   },
@@ -845,7 +1098,7 @@ export const anthropicLandings: ModelLanding[] = [
       {
         icon: "wallet",
         title: "Самая доступная модель Claude",
-        text: "Запросы к Haiku 5.5 до 20 раз дешевле, чем к Sonnet 5.5, — подходит для частых и объёмных задач, когда важно беречь баланс.",
+        text: "Запросы к Haiku 5.5 до 20 раз дешевле, чем к Sonnet 5.6, — подходит для частых и объёмных задач, когда важно беречь баланс.",
       },
       {
         icon: "file-text",
@@ -881,9 +1134,9 @@ export const anthropicLandings: ModelLanding[] = [
           "Claude Haiku 5.5 — новейшая быстрая и доступная модель Anthropic: рассуждения, работа с файлами и изображениями, контекст — миллион токенов. В GIPITI она доступна без VPN, с интерфейсом на русском языке и оплатой российскими картами.",
       },
       {
-        question: "Чем Haiku 5.5 отличается от Sonnet 5.5?",
+        question: "Чем Haiku 5.5 отличается от Sonnet 5.6?",
         answer:
-          "Haiku 5.5 быстрее и до 20 раз дешевле — для частых, коротких и объёмных задач. Sonnet 5.5 сильнее в сложном коде и длинных документах. Обе модели доступны в GIPITI — переключайтесь в один клик.",
+          "Haiku 5.5 быстрее и до 20 раз дешевле — для частых, коротких и объёмных задач. Sonnet 5.6 сильнее в сложном коде и длинных документах. Обе модели доступны в GIPITI — переключайтесь в один клик.",
       },
       {
         question: "Чем Haiku 5.5 отличается от Haiku 4.5?",
@@ -894,14 +1147,14 @@ export const anthropicLandings: ModelLanding[] = [
     ],
     otherModels: [
       {
-        name: "Claude Sonnet 5.5",
+        name: "Claude Sonnet 5.6",
         tag: "Текст",
-        href: `/models/${SONNET_55_SLUG}`,
+        href: `/models/${SONNET_56_SLUG}`,
       },
       {
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         tag: "Текст",
-        href: `/models/${OPUS_55_SLUG}`,
+        href: `/models/${OPUS_56_SLUG}`,
       },
       { name: "GPT-6 Luna", tag: "Текст", href: `/models/${GPT6_LUNA_SLUG}` },
       {

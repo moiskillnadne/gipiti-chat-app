@@ -13,7 +13,7 @@ import {
   GROK_47_SLUG,
   GROK_SLUG,
   OPUS_5_SLUG,
-  OPUS_55_SLUG,
+  OPUS_56_SLUG,
   priceFaq,
   SOL_SLUG,
   sharedFaq,
@@ -105,7 +105,7 @@ export const xaiLandings: ModelLanding[] = [
       {
         question: "Можно ли прикреплять файлы?",
         answer:
-          "Да: изображения, файлы Word, CSV и текстовые файлы — модель прочитает их прямо в чате. PDF она пока не принимает — для таких документов выберите GPT-6 Sol, Claude Opus 5.5 или Gemini.",
+          "Да: изображения, файлы Word, CSV и текстовые файлы — модель прочитает их прямо в чате. PDF она пока не принимает — для таких документов выберите GPT-6 Sol, Claude Opus 5.6 или Gemini.",
       },
       {
         question: "Чем Grok отличается от ChatGPT?",
@@ -119,9 +119,9 @@ export const xaiLandings: ModelLanding[] = [
       { name: "Grok 4.6", tag: "Текст", href: `/models/${GROK_46_SLUG}` },
       { name: "GPT-6 Sol", tag: "Текст", href: `/models/${GPT6_SOL_SLUG}` },
       {
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         tag: "Текст",
-        href: `/models/${OPUS_55_SLUG}`,
+        href: `/models/${OPUS_56_SLUG}`,
       },
       {
         name: "Gemini 3.1 Pro",

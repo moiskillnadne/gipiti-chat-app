@@ -8,7 +8,7 @@ import {
   GLM_54_SLUG,
   KIMI_K31_PRO_SLUG,
   priceFaq,
-  SONNET_55_SLUG,
+  SONNET_56_SLUG,
   vpnBenefit,
   vpnFaq,
 } from "./shared";
@@ -130,9 +130,9 @@ export const zaiLandings: ModelLanding[] = [
         href: `/models/${DEEPSEEK_SLUG}`,
       },
       {
-        name: "Claude Sonnet 5.5",
+        name: "Claude Sonnet 5.6",
         tag: "Текст",
-        href: `/models/${SONNET_55_SLUG}`,
+        href: `/models/${SONNET_56_SLUG}`,
       },
     ],
   },
@@ -247,9 +247,9 @@ export const zaiLandings: ModelLanding[] = [
         href: `/models/${GLM_54_SLUG}`,
       },
       {
-        name: "Claude Sonnet 5.5",
+        name: "Claude Sonnet 5.6",
         tag: "Текст",
-        href: `/models/${SONNET_55_SLUG}`,
+        href: `/models/${SONNET_56_SLUG}`,
       },
     ],
   },

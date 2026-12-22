@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: {
     absolute: "GIPITI - AI-чат с ChatGPT, Gemini, Claude и Grok",
   },
-  description: `GIPITI — платформа с доступом к лучшим AI-моделям: GPT-6, Gemini 3.1 Pro, Claude Opus 5.5 и Grok 4.7. Генерация текста, изображений, анализ документов. ${NEW_USER_BONUS_SHORT_RU}.`,
+  description: `GIPITI — платформа с доступом к лучшим AI-моделям: GPT-6, Gemini 3.1 Pro, Claude Opus 5.6 и Grok 4.7. Генерация текста, изображений, анализ документов. ${NEW_USER_BONUS_SHORT_RU}.`,
 };
 
 export default function MarketingLayout({

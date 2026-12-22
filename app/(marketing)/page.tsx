@@ -57,7 +57,7 @@ const jsonLd = {
   featureList: [
     "Доступ к GPT-6",
     "Доступ к Gemini 3.1 Pro",
-    "Доступ к Claude Opus 5.5",
+    "Доступ к Claude Opus 5.6",
     "Доступ к Grok 4.7",
     "Доступ к Flux и Recraft",
     "Генерация изображений",

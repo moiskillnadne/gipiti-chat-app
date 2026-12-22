@@ -212,7 +212,7 @@ export const moonshotaiLandings: ModelLanding[] = [
       {
         question: "Когда лучше выбрать другую модель?",
         answer:
-          "Если нужен разбор PDF или максимально глубокая аналитика — возьмите Claude Opus 5.5 или Gemini 3.8 Flash. Kimi K3 Fast сильна там, где важны длинный код и большой контекст.",
+          "Если нужен разбор PDF или максимально глубокая аналитика — возьмите Claude Opus 5.6 или Gemini 3.8 Flash. Kimi K3 Fast сильна там, где важны длинный код и большой контекст.",
       },
       ...sharedFaq,
     ],

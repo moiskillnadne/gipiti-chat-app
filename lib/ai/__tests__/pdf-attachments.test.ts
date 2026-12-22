@@ -91,16 +91,19 @@ describe("omitUnsupportedPdfs (real model registry)", () => {
     buildMessage("m2", [{ type: "text", text: "Compare" }, pdfPart("b.pdf")]),
   ];
 
-  it("removes every PDF part from the messages sent to qwen4-max", () => {
-    const result = omitUnsupportedPdfs(history(), "qwen4-max");
+  it.each(["qwen4-max", "deepseek-v4.1-flash-1214", "muse-glimmer-1.5"])(
+    "removes every PDF part from the messages sent to %s",
+    (modelId) => {
+      const result = omitUnsupportedPdfs(history(), modelId);
 
-    expect(
-      result
-        .flatMap((message) => message.parts)
-        .some((part) => part.type === "file")
-    ).toBe(false);
-    expect(JSON.stringify(result)).not.toContain(PDF_URL);
-  });
+      expect(
+        result
+          .flatMap((message) => message.parts)
+          .some((part) => part.type === "file")
+      ).toBe(false);
+      expect(JSON.stringify(result)).not.toContain(PDF_URL);
+    }
+  );
 
   it.each(["gpt-6.2-sol", "muse-ember"])(
     "passes the messages to %s untouched",
