@@ -66,11 +66,17 @@ in order of first use, never inputs or outputs).
 `app/(chat)/api/chat/_lib/__tests__/prompt-prefix.test.ts` guards the prefix: the
 request of turn N must be a prefix of the request of turn N+1.
 
+The last step of a turn that used all its steps may not call tools. For Anthropic the
+request keeps the tool definitions and sends `toolChoice: "none"`, so that step still reads
+the cache (probed 2026-12-22 on Opus 5.6, Sonnet 5.6, Sonnet 5.5, Opus 4.8 and Fable 5.2);
+other providers get no tools, so their last step can show a low read
+(`app/(chat)/api/chat/_lib/final-step.ts`).
+
 ## Per provider
 
 | Provider | Mode | Minimum | Lifetime | Write | Read | Hit shown in |
 | --- | --- | --- | --- | --- | --- | --- |
-| Anthropic | explicit `cache_control` markers, 4 at most | 512 tokens (5.5 family) | 5 min, or 1 h with `ttl: "1h"` | 1.25x (5 min), 2x (1 h) | 0.1x (0.05x on Sonnet / Opus 5.5) | `cache_read_input_tokens`, `cache_creation_input_tokens` |
+| Anthropic | explicit `cache_control` markers, 4 at most | 512 tokens (5.5 family) | 5 min, or 1 h with `ttl: "1h"` | 1.25x (5 min), 2x (1 h) | 0.1x (0.05x on Sonnet / Opus 5.5 and 5.6) | `cache_read_input_tokens`, `cache_creation_input_tokens` |
 | OpenAI GPT-5.6+ | implicit | 1 024 | 30 min (12 h, Responses only, 2.5x) | 1.25x | 0.1x (0.05x on some) | `cached_tokens`, `cache_write_tokens` |
 | Google Gemini | implicit | 4 096 (6 144 on 3.7/3.8 Flash) | up to 24 h | free (1.25x on Gemini 4 Hydrogen+ from 2027-01-12) | 0.05-0.1x | `cachedContentTokenCount` |
 | DeepSeek, xAI, Moonshot | implicit | provider-specific | minutes to 1 h | free | discounted | `cached_tokens` |

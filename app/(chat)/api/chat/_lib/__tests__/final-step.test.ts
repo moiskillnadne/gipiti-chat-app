@@ -7,6 +7,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { chatModels, isAnthropicModel } from "@/lib/ai/models";
 import { FINAL_ANSWER_REMINDER, prepareFinalStep } from "../final-step";
 
 const STEP_LIMIT = 3;
@@ -32,7 +33,7 @@ const STEP_USAGE = {
   outputTokens: { total: 5, text: 5, reasoning: 0 },
 };
 
-/** Calls the search tool whenever one is offered, and answers only without tools. */
+/** Calls the search tool whenever it may, and answers only when it may not. */
 const buildToolHungryModel = (calls: LanguageModelV4CallOptions[]) =>
   new MockLanguageModelV4({
     provider: "test-provider",
@@ -40,7 +41,9 @@ const buildToolHungryModel = (calls: LanguageModelV4CallOptions[]) =>
     doStream: (options: LanguageModelV4CallOptions) => {
       calls.push(options);
       const stepNumber = calls.length;
-      if ((options.tools ?? []).length > 0) {
+      const mayCallTools =
+        (options.tools ?? []).length > 0 && options.toolChoice?.type !== "none";
+      if (mayCallTools) {
         return toStream([
           { type: "stream-start", warnings: [] },
           {
@@ -82,6 +85,7 @@ describe("prepareFinalStep", () => {
       stepNumber: STEP_LIMIT - 2,
       stepLimit: STEP_LIMIT,
       messages,
+      shouldKeepTools: false,
     });
 
     // Assert
@@ -97,6 +101,7 @@ describe("prepareFinalStep", () => {
       stepNumber: STEP_LIMIT - 1,
       stepLimit: STEP_LIMIT,
       messages,
+      shouldKeepTools: false,
     });
 
     // Assert
@@ -104,6 +109,25 @@ describe("prepareFinalStep", () => {
     expect(settings.messages?.at(-1)).toEqual({
       role: "user",
       content: FINAL_ANSWER_REMINDER,
+    });
+  });
+
+  it("keeps the tools and forbids calling them in the keep-tools mode", () => {
+    // Arrange
+    const messages = [userMessage];
+
+    // Act
+    const settings = prepareFinalStep({
+      stepNumber: STEP_LIMIT - 1,
+      stepLimit: STEP_LIMIT,
+      messages,
+      shouldKeepTools: true,
+    });
+
+    // Assert
+    expect(settings).toEqual({
+      toolChoice: "none",
+      messages: [userMessage, { role: "user", content: FINAL_ANSWER_REMINDER }],
     });
   });
 
@@ -116,6 +140,7 @@ describe("prepareFinalStep", () => {
       stepNumber: STEP_LIMIT - 1,
       stepLimit: STEP_LIMIT,
       messages,
+      shouldKeepTools: false,
     });
 
     // Assert
@@ -128,7 +153,7 @@ describe("prepareFinalStep", () => {
 });
 
 describe("a turn that calls tools on every step", () => {
-  const runTurn = async () => {
+  const runTurn = async (shouldKeepTools = false) => {
     const calls: LanguageModelV4CallOptions[] = [];
     const result = streamText({
       model: buildToolHungryModel(calls),
@@ -142,7 +167,12 @@ describe("a turn that calls tools on every step", () => {
       },
       stopWhen: isStepCount(STEP_LIMIT),
       prepareStep: ({ stepNumber, messages }) =>
-        prepareFinalStep({ stepNumber, stepLimit: STEP_LIMIT, messages }),
+        prepareFinalStep({
+          stepNumber,
+          stepLimit: STEP_LIMIT,
+          messages,
+          shouldKeepTools,
+        }),
     });
     const text = await result.text;
     return { calls, text };
@@ -171,5 +201,42 @@ describe("a turn that calls tools on every step", () => {
       content: [{ type: "text", text: FINAL_ANSWER_REMINDER }],
     });
     expect(text).toBe("Final answer.");
+  });
+
+  it("keeps the same tools on the last step, forbids them and ends with text", async () => {
+    // Act
+    const { calls, text } = await runTurn(true);
+
+    // Assert
+    expect(calls).toHaveLength(STEP_LIMIT);
+    const lastCall = calls.at(-1);
+    expect(lastCall?.toolChoice).toEqual({ type: "none" });
+    expect(lastCall?.prompt.at(-1)).toMatchObject({
+      role: "user",
+      content: [{ type: "text", text: FINAL_ANSWER_REMINDER }],
+    });
+    for (const call of calls) {
+      expect(call.tools).toEqual(calls[0].tools);
+    }
+    expect(calls[0].tools).toHaveLength(1);
+    expect(text).toBe("Final answer.");
+  });
+});
+
+describe("the models whose last step keeps the tools", () => {
+  it("include every Anthropic model of the registry", () => {
+    // Arrange
+    const anthropicRegistryIds = chatModels
+      .filter((model) => model.provider === "anthropic")
+      .map((model) => model.id);
+
+    // Act
+    const unrecognized = anthropicRegistryIds.filter(
+      (modelId) => !isAnthropicModel(modelId)
+    );
+
+    // Assert
+    expect(anthropicRegistryIds.length).toBeGreaterThan(0);
+    expect(unrecognized).toEqual([]);
   });
 });
