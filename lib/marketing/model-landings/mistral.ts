@@ -1,14 +1,19 @@
-/** Landing for the Mistral AI text model: Mistral Large 4. */
+/** Landings for the Mistral AI text models: Mistral 5 Flash, 5 Nano and Large 4. */
 
 import { NEW_USER_BONUS_SHORT_RU } from "@/lib/marketing/landing-content";
 import {
   buildSteps,
   GLM_53_SLUG,
+  GPT6_LUNA_SLUG,
   GPT61_TERRA_SLUG,
+  MISTRAL_5_FLASH_SLUG,
+  MISTRAL_5_NANO_SLUG,
   MISTRAL_LARGE_4_SLUG,
-  OPUS_55_SLUG,
+  OPUS_56_SLUG,
   priceFaq,
+  QWEN_38_FLASH_SLUG,
   QWEN_38_MAX_SLUG,
+  sharedFaq,
   supportAudience,
   vpnBenefit,
   vpnFaq,
@@ -16,6 +21,237 @@ import {
 import type { ModelLanding } from "./types";
 
 export const mistralLandings: ModelLanding[] = [
+  {
+    kind: "text",
+    slug: MISTRAL_5_FLASH_SLUG,
+    modelId: "mistral-5-flash",
+    name: "Mistral 5 Flash",
+    vendor: "Mistral AI",
+    accent: "warm",
+    badge: "Mistral AI · Предварительная версия · Текст",
+    h1Top: "Mistral 5 Flash —",
+    h1Gradient: "открытая нейросеть Mistral с рассуждениями",
+    sub: `Предварительная версия новой модели Mistral AI уже в GIPITI — всегда рассуждает перед ответом, читает фото и PDF и держит контекст около миллиона токенов. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    ctaMain: "Попробовать Mistral 5 Flash",
+    metaTitle: "Mistral 5 Flash — нейросеть Mistral AI без VPN | GIPITI",
+    metaDescription:
+      "Mistral 5 Flash в GIPITI — предварительная версия открытой модели Mistral AI: рассуждения, фото, PDF, контекст 1 млн токенов. Без VPN, оплата картами РФ.",
+    heroChat: {
+      userMessage:
+        "Выпиши из договора поставки, что и когда мы обязаны сделать 📄 postavka.pdf",
+      aiIntro: "Ваши обязанности по договору — **три группы**:",
+      aiBullets: [
+        "**Оплата** — аванс после подписания, остаток после приёмки",
+        "**Приёмка** — проверить товар и подписать акт в установленный срок",
+        "**Претензии** — направлять письменно, с фото и описанием дефекта",
+      ],
+    },
+    benefits: [
+      {
+        icon: "layers",
+        title: "Смесь экспертов",
+        text: "Всего в модели 422 миллиарда параметров, а на каждый токен работают 24 миллиарда активных. Веса модели открыты.",
+      },
+      {
+        icon: "file-text",
+        title: "Фото и PDF",
+        text: "Прикрепите скан, скриншот или PDF — модель прочитает материал и ответит по нему.",
+      },
+      {
+        icon: "sparkles",
+        title: "Длинный контекст и длинный ответ",
+        text: "Около миллиона токенов на входе и до 262 тысяч в ответе: хватит на большой документ и подробный разбор.",
+      },
+      vpnBenefit,
+    ],
+    steps: buildSteps(
+      "Mistral 5 Flash",
+      "Текстом на русском — или прикрепите фото, скриншот либо PDF."
+    ),
+    audience: [
+      {
+        title: "HR и рекрутеры",
+        text: "Тексты вакансий, разбор резюме и вопросы для собеседования.",
+        userMessage:
+          "Сравни резюме с вакансией кладовщика 📄 rezume.pdf 📄 vakansiya.pdf",
+        aiReply:
+          "Совпадает **опыт складского учёта** и работа со сканером. Не указаны права на погрузчик — уточните это на звонке…",
+      },
+      {
+        title: "Переводчики и менеджеры по закупкам",
+        text: "Перевод писем поставщиков и ответы на них в деловом тоне.",
+        userMessage:
+          "Переведи письмо поставщика и набросай вежливый ответ про задержку",
+        aiReply:
+          "Поставщик сообщает о **переносе отгрузки на неделю**. Ответ: подтверждаем получение и просим новый график…",
+      },
+      {
+        title: "Преподаватели",
+        text: "План занятия и вопросы по материалу, который уже есть.",
+        userMessage: "Составь план урока по этой главе учебника 📄 glava.pdf",
+        aiReply:
+          "План на **45 минут**: короткий опрос, объяснение двух ключевых понятий, работа в парах и проверка…",
+      },
+    ],
+    faq: [
+      {
+        question: "Что такое Mistral 5 Flash?",
+        answer:
+          "Это модель французской компании Mistral AI по схеме «смесь экспертов»: 422 миллиарда параметров всего и 24 миллиарда активных. Она читает текст, фото и PDF, веса открыты. В GIPITI доступна без VPN и на русском.",
+      },
+      {
+        question: "Что значит «предварительная версия»?",
+        answer:
+          "Mistral выпустила модель как preview и может ещё изменить её. Поэтому ответы на одни и те же вопросы со временем могут отличаться, а важные выводы стоит перепроверять.",
+      },
+      {
+        question: "Чем Mistral 5 Flash отличается от Mistral 5 Nano?",
+        answer:
+          "Flash крупнее: 24 миллиарда активных параметров против 7 у Nano. Запросы к Nano стоят вдвое дешевле. Обе модели доступны в одном чате — начните с любой и сравните на своей задаче.",
+      },
+      {
+        question: "Можно ли выбрать глубину рассуждений?",
+        answer:
+          "Нет, в GIPITI модель решает это сама. Она всегда рассуждает перед ответом, и токены на размышление входят в стоимость запроса.",
+      },
+      ...sharedFaq,
+    ],
+    otherModels: [
+      {
+        name: "Mistral 5 Nano",
+        tag: "Текст",
+        href: `/models/${MISTRAL_5_NANO_SLUG}`,
+      },
+      {
+        name: "Mistral Large 4",
+        tag: "Текст",
+        href: `/models/${MISTRAL_LARGE_4_SLUG}`,
+      },
+      {
+        name: "GPT-6.1 Terra",
+        tag: "Текст",
+        href: `/models/${GPT61_TERRA_SLUG}`,
+      },
+      {
+        name: "Qwen 3.8 Max",
+        tag: "Текст",
+        href: `/models/${QWEN_38_MAX_SLUG}`,
+      },
+    ],
+  },
+  {
+    kind: "text",
+    slug: MISTRAL_5_NANO_SLUG,
+    modelId: "mistral-5-nano",
+    name: "Mistral 5 Nano",
+    vendor: "Mistral AI",
+    accent: "sky",
+    badge: "Mistral AI · Предварительная версия · Текст",
+    h1Top: "Mistral 5 Nano —",
+    h1Gradient: "компактная нейросеть Mistral на русском",
+    sub: `Предварительная версия младшей модели Mistral 5 уже в GIPITI — рассуждает перед ответом, читает фото и PDF, а запросы к ней вдвое дешевле, чем к Mistral 5 Flash. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    ctaMain: "Попробовать Mistral 5 Nano",
+    metaTitle: "Mistral 5 Nano — недорогая нейросеть Mistral AI | GIPITI",
+    metaDescription:
+      "Mistral 5 Nano в GIPITI — компактная открытая модель Mistral AI, предварительная версия: фото, PDF, контекст 1 млн токенов. Без VPN, оплата картами РФ.",
+    heroChat: {
+      userMessage:
+        "Перепиши список покупок с фото и разложи по отделам магазина 📷 spisok.jpg",
+      aiIntro: "Разобрал записку. Получилось **три отдела**:",
+      aiBullets: [
+        "**Молочный** — кефир, творог и сливочное масло",
+        "**Овощи и фрукты** — картошка, лук, яблоки",
+        "**Хозяйственный** — губки и пакеты для мусора",
+      ],
+    },
+    benefits: [
+      {
+        icon: "wallet",
+        title: "Вдвое дешевле Flash",
+        text: "Запросы к Nano стоят в два раза меньше, чем к Mistral 5 Flash. Удобно для коротких повседневных задач.",
+      },
+      {
+        icon: "layers",
+        title: "Компактная смесь экспертов",
+        text: "95 миллиардов параметров всего и 7 миллиардов активных. Веса модели открыты.",
+      },
+      {
+        icon: "file-text",
+        title: "Фото и PDF",
+        text: "Несмотря на компактный размер, модель читает изображения и PDF и держит контекст около миллиона токенов.",
+      },
+      vpnBenefit,
+    ],
+    steps: buildSteps(
+      "Mistral 5 Nano",
+      "Текстом на русском — или прикрепите фото, скриншот либо PDF."
+    ),
+    audience: [
+      {
+        title: "Секретари и ассистенты",
+        text: "Итоги встреч, письма и напоминания из черновых заметок.",
+        userMessage:
+          "Сделай из этих заметок итоги встречи: кто что делает и к какому сроку",
+        aiReply:
+          "Три задачи: **Олег** — смета к среде, **Марина** — письмо подрядчику сегодня, **вы** — бронь переговорной…",
+      },
+      {
+        title: "Школьники и родители",
+        text: "Проверка домашней работы по фото и объяснение правил.",
+        userMessage: "Проверь, правильно ли расставлены запятые 📷 diktant.jpg",
+        aiReply:
+          "Есть **две ошибки**: перед «который» нужна запятая, а после «однако» в начале предложения она лишняя…",
+      },
+      {
+        title: "Владельцы магазинов и кафе",
+        text: "Объявления, прайс-листы и сообщения покупателям.",
+        userMessage: "Напиши объявление: пекарня теперь работает с 7 утра",
+        aiReply:
+          "**Свежий хлеб к завтраку!** С понедельника открываемся в 7:00 — заходите по пути на работу…",
+      },
+    ],
+    faq: [
+      {
+        question: "Что такое Mistral 5 Nano?",
+        answer:
+          "Это компактная модель французской компании Mistral AI по схеме «смесь экспертов»: 95 миллиардов параметров всего и 7 миллиардов активных. Она читает текст, фото и PDF, ответ может достигать 262 тысяч токенов. В GIPITI доступна без VPN и на русском.",
+      },
+      {
+        question: "Что значит «предварительная версия»?",
+        answer:
+          "Это preview: Mistral ещё может изменить модель, и её поведение со временем может поменяться. Важные ответы лучше перепроверять.",
+      },
+      {
+        question: "Когда выбрать Nano, а когда Mistral 5 Flash?",
+        answer:
+          "Nano подходит для коротких и типовых задач, где важна цена: она вдвое дешевле. Если ответ не устроил или задача сложнее, переключитесь на Flash в том же чате.",
+      },
+      {
+        question: "Рассуждает ли модель перед ответом?",
+        answer:
+          "Да, всегда. Настройки глубины для неё в GIPITI нет: сколько думать, модель решает сама, а токены на размышление входят в стоимость запроса.",
+      },
+      ...sharedFaq,
+    ],
+    otherModels: [
+      {
+        name: "Mistral 5 Flash",
+        tag: "Текст",
+        href: `/models/${MISTRAL_5_FLASH_SLUG}`,
+      },
+      {
+        name: "Mistral Large 4",
+        tag: "Текст",
+        href: `/models/${MISTRAL_LARGE_4_SLUG}`,
+      },
+      {
+        name: "Qwen 3.8 Flash",
+        tag: "Текст",
+        href: `/models/${QWEN_38_FLASH_SLUG}`,
+      },
+      { name: "GPT-6 Luna", tag: "Текст", href: `/models/${GPT6_LUNA_SLUG}` },
+    ],
+  },
   {
     kind: "text",
     slug: MISTRAL_LARGE_4_SLUG,
@@ -95,7 +331,7 @@ export const mistralLandings: ModelLanding[] = [
       {
         question: "Чем Mistral Large 4 отличается от GPT и Claude?",
         answer:
-          "Mistral Large 4 — открытый (open-weight) флагман Mistral AI: веса модели можно скачать и запустить у себя. Она построена по схеме Mixture-of-Experts: из примерно триллиона параметров на каждый токен задействуется около 50 млрд. Сравнить ответы удобно прямо в GIPITI — переключите модель на GPT-6.1 Terra или Claude Opus 5.5 в том же чате.",
+          "Mistral Large 4 — открытый (open-weight) флагман Mistral AI: веса модели можно скачать и запустить у себя. Она построена по схеме Mixture-of-Experts: из примерно триллиона параметров на каждый токен задействуется около 50 млрд. Сравнить ответы удобно прямо в GIPITI — переключите модель на GPT-6.1 Terra или Claude Opus 5.6 в том же чате.",
       },
       {
         question: "Можно ли прикреплять файлы?",
@@ -106,6 +342,16 @@ export const mistralLandings: ModelLanding[] = [
       priceFaq,
     ],
     otherModels: [
+      {
+        name: "Mistral 5 Flash",
+        tag: "Текст",
+        href: `/models/${MISTRAL_5_FLASH_SLUG}`,
+      },
+      {
+        name: "Mistral 5 Nano",
+        tag: "Текст",
+        href: `/models/${MISTRAL_5_NANO_SLUG}`,
+      },
       { name: "GLM-5.3", tag: "Текст", href: `/models/${GLM_53_SLUG}` },
       {
         name: "Qwen 3.8 Max",
@@ -118,9 +364,9 @@ export const mistralLandings: ModelLanding[] = [
         href: `/models/${GPT61_TERRA_SLUG}`,
       },
       {
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         tag: "Текст",
-        href: `/models/${OPUS_55_SLUG}`,
+        href: `/models/${OPUS_56_SLUG}`,
       },
     ],
   },

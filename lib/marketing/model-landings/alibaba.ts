@@ -7,7 +7,7 @@ import { NEW_USER_BONUS_SHORT_RU } from "@/lib/marketing/landing-content";
 import {
   analystsAudience,
   buildSteps,
-  DEEPSEEK_41_FLASH_1017_SLUG,
+  DEEPSEEK_41_FLASH_1214_SLUG,
   GEMINI_4_ARGON_SLUG,
   GEMINI_4_NEON_SLUG,
   GEMINI_38_FLASH_SLUG,
@@ -16,7 +16,7 @@ import {
   KIMI_K31_PRO_SLUG,
   lawyersAudience,
   MINIMAX_M31_FLASH_SLUG,
-  OPUS_55_SLUG,
+  OPUS_56_SLUG,
   priceFaq,
   QWEN_4_35B_A3B_SLUG,
   QWEN_4_MAX_SLUG,
@@ -141,9 +141,9 @@ export const alibabaLandings: ModelLanding[] = [
         href: `/models/${QWEN_38_FLASH_SLUG}`,
       },
       {
-        name: "DeepSeek V4.1 Flash",
+        name: "DeepSeek V4.1 Flash 1214",
         tag: "Текст",
-        href: `/models/${DEEPSEEK_41_FLASH_1017_SLUG}`,
+        href: `/models/${DEEPSEEK_41_FLASH_1214_SLUG}`,
       },
       {
         name: "MiniMax M3.1 Flash",
@@ -458,9 +458,9 @@ export const alibabaLandings: ModelLanding[] = [
         href: `/models/${KIMI_K3_FAST_SLUG}`,
       },
       {
-        name: "Claude Opus 5.5",
+        name: "Claude Opus 5.6",
         tag: "Текст",
-        href: `/models/${OPUS_55_SLUG}`,
+        href: `/models/${OPUS_56_SLUG}`,
       },
       { name: "Grok 4.7", tag: "Текст", href: `/models/${GROK_47_SLUG}` },
     ],
@@ -577,9 +577,9 @@ export const alibabaLandings: ModelLanding[] = [
         href: `/models/${QWEN_38_MAX_SLUG}`,
       },
       {
-        name: "DeepSeek V4.1 Flash 1017",
+        name: "DeepSeek V4.1 Flash 1214",
         tag: "Текст",
-        href: `/models/${DEEPSEEK_41_FLASH_1017_SLUG}`,
+        href: `/models/${DEEPSEEK_41_FLASH_1214_SLUG}`,
       },
       {
         name: "MiniMax M3.1 Flash",

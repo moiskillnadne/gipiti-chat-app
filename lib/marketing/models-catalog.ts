@@ -257,14 +257,24 @@ export const catalogModels: CatalogModel[] = [
     hue: 30,
   },
   {
+    modelId: "opus-5.6",
+    name: "Claude Opus 5.6",
+    vendor: "Anthropic",
+    provider: "anthropic",
+    category: "text",
+    description:
+      "Новейший Opus: долгие агентные задачи по коду и работа со знаниями, пишет лаконичнее Opus 5.5.",
+    tag: "Новинка",
+    hue: 30,
+  },
+  {
     modelId: "opus-5.5",
     name: "Claude Opus 5.5",
     vendor: "Anthropic",
     provider: "anthropic",
     category: "text",
     description:
-      "Мощная модель Anthropic: длинные агентные задачи, программирование и понятные отчёты о ходе работы.",
-    tag: "Новинка",
+      "Предыдущая версия Opus: длинные агентные задачи и программирование по той же цене, что у Claude Opus 5.6.",
     hue: 30,
   },
   {
@@ -288,14 +298,24 @@ export const catalogModels: CatalogModel[] = [
     hue: 30,
   },
   {
+    modelId: "sonnet-5.6",
+    name: "Claude Sonnet 5.6",
+    vendor: "Anthropic",
+    provider: "anthropic",
+    category: "text",
+    description:
+      "Новейший Sonnet: повседневный код, документы, PDF и фото по той же цене, что у Sonnet 5.5.",
+    tag: "Новинка",
+    hue: 30,
+  },
+  {
     modelId: "sonnet-5.5",
     name: "Claude Sonnet 5.5",
     vendor: "Anthropic",
     provider: "anthropic",
     category: "text",
     description:
-      "Новейший Sonnet: код, документы, таблицы и повседневные задачи — сильнее Sonnet 5 по той же цене.",
-    tag: "Новинка",
+      "Модель Sonnet для повседневной работы: код, документы и таблицы по той же цене, что у Claude Sonnet 5.6.",
     hue: 30,
   },
   {
@@ -341,14 +361,24 @@ export const catalogModels: CatalogModel[] = [
     hue: 210,
   },
   {
+    modelId: "gemini-helium",
+    name: "Gemini Helium",
+    vendor: "Google",
+    provider: "google",
+    category: "text",
+    description:
+      "Преемница Gemini 4 Hydrogen по той же цене: рассуждения, код, фото, PDF и контекст на миллион токенов.",
+    tag: "Новинка",
+    hue: 210,
+  },
+  {
     modelId: "gemini-4-hydrogen",
     name: "Gemini 4 Hydrogen",
     vendor: "Google",
     provider: "google",
     category: "text",
     description:
-      "Быстрая и недорогая мультимодальная модель Google для повседневных задач: фото, скриншоты, PDF и рассуждения.",
-    tag: "Новинка",
+      "Предшественница Gemini Helium по той же цене: фото, скриншоты, PDF и рассуждения.",
     hue: 210,
   },
   {
@@ -475,6 +505,17 @@ export const catalogModels: CatalogModel[] = [
     hue: 0,
   },
   {
+    modelId: "deepseek-v4.1-flash-1214",
+    name: "DeepSeek V4.1 Flash 1214",
+    vendor: "DeepSeek",
+    provider: "deepseek",
+    category: "text",
+    description:
+      "Декабрьское обновление быстрой модели DeepSeek: рассуждения и изображения. PDF не читает.",
+    tag: "Новинка",
+    hue: 250,
+  },
+  {
     modelId: "deepseek-v4.1-flash-1017",
     name: "DeepSeek V4.1 Flash 1017",
     vendor: "DeepSeek",
@@ -482,7 +523,6 @@ export const catalogModels: CatalogModel[] = [
     category: "text",
     description:
       "Октябрьское обновление быстрой модели DeepSeek: точнее в рассуждениях, коде и изображениях, ответы короче.",
-    tag: "Новинка",
     hue: 250,
   },
   {
@@ -602,14 +642,35 @@ export const catalogModels: CatalogModel[] = [
     hue: 65,
   },
   {
+    modelId: "muse-ember-1.1",
+    name: "Muse Ember 1.1",
+    vendor: "Meta",
+    provider: "meta",
+    category: "text",
+    description:
+      "Новая версия недорогой мультимодальной модели Meta: рассуждает, читает фото и PDF, контекст около миллиона токенов.",
+    tag: "Новинка",
+    hue: 230,
+  },
+  {
+    modelId: "muse-glimmer-1.5",
+    name: "Muse Glimmer 1.5",
+    vendor: "Meta",
+    provider: "meta",
+    category: "text",
+    description:
+      "Открытая модель Meta для кода и работы с инструментами: читает фото, контекст около миллиона токенов.",
+    tag: "Новинка",
+    hue: 230,
+  },
+  {
     modelId: "muse-ember",
     name: "Muse Ember",
     vendor: "Meta",
     provider: "meta",
     category: "text",
     description:
-      "Недорогая мультимодальная модель Meta: рассуждает, читает фото и PDF, контекст около миллиона токенов.",
-    tag: "Новинка",
+      "Предыдущая версия Muse Ember: рассуждает, читает фото и PDF, контекст около миллиона токенов.",
     hue: 230,
   },
   {
@@ -642,6 +703,28 @@ export const catalogModels: CatalogModel[] = [
     category: "text",
     description:
       "Открытый мультимодальный флагман Mistral AI: рассуждения, текст и изображения любых пропорций.",
+    tag: "Новинка",
+    hue: 40,
+  },
+  {
+    modelId: "mistral-5-flash",
+    name: "Mistral 5 Flash",
+    vendor: "Mistral AI",
+    provider: "mistral",
+    category: "text",
+    description:
+      "Предварительная версия модели Mistral AI: всегда рассуждает, читает фото и PDF, контекст около миллиона токенов.",
+    tag: "Новинка",
+    hue: 40,
+  },
+  {
+    modelId: "mistral-5-nano",
+    name: "Mistral 5 Nano",
+    vendor: "Mistral AI",
+    provider: "mistral",
+    category: "text",
+    description:
+      "Предварительная версия компактной модели Mistral AI: недорогие запросы с рассуждениями, фото и PDF.",
     tag: "Новинка",
     hue: 40,
   },

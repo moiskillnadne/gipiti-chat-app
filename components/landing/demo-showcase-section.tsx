@@ -35,7 +35,7 @@ const demoTabs: DemoTab[] = [
   {
     id: "analysis",
     label: "Анализ документов",
-    modelBadge: "Claude Opus 5.5",
+    modelBadge: "Claude Opus 5.6",
     messages: [
       {
         role: "user",
@@ -49,7 +49,7 @@ const demoTabs: DemoTab[] = [
         role: "assistant",
         content:
           "Я проанализировал документ. Ключевые условия: срок действия — 12 месяцев с автопродлением, неустойка 0.1% за день просрочки, юрисдикция — арбитражный суд г. Москвы. Рекомендую обратить внимание на пункт 5.3 об ответственности.",
-        model: "Claude Opus 5.5",
+        model: "Claude Opus 5.6",
       },
     ],
   },
@@ -84,7 +84,7 @@ const demoTabs: DemoTab[] = [
       {
         role: "assistant",
         content:
-          "За последнюю неделю: OpenAI представила новое поколение GPT-6 с улучшенным рассуждением, Google выпустила Gemini 3.8 Flash с нативной поддержкой мультимодальности, а Anthropic объявила о запуске Claude Opus 5.5 для длинных агентных задач.",
+          "За последнюю неделю: OpenAI представила новое поколение GPT-6 с улучшенным рассуждением, Google выпустила Gemini 3.8 Flash с нативной поддержкой мультимодальности, а Anthropic объявила о запуске Claude Opus 5.6 для длинных агентных задач.",
         toolCalls: [
           {
             type: "webSearch",
