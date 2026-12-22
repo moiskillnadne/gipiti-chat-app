@@ -17,7 +17,7 @@ import {
   HAPPYWAN_PRIME_SLUG,
   KLING_30_SLUG,
   NANO_BANANA_3_SLUG,
-  SEEDANCE_25_SLUG,
+  SEEDANCE_26_SLUG,
   VEO_SLUG,
   vpnBenefit,
 } from "./shared";
@@ -256,7 +256,7 @@ export const googleVideoLandings: ModelLanding[] = [
         slug: GEMINI_OMNI_12_FLASH_SLUG,
       },
       { name: "Flux 3 Video", tag: "Видео", slug: FLUX_VIDEO_SLUG },
-      { name: "Seedance 2.5", tag: "Видео", slug: SEEDANCE_25_SLUG },
+      { name: "Seedance 2.6", tag: "Видео", slug: SEEDANCE_26_SLUG },
       {
         name: "Grok Imagine Video",
         tag: "Видео",

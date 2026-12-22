@@ -644,6 +644,8 @@ describe("December 2026 models", () => {
       "flux-3-video",
       "flux-3.1-video",
       "seedance-2.5-flash",
+      "kling-4.5",
+      "muse-video-2.0",
     ]) {
       expect(getVideoGenConfig(id).fixedResolution).toBeUndefined();
     }
@@ -806,4 +808,137 @@ describe("late December 2026 text models", () => {
       expect(getEffortValues(id)).toEqual(effortValues);
     }
   );
+});
+
+// Image and video models added 2026-12-22.
+const LATE_DECEMBER_VIDEO_MODELS = [
+  { id: "seedance-2.6", gatewayId: "bytedance/seedance-2.6" },
+  { id: "seedance-2.6-flash", gatewayId: "bytedance/seedance-2.6-flash" },
+  { id: "kling-4.5", gatewayId: "klingai/kling-4.5-preview" },
+  { id: "muse-video-2.0", gatewayId: "meta/muse-video-2.0" },
+] as const;
+
+const LATE_DECEMBER_MEDIA_MODEL_IDS = [
+  "muse-image-2.0",
+  ...LATE_DECEMBER_VIDEO_MODELS.map((model) => model.id),
+];
+
+const videoValuesOf = (
+  modelId: string,
+  section: "aspectRatio" | "duration" | "resolution" | "mode"
+): string[] =>
+  getVideoGenConfig(modelId)[section]?.options.map((option) => option.value) ??
+  [];
+
+describe("late December 2026 media models", () => {
+  it.each(LATE_DECEMBER_MEDIA_MODEL_IDS)(
+    "lists %s in the picker with Russian name and description",
+    (id) => {
+      const model = getModelById(id);
+
+      expect(model?.showInUI).toBe(true);
+      expect(entitlementsByUserType.regular.availableChatModelIds).toContain(
+        id
+      );
+      expect(hasRussianModelText(model?.name ?? "")).toBe(true);
+      expect(hasRussianModelText(model?.description ?? "")).toBe(true);
+      expect(supportsAttachments(id)).toBe(true);
+    }
+  );
+
+  it("serves Muse Image 2.0 as a dedicated model with seven ratios", () => {
+    expect(isDedicatedImageModel("muse-image-2.0")).toBe(true);
+    expect(getDedicatedImageGatewayModelId("muse-image-2.0")).toBe(
+      "meta/muse-image-2.0"
+    );
+    expect(ratioValuesOf("muse-image-2.0")).toEqual([
+      "1:1",
+      "4:3",
+      "3:4",
+      "16:9",
+      "9:16",
+      "3:2",
+      "2:3",
+    ]);
+    expect(getMediaCostEstimateUsd("muse-image-2.0")).toBe(0.015);
+  });
+
+  it.each(LATE_DECEMBER_VIDEO_MODELS)(
+    "serves $id through $gatewayId with 5 s and 10 s clips",
+    ({ id, gatewayId }) => {
+      expect(getVideoGenConfig(id).gatewayModelId).toBe(gatewayId);
+      expect(getVideoGenConfig(id).imageInput).toBe("optional");
+      expect(videoValuesOf(id, "duration")).toEqual(["5", "10"]);
+    }
+  );
+
+  it.each(["seedance-2.6", "seedance-2.6-flash"])(
+    "pins %s at 720p with no resolution picker",
+    (id) => {
+      expect(getVideoGenConfig(id).fixedResolution).toBe("720p");
+      expect(videoValuesOf(id, "resolution")).toEqual([]);
+    }
+  );
+
+  it("offers Kling 4.5 at 480p by default or 1080p, with no render mode", () => {
+    expect(videoValuesOf("kling-4.5", "aspectRatio")).toEqual([
+      "16:9",
+      "9:16",
+      "1:1",
+    ]);
+    expect(videoValuesOf("kling-4.5", "resolution")).toEqual(["480p", "1080p"]);
+    expect(videoValuesOf("kling-4.5", "mode")).toEqual([]);
+    expect(validateVideoGenSetting("kling-4.5", undefined)?.resolution).toBe(
+      "480p"
+    );
+  });
+
+  it("offers Muse Video 2.0 the six Seedance ratios", () => {
+    expect(videoValuesOf("muse-video-2.0", "aspectRatio")).toEqual(
+      videoValuesOf("seedance-2.6", "aspectRatio")
+    );
+    expect(videoValuesOf("muse-video-2.0", "aspectRatio")).toHaveLength(6);
+  });
+});
+
+describe("getMediaCostEstimateUsd for per-second video models", () => {
+  it.each([
+    { id: "seedance-2.6", duration: "10", resolution: undefined, rate: 0.254 },
+    {
+      id: "seedance-2.6-flash",
+      duration: "10",
+      resolution: undefined,
+      rate: 0.082,
+    },
+    { id: "kling-4.5", duration: "10", resolution: "480p", rate: 0.066 },
+    { id: "kling-4.5", duration: "10", resolution: "1080p", rate: 0.246 },
+    { id: "muse-video-2.0", duration: "10", resolution: undefined, rate: 0.08 },
+  ])(
+    "prices $id at $resolution by its own rate and duration",
+    ({ id, duration, resolution, rate }) => {
+      expect(getMediaCostEstimateUsd(id, { duration, resolution })).toBeCloseTo(
+        rate * 10 * 1.15,
+        6
+      );
+    }
+  );
+
+  it.each([
+    { id: "seedance-2.6", rate: 0.254 },
+    { id: "seedance-2.6-flash", rate: 0.082 },
+    { id: "kling-4.5", rate: 0.066 },
+    { id: "muse-video-2.0", rate: 0.08 },
+  ])("uses the defaults of $id without a setting", ({ id, rate }) => {
+    expect(getMediaCostEstimateUsd(id)).toBeCloseTo(rate * 5 * 1.15, 6);
+    expect(getMediaCostEstimateUsd(id, {})).toBeCloseTo(rate * 5 * 1.15, 6);
+  });
+
+  it("keeps the one number of a model without a per-second rate", () => {
+    expect(getMediaCostEstimateUsd("flux-3.1-video", { duration: "10" })).toBe(
+      0.8
+    );
+    expect(getMediaCostEstimateUsd("veo-3.1", { duration: "8" })).toBe(
+      undefined
+    );
+  });
 });

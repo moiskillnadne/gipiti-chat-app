@@ -68,7 +68,7 @@ export const catalogSections: CatalogSection[] = [
     typePage: {
       h1Top: "Нейросети для генерации",
       h1Gradient: "изображений на русском",
-      sub: "Nano Banana 3, GPT Image 2.6, Flux 3.1 Image, Seedream 5.5, MAI-Image 2.7, Grok Imagine 2.0 и Recraft — создавайте и редактируйте изображения по описанию на русском языке. Без VPN, оплата российскими картами.",
+      sub: "Nano Banana 3, GPT Image 2.6, Flux 3.1 Image, Seedream 5.5, MAI-Image 2.7, Meta Muse Image 2.0, Grok Imagine 2.0 и Recraft — создавайте и редактируйте изображения по описанию на русском языке. Без VPN, оплата российскими картами.",
       metaTitle:
         "Нейросети для генерации изображений — Nano Banana, GPT Image, Flux, Seedream | GIPITI",
       metaDescription:
@@ -84,11 +84,11 @@ export const catalogSections: CatalogSection[] = [
     typePage: {
       h1Top: "Нейросети для генерации",
       h1Gradient: "видео на русском",
-      sub: "Veo 3.1, Kling 3.0, Seedance 2.5, Wan 3.0, HappyWan, Grok Imagine Video 1.5 и Flux 3.1 Video — создавайте видеоролики по текстовому описанию или из готового изображения. Без VPN, оплата российскими картами.",
+      sub: "Veo 3.1, Kling 4.5 и 3.0, Seedance 2.6, Wan 3.0, HappyWan, Meta Muse Video 2.0, Grok Imagine Video 1.5 и Flux 3.1 Video — создавайте видеоролики по текстовому описанию или из готового изображения. Без VPN, оплата российскими картами.",
       metaTitle:
-        "Нейросети для генерации видео — Veo 3.1, Kling 3.0, Seedance 2.5, Flux 3.1 | GIPITI",
+        "Нейросети для генерации видео — Veo 3.1, Kling 3.0, Seedance 2.6, Flux 3.1 | GIPITI",
       metaDescription:
-        "Видео по промпту или из картинки: Veo 3.1 со звуком, Wan 3.0 и HappyWan со звуком, Kling 3.0, Seedance 2.5, Flux 3.1 Video и Grok Imagine Video. Без VPN, на русском.",
+        "Видео по промпту или из картинки: Veo 3.1 со звуком, Wan 3.0 и HappyWan со звуком, Kling 3.0, Seedance 2.6, Flux 3.1 Video и Grok Imagine Video. Без VPN, на русском.",
     },
   },
   {
@@ -980,6 +980,17 @@ export const catalogModels: CatalogModel[] = [
     hue: 340,
   },
   {
+    modelId: "muse-image-2.0",
+    name: "Meta Muse Image 2.0",
+    vendor: "Meta",
+    provider: "meta",
+    category: "images",
+    description:
+      "Генерация и правка изображений: читаемые надписи на русском, семь форматов кадра, невысокая цена.",
+    tag: "Новинка",
+    hue: 230,
+  },
+  {
     modelId: "grok-imagine-image-2.0",
     name: "Grok Imagine 2.0",
     vendor: "xAI",
@@ -1159,6 +1170,17 @@ export const catalogModels: CatalogModel[] = [
     hue: 65,
   },
   {
+    modelId: "muse-video-2.0",
+    name: "Meta Muse Video 2.0",
+    vendor: "Meta",
+    provider: "meta",
+    category: "video",
+    description:
+      "Видеомодель Meta: ролики 720p со звуком на 5 или 10 секунд по тексту или из картинки.",
+    tag: "Новинка",
+    hue: 230,
+  },
+  {
     modelId: "grok-imagine-video",
     name: "Grok Imagine Video",
     vendor: "xAI",
@@ -1178,6 +1200,17 @@ export const catalogModels: CatalogModel[] = [
       "Лёгкая версия Grok Imagine Video: ролики со звуком на 4, 8 или 12 секунд, дешевле полной версии.",
     tag: "Новинка",
     hue: 0,
+  },
+  {
+    modelId: "kling-4.5",
+    name: "Kling 4.5",
+    vendor: "Kling AI",
+    provider: "klingai",
+    category: "video",
+    description:
+      "Предварительная версия новой модели Kling: видео со звуком по тексту или из картинки, 480p и 1080p.",
+    tag: "Новинка",
+    hue: 145,
   },
   {
     modelId: "kling-v3.0-t2v",
@@ -1221,14 +1254,35 @@ export const catalogModels: CatalogModel[] = [
     hue: 145,
   },
   {
+    modelId: "seedance-2.6",
+    name: "Seedance 2.6",
+    vendor: "ByteDance",
+    provider: "bytedance",
+    category: "video",
+    description:
+      "Новая видеомодель ByteDance: ролики 720p со звуком на 5 или 10 секунд по тексту или из картинки.",
+    tag: "Новинка",
+    hue: 200,
+  },
+  {
+    modelId: "seedance-2.6-flash",
+    name: "Seedance 2.6 Flash",
+    vendor: "ByteDance",
+    provider: "bytedance",
+    category: "video",
+    description:
+      "Доступная версия Seedance 2.6: ролики 720p со звуком по тексту или из картинки, для проб и частых публикаций.",
+    tag: "Новинка",
+    hue: 200,
+  },
+  {
     modelId: "seedance-2.5",
     name: "Seedance 2.5",
     vendor: "ByteDance",
     provider: "bytedance",
     category: "video",
     description:
-      "Новое поколение видеомодели ByteDance: ролики со звуком по тексту или из картинки, точный контроль сцены.",
-    tag: "Новинка",
+      "Предыдущее поколение видеомодели ByteDance: ролики со звуком по тексту или из картинки; новее — Seedance 2.6.",
     hue: 200,
   },
   {
@@ -1238,8 +1292,7 @@ export const catalogModels: CatalogModel[] = [
     provider: "bytedance",
     category: "video",
     description:
-      "Более доступная версия Seedance 2.5: ролики 720p со звуком на 5 или 10 секунд по тексту или из картинки.",
-    tag: "Новинка",
+      "Предыдущая лёгкая версия Seedance: ролики 720p со звуком на 5 или 10 секунд; новее — Seedance 2.6 Flash.",
     hue: 200,
   },
   {

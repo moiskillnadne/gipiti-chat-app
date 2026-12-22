@@ -17,6 +17,10 @@
  * warning ("not supported, use size") and the model picks its own ratio. `size`
  * is honoured exactly and the price is flat ($0.21). Each ratio has exactly
  * one valid 2K size (Recraft's API appendix).
+ *
+ * Muse Image 2.0 (probed 2026-12-22): `aspectRatio` is dropped with a warning
+ * ("Use `size` instead"), and with no size the model picks the ratio itself.
+ * These sizes were honoured exactly; the price is flat ($0.01).
  */
 export type FixedImageSize = `${number}x${number}`;
 
@@ -58,6 +62,18 @@ export const FIXED_IMAGE_SIZE_TABLES: Record<string, FixedImageSizeTable> = {
       "9:16": "1536x2688",
       "3:2": "2560x1664",
       "2:3": "1664x2560",
+    },
+    fallbackAspectRatio: "1:1",
+  },
+  "meta/muse-image-2.0": {
+    sizes: {
+      "1:1": "1536x1536",
+      "4:3": "1792x1344",
+      "3:4": "1344x1792",
+      "16:9": "2048x1152",
+      "9:16": "1152x2048",
+      "3:2": "1824x1216",
+      "2:3": "1216x1824",
     },
     fallbackAspectRatio: "1:1",
   },

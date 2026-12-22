@@ -62,6 +62,19 @@ const FIXED_SIZE_MODELS = [
       "2:3": "1664x2560",
     },
   },
+  {
+    id: "muse-image-2.0",
+    gatewayId: "meta/muse-image-2.0",
+    sizes: {
+      "1:1": "1536x1536",
+      "4:3": "1792x1344",
+      "3:4": "1344x1792",
+      "16:9": "2048x1152",
+      "9:16": "1152x2048",
+      "3:2": "1824x1216",
+      "2:3": "1216x1824",
+    },
+  },
 ] as const;
 
 const buildInput = (modelId: string, aspectRatio?: string): ImageGenInput => ({

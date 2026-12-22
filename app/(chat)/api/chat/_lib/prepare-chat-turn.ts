@@ -201,7 +201,7 @@ export async function prepareChatTurn(
     checkTurnBalance({
       userId,
       mode: resolveChatMode(model),
-      estimatedCostUsd: getMediaCostEstimateUsd(model),
+      estimatedCostUsd: getMediaCostEstimateUsd(model, videoGenSetting),
     }),
     selectedProjectId
       ? getProjectById({ id: selectedProjectId })

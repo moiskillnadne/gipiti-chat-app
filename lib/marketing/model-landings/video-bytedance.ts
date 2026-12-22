@@ -1,7 +1,8 @@
 /**
- * Landings for the ByteDance video models: Seedance 2.5 Flash, 2.5, 2.0 and
- * 2.0 Fast. Seedance 2.5 Flash renders 720p clips with sound, 5 or 10 s, from
- * text or one image — no 1080p, no 30 s, no reference or editing modes.
+ * Landings for the ByteDance video models: Seedance 2.6 Flash, 2.6, 2.5 Flash,
+ * 2.5, 2.0 and 2.0 Fast. Both 2.6 models and 2.5 Flash render 720p clips with
+ * sound, 5 or 10 s, from text or one image — no 1080p, no 30 s, no reference or
+ * editing modes. Seedance 2.5 and 2.5 Flash are the previous generation.
  *
  * Registry facts the copy follows: 5- or 10-second clips, six aspect ratios
  * and an optional image input (text-to-video or image-to-video).
@@ -18,8 +19,12 @@ import {
   GROK_IMAGINE_VIDEO_LITE_SLUG,
   KLING_25_TURBO_SLUG,
   KLING_30_SLUG,
+  KLING_45_SLUG,
+  MUSE_VIDEO_20_SLUG,
   SEEDANCE_25_FLASH_SLUG,
   SEEDANCE_25_SLUG,
+  SEEDANCE_26_FLASH_SLUG,
+  SEEDANCE_26_SLUG,
   SEEDANCE_FAST_SLUG,
   SEEDANCE_SLUG,
   SEEDREAM_45_SLUG,
@@ -44,15 +49,296 @@ const aspectBenefit: LandingBenefit = {
 export const bytedanceVideoLandings: ModelLanding[] = [
   {
     kind: "video",
+    slug: SEEDANCE_26_FLASH_SLUG,
+    modelId: "seedance-2.6-flash",
+    name: "Seedance 2.6 Flash",
+    vendor: "ByteDance",
+    accent: "sky",
+    badge: "ByteDance · Новинка · Дешевле Seedance 2.6 · Видео",
+    h1Top: "Seedance 2.6 Flash —",
+    h1Gradient: "ролики со звуком по доступной цене",
+    sub: `Облегчённая версия Seedance 2.6 уже в GIPITI — ролики 720p со звуком по описанию или из вашей картинки, на 5 или 10 секунд. Заметно дешевле старшей модели, поэтому удобно для проб и частых публикаций. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    ctaMain: "Попробовать Seedance 2.6 Flash",
+    metaTitle: "Seedance 2.6 Flash — недорогое видео со звуком | GIPITI",
+    metaDescription:
+      "Seedance 2.6 Flash в GIPITI — доступная версия Seedance 2.6: ролики 720p со звуком на 5 или 10 секунд по тексту или картинке. Без VPN, оплата картами РФ.",
+    heroMedia: {
+      userMessage:
+        "Щенок корги бежит по мелкой воде вдоль берега моря на закате, брызги летят в камеру, плеск воды и радостный лай",
+      aiIntro: "Готово — **корги на закате**, с плеском воды:",
+      aspect: "16:9",
+      resultCaption: "Корги бежит по кромке моря · закат, брызги",
+      resultMeta: "5 секунд · 1280 × 720 · 16:9 · со звуком",
+      sample: {
+        src: "/images/model-landings/seedance-2-6-flash/corgi-beach-sunset.webp",
+        alt: "Кадр из ролика: щенок корги бежит по мелкой воде вдоль берега моря под золотистым закатным небом, из-под лап летят брызги",
+        width: 1280,
+        height: 720,
+        video: {
+          src: "/videos/model-landings/seedance-2-6-flash/corgi-beach-sunset.mp4",
+          type: "video/mp4",
+        },
+      },
+    },
+    benefits: [
+      {
+        icon: "wallet",
+        title: "Почти вдвое дешевле Seedance 2.5 Flash",
+        text: "Новая лёгкая модель ByteDance стоит заметно меньше предыдущей, а ролик на ней примерно втрое дешевле, чем на Seedance 2.6.",
+      },
+      {
+        icon: "volume",
+        title: "Звук сразу в ролике",
+        text: "Звуки сцены и атмосфера создаются вместе с картинкой — подбирать их отдельно не нужно.",
+      },
+      {
+        icon: "ratio",
+        title: "Шесть форматов, 5 или 10 секунд",
+        text: "От вертикального 9:16 до широкого 21:9; формат и длительность выбираются перед запуском. Качество — 720p.",
+      },
+      vpnBenefit,
+    ],
+    steps: buildVideoSteps(
+      "Seedance 2.6 Flash",
+      "Опишите, что происходит в кадре и что слышно, — или прикрепите одну картинку в JPEG или PNG, которую нужно оживить."
+    ),
+    audience: [
+      {
+        title: "Соцсети и сторис",
+        text: "Вертикальные ролики под ленту, до 10 секунд.",
+        userMessage:
+          "Уличный музыкант в пальто играет на саксофоне под фонарём, медленно падает снег, прохожие с зонтами, тёплый свет витрин, звучит джаз, 9:16",
+        aiReply: "**Вертикальный ролик** · саксофонист под снегом",
+        sample: {
+          src: "/images/model-landings/seedance-2-6-flash/saxophonist-snow.webp",
+          alt: "Кадр из вертикального ролика: мужчина в тёмном пальто играет на саксофоне под уличным фонарём, падает снег, за ним светятся витрины",
+          width: 720,
+          height: 1280,
+          video: {
+            src: "/videos/model-landings/seedance-2-6-flash/saxophonist-snow.mp4",
+            type: "video/mp4",
+          },
+        },
+      },
+      {
+        title: "Блоги и уютный контент",
+        text: "Атмосферные вставки с домашними сценами — без съёмок.",
+        userMessage:
+          "Рыжий кот дремлет на подоконнике, за окном идёт дождь, капли стекают по стеклу, слышно мурлыканье и шум дождя",
+        aiReply: "**Ролик** · кот дремлет под шум дождя",
+        sample: {
+          src: "/images/model-landings/seedance-2-6-flash/cat-rainy-window.webp",
+          alt: "Кадр из ролика: рыжий с белым кот дремлет, поджав лапы, на белом подоконнике у окна в пасмурный день",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/seedance-2-6-flash/cat-rainy-window.mp4",
+            type: "video/mp4",
+          },
+        },
+      },
+      {
+        title: "Детские книги и сказки",
+        text: "Иллюстрация из книги становится короткой сценой с движением и звуком.",
+        userMessage:
+          "Оживи рисунок: ёжик идёт по тропинке, луч фонарика покачивается, падают листья 📎 hedgehog.png",
+        aiReply: "**Рисунок ожил** · ёжик идёт по тропинке",
+        sample: {
+          src: "/images/model-landings/seedance-2-6-flash/hedgehog-walk.webp",
+          alt: "Кадр из ролика: нарисованный акварелью ёжик с рюкзачком и фонариком идёт по осенней тропинке мимо домика в корнях дерева, падают листья",
+          width: 720,
+          height: 1280,
+          video: {
+            src: "/videos/model-landings/seedance-2-6-flash/hedgehog-walk.mp4",
+            type: "video/mp4",
+          },
+        },
+      },
+    ],
+    faq: [
+      {
+        question: "Что такое Seedance 2.6 Flash?",
+        answer:
+          "Это более доступная по цене версия видеомодели Seedance 2.6 от ByteDance: создаёт ролики со звуком по тексту или из одной картинки. Она пришла на смену Seedance 2.5 Flash.",
+      },
+      {
+        question: "Чем Flash отличается от Seedance 2.6?",
+        answer:
+          "Главное отличие — цена: ролик на Flash стоит примерно втрое дешевле такого же на Seedance 2.6. Длительность, форматы и качество 720p у них в GIPITI одинаковые, так что одну сцену легко прогнать на обеих.",
+      },
+      {
+        question: "Какой длины ролики и сколько ждать?",
+        answer:
+          "На выбор 5 или 10 секунд, всегда в 720p и со звуком. Форматов шесть, от вертикального 9:16 до широкого 21:9. Обычно ролик готов за минуту-полторы.",
+      },
+      {
+        question: "Какую картинку можно оживить?",
+        answer:
+          "Одно изображение в JPEG или PNG (WebP не подойдёт): прикрепите его и опишите, что должно двигаться. Ролик сохранит пропорции картинки. Без вложения модель сделает ролик по одному тексту.",
+      },
+      ...sharedMediaFaq,
+    ],
+    otherModels: buildChips([
+      { name: "Seedance 2.6", tag: "Видео", slug: SEEDANCE_26_SLUG },
+      { name: "Kling 4.5", tag: "Видео", slug: KLING_45_SLUG },
+      { name: "Meta Muse Video 2.0", tag: "Видео", slug: MUSE_VIDEO_20_SLUG },
+      { name: "Seedream 5.5", tag: "Изображения", slug: SEEDREAM_55_SLUG },
+    ]),
+  },
+  {
+    kind: "video",
+    slug: SEEDANCE_26_SLUG,
+    modelId: "seedance-2.6",
+    name: "Seedance 2.6",
+    vendor: "ByteDance",
+    accent: "violet",
+    badge: "ByteDance · Новинка · Видео",
+    h1Top: "Seedance 2.6 —",
+    h1Gradient: "новая видеомодель ByteDance",
+    sub: `Новая версия Seedance уже в GIPITI — ролики 720p со звуком по описанию или из вашей картинки, на 5 или 10 секунд, в шести форматах. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    ctaMain: "Попробовать Seedance 2.6",
+    metaTitle: "Seedance 2.6 — нейросеть для генерации видео | GIPITI",
+    metaDescription:
+      "Seedance 2.6 в GIPITI — новая видеомодель ByteDance: ролики 720p со звуком на 5 или 10 секунд по тексту или из картинки. Без VPN, на русском, оплата картами РФ.",
+    heroMedia: {
+      userMessage:
+        "Парусный корабль прорезает штормовые волны на закате, брызги летят на палубу, камера движется рядом с бортом, шум ветра, скрип мачт",
+      aiIntro: "Готово — **шторм на закате**, камера идёт вдоль борта:",
+      aspect: "16:9",
+      resultCaption: "Парусник в штормовом море · закат, брызги",
+      resultMeta: "5 секунд · 1280 × 720 · 16:9 · со звуком",
+      sample: {
+        src: "/images/model-landings/seedance-2-6/sailing-ship-storm.webp",
+        alt: "Кадр из ролика: деревянный парусник разрезает тёмную волну под хмурым небом, на горизонте оранжевая полоса заката",
+        width: 1280,
+        height: 720,
+        video: {
+          src: "/videos/model-landings/seedance-2-6/sailing-ship-storm.mp4",
+          type: "video/mp4",
+        },
+      },
+    },
+    benefits: [
+      {
+        icon: "video",
+        title: "Сцены с движением камеры",
+        text: "Опишите, откуда смотрим и куда движется камера, — пролёт, проход рядом или медленный наезд задаются обычными словами.",
+      },
+      {
+        icon: "volume",
+        title: "Звук вместе с видео",
+        text: "Ветер, волны, скрип дерева и атмосфера сцены создаются в том же запуске, что и картинка.",
+      },
+      {
+        icon: "image",
+        title: "По тексту или из картинки",
+        text: "Опишите сцену словами или прикрепите одно изображение в JPEG или PNG, чтобы модель его оживила. Пропорции ролика будут как у картинки.",
+      },
+      vpnBenefit,
+    ],
+    steps: buildVideoSteps(
+      "Seedance 2.6",
+      "Что происходит в кадре, как движется камера и какие звуки слышны — обычными словами."
+    ),
+    audience: [
+      {
+        title: "Тревел и презентации",
+        text: "Масштабные виды для заставок и роликов о путешествиях.",
+        userMessage:
+          "Вид с высоты: разноцветные воздушные шары поднимаются над туманной долиной на рассвете, гудят горелки, вдали звонит колокол",
+        aiReply: "**Ролик на 10 секунд** · шары над долиной",
+        sample: {
+          src: "/images/model-landings/seedance-2-6/balloons-foggy-valley.webp",
+          alt: "Кадр из ролика: десятки разноцветных воздушных шаров над туманной долиной на рассвете, на переднем плане красно-жёлтый полосатый шар",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/seedance-2-6/balloons-foggy-valley.mp4",
+            type: "video/mp4",
+          },
+        },
+      },
+      {
+        title: "Кафе и малый бизнес",
+        text: "Обычное фото заведения становится живым кадром для соцсетей.",
+        userMessage:
+          "Оживи фото: солнечные блики движутся по полу, за окном качаются деревья, над чашкой поднимается пар 📎 cafe.jpg",
+        aiReply: "**Фото ожило** · блики, листва и пар над чашкой",
+        sample: {
+          src: "/images/model-landings/seedance-2-6/cafe-photo-alive.webp",
+          alt: "Кадр из ролика: светлая кофейня с деревянными столиками и растениями, на полу солнечные блики, на переднем плане чашка кофе",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/seedance-2-6/cafe-photo-alive.mp4",
+            type: "video/mp4",
+          },
+        },
+      },
+      {
+        title: "Мастера и флористы",
+        text: "Вертикальные ролики о ремесле без оператора и студии.",
+        userMessage:
+          "Флорист собирает букет пионов, крупный план рук, шелест бумаги, мягкий дневной свет",
+        aiReply: "**Ролик 9:16** · руки собирают букет",
+        sample: {
+          src: "/images/model-landings/seedance-2-6/florist-peonies.webp",
+          alt: "Кадр из вертикального ролика: рука держит букет розовых и белых пионов над листами бумаги на деревянном столе",
+          width: 720,
+          height: 1280,
+          video: {
+            src: "/videos/model-landings/seedance-2-6/florist-peonies.mp4",
+            type: "video/mp4",
+          },
+        },
+      },
+    ],
+    faq: [
+      {
+        question: "Что такое Seedance 2.6?",
+        answer:
+          "Видеомодель ByteDance, которая пришла на смену Seedance 2.5: создаёт ролики со звуком по текстовому описанию или из загруженной картинки. В GIPITI она доступна без VPN и с оплатой российскими картами.",
+      },
+      {
+        question: "Какой длины и в каком качестве получаются ролики?",
+        answer:
+          "5 или 10 секунд, 720p, один из шести форматов от 9:16 до 21:9. Ролик в формате 16:9 — 1280 × 720. Обычно ролик готовится около трёх минут.",
+      },
+      {
+        question: "Есть ли в ролике звук?",
+        answer:
+          "Да, модель создаёт звуки сцены вместе с видео. Примеры на этой странице воспроизводятся без звука, а в чате готовый ролик приходит со звуком.",
+      },
+      {
+        question: "Seedance 2.6 или 2.6 Flash?",
+        answer:
+          "Flash заметно дешевле при тех же длительности и форматах. Для черновиков и частых публикаций начните с неё, а удачную сцену повторите на Seedance 2.6 и сравните.",
+      },
+      ...sharedMediaFaq,
+    ],
+    otherModels: buildChips([
+      {
+        name: "Seedance 2.6 Flash",
+        tag: "Видео",
+        slug: SEEDANCE_26_FLASH_SLUG,
+      },
+      { name: "Kling 4.5", tag: "Видео", slug: KLING_45_SLUG },
+      { name: "Seedance 2.5", tag: "Видео", slug: SEEDANCE_25_SLUG },
+      { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },
+      { name: "Seedream 5.5", tag: "Изображения", slug: SEEDREAM_55_SLUG },
+    ]),
+  },
+  {
+    kind: "video",
     slug: SEEDANCE_25_FLASH_SLUG,
     modelId: "seedance-2.5-flash",
     name: "Seedance 2.5 Flash",
     vendor: "ByteDance",
     accent: "sky",
-    badge: "ByteDance · Дешевле Seedance 2.5 · Видео",
+    badge: "ByteDance · Предыдущая версия · Видео",
     h1Top: "Seedance 2.5 Flash —",
     h1Gradient: "видео со звуком дешевле Seedance 2.5",
-    sub: `Облегчённая версия Seedance 2.5 уже в GIPITI — ролики 720p со звуком по описанию или из вашей картинки, на 5 или 10 секунд. Дешевле старшей модели, поэтому удобно пробовать сцены. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Предыдущая лёгкая видеомодель ByteDance осталась в GIPITI — ролики 720p со звуком по описанию или из вашей картинки, на 5 или 10 секунд. Дешевле старшей модели, поэтому удобно пробовать сцены. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Seedance 2.5 Flash",
     metaTitle: "Seedance 2.5 Flash — видео со звуком от ByteDance | GIPITI",
     metaDescription:
@@ -69,7 +355,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
       {
         icon: "wallet",
         title: "Дешевле Seedance 2.5",
-        text: "Flash — облегчённый вариант новой видеомодели ByteDance: по прайсу он стоит меньше, поэтому сцену можно сначала прогнать на нём.",
+        text: "Flash — облегчённый вариант Seedance 2.5: по прайсу он стоит меньше, поэтому сцену можно сначала прогнать на нём.",
       },
       {
         icon: "volume",
@@ -122,6 +408,11 @@ export const bytedanceVideoLandings: ModelLanding[] = [
           "Flash дешевле, и это главное отличие. Сцену удобно сначала проверить на ней, а понравившуюся идею повторить на Seedance 2.5 и сравнить результат. Обе модели есть в GIPITI.",
       },
       {
+        question: "Чем новая Seedance 2.6 Flash отличается от 2.5 Flash?",
+        answer:
+          "Это следующая версия той же лёгкой модели, и ролик на ней стоит почти вдвое дешевле. Длительность 5 или 10 секунд и качество 720p не изменились. Для новых задач берите 2.6 Flash.",
+      },
+      {
         question: "Какой длины ролики и в каком качестве?",
         answer:
           "Ролик длится 5 или 10 секунд, качество — 720p, звук включён. Формат кадра — один из шести, от 9:16 до 21:9. Генерация занимает порядка минуты-двух, готовый ролик появится в чате.",
@@ -134,6 +425,11 @@ export const bytedanceVideoLandings: ModelLanding[] = [
       ...sharedMediaFaq,
     ],
     otherModels: buildChips([
+      {
+        name: "Seedance 2.6 Flash",
+        tag: "Видео",
+        slug: SEEDANCE_26_FLASH_SLUG,
+      },
       { name: "Seedance 2.5", tag: "Видео", slug: SEEDANCE_25_SLUG },
       {
         name: "Grok Imagine Video Lite",
@@ -151,14 +447,14 @@ export const bytedanceVideoLandings: ModelLanding[] = [
     name: "Seedance 2.5",
     vendor: "ByteDance",
     accent: "violet",
-    badge: "ByteDance · Новое поколение · Видео",
+    badge: "ByteDance · Предыдущая версия · Видео",
     h1Top: "Seedance 2.5 —",
-    h1Gradient: "новое поколение видео со звуком",
-    sub: `Новейшая видеомодель ByteDance уже в GIPITI — ролики со звуком по описанию или из вашего изображения, с точным контролем сцены и связным повествованием. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    h1Gradient: "связные сцены со звуком",
+    sub: `Предыдущая версия Seedance осталась в GIPITI — ролики со звуком по описанию или из вашего изображения, с точным контролем сцены и связным повествованием. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Seedance 2.5",
     metaTitle: "Seedance 2.5 — нейросеть для генерации видео | GIPITI",
     metaDescription:
-      "Seedance 2.5 в GIPITI — новое поколение генерации видео со звуком по тексту или из изображения, точный контроль сцены. Без VPN, на русском, оплата российскими картами.",
+      "Seedance 2.5 в GIPITI — предыдущая видеомодель ByteDance: ролики со звуком по тексту или из картинки, точный контроль сцены. Без VPN, оплата картами РФ.",
     heroMedia: {
       userMessage:
         "Ролик: бариста готовит кофе, пар над чашкой, тёплый свет, 16:9",
@@ -202,7 +498,12 @@ export const bytedanceVideoLandings: ModelLanding[] = [
       {
         question: "Что такое Seedance 2.5?",
         answer:
-          "Seedance 2.5 — новое поколение видеомодели ByteDance: генерирует видео со звуком по текстовому описанию или из загруженного изображения, точнее держит сцену и связнее выстраивает действие. В GIPITI доступна без VPN и с оплатой российскими картами.",
+          "Seedance 2.5 — предыдущая версия видеомодели ByteDance: генерирует видео со звуком по текстовому описанию или из загруженного изображения. Новее — Seedance 2.6. В GIPITI доступна без VPN и с оплатой российскими картами.",
+      },
+      {
+        question: "Чем Seedance 2.6 отличается от 2.5?",
+        answer:
+          "2.6 — более новая версия, и для новых задач мы советуем начинать с неё. Seedance 2.5 остаётся в GIPITI: запустите один запрос на обеих и сравните результат на своей сцене.",
       },
       {
         question: "Чем Seedance 2.5 отличается от 2.0?",
@@ -217,6 +518,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
       ...sharedMediaFaq,
     ],
     otherModels: buildChips([
+      { name: "Seedance 2.6", tag: "Видео", slug: SEEDANCE_26_SLUG },
       {
         name: "Seedance 2.5 Flash",
         tag: "Видео",
@@ -302,6 +604,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
       ...sharedMediaFaq,
     ],
     otherModels: buildChips([
+      { name: "Seedance 2.6", tag: "Видео", slug: SEEDANCE_26_SLUG },
       { name: "Seedance 2.0 Fast", tag: "Видео", slug: SEEDANCE_FAST_SLUG },
       { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },
       { name: "Kling 3.0", tag: "Видео", slug: KLING_30_SLUG },
@@ -376,6 +679,11 @@ export const bytedanceVideoLandings: ModelLanding[] = [
       ...sharedMediaFaq,
     ],
     otherModels: buildChips([
+      {
+        name: "Seedance 2.6 Flash",
+        tag: "Видео",
+        slug: SEEDANCE_26_FLASH_SLUG,
+      },
       { name: "Seedance 2.0", tag: "Видео", slug: SEEDANCE_SLUG },
       { name: "Kling 2.5 Turbo", tag: "Видео", slug: KLING_25_TURBO_SLUG },
       { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },

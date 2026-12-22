@@ -74,10 +74,13 @@ export const MODEL_SUCCESSORS: Readonly<Record<string, string>> = {
 
   // Video
   "flux-3-video": "flux-3.1-video",
+  // kling-v3.0 stays current while kling-4.5 is a preview.
   "kling-v2.6-t2v": "kling-v3.0-t2v",
   "kling-v2.5-turbo-t2v": "kling-v3.0-t2v",
-  "seedance-2.0": "seedance-2.5",
-  "seedance-2.0-fast": "seedance-2.5-flash",
+  "seedance-2.5": "seedance-2.6",
+  "seedance-2.0": "seedance-2.6",
+  "seedance-2.5-flash": "seedance-2.6-flash",
+  "seedance-2.0-fast": "seedance-2.6-flash",
 };
 
 export function getSuccessorId(modelId: string): string | undefined {

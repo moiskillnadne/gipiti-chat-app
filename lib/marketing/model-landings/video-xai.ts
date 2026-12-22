@@ -13,8 +13,8 @@ import {
   GROK_IMAGINE_20_SLUG,
   GROK_IMAGINE_VIDEO_LITE_SLUG,
   GROK_IMAGINE_VIDEO_SLUG,
-  SEEDANCE_25_FLASH_SLUG,
-  SEEDANCE_25_SLUG,
+  SEEDANCE_26_FLASH_SLUG,
+  SEEDANCE_26_SLUG,
   VEO_SLUG,
   vpnBenefit,
   WAN_30_SLUG,
@@ -120,9 +120,9 @@ export const xaiVideoLandings: ModelLanding[] = [
         slug: GROK_IMAGINE_VIDEO_SLUG,
       },
       {
-        name: "Seedance 2.5 Flash",
+        name: "Seedance 2.6 Flash",
         tag: "Видео",
-        slug: SEEDANCE_25_FLASH_SLUG,
+        slug: SEEDANCE_26_FLASH_SLUG,
       },
       { name: "Wan 3.0", tag: "Видео", slug: WAN_30_SLUG },
       { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },
@@ -210,7 +210,7 @@ export const xaiVideoLandings: ModelLanding[] = [
       {
         question: "Когда лучше выбрать другую модель?",
         answer:
-          "Если нужна другая стилистика и звук, попробуйте Wan 3.0 или Seedance 2.5. Для 1080p подойдёт Veo 3.1. Grok Imagine Video удобна, когда нужен короткий ролик со звуком или нужно оживить готовую картинку.",
+          "Если нужна другая стилистика и звук, попробуйте Wan 3.0 или Seedance 2.6. Для 1080p подойдёт Veo 3.1. Grok Imagine Video удобна, когда нужен короткий ролик со звуком или нужно оживить готовую картинку.",
       },
       ...sharedMediaFaq,
     ],
@@ -227,7 +227,7 @@ export const xaiVideoLandings: ModelLanding[] = [
       },
       { name: "Wan 3.0", tag: "Видео", slug: WAN_30_SLUG },
       { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },
-      { name: "Seedance 2.5", tag: "Видео", slug: SEEDANCE_25_SLUG },
+      { name: "Seedance 2.6", tag: "Видео", slug: SEEDANCE_26_SLUG },
     ]),
   },
 ];

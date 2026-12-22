@@ -172,6 +172,8 @@ export type VideoGenConfig = {
   durationSeconds: number;
   imageInput: VideoImageInput;
   aspectRatio?: VideoGenOptionSection;
+  /** Muse Video reframes a seed image to 16:9 unless told a ratio (probed). */
+  isAspectRatioSentWithImage?: boolean;
   /** Clip length choices; values are seconds as strings ("5", "10"). */
   duration?: VideoGenOptionSection;
   /** Output resolution tokens ("480p" | "720p" | "1080p"). */
@@ -185,10 +187,23 @@ export type VideoGenConfig = {
    */
   fixedResolution?: string;
   /**
+   * Resolution picker value -> the token sent to the gateway, for a model that
+   * does not take the picker value itself. A model with this map always sends a
+   * token (the default option's when there is no setting).
+   */
+  resolutionTokens?: Record<string, string>;
+  /**
+   * Provider USD per second of clip: one rate, or a rate per resolution picker
+   * value. The balance gate then prices the turn's own settings instead of the
+   * model's worst case (`estimatedCostUsd`).
+   */
+  usdPerSecond?: number | Record<string, number>;
+  /**
    * Provider USD cost of the most expensive clip the app's options can reach
    * (the longest duration, the highest resolution offered), measured through
-   * the gateway, plus headroom. Sets the minimum balance for a turn; without it
-   * the per-mode floor in lib/billing/constants.ts applies.
+   * the gateway, plus headroom. Sets the minimum balance for a turn; without it,
+   * and without `usdPerSecond`, the per-mode floor in lib/billing/constants.ts
+   * applies.
    */
   estimatedCostUsd?: number;
 };
@@ -302,9 +317,9 @@ const FLUX_KONTEXT_IMAGE_GEN_CONFIG: ImageGenConfig = {
   },
 };
 
-// The ratios are sent as exact sizes (table in `fixed-image-sizes.ts`): the
-// gateway drops `aspectRatio` for this model.
-const RECRAFT_IMAGE_GEN_CONFIG: ImageGenConfig = {
+// Recraft V4.1 Pro and Muse Image 2.0. The ratios are sent as exact sizes
+// (table in `fixed-image-sizes.ts`): the gateway drops `aspectRatio` for both.
+const SEVEN_RATIO_IMAGE_GEN_CONFIG: ImageGenConfig = {
   aspectRatio: {
     options: [
       { value: "1:1", labelKey: "square" },
@@ -447,9 +462,27 @@ const KLING_I2V_VIDEO_GEN_SECTIONS = {
   mode: KLING_VIDEO_GEN_SECTIONS.mode,
 } satisfies Partial<VideoGenConfig>;
 
-// Seedance 2.0: 6 ratios, 5s/10s. Resolution stays on the provider default
-// (720p) — the gateway documents pixel-dim values that clash with portrait
-// ratios, so it is not exposed until verified.
+// Kling 4.5 preview (probed 2026-12-22): one model for text and image input. It
+// has no render mode, only a resolution. "480p" and "1080p" are not accepted as
+// tokens and the default 1080p is then rendered and billed, so pixel sizes are
+// sent: "854x480" selects the 480p tier for every ratio. "1920x1080" was not
+// probed; unmapped, it gives the default, which is 1080p too.
+const KLING45_VIDEO_GEN_SECTIONS = {
+  aspectRatio: KLING_VIDEO_GEN_SECTIONS.aspectRatio,
+  duration: KLING_VIDEO_GEN_SECTIONS.duration,
+  resolution: {
+    options: [
+      { value: "480p", labelKey: "res480" },
+      { value: "1080p", labelKey: "res1080" },
+    ],
+    default: "480p",
+  },
+  resolutionTokens: { "480p": "854x480", "1080p": "1920x1080" },
+} satisfies Partial<VideoGenConfig>;
+
+// Seedance and Muse Video: 6 ratios, 5s/10s, no resolution picker. Seedance 2.x
+// stays on the provider default (720p) unless the model pins it — the gateway
+// documents pixel-dim values that clash with portrait ratios.
 const SEEDANCE_VIDEO_GEN_SECTIONS = {
   aspectRatio: {
     options: [
@@ -469,9 +502,8 @@ const SEEDANCE_VIDEO_GEN_SECTIONS = {
 } satisfies Partial<VideoGenConfig>;
 
 // Flux 3 Video: 21:9/16:9/4:3/1:1/3:4/9:16 (its 2:1 has no option token here),
-// 5-20s, hd/fhd. Resolution is not exposed: the video handler only forwards a
-// resolution token for google/veo, so a picker here would never reach the
-// gateway.
+// 5-20s, hd/fhd. Resolution is not exposed: a picker reaches the gateway only
+// with `resolutionTokens`, and no token has been probed for this model.
 const FLUX_VIDEO_GEN_SECTIONS = {
   aspectRatio: {
     options: [
@@ -540,8 +572,8 @@ const OMNI_VIDEO_GEN_SECTIONS = {
 // lower tier. A lowercase
 // top-level resolution "480p" was ignored (gateway warning: "wan3 models only
 // support the 480P, 720P, 1080P resolution tiers"); the uppercase token is
-// unverified. Resolution is not exposed: the video handler only forwards a
-// resolution token for google/veo and xai, so a picker here would do nothing.
+// unverified. Resolution is not exposed: a picker would need verified tokens in
+// `resolutionTokens`.
 const WAN_VIDEO_GEN_SECTIONS = {
   aspectRatio: {
     options: [
@@ -1791,6 +1823,25 @@ export const chatModels: ChatModel[] = [
     },
   },
   {
+    id: "kling-4.5",
+    name: "kling45.name",
+    description: "kling45.description",
+    provider: "klingai",
+    capabilities: {
+      videoGeneration: true,
+      attachments: true,
+    },
+    showInUI: true,
+    videoGenConfig: {
+      gatewayModelId: "klingai/kling-4.5-preview",
+      durationSeconds: 5,
+      imageInput: "optional",
+      // Probed: $0.066/s at 480p, $0.246/s at 1080p.
+      usdPerSecond: { "480p": 0.066, "1080p": 0.246 },
+      ...KLING45_VIDEO_GEN_SECTIONS,
+    },
+  },
+  {
     id: "kling-v3.0-t2v",
     name: "klingV30T2v.name",
     description: "klingV30T2v.description",
@@ -1853,6 +1904,48 @@ export const chatModels: ChatModel[] = [
       durationSeconds: 5,
       imageInput: "unsupported",
       ...KLING_VIDEO_GEN_SECTIONS,
+    },
+  },
+  {
+    id: "seedance-2.6-flash",
+    name: "seedance26Flash.name",
+    description: "seedance26Flash.description",
+    provider: "bytedance",
+    capabilities: {
+      videoGeneration: true,
+      attachments: true,
+    },
+    showInUI: true,
+    videoGenConfig: {
+      gatewayModelId: "bytedance/seedance-2.6-flash",
+      durationSeconds: 5,
+      imageInput: "optional",
+      // Pinned so that a new gateway default cannot move the clip to a dearer
+      // tier. Probed at 720p: $0.082/s.
+      fixedResolution: "720p",
+      usdPerSecond: 0.082,
+      ...SEEDANCE_VIDEO_GEN_SECTIONS,
+    },
+  },
+  {
+    id: "seedance-2.6",
+    name: "seedance26.name",
+    description: "seedance26.description",
+    provider: "bytedance",
+    capabilities: {
+      videoGeneration: true,
+      attachments: true,
+    },
+    showInUI: true,
+    videoGenConfig: {
+      gatewayModelId: "bytedance/seedance-2.6",
+      durationSeconds: 5,
+      imageInput: "optional",
+      // Pinned: 1080p would cost more than twice as much. Probed at 720p:
+      // $0.254/s.
+      fixedResolution: "720p",
+      usdPerSecond: 0.254,
+      ...SEEDANCE_VIDEO_GEN_SECTIONS,
     },
   },
   {
@@ -1946,6 +2039,26 @@ export const chatModels: ChatModel[] = [
       // seeds from prompt.image), so an attachment could be silently ignored.
       imageInput: "unsupported",
       ...WAN_VIDEO_GEN_SECTIONS,
+    },
+  },
+  {
+    id: "muse-video-2.0",
+    name: "museVideo20.name",
+    description: "museVideo20.description",
+    provider: "meta",
+    capabilities: {
+      videoGeneration: true,
+      attachments: true,
+    },
+    showInUI: true,
+    videoGenConfig: {
+      gatewayModelId: "meta/muse-video-2.0",
+      durationSeconds: 5,
+      imageInput: "optional",
+      // Probed: 720p only, $0.08/s, no resolution to send.
+      isAspectRatioSentWithImage: true,
+      usdPerSecond: 0.08,
+      ...SEEDANCE_VIDEO_GEN_SECTIONS,
     },
   },
   {
@@ -2174,7 +2287,7 @@ export const chatModels: ChatModel[] = [
       imageGeneration: true,
     },
     showInUI: true,
-    imageGenConfig: RECRAFT_IMAGE_GEN_CONFIG,
+    imageGenConfig: SEVEN_RATIO_IMAGE_GEN_CONFIG,
   },
   {
     id: "recraft-v4.1-flash",
@@ -2319,6 +2432,23 @@ export const chatModels: ChatModel[] = [
     },
     showInUI: true,
   },
+  {
+    id: "muse-image-2.0",
+    name: "museImage20.name",
+    description: "museImage20.description",
+    provider: "meta",
+    capabilities: {
+      attachments: true,
+      imageGeneration: true,
+    },
+    showInUI: true,
+    // Probed: a flat $0.01 per image at every size and for edits. The rest of
+    // the estimate is headroom.
+    imageGenConfig: {
+      ...SEVEN_RATIO_IMAGE_GEN_CONFIG,
+      estimatedCostUsd: 0.015,
+    },
+  },
 ];
 
 export const chatModelIds = chatModels.map((model) => model.id);
@@ -2431,7 +2561,8 @@ type DedicatedImageModelId =
   | "mai-image-2.6"
   | "mai-image-2.6-flash"
   | "mai-image-2.7"
-  | "mai-image-2.7-flash";
+  | "mai-image-2.7-flash"
+  | "muse-image-2.0";
 
 // The gateway serves xAI under the canonical "spacexai" namespace; the old
 // "xai/*" ids are only redirects, so ids here use "spacexai/*" (the Grok text
@@ -2458,6 +2589,7 @@ const DEDICATED_IMAGE_GATEWAY_MAP: Record<DedicatedImageModelId, string> = {
   "seedream-5.0-pro": "bytedance/seedream-5.0-pro",
   "seedream-5.0-lite": "bytedance/seedream-5.0-lite",
   "seedream-4.5": "bytedance/seedream-4.5",
+  "muse-image-2.0": "meta/muse-image-2.0",
 };
 
 export const getDedicatedImageGatewayModelId = (modelId: string): string => {
@@ -2511,11 +2643,46 @@ export const getVideoGenConfig = (modelId: string): VideoGenConfig => {
   return config;
 };
 
-/** The cost estimate of one image or video generation, when configured. */
+// Applied to a per-second estimate, for a clip that runs or bills a bit over.
+const VIDEO_ESTIMATE_HEADROOM_FACTOR = 1.15;
+
+/** The provider USD of a clip with these settings, for a per-second model. */
+const estimateClipCostUsd = (
+  config: VideoGenConfig,
+  setting: VideoGenSetting | undefined
+): number | undefined => {
+  const { usdPerSecond } = config;
+  if (usdPerSecond === undefined) {
+    return;
+  }
+
+  const resolution = setting?.resolution ?? config.resolution?.default ?? "";
+  const rate =
+    typeof usdPerSecond === "number" ? usdPerSecond : usdPerSecond[resolution];
+  const duration = setting?.duration ?? config.duration?.default;
+  const seconds = duration
+    ? Number.parseInt(duration, 10)
+    : config.durationSeconds;
+
+  return rate * seconds * VIDEO_ESTIMATE_HEADROOM_FACTOR;
+};
+
+/**
+ * The cost estimate of one image or video generation, when configured. A video
+ * model with `usdPerSecond` is priced by the turn's validated `videoSetting`
+ * (its defaults when missing); any other model has one worst-case number.
+ */
 export const getMediaCostEstimateUsd = (
-  modelId: string
+  modelId: string,
+  videoSetting?: VideoGenSetting
 ): number | undefined => {
   const model = getModelById(modelId);
+  const clipCostUsd = model?.videoGenConfig
+    ? estimateClipCostUsd(model.videoGenConfig, videoSetting)
+    : undefined;
+  if (clipCostUsd !== undefined) {
+    return clipCostUsd;
+  }
   return (
     model?.videoGenConfig?.estimatedCostUsd ??
     model?.imageGenConfig?.estimatedCostUsd

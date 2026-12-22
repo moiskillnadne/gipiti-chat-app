@@ -304,6 +304,28 @@ describe("describeOldVersionsEntry", () => {
   });
 });
 
+describe("late December 2026 media models", () => {
+  it.each([
+    ["muse-image-2.0", "image"],
+    ["seedance-2.6", "video"],
+    ["seedance-2.6-flash", "video"],
+    ["kling-4.5", "video"],
+    ["muse-video-2.0", "video"],
+  ])("puts %s on the %s tab", (modelId, kind) => {
+    expect(getModelKind(modelId)).toBe(kind);
+  });
+
+  it("moves Seedance 2.5 to the old versions once 2.6 is offered", () => {
+    const rows = buildPickerRows([
+      makeModel("seedance-2.6", "Seedance 2.6"),
+      makeModel("seedance-2.5", "Seedance 2.5"),
+    ]);
+
+    expect(rows.map((row) => row.isOld)).toEqual([false, true]);
+    expect(rows[1].successor?.id).toBe("seedance-2.6");
+  });
+});
+
 describe("searchModels", () => {
   const models: ChatModel[] = [
     makeModel("nano-banana-3", "Nano Banana 3"),

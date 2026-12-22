@@ -182,6 +182,168 @@ describe("runVideoGeneration resolution", () => {
   });
 });
 
+describe("runVideoGeneration on the late December 2026 models", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    generateVideoMock.mockResolvedValue({
+      video: { uint8Array: VIDEO_BYTES },
+      providerMetadata: { gateway: { cost: "0.25" } },
+    });
+    uploadGeneratedVideoMock.mockResolvedValue("https://blob.example/v.mp4");
+    saveDocumentMock.mockResolvedValue([]);
+    chargeUsageSafeMock.mockResolvedValue(undefined);
+    vi.spyOn(console, "warn").mockReturnValue(undefined);
+  });
+
+  const runAndReadCall = async (
+    options: BuildContextOptions
+  ): Promise<Record<string, unknown>> => {
+    await runVideoGeneration(buildContext(options), buildWriter().writer);
+    return generateVideoMock.mock.calls[0][0];
+  };
+
+  const CASES = [
+    { model: "seedance-2.6", resolution: "720p" },
+    { model: "seedance-2.6-flash", resolution: "720p" },
+    { model: "kling-4.5", resolution: "854x480" },
+    { model: "muse-video-2.0", resolution: undefined },
+  ];
+
+  it.each(CASES)(
+    "sends resolution $resolution on text-to-video for $model",
+    async ({ model, resolution }) => {
+      const call = await runAndReadCall({ model });
+
+      expect(call.resolution).toBe(resolution);
+      expect(call.aspectRatio).toBe("16:9");
+      expect(call.duration).toBe(5);
+      expect(call).not.toHaveProperty("providerOptions");
+    }
+  );
+
+  it.each(CASES.filter(({ model }) => model !== "muse-video-2.0"))(
+    "sends resolution $resolution on image-to-video for $model",
+    async ({ model, resolution }) => {
+      const call = await runAndReadCall({ model, hasImage: true });
+
+      expect(call.resolution).toBe(resolution);
+      expect(call).not.toHaveProperty("aspectRatio");
+      expect(call.prompt).toEqual({ image: IMAGE_URL, text: "a fox running" });
+    }
+  );
+
+  it.each([
+    { setting: { aspectRatio: "3:4" }, ratio: "3:4" },
+    { setting: undefined, ratio: "16:9" },
+  ])(
+    "sends the ratio $ratio with a seed image for Muse Video, card included",
+    async ({ setting, ratio }) => {
+      const { writer, write } = buildWriter();
+
+      await runVideoGeneration(
+        buildContext({ model: "muse-video-2.0", setting, hasImage: true }),
+        writer
+      );
+
+      const call = generateVideoMock.mock.calls[0][0];
+      expect(call.aspectRatio).toBe(ratio);
+      expect(call.prompt).toEqual({ image: IMAGE_URL, text: "a fox running" });
+      expect(call).not.toHaveProperty("resolution");
+      expect(mediaParts(write).at(-1)?.aspectRatio).toBe(ratio);
+    }
+  );
+
+  it.each(["seedance-2.6", "kling-4.5", "flux-3.1-video"])(
+    "sends no ratio with a seed image for %s",
+    async (model) => {
+      const call = await runAndReadCall({
+        model,
+        setting: { aspectRatio: "9:16" },
+        hasImage: true,
+      });
+
+      expect(call).not.toHaveProperty("aspectRatio");
+    }
+  );
+
+  it.each([
+    { picked: "480p", token: "854x480", hasImage: false },
+    { picked: "480p", token: "854x480", hasImage: true },
+    { picked: "1080p", token: "1920x1080", hasImage: false },
+    { picked: "1080p", token: "1920x1080", hasImage: true },
+  ])(
+    "maps Kling 4.5 $picked to $token (image: $hasImage)",
+    async ({ picked, token, hasImage }) => {
+      const call = await runAndReadCall({
+        model: "kling-4.5",
+        setting: { resolution: picked, aspectRatio: "9:16", duration: "10" },
+        hasImage,
+      });
+
+      expect(call.resolution).toBe(token);
+      expect(call.duration).toBe(10);
+      expect(call).not.toHaveProperty("providerOptions");
+    }
+  );
+
+  it.each(["kling-v3.0-t2v", "kling-v2.6-t2v", "kling-v2.5-turbo-t2v"])(
+    "still sends the render mode and no resolution for %s",
+    async (model) => {
+      const call = await runAndReadCall({ model, setting: { mode: "pro" } });
+
+      expect(call.providerOptions).toEqual({ klingai: { mode: "pro" } });
+      expect(call).not.toHaveProperty("resolution");
+    }
+  );
+
+  it("warns when a clip costs more than the estimate of its own settings", async () => {
+    generateVideoMock.mockResolvedValue({
+      video: { uint8Array: VIDEO_BYTES },
+      providerMetadata: { gateway: { cost: "1.23" } },
+    });
+
+    await runVideoGeneration(
+      buildContext({ model: "kling-4.5", setting: { resolution: "480p" } }),
+      buildWriter().writer
+    );
+
+    expect(console.warn).toHaveBeenCalledWith(
+      "[video-generation] cost above the estimate",
+      expect.objectContaining({
+        modelId: "kling-4.5",
+        costUsd: 1.23,
+        estimatedCostUsd: expect.closeTo(0.066 * 5 * 1.15, 6),
+      })
+    );
+  });
+
+  it.each([
+    {
+      name: "a clip within the estimate of its own settings",
+      model: "kling-4.5",
+      setting: { resolution: "1080p", duration: "5" },
+    },
+    {
+      name: "a model with only a worst-case estimate",
+      model: "flux-3.1-video",
+      setting: undefined,
+    },
+  ])("does not warn for $name", async ({ model, setting }) => {
+    generateVideoMock.mockResolvedValue({
+      video: { uint8Array: VIDEO_BYTES },
+      providerMetadata: { gateway: { cost: "1.23" } },
+    });
+
+    await runVideoGeneration(
+      buildContext({ model, setting }),
+      buildWriter().writer
+    );
+
+    expect(console.warn).not.toHaveBeenCalled();
+    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("runVideoGeneration through a language model (Gemini Omni)", () => {
   const model = "gemini-omni-1.2-flash";
 

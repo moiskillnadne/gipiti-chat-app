@@ -433,6 +433,28 @@ describe("POST /api/chat: one chat, one model", () => {
     });
   });
 
+  describe("cost estimate of a video turn", () => {
+    it("gates the balance on the turn's own video setting", async () => {
+      // Arrange
+      getChatByIdMock.mockResolvedValue(storedChat("kling-4.5"));
+
+      // Act
+      await postTurn("kling-4.5", {
+        videoGenSetting: { resolution: "1080p", duration: "10" },
+      });
+
+      // Assert
+      expect(checkTurnBalanceMock).toHaveBeenCalledWith({
+        userId: USER_ID,
+        mode: "video",
+        estimatedCostUsd: getMediaCostEstimateUsd("kling-4.5", {
+          resolution: "1080p",
+          duration: "10",
+        }),
+      });
+    });
+  });
+
   describe("binding a chat", () => {
     it("derives the model of a legacy chat from its last answer and pins it", async () => {
       // Arrange

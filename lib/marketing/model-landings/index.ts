@@ -19,6 +19,7 @@ import { googleLandings } from "./google";
 import { bflImageLandings } from "./image-bfl";
 import { bytedanceImageLandings } from "./image-bytedance";
 import { googleImageLandings } from "./image-google";
+import { metaImageLandings } from "./image-meta";
 import { microsoftImageLandings } from "./image-microsoft";
 import { minimaxImageLandings } from "./image-minimax";
 import { openaiImageLandings } from "./image-openai";
@@ -36,6 +37,7 @@ import { bflVideoLandings } from "./video-bfl";
 import { bytedanceVideoLandings } from "./video-bytedance";
 import { googleVideoLandings } from "./video-google";
 import { klingaiVideoLandings } from "./video-klingai";
+import { metaVideoLandings } from "./video-meta";
 import { xaiVideoLandings } from "./video-xai";
 import { xaiLandings } from "./xai";
 import { xiaomiLandings } from "./xiaomi";
@@ -64,12 +66,14 @@ export const modelLandings: ModelLanding[] = [
   ...xaiImageLandings,
   ...bytedanceImageLandings,
   ...microsoftImageLandings,
+  ...metaImageLandings,
   ...googleVideoLandings,
   ...bflVideoLandings,
   ...klingaiVideoLandings,
   ...bytedanceVideoLandings,
   ...alibabaVideoLandings,
   ...xaiVideoLandings,
+  ...metaVideoLandings,
 ];
 
 export const getModelLandingBySlug = (slug: string): ModelLanding | undefined =>

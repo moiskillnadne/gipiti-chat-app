@@ -13,7 +13,7 @@ import {
   GROK_IMAGINE_VIDEO_SLUG,
   HAPPYWAN_PRIME_SLUG,
   HAPPYWAN_SLUG,
-  SEEDANCE_25_SLUG,
+  SEEDANCE_26_SLUG,
   VEO_SLUG,
   vpnBenefit,
   WAN_30_SLUG,
@@ -154,7 +154,7 @@ export const alibabaVideoLandings: ModelLanding[] = [
       { name: "HappyWan Prime", tag: "Видео", slug: HAPPYWAN_PRIME_SLUG },
       { name: "Wan 3.0", tag: "Видео", slug: WAN_30_SLUG },
       { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },
-      { name: "Seedance 2.5", tag: "Видео", slug: SEEDANCE_25_SLUG },
+      { name: "Seedance 2.6", tag: "Видео", slug: SEEDANCE_26_SLUG },
     ]),
   },
   {
@@ -375,13 +375,13 @@ export const alibabaVideoLandings: ModelLanding[] = [
       {
         question: "Можно ли сделать видео из своей картинки?",
         answer:
-          "Сейчас Wan 3.0 в GIPITI работает по текстовому описанию. Чтобы оживить готовое изображение, выберите Veo 3.1, Seedance 2.5 или Kling 3.0 Image-to-Video — им можно прикрепить картинку прямо в чате.",
+          "Сейчас Wan 3.0 в GIPITI работает по текстовому описанию. Чтобы оживить готовое изображение, выберите Veo 3.1, Seedance 2.6 или Kling 3.0 Image-to-Video — им можно прикрепить картинку прямо в чате.",
       },
       ...sharedMediaFaq,
     ],
     otherModels: buildChips([
       { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },
-      { name: "Seedance 2.5", tag: "Видео", slug: SEEDANCE_25_SLUG },
+      { name: "Seedance 2.6", tag: "Видео", slug: SEEDANCE_26_SLUG },
       {
         name: "Grok Imagine Video",
         tag: "Видео",

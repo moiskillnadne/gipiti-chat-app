@@ -12,7 +12,7 @@ import {
   FLUX_31_VIDEO_SLUG,
   FLUX_VIDEO_SLUG,
   KLING_30_SLUG,
-  SEEDANCE_25_SLUG,
+  SEEDANCE_26_SLUG,
   VEO_SLUG,
   vpnBenefit,
 } from "./shared";
@@ -246,7 +246,7 @@ export const bflVideoLandings: ModelLanding[] = [
     ],
     otherModels: buildChips([
       { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },
-      { name: "Seedance 2.5", tag: "Видео", slug: SEEDANCE_25_SLUG },
+      { name: "Seedance 2.6", tag: "Видео", slug: SEEDANCE_26_SLUG },
       { name: "Kling 3.0", tag: "Видео", slug: KLING_30_SLUG },
       { name: "Flux 3.1 Video", tag: "Видео", slug: FLUX_31_VIDEO_SLUG },
     ]),
