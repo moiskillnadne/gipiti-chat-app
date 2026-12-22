@@ -335,8 +335,8 @@ const BYTEDANCE_ASPECT_TO_SIZE: Record<string, `${number}x${number}`> = {
 
 /**
  * The shape parameter a dedicated model actually honours. Everything except
- * ByteDance and the fixed-size models (FLUX 3.1 Image, MiniMax H3 Image; the
- * table in fixed-image-sizes.ts also holds Recraft V4.1 Pro, which has its own
+ * ByteDance and the fixed-size models (FLUX 3.1 Image, MiniMax H3 Image, Muse
+ * Image 2.0; the table in fixed-image-sizes.ts also holds Recraft V4.1 Pro, which has its own
  * provider, `recraftImageProvider`) takes `aspectRatio`; sending it to
  * Seedream is silently ignored, so those models get the equivalent `size`
  * instead.

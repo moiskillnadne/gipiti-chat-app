@@ -221,7 +221,7 @@ describe("runVideoGeneration on the late December 2026 models", () => {
     }
   );
 
-  it.each(CASES)(
+  it.each(CASES.filter(({ model }) => model !== "muse-video-2.0"))(
     "sends resolution $resolution on image-to-video for $model",
     async ({ model, resolution }) => {
       const call = await runAndReadCall({ model, hasImage: true });
@@ -229,6 +229,40 @@ describe("runVideoGeneration on the late December 2026 models", () => {
       expect(call.resolution).toBe(resolution);
       expect(call).not.toHaveProperty("aspectRatio");
       expect(call.prompt).toEqual({ image: IMAGE_URL, text: "a fox running" });
+    }
+  );
+
+  it.each([
+    { setting: { aspectRatio: "3:4" }, ratio: "3:4" },
+    { setting: undefined, ratio: "16:9" },
+  ])(
+    "sends the ratio $ratio with a seed image for Muse Video, card included",
+    async ({ setting, ratio }) => {
+      const { writer, write } = buildWriter();
+
+      await runVideoGeneration(
+        buildContext({ model: "muse-video-2.0", setting, hasImage: true }),
+        writer
+      );
+
+      const call = generateVideoMock.mock.calls[0][0];
+      expect(call.aspectRatio).toBe(ratio);
+      expect(call.prompt).toEqual({ image: IMAGE_URL, text: "a fox running" });
+      expect(call).not.toHaveProperty("resolution");
+      expect(mediaParts(write).at(-1)?.aspectRatio).toBe(ratio);
+    }
+  );
+
+  it.each(["seedance-2.6", "kling-4.5", "flux-3.1-video"])(
+    "sends no ratio with a seed image for %s",
+    async (model) => {
+      const call = await runAndReadCall({
+        model,
+        setting: { aspectRatio: "9:16" },
+        hasImage: true,
+      });
+
+      expect(call).not.toHaveProperty("aspectRatio");
     }
   );
 
@@ -275,8 +309,38 @@ describe("runVideoGeneration on the late December 2026 models", () => {
 
     expect(console.warn).toHaveBeenCalledWith(
       "[video-generation] cost above the estimate",
-      expect.objectContaining({ modelId: "kling-4.5", costUsd: 1.23 })
+      expect.objectContaining({
+        modelId: "kling-4.5",
+        costUsd: 1.23,
+        estimatedCostUsd: expect.closeTo(0.066 * 5 * 1.15, 6),
+      })
     );
+  });
+
+  it.each([
+    {
+      name: "a clip within the estimate of its own settings",
+      model: "kling-4.5",
+      setting: { resolution: "1080p", duration: "5" },
+    },
+    {
+      name: "a model with only a worst-case estimate",
+      model: "flux-3.1-video",
+      setting: undefined,
+    },
+  ])("does not warn for $name", async ({ model, setting }) => {
+    generateVideoMock.mockResolvedValue({
+      video: { uint8Array: VIDEO_BYTES },
+      providerMetadata: { gateway: { cost: "1.23" } },
+    });
+
+    await runVideoGeneration(
+      buildContext({ model, setting }),
+      buildWriter().writer
+    );
+
+    expect(console.warn).not.toHaveBeenCalled();
+    expect(chargeUsageSafeMock).toHaveBeenCalledTimes(1);
   });
 });
 

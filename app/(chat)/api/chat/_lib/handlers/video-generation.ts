@@ -112,8 +112,11 @@ export async function runVideoGeneration(
   const settings = ctx.videoGenSetting;
   // With a seed image the output follows the image's own shape — an explicit
   // ratio is ignored (Kling/Seedance) or stretches the image (Grok), so it is
-  // only sent for pure text-to-video.
-  const aspectRatio = referenceImageUrl
+  // only sent for pure text-to-video, unless the model needs it
+  // (`isAspectRatioSentWithImage`).
+  const isShapeFromImage =
+    referenceImageUrl !== undefined && !videoConfig.isAspectRatioSentWithImage;
+  const aspectRatio = isShapeFromImage
     ? undefined
     : (settings?.aspectRatio ??
       videoConfig.aspectRatio?.default ??

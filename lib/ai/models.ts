@@ -172,6 +172,8 @@ export type VideoGenConfig = {
   durationSeconds: number;
   imageInput: VideoImageInput;
   aspectRatio?: VideoGenOptionSection;
+  /** Muse Video reframes a seed image to 16:9 unless told a ratio (probed). */
+  isAspectRatioSentWithImage?: boolean;
   /** Clip length choices; values are seconds as strings ("5", "10"). */
   duration?: VideoGenOptionSection;
   /** Output resolution tokens ("480p" | "720p" | "1080p"). */
@@ -199,8 +201,9 @@ export type VideoGenConfig = {
   /**
    * Provider USD cost of the most expensive clip the app's options can reach
    * (the longest duration, the highest resolution offered), measured through
-   * the gateway, plus headroom. Sets the minimum balance for a turn; without it
-   * the per-mode floor in lib/billing/constants.ts applies.
+   * the gateway, plus headroom. Sets the minimum balance for a turn; without it,
+   * and without `usdPerSecond`, the per-mode floor in lib/billing/constants.ts
+   * applies.
    */
   estimatedCostUsd?: number;
 };
@@ -499,9 +502,8 @@ const SEEDANCE_VIDEO_GEN_SECTIONS = {
 } satisfies Partial<VideoGenConfig>;
 
 // Flux 3 Video: 21:9/16:9/4:3/1:1/3:4/9:16 (its 2:1 has no option token here),
-// 5-20s, hd/fhd. Resolution is not exposed: the video handler only forwards a
-// resolution token for google/veo, so a picker here would never reach the
-// gateway.
+// 5-20s, hd/fhd. Resolution is not exposed: a picker reaches the gateway only
+// with `resolutionTokens`, and no token has been probed for this model.
 const FLUX_VIDEO_GEN_SECTIONS = {
   aspectRatio: {
     options: [
@@ -570,8 +572,8 @@ const OMNI_VIDEO_GEN_SECTIONS = {
 // lower tier. A lowercase
 // top-level resolution "480p" was ignored (gateway warning: "wan3 models only
 // support the 480P, 720P, 1080P resolution tiers"); the uppercase token is
-// unverified. Resolution is not exposed: the video handler only forwards a
-// resolution token for google/veo and xai, so a picker here would do nothing.
+// unverified. Resolution is not exposed: a picker would need verified tokens in
+// `resolutionTokens`.
 const WAN_VIDEO_GEN_SECTIONS = {
   aspectRatio: {
     options: [
@@ -2054,6 +2056,7 @@ export const chatModels: ChatModel[] = [
       durationSeconds: 5,
       imageInput: "optional",
       // Probed: 720p only, $0.08/s, no resolution to send.
+      isAspectRatioSentWithImage: true,
       usdPerSecond: 0.08,
       ...SEEDANCE_VIDEO_GEN_SECTIONS,
     },
