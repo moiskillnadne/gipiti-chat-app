@@ -25,9 +25,8 @@ import {
   KLING_45_SLUG,
   MUSE_VIDEO_20_SLUG,
   NANO_BANANA_SLUG,
+  SEEDANCE_26_FLASH_SLUG,
   SEEDANCE_26_SLUG,
-  SEEDANCE_FAST_SLUG,
-  SEEDANCE_SLUG,
   VEO_SLUG,
   vpnBenefit,
 } from "./shared";
@@ -64,7 +63,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
       resultMeta: "5 секунд · 1920 × 1080 · 16:9 · со звуком",
       sample: {
         src: "/images/model-landings/kling-4-5/white-horse-snow.webp",
-        alt: "Кадр из ролика: белая лошадь бежит по заснеженной дороге через поле, справа деревянная изгородь, у горизонта низкое солнце",
+        alt: "Кадр из ролика: белая лошадь бежит по заснеженной дороге через поле, справа деревянная изгородь, над горизонтом золотистый свет низкого солнца",
         width: 1280,
         height: 720,
         video: {
@@ -82,12 +81,12 @@ export const klingaiVideoLandings: ModelLanding[] = [
       {
         icon: "video",
         title: "Одна модель для двух сценариев",
-        text: "Ролик по тексту и оживление картинки — в одной Kling 4.5. Для картинки подойдёт один файл JPEG или PNG.",
+        text: "Kling 4.5 снимает ролик по тексту и оживляет готовую картинку. Прикрепить можно одно изображение в JPEG или PNG, WebP не подойдёт.",
       },
       {
         icon: "ratio",
         title: "Три формата, 5 или 10 секунд",
-        text: "16:9, 9:16 и 1:1 — формат, длительность и качество выбираются в чате.",
+        text: "16:9, 9:16 и 1:1 — формат, длительность и качество выбираются в чате. Ролик из картинки повторяет её пропорции.",
       },
       vpnBenefit,
     ],
@@ -132,7 +131,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
       },
       {
         title: "Интернет-магазины",
-        text: "Фото товара превращается в короткий облёт камеры.",
+        text: "Из фото товара получается короткий ролик с облётом камеры.",
         userMessage:
           "Камера медленно объезжает флакон, блики скользят по стеклу 📎 perfume.jpg",
         aiReply: "**Черновик 480p** · облёт флакона, 1:1",
@@ -157,7 +156,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
       {
         question: "Что значит «предварительная версия»?",
         answer:
-          "Разработчик ещё не выпустил окончательный вариант, поэтому поведение модели может измениться, а сама она — стать недоступной. Kling 3.0 остаётся в GIPITI рядом.",
+          "Разработчик ещё не выпустил окончательный вариант, поэтому поведение модели может измениться, а сама она — стать недоступной. Kling 3.0 по-прежнему доступна в GIPITI.",
       },
       {
         question: "Чем 480p отличается от 1080p?",
@@ -167,7 +166,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
       {
         question: "Сколько длится ролик и долго ли ждать?",
         answer:
-          "5 или 10 секунд — выбираете перед запуском. Генерация обычно занимает до нескольких минут, готовое видео появится в чате.",
+          "5 или 10 секунд — выбираете перед запуском. Обычно это занимает полторы-три минуты, готовое видео появится в чате.",
       },
       ...sharedMediaFaq,
     ],
@@ -259,7 +258,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
       {
         question: "Есть ли модель Kling новее?",
         answer:
-          "Да, в GIPITI доступна Kling 4.5 в предварительной версии: её можно запустить по тексту или из картинки, в 480p или 1080p. Kling 3.0 остаётся на своём месте.",
+          "Да, в GIPITI доступна Kling 4.5 в предварительной версии: её можно запустить по тексту или из картинки, в 480p или 1080p. Kling 3.0 никуда не уходит: пользуйтесь той, что лучше подходит для задачи.",
       },
       ...sharedMediaFaq,
     ],
@@ -272,7 +271,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
       { name: "Kling 4.5", tag: "Видео", slug: KLING_45_SLUG },
       { name: "Kling 2.6", tag: "Видео", slug: KLING_26_SLUG },
       { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },
-      { name: "Seedance 2.0", tag: "Видео", slug: SEEDANCE_SLUG },
+      { name: "Seedance 2.6", tag: "Видео", slug: SEEDANCE_26_SLUG },
     ]),
   },
   {
@@ -360,7 +359,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
     otherModels: buildChips([
       { name: "Kling 3.0", tag: "Видео", slug: KLING_30_SLUG },
       { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },
-      { name: "Seedance 2.0", tag: "Видео", slug: SEEDANCE_SLUG },
+      { name: "Seedance 2.6", tag: "Видео", slug: SEEDANCE_26_SLUG },
       { name: "Nano Banana", tag: "Изображения", slug: NANO_BANANA_SLUG },
     ]),
   },
@@ -448,7 +447,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
       { name: "Kling 3.0", tag: "Видео", slug: KLING_30_SLUG },
       { name: "Kling 2.5 Turbo", tag: "Видео", slug: KLING_25_TURBO_SLUG },
       { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },
-      { name: "Seedance 2.0", tag: "Видео", slug: SEEDANCE_SLUG },
+      { name: "Seedance 2.6", tag: "Видео", slug: SEEDANCE_26_SLUG },
     ]),
   },
   {
@@ -526,7 +525,11 @@ export const klingaiVideoLandings: ModelLanding[] = [
     otherModels: buildChips([
       { name: "Kling 2.6", tag: "Видео", slug: KLING_26_SLUG },
       { name: "Kling 3.0", tag: "Видео", slug: KLING_30_SLUG },
-      { name: "Seedance 2.0 Fast", tag: "Видео", slug: SEEDANCE_FAST_SLUG },
+      {
+        name: "Seedance 2.6 Flash",
+        tag: "Видео",
+        slug: SEEDANCE_26_FLASH_SLUG,
+      },
       { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },
     ]),
   },
