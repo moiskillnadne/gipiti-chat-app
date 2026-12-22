@@ -5,6 +5,9 @@
  * std/pro mode, the text-to-video models offer 16:9/9:16/1:1 and take no image
  * input, and the image-to-video model requires an image and follows its
  * proportions instead of an aspect setting.
+ *
+ * Kling 4.5 is a preview and differs: one model for text and one optional image,
+ * 480p or 1080p instead of std/pro, six aspect ratios. Kling 3.0 stays current.
  */
 
 import { NEW_USER_BONUS_SHORT_RU } from "@/lib/marketing/landing-content";
@@ -19,7 +22,10 @@ import {
   KLING_26_SLUG,
   KLING_30_I2V_SLUG,
   KLING_30_SLUG,
+  KLING_45_SLUG,
+  MUSE_VIDEO_20_SLUG,
   NANO_BANANA_SLUG,
+  SEEDANCE_26_SLUG,
   SEEDANCE_FAST_SLUG,
   SEEDANCE_SLUG,
   VEO_SLUG,
@@ -34,6 +40,135 @@ const durationBenefit: LandingBenefit = {
 };
 
 export const klingaiVideoLandings: ModelLanding[] = [
+  {
+    kind: "video",
+    slug: KLING_45_SLUG,
+    modelId: "kling-4.5",
+    name: "Kling 4.5",
+    vendor: "Kling AI",
+    accent: "indigo",
+    badge: "Kling AI · Предварительная версия · Видео",
+    h1Top: "Kling 4.5 —",
+    h1Gradient: "видео со звуком в 480p и 1080p",
+    sub: `Новая модель Kling AI уже в GIPITI в предварительной версии — ролики со звуком по описанию или из вашей картинки, на 5 или 10 секунд: черновик в 480p или чистовик в 1080p. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    ctaMain: "Попробовать Kling 4.5",
+    metaTitle: "Kling 4.5 — нейросеть для видео в 1080p со звуком | GIPITI",
+    metaDescription:
+      "Kling 4.5 (preview) в GIPITI — видео со звуком по тексту или из картинки: 5 или 10 секунд, 480p для черновика и 1080p для финала. Без VPN, оплата картами РФ.",
+    heroMedia: {
+      userMessage:
+        "Белая лошадь скачет по кромке зимнего поля, из-под копыт летит снег, низкое солнце, камера летит рядом, топот и дыхание лошади",
+      aiIntro: "Готово — **ролик в 1080p** со звуком копыт:",
+      aspect: "16:9",
+      resultCaption: "Белая лошадь на зимнем поле · низкое солнце",
+      resultMeta: "5 секунд · 1920 × 1080 · 16:9 · со звуком",
+      sample: {
+        src: "/images/model-landings/kling-4-5/white-horse-snow.webp",
+        alt: "Кадр из ролика: белая лошадь бежит по заснеженной дороге через поле, справа деревянная изгородь, у горизонта низкое солнце",
+        width: 1280,
+        height: 720,
+        video: {
+          src: "/videos/model-landings/kling-4-5/white-horse-snow.mp4",
+          type: "video/mp4",
+        },
+      },
+    },
+    benefits: [
+      {
+        icon: "zap",
+        title: "Черновик и чистовик",
+        text: "480p стоит почти в четыре раза дешевле: проверьте на нём идею, а удачную сцену запустите в 1080p.",
+      },
+      {
+        icon: "video",
+        title: "Одна модель для двух сценариев",
+        text: "Ролик по тексту и оживление картинки — в одной Kling 4.5. Для картинки подойдёт один файл JPEG или PNG.",
+      },
+      {
+        icon: "ratio",
+        title: "Шесть форматов, 5 или 10 секунд",
+        text: "21:9, 16:9, 4:3, 1:1, 3:4 и 9:16 — формат, длительность и качество выбираются в чате.",
+      },
+      vpnBenefit,
+    ],
+    steps: buildVideoSteps(
+      "Kling 4.5",
+      "Опишите кадр, движение камеры и звуки — при желании прикрепите одну картинку. Выберите 480p или 1080p."
+    ),
+    audience: [
+      {
+        title: "Мастерские и ремесло",
+        text: "Крупные планы рук и материала для портфолио и соцсетей.",
+        userMessage:
+          "Крупный план: руки гончара поднимают вазу из мокрой глины на вращающемся круге, тёплый свет мастерской, мягкий гул круга",
+        aiReply: "**Ролик 1080p** · ваза на гончарном круге",
+        sample: {
+          src: "/images/model-landings/kling-4-5/potter-vase.webp",
+          alt: "Кадр из ролика: руки гончара тянутся к заготовке из мокрой глины на вращающемся круге в тёплом свете мастерской",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/kling-4-5/potter-vase.mp4",
+            type: "video/mp4",
+          },
+        },
+      },
+      {
+        title: "Рестораны и доставка",
+        text: "Вертикальный ролик о блюде на 10 секунд — без съёмочной смены.",
+        userMessage:
+          "Официант в уютном ресторане ставит на стол тарелку с пастой, посыпает сыром, поднимается пар, негромкая музыка и звон приборов, 9:16",
+        aiReply: "**Ролик 9:16** · паста с тёртым сыром",
+        sample: {
+          src: "/images/model-landings/kling-4-5/pasta-restaurant.webp",
+          alt: "Кадр из вертикального ролика: официант в жилете несёт тарелку пасты между столиками с белыми скатертями под тёплыми лампами",
+          width: 720,
+          height: 1280,
+          video: {
+            src: "/videos/model-landings/kling-4-5/pasta-restaurant.mp4",
+            type: "video/mp4",
+          },
+        },
+      },
+      // sample: perfume-orbit
+      {
+        title: "Интернет-магазины",
+        text: "Фото товара превращается в короткий облёт камеры.",
+        userMessage:
+          "Камера медленно объезжает флакон, блики скользят по стеклу 📎 perfume.jpg",
+        aiReply: "**Черновик 480p** · облёт флакона, 1:1",
+      },
+    ],
+    faq: [
+      {
+        question: "Что такое Kling 4.5?",
+        answer:
+          "Видеомодель Kling AI, которая создаёт ролики со звуком по тексту или из одной картинки. В GIPITI она доступна в предварительной версии, без VPN и с оплатой российскими картами.",
+      },
+      {
+        question: "Что значит «предварительная версия»?",
+        answer:
+          "Разработчик ещё не выпустил окончательный вариант, поэтому поведение модели может измениться, а сама она — стать недоступной. Kling 3.0 остаётся в GIPITI рядом.",
+      },
+      {
+        question: "Чем 480p отличается от 1080p?",
+        answer:
+          "480p — черновой режим: ролик 16:9 получается 848 × 480 и стоит почти в четыре раза дешевле. 1080p — для финальной версии, 16:9 выходит 1920 × 1080.",
+      },
+      {
+        question: "Сколько длится ролик и долго ли ждать?",
+        answer:
+          "5 или 10 секунд — выбираете перед запуском. Генерация обычно занимает до нескольких минут, готовое видео появится в чате.",
+      },
+      ...sharedMediaFaq,
+    ],
+    otherModels: buildChips([
+      { name: "Kling 3.0", tag: "Видео", slug: KLING_30_SLUG },
+      { name: "Seedance 2.6", tag: "Видео", slug: SEEDANCE_26_SLUG },
+      { name: "Meta Muse Video 2.0", tag: "Видео", slug: MUSE_VIDEO_20_SLUG },
+      { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },
+    ]),
+  },
   {
     kind: "video",
     slug: KLING_30_SLUG,
@@ -112,6 +247,11 @@ export const klingaiVideoLandings: ModelLanding[] = [
         answer:
           "Для этого есть отдельная модель — Kling 3.0 Image-to-Video: она принимает ваше изображение и оживляет его. Kling 3.0 работает только с текстовым описанием.",
       },
+      {
+        question: "Есть ли модель Kling новее?",
+        answer:
+          "Да, в GIPITI доступна Kling 4.5 в предварительной версии: её можно запустить по тексту или из картинки, в 480p или 1080p. Kling 3.0 остаётся на своём месте.",
+      },
       ...sharedMediaFaq,
     ],
     otherModels: buildChips([
@@ -120,6 +260,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
         tag: "Видео",
         slug: KLING_30_I2V_SLUG,
       },
+      { name: "Kling 4.5", tag: "Видео", slug: KLING_45_SLUG },
       { name: "Kling 2.6", tag: "Видео", slug: KLING_26_SLUG },
       { name: "Veo 3.1", tag: "Видео", slug: VEO_SLUG },
       { name: "Seedance 2.0", tag: "Видео", slug: SEEDANCE_SLUG },
