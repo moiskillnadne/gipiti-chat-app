@@ -86,10 +86,10 @@ describe("chargeUsage for API-key traffic", () => {
     // Act
     const result = await chargeUsage({ userId: "user-1", usdCost: 1 });
 
-    // Assert: $1 × 100 × 2 = 20 000 kopecks, chat markup, no key column.
-    expect(result?.amount).toBe(20_000);
+    // Assert: $1 × 100 × 1.5 = 15 000 kopecks, chat markup, no key column.
+    expect(result?.amount).toBe(15_000);
     expect(state.inserted[0].markup).toBe(USAGE_MARKUP.toString());
-    expect(state.inserted[0].markup).toBe("2");
+    expect(state.inserted[0].markup).toBe("1.5");
     expect("apiKeyId" in state.inserted[0]).toBe(false);
   });
 

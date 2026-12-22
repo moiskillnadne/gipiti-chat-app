@@ -2,10 +2,11 @@
 
 // Multiplier applied to the raw provider USD cost when charging a user's
 // balance: charge = providerUsdCost × liveFxRate × USAGE_MARKUP.
-export const USAGE_MARKUP = 2;
+export const USAGE_MARKUP = 1.5;
 
 // Traffic through an API key is charged providerUsdCost × liveFxRate ×
-// API_USAGE_MARKUP; the chat stays at USAGE_MARKUP.
+// API_USAGE_MARKUP. Equal to the chat today, but kept apart so that the two
+// can be priced differently.
 export const API_USAGE_MARKUP = 1.5;
 
 // Currency assigned to a new user's balance until support changes it.

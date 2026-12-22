@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
-import { API_USAGE_MARKUP } from "@/lib/billing/constants";
+import { API_USAGE_MARKUP, USAGE_MARKUP } from "@/lib/billing/constants";
 import { db } from "@/server/db/connection";
 import { apiKey, transaction } from "@/server/db/schema";
 import { createApiBudgetReserver } from "@/server/modules/billing/api-budget";
@@ -81,15 +81,15 @@ describe("a charge through an API key", () => {
     );
   });
 
-  it("leaves the key column empty and the markup at 2 for a chat charge", async () => {
+  it("leaves the key column empty and the chat markup for a chat charge", async () => {
     const userId = await seedUserWithBalance({ topupAmount: 100_000 });
 
     await chargeUsage({ userId, usdCost: 1 });
 
     const [debit] = await readTransactions(userId);
     expect(debit.apiKeyId).toBeNull();
-    expect(Number(debit.markup)).toBe(2);
-    expect(debit.amount).toBe(-20_000);
+    expect(Number(debit.markup)).toBe(USAGE_MARKUP);
+    expect(debit.amount).toBe(-15_000);
   });
 
   it("keeps the transaction and clears its key when the key row is deleted", async () => {
