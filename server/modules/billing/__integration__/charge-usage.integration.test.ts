@@ -17,11 +17,11 @@ import {
 } from "@/tests/integration/helpers";
 
 /**
- * With 100 RUB per USD and the x2 usage markup, 1 USD of provider cost is
- * charged as 200 RUB = 20 000 minor units.
+ * With 100 RUB per USD and the x1.5 usage markup, 1 USD of provider cost is
+ * charged as 150 RUB = 15 000 minor units.
  */
 const RUB_PER_USD = 100;
-const MINOR_UNITS_PER_USD_COST = 20_000;
+const MINOR_UNITS_PER_USD_COST = 15_000;
 
 /**
  * More charges at once than the pool has connections: a charge that needed a
@@ -50,16 +50,16 @@ describe("chargeUsage against a real database", () => {
       topupAmount: 30_000,
     });
 
-    // Act: 1 USD costs 20 000 minor units, more than the subscription pool.
+    // Act: 1 USD costs 15 000 minor units, more than the subscription pool.
     const result = await chargeUsage({ userId, usdCost: 1 });
 
     // Assert
     const balanceAfter = await readBalance(userId);
     expect(balanceAfter.subscriptionAmount).toBe(0);
-    expect(balanceAfter.topupAmount).toBe(15_000);
+    expect(balanceAfter.topupAmount).toBe(20_000);
     expect(result).toMatchObject({
       subscriptionBalanceAfter: 0,
-      topupBalanceAfter: 15_000,
+      topupBalanceAfter: 20_000,
     });
 
     const transactions = await readTransactions(userId);
@@ -68,7 +68,7 @@ describe("chargeUsage against a real database", () => {
       type: "usage_debit",
       amount: -MINOR_UNITS_PER_USD_COST,
       subscriptionBalanceAfter: 0,
-      topupBalanceAfter: 15_000,
+      topupBalanceAfter: 20_000,
       currencyCode: "RUB",
     });
   });
@@ -103,21 +103,21 @@ describe("chargeUsage against a real database", () => {
       topupAmount: 2000,
     });
 
-    // Act: 1 USD is 20 000 minor, the pools hold 5 000, the limit is 1 000 major.
+    // Act: 1 USD is 15 000 minor, the pools hold 5 000, the limit is 1 000 major.
     await chargeUsage({ userId, usdCost: 1, debtLimitMajorUnits: 1000 });
 
     // Assert
     const balanceAfter = await readBalance(userId);
     expect(balanceAfter.subscriptionAmount).toBe(0);
-    expect(balanceAfter.topupAmount).toBe(-15_000);
+    expect(balanceAfter.topupAmount).toBe(-10_000);
     const [debit] = await readTransactions(userId);
     expect(debit).toMatchObject({
       amount: -MINOR_UNITS_PER_USD_COST,
-      topupBalanceAfter: -15_000,
+      topupBalanceAfter: -10_000,
     });
     expect(debit.metadata).toEqual({
       requestedAmount: MINOR_UNITS_PER_USD_COST,
-      debtAmount: 15_000,
+      debtAmount: 10_000,
     });
   });
 
@@ -125,7 +125,7 @@ describe("chargeUsage against a real database", () => {
     // Arrange
     const userId = await seedUserWithBalance({ topupAmount: 2000 });
 
-    // Act: 10 USD is 200 000 minor, the limit 100 000.
+    // Act: 10 USD is 150 000 minor, the limit 100 000.
     await chargeUsage({ userId, usdCost: 10, debtLimitMajorUnits: 1000 });
 
     // Assert
@@ -134,7 +134,7 @@ describe("chargeUsage against a real database", () => {
     expect(debit.amount).toBe(-102_000);
     expect(debit.metadata).toMatchObject({
       debtAmount: 100_000,
-      shortfallAmount: 98_000,
+      shortfallAmount: 48_000,
     });
   });
 
@@ -142,9 +142,9 @@ describe("chargeUsage against a real database", () => {
     // Arrange
     const userId = await seedUserWithBalance({ topupAmount: 0 });
 
-    // Act: 3 USD = 60 000 minor twice; the second finds -60 000, room 40 000.
-    await chargeUsage({ userId, usdCost: 3, debtLimitMajorUnits: 1000 });
-    await chargeUsage({ userId, usdCost: 3, debtLimitMajorUnits: 1000 });
+    // Act: 4 USD = 60 000 minor twice; the second finds -60 000, room 40 000.
+    await chargeUsage({ userId, usdCost: 4, debtLimitMajorUnits: 1000 });
+    await chargeUsage({ userId, usdCost: 4, debtLimitMajorUnits: 1000 });
 
     // Assert
     expect((await readBalance(userId)).topupAmount).toBe(-100_000);

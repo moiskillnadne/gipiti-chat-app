@@ -38,7 +38,7 @@ describe("minorUnitsToUsd", () => {
     // Arrange: rates and markups with awkward binary fractions, minor units
     // from 1 to a very large hold, and currencies with 0, 2 and 3 decimals.
     const fxRates = [0.0123, 1, 7.31, 89.4567, 91.123_456_78, 1234.5];
-    const markups = [1.5, USAGE_MARKUP, 1.1];
+    const markups = [2, USAGE_MARKUP, 1.1];
     const minorUnitsList = [0, 2, 3];
     const amounts = [1, 2, 3, 7, 99, 100, 101, 12_345, 999_999, 5_000_000_001];
 

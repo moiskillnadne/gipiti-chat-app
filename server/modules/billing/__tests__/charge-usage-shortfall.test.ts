@@ -60,7 +60,7 @@ describe("chargeUsage shortfall", () => {
   });
 
   it("records the uncharged remainder when the cost exceeds the balance", async () => {
-    // Arrange: $1 × 100 × markup = 200 RUB = 20 000 kopecks against 5 000.
+    // Arrange: $1 × 100 × markup = 150 RUB = 15 000 kopecks against 5 000.
     state.row = {
       userId: "user-1",
       currencyCode: "RUB",
@@ -119,8 +119,8 @@ describe("chargeUsage shortfall", () => {
     });
 
     // Assert
-    expect(result?.amount).toBe(20_000);
-    expect(result?.topupBalanceAfter).toBe(-18_000);
+    expect(result?.amount).toBe(15_000);
+    expect(result?.topupBalanceAfter).toBe(-13_000);
     vi.restoreAllMocks();
   });
 
