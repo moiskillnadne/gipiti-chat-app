@@ -817,6 +817,10 @@ export const upload = pgTable(
     // Set in the transaction that makes a project file from the upload: an
     // upload becomes a file once, even if that file is deleted later.
     attachedAt: timestamp("attached_at"),
+    // Set by the first `complete` that found no blob: such an upload no longer
+    // waits for its bytes and does not count toward the pending cap, but stays
+    // `pending`.
+    bytesMissingAt: timestamp("bytes_missing_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

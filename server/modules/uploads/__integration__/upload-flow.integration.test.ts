@@ -404,6 +404,61 @@ describe("starting, sending and completing an upload", () => {
     expect(otherUser.status).toBe("started");
   });
 
+  it("lets as many new uploads start as completes found no blob for waiting ones", async () => {
+    // Arrange
+    const userId = await newUser();
+    const waiting: StartedUpload[] = [];
+    for (let counter = 0; counter < 20; counter += 1) {
+      waiting.push(await startUpload({ userId, filename: `f${counter}.csv` }));
+    }
+    const withoutBytes = waiting.slice(0, 3);
+
+    // Act
+    for (const { uploadId } of withoutBytes) {
+      await completeUpload({ userId, uploadId });
+    }
+    for (let counter = 0; counter < withoutBytes.length; counter += 1) {
+      await startUpload({ userId, filename: `again${counter}.csv` });
+    }
+    const refused = await initiateUpload({
+      userId,
+      purpose: "chat_attachment",
+      filename: "one-more.csv",
+      sizeBytes: 10,
+      isBehindUploadFront: false,
+    });
+
+    // Assert
+    expect(refused).toEqual({ status: "too_many_pending" });
+  });
+
+  it("releases no waiting upload when the store fails on complete", async () => {
+    // Arrange
+    const userId = await newUser();
+    const waiting: StartedUpload[] = [];
+    for (let counter = 0; counter < 20; counter += 1) {
+      waiting.push(await startUpload({ userId, filename: `f${counter}.csv` }));
+    }
+    store.failNextCalls(1);
+
+    // Act
+    const failed = await completeUpload({
+      userId,
+      uploadId: waiting[0].uploadId,
+    });
+    const refused = await initiateUpload({
+      userId,
+      purpose: "chat_attachment",
+      filename: "one-more.csv",
+      sizeBytes: 10,
+      isBehindUploadFront: false,
+    });
+
+    // Assert
+    expect(failed).toEqual({ status: "store_unavailable" });
+    expect(refused).toEqual({ status: "too_many_pending" });
+  });
+
   it("is not found for another user's upload and leaves it pending", async () => {
     // Arrange
     const ownerId = await newUser();
@@ -432,11 +487,13 @@ describe("starting, sending and completing an upload", () => {
 
     // Act
     const early = await completeUpload({ userId, uploadId: started.uploadId });
+    const statusAfterEarly = (await readUpload(started.uploadId)).status;
     await sendAsClient(started.request, Buffer.from("a;b", "utf8"));
     const late = await completeUpload({ userId, uploadId: started.uploadId });
 
     // Assert
     expect(early).toEqual({ status: "bytes_not_there" });
+    expect(statusAfterEarly).toBe("pending");
     expect(late.status).toBe("ready");
   });
 
