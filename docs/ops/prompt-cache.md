@@ -66,11 +66,17 @@ in order of first use, never inputs or outputs).
 `app/(chat)/api/chat/_lib/__tests__/prompt-prefix.test.ts` guards the prefix: the
 request of turn N must be a prefix of the request of turn N+1.
 
-The last step of a turn that used all its steps may not call tools. For Anthropic the
-request keeps the tool definitions and sends `toolChoice: "none"`, so that step still reads
-the cache (probed 2026-12-22 on Opus 5.6, Sonnet 5.6, Sonnet 5.5, Opus 4.8 and Fable 5.2);
-other providers get no tools, so their last step can show a low read
-(`app/(chat)/api/chat/_lib/final-step.ts`).
+The last step of a turn that used all its steps may not call tools. For Anthropic and
+OpenAI the request keeps the tool definitions and sends `toolChoice: "none"`, so that step
+still reads the cache (probed through the gateway on 2026-12-22 and 2026-12-23). Gemini gets
+no tools: `none` loses its cache too, and it may call a tool anyway, which fails the turn.
+Other providers were not probed and get no tools as well. Without tools the last step can
+show a low read (`app/(chat)/api/chat/_lib/final-step.ts`).
+
+Anthropic's docs say a `tool_choice` change invalidates the messages cache. Measured through
+the gateway, `none` does not (the last step read everything the step before it had read and
+written), so do not "fix" it from the docs: probe first. The numbers are in
+`docs/plans/2026-12-23-keep-the-prompt-cache-on-the-last-step-of-a-turn.md`.
 
 ## Per provider
 
