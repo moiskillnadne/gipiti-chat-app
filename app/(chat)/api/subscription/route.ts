@@ -1,15 +1,15 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   VALID_REASON_CODES,
   validateReasonCodes,
 } from "@/lib/subscription/cancellation-reasons";
 import { db } from "@/server/db/connection";
-import { subscription, userSubscription } from "@/server/db/schema";
-import {
-  cancelSubscription,
-  getSubscription,
-} from "@/server/integrations/cloudpayments/cloudpayments";
+import { subscription, type UserSubscription } from "@/server/db/schema";
 import { auth } from "@/server/modules/auth/next-auth";
+import {
+  type CancelSubscriptionResult,
+  cancelSubscription,
+} from "@/server/modules/subscription/cancel-subscription";
 import { saveCancellationFeedback } from "@/server/modules/subscription/queries/save-cancellation-feedback";
 
 type CancellationFeedback = {
@@ -24,6 +24,25 @@ type CancelRequestBody = {
 /** Same error code as `subscription/resume` returns for a provider failure. */
 const PAYMENT_PROVIDER_ERROR = "payment_provider_error";
 
+type CancelFailureKind = Exclude<CancelSubscriptionResult["kind"], "cancelled">;
+
+const CANCEL_FAILURES: Record<
+  CancelFailureKind,
+  { status: number; error: string }
+> = {
+  not_found: { status: 404, error: "No active subscription found" },
+  provider_refused: {
+    status: 502,
+    error: "CloudPayments cancellation failed",
+  },
+  provider_not_confirmed: {
+    status: 502,
+    error: "CloudPayments did not confirm cancellation",
+  },
+  provider_error: { status: 502, error: PAYMENT_PROVIDER_ERROR },
+  failed: { status: 500, error: "Failed to cancel subscription" },
+};
+
 // There is deliberately no POST handler here. A subscription becomes active only
 // through the CloudPayments `pay` webhook, after a payment (GIPITI-119).
 
@@ -34,6 +53,45 @@ function calculateDaysSince(startDate: Date): number {
   const now = new Date();
   const diffTime = Math.abs(now.getTime() - startDate.getTime());
   return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+}
+
+/** Save the feedback of a cancellation; a failure here never fails the cancel. */
+async function saveFeedback(
+  userId: string,
+  cancelled: UserSubscription,
+  feedback: CancellationFeedback
+): Promise<void> {
+  try {
+    // Resolve catalog metadata (code + billing period) for feedback context.
+    const [catalogEntry] = await db
+      .select({
+        code: subscription.code,
+        billingPeriod: subscription.billingPeriod,
+      })
+      .from(subscription)
+      .where(eq(subscription.id, cancelled.subscriptionId))
+      .limit(1);
+
+    await saveCancellationFeedback({
+      userId,
+      subscriptionId: cancelled.id,
+      reasons: feedback.reasons,
+      additionalFeedback: feedback.additionalFeedback,
+      planName: catalogEntry?.code,
+      billingPeriod: catalogEntry?.billingPeriod,
+      subscriptionDurationDays: calculateDaysSince(cancelled.createdAt),
+    });
+
+    console.log("[Subscription:Cancel] feedback saved", {
+      userId,
+      reasons: feedback.reasons,
+    });
+  } catch (feedbackError) {
+    console.error(
+      "[Subscription:Cancel] failed to save cancellation feedback",
+      { userId, error: feedbackError }
+    );
+  }
 }
 
 /**
@@ -49,11 +107,17 @@ export async function DELETE(request: Request) {
   let feedback: CancellationFeedback | undefined;
   try {
     const body: CancelRequestBody = await request.json();
-    feedback = body.feedback;
+    // A body without a `reasons` array must not throw after the cancel succeeded.
+    feedback = body.feedback && {
+      ...body.feedback,
+      reasons: Array.isArray(body.feedback.reasons)
+        ? body.feedback.reasons
+        : [],
+    };
 
     // Validate reason codes if provided
     if (
-      feedback?.reasons &&
+      feedback &&
       feedback.reasons.length > 0 &&
       !validateReasonCodes(feedback.reasons)
     ) {
@@ -73,127 +137,27 @@ export async function DELETE(request: Request) {
     feedback = undefined;
   }
 
-  try {
-    const subscriptions = await db
-      .select()
-      .from(userSubscription)
-      .where(
-        and(
-          eq(userSubscription.userId, session.user.id),
-          eq(userSubscription.status, "active")
-        )
-      )
-      .limit(1);
+  const result = await cancelSubscription({ userId: session.user.id });
 
-    if (subscriptions.length === 0) {
-      return Response.json(
-        { error: "No active subscription found" },
-        { status: 404 }
-      );
-    }
-
-    const activeSubscription = subscriptions[0];
-
-    // Resolve catalog metadata (code + billing period) for feedback context.
-    const [catalogEntry] = await db
-      .select({
-        code: subscription.code,
-        billingPeriod: subscription.billingPeriod,
-      })
-      .from(subscription)
-      .where(eq(subscription.id, activeSubscription.subscriptionId))
-      .limit(1);
-
-    if (activeSubscription.externalSubscriptionId) {
-      try {
-        const cancelResponse = await cancelSubscription(
-          activeSubscription.externalSubscriptionId
-        );
-
-        if (!cancelResponse.Success) {
-          return Response.json(
-            { error: "CloudPayments cancellation failed" },
-            { status: 502 }
-          );
-        }
-
-        const statusResponse = await getSubscription(
-          activeSubscription.externalSubscriptionId
-        );
-
-        const isCancelled =
-          statusResponse.Success && statusResponse.Model.Status === "Cancelled";
-
-        if (!isCancelled) {
-          return Response.json(
-            { error: "CloudPayments did not confirm cancellation" },
-            { status: 502 }
-          );
-        }
-      } catch (error) {
-        // The provider did not answer, so nobody knows whether it will keep
-        // charging. Marking the subscription cancelled here would tell the
-        // user it is over while the card may still be billed: stop, change
-        // nothing locally, and let the user try again.
-        console.error("Failed to cancel CloudPayments subscription:", error);
-        return Response.json(
-          { error: PAYMENT_PROVIDER_ERROR },
-          { status: 502 }
-        );
-      }
-    }
-
-    const now = new Date();
-
-    // Save cancellation feedback if provided
-    if (
-      feedback &&
-      (feedback.reasons.length > 0 || feedback.additionalFeedback)
-    ) {
-      try {
-        const subscriptionDurationDays = calculateDaysSince(
-          activeSubscription.createdAt
-        );
-
-        await saveCancellationFeedback({
-          userId: session.user.id,
-          subscriptionId: activeSubscription.id,
-          reasons: feedback.reasons,
-          additionalFeedback: feedback.additionalFeedback,
-          planName: catalogEntry?.code,
-          billingPeriod: catalogEntry?.billingPeriod,
-          subscriptionDurationDays,
-        });
-
-        console.log(
-          "Cancellation feedback saved for user:",
-          session.user.id,
-          "reasons:",
-          feedback.reasons
-        );
-      } catch (feedbackError) {
-        // Log but don't fail the cancellation if feedback save fails
-        console.error("Failed to save cancellation feedback:", feedbackError);
-      }
-    }
-
-    await db
-      .update(userSubscription)
-      .set({
-        cancelAtPeriodEnd: true,
-        cancelledAt: now,
-      })
-      .where(eq(userSubscription.id, activeSubscription.id));
-
-    return Response.json({
-      success: true,
-      message: "Subscription cancelled successfully. Access until period end.",
-    });
-  } catch (error) {
-    console.error("Failed to cancel subscription:", error);
-    return Response.json(
-      { error: "Failed to cancel subscription" },
-      { status: 500 }
-    );
+  if (result.kind !== "cancelled") {
+    const failure = CANCEL_FAILURES[result.kind];
+    return Response.json({ error: failure.error }, { status: failure.status });
   }
+
+  // Save cancellation feedback if provided
+  if (
+    feedback &&
+    (feedback.reasons.length > 0 || feedback.additionalFeedback)
+  ) {
+    await saveFeedback(session.user.id, result.subscription, feedback);
+  }
+
+  return Response.json({
+    success: true,
+    outcome: result.outcome,
+    message:
+      result.outcome === "closed"
+        ? "Subscription cancelled successfully."
+        : "Subscription cancelled successfully. Access until period end.",
+  });
 }

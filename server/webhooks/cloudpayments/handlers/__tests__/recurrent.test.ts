@@ -140,3 +140,30 @@ describe("handleRecurrentWebhook, Active status", () => {
     expect(resetSubscriptionPool).toHaveBeenCalledOnce();
   });
 });
+
+describe("handleRecurrentWebhook, a cancelled row", () => {
+  beforeEach(() => {
+    selectResults.length = 0;
+    updateSet.mockClear();
+    vi.spyOn(console, "log").mockReturnValue(undefined);
+    vi.spyOn(console, "warn").mockReturnValue(undefined);
+  });
+
+  it.each(["Cancelled", "Expired", "PastDue", "Rejected"])(
+    "ignores a %s notification",
+    async (status) => {
+      // Arrange
+      selectResults.push([{ id: "us-1", status: "cancelled" }]);
+
+      // Act
+      const response = await handleRecurrentWebhook({
+        ...payload,
+        Status: status,
+      } as CloudPaymentsRecurrentWebhook);
+
+      // Assert
+      expect(await response.json()).toEqual({ code: 0 });
+      expect(updateSet).not.toHaveBeenCalled();
+    }
+  );
+});

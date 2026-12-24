@@ -13,6 +13,7 @@ import { getMinorUnits } from "@/server/modules/billing/currencies";
 import type { BalanceViewState } from "@/server/modules/subscription/subscription-state";
 import dash from "../_components/dashboard.module.css";
 import { getPriceSuffix, toBillingPeriodKey } from "../_lib/billing-period";
+import { isPaidPeriodOver } from "../_lib/cancel-texts";
 import { formatMoneyOrDash } from "../_lib/format-money";
 import { loadManagePageData } from "../_lib/load-manage-page-data";
 import { CancelledBanner } from "./_components/cancelled-banner";
@@ -92,6 +93,11 @@ export default async function ManageSubscriptionPage() {
     subAmount,
     topupAmount,
     cardMask,
+    isPeriodOver: isPaidPeriodOver({
+      state: subscription.state,
+      periodEnd,
+      now: new Date(),
+    }),
   };
 
   const resumeData: ResumeDialogData = {

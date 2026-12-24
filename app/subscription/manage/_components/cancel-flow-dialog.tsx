@@ -5,7 +5,9 @@ import { useCallback, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useTranslations } from "@/lib/i18n/translate";
+import type { CancelOutcome } from "@/server/modules/subscription/cancel-subscription";
 import tu from "../../_components/top-up.module.css";
+import { parseCancelOutcome } from "../../_lib/cancel-texts";
 import {
   CancelConfirmStage,
   CancelDoneStage,
@@ -40,6 +42,7 @@ export function CancelFlowDialog({
   const t = useTranslations("auth.subscription.manage.cancel");
 
   const [stage, setStage] = useState<CancelStage>(INITIAL_STAGE);
+  const [outcome, setOutcome] = useState<CancelOutcome | null>(null);
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
@@ -70,6 +73,9 @@ export function CancelFlowDialog({
       if (!res.ok) {
         throw new Error(`Cancel request failed with status ${res.status}`);
       }
+      // The cancel went through: an unreadable body must not read as a failure.
+      const body: unknown = await res.json().catch(() => null);
+      setOutcome(parseCancelOutcome(body));
       setStage({ name: "survey", isSubmitting: false });
     } catch {
       setStage({ name: "confirm", isSubmitting: false, hasError: true });
@@ -138,6 +144,7 @@ export function CancelFlowDialog({
             <CancelDoneStage
               data={data}
               onDone={() => handleOpenChange(false)}
+              outcome={outcome}
             />
           )}
         </div>
