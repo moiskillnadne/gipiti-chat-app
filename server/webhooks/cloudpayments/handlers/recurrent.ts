@@ -161,6 +161,16 @@ export async function handleRecurrentWebhook(
     return Response.json({ code: 0 });
   }
 
+  // A row we already closed (e.g. after a full refund or a user's cancel) must
+  // stay closed: our own recurrent cancel triggers a Cancelled notification
+  // right after, and an out-of-order PastDue or Rejected must not reopen it.
+  if (userSub.status === "cancelled") {
+    console.log(
+      `[CloudPayments:Recurrent] Subscription ${userSub.id} already cancelled; ignoring ${Status}`
+    );
+    return Response.json({ code: 0 });
+  }
+
   if (Status === "PastDue") {
     await db
       .update(userSubscription)
@@ -170,17 +180,6 @@ export async function handleRecurrentWebhook(
       })
       .where(eq(userSubscription.id, userSub.id));
 
-    return Response.json({ code: 0 });
-  }
-
-  // A row we already closed (e.g. after a full refund) must stay closed: our
-  // own recurrent cancel triggers a Cancelled notification right after.
-  const isAlreadyCancelled = userSub.status === "cancelled";
-
-  if ((Status === "Cancelled" || Status === "Expired") && isAlreadyCancelled) {
-    console.log(
-      `[CloudPayments:Recurrent] Subscription ${userSub.id} already cancelled; ignoring ${Status}`
-    );
     return Response.json({ code: 0 });
   }
 

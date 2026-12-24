@@ -18,6 +18,9 @@ export async function ManageFooterStrip({
   resumeData,
 }: ManageFooterStripProps) {
   const t = await getTranslations("auth.subscription.manage.strip");
+  const cancelBodyKey = cancelData.isPeriodOver
+    ? "cancelBodyEnded"
+    : "cancelBody";
 
   return (
     <div className={styles.strip}>
@@ -26,7 +29,7 @@ export async function ManageFooterStrip({
         <span>
           {isCancelled
             ? t("resumeBody", { date: dateFull })
-            : t("cancelBody", { date: dateFull })}
+            : t(cancelBodyKey, { date: dateFull })}
         </span>
       </div>
       {isCancelled ? (

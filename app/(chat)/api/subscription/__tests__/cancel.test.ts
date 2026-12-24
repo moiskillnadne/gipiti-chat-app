@@ -5,33 +5,40 @@ const mocks = vi.hoisted(() => ({
   /** Rows returned by each `db.select()` chain, in call order. */
   selectResults: [] as unknown[][],
   updateSet: vi.fn(),
+  /** Rows returned by `update().returning()`, in call order. */
+  returningResults: [] as unknown[][],
   cancelSubscription: vi.fn(),
   getSubscription: vi.fn(),
   saveCancellationFeedback: vi.fn(),
+  assignFreePlan: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/modules/auth/next-auth", () => ({ auth: mocks.auth }));
 vi.mock("@/server/db/connection", () => {
+  const limit = () => Promise.resolve(mocks.selectResults.shift() ?? []);
   const select = () => ({
     from: () => ({
-      where: () => ({
-        limit: () => Promise.resolve(mocks.selectResults.shift() ?? []),
-      }),
+      where: () => ({ limit, orderBy: limit }),
     }),
   });
   const update = () => ({
     set: (values: Record<string, unknown>) => {
       mocks.updateSet(values);
-      return { where: () => Promise.resolve() };
+      return {
+        where: () =>
+          Object.assign(Promise.resolve(), {
+            returning: () =>
+              Promise.resolve(mocks.returningResults.shift() ?? []),
+          }),
+      };
     },
   });
 
   return { db: { select, update } };
 });
-vi.mock("@/server/modules/billing/balance", () => ({ getBalance: vi.fn() }));
-vi.mock("@/server/modules/billing/subscriptions", () => ({
-  getActiveStatusSubscription: vi.fn(),
+vi.mock("@/server/modules/subscription/subscription-init", () => ({
+  assignFreePlan: mocks.assignFreePlan,
 }));
 vi.mock(
   "@/server/modules/subscription/queries/save-cancellation-feedback",
@@ -60,6 +67,8 @@ const ACTIVE_SUBSCRIPTION = {
 
 const CATALOG_ENTRY = { code: "pro", billingPeriod: "monthly" };
 
+const DAY_MS = 86_400_000;
+
 const cancelRequest = (body?: unknown): Request =>
   new Request("http://localhost/api/subscription", {
     method: "DELETE",
@@ -77,10 +86,31 @@ const givenActiveSubscription = (
   );
 };
 
+const givenPastDueSubscription = (periodEndInDays: number): void => {
+  const row = {
+    ...ACTIVE_SUBSCRIPTION,
+    status: "past_due",
+    cancelledAt: null,
+    currentPeriodEnd: new Date(Date.now() + periodEndInDays * DAY_MS),
+  };
+  mocks.selectResults.push([row], [CATALOG_ENTRY]);
+  if (periodEndInDays < 0) {
+    mocks.returningResults.push([{ ...row, status: "cancelled" }]);
+  }
+};
+
+const givenProviderStatus = (status: string): void => {
+  mocks.getSubscription.mockResolvedValue({
+    Success: true,
+    Model: { Status: status },
+  });
+};
+
 describe("DELETE /api/subscription", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.selectResults.length = 0;
+    mocks.returningResults.length = 0;
     mocks.auth.mockResolvedValue({ user: { id: USER_ID } });
     mocks.cancelSubscription.mockResolvedValue({ Success: true });
     mocks.getSubscription.mockResolvedValue({
@@ -89,6 +119,7 @@ describe("DELETE /api/subscription", () => {
     });
     vi.spyOn(console, "error").mockReturnValue(undefined);
     vi.spyOn(console, "log").mockReturnValue(undefined);
+    vi.spyOn(console, "warn").mockReturnValue(undefined);
   });
 
   it("returns 401 without a session", async () => {
@@ -104,7 +135,7 @@ describe("DELETE /api/subscription", () => {
     expect(mocks.updateSet).not.toHaveBeenCalled();
   });
 
-  it("returns 404 when the user has no active subscription", async () => {
+  it("returns 404 and logs the user id when there is nothing to cancel", async () => {
     // Arrange
     mocks.selectResults.push([]);
 
@@ -114,6 +145,10 @@ describe("DELETE /api/subscription", () => {
     // Assert
     expect(response.status).toBe(404);
     expect(mocks.updateSet).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledWith("[Subscription:Cancel] refused", {
+      userId: USER_ID,
+      reason: "not_found",
+    });
   });
 
   it("returns 502 and cancels nothing locally when the provider call throws", async () => {
@@ -153,13 +188,16 @@ describe("DELETE /api/subscription", () => {
     // Arrange
     givenActiveSubscription();
     mocks.cancelSubscription.mockResolvedValue({ Success: false });
+    givenProviderStatus("Active");
 
     // Act
     const response = await DELETE(cancelRequest());
 
     // Assert
     expect(response.status).toBe(502);
-    expect(mocks.getSubscription).not.toHaveBeenCalled();
+    expect(await response.json()).toEqual({
+      error: "CloudPayments cancellation failed",
+    });
     expect(mocks.updateSet).not.toHaveBeenCalled();
   });
 
@@ -232,6 +270,184 @@ describe("DELETE /api/subscription", () => {
         planName: CATALOG_ENTRY.code,
         billingPeriod: CATALOG_ENTRY.billingPeriod,
       })
+    );
+  });
+
+  it.each(["Rejected", "Expired"])(
+    "accepts a recurrent the provider reports as %s, even when the cancel call fails",
+    async (status) => {
+      // Arrange
+      givenActiveSubscription();
+      mocks.cancelSubscription.mockResolvedValue({ Success: false });
+      givenProviderStatus(status);
+
+      // Act
+      const response = await DELETE(cancelRequest());
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(mocks.updateSet).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("closes a past-due subscription whose paid period is over", async () => {
+    // Arrange
+    givenPastDueSubscription(-2);
+
+    // Act
+    const response = await DELETE(cancelRequest());
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(mocks.updateSet).toHaveBeenCalledTimes(1);
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "cancelled", cancelAtPeriodEnd: true })
+    );
+    expect(mocks.assignFreePlan).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it("schedules a past-due subscription whose paid period is still running", async () => {
+    // Arrange
+    givenPastDueSubscription(2);
+
+    // Act
+    const response = await DELETE(cancelRequest());
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(mocks.updateSet).toHaveBeenCalledWith({
+      status: "active",
+      cancelAtPeriodEnd: true,
+      cancelledAt: expect.any(Date),
+      updatedAt: expect.any(Date),
+    });
+    expect(mocks.assignFreePlan).not.toHaveBeenCalled();
+  });
+
+  it("returns 502 and writes nothing when the recurrent stays PastDue", async () => {
+    // Arrange
+    givenPastDueSubscription(-2);
+    givenProviderStatus("PastDue");
+
+    // Act
+    const response = await DELETE(cancelRequest());
+
+    // Assert
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error: "CloudPayments did not confirm cancellation",
+    });
+    expect(mocks.updateSet).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(
+      "[Subscription:Cancel] refused",
+      {
+        userId: USER_ID,
+        subscriptionId: ACTIVE_SUBSCRIPTION.id,
+        status: "past_due",
+        externalSubscriptionId: EXTERNAL_SUBSCRIPTION_ID,
+        reason: "provider_not_confirmed",
+        providerStatus: "PastDue",
+      }
+    );
+  });
+
+  it("returns 502 and writes nothing when the provider throws for a past-due row", async () => {
+    // Arrange
+    givenPastDueSubscription(-2);
+    mocks.cancelSubscription.mockRejectedValue(new Error("network down"));
+
+    // Act
+    const response = await DELETE(cancelRequest());
+
+    // Assert
+    expect(response.status).toBe(502);
+    expect(mocks.updateSet).not.toHaveBeenCalled();
+    expect(mocks.assignFreePlan).not.toHaveBeenCalled();
+  });
+
+  it("still answers 200 and logs when assigning the free plan fails", async () => {
+    // Arrange
+    givenPastDueSubscription(-2);
+    const failure = new Error("balance locked");
+    mocks.assignFreePlan.mockRejectedValue(failure);
+
+    // Act
+    const response = await DELETE(cancelRequest());
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(console.error).toHaveBeenCalledWith(
+      "[Subscription:Cancel] failed to assign the free plan",
+      { userId: USER_ID, error: failure }
+    );
+  });
+
+  it("stops every recurrent before closing the leftover past-due row", async () => {
+    // Arrange
+    mocks.selectResults.push(
+      [
+        {
+          ...ACTIVE_SUBSCRIPTION,
+          id: "user-subscription-old",
+          status: "past_due",
+          externalSubscriptionId: "sc_old",
+        },
+        ACTIVE_SUBSCRIPTION,
+      ],
+      [CATALOG_ENTRY]
+    );
+
+    // Act
+    const response = await DELETE(cancelRequest());
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(mocks.cancelSubscription.mock.calls).toEqual([
+      [EXTERNAL_SUBSCRIPTION_ID],
+      ["sc_old"],
+    ]);
+    expect(mocks.updateSet.mock.calls).toEqual([
+      [expect.objectContaining({ status: "cancelled" })],
+      [{ cancelAtPeriodEnd: true, cancelledAt: expect.any(Date) }],
+    ]);
+    expect(console.log).toHaveBeenCalledWith(
+      "[Subscription:Cancel] cancelled",
+      expect.objectContaining({
+        providerStatuses: ["Cancelled", "Cancelled"],
+      })
+    );
+  });
+
+  it.each([
+    { periodEndInDays: -2, outcome: "closed" },
+    { periodEndInDays: 2, outcome: "scheduled" },
+  ])(
+    "answers with the outcome $outcome",
+    async ({ periodEndInDays, outcome }) => {
+      // Arrange
+      givenPastDueSubscription(periodEndInDays);
+
+      // Act
+      const response = await DELETE(cancelRequest());
+
+      // Assert
+      expect(await response.json()).toMatchObject({ success: true, outcome });
+    }
+  );
+
+  it("accepts feedback without a reasons array", async () => {
+    // Arrange
+    givenActiveSubscription();
+
+    // Act
+    const response = await DELETE(
+      cancelRequest({ feedback: { additionalFeedback: "Дорого" } })
+    );
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(mocks.saveCancellationFeedback).toHaveBeenCalledWith(
+      expect.objectContaining({ reasons: [], additionalFeedback: "Дорого" })
     );
   });
 });

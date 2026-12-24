@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "@/lib/i18n/translate";
 import { CANCELLATION_REASONS } from "@/lib/subscription/cancellation-reasons";
+import type { CancelOutcome } from "@/server/modules/subscription/cancel-subscription";
 import dash from "../../_components/dashboard.module.css";
 import {
   CardIcon,
@@ -12,6 +13,7 @@ import {
   XIcon,
 } from "../../_components/icons";
 import tu from "../../_components/top-up.module.css";
+import { pickCancelDoneKeys } from "../../_lib/cancel-texts";
 import styles from "./manage.module.css";
 import type { CancelDialogData } from "./manage-types";
 
@@ -57,14 +59,26 @@ export function CancelConfirmStage({
       </div>
 
       <div className={styles.conseq}>
-        <div className={styles.conseqRow}>
-          <CheckIcon />
-          <span>{t("rowAccess", { date: data.dateFull })}</span>
-        </div>
+        {data.isPeriodOver ? (
+          <div className={`${styles.conseqRow} ${styles.conseqWarn}`}>
+            <WarnIcon />
+            <span>{t("rowAccessEnded", { date: data.dateFull })}</span>
+          </div>
+        ) : (
+          <div className={styles.conseqRow}>
+            <CheckIcon />
+            <span>{t("rowAccess", { date: data.dateFull })}</span>
+          </div>
+        )}
         <div className={`${styles.conseqRow} ${styles.conseqWarn}`}>
           <WarnIcon />
           <span>
-            {t("rowBurn", { amount: data.subAmount, date: data.dateShort })}
+            {data.isPeriodOver
+              ? t("rowBurnEnded", { amount: data.subAmount })
+              : t("rowBurn", {
+                  amount: data.subAmount,
+                  date: data.dateShort,
+                })}
           </span>
         </div>
         {data.topupAmount !== null && (
@@ -102,7 +116,9 @@ export function CancelConfirmStage({
         </button>
       </div>
 
-      <div className={tu.fine}>{t("fine")}</div>
+      <div className={tu.fine}>
+        {data.isPeriodOver ? t("fineEnded") : t("fine")}
+      </div>
     </>
   );
 }
@@ -180,11 +196,21 @@ export function CancelSurveyStage({
 
 type CancelDoneStageProps = {
   data: CancelDialogData;
+  outcome: CancelOutcome | null;
   onDone: () => void;
 };
 
-export function CancelDoneStage({ data, onDone }: CancelDoneStageProps) {
+export function CancelDoneStage({
+  data,
+  outcome,
+  onDone,
+}: CancelDoneStageProps) {
   const t = useTranslations("auth.subscription.manage.cancel");
+  const { bodyKey, fineKey } = pickCancelDoneKeys({
+    outcome,
+    isPeriodOver: data.isPeriodOver,
+    hasTopup: data.topupAmount !== null,
+  });
 
   return (
     <div className={tu.result}>
@@ -193,16 +219,11 @@ export function CancelDoneStage({ data, onDone }: CancelDoneStageProps) {
       </div>
       <h4 className={tu.resultTitle}>{t("doneTitle")}</h4>
       <p className={tu.resultText}>
-        {data.topupAmount === null
-          ? t("doneBodyNoTopup", {
-              date: data.dateFull,
-              subAmount: data.subAmount,
-            })
-          : t("doneBody", {
-              date: data.dateFull,
-              subAmount: data.subAmount,
-              topupAmount: data.topupAmount,
-            })}
+        {t(bodyKey, {
+          date: data.dateFull,
+          subAmount: data.subAmount,
+          topupAmount: data.topupAmount ?? "",
+        })}
       </p>
       <div className={tu.resultActions}>
         <button
@@ -213,7 +234,7 @@ export function CancelDoneStage({ data, onDone }: CancelDoneStageProps) {
           {t("doneOk")}
         </button>
       </div>
-      <div className={tu.fine}>{t("doneFine", { date: data.dateShort })}</div>
+      <div className={tu.fine}>{t(fineKey, { date: data.dateShort })}</div>
     </div>
   );
 }
