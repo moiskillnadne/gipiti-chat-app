@@ -19,6 +19,10 @@ export const keepsToolsOnFinalStep = (modelId: string): boolean => {
   return provider !== undefined && TOOL_KEEPING_PROVIDERS.includes(provider);
 };
 
+/** Added to the reminder when the balance, not the step limit, ends the turn. */
+export const LOW_BALANCE_FINAL_NOTE =
+  "The user's balance does not cover more steps, so this is the last step. Say in one short sentence, in the language of the user's request, that the answer was shortened for that reason.";
+
 type FinalStepInput = {
   /** Zero-based number of the step `prepareStep` is preparing. */
   stepNumber: number;
@@ -31,6 +35,8 @@ type FinalStepInput = {
    * `toolChoice: "none"` instead of removing the tools.
    */
   shouldKeepTools: boolean;
+  /** Appended to the reminder. */
+  note?: string;
 };
 
 type FinalStepSettings = {
@@ -67,6 +73,7 @@ export const prepareFinalStep = ({
   stepLimit,
   messages,
   shouldKeepTools,
+  note,
 }: FinalStepInput): FinalStepSettings => {
   if (stepNumber < stepLimit - 1) {
     return {};
@@ -74,7 +81,12 @@ export const prepareFinalStep = ({
 
   const reminded: ModelMessage[] = [
     ...messages,
-    { role: "user", content: FINAL_ANSWER_REMINDER },
+    {
+      role: "user",
+      content: note
+        ? `${FINAL_ANSWER_REMINDER} ${note}`
+        : FINAL_ANSWER_REMINDER,
+    },
   ];
 
   return shouldKeepTools

@@ -30,6 +30,56 @@ export function createImageUsageAccumulator(): ImageGenerationUsageAccumulator {
   };
 }
 
+/** Leave to make one image; `settle` is called once its cost is known. */
+export type ImageReservation =
+  | { isAllowed: true; settle: () => void }
+  | { isAllowed: false; reason: "limit" | "balance" };
+
+/** Decides whether the turn may make one more image. Never throws. */
+export type ImageGenerationGate = {
+  reserveImage: () => Promise<ImageReservation>;
+};
+
+const REFUSAL_CONTENT = {
+  limit:
+    "The image was not generated: the limit of images in one message is reached. Nothing was charged for it. Tell the user, in the language of their request, that the rest can be made in their next message.",
+  balance:
+    "The image was not generated: the user's balance is not enough for it. Nothing was charged for it. Tell the user, in the language of their request, that the balance can be topped up at /subscription.",
+} as const;
+
+type ImageToolInput = { prompt: string; editPreviousImage?: boolean };
+
+type ImageToolResult = {
+  id: string;
+  imageUrl: string | undefined;
+  content: string;
+};
+
+/** Run `execute` only when the gate allows one more image. */
+const withImageGate =
+  (
+    gate: ImageGenerationGate | undefined,
+    execute: (input: ImageToolInput) => Promise<ImageToolResult>
+  ) =>
+  async (input: ImageToolInput): Promise<ImageToolResult> => {
+    if (!gate) {
+      return execute(input);
+    }
+    const reservation = await gate.reserveImage();
+    if (!reservation.isAllowed) {
+      return {
+        id: generateUUID(),
+        imageUrl: undefined,
+        content: REFUSAL_CONTENT[reservation.reason],
+      };
+    }
+    try {
+      return await execute(input);
+    } finally {
+      reservation.settle();
+    }
+  };
+
 type GenerateImageProps = {
   userId: string;
   chatId: string;
@@ -40,6 +90,8 @@ type GenerateImageProps = {
    * `editPreviousImage`. Resolved per-turn by the caller from chat history.
    */
   latestImageUrl?: string;
+  /** Absent: no limit. */
+  gate?: ImageGenerationGate;
 };
 
 const IMAGE_MODEL_ID = "google/gemini-3-pro-image";
@@ -48,6 +100,7 @@ export const generateImageTool = ({
   userId,
   usageAccumulator,
   latestImageUrl,
+  gate,
 }: GenerateImageProps) =>
   tool({
     description: `Generate a new image from a text description, OR edit/refine the most recent image already in the conversation.
@@ -92,7 +145,7 @@ Example prompt transformation:
           "Set true to edit/refine the image already in the conversation (an attachment or one you previously generated). The current image is attached automatically; pass a concise edit instruction as `prompt`. Omit or set false to create a brand-new image."
         ),
     }),
-    execute: async ({ prompt, editPreviousImage }) => {
+    execute: withImageGate(gate, async ({ prompt, editPreviousImage }) => {
       const id = generateUUID();
       let imageUrl: string | undefined;
       let usageMetadata: ImageUsageMetadata | undefined;
@@ -231,7 +284,7 @@ Example prompt transformation:
           ? "Image was generated and uploaded successfully."
           : `Failed to generate image.${failureReason}`,
       };
-    },
+    }),
   });
 
 export const generateImage = generateImageTool;

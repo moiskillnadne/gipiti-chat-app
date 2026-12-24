@@ -32,7 +32,9 @@ import { resolveChatMode, resolveRequestedModel } from "./resolve-mode";
 import type { TurnModel } from "./resolve-turn-model";
 import { stripThoughtSignature } from "./thought-signature";
 import type { TurnAbort } from "./turn-abort";
+import { createTurnBudget } from "./turn-budget";
 import { createTurnSettlement } from "./turn-lifecycle";
+import { CHAT_TURN_MAX_DURATION_SECONDS } from "./turn-limit";
 import {
   isStoredUserMessage,
   resolveUserMessageCreatedAt,
@@ -293,6 +295,19 @@ export async function prepareChatTurn(
     });
   }
 
+  const imageUsageAccumulator = createImageUsageAccumulator();
+  const turnBudget =
+    resolveChatMode(model) === "text"
+      ? createTurnBudget({
+          userId,
+          chatId: id,
+          // Not the turn id: that one comes from the client and may repeat.
+          claimId: streamId,
+          ttlMs: CHAT_TURN_MAX_DURATION_SECONDS * 1000,
+          readImageSpendUsd: () => imageUsageAccumulator.totalCost,
+        })
+      : undefined;
+
   return {
     session,
     userId,
@@ -313,7 +328,8 @@ export async function prepareChatTurn(
     stepLimit,
     requestHints,
     projectContext,
-    imageUsageAccumulator: createImageUsageAccumulator(),
+    imageUsageAccumulator,
+    turnBudget,
     lastUsage: {},
     balanceCheck,
     turnAbort: turn.turnAbort,

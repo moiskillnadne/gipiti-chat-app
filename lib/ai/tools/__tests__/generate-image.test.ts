@@ -20,7 +20,11 @@ vi.mock("@/server/modules/subscription/is-free-user", () => ({
   isFreeUserById: isFreeUserByIdMock,
 }));
 
-import { generateImageTool } from "../generate-image";
+import {
+  createImageUsageAccumulator,
+  generateImageTool,
+  type ImageReservation,
+} from "../generate-image";
 
 // The tool passes a model id string to `streamText`, so the model is found
 // through the SDK's default provider. The stream runs through the REAL
@@ -238,5 +242,61 @@ describe("generateImage tool with the real streamText", () => {
     expect(JSON.stringify(logWarnings.mock.calls)).not.toContain(
       '"image" content part'
     );
+  });
+});
+
+describe("generate image with a gate", () => {
+  const executeGated = (reserveImage: () => Promise<ImageReservation>) => {
+    const usageAccumulator = createImageUsageAccumulator();
+    const imageTool = generateImageTool({
+      userId: "user-1",
+      chatId: "chat-1",
+      usageAccumulator,
+      gate: { reserveImage },
+    });
+    const execute = imageTool.execute as unknown as ToolExecute;
+    const result = execute(
+      { prompt: "a cat", modelId: "model" },
+      { toolCallId: "call-1", messages: [] }
+    );
+    return { result, usageAccumulator };
+  };
+
+  it.each(["limit", "balance"] as const)(
+    "calls no model and costs nothing when refused for %s",
+    async (reason) => {
+      // Arrange
+      const model = useModelStreaming([]);
+
+      // Act
+      const { result, usageAccumulator } = executeGated(async () => ({
+        isAllowed: false,
+        reason,
+      }));
+      const output = await result;
+
+      // Assert
+      expect(model.doStreamCalls).toHaveLength(0);
+      expect(output.imageUrl).toBeUndefined();
+      expect(output.content).toContain("Nothing was charged");
+      expect(usageAccumulator).toEqual(createImageUsageAccumulator());
+    }
+  );
+
+  it("settles the reservation after the image is made", async () => {
+    // Arrange
+    useModelStreaming([]);
+    const settle = vi.fn();
+
+    // Act
+    const { result, usageAccumulator } = executeGated(async () => ({
+      isAllowed: true,
+      settle,
+    }));
+    await result;
+
+    // Assert
+    expect(usageAccumulator.generationCount).toBe(1);
+    expect(settle).toHaveBeenCalledTimes(1);
   });
 });

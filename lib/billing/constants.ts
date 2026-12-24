@@ -101,3 +101,27 @@ export const API_KEYS_MIN_PAID_MAJOR_UNITS = 500;
 // in rubles and read on every paid request, so it does not look the exponent
 // up in the currency table.
 export const RUB_MINOR_UNITS = 2;
+
+// Images the in-chat `generateImage` tool may make in one text turn.
+export const MAX_GENERATED_IMAGES_PER_TURN = 4;
+
+// What one such image is assumed to cost the provider before it is made (the
+// gateway catalog says $0.134 for a 1K or 2K image).
+export const CHAT_IMAGE_COST_ESTIMATE_USD = 0.15;
+
+// A text step's output is never capped below this, however little money is
+// left: a shorter cap would cut the answer off with nothing useful in it.
+export const MIN_CAPPED_OUTPUT_TOKENS = 8000;
+
+// A tool round starts only when the balance pays for it and for the answer
+// after it, each assumed to cost as much as the last step.
+export const TOOL_ROUND_RESERVE_STEPS = 2;
+
+// The catalog's maximum output is about 1M tokens for many models (often the
+// context window, above what providers accept). A cap or a claim never goes
+// above this; it is below the smallest provider output limit seen (65,536).
+export const STEP_OUTPUT_CEILING_TOKENS = 64_000;
+
+// A step whose money pays for this many output tokens (or the model's whole
+// maximum) is sent no cap: a paying user of a 1M-output model is not cut short.
+export const UNCAPPED_OUTPUT_TOKENS = 128_000;
