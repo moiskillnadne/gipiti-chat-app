@@ -13,7 +13,7 @@ import { createTurnAbort } from "../turn-abort";
 import { createTurnSettlement } from "../turn-lifecycle";
 
 // Drives the real text-turn handler to its step limit, to pin what the last
-// step's request carries for an Anthropic model and for any other one.
+// step's request carries for an Anthropic or OpenAI model and for any other one.
 
 const { modelHolder } = vi.hoisted(() => ({
   modelHolder: { current: undefined as MockLanguageModelV4 | undefined },
@@ -219,27 +219,30 @@ describe("the last step of a text turn that reaches its step limit", () => {
     vi.spyOn(console, "warn").mockImplementation(vi.fn());
   });
 
-  it("keeps the tools and forbids calling them for an Anthropic model", async () => {
-    // Act
-    const calls = await runTurn("sonnet-5.6");
+  it.each(["sonnet-5.6", "gpt-6.2-sol"])(
+    "keeps the tools and forbids calling them for %s",
+    async (model) => {
+      // Act
+      const calls = await runTurn(model);
 
-    // Assert
-    expect(calls).toHaveLength(STEP_LIMIT);
-    const lastCall = calls.at(-1);
-    expect(calls[0].tools?.length).toBeGreaterThan(0);
-    for (const call of calls) {
-      expect(call.tools).toEqual(calls[0].tools);
+      // Assert
+      expect(calls).toHaveLength(STEP_LIMIT);
+      const lastCall = calls.at(-1);
+      expect(calls[0].tools?.length).toBeGreaterThan(0);
+      for (const call of calls) {
+        expect(call.tools).toEqual(calls[0].tools);
+      }
+      expect(lastCall?.toolChoice).toEqual({ type: "none" });
+      expect(lastCall?.prompt.at(-1)).toMatchObject({
+        role: "user",
+        content: [{ type: "text", text: FINAL_ANSWER_REMINDER }],
+      });
     }
-    expect(lastCall?.toolChoice).toEqual({ type: "none" });
-    expect(lastCall?.prompt.at(-1)).toMatchObject({
-      role: "user",
-      content: [{ type: "text", text: FINAL_ANSWER_REMINDER }],
-    });
-  });
+  );
 
   it("sends no tools for a model of another provider", async () => {
     // Act
-    const calls = await runTurn("gpt-6.2-sol");
+    const calls = await runTurn("gemini-3.8-flash");
 
     // Assert
     expect(calls).toHaveLength(STEP_LIMIT);

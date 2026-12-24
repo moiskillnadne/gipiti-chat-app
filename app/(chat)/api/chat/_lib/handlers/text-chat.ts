@@ -8,7 +8,6 @@ import {
 } from "ai";
 import {
   getProviderOptions,
-  isAnthropicModel,
   isAutoReasoning,
   isCertainlyNonReasoningModel,
   isGoogleModel,
@@ -24,7 +23,7 @@ import { isGeminiSignatureDebugEnabled } from "@/server/env";
 import { chargeUsageSafe } from "../charge";
 import { buildChatTools } from "../chat-tools";
 import type { ChatTurnContext, StreamWriter } from "../context";
-import { prepareFinalStep } from "../final-step";
+import { keepsToolsOnFinalStep, prepareFinalStep } from "../final-step";
 import { hasInlineFileData } from "../inline-file-data";
 import { adaptUiChunksForClients } from "../legacy-ui-chunks";
 import { buildModelMessages } from "../model-messages";
@@ -459,13 +458,14 @@ async function streamTextTurn(
       }),
     providerOptions,
     // The last step may not call tools and gets a reminder to answer. Anthropic
-    // keeps the tool definitions, which its prompt cache depends on.
+    // and OpenAI keep the tool definitions, which their prompt cache depends on.
     prepareStep: ({ stepNumber, messages }) =>
       prepareFinalStep({
         stepNumber,
         stepLimit,
         messages,
-        shouldKeepTools: chatTools !== undefined && isAnthropicModel(model),
+        shouldKeepTools:
+          chatTools !== undefined && keepsToolsOnFinalStep(model),
       }),
     tools: chatTools,
     telemetry: buildTextTurnTelemetry(undefined, {

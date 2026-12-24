@@ -7,8 +7,12 @@ import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { chatModels, isAnthropicModel } from "@/lib/ai/models";
-import { FINAL_ANSWER_REMINDER, prepareFinalStep } from "../final-step";
+import { chatModels } from "@/lib/ai/models";
+import {
+  FINAL_ANSWER_REMINDER,
+  keepsToolsOnFinalStep,
+  prepareFinalStep,
+} from "../final-step";
 
 const STEP_LIMIT = 3;
 const MENTIONS_LANGUAGE = /language/i;
@@ -224,19 +228,40 @@ describe("a turn that calls tools on every step", () => {
 });
 
 describe("the models whose last step keeps the tools", () => {
-  it("include every Anthropic model of the registry", () => {
-    // Arrange
-    const anthropicRegistryIds = chatModels
-      .filter((model) => model.provider === "anthropic")
-      .map((model) => model.id);
+  const KEEPING_PROVIDERS = ["anthropic", "openai"];
 
-    // Act
-    const unrecognized = anthropicRegistryIds.filter(
-      (modelId) => !isAnthropicModel(modelId)
+  it.each(KEEPING_PROVIDERS)(
+    "include every %s model of the registry",
+    (provider) => {
+      // Arrange
+      const registryIds = chatModels
+        .filter((model) => model.provider === provider)
+        .map((model) => model.id);
+
+      // Act
+      const unrecognized = registryIds.filter(
+        (modelId) => !keepsToolsOnFinalStep(modelId)
+      );
+
+      // Assert
+      expect(registryIds.length).toBeGreaterThan(0);
+      expect(unrecognized).toEqual([]);
+    }
+  );
+
+  it("include no model of any other provider, Google among them", () => {
+    // Arrange
+    const otherModels = chatModels.filter(
+      (model) => !KEEPING_PROVIDERS.includes(model.provider ?? "")
     );
 
+    // Act
+    const wronglyKeeping = otherModels
+      .filter((model) => keepsToolsOnFinalStep(model.id))
+      .map((model) => model.id);
+
     // Assert
-    expect(anthropicRegistryIds.length).toBeGreaterThan(0);
-    expect(unrecognized).toEqual([]);
+    expect(otherModels.some((model) => model.provider === "google")).toBe(true);
+    expect(wronglyKeeping).toEqual([]);
   });
 });
