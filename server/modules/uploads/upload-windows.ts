@@ -20,5 +20,8 @@ export const STALE_PENDING_UPLOAD_AGE_MS = 60 * MILLISECONDS_PER_MINUTE;
 /** The cron deletes a `rejected` upload (and its blobs) after this long. */
 export const STALE_REJECTED_UPLOAD_AGE_MS = 24 * 60 * MILLISECONDS_PER_MINUTE;
 
-/** A user may have this many uploads waiting for their bytes at once. */
+/**
+ * A user may have this many uploads waiting for their bytes at once. One that
+ * `complete` found no blob for no longer waits.
+ */
 export const MAX_PENDING_UPLOADS_PER_USER = 20;

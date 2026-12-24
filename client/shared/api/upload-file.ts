@@ -332,7 +332,7 @@ export const mapWithConcurrency = async <TItem, TResult>(
 
 /**
  * Uploads several files, `UPLOAD_CONCURRENCY` at a time: an account may have
- * 20 unfinished uploads at most, and `POST /uploads` answers 429
+ * 20 uploads waiting for their bytes at most, and `POST /uploads` answers 429
  * `too_many_pending` beyond that. After an abort the files that have not
  * started come back as `aborted`.
  */

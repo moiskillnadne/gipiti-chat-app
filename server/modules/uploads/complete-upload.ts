@@ -15,6 +15,7 @@ import {
 } from "@/server/modules/uploads/attachment-fetch-policy";
 import { getUploadOfUser } from "@/server/modules/uploads/queries/get-upload-of-user";
 import {
+  markUploadBytesMissing,
   markUploadReadyIfPending,
   markUploadRejectedIfPending,
 } from "@/server/modules/uploads/queries/update-upload-outcome";
@@ -195,6 +196,8 @@ const finishPendingUpload = async (
 ): Promise<CompleteUploadResult> => {
   const blob = await headBlobByPathname(row.pathname);
   if (!blob) {
+    await markUploadBytesMissing({ uploadId: row.id, userId: row.userId });
+
     return { status: "bytes_not_there" };
   }
 
@@ -234,6 +237,9 @@ const finishPendingUpload = async (
  * completion window does: a `pending` upload older than
  * `UPLOAD_COMPLETION_WINDOW_MS` is `not_found`, because the cron deletes it
  * soon after. A store failure writes nothing and leaves the row `pending`.
+ * An absent blob also leaves it `pending` but records `bytes_missing_at`, so
+ * the upload stops counting toward the pending cap; a later call can still
+ * make it `ready`.
  *
  * Worst case: head 5 s + download 15 s + put 20 s + a fallback head 5 s
  * = 45 s, under the route's 60 s.

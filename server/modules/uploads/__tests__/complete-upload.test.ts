@@ -14,6 +14,7 @@ import {
 import { completeUpload } from "@/server/modules/uploads/complete-upload";
 import { getUploadOfUser } from "@/server/modules/uploads/queries/get-upload-of-user";
 import {
+  markUploadBytesMissing,
   markUploadReadyIfPending,
   markUploadRejectedIfPending,
 } from "@/server/modules/uploads/queries/update-upload-outcome";
@@ -36,6 +37,7 @@ vi.mock("@/server/modules/uploads/queries/get-upload-of-user", () => ({
   getUploadOfUser: vi.fn(),
 }));
 vi.mock("@/server/modules/uploads/queries/update-upload-outcome", () => ({
+  markUploadBytesMissing: vi.fn(),
   markUploadReadyIfPending: vi.fn(),
   markUploadRejectedIfPending: vi.fn(),
 }));
@@ -67,6 +69,7 @@ const makeRow = (overrides: Partial<Upload> = {}): Upload => ({
   isTruncated: false,
   rejectionReason: null,
   attachedAt: null,
+  bytesMissingAt: null,
   createdAt: new Date(NOW.getTime() - 60_000),
   updatedAt: NOW,
   ...overrides,
@@ -275,6 +278,54 @@ describe("completeUpload: the blob is not there", () => {
     // Assert
     expect(headBlobByPathname).toHaveBeenCalledExactlyOnceWith(PATHNAME);
   });
+
+  it("records that the upload has no bytes", async () => {
+    // Arrange
+    vi.mocked(headBlobByPathname).mockResolvedValue(null);
+
+    // Act
+    await complete();
+
+    // Assert
+    expect(markUploadBytesMissing).toHaveBeenCalledExactlyOnceWith({
+      uploadId: UPLOAD_ID,
+      userId: USER_ID,
+    });
+  });
+
+  it("does not record missing bytes when the blob is there", async () => {
+    // Act
+    await complete();
+
+    // Assert
+    expect(markUploadBytesMissing).not.toHaveBeenCalled();
+  });
+
+  it("does not record missing bytes when the store call fails", async () => {
+    // Arrange
+    vi.mocked(headBlobByPathname).mockRejectedValue(new BlobStoreError("down"));
+
+    // Act
+    await complete();
+
+    // Assert
+    expect(markUploadBytesMissing).not.toHaveBeenCalled();
+  });
+
+  it.each(["ready", "rejected"] as const)(
+    "does not record missing bytes for a %s row",
+    async (status) => {
+      // Arrange
+      vi.mocked(getUploadOfUser).mockResolvedValue(makeRow({ status }));
+      vi.mocked(headBlobByPathname).mockResolvedValue(null);
+
+      // Act
+      await complete();
+
+      // Assert
+      expect(markUploadBytesMissing).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe("completeUpload: a blob that breaks the policy", () => {

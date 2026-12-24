@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { type Upload, upload } from "@/server/db/schema";
@@ -55,6 +55,30 @@ export const markUploadRejectedIfPending = async (
     .returning();
 
   return updated ?? null;
+};
+
+/**
+ * Records that a `complete` found no blob: the upload stops counting toward the
+ * pending cap. The row stays `pending`, so a late file can still be completed.
+ * Only the first such call writes (`bytes_missing_at IS NULL`).
+ */
+export const markUploadBytesMissing = async (
+  { uploadId, userId }: UploadOwner,
+  executor: DatabaseExecutor = db
+): Promise<void> => {
+  const now = new Date();
+
+  await executor
+    .update(upload)
+    .set({ bytesMissingAt: now, updatedAt: now })
+    .where(
+      and(
+        eq(upload.id, uploadId),
+        eq(upload.userId, userId),
+        eq(upload.status, "pending"),
+        isNull(upload.bytesMissingAt)
+      )
+    );
 };
 
 /** Records that the upload became a project file (same transaction as the file). */
