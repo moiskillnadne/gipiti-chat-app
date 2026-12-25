@@ -31,8 +31,9 @@ from time to time. The new road is **browser → nginx → a function on
   socket, `[voice] relay`: duration, bytes and frames each way, close code, who
   closed, whether the gateway opened.
 
-**The nginx switch to this road is a rollout step that is not done yet** (see
-"Rollout"). Until it is, the server keeps the previous location, which the app
+**The nginx switch to this road follows the deploy of the relay** (planned for
+2026-12-25, see "Rollout"; `grep voice-front /etc/nginx/sites-enabled/gipiti.ru` on
+the server tells whether it is done). Until it is, the server keeps the previous location, which the app
 works with just the same.
 
 When the socket cannot be used at all, the client records on and, after the

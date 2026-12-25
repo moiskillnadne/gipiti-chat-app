@@ -81,7 +81,7 @@ describe("signClientUpload", () => {
     });
   });
 
-  it("changes only the url when a base URL is given", async () => {
+  it("changes only the url, and adds the store's as fallback, when a base URL is given", async () => {
     // Arrange
     const input = {
       pathname: PATHNAME,
@@ -103,6 +103,8 @@ describe("signClientUpload", () => {
     );
     expect(viaFront.method).toBe(direct.method);
     expect(viaFront.headers).toEqual(direct.headers);
+    expect(viaFront.fallbackUrl).toBe(direct.url);
+    expect(direct).not.toHaveProperty("fallbackUrl");
   });
 
   it("fails without a read-write token", async () => {

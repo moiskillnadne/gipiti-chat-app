@@ -263,7 +263,8 @@ test.describe("media upload (PUT via front or store, read direct and via front)"
         measurements.reportedBytes = completed.sizeBytes;
 
         expect(blobPuts.length, "no upload PUT was seen").toBeGreaterThan(0);
-        expect(blobPuts.every(({ status }) => status < 300)).toBe(true);
+        // An upload may succeed on a repeat: only the last PUT must.
+        expect(blobPuts.at(-1)?.status).toBeLessThan(300);
 
         // The read-back measures the public Blob host; only a wrong answer
         // fails the test, a slow or broken link is recorded with a warning.
@@ -304,6 +305,7 @@ test.describe("media upload (PUT via front or store, read direct and via front)"
         }
       } finally {
         measurements.blobPuts = blobPuts;
+        measurements.blobPutCount = blobPuts.length;
         measurements.completeStatuses = completeStatuses;
         await attachJson(testInfo, "upload.json", measurements);
       }

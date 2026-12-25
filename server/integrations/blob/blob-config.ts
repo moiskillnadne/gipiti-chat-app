@@ -1,11 +1,12 @@
+import {
+  BLOB_PUBLIC_HOST_SUFFIX,
+  toBlobStoreHost,
+} from "@/lib/blob/blob-front-routing";
 import { readFrontUrl } from "@/server/http/front-url";
 import { BlobStoreError } from "@/server/integrations/blob/blob-store-error";
 
 const BLOB_TOKEN_PREFIX = "vercel_blob_rw_";
-/** `vercel_blob_rw_<storeId>_<secret>`: the store id is the fourth segment. */
-const BLOB_TOKEN_STORE_ID_INDEX = 3;
 const DEFAULT_BLOB_API_URL = "https://blob.vercel-storage.com";
-const BLOB_PUBLIC_HOST_SUFFIX = ".public.blob.vercel-storage.com";
 
 /** Read at call time, so a test or a rotated variable is seen at once. */
 export const readReadWriteToken = (): string => {
@@ -36,22 +37,13 @@ export const getUploadFrontUrl = (): string | null =>
   );
 
 /**
- * The one definition of the public host of the app's own store, derived from
- * `BLOB_READ_WRITE_TOKEN` the way `@vercel/blob` reads the store id from it.
+ * The public host of the app's own store, derived from `BLOB_READ_WRITE_TOKEN`.
  * Undefined when the token is absent or has an unexpected shape (unit tests,
- * local dev without Blob).
+ * local dev without Blob). The derivation itself is `toBlobStoreHost`, which
+ * the build shares for the read rewrite.
  */
-export const resolveOwnBlobHost = (): string | undefined => {
-  const token = process.env.BLOB_READ_WRITE_TOKEN;
-  if (!token?.startsWith(BLOB_TOKEN_PREFIX)) {
-    return;
-  }
-  const storeId = token.split("_")[BLOB_TOKEN_STORE_ID_INDEX];
-
-  return storeId
-    ? `${storeId.toLowerCase()}${BLOB_PUBLIC_HOST_SUFFIX}`
-    : undefined;
-};
+export const resolveOwnBlobHost = (): string | undefined =>
+  toBlobStoreHost(process.env.BLOB_READ_WRITE_TOKEN);
 
 /** True for the public host of any Vercel Blob store. */
 export const isPublicBlobHost = (hostname: string): boolean =>
