@@ -5,7 +5,7 @@ import postgres from "postgres";
 import { SEND_GRACE_AFTER_STOP_MS } from "@/components/composer/send-grace";
 import { chat, message, user } from "@/server/db/schema";
 import { TEST_URLS, TEST_USER, TIMEOUTS } from "../fixtures";
-import { getIdleComposerButton } from "../helpers";
+import { expectIdleComposer } from "../helpers";
 import { LoginPage } from "../pages/auth";
 
 const CHAT_URL_REGEX = /\/chat/;
@@ -196,6 +196,36 @@ const clickStopThenSendAtOnce = async (): Promise<boolean> => {
   return false;
 };
 
+/**
+ * Runs in the page: clicks Stop and then, as soon as it is gone, the microphone
+ * that took its slot, the way the second click of a double-click lands. False
+ * when Stop never went away.
+ */
+const clickStopThenMicAtOnce = async (): Promise<boolean> => {
+  const STOP_WAIT_MS = 5000;
+  // Never answers, so a dictation that did start stays on screen.
+  navigator.mediaDevices.getUserMedia = () =>
+    new Promise<MediaStream>(() => {
+      // Left pending.
+    });
+  document
+    .querySelector<HTMLButtonElement>('[data-testid="stop-button"]')
+    ?.click();
+  const deadlineMs = performance.now() + STOP_WAIT_MS;
+  while (performance.now() < deadlineMs) {
+    if (!document.querySelector('[data-testid="stop-button"]')) {
+      document
+        .querySelector<HTMLButtonElement>('[data-testid="voice-button"]')
+        ?.click();
+      return true;
+    }
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
+  }
+  return false;
+};
+
 const login = async (page: Page): Promise<void> => {
   const loginPage = new LoginPage(page);
   await loginPage.goto();
@@ -303,7 +333,7 @@ test.describe("Reconnecting to a turn", () => {
     const row = page.getByTestId(ERROR_ROW_TEST_ID);
     await expect(row).toContainText(OUTDATED_TEXT);
     await expect(page.getByTestId(RETRY_TEST_ID)).toHaveCount(0);
-    await expect(getIdleComposerButton(page)).toBeVisible();
+    await expectIdleComposer(page);
     await expect(page.getByTestId(NOTICE_TEST_ID)).toHaveCount(0);
   });
 
@@ -408,7 +438,7 @@ test.describe("Reconnecting to a turn", () => {
     await page.getByTestId("stop-button").click();
 
     await expect(page.getByTestId(NOTICE_TEST_ID)).toHaveCount(0);
-    await expect(getIdleComposerButton(page)).toBeVisible();
+    await expectIdleComposer(page);
     await expect(page.getByTestId(INPUT_TEST_ID)).toBeEnabled();
     // The positive condition: the server was told, then nothing else happens.
     await expect.poll(() => stopBodies.length).toBe(1);
@@ -416,6 +446,31 @@ test.describe("Reconnecting to a turn", () => {
     expect(recorder.afterMessageIds).toHaveLength(1);
     await expect(page.getByTestId(ERROR_ROW_TEST_ID)).toHaveCount(0);
     await expect(page.getByText(PARTIAL_TEXT)).toBeVisible();
+  });
+
+  test("a double-click on Stop with an empty field does not start a dictation", async ({
+    page,
+  }) => {
+    await page.route("**/api/chat/*/stop", (route) =>
+      route.fulfill({ status: 200, json: {} })
+    );
+    await recordTurn(page, { post: fulfillWithCutStream, get: neverAnswer });
+    await sendMessage(page, "вопрос");
+    await expect(page.getByTestId(NOTICE_TEST_ID)).toBeVisible();
+    // Dictation is behind a flag: without it (as in CI) there is no microphone
+    // to start, and the test has nothing to check.
+    const mic = page.getByTestId("voice-button");
+    test.skip((await mic.count()) === 0, "isVoiceInputEnabled is off");
+
+    const hasClickedMic = await page.evaluate(clickStopThenMicAtOnce);
+
+    expect(hasClickedMic).toBe(true);
+    await page.waitForTimeout(SEND_GRACE_AFTER_STOP_MS + 100);
+    await expect(page.getByTestId("voice-recording-bar")).toHaveCount(0);
+
+    // The grace has passed: the same button starts a dictation.
+    await mic.click();
+    await expect(page.getByTestId("voice-recording-bar")).toBeVisible();
   });
 
   test("a click on Send right after Stop does not send the draft, a later one does", async ({
@@ -469,7 +524,7 @@ test.describe("Reconnecting to a turn", () => {
     await expect(row).toContainText("Сессия закончилась");
     await expect(page.getByTestId(RETRY_TEST_ID)).toHaveCount(0);
     await expect(page.getByTestId(NOTICE_TEST_ID)).toHaveCount(0);
-    await expect(getIdleComposerButton(page)).toBeVisible();
+    await expectIdleComposer(page);
     expect(recorder.afterMessageIds).toHaveLength(1);
   });
 
@@ -689,7 +744,7 @@ test.describe("A chat opened on a message with no answer", () => {
     const row = page.getByTestId(ERROR_ROW_TEST_ID);
     await expect(row).toContainText("Связь прервалась во время ответа");
     await expect(page.getByTestId(RETRY_TEST_ID)).toHaveCount(0);
-    await expect(getIdleComposerButton(page)).toBeVisible();
+    await expectIdleComposer(page);
     expect(stopRequests).toBe(0);
   });
 

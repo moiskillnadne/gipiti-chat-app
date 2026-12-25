@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 
-import { IconSwap, useHasMounted } from "@/components/ui/icon-swap";
+import { IconSwap } from "@/components/ui/icon-swap";
 import type {
   ComposerActions,
   ComposerPrimaryAction,
@@ -16,6 +16,7 @@ import { useSendGraceAfterStop } from "./use-send-grace-after-stop";
 import { VoiceButton } from "./voice/voice-button";
 
 const SPRING = { type: "spring", duration: 0.3, bounce: 0 } as const;
+const INSTANT = { duration: 0 } as const;
 
 /** The colour of the circle under the main button. */
 const CIRCLE_CLASSES: Readonly<
@@ -28,6 +29,8 @@ const CIRCLE_CLASSES: Readonly<
 
 type PrimaryActionProps = ComposerActions & {
   isStreaming: boolean;
+  /** Off while the page is showing for the first time. */
+  isAnimated: boolean;
   /** The toolbar took the dictation row's place: the icons swap back. */
   isReturning: boolean;
   onStop: () => void;
@@ -39,13 +42,12 @@ export function PrimaryAction({
   primary,
   hasSecondaryMic,
   isStreaming,
+  isAnimated,
   isReturning,
   onStop,
   onDictate,
 }: PrimaryActionProps) {
   const tInput = useTranslations("chat.input");
-  const hasMounted = useHasMounted();
-  const isAnimated = hasMounted || isReturning;
   const { isInSendGrace, noteStopRequested } =
     useSendGraceAfterStop(isStreaming);
   const hasMic = primary === "dictate" || hasSecondaryMic;
@@ -59,12 +61,18 @@ export function PrimaryAction({
           className="inline-flex"
           layout="position"
           layoutDependency={primary}
-          transition={SPRING}
+          transition={isAnimated ? SPRING : INSTANT}
         >
           <IconSwap isAnimated={isReturning}>
             <VoiceButton
               isPrimary={primary === "dictate"}
-              onStart={onDictate}
+              onStart={() => {
+                // A double-click on stop must not start a dictation: the mic
+                // slid into its slot.
+                if (!(primary === "dictate" && isInSendGrace())) {
+                  onDictate();
+                }
+              }}
             />
           </IconSwap>
         </motion.div>
@@ -75,7 +83,7 @@ export function PrimaryAction({
             animate={{ opacity: 1, scale: 1 }}
             className="relative inline-flex"
             exit={{ opacity: 0, scale: 0.25, transition: { duration: 0.15 } }}
-            initial={{ opacity: 0, scale: 0.25 }}
+            initial={isAnimated ? { opacity: 0, scale: 0.25 } : false}
             key="main"
             transition={SPRING}
           >

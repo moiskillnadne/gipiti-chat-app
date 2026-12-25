@@ -98,7 +98,7 @@ function PureMultimodalInput({
 
   const isStreaming = status === "submitted" || status === "streaming";
   const hasPendingUploads = uploadQueue.length > 0;
-  const { submitFromForm, sendAfterDictation } = useComposerSubmit({
+  const { submit } = useComposerSubmit({
     chatId,
     input,
     setInput,
@@ -117,10 +117,10 @@ function PureMultimodalInput({
     setInput,
     textareaRef,
     containerRef,
-    onSendAfterDictation: sendAfterDictation,
+    onSendAfterDictation: submit,
   });
 
-  useComposerDraft({
+  const isDraftSettled = useComposerDraft({
     chatId,
     input,
     setInput,
@@ -139,7 +139,7 @@ function PureMultimodalInput({
       formRef={containerRef}
       onSubmit={() => {
         if (!voice.isActive) {
-          submitFromForm();
+          submit();
         }
       }}
     >
@@ -181,6 +181,7 @@ function PureMultimodalInput({
         <ComposerToolbar
           hasPendingUploads={hasPendingUploads}
           hasText={input.trim() !== ""}
+          isAnimated={isDraftSettled}
           isDictationAvailable={isVoiceInputEnabled && voice.isSupported}
           isReturning={hasDictatedRef.current}
           isStreaming={isStreaming}

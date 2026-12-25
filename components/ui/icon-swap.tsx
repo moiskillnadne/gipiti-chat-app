@@ -1,21 +1,9 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { type ReactNode, useEffect, useRef } from "react";
+import type { ReactNode } from "react";
 
 const SPRING = { type: "spring", duration: 0.3, bounce: 0 } as const;
-
-/**
- * false during the first render, true after it: a control that swaps its icon
- * passes it on, so nothing moves when the page first shows.
- */
-export function useHasMounted(): boolean {
-  const hasMountedRef = useRef(false);
-  useEffect(() => {
-    hasMountedRef.current = true;
-  }, []);
-  return hasMountedRef.current;
-}
 
 type IconSwapProps = {
   /** Off for the icon that is there when the control first shows. */

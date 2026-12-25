@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useState } from "react";
 
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import {
@@ -25,6 +25,8 @@ type AddMenuProps = {
   onAttachPick: (accept: string, options?: AttachPickOptions) => void;
   /** The «+» glyph, so that it can swap with the dictation's ✕. */
   icon?: React.ReactNode;
+  /** The «+» button: the focus is sent there when a neighbour goes away. */
+  triggerRef: RefObject<HTMLButtonElement>;
 };
 
 /** «+»: what can be added to the message. A popover, or a sheet on phones. */
@@ -32,11 +34,11 @@ export function AddMenu({
   isAttachDisabled,
   onAttachPick,
   icon,
+  triggerRef,
 }: AddMenuProps) {
   const tMenu = useTranslations("chat.input.addMenu");
   const isPhone = useIsMobile();
   const { currentModelId } = useModel();
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const handleClose = useCallback(() => setIsOpen(false), []);
 

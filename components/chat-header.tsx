@@ -13,9 +13,10 @@ import { cn } from "@/lib/utils";
 type ChatHeaderProps = {
   /** A chat with no messages is already a new one. */
   hasMessages: boolean;
+  onFocusComposer: () => void;
 };
 
-function PureChatHeader({ hasMessages }: ChatHeaderProps) {
+function PureChatHeader({ hasMessages, onFocusComposer }: ChatHeaderProps) {
   const tSidebar = useTranslations("chat.sidebar");
   const openNewChat = useNewChat();
 
@@ -24,7 +25,7 @@ function PureChatHeader({ hasMessages }: ChatHeaderProps) {
       <SidebarToggle
         className={cn(HEADER_BUTTON_CLASS_NAME, "text-ink max-md:text-ink")}
       />
-      <ProjectChip />
+      <ProjectChip onRemoved={onFocusComposer} />
       <button
         aria-disabled={!hasMessages || undefined}
         aria-label={tSidebar("newChat")}

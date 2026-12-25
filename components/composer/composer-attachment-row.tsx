@@ -1,7 +1,15 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
+import {
+  type Dispatch,
+  forwardRef,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+  useEffect,
+  useRef,
+} from "react";
 
 import { useMediaLightbox } from "@/components/elements/media-lightbox-provider";
 import { useTranslations } from "@/lib/i18n/translate";
@@ -21,8 +29,20 @@ const LEAVING = {
   transition: { duration: 0.15 },
 } as const;
 
-/** One tile; its neighbours slide into the room it leaves. */
-function Tile({ children }: { children: ReactNode }) {
+type TileProps = {
+  /** Which tiles there are: they are measured only when this changes. */
+  layoutDependency: string;
+  children: ReactNode;
+};
+
+/**
+ * One tile; its neighbours slide into the room it leaves. The ref is for
+ * `popLayout`, which takes the leaving tile out of the flow.
+ */
+const Tile = forwardRef<HTMLDivElement, TileProps>(function ForwardedTile(
+  { layoutDependency, children },
+  ref
+) {
   return (
     <motion.div
       animate={SHOWN}
@@ -30,11 +50,13 @@ function Tile({ children }: { children: ReactNode }) {
       exit={LEAVING}
       initial={HIDDEN}
       layout="position"
+      layoutDependency={layoutDependency}
+      ref={ref}
     >
       {children}
     </motion.div>
   );
-}
+});
 
 type ComposerAttachmentRowProps = {
   attachments: Attachment[];
@@ -54,20 +76,37 @@ export function ComposerAttachmentRow({
   const tMedia = useTranslations("chat.media");
   const lightbox = useMediaLightbox();
   const hasFiles = attachments.length > 0 || uploadQueue.length > 0;
+  const tileKeys = [
+    ...attachments.map((attachment) => attachment.url),
+    ...uploadQueue.map((entry) => entry.id),
+  ].join(" ");
+  const rowRef = useRef<HTMLDivElement>(null);
+  const uploadCount = uploadQueue.length;
+  const previousUploadCountRef = useRef(uploadCount);
+
+  // A phone's row scrolls sideways: bring the files just picked into view.
+  useEffect(() => {
+    const row = rowRef.current;
+    if (row && uploadCount > previousUploadCountRef.current) {
+      row.scrollLeft = row.scrollWidth;
+    }
+    previousUploadCountRef.current = uploadCount;
+  }, [uploadCount]);
 
   return (
     <AnimatePresence initial={false}>
       {hasFiles ? (
         <motion.div
           animate={SHOWN}
-          className="relative flex gap-2 overflow-x-auto rounded-t-[25px] px-2 pt-2 [scrollbar-width:none] md:rounded-t-[19px]"
+          className="relative flex gap-2 overflow-x-auto rounded-t-[25px] px-2 pt-2 [scrollbar-width:none] md:flex-wrap md:overflow-x-visible md:rounded-t-[19px]"
           data-testid="attachments-preview"
           exit={LEAVING}
           initial={HIDDEN}
+          ref={rowRef}
         >
           <AnimatePresence initial={false} mode="popLayout">
             {attachments.map((attachment) => (
-              <Tile key={attachment.url}>
+              <Tile key={attachment.url} layoutDependency={tileKeys}>
                 <AttachmentItem
                   attachment={attachment}
                   onOpen={
@@ -93,7 +132,7 @@ export function ComposerAttachmentRow({
               </Tile>
             ))}
             {uploadQueue.map((entry) => (
-              <Tile key={entry.id}>
+              <Tile key={entry.id} layoutDependency={tileKeys}>
                 <UploadingItem
                   filename={entry.name}
                   uploadingLabel={tInput("uploading")}

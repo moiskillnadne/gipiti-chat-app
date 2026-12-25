@@ -27,6 +27,10 @@ describe("attachment accept lists", () => {
     );
   });
 
+  it("asks the camera for any image, which Android needs with capture", () => {
+    expect(CAMERA_ACCEPT).toBe("image/*");
+  });
+
   it("asks the camera and the photo library for images only", () => {
     const tokens = `${CAMERA_ACCEPT},${PHOTO_ACCEPT}`.split(",");
 

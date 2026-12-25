@@ -6,7 +6,7 @@ import postgres from "postgres";
 // Import schema types directly (schema doesn't have server-only)
 import { project, user } from "@/server/db/schema";
 import { TIMEOUTS } from "../fixtures";
-import { getIdleComposerButton } from "../helpers";
+import { expectIdleComposer } from "../helpers";
 import { LoginPage } from "../pages/auth";
 
 const CHAT_URL_REGEX = /\/chat/;
@@ -15,6 +15,10 @@ const ACCOUNT_EMAIL = "composer-e2e@example.com";
 const ACCOUNT_PASSWORD = "ComposerPassword123!";
 const PROJECT_NAME = "Маркетинг";
 const PHONE_VIEWPORT = { width: 390, height: 844 };
+/** Long enough for a turn to reach the route, had one been sent. */
+const NOTHING_SENT_WAIT_MS = 1500;
+const PHOTO_ACCEPT_START = /^image\/jpeg/;
+const PDF_ACCEPT = /application\/pdf/;
 
 const STREAM_BODY = `${[
   { type: "start" },
@@ -76,6 +80,14 @@ const signIn = async (page: Page): Promise<void> => {
   await loginPage.login(ACCOUNT_EMAIL, ACCOUNT_PASSWORD);
   await page.waitForURL(CHAT_URL_REGEX, { timeout: TIMEOUTS.formSubmission });
   await expect(page.getByTestId("multimodal-input")).toBeVisible();
+};
+
+/**
+ * The dev server's own badge floats in a corner of the screen and can take a
+ * click meant for the button under it.
+ */
+const hideDevBadge = async (page: Page): Promise<void> => {
+  await page.addStyleTag({ content: "nextjs-portal { display: none }" });
 };
 
 const fulfillWithStream = (route: Route): Promise<void> =>
@@ -195,7 +207,7 @@ test.describe("Composer", () => {
     const newChat = page.getByTestId("header-new-chat-button");
     const input = page.getByTestId("multimodal-input");
     await expect(newChat).toHaveAttribute("aria-disabled", "true");
-    await expect(getIdleComposerButton(page)).toBeVisible();
+    await expectIdleComposer(page);
 
     await input.fill("первое сообщение");
     await page.getByTestId("send-button").click();
@@ -206,21 +218,83 @@ test.describe("Composer", () => {
 
     turns.release();
     await expect(page.getByTestId("stop-button")).toHaveCount(0);
-    await expect(getIdleComposerButton(page)).toBeVisible();
+    await expectIdleComposer(page);
 
+    await hideDevBadge(page);
     await newChat.click();
     await expect(page.getByTestId("message-content")).toHaveCount(0);
     await expect(newChat).toHaveAttribute("aria-disabled", "true");
   });
 
+  test("Enter sends neither blank text nor a message with a file on its way", async ({
+    page,
+  }) => {
+    const turns = await holdTurns(page);
+    // The upload never starts: the file stays pending.
+    await page.route("**/api/v1/uploads", () => {
+      // Left unanswered.
+    });
+    const input = page.getByTestId("multimodal-input");
+
+    await input.fill("   ");
+    await input.press("Enter");
+    await page.waitForTimeout(NOTHING_SENT_WAIT_MS);
+    expect(turns.bodies).toHaveLength(0);
+
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "note.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("hi"),
+    });
+    await expect(page.getByTestId("attachment-uploading")).toBeVisible();
+    await input.fill("сообщение с файлом");
+    await input.press("Enter");
+
+    await expect(
+      page.getByText("Дождитесь загрузки файла", { exact: false })
+    ).toBeVisible();
+    await page.waitForTimeout(NOTHING_SENT_WAIT_MS);
+    expect(turns.bodies).toHaveLength(0);
+    await expect(input).toHaveValue("сообщение с файлом");
+  });
+
   test.describe("on a phone", () => {
     test.use({ viewport: PHONE_VIEWPORT, hasTouch: true, isMobile: true });
+
+    test("sets up the one file input anew for camera, photo and files", async ({
+      page,
+    }) => {
+      await hideDevBadge(page);
+      const fileInput = page.locator('input[type="file"]');
+      const pick = async (tile: string): Promise<void> => {
+        await page.getByTestId("add-menu-button").click();
+        const chooser = page.waitForEvent("filechooser");
+        await page.getByRole("button", { name: tile }).click();
+        await chooser;
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+      };
+
+      await pick("Камера");
+      await expect(fileInput).toHaveAttribute("accept", "image/*");
+      await expect(fileInput).toHaveAttribute("capture", "environment");
+      await expect(fileInput).toHaveJSProperty("multiple", false);
+
+      await pick("Фото");
+      await expect(fileInput).toHaveAttribute("accept", PHOTO_ACCEPT_START);
+      await expect(fileInput).not.toHaveAttribute("capture");
+      await expect(fileInput).toHaveJSProperty("multiple", true);
+
+      await pick("Камера");
+      await pick("Файлы");
+      await expect(fileInput).toHaveAttribute("accept", PDF_ACCEPT);
+      await expect(fileInput).not.toHaveAttribute("capture");
+      await expect(fileInput).toHaveJSProperty("multiple", true);
+    });
 
     test("opens the «+» sheet, its project level, and comes back", async ({
       page,
     }) => {
-      // The dev server's own badge sits in this corner and takes the tap.
-      await page.addStyleTag({ content: "nextjs-portal { display: none }" });
+      await hideDevBadge(page);
       await page.getByTestId("add-menu-button").click();
       const sheet = page.getByRole("dialog", { name: "Добавить в чат" });
       await expect(sheet.getByRole("button", { name: "Камера" })).toBeVisible();

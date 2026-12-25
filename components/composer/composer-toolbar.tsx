@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { Plus } from "lucide-react";
+import { type MouseEvent, useRef } from "react";
 
 import { IconSwap } from "@/components/ui/icon-swap";
 import { ModelSelector } from "@/components/ui/model-selector";
@@ -21,6 +22,8 @@ type ComposerToolbarProps = {
   isStreaming: boolean;
   hasPendingUploads: boolean;
   isDictationAvailable: boolean;
+  /** Off until the restored draft is on screen. */
+  isAnimated: boolean;
   /** The toolbar took the dictation row's place: its icons swap back. */
   isReturning: boolean;
   onAttachPick: (accept: string, options?: AttachPickOptions) => void;
@@ -35,6 +38,7 @@ export function ComposerToolbar({
   isStreaming,
   hasPendingUploads,
   isDictationAvailable,
+  isAnimated,
   isReturning,
   onAttachPick,
   onSelectModel,
@@ -52,6 +56,17 @@ export function ComposerToolbar({
     isDictationAvailable,
   });
 
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+
+  // The globe goes away with the press: the focus moves to «+», without a ring
+  // after a tap or a click.
+  const turnSearchOn = (event: MouseEvent): void => {
+    toggleWebSearch();
+    const focusOptions: FocusOptions & { focusVisible?: boolean } =
+      event.detail > 0 ? { focusVisible: false } : {};
+    addButtonRef.current?.focus(focusOptions);
+  };
+
   return (
     <div className="relative flex items-center gap-1.5 p-2">
       <AddMenu
@@ -62,6 +77,7 @@ export function ComposerToolbar({
         }
         isAttachDisabled={isStreaming}
         onAttachPick={onAttachPick}
+        triggerRef={addButtonRef}
       />
       <motion.div
         animate={{ opacity: 1 }}
@@ -85,7 +101,7 @@ export function ComposerToolbar({
               <RoundButton
                 aria-label={tMenu("searchOff")}
                 data-testid="search-off-button"
-                onClick={toggleWebSearch}
+                onClick={turnSearchOn}
               >
                 <GlobeOffIcon />
               </RoundButton>
@@ -95,6 +111,7 @@ export function ComposerToolbar({
       </motion.div>
       <PrimaryAction
         {...actions}
+        isAnimated={isAnimated || isReturning}
         isReturning={isReturning}
         isStreaming={isStreaming}
         onDictate={onDictate}

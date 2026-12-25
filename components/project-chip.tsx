@@ -18,7 +18,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useTranslations } from "@/lib/i18n/translate";
 
 /** The chat's project, shown only while one is chosen; opens the list. */
-export function ProjectChip() {
+export function ProjectChip({ onRemoved }: { onRemoved: () => void }) {
   const tMenu = useTranslations("chat.input.addMenu");
   const isPhone = useIsMobile();
   const { currentProjectId, projects } = useProject();
@@ -31,6 +31,8 @@ export function ProjectChip() {
     setHasChanged(true);
   }
   const project = projects.find((entry) => entry.id === currentProjectId);
+  const currentProjectIdRef = useRef(currentProjectId);
+  currentProjectIdRef.current = currentProjectId;
   const close = (): void => setIsOpen(false);
   const isQuiet = hadProjectAtMount && !hasChanged;
 
@@ -55,7 +57,7 @@ export function ProjectChip() {
                   aria-expanded={isOpen}
                   aria-haspopup="dialog"
                   aria-label={`${tMenu("project")}: ${project.name}`}
-                  className="inline-flex h-[34px] min-w-0 items-center gap-2 rounded-full border border-rule bg-white pr-3.5 pl-3 text-[14px] text-ink transition-[background-color,transform] duration-150 ease-canon hover:bg-paper-2 active:scale-[0.96] max-md:h-11 max-md:text-[15px]"
+                  className="inline-flex h-[34px] min-w-0 max-w-[320px] items-center gap-2 rounded-full border border-rule bg-white pr-3.5 pl-3 text-[14px] text-ink transition-[background-color,transform] duration-150 ease-canon hover:bg-paper-2 active:scale-[0.96] max-md:h-11 max-md:text-[15px]"
                   data-testid="project-chip"
                   ref={triggerRef}
                   type="button"
@@ -78,6 +80,14 @@ export function ProjectChip() {
           aria-label={tMenu("project")}
           className={`${COMPOSER_POPOVER_CLASS_NAME} w-[310px] p-1.5`}
           collisionPadding={8}
+          // «Без проекта» takes the chip away: the focus goes on to the text,
+          // not to nowhere. A phone's sheet leaves it, to keep the keyboard shut.
+          onCloseAutoFocus={(event) => {
+            if (currentProjectIdRef.current === null) {
+              event.preventDefault();
+              onRemoved();
+            }
+          }}
           side="bottom"
           sideOffset={8}
         >

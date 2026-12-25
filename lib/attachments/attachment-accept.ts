@@ -7,8 +7,12 @@ export const ACCEPT_BY_KIND: Record<AttachAccept, string> = {
   code: "text/markdown,text/plain,.md,.markdown,.txt,.ts,.tsx,.js,.jsx,.json,.css,.html",
 };
 
-/** What the camera is asked for: phones convert their own format to these. */
-export const CAMERA_ACCEPT = "image/jpeg,image/png";
+/**
+ * What the camera is asked for. With `capture` some Android browsers open the
+ * camera only for exactly this; a format a model cannot read is converted
+ * before the upload.
+ */
+export const CAMERA_ACCEPT = "image/*";
 
 /** The photo library. */
 export const PHOTO_ACCEPT = ACCEPT_BY_KIND.image;
@@ -24,7 +28,7 @@ export const acceptFor = (
     ? ACCEPT_BY_KIND[kind]
     : ACCEPT_BY_KIND[kind].replace(PDF_ACCEPT_TOKEN, "");
 
-/** Every accepted type, for the mobile single-button picker and drag-and-drop. */
+/** Every accepted type: «Файлы», «Файл или фото» and the input's default. */
 export const buildAllAttachAccept = (isPdfSupported: boolean): string =>
   (["image", "document", "code"] as const)
     .map((kind) => acceptFor(kind, isPdfSupported))

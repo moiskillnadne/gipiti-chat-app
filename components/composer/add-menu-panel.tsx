@@ -29,6 +29,7 @@ export function AddMenuPanel(props: AddMenuPanelProps) {
   const { isPhone, onClose } = props;
   const tMenu = useTranslations("chat.input.addMenu");
   const [level, setLevel] = useState<Level>("root");
+  const [isSearching, setIsSearching] = useState(false);
   const isSettling = useViewSettling(level);
   const rootRef = useRef<HTMLDivElement>(null);
   const focusedLevelRef = useRef<Level>(level);
@@ -50,10 +51,13 @@ export function AddMenuPanel(props: AddMenuPanelProps) {
       ?.focus({ preventScroll: true });
   }, [level]);
 
-  const goBack = (): void => setLevel("root");
+  const goBack = (): void => {
+    setIsSearching(false);
+    setLevel("root");
+  };
 
   return (
-    <AnimatedHeight className="flex flex-col">
+    <AnimatedHeight className="flex flex-col" isAnimated={!isSearching}>
       <div
         className={cn(
           "flex max-h-(--sheet-max-height) min-h-0 flex-col md:max-h-(--radix-popover-content-available-height)",
@@ -90,7 +94,11 @@ export function AddMenuPanel(props: AddMenuPanelProps) {
                       onClick={goBack}
                     />
                   )}
-                  <ProjectList isPhone={isPhone} onDone={goBack} />
+                  <ProjectList
+                    isPhone={isPhone}
+                    onDone={goBack}
+                    onSearchingChange={setIsSearching}
+                  />
                 </>
               ) : (
                 <AddMenuRoot

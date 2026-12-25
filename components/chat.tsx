@@ -256,6 +256,8 @@ export function Chat({
     }
   }, [status, clearInlineError]);
 
+  const focusComposer = useCallback(() => composerFocusRef.current?.(), []);
+
   const { retry, isRetrying } = useChatRetry({
     chatId: id,
     messages,
@@ -263,7 +265,7 @@ export function Chat({
     setMessages,
     regenerate: regenerateSettled,
     onRetryStart: clearInlineError,
-    focusComposer: () => composerFocusRef.current?.(),
+    focusComposer,
   });
 
   const reportMessageSent = useMessageSentReporter();
@@ -321,7 +323,10 @@ export function Chat({
     <>
       <MediaLightboxProvider messages={messages}>
         <div className="overscroll-behavior-contain flex h-dvh min-w-0 touch-pan-y flex-col bg-background">
-          <ChatHeader hasMessages={messages.length > 0} />
+          <ChatHeader
+            hasMessages={messages.length > 0}
+            onFocusComposer={focusComposer}
+          />
 
           <Suspense fallback={<div className="flex-1" />}>
             <Messages

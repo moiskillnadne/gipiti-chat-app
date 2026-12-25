@@ -874,6 +874,8 @@
       "uploading": "Загрузка…",
       "noStylesShort": "У вас ещё нет стилей",
       "noProjectsShort": "У вас ещё нет проектов",
+      "projectsLoading": "Загружаем проекты…",
+      "projectsNotFound": "Ничего не найдено",
       "streamingLabel": "Идёт ответ",
       "tooLong": "Сообщение слишком длинное: {count} из {max} символов. Сократите текст."
     },
@@ -2072,7 +2074,6 @@
     "renameSuccess": "Проект успешно переименован",
     "noProjectsYet": "Проектов пока нет",
     "noProjectsDescription": "Создайте проект, чтобы дать ИИ контекст о вашей работе.",
-    "noProjectsYetShort": "У вас ещё нет проектов",
     "projectTitle": "Проект: {name}",
     "headlineEm": "работы",
     "yourProjects": "Ваши проекты",

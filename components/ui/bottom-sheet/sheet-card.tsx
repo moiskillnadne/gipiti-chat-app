@@ -102,13 +102,25 @@ export function SheetRow({
           {icon}
         </span>
       ) : null}
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-[16px] text-ink leading-[1.35]">{label}</span>
+      {/* Beside a value the label (a short word or two) keeps its width. */}
+      <span
+        className={cn(
+          "flex flex-auto flex-col gap-0.5",
+          value ? "shrink-0" : "min-w-0"
+        )}
+      >
+        <span className="break-words text-[16px] text-ink leading-[1.35]">
+          {label}
+        </span>
         {hint ? (
           <span className="text-[13px] text-ink-3 leading-[1.4]">{hint}</span>
         ) : null}
       </span>
-      {value ? <span className="text-[15px] text-ink-3">{value}</span> : null}
+      {value ? (
+        <span className="min-w-0 max-w-[50%] truncate text-[15px] text-ink-3">
+          {value}
+        </span>
+      ) : null}
       {trailing}
     </>
   );

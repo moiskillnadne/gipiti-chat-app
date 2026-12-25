@@ -33,10 +33,11 @@ type UseComposerSubmitOptions = {
 };
 
 type UseComposerSubmit = {
-  /** The form's submit: refuses while the model is answering. */
-  submitFromForm: () => void;
-  /** After a dictation: sends the merged `input`, or says why it cannot. */
-  sendAfterDictation: () => void;
+  /**
+   * Sends the composer's content, or says why it cannot. The voice hook keeps
+   * the latest copy, so after a dictation `input` already holds the text.
+   */
+  submit: () => void;
 };
 
 /** Sending the composer's text and attachments as a user message. */
@@ -105,17 +106,9 @@ export const useComposerSubmit = ({
     tInput,
   ]);
 
-  const submitFromForm = useCallback(() => {
-    if (isStreaming) {
-      toast.error(tCommon("waitForResponse"));
-      return;
-    }
-    submitForm();
-  }, [isStreaming, submitForm, tCommon]);
-
-  // The voice hook keeps the latest copy of this function, so it runs with the
-  // `input` that already holds the dictated text.
-  const sendAfterDictation = useCallback(() => {
+  // The one guard of every way to send: the button, Enter and a dictation.
+  // It refuses what the disabled ↑ refuses, and the text stays.
+  const submit = useCallback(() => {
     if (!input.trim()) {
       return;
     }
@@ -130,5 +123,5 @@ export const useComposerSubmit = ({
     submitForm();
   }, [hasPendingUploads, input, isStreaming, submitForm, tCommon, tInput]);
 
-  return { submitFromForm, sendAfterDictation };
+  return { submit };
 };
