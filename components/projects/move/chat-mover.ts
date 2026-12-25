@@ -6,6 +6,8 @@ export type ChatMove = {
   toProjectId: string | null;
   /** For a chat whose first message is out: resolves when the server has it. */
   whenStored?: () => Promise<boolean>;
+  /** Takes the place of the port's: the caller reports the failure itself. */
+  onFailed?: (error: unknown) => void;
 };
 
 export type MoveOutcome = {
@@ -42,7 +44,8 @@ export const createChatMover = (
   const queue = createKeyedQueue();
   const states = new Map<string, ChatState>();
 
-  return async ({ chatId, fromProjectId, toProjectId, whenStored }) => {
+  return async (move) => {
+    const { chatId, fromProjectId, toProjectId, whenStored } = move;
     const state = states.get(chatId) ?? {
       confirmed: fromProjectId,
       pending: 0,
@@ -61,7 +64,7 @@ export const createChatMover = (
         state.confirmed = toProjectId;
         ports.onMoved(movedFrom, toProjectId);
       } catch (error) {
-        ports.onFailed(error);
+        (move.onFailed ?? ports.onFailed)(error);
       }
 
       return true;
