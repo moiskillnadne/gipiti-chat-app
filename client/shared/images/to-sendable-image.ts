@@ -2,6 +2,7 @@ import {
   encodeImage,
   hasTransparency,
 } from "@/client/shared/images/encode-image";
+import { readJpegSize } from "@/client/shared/images/read-jpeg-size";
 import { MAX_ATTACHMENT_BYTES } from "@/lib/attachments/attachment-limits";
 import { toSafeExtension } from "@/lib/attachments/safe-file-extension";
 import { clientLog } from "@/lib/client-logger";
@@ -11,6 +12,12 @@ const CONVERSION_TIMEOUT_MS = 30_000;
 const JPEG_COMPRESSION_THRESHOLD_BYTES = 1_500_000;
 /** A re-encoded JPEG is used only when it is at most this share of the original. */
 const JPEG_MAX_KEPT_SHARE = 0.8;
+/** A JPEG is decoded whole: above this a phone's tab may die (48 MP passes). */
+const JPEG_MAX_DECODE_PIXELS = 50_000_000;
+/** A more elongated JPEG (a long screenshot, a panorama) is sent as it is. */
+const JPEG_MAX_SIDE_RATIO = 2.5;
+/** How much of a file is searched for its size. */
+const JPEG_HEADER_BYTES = 512 * 1024;
 
 const JPEG_TYPES: ReadonlySet<string> = new Set(["image/jpeg", "image/jpg"]);
 const JPEG_EXTENSIONS: ReadonlySet<string> = new Set([".jpg", ".jpeg"]);
@@ -124,8 +131,27 @@ const convertImage = async (file: File, sourceType: string): Promise<File> => {
   }
 };
 
+/** Judged from the header, so a picture that is left alone is never decoded. */
+const isSafeToCompress = async (file: File): Promise<boolean> => {
+  const header = await file.slice(0, JPEG_HEADER_BYTES).arrayBuffer();
+  const size = readJpegSize(new Uint8Array(header));
+  if (!size) {
+    return false;
+  }
+  const longSide = Math.max(size.width, size.height);
+  const shortSide = Math.min(size.width, size.height);
+
+  return (
+    size.width * size.height <= JPEG_MAX_DECODE_PIXELS &&
+    longSide <= shortSide * JPEG_MAX_SIDE_RATIO
+  );
+};
+
 /** The original file, unless re-encoding saves at least a fifth of it. */
 const compressJpeg = async (file: File): Promise<File> => {
+  if (!(await isSafeToCompress(file))) {
+    return file;
+  }
   const bitmap = await decodeImage(file);
   try {
     const blob = await encodeImage(bitmap, "image/jpeg");

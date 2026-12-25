@@ -55,6 +55,14 @@ The configuration lives only on the server, in
 `/etc/nginx/sites-enabled/gipiti.ru`. It is not in this repository.
 
 ```nginx
+# The route behind the two blob fronts is for nginx itself (the same block as in
+# `ru-front-upload.md`, added once). Without it a request for it through the
+# proxy would hit the ordinary site location, which carries the identity secret
+# and the visitor's cookies on to the store.
+location ^~ /api/v1/blob-front/ {
+    return 404;
+}
+
 location ^~ /_blob-read/ {
     limit_except GET { deny all; }
 
@@ -121,9 +129,20 @@ curl -s -o /dev/null -w "%{http_code}\n" -X PUT \
 ```
 
 Expected: `200` with the file's size, `206`, `403`. Also try a name with spaces
-or Cyrillic letters, percent-encoded. Without nginx, the same file at
-`https://gipiti.ru/api/v1/blob-front/read/$URL` is `200` with `-H
-"x-gipiti-front: 1"` and the app's `404` without it.
+or Cyrillic letters, percent-encoded.
+
+Before the switch, check the route on Vercel itself (from the proxy server, where
+`gipiti.ru` would otherwise resolve to the proxy): the same file is `200` with
+the header and the app's `404` without it.
+
+```bash
+curl -s -o /dev/null -w "%{http_code} %{size_download}\n" \
+  --connect-to gipiti.ru:443:cname.vercel-dns-016.com:443 \
+  -H "x-gipiti-front: 1" "https://gipiti.ru/api/v1/blob-front/read/$URL"
+curl -s -o /dev/null -w "%{http_code}\n" \
+  --connect-to gipiti.ru:443:cname.vercel-dns-016.com:443 \
+  "https://gipiti.ru/api/v1/blob-front/read/$URL"
+```
 
 Headers check: `curl -sI --resolve gipiti.ru:443:193.233.231.180
 "https://gipiti.ru/_blob-read/$URL"` must show `x-content-type-options: nosniff`
@@ -143,7 +162,9 @@ Pages then use the store's URLs directly. The nginx location may stay.
   to Vercel. All read traffic of visitors behind the proxy counts against the VPS
   link and against Vercel's traffic; watch both the first week.
 - There is no fallback for reads: if the route breaks, turn the variable off.
-- The per-address limits of the nginx server block apply to these paths too.
+- The per-address limits of the nginx server block apply to these paths too, but
+  only through the proxy: a direct request to Vercel with the public header
+  skips them.
 - A visitor from Russia whose resolver returns Vercel's address (about one in
   eight in a 2026-12-07 measurement) never passes the proxy and keeps the direct
   read, as with uploads.

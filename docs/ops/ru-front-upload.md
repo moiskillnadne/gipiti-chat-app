@@ -83,6 +83,13 @@ The configuration lives only on the server, in
 `/etc/nginx/sites-enabled/gipiti.ru`. It is not in this repository.
 
 ```nginx
+# The route behind the two blob fronts is for nginx itself. Without this a
+# request for it through the proxy would hit the ordinary site location, which
+# carries the identity secret and the visitor's cookies on to the store.
+location ^~ /api/v1/blob-front/ {
+    return 404;
+}
+
 # File uploads of visitors behind this proxy: the browser PUTs the bytes here
 # instead of blob.vercel-storage.com, which some Russian mobile networks cut.
 # Only the pathnames the app signs (u/<user>/<upload>/<name>) are forwarded.
@@ -133,11 +140,15 @@ Back up the file before editing, run `nginx -t`, then reload.
 
 ## How to check it
 
-The route on Vercel, before nginx is switched (from the proxy server):
+The route on Vercel, before nginx is switched (from the proxy server). The
+request must go to Vercel, not to the proxy that `gipiti.ru` resolves to for
+Russia:
 
 ```bash
-curl -X PUT -H "x-gipiti-front: 1" https://gipiti.ru/api/v1/blob-front/upload/u/a/b/x.png
-curl -X PUT https://gipiti.ru/api/v1/blob-front/upload/u/a/b/x.png
+curl --connect-to gipiti.ru:443:cname.vercel-dns-016.com:443 -X PUT \
+  -H "x-gipiti-front: 1" https://gipiti.ru/api/v1/blob-front/upload/u/a/b/x.png
+curl --connect-to gipiti.ru:443:cname.vercel-dns-016.com:443 -X PUT \
+  https://gipiti.ru/api/v1/blob-front/upload/u/a/b/x.png
 ```
 
 The first answers with the store's JSON refusal (no token), the second with the
@@ -151,7 +162,8 @@ curl --resolve gipiti.ru:443:193.233.231.180 -X PUT \
 ```
 
 The store answers with its JSON refusal. A `GET` to the same URL is a 403 from
-nginx.
+nginx, and `https://gipiti.ru/api/v1/blob-front/...` through the proxy is
+nginx's 404.
 
 ## How to turn it off
 
@@ -163,10 +175,13 @@ may stay.
 ## Limits to know
 
 - The route forwards a `PUT` with any Blob client token, not only one of our
-  store: the host, the method and the path shape are fixed, nginx caps the size
-  at 26 MB and applies the per-address limits of the server block. It is not
-  tied to our store id on purpose: a new store or a new token format would
-  otherwise break every upload from Russia with a 403 nobody sees.
+  store: only the host and the path shape are fixed. It is not tied to our store
+  id on purpose: a new store or a new token format would otherwise break every
+  upload from Russia with a 403 nobody sees.
+- nginx's 26 MB cap, its method limit and its per-address limits apply only to
+  requests through the proxy. A direct request to Vercel with the public header
+  skips them; it still needs a valid Blob client token to write, and the token
+  carries its own size cap.
 - A visitor from Russia whose resolver returns Vercel's address (about one in
   eight in a 2026-12-07 measurement) never passes the proxy, gets the store's
   own URL and fails as before on a network that cuts it. The log entry's

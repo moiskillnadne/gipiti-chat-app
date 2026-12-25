@@ -169,6 +169,25 @@ describe("toSendableImage", () => {
     });
   });
 
+  it.each([
+    ["a long screenshot", [1080, 12_000], [1080, 12_000]],
+    ["a shorter long screenshot", [1080, 7900], [1080, 7900]],
+    ["a panorama", [16_000, 4000], [6144, 1536]],
+    ["an ordinary photo", [4032, 3024], [3072, 2304]],
+    ["a tall picture past the canvas limit", [2000, 20_000], [1295, 12_952]],
+  ])("sizes the JPEG of %s: %j to %j", async (_case, [width, height], sent) => {
+    // Arrange
+    decode.mockResolvedValue(makeBitmap(width, height));
+
+    // Act
+    await toSendableImage(makeFile("tall.webp", "image/webp"));
+
+    // Assert
+    const [sentWidth, sentHeight] = sent;
+    expect(encoded[0]).toMatchObject({ width: sentWidth, height: sentHeight });
+    expect(sentWidth * sentHeight).toBeLessThanOrEqual(16_777_216);
+  });
+
   it("keeps a transparent PNG up to 4096", async () => {
     // Arrange
     stubCanvas({ alpha: 0 });
@@ -341,8 +360,27 @@ describe("toSendableImage", () => {
 
 const PHOTO_BYTES = 2_000_000;
 
-const makePhoto = (name: string, type: string, sizeBytes = PHOTO_BYTES): File =>
-  new File([new Uint8Array(sizeBytes)], name, { type, lastModified: 42 });
+/** The start of a JPEG with a baseline frame header of this size. */
+const jpegHeader = (width: number, height: number): number[] => [
+  ...[0xff, 0xd8, 0xff, 0xc0, 0, 8, 8],
+  ...[Math.floor(height / 256), height % 256],
+  ...[Math.floor(width / 256), width % 256, 3],
+];
+
+const makePhoto = (
+  name: string,
+  type: string,
+  {
+    sizeBytes = PHOTO_BYTES,
+    width = 4032,
+    height = 3024,
+  }: { sizeBytes?: number; width?: number; height?: number } = {}
+): File => {
+  const bytes = new Uint8Array(sizeBytes);
+  bytes.set(jpegHeader(width, height));
+
+  return new File([bytes], name, { type, lastModified: 42 });
+};
 
 describe("toSendableImage with a large JPEG", () => {
   it.each([
@@ -378,7 +416,7 @@ describe("toSendableImage with a large JPEG", () => {
     "leaves %s of type '%s' and %i bytes alone",
     async (name, type, sizeBytes) => {
       // Arrange
-      const file = makePhoto(name, type, sizeBytes);
+      const file = makePhoto(name, type, { sizeBytes });
 
       // Act
       const result = await toSendableImage(file);
@@ -406,6 +444,65 @@ describe("toSendableImage with a large JPEG", () => {
       expect(result === file).toBe(isOriginalKept);
     }
   );
+
+  it.each([
+    ["a long screenshot", 1080, 12_000],
+    ["a shorter long screenshot", 1080, 7900],
+    ["a panorama", 16_000, 4000],
+    ["a picture over 50 MP", 12_000, 9000],
+  ])(
+    "sends %s (%i x %i) as it is, without decoding",
+    async (_case, width, height) => {
+      // Arrange
+      const file = makePhoto("IMG_1.jpg", "image/jpeg", { width, height });
+
+      // Act
+      const result = await toSendableImage(file);
+
+      // Assert
+      expect(result).toBe(file);
+      expect(decode).not.toHaveBeenCalled();
+      expect(clientLog.error).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    [4032, 3024, 3072, 2304],
+    [8064, 6048, 3072, 2304],
+    [3000, 7500, 1536, 3840],
+  ])(
+    "re-encodes a %i x %i photo to %i x %i",
+    async (width, height, sentWidth, sentHeight) => {
+      // Arrange
+      stubCanvas({ jpegSizeBytes: 500_000 });
+      decode.mockResolvedValue(makeBitmap(width, height));
+
+      // Act
+      await toSendableImage(
+        makePhoto("IMG_1.jpg", "image/jpeg", { width, height })
+      );
+
+      // Assert
+      expect(encoded[0]).toMatchObject({
+        width: sentWidth,
+        height: sentHeight,
+      });
+    }
+  );
+
+  it("sends the original without decoding when its size cannot be read", async () => {
+    // Arrange
+    const file = new File([new Uint8Array(PHOTO_BYTES)], "IMG_1.jpg", {
+      type: "image/jpeg",
+    });
+
+    // Act
+    const result = await toSendableImage(file);
+
+    // Assert
+    expect(result).toBe(file);
+    expect(decode).not.toHaveBeenCalled();
+  });
 
   it("keeps the original, logs and does not call it unconverted when decoding fails", async () => {
     // Arrange
