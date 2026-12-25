@@ -181,6 +181,7 @@ const stubMessageNotStored = (page: Page): Promise<unknown> =>
 type RecordedTurns = {
   selectedChatModels: string[];
   thinkingSettings: unknown[];
+  imageGenSettings: unknown[];
 };
 
 /** Answers each POST like the server does: the model it was asked for, then a text. */
@@ -188,6 +189,7 @@ const fakeChatApi = async (page: Page): Promise<RecordedTurns> => {
   const recorded: RecordedTurns = {
     selectedChatModels: [],
     thinkingSettings: [],
+    imageGenSettings: [],
   };
   await page.route(CHAT_API_URL, (route: Route) => {
     if (route.request().method() !== "POST") {
@@ -196,9 +198,11 @@ const fakeChatApi = async (page: Page): Promise<RecordedTurns> => {
     const body = route.request().postDataJSON() as {
       selectedChatModel: string;
       thinkingSetting?: unknown;
+      imageGenSetting?: unknown;
     };
     recorded.selectedChatModels.push(body.selectedChatModel);
     recorded.thinkingSettings.push(body.thinkingSetting);
+    recorded.imageGenSettings.push(body.imageGenSetting);
     const chunks = [
       { type: "start" },
       { type: "data-modelId", data: body.selectedChatModel },
@@ -428,6 +432,67 @@ test.describe("The model of a chat", () => {
     await expect(page.getByRole("option")).toHaveCount(0);
   });
 
+  test("Ctrl+K leads from the first screen to the full list, then closes", async ({
+    page,
+  }) => {
+    await openChat(page, "/chat");
+    await openSelector(page);
+
+    await page.keyboard.press("Control+k");
+
+    await expect(page.getByLabel("Найти модель")).toBeFocused();
+    await expect(viewOf(page, "home")).toHaveCount(0);
+    await page.keyboard.press("Control+k");
+    await expect(page.getByRole("option")).toHaveCount(0);
+  });
+
+  test("a double click on the way to all models picks nothing", async ({
+    page,
+  }) => {
+    const firstModel = requireModel(FIRST_MODEL);
+    await openChat(page, "/chat");
+    await openSelector(page);
+
+    await page.getByRole("button", { name: ALL_MODELS_NAME }).dblclick();
+
+    await expect(viewOf(page, "home")).toHaveCount(0);
+    await expect(viewOf(page, "all")).toBeVisible();
+    await expectTriggerModel(page, firstModel);
+  });
+
+  test("an image model's quality and format are both sent and both stay", async ({
+    page,
+  }) => {
+    const imageModel = requireModel(
+      pickableChatModels.find((model) => model.id === "nano-banana-3")
+    );
+    const recorded = await fakeChatApi(page);
+    await openChat(page, "/chat");
+    await pickModel(page, imageModel);
+    await openSelector(page);
+    const quality = page.getByRole("button", {
+      name: ru.imageGenSetting.ultra,
+    });
+    const format = page.getByRole("button", {
+      name: ru.imageGenSetting.landscape169,
+    });
+
+    await quality.click();
+    await format.click();
+
+    await expect(quality).toHaveAttribute("aria-pressed", "true");
+    await expect(format).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await sendMessage(page, "кот в скафандре");
+    await expect(page.getByText(ANSWER_TEXT)).toBeVisible();
+    expect(recorded.imageGenSettings).toEqual([
+      { quality: "4K", aspectRatio: "16:9" },
+    ]);
+
+    await openChat(page, "/chat");
+    await expect(page.getByTestId(TRIGGER_TEST_ID)).toContainText("16:9 · 4K");
+  });
+
   test("on a phone the menu is a sheet with screens and a way back", async ({
     page,
   }) => {
@@ -447,6 +512,17 @@ test.describe("The model of a chat", () => {
     ).toHaveAttribute("aria-checked", "true");
     await sheet.getByRole("button", { name: BACK_NAME }).click();
     await expect(thinkingRow).toBeFocused();
+    await thinkingRow.click();
+    await sheet
+      .getByRole("radio", { name: ru.chat.input.thinkExtended })
+      .click();
+    await expect(viewOf(page, "home")).toBeVisible();
+    await expect(page.getByTestId(TRIGGER_TEST_ID)).toContainText(
+      ru.chat.input.thinkExtended
+    );
+    await sheet.getByRole("tab", { name: TAB_NAMES.image }).click();
+    await expect(thinkingRow).toHaveCount(0);
+    await sheet.getByRole("tab", { name: "Текст" }).click();
 
     await openAllModels(page);
     const oldEntry = sheet.getByRole("button", { name: OLD_ENTRY_NAME });

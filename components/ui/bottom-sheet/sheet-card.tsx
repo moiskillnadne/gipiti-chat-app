@@ -1,14 +1,39 @@
 "use client";
 
 import { Check, ChevronRight } from "lucide-react";
-import type { ComponentPropsWithoutRef, ReactNode } from "react";
+import type {
+  ComponentPropsWithoutRef,
+  KeyboardEvent,
+  ReactNode,
+} from "react";
 
 import { cn } from "@/lib/utils";
 
 type SheetCardProps = ComponentPropsWithoutRef<"div">;
 
+const ARROW_STEPS: Readonly<Record<string, number>> = {
+  ArrowDown: 1,
+  ArrowRight: 1,
+  ArrowUp: -1,
+  ArrowLeft: -1,
+};
+
+/** Arrows move the focus between the rows of a choice; they choose nothing. */
+const moveRadioFocus = (event: KeyboardEvent<HTMLDivElement>): void => {
+  const step = ARROW_STEPS[event.key];
+  if (!step) {
+    return;
+  }
+  event.preventDefault();
+  const radios = Array.from(
+    event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')
+  );
+  const focusedIndex = radios.indexOf(document.activeElement as HTMLElement);
+  radios[(focusedIndex + step + radios.length) % radios.length]?.focus();
+};
+
 /** A white group of rows, divided by inset lines. */
-export function SheetCard({ className, ...rest }: SheetCardProps) {
+export function SheetCard({ className, role, ...rest }: SheetCardProps) {
   return (
     <div
       className={cn(
@@ -16,6 +41,8 @@ export function SheetCard({ className, ...rest }: SheetCardProps) {
         "[&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:top-0 [&>*+*]:before:right-0 [&>*+*]:before:left-12 [&>*+*]:before:h-px [&>*+*]:before:bg-rule",
         className
       )}
+      onKeyDown={role === "radiogroup" ? moveRadioFocus : undefined}
+      role={role}
       {...rest}
     />
   );
@@ -30,6 +57,8 @@ type SheetRowProps = {
   trailing?: ReactNode;
   /** Set on a row of a choice: the row is a radio, ticked when true. */
   isChecked?: boolean;
+  /** The one radio of its group that Tab reaches. */
+  isTabStop?: boolean;
   /** A row with it is a button, else plain text. */
   onClick?: () => void;
   /** The screen the row opens: the focus comes back to the row from it. */
@@ -43,6 +72,7 @@ export function SheetRow({
   value,
   trailing,
   isChecked,
+  isTabStop,
   onClick,
   opensView,
 }: SheetRowProps) {
@@ -84,6 +114,7 @@ export function SheetRow({
       data-picker-opens={opensView}
       onClick={onClick}
       role={isChoice ? "radio" : undefined}
+      tabIndex={isChoice && !isTabStop ? -1 : undefined}
       type="button"
     >
       {content}

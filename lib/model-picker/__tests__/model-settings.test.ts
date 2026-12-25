@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  getDefaultImageGenSetting,
+  getDefaultVideoGenSetting,
+} from "@/lib/ai/models";
+import {
   getMediaSettingSections,
   getModelButtonDetail,
   getThinkingLevel,
   getThinkingOptions,
+  mergeMediaSetting,
   THINKING_LEVEL_BARS,
 } from "@/lib/model-picker/model-settings";
 
@@ -224,5 +229,68 @@ describe("getModelButtonDetail", () => {
       values: [{ key: "duration", value: "5" }],
       isDefault: false,
     });
+  });
+});
+
+describe("mergeMediaSetting", () => {
+  it("keeps the chosen quality when the format changes", () => {
+    const update = mergeMediaSetting({
+      ...noSettings,
+      modelId: "gemini-3-pro-image",
+      imageGenSetting: { quality: "4K", aspectRatio: "1:1" },
+      key: "aspectRatio",
+      value: "16:9",
+    });
+
+    expect(update).toEqual({
+      kind: "image",
+      setting: { quality: "4K", aspectRatio: "16:9" },
+    });
+  });
+
+  it("starts from the model's defaults when nothing is stored", () => {
+    const modelId = "gemini-3-pro-image";
+
+    const update = mergeMediaSetting({
+      ...noSettings,
+      modelId,
+      key: "aspectRatio",
+      value: "16:9",
+    });
+
+    expect(update).toEqual({
+      kind: "image",
+      setting: {
+        ...getDefaultImageGenSetting(modelId),
+        aspectRatio: "16:9",
+      },
+    });
+  });
+
+  it("changes one video setting over the defaults", () => {
+    const modelId = "veo-3.1";
+
+    const update = mergeMediaSetting({
+      ...noSettings,
+      modelId,
+      key: "duration",
+      value: "4",
+    });
+
+    expect(update).toEqual({
+      kind: "video",
+      setting: { ...getDefaultVideoGenSetting(modelId), duration: "4" },
+    });
+  });
+
+  it("is null for a text model", () => {
+    expect(
+      mergeMediaSetting({
+        ...noSettings,
+        modelId: "opus-5.6",
+        key: "quality",
+        value: "4K",
+      })
+    ).toBeNull();
   });
 });

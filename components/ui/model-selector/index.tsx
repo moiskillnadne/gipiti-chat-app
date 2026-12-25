@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -12,6 +12,7 @@ import type { PickerView } from "@/lib/model-picker/picker-view";
 
 import { PickerPanel } from "./picker-panel";
 import { ModelSelectorTrigger } from "./trigger";
+import type { PickerShortcut } from "./use-picker-shortcut";
 
 type ModelSelectorProps = {
   /** What picking a model does: the chat decides (select it, or open a new chat). */
@@ -31,7 +32,7 @@ const POPOVER_CLASS_NAME = [
   "motion-reduce:data-[state=open]:zoom-in-100! motion-reduce:data-[state=closed]:zoom-out-100!",
 ].join(" ");
 
-export function ModelSelector({ onSelectModel }: ModelSelectorProps) {
+function PureModelSelector({ onSelectModel }: ModelSelectorProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [initialView, setInitialView] = useState<PickerView>("home");
   // Every opening gets a fresh panel, even one that interrupts the exit animation
@@ -55,6 +56,7 @@ export function ModelSelector({ onSelectModel }: ModelSelectorProps) {
   const t = useTranslations("modelList");
   const searchRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const shortcutRef = useRef<PickerShortcut | null>(null);
 
   const currentModel = getModelById(currentModelId);
   const buttonDetail = getModelButtonDetail({
@@ -108,12 +110,15 @@ export function ModelSelector({ onSelectModel }: ModelSelectorProps) {
         return;
       }
       event.preventDefault();
+      if (isOpen && shortcutRef.current?.()) {
+        return;
+      }
       setInitialView("all");
-      setIsOpen((previous) => !previous);
+      setIsOpen(!isOpen);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [isOpen]);
 
   const panel = (
     <PickerPanel
@@ -123,6 +128,7 @@ export function ModelSelector({ onSelectModel }: ModelSelectorProps) {
       onClose={handleClose}
       onSelectModel={handleSelect}
       ref={searchRef}
+      shortcutRef={shortcutRef}
     />
   );
 
@@ -167,3 +173,5 @@ export function ModelSelector({ onSelectModel }: ModelSelectorProps) {
     </>
   );
 }
+
+export const ModelSelector = memo(PureModelSelector);

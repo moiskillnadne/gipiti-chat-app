@@ -1475,6 +1475,7 @@
       "sheetTitle": "Модель",
       "close": "Закрыть",
       "back": "Назад",
+      "backFrom": "Назад, {title}",
       "home": {
         "popular": "Популярные",
         "allModels": "Все модели"

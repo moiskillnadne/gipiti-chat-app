@@ -7,13 +7,14 @@ import type { PickerView } from "@/lib/model-picker/picker-view";
 import { cn } from "@/lib/utils";
 
 const EASE_CANON = [0.22, 1, 0.36, 1] as const;
+export const VIEW_ENTER_SECONDS = 0.25;
 
 const VIEW_VARIANTS = {
   enter: (direction: number) => ({ opacity: 0, x: direction * 24 }),
   center: {
     opacity: 1,
     x: 0,
-    transition: { duration: 0.25, ease: EASE_CANON },
+    transition: { duration: VIEW_ENTER_SECONDS, ease: EASE_CANON },
   },
   exit: (direction: number) => ({
     opacity: 0,

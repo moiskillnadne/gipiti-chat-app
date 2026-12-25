@@ -1,7 +1,12 @@
 "use client";
 
 import { AnimatePresence } from "framer-motion";
-import { forwardRef } from "react";
+import {
+  forwardRef,
+  type MutableRefObject,
+  useRef,
+  useState,
+} from "react";
 
 import { AnimatedHeight } from "@/components/ui/animated-height";
 import { SheetHeader } from "@/components/ui/bottom-sheet/sheet-header";
@@ -14,14 +19,19 @@ import {
 } from "@/lib/model-picker/picker-view";
 import { cn } from "@/lib/utils";
 
-import { BackButton } from "./back-button";
+import { getHeightClassName, ignoreRepeatedClick } from "./panel-layout";
 import { PhoneBottomBlock } from "./phone-bottom-block";
 import { PickerScreen } from "./picker-screen";
-import { SearchInput } from "./search-input";
 import { useSettingLabels } from "./setting-labels";
+import { useCurrentModelSettings } from "./use-current-model-settings";
 import { useModelSelector } from "./use-model-selector";
 import { usePickerFocus } from "./use-picker-focus";
 import { usePickerLists } from "./use-picker-lists";
+import {
+  type PickerShortcut,
+  usePickerShortcut,
+} from "./use-picker-shortcut";
+import { useViewSettling } from "./use-view-settling";
 import { ViewFrame } from "./view-frame";
 
 type PickerPanelProps = {
@@ -30,6 +40,8 @@ type PickerPanelProps = {
   initialView: PickerView;
   onSelectModel: (modelId: string) => void;
   onClose: () => void;
+  /** Where the panel takes Cmd/Ctrl+K while it is open. */
+  shortcutRef: MutableRefObject<PickerShortcut | null>;
 };
 
 /**
@@ -38,16 +50,36 @@ type PickerPanelProps = {
  */
 export const PickerPanel = forwardRef<HTMLInputElement, PickerPanelProps>(
   function PickerPanel(
-    { isPhone, initialView, onSelectModel, onClose },
+    { isPhone, initialView, onSelectModel, onClose, shortcutRef },
     searchRef
   ) {
     const t = useTranslations("modelList.picker");
     const tModels = useTranslations("modelList");
     const labels = useSettingLabels();
     const { currentModelId, availableModels } = useModel();
-    const state = useModelSelector(getModelKind(currentModelId), initialView);
+    // The short list and the settings are those of the model the menu opened
+    // on, so a pick does not redraw the menu while it closes.
+    const [openingModelId] = useState(currentModelId);
+    const [hasPicked, setHasPicked] = useState(false);
+    const liveSettings = useCurrentModelSettings();
+    const settingsRef = useRef(liveSettings);
+    if (!hasPicked) {
+      settingsRef.current = liveSettings;
+    }
+    const state = useModelSelector(getModelKind(openingModelId), initialView);
     const { tab, sort, view, direction, query, goTo } = state;
+    const shouldFocusSearchRef = useRef(false);
+    usePickerShortcut({
+      shortcutRef,
+      view,
+      openAll: () => {
+        shouldFocusSearchRef.current = true;
+        goTo("all");
+      },
+    });
+    const isSettling = useViewSettling(view);
     const rootRef = usePickerFocus({
+      shouldFocusSearchRef,
       view,
       previousView: state.previousView,
       direction,
@@ -59,6 +91,7 @@ export const PickerPanel = forwardRef<HTMLInputElement, PickerPanelProps>(
       sort,
       query,
       selectedId: currentModelId,
+      homeSelectedId: openingModelId,
       getName: (model) => tModels(model.name),
     });
 
@@ -90,41 +123,35 @@ export const PickerPanel = forwardRef<HTMLInputElement, PickerPanelProps>(
           : t("search.status", { count: searchCount });
     }
 
-    // The full list takes the whole container; other screens are as tall as they are.
-    let heightClassName = isPhone
-      ? "max-h-(--sheet-max-height)"
-      : "max-h-[calc(100dvh-120px)]";
-    if (isList) {
-      heightClassName = isPhone
-        ? "h-(--sheet-max-height)"
-        : "h-[min(600px,calc(100dvh-120px))]";
-    }
-
     return (
       <AnimatedHeight
-        className={cn("flex flex-col", heightClassName)}
+        className={cn("flex flex-col", getHeightClassName(isPhone, isList))}
         isAnimated={!isSearching}
       >
-        <div className="flex min-h-0 flex-auto flex-col" ref={rootRef}>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: only swallows the repeat of a double click */}
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: keys cannot double click */}
+        <div
+          className={cn(
+            "flex min-h-0 flex-auto flex-col",
+            isSettling && "pointer-events-none"
+          )}
+          onClickCapture={ignoreRepeatedClick}
+          ref={rootRef}
+        >
           <p className="sr-only" role="status">
             {statusText}
           </p>
           {isPhone ? (
             <SheetHeader
               backTarget={parentView ? view : undefined}
-              buttonLabel={t(parentView ? "back" : "close")}
+              buttonLabel={
+                parentView
+                  ? t("backFrom", { title: getTitle() })
+                  : t("close")
+              }
               isDeeper={parentView !== null}
               onButtonClick={parentView ? goBack : onClose}
               title={getTitle()}
-            />
-          ) : null}
-          {!isPhone && view === "all" ? (
-            <SearchInput
-              isPhone={false}
-              leading={<BackButton backTarget="all" onClick={goBack} />}
-              onChange={state.setQuery}
-              ref={searchRef}
-              value={query}
             />
           ) : null}
           <div className="relative flex min-h-0 flex-auto flex-col">
@@ -143,7 +170,13 @@ export const PickerPanel = forwardRef<HTMLInputElement, PickerPanelProps>(
                   isPhone={isPhone}
                   lists={lists}
                   onBack={goBack}
-                  onSelectModel={onSelectModel}
+                  onSelectModel={(modelId) => {
+                    setHasPicked(true);
+                    onSelectModel(modelId);
+                  }}
+                  openingModelId={openingModelId}
+                  searchRef={searchRef}
+                  settings={settingsRef.current}
                   state={state}
                 />
               </ViewFrame>

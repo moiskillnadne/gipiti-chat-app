@@ -202,6 +202,45 @@ export function getMediaSettingSections(args: {
   return [];
 }
 
+export type MediaSettingUpdate =
+  | { kind: "image"; setting: ImageGenSetting }
+  | { kind: "video"; setting: VideoGenSetting }
+  | null;
+
+/**
+ * The media setting after one value was picked: the rest stays as chosen, or as
+ * the model's defaults when nothing was. null for a model without settings.
+ */
+export function mergeMediaSetting(args: {
+  modelId: string;
+  imageGenSetting: ImageGenSetting | undefined;
+  videoGenSetting: VideoGenSetting | undefined;
+  key: MediaSettingKey;
+  value: string;
+}): MediaSettingUpdate {
+  const change = { [args.key]: args.value };
+
+  if (supportsImageGenConfig(args.modelId)) {
+    const setting =
+      args.imageGenSetting ?? getDefaultImageGenSetting(args.modelId);
+    return {
+      kind: "image",
+      setting: { ...setting, ...change } as ImageGenSetting,
+    };
+  }
+
+  if (supportsVideoGenConfig(args.modelId)) {
+    const setting =
+      args.videoGenSetting ?? getDefaultVideoGenSetting(args.modelId);
+    return {
+      kind: "video",
+      setting: { ...setting, ...change } as VideoGenSetting,
+    };
+  }
+
+  return null;
+}
+
 /**
  * Text: the thinking level. Image: aspectRatio, quality. Video: aspectRatio,
  * duration. null when the model has nothing to show. A media model is not

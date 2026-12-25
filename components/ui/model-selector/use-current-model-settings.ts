@@ -2,18 +2,12 @@
 
 import { useModel } from "@/contexts/model-context";
 import {
-  getDefaultImageGenSetting,
-  getDefaultVideoGenSetting,
-  type ImageGenSetting,
-  supportsImageGenConfig,
-  type VideoGenSetting,
-} from "@/lib/ai/models";
-import {
   getMediaSettingSections,
   getThinkingLevel,
   getThinkingOptions,
   type MediaSettingKey,
   type MediaSettingSection,
+  mergeMediaSetting,
   type ThinkingLevel,
   type ThinkingOption,
 } from "@/lib/model-picker/model-settings";
@@ -69,18 +63,18 @@ export function useCurrentModelSettings(): CurrentModelSettings {
   });
 
   const selectMedia = (key: MediaSettingKey, value: string): void => {
-    if (supportsImageGenConfig(currentModelId)) {
-      setCurrentImageGenSetting({
-        ...(currentImageGenSetting ??
-          getDefaultImageGenSetting(currentModelId)),
-        [key]: value,
-      } as ImageGenSetting);
-      return;
+    const update = mergeMediaSetting({
+      modelId: currentModelId,
+      imageGenSetting: currentImageGenSetting,
+      videoGenSetting: currentVideoGenSetting,
+      key,
+      value,
+    });
+    if (update?.kind === "image") {
+      setCurrentImageGenSetting(update.setting);
+    } else if (update?.kind === "video") {
+      setCurrentVideoGenSetting(update.setting);
     }
-    setCurrentVideoGenSetting({
-      ...(currentVideoGenSetting ?? getDefaultVideoGenSetting(currentModelId)),
-      [key]: value,
-    } as VideoGenSetting);
   };
 
   return { thinking, media, selectMedia };

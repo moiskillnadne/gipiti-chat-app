@@ -29,7 +29,7 @@ export function SettingView({ view, settings, onPicked }: SettingViewProps) {
     }
     return (
       <SheetCard aria-label={title} role="radiogroup">
-        {thinking.options.map(({ level }) => {
+        {thinking.options.map(({ level }, index) => {
           const bars = THINKING_LEVEL_BARS[level];
           return (
             <SheetRow
@@ -42,6 +42,9 @@ export function SettingView({ view, settings, onPicked }: SettingViewProps) {
                 )
               }
               isChecked={thinking.level === level}
+              isTabStop={
+                thinking.level ? thinking.level === level : index === 0
+              }
               key={level}
               label={labels.getLevelName(level)}
               onClick={() => {
@@ -89,9 +92,14 @@ export function SettingView({ view, settings, onPicked }: SettingViewProps) {
       className="[&>*+*]:before:left-3.5"
       role="radiogroup"
     >
-      {section.options.map((option) => (
+      {section.options.map((option, index) => (
         <SheetRow
           isChecked={section.value === option.value}
+          isTabStop={
+            section.options.some(({ value }) => value === section.value)
+              ? section.value === option.value
+              : index === 0
+          }
           key={option.value}
           label={labels.getOptionName(option)}
           onClick={() => pick(option.value)}

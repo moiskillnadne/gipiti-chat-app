@@ -1,12 +1,16 @@
 "use client";
 
+import type { ForwardedRef } from "react";
+
 import { useModel } from "@/contexts/model-context";
 import { getModelKind } from "@/lib/model-picker/picker-rows";
 
+import { BackButton } from "./back-button";
 import { HomeView } from "./home-view";
 import { PickerAllView, PickerOldView, PickerSearchView } from "./picker-views";
+import { SearchInput } from "./search-input";
 import { SettingView } from "./setting-view";
-import { useCurrentModelSettings } from "./use-current-model-settings";
+import type { CurrentModelSettings } from "./use-current-model-settings";
 import type { useModelSelector } from "./use-model-selector";
 import type { usePickerLists } from "./use-picker-lists";
 
@@ -16,6 +20,10 @@ type PickerScreenProps = {
   lists: ReturnType<typeof usePickerLists>;
   onBack: () => void;
   onSelectModel: (modelId: string) => void;
+  /** The model the menu opened on: it decides whether settings show. */
+  openingModelId: string;
+  settings: CurrentModelSettings;
+  searchRef: ForwardedRef<HTMLInputElement>;
 };
 
 /** The menu's current screen. */
@@ -25,9 +33,11 @@ export function PickerScreen({
   lists,
   onBack,
   onSelectModel,
+  openingModelId,
+  settings,
+  searchRef,
 }: PickerScreenProps) {
   const { currentModelId, isModelLocked } = useModel();
-  const settings = useCurrentModelSettings();
   const { tab, sort, view, query, goTo } = state;
 
   if (view === "home") {
@@ -42,7 +52,7 @@ export function PickerScreen({
         onTabChange={state.setTab}
         rows={lists.homeRows}
         selectedId={currentModelId}
-        settings={tab === getModelKind(currentModelId) ? settings : null}
+        settings={tab === getModelKind(openingModelId) ? settings : null}
         tab={tab}
       />
     );
@@ -59,21 +69,41 @@ export function PickerScreen({
     onSelect: onSelectModel,
   };
 
-  if (query.trim() !== "") {
-    return (
-      <PickerSearchView {...shared} query={query} results={lists.search} />
-    );
-  }
+  const searchResults = (
+    <PickerSearchView {...shared} query={query} results={lists.search} />
+  );
+  const isSearching = query.trim() !== "";
+
   if (view === "all") {
     return (
-      <PickerAllView
-        {...shared}
-        oldEntry={lists.oldEntry}
-        onOpenOld={() => goTo("old")}
-        onTabChange={state.setTab}
-        rows={lists.mainRows}
-      />
+      <>
+        {/* Inside the screen, so that both move as one; the field stays put
+            while the list below turns into results. */}
+        {isPhone ? null : (
+          <SearchInput
+            isPhone={false}
+            leading={<BackButton backTarget="all" onClick={onBack} />}
+            onChange={state.setQuery}
+            ref={searchRef}
+            value={query}
+          />
+        )}
+        {isSearching ? (
+          searchResults
+        ) : (
+          <PickerAllView
+            {...shared}
+            oldEntry={lists.oldEntry}
+            onOpenOld={() => goTo("old")}
+            onTabChange={state.setTab}
+            rows={lists.mainRows}
+          />
+        )}
+      </>
     );
+  }
+  if (isSearching) {
+    return searchResults;
   }
   if (view === "old") {
     return <PickerOldView {...shared} onBack={onBack} rows={lists.oldRows} />;

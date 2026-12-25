@@ -1,6 +1,11 @@
 "use client";
 
-import { animate, motion, useMotionValue } from "framer-motion";
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+} from "framer-motion";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 
 const HEIGHT_TRANSITION = { type: "spring", duration: 0.3, bounce: 0 } as const;
@@ -21,9 +26,11 @@ export function AnimatedHeight({
 }: AnimatedHeightProps) {
   const innerRef = useRef<HTMLDivElement>(null);
   const height = useMotionValue<number | string>("auto");
+  // The app's MotionConfig does not reach an imperative `animate`.
+  const isReducedMotion = useReducedMotion();
   // Read by the observer, which outlives the render it was made in.
-  const isAnimatedRef = useRef(isAnimated);
-  isAnimatedRef.current = isAnimated;
+  const isAnimatedRef = useRef(true);
+  isAnimatedRef.current = isAnimated && !isReducedMotion;
 
   useLayoutEffect(() => {
     const inner = innerRef.current;
