@@ -42,6 +42,7 @@ import { useChatTransport } from "./use-chat-transport";
 import { useLoopSettlement } from "./use-loop-settlement";
 import { useMessageSentReporter } from "./use-message-sent-reporter";
 import { useModelSwitch } from "./use-model-switch";
+import { useProjectHandover } from "./use-project-handover";
 import { useRefreshStaleEmptyChat } from "./use-refresh-stale-empty-chat";
 import { useSendRecovery } from "./use-send-recovery";
 import { useSettledActions, useSettledSend } from "./use-settled-actions";
@@ -277,6 +278,13 @@ export function Chat({
     trackSubmission,
     messageCountRef,
     onMessageSend: reportMessageSent,
+  });
+
+  useProjectHandover({
+    chatId: id,
+    isNewChat: initialMessages.length === 0,
+    send: sendTrackedMessage,
+    setInput,
   });
 
   const { showChatAddress } = useChatSession();
