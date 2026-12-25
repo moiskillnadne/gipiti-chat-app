@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef } from "react";
+import { forwardRef, type ReactNode } from "react";
 
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,8 @@ type SearchInputProps = {
   value: string;
   onChange: (value: string) => void;
   isPhone: boolean;
+  /** Desktop only: what stands left of the field, such as a back button. */
+  leading?: ReactNode;
 };
 
 function SearchIcon({ size }: { size: number }) {
@@ -32,16 +34,17 @@ function SearchIcon({ size }: { size: number }) {
 
 /** Desktop: a row at the top of the panel. Phone: a rounded field at the bottom. */
 export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
-  function SearchInput({ value, onChange, isPhone }, ref) {
+  function SearchInput({ value, onChange, isPhone, leading }, ref) {
     const t = useTranslations("modelList.picker");
 
-    return (
+    const field = (
       <label
         className={cn(
           "flex flex-none items-center gap-2.5",
           isPhone
             ? "h-12 rounded-[14px] bg-paper-2 pr-2 pl-4 focus-within:shadow-[inset_0_0_0_1.5px_var(--ink)]"
-            : "h-12 border-rule border-b px-4 transition-[border-color] duration-150 ease-out focus-within:border-ink"
+            : "h-12 border-rule border-b px-4 transition-[border-color] duration-150 ease-out focus-within:border-ink",
+          leading && "min-w-0 flex-1 border-b-0 pl-1"
         )}
       >
         <SearchIcon size={isPhone ? 17 : 15} />
@@ -89,6 +92,18 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
           </button>
         ) : null}
       </label>
+    );
+
+    if (!leading) {
+      return field;
+    }
+    return (
+      <div className="flex flex-none items-center border-rule border-b transition-[border-color] duration-150 ease-out has-[input:focus]:border-ink">
+        <div className="flex h-12 items-center pl-2">
+          {leading}
+        </div>
+        {field}
+      </div>
     );
   }
 );

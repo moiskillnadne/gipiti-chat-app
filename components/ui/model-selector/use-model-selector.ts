@@ -8,17 +8,34 @@ import {
   type SortColumn,
   nextSortForHeader,
 } from "@/lib/model-picker/picker-rows";
+import {
+  getViewDirection,
+  type PickerView,
+} from "@/lib/model-picker/picker-view";
 
-export type PickerView = "main" | "old";
+type Navigation = {
+  view: PickerView;
+  /** The screen before this one; null right after the opening. */
+  previousView: PickerView | null;
+  direction: 1 | -1;
+};
 
 /**
  * The picker's own state: tab, sort, view and query. The panel is mounted per
- * opening, so every opening starts from `initialTab` with nothing else set.
+ * opening, so every opening starts from the initial tab and view with nothing
+ * else set.
  */
-export function useModelSelector(initialTab: ModelKind) {
+export function useModelSelector(
+  initialTab: ModelKind,
+  initialView: PickerView
+) {
   const [tab, setTab] = useState<ModelKind>(initialTab);
   const [sort, setSort] = useState<PickerSort>("popular");
-  const [view, setView] = useState<PickerView>("main");
+  const [navigation, setNavigation] = useState<Navigation>({
+    view: initialView,
+    previousView: null,
+    direction: 1,
+  });
   const [query, setQuery] = useState("");
 
   const sortByColumn = useCallback((column: SortColumn) => {
@@ -26,8 +43,15 @@ export function useModelSelector(initialTab: ModelKind) {
   }, []);
 
   const resetSort = useCallback(() => setSort("popular"), []);
-  const openOldView = useCallback(() => setView("old"), []);
-  const closeOldView = useCallback(() => setView("main"), []);
+
+  const goTo = useCallback((view: PickerView) => {
+    setQuery("");
+    setNavigation((current) => ({
+      view,
+      previousView: current.view,
+      direction: getViewDirection(current.view, view),
+    }));
+  }, []);
 
   return {
     tab,
@@ -35,9 +59,8 @@ export function useModelSelector(initialTab: ModelKind) {
     sort,
     sortByColumn,
     resetSort,
-    view,
-    openOldView,
-    closeOldView,
+    ...navigation,
+    goTo,
     query,
     setQuery,
   };

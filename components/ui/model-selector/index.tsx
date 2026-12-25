@@ -1,15 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 
+import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useModel } from "@/contexts/model-context";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useTranslations } from "@/lib/i18n/translate";
+import { getModelButtonDetail } from "@/lib/model-picker/model-settings";
+import type { PickerView } from "@/lib/model-picker/picker-view";
 
 import { PickerPanel } from "./picker-panel";
-import { PickerSheet } from "./picker-sheet";
 import { ModelSelectorTrigger } from "./trigger";
+import type { PickerShortcut } from "./use-picker-shortcut";
 
 type ModelSelectorProps = {
   /** What picking a model does: the chat decides (select it, or open a new chat). */
@@ -18,7 +21,7 @@ type ModelSelectorProps = {
 
 // `!` because the base PopoverContent's own enter/exit classes sort later in the CSS.
 const POPOVER_CLASS_NAME = [
-  "h-[min(600px,calc(100dvh-120px))] w-[min(460px,calc(100vw-1rem))] overflow-hidden",
+  "w-[min(460px,calc(100vw-1rem))] overflow-hidden",
   "rounded-[14px] border-rule bg-white p-0 shadow-pop",
   "origin-(--radix-popover-content-transform-origin)",
   // A smaller start than the default, longer in than out, and no slide.
@@ -29,8 +32,9 @@ const POPOVER_CLASS_NAME = [
   "motion-reduce:data-[state=open]:zoom-in-100! motion-reduce:data-[state=closed]:zoom-out-100!",
 ].join(" ");
 
-export function ModelSelector({ onSelectModel }: ModelSelectorProps) {
+function PureModelSelector({ onSelectModel }: ModelSelectorProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [initialView, setInitialView] = useState<PickerView>("home");
   // Every opening gets a fresh panel, even one that interrupts the exit animation
   // (Radix keeps the closing content mounted and would reuse its state).
   const [openingCount, setOpeningCount] = useState(0);
@@ -42,12 +46,32 @@ export function ModelSelector({ onSelectModel }: ModelSelectorProps) {
     }
   }
   const isPhone = useIsMobile();
-  const { currentModelId, getModelById } = useModel();
+  const {
+    currentModelId,
+    getModelById,
+    currentThinkingSetting,
+    currentImageGenSetting,
+    currentVideoGenSetting,
+  } = useModel();
   const t = useTranslations("modelList");
   const searchRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const shortcutRef = useRef<PickerShortcut | null>(null);
 
   const currentModel = getModelById(currentModelId);
+  const buttonDetail = getModelButtonDetail({
+    modelId: currentModelId,
+    thinkingSetting: currentThinkingSetting,
+    imageGenSetting: currentImageGenSetting,
+    videoGenSetting: currentVideoGenSetting,
+  });
+
+  const handleOpenChange = useCallback((nextIsOpen: boolean) => {
+    if (nextIsOpen) {
+      setInitialView("home");
+    }
+    setIsOpen(nextIsOpen);
+  }, []);
 
   const handleClose = useCallback(() => setIsOpen(false), []);
 
@@ -65,15 +89,16 @@ export function ModelSelector({ onSelectModel }: ModelSelectorProps) {
     setIsOpen(false);
   }, [isPhone]);
 
+  // Opened by the keys: the full list, ready for typing.
   useEffect(() => {
-    if (!isOpen || isPhone) {
+    if (!isOpen || isPhone || initialView !== "all") {
       return;
     }
     const focusTimer = window.setTimeout(() => {
       searchRef.current?.focus();
     }, 16);
     return () => window.clearTimeout(focusTimer);
-  }, [isOpen, isPhone]);
+  }, [isOpen, isPhone, initialView]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -85,27 +110,34 @@ export function ModelSelector({ onSelectModel }: ModelSelectorProps) {
         return;
       }
       event.preventDefault();
-      setIsOpen((previous) => !previous);
+      if (isOpen && shortcutRef.current?.()) {
+        return;
+      }
+      setInitialView("all");
+      setIsOpen(!isOpen);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [isOpen]);
 
   const panel = (
     <PickerPanel
+      initialView={initialView}
       isPhone={isPhone}
       key={openingCount}
       onClose={handleClose}
       onSelectModel={handleSelect}
       ref={searchRef}
+      shortcutRef={shortcutRef}
     />
   );
 
   return (
     <>
-      <Popover onOpenChange={setIsOpen} open={isOpen && !isPhone}>
+      <Popover onOpenChange={handleOpenChange} open={isOpen && !isPhone}>
         <PopoverTrigger asChild>
           <ModelSelectorTrigger
+            detail={buttonDetail}
             isOpen={isOpen}
             model={currentModel}
             ref={triggerRef}
@@ -116,20 +148,30 @@ export function ModelSelector({ onSelectModel }: ModelSelectorProps) {
           aria-label={t("picker.dialogLabel")}
           className={POPOVER_CLASS_NAME}
           collisionPadding={8}
-          onOpenAutoFocus={(event) => event.preventDefault()}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            // The first screen: the tab the menu is on. The full list focuses
+            // its search field (above).
+            (event.currentTarget as HTMLElement | null)
+              ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+              ?.focus({ preventScroll: true });
+          }}
           sideOffset={8}
         >
           {panel}
         </PopoverContent>
       </Popover>
-      <PickerSheet
+      <BottomSheet
+        initialFocusRef={searchRef}
         isOpen={isOpen && isPhone}
-        onOpenChange={setIsOpen}
-        searchRef={searchRef}
+        onOpenChange={handleOpenChange}
+        title={t("picker.sheetTitle")}
         triggerRef={triggerRef}
       >
         {panel}
-      </PickerSheet>
+      </BottomSheet>
     </>
   );
 }
+
+export const ModelSelector = memo(PureModelSelector);

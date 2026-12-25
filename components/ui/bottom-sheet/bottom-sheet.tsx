@@ -12,8 +12,6 @@ import {
 import { Dialog } from "radix-ui";
 import { type PointerEvent, type ReactNode, type RefObject, useRef } from "react";
 
-import { useTranslations } from "@/lib/i18n/translate";
-
 import { SheetDragContext } from "./sheet-drag-context";
 
 const SHEET_EASE = [0.22, 1, 0.36, 1] as const;
@@ -22,24 +20,32 @@ const CLOSE_DRAG_FRACTION = 0.25;
 const CLOSE_DRAG_VELOCITY = 500;
 const SETTLE_TRANSITION = { type: "spring", duration: 0.3, bounce: 0 } as const;
 
-type PickerSheetProps = {
+type BottomSheetProps = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  /** The Dialog's name for screen readers. */
+  title: string;
   /** Focus returns here on close: the sheet has no Dialog.Trigger of its own. */
   triggerRef: RefObject<HTMLElement | null>;
-  searchRef: RefObject<HTMLInputElement | null>;
+  /** Gets the focus on open when there is a fine pointer; else the sheet does. */
+  initialFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 };
 
-/** Phone container: a bottom sheet that slides up under a dimmed backdrop. */
-export function PickerSheet({
+/**
+ * Phone container: a bottom sheet that slides up under a dimmed backdrop and is
+ * as tall as its content. The content caps itself at `--sheet-max-height` and
+ * pads its bottom by `--sheet-bottom-space` (the home indicator), so that a
+ * white footer can reach the very edge.
+ */
+export function BottomSheet({
   isOpen,
   onOpenChange,
+  title,
   triggerRef,
-  searchRef,
+  initialFocusRef,
   children,
-}: PickerSheetProps) {
-  const t = useTranslations("modelList.picker");
+}: BottomSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const dragControls = useDragControls();
   const offsetY = useMotionValue(0);
@@ -81,12 +87,15 @@ export function PickerSheet({
                 triggerRef.current?.focus();
               }}
               onOpenAutoFocus={(event) => {
-                // A phone has no hardware keyboard: focus the sheet, not the field
+                // A phone has no hardware keyboard: focus the sheet, not a field
                 // (that would open the on-screen keyboard over the list).
                 event.preventDefault();
                 const hasFinePointer =
                   window.matchMedia("(pointer: fine)").matches;
-                (hasFinePointer ? searchRef.current : sheetRef.current)?.focus();
+                const initialElement = hasFinePointer
+                  ? initialFocusRef?.current
+                  : null;
+                (initialElement ?? sheetRef.current)?.focus();
               }}
             >
               <motion.div
@@ -95,7 +104,7 @@ export function PickerSheet({
                   y: 0,
                   transition: { duration: 0.4, ease: SHEET_EASE },
                 }}
-                className="fixed inset-x-0 top-21 bottom-0 z-50 flex flex-col rounded-t-[20px] bg-white shadow-[0_-12px_40px_-16px_rgba(20,22,26,.3)] outline-none"
+                className="fixed inset-x-0 bottom-0 z-50 flex flex-col overflow-clip rounded-t-[20px] bg-paper-2 shadow-[0_-12px_40px_-16px_rgba(20,22,26,.3)] outline-none [--sheet-bottom-space:max(22px,env(safe-area-inset-bottom))] [--sheet-max-height:calc(100dvh-84px)]"
                 drag="y"
                 dragConstraints={{ top: 0 }}
                 dragControls={dragControls}
@@ -113,20 +122,11 @@ export function PickerSheet({
                 style={{ y: offsetY }}
                 tabIndex={-1}
               >
-                <Dialog.Title className="sr-only">
-                  {t("sheetTitle")}
-                </Dialog.Title>
+                <Dialog.Title className="sr-only">{title}</Dialog.Title>
                 <SheetDragContext.Provider
                   value={(event) => dragControls.start(event)}
                 >
-                  <div
-                    aria-hidden="true"
-                    className="flex flex-none touch-none justify-center pt-2"
-                    onPointerDown={(event) => dragControls.start(event)}
-                  >
-                    <span className="h-1 w-9 rounded bg-rule-strong" />
-                  </div>
-                  <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+                  {children}
                 </SheetDragContext.Provider>
               </motion.div>
             </Dialog.Content>
