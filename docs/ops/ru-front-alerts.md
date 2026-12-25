@@ -4,12 +4,11 @@
 
 The upload, read and voice fronts (`ru-front-upload.md`, `ru-front-read.md`,
 `ru-front-voice.md`) all leave the proxy (`193.233.231.180`) from one address,
-with nginx's own TLS client. The voice front goes to Vercel's own host
-(`ai-gateway.vercel.sh`), and so do the upload and read blocks installed today
-(`blob.vercel-storage.com`, the public store host). Our firewall and its system
-bypass do not cover those hosts. The planned upload and read blocks go to
-`gipiti.ru` instead, which the bypass covers (not switched as of 2026-12-25; see
-`ru-front-upload.md`). On 2026-12-09 from 19:12 to about 19:36 MSK
+with nginx's own TLS client. Until 2026-12-25 they went to Vercel's own hosts
+(`blob.vercel-storage.com`, the public store host, `ai-gateway.vercel.sh`), which our
+firewall and its system bypass do not cover. Since then the upload and read
+fronts go to `gipiti.ru`, which the bypass covers, and so does the voice front
+once its block is switched (`ru-front-voice.md`). On 2026-12-09 from 19:12 to about 19:36 MSK
 Vercel's bot protection answered every such request with `403` and
 `x-vercel-mitigated: challenge` (the "Vercel Security Checkpoint" page). Uploads
 from Russia that had worked for a day failed, and nobody was told: the smoke

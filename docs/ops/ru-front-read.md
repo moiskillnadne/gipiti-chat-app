@@ -14,12 +14,11 @@ host (`/api/v1/blob-front/read/<pathname>`, `lib/blob/blob-front-routing.ts`; th
 host is derived from `BLOB_READ_WRITE_TOKEN` at build time, and there is no rule
 without a token).
 
-**Rollout state (2026-12-25): reads have NOT gone through the proxy since
-2026-12-09.** `BLOB_READ_FRONT_URL` is not set in production, so the browser
-reads the store directly. The nginx block below is not installed yet either (the
-server has the earlier one, which forwards straight to the store's host). Order:
-the app with the route in production, then nginx and the checks below, then the
-variable and a redeploy.
+**Rollout state: live since 2026-12-25** (the nginx block below and
+`BLOB_READ_FRONT_URL` in production). Between 2026-12-09 and that day the variable
+was unset and browsers read the store directly, which did not work on MTS, MegaFon
+and Beeline: a 3 MB file gave no answer in 180 s, against 8 to 38 s through the
+server. The earlier block is in `/root/backup-20261225-media-front/` on the server.
 
 The app chooses the front only when both hold: the page request reached Vercel
 through the proxy (`isFromTrustedProxy`, the platform address is in

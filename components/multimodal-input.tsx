@@ -287,6 +287,7 @@ function PureMultimodalInput({
           recordingRow={
             <VoiceRecordingBar
               elapsedSeconds={voice.dictation.elapsedSeconds}
+              isOffline={voice.dictation.isOffline}
               isSendBlocked={hasPendingUploads}
               isStreaming={isStreaming}
               levelsStore={voice.dictation.levelsStore}

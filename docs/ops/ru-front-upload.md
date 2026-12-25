@@ -16,13 +16,12 @@ browser -> nginx (Russia) -> gipiti.ru/api/v1/blob-front/upload/<pathname> (Verc
         -> blob.vercel-storage.com/<pathname>
 ```
 
-**Rollout state (2026-12-25): nginx is not switched yet.** The config below is the
-target. The server still runs the earlier block, which forwards straight to
-`blob.vercel-storage.com`; Vercel's bot protection has challenged the server's
-requests there (three windows of about 14 minutes in five days). Our firewall
-bypass for the server's address covers `gipiti.ru`, not the store's hosts.
-Switching nginx is a manual step taken after the app with the route is in
-production.
+**Rollout state: live since 2026-12-25.** nginx runs the config below. The block it
+replaced forwarded straight to `blob.vercel-storage.com`, where Vercel's bot
+protection challenged the server's requests (three windows of about 14 minutes in
+five days): our firewall bypass for the server's address covers `gipiti.ru`, not
+the store's hosts. That block is in `/root/backup-20261225-media-front/` on the
+server.
 
 The app chooses the front only when both hold: the request to `POST
 /api/v1/uploads` reached Vercel through the proxy (`isFromTrustedProxy`, the

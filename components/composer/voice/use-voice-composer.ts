@@ -239,6 +239,7 @@ export const useVoiceComposer = ({
 
   useVoiceKeyboard({
     phase,
+    isOffline: dictation.isOffline,
     containerRef,
     onFinish: dictation.finish,
     onCancel: cancel,

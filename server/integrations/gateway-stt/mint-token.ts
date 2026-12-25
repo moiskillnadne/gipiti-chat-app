@@ -28,11 +28,12 @@ export type MintedSttToken =
   | { status: "failed" };
 
 /**
- * The Gateway API key for minting: the dedicated one, else the general one so
+ * The Gateway API key for speech to text (minting, and transcribing a finished
+ * recording): the dedicated one, else the general one so
  * local development works with a single key. Read at call time, never at
  * import. Empty and whitespace-only values count as unset.
  */
-const resolveSttApiKey = (): string | undefined =>
+export const resolveSttApiKey = (): string | undefined =>
   process.env.AI_GATEWAY_STT_API_KEY?.trim() ||
   process.env.AI_GATEWAY_API_KEY?.trim() ||
   undefined;

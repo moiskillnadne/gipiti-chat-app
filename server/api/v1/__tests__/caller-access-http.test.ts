@@ -134,6 +134,14 @@ const VALID_BODY_BY_OPERATION: Record<string, unknown> = {
 };
 
 /**
+ * Operations whose body is raw bytes, with a content type and a body that pass
+ * input validation.
+ */
+const VALID_BINARY_BODY_BY_OPERATION: Record<string, Uint8Array> = {
+  "POST /voice-sessions/{sessionId}/transcription": new Uint8Array(16),
+};
+
+/**
  * Headers that pass input validation, per operation that reads one. A
  * required-by-the-handler header is optional in the schema (so that its
  * absence can be a 400 with a reason), but the table keeps the request
@@ -221,10 +229,14 @@ const send = (
   authorization?: string
 ): Promise<Response> => {
   const validBody = VALID_BODY_BY_OPERATION[operation.name];
+  const binaryBody = VALID_BINARY_BODY_BY_OPERATION[operation.name];
   const query = VALID_QUERY_BY_OPERATION[operation.name] ?? "";
   const headers: Record<string, string> = {
     ...VALID_HEADERS_BY_OPERATION[operation.name],
     ...(validBody !== undefined && { "content-type": "application/json" }),
+    ...(binaryBody !== undefined && {
+      "content-type": "application/octet-stream",
+    }),
     ...(authorization !== undefined && { authorization }),
   };
 
@@ -233,6 +245,7 @@ const send = (
       method: operation.method,
       headers,
       ...(validBody !== undefined && { body: JSON.stringify(validBody) }),
+      ...(binaryBody !== undefined && { body: binaryBody }),
     })
   );
 };
@@ -281,9 +294,18 @@ describe("the declared caller access of each operation", () => {
 
     // Act
     const missing = operationsWithBody
-      .filter(({ name }) => !(name in VALID_BODY_BY_OPERATION))
+      .filter(
+        ({ name }) =>
+          !(
+            name in VALID_BODY_BY_OPERATION ||
+            name in VALID_BINARY_BODY_BY_OPERATION
+          )
+      )
       .map(({ name }) => name);
-    const unknown = Object.keys(VALID_BODY_BY_OPERATION).filter(
+    const unknown = [
+      ...Object.keys(VALID_BODY_BY_OPERATION),
+      ...Object.keys(VALID_BINARY_BODY_BY_OPERATION),
+    ].filter(
       (name) => !operations.some((operation) => operation.name === name)
     );
 
