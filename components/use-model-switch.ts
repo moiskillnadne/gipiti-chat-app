@@ -37,7 +37,7 @@ export const useModelSwitch = (chatId: string): ModelSwitch => {
   const { currentModelId, isModelLocked, selectModel } = useModel();
 
   // Read through a ref so the callback stays the same while the user types:
-  // the memoised header would otherwise re-render on every attachment change.
+  // the memoised composer would otherwise re-render on every attachment change.
   const latestRef = useRef({
     chatId,
     attachments,

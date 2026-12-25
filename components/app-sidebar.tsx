@@ -20,6 +20,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useDeleteAllChats } from "@/components/use-delete-all-chats";
+import { useNewChat } from "@/components/use-new-chat";
 import { useTranslations } from "@/lib/i18n/translate";
 import {
   AlertDialog,
@@ -40,6 +41,7 @@ export function AppSidebar({ user }: { user: User | undefined }) {
   const tPrompts = useTranslations("promptLibrary");
   const router = useRouter();
   const { setOpenMobile } = useSidebar();
+  const openNewChat = useNewChat();
   const deleteAllChats = useDeleteAllChats();
   const [showDeleteAllDialog, setShowDeleteAllDialog] = useState(false);
   const deleteAllButtonRef = useRef<HTMLButtonElement>(null);
@@ -96,11 +98,7 @@ export function AppSidebar({ user }: { user: User | undefined }) {
         <div className="px-3 pb-2">
           <SidebarMenuButton
             className="mb-3 h-10 gap-2.5 rounded-md border border-rule bg-card px-3 font-medium text-[14px] shadow-sm hover:border-rule-strong hover:bg-card"
-            onClick={() => {
-              setOpenMobile(false);
-              router.push("/");
-              router.refresh();
-            }}
+            onClick={openNewChat}
           >
             <PlusIcon size={16} />
             <span>{t("newChat")}</span>

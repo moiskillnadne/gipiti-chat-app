@@ -57,12 +57,24 @@ type SheetRowProps = {
   trailing?: ReactNode;
   /** Set on a row of a choice: the row is a radio, ticked when true. */
   isChecked?: boolean;
+  /** Set on a row that is a switch. */
+  isSwitchedOn?: boolean;
   /** The one radio of its group that Tab reaches. */
   isTabStop?: boolean;
   /** A row with it is a button, else plain text. */
   onClick?: () => void;
   /** The screen the row opens: the focus comes back to the row from it. */
   opensView?: string;
+};
+
+const getRowRole = (
+  isChoice: boolean,
+  isSwitch: boolean
+): "radio" | "switch" | undefined => {
+  if (isChoice) {
+    return "radio";
+  }
+  return isSwitch ? "switch" : undefined;
 };
 
 export function SheetRow({
@@ -72,6 +84,7 @@ export function SheetRow({
   value,
   trailing,
   isChecked,
+  isSwitchedOn,
   isTabStop,
   onClick,
   opensView,
@@ -89,13 +102,25 @@ export function SheetRow({
           {icon}
         </span>
       ) : null}
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-[16px] text-ink leading-[1.35]">{label}</span>
+      {/* Beside a value the label (a short word or two) keeps its width. */}
+      <span
+        className={cn(
+          "flex flex-auto flex-col gap-0.5",
+          value ? "shrink-0" : "min-w-0"
+        )}
+      >
+        <span className="break-words text-[16px] text-ink leading-[1.35]">
+          {label}
+        </span>
         {hint ? (
           <span className="text-[13px] text-ink-3 leading-[1.4]">{hint}</span>
         ) : null}
       </span>
-      {value ? <span className="text-[15px] text-ink-3">{value}</span> : null}
+      {value ? (
+        <span className="min-w-0 max-w-[50%] truncate text-[15px] text-ink-3">
+          {value}
+        </span>
+      ) : null}
       {trailing}
     </>
   );
@@ -106,14 +131,14 @@ export function SheetRow({
 
   return (
     <button
-      aria-checked={isChecked}
+      aria-checked={isChecked ?? isSwitchedOn}
       className={cn(
         className,
         "focus-visible:outline-offset-[-2px] [-webkit-tap-highlight-color:transparent]"
       )}
       data-picker-opens={opensView}
       onClick={onClick}
-      role={isChoice ? "radio" : undefined}
+      role={getRowRole(isChoice, isSwitchedOn !== undefined)}
       tabIndex={isChoice && !isTabStop ? -1 : undefined}
       type="button"
     >

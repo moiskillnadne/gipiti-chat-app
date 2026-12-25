@@ -2,63 +2,59 @@
 
 import { FileText, Loader2, X } from "lucide-react";
 import Image from "next/image";
+
 import { useBlobReadUrl } from "@/contexts/blob-read-context";
 import { formatFileSize } from "@/lib/attachments/attachment-display";
 import type { Attachment } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
-const isImage = (contentType?: string) =>
-  Boolean(contentType?.startsWith("image"));
+const PHOTO_CLASS =
+  "block size-[76px] overflow-hidden rounded-[14px] bg-paper-2";
+const CARD_CLASS =
+  "flex h-[76px] w-[150px] flex-col justify-between rounded-[14px] bg-paper-2 px-3 py-2.5 text-ink-2";
 
-const isPdf = (contentType?: string) => contentType === "application/pdf";
+/** × in the corner: 24 px to see, 44 px to hit. */
+function RemoveButton({
+  label,
+  onRemove,
+}: {
+  label: string | undefined;
+  onRemove: () => void;
+}) {
+  return (
+    <button
+      aria-label={label}
+      className="group/remove absolute top-0 right-0 flex size-11 items-start justify-end p-[5px] [-webkit-tap-highlight-color:transparent]"
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onRemove();
+      }}
+      type="button"
+    >
+      <span className="flex size-6 items-center justify-center rounded-full bg-ink text-paper transition-colors group-hover/remove:bg-ink-2">
+        <X aria-hidden="true" className="size-3" strokeWidth={2.4} />
+      </span>
+    </button>
+  );
+}
 
-const codeExtension = (name?: string) => {
-  if (!name) {
-    return null;
-  }
-  const dotIndex = name.lastIndexOf(".");
-  if (dotIndex === -1) {
-    return null;
-  }
-  const ext = name.slice(dotIndex).toLowerCase();
-  if (
-    [
-      ".ts",
-      ".tsx",
-      ".js",
-      ".jsx",
-      ".json",
-      ".md",
-      ".txt",
-      ".csv",
-      ".tsv",
-      ".py",
-      ".rb",
-      ".go",
-      ".rs",
-      ".css",
-      ".html",
-    ].includes(ext)
-  ) {
-    return ext;
-  }
-  return null;
-};
-
-const typeLabel = (attachment: Attachment) => {
-  if (isImage(attachment.contentType)) {
-    const ext = attachment.name?.split(".").pop()?.toUpperCase();
-    return ext && ext.length <= 4 ? ext : "IMG";
-  }
-  if (isPdf(attachment.contentType)) {
-    return "PDF";
-  }
-  const code = codeExtension(attachment.name);
-  if (code) {
-    return code.replace(".", "").toUpperCase();
-  }
-  return "FILE";
-};
+function CardText({ name, detail }: { name?: string; detail?: string }) {
+  return (
+    <span className="flex min-w-0 flex-col gap-px">
+      <span
+        className="truncate font-medium text-[13px] text-ink leading-[1.3]"
+        title={name}
+      >
+        {name}
+      </span>
+      {detail ? (
+        <span className="truncate text-[12px] text-ink-3 leading-[1.3]">
+          {detail}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
 type AttachmentItemProps = {
   attachment: Attachment;
@@ -69,9 +65,7 @@ type AttachmentItemProps = {
   onOpen?: () => void;
 };
 
-const THUMBNAIL_CLASS =
-  "relative inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-paper-2 text-ink-3";
-
+/** A 76 px tile: the picture itself, or a document's name and size. */
 export function AttachmentItem({
   attachment,
   removeLabel,
@@ -81,134 +75,75 @@ export function AttachmentItem({
 }: AttachmentItemProps) {
   const toReadUrl = useBlobReadUrl();
   const { name, url, contentType, size } = attachment;
-  const isPdfFile = isPdf(contentType);
-  const code = codeExtension(name);
-  const isImg = isImage(contentType);
-  const sizeLabel = size === undefined ? undefined : formatFileSize(size);
-  const isOpenable = isImg && Boolean(url) && Boolean(onOpen);
+  const isImage = Boolean(contentType?.startsWith("image")) && Boolean(url);
+  const picture = isImage ? (
+    <Image
+      alt={name ?? "image"}
+      className="size-full object-cover"
+      height={76}
+      src={toReadUrl(url)}
+      unoptimized
+      width={76}
+    />
+  ) : null;
 
   return (
-    <div className="group relative inline-flex max-w-[280px] items-center gap-2.5 rounded-md border border-rule bg-paper px-3 py-2 pl-2 text-[12.5px] text-ink-2 transition-colors duration-fast ease-canon hover:border-rule-strong">
-      {isOpenable ? (
+    <div className="relative flex-none">
+      {isImage && onOpen ? (
         <button
           aria-label={openLabel}
-          className={cn(THUMBNAIL_CLASS, "cursor-zoom-in")}
+          className={`${PHOTO_CLASS} cursor-zoom-in`}
           onClick={onOpen}
           type="button"
         >
-          <Image
-            alt={name ?? "image"}
-            className="size-full object-cover"
-            height={36}
-            src={toReadUrl(url)}
-            unoptimized
-            width={36}
+          {picture}
+        </button>
+      ) : null}
+      {isImage && !onOpen ? (
+        <span className={PHOTO_CLASS}>{picture}</span>
+      ) : null}
+      {isImage ? null : (
+        <div className={CARD_CLASS}>
+          <FileText
+            aria-hidden="true"
+            className="size-[18px]"
+            strokeWidth={1.6}
           />
-        </button>
-      ) : (
-        <span
-          className={cn(
-            THUMBNAIL_CLASS,
-            isPdfFile && "bg-danger-soft text-danger"
-          )}
-        >
-          {isImg && url ? (
-            <Image
-              alt={name ?? "image"}
-              className="size-full object-cover"
-              height={36}
-              src={toReadUrl(url)}
-              unoptimized
-              width={36}
-            />
-          ) : isPdfFile ? (
-            <FileText className="size-4" strokeWidth={1.6} />
-          ) : code ? (
-            <span className="font-medium font-mono text-[11px] text-citrus">
-              {code}
-            </span>
-          ) : (
-            <FileText className="size-4" strokeWidth={1.6} />
-          )}
-        </span>
+          <CardText
+            detail={size === undefined ? undefined : formatFileSize(size)}
+            name={name}
+          />
+        </div>
       )}
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span
-          className="truncate font-medium text-[12.5px] text-ink"
-          title={name}
-        >
-          {name}
-        </span>
-        <span className="flex items-center gap-1.5 font-mono text-[10px] text-ink-3 uppercase tracking-[0.04em]">
-          <span>{typeLabel(attachment)}</span>
-          {sizeLabel && (
-            <>
-              <span className="size-[3px] rounded-full bg-ink-4" />
-              <span>{sizeLabel}</span>
-            </>
-          )}
-        </span>
-      </span>
-      {onRemove && (
-        <button
-          aria-label={removeLabel}
-          className={cn(
-            "-top-1.5 -right-1.5 absolute inline-flex size-[18px] items-center justify-center rounded-full bg-ink text-paper opacity-0 shadow-sm transition-opacity duration-fast ease-canon",
-            "focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
-          )}
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            onRemove();
-          }}
-          type="button"
-        >
-          <X className="size-[9px]" strokeWidth={3} />
-        </button>
-      )}
+      {onRemove ? (
+        <RemoveButton label={removeLabel} onRemove={onRemove} />
+      ) : null}
     </div>
   );
 }
 
 type UploadingItemProps = {
   filename: string;
-  /** Formatted file size, e.g. "2,4 МБ". */
-  sizeLabel?: string;
   uploadingLabel: string;
 };
 
-/** Composer chip for a file whose upload has not finished yet. */
+/** A tile for a file whose upload has not finished yet. */
 export function UploadingItem({
   filename,
-  sizeLabel,
   uploadingLabel,
 }: UploadingItemProps) {
   return (
     <div
       aria-busy="true"
-      className="relative inline-flex max-w-[280px] items-center gap-2.5 rounded-md border border-rule bg-paper-2 px-3 py-2 pl-2 text-[12.5px] text-ink-2"
+      className={`${CARD_CLASS} flex-none`}
       data-testid="attachment-uploading"
     >
-      <span className="inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-paper text-citrus-deep">
-        <Loader2 className="size-4 animate-spin" strokeWidth={1.8} />
-      </span>
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span
-          className="truncate font-medium text-[12.5px] text-ink"
-          title={filename}
-        >
-          {filename}
-        </span>
-        <span className="flex items-center gap-1.5 font-mono text-[10px] text-ink-3 uppercase tracking-[0.04em]">
-          <b className="font-medium text-citrus-ink">{uploadingLabel}</b>
-          {sizeLabel && (
-            <>
-              <span className="size-[3px] rounded-full bg-ink-4" />
-              <span>{sizeLabel}</span>
-            </>
-          )}
-        </span>
-      </span>
+      <Loader2
+        aria-hidden="true"
+        className="size-[18px] animate-spin text-citrus-deep"
+        strokeWidth={2}
+      />
+      <CardText detail={uploadingLabel} name={filename} />
     </div>
   );
 }

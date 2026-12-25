@@ -7,7 +7,7 @@ export const COMPOSER_TEXTAREA_MAX_HEIGHT = 220;
  * grey and ink words land exactly where the textarea's own text would be.
  */
 export const COMPOSER_TEXTAREA_TYPOGRAPHY =
-  "px-4 pt-3 pb-1.5 text-[15px] leading-[1.6]";
+  "px-4 pt-3.5 pb-1.5 text-base leading-[1.5] md:px-[18px] md:text-[15px] md:leading-[1.6]";
 
 /**
  * Sets the height from the content, as typing does. A value set from code

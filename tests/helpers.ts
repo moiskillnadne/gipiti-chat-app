@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { TIMEOUTS } from "./fixtures";
 
 /**
@@ -158,3 +158,15 @@ export async function isFormLoading(page: Page): Promise<boolean> {
   const isDisabled = await submitButton.getAttribute("aria-disabled");
   return isDisabled === "true";
 }
+
+/**
+ * No answer is running: there is no stop button, and at the right end of the
+ * composer stands the send button, or the microphone when nothing is typed and
+ * dictation is on for the visitor (a flag, so it differs between environments).
+ */
+export const expectIdleComposer = async (page: Page): Promise<void> => {
+  await expect(page.getByTestId("stop-button")).toHaveCount(0);
+  await expect(
+    page.getByTestId("voice-button").or(page.getByTestId("send-button")).first()
+  ).toBeVisible();
+};

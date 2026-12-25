@@ -9,7 +9,18 @@ import { deleteTrailingMessagesForUser } from "@/server/modules/chat/delete-trai
 
 const WEB_SEARCH_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 
+/** Counts a call from a tab opened before the browser wrote these cookies. */
+const recordSignedInLegacyHit = async (name: string): Promise<void> => {
+  const session = await auth();
+
+  if (session?.user?.id) {
+    recordLegacyHit(name);
+  }
+};
+
 export async function saveWebSearchEnabledAsCookie(enabled: boolean) {
+  await recordSignedInLegacyHit("action saveWebSearchEnabledAsCookie");
+
   const cookieStore = await cookies();
   // Kept across browser restarts: the choice decides what the user pays for.
   cookieStore.set("web-search-enabled", enabled ? "1" : "0", {
@@ -20,6 +31,8 @@ export async function saveWebSearchEnabledAsCookie(enabled: boolean) {
 }
 
 export async function saveProjectAsCookie(projectId: string | null) {
+  await recordSignedInLegacyHit("action saveProjectAsCookie");
+
   const cookieStore = await cookies();
   if (projectId) {
     cookieStore.set("chat-project", projectId);

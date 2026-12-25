@@ -31,7 +31,7 @@ export const BalanceSpendBanner = ({
   return (
     <output
       className={cn(
-        "flex items-center gap-3 rounded-t-[20px] border border-rule border-b-0 px-4 py-3",
+        "flex items-center gap-3 rounded-t-[26px] border border-rule border-b-0 px-4 py-3 md:rounded-t-[20px]",
         isWarning ? "bg-warn-soft" : "bg-citrus-soft"
       )}
     >

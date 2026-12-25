@@ -7,9 +7,8 @@ import { useTranslations } from "@/lib/i18n/translate";
 import type { ModelButtonDetail } from "@/lib/model-picker/model-settings";
 import { cn } from "@/lib/utils";
 
-import { ChevronDownIcon } from "../../icons";
 import { ProviderLogoTile } from "./provider-logo-tile";
-import { SwapLabel } from "./swap-label";
+import { SwapLabel } from "@/components/ui/swap-label";
 import { TriggerDetail, useDetailText } from "./trigger-detail";
 
 type TriggerProps = Omit<ComponentPropsWithoutRef<"button">, "children"> & {
@@ -46,12 +45,10 @@ export const ModelSelectorTrigger = forwardRef<HTMLButtonElement, TriggerProps>(
         aria-expanded={isOpen}
         aria-label={accessibleName}
         className={cn(
-          "inline-flex max-w-full items-center gap-2 rounded-pill border py-1.5 pr-3 pl-2",
-          "whitespace-nowrap text-[13px] text-ink leading-none",
-          "transition-[background-color,border-color,box-shadow] duration-150 ease-out",
-          isOpen
-            ? "border-rule-strong bg-white shadow-sm"
-            : "border-transparent bg-paper-2 hover:bg-paper-3",
+          "inline-flex h-9 min-w-0 items-center gap-2 rounded-pill px-3 max-md:h-11 max-md:px-3.5 [@media(hover:none)]:h-11",
+          "whitespace-nowrap text-[14px] text-ink leading-none max-md:text-[15px]",
+          "transition-[background-color,transform] duration-150 ease-canon active:scale-[0.96]",
+          isOpen ? "bg-paper-3" : "bg-paper-2 hover:bg-paper-3",
           className
         )}
         data-testid="model-selector-trigger"
@@ -74,14 +71,6 @@ export const ModelSelectorTrigger = forwardRef<HTMLButtonElement, TriggerProps>(
         {detail && detailText ? (
           <TriggerDetail detail={detail} text={detailText} />
         ) : null}
-        <span
-          className={cn(
-            "inline-flex shrink-0 text-ink-3 transition-transform duration-200 ease-out",
-            isOpen && "rotate-180"
-          )}
-        >
-          <ChevronDownIcon size={11} />
-        </span>
       </button>
     );
   }

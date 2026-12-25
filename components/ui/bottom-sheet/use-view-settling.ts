@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-import type { PickerView } from "@/lib/model-picker/picker-view";
-
 import { VIEW_ENTER_SECONDS } from "./view-frame";
 
 /**
@@ -11,7 +9,7 @@ import { VIEW_ENTER_SECONDS } from "./view-frame";
  * tap of a double tap would pick whatever came under the finger. A timer and
  * not the animation's end, so an interrupted animation cannot leave it on.
  */
-export function useViewSettling(view: PickerView): boolean {
+export function useViewSettling(view: string): boolean {
   const [settledView, setSettledView] = useState(view);
 
   useEffect(() => {

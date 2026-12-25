@@ -83,101 +83,107 @@ function PureMessages({
   }, [status, messagesContainerRef, shouldReduceMotion]);
 
   return (
-    <div
-      className="overscroll-behavior-contain -webkit-overflow-scrolling-touch flex-1 touch-pan-y overflow-y-scroll"
-      ref={messagesContainerRef}
-      style={{ overflowAnchor: "none" }}
-    >
-      <Conversation
-        className={cn(
-          "mx-auto flex min-w-0 max-w-4xl flex-col gap-4 md:gap-6",
-          messages.length === 0 && "min-h-full",
-          messages.length === 0 && "justify-center"
-        )}
+    <>
+      <div
+        className="overscroll-behavior-contain -webkit-overflow-scrolling-touch flex-1 touch-pan-y overflow-y-scroll"
+        ref={messagesContainerRef}
+        style={{ overflowAnchor: "none" }}
       >
-        <ConversationContent
+        <Conversation
           className={cn(
-            "flex flex-col gap-4 px-2 py-4 md:gap-6 md:px-4",
-            messages.length === 0 && "min-h-full"
+            "mx-auto flex min-w-0 max-w-4xl flex-col gap-4 md:gap-6",
+            messages.length === 0 && "min-h-full",
+            messages.length === 0 && "justify-center"
           )}
         >
-          {messages.length === 0 && <Greeting />}
-
-          {messages.map((message, index) => {
-            const isLoading =
-              status === "streaming" && messages.length - 1 === index;
-            // Anchor the elapsed timer to the preceding user message's
-            // createdAt — set when the user submitted, persisted on the DB-
-            // backed message, so it survives a mid-stream reload. The hook
-            // falls back to mount-time Date.now() when this is null (live
-            // submit before the message metadata is hydrated).
-            const previousMessage = index > 0 ? messages[index - 1] : undefined;
-            const previousCreatedAt = previousMessage?.metadata?.createdAt;
-            const streamStartedAtMs =
-              isLoading && previousCreatedAt
-                ? new Date(previousCreatedAt).getTime()
-                : null;
-            return (
-              <PreviewMessage
-                chatId={chatId}
-                isBusy={isReconnecting}
-                isLastAssistantMessage={index === lastAssistantMessageIndex}
-                isLoading={isLoading}
-                isReadonly={isReadonly}
-                key={message.id}
-                message={message}
-                onStop={onStop}
-                regenerate={regenerate}
-                requiresScrollPadding={
-                  hasSentMessage && index === messages.length - 1
-                }
-                setMessages={setMessages}
-                streamStartedAtMs={streamStartedAtMs}
-                vote={
-                  votes
-                    ? votes.find((vote) => vote.messageId === message.id)
-                    : undefined
-                }
-              />
-            );
-          })}
-
-          <AnimatePresence mode="wait">
-            {status === "submitted" && !isReconnecting && (
-              <ThinkingMessage key="thinking" modelId={currentModelId} />
+          <ConversationContent
+            className={cn(
+              "flex flex-col gap-4 px-2 py-4 md:gap-6 md:px-4",
+              messages.length === 0 && "min-h-full"
             )}
-          </AnimatePresence>
+          >
+            {messages.length === 0 && <Greeting />}
 
-          {reconnectSource && status !== "streaming" && (
-            <ChatReconnectNotice source={reconnectSource} />
-          )}
+            {messages.map((message, index) => {
+              const isLoading =
+                status === "streaming" && messages.length - 1 === index;
+              // Anchor the elapsed timer to the preceding user message's
+              // createdAt — set when the user submitted, persisted on the DB-
+              // backed message, so it survives a mid-stream reload. The hook
+              // falls back to mount-time Date.now() when this is null (live
+              // submit before the message metadata is hydrated).
+              const previousMessage =
+                index > 0 ? messages[index - 1] : undefined;
+              const previousCreatedAt = previousMessage?.metadata?.createdAt;
+              const streamStartedAtMs =
+                isLoading && previousCreatedAt
+                  ? new Date(previousCreatedAt).getTime()
+                  : null;
+              return (
+                <PreviewMessage
+                  chatId={chatId}
+                  isBusy={isReconnecting}
+                  isLastAssistantMessage={index === lastAssistantMessageIndex}
+                  isLoading={isLoading}
+                  isReadonly={isReadonly}
+                  key={message.id}
+                  message={message}
+                  onStop={onStop}
+                  regenerate={regenerate}
+                  requiresScrollPadding={
+                    hasSentMessage && index === messages.length - 1
+                  }
+                  setMessages={setMessages}
+                  streamStartedAtMs={streamStartedAtMs}
+                  vote={
+                    votes
+                      ? votes.find((vote) => vote.messageId === message.id)
+                      : undefined
+                  }
+                />
+              );
+            })}
 
-          {inlineError && !isReconnecting && (
-            <ChatErrorRow
-              error={inlineError}
-              isRetrying={isRetrying}
-              onRetry={onRetry}
+            <AnimatePresence mode="wait">
+              {status === "submitted" && !isReconnecting && (
+                <ThinkingMessage key="thinking" modelId={currentModelId} />
+              )}
+            </AnimatePresence>
+
+            {reconnectSource && status !== "streaming" && (
+              <ChatReconnectNotice source={reconnectSource} />
+            )}
+
+            {inlineError && !isReconnecting && (
+              <ChatErrorRow
+                error={inlineError}
+                isRetrying={isRetrying}
+                onRetry={onRetry}
+              />
+            )}
+
+            <div
+              className="min-h-[24px] min-w-[24px] shrink-0"
+              ref={messagesEndRef}
             />
-          )}
-
-          <div
-            className="min-h-[24px] min-w-[24px] shrink-0"
-            ref={messagesEndRef}
-          />
-        </ConversationContent>
-      </Conversation>
-
-      {!isAtBottom && (
-        <button
-          aria-label="Scroll to bottom"
-          className="-translate-x-1/2 absolute bottom-40 left-1/2 z-10 rounded-full border bg-background p-2 shadow-lg transition-colors hover:bg-muted"
-          onClick={() => scrollToBottom("smooth")}
-          type="button"
-        >
-          <ArrowDownIcon className="size-4" />
-        </button>
-      )}
-    </div>
+          </ConversationContent>
+        </Conversation>
+      </div>
+      {/* Takes no room, right above the composer: the button sits 16 px over it
+        however tall the composer is. */}
+      <div className="relative z-10">
+        {!isAtBottom && (
+          <button
+            aria-label="Scroll to bottom"
+            className="-translate-x-1/2 absolute bottom-4 left-1/2 rounded-full border bg-background p-2 shadow-lg transition-colors hover:bg-muted"
+            onClick={() => scrollToBottom("smooth")}
+            type="button"
+          >
+            <ArrowDownIcon className="size-4" />
+          </button>
+        )}
+      </div>
+    </>
   );
 }
 
