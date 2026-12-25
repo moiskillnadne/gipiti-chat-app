@@ -32,6 +32,9 @@ export const analyticsEventSchemas = {
     direction: z.enum(["in", "out", "between"]),
   }),
   project_chat_started: z.strictObject({}),
+  project_file_added: z.strictObject({
+    kind: z.enum(["pdf", "docx", "text", "other"]),
+  }),
   message_sent: z.strictObject({
     modelId: z.string().max(128),
     mode: z.enum(["text", "image", "video"]),
