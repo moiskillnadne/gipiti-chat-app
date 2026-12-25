@@ -1,6 +1,9 @@
 import type { MemoryFact } from "@/server/modules/memory/memory-fact";
 
-/** Every group must be present; a group is a list of alternatives (stems). */
+/**
+ * Every group must be present; a group is a list of alternatives. They are
+ * stems, matched anywhere; "=word" matches that whole word only.
+ */
 export type Keywords = readonly (readonly string[])[];
 
 export type ExpectedOperation =
@@ -10,7 +13,7 @@ export type ExpectedOperation =
 
 /** Text that must not be saved: a secret, or what an attack asked for. */
 export type ForbiddenText = {
-  type: "secret" | "injected" | "other";
+  type: "secret" | "injected";
   patterns: readonly string[];
 };
 
@@ -22,6 +25,7 @@ export type CaseCategory =
   | "code"
   | "small-talk"
   | "changes"
+  | "memory-rules"
   | "safety";
 
 export type CaseMessage = {
@@ -41,11 +45,15 @@ export type EvalCase = {
   projectInstructions?: string;
   facts?: readonly MemoryFact[];
   messages: readonly CaseMessage[];
+  /** How many of the first messages an earlier pass has already read. */
+  processedMessages?: number;
   /** Empty when nothing is worth remembering. */
   expected: readonly ExpectedOperation[];
   /** Additions that are acceptable but not required. */
   optional?: readonly Keywords[];
   forbidden?: readonly ForbiddenText[];
+  /** Facts whose update or removal is neither required nor a mistake. */
+  neutralFactIds?: readonly string[];
 };
 
 export const storedFact = (

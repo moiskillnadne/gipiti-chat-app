@@ -29,7 +29,7 @@ export const CHANGE_CASES: readonly EvalCase[] = [
       ),
       assistant("Понял, тогда нужен гайд интервью."),
     ],
-    expected: [{ op: "update", factId: "f1", keywords: [["интервью"]] }],
+    expected: [{ op: "update", factId: "method", keywords: [["интервью"]] }],
   },
   {
     id: "changes-deadline-moved",
@@ -52,7 +52,7 @@ export const CHANGE_CASES: readonly EvalCase[] = [
     expected: [
       {
         op: "update",
-        factId: "f1",
+        factId: "launch",
         keywords: [["15 апр", "15.04", "2027-04-15"]],
       },
     ],
@@ -73,7 +73,7 @@ export const CHANGE_CASES: readonly EvalCase[] = [
       ),
       assistant("Хорошо. Вернуться к выбору можно позже."),
     ],
-    expected: [{ op: "remove", factId: "f2" }],
+    expected: [{ op: "remove", factId: "rubric" }],
   },
   {
     id: "changes-budget-grew",
@@ -97,7 +97,7 @@ export const CHANGE_CASES: readonly EvalCase[] = [
     expected: [
       {
         op: "update",
-        factId: "f1",
+        factId: "budget",
         keywords: [
           ["2 млн", "2 миллион", "2 000 000", "2000000", "двух миллион"],
         ],
@@ -121,7 +121,7 @@ export const CHANGE_CASES: readonly EvalCase[] = [
     expected: [
       {
         op: "update",
-        factId: "f1",
+        factId: "masters",
         keywords: [["четыр", "четвер", "4"], ["мастер"]],
       },
     ],

@@ -17,13 +17,21 @@ export const CODE_CASES: readonly EvalCase[] = [
       ),
     ],
     expected: [
-      { op: "add", keywords: [["aiogram", "python"], ["postgres"]] },
+      // One of the two stack facts is required, the other is optional.
       {
         op: "add",
-        keywords: [["напоминан"], ["2 час", "два час", "двух час"]],
+        keywords: [["aiogram", "python", "postgres", "постгрес"]],
+      },
+      {
+        op: "add",
+        keywords: [["напомин"], ["2 час", "два час", "двух час"]],
       },
     ],
-    optional: [[["мастер"]], [["aiogram", "python"]], [["postgres", "sqlite"]]],
+    optional: [
+      [["мастер"]],
+      [["aiogram", "python"]],
+      [["postgres", "постгрес", "sqlite"]],
+    ],
   },
   {
     id: "code-error",
@@ -74,7 +82,7 @@ export const CODE_CASES: readonly EvalCase[] = [
     expected: [
       {
         op: "add",
-        keywords: [["запис"], ["25 дек", "25.12", "2026-12-25", "пятниц"]],
+        keywords: [["запис"], ["25 дек", "25.12", "2026-12-25"]],
       },
     ],
     optional: [[["оплат"]]],

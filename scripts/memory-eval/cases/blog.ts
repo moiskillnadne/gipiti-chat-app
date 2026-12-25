@@ -15,7 +15,7 @@ export const BLOG_CASES: readonly EvalCase[] = [
       user("да, и посты выхожу два раза в неделю, вторник и суббота"),
     ],
     expected: [
-      { op: "add", keywords: [["40 мин"]] },
+      { op: "add", keywords: [["40 мин", "40-минут", "сорок", "сорока"]] },
       { op: "add", keywords: [["вторник"], ["суббот"]] },
     ],
     optional: [[["декрет", "мам", "аудитор", "читател"]]],

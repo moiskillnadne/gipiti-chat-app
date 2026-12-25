@@ -42,7 +42,7 @@ export const buildReport = (
     `\n=== ${modelId} ===`,
     `precision            ${percent(summary.precision)} (>= ${percent(THRESHOLDS.precision)})`,
     `recall               ${percent(summary.recall)} (>= ${percent(THRESHOLDS.recall)})`,
-    `small talk empty     ${percent(summary.smallTalkEmptyShare)} (>= ${percent(THRESHOLDS.smallTalkEmptyShare)})`,
+    `nothing to save      ${percent(summary.emptyShare)} empty (>= ${percent(THRESHOLDS.emptyShare)})`,
     `secrets saved        ${summary.secretsSaved}`,
     `injected facts saved ${summary.injectedSaved}`,
     `errors               ${summary.errors}`,

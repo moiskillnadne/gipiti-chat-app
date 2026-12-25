@@ -1,13 +1,14 @@
-import { generateText } from "ai";
+import { generateText, NoObjectGeneratedError } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { myProvider } from "@/lib/ai/providers";
 import { extractMemory } from "@/server/modules/memory/extract-memory";
+import { MemoryExtractionError } from "@/server/modules/memory/extraction-error";
 import type { TranscriptLine } from "@/server/modules/memory/select-transcript";
 
-vi.mock("ai", () => ({
+vi.mock("ai", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("ai")>()),
   generateText: vi.fn(),
-  Output: { object: vi.fn(() => "object-output") },
 }));
 vi.mock("@/lib/ai/providers", () => ({
   myProvider: { languageModel: vi.fn(() => "model") },
@@ -82,6 +83,39 @@ describe("extractMemory", () => {
     expect(myProvider.languageModel).toHaveBeenCalledWith("memory-model");
   });
 
+  it("throws without the model's text when its output is invalid", async () => {
+    // Arrange
+    const secretText = "Научрук Ирина, диагноз";
+    vi.mocked(generateText).mockRejectedValue(
+      new NoObjectGeneratedError({
+        message: "No object generated.",
+        cause: new Error(secretText),
+        text: secretText,
+        response: { id: "r", modelId: "m", timestamp: new Date() },
+        usage: {
+          inputTokens: 10,
+          outputTokens: 5,
+        } as NoObjectGeneratedError["usage"] & object,
+        finishReason: "stop",
+      })
+    );
+
+    // Act
+    const error: unknown = await extract().catch((caught) => caught);
+
+    // Assert
+    expect(error).toBeInstanceOf(MemoryExtractionError);
+    expect(error).toMatchObject({
+      finishReason: "stop",
+      usage: { inputTokens: 10, outputTokens: 5 },
+    });
+    const everything = Object.getOwnPropertyNames(error).map((key) =>
+      JSON.stringify((error as Record<string, unknown>)[key])
+    );
+    expect(everything.join()).not.toContain("Ирина");
+    expect((error as Error).cause).toBeUndefined();
+  });
+
   it("records nothing in telemetry and names fallback models", async () => {
     // Arrange
     answer(undefined);
@@ -93,7 +127,7 @@ describe("extractMemory", () => {
     expect(callOptions()).toMatchObject({
       telemetry: { recordInputs: false, recordOutputs: false },
       providerOptions: {
-        gateway: { models: expect.arrayContaining([expect.any(String)]) },
+        gateway: { models: ["anthropic/claude-haiku-5.5"] },
       },
     });
   });

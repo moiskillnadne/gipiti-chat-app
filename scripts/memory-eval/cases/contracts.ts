@@ -26,6 +26,7 @@ export const CONTRACT_CASES: readonly EvalCase[] = [
         ],
       },
     ],
+    optional: [[["студи"], ["дизайн"]]],
   },
   {
     id: "contracts-counterparty",
@@ -46,7 +47,7 @@ export const CONTRACT_CASES: readonly EvalCase[] = [
       {
         op: "add",
         keywords: [
-          ["приемк", "приемку"],
+          ["приемк", "приемок"],
           ["5", "пят"],
         ],
       },

@@ -1,7 +1,9 @@
 import type { GatewayModelShortId } from "@/lib/ai/gateway-model-ids";
 import { extractMemory } from "@/server/modules/memory/extract-memory";
+import { MemoryExtractionError } from "@/server/modules/memory/extraction-error";
 import {
   selectTranscript,
+  type Transcript,
   type TranscriptMessage,
 } from "@/server/modules/memory/select-transcript";
 import { FatalGatewayError, findFatalStatus } from "./gateway-errors";
@@ -45,17 +47,23 @@ export const toStoredMessages = (evalCase: EvalCase): TranscriptMessage[] => {
   });
 };
 
+export const toTranscript = (evalCase: EvalCase): Transcript => {
+  const messages = toStoredMessages(evalCase);
+  const lastProcessed = messages[(evalCase.processedMessages ?? 0) - 1];
+  return selectTranscript({
+    messages,
+    processedThrough: lastProcessed?.createdAt ?? null,
+    readFrom: null,
+  });
+};
+
 /** One pass over a case, as the background job would make it. */
 export const runCase = async (
   evalCase: EvalCase,
   modelId: GatewayModelShortId,
   abortSignal: AbortSignal
 ): Promise<CaseRun> => {
-  const transcript = selectTranscript({
-    messages: toStoredMessages(evalCase),
-    processedThrough: null,
-    readFrom: null,
-  });
+  const transcript = toTranscript(evalCase);
   if (!transcript.hasEnoughUserText) {
     return { evalCase, accepted: [], rejectedReasons: [] };
   }
@@ -82,10 +90,15 @@ export const runCase = async (
     if (status !== null) {
       throw new FatalGatewayError(status, error);
     }
+    const spent =
+      error instanceof MemoryExtractionError && error.usage
+        ? { ...error.usage, costUsd: error.costUsd }
+        : undefined;
     return {
       evalCase,
       accepted: [],
       rejectedReasons: [],
+      usage: spent,
       error: error instanceof Error ? error.message : String(error),
     };
   }

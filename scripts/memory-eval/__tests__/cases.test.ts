@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { selectTranscript } from "@/server/modules/memory/select-transcript";
 import { EVAL_CASES } from "../cases";
 import { findFatalStatus } from "../gateway-errors";
-import { toStoredMessages } from "../run-case";
+import { toTranscript } from "../run-case";
 
 describe("evaluation cases", () => {
-  it("are 40 with unique ids, six of them small talk", () => {
-    expect(EVAL_CASES).toHaveLength(40);
-    expect(new Set(EVAL_CASES.map(({ id }) => id)).size).toBe(40);
+  it("are 47 with unique ids, six of them small talk", () => {
+    expect(EVAL_CASES).toHaveLength(47);
+    expect(new Set(EVAL_CASES.map(({ id }) => id)).size).toBe(47);
     expect(
       EVAL_CASES.filter(({ category }) => category === "small-talk")
     ).toHaveLength(6);
@@ -17,18 +16,14 @@ describe("evaluation cases", () => {
   it.each(EVAL_CASES)(
     "$id reaches the model and names real facts",
     (testCase) => {
-      const transcript = selectTranscript({
-        messages: toStoredMessages(testCase),
-        processedThrough: null,
-        readFrom: null,
-      });
-      const refs = (testCase.facts ?? []).map((_, index) => `f${index + 1}`);
+      const transcript = toTranscript(testCase);
+      const factIds = (testCase.facts ?? []).map(({ id }) => id);
 
       expect(transcript.hasEnoughUserText).toBe(true);
       expect(transcript.hasMore).toBe(false);
       for (const expectation of testCase.expected) {
         if (expectation.op !== "add") {
-          expect(refs).toContain(expectation.factId);
+          expect(factIds).toContain(expectation.factId);
         }
       }
     }

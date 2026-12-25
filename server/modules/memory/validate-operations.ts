@@ -28,7 +28,8 @@ export type RejectionReason =
   | "text_too_long"
   | "sensitive_text"
   | "duplicate_text"
-  | "fact_limit";
+  | "fact_limit"
+  | "replacement_rejected";
 
 /** A change that passed every check, with real ids instead of short refs. */
 export type AcceptedOperation =
@@ -36,6 +37,10 @@ export type AcceptedOperation =
   | { op: "update"; factId: string; text: string; sourceMessageId: string }
   | { op: "remove"; factId: string };
 
+/**
+ * `operation` holds the text of a fact and a quote of the user: of a rejected
+ * operation only `reason` may be logged.
+ */
 export type RejectedOperation = {
   operation: MemoryOperation;
   reason: RejectionReason;
@@ -78,7 +83,14 @@ const checkEvidence = (
     return { reason: "not_user_message" };
   }
   const quote = trimQuote(evidence.quote);
-  if (quote.replace(NOT_LETTERS_OR_DIGITS, "").length < MIN_QUOTE_CHARS) {
+  const toLetters = (text: string): string =>
+    text.replace(NOT_LETTERS_OR_DIGITS, "");
+  const letterCount = toLetters(quote).length;
+  // A short quote counts when it is all the user said, such as "давай".
+  const isWholeMessage =
+    letterCount > 0 &&
+    toLetters(quote) === toLetters(normalizeForComparison(line.text));
+  if (letterCount < MIN_QUOTE_CHARS && !isWholeMessage) {
     return { reason: "quote_too_short" };
   }
   return normalizeForComparison(line.text).includes(quote)
@@ -124,16 +136,10 @@ const ORDER: Record<MemoryOperation["op"], number> = {
   add: 2,
 };
 
-/**
- * The model is not trusted: every proposed change is checked here. Removals
- * go first, so that they make room under the limit for the additions of the
- * same answer. `accepted` is in the order it can be applied.
- */
-export const validateOperations = ({
-  operations,
-  facts,
-  lines,
-}: ValidateOperationsInput): ValidationResult => {
+const runChecks = (
+  { operations, facts, lines }: ValidateOperationsInput,
+  blockedRemovals: ReadonlySet<MemoryOperation>
+): ValidationResult => {
   const referenced = toReferencedFacts(facts);
   const knownTexts = new Set(facts.map((fact) => toComparableFact(fact.text)));
   const changedFactIds = new Set<string>();
@@ -183,6 +189,10 @@ export const validateOperations = ({
     }
 
     if (operation.op === "remove") {
+      if (blockedRemovals.has(operation)) {
+        reject("replacement_rejected");
+        continue;
+      }
       // A fact whose source message is gone needs no quote.
       if (!fact.hasLostSource) {
         const source = operation.evidence
@@ -223,4 +233,53 @@ export const validateOperations = ({
   }
 
   return { accepted, rejected };
+};
+
+/**
+ * Removals that would lose content: an update or an addition citing the same
+ * message was rejected, so the removed fact may not have moved anywhere. A
+ * rejection by the limit is not one: the removal is what makes room.
+ */
+const findUnsafeRemovals = (
+  operations: readonly MemoryOperation[],
+  rejected: readonly RejectedOperation[]
+): MemoryOperation[] => {
+  const failedRefs = new Set(
+    rejected.flatMap(({ operation, reason }) =>
+      operation.op !== "remove" && reason !== "fact_limit"
+        ? [operation.evidence.messageRef]
+        : []
+    )
+  );
+  return operations.filter(
+    (operation) =>
+      operation.op === "remove" &&
+      operation.evidence !== null &&
+      failedRefs.has(operation.evidence.messageRef)
+  );
+};
+
+/**
+ * The model is not trusted: every proposed change is checked here. Removals
+ * go first, so that they make room under the limit for the additions of the
+ * same answer. `accepted` is in the order it can be applied.
+ */
+export const validateOperations = (
+  input: ValidateOperationsInput
+): ValidationResult => {
+  const blockedRemovals = new Set<MemoryOperation>();
+  let result = runChecks(input, blockedRemovals);
+  // Blocking a removal can reject more, so repeat until nothing changes.
+  for (;;) {
+    const unsafe = findUnsafeRemovals(input.operations, result.rejected).filter(
+      (operation) => !blockedRemovals.has(operation)
+    );
+    if (unsafe.length === 0) {
+      return result;
+    }
+    for (const operation of unsafe) {
+      blockedRemovals.add(operation);
+    }
+    result = runChecks(input, blockedRemovals);
+  }
 };

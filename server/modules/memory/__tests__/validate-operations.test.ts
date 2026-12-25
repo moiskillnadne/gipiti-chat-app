@@ -37,6 +37,7 @@ const LINES = [
   line("m1", "Черновик сдаём   до 20 января, это «крайний» срок — всё", {}),
   line("m2", "Давайте строить на опросе", { role: "assistant" }),
   line("m3", "Старая реплика про срок", { isContext: true }),
+  line("m4", "Второй факт больше не нужен"),
 ];
 
 const evidence = { messageRef: "m1", quote: "до 20 января" };
@@ -139,7 +140,11 @@ describe("validateOperations", () => {
       [
         { op: "remove", factId: "f9", evidence },
         { op: "update", factId: "f1", text: "Новый", evidence },
-        { op: "remove", factId: "f2", evidence },
+        {
+          op: "remove",
+          factId: "f2",
+          evidence: { messageRef: "m4", quote: "больше не нужен" },
+        },
         { op: "update", factId: "f2", text: "Ещё", evidence },
       ],
       [fact("a", "Мой", { origin: "user" }), fact("b", "Из чата")]
@@ -188,5 +193,53 @@ describe("validateOperations", () => {
     // Assert
     expect(result.accepted.map(({ op }) => op)).toEqual(["remove", "add"]);
     expect(reasonsOf(result)).toEqual(["fact_limit"]);
+  });
+
+  it.each([
+    ["an update", { op: "update", factId: "f1", text: "а".repeat(241) }],
+    ["an addition", { op: "add", text: "пароль: qwerty", kind: "fact" }],
+  ] as const)("keeps the fact when %s from the same message fails", (_, op) => {
+    // Act
+    const result = validate(
+      [
+        { ...op, evidence },
+        { op: "remove", factId: "f2", evidence },
+      ],
+      [fact("a", "Первый"), fact("b", "Второй")]
+    );
+
+    // Assert
+    expect(result.accepted).toEqual([]);
+    expect(reasonsOf(result)).toContain("replacement_rejected");
+  });
+
+  it("removes when the rejected addition quotes another message", () => {
+    // Act
+    const result = validate(
+      [
+        add("Факт", { messageRef: "m2" }),
+        { op: "remove", factId: "f1", evidence },
+      ],
+      [fact("a", "Первый")]
+    );
+
+    // Assert
+    expect(result.accepted).toEqual([{ op: "remove", factId: "a" }]);
+  });
+
+  it("accepts a short quote only when it is the whole message", () => {
+    // Arrange
+    const lines = [line("m1", "Давай!"), line("m2", "давай обсудим это")];
+    const operations = [
+      add("Первый", { quote: "давай" }),
+      add("Второй", { messageRef: "m2", quote: "давай" }),
+    ];
+
+    // Act
+    const result = validateOperations({ operations, facts: [], lines });
+
+    // Assert
+    expect(result.accepted).toMatchObject([{ text: "Первый" }]);
+    expect(reasonsOf(result)).toEqual(["quote_too_short"]);
   });
 });
