@@ -24,15 +24,19 @@ const sharedIntegration = new LegacyOpenTelemetry();
  * `registerTelemetry`, so no other `ai` call in the process starts tracing.
  * `tracer` is for tests. Inputs are not recorded when `shouldRecordInputs` is
  * false (a turn with inline image bytes: the integration would base64-encode
- * them into every step's span).
+ * them into every step's span) nor, with project files, outputs.
  */
 export const buildTextTurnTelemetry = (
   tracer?: TextTurnTracer,
-  { shouldRecordInputs = true }: { shouldRecordInputs?: boolean } = {}
+  {
+    shouldRecordInputs = true,
+    shouldRecordOutputs = true,
+  }: { shouldRecordInputs?: boolean; shouldRecordOutputs?: boolean } = {}
 ): TelemetryOptions => ({
   isEnabled: isProductionEnvironment,
   functionId: "stream-text",
   ...(shouldRecordInputs ? {} : { recordInputs: false }),
+  ...(shouldRecordOutputs ? {} : { recordOutputs: false }),
   integrations: tracer
     ? new LegacyOpenTelemetry({ tracer })
     : sharedIntegration,

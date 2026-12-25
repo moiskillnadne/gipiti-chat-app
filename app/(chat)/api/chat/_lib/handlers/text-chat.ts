@@ -504,7 +504,12 @@ async function streamTextTurn(
     },
     tools: chatTools,
     telemetry: buildTextTurnTelemetry(undefined, {
-      shouldRecordInputs: !hasInlineFileData(chatMessages),
+      // Spans must not carry the text of project files: not the prompt, and
+      // not what the file tool returned.
+      shouldRecordInputs: !(
+        hasInlineFileData(chatMessages) || ctx.fileProjectId
+      ),
+      shouldRecordOutputs: !ctx.fileProjectId,
     }),
     onEnd: async ({ finalStep, usage: turnUsage, steps }) => {
       // `turnUsage` is the sum over all steps and only decides whether the turn

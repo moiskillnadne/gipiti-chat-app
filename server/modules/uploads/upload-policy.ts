@@ -7,7 +7,6 @@ const MEDIA_TYPE_PNG = "image/png";
 const MEDIA_TYPE_PDF = "application/pdf";
 const MEDIA_TYPE_DOCX =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-const MEDIA_TYPE_DOC = "application/msword";
 
 const MAX_PROJECT_FILE_BYTES = 25 * 1024 * 1024;
 
@@ -19,7 +18,7 @@ const BINARY_MEDIA_TYPES: Record<UploadPurpose, readonly string[]> = {
     MEDIA_TYPE_PDF,
     MEDIA_TYPE_DOCX,
   ],
-  project_file: [MEDIA_TYPE_PDF, MEDIA_TYPE_DOCX, MEDIA_TYPE_DOC],
+  project_file: [MEDIA_TYPE_PDF, MEDIA_TYPE_DOCX],
 };
 
 export const MAX_UPLOAD_BYTES: Record<UploadPurpose, number> = {
@@ -36,7 +35,6 @@ const EXTENSION_BY_MEDIA_TYPE: Record<string, string> = {
   [MEDIA_TYPE_PNG]: ".png",
   [MEDIA_TYPE_PDF]: ".pdf",
   [MEDIA_TYPE_DOCX]: ".docx",
-  [MEDIA_TYPE_DOC]: ".doc",
   "text/markdown": ".md",
   "text/plain": ".txt",
   "text/csv": ".csv",
@@ -53,7 +51,6 @@ const BINARY_MEDIA_TYPE_BY_EXTENSION: Record<string, string> = {
   ".png": MEDIA_TYPE_PNG,
   ".pdf": MEDIA_TYPE_PDF,
   ".docx": MEDIA_TYPE_DOCX,
-  ".doc": MEDIA_TYPE_DOC,
 };
 
 const extensionOf = (filename: string): string => {

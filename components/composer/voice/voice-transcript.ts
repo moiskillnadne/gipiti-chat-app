@@ -7,6 +7,8 @@
  * - `final`: normally the whole text of the session, which replaces what
  *   settled so far. A model that sends one final per segment is handled too: a
  *   final that does not continue the settled text is a finished segment.
+ * - `replace`: the text of the whole recording, transcribed after it ended; it
+ *   replaces whatever was streamed.
  */
 export type VoiceTranscript = {
   /** Segments already closed by a per-segment `final` (shown in ink). */
@@ -20,7 +22,8 @@ export type VoiceTranscript = {
 export type VoiceTranscriptEvent =
   | { type: "delta"; delta: string }
   | { type: "partial"; text: string }
-  | { type: "final"; text: string };
+  | { type: "final"; text: string }
+  | { type: "replace"; text: string };
 
 export const EMPTY_VOICE_TRANSCRIPT: VoiceTranscript = {
   finalized: "",
@@ -99,6 +102,8 @@ export const reduceVoiceTranscript = (
       return { ...transcript, interim: event.text };
     case "final":
       return applyFinal(transcript, event.text);
+    case "replace":
+      return { finalized: event.text, committed: "", interim: "" };
     default:
       return transcript;
   }

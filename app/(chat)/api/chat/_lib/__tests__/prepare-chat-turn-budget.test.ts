@@ -10,6 +10,10 @@ const { createTurnBudgetMock, pinTurnModelMock } = vi.hoisted(() => ({
   pinTurnModelMock: vi.fn(),
 }));
 
+vi.mock(
+  "@/server/modules/projects/file-text/load-project-files-context",
+  () => ({ loadProjectFilesContext: vi.fn() })
+);
 vi.mock("@/app/(chat)/api/chat/_lib/turn-budget", () => ({
   createTurnBudget: createTurnBudgetMock,
 }));

@@ -10,10 +10,13 @@ import { useVoiceRunEffects } from "./use-voice-run-effects";
 import { isVoiceDictationSupported } from "./use-voice-support";
 import { logVoiceError, VoiceDictationError } from "./voice-dictation-error";
 import type { VoiceDictation, VoicePhase } from "./voice-dictation-types";
+import { FALLBACK_MAX_RECORDING_SECONDS } from "./voice-fallback";
 import {
   beginVoiceRunFinalization,
+  cancelVoiceRun,
   createCurrentRunGuard,
   createVoiceRun,
+  isVoiceResultComplete,
   releaseVoiceRun,
   reportVoiceRunFinish,
   setVoiceRunStopReason,
@@ -23,8 +26,8 @@ import {
 import { executeVoiceRun } from "./voice-run-executor";
 import {
   createEmptyRunSnapshot,
-  decideVoiceRunOutcome,
   logVoiceRun,
+  logVoiceRunOnce,
 } from "./voice-run-telemetry";
 import { getVoiceTranscriptText } from "./voice-transcript";
 
@@ -44,7 +47,9 @@ type UseVoiceDictationOptions = {
 
 /**
  * Live dictation: microphone → gateway speech-to-text → transcript, in phases
- * `idle → starting → recording → finalizing → idle`. Everything is released on
+ * `idle → starting → recording → finalizing → idle`. When the live stream
+ * cannot be used the recording goes on and is transcribed at the end
+ * (`isOffline`). Everything is released on
  * every way out (finish, cancel, error, unmount, page hide). The caller
  * decides what to do with the text.
  */
@@ -65,6 +70,7 @@ export const useVoiceDictation = ({
   } = useVoiceLiveState();
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [maxDurationSeconds, setMaxDurationSeconds] = useState(0);
+  const [isOffline, setIsOffline] = useState(false);
 
   const phaseRef = useRef<VoicePhase>("idle");
   const activeRunRef = useRef<VoiceRun | null>(null);
@@ -97,10 +103,9 @@ export const useVoiceDictation = ({
         run.hadTextAtStop =
           getVoiceTranscriptText(transcriptRef.current).trim().length > 0;
         // The UI is free at once; the run keeps cleaning up in the background.
-        run.isCancelled = true;
         activeRunRef.current = null;
         setPhase("idle");
-        run.abortController.abort();
+        cancelVoiceRun(run);
         return;
       }
       setPhase("finalizing");
@@ -109,37 +114,13 @@ export const useVoiceDictation = ({
     [setPhase, transcriptRef]
   );
 
-  /** Logs the run's one summary event; later calls for the same run do nothing. */
-  const logRunOnce = useCallback(
-    (
-      run: VoiceRun,
-      failure: VoiceDictationError | null,
-      text: string,
-      isCancelRequested: boolean
-    ) => {
-      if (run.hasLogged) {
-        return;
-      }
-      run.hasLogged = true;
-      // A cancelled run's `text` may belong to the next run: use the snapshot.
-      const hadText = run.hadTextAtStop ?? text.length > 0;
-      const outcome = decideVoiceRunOutcome({
-        failure,
-        isCancelled: run.isCancelled || isCancelRequested,
-        hadText,
-      });
-      logVoiceRun(run, { failure, outcome, hadText });
-    },
-    []
-  );
-
   /** After the stream ended, however it ended. Once per run. */
   const completeRun = useCallback(
     (run: VoiceRun, failure: VoiceDictationError | null) => {
       const text = getVoiceTranscriptText(transcriptRef.current).trim();
       reportVoiceRunFinish(run, { isPageHide: false });
       releaseVoiceRun(run);
-      logRunOnce(run, failure, text, false);
+      logVoiceRunOnce(run, { failure, text, isCancelRequested: false });
       if (activeRunRef.current !== run) {
         return; // cancelled, or the composer is gone
       }
@@ -151,11 +132,10 @@ export const useVoiceDictation = ({
       if (text.length > 0) {
         // Whatever was recognised before an error is still the user's words.
         onResultRef.current(text, {
-          // A grey tail with no final means the text may be cut off.
-          isComplete:
-            failure === null &&
-            !run.didFinalizeTimeOut &&
-            transcriptRef.current.interim === "",
+          isComplete: isVoiceResultComplete(run, {
+            hasFailed: failure !== null,
+            transcript: transcriptRef.current,
+          }),
         });
       } else if (failure) {
         showFailure(failure);
@@ -163,7 +143,7 @@ export const useVoiceDictation = ({
         toast.error(tVoice("errorNothingHeard"));
       }
     },
-    [logRunOnce, setPhase, showFailure, tVoice, transcriptRef]
+    [setPhase, showFailure, tVoice, transcriptRef]
   );
 
   const start = useCallback(() => {
@@ -190,6 +170,7 @@ export const useVoiceDictation = ({
     resetLiveState();
     setElapsedSeconds(0);
     setMaxDurationSeconds(0);
+    setIsOffline(false);
     setPhase("starting");
 
     const ifCurrent = createCurrentRunGuard(() => activeRunRef.current, run);
@@ -212,7 +193,20 @@ export const useVoiceDictation = ({
         }
       }),
       onTranscriptEvent: ifCurrent(applyTranscriptEvent),
+      onOffline: ifCurrent(() => {
+        setIsOffline(true);
+        setMaxDurationSeconds(
+          (seconds) => seconds || FALLBACK_MAX_RECORDING_SECONDS
+        );
+        if (phaseRef.current === "starting") {
+          // The microphone has been recording since the click.
+          recordingStartedAtMsRef.current = run.startedAtMs;
+          setPhase("recording");
+        }
+      }),
     })
+      // An unexpected rejection must still release the microphone.
+      .catch((error: unknown) => new VoiceDictationError("stream", error))
       .then((failure) => completeRun(run, failure))
       .catch((error: unknown) => {
         logVoiceError("Voice: finishing the run failed", error);
@@ -249,20 +243,28 @@ export const useVoiceDictation = ({
       }
       setVoiceRunStopReason(run, "user");
       run.hadTextAtStop = text.length > 0;
-      logRunOnce(run, null, text, true);
+      logVoiceRunOnce(run, {
+        failure: null,
+        text,
+        isCancelRequested: true,
+      });
       // The page may be going away too: report the session with `keepalive`.
       reportVoiceRunFinish(run, { isPageHide: true });
     },
-    [logRunOnce, transcriptRef]
+    [transcriptRef]
   );
 
   const handlePageHide = useCallback(
     (run: VoiceRun) => {
       const text = getVoiceTranscriptText(transcriptRef.current).trim();
       setVoiceRunStopReason(run, "pagehide");
-      logRunOnce(run, null, text, true);
+      logVoiceRunOnce(run, {
+        failure: null,
+        text,
+        isCancelRequested: true,
+      });
     },
-    [logRunOnce, transcriptRef]
+    [transcriptRef]
   );
 
   const handleLimitReached = useCallback(() => {
@@ -286,6 +288,7 @@ export const useVoiceDictation = ({
 
   return {
     phase,
+    isOffline: isOffline && phase !== "idle",
     transcript,
     elapsedSeconds,
     remainingSeconds: Math.max(maxDurationSeconds - elapsedSeconds, 0),

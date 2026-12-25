@@ -12,6 +12,21 @@ export const VOICE_STT_MODEL: VoiceSttModel = {
   sampleRateHz: 24_000,
 };
 
+/**
+ * The model that transcribes a finished recording in one request, when the live
+ * stream could not be used. It takes audio at `VOICE_STT_MODEL.sampleRateHz`.
+ */
+export const VOICE_RECORDING_STT_MODEL_ID = "microsoft/mai-transcribe-2";
+
+/** A session takes its recording for this long after it started. */
+export const TRANSCRIPTION_WINDOW_MS = 10 * 60 * 1000;
+
+/** Anything shorter holds no word. */
+export const MIN_TRANSCRIPTION_SECONDS = 0.3;
+
+/** How far a recording may run past its reservation: the client's timer lags. */
+export const TRANSCRIPTION_OVERRUN_SECONDS = 5;
+
 /** The longest single recording; the client stops and finalizes there. */
 export const MAX_RECORDING_SECONDS = 180;
 

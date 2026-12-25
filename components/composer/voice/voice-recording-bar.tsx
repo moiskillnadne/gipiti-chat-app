@@ -16,6 +16,8 @@ const COUNTDOWN_SECONDS = 15;
 
 type VoiceRecordingBarProps = {
   phase: VoicePhase;
+  /** No live stream: the row says when the text will appear. */
+  isOffline: boolean;
   elapsedSeconds: number;
   remainingSeconds: number;
   levelsStore: VoiceLevelsStore;
@@ -36,6 +38,14 @@ const formatTimer = (totalSeconds: number): string => {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 };
 
+const getStatusKey = (phase: VoicePhase, isOffline: boolean): string => {
+  if (phase === "finalizing") {
+    return isOffline ? "announceRecognizing" : "finalizing";
+  }
+
+  return isOffline ? "offline" : "connecting";
+};
+
 const BUTTON_BASE =
   "inline-flex size-[34px] shrink-0 items-center justify-center rounded-full transition-colors duration-fast ease-canon disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 [@media(hover:none)]:size-11";
 
@@ -45,6 +55,7 @@ const BUTTON_BASE =
  */
 export function VoiceRecordingBar({
   phase,
+  isOffline,
   elapsedSeconds,
   remainingSeconds,
   levelsStore,
@@ -77,6 +88,8 @@ export function VoiceRecordingBar({
   const isFinalizing = phase === "finalizing";
   const isStarting = phase === "starting";
   const isRecording = phase === "recording";
+  // Only the transcription of the whole recording takes long enough to cancel.
+  const isCancelBlocked = isFinalizing && !isOffline;
   const isCountingDown =
     phase === "recording" && remainingSeconds <= COUNTDOWN_SECONDS;
 
@@ -86,7 +99,7 @@ export function VoiceRecordingBar({
       data-testid="voice-recording-bar"
     >
       <button
-        aria-disabled={isFinalizing || undefined}
+        aria-disabled={isCancelBlocked || undefined}
         aria-label={tVoice("cancel")}
         className={cn(
           BUTTON_BASE,
@@ -94,7 +107,7 @@ export function VoiceRecordingBar({
         )}
         // Not `disabled`: that would drop the focus from the button.
         data-testid="voice-cancel-button"
-        onClick={isFinalizing ? undefined : onCancel}
+        onClick={isCancelBlocked ? undefined : onCancel}
         type="button"
       >
         <X className="size-4" strokeWidth={1.8} />
@@ -117,9 +130,9 @@ export function VoiceRecordingBar({
         )}
       </span>
 
-      {isFinalizing || isStarting ? (
+      {isFinalizing || isStarting || isOffline ? (
         <span className="min-w-0 flex-1 truncate text-[13px] text-ink-3">
-          {tVoice(isFinalizing ? "finalizing" : "connecting")}
+          {tVoice(getStatusKey(phase, isOffline))}
         </span>
       ) : (
         <VoiceLevelBars className="min-w-0 flex-1" levelsStore={levelsStore} />

@@ -21,6 +21,7 @@ export const DOMAIN_API_ERROR_MESSAGE_KEYS = {
   projectSaveFailed: "api.projectSaveFailed",
   projectDeleteFailed: "api.projectDeleteFailed",
   projectSearchFailed: "api.projectSearchFailed",
+  projectFileLimitReached: "api.projectFileLimitReached",
   paymentAlreadySubscribed: "api.paymentAlreadySubscribed",
   paymentInvalidPlan: "api.paymentInvalidPlan",
   paymentRetry: "api.paymentRetry",

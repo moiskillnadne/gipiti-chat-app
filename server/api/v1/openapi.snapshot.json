@@ -9829,6 +9829,12 @@
                     "items": {
                       "items": {
                         "properties": {
+                          "charCount": {
+                            "description": "Characters of text read from the file; 0 until `ready`.",
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer"
+                          },
                           "createdAt": {
                             "description": "ISO 8601, UTC.",
                             "type": "string"
@@ -9848,6 +9854,10 @@
                             "minimum": -9007199254740991,
                             "type": "integer"
                           },
+                          "textStatus": {
+                            "description": "Whether the model can read the file: `ready`; `pending` (not read yet); `no_text` (a scan or an empty document); `unsupported` (a `.doc` file); `failed`.",
+                            "type": "string"
+                          },
                           "url": {
                             "type": "string"
                           }
@@ -9858,7 +9868,9 @@
                           "sizeBytes",
                           "mediaType",
                           "url",
-                          "createdAt"
+                          "createdAt",
+                          "textStatus",
+                          "charCount"
                         ],
                         "type": "object"
                       },
@@ -9952,7 +9964,7 @@
         ]
       },
       "post": {
-        "description": "Makes a project file from a `ready` upload of the caller's made for `project_file` (see `POST /uploads`). Sending the same upload again returns the same file. 404 when there is no such project, which is also the answer for a project of another account.\n\n409 `upload_not_found` when the upload is unknown, another account's, made for another purpose, not finished, or already a file once (a deleted file's upload cannot be attached again; only a replay into the same project returns the file). 400 `empty_file`, 413 and 415 when the upload was refused at `complete`.",
+        "description": "Makes a project file from a `ready` upload of the caller's made for `project_file` (see `POST /uploads`). Sending the same upload again returns the same file. 404 when there is no such project, which is also the answer for a project of another account.\n\n409 `upload_not_found` when the upload is unknown, another account's, made for another purpose, not finished, or already a file once (a deleted file's upload cannot be attached again; only a replay into the same project returns the file). 409 `project_file_limit_reached` (with `data.limit`) when the project already has the most files it may have. 400 `empty_file`, 413 and 415 when the upload was refused at `complete`.",
         "operationId": "projects.files.attach",
         "parameters": [
           {
@@ -9991,6 +10003,12 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "charCount": {
+                      "description": "Characters of text read from the file; 0 until `ready`.",
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
                     "createdAt": {
                       "description": "ISO 8601, UTC.",
                       "type": "string"
@@ -10010,6 +10028,10 @@
                       "minimum": -9007199254740991,
                       "type": "integer"
                     },
+                    "textStatus": {
+                      "description": "Whether the model can read the file: `ready`; `pending` (not read yet); `no_text` (a scan or an empty document); `unsupported` (a `.doc` file); `failed`.",
+                      "type": "string"
+                    },
                     "url": {
                       "type": "string"
                     }
@@ -10020,7 +10042,9 @@
                     "sizeBytes",
                     "mediaType",
                     "url",
-                    "createdAt"
+                    "createdAt",
+                    "textStatus",
+                    "charCount"
                   ],
                   "type": "object"
                 }
@@ -11535,6 +11559,296 @@
           }
         ],
         "summary": "Finish a live voice dictation",
+        "tags": [
+          "voice-sessions"
+        ]
+      }
+    },
+    "/voice-sessions/{sessionId}/transcription": {
+      "post": {
+        "description": "For a dictation whose live stream could not be used: the whole recording is sent as the request body (raw G.711 mu-law, mono, at the session's `sampleRateHz`, at most 4400000 bytes) and the answer is its text. The recording's length is counted against the day's allowance before it is transcribed, never above the reservation, even when `finish` was already called. It may be repeated, so a lost answer can be asked for again. Free: nothing is charged.\n\n404 for an unknown session, one of another account, and one started more than 10 minutes ago. 400 `audio_too_short` (under 0.3 s) or `audio_too_long` (over the session's `maxDurationSeconds` plus 5 s), 413 `audio_too_large`, 429 `rate_limited` (30 in 10 minutes, `data.retryAfterSeconds`), 502 when the recording could not be transcribed.",
+        "operationId": "voiceSessions.transcribe",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "*/*": {
+              "schema": {
+                "contentMediaType": "*/*",
+                "description": "The whole recording as raw G.711 mu-law, mono, at the session's `sampleRateHz`. Send it as `application/octet-stream`.",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "text": {
+                      "description": "Empty when no speech was recognised.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: FORBIDDEN. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "403"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: NOT_FOUND. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "404"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: PAYLOAD_TOO_LARGE. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "413"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: TOO_MANY_REQUESTS. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "429"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UPSTREAM_ERROR. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "502"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Transcribe a finished recording",
         "tags": [
           "voice-sessions"
         ]

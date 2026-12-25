@@ -10,7 +10,8 @@ export type RunTitleKey =
   | "lookedItUp"
   | "researched"
   | "searchOffTitle"
-  | "searchSkippedTitle";
+  | "searchSkippedTitle"
+  | "fileSkippedTitle";
 
 type Part = ChatMessage["parts"][number];
 
@@ -32,8 +33,11 @@ export const getRunTitleKey = (parts: Part[]): RunTitleKey => {
     .filter((reason): reason is LookupRefusalReason => reason !== null);
 
   if (refusalReasons.length > 0 && refusalReasons.length === toolSteps.length) {
-    return refusalReasons.includes("disabled")
-      ? "searchOffTitle"
+    if (refusalReasons.includes("disabled")) {
+      return "searchOffTitle";
+    }
+    return toolSteps.every((part) => part.type === "tool-readProjectFile")
+      ? "fileSkippedTitle"
       : "searchSkippedTitle";
   }
   if (steps.length === 1) {

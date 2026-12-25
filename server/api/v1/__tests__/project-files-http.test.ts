@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createHandler } from "@/server/api/_kit/create-handler";
 import { v1Router } from "@/server/api/v1/router";
+import { scheduleProjectFileText } from "@/server/http/schedule-project-file-text";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 import { resolveBearerSession } from "@/server/modules/auth/sessions";
 import { attachUploadToProject } from "@/server/modules/projects/attach-upload-to-project";
@@ -62,6 +63,9 @@ vi.mock(
     getActiveUserSubscription: vi.fn(),
   })
 );
+vi.mock("@/server/http/schedule-project-file-text", () => ({
+  scheduleProjectFileText: vi.fn(),
+}));
 vi.mock("@/server/modules/projects/attach-upload-to-project", () => ({
   attachUploadToProject: vi.fn(),
 }));
@@ -97,6 +101,7 @@ const FILE_ROW = {
   pathname: "u/x/y/notes.pdf",
   createdAt: CREATED_AT,
 };
+const LISTED_ROW = { ...FILE_ROW, textStatus: null, charCount: null };
 const FILE_DTO = {
   id: FILE_ID,
   name: "notes.pdf",
@@ -104,6 +109,8 @@ const FILE_DTO = {
   mediaType: "application/pdf",
   url: "https://teststore.public.blob.vercel-storage.com/x.pdf",
   createdAt: "2026-03-04T05:06:07.123Z",
+  textStatus: "pending",
+  charCount: 0,
 };
 const FILES_PATH = `/projects/${PROJECT_ID}/files`;
 
@@ -140,7 +147,7 @@ beforeEach(() => {
   );
   vi.mocked(listProjectFiles).mockResolvedValue({
     status: "ok",
-    files: [FILE_ROW],
+    files: [LISTED_ROW],
   });
   vi.mocked(attachUploadToProject).mockResolvedValue({
     status: "attached",
@@ -238,6 +245,33 @@ describe("POST /projects/{projectId}/files", () => {
 
     // Assert
     expect(response.status).toBe(404);
+  });
+
+  it("reads the text of the attached file after the response", async () => {
+    // Act
+    await attach();
+
+    // Assert
+    expect(scheduleProjectFileText).toHaveBeenCalledExactlyOnceWith(FILE_ROW);
+  });
+
+  it("answers 409 with the limit for a file too many", async () => {
+    // Arrange
+    vi.mocked(attachUploadToProject).mockResolvedValue({
+      status: "file_limit_reached",
+      limit: 50,
+    });
+
+    // Act
+    const response = await attach();
+
+    // Assert
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      defined: true,
+      code: "CONFLICT",
+      data: { reason: "project_file_limit_reached", limit: 50 },
+    });
   });
 
   it("answers 409 upload_not_found for an upload that cannot be used", async () => {

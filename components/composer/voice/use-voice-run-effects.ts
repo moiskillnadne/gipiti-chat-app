@@ -2,7 +2,11 @@
 
 import { useEffect, useRef } from "react";
 
-import { reportVoiceRunFinish, type VoiceRun } from "./voice-run";
+import {
+  cancelVoiceRun,
+  reportVoiceRunFinish,
+  type VoiceRun,
+} from "./voice-run";
 
 const TIMER_INTERVAL_MS = 250;
 
@@ -81,9 +85,7 @@ export const useVoiceRunEffects = ({
       const run = activeRunRef.current;
       if (run) {
         onUnmountRef.current(run);
-        run.isStopping = true;
-        run.isCancelled = true;
-        run.abortController.abort();
+        cancelVoiceRun(run);
       }
     },
     [activeRunRef]
