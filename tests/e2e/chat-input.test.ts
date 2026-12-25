@@ -186,12 +186,12 @@ test.describe("Chat input", () => {
   }) => {
     const draft = "текст, который переживает переключение поиска";
     const input = page.getByTestId(INPUT_TEST_ID);
-    const searchToggle = page.getByRole("button", {
-      exact: true,
-      name: "Поиск",
+    const searchToggle = page.getByRole("switch", {
+      name: "Поиск в интернете",
     });
     await input.fill(draft);
-    await expect(searchToggle).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("add-menu-button").click();
+    await expect(searchToggle).toHaveAttribute("aria-checked", "true");
     // A remount of the composer would replace this node and lose the mark.
     await input.evaluate((element) =>
       element.setAttribute("data-mark", "same")
@@ -205,7 +205,7 @@ test.describe("Chat input", () => {
 
     await searchToggle.click();
 
-    await expect(searchToggle).toHaveAttribute("aria-pressed", "false");
+    await expect(searchToggle).toHaveAttribute("aria-checked", "false");
     // Long enough for a server action to answer and re-render the route.
     await page.waitForTimeout(SERVER_ROUND_TRIP_MS);
     await expect(input).toHaveAttribute("data-mark", "same");
@@ -213,6 +213,7 @@ test.describe("Chat input", () => {
     expect(serverActions).toEqual([]);
 
     await page.reload();
-    await expect(searchToggle).toHaveAttribute("aria-pressed", "false");
+    await page.getByTestId("add-menu-button").click();
+    await expect(searchToggle).toHaveAttribute("aria-checked", "false");
   });
 });

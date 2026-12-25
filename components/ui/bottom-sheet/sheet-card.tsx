@@ -57,12 +57,24 @@ type SheetRowProps = {
   trailing?: ReactNode;
   /** Set on a row of a choice: the row is a radio, ticked when true. */
   isChecked?: boolean;
+  /** Set on a row that is a switch. */
+  isSwitchedOn?: boolean;
   /** The one radio of its group that Tab reaches. */
   isTabStop?: boolean;
   /** A row with it is a button, else plain text. */
   onClick?: () => void;
   /** The screen the row opens: the focus comes back to the row from it. */
   opensView?: string;
+};
+
+const getRowRole = (
+  isChoice: boolean,
+  isSwitch: boolean
+): "radio" | "switch" | undefined => {
+  if (isChoice) {
+    return "radio";
+  }
+  return isSwitch ? "switch" : undefined;
 };
 
 export function SheetRow({
@@ -72,6 +84,7 @@ export function SheetRow({
   value,
   trailing,
   isChecked,
+  isSwitchedOn,
   isTabStop,
   onClick,
   opensView,
@@ -106,14 +119,14 @@ export function SheetRow({
 
   return (
     <button
-      aria-checked={isChecked}
+      aria-checked={isChecked ?? isSwitchedOn}
       className={cn(
         className,
         "focus-visible:outline-offset-[-2px] [-webkit-tap-highlight-color:transparent]"
       )}
       data-picker-opens={opensView}
       onClick={onClick}
-      role={isChoice ? "radio" : undefined}
+      role={getRowRole(isChoice, isSwitchedOn !== undefined)}
       tabIndex={isChoice && !isTabStop ? -1 : undefined}
       type="button"
     >

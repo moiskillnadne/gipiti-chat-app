@@ -321,11 +321,7 @@ export function Chat({
     <>
       <MediaLightboxProvider messages={messages}>
         <div className="overscroll-behavior-contain flex h-dvh min-w-0 touch-pan-y flex-col bg-background">
-          <ChatHeader
-            chatId={id}
-            isReadonly={isReadonly}
-            onSelectModel={onSelectModel}
-          />
+          <ChatHeader hasMessages={messages.length > 0} />
 
           <Suspense fallback={<div className="flex-1" />}>
             <Messages
@@ -354,6 +350,7 @@ export function Chat({
                 focusRef={composerFocusRef}
                 input={input}
                 isVoiceInputEnabled={isVoiceInputEnabled}
+                onSelectModel={onSelectModel}
                 sendMessage={sendTrackedMessage}
                 setAttachments={setAttachments}
                 setInput={setInput}

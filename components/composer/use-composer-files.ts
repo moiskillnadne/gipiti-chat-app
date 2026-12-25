@@ -26,7 +26,7 @@ type UseComposerFilesOptions = {
   uploadsPendingRef?: { current: boolean };
 };
 
-type AttachPickOptions = {
+export type AttachPickOptions = {
   /** Open the camera for one shot instead of the file list. */
   isCamera?: boolean;
 };

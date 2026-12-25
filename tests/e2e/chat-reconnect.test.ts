@@ -5,6 +5,7 @@ import postgres from "postgres";
 import { SEND_GRACE_AFTER_STOP_MS } from "@/components/composer/send-grace";
 import { chat, message, user } from "@/server/db/schema";
 import { TEST_URLS, TEST_USER, TIMEOUTS } from "../fixtures";
+import { getIdleComposerButton } from "../helpers";
 import { LoginPage } from "../pages/auth";
 
 const CHAT_URL_REGEX = /\/chat/;
@@ -302,7 +303,7 @@ test.describe("Reconnecting to a turn", () => {
     const row = page.getByTestId(ERROR_ROW_TEST_ID);
     await expect(row).toContainText(OUTDATED_TEXT);
     await expect(page.getByTestId(RETRY_TEST_ID)).toHaveCount(0);
-    await expect(page.getByTestId("send-button")).toBeVisible();
+    await expect(getIdleComposerButton(page)).toBeVisible();
     await expect(page.getByTestId(NOTICE_TEST_ID)).toHaveCount(0);
   });
 
@@ -407,7 +408,7 @@ test.describe("Reconnecting to a turn", () => {
     await page.getByTestId("stop-button").click();
 
     await expect(page.getByTestId(NOTICE_TEST_ID)).toHaveCount(0);
-    await expect(page.getByTestId("send-button")).toBeVisible();
+    await expect(getIdleComposerButton(page)).toBeVisible();
     await expect(page.getByTestId(INPUT_TEST_ID)).toBeEnabled();
     // The positive condition: the server was told, then nothing else happens.
     await expect.poll(() => stopBodies.length).toBe(1);
@@ -468,7 +469,7 @@ test.describe("Reconnecting to a turn", () => {
     await expect(row).toContainText("Сессия закончилась");
     await expect(page.getByTestId(RETRY_TEST_ID)).toHaveCount(0);
     await expect(page.getByTestId(NOTICE_TEST_ID)).toHaveCount(0);
-    await expect(page.getByTestId("send-button")).toBeVisible();
+    await expect(getIdleComposerButton(page)).toBeVisible();
     expect(recorder.afterMessageIds).toHaveLength(1);
   });
 
@@ -688,7 +689,7 @@ test.describe("A chat opened on a message with no answer", () => {
     const row = page.getByTestId(ERROR_ROW_TEST_ID);
     await expect(row).toContainText("Связь прервалась во время ответа");
     await expect(page.getByTestId(RETRY_TEST_ID)).toHaveCount(0);
-    await expect(page.getByTestId("send-button")).toBeVisible();
+    await expect(getIdleComposerButton(page)).toBeVisible();
     expect(stopRequests).toBe(0);
   });
 

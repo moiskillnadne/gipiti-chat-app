@@ -9,7 +9,10 @@ import {
 } from "react";
 
 import { AnimatedHeight } from "@/components/ui/animated-height";
+import { ignoreRepeatedClick } from "@/components/ui/bottom-sheet/ignore-repeated-click";
 import { SheetHeader } from "@/components/ui/bottom-sheet/sheet-header";
+import { useViewSettling } from "@/components/ui/bottom-sheet/use-view-settling";
+import { ViewFrame } from "@/components/ui/bottom-sheet/view-frame";
 import { useModel } from "@/contexts/model-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { getModelKind } from "@/lib/model-picker/picker-rows";
@@ -19,7 +22,7 @@ import {
 } from "@/lib/model-picker/picker-view";
 import { cn } from "@/lib/utils";
 
-import { getHeightClassName, ignoreRepeatedClick } from "./panel-layout";
+import { getHeightClassName } from "./panel-layout";
 import { PhoneBottomBlock } from "./phone-bottom-block";
 import { PickerScreen } from "./picker-screen";
 import { useSettingLabels } from "./setting-labels";
@@ -31,8 +34,6 @@ import {
   type PickerShortcut,
   usePickerShortcut,
 } from "./use-picker-shortcut";
-import { useViewSettling } from "./use-view-settling";
-import { ViewFrame } from "./view-frame";
 
 type PickerPanelProps = {
   isPhone: boolean;
@@ -113,7 +114,6 @@ export const PickerPanel = forwardRef<HTMLInputElement, PickerPanelProps>(
       }
       return view === "old" ? t("old.title") : labels.getTitle(view);
     };
-
     const searchCount = lists.search.current.length + lists.search.old.length;
     let statusText = "";
     if (isSearching) {

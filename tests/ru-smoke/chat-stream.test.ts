@@ -1,5 +1,6 @@
 import type { Request } from "@playwright/test";
 
+import { getIdleComposerButton } from "../helpers";
 import { attachJson, expect, stripQuery, test } from "./host-log";
 import { readRuSmokeEnv } from "./ru-smoke-env";
 import {
@@ -90,7 +91,7 @@ test.describe("long chat stream", () => {
       await expect(page.getByTestId("stop-button")).toBeHidden({
         timeout: remainingMs(),
       });
-      await expect(page.getByTestId("send-button")).toBeVisible({
+      await expect(getIdleComposerButton(page)).toBeVisible({
         timeout: remainingMs(),
       });
       measurements.totalMs = Date.now() - startedAt;

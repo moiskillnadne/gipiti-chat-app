@@ -3,7 +3,6 @@
 import { motion, PresenceContext, useIsPresent } from "framer-motion";
 import { forwardRef, type ReactNode } from "react";
 
-import type { PickerView } from "@/lib/model-picker/picker-view";
 import { cn } from "@/lib/utils";
 
 const EASE_CANON = [0.22, 1, 0.36, 1] as const;
@@ -24,7 +23,7 @@ const VIEW_VARIANTS = {
 } as const;
 
 type ViewFrameProps = {
-  view: PickerView;
+  view: string;
   direction: 1 | -1;
   className?: string;
   children: ReactNode;

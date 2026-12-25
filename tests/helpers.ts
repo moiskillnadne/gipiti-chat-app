@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { TIMEOUTS } from "./fixtures";
 
 /**
@@ -158,3 +158,11 @@ export async function isFormLoading(page: Page): Promise<boolean> {
   const isDisabled = await submitButton.getAttribute("aria-disabled");
   return isDisabled === "true";
 }
+
+/**
+ * What stands at the right end of the composer when no answer is running: the
+ * send button, or the microphone when nothing is typed and dictation is on for
+ * the visitor (a flag, so it differs between environments).
+ */
+export const getIdleComposerButton = (page: Page): Locator =>
+  page.getByTestId("voice-button").or(page.getByTestId("send-button")).first();
