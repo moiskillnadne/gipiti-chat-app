@@ -237,7 +237,7 @@ const buildStep = ({
   const isRefused = isRefusedLookup(part);
   const errorNote = (error: unknown): React.ReactNode =>
     isRefused ? (
-      <span className="text-ink-3">{refusedText}</span>
+      <span className="ml-2 text-ink-3">{refusedText}</span>
     ) : (
       <span className="text-danger-ink">{String(error)}</span>
     );
