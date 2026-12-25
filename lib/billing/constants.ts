@@ -125,3 +125,18 @@ export const STEP_OUTPUT_CEILING_TOKENS = 64_000;
 // A step whose money pays for this many output tokens (or the model's whole
 // maximum) is sent no cap: a paying user of a 1M-output model is not cut short.
 export const UNCAPPED_OUTPUT_TOKENS = 128_000;
+
+// What the model is expected to read after one web search that asks for this
+// many results (the tool's default), as measured; other counts scale with it.
+export const SEARCH_RESULT_ESTIMATE_TOKENS = 5000;
+export const SEARCH_RESULT_ESTIMATE_RESULTS = 5;
+
+// Extracted page text is counted as this many characters per token.
+export const EXTRACT_CHARS_PER_TOKEN = 3;
+
+// The tool returns each page's text twice (`results` and `formattedContent`).
+export const EXTRACT_CONTENT_COPIES = 2;
+
+// A further search or extraction of a turn runs only while the balance also
+// covers an answer of this many output tokens after it.
+export const LOOKUP_ANSWER_RESERVE_TOKENS = 2000;

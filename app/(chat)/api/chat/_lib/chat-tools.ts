@@ -33,8 +33,16 @@ export function buildChatTools(
     ? withSafeToolErrors(
         {
           calculator,
-          webSearch: webSearch({ session: ctx.session, chatId: ctx.chatId }),
-          extractUrl: extractUrl({ session: ctx.session, chatId: ctx.chatId }),
+          webSearch: webSearch({
+            session: ctx.session,
+            chatId: ctx.chatId,
+            gate: ctx.turnBudget,
+          }),
+          extractUrl: extractUrl({
+            session: ctx.session,
+            chatId: ctx.chatId,
+            gate: ctx.turnBudget,
+          }),
           generateImage: generateImage({
             userId: ctx.userId,
             chatId: ctx.chatId,

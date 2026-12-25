@@ -7,7 +7,11 @@ import {
   withTimeout,
 } from "@/app/(chat)/api/chat/_lib/turn-budget-io";
 import type { TurnModelPrice } from "@/app/(chat)/api/chat/_lib/turn-budget-pricing";
-import type { TurnSpendLedger } from "@/server/modules/billing/turn-spend";
+import {
+  NO_OTHER_CLAIMS,
+  type OtherTurnsClaims,
+  type TurnSpendLedger,
+} from "@/server/modules/billing/turn-spend";
 
 // The real balance and FX reads open a database; the tests inject their own.
 vi.mock("@/server/modules/billing/balance", () => ({ getBalance: vi.fn() }));
@@ -45,7 +49,10 @@ const buildBudget = (deps: Partial<TurnBudgetDeps>) =>
       getBalance,
       getCurrencyPricing: async () => ({ minorUnits: 2, fxRate: 83 }),
       readModelPrice: async () => PRICE,
-      ledger: { claim: async () => 0, clear: () => Promise.resolve() },
+      ledger: {
+        claim: async () => NO_OTHER_CLAIMS,
+        clear: () => Promise.resolve(),
+      },
       ...deps,
     },
   });
@@ -122,7 +129,7 @@ describe("turn budget I/O", () => {
 
   it("clears a claim that lands after the timeout and the release", async () => {
     // Arrange
-    const landed = Promise.withResolvers<number>();
+    const landed = Promise.withResolvers<OtherTurnsClaims>();
     const clear = vi.fn<TurnSpendLedger["clear"]>(() => Promise.resolve());
     const budget = buildBudget({
       ledger: { claim: () => landed.promise, clear },
@@ -133,7 +140,7 @@ describe("turn budget I/O", () => {
     await vi.advanceTimersByTimeAsync(1000);
     await plan;
     await budget.release();
-    landed.resolve(0);
+    landed.resolve(NO_OTHER_CLAIMS);
     await vi.advanceTimersByTimeAsync(0);
 
     // Assert: once by the release, once by the late claim.

@@ -7,6 +7,8 @@ import {
 } from "@/server/modules/billing/fx";
 import {
   getTurnSpendLedger,
+  NO_OTHER_CLAIMS,
+  type OtherTurnsClaims,
   type TurnSpendLedger,
 } from "@/server/modules/billing/turn-spend";
 import {
@@ -138,13 +140,14 @@ export function createTurnBudgetIo({
     /** Write this turn's claim; returns what the other turns hold. */
     claim: async (input: {
       spentMicroUsd: number;
-      stepClaimMicroUsd: number;
+      expectedStepMicroUsd: number;
+      ceilingStepMicroUsd: number;
       availableMicroUsd: number;
-    }): Promise<number> => {
+    }): Promise<OtherTurnsClaims> => {
       if (isReleased) {
-        return 0;
+        return NO_OTHER_CLAIMS;
       }
-      const writeClaim = async (): Promise<number> => {
+      const writeClaim = async (): Promise<OtherTurnsClaims> => {
         const others = await ledger.claim({
           ...input,
           userId,
@@ -162,7 +165,7 @@ export function createTurnBudgetIo({
         return await withTimeout(writeClaim(), LEDGER_TIMEOUT_MS);
       } catch (error) {
         console.warn("[turn-budget] ledger unavailable", { userId, error });
-        return 0;
+        return NO_OTHER_CLAIMS;
       }
     },
 

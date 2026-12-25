@@ -1,20 +1,18 @@
-import type {
-  ImageGenerationGate,
-  ImageReservation,
-} from "@/lib/ai/tools/generate-image";
-import {
-  CHAT_IMAGE_COST_ESTIMATE_USD,
-  MAX_GENERATED_IMAGES_PER_TURN,
-  TOOL_ROUND_RESERVE_STEPS,
-} from "@/lib/billing/constants";
+import type { ImageGenerationGate } from "@/lib/ai/tools/generate-image";
+import type { SearchGate } from "@/lib/ai/tools/search-gate";
+import { TOOL_ROUND_RESERVE_STEPS } from "@/lib/billing/constants";
+import type { OtherTurnsClaims } from "@/server/modules/billing/turn-spend";
+import { createTurnGates } from "./turn-budget-gates";
 import { createTurnBudgetIo, type TurnBudgetDeps } from "./turn-budget-io";
 import {
   type BudgetStep,
+  expectedStepClaimMicroUsd,
   MICRO_USD,
   nextStepCostUsd,
   outputCap,
   stepClaimMicroUsd,
   stepCostUsd,
+  type TurnModelPrice,
   uncachedExtraUsd,
 } from "./turn-budget-pricing";
 
@@ -25,32 +23,30 @@ export type TurnStepPlan = {
   maxOutputTokens?: number;
 };
 
-export type TurnBudget = ImageGenerationGate & {
-  /** Decide what the step about to run may spend. Never throws. */
-  planStep: (input: {
-    stepNumber: number;
-    steps: readonly BudgetStep[];
-    /** The gateway model id. */
-    modelId: string;
-    /** The final step keeps the tools, so the cached prompt survives it. */
-    keepsTools: boolean;
-  }) => Promise<TurnStepPlan>;
-  hasForcedFinalStep: () => boolean;
-  /** The last planned step's output was capped because of the balance. */
-  wasLastStepBalanceCapped: () => boolean;
-  /** Drop the turn's claim; nothing is claimed afterwards. Never rejects. */
-  release: () => Promise<void>;
-};
-
-const IMAGE_ESTIMATE_MICRO_USD = Math.ceil(
-  CHAT_IMAGE_COST_ESTIMATE_USD * MICRO_USD
-);
+export type TurnBudget = ImageGenerationGate &
+  SearchGate & {
+    /** Decide what the step about to run may spend. Never throws. */
+    planStep: (input: {
+      stepNumber: number;
+      steps: readonly BudgetStep[];
+      /** The gateway model id. */
+      modelId: string;
+      /** The final step keeps the tools, so the cached prompt survives it. */
+      keepsTools: boolean;
+    }) => Promise<TurnStepPlan>;
+    hasForcedFinalStep: () => boolean;
+    /** The last planned step's output was capped because of the balance. */
+    wasLastStepBalanceCapped: () => boolean;
+    /** Drop the turn's claim; nothing is claimed afterwards. Never rejects. */
+    release: () => Promise<void>;
+  };
 
 /**
  * Keeps one text turn's cost near the user's balance. The balance is read again
  * before every step (web search charges it mid-turn, other turns charge it when
  * they end); what this turn has spent and not yet been charged, and what the
- * user's other running turns have claimed, are taken off it. Without balance
+ * user's other running turns have claimed, are taken off it. Images and web
+ * lookups are checked before they run (`turn-budget-gates.ts`). Without balance
  * information there is no limit beyond the image count.
  */
 export function createTurnBudget({
@@ -73,13 +69,11 @@ export function createTurnBudget({
   const io = createTurnBudgetIo({ userId, chatId, claimId, ttlMs, deps });
 
   let finishedStepsMicroUsd = 0;
-  /** What the step after the last finished one is expected to cost. */
-  let nextStepMicroUsd = 0;
-  let currentStepClaimMicroUsd = 0;
-  /** Images being generated: estimated until their real cost is known. */
-  let reservedImagesMicroUsd = 0;
-  let imageCount = 0;
-  let reservationQueue: Promise<unknown> = Promise.resolve();
+  /** What the running step is expected to cost. */
+  let runningStepMicroUsd = 0;
+  let currentPrice: TurnModelPrice | null = null;
+  let expectedClaimMicroUsd = 0;
+  let ceilingClaimMicroUsd = 0;
   let isFinalStepForced = false;
   let isLastStepBalanceCapped = false;
   let isCapLogged = false;
@@ -87,14 +81,30 @@ export function createTurnBudget({
   const spentMicroUsd = (): number =>
     finishedStepsMicroUsd +
     Math.ceil(readImageSpendUsd() * MICRO_USD) +
-    reservedImagesMicroUsd;
+    gates.reservedImagesMicroUsd();
 
-  const claim = (spent: number, availableMicroUsd: number): Promise<number> =>
+  const claim = (
+    spent: number,
+    availableMicroUsd: number
+  ): Promise<OtherTurnsClaims> =>
     io.claim({
       spentMicroUsd: spent,
-      stepClaimMicroUsd: currentStepClaimMicroUsd,
+      expectedStepMicroUsd: expectedClaimMicroUsd,
+      ceilingStepMicroUsd: ceilingClaimMicroUsd,
       availableMicroUsd,
     });
+
+  const gates = createTurnGates({
+    userId,
+    chatId,
+    readAvailableMicroUsd: io.readAvailableMicroUsd,
+    readTurn: () => ({
+      spentMicroUsd: spentMicroUsd(),
+      runningStepMicroUsd,
+      price: currentPrice,
+    }),
+    claim,
+  });
 
   const planStep: TurnBudget["planStep"] = async ({
     stepNumber,
@@ -103,6 +113,8 @@ export function createTurnBudget({
     keepsTools,
   }) => {
     isLastStepBalanceCapped = false;
+    // The step about to run reads the results of the last step's lookups.
+    const incomingMicroUsd = gates.takeIncomingResultsMicroUsd();
     try {
       const available = await io.readAvailableMicroUsd();
       if (available === null) {
@@ -113,13 +125,9 @@ export function createTurnBudget({
         Math.ceil(stepCostUsd(step, price) * MICRO_USD)
       );
       finishedStepsMicroUsd = stepCosts.reduce((sum, cost) => sum + cost, 0);
-      currentStepClaimMicroUsd = stepClaimMicroUsd(price);
-
-      const spent = spentMicroUsd();
-      const others = await claim(spent, available);
-      const remaining = Math.max(0, available - others - spent);
+      currentPrice = price;
       const lastStep = steps.at(-1);
-      nextStepMicroUsd = lastStep
+      const nextStepMicroUsd = lastStep
         ? Math.ceil(
             nextStepCostUsd({
               step: lastStep,
@@ -128,6 +136,19 @@ export function createTurnBudget({
             }) * MICRO_USD
           )
         : 0;
+      runningStepMicroUsd = nextStepMicroUsd + incomingMicroUsd;
+      expectedClaimMicroUsd = expectedStepClaimMicroUsd(
+        price,
+        runningStepMicroUsd
+      );
+      ceilingClaimMicroUsd = stepClaimMicroUsd(price);
+
+      const spent = spentMicroUsd();
+      const others = await claim(spent, available);
+      const remaining = Math.max(
+        0,
+        available - others.expectedMicroUsd - spent
+      );
       // Without the tools the final step pays the cached prefix again, once.
       const uncachedExtraMicroUsd =
         lastStep && !keepsTools
@@ -136,27 +157,38 @@ export function createTurnBudget({
       const isFinalForced =
         stepNumber > 0 &&
         remaining <=
-          TOOL_ROUND_RESERVE_STEPS * nextStepMicroUsd + uncachedExtraMicroUsd;
-      const cap = outputCap(remaining, price);
+          TOOL_ROUND_RESERVE_STEPS * nextStepMicroUsd +
+            incomingMicroUsd +
+            uncachedExtraMicroUsd;
+      // The cap alone counts on the others spending all their steps may.
+      const capRemaining = Math.max(
+        0,
+        available - others.ceilingMicroUsd - spent - incomingMicroUsd
+      );
+      const cap = outputCap(capRemaining, price);
       const logged = {
         userId,
         chatId,
         modelId,
         stepNumber,
-        remainingMicroUsd: remaining,
         spentMicroUsd: spent,
-        otherTurnsMicroUsd: others,
       };
 
       if (isFinalForced) {
         isFinalStepForced = true;
-        console.info("[turn-budget] answer forced", logged);
+        console.info("[turn-budget] answer forced", {
+          ...logged,
+          remainingMicroUsd: remaining,
+          otherTurnsMicroUsd: others.expectedMicroUsd,
+        });
       }
       isLastStepBalanceCapped = cap?.isBalanceCap ?? false;
       if (cap?.isBalanceCap && !isCapLogged) {
         isCapLogged = true;
         console.info("[turn-budget] output capped", {
           ...logged,
+          remainingMicroUsd: capRemaining,
+          otherTurnsMicroUsd: others.ceilingMicroUsd,
           maxOutputTokens: cap.maxOutputTokens,
         });
       }
@@ -167,64 +199,12 @@ export function createTurnBudget({
     }
   };
 
-  const refuseImage = (reason: "limit" | "balance"): ImageReservation => {
-    console.info("[turn-budget] image refused", { userId, chatId, reason });
-    return { isAllowed: false, reason };
-  };
-
-  const takeImage = (): ImageReservation => {
-    imageCount += 1;
-    reservedImagesMicroUsd += IMAGE_ESTIMATE_MICRO_USD;
-    let isSettled = false;
-    return {
-      isAllowed: true,
-      settle: () => {
-        if (!isSettled) {
-          isSettled = true;
-          reservedImagesMicroUsd -= IMAGE_ESTIMATE_MICRO_USD;
-        }
-      },
-    };
-  };
-
-  const decideImage = async (): Promise<ImageReservation> => {
-    if (imageCount >= MAX_GENERATED_IMAGES_PER_TURN) {
-      return refuseImage("limit");
-    }
-    try {
-      const available = await io.readAvailableMicroUsd();
-      if (available !== null) {
-        const spent = spentMicroUsd() + IMAGE_ESTIMATE_MICRO_USD;
-        const others = await claim(spent, available);
-        // Tools run before their step is finished, so its cost is not known
-        // yet: assume it is what the next step was expected to cost.
-        if (available - others - spent - nextStepMicroUsd < 0) {
-          await claim(spentMicroUsd(), available);
-          return refuseImage("balance");
-        }
-      }
-    } catch (error) {
-      console.warn("[turn-budget] image not checked", {
-        userId,
-        chatId,
-        error,
-      });
-    }
-    return takeImage();
-  };
-
   return {
     planStep,
     hasForcedFinalStep: () => isFinalStepForced,
     wasLastStepBalanceCapped: () => isLastStepBalanceCapped,
-    // One at a time: parallel tool calls must not all pass the same check.
-    reserveImage: () => {
-      const reservation = reservationQueue.then(decideImage);
-      reservationQueue = reservation.catch(() => {
-        // The caller of this reservation gets the failure; the next one runs.
-      });
-      return reservation;
-    },
+    reserveImage: gates.reserveImage,
+    reserveSearch: gates.reserveSearch,
     release: io.release,
   };
 }

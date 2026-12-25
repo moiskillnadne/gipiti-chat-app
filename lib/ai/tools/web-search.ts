@@ -1,19 +1,27 @@
 import { tool } from "ai";
 import type { Session } from "next-auth";
 import { z } from "zod";
-import { SEARCH_COST_USD } from "@/lib/billing/constants";
+import {
+  SEARCH_COST_USD,
+  SEARCH_RESULT_ESTIMATE_RESULTS,
+  SEARCH_RESULT_ESTIMATE_TOKENS,
+} from "@/lib/billing/constants";
 import {
   formatSearchResultsForLLM,
   searchWithTavily,
 } from "@/lib/search/tavily-client";
 import { chargeUsage } from "@/server/modules/billing/balance";
+import { reserveLookup, SEARCH_REFUSAL, type SearchGate } from "./search-gate";
 
 export const webSearch = ({
   session,
   chatId,
+  gate,
 }: {
   session: Session;
   chatId: string;
+  /** Absent: no limit. */
+  gate?: SearchGate;
 }) =>
   tool({
     description: `Search the web for current information, recent events, or facts that may not be in your training data. Use this tool when:
@@ -57,6 +65,18 @@ Formatting results in your reply:
         .describe("Maximum number of results to return"),
     }),
     execute: async ({ query, maxResults = 5 }) => {
+      const reservation = await reserveLookup(gate, {
+        feeUsd: SEARCH_COST_USD.basic,
+        resultTokens: Math.ceil(
+          (SEARCH_RESULT_ESTIMATE_TOKENS * maxResults) /
+            SEARCH_RESULT_ESTIMATE_RESULTS
+        ),
+      });
+      if (!reservation.isAllowed) {
+        return SEARCH_REFUSAL;
+      }
+      let isSuccessful = false;
+
       try {
         // All searches run at basic depth
         const searchResult = await searchWithTavily({
@@ -74,6 +94,7 @@ Formatting results in your reply:
           description: "Web search",
         });
 
+        isSuccessful = true;
         return {
           query: searchResult.query,
           results: searchResult.results,
@@ -89,6 +110,8 @@ Formatting results in your reply:
               ? error.message
               : "An error occurred while searching",
         };
+      } finally {
+        reservation.settle(isSuccessful);
       }
     },
   });

@@ -343,15 +343,18 @@ const cacheLog = () =>
     .mock.calls.find(([label]) => label === "[chat-cache]")?.[1];
 
 /** What other turns would see claimed by the turn under test. */
-const readClaimed = (ledger: TurnSpendLedger) =>
-  ledger.claim({
+const readClaimed = async (ledger: TurnSpendLedger) => {
+  const others = await ledger.claim({
     userId: "user-1",
     turnId: "probe",
     spentMicroUsd: 0,
-    stepClaimMicroUsd: 0,
+    expectedStepMicroUsd: 0,
+    ceilingStepMicroUsd: 0,
     availableMicroUsd: 0,
     ttlMs: 1000,
   });
+  return others.ceilingMicroUsd;
+};
 
 describe("a text turn under a turn budget", () => {
   beforeEach(() => {

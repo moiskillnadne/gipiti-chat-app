@@ -1,5 +1,6 @@
 import type { LanguageModelUsage } from "ai";
 import {
+  LOOKUP_ANSWER_RESERVE_TOKENS,
   MIN_CAPPED_OUTPUT_TOKENS,
   STEP_OUTPUT_CEILING_TOKENS,
   UNCAPPED_OUTPUT_TOKENS,
@@ -103,7 +104,33 @@ export const uncachedExtraUsd = (
   (step.usage.inputTokenDetails?.cacheReadTokens ?? 0) *
   (price?.cacheReadDiscountUsdPerToken ?? 0);
 
-/** What a running step claims from the user's other turns. */
+/**
+ * What reading `resultTokens` of tool results costs the step after the call:
+ * they are new prompt tokens, so they are written to the cache.
+ */
+export const lookupResultsMicroUsd = (
+  resultTokens: number,
+  price: TurnModelPrice | null
+): number =>
+  price
+    ? Math.ceil(
+        resultTokens *
+          (price.inputUsdPerToken -
+            price.cacheReadDiscountUsdPerToken +
+            price.cacheWritePremiumUsdPerToken) *
+          MICRO_USD
+      )
+    : 0;
+
+/** The money a further lookup leaves for the answer after it. */
+export const answerReserveMicroUsd = (price: TurnModelPrice | null): number =>
+  price
+    ? Math.ceil(
+        LOOKUP_ANSWER_RESERVE_TOKENS * price.outputUsdPerToken * MICRO_USD
+      )
+    : 0;
+
+/** The most a running step claims from the user's other turns. */
 export const stepClaimMicroUsd = (price: TurnModelPrice | null): number =>
   price?.maxOutputTokens
     ? Math.ceil(
@@ -112,6 +139,26 @@ export const stepClaimMicroUsd = (price: TurnModelPrice | null): number =>
           MICRO_USD
       )
     : 0;
+
+/**
+ * What a running step is expected to take from the user's other turns: what it
+ * is expected to cost, at least a floor-sized answer, never above the most.
+ */
+export const expectedStepClaimMicroUsd = (
+  price: TurnModelPrice | null,
+  runningStepMicroUsd: number
+): number =>
+  Math.min(
+    stepClaimMicroUsd(price),
+    Math.max(
+      runningStepMicroUsd,
+      Math.ceil(
+        MIN_CAPPED_OUTPUT_TOKENS *
+          (price?.maxOutputUsdPerToken ?? 0) *
+          MICRO_USD
+      )
+    )
+  );
 
 export type OutputCap = {
   maxOutputTokens: number;

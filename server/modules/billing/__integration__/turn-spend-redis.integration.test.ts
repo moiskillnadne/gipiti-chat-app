@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
   createRedisSpendBackend,
   createTurnSpendLedger,
+  NO_OTHER_CLAIMS,
   type RedisSpendClient,
   type TurnSpendClaim,
 } from "@/server/modules/billing/turn-spend";
@@ -42,10 +43,16 @@ const claimOf = (
   overrides: Partial<TurnSpendClaim> & { userId: string; turnId: string }
 ): TurnSpendClaim => ({
   spentMicroUsd: 0,
-  stepClaimMicroUsd: 0,
+  expectedStepMicroUsd: 0,
+  ceilingStepMicroUsd: 0,
   availableMicroUsd: 1000,
   ttlMs: 800_000,
   ...overrides,
+});
+
+const both = (amountMicroUsd: number) => ({
+  expectedMicroUsd: amountMicroUsd,
+  ceilingMicroUsd: amountMicroUsd,
 });
 
 beforeAll(async () => {
@@ -78,16 +85,17 @@ describe.skipIf(!redisUrl)("turn spend ledger on a real Redis", () => {
         userId,
         turnId: "b",
         spentMicroUsd: 50,
-        stepClaimMicroUsd: 5000,
+        expectedStepMicroUsd: 200,
+        ceilingStepMicroUsd: 5000,
       })
     );
     const seenByA = await ledger.claim(
       claimOf({ userId, turnId: "a", spentMicroUsd: 100 })
     );
 
-    // Assert: b spent 50 and claimed the remaining 850.
-    expect(seenByB).toBe(100);
-    expect(seenByA).toBe(900);
+    // Assert: b expects 250, and its ceiling takes the remaining 850.
+    expect(seenByB).toEqual(both(100));
+    expect(seenByA).toEqual({ expectedMicroUsd: 250, ceilingMicroUsd: 900 });
   });
 
   it("claims the step on top of what is spent", async () => {
@@ -97,11 +105,28 @@ describe.skipIf(!redisUrl)("turn spend ledger on a real Redis", () => {
         userId,
         turnId: "a",
         spentMicroUsd: 100,
-        stepClaimMicroUsd: 300,
+        expectedStepMicroUsd: 200,
+        ceilingStepMicroUsd: 300,
       })
     );
 
-    expect(await ledger.claim(claimOf({ userId, turnId: "b" }))).toBe(400);
+    expect(await ledger.claim(claimOf({ userId, turnId: "b" }))).toEqual({
+      expectedMicroUsd: 300,
+      ceilingMicroUsd: 400,
+    });
+  });
+
+  it("drops an entry it cannot read", async () => {
+    // Arrange: the shape written before there were two claims.
+    const userId = newUserId();
+    await getClient().hSet(`turn-spend:${userId}`, "old", "100:9999999999999");
+
+    // Act
+    const others = await ledger.claim(claimOf({ userId, turnId: "a" }));
+
+    // Assert
+    expect(others).toEqual(NO_OTHER_CLAIMS);
+    expect(await getClient().hKeys(`turn-spend:${userId}`)).toEqual(["a"]);
   });
 
   it("keeps large amounts exact", async () => {
@@ -109,7 +134,9 @@ describe.skipIf(!redisUrl)("turn spend ledger on a real Redis", () => {
     const amount = 123_456_789_012_345;
     await ledger.claim(claimOf({ userId, turnId: "a", spentMicroUsd: amount }));
 
-    expect(await ledger.claim(claimOf({ userId, turnId: "b" }))).toBe(amount);
+    expect(await ledger.claim(claimOf({ userId, turnId: "b" }))).toEqual(
+      both(amount)
+    );
   });
 
   it("drops cleared and expired claims, and expires the hash", async () => {
@@ -130,8 +157,8 @@ describe.skipIf(!redisUrl)("turn spend ledger on a real Redis", () => {
     const afterExpiry = await timed.claim(claimOf({ userId, turnId: "d" }));
 
     // Assert
-    expect(afterClear).toBe(30);
-    expect(afterExpiry).toBe(0);
+    expect(afterClear).toEqual(both(30));
+    expect(afterExpiry).toEqual(NO_OTHER_CLAIMS);
     expect(await getClient().hKeys(`turn-spend:${userId}`)).toEqual(["d"]);
     expect(await getClient().pTTL(`turn-spend:${userId}`)).toBeGreaterThan(0);
   });

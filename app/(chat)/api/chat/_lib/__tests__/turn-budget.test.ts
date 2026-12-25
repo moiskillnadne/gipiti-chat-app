@@ -8,6 +8,7 @@ import type { TurnModelPrice } from "@/app/(chat)/api/chat/_lib/turn-budget-pric
 import {
   createMemorySpendBackend,
   createTurnSpendLedger,
+  NO_OTHER_CLAIMS,
   type TurnSpendLedger,
 } from "@/server/modules/billing/turn-spend";
 
@@ -25,6 +26,16 @@ const PRICE: TurnModelPrice = {
   maxOutputTokens: 64_000,
 };
 const MODEL_ID = "anthropic/test";
+
+/** Sonnet at the gateway: $2 input, $2.50 cache write, $10 output. */
+const SONNET_PRICE: TurnModelPrice = {
+  inputUsdPerToken: 0.000_002,
+  outputUsdPerToken: 0.000_01,
+  maxOutputUsdPerToken: 0.000_01,
+  cacheWritePremiumUsdPerToken: 0.000_002_3,
+  cacheReadDiscountUsdPerToken: 0.000_001_8,
+  maxOutputTokens: 64_000,
+};
 
 /** A balance in RUB kopecks. */
 const balanceOf = (totalMinor: number): TurnBudgetDeps["getBalance"] =>
@@ -459,15 +470,15 @@ describe("turn budget", () => {
     });
 
     it("see each other's spending", async () => {
-      // Arrange
+      // Arrange: 50 RUB is $0.40.
       const ledger = buildLedger();
       const first = buildBudget({ totalMinor: 5000, ledger, claimId: "a" });
       const second = buildBudget({ totalMinor: 5000, ledger, claimId: "b" });
 
-      // Act: the first turn's capped step claims all the free money.
+      // Act: a $0.20 step is expected to repeat, which leaves nothing.
       await first.planStep({
-        stepNumber: 0,
-        steps: [],
+        stepNumber: 1,
+        steps: [step("0.2")],
         modelId: MODEL_ID,
         keepsTools: true,
       });
@@ -479,6 +490,287 @@ describe("turn budget", () => {
       expect(image).toEqual({ isAllowed: false, reason: "balance" });
       expect(imageAfterRelease.isAllowed).toBe(true);
     });
+
+    it("leave the second its tools, with a floor-sized output cap", async () => {
+      // Arrange: 40 RUB at Sonnet prices; the first turn's step may cost all.
+      const ledger = buildLedger();
+      const buildTurn = (claimId: string) =>
+        buildBudget({ totalMinor: 4000, price: SONNET_PRICE, ledger, claimId });
+      const first = buildTurn("a");
+      const second = buildTurn("b");
+      const firstPlan = await first.planStep({
+        stepNumber: 0,
+        steps: [],
+        modelId: MODEL_ID,
+        keepsTools: true,
+      });
+
+      // Act
+      const opening = await second.planStep({
+        stepNumber: 0,
+        steps: [],
+        modelId: MODEL_ID,
+        keepsTools: true,
+      });
+      const following = await second.planStep({
+        stepNumber: 1,
+        steps: [step("0.01")],
+        modelId: MODEL_ID,
+        keepsTools: true,
+      });
+
+      // Assert
+      expect(firstPlan.maxOutputTokens).toBe(32_128);
+      expect(opening).toEqual({
+        isFinalForced: false,
+        maxOutputTokens: 8000,
+      });
+      expect(following).toEqual({
+        isFinalForced: false,
+        maxOutputTokens: 8000,
+      });
+      expect(second.hasForcedFinalStep()).toBe(false);
+    });
+  });
+
+  describe("reserveSearch", () => {
+    const SEARCH = { feeUsd: 0.005, resultTokens: 5000 };
+
+    const searchSixAtOnce = async (totalMinor: number) => {
+      const budget = buildBudget({ totalMinor, price: SONNET_PRICE });
+      await budget.planStep({
+        stepNumber: 0,
+        steps: [],
+        modelId: MODEL_ID,
+        keepsTools: true,
+      });
+      const reservations = await Promise.all(
+        Array.from({ length: 6 }, () => budget.reserveSearch(SEARCH))
+      );
+      return { budget, reservations };
+    };
+
+    const countAllowed = (reservations: { isAllowed: boolean }[]) =>
+      reservations.filter((item) => item.isAllowed).length;
+
+    it("lets two of six parallel searches through on 8 RUB", async () => {
+      const { reservations } = await searchSixAtOnce(800);
+
+      expect(countAllowed(reservations)).toBe(2);
+      expect(console.info).toHaveBeenCalledWith(
+        "[turn-budget] search refused",
+        {
+          userId: "user-1",
+          chatId: "chat-1",
+        }
+      );
+    });
+
+    it("lets all of them through on a rich balance, changing nothing", async () => {
+      const { budget, reservations } = await searchSixAtOnce(1_000_000);
+
+      const plan = await budget.planStep({
+        stepNumber: 1,
+        steps: [step("0.01")],
+        modelId: MODEL_ID,
+        keepsTools: true,
+      });
+
+      expect(countAllowed(reservations)).toBe(6);
+      expect(plan).toEqual({
+        isFinalForced: false,
+        maxOutputTokens: undefined,
+      });
+    });
+
+    it("always lets the first lookup of a turn through", async () => {
+      const budget = buildBudget({ totalMinor: 0 });
+
+      expect((await budget.reserveSearch(SEARCH)).isAllowed).toBe(true);
+      expect((await budget.reserveSearch(SEARCH)).isAllowed).toBe(false);
+    });
+
+    it("allows a lookup when the balance cannot be read", async () => {
+      const budget = buildBudget({
+        totalMinor: 0,
+        getBalance: vi.fn().mockRejectedValue(new Error("db down")),
+      });
+      await budget.reserveSearch(SEARCH);
+
+      expect((await budget.reserveSearch(SEARCH)).isAllowed).toBe(true);
+    });
+
+    /** A turn on 30 RUB whose first step allowed `searches` lookups. */
+    const startTurnWith = async (searches: number) => {
+      const budget = buildBudget({ totalMinor: 3000, price: SONNET_PRICE });
+      const plan = (stepNumber: number, costs: string[]) =>
+        budget.planStep({
+          stepNumber,
+          steps: costs.map((cost) => step(cost)),
+          modelId: MODEL_ID,
+          keepsTools: true,
+        });
+      await plan(0, []);
+      for (let index = 0; index < searches; index++) {
+        await budget.reserveSearch(SEARCH);
+      }
+      return plan;
+    };
+
+    it("counts the results the next step will read, once", async () => {
+      // Arrange
+      const without = await startTurnWith(0);
+      const withSearches = await startTurnWith(2);
+
+      // Act
+      const secondWithout = await without(1, ["0.01"]);
+      const secondWith = await withSearches(1, ["0.01"]);
+      const thirdWithout = await without(2, ["0.01", "0.01"]);
+      const thirdWith = await withSearches(2, ["0.01", "0.01"]);
+
+      // Assert: $0.025 of reading is taken off the second step only.
+      expect(secondWith.maxOutputTokens).toBe(
+        (secondWithout.maxOutputTokens ?? 0) - 2500
+      );
+      expect(thirdWith.maxOutputTokens).toBe(thirdWithout.maxOutputTokens);
+    });
+
+    it("counts those results against two more steps", async () => {
+      // Arrange: after a $0.075 step $0.166 is left; two more need $0.150.
+      const without = await startTurnWith(0);
+      const withSearches = await startTurnWith(2);
+
+      // Act
+      const planWithout = await without(1, ["0.075"]);
+      const planWith = await withSearches(1, ["0.075"]);
+
+      // Assert
+      expect(planWithout.isFinalForced).toBe(false);
+      expect(planWith.isFinalForced).toBe(true);
+    });
+
+    it("refuses an image the searches before it leave no money for", async () => {
+      // Arrange: 22.04 RUB is $0.177; the image alone would fit.
+      const budget = buildBudget({ totalMinor: 2204, price: SONNET_PRICE });
+      await budget.planStep({
+        stepNumber: 0,
+        steps: [],
+        modelId: MODEL_ID,
+        keepsTools: true,
+      });
+      const searches = await Promise.all(
+        Array.from({ length: 4 }, () => budget.reserveSearch(SEARCH))
+      );
+
+      // Act
+      const image = await budget.reserveImage();
+
+      // Assert
+      expect(countAllowed(searches)).toBe(4);
+      expect(image).toEqual({ isAllowed: false, reason: "balance" });
+    });
+
+    it.each([
+      // Charged and settled: the fee is off the balance, counted once.
+      [true, true],
+      // Charged but not settled yet: the fee is counted twice for a moment.
+      [false, false],
+    ])(
+      "after a charge, settled %s, allows the next lookup: %s",
+      async (isSettled, isAllowed) => {
+        // Arrange: $0.057 before the fee, $0.052 after; $0.050 is needed.
+        let totalMinor = 710;
+        const budget = buildBudget({
+          totalMinor,
+          price: SONNET_PRICE,
+          getBalance: async () => ({
+            currencyCode: "RUB",
+            subscriptionAmount: 0,
+            topupAmount: totalMinor,
+            total: totalMinor,
+          }),
+        });
+        await budget.planStep({
+          stepNumber: 0,
+          steps: [],
+          modelId: MODEL_ID,
+          keepsTools: true,
+        });
+        const first = await budget.reserveSearch(SEARCH);
+        totalMinor = 648;
+        if (isSettled && first.isAllowed) {
+          first.settle(true);
+        }
+
+        // Act
+        const second = await budget.reserveSearch(SEARCH);
+
+        // Assert
+        expect(second.isAllowed).toBe(isAllowed);
+      }
+    );
+
+    it("expects no results of a failed lookup", async () => {
+      // Arrange: room for two lookups, the second needs the first's reading.
+      const budget = buildBudget({ totalMinor: 800, price: SONNET_PRICE });
+      await budget.planStep({
+        stepNumber: 0,
+        steps: [],
+        modelId: MODEL_ID,
+        keepsTools: true,
+      });
+      const first = await budget.reserveSearch(SEARCH);
+      await budget.reserveSearch(SEARCH);
+      if (first.isAllowed) {
+        first.settle(false);
+      }
+
+      // Act: $0.0643 covers 5 + 12.5 (pending) + 17.5 + 20, not 72.5.
+      const third = await budget.reserveSearch(SEARCH);
+
+      // Assert
+      expect(third.isAllowed).toBe(true);
+    });
+
+    it.each([
+      // A $0.15 step expected to repeat leaves $0.02 of $0.32.
+      [["0.15"], false],
+      // A first step claims its ceiling too, but expects only $0.08.
+      [[], true],
+    ])(
+      "beside a turn that ran %j, allows a second lookup: %s",
+      async (costs, isAllowed) => {
+        // Arrange
+        const ledger = buildLedger();
+        const buildTurn = (claimId: string) =>
+          buildBudget({
+            totalMinor: 4000,
+            price: SONNET_PRICE,
+            ledger,
+            claimId,
+          });
+        await buildTurn("a").planStep({
+          stepNumber: costs.length,
+          steps: costs.map((cost) => step(cost)),
+          modelId: MODEL_ID,
+          keepsTools: true,
+        });
+        const second = buildTurn("b");
+        await second.planStep({
+          stepNumber: 0,
+          steps: [],
+          modelId: MODEL_ID,
+          keepsTools: true,
+        });
+        await second.reserveSearch(SEARCH);
+
+        // Act
+        const lookup = await second.reserveSearch(SEARCH);
+
+        // Assert
+        expect(lookup.isAllowed).toBe(isAllowed);
+      }
+    );
   });
 
   describe("release", () => {
@@ -487,7 +779,8 @@ describe("turn budget", () => {
         userId: "user-1",
         turnId: "probe",
         spentMicroUsd: 0,
-        stepClaimMicroUsd: 0,
+        expectedStepMicroUsd: 0,
+        ceilingStepMicroUsd: 0,
         availableMicroUsd: 0,
         ttlMs: 1000,
       });
@@ -508,7 +801,7 @@ describe("turn budget", () => {
       await budget.reserveImage();
 
       // Assert
-      expect(await readOthers(ledger)).toBe(0);
+      expect(await readOthers(ledger)).toEqual(NO_OTHER_CLAIMS);
     });
 
     it("clears a claim that was in flight during the release", async () => {
@@ -534,7 +827,7 @@ describe("turn budget", () => {
       });
 
       // Assert
-      expect(await readOthers(inner)).toBe(0);
+      expect(await readOthers(inner)).toEqual(NO_OTHER_CLAIMS);
     });
   });
 });

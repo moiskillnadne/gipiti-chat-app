@@ -1015,6 +1015,7 @@
         "earlierStepsHint": "{count, plural, one {первая мысль или запрос} few {первые мысли и запросы} many {первые мысли и запросы} other {первые мысли и запросы}}",
         "elapsed": "{seconds} с прошло",
         "totalSeconds": "{seconds} с",
+        "notEnoughBalance": "не хватает баланса",
         "searches": "{count, plural, one {# запрос} few {# запроса} many {# запросов} other {# запросов}}",
         "sources": "{count, plural, one {# источник} few {# источника} many {# источников} other {# источников}}",
         "verb": {
@@ -1026,7 +1027,8 @@
           "calculated": "Вычислил",
           "calculating": "Вычисляю —",
           "weather": "Уточнил погоду в",
-          "generatedImage": "Сгенерировал изображение —"
+          "generatedImage": "Сгенерировал изображение —",
+          "skipped": "Пропустил"
         }
       }
     },
