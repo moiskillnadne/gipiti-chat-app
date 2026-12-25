@@ -41,20 +41,79 @@ describe("getUploadErrorMessage", () => {
     expect(message?.values.limit).toContain("10");
   });
 
-  it.each([
-    ["chat_attachment", "api.uploadUnsupportedChatType"],
-    ["project_file", "api.uploadUnsupportedProjectType"],
-  ] as const)("picks the type list of the %s purpose", (purpose, key) => {
-    // Arrange
-    const error = new ORPCError("UNSUPPORTED_MEDIA_TYPE", {
-      data: { reason: "unsupported_type" },
-    });
+  const unsupportedType = new ORPCError("UNSUPPORTED_MEDIA_TYPE", {
+    data: { reason: "unsupported_type" },
+  });
 
+  it("names the refused file in the chat's type list", () => {
     // Act
-    const message = describeUpload(error, purpose as "chat_attachment");
+    const message = describeUpload(unsupportedType);
 
     // Assert
-    expect(message?.key).toBe(key);
+    expect(message).toEqual({
+      key: "api.uploadUnsupportedChatType",
+      values: { name: FILE_NAME },
+    });
+  });
+
+  it.each([
+    ["photo.heic", "UNSUPPORTED_MEDIA_TYPE"],
+    ["a name without an extension", "UNSUPPORTED_MEDIA_TYPE"],
+    ["photo.webp", "UNSUPPORTED_MEDIA_TYPE"],
+    ["photo.heic", "PAYLOAD_TOO_LARGE"],
+  ])(
+    "says the browser could not open the unconverted %s refused with %s",
+    (fileName, code) => {
+      // Arrange
+      const error = new ORPCError(code, {
+        data: { maxSizeBytes: 10 * 1024 * 1024 },
+      });
+
+      // Act
+      const message = getUploadErrorMessage(error, {
+        purpose: "chat_attachment",
+        fileName,
+        isUnconvertedImage: true,
+      });
+
+      // Assert
+      expect(message).toEqual({
+        key: "api.uploadUnreadableImage",
+        values: { name: fileName },
+      });
+    }
+  );
+
+  it("keeps the size text for a converted picture that is still too large", () => {
+    // Act
+    const message = getUploadErrorMessage(
+      new ORPCError("PAYLOAD_TOO_LARGE", {
+        data: { maxSizeBytes: 10 * 1024 * 1024 },
+      }),
+      {
+        purpose: "chat_attachment",
+        fileName: "photo.heic",
+        isUnconvertedImage: false,
+      }
+    );
+
+    // Assert
+    expect(message?.key).toBe("api.uploadTooLarge");
+  });
+
+  it("keeps the project's type list, even for a HEIC file", () => {
+    // Act
+    const message = getUploadErrorMessage(unsupportedType, {
+      purpose: "project_file",
+      fileName: "photo.heic",
+      isUnconvertedImage: true,
+    });
+
+    // Assert
+    expect(message).toEqual({
+      key: "api.uploadUnsupportedProjectType",
+      values: {},
+    });
   });
 
   it("has its own text for too many unfinished uploads", () => {
@@ -160,6 +219,7 @@ describe("getUploadErrorMessage", () => {
       "api.uploadEmptyFile",
       "api.uploadTooLarge",
       "api.uploadUnsupportedChatType",
+      "api.uploadUnreadableImage",
       "api.uploadUnsupportedProjectType",
       "api.uploadTooManyPending",
       "api.uploadStoreUnavailable",

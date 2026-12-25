@@ -4,7 +4,6 @@ import {
   readErrorDataNumber,
 } from "@/client/shared/api/error-message";
 import {
-  type ApiErrorMessageKey,
   getApiErrorCode,
   getApiErrorMessageKey,
   getApiErrorReason,
@@ -12,12 +11,15 @@ import {
 import type { UploadPurpose } from "@/client/shared/api/upload-file";
 import { formatFileSize } from "@/lib/attachments/attachment-display";
 
-const UNSUPPORTED_TYPE_KEY_BY_PURPOSE: Record<
-  UploadPurpose,
-  ApiErrorMessageKey
-> = {
-  chat_attachment: DOMAIN_API_ERROR_MESSAGE_KEYS.uploadUnsupportedChatType,
-  project_file: DOMAIN_API_ERROR_MESSAGE_KEYS.uploadUnsupportedProjectType,
+const getUnsupportedTypeMessage = (
+  purpose: UploadPurpose,
+  fileName: string
+): ErrorMessage => {
+  const keys = DOMAIN_API_ERROR_MESSAGE_KEYS;
+
+  return purpose === "project_file"
+    ? { key: keys.uploadUnsupportedProjectType, values: {} }
+    : { key: keys.uploadUnsupportedChatType, values: { name: fileName } };
 };
 
 /**
@@ -28,6 +30,8 @@ const UNSUPPORTED_TYPE_KEY_BY_PURPOSE: Record<
  * (signed out, offline) fall back to the generic API texts.
  *
  * `stage` says which call failed: `attach` keeps NOT_FOUND as "project gone".
+ * `isUnconvertedImage` says the chat sent a picture the browser could not
+ * convert, which explains a refusal of its type or its size.
  *
  * Returns `null` when the call was cancelled by the page itself.
  */
@@ -37,7 +41,13 @@ export const getUploadErrorMessage = (
     purpose,
     fileName,
     stage = "upload",
-  }: { purpose: UploadPurpose; fileName: string; stage?: "upload" | "attach" }
+    isUnconvertedImage = false,
+  }: {
+    purpose: UploadPurpose;
+    fileName: string;
+    stage?: "upload" | "attach";
+    isUnconvertedImage?: boolean;
+  }
 ): ErrorMessage | null => {
   const code = getApiErrorCode(error);
   const reason = getApiErrorReason(error);
@@ -45,6 +55,13 @@ export const getUploadErrorMessage = (
 
   if (code === "BAD_REQUEST" && reason === "empty_file") {
     return { key: keys.uploadEmptyFile, values: { name: fileName } };
+  }
+  if (
+    isUnconvertedImage &&
+    purpose === "chat_attachment" &&
+    (code === "UNSUPPORTED_MEDIA_TYPE" || code === "PAYLOAD_TOO_LARGE")
+  ) {
+    return { key: keys.uploadUnreadableImage, values: { name: fileName } };
   }
   if (code === "PAYLOAD_TOO_LARGE") {
     const maxSizeBytes = readErrorDataNumber(error, "maxSizeBytes");
@@ -56,7 +73,7 @@ export const getUploadErrorMessage = (
     }
   }
   if (code === "UNSUPPORTED_MEDIA_TYPE") {
-    return { key: UNSUPPORTED_TYPE_KEY_BY_PURPOSE[purpose], values: {} };
+    return getUnsupportedTypeMessage(purpose, fileName);
   }
   if (code === "TOO_MANY_REQUESTS" && reason === "too_many_pending") {
     return { key: keys.uploadTooManyPending, values: {} };
