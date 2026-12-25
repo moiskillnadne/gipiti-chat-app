@@ -6,7 +6,15 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { encryptOverrides } from "flags";
 import postgres from "postgres";
+import { isOldModelVersion } from "@/lib/ai/model-lineage";
+import {
+  DEFAULT_CHAT_MODEL,
+  isImageGenerationModel,
+  isVideoGenerationModel,
+} from "@/lib/ai/models";
+import { pickableChatModels } from "@/lib/ai/pickable-models";
 import { chat, project, user } from "@/server/db/schema";
+import ru from "../../messages/ru.json" with { type: "json" };
 import { TIMEOUTS } from "../fixtures";
 import { LoginPage } from "../pages/auth";
 
@@ -18,6 +26,7 @@ import { LoginPage } from "../pages/auth";
 
 const CHAT_URL_REGEX = /\/chat/;
 const CHAT_PAGE_URL_REGEX = /\/chat\/[0-9a-f-]{36}$/;
+const PROJECTS_URL_REGEX = /\/projects$/;
 const CHAT_API_URL = "**/api/chat";
 const SEED_PASSWORD = "TestPassword123!";
 const FLAG_COOKIE_NAME = "vercel-flag-overrides";
@@ -27,6 +36,14 @@ const INSTRUCTIONS = "Пиши коротко и по делу.";
 const FILE_NAME = "заметки.txt";
 const STORE_URL = "https://e2e-store.public.blob.vercel-storage.com";
 
+const OTHER_MODEL = pickableChatModels.find(
+  (model) =>
+    model.id !== DEFAULT_CHAT_MODEL &&
+    !isOldModelVersion(model.id) &&
+    !isImageGenerationModel(model.id) &&
+    !isVideoGenerationModel(model.id)
+);
+
 const STREAM_BODY = `${[
   { type: "start" },
   { type: "start-step" },
@@ -34,7 +51,7 @@ const STREAM_BODY = `${[
   { type: "text-delta", id: "text-1", delta: "Ответ" },
   { type: "text-end", id: "text-1" },
   { type: "finish-step" },
-  { type: "finish" },
+  { type: "finish", finishReason: "stop" },
 ]
   .map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`)
   .join("")}data: [DONE]\n\n`;
@@ -42,6 +59,7 @@ const STREAM_BODY = `${[
 type TurnBody = {
   id: string;
   projectId?: string;
+  selectedChatModel: string;
   message: { parts: { type: string; text?: string }[] };
 };
 
@@ -140,7 +158,10 @@ const mockTurns = async (page: Page): Promise<TurnBody[]> => {
 };
 
 /** The store and the calls that need it: start, the bytes, complete, attach. */
-const mockUploads = async (page: Page): Promise<void> => {
+const mockUploads = async (
+  page: Page,
+  { isReadLate = false }: { isReadLate?: boolean } = {}
+): Promise<void> => {
   const uploadId = randomUUID();
   const file = {
     id: randomUUID(),
@@ -153,6 +174,14 @@ const mockUploads = async (page: Page): Promise<void> => {
     charCount: 12,
   };
   let isAttached = false;
+  let reads = 0;
+  /** A late file is still being read on the first two reads of the list. */
+  const listed = () => {
+    reads += 1;
+    return isReadLate && reads < 3
+      ? { ...file, textStatus: "pending", charCount: 0 }
+      : file;
+  };
   await page.route("**/api/v1/uploads", (route) =>
     route.fulfill({
       status: 201,
@@ -189,18 +218,29 @@ const mockUploads = async (page: Page): Promise<void> => {
   await page.route("**/api/v1/projects/*/files", async (route) => {
     if (route.request().method() === "POST") {
       isAttached = true;
-      await route.fulfill({ status: 201, json: file });
+      await route.fulfill({
+        status: 201,
+        json: isReadLate
+          ? { ...file, textStatus: "pending", charCount: 0 }
+          : file,
+      });
       return;
     }
     await route.fulfill({
       status: 200,
-      json: { items: isAttached ? [file] : [] },
+      json: { items: isAttached ? [listed()] : [] },
     });
   });
 };
 
 const composer = (page: Page) => page.getByTestId("project-composer");
 const projectChats = (page: Page) => page.getByTestId("project-chat");
+
+/** The page is ready once its composer is: it is drawn only after hydration. */
+const openProject = async (page: Page): Promise<void> => {
+  await page.goto(`/projects/${projectId}`);
+  await expect(composer(page).getByTestId("multimodal-input")).toBeVisible();
+};
 
 test.beforeEach(async () => {
   accountEmail = `e2e-project-page-${randomUUID().slice(0, 8)}@example.com`;
@@ -222,6 +262,50 @@ test("with the flag off the old editor is shown", async ({ page }) => {
   await expect(page.getByRole("main")).toContainText(PROJECT_NAME);
 });
 
+test("Enter during an upload sends nothing", async ({ page }) => {
+  await signIn(page, true);
+  // The upload never starts: the composer keeps waiting for it.
+  await page.route("**/api/v1/uploads", () => {
+    // Left unanswered.
+  });
+  await openProject(page);
+  const input = composer(page).getByTestId("multimodal-input");
+  await input.fill("вопрос");
+  await composer(page)
+    .locator('input[type="file"]')
+    .setInputFiles({
+      name: FILE_NAME,
+      mimeType: "text/plain",
+      buffer: Buffer.from("hello notes!"),
+    });
+
+  await input.press("Enter");
+
+  await expect(page.getByText(ru.chat.input.waitForUpload)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/projects/${projectId}$`));
+  await expect(input).toHaveValue("вопрос");
+});
+
+for (const width of [1101, 1440]) {
+  test(`the right column is the narrower one at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await signIn(page, true);
+    await openProject(page);
+    const expectNarrower = async (): Promise<void> => {
+      const aside = await page.getByTestId("files-card").boundingBox();
+      const main = await composer(page).boundingBox();
+      expect(aside && main && aside.width < main.width).toBe(true);
+    };
+    await expectNarrower();
+
+    await page.getByTestId("sidebar-toggle-button").first().click();
+
+    await expectNarrower();
+  });
+}
+
 const VIEWPORTS = [
   { label: "phone", size: { width: 390, height: 844 }, isWide: false },
   { label: "desktop", size: { width: 1440, height: 900 }, isWide: true },
@@ -236,7 +320,7 @@ for (const { label, size, isWide } of VIEWPORTS) {
     }) => {
       await signIn(page, true);
       const bodies = await mockTurns(page);
-      await page.goto(`/projects/${projectId}`);
+      await openProject(page);
       const input = composer(page).getByTestId("multimodal-input");
       await expect(input).toHaveAttribute("placeholder", "Новый чат в проекте");
 
@@ -263,7 +347,7 @@ for (const { label, size, isWide } of VIEWPORTS) {
 
     test("a reload before sending keeps the text", async ({ page }) => {
       await signIn(page, true);
-      await page.goto(`/projects/${projectId}`);
+      await openProject(page);
       const input = composer(page).getByTestId("multimodal-input");
       await input.fill("черновик");
 
@@ -272,9 +356,53 @@ for (const { label, size, isWide } of VIEWPORTS) {
       await expect(input).toHaveValue("черновик");
     });
 
+    test("Back keeps a model chosen since", async ({ page }) => {
+      const model = OTHER_MODEL;
+      if (!model) {
+        throw new Error("The registry has no second text model");
+      }
+      await signIn(page, true);
+      const bodies = await mockTurns(page);
+      await openProject(page);
+      await page.getByRole("link", { name: "Назад к проектам" }).click();
+      await expect(page).toHaveURL(PROJECTS_URL_REGEX);
+      await page.evaluate((modelId) => {
+        // biome-ignore lint/suspicious/noDocumentCookie: what another chat's picker writes
+        document.cookie = `chat-model=${encodeURIComponent(modelId)}; path=/`;
+      }, model.id);
+
+      await page.goBack();
+      await composer(page).getByTestId("multimodal-input").fill("вопрос");
+      await composer(page).getByTestId("send-button").click();
+
+      await expect.poll(() => bodies.length).toBe(1);
+      expect(bodies[0].selectedChatModel).toBe(model.id);
+    });
+
+    test("a file being read turns into a read one", async ({ page }) => {
+      await signIn(page, true);
+      await mockUploads(page, { isReadLate: true });
+      await openProject(page);
+      if (!isWide) {
+        await page.getByTestId("files-tile").click();
+      }
+      await page.getByTestId("project-file-input").setInputFiles({
+        name: FILE_NAME,
+        mimeType: "text/plain",
+        buffer: Buffer.from("hello notes!"),
+      });
+      const row = page
+        .getByTestId("project-file")
+        .filter({ hasText: FILE_NAME })
+        .filter({ visible: true });
+      await expect(row).toContainText("Ещё обрабатывается");
+
+      await expect(row).toContainText("Прочитан", { timeout: 20_000 });
+    });
+
     test("instructions are saved and shown again", async ({ page }) => {
       await signIn(page, true);
-      await page.goto(`/projects/${projectId}`);
+      await openProject(page);
       const open = isWide
         ? page.getByRole("button", { name: "Изменить инструкции" })
         : page.getByTestId("instructions-tile");
@@ -296,7 +424,7 @@ for (const { label, size, isWide } of VIEWPORTS) {
     test("a file is added and listed with its status", async ({ page }) => {
       await signIn(page, true);
       await mockUploads(page);
-      await page.goto(`/projects/${projectId}`);
+      await openProject(page);
       if (!isWide) {
         await page.getByTestId("files-tile").click();
       }
@@ -316,7 +444,7 @@ for (const { label, size, isWide } of VIEWPORTS) {
 
     test("a chat of the history is added to the project", async ({ page }) => {
       await signIn(page, true);
-      await page.goto(`/projects/${projectId}`);
+      await openProject(page);
       await page
         .getByRole("button", { name: `Действия с проектом «${PROJECT_NAME}»` })
         .click();
@@ -332,7 +460,7 @@ for (const { label, size, isWide } of VIEWPORTS) {
 
     test("an archived project has no composer", async ({ page }) => {
       await signIn(page, true);
-      await page.goto(`/projects/${projectId}`);
+      await openProject(page);
       await page
         .getByRole("button", { name: `Действия с проектом «${PROJECT_NAME}»` })
         .click();
