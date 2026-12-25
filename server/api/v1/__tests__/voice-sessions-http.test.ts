@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { transcribeVoiceRecording } from "@/client/shared/api/voice-session";
 import { createHandler } from "@/server/api/_kit/create-handler";
 import { v1Router } from "@/server/api/v1/router";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
@@ -228,5 +229,36 @@ describe("POST /voice-sessions/{sessionId}/transcription", () => {
     const response = await transcribe(new Uint8Array(3));
 
     expect(response.status).toBe(httpStatus);
+  });
+});
+
+describe("the web client's transcription call", () => {
+  it("sends the recording's bytes as the server reads them", async () => {
+    vi.spyOn(console, "warn").mockImplementation(silence);
+    vi.mocked(transcribeVoiceSession).mockResolvedValue({
+      status: "transcribed",
+      text: "привет",
+      seconds: 1,
+    });
+    vi.stubGlobal("location", { origin: ORIGIN });
+    vi.stubGlobal("fetch", (request: Request) => {
+      const headers = new Headers(request.headers);
+      headers.set("authorization", BEARER.authorization);
+
+      return handlers.POST(new Request(request, { headers }));
+    });
+    const audio = new Uint8Array([0, 1, 127, 255]);
+
+    const answer = await transcribeVoiceRecording(
+      VOICE_SESSION_ID,
+      audio,
+      new AbortController().signal
+    );
+
+    vi.unstubAllGlobals();
+    expect(answer).toEqual({ text: "привет" });
+    expect(transcribeVoiceSession).toHaveBeenCalledWith(
+      expect.objectContaining({ audio })
+    );
   });
 });

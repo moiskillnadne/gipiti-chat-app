@@ -839,6 +839,7 @@
         "kbdHintCancel": "отмена",
         "kbdHintDone": "готово",
         "finalizing": "Дописываем последние слова…",
+        "offline": "Текст появится после остановки",
         "announceStarted": "Запись началась",
         "announceRecognizing": "Распознаём…",
         "announceInserted": "Текст вставлен",

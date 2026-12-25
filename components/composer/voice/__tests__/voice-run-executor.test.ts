@@ -5,7 +5,13 @@ import type { VoiceSessionDto } from "@/client/shared/api/voice-session";
 import type { AudioCapture } from "@/components/composer/voice/voice-audio-capture";
 import { VoiceDictationError } from "@/components/composer/voice/voice-dictation-error";
 import {
+  FALLBACK_RETRY_DELAY_MS,
+  FALLBACK_SAMPLE_RATE_HZ,
+  FALLBACK_TIMEOUT_MS,
+} from "@/components/composer/voice/voice-fallback";
+import {
   beginVoiceRunFinalization,
+  cancelVoiceRun,
   createVoiceRun,
   type VoiceRun,
 } from "@/components/composer/voice/voice-run";
@@ -18,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   startVoiceSession: vi.fn(),
   finishVoiceSession: vi.fn(),
   finishVoiceSessionOnPageHide: vi.fn(),
+  transcribeVoiceRecording: vi.fn(),
   startAudioCapture: vi.fn(),
   consumeTranscriptionStream: vi.fn(),
 }));
@@ -26,6 +33,7 @@ vi.mock("@/client/shared/api/voice-session", () => ({
   startVoiceSession: mocks.startVoiceSession,
   finishVoiceSession: mocks.finishVoiceSession,
   finishVoiceSessionOnPageHide: mocks.finishVoiceSessionOnPageHide,
+  transcribeVoiceRecording: mocks.transcribeVoiceRecording,
 }));
 vi.mock("@/components/composer/voice/voice-audio-capture", () => ({
   startAudioCapture: mocks.startAudioCapture,
@@ -61,11 +69,18 @@ const makeSession = (id: string): VoiceSessionDto =>
     id,
     token: `token-${id}`,
     model: "model",
-    sampleRateHz: 16_000,
+    sampleRateHz: 24_000,
     maxDurationSeconds: 120,
   }) as VoiceSessionDto;
 
-const makeCapture = (): AudioCapture => ({
+/** Half a second of audio at the fallback's rate. */
+const HALF_SECOND_BYTES = FALLBACK_SAMPLE_RATE_HZ;
+
+const makeCapture = (pcmBytes = HALF_SECOND_BYTES): AudioCapture => ({
+  getRecording: vi.fn(() => ({
+    pcm: new Uint8Array(pcmBytes),
+    sampleRateHz: FALLBACK_SAMPLE_RATE_HZ,
+  })),
   openStream: vi.fn(() => new ReadableStream<Uint8Array>()),
   markStreamOpened: vi.fn(),
   finishStream: vi.fn(() => Promise.resolve()),
@@ -84,6 +99,7 @@ const makeCallbacks = (): VoiceRunCallbacks => ({
   onSessionStarted: vi.fn(),
   onStreamOpened: vi.fn(),
   onTranscriptEvent: vi.fn(),
+  onOffline: vi.fn(),
 });
 
 /** A stream that never opens: the socket fails before the first part. */
@@ -106,6 +122,7 @@ describe("executeVoiceRun", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.finishVoiceSession.mockResolvedValue({});
+    mocks.transcribeVoiceRecording.mockResolvedValue({ text: "весь текст" });
     mocks.startAudioCapture.mockResolvedValue(makeCapture());
   });
 
@@ -156,9 +173,14 @@ describe("executeVoiceRun", () => {
       .mockResolvedValueOnce(makeSession("second"));
     failBeforeOpen();
     failBeforeOpen();
+    mocks.transcribeVoiceRecording.mockRejectedValue(new Error("502"));
     const run = makeRun();
+    const callbacks = makeCallbacks();
+    vi.mocked(callbacks.onOffline).mockImplementation(() =>
+      beginVoiceRunFinalization(run)
+    );
 
-    const failure = await executeVoiceRun(run, makeCallbacks());
+    const failure = await executeVoiceRun(run, callbacks);
 
     expect(run.attempts).toBe(2);
     expect(failure).toBeInstanceOf(VoiceDictationError);
@@ -177,7 +199,9 @@ describe("executeVoiceRun", () => {
       }
     );
 
+    mocks.transcribeVoiceRecording.mockRejectedValue(new Error("502"));
     const run = makeRun();
+    run.stopController.abort();
 
     const failure = await executeVoiceRun(run, makeCallbacks());
 
@@ -276,7 +300,11 @@ describe("executeVoiceRun", () => {
       }
     );
 
-    const failure = await executeVoiceRun(makeRun(), makeCallbacks());
+    mocks.transcribeVoiceRecording.mockRejectedValue(new Error("502"));
+    const run = makeRun();
+    run.stopController.abort();
+
+    const failure = await executeVoiceRun(run, makeCallbacks());
 
     expect(failure?.kind).toBe("stream");
   });
@@ -320,7 +348,7 @@ describe("executeVoiceRun", () => {
     expect(mocks.startVoiceSession).not.toHaveBeenCalled();
   });
 
-  it("aborts a session that does not finish within the finalize timeout", async () => {
+  it("transcribes the whole recording when the final text times out", async () => {
     vi.useFakeTimers();
     const capture = makeCapture();
     mocks.startAudioCapture.mockResolvedValueOnce(capture);
@@ -340,6 +368,237 @@ describe("executeVoiceRun", () => {
     const failure = await execution;
 
     expect(run.abortController.signal.aborted).toBe(true);
+    expect(failure).toBeNull();
+    expect(run.fallback).toEqual({
+      cause: "finalize_timeout",
+      outcome: "completed",
+    });
+  });
+});
+
+describe("executeVoiceRun without a live stream", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.finishVoiceSession.mockResolvedValue({});
+    mocks.transcribeVoiceRecording.mockResolvedValue({ text: "весь текст" });
+    mocks.startAudioCapture.mockImplementation(() =>
+      Promise.resolve(makeCapture())
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const failTwice = () => {
+    mocks.startVoiceSession
+      .mockResolvedValueOnce(makeSession("first"))
+      .mockResolvedValueOnce(makeSession("second"));
+    failBeforeOpen();
+    failBeforeOpen();
+  };
+
+  /** Starts a run and waits until it has gone on recording without a stream. */
+  const startOffline = async () => {
+    const run = makeRun();
+    const callbacks = makeCallbacks();
+    const execution = executeVoiceRun(run, callbacks);
+    await vi.waitUntil(
+      () => vi.mocked(callbacks.onOffline).mock.calls.length > 0
+    );
+
+    return { run, callbacks, execution };
+  };
+
+  it("keeps recording until the stop, then replaces the text", async () => {
+    failTwice();
+    const { run, callbacks, execution } = await startOffline();
+    expect(mocks.transcribeVoiceRecording).not.toHaveBeenCalled();
+    expect(mocks.finishVoiceSession).toHaveBeenCalledTimes(1);
+
+    beginVoiceRunFinalization(run);
+    const failure = await execution;
+
+    expect(failure).toBeNull();
+    expect(mocks.transcribeVoiceRecording).toHaveBeenCalledWith(
+      "second",
+      expect.any(Uint8Array),
+      expect.any(AbortSignal)
+    );
+    expect(mocks.transcribeVoiceRecording.mock.calls[0][1]).toHaveLength(
+      HALF_SECOND_BYTES / 2
+    );
+    expect(callbacks.onTranscriptEvent).toHaveBeenCalledWith({
+      type: "replace",
+      text: "весь текст",
+    });
+    expect(run.fallback).toEqual({ cause: "connect", outcome: "completed" });
+    expect(run.finalizeTimeoutId).toBeNull();
+    expect(mocks.finishVoiceSession).not.toHaveBeenCalledWith(
+      "second",
+      expect.anything()
+    );
+  });
+
+  it("uses the same session after a stream that broke midway", async () => {
+    mocks.startVoiceSession.mockResolvedValueOnce(makeSession("first"));
+    mocks.consumeTranscriptionStream.mockImplementationOnce(
+      ({ onOpen }: StreamOptions) => {
+        onOpen();
+
+        return Promise.reject(new Error("dropped"));
+      }
+    );
+    const { run, execution } = await startOffline();
+
+    beginVoiceRunFinalization(run);
+    await execution;
+
+    expect(mocks.startVoiceSession).toHaveBeenCalledTimes(1);
+    expect(mocks.transcribeVoiceRecording.mock.calls[0][0]).toBe("first");
+  });
+
+  it("starts a session for the fallback when both starts were lost", async () => {
+    mocks.startVoiceSession
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(makeSession("third"));
+    const { run, execution } = await startOffline();
+
+    beginVoiceRunFinalization(run);
+    const failure = await execution;
+
+    expect(failure).toBeNull();
+    expect(run.fallback).toEqual({ cause: "start", outcome: "completed" });
+    expect(run.sessionId).toBe("third");
+    expect(mocks.transcribeVoiceRecording.mock.calls[0][0]).toBe("third");
+  });
+
+  it("keeps the audio when stopped while the retry's session starts", async () => {
+    const secondStart = createDeferred<VoiceSessionDto>();
+    mocks.startVoiceSession
+      .mockResolvedValueOnce(makeSession("first"))
+      .mockReturnValueOnce(secondStart.promise);
+    failBeforeOpen();
+    const run = makeRun();
+    const execution = executeVoiceRun(run, makeCallbacks());
+    await vi.waitFor(() =>
+      expect(mocks.startVoiceSession).toHaveBeenCalledTimes(2)
+    );
+
+    run.isStopping = true;
+    beginVoiceRunFinalization(run);
+    secondStart.resolve(makeSession("second"));
+    await execution;
+
+    expect(run.fallback?.outcome).toBe("completed");
+    expect(mocks.transcribeVoiceRecording.mock.calls[0][0]).toBe("second");
+  });
+
+  it("asks once more after a lost answer", async () => {
+    vi.useFakeTimers();
+    failTwice();
+    mocks.transcribeVoiceRecording
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({ text: "весь текст" });
+    const { run, execution } = await startOffline();
+
+    beginVoiceRunFinalization(run);
+    await vi.advanceTimersByTimeAsync(FALLBACK_RETRY_DELAY_MS);
+    await execution;
+
+    expect(mocks.transcribeVoiceRecording).toHaveBeenCalledTimes(2);
+    expect(run.fallback?.outcome).toBe("completed");
+  });
+
+  it("returns the stream's failure when the fallback fails too", async () => {
+    failTwice();
+    mocks.transcribeVoiceRecording.mockRejectedValue(new Error("502"));
+    const { run, execution } = await startOffline();
+
+    beginVoiceRunFinalization(run);
+    const failure = await execution;
+
+    expect(failure?.kind).toBe("stream");
+    expect(run.fallback?.outcome).toBe("failed");
+  });
+
+  it("gives up after its deadline", async () => {
+    vi.useFakeTimers();
+    failTwice();
+    mocks.transcribeVoiceRecording.mockReturnValue(
+      Promise.withResolvers<never>().promise
+    );
+    const { run, execution } = await startOffline();
+
+    beginVoiceRunFinalization(run);
+    await vi.advanceTimersByTimeAsync(FALLBACK_TIMEOUT_MS);
+    await execution;
+
+    expect(run.fallback?.outcome).toBe("failed");
+  });
+
+  it("answers no failure when the recording holds no words", async () => {
+    failTwice();
+    mocks.transcribeVoiceRecording.mockResolvedValue({ text: "" });
+    const { run, callbacks, execution } = await startOffline();
+
+    beginVoiceRunFinalization(run);
+    const failure = await execution;
+
+    expect(failure).toBeNull();
+    expect(run.fallback?.outcome).toBe("nothing_heard");
+    expect(callbacks.onTranscriptEvent).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing when the recording is too short", async () => {
+    mocks.startAudioCapture.mockResolvedValue(makeCapture(100));
+    failTwice();
+    const { run, execution } = await startOffline();
+
+    beginVoiceRunFinalization(run);
+    await execution;
+
+    expect(run.fallback?.outcome).toBe("nothing_heard");
+    expect(mocks.transcribeVoiceRecording).not.toHaveBeenCalled();
+  });
+
+  it("cuts a recording to what the session may send", async () => {
+    const overLimit = 130 * FALLBACK_SAMPLE_RATE_HZ * 2;
+    mocks.startAudioCapture.mockResolvedValue(makeCapture(overLimit));
+    failTwice();
+    const { run, execution } = await startOffline();
+
+    beginVoiceRunFinalization(run);
+    await execution;
+
+    expect(run.isRecordingTruncated).toBe(true);
+    expect(mocks.transcribeVoiceRecording.mock.calls[0][1]).toHaveLength(
+      124 * FALLBACK_SAMPLE_RATE_HZ
+    );
+  });
+
+  it("can be cancelled while it records and while it transcribes", async () => {
+    failTwice();
+    const recording = await startOffline();
+    cancelVoiceRun(recording.run);
+    await recording.execution;
+    expect(mocks.transcribeVoiceRecording).not.toHaveBeenCalled();
+
+    failTwice();
+    mocks.transcribeVoiceRecording.mockReturnValue(
+      Promise.withResolvers<never>().promise
+    );
+    const transcribing = await startOffline();
+    beginVoiceRunFinalization(transcribing.run);
+    await vi.waitFor(() =>
+      expect(mocks.transcribeVoiceRecording).toHaveBeenCalled()
+    );
+    cancelVoiceRun(transcribing.run);
+    const failure = await transcribing.execution;
+
+    expect(recording.run.fallback?.outcome).toBe("cancelled");
+    expect(transcribing.run.fallback?.outcome).toBe("cancelled");
     expect(failure).toBeNull();
   });
 });

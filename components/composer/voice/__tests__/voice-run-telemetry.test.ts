@@ -27,6 +27,7 @@ const makeRunSnapshot = (
   retriedAfter: null,
   didFinalizeTimeOut: false,
   model: "voice-model",
+  fallback: null,
   ...overrides,
 });
 
@@ -58,6 +59,7 @@ describe("describeVoiceRunForLog", () => {
       didFinalizeTimeOut: false,
       hadText: true,
       model: "voice-model",
+      usedFallback: false,
     });
   });
 
@@ -263,5 +265,22 @@ describe("logVoiceRun", () => {
       expect.objectContaining({ outcome: "completed" })
     );
     expect(clientLog.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("a dictation that used the fallback", () => {
+  it("logs why, and how the fallback ended", () => {
+    const log = describeVoiceRunForLog(
+      makeRunSnapshot({
+        fallback: { cause: "mid_stream", outcome: "completed" },
+      }),
+      { failure: null, outcome: "completed", hadText: true }
+    );
+
+    expect(log).toMatchObject({
+      usedFallback: true,
+      fallbackCause: "mid_stream",
+      fallbackOutcome: "completed",
+    });
   });
 });

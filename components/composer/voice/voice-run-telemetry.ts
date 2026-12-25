@@ -5,7 +5,10 @@ import {
 } from "./voice-dictation-error";
 import {
   getVoiceRunDurationMs,
+  type VoiceFailureStage,
+  type VoiceFallbackOutcome,
   type VoiceRun,
+  type VoiceRunFallback,
   type VoiceStopReason,
 } from "./voice-run";
 
@@ -14,13 +17,6 @@ export type VoiceRunOutcome =
   | "cancelled"
   | "nothing_heard"
   | "failed";
-
-/** The step that broke; `connect` and `mid_stream` split a stream failure. */
-export type VoiceFailureStage =
-  | "microphone"
-  | "start"
-  | "connect"
-  | "mid_stream";
 
 /** The fields of a run the summary reads (a run that never began has defaults). */
 export type VoiceRunLogSnapshot = Pick<
@@ -35,6 +31,7 @@ export type VoiceRunLogSnapshot = Pick<
   | "retriedAfter"
   | "didFinalizeTimeOut"
   | "model"
+  | "fallback"
 >;
 
 /** Safe fields only: no transcript, no length of it, no token, no URL. */
@@ -56,6 +53,10 @@ export type VoiceRunLog = {
   didFinalizeTimeOut: boolean;
   hadText: boolean;
   model: string | null;
+  /** The whole recording was sent to be transcribed instead. */
+  usedFallback: boolean;
+  fallbackCause?: VoiceRunFallback["cause"];
+  fallbackOutcome?: VoiceFallbackOutcome;
 };
 
 type DescribeOptions = {
@@ -73,7 +74,7 @@ const describeFailureError = (
   return { errorName: name, errorCode: code, statusCode };
 };
 
-const getFailureStage = (
+export const getVoiceFailureStage = (
   run: VoiceRunLogSnapshot,
   failure: VoiceDictationError
 ): VoiceFailureStage => {
@@ -99,6 +100,7 @@ export const createEmptyRunSnapshot = (): VoiceRunLogSnapshot => ({
   retriedAfter: null,
   didFinalizeTimeOut: false,
   model: null,
+  fallback: null,
 });
 
 /** A failure wins over a cancel; a stop with no words and no failure is "nothing heard". */
@@ -129,7 +131,7 @@ export const describeVoiceRunForLog = (
   ...(failure
     ? {
         failureKind: failure.kind,
-        failureStage: getFailureStage(run, failure),
+        failureStage: getVoiceFailureStage(run, failure),
         ...describeFailureError(failure),
       }
     : {}),
@@ -143,6 +145,13 @@ export const describeVoiceRunForLog = (
   didFinalizeTimeOut: run.didFinalizeTimeOut,
   hadText,
   model: run.model,
+  usedFallback: run.fallback !== null,
+  ...(run.fallback
+    ? {
+        fallbackCause: run.fallback.cause,
+        fallbackOutcome: run.fallback.outcome ?? undefined,
+      }
+    : {}),
 });
 
 /** Sends the one summary event of a dictation. */
@@ -156,4 +165,34 @@ export const logVoiceRun = (
     return;
   }
   clientLog.info("Voice dictation ended", summary);
+};
+
+/**
+ * Logs the run's one summary event; later calls for the same run do nothing.
+ * `text` is only checked for being there.
+ */
+export const logVoiceRunOnce = (
+  run: VoiceRun,
+  {
+    failure,
+    text,
+    isCancelRequested,
+  }: {
+    failure: VoiceDictationError | null;
+    text: string;
+    isCancelRequested: boolean;
+  }
+): void => {
+  if (run.hasLogged) {
+    return;
+  }
+  run.hasLogged = true;
+  // A cancelled run's `text` may belong to the next run: use the snapshot.
+  const hadText = run.hadTextAtStop ?? text.length > 0;
+  const outcome = decideVoiceRunOutcome({
+    failure,
+    isCancelled: run.isCancelled || isCancelRequested,
+    hadText,
+  });
+  logVoiceRun(run, { failure, outcome, hadText });
 };

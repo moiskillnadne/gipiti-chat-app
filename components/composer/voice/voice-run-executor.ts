@@ -4,6 +4,11 @@ import {
 } from "@/client/shared/api/voice-session";
 import { startAudioCapture } from "./voice-audio-capture";
 import { VoiceDictationError } from "./voice-dictation-error";
+import {
+  FALLBACK_SAMPLE_RATE_HZ,
+  getVoiceFallbackCause,
+  runVoiceFallback,
+} from "./voice-fallback";
 import { reportVoiceSessionFinish, type VoiceRun } from "./voice-run";
 import { consumeTranscriptionStream } from "./voice-stream";
 import type { VoiceTranscriptEvent } from "./voice-transcript";
@@ -21,11 +26,15 @@ export type VoiceRunCallbacks = {
   /** The audio stream is open: the recording has begun. */
   onStreamOpened: () => void;
   onTranscriptEvent: (event: VoiceTranscriptEvent) => void;
+  /** No live stream: the text will appear after the recording stops. */
+  onOffline: () => void;
 };
 
 type AttemptOutcome =
   | { type: "done" }
-  | { type: "retry"; failure: VoiceDictationError };
+  | { type: "retry"; failure: VoiceDictationError }
+  /** Stopped while a retry's session started: that attempt's failure stands. */
+  | { type: "abandoned" };
 
 /**
  * Only a lost connection (`fetch` rejects with a TypeError) is worth a second
@@ -71,8 +80,13 @@ const runAttempt = async (
   }
 
   run.sessionId = session.id;
+  run.session = session;
   run.model = session.model;
   if (run.isStopping) {
+    // A retry: the audio of the recording so far is not to be lost.
+    if (run.connectedAtMs !== null && !run.isCancelled) {
+      return { type: "abandoned" };
+    }
     // Stopped while the session was starting: nothing was streamed.
     reportVoiceSessionFinish(run, session.id, 0, { isPageHide: false });
     return { type: "done" };
@@ -119,21 +133,23 @@ const runAttempt = async (
 
 /**
  * Opens the microphone, then runs sessions until one streams to its end.
- * Resolves with the failure that ended the run, or null. Never rejects.
+ * Resolves with the failure that ended them, or null. Never rejects.
  */
-export const executeVoiceRun = async (
+const runLiveSessions = async (
   run: VoiceRun,
   callbacks: VoiceRunCallbacks
 ): Promise<VoiceDictationError | null> => {
   try {
     run.capture = await startAudioCapture({
       audioContext: run.audioContext,
+      sampleRateHz: FALLBACK_SAMPLE_RATE_HZ,
       onLevel: callbacks.onLevel,
       onEnded: callbacks.onCaptureEnded,
     }).catch((error: unknown) => {
       throw new VoiceDictationError("microphone", error);
     });
 
+    let retriedFailure: VoiceDictationError | null = null;
     for (
       let attempt = 0;
       attempt < MAX_CONNECT_ATTEMPTS && !run.isStopping;
@@ -144,6 +160,10 @@ export const executeVoiceRun = async (
       if (outcome.type === "done") {
         return null;
       }
+      if (outcome.type === "abandoned") {
+        return retriedFailure;
+      }
+      retriedFailure = outcome.failure;
     }
 
     return null;
@@ -152,4 +172,25 @@ export const executeVoiceRun = async (
       ? error
       : new VoiceDictationError("stream", error);
   }
+};
+
+/**
+ * One dictation: the live stream, and when it could not be used, the whole
+ * recording transcribed after the stop. Resolves with the failure that ended
+ * the run, or null. Never rejects.
+ */
+export const executeVoiceRun = async (
+  run: VoiceRun,
+  callbacks: VoiceRunCallbacks
+): Promise<VoiceDictationError | null> => {
+  const failure = await runLiveSessions(run, callbacks);
+  const cause = getVoiceFallbackCause(run, failure);
+  if (!cause) {
+    return failure;
+  }
+  run.fallback = { cause, outcome: null };
+  const outcome = await runVoiceFallback(run, callbacks);
+  run.fallback = { cause, outcome };
+
+  return outcome === "failed" ? failure : null;
 };
