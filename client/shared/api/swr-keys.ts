@@ -100,5 +100,22 @@ export const getTransactionPageKey = (
 /** The caller's projects (the whole list). The composer picker and the gallery share it. */
 export const PROJECTS_SWR_KEY = ["v1", "projects"] as const;
 
+/** The caller's archived projects. */
+export const ARCHIVED_PROJECTS_SWR_KEY = [
+  "v1",
+  "projects",
+  "archived",
+] as const;
+
+/** The key of the title search over the chats of projects. */
+export const getProjectChatSearchKey = (
+  query: string
+): readonly ["v1", "chats", "in-project-search", string] => [
+  "v1",
+  "chats",
+  "in-project-search",
+  query,
+];
+
 /** The caller's API keys with the access state and the summary (one request). */
 export const API_KEYS_SWR_KEY = ["v1", "me", "api-keys"] as const;

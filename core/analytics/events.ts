@@ -25,6 +25,9 @@ export const analyticsEventSchemas = {
   signup_failed: z.strictObject({ reason: identifier }),
   login_completed: z.strictObject({}),
   email_verified: z.strictObject({}),
+  project_created: z.strictObject({
+    template: z.enum(["empty", "coursework", "blog", "legal"]),
+  }),
   message_sent: z.strictObject({
     modelId: z.string().max(128),
     mode: z.enum(["text", "image", "video"]),
