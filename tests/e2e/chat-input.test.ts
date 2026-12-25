@@ -10,6 +10,23 @@ import { LoginPage } from "../pages/auth";
 const CHAT_URL_REGEX = /\/chat/;
 const INPUT_TEST_ID = "multimodal-input";
 
+/** A 4 by 3 pixel WebP picture. */
+const WEBP_PICTURE = Buffer.from(
+  "UklGRjgAAABXRUJQVlA4ICwAAADwAQCdASoEAAMAAUAmJaACdLoB+AAETAAA/tom/+Uq8FjdzP/z8zu3F/OYAA==",
+  "base64"
+);
+
+/** What `POST /uploads` is told about a file. */
+type UploadStartBody = {
+  filename: string;
+  mediaType?: string;
+};
+
+const attachFile = (
+  page: Page,
+  file: { name: string; mimeType: string; buffer: Buffer }
+): Promise<void> => page.locator('input[type="file"]').setInputFiles(file);
+
 /**
  * Longer than React's nested-update limit (50) twice over, so an input that
  * triggers extra synchronous re-renders per keystroke hits it at least once.
@@ -123,5 +140,42 @@ test.describe("Chat input", () => {
     await page.goto(`/chat/${firstChatId}`);
 
     await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(draft);
+  });
+
+  test("turns a WebP picture into a JPEG before the upload", async ({
+    page,
+  }) => {
+    // The body is all this test needs, so the upload itself is cut short.
+    await page.route("**/api/v1/uploads", (route) => route.abort());
+    const startRequest = page.waitForRequest("**/api/v1/uploads");
+
+    await attachFile(page, {
+      name: "picture.webp",
+      mimeType: "image/webp",
+      buffer: WEBP_PICTURE,
+    });
+
+    const body = (await startRequest).postDataJSON() as UploadStartBody;
+    expect(body).toMatchObject({
+      filename: "picture.jpg",
+      mediaType: "image/jpeg",
+    });
+  });
+
+  test("names the file and the way out when the browser cannot read HEIC", async ({
+    page,
+  }) => {
+    const startResponse = page.waitForResponse("**/api/v1/uploads");
+
+    await attachFile(page, {
+      name: "IMG_0001.HEIC",
+      mimeType: "image/heic",
+      buffer: Buffer.from("not decodable in Chromium"),
+    });
+
+    expect((await startResponse).status()).toBe(415);
+    await expect(
+      page.getByText("Не удалось открыть «IMG_0001.HEIC» в этом браузере")
+    ).toBeVisible();
   });
 });

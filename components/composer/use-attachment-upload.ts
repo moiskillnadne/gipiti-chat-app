@@ -10,13 +10,17 @@ import { toast } from "sonner";
 
 import { getUploadErrorMessage } from "@/client/shared/api/upload-error-message";
 import {
-  type ReadyUpload,
   type UploadResult,
   uploadFiles,
 } from "@/client/shared/api/upload-file";
-import { MAX_ATTACHMENT_NAME_LENGTH } from "@/lib/attachments/attachment-limits";
+import {
+  isUnconvertedImage,
+  toSendableImage,
+} from "@/client/shared/images/to-sendable-image";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { Attachment } from "@/lib/types";
+
+import { toAttachment } from "./to-attachment";
 
 /** A file still uploading; `id` keeps same-named files apart. */
 export type UploadQueueEntry = {
@@ -31,18 +35,6 @@ type UseAttachmentUploadResult = {
 };
 
 /**
- * The attachment of a chat turn. The name is the user's own (the stored
- * pathname differs) and the size is the original one, both shown on the card;
- * `contentType` is what the store holds the file as.
- */
-const toAttachment = (file: File, ready: ReadyUpload): Attachment => ({
-  url: ready.url,
-  name: file.name.slice(0, MAX_ATTACHMENT_NAME_LENGTH),
-  contentType: ready.mediaType,
-  size: file.size,
-});
-
-/**
  * Uploads the files picked for a chat turn straight to the store (three at a
  * time). Each file leaves the queue, and joins the attachments, as soon as its
  * own upload settles instead of waiting for the whole batch.
@@ -55,21 +47,21 @@ export const useAttachmentUpload = (
   const [uploadQueue, setUploadQueue] = useState<UploadQueueEntry[]>([]);
 
   const handleSettled = useCallback(
-    (file: File, result: UploadResult) => {
-      if (result.status === "ready") {
-        if (result.file.isTruncated) {
-          toast.warning(tInput("uploadTruncated", { name: file.name }));
+    (file: File, result: UploadResult, sentFile: File) => {
+      const settled = toAttachment({ pickedFile: file, sentFile, result });
+      if (settled) {
+        const { attachment, truncatedName } = settled;
+        if (truncatedName !== null) {
+          toast.warning(tInput("uploadTruncated", { name: truncatedName }));
         }
-        setAttachments((current) => [
-          ...current,
-          toAttachment(file, result.file),
-        ]);
+        setAttachments((current) => [...current, attachment]);
         return;
       }
       if (result.status === "failed") {
         const message = getUploadErrorMessage(result.error, {
           purpose: "chat_attachment",
           fileName: file.name,
+          isUnconvertedImage: isUnconvertedImage(sentFile),
         });
         if (message) {
           toast.error(tErrors(message.key, message.values));
@@ -98,8 +90,9 @@ export const useAttachmentUpload = (
 
       await uploadFiles(files, {
         purpose: "chat_attachment",
-        onSettled: (file, result) => {
-          handleSettled(file, result);
+        prepareFile: toSendableImage,
+        onSettled: (file, result, sentFile) => {
+          handleSettled(file, result, sentFile);
           setUploadQueue((current) =>
             current.filter((entry) => entry.id !== queueIdByFile.get(file))
           );

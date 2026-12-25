@@ -1,4 +1,13 @@
-import { and, desc, eq, lte, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  ilike,
+  isNotNull,
+  lte,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { chat } from "@/server/db/schema";
@@ -20,12 +29,37 @@ export type ChatPageRow = {
    * milliseconds only.
    */
   createdAtText: string;
+  projectId: string | null;
+  lastMessageAt: Date | null;
 };
 
 export type ChatPage = { rows: ChatPageRow[]; hasMore: boolean };
 
 /** Where the previous page ended, as `encodeCursor` carries it. */
 export type ChatPagePosition = { createdAt: string; id: string };
+
+export type ChatPageFilters = {
+  /**
+   * Only titles that contain this text, taken literally, in any case; "е" and
+   * "ё" are one letter.
+   */
+  titleQuery?: string;
+  isInProjectOnly?: boolean;
+};
+
+export type ChatPageArgs = ChatPageFilters & {
+  userId: string;
+  limit: number;
+  after: ChatPagePosition | null;
+};
+
+/** Russian text is often typed with "е" for "ё": both sides fold to "е". */
+const foldYo = (text: string): string =>
+  text.replaceAll("ё", "е").replaceAll("Ё", "Е");
+
+/** `\`, `%` and `_` mean themselves: backslash is LIKE's default escape. */
+const toContainsPattern = (text: string): string =>
+  `%${foldYo(text).replace(/[\\%_]/g, "\\$&")}%`;
 
 /**
  * One page of a user's chats, newest first, by keyset: the rows strictly
@@ -47,11 +81,7 @@ export type ChatPagePosition = { createdAt: string; id: string };
  * can ask the planner about it.
  */
 export const buildChatPageQuery = (
-  {
-    userId,
-    limit,
-    after,
-  }: { userId: string; limit: number; after: ChatPagePosition | null },
+  { userId, limit, after, titleQuery, isInProjectOnly }: ChatPageArgs,
   executor: DatabaseExecutor = db
 ) => {
   const isBeforePosition: SQL | undefined = after
@@ -67,15 +97,29 @@ export const buildChatPageQuery = (
       title: chat.title,
       createdAt: chat.createdAt,
       createdAtText: sql<string>`to_char(${chat.createdAt}, ${CREATED_AT_TEXT_FORMAT})`,
+      projectId: chat.projectId,
+      lastMessageAt: chat.lastMessageAt,
     })
     .from(chat)
-    .where(and(eq(chat.userId, userId), isBeforePosition))
+    .where(
+      and(
+        eq(chat.userId, userId),
+        isBeforePosition,
+        titleQuery
+          ? ilike(
+              sql`translate(${chat.title}, 'Ёё', 'Ее')`,
+              toContainsPattern(titleQuery)
+            )
+          : undefined,
+        isInProjectOnly ? isNotNull(chat.projectId) : undefined
+      )
+    )
     .orderBy(desc(chat.createdAt), desc(chat.id))
     .limit(limit + 1);
 };
 
 export const listChatsPage = async (
-  args: { userId: string; limit: number; after: ChatPagePosition | null },
+  args: ChatPageArgs,
   executor: DatabaseExecutor = db
 ): Promise<ChatPage> => {
   const rows = await buildChatPageQuery(args, executor);

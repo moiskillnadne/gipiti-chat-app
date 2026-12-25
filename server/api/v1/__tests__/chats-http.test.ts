@@ -10,6 +10,7 @@ import { deleteChatForUser } from "@/server/modules/chat/delete-chat";
 import { getChat } from "@/server/modules/chat/get-chat";
 import { listChatVotes } from "@/server/modules/chat/list-chat-votes";
 import { listChats } from "@/server/modules/chat/list-chats";
+import { moveChat } from "@/server/modules/chat/move-chat";
 import { removeMessagesFrom } from "@/server/modules/chat/remove-messages-from";
 import { setMessageVote } from "@/server/modules/chat/set-message-vote";
 
@@ -78,6 +79,7 @@ vi.mock("@/server/modules/chat/list-chat-votes", () => ({
   listChatVotes: vi.fn(),
 }));
 vi.mock("@/server/modules/chat/list-chats", () => ({ listChats: vi.fn() }));
+vi.mock("@/server/modules/chat/move-chat", () => ({ moveChat: vi.fn() }));
 vi.mock("@/server/modules/chat/remove-messages-from", () => ({
   removeMessagesFrom: vi.fn(),
 }));
@@ -105,6 +107,8 @@ const makeChatRow = (id: string, createdAtText: string) => ({
   title: `Chat ${id.slice(0, 4)}`,
   createdAt: CREATED_AT,
   createdAtText,
+  projectId: null,
+  lastMessageAt: null,
 });
 
 type ErrorBody = {
@@ -119,7 +123,7 @@ const handlers = createHandler(v1Router, { prefix: PREFIX });
 type CallInit = { headers?: Record<string, string>; body?: unknown };
 
 const call = (
-  method: "GET" | "PUT" | "DELETE",
+  method: "GET" | "PUT" | "PATCH" | "DELETE",
   path: string,
   { headers = {}, body }: CallInit = {}
 ): Promise<Response> =>
@@ -155,7 +159,13 @@ beforeEach(() => {
   vi.mocked(listChats).mockResolvedValue({ chats: [], hasMore: false });
   vi.mocked(getChat).mockResolvedValue({
     status: "ok",
-    chat: { id: CHAT_ID, title: "Hello", createdAt: CREATED_AT },
+    chat: {
+      id: CHAT_ID,
+      title: "Hello",
+      createdAt: CREATED_AT,
+      projectId: null,
+      lastMessageAt: null,
+    },
   });
   vi.mocked(deleteChatForUser).mockResolvedValue({ status: "deleted" });
   vi.mocked(deleteAllChatsForUser).mockResolvedValue({ deletedCount: 2 });
@@ -186,11 +196,15 @@ describe("GET /chats", () => {
           id: CHAT_ID,
           title: `Chat ${CHAT_ID.slice(0, 4)}`,
           createdAt: "2026-03-04T05:06:07.123Z",
+          projectId: null,
+          lastMessageAt: null,
         },
         {
           id: OTHER_CHAT_ID,
           title: `Chat ${OTHER_CHAT_ID.slice(0, 4)}`,
           createdAt: "2026-03-04T05:06:07.123Z",
+          projectId: null,
+          lastMessageAt: null,
         },
       ],
       nextCursor: null,
@@ -199,6 +213,7 @@ describe("GET /chats", () => {
       userId: USER_ID,
       limit: 20,
       after: null,
+      isInProjectOnly: false,
     });
   });
 
@@ -249,6 +264,7 @@ describe("GET /chats", () => {
       userId: USER_ID,
       limit: 50,
       after: position,
+      isInProjectOnly: false,
     });
   });
 
@@ -371,6 +387,8 @@ describe("GET /chats/{chatId}", () => {
       id: CHAT_ID,
       title: "Hello",
       createdAt: "2026-03-04T05:06:07.123Z",
+      projectId: null,
+      lastMessageAt: null,
     });
     expect(getChat).toHaveBeenCalledExactlyOnceWith({
       userId: USER_ID,
@@ -839,5 +857,123 @@ describe("DELETE /chats/{chatId}/messages", () => {
     expect(response.status).toBe(403);
     expect(await readReason(response)).toBe("cross_site_request");
     expect(removeMessagesFrom).not.toHaveBeenCalled();
+  });
+});
+
+describe("the search and project filters of GET /chats", () => {
+  it("passes a trimmed query and inProject to the service", async () => {
+    const response = await call(
+      "GET",
+      `/chats?query=${encodeURIComponent("  50%_[a] ")}&inProject=true`,
+      { headers: BEARER }
+    );
+
+    expect(response.status).toBe(200);
+    expect(listChats).toHaveBeenCalledExactlyOnceWith({
+      userId: USER_ID,
+      limit: 20,
+      after: null,
+      titleQuery: "50%_[a]",
+      isInProjectOnly: true,
+    });
+  });
+
+  it.each([
+    "query=",
+    "query=%20%20",
+    `query=${"a".repeat(201)}`,
+    "query=a%00b",
+    "inProject=yes",
+  ])("answers 400 to %s", async (query) => {
+    const response = await call("GET", `/chats?${query}`, { headers: BEARER });
+
+    expect(response.status).toBe(400);
+    expect(listChats).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /chats/{chatId}", () => {
+  const PROJECT_ID = "7b2f1a75-3c8d-4e4f-8b9c-1d2e3f4a5b6c";
+  const path = `/chats/${CHAT_ID}`;
+  const movedChat = {
+    id: CHAT_ID,
+    title: "Hello",
+    createdAt: CREATED_AT,
+    projectId: PROJECT_ID,
+    lastMessageAt: CREATED_AT,
+  };
+
+  beforeEach(() => {
+    vi.mocked(moveChat).mockResolvedValue({ status: "ok", chat: movedChat });
+  });
+
+  it.each([PROJECT_ID, null])(
+    "moves the caller's chat to %s and answers it",
+    async (projectId) => {
+      const response = await call("PATCH", path, {
+        headers: BEARER,
+        body: { projectId },
+      });
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        id: CHAT_ID,
+        projectId: PROJECT_ID,
+        lastMessageAt: CREATED_AT.toISOString(),
+      });
+      expect(moveChat).toHaveBeenCalledExactlyOnceWith({
+        userId: USER_ID,
+        chatId: CHAT_ID,
+        projectId,
+      });
+    }
+  );
+
+  it.each(["chat_not_found", "project_not_found"] as const)(
+    "answers the same 404 for %s",
+    async (status) => {
+      vi.mocked(moveChat).mockResolvedValue({ status });
+
+      const response = await call("PATCH", path, {
+        headers: BEARER,
+        body: { projectId: PROJECT_ID },
+      });
+
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ code: "NOT_FOUND" });
+    }
+  );
+
+  it("answers 409 project_archived", async () => {
+    vi.mocked(moveChat).mockResolvedValue({ status: "project_archived" });
+
+    const response = await call("PATCH", path, {
+      headers: BEARER,
+      body: { projectId: PROJECT_ID },
+    });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      data: { reason: "project_archived" },
+    });
+  });
+
+  it.each([{}, { projectId: "work" }])("answers 400 to %o", async (body) => {
+    const response = await call("PATCH", path, { headers: BEARER, body });
+
+    expect(response.status).toBe(400);
+    expect(moveChat).not.toHaveBeenCalled();
+  });
+
+  it("answers 403 to a browser session from another site", async () => {
+    useBrowserSession();
+
+    const response = await call("PATCH", path, {
+      headers: { "sec-fetch-site": "cross-site" },
+      body: { projectId: null },
+    });
+
+    expect(response.status).toBe(403);
+    expect(moveChat).not.toHaveBeenCalled();
   });
 });

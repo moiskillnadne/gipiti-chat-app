@@ -7,6 +7,7 @@ import { deleteChatForUser } from "@/server/modules/chat/delete-chat";
 import { getChat } from "@/server/modules/chat/get-chat";
 import { listChatVotes } from "@/server/modules/chat/list-chat-votes";
 import { listChats } from "@/server/modules/chat/list-chats";
+import { moveChat } from "@/server/modules/chat/move-chat";
 import { removeMessagesFrom } from "@/server/modules/chat/remove-messages-from";
 import { setMessageVote } from "@/server/modules/chat/set-message-vote";
 
@@ -24,6 +25,8 @@ export const chatsRouter = {
         userId: context.principal.userId,
         limit: input.limit,
         after: decoded?.position ?? null,
+        titleQuery: input.query,
+        isInProjectOnly: input.inProject === "true",
       });
       const lastChat = page.chats.at(-1);
 
@@ -52,6 +55,31 @@ export const chatsRouter = {
           return toChatDto(result.chat);
         case "chat_not_found":
           throw errors.NOT_FOUND();
+        default: {
+          const unhandled: never = result;
+          throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);
+        }
+      }
+    }),
+
+  update: v1.chats.update
+    .use(requireAuth)
+    .handler(async ({ input, context, errors }) => {
+      const result = await moveChat({
+        userId: context.principal.userId,
+        chatId: input.chatId,
+        projectId: input.projectId,
+      });
+
+      switch (result.status) {
+        case "ok":
+          return toChatDto(result.chat);
+        // One answer for a missing chat and a missing project.
+        case "chat_not_found":
+        case "project_not_found":
+          throw errors.NOT_FOUND();
+        case "project_archived":
+          throw errors.CONFLICT({ data: { reason: "project_archived" } });
         default: {
           const unhandled: never = result;
           throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);

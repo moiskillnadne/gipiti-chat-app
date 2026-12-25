@@ -180,6 +180,54 @@ describe("initiateUpload", () => {
     expect(insertUpload).not.toHaveBeenCalled();
   });
 
+  it("logs one line with safe fields only for a refused type", async () => {
+    // Arrange
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(vi.fn());
+
+    // Act
+    await initiateUpload({
+      userId: USER_ID,
+      purpose: "chat_attachment",
+      filename: "Паспорт Иванова.GIF",
+      sizeBytes: 10,
+      mediaType: "image/gif",
+      isBehindUploadFront: false,
+    });
+
+    // Assert
+    expect(warnSpy.mock.calls).toEqual([
+      [
+        "[uploads] type refused",
+        {
+          purpose: "chat_attachment",
+          declaredMediaType: "image/gif",
+          extension: ".gif",
+          sizeBytes: 10,
+        },
+      ],
+    ]);
+    warnSpy.mockRestore();
+  });
+
+  it("logs nothing for an accepted file", async () => {
+    // Arrange
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(vi.fn());
+
+    // Act
+    await initiateUpload({
+      userId: USER_ID,
+      purpose: "chat_attachment",
+      filename: "a.pdf",
+      sizeBytes: 10,
+      mediaType: "application/pdf",
+      isBehindUploadFront: false,
+    });
+
+    // Assert
+    expect(warnSpy).not.toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
   it("refuses when the limiter says the user started too many uploads", async () => {
     // Arrange
     vi.mocked(checkUploadStartRateLimit).mockResolvedValue({

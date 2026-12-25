@@ -300,8 +300,40 @@ export const uploadFile = async (
 };
 
 type BatchOptions = UploadFileOptions & {
-  /** Called as soon as one file settles, in the order they finish. */
-  onSettled?: (file: File, result: UploadResult) => void;
+  /**
+   * Turns a picked file into the one to send (e.g. converts a picture). It must
+   * not reject; if it does, that file ends as `failed` so no lane hangs.
+   */
+  prepareFile?: (file: File) => Promise<File>;
+  /**
+   * Called as soon as one file settles, in the order they finish. `file` is the
+   * picked one, `sentFile` is what was uploaded.
+   */
+  onSettled?: (file: File, result: UploadResult, sentFile: File) => void;
+};
+
+type SettledUpload = { result: UploadResult; sentFile: File };
+
+const prepareAndUpload = async (
+  file: File,
+  {
+    prepareFile,
+    ...options
+  }: Pick<BatchOptions, "prepareFile"> & UploadFileOptions
+): Promise<SettledUpload> => {
+  let sentFile = file;
+  if (prepareFile && !options.signal?.aborted) {
+    try {
+      sentFile = await prepareFile(file);
+    } catch (error) {
+      return { result: { status: "failed", error, put: null }, sentFile };
+    }
+  }
+  if (options.signal?.aborted) {
+    return { result: { status: "aborted" }, sentFile };
+  }
+
+  return { result: await uploadFile(sentFile, options), sentFile };
 };
 
 /**
@@ -341,10 +373,8 @@ export const uploadFiles = (
   { onSettled, ...options }: BatchOptions
 ): Promise<UploadResult[]> =>
   mapWithConcurrency(files, UPLOAD_CONCURRENCY, async (file) => {
-    const result: UploadResult = options.signal?.aborted
-      ? { status: "aborted" }
-      : await uploadFile(file, options);
-    onSettled?.(file, result);
+    const { result, sentFile } = await prepareAndUpload(file, options);
+    onSettled?.(file, result, sentFile);
 
     return result;
   });

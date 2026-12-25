@@ -16,8 +16,8 @@ import { deleteProject } from "@/server/modules/projects/queries/delete-project"
 import { closeDatabaseConnection } from "@/tests/integration/helpers";
 
 const MODEL_ID = "gpt-6-luna";
-const EARLIER = "2026-12-20T10:00:00.000Z";
-const LATER = "2026-12-21T10:00:00.000Z";
+const EARLIER = "2099-12-20T10:00:00.000Z";
+const LATER = "2099-12-21T10:00:00.000Z";
 
 const createdUserIds: string[] = [];
 
@@ -120,6 +120,25 @@ describe("the project of a chat against a real database", () => {
     expect(await readBinding(chatId)).toMatchObject({ projectId: null });
   });
 
+  it("gives a new chat of a project the time it was created", async () => {
+    // Arrange
+    const userId = await seedTestUser();
+    const projectId = await seedProject({ userId });
+
+    // Act
+    const chatId = await createChat({ userId, projectId });
+
+    // Assert
+    const [row] = await db
+      .select({
+        createdAt: chat.createdAt,
+        lastMessageAt: chat.lastMessageAt,
+      })
+      .from(chat)
+      .where(eq(chat.id, chatId));
+    expect(row.lastMessageAt).toEqual(row.createdAt);
+  });
+
   it("moves the last message time forward and never back", async () => {
     // Arrange
     const userId = await seedTestUser();
@@ -129,17 +148,17 @@ describe("the project of a chat against a real database", () => {
     // Act and assert
     await saveMessageAt(chatId, EARLIER);
     expect((await readBinding(chatId)).lastMessageAt).toBe(
-      "2026-12-20 10:00:00"
+      "2099-12-20 10:00:00"
     );
 
     await saveMessageAt(chatId, LATER);
     expect((await readBinding(chatId)).lastMessageAt).toBe(
-      "2026-12-21 10:00:00"
+      "2099-12-21 10:00:00"
     );
 
     await saveMessageAt(chatId, EARLIER);
     expect((await readBinding(chatId)).lastMessageAt).toBe(
-      "2026-12-21 10:00:00"
+      "2099-12-21 10:00:00"
     );
   });
 

@@ -15,15 +15,20 @@ type NewChat = {
   projectId?: string;
 };
 
-const insertChat = ({ id, userId, title, modelId, projectId }: NewChat) =>
-  db.insert(chat).values({
+const insertChat = ({ id, userId, title, modelId, projectId }: NewChat) => {
+  const createdAt = new Date();
+
+  return db.insert(chat).values({
     id,
-    createdAt: new Date(),
+    createdAt,
     userId,
     title,
     modelId,
     projectId,
+    // A chat of a project has a time to be listed by from the start.
+    lastMessageAt: projectId ? createdAt : undefined,
   });
+};
 
 /**
  * Saves a new chat. A project deleted after the caller read it does not refuse

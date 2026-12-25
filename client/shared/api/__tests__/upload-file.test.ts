@@ -742,4 +742,67 @@ describe("uploadFiles", () => {
     expect(results).toEqual([{ status: "aborted" }, { status: "aborted" }]);
     expect(startUpload).not.toHaveBeenCalled();
   });
+
+  it("sends the prepared file and reports it beside the picked one", async () => {
+    // Arrange
+    startUpload.mockResolvedValue(startedUpload() as never);
+    completeUpload.mockResolvedValue(completedUpload() as never);
+    vi.stubGlobal("fetch", storeAnswers(200));
+    const picked = makeFile("photo.webp");
+    const prepared = makeFile("photo.jpg");
+    const onSettled = vi.fn();
+
+    // Act
+    await uploadFiles([picked], {
+      purpose: "chat_attachment",
+      prepareFile: async () => prepared,
+      onSettled,
+    });
+
+    // Assert
+    expect(startUpload.mock.calls[0][0]).toMatchObject({
+      filename: "photo.jpg",
+    });
+    const [file, result, sentFile] = onSettled.mock.calls[0];
+    expect(file).toBe(picked);
+    expect(sentFile).toBe(prepared);
+    expect(result.status).toBe("ready");
+  });
+
+  it("uploads nothing when the signal aborts while a file is prepared", async () => {
+    // Arrange
+    const controller = new AbortController();
+
+    // Act
+    const results = await uploadFiles([makeFile()], {
+      purpose: "chat_attachment",
+      signal: controller.signal,
+      prepareFile: (file) => {
+        controller.abort();
+        return Promise.resolve(file);
+      },
+    });
+
+    // Assert
+    expect(results).toEqual([{ status: "aborted" }]);
+    expect(startUpload).not.toHaveBeenCalled();
+  });
+
+  it("settles a file as failed when preparing it rejects", async () => {
+    // Arrange
+    const failure = new Error("boom");
+    const onSettled = vi.fn();
+
+    // Act
+    const results = await uploadFiles([makeFile()], {
+      purpose: "chat_attachment",
+      prepareFile: () => Promise.reject(failure),
+      onSettled,
+    });
+
+    // Assert
+    expect(results).toEqual([{ status: "failed", error: failure, put: null }]);
+    expect(onSettled).toHaveBeenCalledTimes(1);
+    expect(startUpload).not.toHaveBeenCalled();
+  });
 });

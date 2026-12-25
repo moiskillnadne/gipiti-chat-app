@@ -10,6 +10,7 @@ import {
   type ClientUploadRequest,
   signClientUpload,
 } from "@/server/integrations/blob/client-upload";
+import { describeRefusedFile } from "@/server/modules/uploads/describe-refused-file";
 import { countPendingUploadsOfUser } from "@/server/modules/uploads/queries/count-pending-uploads";
 import { insertUpload } from "@/server/modules/uploads/queries/insert-upload";
 import { buildUploadPathname } from "@/server/modules/uploads/upload-pathname";
@@ -94,6 +95,15 @@ export const initiateUpload = async ({
     declaredMediaType: mediaType,
   });
   if (!resolvedMediaType) {
+    console.warn(
+      "[uploads] type refused",
+      describeRefusedFile({
+        purpose,
+        filename,
+        declaredMediaType: mediaType,
+        sizeBytes,
+      })
+    );
     return { status: "unsupported_type" };
   }
 
