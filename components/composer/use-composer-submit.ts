@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { useWindowSize } from "usehooks-ts";
 
 import type { OutgoingMessage } from "@/components/chat-send-recovery";
+import { useChatSession } from "@/components/projects/chat/chat-session-context";
 import {
   getTooLongMessageParams,
   isChatMessageTooLong,
@@ -30,6 +31,8 @@ type UseComposerSubmitOptions = {
   isStreaming: boolean;
   /** A file is still uploading. */
   hasPendingUploads: boolean;
+  /** What a send does to the address; by default it becomes the chat's. */
+  showChatAddress?: (chatId: string) => void;
 };
 
 type UseComposerSubmit = {
@@ -52,10 +55,13 @@ export const useComposerSubmit = ({
   resetHeight,
   isStreaming,
   hasPendingUploads,
+  showChatAddress,
 }: UseComposerSubmitOptions): UseComposerSubmit => {
   const tCommon = useTranslations("common.toasts");
   const tInput = useTranslations("chat.input");
   const { width } = useWindowSize();
+  const session = useChatSession();
+  const showAddress = showChatAddress ?? session.showChatAddress;
 
   const submitForm = useCallback(() => {
     // Refused here, not by the server: the text stays in the composer.
@@ -64,7 +70,7 @@ export const useComposerSubmit = ({
       return;
     }
 
-    window.history.replaceState({}, "", `/chat/${chatId}`);
+    showAddress(chatId);
 
     sendMessage({
       role: "user",
@@ -101,6 +107,7 @@ export const useComposerSubmit = ({
     setAttachments,
     width,
     chatId,
+    showAddress,
     resetHeight,
     textareaRef,
     tInput,

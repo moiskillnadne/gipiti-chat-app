@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { User } from "next-auth";
 import { useRef, useState } from "react";
 import { FolderIcon, PlusIcon, TrashIcon } from "@/components/icons";
+import { SidebarProjects } from "@/components/projects/sidebar/sidebar-projects";
 import { SidebarHistory } from "@/components/sidebar-history";
 import { SidebarUserNav } from "@/components/sidebar-user-nav";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useDeleteAllChats } from "@/components/use-delete-all-chats";
 import { useNewChat } from "@/components/use-new-chat";
+import { useIsProjectsRedesign } from "@/contexts/projects-redesign-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import {
   AlertDialog,
@@ -40,6 +42,7 @@ export function AppSidebar({ user }: { user: User | undefined }) {
   const tProjects = useTranslations("projects");
   const tPrompts = useTranslations("promptLibrary");
   const router = useRouter();
+  const isProjectsRedesign = useIsProjectsRedesign();
   const { setOpenMobile } = useSidebar();
   const openNewChat = useNewChat();
   const deleteAllChats = useDeleteAllChats();
@@ -114,7 +117,11 @@ export function AppSidebar({ user }: { user: User | undefined }) {
                 }}
               >
                 <FolderIcon size={14} />
-                <span>{tProjects("manageProjects")}</span>
+                <span>
+                  {isProjectsRedesign
+                    ? tProjects("title")
+                    : tProjects("manageProjects")}
+                </span>
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
@@ -133,6 +140,7 @@ export function AppSidebar({ user }: { user: User | undefined }) {
         </div>
 
         <SidebarContent className="px-3">
+          {isProjectsRedesign && user ? <SidebarProjects /> : null}
           <SidebarHistory user={user} />
         </SidebarContent>
 
