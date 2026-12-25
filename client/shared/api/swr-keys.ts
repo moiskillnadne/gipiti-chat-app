@@ -129,6 +129,36 @@ export const getSidebarProjectChatsKey = (
   "chats",
 ];
 
+/** The first page of the chats on a project's page. */
+export const getProjectChatsKey = (
+  projectId: string
+): readonly ["v1", "projects", string, "chats", "page"] => [
+  "v1",
+  "projects",
+  projectId,
+  "chats",
+  "page",
+];
+
+export const getProjectFilesKey = (
+  projectId: string
+): readonly ["v1", "projects", string, "files"] => [
+  "v1",
+  "projects",
+  projectId,
+  "files",
+];
+
+/** The chats offered to be added to a project, by the title typed. */
+export const getAddableChatsKey = (
+  query: string
+): readonly ["v1", "chats", "add-to-project", string] => [
+  "v1",
+  "chats",
+  "add-to-project",
+  query,
+];
+
 /** Matches the chats of every project, to read them again after a change. */
 export const isProjectChatsKey = (key: unknown): boolean =>
   Array.isArray(key) && key[1] === "projects" && key[3] === "chats";

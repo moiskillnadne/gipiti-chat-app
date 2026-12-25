@@ -4,19 +4,10 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import type { User } from "next-auth";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { getApiErrorMessageKey } from "@/client/shared/api/errors";
+import { DeleteChatDialog } from "@/components/delete-chat-dialog";
 import { getChatIdOfPath } from "@/components/projects/chat/address";
 import { MoveChatDialog } from "@/components/projects/move/move-chat-dialog";
 import { useHistoryProjects } from "@/components/projects/sidebar/use-history-projects";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -38,7 +29,6 @@ const MESSAGE_CLASS =
 
 export function SidebarHistory({ user }: { user: User | undefined }) {
   const t = useTranslations("chat.sidebar");
-  const tCommon = useTranslations("common.buttons");
   const tErrors = useTranslations("errors");
   const { setOpenMobile } = useSidebar();
   const params = useParams();
@@ -206,22 +196,11 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
         />
       ) : null}
 
-      <AlertDialog onOpenChange={setShowDeleteDialog} open={showDeleteDialog}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("deleteChatDialogTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("deleteChatDialogDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete}>
-              {tCommon("continue")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteChatDialog
+        isOpen={showDeleteDialog}
+        onConfirm={handleDelete}
+        onOpenChange={setShowDeleteDialog}
+      />
     </>
   );
 }
