@@ -8,6 +8,7 @@ import {
   getFileExtensionBadge,
 } from "@/lib/attachments/attachment-display";
 import { useTranslations } from "@/lib/i18n/translate";
+import { cn } from "@/lib/utils";
 
 import type { ProjectFileList } from "./hooks/use-project-file-list";
 import type { PendingUpload } from "./hooks/use-project-uploads";
@@ -21,6 +22,7 @@ type FileRowsProps = {
   pending: PendingUpload[];
   /** Rows beyond this are not drawn. */
   limit?: number;
+  badgeClassName?: string;
   /** With it every row can be deleted. */
   onDelete?: (fileId: string, button: HTMLElement) => void;
 };
@@ -30,17 +32,19 @@ export function FileRows({
   fileList,
   pending,
   limit,
+  badgeClassName,
   onDelete,
 }: FileRowsProps) {
   const t = useTranslations("projects.home");
   const toReadUrl = useBlobReadUrl();
   const { files, now, addedAt } = fileList;
+  const badgeClass = cn(BADGE_CLASS, badgeClassName);
 
   return (
     <ul className="flex flex-col">
       {pending.map((entry) => (
         <li className="flex items-center gap-3 py-2" key={entry.id}>
-          <span className={BADGE_CLASS}>
+          <span className={badgeClass}>
             <Loader2 aria-hidden="true" className="size-4 animate-spin" />
           </span>
           <span className="min-w-0 flex-1">
@@ -57,7 +61,7 @@ export function FileRows({
           data-testid="project-file"
           key={file.id}
         >
-          <span aria-hidden="true" className={BADGE_CLASS}>
+          <span aria-hidden="true" className={badgeClass}>
             {getFileExtensionBadge(file.name) ?? "?"}
           </span>
           <span className="min-w-0 flex-1">

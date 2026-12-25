@@ -60,7 +60,7 @@ type ProjectAsideProps = {
   onPick: () => void;
 };
 
-/** The right column of a wide screen; another card stacks under these. */
+/** The right column where the content is wide enough; another card stacks under these. */
 export function ProjectAside({
   project,
   fileList,
@@ -74,7 +74,7 @@ export function ProjectAside({
   const hidden = files.length - CARD_FILE_LIMIT;
 
   return (
-    <aside className="flex flex-col gap-3 max-[1100px]:hidden">
+    <aside className="@min-[51rem]:flex hidden @min-[51rem]:flex-col @min-[51rem]:gap-3">
       <Card
         actionIcon={<Pencil aria-hidden="true" className="size-4" />}
         actionLabel={t("editInstructions")}

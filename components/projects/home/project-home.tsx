@@ -82,8 +82,8 @@ export function ProjectHome({
         }}
         project={project}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto grid min-h-full w-full max-w-[1180px] px-4 md:px-8 md:pt-6 min-[1101px]:grid-cols-[minmax(0,1fr)_minmax(0,29rem)] min-[1101px]:gap-10">
+      <div className="@container min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto grid min-h-full w-full max-w-[1180px] @min-[51rem]:grid-cols-[minmax(0,1fr)_clamp(20rem,32cqw,26rem)] @min-[51rem]:gap-10 px-4 md:px-8 md:pt-6">
           <div className="flex min-w-0 flex-col gap-4 md:gap-5 md:pb-12">
             <ProjectTitle project={project} />
             <ProjectTiles
@@ -155,6 +155,7 @@ export function ProjectHome({
         actions={actions}
         dialog={dialog}
         fileList={fileList}
+        onChatsAdded={chats.reset}
         onClose={closeDialog}
         onDeleteProject={deleteProject}
         onPick={pickFiles}

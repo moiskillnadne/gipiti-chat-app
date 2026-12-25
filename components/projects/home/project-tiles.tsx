@@ -41,7 +41,7 @@ type ProjectTilesProps = {
   onOpenFiles: (button: HTMLElement) => void;
 };
 
-/** Below the desktop width the side cards are tiles; a third one fits as is. */
+/** Where the content is too narrow for two columns the side cards are tiles; a third one fits as is. */
 export function ProjectTiles({
   project,
   fileCount,
@@ -52,7 +52,7 @@ export function ProjectTiles({
   const tList = useTranslations("projects.redesign");
 
   return (
-    <div className="grid auto-cols-fr grid-flow-col gap-2 min-[1101px]:hidden">
+    <div className="grid @min-[51rem]:hidden auto-cols-fr grid-flow-col gap-2">
       <Tile
         Icon={ScrollText}
         label={t("instructions")}

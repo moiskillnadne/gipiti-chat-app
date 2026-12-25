@@ -55,7 +55,13 @@ export function FilesDialog({
             {t("filesEmpty")}
           </p>
         ) : (
-          <FileRows fileList={fileList} onDelete={onDelete} pending={pending} />
+          <FileRows
+            // The phone's sheet has the badges' own colour.
+            badgeClassName="max-md:bg-card"
+            fileList={fileList}
+            onDelete={onDelete}
+            pending={pending}
+          />
         )}
         <p className="text-[13px] text-ink-3">{t("filesNote")}</p>
       </div>
