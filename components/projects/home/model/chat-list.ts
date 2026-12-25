@@ -1,4 +1,8 @@
 import type { ChatDto, ChatListDto } from "@/client/shared/api/types";
+import {
+  applyMovedProject,
+  type MovedProject,
+} from "@/components/projects/move/move-cache";
 
 /** When a chat was last active, as the server orders a project's chats. */
 const getActivityTime = (chat: ChatDto): number =>
@@ -39,6 +43,13 @@ export const appendPage = (
   return [...known, ...items.filter((chat) => !knownIds.has(chat.id))];
 };
 
+/** The project a chat is in now, a move of this tab included. */
+export const getChatProjectId = (
+  chat: ChatDto,
+  movedProjects: ReadonlyMap<string, MovedProject>
+): string | null =>
+  applyMovedProject(movedProjects.get(chat.id), chat.projectId);
+
 /**
  * The chats still in this project: a move made in this tab shows before the
  * server is asked again.
@@ -46,32 +57,19 @@ export const appendPage = (
 export const filterProjectChats = (
   chats: readonly ChatDto[],
   projectId: string,
-  movedProjects: ReadonlyMap<string, string | null>,
+  movedProjects: ReadonlyMap<string, MovedProject>,
   hiddenIds: ReadonlySet<string>
 ): ChatDto[] =>
-  chats.filter((chat) => {
-    const movedTo = movedProjects.get(chat.id);
-
-    return (
+  chats.filter(
+    (chat) =>
       !hiddenIds.has(chat.id) &&
-      (movedTo === undefined || movedTo === projectId)
-    );
-  });
-
-/** The project a chat is in now, a move of this tab included. */
-export const getChatProjectId = (
-  chat: ChatDto,
-  movedProjects: ReadonlyMap<string, string | null>
-): string | null => {
-  const movedTo = movedProjects.get(chat.id);
-
-  return movedTo === undefined ? chat.projectId : movedTo;
-};
+      getChatProjectId(chat, movedProjects) === projectId
+  );
 
 /** The chats that can be added to a project: those not in it. */
 export const filterAddableChats = (
   chats: readonly ChatDto[],
   projectId: string,
-  movedProjects: ReadonlyMap<string, string | null>
+  movedProjects: ReadonlyMap<string, MovedProject>
 ): ChatDto[] =>
   chats.filter((chat) => getChatProjectId(chat, movedProjects) !== projectId);

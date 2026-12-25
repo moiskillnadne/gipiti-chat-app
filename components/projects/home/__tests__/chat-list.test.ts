@@ -67,7 +67,7 @@ describe("chat filters", () => {
     const shown = filterProjectChats(
       chats,
       "p1",
-      new Map([["a", null]]),
+      new Map([["a", { from: ["p1"], to: null }]]),
       new Set(["b"])
     );
 
@@ -78,7 +78,7 @@ describe("chat filters", () => {
     const offered = filterAddableChats(
       [buildChat("in", 9), buildChat("out", 8, null), buildChat("x", 7, "p2")],
       "p1",
-      new Map([["in", null]])
+      new Map([["in", { from: ["p1"], to: null }]])
     );
 
     expect(idsOf(offered)).toEqual(["in", "out", "x"]);
