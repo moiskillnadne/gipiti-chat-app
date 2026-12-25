@@ -1,6 +1,6 @@
 ---
 date: 2026-12-25
-status: accepted
+status: done
 branch: feat/voice-through-own-domain
 related: 2026-12-25-zagruzka-i-skachivanie-faylov-iz-rf-cherez-svoy-do.md
 ---
