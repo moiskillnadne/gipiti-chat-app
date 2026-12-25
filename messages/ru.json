@@ -1017,6 +1017,8 @@
         "totalSeconds": "{seconds} с",
         "notEnoughBalance": "не хватает баланса",
         "searchDisabled": "поиск выключен",
+        "searchOffTitle": "Поиск выключен",
+        "searchSkippedTitle": "Поиск пропущен",
         "searches": "{count, plural, one {# запрос} few {# запроса} many {# запросов} other {# запросов}}",
         "sources": "{count, plural, one {# источник} few {# источника} many {# источников} other {# источников}}",
         "verb": {

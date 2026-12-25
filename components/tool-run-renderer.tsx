@@ -7,6 +7,7 @@ import {
   getLookupRefusalReason,
   type LookupRefusalReason,
 } from "@/lib/messages/refused-lookup";
+import { getRunTitleKey } from "@/lib/messages/run-title";
 import {
   isToolStateRunning,
   isToolStepActive,
@@ -436,16 +437,11 @@ export const ToolRunRenderer = ({
     return null;
   }
 
-  const onlyThought = steps.length === 1 && steps[0].kind === "thought";
-
-  let finishedTitle: string;
-  if (onlyThought) {
-    finishedTitle = tRun("thoughtFor", { duration: elapsed });
-  } else if (steps.length === 1) {
-    finishedTitle = tRun("lookedItUp");
-  } else {
-    finishedTitle = tRun("researched");
-  }
+  const titleKey = getRunTitleKey(group.parts);
+  const finishedTitle =
+    titleKey === "thoughtFor"
+      ? tRun(titleKey, { duration: elapsed })
+      : tRun(titleKey);
 
   // Each title variant is its own keyed element so the streaming → finished
   // swap replaces a whole element instead of removing bare text nodes, which

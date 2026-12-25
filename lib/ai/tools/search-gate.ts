@@ -30,7 +30,7 @@ export const SEARCH_REFUSAL = {
  */
 export const SEARCH_DISABLED = {
   error:
-    "The search was not run: the user turned web search off for this message. Nothing was requested or charged. Do not call this tool again in this answer. Answer from what you know and say when the information may be out of date. If the user asked you to search, tell them, in the language of their request, that search can be turned on in the message field.",
+    "The search was not run: the user turned web search off for this message. Nothing was requested or charged. Do not call this tool again in this answer. Do not use extractUrl to look it up instead: read only links the user gave. Answer from what you know and say when the information may be out of date. If the user asked you to search, tell them, in the language of their request, that search can be turned on in the message field.",
   refusalReason: "disabled",
 } as const;
 

@@ -7,9 +7,16 @@ import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
 import { deleteTrailingMessagesForUser } from "@/server/modules/chat/delete-trailing-messages";
 
+const WEB_SEARCH_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
+
 export async function saveWebSearchEnabledAsCookie(enabled: boolean) {
   const cookieStore = await cookies();
-  cookieStore.set("web-search-enabled", enabled ? "1" : "0");
+  // Kept across browser restarts: the choice decides what the user pays for.
+  cookieStore.set("web-search-enabled", enabled ? "1" : "0", {
+    maxAge: WEB_SEARCH_COOKIE_MAX_AGE_SECONDS,
+    path: "/",
+    sameSite: "lax",
+  });
 }
 
 export async function saveProjectAsCookie(projectId: string | null) {

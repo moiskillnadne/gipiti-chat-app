@@ -22,14 +22,14 @@ export const webSearch = ({
   session,
   chatId,
   gate,
-  isEnabled = true,
+  isEnabled,
 }: {
   session: Session;
   chatId: string;
   /** Absent: no limit. */
   gate?: SearchGate;
   /** The user's search toggle. It changes only what a call does. */
-  isEnabled?: boolean;
+  isEnabled: boolean;
 }) =>
   tool({
     description: `Search the web for current information, recent events, or facts that may not be in your training data. Use this tool when:

@@ -245,8 +245,8 @@ function logCacheUsage({
 
 /**
  * Run a standard text-chat turn via streamText: build the system prompt, expose
- * the tool set (gated by model capability + web-search toggle), stream the
- * reply, and on finish enrich usage via TokenLens and charge the cost. The
+ * the tool set (it depends on the model only; the web-search toggle changes
+ * what `webSearch` does when called), stream the reply, and on finish enrich usage via TokenLens and charge the cost. The
  * merged usage is stashed on ctx for last-context persistence.
  *
  * When the user stops the turn (`ctx.turnAbort`), the provider request is
