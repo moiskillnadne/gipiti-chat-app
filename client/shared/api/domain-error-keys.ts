@@ -11,6 +11,7 @@ export const DOMAIN_API_ERROR_MESSAGE_KEYS = {
   uploadEmptyFile: "api.uploadEmptyFile",
   uploadTooLarge: "api.uploadTooLarge",
   uploadUnsupportedChatType: "api.uploadUnsupportedChatType",
+  uploadUnreadableImage: "api.uploadUnreadableImage",
   uploadUnsupportedProjectType: "api.uploadUnsupportedProjectType",
   uploadTooManyPending: "api.uploadTooManyPending",
   uploadStoreUnavailable: "api.uploadStoreUnavailable",
