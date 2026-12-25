@@ -76,7 +76,12 @@ const useModelStreaming = (
 type ToolExecute = (
   input: { prompt: string; modelId: string; editPreviousImage?: boolean },
   options: { toolCallId: string; messages: [] }
-) => Promise<{ id: string; imageUrl: string | undefined; content: string }>;
+) => Promise<{
+  id: string;
+  imageUrl: string | undefined;
+  content: string;
+  refusalReason?: "limit" | "balance";
+}>;
 
 const runTool = (editOptions?: {
   latestImageUrl: string;
@@ -279,6 +284,7 @@ describe("generate image with a gate", () => {
       expect(model.doStreamCalls).toHaveLength(0);
       expect(output.imageUrl).toBeUndefined();
       expect(output.content).toContain("Nothing was charged");
+      expect(output.refusalReason).toBe(reason);
       expect(usageAccumulator).toEqual(createImageUsageAccumulator());
     }
   );
@@ -293,9 +299,10 @@ describe("generate image with a gate", () => {
       isAllowed: true,
       settle,
     }));
-    await result;
+    const output = await result;
 
     // Assert
+    expect(output.refusalReason).toBeUndefined();
     expect(usageAccumulator.generationCount).toBe(1);
     expect(settle).toHaveBeenCalledTimes(1);
   });

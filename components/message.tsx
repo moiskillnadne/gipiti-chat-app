@@ -11,6 +11,7 @@ import { getModelById } from "@/lib/ai/models";
 import { downloadFromUrl } from "@/lib/download";
 import { useTranslations } from "@/lib/i18n/translate";
 import { groupToolRuns } from "@/lib/messages/group-tool-runs";
+import { getImageRefusalMessage } from "@/lib/messages/image-refusal-message";
 import {
   getInterruptedReason,
   isInterruptedMessage,
@@ -150,6 +151,7 @@ const PurePreviewMessage = ({
 }) => {
   const t = useTranslations("chat.messages");
   const tModels = useTranslations("modelList");
+  const tMedia = useTranslations("chat.media");
   const [mode, setMode] = useState<"view" | "edit">("view");
 
   // Resolve a human label for the media-preview model chip. getModelById maps
@@ -268,9 +270,14 @@ const PurePreviewMessage = ({
                 part.state === "output-available"
                   ? part.output?.imageUrl
                   : undefined;
+              const refusalReason =
+                part.state === "output-available"
+                  ? part.output?.refusalReason
+                  : undefined;
 
               return (
                 <MediaPreview
+                  errorMessage={getImageRefusalMessage(refusalReason, tMedia)}
                   key={key}
                   mediaType="image"
                   onDownload={

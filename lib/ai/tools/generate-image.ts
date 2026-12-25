@@ -30,10 +30,12 @@ export function createImageUsageAccumulator(): ImageGenerationUsageAccumulator {
   };
 }
 
+export type ImageRefusalReason = "limit" | "balance";
+
 /** Leave to make one image; `settle` is called once its cost is known. */
 export type ImageReservation =
   | { isAllowed: true; settle: () => void }
-  | { isAllowed: false; reason: "limit" | "balance" };
+  | { isAllowed: false; reason: ImageRefusalReason };
 
 /** Decides whether the turn may make one more image. Never throws. */
 export type ImageGenerationGate = {
@@ -53,6 +55,8 @@ type ImageToolResult = {
   id: string;
   imageUrl: string | undefined;
   content: string;
+  /** Set only when the gate refused the image; the UI picks its text by it. */
+  refusalReason?: ImageRefusalReason;
 };
 
 /** Run `execute` only when the gate allows one more image. */
@@ -71,6 +75,7 @@ const withImageGate =
         id: generateUUID(),
         imageUrl: undefined,
         content: REFUSAL_CONTENT[reservation.reason],
+        refusalReason: reservation.reason,
       };
     }
     try {
