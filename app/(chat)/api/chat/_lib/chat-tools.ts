@@ -20,7 +20,12 @@ import type { ChatTurnContext } from "./context";
 export function buildChatTools(
   ctx: Pick<
     ChatTurnContext,
-    "model" | "session" | "chatId" | "userId" | "imageUsageAccumulator"
+    | "model"
+    | "session"
+    | "chatId"
+    | "userId"
+    | "imageUsageAccumulator"
+    | "turnBudget"
   >,
   latestImageUrl: string | undefined
 ): ToolSet | undefined {
@@ -28,13 +33,22 @@ export function buildChatTools(
     ? withSafeToolErrors(
         {
           calculator,
-          webSearch: webSearch({ session: ctx.session, chatId: ctx.chatId }),
-          extractUrl: extractUrl({ session: ctx.session, chatId: ctx.chatId }),
+          webSearch: webSearch({
+            session: ctx.session,
+            chatId: ctx.chatId,
+            gate: ctx.turnBudget,
+          }),
+          extractUrl: extractUrl({
+            session: ctx.session,
+            chatId: ctx.chatId,
+            gate: ctx.turnBudget,
+          }),
           generateImage: generateImage({
             userId: ctx.userId,
             chatId: ctx.chatId,
             usageAccumulator: ctx.imageUsageAccumulator,
             latestImageUrl,
+            gate: ctx.turnBudget,
           }),
           generatePdf: generatePdf({
             userId: ctx.userId,

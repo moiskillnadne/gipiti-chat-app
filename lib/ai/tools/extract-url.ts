@@ -1,19 +1,27 @@
 import { tool } from "ai";
 import type { Session } from "next-auth";
 import { z } from "zod";
-import { SEARCH_COST_USD } from "@/lib/billing/constants";
+import {
+  EXTRACT_CHARS_PER_TOKEN,
+  EXTRACT_CONTENT_COPIES,
+  SEARCH_COST_USD,
+} from "@/lib/billing/constants";
 import {
   extractUrlWithTavily,
   formatExtractedContentForLLM,
 } from "@/lib/search/tavily-client";
 import { chargeUsage } from "@/server/modules/billing/balance";
+import { reserveLookup, SEARCH_REFUSAL, type SearchGate } from "./search-gate";
 
 export const extractUrl = ({
   session,
   chatId,
+  gate,
 }: {
   session: Session;
   chatId: string;
+  /** Absent: no limit. */
+  gate?: SearchGate;
 }) =>
   tool({
     description: `Extract and read content from URLs. Use this tool when:
@@ -43,6 +51,18 @@ Do NOT use this tool for:
         .describe("Maximum content length per URL in characters"),
     }),
     execute: async ({ urls, maxContentLength = 5000 }) => {
+      const reservation = await reserveLookup(gate, {
+        feeUsd: SEARCH_COST_USD.basic,
+        resultTokens: Math.ceil(
+          (EXTRACT_CONTENT_COPIES * urls.length * maxContentLength) /
+            EXTRACT_CHARS_PER_TOKEN
+        ),
+      });
+      if (!reservation.isAllowed) {
+        return { ...SEARCH_REFUSAL, results: [] };
+      }
+      let isSuccessful = false;
+
       try {
         const extractResult = await extractUrlWithTavily({
           urls,
@@ -58,6 +78,7 @@ Do NOT use this tool for:
           description: "URL extraction",
         });
 
+        isSuccessful = true;
         return {
           results: extractResult.results,
           successCount: extractResult.successCount,
@@ -74,6 +95,8 @@ Do NOT use this tool for:
               : "An error occurred while extracting URLs",
           results: [],
         };
+      } finally {
+        reservation.settle(isSuccessful);
       }
     },
   });

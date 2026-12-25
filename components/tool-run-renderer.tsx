@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { RunGroupPart } from "@/lib/messages/group-tool-runs";
+import { isRefusedLookup } from "@/lib/messages/refused-lookup";
 import {
   isToolStateRunning,
   isToolStepActive,
@@ -54,7 +55,8 @@ type StepDescriptor = {
     | "weather"
     | "createdDocument"
     | "updatedDocument"
-    | "requestedSuggestions";
+    | "requestedSuggestions"
+    | "skipped";
   body: React.ReactNode;
   /**
    * For `thought` steps, the full reasoning text (rendered as markdown when
@@ -189,6 +191,8 @@ type BuildStepArgs = {
   index: number;
   isLastInGroup: boolean;
   isMessageStreaming: boolean;
+  /** Shown instead of the error of a lookup the balance did not cover. */
+  refusedText: string;
 };
 
 const buildStep = ({
@@ -196,6 +200,7 @@ const buildStep = ({
   index,
   isLastInGroup,
   isMessageStreaming,
+  refusedText,
 }: BuildStepArgs): StepDescriptor | null => {
   const key = `${part.type}-${index}`;
 
@@ -229,6 +234,14 @@ const buildStep = ({
     isMessageStreaming,
   });
 
+  const isRefused = isRefusedLookup(part);
+  const errorNote = (error: unknown): React.ReactNode =>
+    isRefused ? (
+      <span className="ml-2 text-ink-3">{refusedText}</span>
+    ) : (
+      <span className="text-danger-ink">{String(error)}</span>
+    );
+
   switch (part.type) {
     case "tool-webSearch": {
       const query: string = toolPart.input?.query ?? "";
@@ -236,7 +249,8 @@ const buildStep = ({
         state === "output-available" && !toolPart.output?.error
           ? sourcesFromWebSearch(toolPart.output)
           : [];
-      const verbKey = isActive ? "searching" : "searched";
+      const ranVerbKey = isActive ? "searching" : "searched";
+      const verbKey = isRefused ? "skipped" : ranVerbKey;
       return {
         key,
         kind: "searched",
@@ -246,11 +260,9 @@ const buildStep = ({
         body: (
           <>
             {query && <StepQuery>{query}</StepQuery>}
-            {state === "output-available" && toolPart.output?.error && (
-              <span className="text-danger-ink">
-                {String(toolPart.output.error)}
-              </span>
-            )}
+            {state === "output-available" &&
+              toolPart.output?.error &&
+              errorNote(toolPart.output.error)}
             <StepSources chips={sources} />
           </>
         ),
@@ -267,19 +279,18 @@ const buildStep = ({
               const domain = extractDomain(url);
               return { url, domain, faviconUrl: faviconUrl(domain) };
             });
+      const ranVerbKey = isActive ? "extracting" : "extracted";
       return {
         key,
         kind: "extracted",
         isActive,
         hasSources: sources.length,
-        verbKey: isActive ? "extracting" : "extracted",
+        verbKey: isRefused ? "skipped" : ranVerbKey,
         body: (
           <>
-            {state === "output-available" && toolPart.output?.error && (
-              <span className="text-danger-ink">
-                {String(toolPart.output.error)}
-              </span>
-            )}
+            {state === "output-available" &&
+              toolPart.output?.error &&
+              errorNote(toolPart.output.error)}
             <StepSources chips={sources} />
           </>
         ),
@@ -360,6 +371,8 @@ export const ToolRunRenderer = ({
 
   const elapsed = useElapsedSeconds(isMessageStreaming, streamStartedAtMs);
 
+  const refusedText = tRun("notEnoughBalance");
+
   const steps = useMemo(() => {
     const result: StepDescriptor[] = [];
     for (let i = 0; i < group.parts.length; i++) {
@@ -368,13 +381,14 @@ export const ToolRunRenderer = ({
         index: i,
         isLastInGroup: i === group.parts.length - 1,
         isMessageStreaming,
+        refusedText,
       });
       if (step) {
         result.push(step);
       }
     }
     return result;
-  }, [group.parts, isMessageStreaming]);
+  }, [group.parts, isMessageStreaming, refusedText]);
 
   const totalSources = useMemo(() => {
     const seen = new Set<string>();
@@ -399,7 +413,8 @@ export const ToolRunRenderer = ({
     () =>
       group.parts.filter(
         (part) =>
-          part.type === "tool-webSearch" || part.type === "tool-extractUrl"
+          (part.type === "tool-webSearch" || part.type === "tool-extractUrl") &&
+          !isRefusedLookup(part)
       ).length,
     [group.parts]
   );

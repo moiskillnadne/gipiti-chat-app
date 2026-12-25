@@ -20,10 +20,15 @@ import { resolveLatestImageUrl } from "@/lib/ai/resolve-latest-image";
 import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
 import type { AppUsage } from "@/lib/usage";
 import { isGeminiSignatureDebugEnabled } from "@/server/env";
+import { appendBalanceCutNotice } from "../balance-cut-notice";
 import { chargeUsageSafe } from "../charge";
 import { buildChatTools } from "../chat-tools";
 import type { ChatTurnContext, StreamWriter } from "../context";
-import { keepsToolsOnFinalStep, prepareFinalStep } from "../final-step";
+import {
+  keepsToolsOnFinalStep,
+  LOW_BALANCE_FINAL_NOTE,
+  prepareFinalStep,
+} from "../final-step";
 import { hasInlineFileData } from "../inline-file-data";
 import { adaptUiChunksForClients } from "../legacy-ui-chunks";
 import { buildModelMessages } from "../model-messages";
@@ -193,6 +198,8 @@ type CacheLogInput = {
   stepCount: number;
   steps: readonly CacheBreakdownStep[];
   lastStepProviderMetadata: unknown;
+  /** The balance, not the step limit, made a step the last one. */
+  isBalanceForced: boolean;
 };
 
 /**
@@ -207,6 +214,7 @@ function logCacheUsage({
   stepCount,
   steps,
   lastStepProviderMetadata,
+  isBalanceForced,
 }: CacheLogInput): void {
   try {
     const routing = readGatewayRouting(lastStepProviderMetadata);
@@ -228,6 +236,7 @@ function logCacheUsage({
         ? `${thinkingSetting.type}:${thinkingSetting.value}`
         : null,
       isFinalStepForced: stepCount >= ctx.stepLimit,
+      isBalanceForced,
     });
   } catch (error) {
     console.warn("[chat-cache] log failed", error);
@@ -253,6 +262,9 @@ export async function runTextChat(
   ctx: ChatTurnContext,
   writer: StreamWriter
 ): Promise<void> {
+  // The settlement follows the charge on every terminal path: only then is the
+  // money the turn claimed off the balance.
+  ctx.turnSettlement.promise.finally(() => ctx.turnBudget?.release());
   try {
     await streamTextTurn(ctx, writer);
   } catch (error) {
@@ -430,6 +442,8 @@ async function streamTextTurn(
   // The settlement is the end of the turn on every path.
   ctx.turnSettlement.promise.finally(() => watchdog.dispose());
 
+  let isBalanceForced = false;
+
   watchdog.start();
   const result = streamText({
     model: myProvider.languageModel(model),
@@ -449,7 +463,10 @@ async function streamTextTurn(
       console.error(error);
       lifecycle.onStreamError();
     },
-    stopWhen: isStepCount(stepLimit),
+    stopWhen: [
+      isStepCount(stepLimit),
+      () => ctx.turnBudget?.hasForcedFinalStep() ?? false,
+    ],
     ...(isReasoningModelId(model) &&
       isThinkingEnabled &&
       thinkingSetting?.type === "effort" &&
@@ -459,14 +476,32 @@ async function streamTextTurn(
     providerOptions,
     // The last step may not call tools and gets a reminder to answer. Anthropic
     // and OpenAI keep the tool definitions, which their prompt cache depends on.
-    prepareStep: ({ stepNumber, messages }) =>
-      prepareFinalStep({
+    // A balance that is running out makes this step the last and may cap its
+    // output.
+    prepareStep: async ({ stepNumber, steps, messages }) => {
+      const shouldKeepTools =
+        chatTools !== undefined && keepsToolsOnFinalStep(model);
+      const plan = await ctx.turnBudget?.planStep({
         stepNumber,
-        stepLimit,
+        steps,
+        modelId: resolvedModelId,
+        keepsTools: shouldKeepTools,
+      });
+      // At the step limit the step is the last one whatever the balance says.
+      const isEndedByBalance =
+        plan?.isFinalForced === true && stepNumber < stepLimit - 1;
+      isBalanceForced ||= isEndedByBalance;
+      const finalStep = prepareFinalStep({
+        stepNumber,
+        stepLimit: isEndedByBalance ? stepNumber + 1 : stepLimit,
         messages,
-        shouldKeepTools:
-          chatTools !== undefined && keepsToolsOnFinalStep(model),
-      }),
+        shouldKeepTools,
+        note: isEndedByBalance ? LOW_BALANCE_FINAL_NOTE : undefined,
+      });
+      return plan?.maxOutputTokens === undefined
+        ? finalStep
+        : { ...finalStep, maxOutputTokens: plan.maxOutputTokens };
+    },
     tools: chatTools,
     telemetry: buildTextTurnTelemetry(undefined, {
       shouldRecordInputs: !hasInlineFileData(chatMessages),
@@ -511,6 +546,7 @@ async function streamTextTurn(
             stepCount: steps.length,
             steps,
             lastStepProviderMetadata: steps.at(-1)?.providerMetadata,
+            isBalanceForced,
           });
         }
 
@@ -561,12 +597,15 @@ async function streamTextTurn(
     });
   writer.merge(
     closeStreamOnForcedAbort(
-      adaptUiChunksForClients(
-        toUIMessageStream({
-          stream: result.stream,
-          tools: chatTools,
-          ...TEXT_UI_STREAM_OPTIONS,
-        })
+      appendBalanceCutNotice(
+        adaptUiChunksForClients(
+          toUIMessageStream({
+            stream: result.stream,
+            tools: chatTools,
+            ...TEXT_UI_STREAM_OPTIONS,
+          })
+        ),
+        () => ctx.turnBudget?.wasLastStepBalanceCapped() ?? false
       ),
       ctx.turnAbort,
       () => getLiveStopMark(ctx.turnOutcome, ctx.turnAbort.stopReason)
