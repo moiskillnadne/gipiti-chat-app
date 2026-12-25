@@ -2783,6 +2783,32 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "query",
+            "schema": {
+              "description": "Only chats whose title contains this text, in any letter case. Every character is taken literally.",
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "inProject",
+            "schema": {
+              "description": "`true` returns only chats that belong to a project.",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2802,6 +2828,29 @@
                             "format": "uuid",
                             "type": "string"
                           },
+                          "lastMessageAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "When the chat was last active, kept only for a chat of a project: `null` otherwise. ISO 8601, UTC."
+                          },
+                          "projectId": {
+                            "anyOf": [
+                              {
+                                "format": "uuid",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The project the chat belongs to."
+                          },
                           "title": {
                             "type": "string"
                           }
@@ -2809,7 +2858,9 @@
                         "required": [
                           "id",
                           "title",
-                          "createdAt"
+                          "createdAt",
+                          "projectId",
+                          "lastMessageAt"
                         ],
                         "type": "object"
                       },
@@ -3084,6 +3135,29 @@
                       "format": "uuid",
                       "type": "string"
                     },
+                    "lastMessageAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "When the chat was last active, kept only for a chat of a project: `null` otherwise. ISO 8601, UTC."
+                    },
+                    "projectId": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The project the chat belongs to."
+                    },
                     "title": {
                       "type": "string"
                     }
@@ -3091,7 +3165,9 @@
                   "required": [
                     "id",
                     "title",
-                    "createdAt"
+                    "createdAt",
+                    "projectId",
+                    "lastMessageAt"
                   ],
                   "type": "object"
                 }
@@ -3172,6 +3248,244 @@
           }
         ],
         "summary": "One chat",
+        "tags": [
+          "chats"
+        ]
+      },
+      "patch": {
+        "description": "Puts the chat into the project `projectId`, or takes it out with `null`; the next message uses it. Moving it where it already is changes nothing. 409 `project_archived` for an archived project. 404 when there is no such chat or project, which is also the answer for one of another account.",
+        "operationId": "chats.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chatId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "projectId": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The project to move the chat to, or `null` to take it out of its project."
+                  }
+                },
+                "required": [
+                  "projectId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "createdAt": {
+                      "description": "ISO 8601, UTC.",
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "lastMessageAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "When the chat was last active, kept only for a chat of a project: `null` otherwise. ISO 8601, UTC."
+                    },
+                    "projectId": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The project the chat belongs to."
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "createdAt",
+                    "projectId",
+                    "lastMessageAt"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: FORBIDDEN. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "403"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: NOT_FOUND. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "404"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: CONFLICT. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "409"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Move a chat to a project",
         "tags": [
           "chats"
         ]
@@ -8088,8 +8402,24 @@
     },
     "/projects": {
       "get": {
-        "description": "All the caller's projects as one list, most recently changed first. Needs an access token or a browser session.",
+        "description": "The caller's projects as one list, most recently changed first, without the archived ones (`archived=true` returns only those). Needs an access token or a browser session.",
         "operationId": "projects.list",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "archived",
+            "schema": {
+              "description": "`true` returns only the archived projects. Without it, or with `false`, the archived ones are left out.",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -8099,6 +8429,11 @@
                     "items": {
                       "items": {
                         "properties": {
+                          "chatCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer"
+                          },
                           "contextEntries": {
                             "description": "Notes the model is given in every chat of the project, in order.",
                             "items": {
@@ -8120,13 +8455,29 @@
                               }
                             ]
                           },
+                          "fileCount": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer"
+                          },
                           "id": {
                             "format": "uuid",
                             "type": "string"
                           },
+                          "instructions": {
+                            "description": "`contextEntries` as one text, joined with a blank line. Empty when there are none.",
+                            "type": "string"
+                          },
+                          "isArchived": {
+                            "type": "boolean"
+                          },
                           "isDefault": {
                             "description": "The project new chats start in. At most one project of a user is the default; none is allowed.",
                             "type": "boolean"
+                          },
+                          "lastActivityAt": {
+                            "description": "The newest message time of the project's chats, or `updatedAt` when there is none. ISO 8601, UTC.",
+                            "type": "string"
                           },
                           "name": {
                             "type": "string"
@@ -8165,7 +8516,12 @@
                           "pinned",
                           "usageCount",
                           "createdAt",
-                          "updatedAt"
+                          "updatedAt",
+                          "instructions",
+                          "isArchived",
+                          "chatCount",
+                          "fileCount",
+                          "lastActivityAt"
                         ],
                         "type": "object"
                       },
@@ -8226,7 +8582,7 @@
         ]
       },
       "post": {
-        "description": "With `isDefault: true` the flag is cleared on the caller's other projects in the same step. 409 `project_limit_reached` (with `data.limit`) when the caller already has the most projects a user may have.",
+        "description": "With `isDefault: true` the flag is cleared on the caller's other projects in the same step. 409 `project_limit_reached` (with `data.limit`) when the caller already has the most projects a user may have; archived projects count. 400 `instructions_and_context_entries` when both are sent.",
         "operationId": "projects.create",
         "requestBody": {
           "content": {
@@ -8236,7 +8592,7 @@
                   "contextEntries": {
                     "description": "Defaults to no entries.",
                     "items": {
-                      "maxLength": 2000,
+                      "maxLength": 8000,
                       "minLength": 1,
                       "type": "string"
                     },
@@ -8253,6 +8609,11 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "instructions": {
+                    "description": "The instructions as one text, stored as the only context entry; a blank text stores none. Not together with `contextEntries`.",
+                    "maxLength": 8000,
+                    "type": "string"
                   },
                   "isDefault": {
                     "description": "`true` makes this the default project and clears the flag on the others, in one step.",
@@ -8297,6 +8658,11 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "chatCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
                     "contextEntries": {
                       "description": "Notes the model is given in every chat of the project, in order.",
                       "items": {
@@ -8318,13 +8684,29 @@
                         }
                       ]
                     },
+                    "fileCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
                     "id": {
                       "format": "uuid",
                       "type": "string"
                     },
+                    "instructions": {
+                      "description": "`contextEntries` as one text, joined with a blank line. Empty when there are none.",
+                      "type": "string"
+                    },
+                    "isArchived": {
+                      "type": "boolean"
+                    },
                     "isDefault": {
                       "description": "The project new chats start in. At most one project of a user is the default; none is allowed.",
                       "type": "boolean"
+                    },
+                    "lastActivityAt": {
+                      "description": "The newest message time of the project's chats, or `updatedAt` when there is none. ISO 8601, UTC.",
+                      "type": "string"
                     },
                     "name": {
                       "type": "string"
@@ -8363,13 +8745,51 @@
                     "pinned",
                     "usageCount",
                     "createdAt",
-                    "updatedAt"
+                    "updatedAt",
+                    "instructions",
+                    "isArchived",
+                    "chatCount",
+                    "fileCount",
+                    "lastActivityAt"
                   ],
                   "type": "object"
                 }
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
           },
           "401": {
             "content": {
@@ -8643,6 +9063,11 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "chatCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
                     "contextEntries": {
                       "description": "Notes the model is given in every chat of the project, in order.",
                       "items": {
@@ -8664,13 +9089,29 @@
                         }
                       ]
                     },
+                    "fileCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
                     "id": {
                       "format": "uuid",
                       "type": "string"
                     },
+                    "instructions": {
+                      "description": "`contextEntries` as one text, joined with a blank line. Empty when there are none.",
+                      "type": "string"
+                    },
+                    "isArchived": {
+                      "type": "boolean"
+                    },
                     "isDefault": {
                       "description": "The project new chats start in. At most one project of a user is the default; none is allowed.",
                       "type": "boolean"
+                    },
+                    "lastActivityAt": {
+                      "description": "The newest message time of the project's chats, or `updatedAt` when there is none. ISO 8601, UTC.",
+                      "type": "string"
                     },
                     "name": {
                       "type": "string"
@@ -8709,7 +9150,12 @@
                     "pinned",
                     "usageCount",
                     "createdAt",
-                    "updatedAt"
+                    "updatedAt",
+                    "instructions",
+                    "isArchived",
+                    "chatCount",
+                    "fileCount",
+                    "lastActivityAt"
                   ],
                   "type": "object"
                 }
@@ -8795,7 +9241,7 @@
         ]
       },
       "patch": {
-        "description": "Changes the fields that are present and leaves the others. `null` clears `description` or `swatch`. An empty body changes nothing. `isDefault: true` moves the default to this project in one step. 404 when there is no such project, which is also the answer for a project of another account.",
+        "description": "Changes the fields that are present and leaves the others. `null` clears `description` or `swatch`. An empty body changes nothing. `isDefault: true` moves the default to this project in one step. 400 `instructions_and_context_entries` when both are sent. 404 when there is no such project, which is also the answer for a project of another account.",
         "operationId": "projects.update",
         "parameters": [
           {
@@ -8815,7 +9261,7 @@
                 "properties": {
                   "contextEntries": {
                     "items": {
-                      "maxLength": 2000,
+                      "maxLength": 8000,
                       "minLength": 1,
                       "type": "string"
                     },
@@ -8833,6 +9279,15 @@
                       }
                     ],
                     "description": "`null` clears the description."
+                  },
+                  "instructions": {
+                    "description": "The instructions as one text, stored as the only context entry; a blank text stores none. Not together with `contextEntries`.",
+                    "maxLength": 8000,
+                    "type": "string"
+                  },
+                  "isArchived": {
+                    "description": "`true` archives the project, `false` brings it back. Repeating it keeps the archive date.",
+                    "type": "boolean"
                   },
                   "isDefault": {
                     "description": "`true` moves the default to this project; `false` leaves the user without one.",
@@ -8878,6 +9333,11 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "chatCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
                     "contextEntries": {
                       "description": "Notes the model is given in every chat of the project, in order.",
                       "items": {
@@ -8899,13 +9359,29 @@
                         }
                       ]
                     },
+                    "fileCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
                     "id": {
                       "format": "uuid",
                       "type": "string"
                     },
+                    "instructions": {
+                      "description": "`contextEntries` as one text, joined with a blank line. Empty when there are none.",
+                      "type": "string"
+                    },
+                    "isArchived": {
+                      "type": "boolean"
+                    },
                     "isDefault": {
                       "description": "The project new chats start in. At most one project of a user is the default; none is allowed.",
                       "type": "boolean"
+                    },
+                    "lastActivityAt": {
+                      "description": "The newest message time of the project's chats, or `updatedAt` when there is none. ISO 8601, UTC.",
+                      "type": "string"
                     },
                     "name": {
                       "type": "string"
@@ -8944,13 +9420,51 @@
                     "pinned",
                     "usageCount",
                     "createdAt",
-                    "updatedAt"
+                    "updatedAt",
+                    "instructions",
+                    "isArchived",
+                    "chatCount",
+                    "fileCount",
+                    "lastActivityAt"
                   ],
                   "type": "object"
                 }
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
           },
           "401": {
             "content": {
@@ -9058,6 +9572,234 @@
           }
         ],
         "summary": "Change a project",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/projects/{projectId}/chats": {
+      "get": {
+        "description": "One page of the project's chats, the most recently active first, also for an archived project. Pages as `GET /chats` does. 400 `invalid_cursor` when `cursor` is not one this API gave out. 404 when there is no such project, which is also the answer for a project of another account.",
+        "operationId": "projects.chats.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "description": "How many items to return, 1 to 100. Defaults to 20.",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "The `nextCursor` of the previous page. Leave it out for the first page. Treat it as opaque.",
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "properties": {
+                          "createdAt": {
+                            "description": "ISO 8601, UTC.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "lastMessageAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "When the chat was last active, kept only for a chat of a project: `null` otherwise. ISO 8601, UTC."
+                          },
+                          "projectId": {
+                            "anyOf": [
+                              {
+                                "format": "uuid",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The project the chat belongs to."
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "createdAt",
+                          "projectId",
+                          "lastMessageAt"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Pass it as `cursor` to get the next page. `null` on the last page."
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: NOT_FOUND. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "404"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The chats of a project, by last activity",
         "tags": [
           "projects"
         ]

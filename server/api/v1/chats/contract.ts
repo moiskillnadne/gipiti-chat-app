@@ -16,8 +16,12 @@ import {
   deleteAllChatsInputSchema,
   removeMessagesFromInputSchema,
   setMessageVoteInputSchema,
+  updateChatInputSchema,
 } from "@/server/api/v1/_schemas/chat";
-import { chatListBadRequestWithReason } from "@/server/api/v1/_schemas/chat-errors";
+import {
+  chatListBadRequestWithReason,
+  chatMoveConflictWithReason,
+} from "@/server/api/v1/_schemas/chat-errors";
 
 const CHATS_TAGS = ["chats"];
 
@@ -50,6 +54,25 @@ export const chatsContract = {
       tags: CHATS_TAGS,
     })
     .input(chatIdInputSchema)
+    .output(chatSchema),
+
+  update: oc
+    .errors({
+      ...unauthorizedError,
+      ...forbiddenError,
+      ...notFoundError,
+      ...chatMoveConflictWithReason,
+    })
+    .route({
+      method: "PATCH",
+      path: "/chats/{chatId}",
+      spec: callerAccess("required"),
+      summary: "Move a chat to a project",
+      description:
+        "Puts the chat into the project `projectId`, or takes it out with `null`; the next message uses it. Moving it where it already is changes nothing. 409 `project_archived` for an archived project. 404 when there is no such chat or project, which is also the answer for one of another account.",
+      tags: CHATS_TAGS,
+    })
+    .input(updateChatInputSchema)
     .output(chatSchema),
 
   remove: oc

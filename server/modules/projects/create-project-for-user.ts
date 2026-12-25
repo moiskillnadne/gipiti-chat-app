@@ -1,5 +1,4 @@
 import { db } from "@/server/db/connection";
-import type { Project } from "@/server/db/schema";
 import { MAX_PROJECTS_PER_USER } from "@/server/modules/projects/project-limits";
 import { clearDefaultProjects } from "@/server/modules/projects/queries/clear-default-projects";
 import {
@@ -7,6 +6,7 @@ import {
   type NewProjectValues,
 } from "@/server/modules/projects/queries/insert-project";
 import { lockProjectsOfUser } from "@/server/modules/projects/queries/lock-projects-of-user";
+import type { ProjectWithStats } from "@/server/modules/projects/queries/project-with-stats";
 
 export type CreateProjectInput = {
   userId: string;
@@ -18,7 +18,7 @@ export type CreateProjectInput = {
 };
 
 export type CreateProjectResult =
-  | { status: "created"; project: Project }
+  | { status: "created"; project: ProjectWithStats }
   | { status: "project_limit_reached"; limit: number };
 
 /**
@@ -58,6 +58,12 @@ export const createProjectForUser = async ({
       await clearDefaultProjects({ userId }, tx);
     }
 
-    return { status: "created", project: await insertProject(values, tx) };
+    const created = await insertProject(values, tx);
+
+    // A project made a moment ago has nothing in it: no query for its counts.
+    return {
+      status: "created",
+      project: { ...created, chatCount: 0, fileCount: 0, lastChatAt: null },
+    };
   });
 };

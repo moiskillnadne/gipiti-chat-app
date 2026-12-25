@@ -89,6 +89,9 @@ const projectRow = {
   pinned: false,
   usageCount: 0,
   archivedAt: null,
+  chatCount: 0,
+  fileCount: 0,
+  lastChatAt: null,
   createdAt: MOMENT,
   updatedAt: MOMENT,
 };
@@ -116,7 +119,10 @@ describe("createServerCaller on a GET procedure that needs a signed-in user", ()
     const result = await createServerCaller().projects.list();
 
     // Assert
-    expect(listProjects).toHaveBeenCalledExactlyOnceWith({ userId: USER_ID });
+    expect(listProjects).toHaveBeenCalledExactlyOnceWith({
+      userId: USER_ID,
+      isArchived: false,
+    });
     expect(result.items).toEqual([
       {
         id: PROJECT_ID,
@@ -129,6 +135,11 @@ describe("createServerCaller on a GET procedure that needs a signed-in user", ()
         usageCount: 0,
         createdAt: "2026-03-04T05:06:07.123Z",
         updatedAt: "2026-03-04T05:06:07.123Z",
+        instructions: "",
+        isArchived: false,
+        chatCount: 0,
+        fileCount: 0,
+        lastActivityAt: "2026-03-04T05:06:07.123Z",
       },
     ]);
   });
