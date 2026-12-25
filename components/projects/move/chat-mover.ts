@@ -8,6 +8,8 @@ export type ChatMove = {
   whenStored?: () => Promise<boolean>;
   /** Takes the place of the port's: the caller reports the failure itself. */
   onFailed?: (error: unknown) => void;
+  /** Takes the place of the port's: a batch reads the lists again once. */
+  onSettled?: () => void;
 };
 
 export type MoveOutcome = {
@@ -75,7 +77,7 @@ export const createChatMover = (
       states.delete(chatId);
       if (isStored) {
         ports.show(chatId, state.confirmed);
-        ports.onSettled();
+        (move.onSettled ?? ports.onSettled)();
       } else {
         ports.forget(chatId);
       }

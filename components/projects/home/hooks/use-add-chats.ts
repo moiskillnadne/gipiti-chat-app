@@ -30,7 +30,7 @@ export type AddChats = {
 
 /** Picking chats of the history to add to a project. */
 export const useAddChats = (projectId: string): AddChats => {
-  const { movedProjects, moveChat } = useChatMoves();
+  const { movedProjects, moveChat, revalidateMoved } = useChatMoves();
   const [query, setQuery] = useState("");
   const [sentQuery, setSentQuery] = useState("");
   const [selected, setSelected] = useState<ReadonlyMap<string, ChatDto>>(
@@ -64,8 +64,12 @@ export const useAddChats = (projectId: string): AddChats => {
         fromProjectId: getChatProjectId(chat, movedProjects),
         toProjectId: projectId,
         onFailed: () => failed.set(chat.id, chat),
+        onSettled: () => {
+          // Once for the whole batch, below.
+        },
       });
     }
+    revalidateMoved();
     setSelected(failed);
     setIsAdding(false);
 

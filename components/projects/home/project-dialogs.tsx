@@ -24,6 +24,7 @@ type ProjectDialogsProps = {
   fileList: ProjectFileList;
   pending: PendingUpload[];
   onPick: () => void;
+  onChatsAdded: () => void;
   onDeleteProject: (project: ProjectDto) => void;
   onClose: () => void;
 };
@@ -36,6 +37,7 @@ export function ProjectDialogs({
   fileList,
   pending,
   onPick,
+  onChatsAdded,
   onDeleteProject,
   onClose,
 }: ProjectDialogsProps) {
@@ -72,7 +74,11 @@ export function ProjectDialogs({
         />
       ) : null}
       {dialog === "chats" ? (
-        <AddChatsDialog {...shared} projectId={project.id} />
+        <AddChatsDialog
+          {...shared}
+          onAdded={onChatsAdded}
+          projectId={project.id}
+        />
       ) : null}
       {deletedFile ? (
         <DeleteFileDialog

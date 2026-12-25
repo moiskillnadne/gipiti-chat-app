@@ -47,6 +47,8 @@ type ChatMovesContextValue = {
   movedProjects: ReadonlyMap<string, MovedProject>;
   moveChat: (move: ChatMove) => Promise<MoveOutcome>;
   forgetMove: (chatId: string) => void;
+  /** Reads again what moves change: for a batch that settles once. */
+  revalidateMoved: () => void;
   openChat: OpenChatProject | null;
   setOpenChat: (openChat: OpenChatProject | null) => void;
 };
@@ -81,6 +83,14 @@ export function ChatMovesProvider({ children }: { children: ReactNode }) {
       next.delete(chatId);
       return next;
     });
+  }, []);
+
+  const revalidateMoved = useCallback((): void => {
+    const { mutate: revalidate } = latestRef.current;
+    revalidate(unstable_serialize(getChatHistoryKey));
+    revalidate(PROJECTS_SWR_KEY);
+    revalidate(ARCHIVED_PROJECTS_SWR_KEY);
+    revalidate(isProjectChatsKey);
   }, []);
 
   const [runMove] = useState(() =>
@@ -121,13 +131,7 @@ export function ChatMovesProvider({ children }: { children: ReactNode }) {
           description: errorKey ? texts.tErrors(errorKey) : undefined,
         });
       },
-      onSettled: () => {
-        const { mutate: revalidate } = latestRef.current;
-        revalidate(unstable_serialize(getChatHistoryKey));
-        revalidate(PROJECTS_SWR_KEY);
-        revalidate(ARCHIVED_PROJECTS_SWR_KEY);
-        revalidate(isProjectChatsKey);
-      },
+      onSettled: () => revalidateMoved(),
     })
   );
 
@@ -146,8 +150,15 @@ export function ChatMovesProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ movedProjects, moveChat, forgetMove, openChat, setOpenChat }),
-    [movedProjects, moveChat, forgetMove, openChat]
+    () => ({
+      movedProjects,
+      moveChat,
+      forgetMove,
+      revalidateMoved,
+      openChat,
+      setOpenChat,
+    }),
+    [movedProjects, moveChat, forgetMove, revalidateMoved, openChat]
   );
 
   return (

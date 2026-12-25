@@ -23,6 +23,8 @@ export type ProjectChats = {
   hasMoreFailed: boolean;
   loadMore: () => Promise<void>;
   reload: () => void;
+  /** Forgets the later pages: a chat added now may belong on one of them. */
+  reset: () => void;
   /** Takes a chat off the list at once, or puts it back. */
   setHidden: (chatId: string, isHidden: boolean) => void;
 };
@@ -72,7 +74,10 @@ export const useProjectChats = (projectId: string): ProjectChats => {
         limit: PAGE_SIZE,
         cursor,
       });
-      setKnown((current) => appendPage(current, page.items));
+      // The first page may not be among the known chats after a `reset`.
+      setKnown((current) =>
+        appendPage(data ? mergeFirstPage(data, current) : current, page.items)
+      );
       setLaterCursor(page.nextCursor);
     } catch {
       setHasMoreFailed(true);
@@ -89,6 +94,11 @@ export const useProjectChats = (projectId: string): ProjectChats => {
     hasMoreFailed,
     loadMore,
     reload: () => {
+      mutate();
+    },
+    reset: () => {
+      setKnown([]);
+      setLaterCursor(undefined);
       mutate();
     },
     setHidden: (chatId, isHidden) =>

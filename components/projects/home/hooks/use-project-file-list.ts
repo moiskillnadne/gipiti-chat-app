@@ -12,6 +12,7 @@ import { toast } from "@/components/toast";
 import { useTranslations } from "@/lib/i18n/translate";
 
 import { hasProcessingFile } from "../model/file-text";
+import { startFilePoll } from "../model/poll";
 
 const POLL_INTERVAL_MS = 3000;
 
@@ -27,7 +28,8 @@ export type ProjectFileList = {
 
 /**
  * The files of a project. While one is being read the list is asked again, and
- * it stops by itself; a hidden tab is not polled (SWR's default).
+ * it stops by itself; a hidden tab is not polled. The timer is our own: SWR
+ * restarts its `refreshInterval` on every render that passes a new function.
  */
 export const useProjectFileList = (
   projectId: string,
@@ -42,26 +44,25 @@ export const useProjectFileList = (
   const { data, mutate } = useSWR(
     getProjectFilesKey(projectId),
     async () => (await api.projects.files.list({ projectId })).items,
-    {
-      fallbackData: initialFiles,
-      refreshInterval: (latest) =>
-        hasProcessingFile(latest ?? [], Date.now(), addedAt)
-          ? POLL_INTERVAL_MS
-          : 0,
-    }
+    { fallbackData: initialFiles }
   );
   const files = data ?? initialFiles;
   const isProcessing = hasProcessingFile(files, now, addedAt);
 
-  // An unchanged answer renders nothing, so the clock is moved here.
   useEffect(() => {
     if (!isProcessing) {
       return;
     }
-    const timer = setInterval(() => setNow(Date.now()), POLL_INTERVAL_MS);
 
-    return () => clearInterval(timer);
-  }, [isProcessing]);
+    return startFilePoll({
+      intervalMs: POLL_INTERVAL_MS,
+      isVisible: () => document.visibilityState === "visible",
+      onTick: () => setNow(Date.now()),
+      refresh: () => {
+        mutate();
+      },
+    });
+  }, [isProcessing, mutate]);
 
   const add = useCallback(
     (file: ProjectFileDto): void => {
