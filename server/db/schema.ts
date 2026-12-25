@@ -339,7 +339,7 @@ export const document = pgTable(
     title: text("title").notNull(),
     content: text("content"),
     kind: varchar("kind", {
-      enum: ["image", "video", "pdf", "docx", "markdown", "txt", "csv"],
+      enum: ["image", "video", "pdf", "docx", "markdown", "txt", "csv", "pptx"],
     })
       .notNull()
       .default("image"),
