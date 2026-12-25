@@ -1,6 +1,7 @@
 "use client";
 
 import type { UseChatHelpers } from "@ai-sdk/react";
+import { motion } from "framer-motion";
 import {
   type Dispatch,
   memo,
@@ -8,6 +9,7 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useState,
 } from "react";
 import type { OutgoingMessage } from "@/components/chat-send-recovery";
 import { useModel } from "@/contexts/model-context";
@@ -18,9 +20,11 @@ import type { AppUsage } from "@/lib/usage";
 import { areComposerPropsEqual } from "./composer/are-composer-props-equal";
 import { ComposerAttachmentRow } from "./composer/composer-attachment-row";
 import { ComposerFrame } from "./composer/composer-frame";
+import { useComposerMotion } from "./composer/composer-motion";
 import { ComposerTextarea } from "./composer/composer-textarea";
 import { ComposerToolbar } from "./composer/composer-toolbar";
 import { useComposerDraft } from "./composer/use-composer-draft";
+import { useComposerExpansion } from "./composer/use-composer-expansion";
 import { useComposerFiles } from "./composer/use-composer-files";
 import { useComposerSubmit } from "./composer/use-composer-submit";
 import { useVoiceComposer } from "./composer/voice/use-voice-composer";
@@ -127,6 +131,29 @@ function PureMultimodalInput({
     textareaRef,
     resetHeight,
   });
+  const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
+  const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
+  const hasText = input.trim() !== "";
+  const hasFiles = attachments.length > 0 || hasPendingUploads;
+  const isAnimated = isMobile && isDraftSettled;
+  const expansion = useComposerExpansion({
+    formRef: containerRef,
+    textareaRef,
+    // As typed, spaces and new lines too: they take room in the field.
+    hasText: input !== "",
+    hasFiles,
+    isDictating: voice.isActive,
+    isOverlayOpen: isAddMenuOpen || isModelMenuOpen,
+    isAnimated,
+  });
+  const composerMotion = useComposerMotion({
+    isPhone: isMobile,
+    isAnimated,
+    isExpanded: expansion.isExpanded,
+    hasFiles,
+    isDictating: voice.isActive,
+  });
+
   // After a dictation the toolbar comes back with a swap, not on first render.
   const hasDictatedRef = useRef(false);
   hasDictatedRef.current ||= voice.isActive;
@@ -134,9 +161,13 @@ function PureMultimodalInput({
   return (
     <ComposerFrame
       className={className}
+      expansion={expansion}
       fileInputRef={fileInputRef}
       files={files}
       formRef={containerRef}
+      isAnimated={isAnimated}
+      isPhone={isMobile}
+      motion={composerMotion.form}
       onSubmit={() => {
         if (!voice.isActive) {
           submit();
@@ -146,15 +177,19 @@ function PureMultimodalInput({
       <ComposerAttachmentRow
         attachments={attachments}
         fileInputRef={fileInputRef}
+        motion={composerMotion.child}
+        onControlGone={expansion.syncFocus}
         setAttachments={setAttachments}
         uploadQueue={uploadQueue}
       />
 
       <ComposerTextarea
+        isClosing={expansion.isMoving && !expansion.isExpanded}
         isKeyboardSubmitDisabled={isMobile || voice.isActive}
         isLive={voice.isLive}
         isReadOnly={voice.isActive}
         liveSegments={voice.liveSegments}
+        motion={composerMotion.child}
         onChange={(event) => setInput(event.target.value)}
         textareaRef={textareaRef}
         value={voice.liveValue ?? input}
@@ -165,29 +200,38 @@ function PureMultimodalInput({
       </output>
 
       {voice.isActive ? (
-        <VoiceRecordingBar
-          elapsedSeconds={voice.dictation.elapsedSeconds}
-          isOffline={voice.dictation.isOffline}
-          isSendBlocked={hasPendingUploads}
-          isStreaming={isStreaming}
-          levelsStore={voice.dictation.levelsStore}
-          onCancel={voice.cancel}
-          onFinish={voice.finish}
-          onFinishAndSend={voice.finishAndSend}
-          onStopGeneration={stop}
-          phase={voice.dictation.phase}
-          remainingSeconds={voice.dictation.remainingSeconds}
-        />
+        <motion.div
+          {...composerMotion.child}
+          className="max-md:col-span-full max-md:row-start-3"
+        >
+          <VoiceRecordingBar
+            elapsedSeconds={voice.dictation.elapsedSeconds}
+            isOffline={voice.dictation.isOffline}
+            isSendBlocked={hasPendingUploads}
+            isStreaming={isStreaming}
+            levelsStore={voice.dictation.levelsStore}
+            onCancel={voice.cancel}
+            onFinish={voice.finish}
+            onFinishAndSend={voice.finishAndSend}
+            onStopGeneration={stop}
+            phase={voice.dictation.phase}
+            remainingSeconds={voice.dictation.remainingSeconds}
+          />
+        </motion.div>
       ) : (
         <ComposerToolbar
           hasPendingUploads={hasPendingUploads}
-          hasText={input.trim() !== ""}
+          hasText={hasText}
           isAnimated={isDraftSettled}
           isDictationAvailable={isVoiceInputEnabled && voice.isSupported}
           isReturning={hasDictatedRef.current}
           isStreaming={isStreaming}
+          motion={composerMotion.child}
+          onAddMenuOpenChange={setIsAddMenuOpen}
           onAttachPick={handleAttachPick}
+          onControlGone={expansion.syncFocus}
           onDictate={voice.toggle}
+          onModelMenuOpenChange={setIsModelMenuOpen}
           onSelectModel={onSelectModel}
           onStop={stop}
         />

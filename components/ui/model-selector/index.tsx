@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 
 import { COMPOSER_POPOVER_CLASS_NAME } from "@/components/composer/popover-class-name";
+import { useReportOverlay } from "@/components/composer/use-report-overlay";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useModel } from "@/contexts/model-context";
@@ -19,6 +20,8 @@ import type { PickerShortcut } from "./use-picker-shortcut";
 type ModelSelectorProps = {
   /** What picking a model does: the chat decides (select it, or open a new chat). */
   onSelectModel: (modelId: string) => void;
+  /** True from the opening until the focus is back on the button. */
+  onOpenStateChange?: (isOpen: boolean) => void;
 };
 
 // `!` because the base PopoverContent's own enter/exit classes sort later in the CSS.
@@ -27,7 +30,10 @@ const POPOVER_CLASS_NAME = cn(
   "w-[min(460px,calc(100vw-1rem))]"
 );
 
-function PureModelSelector({ onSelectModel }: ModelSelectorProps) {
+function PureModelSelector({
+  onSelectModel,
+  onOpenStateChange,
+}: ModelSelectorProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [initialView, setInitialView] = useState<PickerView>("home");
   // Every opening gets a fresh panel, even one that interrupts the exit animation
@@ -69,6 +75,15 @@ function PureModelSelector({ onSelectModel }: ModelSelectorProps) {
   }, []);
 
   const handleClose = useCallback(() => setIsOpen(false), []);
+  useReportOverlay({
+    isOpen,
+    isSheet: isPhone,
+    onChange: onOpenStateChange,
+  });
+  const handleClosed = useCallback(
+    () => onOpenStateChange?.(false),
+    [onOpenStateChange]
+  );
 
   const handleSelect = useCallback(
     (modelId: string) => {
@@ -160,6 +175,7 @@ function PureModelSelector({ onSelectModel }: ModelSelectorProps) {
       <BottomSheet
         initialFocusRef={searchRef}
         isOpen={isOpen && isPhone}
+        onClosed={handleClosed}
         onOpenChange={handleOpenChange}
         title={t("picker.sheetTitle")}
         triggerRef={triggerRef}
