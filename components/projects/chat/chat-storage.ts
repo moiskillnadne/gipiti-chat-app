@@ -45,6 +45,9 @@ export const createChatStorage = (
 ): ChatStorage => {
   let status: ChatStorageStatus = isInitiallyStored ? "stored" : "draft";
   let pending: Deferred | null = null;
+  // A send made while an earlier one is still being checked replaces it: the
+  // earlier check must not answer for it.
+  let attempt = 0;
 
   const markStored = (): void => {
     pending?.resolve(true);
@@ -58,19 +61,23 @@ export const createChatStorage = (
   return {
     getStatus: () => status,
     sendStarted: () => {
-      if (status === "draft" || status === "unsure") {
-        status = "sending";
-        pending = createDeferred();
+      if (status === "stored") {
+        return;
       }
+      attempt += 1;
+      status = "sending";
+      // Who already waits keeps waiting, now for the newest send.
+      pending ??= createDeferred();
     },
     sendAccepted: markStored,
     sendFailed: async () => {
       if (status !== "sending") {
         return;
       }
+      const failedAttempt = attempt;
       const isStored = await findIsStored();
       // The answer may have arrived by another way meanwhile.
-      if (status !== "sending") {
+      if (status !== "sending" || failedAttempt !== attempt) {
         return;
       }
       if (isStored) {
@@ -87,6 +94,10 @@ export const createChatStorage = (
       }
       if (status === "unsure" && (await findIsStored())) {
         markStored();
+      }
+      // A send may have started while the server was asked.
+      if (status === "sending" && pending) {
+        return pending.promise;
       }
 
       return status === "stored";

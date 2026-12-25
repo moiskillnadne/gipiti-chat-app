@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { track } from "@/client/shared/analytics/analytics";
 import { trackOnce } from "@/client/shared/analytics/track-once";
 import { api } from "@/client/shared/api/orpc-client";
+import { applyMovedProject } from "@/components/projects/move/move-cache";
 import { useChatMoves } from "@/contexts/chat-moves-context";
 import {
   type ProjectContextValue,
@@ -12,14 +13,15 @@ import {
 } from "@/contexts/project-context";
 import { isValidUUID } from "@/lib/utils";
 
-import {
-  buildChatPath,
-  isPathOfChat,
-  PROJECT_PARAM,
-  withProjectParam,
-} from "./address";
+import { buildChatPath, isPathOfChat, PROJECT_PARAM } from "./address";
 import type { ChatSession } from "./chat-session-context";
 import { createChatStorage } from "./chat-storage";
+import { confirmSentProject } from "./confirm-sent-project";
+import {
+  dropProjectFromChatAddress,
+  rewriteProjectParam,
+  showPickedProject,
+} from "./project-in-address";
 import { useUnlistedProject } from "./use-unlisted-project";
 
 type ChatProjectStateOptions = {
@@ -35,22 +37,6 @@ type ChatProjectState = {
   session: ChatSession;
 };
 
-/** Keeps the query of the address in step, on this chat's page only. */
-const replaceProjectInAddress = (
-  chatId: string,
-  projectId: string | null
-): void => {
-  const { pathname, search, hash } = window.location;
-  if (!isPathOfChat(pathname, chatId)) {
-    return;
-  }
-  const current = `${pathname}${search}${hash}`;
-  const next = withProjectParam(current, projectId);
-  if (next !== current) {
-    window.history.replaceState({}, "", next);
-  }
-};
-
 /**
  * The project of one chat: what `useProject()` answers on its page, and how its
  * sends move the address and the chat from "not stored" to "stored".
@@ -61,7 +47,7 @@ export const useChatProjectState = ({
   initialProjectId,
 }: ChatProjectStateOptions): ChatProjectState => {
   const parent = useProject();
-  const { movedProjects, moveChat, setOpenChat } = useChatMoves();
+  const { movedProjects, moveChat, forgetMove, setOpenChat } = useChatMoves();
   const searchParams = useSearchParams();
   // The choice the page holds while no move says otherwise. Read once: the
   // address changes later without a navigation.
@@ -73,11 +59,16 @@ export const useChatProjectState = ({
     return requested && isValidUUID(requested) ? requested : null;
   });
 
-  const movedProjectId = movedProjects.get(chatId);
-  const currentProjectId =
-    movedProjectId === undefined ? localProjectId : movedProjectId;
+  const currentProjectId = applyMovedProject(
+    movedProjects.get(chatId),
+    localProjectId
+  );
   const currentProjectIdRef = useRef(currentProjectId);
   currentProjectIdRef.current = currentProjectId;
+  const movedProjectsRef = useRef(movedProjects);
+  movedProjectsRef.current = movedProjects;
+  /** The project the last send carried. */
+  const sentProjectIdRef = useRef<string | null>(null);
 
   const [storage] = useState(() =>
     createChatStorage(isStored, {
@@ -87,12 +78,20 @@ export const useChatProjectState = ({
           () => false
         ),
       onStored: () => {
-        replaceProjectInAddress(chatId, null);
-        if (currentProjectIdRef.current) {
-          trackOnce(`project_chat_started:${chatId}`, () =>
-            track("project_chat_started", {})
-          );
+        dropProjectFromChatAddress(chatId);
+        if (!sentProjectIdRef.current) {
+          return;
         }
+        confirmSentProject({
+          readProjectId: async () =>
+            (await api.chats.get({ chatId })).projectId,
+          hasMove: () => movedProjectsRef.current.has(chatId),
+          adopt: setLocalProjectId,
+          countStarted: () =>
+            trackOnce(`project_chat_started:${chatId}`, () =>
+              track("project_chat_started", {})
+            ),
+        });
       },
     })
   );
@@ -111,13 +110,16 @@ export const useChatProjectState = ({
     if (isDropped) {
       currentProjectIdRef.current = null;
       setLocalProjectId(null);
-      replaceProjectInAddress(chatId, null);
+      forgetMove(chatId);
+      if (isPathOfChat(window.location.pathname, chatId)) {
+        rewriteProjectParam(null);
+      }
     }
-  }, [chatId, isDropped]);
+  }, [chatId, isDropped, forgetMove]);
 
   useEffect(() => {
     if (isStored) {
-      replaceProjectInAddress(chatId, null);
+      dropProjectFromChatAddress(chatId);
     }
   }, [chatId, isStored]);
 
@@ -136,7 +138,7 @@ export const useChatProjectState = ({
         currentProjectIdRef.current = projectId;
         const chooseHere = (): void => {
           setLocalProjectId(projectId);
-          replaceProjectInAddress(chatId, projectId);
+          showPickedProject(chatId, projectId);
         };
         if (storage.getStatus() === "draft") {
           chooseHere();
@@ -158,7 +160,10 @@ export const useChatProjectState = ({
 
   const session = useMemo(
     () => ({
-      sendStarted: storage.sendStarted,
+      sendStarted: (): void => {
+        sentProjectIdRef.current = currentProjectIdRef.current;
+        storage.sendStarted();
+      },
       sendAccepted: storage.sendAccepted,
       sendFailed: storage.sendFailed,
       showChatAddress: (id: string): void => {

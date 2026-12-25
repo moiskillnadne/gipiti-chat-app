@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { ChatListDto, ProjectDto } from "@/client/shared/api/types";
 import { createChatMover } from "@/components/projects/move/chat-mover";
 import {
+  applyMovedProject,
   getMoveDirection,
+  recordMove,
   withChatProject,
 } from "@/components/projects/move/move-cache";
 import { buildSidebarProjects } from "@/components/projects/sidebar/sidebar-data";
@@ -128,6 +130,25 @@ describe("the history cache of a move", () => {
     expect(getMoveDirection("a", null)).toBe("out");
     expect(getMoveDirection("a", "b")).toBe("between");
     expect(getMoveDirection("a", "a")).toBeNull();
+  });
+});
+
+describe("what a chat page shows after a move", () => {
+  it("shows the move while the page holds an earlier project", () => {
+    const first = recordMove(undefined, "a", "b");
+    const second = recordMove(first, "b", "c");
+
+    expect(applyMovedProject(first, "a")).toBe("b");
+    expect(applyMovedProject(second, "a")).toBe("c");
+    expect(applyMovedProject(second, "b")).toBe("c");
+  });
+
+  it("lets a newer project of the server win", () => {
+    const moved = recordMove(undefined, "a", "b");
+
+    expect(applyMovedProject(moved, "d")).toBe("d");
+    expect(applyMovedProject(moved, null)).toBeNull();
+    expect(applyMovedProject(undefined, "a")).toBe("a");
   });
 });
 

@@ -3,6 +3,7 @@
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useMemo,
   useRef,
@@ -32,6 +33,8 @@ import {
 } from "@/components/projects/move/chat-mover";
 import {
   getMoveDirection,
+  type MovedProject,
+  recordMove,
   withChatProject,
 } from "@/components/projects/move/move-cache";
 import { useTranslations } from "@/lib/i18n/translate";
@@ -40,9 +43,10 @@ import { useTranslations } from "@/lib/i18n/translate";
 export type OpenChatProject = { chatId: string; projectId: string | null };
 
 type ChatMovesContextValue = {
-  /** The project of each chat moved since the layout mounted. */
-  movedProjects: ReadonlyMap<string, string | null>;
+  /** Each chat moved since the layout mounted. */
+  movedProjects: ReadonlyMap<string, MovedProject>;
   moveChat: (move: ChatMove) => Promise<MoveOutcome>;
+  forgetMove: (chatId: string) => void;
   openChat: OpenChatProject | null;
   setOpenChat: (openChat: OpenChatProject | null) => void;
 };
@@ -60,7 +64,7 @@ export function ChatMovesProvider({ children }: { children: ReactNode }) {
   const tErrors = useTranslations("errors");
   const { mutate } = useSWRConfig();
   const [movedProjects, setMovedProjects] = useState<
-    ReadonlyMap<string, string | null>
+    ReadonlyMap<string, MovedProject>
   >(new Map());
   const [openChat, setOpenChat] = useState<OpenChatProject | null>(null);
 
@@ -68,24 +72,34 @@ export function ChatMovesProvider({ children }: { children: ReactNode }) {
   const latestRef = useRef({ tMove, tErrors, mutate });
   latestRef.current = { tMove, tErrors, mutate };
 
-  const [moveChat] = useState(() =>
+  const forgetMove = useCallback((chatId: string): void => {
+    setMovedProjects((current) => {
+      if (!current.has(chatId)) {
+        return current;
+      }
+      const next = new Map(current);
+      next.delete(chatId);
+      return next;
+    });
+  }, []);
+
+  const [runMove] = useState(() =>
     createChatMover({
       update: (chatId, projectId) => api.chats.update({ chatId, projectId }),
       show: (chatId, projectId) => {
-        setMovedProjects((current) => new Map(current).set(chatId, projectId));
+        setMovedProjects((current) => {
+          const moved = current.get(chatId);
+          return moved
+            ? new Map(current).set(chatId, { ...moved, to: projectId })
+            : current;
+        });
         latestRef.current.mutate(
           unstable_serialize(getChatHistoryKey),
           (pages?: ChatListDto[]) => withChatProject(pages, chatId, projectId),
           { revalidate: false }
         );
       },
-      forget: (chatId) => {
-        setMovedProjects((current) => {
-          const next = new Map(current);
-          next.delete(chatId);
-          return next;
-        });
-      },
+      forget: forgetMove,
       onMoved: (fromProjectId, toProjectId) => {
         const direction = getMoveDirection(fromProjectId, toProjectId);
         if (direction) {
@@ -117,9 +131,23 @@ export function ChatMovesProvider({ children }: { children: ReactNode }) {
     })
   );
 
+  const moveChat = useCallback(
+    (move: ChatMove): Promise<MoveOutcome> => {
+      const { chatId, fromProjectId, toProjectId } = move;
+      setMovedProjects((current) =>
+        new Map(current).set(
+          chatId,
+          recordMove(current.get(chatId), fromProjectId, toProjectId)
+        )
+      );
+      return runMove(move);
+    },
+    [runMove]
+  );
+
   const value = useMemo(
-    () => ({ movedProjects, moveChat, openChat, setOpenChat }),
-    [movedProjects, moveChat, openChat]
+    () => ({ movedProjects, moveChat, forgetMove, openChat, setOpenChat }),
+    [movedProjects, moveChat, forgetMove, openChat]
   );
 
   return (

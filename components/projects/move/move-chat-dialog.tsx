@@ -8,9 +8,9 @@ import { SheetHeader } from "@/components/ui/bottom-sheet/sheet-header";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useChatMoves } from "@/contexts/chat-moves-context";
 import { ProjectContext, useProject } from "@/contexts/project-context";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { useTranslations } from "@/lib/i18n/translate";
 import { useUnlistedProject } from "../chat/use-unlisted-project";
+import { useIsNarrow } from "../hooks/use-is-narrow";
 
 type MoveChatDialogProps = {
   chatId: string;
@@ -29,7 +29,7 @@ export function MoveChatDialog({
 }: MoveChatDialogProps) {
   const tSidebar = useTranslations("chat.sidebar");
   const tMenu = useTranslations("chat.input.addMenu");
-  const isPhone = useIsMobile();
+  const isPhone = useIsNarrow();
   const parent = useProject();
   const { moveChat } = useChatMoves();
   const { project: unlisted } = useUnlistedProject(
@@ -62,6 +62,11 @@ export function MoveChatDialog({
       onClose();
     }
   };
+
+  // The shell is picked once the width is known: a dialog must not swap it.
+  if (isPhone === undefined) {
+    return null;
+  }
 
   return (
     <ProjectContext.Provider value={value}>

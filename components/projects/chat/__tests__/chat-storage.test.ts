@@ -51,6 +51,48 @@ describe("whether the server has the chat", () => {
     expect(storage.getStatus()).toBe("stored");
   });
 
+  it("does not let an old check answer for a send made meanwhile", async () => {
+    let finishCheck: (isFound: boolean) => void = vi.fn();
+    const ports = createPorts();
+    ports.findIsStored.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishCheck = resolve;
+        })
+    );
+    const storage = createChatStorage(false, ports);
+    storage.sendStarted();
+    const checked = storage.sendFailed();
+    storage.sendStarted();
+    const waited = storage.whenStored();
+
+    finishCheck(false);
+    await checked;
+    expect(storage.getStatus()).toBe("sending");
+    storage.sendAccepted();
+
+    await expect(waited).resolves.toBe(true);
+  });
+
+  it.each([
+    { isFound: true, status: "stored" },
+    { isFound: false, status: "unsure" },
+  ])(
+    "after Stop before the headers is $status when found is $isFound",
+    async ({ isFound, status }) => {
+      const storage = createChatStorage(false, createPorts(isFound));
+      storage.sendStarted();
+      const stopped = watchSend(
+        () => Promise.reject(new DOMException("stopped", "AbortError")),
+        storage
+      )("/api/chat", { method: "POST" });
+
+      await expect(stopped).rejects.toThrow("stopped");
+      await expect(storage.whenStored()).resolves.toBe(isFound);
+      expect(storage.getStatus()).toBe(status);
+    }
+  );
+
   it("asks again later when the server did not have the chat yet", async () => {
     const ports = createPorts(false);
     const storage = createChatStorage(false, ports);
