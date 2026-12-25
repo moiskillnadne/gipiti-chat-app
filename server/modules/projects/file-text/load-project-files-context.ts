@@ -26,7 +26,7 @@ const sleep = (milliseconds: number): Promise<void> =>
 type ProjectOwner = { projectId: string; userId: string };
 
 /**
- * The files of a project after giving the unread ones up to
+ * The files of a project after giving the untried ones up to
  * `TURN_EXTRACTION_BUDGET_MS` in total. What is not read by then goes on in the
  * background (`runAfterResponse`).
  */
@@ -37,13 +37,20 @@ const readEntries = async (
   const deadline = Date.now() + TURN_EXTRACTION_BUDGET_MS;
   let entries = await getProjectFileEntries(owner);
   const due = entries.slice(0, MAX_PROJECT_FILES).filter((file) => file.isDue);
+  // Only a file nobody has tried yet is waited for: a file that failed once
+  // must not slow the chat down again, so its retry runs on its own.
+  const untried = due.filter((file) => file.status === null);
+  const retries = due.filter((file) => file.status !== null);
   const isBusy = entries.some((file) => file.isInProgress);
-  if (due.length === 0 && !isBusy) {
+  if (retries.length > 0) {
+    runAfterResponse(extractProjectFileTexts(retries));
+  }
+  if (untried.length === 0 && !isBusy) {
     return entries;
   }
 
-  if (due.length > 0) {
-    const work = extractProjectFileTexts(due);
+  if (untried.length > 0) {
+    const work = extractProjectFileTexts(untried);
     runAfterResponse(work);
     await Promise.race([work, sleep(TURN_EXTRACTION_BUDGET_MS)]);
   }

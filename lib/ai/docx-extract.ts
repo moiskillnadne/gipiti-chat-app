@@ -3,10 +3,7 @@ import "server-only";
 import mammoth from "mammoth";
 import { fetchAttachmentBytes } from "@/server/modules/uploads/attachment-fetch-policy";
 import type { ChatMessage } from "../types";
-
-/** OOXML Word document MIME type. */
-export const DOCX_MIME_TYPE =
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+import { DOCX_MIME_TYPE } from "./docx-mime-type";
 
 /** Cap the injected text so a huge document can't blow up the token budget. */
 const MAX_EXTRACTED_CHARS = 200_000;

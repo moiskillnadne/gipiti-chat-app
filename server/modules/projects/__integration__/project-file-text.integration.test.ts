@@ -137,6 +137,70 @@ describe("extraction of a project file", () => {
     expect(await readRows(fileId)).toMatchObject([{ status: "failed" }]);
   });
 
+  it("gives up a file whose process keeps dying, and no turn waits for it", async () => {
+    // Arrange: a claim with nothing after it is what a killed process leaves.
+    const fileId = await addFile("a.txt");
+    const background: Promise<void>[] = [];
+    const turn = () =>
+      loadProjectFilesContext({
+        projectId,
+        userId,
+        hasTools: true,
+        runAfterResponse: (work) => background.push(work),
+      });
+    const readEntry = async () =>
+      (await getProjectFileEntries({ projectId, userId }))[0];
+
+    // Act and assert: three attempts, then it is over.
+    const claims: boolean[] = [];
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      claims.push(await claimFileExtraction({ fileId }));
+      expect(await readEntry()).toMatchObject({
+        status: "pending",
+        isDue: false,
+      });
+      await age(fileId);
+    }
+    expect(claims).toEqual([true, true, true]);
+    await expect(claimFileExtraction({ fileId })).resolves.toBe(false);
+    expect(await readEntry()).toMatchObject({
+      status: "failed",
+      isDue: false,
+      isInProgress: false,
+    });
+    await expect(turn()).resolves.toContain("could not be read");
+    await expect(
+      listProjectFiles({ userId, projectId })
+    ).resolves.toMatchObject({ files: [{ textStatus: "failed" }] });
+    await expect(
+      readProjectFileContent({ projectId, userId, file: "1" })
+    ).resolves.toHaveProperty("error", expect.stringContaining("failed"));
+    expect(background).toEqual([]);
+    expect(downloads).toBe(0);
+  });
+
+  it("waits only for the first attempt, and only while it can be alive", async () => {
+    const fileId = await addFile("a.txt");
+    const isWorthWaiting = async () =>
+      (await getProjectFileEntries({ projectId, userId }))[0].isInProgress;
+    await claimFileExtraction({ fileId });
+
+    const atFirst = await isWorthWaiting();
+    await db.execute(
+      sql`UPDATE "ProjectFileText" SET "extracted_at" = now() - interval '41 seconds' WHERE "file_id" = ${fileId}::uuid`
+    );
+    const afterItsDeadline = await isWorthWaiting();
+    await age(fileId);
+    await claimFileExtraction({ fileId });
+    const secondAttempt = await isWorthWaiting();
+
+    expect([atFirst, afterItsDeadline, secondAttempt]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
   it("never takes a finished file again", async () => {
     const fileId = await addFile("a.txt");
     await extractProjectFileText(sourceOf(fileId, "a.txt"));

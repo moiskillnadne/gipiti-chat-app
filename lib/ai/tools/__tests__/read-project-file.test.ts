@@ -1,3 +1,4 @@
+import { asSchema, type Tool } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -103,5 +104,37 @@ describe("readProjectFile", () => {
     await executeOf()({ file: "9" }).catch(() => "rejected");
 
     expect(settle).toHaveBeenCalledExactlyOnceWith(false);
+  });
+});
+
+describe("the input of readProjectFile", () => {
+  const schema = () =>
+    asSchema(
+      (readProjectFile({ userId: "u1", projectId: "p1" }) as Tool).inputSchema
+    );
+
+  it("tells the model that the file is required, as a string", async () => {
+    await expect(schema().jsonSchema).toMatchObject({
+      required: ["file"],
+      properties: { file: { type: "string", maxLength: 256 } },
+    });
+  });
+
+  it.each([
+    [{ file: 3 }, true],
+    [{ file: "a.txt" }, true],
+    [{}, false],
+    [{ file: null }, false],
+    [{ file: "" }, false],
+  ])("accepts %o: %s", async (input, isValid) => {
+    const outcome = await schema().validate?.(input);
+
+    expect(outcome?.success).toBe(isValid);
+  });
+
+  it("reads a number as the file's number", async () => {
+    const outcome = await schema().validate?.({ file: 3 });
+
+    expect(outcome).toMatchObject({ value: { file: "3" } });
   });
 });

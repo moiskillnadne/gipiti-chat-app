@@ -148,6 +148,25 @@ describe("loadProjectFilesContext", () => {
     vi.useRealTimers();
   });
 
+  it("does not wait for a file that was already tried", async () => {
+    vi.mocked(getProjectFileEntries).mockResolvedValue([
+      entry({ status: "failed" }),
+    ]);
+    vi.mocked(fetchAttachmentBytes).mockReturnValue(
+      new Promise(() => {
+        // Never settles.
+      })
+    );
+    const runAfterResponse = vi.fn();
+
+    await expect(load(runAfterResponse)).resolves.toContain(
+      "could not be read"
+    );
+
+    expect(runAfterResponse).toHaveBeenCalledOnce();
+    expect(getProjectFileEntries).toHaveBeenCalledOnce();
+  });
+
   it("is absent, not an error, when the files cannot be listed", async () => {
     vi.mocked(getProjectFileEntries).mockRejectedValue(new Error("down"));
 

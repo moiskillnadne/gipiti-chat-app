@@ -6,12 +6,11 @@ import {
 } from "@/server/modules/projects/queries/project-file-texts";
 import { fetchAttachmentBytes } from "@/server/modules/uploads/attachment-fetch-policy";
 import { extractFileText } from "./extract-file-text";
-import { DOC_MIME_TYPE } from "./file-text-limits";
+import { DOC_MIME_TYPE, EXTRACTION_TIMEOUT_MS } from "./file-text-limits";
+import { DocumentParseError } from "./parse-in-worker";
 
 /** The largest project file a route accepts. */
 const MAX_PROJECT_FILE_BYTES = 25 * 1024 * 1024;
-/** The whole work on one file, download included. */
-const EXTRACTION_TIMEOUT_MS = 60_000;
 
 export type ExtractionSource = {
   id: string;
@@ -19,36 +18,17 @@ export type ExtractionSource = {
   blobUrl: string;
 };
 
-class ExtractionTimeoutError extends Error {
-  constructor() {
-    super(`No text in ${EXTRACTION_TIMEOUT_MS} ms`);
-    this.name = "ExtractionTimeoutError";
-  }
-}
-
-const withDeadline = async <Value>(work: Promise<Value>): Promise<Value> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(
-      () => reject(new ExtractionTimeoutError()),
-      EXTRACTION_TIMEOUT_MS
-    );
-  });
-  try {
-    return await Promise.race([work, deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
-};
-
 const readFile = async (file: ExtractionSource) => {
   if (file.mimeType === DOC_MIME_TYPE) {
     return { status: "unsupported" as const };
   }
+  // One deadline for the download, the wait for a parser and the parsing.
+  const signal = AbortSignal.timeout(EXTRACTION_TIMEOUT_MS);
   const bytes = await fetchAttachmentBytes(file.blobUrl, {
     maxBytes: MAX_PROJECT_FILE_BYTES,
+    signal,
   });
-  return await extractFileText({ bytes, mimeType: file.mimeType });
+  return await extractFileText({ bytes, mimeType: file.mimeType, signal });
 };
 
 /**
@@ -59,6 +39,8 @@ const logFailure = (stage: string, fileId: string, error: unknown): void => {
   console.warn(`[project-files] ${stage} failed`, {
     fileId,
     error: error instanceof Error ? error.name : typeof error,
+    // An error's name or a fixed word, never the parser's message.
+    ...(error instanceof DocumentParseError ? { reason: error.reason } : {}),
   });
 };
 
@@ -79,7 +61,7 @@ export const extractProjectFileText = async (
   }
 
   try {
-    const outcome = await withDeadline(readFile(file));
+    const outcome = await readFile(file);
     await saveFileText({ fileId: file.id, ...outcome });
   } catch (error) {
     logFailure("extraction", file.id, error);

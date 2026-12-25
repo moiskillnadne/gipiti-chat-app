@@ -5,9 +5,12 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { DOCX_MIME_TYPE } from "@/lib/ai/docx-extract";
+import { DOCX_MIME_TYPE } from "@/lib/ai/docx-mime-type";
 import { getConfiguredPdfmake } from "@/lib/ai/pdf-fonts";
-import { extractFileText } from "@/server/modules/projects/file-text/extract-file-text";
+import { extractFileText as extract } from "@/server/modules/projects/file-text/extract-file-text";
+
+const extractFileText = (input: { bytes: Uint8Array; mimeType: string }) =>
+  extract({ ...input, signal: AbortSignal.timeout(20_000) });
 
 const RUSSIAN = "Отчёт об опросе: ёжик, Йод, щука — «да».";
 

@@ -1015,7 +1015,6 @@
         "searchOffTitle": "Поиск выключен",
         "searchSkippedTitle": "Поиск пропущен",
         "fileSkippedTitle": "Файл не прочитан",
-        "fileNotRead": "не удалось прочитать",
         "searches": "{count, plural, one {# запрос} few {# запроса} many {# запросов} other {# запросов}}",
         "sources": "{count, plural, one {# источник} few {# источника} many {# источников} other {# источников}}",
         "verb": {
@@ -1026,6 +1025,7 @@
           "extracting": "Читаю —",
           "readFile": "Прочитан файл:",
           "readingFile": "Читаю файл —",
+          "fileNotRead": "Файл не прочитан:",
           "calculated": "Вычислил",
           "calculating": "Вычисляю —",
           "weather": "Уточнил погоду в",

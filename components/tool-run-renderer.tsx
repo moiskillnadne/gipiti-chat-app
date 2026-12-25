@@ -56,6 +56,7 @@ type StepDescriptor = {
     | "extracting"
     | "readFile"
     | "readingFile"
+    | "fileNotRead"
     | "calculated"
     | "calculating"
     | "weather"
@@ -199,8 +200,6 @@ type BuildStepArgs = {
   isMessageStreaming: boolean;
   /** Shown instead of the error of a lookup the server did not run. */
   refusedTexts: Record<LookupRefusalReason, string>;
-  /** Shown instead of the error of a file read, which is for the model. */
-  fileErrorText: string;
 };
 
 const buildStep = ({
@@ -209,7 +208,6 @@ const buildStep = ({
   isLastInGroup,
   isMessageStreaming,
   refusedTexts,
-  fileErrorText,
 }: BuildStepArgs): StepDescriptor | null => {
   const key = `${part.type}-${index}`;
 
@@ -310,6 +308,7 @@ const buildStep = ({
       // The call may name the file by its number; the result has the name.
       const fileName: string =
         toolPart.output?.fileName ?? String(toolPart.input?.file ?? "");
+      // A failed read's error is written for the model, so it is not shown.
       const hasFailed =
         state === "output-error" ||
         (state === "output-available" && Boolean(toolPart.output?.error));
@@ -319,16 +318,11 @@ const buildStep = ({
         kind: "readFile",
         isActive,
         hasSources: 0,
-        verbKey: isRefused ? "skipped" : ranVerbKey,
+        verbKey: hasFailed ? "fileNotRead" : ranVerbKey,
         body: (
           <>
             {fileName && <StepQuery>{fileName}</StepQuery>}
-            {hasFailed &&
-              (isRefused ? (
-                errorNote(toolPart.output.error)
-              ) : (
-                <span className="ml-2 text-ink-3">{fileErrorText}</span>
-              ))}
+            {isRefused && errorNote(toolPart.output.error)}
           </>
         ),
       };
@@ -410,7 +404,6 @@ export const ToolRunRenderer = ({
 
   const balanceRefusedText = tRun("notEnoughBalance");
   const disabledRefusedText = tRun("searchDisabled");
-  const fileErrorText = tRun("fileNotRead");
 
   const steps = useMemo(() => {
     const result: StepDescriptor[] = [];
@@ -424,7 +417,6 @@ export const ToolRunRenderer = ({
           balance: balanceRefusedText,
           disabled: disabledRefusedText,
         },
-        fileErrorText,
       });
       if (step) {
         result.push(step);
@@ -436,7 +428,6 @@ export const ToolRunRenderer = ({
     isMessageStreaming,
     balanceRefusedText,
     disabledRefusedText,
-    fileErrorText,
   ]);
 
   const totalSources = useMemo(() => {

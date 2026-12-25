@@ -8,6 +8,7 @@ import {
   projectFileText,
   upload,
 } from "@/server/db/schema";
+import { readTextStatus } from "@/server/modules/projects/queries/project-file-texts";
 
 /** A file and, when an attempt to read it was made, what came of it. */
 export type ProjectFileWithReading = ProjectFile & {
@@ -22,7 +23,7 @@ export const getProjectFileByUploadId = async (
   const [row] = await executor
     .select({
       file: projectFile,
-      textStatus: projectFileText.status,
+      textStatus: readTextStatus,
       charCount: projectFileText.charCount,
     })
     .from(projectFile)

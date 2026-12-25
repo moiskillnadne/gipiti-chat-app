@@ -16,5 +16,6 @@ CREATE TABLE IF NOT EXISTS "ProjectFileText" (
 	"text" text,
 	"char_count" integer DEFAULT 0 NOT NULL,
 	"is_truncated" boolean DEFAULT false NOT NULL,
+	"attempts" integer DEFAULT 0 NOT NULL,
 	"extracted_at" timestamp DEFAULT now() NOT NULL
 );

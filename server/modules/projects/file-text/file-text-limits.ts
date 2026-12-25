@@ -19,6 +19,15 @@ export const FILE_EXCERPT_CHARS = 300;
 /** How long a `pending` or `failed` file waits for its next attempt. */
 export const EXTRACTION_RETRY_MINUTES = 5;
 
+/** A file is tried this many times, then it stays unread. */
+export const MAX_EXTRACTION_ATTEMPTS = 3;
+
+/**
+ * The whole work on one file. Short of the 60 s the v1 function lives, so that
+ * a file that takes too long is still recorded as failed.
+ */
+export const EXTRACTION_TIMEOUT_MS = 40_000;
+
 /** The longest a chat turn waits for the files of its project. */
 export const TURN_EXTRACTION_BUDGET_MS = 5000;
 

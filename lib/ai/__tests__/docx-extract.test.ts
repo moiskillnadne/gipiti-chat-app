@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@/lib/types";
-import { attachDocxContentForModel, DOCX_MIME_TYPE } from "../docx-extract";
+import { attachDocxContentForModel } from "../docx-extract";
+import { DOCX_MIME_TYPE } from "../docx-mime-type";
 
 vi.mock("server-only", () => ({}));
 

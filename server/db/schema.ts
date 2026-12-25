@@ -968,6 +968,8 @@ export const projectFileText = pgTable("ProjectFileText", {
   text: text("text"),
   charCount: integer("char_count").notNull().default(0),
   isTruncated: boolean("is_truncated").notNull().default(false),
+  /** How often reading was started; a file is given up after a few. */
+  attempts: integer("attempts").notNull().default(0),
   /** When an attempt last started or ended. */
   extractedAt: timestamp("extracted_at").notNull().defaultNow(),
 });
