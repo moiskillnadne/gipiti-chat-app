@@ -30,7 +30,7 @@ const STREAM_BODY = `${[
   { type: "text-delta", id: "text-1", delta: "Ответ" },
   { type: "text-end", id: "text-1" },
   { type: "finish-step" },
-  { type: "finish" },
+  { type: "finish", finishReason: "stop" },
 ]
   .map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`)
   .join("")}data: [DONE]\n\n`;
@@ -89,9 +89,13 @@ const seedAccount = (): Promise<void> =>
     });
   });
 
+/** As the server does: an archived project is not given to a new chat. */
 const storeChat = (body: TurnBody): Promise<unknown> =>
-  withDatabase((db) =>
-    db
+  withDatabase(async (db) => {
+    const [requested] = body.projectId
+      ? await db.select().from(project).where(eq(project.id, body.projectId))
+      : [];
+    await db
       .insert(chat)
       .values({
         id: body.id,
@@ -99,10 +103,10 @@ const storeChat = (body: TurnBody): Promise<unknown> =>
         title: "Новый чат проекта",
         createdAt: new Date(),
         lastMessageAt: new Date(),
-        projectId: body.projectId ?? null,
+        projectId: requested && !requested.archivedAt ? requested.id : null,
       })
-      .onConflictDoNothing()
-  );
+      .onConflictDoNothing();
+  });
 
 const signIn = async (
   page: Page,
@@ -174,6 +178,18 @@ const send = async (page: Page, text: string): Promise<void> => {
 const pickProject = async (page: Page, name: string): Promise<void> => {
   await page.getByTestId("project-chip").click();
   await page.getByRole("radio", { name }).click();
+};
+
+/**
+ * Opens a page and waits until it runs: the projects are read only by the
+ * browser, so their request proves hydration.
+ */
+const gotoHydrated = async (page: Page, path: string): Promise<void> => {
+  const projectsRead = page.waitForResponse((response) =>
+    response.url().includes("/api/v1/projects")
+  );
+  await page.goto(path);
+  await projectsRead;
 };
 
 /** The menu is shut on a phone, and collapsed on a desktop until asked for. */
@@ -260,7 +276,7 @@ for (const { label, size } of VIEWPORTS) {
       page,
     }) => {
       await signIn(page, true);
-      await page.goto("/chat");
+      await gotoHydrated(page, "/chat");
       await openSidebar(page);
       const item = page
         .locator('[data-sidebar="menu-item"]')
@@ -284,6 +300,30 @@ for (const { label, size } of VIEWPORTS) {
           })
         )
         .toBe(secondProjectId);
+    });
+
+    test("a project archived before the first send leaves the chip", async ({
+      page,
+    }) => {
+      await signIn(page, true);
+      const bodies = await mockTurns(page);
+      await gotoHydrated(page, `/chat?project=${firstProjectId}`);
+      const chip = page.getByTestId("project-chip");
+      await expect(chip).toContainText(FIRST_PROJECT);
+      const archived = await page.request.patch(
+        `/api/v1/projects/${firstProjectId}`,
+        {
+          data: { isArchived: true },
+          headers: { origin: new URL(page.url()).origin },
+        }
+      );
+      expect(archived.ok()).toBe(true);
+
+      await send(page, "вопрос");
+
+      await expect.poll(() => bodies.length).toBe(1);
+      expect(bodies[0].projectId).toBe(firstProjectId);
+      await expect(chip).toHaveCount(0);
     });
 
     test("a failed first send keeps the project after a reload", async ({
