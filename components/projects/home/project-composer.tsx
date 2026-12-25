@@ -1,12 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { ProjectDto } from "@/client/shared/api/types";
 import { MultimodalInput } from "@/components/multimodal-input";
 import { useComposerAttachments } from "@/components/use-composer-attachments";
 import { useModel } from "@/contexts/model-context";
+import { readDefaultChatModelId } from "@/lib/chat/initial-model-settings";
+import { readBrowserCookie } from "@/lib/chat/model-cookies";
+import { dropProjectHandover } from "@/lib/chat/project-handover";
 import { useTranslations } from "@/lib/i18n/translate";
 
 import { useProjectSend } from "./hooks/use-project-send";
@@ -37,10 +40,17 @@ export function ProjectComposer({
     useComposerAttachments(chatId);
   const { isOpening, send } = useProjectSend({
     projectId: project.id,
-    chatId,
+    draftChatId: chatId,
     setInput,
     setAttachments,
   });
+  useEffect(() => {
+    // Back on the page: a message that never left must not send itself later.
+    dropProjectHandover(project.id);
+    // The router may bring the page from its cache with an earlier choice; the
+    // cookies hold the current model and its settings.
+    selectModel(readDefaultChatModelId(readBrowserCookie));
+  }, [project.id, selectModel]);
   const onSelectModel = useCallback(
     (modelId: string): void => {
       if (modelId !== currentModelId) {
@@ -64,28 +74,31 @@ export function ProjectComposer({
 
   return (
     <div data-testid="project-composer" ref={namePlaceholder}>
-      <ProjectComposerScope
-        attachments={attachments}
-        chatId={chatId}
-        onLeave={(href) => router.push(href)}
-        projectId={project.id}
-        uploadPendingText={tChat("modelSwitchUploadPending")}
-        uploadsPendingRef={uploadsPendingRef}
-      >
-        <MultimodalInput
+      {/* While the chat opens, typing here would be lost. */}
+      <div className={isOpening ? "opacity-60" : undefined} inert={isOpening}>
+        <ProjectComposerScope
           attachments={attachments}
           chatId={chatId}
-          input={input}
-          isVoiceInputEnabled={isVoiceInputEnabled}
-          onSelectModel={onSelectModel}
-          sendMessage={send}
-          setAttachments={setAttachments}
-          setInput={setInput}
-          status="ready"
-          stop={ignoreStop}
+          onLeave={(href) => router.push(href)}
+          projectId={project.id}
+          uploadPendingText={tChat("modelSwitchUploadPending")}
           uploadsPendingRef={uploadsPendingRef}
-        />
-      </ProjectComposerScope>
+        >
+          <MultimodalInput
+            attachments={attachments}
+            chatId={chatId}
+            input={input}
+            isVoiceInputEnabled={isVoiceInputEnabled}
+            onSelectModel={onSelectModel}
+            sendMessage={send}
+            setAttachments={setAttachments}
+            setInput={setInput}
+            status="ready"
+            stop={ignoreStop}
+            uploadsPendingRef={uploadsPendingRef}
+          />
+        </ProjectComposerScope>
+      </div>
       <output aria-live="polite" className="block text-center text-ink-3">
         {isOpening ? (
           <span className="mt-1 block text-[13px]">{t("opening")}</span>

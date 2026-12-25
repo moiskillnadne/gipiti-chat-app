@@ -10,8 +10,13 @@ import {
 import { toast } from "@/components/toast";
 import { ProjectContext, useProject } from "@/contexts/project-context";
 import { stashComposerAttachments } from "@/lib/chat/composer-handoff";
-import { releaseDraftChatId } from "@/lib/chat/project-handover";
+import { moveInputDraft } from "@/lib/chat/input-draft";
+import {
+  dropProjectHandover,
+  releaseDraftChatId,
+} from "@/lib/chat/project-handover";
 import type { Attachment } from "@/lib/types";
+import { generateUUID } from "@/lib/utils";
 
 type ProjectComposerScopeProps = {
   children: ReactNode;
@@ -59,10 +64,13 @@ export function ProjectComposerScope({
         toast({ type: "error", description: uploadPendingText });
         return;
       }
-      // The draft is saved under the chat's id already.
-      stashComposerAttachments(chatId, attachments);
+      dropProjectHandover(projectId);
+      // A fresh id: a duplicated tab holds the same draft id.
+      const newChatId = generateUUID();
+      moveInputDraft(chatId, newChatId);
+      stashComposerAttachments(newChatId, attachments);
       releaseDraftChatId(projectId, chatId);
-      onLeave(buildChatPath(chatId, nextProjectId));
+      onLeave(buildChatPath(newChatId, nextProjectId));
     },
   };
 

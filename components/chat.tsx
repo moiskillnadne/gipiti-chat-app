@@ -285,6 +285,7 @@ export function Chat({
     isNewChat: initialMessages.length === 0,
     send: sendTrackedMessage,
     setInput,
+    setAttachments,
   });
 
   const { showChatAddress } = useChatSession();

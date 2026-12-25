@@ -23,15 +23,17 @@ import {
   writeThinkingSettingCookie,
   writeVideoGenSettingCookies,
 } from "@/lib/chat/model-cookies";
-import { stashProjectHandover } from "@/lib/chat/project-handover";
+import { handOverToNewChat } from "@/lib/chat/project-handover";
 import type { Attachment } from "@/lib/types";
+import { generateUUID } from "@/lib/utils";
 
 /** A second send within this time belongs to the same press. */
 const REPEAT_GUARD_MS = 8000;
 
 type UseProjectSendOptions = {
   projectId: string;
-  chatId: string;
+  /** What the composer keeps its unsent text under; not the new chat's id. */
+  draftChatId: string;
   setInput: Dispatch<SetStateAction<string>>;
   setAttachments: Dispatch<SetStateAction<Attachment[]>>;
 };
@@ -50,7 +52,7 @@ type UseProjectSend = {
  */
 export const useProjectSend = ({
   projectId,
-  chatId,
+  draftChatId,
   setInput,
   setAttachments,
 }: UseProjectSendOptions): UseProjectSend => {
@@ -91,9 +93,10 @@ export const useProjectSend = ({
 
   const send = useCallback(
     (message: OutgoingMessage): Promise<void> => {
+      const text = extractMessageText(message.parts);
       // The composer empties itself right after this call.
       queueMicrotask(() => {
-        setInput(extractMessageText(message.parts));
+        setInput(text);
         setAttachments(extractAttachments(message.parts));
       });
       if (!isOpeningRef.current) {
@@ -104,13 +107,16 @@ export const useProjectSend = ({
           setIsOpening(false);
         }, REPEAT_GUARD_MS);
         saveChoices();
-        stashProjectHandover(chatId, { projectId, parts: message.parts });
+        const chatId = handOverToNewChat(
+          { projectId, draftChatId, parts: message.parts, text },
+          generateUUID
+        );
         router.push(buildChatPath(chatId, projectId));
       }
 
       return Promise.resolve();
     },
-    [chatId, projectId, router, saveChoices, setAttachments, setInput]
+    [draftChatId, projectId, router, saveChoices, setAttachments, setInput]
   );
 
   return { isOpening, send };
