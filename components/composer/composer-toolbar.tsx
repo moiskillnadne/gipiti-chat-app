@@ -12,6 +12,7 @@ import { usesSearchToggle } from "@/lib/ai/search-toggle";
 import { getComposerActions } from "@/lib/chat/composer-primary-action";
 import { useTranslations } from "@/lib/i18n/translate";
 import { AddMenu } from "./add-menu";
+import type { ComposerMotion } from "./composer-motion";
 import { GlobeOffIcon } from "./globe-off-icon";
 import { PrimaryAction } from "./primary-action";
 import { RoundButton } from "./round-button";
@@ -30,7 +31,26 @@ type ComposerToolbarProps = {
   onSelectModel: (modelId: string) => void;
   onStop: () => void;
   onDictate: () => void;
+  onAddMenuOpenChange: (isOpen: boolean) => void;
+  onModelMenuOpenChange: (isOpen: boolean) => void;
+  /** See `ComposerFrame`: what moves when the field grows. */
+  motion: ComposerMotion;
 };
+
+/** «+» and the main button keep their corners; the text passes under «+». */
+const PLUS_CELL_CLASS =
+  "inline-flex flex-none max-md:relative max-md:z-1 max-md:m-[7px] max-md:mr-0 max-md:self-end max-md:[grid-area:plus] max-md:group-data-[expanded=true]/composer:mt-2 max-md:group-data-[expanded=true]/composer:mb-2 max-md:group-data-[expanded=true]/composer:ml-2";
+const MAIN_CELL_CLASS =
+  "flex shrink-0 max-md:m-[7px] max-md:ml-0 max-md:self-end max-md:[grid-area:main] max-md:group-data-[expanded=true]/composer:mt-2 max-md:group-data-[expanded=true]/composer:mr-2 max-md:group-data-[expanded=true]/composer:mb-2";
+/** At rest it is out of the grid, so that it can fade where it stood. */
+const MODEL_CELL_CLASS =
+  "flex min-w-0 flex-1 max-md:my-2 max-md:[grid-area:model] max-md:group-data-[expanded=false]/composer:pointer-events-none max-md:group-data-[expanded=false]/composer:absolute max-md:group-data-[expanded=false]/composer:bottom-0 max-md:group-data-[expanded=false]/composer:left-[58px] max-md:group-data-[expanded=false]/composer:[grid-area:auto]";
+/**
+ * In: opacity and 8 px from the left, 200 ms after 60 ms. Out: opacity only,
+ * 120 ms; it moves back once it is gone. Nothing moves on the first render.
+ */
+const MODEL_FADE_CLASS =
+  "flex min-w-0 flex-1 max-md:group-data-[animated=true]/composer:[transition:opacity_200ms_60ms,translate_200ms_60ms,visibility_0s_60ms] max-md:group-data-[expanded=false]/composer:invisible max-md:group-data-[expanded=false]/composer:opacity-0 max-md:group-data-[expanded=false]/composer:motion-safe:-translate-x-2 max-md:group-data-[animated=true]/composer:group-data-[expanded=false]/composer:[transition:opacity_120ms,translate_0s_120ms,visibility_0s_120ms]";
 
 /** The row under the text: «+», the model, then microphone and send or stop. */
 export function ComposerToolbar({
@@ -44,6 +64,9 @@ export function ComposerToolbar({
   onSelectModel,
   onStop,
   onDictate,
+  onAddMenuOpenChange,
+  onModelMenuOpenChange,
+  motion: composerMotion,
 }: ComposerToolbarProps) {
   const tMenu = useTranslations("chat.input.addMenu");
   const { currentModelId } = useModel();
@@ -67,56 +90,73 @@ export function ComposerToolbar({
     addButtonRef.current?.focus(focusOptions);
   };
 
+  // Below `md` the row dissolves: its three parts are cells of the form's grid.
   return (
-    <div className="relative flex items-center gap-1.5 p-2">
-      <AddMenu
-        icon={
-          <IconSwap isAnimated={isReturning}>
-            <Plus className="size-[18px] max-md:size-5" strokeWidth={1.8} />
-          </IconSwap>
-        }
-        isAttachDisabled={isStreaming}
-        onAttachPick={onAttachPick}
-        triggerRef={addButtonRef}
-      />
-      <motion.div
-        animate={{ opacity: 1 }}
-        className="flex min-w-0 flex-1 items-center gap-1.5"
-        initial={isReturning ? { opacity: 0 } : false}
-        transition={{ duration: 0.15 }}
-      >
-        <ModelSelector onSelectModel={onSelectModel} />
-        <AnimatePresence initial={false}>
-          {isSearchOff ? (
-            <motion.div
-              animate={{ opacity: 1, scale: 1, transition: { duration: 0.2 } }}
-              className="inline-flex flex-none"
-              exit={{
-                opacity: 0,
-                scale: 0.96,
-                transition: { duration: 0.15 },
-              }}
-              initial={{ opacity: 0, scale: 0.96 }}
-            >
-              <RoundButton
-                aria-label={tMenu("searchOff")}
-                data-testid="search-off-button"
-                onClick={turnSearchOn}
-              >
-                <GlobeOffIcon />
-              </RoundButton>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
+    <div className="relative flex items-center gap-1.5 p-2 max-md:contents">
+      <motion.div {...composerMotion} className={PLUS_CELL_CLASS}>
+        <AddMenu
+          icon={
+            <IconSwap isAnimated={isReturning}>
+              <Plus className="size-[18px] max-md:size-5" strokeWidth={1.8} />
+            </IconSwap>
+          }
+          isAttachDisabled={isStreaming}
+          onAttachPick={onAttachPick}
+          onOpenStateChange={onAddMenuOpenChange}
+          triggerRef={addButtonRef}
+        />
       </motion.div>
-      <PrimaryAction
-        {...actions}
-        isAnimated={isAnimated || isReturning}
-        isReturning={isReturning}
-        isStreaming={isStreaming}
-        onDictate={onDictate}
-        onStop={onStop}
-      />
+      <motion.div {...composerMotion} className={MODEL_CELL_CLASS}>
+        <div className={MODEL_FADE_CLASS}>
+          <motion.div
+            animate={{ opacity: 1 }}
+            className="flex min-w-0 flex-1 items-center gap-1.5"
+            initial={isReturning ? { opacity: 0 } : false}
+            transition={{ duration: 0.15 }}
+          >
+            <ModelSelector
+              onOpenStateChange={onModelMenuOpenChange}
+              onSelectModel={onSelectModel}
+            />
+            <AnimatePresence initial={false}>
+              {isSearchOff ? (
+                <motion.div
+                  animate={{
+                    opacity: 1,
+                    scale: 1,
+                    transition: { duration: 0.2 },
+                  }}
+                  className="inline-flex flex-none"
+                  exit={{
+                    opacity: 0,
+                    scale: 0.96,
+                    transition: { duration: 0.15 },
+                  }}
+                  initial={{ opacity: 0, scale: 0.96 }}
+                >
+                  <RoundButton
+                    aria-label={tMenu("searchOff")}
+                    data-testid="search-off-button"
+                    onClick={turnSearchOn}
+                  >
+                    <GlobeOffIcon />
+                  </RoundButton>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+          </motion.div>
+        </div>
+      </motion.div>
+      <motion.div {...composerMotion} className={MAIN_CELL_CLASS}>
+        <PrimaryAction
+          {...actions}
+          isAnimated={isAnimated || isReturning}
+          isReturning={isReturning}
+          isStreaming={isStreaming}
+          onDictate={onDictate}
+          onStop={onStop}
+        />
+      </motion.div>
     </div>
   );
 }

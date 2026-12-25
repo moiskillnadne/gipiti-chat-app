@@ -1,7 +1,14 @@
-import { expect, type Page, type Route, test } from "@playwright/test";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Route,
+  test,
+} from "@playwright/test";
 import { genSaltSync, hashSync } from "bcrypt-ts";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
+import { encryptOverrides } from "flags";
 import postgres from "postgres";
 // Import schema types directly (schema doesn't have server-only)
 import { project, user } from "@/server/db/schema";
@@ -19,6 +26,9 @@ const PHONE_VIEWPORT = { width: 390, height: 844 };
 const NOTHING_SENT_WAIT_MS = 1500;
 const PHOTO_ACCEPT_START = /^image\/jpeg/;
 const PDF_ACCEPT = /application\/pdf/;
+const FLAG_COOKIE_NAME = "vercel-flag-overrides";
+/** The resting field: one row of 44 px buttons. */
+const RESTING_HEIGHT_PX = { min: 56, max: 64 };
 
 const STREAM_BODY = `${[
   { type: "start" },
@@ -309,6 +319,178 @@ test.describe("Composer", () => {
 
       await sheet.getByRole("button", { name: "Закрыть" }).click();
       await expect(sheet).toHaveCount(0);
+    });
+
+    const composerForm = (page: Page): Locator =>
+      page
+        .locator("form")
+        .filter({ has: page.getByTestId("multimodal-input") });
+
+    const expectExpanded = async (
+      page: Page,
+      isExpanded: boolean
+    ): Promise<void> => {
+      await expect(composerForm(page)).toHaveAttribute(
+        "data-expanded",
+        String(isExpanded)
+      );
+    };
+
+    /** A tap on the messages, away from the composer and the header. */
+    const tapOutside = async (page: Page): Promise<void> => {
+      await page.touchscreen.tap(PHONE_VIEWPORT.width / 2, 200);
+    };
+
+    test("rests in one row, expands on focus and rests again", async ({
+      page,
+    }) => {
+      await hideDevBadge(page);
+      const input = page.getByTestId("multimodal-input");
+      const model = page.getByTestId("model-selector-trigger");
+
+      await expectExpanded(page, false);
+      await expect(input).not.toBeFocused();
+      await expect(model).toBeHidden();
+      const resting = await composerForm(page).boundingBox();
+      expect(resting?.height).toBeGreaterThanOrEqual(RESTING_HEIGHT_PX.min);
+      expect(resting?.height).toBeLessThanOrEqual(RESTING_HEIGHT_PX.max);
+
+      await input.tap();
+      await expectExpanded(page, true);
+      await expect(model).toBeVisible();
+
+      await tapOutside(page);
+      await expectExpanded(page, false);
+      await expect(model).toBeHidden();
+    });
+
+    test("opens a stored draft expanded", async ({ page }) => {
+      await hideDevBadge(page);
+      // A new chat gets a new id on every load: every draft key answers.
+      await page.addInitScript(() => {
+        const read = Storage.prototype.getItem;
+        Storage.prototype.getItem = function getDraft(key: string) {
+          return key.startsWith("input-")
+            ? JSON.stringify("черновик")
+            : read.call(this, key);
+        };
+      });
+      await page.reload();
+      await hideDevBadge(page);
+      const input = page.getByTestId("multimodal-input");
+
+      await expect(input).toHaveValue("черновик");
+      await expect(input).not.toBeFocused();
+      await expectExpanded(page, true);
+
+      await input.tap();
+      await input.fill("");
+      await tapOutside(page);
+      await expectExpanded(page, false);
+    });
+
+    test("stays at rest for «+», and returns the focus to it", async ({
+      page,
+    }) => {
+      await hideDevBadge(page);
+      const add = page.getByTestId("add-menu-button");
+      const sheet = page.getByRole("dialog", { name: "Добавить в чат" });
+
+      await add.tap();
+      await expect(sheet).toBeVisible();
+      await expectExpanded(page, false);
+
+      await sheet.getByRole("button", { name: "Закрыть" }).tap();
+      await expect(sheet).toHaveCount(0);
+      await expect(add).toBeFocused();
+      await expectExpanded(page, false);
+    });
+
+    test("stays expanded under a sheet opened from the focused field", async ({
+      page,
+    }) => {
+      await hideDevBadge(page);
+      const input = page.getByTestId("multimodal-input");
+      const add = page.getByTestId("add-menu-button");
+      const sheet = page.getByRole("dialog", { name: "Добавить в чат" });
+
+      await input.tap();
+      await add.tap();
+      await expect(sheet).toBeVisible();
+      await expectExpanded(page, true);
+
+      await sheet.getByRole("button", { name: "Закрыть" }).tap();
+      await expect(sheet).toHaveCount(0);
+      await expect(add).toBeFocused();
+      await expectExpanded(page, true);
+
+      await tapOutside(page);
+      await expectExpanded(page, false);
+    });
+
+    test("opens the model sheet on the first tap from the focused field", async ({
+      page,
+    }) => {
+      await hideDevBadge(page);
+      const input = page.getByTestId("multimodal-input");
+      const model = page.getByTestId("model-selector-trigger");
+
+      await input.tap();
+      await model.tap();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await expectExpanded(page, true);
+
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(model).toBeFocused();
+      await expectExpanded(page, true);
+    });
+
+    test("expands for a file on its way, and for a dictation", async ({
+      page,
+    }) => {
+      await hideDevBadge(page);
+      // Neither the upload nor the microphone ever answers.
+      await page.route("**/api/v1/uploads", () => {
+        // Left unanswered.
+      });
+      await page.addInitScript(() => {
+        navigator.mediaDevices.getUserMedia = () =>
+          new Promise<MediaStream>(() => {
+            // Left pending.
+          });
+      });
+      await page.context().addCookies([
+        {
+          name: FLAG_COOKIE_NAME,
+          value: await encryptOverrides(
+            { isVoiceInputEnabled: true },
+            process.env.FLAGS_SECRET
+          ),
+          url: page.url(),
+        },
+      ]);
+      await page.reload();
+      await hideDevBadge(page);
+      await expectExpanded(page, false);
+
+      await page.locator('input[type="file"]').setInputFiles({
+        name: "note.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("hi"),
+      });
+      await expect(page.getByTestId("attachment-uploading")).toBeVisible();
+      await expectExpanded(page, true);
+
+      await page.reload();
+      await hideDevBadge(page);
+      await expectExpanded(page, false);
+      await page.getByTestId("voice-button").tap();
+      await expect(page.getByTestId("voice-recording-bar")).toBeVisible();
+      await expectExpanded(page, true);
+
+      await page.getByTestId("voice-cancel-button").tap();
+      await expectExpanded(page, false);
     });
   });
 });

@@ -37,6 +37,8 @@ type BottomSheetProps = {
   triggerRef: RefObject<HTMLElement | null>;
   /** Gets the focus on open when there is a fine pointer; else the sheet does. */
   initialFocusRef?: RefObject<HTMLElement | null>;
+  /** The sheet is gone and the focus is back on the trigger. */
+  onClosed?: () => void;
   children: ReactNode;
 };
 
@@ -53,6 +55,7 @@ export function BottomSheet({
   title,
   triggerRef,
   initialFocusRef,
+  onClosed,
   children,
 }: BottomSheetProps) {
   const sheetRef = useRef<HTMLDivElement | null>(null);
@@ -101,6 +104,7 @@ export function BottomSheet({
                     ? { focusVisible: false }
                     : {};
                 triggerRef.current?.focus(focusOptions);
+                onClosed?.();
               }}
               onOpenAutoFocus={(event) => {
                 // A phone has no hardware keyboard: focus the sheet, not a field

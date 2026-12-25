@@ -15,6 +15,7 @@ import { useMediaLightbox } from "@/components/elements/media-lightbox-provider"
 import { useTranslations } from "@/lib/i18n/translate";
 import type { Attachment } from "@/lib/types";
 import { AttachmentItem, UploadingItem } from "./attachment-item";
+import type { ComposerMotion } from "./composer-motion";
 import type { useComposerFiles } from "./use-composer-files";
 
 const HIDDEN = { opacity: 0, scale: 0.96 } as const;
@@ -63,6 +64,8 @@ type ComposerAttachmentRowProps = {
   uploadQueue: ReturnType<typeof useComposerFiles>["uploadQueue"];
   setAttachments: Dispatch<SetStateAction<Attachment[]>>;
   fileInputRef: RefObject<HTMLInputElement | null>;
+  /** See `ComposerFrame`: what moves when the field grows. */
+  motion: ComposerMotion;
 };
 
 /** Attached files and the uploads in progress, above the textarea. */
@@ -71,6 +74,7 @@ export function ComposerAttachmentRow({
   uploadQueue,
   setAttachments,
   fileInputRef,
+  motion: composerMotion,
 }: ComposerAttachmentRowProps) {
   const tInput = useTranslations("chat.input");
   const tMedia = useTranslations("chat.media");
@@ -97,8 +101,9 @@ export function ComposerAttachmentRow({
     <AnimatePresence initial={false}>
       {hasFiles ? (
         <motion.div
+          {...composerMotion}
           animate={SHOWN}
-          className="relative flex gap-2 overflow-x-auto rounded-t-[25px] px-2 pt-2 [scrollbar-width:none] md:flex-wrap md:overflow-x-visible md:rounded-t-[19px]"
+          className="relative flex gap-2 overflow-x-auto rounded-t-[25px] px-2 pt-2 [scrollbar-width:none] max-md:min-w-0 md:flex-wrap md:overflow-x-visible md:rounded-t-[19px] max-md:[grid-area:files]"
           data-testid="attachments-preview"
           exit={LEAVING}
           initial={HIDDEN}

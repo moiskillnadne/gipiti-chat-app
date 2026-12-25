@@ -58,7 +58,12 @@ export function PrimaryAction({
     <div className="flex shrink-0 items-center gap-1.5">
       {hasMic ? (
         <motion.div
-          className="inline-flex"
+          className={cn(
+            "inline-flex",
+            // The resting field has one button.
+            primary !== "dictate" &&
+              "max-md:group-data-[expanded=false]/composer:hidden"
+          )}
           layout="position"
           layoutDependency={primary}
           transition={isAnimated ? SPRING : INSTANT}
