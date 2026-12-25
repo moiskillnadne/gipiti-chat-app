@@ -23,6 +23,17 @@ export const SEARCH_REFUSAL = {
   refusalReason: "balance",
 } as const;
 
+/**
+ * The tool output of a search while the user has web search off. The tool stays
+ * in the set, because the set is part of the cached prompt prefix. "For this
+ * message": the output stays in the history, and search may be on again later.
+ */
+export const SEARCH_DISABLED = {
+  error:
+    "The search was not run: the user turned web search off for this message. Nothing was requested or charged. Do not call this tool again in this answer. Do not use extractUrl to look it up instead: read only links the user gave. Answer from what you know and say when the information may be out of date. If the user asked you to search, tell them, in the language of their request, that search can be turned on in the message field.",
+  refusalReason: "disabled",
+} as const;
+
 /** Ask the gate; without one there is no limit. */
 export const reserveLookup = async (
   gate: SearchGate | undefined,

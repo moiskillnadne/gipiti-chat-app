@@ -49,7 +49,7 @@ vi.mock("@/server/modules/projects/queries/increment-project-usage", () => ({
   incrementProjectUsage: vi.fn(),
 }));
 
-const prepare = (model: string) => {
+const prepare = (model: string, extra: Partial<PostRequestBody> = {}) => {
   pinTurnModelMock.mockResolvedValue(model);
   const body = {
     id: "chat-1",
@@ -60,6 +60,7 @@ const prepare = (model: string) => {
       parts: [{ type: "text", text: "Hello" }],
     },
     selectedChatModel: model,
+    ...extra,
   } as unknown as PostRequestBody;
 
   return prepareChatTurn(
@@ -94,5 +95,21 @@ describe("the turn budget of a prepared turn", () => {
 
     expect(createTurnBudgetMock).not.toHaveBeenCalled();
     expect(ctx.turnBudget).toBeUndefined();
+  });
+});
+
+describe("the search toggle of a prepared turn", () => {
+  beforeEach(() => {
+    createTurnBudgetMock.mockReset().mockReturnValue({});
+  });
+
+  it.each([
+    ["an absent toggle", {}, true],
+    ["search on", { webSearchEnabled: true }, true],
+    ["search off", { webSearchEnabled: false }, false],
+  ])("reads %s", async (_name, extra, expected) => {
+    const ctx = await prepare("sonnet-5.6", extra);
+
+    expect(ctx.webSearchEnabled).toBe(expected);
   });
 });

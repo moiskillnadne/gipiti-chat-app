@@ -1,3 +1,4 @@
+import { asSchema, type Tool } from "ai";
 import { describe, expect, it, vi } from "vitest";
 
 import { buildChatTools } from "@/app/(chat)/api/chat/_lib/chat-tools";
@@ -49,6 +50,7 @@ describe("the lookup tools of a chat turn", () => {
         chatId: "chat-1",
         userId: "user-1",
         imageUsageAccumulator: createImageUsageAccumulator(),
+        webSearchEnabled: true,
         turnBudget: { reserveSearch } as never,
       },
       undefined
@@ -66,5 +68,65 @@ describe("the lookup tools of a chat turn", () => {
     expect(output.refusalReason).toBe("balance");
     expect(searchWithTavily).not.toHaveBeenCalled();
     expect(extractUrlWithTavily).not.toHaveBeenCalled();
+  });
+});
+
+describe("the tool set and the search toggle", () => {
+  const describeTools = async (webSearchEnabled: boolean) => {
+    const tools =
+      buildChatTools(
+        {
+          model: "sonnet-5.6",
+          session: { user: { id: "user-1" } } as never,
+          chatId: "chat-1",
+          userId: "user-1",
+          imageUsageAccumulator: createImageUsageAccumulator(),
+          webSearchEnabled,
+        },
+        undefined
+      ) ?? {};
+    const search = tools.webSearch as Tool;
+
+    return {
+      names: Object.keys(tools),
+      description: search.description,
+      inputSchema: await asSchema(search.inputSchema).jsonSchema,
+    };
+  };
+
+  it("is the same with search on and off", async () => {
+    // Act
+    const withSearch = await describeTools(true);
+    const withoutSearch = await describeTools(false);
+
+    // Assert
+    expect(withSearch.names).toContain("webSearch");
+    expect(withoutSearch).toEqual(withSearch);
+  });
+
+  it("passes the toggle to webSearch", async () => {
+    // Arrange
+    const tools = buildChatTools(
+      {
+        model: "sonnet-5.6",
+        session: { user: { id: "user-1" } } as never,
+        chatId: "chat-1",
+        userId: "user-1",
+        imageUsageAccumulator: createImageUsageAccumulator(),
+        webSearchEnabled: false,
+      },
+      undefined
+    );
+    const execute = tools?.webSearch.execute as unknown as LookupExecute;
+
+    // Act
+    const output = await execute(
+      { query: "weather" },
+      { toolCallId: "call-1", messages: [] }
+    );
+
+    // Assert
+    expect(output.refusalReason).toBe("disabled");
+    expect(searchWithTavily).not.toHaveBeenCalled();
   });
 });

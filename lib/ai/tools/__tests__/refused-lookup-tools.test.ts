@@ -43,7 +43,7 @@ describe("a lookup the gate refuses", () => {
   it("does not search or charge", async () => {
     const gate = refusingGate();
 
-    const output = await run(webSearch({ ...context, gate }), {
+    const output = await run(webSearch({ ...context, gate, isEnabled: true }), {
       query: "weather",
     });
 
@@ -94,7 +94,7 @@ describe("a lookup the gate allows", () => {
     const { gate } = allowingGate();
     vi.mocked(searchWithTavily).mockRejectedValueOnce(new Error("down"));
 
-    await run(webSearch({ ...context, gate }), {
+    await run(webSearch({ ...context, gate, isEnabled: true }), {
       query: "weather",
       maxResults: 10,
     });
@@ -112,7 +112,9 @@ describe("a lookup the gate allows", () => {
       results: [],
     } as never);
 
-    await run(webSearch({ ...context, gate }), { query: "weather" });
+    await run(webSearch({ ...context, gate, isEnabled: true }), {
+      query: "weather",
+    });
 
     expect(settle).toHaveBeenCalledExactlyOnceWith(true);
   });
@@ -125,7 +127,7 @@ describe("a lookup the gate allows", () => {
     vi.mocked(searchWithTavily).mockRejectedValueOnce(new Error("down"));
     vi.mocked(extractUrlWithTavily).mockRejectedValueOnce(new Error("down"));
 
-    await run(factory({ ...context, gate }), input);
+    await run(factory({ ...context, gate, isEnabled: true }), input);
 
     expect(settle).toHaveBeenCalledExactlyOnceWith(false);
   });

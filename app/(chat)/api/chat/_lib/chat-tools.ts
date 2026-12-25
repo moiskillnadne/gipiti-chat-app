@@ -26,6 +26,7 @@ export function buildChatTools(
     | "userId"
     | "imageUsageAccumulator"
     | "turnBudget"
+    | "webSearchEnabled"
   >,
   latestImageUrl: string | undefined
 ): ToolSet | undefined {
@@ -37,7 +38,9 @@ export function buildChatTools(
             session: ctx.session,
             chatId: ctx.chatId,
             gate: ctx.turnBudget,
+            isEnabled: ctx.webSearchEnabled,
           }),
+          // Not tied to the search toggle: the user gives the link.
           extractUrl: extractUrl({
             session: ctx.session,
             chatId: ctx.chatId,

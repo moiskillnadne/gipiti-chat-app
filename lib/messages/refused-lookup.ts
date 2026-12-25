@@ -1,20 +1,30 @@
 import type { ChatMessage } from "@/lib/types";
 
-/** A search or page read the server did not run for lack of balance. */
-export const isRefusedLookup = (
+export type LookupRefusalReason = "balance" | "disabled";
+
+/**
+ * Why the server did not run a search or page read: the balance did not cover
+ * it, or the user had web search off. Null for any other part.
+ */
+export const getLookupRefusalReason = (
   part: ChatMessage["parts"][number]
-): boolean => {
+): LookupRefusalReason | null => {
   if (part.type !== "tool-webSearch" && part.type !== "tool-extractUrl") {
-    return false;
+    return null;
   }
   if (part.state !== "output-available") {
-    return false;
+    return null;
   }
   const output: unknown = part.output;
-  return (
-    typeof output === "object" &&
-    output !== null &&
-    "refusalReason" in output &&
-    output.refusalReason === "balance"
-  );
+  if (
+    typeof output !== "object" ||
+    output === null ||
+    !("refusalReason" in output)
+  ) {
+    return null;
+  }
+  const { refusalReason } = output;
+  return refusalReason === "balance" || refusalReason === "disabled"
+    ? refusalReason
+    : null;
 };
