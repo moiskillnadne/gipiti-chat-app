@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_TABLE_ROWS_PER_SLIDE, paginateTable } from "../fit-table";
+import {
+  estimateRowHeight,
+  MAX_TABLE_ROWS_PER_SLIDE,
+  paginateTable,
+} from "../fit-table";
 import {
   countWrappedLines,
+  estimateHeight,
   fitBullets,
   fitColumns,
   fitFontSize,
@@ -15,6 +20,26 @@ const WHITESPACE = /\s+/g;
 
 const squash = (texts: string[]): string =>
   texts.join("").replace(WHITESPACE, "");
+
+/** Every page's estimated height is within the box. */
+const overflowingPages = (
+  pages: string[][],
+  box: { width: number; height: number },
+  fontSize: number
+): string[][] =>
+  pages.filter(
+    (page) => estimateHeight(page, box.width, fontSize) > box.height
+  );
+
+const tableHeight = (
+  header: string[],
+  rows: string[][],
+  columnWidths: number[]
+): number =>
+  [header, ...rows].reduce(
+    (height, row) => height + estimateRowHeight(row, columnWidths, 14),
+    0
+  );
 
 const sentence = (index: number): string =>
   `Пункт ${index}: выручка выросла на двенадцать процентов благодаря новым клиентам из регионов`;
@@ -43,6 +68,25 @@ describe("fitBullets", () => {
     expect(result.fontSize).toBe(16);
     expect(result.pages.length).toBeGreaterThan(1);
     expect(result.pages.flat()).toEqual(items);
+    expect(overflowingPages(result.pages, BOX, result.fontSize)).toEqual([]);
+  });
+
+  it("fits every page when bullets have line breaks", () => {
+    const items = Array.from({ length: 20 }, () => "раз\nдва\nтри\nчетыре");
+
+    const { pages, fontSize } = fitBullets(items, BOX, RANGE);
+
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages.flat()).toEqual(items);
+    expect(overflowingPages(pages, BOX, fontSize)).toEqual([]);
+  });
+
+  it("stops planning soon after the page limit", () => {
+    const items = Array.from({ length: 5000 }, (_, index) => sentence(index));
+
+    expect(fitBullets(items, BOX, RANGE, 3).pages.length).toBeLessThanOrEqual(
+      5
+    );
   });
 
   it("splits one huge bullet at word boundaries", () => {
@@ -54,6 +98,25 @@ describe("fitBullets", () => {
 
     expect(pages.length).toBeGreaterThan(1);
     expect(pages.flat().join(" ")).toBe(item);
+    expect(overflowingPages(pages, BOX, 16)).toEqual([]);
+  });
+
+  it("keeps the line breaks of a text it splits", () => {
+    const text = Array.from({ length: 60 }, (_, index) => `строка ${index}`);
+    text.splice(2, 0, "");
+
+    const chunks = splitLongText(text.join("\n"), BOX, 16);
+
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks[0].startsWith("строка 0\nстрока 1\n\nстрока 2")).toBe(true);
+    expect(squash(chunks)).toBe(squash(text));
+    expect(
+      overflowingPages(
+        chunks.map((chunk) => [chunk]),
+        BOX,
+        16
+      )
+    ).toEqual([]);
   });
 
   it("cuts an unbroken word longer than a slide and ends", () => {
@@ -81,15 +144,22 @@ describe("fitColumns", () => {
     const left = Array.from({ length: 30 }, (_, index) => sentence(index));
     const right = ["Коротко"];
 
-    const { pages } = fitColumns([left, right], { width: 5, height: 4 }, RANGE);
+    const box = { width: 5, height: 4 };
+
+    const { pages, fontSize } = fitColumns([left, right], box, RANGE);
 
     expect(pages.length).toBeGreaterThan(1);
     expect(pages.flatMap(([column]) => column)).toEqual(left);
     expect(pages.flatMap(([, column]) => column)).toEqual(right);
+    expect(overflowingPages(pages.flat(), box, fontSize)).toEqual([]);
   });
 });
 
 describe("estimates", () => {
+  it("sums the wraps of every hard line", () => {
+    expect(countWrappedLines("раз\nдва\n\nтри", 10, 20)).toBe(4);
+  });
+
   it("counts more lines for upper case", () => {
     const text = "слово ".repeat(40).trim();
 
@@ -129,6 +199,37 @@ describe("paginateTable", () => {
 
     expect(pages[0].length).toBeLessThan(MAX_TABLE_ROWS_PER_SLIDE);
     expect(pages.flat()).toEqual(rows);
+  });
+
+  it.each([
+    ["long cells", sentence(1).repeat(3)],
+    ["line breaks", "раз\nдва\nтри"],
+    ["a cell taller than a slide", "раз\n".repeat(100)],
+  ])("fits every slide with %s", (_name, cell) => {
+    const header = ["a", "b"];
+    const rows = Array.from({ length: 12 }, () => [cell, "x"]);
+
+    const { pages, columnWidths } = paginateTable({ ...table, header, rows });
+
+    for (const page of pages) {
+      expect(tableHeight(header, page, columnWidths)).toBeLessThanOrEqual(
+        table.height
+      );
+    }
+    expect(squash(pages.flat().map(([first]) => first))).toBe(
+      squash(rows.map(([first]) => first))
+    );
+  });
+
+  it("reports a header that leaves no room and plans no rows", () => {
+    const { pages, bodyLines } = paginateTable({
+      ...table,
+      header: ["h\n".repeat(40)],
+      rows: [["1"]],
+    });
+
+    expect(bodyLines).toBeLessThan(4);
+    expect(pages).toEqual([[]]);
   });
 
   it("continues a row taller than a slide without losing text", () => {

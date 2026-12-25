@@ -3,11 +3,19 @@ import { saveDocument } from "../../db/query/document/save-document";
 import { generateUUID } from "../../utils";
 import { uploadGeneratedPptx } from "../media-upload";
 import { createPptxBuffer } from "../pptx/create-pptx-buffer";
-import { type Deck, deckSchema, findDeckProblems } from "../pptx/deck-schema";
+import { findDeckProblems } from "../pptx/deck-checks";
+import { type Deck, deckSchema } from "../pptx/deck-schema";
 
 type GeneratePptxProps = {
   userId: string;
   chatId: string;
+};
+
+const toSuccessMessage = (missingImageSlides: number[]): string => {
+  const success = "PPTX was generated and uploaded successfully.";
+  return missingImageSlides.length === 0
+    ? success
+    : `${success} The image could not be loaded on slide(s) ${missingImageSlides.join(", ")}, which show only the title and caption: tell the user.`;
 };
 
 export const generatePptxTool = ({ userId }: GeneratePptxProps) =>
@@ -34,12 +42,14 @@ Use when the user asks for a presentation, slides or a deck (e.g. "сделай 
           id,
           pptxUrl: undefined as string | undefined,
           title,
+          // The chat shows no card: the model is about to call again.
+          needsFix: true as boolean | undefined,
           content: `The presentation was not created. Fix these and call generatePptx again with the complete deck:\n${problems.join("\n")}`,
         };
       }
 
       try {
-        const buffer = await createPptxBuffer(deck);
+        const { buffer, missingImageSlides } = await createPptxBuffer(deck);
         const pptxUrl = await uploadGeneratedPptx(buffer);
 
         await saveDocument({
@@ -54,7 +64,8 @@ Use when the user asks for a presentation, slides or a deck (e.g. "сделай 
           id,
           pptxUrl,
           title,
-          content: "PPTX was generated and uploaded successfully.",
+          needsFix: undefined as boolean | undefined,
+          content: toSuccessMessage(missingImageSlides),
         };
       } catch (error) {
         console.error("Failed to generate PPTX", error);
@@ -62,6 +73,7 @@ Use when the user asks for a presentation, slides or a deck (e.g. "сделай 
           id,
           pptxUrl: undefined as string | undefined,
           title,
+          needsFix: undefined as boolean | undefined,
           content: "Failed to generate the PPTX presentation.",
         };
       }

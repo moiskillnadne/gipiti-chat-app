@@ -29,6 +29,7 @@ type ToolExecute = (
   pptxUrl: string | undefined;
   title: string;
   content: string;
+  needsFix?: boolean;
 }>;
 
 const runTool = (deck: Deck) => {
@@ -49,7 +50,10 @@ describe("generatePptxTool", () => {
     putMock.mockReset();
     saveDocumentMock.mockReset();
     createPptxBufferMock.mockReset();
-    createPptxBufferMock.mockResolvedValue(Buffer.from("pptx"));
+    createPptxBufferMock.mockResolvedValue({
+      buffer: Buffer.from("pptx"),
+      missingImageSlides: [],
+    });
     vi.spyOn(console, "error").mockImplementation(() => {
       // Silence the expected "Failed to generate" log in the failure case.
     });
@@ -83,7 +87,20 @@ describe("generatePptxTool", () => {
     const result = await runTool(DECK);
 
     expect(result.pptxUrl).toBeUndefined();
+    expect(result.needsFix).toBeUndefined();
     expect(saveDocumentMock).not.toHaveBeenCalled();
+  });
+
+  it("names the slides whose image is missing", async () => {
+    putMock.mockResolvedValue({ url: "https://blob.example/deck.pptx" });
+    createPptxBufferMock.mockResolvedValue({
+      buffer: Buffer.from("pptx"),
+      missingImageSlides: [2, 5],
+    });
+
+    const result = await runTool(DECK);
+
+    expect(result.content).toContain("slide(s) 2, 5");
   });
 
   it("tells the model what to fix and builds nothing for a bad slide", async () => {
@@ -94,6 +111,7 @@ describe("generatePptxTool", () => {
 
     expect(result.pptxUrl).toBeUndefined();
     expect(result.content).toContain("Slide 1:");
+    expect(result.needsFix).toBe(true);
     expect(createPptxBufferMock).not.toHaveBeenCalled();
     expect(putMock).not.toHaveBeenCalled();
   });

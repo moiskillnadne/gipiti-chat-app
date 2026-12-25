@@ -145,7 +145,7 @@ const isWellFormed = (xml: string): boolean => {
 };
 
 const build = async (deck: Deck): Promise<ZipArchive> =>
-  await jszip.loadAsync(await createPptxBuffer(deck));
+  await jszip.loadAsync((await createPptxBuffer(deck)).buffer);
 
 const readPart = async (zip: ZipArchive, name: string): Promise<string> =>
   await zip.file(name).async("string");
@@ -167,6 +167,32 @@ const findMalformedParts = async (zip: ZipArchive): Promise<string[]> => {
     )
   );
   return results.filter((name) => name !== null);
+};
+
+const WORKBOOK = /\.xlsx$/;
+const TABLE_PART = /^xl\/tables\/.*\.xml$/;
+const TABLE_REF = / ref="([^"]*)"/;
+const CELL_RANGE = /^[A-Z]+\d+:[A-Z]+\d+$/;
+const OVERRIDE_PART = /PartName="\/([^"]+)"/g;
+const PARAGRAPH = /<a:p>.*?<\/a:p>/gs;
+
+const paragraphsOf = (xml: string): string[][] =>
+  Array.from(xml.match(PARAGRAPH) ?? [], textsOf).filter(
+    (texts) => texts.length > 0
+  );
+
+const readTableRefs = async (zip: ZipArchive): Promise<string[]> => {
+  const workbooks = Object.keys(zip.files).filter((n) => WORKBOOK.test(n));
+  return await Promise.all(
+    workbooks.map(async (name) => {
+      const sheets = await jszip.loadAsync(
+        await zip.file(name).async("nodebuffer")
+      );
+      const table = Object.keys(sheets.files).find((n) => TABLE_PART.test(n));
+      const xml = await readPart(sheets, table ?? "");
+      return xml.match(TABLE_REF)?.[1] ?? "";
+    })
+  );
 };
 
 const hasPathKey = (value: unknown): boolean =>
@@ -217,6 +243,64 @@ describe("createPptxBuffer", () => {
     );
     expect(await readPart(zip, "docProps/core.xml")).toContain("Отчёт");
     expect(await findMalformedParts(zip)).toEqual([]);
+  });
+
+  it("writes parts that Keynote and PowerPoint accept", async () => {
+    const chart = SLIDES[5];
+
+    const zip = await build({
+      title: "D",
+      slides: [
+        ...SLIDES,
+        { ...chart, chartType: "line" },
+        { ...chart, chartType: "pie" },
+      ],
+    });
+
+    const refs = await readTableRefs(zip);
+    expect(refs).toHaveLength(3);
+    for (const ref of refs) {
+      expect(ref).toMatch(CELL_RANGE);
+    }
+    const types = await readPart(zip, "[Content_Types].xml");
+    const overrides = Array.from(
+      types.matchAll(OVERRIDE_PART),
+      ([, part]) => part
+    );
+    expect(overrides).toContain("ppt/slideMasters/slideMaster1.xml");
+    expect(overrides.filter((part) => !(part in zip.files))).toEqual([]);
+  });
+
+  it("gives every line of the notes and of a cell its paragraph", async () => {
+    const zip = await build({
+      title: "D",
+      slides: [
+        {
+          layout: "table",
+          title: "T",
+          tableHeader: ["a"],
+          tableRows: [["раз\r\nдва"]],
+          notes: "первая\nвторая & третья",
+        },
+      ],
+    });
+
+    expect(
+      paragraphsOf(await readPart(zip, "ppt/notesSlides/notesSlide1.xml"))
+    ).toEqual(expect.arrayContaining([["первая"], ["вторая &amp; третья"]]));
+    expect(paragraphsOf(await readSlide(zip, 1))).toEqual(
+      expect.arrayContaining([["раз"], ["два"]])
+    );
+  });
+
+  it("colours a single series in one colour", async () => {
+    const zip = await build({ title: "D", slides: [SLIDES[5]] });
+    const name = Object.keys(zip.files).find((n) => CHART_PART.test(n)) ?? "";
+
+    const xml = await readPart(zip, name);
+
+    expect(xml).toContain('val="C28A00"');
+    expect(xml).not.toContain('val="2F6FB0"');
   });
 
   it("numbers content slides but not title and section slides", async () => {
@@ -342,9 +426,13 @@ describe("createPptxBuffer", () => {
   it("keeps the title and caption when an image cannot be loaded", async () => {
     loadDocumentImagesMock.mockResolvedValue(new Map());
 
-    const zip = await build({ title: "D", slides: [SLIDES[6]] });
-    const xml = await readSlide(zip, 1);
+    const { buffer, missingImageSlides } = await createPptxBuffer({
+      title: "D",
+      slides: [SLIDES[0], SLIDES[6]],
+    });
+    const xml = await readSlide(await jszip.loadAsync(buffer), 2);
 
+    expect(missingImageSlides).toEqual([2]);
     expect(xml).not.toContain("<p:pic>");
     expect(textsOf(xml)).toEqual(expect.arrayContaining(["Фото", "Наш офис"]));
   });

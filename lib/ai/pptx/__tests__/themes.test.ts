@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { MAX_PIE_SLICES } from "../deck-schema";
+
 import { THEMES, type Theme } from "../themes";
 
 const channelLuminance = (value: number): number => {
@@ -25,6 +27,13 @@ const contrast = (first: string, second: string): number => {
 const MINIMUM_TEXT_CONTRAST = 4.5;
 
 describe("THEMES", () => {
+  it.each(Object.entries(THEMES))(
+    "%s has a colour of its own for every pie slice",
+    (_name, theme: Theme) => {
+      expect(new Set(theme.chartColors).size).toBe(MAX_PIE_SLICES);
+    }
+  );
+
   it.each(Object.entries(THEMES))(
     "%s keeps its text readable",
     (_name, theme: Theme) => {

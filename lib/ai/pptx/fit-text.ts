@@ -16,6 +16,7 @@ const POINTS_PER_INCH = 72;
 const FONT_SIZE_STEP = 2;
 const UPPERCASE_LETTER = /\p{Lu}/u;
 const WHITESPACE = /\s+/;
+const LINE_BREAK = /\r\n|\r|\n/;
 
 export type TextBox = {
   /** Width available to the text itself, in inches. */
@@ -27,29 +28,22 @@ export type FontRange = { max: number; min: number };
 
 export type FittedPages = { fontSize: number; pages: string[][] };
 
+const glyphWidthEm = (character: string): number =>
+  UPPERCASE_LETTER.test(character) ? UPPERCASE_GLYPH_WIDTH_EM : GLYPH_WIDTH_EM;
+
 const widthInEm = (text: string): number =>
   Array.from(text).reduce(
-    (total, character) =>
-      total +
-      (UPPERCASE_LETTER.test(character)
-        ? UPPERCASE_GLYPH_WIDTH_EM
-        : GLYPH_WIDTH_EM),
+    (total, character) => total + glyphWidthEm(character),
     0
   );
 
 const toWords = (text: string): string[] =>
   text.split(WHITESPACE).filter((word) => word.length > 0);
 
-/** Lines a paragraph takes after word wrapping. */
-export const countWrappedLines = (
-  text: string,
-  width: number,
-  fontSize: number
-): number => {
-  const lineEm = (width * POINTS_PER_INCH) / fontSize;
+const countLineWraps = (line: string, lineEm: number): number => {
   let lines = 1;
   let usedEm = 0;
-  for (const word of toWords(text)) {
+  for (const word of toWords(line)) {
     const wordEm = widthInEm(word);
     const neededEm = usedEm === 0 ? wordEm : usedEm + GLYPH_WIDTH_EM + wordEm;
     if (neededEm <= lineEm) {
@@ -67,6 +61,18 @@ export const countWrappedLines = (
   return lines;
 };
 
+/** Lines a text takes after word wrapping, its own line breaks included. */
+export const countWrappedLines = (
+  text: string,
+  width: number,
+  fontSize: number
+): number => {
+  const lineEm = (width * POINTS_PER_INCH) / fontSize;
+  return text
+    .split(LINE_BREAK)
+    .reduce((total, line) => total + countLineWraps(line, lineEm), 0);
+};
+
 export const lineHeightInches = (fontSize: number): number =>
   (fontSize * LINE_HEIGHT) / POINTS_PER_INCH;
 
@@ -78,7 +84,8 @@ const paragraphHeight = (
   countWrappedLines(text, width, fontSize) * lineHeightInches(fontSize) +
   (fontSize * PARAGRAPH_SPACING) / POINTS_PER_INCH;
 
-const totalHeight = (
+/** Estimated height of paragraphs stacked in a box of this width, in inches. */
+export const estimateHeight = (
   items: string[],
   width: number,
   fontSize: number
@@ -88,6 +95,12 @@ const totalHeight = (
     0
   );
 
+export const fitsBox = (
+  text: string,
+  { width, height }: TextBox,
+  fontSize: number
+): boolean => paragraphHeight(text, width, fontSize) <= height;
+
 /** The largest size in the range at which every list fits its box, else null. */
 export const findFittingSize = (
   lists: string[][],
@@ -96,7 +109,7 @@ export const findFittingSize = (
 ): number | null => {
   for (let size = max; size >= min; size -= FONT_SIZE_STEP) {
     const isFitting = lists.every(
-      (items) => totalHeight(items, box.width, size) <= box.height
+      (items) => estimateHeight(items, box.width, size) <= box.height
     );
     if (isFitting) {
       return size;
@@ -112,46 +125,62 @@ export const fitFontSize = (
   range: FontRange
 ): number => findFittingSize([[text]], box, range) ?? range.min;
 
-/** Longest prefix of `word` that fits the box, at least one character. */
+/** Longest prefix of an unbroken word that fits the box, at least one glyph. */
 const takeFittingPrefix = (
   word: string,
-  box: TextBox,
+  { width, height }: TextBox,
   fontSize: number
 ): number => {
-  const characters = Array.from(word);
-  let low = 1;
-  let high = characters.length;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    const prefix = characters.slice(0, middle).join("");
-    if (paragraphHeight(prefix, box.width, fontSize) <= box.height) {
-      low = middle;
-    } else {
-      high = middle - 1;
+  const spacing = (fontSize * PARAGRAPH_SPACING) / POINTS_PER_INCH;
+  const lineCount = Math.floor((height - spacing) / lineHeightInches(fontSize));
+  const availableEm =
+    (Math.max(1, lineCount) * width * POINTS_PER_INCH) / fontSize;
+  let usedEm = 0;
+  let length = 0;
+  for (const character of word) {
+    usedEm += glyphWidthEm(character);
+    if (length > 0 && usedEm > availableEm) {
+      break;
     }
+    length += character.length;
   }
-  return characters.slice(0, low).join("").length;
+  return length;
+};
+
+type Token = { word: string; separator: string };
+
+/** Words with what stood before each: a space or the line breaks. */
+const toTokens = (text: string): Token[] => {
+  const tokens: Token[] = [];
+  let breaks = "";
+  for (const line of text.split(LINE_BREAK)) {
+    for (const [index, word] of toWords(line).entries()) {
+      tokens.push({ word, separator: index === 0 ? breaks : " " });
+      breaks = "";
+    }
+    breaks += "\n";
+  }
+  return tokens;
 };
 
 /**
  * Cut a text that is taller than the box into pieces that each fit, at word
- * boundaries; only a word that alone overfills the box is cut inside.
+ * boundaries and keeping line breaks; only a word that alone overfills the box
+ * is cut inside.
  */
 export const splitLongText = (
   text: string,
   box: TextBox,
   fontSize: number
 ): string[] => {
-  const fits = (candidate: string): boolean =>
-    paragraphHeight(candidate, box.width, fontSize) <= box.height;
-  if (fits(text)) {
+  if (fitsBox(text, box, fontSize)) {
     return [text];
   }
   const chunks: string[] = [];
   let current = "";
-  for (const word of toWords(text)) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (fits(candidate)) {
+  for (const { word, separator } of toTokens(text)) {
+    const candidate = current ? `${current}${separator}${word}` : word;
+    if (fitsBox(candidate, box, fontSize)) {
       current = candidate;
       continue;
     }
@@ -159,7 +188,7 @@ export const splitLongText = (
       chunks.push(current);
     }
     let rest = word;
-    while (!fits(rest)) {
+    while (!fitsBox(rest, box, fontSize)) {
       // Never zero, so the loop ends even for a box lower than one line.
       const length = takeFittingPrefix(rest, box, fontSize);
       if (length >= rest.length) {
@@ -176,10 +205,12 @@ export const splitLongText = (
   return chunks;
 };
 
+/** Stops after `maxPages` + 1 pages: enough to tell that there are too many. */
 const paginate = (
   items: string[],
   box: TextBox,
-  fontSize: number
+  fontSize: number,
+  maxPages: number
 ): string[][] => {
   const pages: string[][] = [];
   let page: string[] = [];
@@ -192,6 +223,9 @@ const paginate = (
       pages.push(page);
       page = [];
       usedHeight = 0;
+      if (pages.length > maxPages) {
+        return pages;
+      }
     }
     page.push(item);
     usedHeight += height;
@@ -207,12 +241,13 @@ const paginate = (
 export const fitColumns = (
   columns: string[][],
   box: TextBox,
-  range: FontRange
+  range: FontRange,
+  maxPages = Number.POSITIVE_INFINITY
 ): { fontSize: number; pages: string[][][] } => {
   const fittingSize = findFittingSize(columns, box, range);
   const fontSize = fittingSize ?? range.min;
   const paged = columns.map((items) =>
-    fittingSize === null ? paginate(items, box, fontSize) : [items]
+    fittingSize === null ? paginate(items, box, fontSize, maxPages) : [items]
   );
   const pageCount = Math.max(...paged.map((pages) => pages.length));
   return {
@@ -227,8 +262,9 @@ export const fitColumns = (
 export const fitBullets = (
   items: string[],
   box: TextBox,
-  range: FontRange
+  range: FontRange,
+  maxPages?: number
 ): FittedPages => {
-  const { fontSize, pages } = fitColumns([items], box, range);
+  const { fontSize, pages } = fitColumns([items], box, range, maxPages);
   return { fontSize, pages: pages.map(([page]) => page) };
 };

@@ -8,7 +8,7 @@ import {
   type DocumentImageMap,
   loadDocumentImages,
 } from "../document-images";
-import type { Deck } from "./deck-schema";
+import { type Deck, MAX_OUTPUT_PAGES } from "./deck-schema";
 import { TABLE_CELL_MARGIN } from "./fit-table";
 import { PARAGRAPH_SPACING } from "./fit-text";
 import {
@@ -71,8 +71,7 @@ const addList = (
   theme: Theme
 ): void => {
   const paragraphs = items.map((item, index) => ({
-    // A line break inside an item would start a bullet of its own.
-    text: item.replace(/\s*[\r\n]+\s*/g, " "),
+    text: item,
     options: {
       bullet: { indent: BULLET_INDENT_POINTS },
       breakLine: index < items.length - 1,
@@ -119,7 +118,11 @@ const addChart = (slide: Slide, chart: ChartBlock, theme: Theme): void => {
   slide.addChart(chart.type, data, {
     ...chart.rect,
     barDir: "col",
-    chartColors: theme.chartColors,
+    // Several colours on a single series would paint every bar differently.
+    chartColors:
+      isPie || chart.series.length > 1
+        ? theme.chartColors
+        : theme.chartColors.slice(0, 1),
     showLegend: isPie || chart.series.length > 1,
     legendPos: isPie ? "r" : "b",
     legendFontFace: FONT,
@@ -181,10 +184,11 @@ const addPage = (
   });
   addTitle(slide, page.title, theme);
   for (const block of page.texts) {
-    const color = block.isMuted ? theme.muted : theme.text;
+    const isHeading = block.role === "column title";
+    const color = isHeading ? theme.text : theme.muted;
     slide.addText(block.text, {
       ...textOptions(block.rect, block.fontSize, color),
-      bold: !block.isMuted,
+      bold: isHeading,
       valign: "top",
     });
   }
@@ -225,14 +229,23 @@ const defineMasters = (pptx: PptxGenJS, theme: Theme): void => {
   });
 };
 
+export type PptxResult = {
+  buffer: Buffer;
+  /** Numbers of the slides whose image could not be loaded. */
+  missingImageSlides: number[];
+};
+
 /**
- * Render a deck to a .pptx Buffer with editable text, tables and charts. The
- * deck must have passed `findDeckProblems`.
+ * Render a deck to a .pptx with editable text, tables and charts. The deck
+ * must have passed `findDeckProblems`.
  */
-export const createPptxBuffer = async (deck: Deck): Promise<Buffer> => {
+export const createPptxBuffer = async (deck: Deck): Promise<PptxResult> => {
   const safeDeck = sanitizeDeck(deck);
   const theme = THEMES[safeDeck.theme ?? "light"];
   const pages = planPages(safeDeck);
+  if (pages.length > MAX_OUTPUT_PAGES) {
+    throw new RangeError("The deck takes too many slides");
+  }
   const images = await loadDocumentImages(
     pages.flatMap((page) => (page.image ? [page.image.url] : []))
   );
@@ -251,5 +264,8 @@ export const createPptxBuffer = async (deck: Deck): Promise<Buffer> => {
   if (!Buffer.isBuffer(output)) {
     throw new TypeError("pptxgenjs did not return a Buffer");
   }
-  return output;
+  const missingImageSlides = pages.flatMap((page, index) =>
+    page.image && !images.has(page.image.url) ? [index + 1] : []
+  );
+  return { buffer: output, missingImageSlides };
 };

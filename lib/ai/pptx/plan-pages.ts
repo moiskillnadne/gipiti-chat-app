@@ -4,7 +4,13 @@
  * drawing is in `create-pptx-buffer.ts`.
  */
 
-import type { ChartSeries, ChartType, Deck, DeckSlide } from "./deck-schema";
+import {
+  type ChartSeries,
+  type ChartType,
+  type Deck,
+  type DeckSlide,
+  MAX_OUTPUT_PAGES,
+} from "./deck-schema";
 import { paginateTable } from "./fit-table";
 import {
   type FontRange,
@@ -26,6 +32,7 @@ export type TableBlock = {
   rect: Rect;
   columnWidths: number[];
   fontSize: number;
+  bodyLines: number;
 };
 
 export type ChartBlock = {
@@ -37,17 +44,22 @@ export type ChartBlock = {
 
 export type ImageBlock = { url: string; altText: string; rect: Rect };
 
-export type SlidePage = {
+export type TextRole = "subtitle" | "column title" | "caption";
+
+type PlannedPage = {
   kind: "cover" | "content";
   title: TextBlock;
   /** Subtitle, column titles and captions. */
-  texts: (TextBlock & { isMuted: boolean })[];
+  texts: (TextBlock & { role: TextRole })[];
   lists: ListBlock[];
   table?: TableBlock;
   chart?: ChartBlock;
   image?: ImageBlock;
   notes?: string;
 };
+
+/** A slide of the file, and which slide of the deck it shows. */
+export type SlidePage = PlannedPage & { slideIndex: number };
 
 export const BULLET_INDENT_POINTS = 22;
 export const TABLE_FONT_SIZE = 14;
@@ -60,6 +72,7 @@ const COLUMN_WIDTH = 5.75;
 const COLUMN_TITLE_HEIGHT = 0.6;
 const CAPTION_HEIGHT = 0.6;
 const BULLET_INDENT_INCHES = BULLET_INDENT_POINTS / 72;
+const LINE_BREAKS = /\s*[\r\n]+\s*/g;
 
 const BODY_FONT: FontRange = { max: 24, min: 16 };
 const CONTENT_TITLE_FONT: FontRange = { max: 32, min: 18 };
@@ -94,14 +107,20 @@ const listBox = (rect: Rect): { width: number; height: number } => ({
   height: rect.h,
 });
 
-const contentPage = (slide: DeckSlide): SlidePage => ({
+/** A line break inside a bullet would start a bullet of its own. */
+const toListItems = (items: string[] = []): string[] =>
+  items
+    .map((item) => item.replace(LINE_BREAKS, " ").trim())
+    .filter((item) => item.length > 0);
+
+const contentPage = (slide: DeckSlide): PlannedPage => ({
   kind: "content",
   title: toTextBlock(slide.title, TITLE_RECT, CONTENT_TITLE_FONT),
   texts: [],
   lists: [],
 });
 
-const planCover = (slide: DeckSlide): SlidePage[] => [
+const planCover = (slide: DeckSlide): PlannedPage[] => [
   {
     kind: "cover",
     title: toTextBlock(slide.title, COVER_TITLE_RECT, COVER_TITLE_FONT),
@@ -109,7 +128,7 @@ const planCover = (slide: DeckSlide): SlidePage[] => [
       ? [
           {
             ...toTextBlock(slide.subtitle, SUBTITLE_RECT, SUBTITLE_FONT),
-            isMuted: true,
+            role: "subtitle",
           },
         ]
       : [],
@@ -117,12 +136,13 @@ const planCover = (slide: DeckSlide): SlidePage[] => [
   },
 ];
 
-const planBullets = (slide: DeckSlide): SlidePage[] => {
+const planBullets = (slide: DeckSlide, maxPages: number): PlannedPage[] => {
   const rect = bodyRect(BODY_TOP, BODY_BOTTOM);
   const { fontSize, pages } = fitBullets(
-    slide.bullets ?? [],
+    toListItems(slide.bullets),
     listBox(rect),
-    BODY_FONT
+    BODY_FONT,
+    maxPages
   );
   return pages.map((items) => ({
     ...contentPage(slide),
@@ -130,7 +150,7 @@ const planBullets = (slide: DeckSlide): SlidePage[] => {
   }));
 };
 
-const planColumns = (slide: DeckSlide): SlidePage[] => {
+const planColumns = (slide: DeckSlide, maxPages: number): PlannedPage[] => {
   const headings = [slide.leftTitle, slide.rightTitle];
   const top = headings.some(Boolean)
     ? BODY_TOP + COLUMN_TITLE_HEIGHT
@@ -141,11 +161,12 @@ const planColumns = (slide: DeckSlide): SlidePage[] => {
     w: COLUMN_WIDTH,
   }));
   const { fontSize, pages } = fitColumns(
-    [slide.leftBullets ?? [], slide.rightBullets ?? []],
+    [toListItems(slide.leftBullets), toListItems(slide.rightBullets)],
     listBox(rects[0]),
-    BODY_FONT
+    BODY_FONT,
+    maxPages
   );
-  const texts = headings.flatMap((heading, column) =>
+  const texts: PlannedPage["texts"] = headings.flatMap((heading, column) =>
     heading
       ? [
           {
@@ -154,7 +175,7 @@ const planColumns = (slide: DeckSlide): SlidePage[] => {
               { ...rects[column], y: BODY_TOP, h: COLUMN_TITLE_HEIGHT - 0.1 },
               COLUMN_TITLE_FONT
             ),
-            isMuted: false,
+            role: "column title" as const,
           },
         ]
       : []
@@ -169,7 +190,7 @@ const planColumns = (slide: DeckSlide): SlidePage[] => {
 };
 
 /** The caption line under a table, chart or image, and the space above it. */
-const withCaption = (slide: DeckSlide): { rect: Rect; page: SlidePage } => {
+const withCaption = (slide: DeckSlide): { rect: Rect; page: PlannedPage } => {
   const page = contentPage(slide);
   if (!slide.caption) {
     return { rect: bodyRect(BODY_TOP, BODY_BOTTOM), page };
@@ -182,21 +203,22 @@ const withCaption = (slide: DeckSlide): { rect: Rect; page: SlidePage } => {
   page.texts = [
     {
       ...toTextBlock(slide.caption, captionRect, CAPTION_FONT),
-      isMuted: true,
+      role: "caption",
     },
   ];
   return { rect, page };
 };
 
-const planTable = (slide: DeckSlide): SlidePage[] => {
+const planTable = (slide: DeckSlide, maxPages: number): PlannedPage[] => {
   const { rect, page } = withCaption(slide);
   const header = slide.tableHeader ?? [];
-  const { columnWidths, pages } = paginateTable({
+  const { columnWidths, pages, bodyLines } = paginateTable({
     header,
     rows: slide.tableRows ?? [],
     width: rect.w,
     height: rect.h,
     fontSize: TABLE_FONT_SIZE,
+    maxPages,
   });
   return pages.map((rows) => ({
     ...page,
@@ -206,11 +228,12 @@ const planTable = (slide: DeckSlide): SlidePage[] => {
       rect,
       columnWidths,
       fontSize: TABLE_FONT_SIZE,
+      bodyLines,
     },
   }));
 };
 
-const planChart = (slide: DeckSlide): SlidePage[] => {
+const planChart = (slide: DeckSlide): PlannedPage[] => {
   const { rect, page } = withCaption(slide);
   return [
     {
@@ -225,7 +248,7 @@ const planChart = (slide: DeckSlide): SlidePage[] => {
   ];
 };
 
-const planImage = (slide: DeckSlide): SlidePage[] => {
+const planImage = (slide: DeckSlide): PlannedPage[] => {
   const { rect, page } = withCaption(slide);
   return [
     {
@@ -239,21 +262,36 @@ const planImage = (slide: DeckSlide): SlidePage[] => {
   ];
 };
 
-const PLANNERS: Record<DeckSlide["layout"], (slide: DeckSlide) => SlidePage[]> =
-  {
-    title: planCover,
-    section: planCover,
-    bullets: planBullets,
-    two_columns: planColumns,
-    table: planTable,
-    chart: planChart,
-    image: planImage,
-  };
+type Planner = (slide: DeckSlide, maxPages: number) => PlannedPage[];
 
-/** Notes belong to the first page of a slide that continues. */
-export const planPages = ({ slides }: Deck): SlidePage[] =>
-  slides.flatMap((slide) =>
-    PLANNERS[slide.layout](slide).map((page, index) =>
-      index === 0 && slide.notes ? { ...page, notes: slide.notes } : page
-    )
-  );
+const PLANNERS: Record<DeckSlide["layout"], Planner> = {
+  title: planCover,
+  section: planCover,
+  bullets: planBullets,
+  two_columns: planColumns,
+  table: planTable,
+  chart: planChart,
+  image: planImage,
+};
+
+/**
+ * Notes belong to the first page of a slide that continues. Planning stops
+ * once there are more than `MAX_OUTPUT_PAGES` pages.
+ */
+export const planPages = ({ slides }: Deck): SlidePage[] => {
+  const pages: SlidePage[] = [];
+  for (const [slideIndex, slide] of slides.entries()) {
+    const planned = PLANNERS[slide.layout](
+      slide,
+      MAX_OUTPUT_PAGES - pages.length
+    );
+    for (const [index, page] of planned.entries()) {
+      const notes = index === 0 ? slide.notes : undefined;
+      pages.push({ ...page, ...(notes ? { notes } : {}), slideIndex });
+    }
+    if (pages.length > MAX_OUTPUT_PAGES) {
+      break;
+    }
+  }
+  return pages;
+};
