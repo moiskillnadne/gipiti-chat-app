@@ -28,6 +28,10 @@ export const analyticsEventSchemas = {
   project_created: z.strictObject({
     template: z.enum(["empty", "coursework", "blog", "legal"]),
   }),
+  chat_moved_to_project: z.strictObject({
+    direction: z.enum(["in", "out", "between"]),
+  }),
+  project_chat_started: z.strictObject({}),
   message_sent: z.strictObject({
     modelId: z.string().max(128),
     mode: z.enum(["text", "image", "video"]),

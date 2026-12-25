@@ -859,7 +859,8 @@
         "search": "Поиск в интернете",
         "searchHint": "Модель сама решит, когда искать",
         "searchOff": "Поиск выключен, включить",
-        "withoutProject": "Без проекта"
+        "withoutProject": "Без проекта",
+        "openProject": "Открыть проект"
       },
       "searchStyles": "Поиск стилей...",
       "searchProjects": "Поиск проектов...",
@@ -998,13 +999,24 @@
       "endOfHistory": "Вы достигли конца истории чатов.",
       "loadingChats": "Загрузка чатов...",
       "deleteChatDialogTitle": "Вы абсолютно уверены?",
-      "deleteChatDialogDescription": "Это действие не может быть отменено. Это навсегда удалит ваш чат и удалит его с наших серверов."
+      "deleteChatDialogDescription": "Это действие не может быть отменено. Это навсегда удалит ваш чат и удалит его с наших серверов.",
+      "moveToProject": "Перенести в проект",
+      "moveDialogTitle": "Проект для чата",
+      "pinnedProjects": "Закреплённые проекты",
+      "chatProject": "Проект чата",
+      "allProjects": "Все проекты",
+      "projectMark": "Проект {name}"
     },
     "models": {
       "selectModel": "Выбрать модель",
       "currentModel": "Текущая модель",
       "imageGenerationModel": "Модель генерации изображений",
       "videoGenerationModel": "Модель генерации видео"
+    },
+    "projectMove": {
+      "notFound": "Чат или проект уже удалён",
+      "archived": "Проект в архиве, перенести в него нельзя",
+      "failed": "Не удалось перенести чат"
     },
     "tools": {
       "run": {

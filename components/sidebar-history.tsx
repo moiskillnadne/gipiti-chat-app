@@ -1,9 +1,12 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import type { User } from "next-auth";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { getApiErrorMessageKey } from "@/client/shared/api/errors";
+import { getChatIdOfPath } from "@/components/projects/chat/address";
+import { MoveChatDialog } from "@/components/projects/move/move-chat-dialog";
+import { useHistoryProjects } from "@/components/projects/sidebar/use-history-projects";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,6 +23,7 @@ import {
   SidebarMenu,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { useIsProjectsRedesign } from "@/contexts/projects-redesign-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { HistorySentinel } from "./history-sentinel";
 import { LoaderIcon } from "./icons";
@@ -37,7 +41,12 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
   const tCommon = useTranslations("common.buttons");
   const tErrors = useTranslations("errors");
   const { setOpenMobile } = useSidebar();
-  const { id } = useParams();
+  const params = useParams();
+  const pathname = usePathname();
+  const isProjectsRedesign = useIsProjectsRedesign();
+  // On `/projects/<id>` the parameter is a project, and a new chat takes its
+  // address without a navigation: the redesign reads the path.
+  const id = isProjectsRedesign ? getChatIdOfPath(pathname) : params.id;
   const router = useRouter();
   const stableNow = useMemo(() => new Date(), []);
   const {
@@ -51,19 +60,27 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
 
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [movedChatId, setMovedChatId] = useState<string | null>(null);
+  const moveReturnFocusRef = useRef<HTMLElement | null>(null);
+  const openMoveDialog = useCallback(
+    (chatId: string, menuButton: HTMLButtonElement | null): void => {
+      moveReturnFocusRef.current = menuButton;
+      setMovedChatId(chatId);
+    },
+    []
+  );
 
   // Empty only when nothing is left to load: older pages keep the list.
   const hasEmptyChatHistory =
     pages.every((page) => page.items.length === 0) && hasReachedEnd;
 
+  const chats = useMemo(() => pages.flatMap((page) => page.items), [pages]);
   const groupedChats = useMemo(
-    () =>
-      groupChatsByDate(
-        pages.flatMap((page) => page.items),
-        stableNow
-      ),
-    [pages, stableNow]
+    () => groupChatsByDate(chats, stableNow),
+    [chats, stableNow]
   );
+  const projectsById = useHistoryProjects(chats, isProjectsRedesign);
+  const movedChat = chats.find((chat) => chat.id === movedChatId);
 
   const handleDelete = () => {
     if (deleteId) {
@@ -154,6 +171,8 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
                           setDeleteId(chatId);
                           setShowDeleteDialog(true);
                         }}
+                        onMove={isProjectsRedesign ? openMoveDialog : undefined}
+                        project={projectsById.get(chat.projectId ?? "")}
                         setOpenMobile={setOpenMobile}
                       />
                     ))}
@@ -177,6 +196,15 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
           )}
         </SidebarGroupContent>
       </SidebarGroup>
+
+      {movedChat ? (
+        <MoveChatDialog
+          chatId={movedChat.id}
+          onClose={() => setMovedChatId(null)}
+          projectId={movedChat.projectId}
+          returnFocusRef={moveReturnFocusRef}
+        />
+      ) : null}
 
       <AlertDialog onOpenChange={setShowDeleteDialog} open={showDeleteDialog}>
         <AlertDialogContent>

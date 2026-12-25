@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useSWRConfig } from "swr";
 import useSWRInfinite from "swr/infinite";
 import {
   getApiErrorCode,
@@ -11,6 +12,7 @@ import { api } from "@/client/shared/api/orpc-client";
 import {
   type ChatHistoryKey,
   getChatHistoryKey,
+  isProjectChatsKey,
 } from "@/client/shared/api/swr-keys";
 import type { ChatListDto } from "@/client/shared/api/types";
 import { useTranslations } from "@/lib/i18n/translate";
@@ -54,6 +56,7 @@ export const useChatHistory = (): ChatHistory => {
     isLoading,
     mutate,
   } = useSWRInfinite(getChatHistoryKey, fetchChatPage, { fallbackData: [] });
+  const { mutate: mutateAll } = useSWRConfig();
   // A second delete of a chat whose request is in flight is ignored.
   const inFlightIds = useRef<Set<string>>(new Set());
   const [isSentinelInView, setSentinelInView] = useState(false);
@@ -135,9 +138,10 @@ export const useChatHistory = (): ChatHistory => {
         await mutate();
       } finally {
         inFlightIds.current.delete(chatId);
+        mutateAll(isProjectChatsKey);
       }
     },
-    [data, mutate, t, tErrors]
+    [data, mutate, mutateAll, t, tErrors]
   );
 
   return {
