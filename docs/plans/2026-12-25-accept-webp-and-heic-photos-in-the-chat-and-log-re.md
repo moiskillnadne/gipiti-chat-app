@@ -78,8 +78,10 @@ it once the new log shows how often HEIC is refused.
      a 413, because the size is checked before the type: «Не удалось открыть «{name}» в этом браузере.
      Сохраните картинку в JPEG или PNG и прикрепите снова.» (changed after the review: one text for
      every format instead of a HEIC one)
-5. **Picker.** `accept` stays as it is. Adding HEIC to it brings nothing on iPhones and could stop
-   the system's own conversion.
+5. **Picker.** `accept` stays as it is (owner's decision after the simulator test below). Listing HEIC
+   would not stop iOS from converting gallery photos, as first assumed, and would let a HEIC be
+   picked from the Files app, where it is greyed out now. It would also offer HEIC in browsers that
+   cannot open it.
 6. **Landing copy.** The video landings say "WebP не подойдёт" or name only JPEG and PNG
    (`video-meta.ts`, `video-klingai.ts`, `video-bytedance.ts`, `video-google.ts`), which stops being
    true. Say JPEG, PNG or WebP.
@@ -107,6 +109,9 @@ Log line and its tests, then converter, wiring, texts, landing copy, docs. One P
 - Real browsers: run the converter in Playwright WebKit and Chromium on WebP, transparent WebP, HEIC
   and a picture over 4096 px.
 - e2e in `tests/e2e/chat-input.test.ts`: attach a WebP and check `POST /uploads` says `image/jpeg`.
+- iPhone 17 simulator, iOS 26.5, Safari (done 2026-12-25): a gallery HEIC arrives as JPEG, converted by
+  iOS; a gallery WebP arrives as `image/webp` and is converted by our code; both upload. With HEIC
+  added to `accept` locally, a HEIC from Files was converted by our code and uploaded.
 - `pnpm check` green, then a review by the `review` agent before the PR.
 - After the deploy: search the Vercel logs for `[uploads] type refused`, and compare the 415 count in
   nginx after a week.
