@@ -31,7 +31,7 @@ export type FittedPages = { fontSize: number; pages: string[][] };
 const glyphWidthEm = (character: string): number =>
   UPPERCASE_LETTER.test(character) ? UPPERCASE_GLYPH_WIDTH_EM : GLYPH_WIDTH_EM;
 
-const widthInEm = (text: string): number =>
+export const widthInEm = (text: string): number =>
   Array.from(text).reduce(
     (total, character) => total + glyphWidthEm(character),
     0

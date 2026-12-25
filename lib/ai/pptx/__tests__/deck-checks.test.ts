@@ -325,16 +325,6 @@ describe("findDeckProblems", () => {
       "negative",
     ],
     [
-      "a table row longer than its header",
-      {
-        layout: "table",
-        title: "T",
-        tableHeader: ["a"],
-        tableRows: [["1", "2"]],
-      },
-      "more cells than the 1 header columns",
-    ],
-    [
       "a table without rows",
       { layout: "table", title: "T", tableHeader: ["a"] },
       "needs tableHeader and tableRows",
@@ -344,15 +334,48 @@ describe("findDeckProblems", () => {
       { layout: "image", title: "T" },
       "needs imageUrl",
     ],
-    [
-      "bullets on a title slide, which would be lost",
-      { layout: "title", title: "T", bullets: ["x"] },
-      'move it to a "bullets" slide',
-    ],
   ])("reports %s", (_name, target, message) => {
     const problems = problemsOf(target);
 
     expect(problems.join("\n")).toContain(message);
     expect(problems[0]).toContain("Slide 1:");
+  });
+});
+
+describe("findDeckProblems report", () => {
+  const badChart: DeckSlide = {
+    layout: "chart",
+    title: "T",
+    chartType: "bar",
+  };
+
+  it("says how many problems it left out", () => {
+    const problems = problemsOf(...new Array<DeckSlide>(13).fill(badChart));
+
+    expect(problems).toHaveLength(11);
+    expect(problems.at(-1)).toBe("And 3 more problems like these.");
+  });
+
+  it("checks the fit of the other slides in the same call", () => {
+    const problems = problemsOf(badChart, {
+      layout: "title",
+      title: "a\n".repeat(20),
+    });
+
+    expect(problems).toEqual([
+      expect.stringContaining("Slide 1: a chart slide needs"),
+      "Slide 2: the title does not fit the slide; shorten it.",
+    ]);
+  });
+
+  it("checks a table put on a slide of another layout", () => {
+    const problems = problemsOf({
+      layout: "title",
+      title: "T",
+      tableHeader: ["a"],
+      tableRows: [new Array(7).fill("x")],
+    });
+
+    expect(problems).toEqual(["Slide 1: a table takes at most 6 columns."]);
   });
 });

@@ -119,6 +119,7 @@ const INNER_MARGIN = /lIns="[1-9]/;
 const SHAPE_LEFT = /<a:off x="(\d+)"/g;
 const PICTURE_SIZE = /<p:pic>.*<a:ext cx="(\d+)" cy="(\d+)"/s;
 const XML_DECLARATION = /<\?xml[^>]*\?>/;
+const LAYOUT_NAME = /slideLayout\d+\.xml/;
 const TEXT_RUN = /<a:t>([^<]*)<\/a:t>/g;
 const BARE_AMPERSAND = /&(?!amp;|lt;|gt;|quot;|apos;|#)/;
 const ILLEGAL_IN_XML =
@@ -301,6 +302,67 @@ describe("createPptxBuffer", () => {
 
     expect(xml).toContain('val="C28A00"');
     expect(xml).not.toContain('val="2F6FB0"');
+  });
+
+  it("is yellow only on title and section slides in the color theme", async () => {
+    const zip = await build({ title: "D", theme: "color", slides: SLIDES });
+
+    // The background sits in the layout each slide refers to.
+    const backgrounds = await Promise.all(
+      [1, 2, 3].map(async (number) => {
+        const rels = await readPart(
+          zip,
+          `ppt/slides/_rels/slide${number}.xml.rels`
+        );
+        const [layout] = rels.match(LAYOUT_NAME) ?? [""];
+        return await readPart(zip, `ppt/slideLayouts/${layout}`);
+      })
+    );
+    expect(backgrounds.map((xml) => xml.includes("F7CF3C"))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it("draws an empty bullets slide as a section slide", async () => {
+    const zip = await build({
+      title: "D",
+      slides: [{ layout: "bullets", title: "Пусто" }],
+    });
+
+    expect(await readSlide(zip, 1)).not.toContain('type="slidenum"');
+  });
+
+  it("fills padded header cells and names unnamed series", async () => {
+    const zip = await build({
+      title: "D",
+      slides: [
+        {
+          layout: "table",
+          title: "T",
+          tableHeader: ["a"],
+          tableRows: [["1", "2"]],
+        },
+        {
+          layout: "chart",
+          title: "C",
+          chartType: "bar",
+          chartLabels: ["x"],
+          chartSeries: [
+            { name: "", values: [1] },
+            { name: "", values: [2] },
+          ],
+        },
+      ],
+    });
+
+    const fills = (await readSlide(zip, 1)).split('val="F8E7A0"').length - 1;
+    expect(fills).toBe(2);
+    const name = Object.keys(zip.files).find((n) => CHART_PART.test(n)) ?? "";
+    const xml = await readPart(zip, name);
+    expect(xml).toContain("<c:v>1</c:v>");
+    expect(xml).toContain("<c:v>2</c:v>");
   });
 
   it("numbers content slides but not title and section slides", async () => {

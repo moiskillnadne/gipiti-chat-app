@@ -34,10 +34,11 @@ const overflowingPages = (
 const tableHeight = (
   header: string[],
   rows: string[][],
-  columnWidths: number[]
+  columnWidths: number[],
+  fontSize: number
 ): number =>
   [header, ...rows].reduce(
-    (height, row) => height + estimateRowHeight(row, columnWidths, 14),
+    (height, row) => height + estimateRowHeight(row, columnWidths, fontSize),
     0
   );
 
@@ -178,7 +179,50 @@ describe("estimates", () => {
 });
 
 describe("paginateTable", () => {
-  const table = { width: 11.93, height: 4.95, fontSize: 14 };
+  const table = { width: 11.93, height: 4.95 };
+
+  it("uses a large font for a small table", () => {
+    const { fontSize, rowHeights } = paginateTable({
+      ...table,
+      header: ["Год", "Выручка"],
+      rows: [
+        ["2025", "10"],
+        ["2026", "20"],
+        ["2027", "30"],
+      ],
+    });
+
+    expect(fontSize).toBe(20);
+    expect(Math.min(...rowHeights[0])).toBeGreaterThan(0.5);
+  });
+
+  it("shrinks the font before it takes another slide", () => {
+    const rows = Array.from({ length: 11 }, (_, index) => [`${index}`, "x"]);
+
+    const { fontSize, pages } = paginateTable({
+      ...table,
+      header: ["a", "b"],
+      rows,
+    });
+
+    expect(pages).toHaveLength(1);
+    expect(fontSize).toBeLessThan(20);
+    expect(fontSize).toBeGreaterThanOrEqual(12);
+  });
+
+  it("makes every column as wide as its longest word", () => {
+    const long = sentence(1).repeat(3);
+
+    const { columnWidths, fontSize, pages } = paginateTable({
+      ...table,
+      header: ["Год", "Комментарий", "Ещё", "Итог"],
+      rows: [["2026", long, long, long]],
+    });
+
+    expect(countWrappedLines("2026", columnWidths[0] - 0.2, fontSize)).toBe(1);
+    expect(columnWidths[0]).toBeGreaterThan((4 * 0.6 * fontSize) / 72 + 0.2);
+    expect(pages).toHaveLength(1);
+  });
 
   it("splits long tables by rows and keeps every row", () => {
     const rows = Array.from({ length: 30 }, (_, index) => [`${index}`, "x"]);
@@ -209,12 +253,16 @@ describe("paginateTable", () => {
     const header = ["a", "b"];
     const rows = Array.from({ length: 12 }, () => [cell, "x"]);
 
-    const { pages, columnWidths } = paginateTable({ ...table, header, rows });
+    const { pages, columnWidths, fontSize } = paginateTable({
+      ...table,
+      header,
+      rows,
+    });
 
     for (const page of pages) {
-      expect(tableHeight(header, page, columnWidths)).toBeLessThanOrEqual(
-        table.height
-      );
+      expect(
+        tableHeight(header, page, columnWidths, fontSize)
+      ).toBeLessThanOrEqual(table.height);
     }
     expect(squash(pages.flat().map(([first]) => first))).toBe(
       squash(rows.map(([first]) => first))

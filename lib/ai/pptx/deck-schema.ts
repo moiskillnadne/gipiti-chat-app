@@ -55,15 +55,18 @@ const slideSchema = z.object({
   chartSeries: z
     .array(z.object({ name: z.string(), values: z.array(z.number()) }))
     .optional()
-    .describe("one value per chartLabels item; pie takes one series"),
+    .describe("one value per label; pie: one series"),
   imageUrl: z.string().optional().describe("image slide"),
   caption: z.string().optional().describe("table, chart and image slides"),
   notes: z.string().optional().describe("speaker notes"),
 });
 
 const deckObjectSchema = z.object({
-  title: z.string().describe("Short presentation name (used as file name)."),
-  theme: z.enum(THEME_NAMES).optional().describe("default: light"),
+  title: z.string().describe("Short file name."),
+  theme: z
+    .enum(THEME_NAMES)
+    .optional()
+    .describe("light unless the user asks for another look"),
   slides: z.array(slideSchema).describe(`1 to ${MAX_SLIDES} slides`),
 });
 

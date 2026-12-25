@@ -27,6 +27,12 @@ const contrast = (first: string, second: string): number => {
 const MINIMUM_TEXT_CONTRAST = 4.5;
 
 describe("THEMES", () => {
+  it("keeps the content slides of the color theme white", () => {
+    expect(THEMES.color.background).toBe("FFFFFF");
+    expect(THEMES.color.cover.background).not.toBe("FFFFFF");
+    expect(THEMES.color.chartColors).not.toContain("FFFFFF");
+  });
+
   it.each(Object.entries(THEMES))(
     "%s has a colour of its own for every pie slice",
     (_name, theme: Theme) => {
@@ -41,6 +47,8 @@ describe("THEMES", () => {
         [theme.text, theme.background],
         [theme.muted, theme.background],
         [theme.tableHeaderText, theme.tableHeaderFill],
+        [theme.cover.text, theme.cover.background],
+        [theme.cover.muted, theme.cover.background],
       ];
 
       for (const [foreground, background] of pairs) {

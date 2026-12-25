@@ -4,6 +4,7 @@
  * drawing is in `create-pptx-buffer.ts`.
  */
 
+import { arrangeSlide } from "./arrange-slide";
 import {
   type ChartSeries,
   type ChartType,
@@ -31,6 +32,8 @@ export type TableBlock = {
   rows: string[][];
   rect: Rect;
   columnWidths: number[];
+  /** The header's height and then each row's. */
+  rowHeights: number[];
   fontSize: number;
   bodyLines: number;
 };
@@ -62,7 +65,6 @@ type PlannedPage = {
 export type SlidePage = PlannedPage & { slideIndex: number };
 
 export const BULLET_INDENT_POINTS = 22;
-export const TABLE_FONT_SIZE = 14;
 
 const LEFT = 0.7;
 const WIDTH = 11.93;
@@ -212,22 +214,23 @@ const withCaption = (slide: DeckSlide): { rect: Rect; page: PlannedPage } => {
 const planTable = (slide: DeckSlide, maxPages: number): PlannedPage[] => {
   const { rect, page } = withCaption(slide);
   const header = slide.tableHeader ?? [];
-  const { columnWidths, pages, bodyLines } = paginateTable({
-    header,
-    rows: slide.tableRows ?? [],
-    width: rect.w,
-    height: rect.h,
-    fontSize: TABLE_FONT_SIZE,
-    maxPages,
-  });
-  return pages.map((rows) => ({
+  const { columnWidths, pages, rowHeights, fontSize, bodyLines } =
+    paginateTable({
+      header,
+      rows: slide.tableRows ?? [],
+      width: rect.w,
+      height: rect.h,
+      maxPages,
+    });
+  return pages.map((rows, index) => ({
     ...page,
     table: {
       header,
       rows,
       rect,
       columnWidths,
-      fontSize: TABLE_FONT_SIZE,
+      rowHeights: rowHeights[index],
+      fontSize,
       bodyLines,
     },
   }));
@@ -275,22 +278,32 @@ const PLANNERS: Record<DeckSlide["layout"], Planner> = {
 };
 
 /**
- * Notes belong to the first page of a slide that continues. Planning stops
- * once there are more than `MAX_OUTPUT_PAGES` pages.
+ * Notes belong to the first page of a slide, however many pages show it.
+ * Planning stops once there are more than `MAX_OUTPUT_PAGES` pages. Slides in
+ * `skipped` are left out and keep their numbers.
  */
-export const planPages = ({ slides }: Deck): SlidePage[] => {
+export const planPages = (
+  { slides }: Deck,
+  skipped: ReadonlySet<number> = new Set()
+): SlidePage[] => {
   const pages: SlidePage[] = [];
   for (const [slideIndex, slide] of slides.entries()) {
-    const planned = PLANNERS[slide.layout](
-      slide,
-      MAX_OUTPUT_PAGES - pages.length
-    );
-    for (const [index, page] of planned.entries()) {
-      const notes = index === 0 ? slide.notes : undefined;
-      pages.push({ ...page, ...(notes ? { notes } : {}), slideIndex });
+    if (skipped.has(slideIndex)) {
+      continue;
     }
-    if (pages.length > MAX_OUTPUT_PAGES) {
-      break;
+    let notes = slide.notes;
+    for (const part of arrangeSlide(slide)) {
+      const planned = PLANNERS[part.layout](
+        part,
+        MAX_OUTPUT_PAGES - pages.length
+      );
+      for (const page of planned) {
+        pages.push({ ...page, ...(notes ? { notes } : {}), slideIndex });
+        notes = undefined;
+      }
+      if (pages.length > MAX_OUTPUT_PAGES) {
+        return pages;
+      }
     }
   }
   return pages;

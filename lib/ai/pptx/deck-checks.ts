@@ -4,6 +4,7 @@
  * a deck that is refused.
  */
 
+import { arrangeSlide } from "./arrange-slide";
 import {
   type Deck,
   type DeckSlide,
@@ -21,7 +22,6 @@ import {
   MAX_SUBTITLE_LENGTH,
   MAX_TABLE_COLUMNS,
   MAX_TITLE_LENGTH,
-  type SlideLayout,
 } from "./deck-schema";
 import { MIN_TABLE_BODY_LINES } from "./fit-table";
 import { fitsBox } from "./fit-text";
@@ -29,45 +29,6 @@ import { planPages, type SlidePage } from "./plan-pages";
 import { toXmlSafeText } from "./sanitize-text";
 
 const MAX_REPORTED_PROBLEMS = 10;
-
-type ContentBlock = {
-  name: string;
-  layout: SlideLayout;
-  isFilled: (slide: DeckSlide) => boolean;
-};
-
-const hasItems = (items: unknown[] | undefined): boolean =>
-  (items?.length ?? 0) > 0;
-
-/** Content that only one layout can show: elsewhere it would be lost. */
-const CONTENT_BLOCKS: ContentBlock[] = [
-  {
-    name: "bullets",
-    layout: "bullets",
-    isFilled: (slide) => hasItems(slide.bullets),
-  },
-  {
-    name: "leftBullets/rightBullets",
-    layout: "two_columns",
-    isFilled: (slide) =>
-      hasItems(slide.leftBullets) || hasItems(slide.rightBullets),
-  },
-  {
-    name: "tableRows",
-    layout: "table",
-    isFilled: (slide) => hasItems(slide.tableRows),
-  },
-  {
-    name: "chartSeries",
-    layout: "chart",
-    isFilled: (slide) => hasItems(slide.chartSeries),
-  },
-  {
-    name: "imageUrl",
-    layout: "image",
-    isFilled: (slide) => Boolean(slide.imageUrl),
-  },
-];
 
 const findTooLong = (
   name: string,
@@ -111,12 +72,12 @@ const findTableProblems = ({
   if (tableHeader.length === 0 || tableRows.length === 0) {
     return ["a table slide needs tableHeader and tableRows"];
   }
-  if (tableHeader.length > MAX_TABLE_COLUMNS) {
-    return [`a table takes at most ${MAX_TABLE_COLUMNS} columns`];
-  }
-  const isTooWide = tableRows.some((row) => row.length > tableHeader.length);
+  // The header was already widened to the rows, as far as columns go.
+  const isTooWide =
+    tableHeader.length > MAX_TABLE_COLUMNS ||
+    tableRows.some((row) => row.length > tableHeader.length);
   return isTooWide
-    ? [`a row has more cells than the ${tableHeader.length} header columns`]
+    ? [`a table takes at most ${MAX_TABLE_COLUMNS} columns`]
     : [];
 };
 
@@ -179,20 +140,10 @@ const findLayoutProblems = (slide: DeckSlide): string[] => {
   return [];
 };
 
-const findSlideProblems = (slide: DeckSlide): string[] => {
-  const misplaced = CONTENT_BLOCKS.filter(
-    (block) => block.layout !== slide.layout && block.isFilled(slide)
-  ).map(
-    (block) =>
-      `${block.name} is not shown by layout "${slide.layout}"; ` +
-      `move it to a "${block.layout}" slide`
-  );
-  return [
-    ...findLengthProblems(slide),
-    ...misplaced,
-    ...findLayoutProblems(slide),
-  ];
-};
+const findSlideProblems = (slide: DeckSlide): string[] => [
+  ...findLengthProblems(slide),
+  ...arrangeSlide(slide).flatMap(findLayoutProblems),
+];
 
 /** Characters of all strings; every value counts, so empty ones are bounded. */
 const countCharacters = (value: unknown): number => {
@@ -218,9 +169,9 @@ const findDeckSizeProblems = (deck: Deck): string[] => {
         "Shorten it.",
     ];
   }
-  const imageCount = deck.slides.filter(
-    (slide) => slide.layout === "image"
-  ).length;
+  const imageCount = deck.slides
+    .flatMap(arrangeSlide)
+    .filter((slide) => slide.layout === "image").length;
   return imageCount > MAX_IMAGE_SLIDES
     ? [`A presentation takes at most ${MAX_IMAGE_SLIDES} image slides.`]
     : [];
@@ -240,15 +191,19 @@ const findPageProblems = (page: SlidePage): string[] => {
   return problems.map((problem) => `Slide ${page.slideIndex + 1}: ${problem}.`);
 };
 
-const findPlanProblems = (deck: Deck): string[] => {
-  const pages = planPages(deck);
-  if (pages.length > MAX_OUTPUT_PAGES) {
-    return [
-      `The content would take more than ${MAX_OUTPUT_PAGES} slides. ` +
-        "Shorten it.",
-    ];
-  }
-  return [...new Set(pages.flatMap(findPageProblems))];
+const findPlanProblems = (
+  deck: Deck,
+  skipped: ReadonlySet<number>
+): string[] => {
+  const pages = planPages(deck, skipped);
+  const problems = [...new Set(pages.flatMap(findPageProblems))];
+  return pages.length > MAX_OUTPUT_PAGES
+    ? [
+        `The content would take more than ${MAX_OUTPUT_PAGES} slides. ` +
+          "Shorten it.",
+        ...problems,
+      ]
+    : problems;
 };
 
 /** Empty when the deck can be built. */
@@ -257,10 +212,21 @@ export const findDeckProblems = (deck: Deck): string[] => {
   if (sizeProblems.length > 0) {
     return sizeProblems;
   }
-  const slideProblems = deck.slides.flatMap((slide, index) =>
-    findSlideProblems(slide).map((problem) => `Slide ${index + 1}: ${problem}.`)
-  );
-  const problems =
-    slideProblems.length > 0 ? slideProblems : findPlanProblems(deck);
-  return problems.slice(0, MAX_REPORTED_PROBLEMS);
+  const badSlides = new Set<number>();
+  const slideProblems = deck.slides.flatMap((slide, index) => {
+    const problems = findSlideProblems(slide);
+    if (problems.length > 0) {
+      badSlides.add(index);
+    }
+    return problems.map((problem) => `Slide ${index + 1}: ${problem}.`);
+  });
+  // The other slides are planned too, so one retry can fix everything.
+  const problems = [...slideProblems, ...findPlanProblems(deck, badSlides)];
+  const hiddenCount = problems.length - MAX_REPORTED_PROBLEMS;
+  return hiddenCount > 0
+    ? [
+        ...problems.slice(0, MAX_REPORTED_PROBLEMS),
+        `And ${hiddenCount} more problems like these.`,
+      ]
+    : problems;
 };

@@ -23,7 +23,7 @@ import {
   type TextBlock,
 } from "./plan-pages";
 import { sanitizeDeck, toXmlSafeText } from "./sanitize-text";
-import { THEMES, type Theme } from "./themes";
+import { type Palette, THEMES, type Theme } from "./themes";
 
 /** Ships with Windows, macOS and Google Slides, and covers Cyrillic. */
 const FONT = "Arial";
@@ -49,10 +49,10 @@ const textOptions = (
 const addTitle = (
   slide: Slide,
   { text, rect, fontSize }: TextBlock,
-  theme: Theme
+  palette: Palette
 ): void => {
   slide.addText(text, {
-    ...textOptions(rect, fontSize, theme.text),
+    ...textOptions(rect, fontSize, palette.text),
     bold: true,
     valign: "bottom",
   });
@@ -61,7 +61,7 @@ const addTitle = (
     y: rect.y + rect.h + 0.14,
     w: 1.1,
     h: 0.07,
-    fill: { color: theme.accent },
+    fill: { color: palette.accent },
   });
 };
 
@@ -88,7 +88,9 @@ const addTable = (slide: Slide, table: TableBlock, theme: Theme): void => {
   const toRow = (
     cells: string[],
     options: PptxGenJS.TableCellProps
-  ): PptxGenJS.TableRow => cells.map((text) => ({ text, options }));
+  ): PptxGenJS.TableRow =>
+    // The library drops the options of a cell with no text.
+    cells.map((text) => ({ text: text || " ", options }));
   const header = toRow(table.header, {
     bold: true,
     color: theme.tableHeaderText,
@@ -100,6 +102,7 @@ const addTable = (slide: Slide, table: TableBlock, theme: Theme): void => {
     y: table.rect.y,
     w: table.rect.w,
     colW: table.columnWidths,
+    rowH: table.rowHeights,
     fontFace: FONT,
     fontSize: table.fontSize,
     margin: TABLE_CELL_MARGIN,
@@ -110,8 +113,9 @@ const addTable = (slide: Slide, table: TableBlock, theme: Theme): void => {
 
 const addChart = (slide: Slide, chart: ChartBlock, theme: Theme): void => {
   const isPie = chart.type === "pie";
-  const data = chart.series.map(({ name, values }) => ({
-    name,
+  const data = chart.series.map(({ name, values }, index) => ({
+    // The chart's embedded table needs a name for every column.
+    name: name.trim() || String(index + 1),
     labels: chart.labels,
     values,
   }));
@@ -182,10 +186,11 @@ const addPage = (
   const slide = pptx.addSlide({
     masterName: page.kind === "cover" ? COVER_MASTER : CONTENT_MASTER,
   });
-  addTitle(slide, page.title, theme);
+  const palette = page.kind === "cover" ? theme.cover : theme;
+  addTitle(slide, page.title, palette);
   for (const block of page.texts) {
     const isHeading = block.role === "column title";
-    const color = isHeading ? theme.text : theme.muted;
+    const color = isHeading ? palette.text : palette.muted;
     slide.addText(block.text, {
       ...textOptions(block.rect, block.fontSize, color),
       bold: isHeading,
@@ -211,7 +216,10 @@ const addPage = (
 
 const defineMasters = (pptx: PptxGenJS, theme: Theme): void => {
   const background = { color: theme.background };
-  pptx.defineSlideMaster({ title: COVER_MASTER, background });
+  pptx.defineSlideMaster({
+    title: COVER_MASTER,
+    background: { color: theme.cover.background },
+  });
   pptx.defineSlideMaster({
     title: CONTENT_MASTER,
     background,
