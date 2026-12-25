@@ -1,6 +1,13 @@
-const MAX_LONG_SIDE = 4096;
+/** PNG is kept large: it is mostly screenshots and drawings with small text. */
+const PNG_MAX_LONG_SIDE = 4096;
+/** Above the 2576 px that pictures are fitted to for Claude anyway. */
+const JPEG_MAX_LONG_SIDE = 3072;
+/** An elongated picture keeps this short side, so its text stays readable. */
+const JPEG_MIN_SHORT_SIDE = 1536;
+/** iOS cannot draw a canvas with more pixels than this. */
+const MAX_CANVAS_PIXELS = 16_777_216;
+const JPEG_QUALITY = 0.85;
 const ALPHA_PROBE_LONG_SIDE = 256;
-const JPEG_QUALITY = 0.9;
 const OPAQUE_ALPHA = 255;
 const CHANNELS_PER_PIXEL = 4;
 
@@ -22,6 +29,26 @@ const fitWithin = ({ width, height }: Size, maxLongSide: number): Size => {
   return {
     width: Math.max(1, Math.round(width * scale)),
     height: Math.max(1, Math.round(height * scale)),
+  };
+};
+
+/**
+ * The long side comes down to 3072, but not so far that the short side drops
+ * below 1536, and never past what a canvas can hold; never scales up.
+ */
+const fitJpeg = ({ width, height }: Size): Size => {
+  const wantedScale = Math.max(
+    JPEG_MAX_LONG_SIDE / Math.max(width, height),
+    JPEG_MIN_SHORT_SIDE / Math.min(width, height)
+  );
+  const canvasScale = Math.sqrt(MAX_CANVAS_PIXELS / (width * height));
+  const scale = Math.min(1, wantedScale, canvasScale);
+  // Rounding up could step over the canvas limit.
+  const round = scale === canvasScale ? Math.floor : Math.round;
+
+  return {
+    width: Math.max(1, round(width * scale)),
+    height: Math.max(1, round(height * scale)),
   };
 };
 
@@ -70,7 +97,10 @@ export const encodeImage = async (
   bitmap: ImageBitmap,
   type: EncodedType
 ): Promise<Blob> => {
-  const size = fitWithin(bitmap, MAX_LONG_SIDE);
+  const size =
+    type === "image/jpeg"
+      ? fitJpeg(bitmap)
+      : fitWithin(bitmap, PNG_MAX_LONG_SIDE);
   const { canvas, context } = createCanvas(size);
   try {
     if (type === "image/jpeg") {

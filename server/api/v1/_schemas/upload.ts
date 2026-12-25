@@ -87,6 +87,10 @@ export const uploadRequestSchema = z.object({
     description:
       "Send all of them, unchanged, with the file's bytes as the body.",
   }),
+  fallbackUrl: z.string().optional().meta({
+    description:
+      "The file store's own URL for the same file, present only when `url` goes through our proxy. It takes the same method and headers; use it when `url` does not answer. A file is written once, so a second attempt is refused if the first one arrived: call `complete` either way.",
+  }),
 });
 
 export const startUploadOutputSchema = z.object({
