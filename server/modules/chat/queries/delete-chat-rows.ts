@@ -30,6 +30,10 @@ export const deleteChatRows = async (
  * and wait for a child this call has deleted while this call waits for X.
  * The fixed id order keeps two delete-alls from waiting on each other.
  *
+ * Deleting a project is the exception: `ON DELETE SET NULL` updates its chats
+ * in no fixed order, so a project deleted at the same moment can deadlock with
+ * this call. Postgres then aborts one of the two (40P01) and rolls it back.
+ *
  * The children are named by a subquery, not a list of ids, so a user with
  * very many chats cannot exceed the parameter limit.
  */

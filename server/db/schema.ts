@@ -1,5 +1,6 @@
 import { desc, type InferSelectModel, sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   date,
@@ -269,6 +270,13 @@ export const chat = pgTable(
     // The model the chat is bound to. Null for chats from before the binding
     // existed: they take the model of their last assistant message.
     modelId: varchar("modelId", { length: 128 }),
+    // The project the chat was created in; null for a chat outside projects.
+    projectId: uuid("project_id").references((): AnyPgColumn => project.id, {
+      onDelete: "set null",
+    }),
+    // Time of the newest message, written only for a chat of a project. A
+    // regenerate moves it to the time of the resend.
+    lastMessageAt: timestamp("last_message_at"),
   },
   (table) => ({
     // Serves the sidebar chat list (userId = ? ORDER BY createdAt DESC with
@@ -278,6 +286,14 @@ export const chat = pgTable(
       table.userId,
       table.createdAt
     ),
+    // The chats of a project, most recently active first.
+    projectLastMessageIdx: index("chat_project_last_message_idx")
+      .on(
+        table.projectId,
+        table.lastMessageAt.desc().nullsFirst(),
+        table.id.desc().nullsFirst()
+      )
+      .where(sql`${table.projectId} IS NOT NULL`),
   })
 );
 
@@ -746,7 +762,7 @@ export type CancellationFeedback = InferSelectModel<
 >;
 
 // ============================================================================
-// PROJECT (unchanged)
+// PROJECT
 // ============================================================================
 
 export const project = pgTable(
@@ -763,6 +779,8 @@ export const project = pgTable(
     isDefault: boolean("is_default").default(false).notNull(),
     pinned: boolean("pinned").default(false).notNull(),
     usageCount: integer("usage_count").default(0).notNull(),
+    // Null while the project is active.
+    archivedAt: timestamp("archived_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

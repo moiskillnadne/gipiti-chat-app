@@ -88,6 +88,7 @@ const projectRow = {
   isDefault: false,
   pinned: false,
   usageCount: 0,
+  archivedAt: null,
   createdAt: MOMENT,
   updatedAt: MOMENT,
 };

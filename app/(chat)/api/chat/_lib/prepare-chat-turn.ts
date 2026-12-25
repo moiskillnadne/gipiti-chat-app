@@ -35,6 +35,7 @@ import type { TurnAbort } from "./turn-abort";
 import { createTurnBudget } from "./turn-budget";
 import { createTurnSettlement } from "./turn-lifecycle";
 import { CHAT_TURN_MAX_DURATION_SECONDS } from "./turn-limit";
+import { acceptTurnProject, pickTurnProject } from "./turn-project";
 import {
   isStoredUserMessage,
   resolveUserMessageCreatedAt,
@@ -127,7 +128,7 @@ function getSecondsSincePreviousMessage(
  * Authorize and set up one chat turn: verify ownership of the chat (read by
  * `resolveTurnModel`, not again here), pin the turn model, validate the
  * settings against it, load the project/balance, save a new chat (with
- * background title and its model), persist the user message, create the
+ * background title, its model and its project), persist the user message, create the
  * resumable stream id, and build the sanitized message history.
  *
  * Throws ChatSDKError("forbidden:chat") when the chat belongs to another user,
@@ -153,6 +154,7 @@ export async function prepareChatTurn(
     imageGenSetting: rawImageGenSetting,
     videoGenSetting: rawVideoGenSetting,
     selectedProjectId,
+    projectId,
     webSearchEnabled = true,
   } = body;
 
@@ -198,6 +200,12 @@ export async function prepareChatTurn(
     hasImageGeneration: !toolsDisabled,
   });
 
+  const projectCandidate = pickTurnProject({
+    existingChat,
+    projectId,
+    selectedProjectId,
+  });
+
   // Independent pre-stream reads in parallel.
   const [balanceCheck, projectRow] = await Promise.all([
     checkTurnBalance({
@@ -205,15 +213,22 @@ export async function prepareChatTurn(
       mode: resolveChatMode(model),
       estimatedCostUsd: getMediaCostEstimateUsd(model, videoGenSetting),
     }),
-    selectedProjectId
-      ? getProjectById({ id: selectedProjectId })
+    projectCandidate
+      ? getProjectById({ id: projectCandidate.projectId })
       : Promise.resolve(undefined),
   ]);
 
-  const projectContext: ProjectContextInput | null =
-    projectRow && projectRow.userId === userId
-      ? { name: projectRow.name, contextEntries: projectRow.contextEntries }
-      : null;
+  const turnProject = projectCandidate
+    ? acceptTurnProject({
+        project: projectRow,
+        source: projectCandidate.source,
+        userId,
+      })
+    : null;
+
+  const projectContext: ProjectContextInput | null = turnProject
+    ? { name: turnProject.name, contextEntries: turnProject.contextEntries }
+    : null;
 
   if (!existingChat) {
     // Save chat with a placeholder title; generate the AI title in background.
@@ -223,7 +238,16 @@ export async function prepareChatTurn(
         ? textPart.text.substring(0, PLACEHOLDER_TITLE_MAX_LENGTH)
         : "New Chat";
 
-    await saveChat({ id, userId, title: placeholderTitle, modelId: model });
+    const boundProjectId =
+      projectCandidate?.source === "new_chat" ? turnProject?.id : undefined;
+
+    await saveChat({
+      id,
+      userId,
+      title: placeholderTitle,
+      modelId: model,
+      ...(boundProjectId ? { projectId: boundProjectId } : {}),
+    });
 
     after(async () => {
       try {
@@ -284,8 +308,8 @@ export async function prepareChatTurn(
 
   // Fire-and-forget usage increment for the active project, once per turn that
   // reaches the inference path.
-  if (projectRow && projectRow.userId === userId) {
-    const projectIdToIncrement = projectRow.id;
+  if (turnProject) {
+    const projectIdToIncrement = turnProject.id;
     after(async () => {
       try {
         await incrementProjectUsage({ id: projectIdToIncrement, userId });
