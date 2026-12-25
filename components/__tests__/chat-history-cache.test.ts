@@ -13,6 +13,8 @@ const makeChat = (id: string, createdAt: string): ChatDto => ({
   id,
   title: `Chat ${id}`,
   createdAt,
+  projectId: null,
+  lastMessageAt: null,
 });
 
 const newest = makeChat("c1", "2026-11-28T10:00:00.000Z");
