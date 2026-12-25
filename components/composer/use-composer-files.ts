@@ -26,11 +26,16 @@ type UseComposerFilesOptions = {
   uploadsPendingRef?: { current: boolean };
 };
 
+type AttachPickOptions = {
+  /** Open the camera for one shot instead of the file list. */
+  isCamera?: boolean;
+};
+
 type UseComposerFiles = {
   uploadQueue: ReturnType<typeof useAttachmentUpload>["uploadQueue"];
   isDragging: boolean;
   handleFileChange: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
-  handleAttachPick: (accept: string) => void;
+  handleAttachPick: (accept: string, options?: AttachPickOptions) => void;
   handleDragEnter: (event: DragEvent<HTMLFormElement>) => void;
   handleDragLeave: (event: DragEvent<HTMLFormElement>) => void;
   handleDragOver: (event: DragEvent<HTMLFormElement>) => void;
@@ -89,12 +94,20 @@ export const useComposerFiles = ({
   );
 
   const handleAttachPick = useCallback(
-    (accept: string) => {
-      if (!fileInputRef.current) {
+    (accept: string, { isCamera = false }: AttachPickOptions = {}) => {
+      const fileInput = fileInputRef.current;
+      if (!fileInput) {
         return;
       }
-      fileInputRef.current.setAttribute("accept", accept);
-      fileInputRef.current.click();
+      // One input serves every source, so each pick sets all it depends on.
+      fileInput.setAttribute("accept", accept);
+      if (isCamera) {
+        fileInput.setAttribute("capture", "environment");
+      } else {
+        fileInput.removeAttribute("capture");
+      }
+      fileInput.multiple = !isCamera;
+      fileInput.click();
     },
     [fileInputRef]
   );

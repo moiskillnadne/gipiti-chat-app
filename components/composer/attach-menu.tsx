@@ -8,33 +8,13 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useIsMobile } from "@/hooks/use-mobile";
+import {
+  type AttachAccept,
+  acceptFor,
+  buildAllAttachAccept,
+} from "@/lib/attachments/attachment-accept";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
-
-export type AttachAccept = "image" | "document" | "code";
-
-const ACCEPT_BY_KIND: Record<AttachAccept, string> = {
-  image: "image/jpeg,image/png,image/webp",
-  document:
-    "application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,text/csv,text/tab-separated-values,.csv,.tsv",
-  code: "text/markdown,text/plain,.md,.markdown,.txt,.ts,.tsx,.js,.jsx,.json,.css,.html",
-};
-
-const PDF_ACCEPT_TOKEN = "application/pdf,";
-
-/** The accept list of a kind; PDF is dropped for a model that rejects it. */
-const acceptFor = (kind: AttachAccept, isPdfSupported: boolean): string =>
-  isPdfSupported
-    ? ACCEPT_BY_KIND[kind]
-    : ACCEPT_BY_KIND[kind].replace(PDF_ACCEPT_TOKEN, "");
-
-/** Every accepted type, for the mobile single-button picker and drag-and-drop. */
-export const buildAllAttachAccept = (isPdfSupported: boolean): string =>
-  (["image", "document", "code"] as const)
-    .map((kind) => acceptFor(kind, isPdfSupported))
-    .join(",");
-
-export const ALL_ATTACH_ACCEPT = buildAllAttachAccept(true);
 
 type AttachMenuProps = {
   disabled?: boolean;

@@ -33,6 +33,8 @@ const attachFile = (
  */
 const BURST_LENGTH = 120;
 
+const SERVER_ROUND_TRIP_MS = 3000;
+
 /**
  * Inserts `count` characters with one `input` event each, all inside a single
  * task — the way dictation, text expanders and automation tools type. Manual
@@ -177,5 +179,40 @@ test.describe("Chat input", () => {
     await expect(
       page.getByText("Не удалось открыть «IMG_0001.HEIC» в этом браузере")
     ).toBeVisible();
+  });
+
+  test("keeps the typed text and the chat when search is toggled", async ({
+    page,
+  }) => {
+    const draft = "текст, который переживает переключение поиска";
+    const input = page.getByTestId(INPUT_TEST_ID);
+    const searchToggle = page.getByRole("button", {
+      exact: true,
+      name: "Поиск",
+    });
+    await input.fill(draft);
+    await expect(searchToggle).toHaveAttribute("aria-pressed", "true");
+    // A remount of the composer would replace this node and lose the mark.
+    await input.evaluate((element) =>
+      element.setAttribute("data-mark", "same")
+    );
+    const serverActions: string[] = [];
+    page.on("request", (request) => {
+      if (request.headers()["next-action"]) {
+        serverActions.push(request.url());
+      }
+    });
+
+    await searchToggle.click();
+
+    await expect(searchToggle).toHaveAttribute("aria-pressed", "false");
+    // Long enough for a server action to answer and re-render the route.
+    await page.waitForTimeout(SERVER_ROUND_TRIP_MS);
+    await expect(input).toHaveAttribute("data-mark", "same");
+    await expect(input).toHaveValue(draft);
+    expect(serverActions).toEqual([]);
+
+    await page.reload();
+    await expect(searchToggle).toHaveAttribute("aria-pressed", "false");
   });
 });

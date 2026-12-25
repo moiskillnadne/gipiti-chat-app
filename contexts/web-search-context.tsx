@@ -3,7 +3,6 @@
 import {
   createContext,
   type ReactNode,
-  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -11,7 +10,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { saveWebSearchEnabledAsCookie } from "@/app/(chat)/actions";
+import {
+  readWebSearchCookie,
+  writeWebSearchCookie,
+} from "@/lib/chat/composer-cookies";
 
 type WebSearchContextValue = {
   isWebSearchEnabled: boolean;
@@ -32,22 +34,20 @@ export function WebSearchProvider({
 }) {
   const [isWebSearchEnabled, setEnabledState] = useState(initialEnabled);
 
+  // The router may restore this layout from its cache (back and forward) with
+  // the value of an earlier request; the cookie is the current choice.
+  useEffect(() => {
+    setEnabledState(readWebSearchCookie());
+  }, []);
+
   const setIsWebSearchEnabled = useCallback((enabled: boolean) => {
     setEnabledState(enabled);
-    startTransition(() => {
-      saveWebSearchEnabledAsCookie(enabled);
-    });
+    writeWebSearchCookie(enabled);
   }, []);
 
   const toggleWebSearch = useCallback(() => {
-    setEnabledState((current) => {
-      const next = !current;
-      startTransition(() => {
-        saveWebSearchEnabledAsCookie(next);
-      });
-      return next;
-    });
-  }, []);
+    setIsWebSearchEnabled(!isWebSearchEnabled);
+  }, [isWebSearchEnabled, setIsWebSearchEnabled]);
 
   const value = useMemo(
     () => ({ isWebSearchEnabled, setIsWebSearchEnabled, toggleWebSearch }),
