@@ -54,6 +54,7 @@ const buildTools = () =>
       chatId: CHAT_ID,
       userId: "user-1",
       imageUsageAccumulator: createImageUsageAccumulator(),
+      webSearchEnabled: true,
     },
     undefined
   ) ?? {};

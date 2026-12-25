@@ -11,17 +11,25 @@ import {
   searchWithTavily,
 } from "@/lib/search/tavily-client";
 import { chargeUsage } from "@/server/modules/billing/balance";
-import { reserveLookup, SEARCH_REFUSAL, type SearchGate } from "./search-gate";
+import {
+  reserveLookup,
+  SEARCH_DISABLED,
+  SEARCH_REFUSAL,
+  type SearchGate,
+} from "./search-gate";
 
 export const webSearch = ({
   session,
   chatId,
   gate,
+  isEnabled = true,
 }: {
   session: Session;
   chatId: string;
   /** Absent: no limit. */
   gate?: SearchGate;
+  /** The user's search toggle. It changes only what a call does. */
+  isEnabled?: boolean;
 }) =>
   tool({
     description: `Search the web for current information, recent events, or facts that may not be in your training data. Use this tool when:
@@ -65,6 +73,9 @@ Formatting results in your reply:
         .describe("Maximum number of results to return"),
     }),
     execute: async ({ query, maxResults = 5 }) => {
+      if (!isEnabled) {
+        return SEARCH_DISABLED;
+      }
       const reservation = await reserveLookup(gate, {
         feeUsd: SEARCH_COST_USD.basic,
         resultTokens: Math.ceil(

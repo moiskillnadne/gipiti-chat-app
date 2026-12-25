@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { RunGroupPart } from "@/lib/messages/group-tool-runs";
-import { isRefusedLookup } from "@/lib/messages/refused-lookup";
+import {
+  getLookupRefusalReason,
+  type LookupRefusalReason,
+} from "@/lib/messages/refused-lookup";
 import {
   isToolStateRunning,
   isToolStepActive,
@@ -191,8 +194,8 @@ type BuildStepArgs = {
   index: number;
   isLastInGroup: boolean;
   isMessageStreaming: boolean;
-  /** Shown instead of the error of a lookup the balance did not cover. */
-  refusedText: string;
+  /** Shown instead of the error of a lookup the server did not run. */
+  refusedTexts: Record<LookupRefusalReason, string>;
 };
 
 const buildStep = ({
@@ -200,7 +203,7 @@ const buildStep = ({
   index,
   isLastInGroup,
   isMessageStreaming,
-  refusedText,
+  refusedTexts,
 }: BuildStepArgs): StepDescriptor | null => {
   const key = `${part.type}-${index}`;
 
@@ -234,10 +237,11 @@ const buildStep = ({
     isMessageStreaming,
   });
 
-  const isRefused = isRefusedLookup(part);
+  const refusalReason = getLookupRefusalReason(part);
+  const isRefused = refusalReason !== null;
   const errorNote = (error: unknown): React.ReactNode =>
-    isRefused ? (
-      <span className="ml-2 text-ink-3">{refusedText}</span>
+    refusalReason ? (
+      <span className="ml-2 text-ink-3">{refusedTexts[refusalReason]}</span>
     ) : (
       <span className="text-danger-ink">{String(error)}</span>
     );
@@ -371,7 +375,8 @@ export const ToolRunRenderer = ({
 
   const elapsed = useElapsedSeconds(isMessageStreaming, streamStartedAtMs);
 
-  const refusedText = tRun("notEnoughBalance");
+  const balanceRefusedText = tRun("notEnoughBalance");
+  const disabledRefusedText = tRun("searchDisabled");
 
   const steps = useMemo(() => {
     const result: StepDescriptor[] = [];
@@ -381,14 +386,22 @@ export const ToolRunRenderer = ({
         index: i,
         isLastInGroup: i === group.parts.length - 1,
         isMessageStreaming,
-        refusedText,
+        refusedTexts: {
+          balance: balanceRefusedText,
+          disabled: disabledRefusedText,
+        },
       });
       if (step) {
         result.push(step);
       }
     }
     return result;
-  }, [group.parts, isMessageStreaming, refusedText]);
+  }, [
+    group.parts,
+    isMessageStreaming,
+    balanceRefusedText,
+    disabledRefusedText,
+  ]);
 
   const totalSources = useMemo(() => {
     const seen = new Set<string>();
@@ -414,7 +427,7 @@ export const ToolRunRenderer = ({
       group.parts.filter(
         (part) =>
           (part.type === "tool-webSearch" || part.type === "tool-extractUrl") &&
-          !isRefusedLookup(part)
+          getLookupRefusalReason(part) === null
       ).length,
     [group.parts]
   );

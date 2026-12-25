@@ -46,6 +46,7 @@ describe("the image tool of a chat turn", () => {
         chatId: "chat-1",
         userId: "user-1",
         imageUsageAccumulator: createImageUsageAccumulator(),
+        webSearchEnabled: true,
         turnBudget: { reserveImage } as never,
       },
       undefined

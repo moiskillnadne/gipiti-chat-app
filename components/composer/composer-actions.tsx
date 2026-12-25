@@ -18,7 +18,7 @@ type ComposerActionsProps = {
   isStreaming: boolean;
   canAttachFiles: boolean;
   isPdfSupported: boolean;
-  canUseTools: boolean;
+  hasSearchToggle: boolean;
   isWebSearchEnabled: boolean;
   onToggleWebSearch: () => void;
   onAttachPick: (accept: string) => void;
@@ -39,7 +39,7 @@ export function ComposerActions({
   isStreaming,
   canAttachFiles,
   isPdfSupported,
-  canUseTools,
+  hasSearchToggle,
   isWebSearchEnabled,
   onToggleWebSearch,
   onAttachPick,
@@ -70,7 +70,7 @@ export function ComposerActions({
           isPdfSupported={isPdfSupported}
           onPick={onAttachPick}
         />
-        {canUseTools && (
+        {hasSearchToggle && (
           <WebSearchToggle
             active={isWebSearchEnabled}
             onToggle={onToggleWebSearch}
