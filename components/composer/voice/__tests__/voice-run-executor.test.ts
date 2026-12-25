@@ -144,6 +144,10 @@ describe("executeVoiceRun", () => {
     expect(mocks.startVoiceSession).toHaveBeenCalledTimes(2);
     expect(mocks.finishVoiceSession).toHaveBeenCalledTimes(1);
     expect(mocks.finishVoiceSession).toHaveBeenCalledWith("first", 0);
+    // Given back only once there was another session.
+    expect(
+      mocks.finishVoiceSession.mock.invocationCallOrder[0]
+    ).toBeGreaterThan(mocks.startVoiceSession.mock.invocationCallOrder[1]);
     expect(run.attempts).toBe(2);
     expect(run.retriedAfter).toBe("connect");
     expect(run.model).toBe("model");
@@ -348,6 +352,26 @@ describe("executeVoiceRun", () => {
     expect(mocks.startVoiceSession).not.toHaveBeenCalled();
   });
 
+  it("fails when the final text times out and the fallback fails too", async () => {
+    vi.useFakeTimers();
+    mocks.startVoiceSession.mockResolvedValueOnce(makeSession("first"));
+    mocks.transcribeVoiceRecording.mockRejectedValue(new Error("502"));
+    openThenWaitForAbort();
+    const run = makeRun();
+
+    const execution = executeVoiceRun(run, makeCallbacks());
+    await vi.waitFor(() =>
+      expect(mocks.consumeTranscriptionStream).toHaveBeenCalled()
+    );
+    run.isStopping = true;
+    beginVoiceRunFinalization(run);
+    await vi.advanceTimersByTimeAsync(2000);
+    const failure = await execution;
+
+    expect(failure?.kind).toBe("stream");
+    expect((failure?.cause as Error).message).toBe("502");
+  });
+
   it("transcribes the whole recording when the final text times out", async () => {
     vi.useFakeTimers();
     const capture = makeCapture();
@@ -474,7 +498,7 @@ describe("executeVoiceRun without a live stream", () => {
     expect(mocks.transcribeVoiceRecording.mock.calls[0][0]).toBe("third");
   });
 
-  it("keeps the audio when stopped while the retry's session starts", async () => {
+  it("falls back at once when stopped while the retry's start hangs", async () => {
     const secondStart = createDeferred<VoiceSessionDto>();
     mocks.startVoiceSession
       .mockResolvedValueOnce(makeSession("first"))
@@ -488,11 +512,75 @@ describe("executeVoiceRun without a live stream", () => {
 
     run.isStopping = true;
     beginVoiceRunFinalization(run);
-    secondStart.resolve(makeSession("second"));
     await execution;
 
     expect(run.fallback?.outcome).toBe("completed");
-    expect(mocks.transcribeVoiceRecording.mock.calls[0][0]).toBe("second");
+    expect(mocks.transcribeVoiceRecording.mock.calls[0][0]).toBe("first");
+    secondStart.resolve(makeSession("late"));
+    await vi.waitFor(() =>
+      expect(mocks.finishVoiceSession).toHaveBeenCalledWith("late", 0)
+    );
+    expect(mocks.finishVoiceSession).not.toHaveBeenCalledWith("first", 0);
+  });
+
+  it.each([
+    ["a refusal", new ORPCError("TOO_MANY_REQUESTS", { status: 429 })],
+    ["a lost connection", new TypeError("Failed to fetch")],
+  ])(
+    "records on with the first session when the retry's start ends in %s",
+    async (_case, startError) => {
+      mocks.startVoiceSession
+        .mockResolvedValueOnce(makeSession("first"))
+        .mockRejectedValueOnce(startError);
+      failBeforeOpen();
+      const { run, execution } = await startOffline();
+
+      beginVoiceRunFinalization(run);
+      const failure = await execution;
+
+      expect(failure).toBeNull();
+      expect(run.fallback).toEqual({ cause: "connect", outcome: "completed" });
+      expect(mocks.startVoiceSession).toHaveBeenCalledTimes(2);
+      expect(mocks.transcribeVoiceRecording.mock.calls[0][0]).toBe("first");
+      expect(mocks.finishVoiceSession).not.toHaveBeenCalled();
+    }
+  );
+
+  it("works where `AbortSignal.any` does not exist", async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(AbortSignal, "any");
+    Object.defineProperty(AbortSignal, "any", {
+      value: undefined,
+      configurable: true,
+    });
+    failTwice();
+    const { run, execution } = await startOffline();
+
+    beginVoiceRunFinalization(run);
+    await execution;
+
+    Object.defineProperty(AbortSignal, "any", descriptor as PropertyDescriptor);
+    expect(run.fallback?.outcome).toBe("completed");
+  });
+
+  it("gives the upload time for its size on top of the minute", async () => {
+    vi.useFakeTimers();
+    // 100 s of audio: 2 400 000 bytes to send, 80 s at the slowest rate.
+    mocks.startAudioCapture.mockResolvedValue(
+      makeCapture(100 * FALLBACK_SAMPLE_RATE_HZ * 2)
+    );
+    failTwice();
+    mocks.transcribeVoiceRecording.mockReturnValue(
+      Promise.withResolvers<never>().promise
+    );
+    const { run, execution } = await startOffline();
+
+    beginVoiceRunFinalization(run);
+    await vi.advanceTimersByTimeAsync(FALLBACK_TIMEOUT_MS + 79_000);
+    expect(run.fallback?.outcome).toBeNull();
+    await vi.advanceTimersByTimeAsync(2000);
+    await execution;
+
+    expect(run.fallback?.outcome).toBe("failed");
   });
 
   it("asks once more after a lost answer", async () => {
@@ -532,7 +620,8 @@ describe("executeVoiceRun without a live stream", () => {
     const { run, execution } = await startOffline();
 
     beginVoiceRunFinalization(run);
-    await vi.advanceTimersByTimeAsync(FALLBACK_TIMEOUT_MS);
+    // Half a second of audio adds well under a second.
+    await vi.advanceTimersByTimeAsync(FALLBACK_TIMEOUT_MS + 1000);
     await execution;
 
     expect(run.fallback?.outcome).toBe("failed");

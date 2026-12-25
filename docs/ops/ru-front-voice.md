@@ -21,11 +21,12 @@ from time to time. The new road is **browser → nginx → a function on
   ways, unchanged, to the gateway with the subprotocols the browser offered
   (they carry the token).
 - It answers 404 without the header `x-gipiti-front: 1`, for a path version
-  that is not `v<N>` and for any model but the dictation's. Only `ai-model-id`
+  that is not `v<N>` and for any model but the dictation's, and 426 to a
+  request that asks for no WebSocket upgrade. Only `ai-model-id`
   of the query goes on. No cookies, `Origin` or proxy headers go on. There is
   no auth of its own: the gateway refuses a socket without a valid token.
 - Limits: 2 MB of frames queued while the gateway socket opens (close 1009
-  beyond), 200 s per socket, `maxDuration` 300 s. A gateway that does not
+  beyond, and also when the open gateway socket holds more than 2 MB unsent), 200 s per socket, `maxDuration` 300 s. A gateway that does not
   accept the handshake closes the browser's socket with 1011. One log line per
   socket, `[voice] relay`: duration, bytes and frames each way, close code, who
   closed, whether the gateway opened.
@@ -95,27 +96,48 @@ location ~ ^/_ai-gateway/(?<gw_version>v[0-9]+)/ai/transcription-model$ {
 }
 ```
 
-The recording of the fallback goes through the site's ordinary location: it is
-up to 4.4 MB, so `client_max_body_size` there must be at least `5m` for the
-path `/api/v1/voice-sessions/<id>/transcription` (nginx's default is `1m`,
-about 40 seconds of audio). Check it on the server and raise it if needed.
+The recording of the fallback (up to 4.4 MB) goes through the site's ordinary
+location. The server block already allows 50m (`client_max_body_size`), and
+`resolver` is set at the top of the file, so neither needs a change.
 
 ## Rollout
 
 1. Deploy the app. Nothing changes for the socket: nginx still goes to the
    gateway.
-2. From the proxy, check that the relay answers: the command below with the
-   header `x-gipiti-front: 1` against
-   `https://gipiti.ru/api/v1/voice-front/v4/ai/transcription-model?ai-model-id=microsoft/mai-transcribe-2-streaming`
-   must answer `101` (the relay then closes with 1011, having no token).
-3. Back up the nginx file to `/root/backup-<date>-voice/`, put the block above
-   in, check `client_max_body_size`, `nginx -t`, reload.
-4. Change the voice probe of `ru-front-alerts.md`: it upgrades without a query
-   and expects the gateway's `401`, which the relay answers with `404`. Add
-   `?ai-model-id=microsoft/mai-transcribe-2-streaming` and expect `101`, or
-   `RuFrontUnexpectedAnswer` fires after 10 minutes.
+2. From the proxy, check the relay past nginx, on Vercel's address:
 
-To undo step 3, restore the file and reload.
+   ```bash
+   curl --http1.1 -i -m 15 \
+     --connect-to gipiti.ru:443:cname.vercel-dns-016.com:443 \
+     -H "x-gipiti-front: 1" \
+     -H "Connection: Upgrade" -H "Upgrade: websocket" \
+     -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
+     "https://gipiti.ru/api/v1/voice-front/v4/ai/transcription-model?ai-model-id=microsoft/mai-transcribe-2-streaming"
+   ```
+
+   It must answer `101 Switching Protocols`. The relay then closes the socket
+   with 1011 (there is no token), but curl does not answer a close frame, so it
+   may sit until `-m 15` and exit with 28: the status line is what counts.
+   Without the four upgrade headers the answer must be `426`.
+3. Back up the nginx file to `/root/backup-<date>-voice/`, put the block above
+   in, `nginx -t`, reload.
+4. In `/usr/local/bin/ru-front-probe.sh`, replace the `probe voice 401 ...`
+   line (its upgrade headers and token-less URL go) with:
+
+   ```bash
+   probe voice 426 --http1.1 "https://${SITE}/_ai-gateway/v4/ai/transcription-model?ai-model-id=microsoft/mai-transcribe-2-streaming"
+   ```
+
+   A plain `GET` with the dictation's model gets the relay's own `426`. That
+   proves nginx reaches Vercel and sends `x-gipiti-front` (without it the
+   answer is 404), and a challenge still shows as `403`. It ends at once, opens
+   no socket and calls no gateway. An upgrade instead would answer `101` and
+   hold curl for up to its 15 s every minute; a wrong model's `404` would not
+   show that the header is sent. The upgrade headers through nginx are checked
+   once, by the command under "How to check it". Without this change
+   `RuFrontUnexpectedAnswer` fires 10 minutes after the switch.
+
+To undo step 3, restore the file and reload, and put the probe line back.
 
 ## How to check it
 

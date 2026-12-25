@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { checkVoiceTranscriptionRateLimit } from "@/server/http/rate-limit";
 import { transcribeRecording } from "@/server/integrations/gateway-stt/transcribe";
+import { countVoiceSessionSeconds } from "@/server/modules/voice/queries/count-voice-session-seconds";
 import { getVoiceSessionOfUser } from "@/server/modules/voice/queries/get-voice-session-of-user";
-import { markVoiceSessionFinished } from "@/server/modules/voice/queries/mark-voice-session-finished";
 import { transcribeVoiceSession } from "@/server/modules/voice/transcribe-voice-session";
 
 vi.mock("server-only", () => ({}));
@@ -18,8 +18,8 @@ vi.mock("@/server/integrations/gateway-stt/transcribe", () => ({
 vi.mock("@/server/modules/voice/queries/get-voice-session-of-user", () => ({
   getVoiceSessionOfUser: vi.fn(),
 }));
-vi.mock("@/server/modules/voice/queries/mark-voice-session-finished", () => ({
-  markVoiceSessionFinished: vi.fn(),
+vi.mock("@/server/modules/voice/queries/count-voice-session-seconds", () => ({
+  countVoiceSessionSeconds: vi.fn(),
 }));
 
 const USER_ID = "3f0c1b7e-7c0a-4a52-9d1b-1d2a3b4c5d6e";
@@ -68,7 +68,7 @@ describe("transcribeVoiceSession", () => {
       modelId: "microsoft/mai-transcribe-2",
       wav: expect.any(Uint8Array),
     });
-    expect(markVoiceSessionFinished).toHaveBeenCalledWith({
+    expect(countVoiceSessionSeconds).toHaveBeenCalledWith({
       sessionId: SESSION_ID,
       userId: USER_ID,
       durationMs: 2500,
@@ -102,7 +102,7 @@ describe("transcribeVoiceSession", () => {
 
     expect(result.status).toBe(status);
     expect(transcribeRecording).not.toHaveBeenCalled();
-    expect(markVoiceSessionFinished).not.toHaveBeenCalled();
+    expect(countVoiceSessionSeconds).not.toHaveBeenCalled();
   });
 
   it.each([0.3, 25])("takes %s seconds of a 20 s session", async (seconds) => {
@@ -111,13 +111,15 @@ describe("transcribeVoiceSession", () => {
     expect(result.status).toBe("transcribed");
   });
 
-  it("records nothing when the recording could not be transcribed", async () => {
+  it("counts the recording before the model is called, whatever it answers", async () => {
     vi.mocked(transcribeRecording).mockResolvedValue({ status: "failed" });
 
     const result = await transcribe(2);
 
     expect(result.status).toBe("upstream_failed");
-    expect(markVoiceSessionFinished).not.toHaveBeenCalled();
+    expect(
+      vi.mocked(countVoiceSessionSeconds).mock.invocationCallOrder[0]
+    ).toBeLessThan(vi.mocked(transcribeRecording).mock.invocationCallOrder[0]);
   });
 
   it("refuses over its rate limit before reading the session", async () => {

@@ -83,9 +83,9 @@ export const voiceSessionsContract = {
       inputStructure: "detailed",
       summary: "Transcribe a finished recording",
       description: [
-        "For a dictation whose live stream could not be used: the whole recording is sent as the request body (raw G.711 mu-law, mono, at the session's `sampleRateHz`, at most 4400000 bytes) and the answer is its text. It records the recording's length against the day's allowance like `finish` does, never above the reservation. It may be repeated, so a lost answer can be asked for again. Free: nothing is charged.",
+        "For a dictation whose live stream could not be used: the whole recording is sent as the request body (raw G.711 mu-law, mono, at the session's `sampleRateHz`, at most 4400000 bytes) and the answer is its text. The recording's length is counted against the day's allowance before it is transcribed, never above the reservation, even when `finish` was already called. It may be repeated, so a lost answer can be asked for again. Free: nothing is charged.",
         "",
-        "404 for an unknown session, one of another account, and one started more than 10 minutes ago. 400 `audio_too_short` (under 0.3 s) or `audio_too_long` (over the session's `maxDurationSeconds` plus 5 s), 413 `audio_too_large`, 429 `rate_limited` (10 in 10 minutes, `data.retryAfterSeconds`), 502 when the recording could not be transcribed.",
+        "404 for an unknown session, one of another account, and one started more than 10 minutes ago. 400 `audio_too_short` (under 0.3 s) or `audio_too_long` (over the session's `maxDurationSeconds` plus 5 s), 413 `audio_too_large`, 429 `rate_limited` (30 in 10 minutes, `data.retryAfterSeconds`), 502 when the recording could not be transcribed.",
       ].join("\n"),
       tags: VOICE_SESSIONS_TAGS,
     })

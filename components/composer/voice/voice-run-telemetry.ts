@@ -32,6 +32,7 @@ export type VoiceRunLogSnapshot = Pick<
   | "didFinalizeTimeOut"
   | "model"
   | "fallback"
+  | "session"
 >;
 
 /** Safe fields only: no transcript, no length of it, no token, no URL. */
@@ -85,7 +86,13 @@ export const getVoiceFailureStage = (
     return "start";
   }
 
-  return run.hasSocketOpened ? "mid_stream" : "connect";
+  // Through our relay the socket opens before the gateway has answered, so
+  // only its first answer shows that the connection was made.
+  const isConnected = run.session?.gatewayBaseUrl
+    ? run.hasOpened
+    : run.hasSocketOpened;
+
+  return isConnected ? "mid_stream" : "connect";
 };
 
 /** A run that failed before it began: only the microphone step, no sessions. */
@@ -101,6 +108,7 @@ export const createEmptyRunSnapshot = (): VoiceRunLogSnapshot => ({
   didFinalizeTimeOut: false,
   model: null,
   fallback: null,
+  session: null,
 });
 
 /** A failure wins over a cancel; a stop with no words and no failure is "nothing heard". */

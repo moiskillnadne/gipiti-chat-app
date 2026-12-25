@@ -28,6 +28,13 @@ export async function GET(
     return new Response("Not found", { status: 404 });
   }
 
+  if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+    return new Response("Upgrade required", {
+      status: 426,
+      headers: { Upgrade: "websocket" },
+    });
+  }
+
   return await upgradeWebSocket((client) => {
     relayVoiceSocket({ client, target });
   });

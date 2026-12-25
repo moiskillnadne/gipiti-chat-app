@@ -3,8 +3,8 @@ import {
   getRateLimitResetSeconds,
 } from "@/server/http/rate-limit";
 import { transcribeRecording } from "@/server/integrations/gateway-stt/transcribe";
+import { countVoiceSessionSeconds } from "@/server/modules/voice/queries/count-voice-session-seconds";
 import { getVoiceSessionOfUser } from "@/server/modules/voice/queries/get-voice-session-of-user";
-import { markVoiceSessionFinished } from "@/server/modules/voice/queries/mark-voice-session-finished";
 import { muLawToWav } from "@/server/modules/voice/voice-audio";
 import {
   MIN_TRANSCRIPTION_SECONDS,
@@ -36,9 +36,9 @@ export type TranscribeVoiceSessionResult =
  * Turns a finished recording into text, for a dictation whose live stream could
  * not be used. It takes the session the live dictation was started with, so the
  * daily allowance covers it: the recording may not run past the reservation,
- * and its length is recorded like a `finish` (one conditional UPDATE, so it
- * never raises the usage and a later `finish` changes nothing). Repeating it is
- * allowed, within its own rate limit. Free: nothing is charged.
+ * and its length is counted before the model is called, even on a finished
+ * session (never above the reservation). Repeating it is allowed, within its
+ * own rate limit. Free: nothing is charged.
  */
 export const transcribeVoiceSession = async ({
   userId,
@@ -71,6 +71,11 @@ export const transcribeVoiceSession = async ({
     return { status: "audio_too_long", seconds };
   }
 
+  await countVoiceSessionSeconds({
+    sessionId,
+    userId,
+    durationMs: Math.round(seconds * 1000),
+  });
   const transcription = await transcribeRecording({
     modelId: VOICE_RECORDING_STT_MODEL_ID,
     wav: muLawToWav(audio, VOICE_STT_MODEL.sampleRateHz),
@@ -78,12 +83,6 @@ export const transcribeVoiceSession = async ({
   if (transcription.status === "failed") {
     return { status: "upstream_failed", seconds };
   }
-
-  await markVoiceSessionFinished({
-    sessionId,
-    userId,
-    durationMs: Math.round(seconds * 1000),
-  });
 
   return { status: "transcribed", text: transcription.text, seconds };
 };

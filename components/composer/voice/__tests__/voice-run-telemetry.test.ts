@@ -28,6 +28,7 @@ const makeRunSnapshot = (
   didFinalizeTimeOut: false,
   model: "voice-model",
   fallback: null,
+  session: null,
   ...overrides,
 });
 
@@ -283,4 +284,26 @@ describe("a dictation that used the fallback", () => {
       fallbackOutcome: "completed",
     });
   });
+});
+
+describe("the failure stage through our front", () => {
+  const failure = new VoiceDictationError("stream", new Error("closed"));
+  const session = {
+    gatewayBaseUrl: "https://gipiti.ru/_ai-gateway/v4/ai",
+  } as VoiceRunLogSnapshot["session"];
+
+  it.each([
+    [false, "connect"],
+    [true, "mid_stream"],
+  ])(
+    "goes by the gateway's answer (%s), not by the open socket",
+    (hasOpened, stage) => {
+      const log = describeVoiceRunForLog(
+        makeRunSnapshot({ session, hasOpened, hasSocketOpened: true }),
+        { failure, outcome: "failed", hadText: false }
+      );
+
+      expect(log.failureStage).toBe(stage);
+    }
+  );
 });

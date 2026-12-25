@@ -3,7 +3,9 @@ import {
   transcribeVoiceRecording,
   type VoiceSessionDto,
 } from "@/client/shared/api/voice-session";
+import { raceAbort, whenAborted } from "./voice-abort";
 import type { VoiceRecording } from "./voice-audio-capture";
+import { createVoiceDeadline, type VoiceDeadline } from "./voice-deadline";
 import {
   logVoiceError,
   type VoiceDictationError,
@@ -34,8 +36,12 @@ const MIN_RECORDING_SECONDS = 0.3;
 const OVERRUN_SECONDS = 4;
 /** The server's largest body, one byte per sample. */
 const MAX_AUDIO_BYTES = 4_400_000;
-/** Everything after the stop, retries included. */
+/**
+ * Everything after the stop, retries included; the upload of the recording is
+ * given its own time on top, at `SLOWEST_UPLOAD_BYTES_PER_SECOND`.
+ */
 export const FALLBACK_TIMEOUT_MS = 60_000;
+export const SLOWEST_UPLOAD_BYTES_PER_SECOND = 30_000;
 export const FALLBACK_RETRY_DELAY_MS = 1000;
 
 const PCM_BYTES_PER_SAMPLE = 2;
@@ -59,27 +65,6 @@ export const getVoiceFallbackCause = (
     ? getVoiceFailureStage(run, failure)
     : null;
 };
-
-const whenAborted = (signal: AbortSignal): Promise<void> =>
-  new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve();
-      return;
-    }
-    signal.addEventListener("abort", () => resolve(), { once: true });
-  });
-
-/** Rejects when the signal aborts, for a call that cannot be given one. */
-const raceAbort = <Value>(
-  promise: Promise<Value>,
-  signal: AbortSignal
-): Promise<Value> =>
-  Promise.race([
-    promise,
-    whenAborted(signal).then((): never => {
-      throw new DOMException("The fallback was stopped", "AbortError");
-    }),
-  ]);
 
 /** A second try, only after a lost connection (`fetch` throws a TypeError). */
 const withOneRetry = async <Value>(
@@ -163,8 +148,9 @@ const takeRecording = async (run: VoiceRun): Promise<VoiceRecording | null> => {
 const transcribeRecording = async (
   run: VoiceRun,
   callbacks: VoiceRunCallbacks,
-  signal: AbortSignal
+  deadline: VoiceDeadline
 ): Promise<VoiceFallbackOutcome> => {
+  const { signal } = deadline;
   const recording = await takeRecording(run);
   const minBytes = recording
     ? recording.sampleRateHz * MIN_RECORDING_SECONDS * PCM_BYTES_PER_SAMPLE
@@ -174,6 +160,10 @@ const transcribeRecording = async (
   }
   const session = await resolveSession(run, signal);
   const audio = encodeRecording(run, recording, session);
+  deadline.restart(
+    FALLBACK_TIMEOUT_MS +
+      (audio.byteLength / SLOWEST_UPLOAD_BYTES_PER_SECOND) * 1000
+  );
   const { text } = await withOneRetry(
     () => transcribeVoiceRecording(session.id, audio, signal),
     signal
@@ -189,6 +179,12 @@ const transcribeRecording = async (
   return "completed";
 };
 
+export type VoiceFallbackResult = {
+  outcome: VoiceFallbackOutcome;
+  /** What made it `failed`. */
+  error?: unknown;
+};
+
 /**
  * Keeps recording until the user stops (or the limit does), then has the whole
  * recording transcribed, in the place of whatever was streamed. Cancelling
@@ -197,30 +193,31 @@ const transcribeRecording = async (
 export const runVoiceFallback = async (
   run: VoiceRun,
   callbacks: VoiceRunCallbacks
-): Promise<VoiceFallbackOutcome> => {
-  run.isOffline = true;
-  clearVoiceFinalizeTimeout(run);
-  callbacks.onOffline();
-  await whenAborted(run.stopController.signal);
-  if (run.isCancelled) {
-    return "cancelled";
-  }
-
-  const deadline = new AbortController();
-  const timeoutId = setTimeout(() => deadline.abort(), FALLBACK_TIMEOUT_MS);
-  const signal = AbortSignal.any([
-    run.cancelController.signal,
-    deadline.signal,
-  ]);
+): Promise<VoiceFallbackResult> => {
+  let deadline: VoiceDeadline | null = null;
   try {
-    return await transcribeRecording(run, callbacks, signal);
+    run.isOffline = true;
+    clearVoiceFinalizeTimeout(run);
+    callbacks.onOffline();
+    await whenAborted(run.stopController.signal);
+    if (run.isCancelled) {
+      return { outcome: "cancelled" };
+    }
+    deadline = createVoiceDeadline(
+      run.cancelController.signal,
+      FALLBACK_TIMEOUT_MS
+    );
+
+    return {
+      outcome: await transcribeRecording(run, callbacks, deadline),
+    };
   } catch (error) {
     if (run.isCancelled) {
-      return "cancelled";
+      return { outcome: "cancelled" };
     }
     logVoiceError("Voice: transcribing the recording failed", error);
-    return "failed";
+    return { outcome: "failed", error };
   } finally {
-    clearTimeout(timeoutId);
+    deadline?.dispose();
   }
 };

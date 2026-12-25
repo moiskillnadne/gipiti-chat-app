@@ -2,7 +2,10 @@ import WebSocket, { type RawData } from "ws";
 
 import type { VoiceRelayTarget } from "./voice-relay-target";
 
-/** Client frames kept while the gateway socket opens. */
+/**
+ * Client bytes waiting for the gateway: kept while its socket opens, or not
+ * yet taken by it afterwards.
+ */
 export const MAX_QUEUED_BYTES = 2 * 1024 * 1024;
 
 /** A recording is at most 180 s; a socket older than this is closed. */
@@ -140,6 +143,9 @@ export const relayVoiceSocket = ({
     traffic.bytesUp += sizeOf(data);
     if (upstream.readyState === WebSocket.OPEN) {
       upstream.send(data, { binary: isBinary });
+      if (upstream.bufferedAmount > MAX_QUEUED_BYTES) {
+        endBoth(CLOSE_TOO_BIG, "buffer");
+      }
       return;
     }
     queuedBytes += sizeOf(data);

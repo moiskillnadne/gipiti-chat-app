@@ -19,7 +19,7 @@ const VOICE_SESSION_START_LIMIT = 30;
 const VOICE_SESSION_START_WINDOW = "10 m";
 
 // POST /api/v1/voice-sessions/{id}/transcription: per user per sliding window.
-const VOICE_TRANSCRIPTION_LIMIT = 10;
+const VOICE_TRANSCRIPTION_LIMIT = 30;
 const VOICE_TRANSCRIPTION_WINDOW = "10 m";
 
 // POST /api/v1/me/api-keys: keys issued per user per sliding window.

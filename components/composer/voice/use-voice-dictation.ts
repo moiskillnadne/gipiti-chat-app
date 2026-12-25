@@ -205,6 +205,8 @@ export const useVoiceDictation = ({
         }
       }),
     })
+      // An unexpected rejection must still release the microphone.
+      .catch((error: unknown) => new VoiceDictationError("stream", error))
       .then((failure) => completeRun(run, failure))
       .catch((error: unknown) => {
         logVoiceError("Voice: finishing the run failed", error);

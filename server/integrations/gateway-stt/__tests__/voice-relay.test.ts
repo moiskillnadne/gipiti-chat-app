@@ -1,4 +1,4 @@
-import type { AddressInfo } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket, { type RawData, WebSocketServer } from "ws";
@@ -276,5 +276,23 @@ describe("relayVoiceSocket", () => {
       isUpstreamOpened: true,
     });
     expect(JSON.stringify(log.mock.calls)).not.toContain("secret");
+  });
+
+  it("closes with 1009 when the open gateway stops taking the audio", async () => {
+    const harness = await start();
+    const upstream = await harness.upstream;
+    // Stop reading, so the relay's bytes pile up.
+    (upstream as unknown as { _socket: Socket })._socket.pause();
+    const closed = closedOf(harness.client);
+
+    for (let index = 0; index < 32; index += 1) {
+      harness.client.send(Buffer.alloc(1024 * 1024));
+    }
+
+    expect((await closed).code).toBe(1009);
+    expect(log).toHaveBeenCalledWith(
+      "[voice] relay",
+      expect.objectContaining({ closedBy: "buffer" })
+    );
   });
 });
