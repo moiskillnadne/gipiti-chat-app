@@ -57,7 +57,7 @@ export function ComposerFrame({
         className={cn(
           "relative w-full overflow-visible rounded-[26px] border border-rule bg-card shadow-md transition-[border-color,box-shadow,background-color] duration-fast ease-canon md:rounded-[20px]",
           "focus-within:border-rule-strong focus-within:shadow-lg",
-          spendBanner.isVisible && "rounded-t-none",
+          spendBanner.isVisible && "rounded-t-none md:rounded-t-none",
           files.isDragging &&
             "border-citrus-deep bg-citrus-soft shadow-[0_0_0_4px_var(--citrus-soft),var(--shadow-lg)]"
         )}
