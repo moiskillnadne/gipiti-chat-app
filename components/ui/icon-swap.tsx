@@ -4,6 +4,8 @@ import { motion, useReducedMotion } from "framer-motion";
 import type { ReactNode } from "react";
 
 const SPRING = { type: "spring", duration: 0.3, bounce: 0 } as const;
+/** The same with reduced motion: the server renders it and cannot know. */
+const SHOWN = { opacity: 1, scale: 1, filter: "blur(0px)" } as const;
 
 type IconSwapProps = {
   /** Off for the icon that is there when the control first shows. */
@@ -21,13 +23,10 @@ export function IconSwap({ isAnimated, children }: IconSwapProps) {
   const hidden = isReducedMotion
     ? { opacity: 0 }
     : { opacity: 0, scale: 0.25, filter: "blur(4px)" };
-  const shown = isReducedMotion
-    ? { opacity: 1 }
-    : { opacity: 1, scale: 1, filter: "blur(0px)" };
 
   return (
     <motion.span
-      animate={shown}
+      animate={SHOWN}
       className="relative inline-flex"
       initial={isAnimated ? hidden : false}
       transition={SPRING}

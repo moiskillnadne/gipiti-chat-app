@@ -29,6 +29,8 @@ function RemoveButton({
         event.stopPropagation();
         onRemove();
       }}
+      // The focus stays where it was: × goes away with its file.
+      onMouseDown={(event) => event.preventDefault()}
       type="button"
     >
       <span className="flex size-6 items-center justify-center rounded-full bg-ink text-paper transition-colors group-hover/remove:bg-ink-2">

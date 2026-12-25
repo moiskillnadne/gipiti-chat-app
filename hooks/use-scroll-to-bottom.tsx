@@ -15,7 +15,6 @@ export function useScrollToBottom() {
   const endRef = useRef<HTMLDivElement>(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
   const shouldReduceMotion = useReducedMotion();
-  const distanceFromBottomRef = useRef(0);
 
   const { data: scrollBehavior = false, mutate: setScrollBehavior } =
     useSWR<ScrollFlag>("messages:should-scroll", null, { fallbackData: false });
@@ -26,9 +25,8 @@ export function useScrollToBottom() {
     }
     const { scrollTop, scrollHeight, clientHeight } = containerRef.current;
 
-    distanceFromBottomRef.current = scrollHeight - scrollTop - clientHeight;
     // Check if we are within 100px of the bottom (like v0 does)
-    setIsAtBottom(distanceFromBottomRef.current <= AT_BOTTOM_PX);
+    setIsAtBottom(scrollTop + clientHeight >= scrollHeight - AT_BOTTOM_PX);
   }, []);
 
   useEffect(() => {
@@ -38,12 +36,19 @@ export function useScrollToBottom() {
 
     const container = containerRef.current;
 
+    let previousHeight = container.clientHeight;
     const resizeObserver = new ResizeObserver(() => {
-      // The room changed (the composer grew): the end stays where it was.
-      const distance = distanceFromBottomRef.current;
-      if (distance <= AT_BOTTOM_PX && window.matchMedia(PHONE_QUERY).matches) {
-        container.scrollTop =
-          container.scrollHeight - container.clientHeight - distance;
+      // The composer grew under the messages: at the end, stay at the end.
+      const shrunkBy = previousHeight - container.clientHeight;
+      previousHeight = container.clientHeight;
+      const { scrollHeight, scrollTop, clientHeight } = container;
+      const distanceBefore = scrollHeight - scrollTop - clientHeight - shrunkBy;
+      if (
+        shrunkBy > 0 &&
+        distanceBefore <= AT_BOTTOM_PX &&
+        window.matchMedia(PHONE_QUERY).matches
+      ) {
+        container.scrollTop += shrunkBy;
       }
       requestAnimationFrame(() => {
         handleScroll();

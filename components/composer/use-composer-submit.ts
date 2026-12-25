@@ -92,6 +92,9 @@ export const useComposerSubmit = ({
 
     if (width && width > 768) {
       textareaRef.current?.focus();
+    } else {
+      // A phone's keyboard closes, and the field goes back to rest.
+      textareaRef.current?.blur();
     }
   }, [
     input,

@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { Plus } from "lucide-react";
-import { type MouseEvent, useRef } from "react";
+import { type MouseEvent, useCallback, useRef } from "react";
 
 import { IconSwap } from "@/components/ui/icon-swap";
 import { ModelSelector } from "@/components/ui/model-selector";
@@ -17,6 +17,7 @@ import { GlobeOffIcon } from "./globe-off-icon";
 import { PrimaryAction } from "./primary-action";
 import { RoundButton } from "./round-button";
 import type { AttachPickOptions } from "./use-composer-files";
+import { DESKTOP_QUERY } from "./use-composer-focus";
 
 type ComposerToolbarProps = {
   hasText: boolean;
@@ -33,6 +34,8 @@ type ComposerToolbarProps = {
   onDictate: () => void;
   onAddMenuOpenChange: (isOpen: boolean) => void;
   onModelMenuOpenChange: (isOpen: boolean) => void;
+  /** A button left after its exit animation. */
+  onControlGone: () => void;
   /** See `ComposerFrame`: what moves when the field grows. */
   motion: ComposerMotion;
 };
@@ -66,6 +69,7 @@ export function ComposerToolbar({
   onDictate,
   onAddMenuOpenChange,
   onModelMenuOpenChange,
+  onControlGone,
   motion: composerMotion,
 }: ComposerToolbarProps) {
   const tMenu = useTranslations("chat.input.addMenu");
@@ -80,6 +84,28 @@ export function ComposerToolbar({
   });
 
   const addButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Cmd/Ctrl+K opens the sheet at rest too, where the model button is hidden
+  // and cannot take the focus back.
+  const wasModelMenuOpenRef = useRef(false);
+  const handleModelMenuOpenChange = useCallback(
+    (isOpen: boolean): void => {
+      const isClosing = wasModelMenuOpenRef.current && !isOpen;
+      wasModelMenuOpenRef.current = isOpen;
+      if (
+        isClosing &&
+        document.activeElement === document.body &&
+        !window.matchMedia(DESKTOP_QUERY).matches
+      ) {
+        const focusOptions: FocusOptions & { focusVisible?: boolean } = {
+          focusVisible: false,
+        };
+        addButtonRef.current?.focus(focusOptions);
+      }
+      onModelMenuOpenChange(isOpen);
+    },
+    [onModelMenuOpenChange]
+  );
 
   // The globe goes away with the press: the focus moves to «+», without a ring
   // after a tap or a click.
@@ -115,7 +141,7 @@ export function ComposerToolbar({
             transition={{ duration: 0.15 }}
           >
             <ModelSelector
-              onOpenStateChange={onModelMenuOpenChange}
+              onOpenStateChange={handleModelMenuOpenChange}
               onSelectModel={onSelectModel}
             />
             <AnimatePresence initial={false}>
@@ -153,6 +179,7 @@ export function ComposerToolbar({
           isAnimated={isAnimated || isReturning}
           isReturning={isReturning}
           isStreaming={isStreaming}
+          onControlGone={onControlGone}
           onDictate={onDictate}
           onStop={onStop}
         />

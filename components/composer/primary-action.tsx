@@ -35,6 +35,8 @@ type PrimaryActionProps = ComposerActions & {
   isReturning: boolean;
   onStop: () => void;
   onDictate: () => void;
+  /** The main button left after its exit animation. */
+  onControlGone: () => void;
 };
 
 /** The right end of the toolbar: the microphone and the main button. */
@@ -46,6 +48,7 @@ export function PrimaryAction({
   isReturning,
   onStop,
   onDictate,
+  onControlGone,
 }: PrimaryActionProps) {
   const tInput = useTranslations("chat.input");
   const { isInSendGrace, noteStopRequested } =
@@ -60,9 +63,11 @@ export function PrimaryAction({
         <motion.div
           className={cn(
             "inline-flex",
-            // The resting field has one button.
+            // The resting field has one button. The hidden microphone keeps a
+            // box in the main button's place, or Motion would fly it in from
+            // the corner when it takes that place.
             primary !== "dictate" &&
-              "max-md:group-data-[expanded=false]/composer:hidden"
+              "max-md:group-data-[expanded=false]/composer:invisible max-md:group-data-[expanded=false]/composer:absolute"
           )}
           layout="position"
           layoutDependency={primary}
@@ -82,7 +87,11 @@ export function PrimaryAction({
           </IconSwap>
         </motion.div>
       ) : null}
-      <AnimatePresence initial={false} mode="popLayout">
+      <AnimatePresence
+        initial={false}
+        mode="popLayout"
+        onExitComplete={onControlGone}
+      >
         {primary === "dictate" ? null : (
           <motion.div
             animate={{ opacity: 1, scale: 1 }}

@@ -6,14 +6,13 @@ import {
   type RefObject,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useState,
 } from "react";
 
 import { getIsComposerExpanded } from "@/lib/chat/composer-expansion";
+import { useAfterClick } from "./use-after-click";
+import { DESKTOP_QUERY, useComposerFocus } from "./use-composer-focus";
 
-/** The breakpoint of `md:`, from which the composer never collapses. */
-const DESKTOP_QUERY = "(min-width: 768px)";
 /** Safari draws the caret at its old place until the transform ends. */
 const CARET_HIDDEN_MS = 340;
 
@@ -36,11 +35,8 @@ export type ComposerExpansion = {
   onBlur: (event: FocusEvent) => void;
   /** Keeps the focus, and the keyboard, on the text. */
   onMouseDown: (event: MouseEvent) => void;
+  syncFocus: () => void;
 };
-
-type FocusState = { isTextFocused: boolean; isFocusWithin: boolean };
-
-const NO_FOCUS: FocusState = { isTextFocused: false, isFocusWithin: false };
 
 /**
  * Feeds `getIsComposerExpanded` from the form. The look is CSS (`max-md:` and
@@ -55,8 +51,12 @@ export const useComposerExpansion = ({
   isOverlayOpen,
   isAnimated,
 }: UseComposerExpansionOptions): ComposerExpansion => {
-  const [focus, setFocus] = useState<FocusState>(NO_FOCUS);
+  const { focus, onFocus, onBlur, syncFocus } = useComposerFocus(
+    formRef,
+    textareaRef
+  );
   const [wasExpanded, setWasExpanded] = useState(false);
+  const [isMoving, setIsMoving] = useState(false);
   const isExpanded = getIsComposerExpanded(wasExpanded, {
     ...focus,
     isOverlayOpen,
@@ -66,37 +66,9 @@ export const useComposerExpansion = ({
   });
   if (isExpanded !== wasExpanded) {
     setWasExpanded(isExpanded);
-  }
-
-  // Not `autoFocus`: a phone would never show the resting state. A field the
-  // user already tapped before hydration has had its focus event.
-  useEffect(() => {
-    const textarea = textareaRef.current;
-    if (window.matchMedia(DESKTOP_QUERY).matches) {
-      textarea?.focus();
-      return;
-    }
-    if (textarea && document.activeElement === textarea) {
-      setFocus({ isTextFocused: true, isFocusWithin: true });
-    }
-  }, [textareaRef]);
-
-  // A focused button that is removed (the dictation row's ✕) sends no blur.
-  useLayoutEffect(() => {
-    if (
-      focus.isFocusWithin &&
-      !formRef.current?.contains(document.activeElement)
-    ) {
-      setFocus(NO_FOCUS);
-    }
-  });
-
-  const [isMoving, setIsMoving] = useState(false);
-  const [shownState, setShownState] = useState(isExpanded);
-  if (shownState !== isExpanded) {
-    setShownState(isExpanded);
     setIsMoving(isAnimated);
   }
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: each change of state restarts the wait
   useEffect(() => {
     if (!isMoving) {
@@ -106,33 +78,36 @@ export const useComposerExpansion = ({
     return () => window.clearTimeout(timer);
   }, [isMoving, isExpanded]);
 
-  // Portalled sheets bubble their events here too: only the form's own count.
-  const onFocus = useCallback(
-    (event: FocusEvent) => {
-      if (formRef.current?.contains(event.target)) {
-        setFocus({
-          isTextFocused: event.target === textareaRef.current,
-          isFocusWithin: true,
-        });
-      }
-    },
-    [formRef, textareaRef]
-  );
-
-  const onBlur = useCallback(
-    (event: FocusEvent) => {
+  // A button that got the focus back from a sheet would hold an empty field
+  // open: not every browser takes its focus on a press elsewhere. The text is
+  // left to the browser, or a scroll of the messages would close the keyboard.
+  const { schedule } = useAfterClick();
+  useEffect(() => {
+    if (!isExpanded || isOverlayOpen) {
+      return;
+    }
+    const onPress = (event: PointerEvent): void => {
       const form = formRef.current;
-      if (!form?.contains(event.target)) {
+      const active = document.activeElement;
+      const isHeldByButton =
+        active !== textareaRef.current && form?.contains(active);
+      // The parent holds the balance notice too.
+      if (
+        !(active instanceof HTMLElement && isHeldByButton) ||
+        form?.parentElement?.contains(event.target as Node) ||
+        window.matchMedia(DESKTOP_QUERY).matches
+      ) {
         return;
       }
-      const next = event.relatedTarget;
-      setFocus({
-        isTextFocused: next !== null && next === textareaRef.current,
-        isFocusWithin: form.contains(next),
+      schedule(() => {
+        if (document.activeElement === active) {
+          active.blur();
+        }
       });
-    },
-    [formRef, textareaRef]
-  );
+    };
+    document.addEventListener("pointerdown", onPress, true);
+    return () => document.removeEventListener("pointerdown", onPress, true);
+  }, [isExpanded, isOverlayOpen, formRef, textareaRef, schedule]);
 
   // On the whole composer, so that the balance notice does not move from under
   // a finger either.
@@ -153,5 +128,5 @@ export const useComposerExpansion = ({
     [textareaRef]
   );
 
-  return { isExpanded, isMoving, onFocus, onBlur, onMouseDown };
+  return { isExpanded, isMoving, onFocus, onBlur, onMouseDown, syncFocus };
 };

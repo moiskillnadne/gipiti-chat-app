@@ -151,6 +151,7 @@ function PureMultimodalInput({
     isAnimated,
     isExpanded: expansion.isExpanded,
     hasFiles,
+    isDictating: voice.isActive,
   });
 
   // After a dictation the toolbar comes back with a swap, not on first render.
@@ -177,6 +178,7 @@ function PureMultimodalInput({
         attachments={attachments}
         fileInputRef={fileInputRef}
         motion={composerMotion.child}
+        onControlGone={expansion.syncFocus}
         setAttachments={setAttachments}
         uploadQueue={uploadQueue}
       />
@@ -227,6 +229,7 @@ function PureMultimodalInput({
           motion={composerMotion.child}
           onAddMenuOpenChange={setIsAddMenuOpen}
           onAttachPick={handleAttachPick}
+          onControlGone={expansion.syncFocus}
           onDictate={voice.toggle}
           onModelMenuOpenChange={setIsModelMenuOpen}
           onSelectModel={onSelectModel}
