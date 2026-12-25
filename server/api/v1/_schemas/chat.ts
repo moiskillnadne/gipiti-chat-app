@@ -41,7 +41,7 @@ export const chatListInputSchema = pageQuerySchema.extend({
     .optional()
     .meta({
       description:
-        "Only chats whose title contains this text, in any letter case. Every character is taken literally.",
+        "Only chats whose title contains this text, in any letter case, with `е` and `ё` as one letter. Every other character is taken literally.",
     }),
   inProject: z.enum(["true", "false"]).optional().meta({
     description: "`true` returns only chats that belong to a project.",

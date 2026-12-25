@@ -2790,7 +2790,7 @@
             "in": "query",
             "name": "query",
             "schema": {
-              "description": "Only chats whose title contains this text, in any letter case. Every character is taken literally.",
+              "description": "Only chats whose title contains this text, in any letter case, with `е` and `ё` as one letter. Every other character is taken literally.",
               "maxLength": 200,
               "minLength": 1,
               "type": "string"

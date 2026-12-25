@@ -39,7 +39,10 @@ export type ChatPage = { rows: ChatPageRow[]; hasMore: boolean };
 export type ChatPagePosition = { createdAt: string; id: string };
 
 export type ChatPageFilters = {
-  /** Only titles that contain this text, taken literally, in any case. */
+  /**
+   * Only titles that contain this text, taken literally, in any case; "е" and
+   * "ё" are one letter.
+   */
   titleQuery?: string;
   isInProjectOnly?: boolean;
 };
@@ -50,9 +53,13 @@ export type ChatPageArgs = ChatPageFilters & {
   after: ChatPagePosition | null;
 };
 
+/** Russian text is often typed with "е" for "ё": both sides fold to "е". */
+const foldYo = (text: string): string =>
+  text.replaceAll("ё", "е").replaceAll("Ё", "Е");
+
 /** `\`, `%` and `_` mean themselves: backslash is LIKE's default escape. */
 const toContainsPattern = (text: string): string =>
-  `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+  `%${foldYo(text).replace(/[\\%_]/g, "\\$&")}%`;
 
 /**
  * One page of a user's chats, newest first, by keyset: the rows strictly
@@ -99,7 +106,10 @@ export const buildChatPageQuery = (
         eq(chat.userId, userId),
         isBeforePosition,
         titleQuery
-          ? ilike(chat.title, toContainsPattern(titleQuery))
+          ? ilike(
+              sql`translate(${chat.title}, 'Ёё', 'Ее')`,
+              toContainsPattern(titleQuery)
+            )
           : undefined,
         isInProjectOnly ? isNotNull(chat.projectId) : undefined
       )

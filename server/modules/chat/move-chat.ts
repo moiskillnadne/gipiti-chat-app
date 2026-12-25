@@ -48,16 +48,19 @@ export const moveChat = async ({
   userId: string;
   chatId: string;
   projectId: string | null;
-}): Promise<MoveChatResult> =>
-  await db.transaction(async (tx): Promise<MoveChatResult> => {
-    const [target] = projectId
+}): Promise<MoveChatResult> => {
+  // Postgres returns a uuid in lower case; a client may send it in upper case.
+  const targetId = projectId?.toLowerCase() ?? null;
+
+  return await db.transaction(async (tx): Promise<MoveChatResult> => {
+    const [target] = targetId
       ? await tx
           .select({ archivedAt: project.archivedAt })
           .from(project)
-          .where(and(eq(project.id, projectId), eq(project.userId, userId)))
+          .where(and(eq(project.id, targetId), eq(project.userId, userId)))
           .for("share")
       : [];
-    if (projectId && !target) {
+    if (targetId && !target) {
       return { status: "project_not_found" };
     }
 
@@ -70,7 +73,7 @@ export const moveChat = async ({
     if (!current) {
       return { status: "chat_not_found" };
     }
-    if (current.projectId === projectId) {
+    if (current.projectId === targetId) {
       return { status: "ok", chat: current };
     }
     if (target?.archivedAt) {
@@ -79,9 +82,13 @@ export const moveChat = async ({
 
     const [moved] = await tx
       .update(chat)
-      .set({ projectId, lastMessageAt: projectId ? LAST_ACTIVITY : null })
+      .set({
+        projectId: targetId,
+        lastMessageAt: targetId ? LAST_ACTIVITY : null,
+      })
       .where(isOwnChat)
       .returning(chatColumns);
 
     return { status: "ok", chat: moved };
   });
+};

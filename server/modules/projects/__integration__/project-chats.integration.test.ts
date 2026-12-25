@@ -290,6 +290,55 @@ describe("projects and their chats against a real database", () => {
       );
     });
 
+    it("reads an upper-case project id as the project it is in", async () => {
+      // Arrange
+      const userId = await seedTestUser();
+      const projectId = await seedProject({ userId });
+      const chatId = await seedProjectChat({
+        userId,
+        projectId,
+        lastMessageAt: "2026-03-04 10:00:00",
+      });
+      await archive(userId, projectId);
+
+      // Act
+      const result = await moveChat({
+        userId,
+        chatId,
+        projectId: projectId.toUpperCase(),
+      });
+
+      // Assert
+      expect(result).toMatchObject({ status: "ok", chat: { projectId } });
+    });
+
+    it("waits for a message being saved and counts it", async () => {
+      // Arrange: a message insert that has not committed.
+      const userId = await seedTestUser();
+      const projectId = await seedProject({ userId });
+      const chatId = await seedChat({
+        userId,
+        createdAt: "2026-03-01 10:00:00",
+      });
+      let moving: ReturnType<typeof moveChat> | undefined;
+
+      // Act
+      await db.transaction(async (tx) => {
+        await tx.execute(
+          sql`INSERT INTO "Message_v2" ("id", "chatId", "role", "parts", "attachments", "createdAt")
+              VALUES (${randomUUID()}::uuid, ${chatId}::uuid, 'user', '[]'::json, '[]'::json, '2026-03-05 10:00:00'::timestamp)`
+        );
+        moving = moveChat({ userId, chatId, projectId });
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      });
+      await moving;
+
+      // Assert
+      expect((await readActivity(chatId)).lastMessageAt).toBe(
+        "2026-03-05 10:00:00"
+      );
+    });
+
     it("refuses an archived project", async () => {
       // Arrange
       const userId = await seedTestUser();
@@ -473,6 +522,7 @@ describe("projects and their chats against a real database", () => {
         "a_b",
         "axb",
         "back\\slash",
+        "отчет без точек",
       ];
       for (const [index, title] of titles.entries()) {
         await seedChat({
@@ -489,7 +539,13 @@ describe("projects and their chats against a real database", () => {
 
       // Act and assert
       expect(await search(userId, "отчёт продажи")).toEqual(["Отчёт ПРОДАЖИ"]);
-      expect(await search(userId, "ОТЧЁТ")).toEqual(["Отчёт ПРОДАЖИ"]);
+      // "е" and "ё" find each other, in both directions and both cases.
+      for (const query of ["отчет", "отчёт", "ОТЧЕТ", "ОТЧЁТ"]) {
+        expect(await search(userId, query)).toEqual([
+          "отчет без точек",
+          "Отчёт ПРОДАЖИ",
+        ]);
+      }
       expect(await search(userId, "0%")).toEqual(["100% ready"]);
       expect(await search(userId, "a_b")).toEqual(["a_b"]);
       expect(await search(userId, "k\\s")).toEqual(["back\\slash"]);
