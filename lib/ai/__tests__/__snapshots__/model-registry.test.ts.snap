@@ -48,6 +48,7 @@ exports[`gateway model id map > keeps every gateway id as it was 1`] = `
   "haiku-5.5": "anthropic/claude-haiku-5.5",
   "kimi-k3-fast": "moonshotai/kimi-k3-fast",
   "kimi-k3.1-pro": "moonshotai/kimi-k3.1-pro",
+  "memory-model": "openai/gpt-6-luna",
   "mimo-v2.6-pro": "xiaomi/mimo-v2.6-pro",
   "minimax-m3.1-flash": "minimax/minimax-m3.1-flash",
   "minimax-m4": "minimax/minimax-m4",

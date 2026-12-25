@@ -28,6 +28,7 @@ export const myProvider = customProvider({
     "grok-4.5": gatewayModel("grok-4.5"),
     "grok-4.3": gatewayModel("grok-4.3"),
     "title-model": gatewayModel("title-model"),
+    "memory-model": gatewayModel("memory-model"),
     "gpt-6.1-terra": wrapLanguageModel({
       model: gatewayModel("gpt-6.1-terra"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),

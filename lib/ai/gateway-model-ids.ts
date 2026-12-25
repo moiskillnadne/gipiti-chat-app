@@ -14,6 +14,7 @@ export const GATEWAY_MODEL_IDS = {
   "grok-4.5": "spacexai/grok-4.5",
   "grok-4.3": "spacexai/grok-4.3",
   "title-model": "google/gemini-3.1-flash-lite",
+  "memory-model": "openai/gpt-6-luna",
   "gpt-6.1-terra": "openai/gpt-6.1-terra",
   "gpt-6.2-sol": "openai/gpt-6.2-sol",
   "gpt-6.3-astra": "openai/gpt-6.3-astra",
