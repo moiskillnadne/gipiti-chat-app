@@ -6,9 +6,8 @@ The upload, read and voice fronts (`ru-front-upload.md`, `ru-front-read.md`,
 `ru-front-voice.md`) all leave the proxy (`193.233.231.180`) from one address,
 with nginx's own TLS client. Until 2026-12-25 they went to Vercel's own hosts
 (`blob.vercel-storage.com`, the public store host, `ai-gateway.vercel.sh`), which our
-firewall and its system bypass do not cover. Since then the upload and read
-fronts go to `gipiti.ru`, which the bypass covers, and so does the voice front
-once its block is switched (`ru-front-voice.md`). On 2026-12-09 from 19:12 to about 19:36 MSK
+firewall and its system bypass do not cover. Since then all
+three fronts go to `gipiti.ru`, which the bypass covers. On 2026-12-09 from 19:12 to about 19:36 MSK
 Vercel's bot protection answered every such request with `403` and
 `x-vercel-mitigated: challenge` (the "Vercel Security Checkpoint" page). Uploads
 from Russia that had worked for a day failed, and nobody was told: the smoke
@@ -29,7 +28,7 @@ node-exporter).
   |----------|------------------------------------------------------------|-------------------------|
   | `upload` | `PUT /_blob-upload/u/probe/probe/probe.txt`                | 403 JSON from Blob API  |
   | `read`   | `GET /_blob-read/u/probe/probe/probe.txt`                  | 404 from the store      |
-  | `voice`  | WebSocket upgrade to `/_ai-gateway/v4/ai/transcription-model` | 401 from the gateway |
+  | `voice`  | plain `GET /_ai-gateway/v4/ai/transcription-model` (real model id) | 426 from our relay |
 
   It writes `/var/lib/node_exporter/textfile/ru_fronts.prom`, read by
   node-exporter (`--collector.textfile.directory=/rootfs/var/lib/node_exporter/textfile`):

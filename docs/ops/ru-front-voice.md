@@ -31,10 +31,11 @@ from time to time. The new road is **browser → nginx → a function on
   socket, `[voice] relay`: duration, bytes and frames each way, close code, who
   closed, whether the gateway opened.
 
-**The nginx switch to this road follows the deploy of the relay** (planned for
-2026-12-25, see "Rollout"; `grep voice-front /etc/nginx/sites-enabled/gipiti.ru` on
-the server tells whether it is done). Until it is, the server keeps the previous location, which the app
-works with just the same.
+**Rollout state: live since 2026-12-25** (nginx and the `voice` probe). The
+previous block, which forwarded straight to the gateway, and the previous probe
+script are in `/root/backup-20261225-voice-front/` on the server. The flag
+`isVoiceInputEnabled` is on in production only for the owner and the smoke
+account.
 
 When the socket cannot be used at all, the client records on and, after the
 stop, sends the whole recording to
