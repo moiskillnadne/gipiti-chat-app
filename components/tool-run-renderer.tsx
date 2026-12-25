@@ -54,6 +54,8 @@ type StepDescriptor = {
     | "searching"
     | "extracted"
     | "extracting"
+    | "readFile"
+    | "readingFile"
     | "calculated"
     | "calculating"
     | "weather"
@@ -197,6 +199,8 @@ type BuildStepArgs = {
   isMessageStreaming: boolean;
   /** Shown instead of the error of a lookup the server did not run. */
   refusedTexts: Record<LookupRefusalReason, string>;
+  /** Shown instead of the error of a file read, which is for the model. */
+  fileErrorText: string;
 };
 
 const buildStep = ({
@@ -205,6 +209,7 @@ const buildStep = ({
   isLastInGroup,
   isMessageStreaming,
   refusedTexts,
+  fileErrorText,
 }: BuildStepArgs): StepDescriptor | null => {
   const key = `${part.type}-${index}`;
 
@@ -301,6 +306,33 @@ const buildStep = ({
         ),
       };
     }
+    case "tool-readProjectFile": {
+      // The call may name the file by its number; the result has the name.
+      const fileName: string =
+        toolPart.output?.fileName ?? String(toolPart.input?.file ?? "");
+      const hasFailed =
+        state === "output-error" ||
+        (state === "output-available" && Boolean(toolPart.output?.error));
+      const ranVerbKey = isActive ? "readingFile" : "readFile";
+      return {
+        key,
+        kind: "readFile",
+        isActive,
+        hasSources: 0,
+        verbKey: isRefused ? "skipped" : ranVerbKey,
+        body: (
+          <>
+            {fileName && <StepQuery>{fileName}</StepQuery>}
+            {hasFailed &&
+              (isRefused ? (
+                errorNote(toolPart.output.error)
+              ) : (
+                <span className="ml-2 text-ink-3">{fileErrorText}</span>
+              ))}
+          </>
+        ),
+      };
+    }
     case "tool-calculator": {
       const expression: string = toolPart.input?.expression ?? "";
       const formatted: string | undefined =
@@ -378,6 +410,7 @@ export const ToolRunRenderer = ({
 
   const balanceRefusedText = tRun("notEnoughBalance");
   const disabledRefusedText = tRun("searchDisabled");
+  const fileErrorText = tRun("fileNotRead");
 
   const steps = useMemo(() => {
     const result: StepDescriptor[] = [];
@@ -391,6 +424,7 @@ export const ToolRunRenderer = ({
           balance: balanceRefusedText,
           disabled: disabledRefusedText,
         },
+        fileErrorText,
       });
       if (step) {
         result.push(step);
@@ -402,6 +436,7 @@ export const ToolRunRenderer = ({
     isMessageStreaming,
     balanceRefusedText,
     disabledRefusedText,
+    fileErrorText,
   ]);
 
   const totalSources = useMemo(() => {

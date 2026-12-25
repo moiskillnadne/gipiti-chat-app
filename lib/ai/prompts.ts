@@ -1,5 +1,6 @@
 import type { Geo } from "@vercel/functions";
 import type { ModelMessage } from "ai";
+import { joinInstructions } from "@/server/modules/projects/instructions";
 
 import { isReasoningModelId, usesReasoningTagMiddleware } from "./models";
 
@@ -51,6 +52,8 @@ You are a friendly assistant. When responding:
 export type ProjectContextInput = {
   name: string;
   contextEntries: string[];
+  /** The ready files part, only for a chat that belongs to the project. */
+  files?: string;
 };
 
 export type RequestHints = {
@@ -117,13 +120,21 @@ export const buildContextMessage = ({
     sections.push(`User location: ${locationParts.join(", ")}.`);
   }
 
-  if (projectContext?.contextEntries.length) {
-    const numberedEntries = projectContext.contextEntries
-      .map((entry, index) => `  ${index + 1}. "${entry}"`)
-      .join("\n");
-    sections.push(
-      `Active project: "${projectContext.name}".\n${numberedEntries}\n\nUse this project context to inform your responses; do not repeat it verbatim unless asked.`
-    );
+  if (projectContext) {
+    const { name, contextEntries, files } = projectContext;
+    const instructions = joinInstructions(contextEntries);
+    if (instructions || files) {
+      const header = `Active project: "${name}".`;
+      sections.push(
+        [
+          instructions ? `${header}\n${instructions}` : header,
+          files,
+          "Use this project context to inform your responses; do not repeat it verbatim unless asked.",
+        ]
+          .filter(Boolean)
+          .join("\n\n")
+      );
+    }
   }
 
   if (sections.length === 0) {

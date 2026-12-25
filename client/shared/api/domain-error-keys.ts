@@ -16,6 +16,7 @@ export const DOMAIN_API_ERROR_MESSAGE_KEYS = {
   uploadTooManyPending: "api.uploadTooManyPending",
   uploadStoreUnavailable: "api.uploadStoreUnavailable",
   projectLimitReached: "api.projectLimitReached",
+  projectFileLimitReached: "api.projectFileLimitReached",
   paymentAlreadySubscribed: "api.paymentAlreadySubscribed",
   paymentInvalidPlan: "api.paymentInvalidPlan",
   paymentRetry: "api.paymentRetry",

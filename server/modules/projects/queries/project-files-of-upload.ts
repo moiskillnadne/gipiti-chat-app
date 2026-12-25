@@ -1,19 +1,38 @@
-import { and, eq } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 
 import type { DatabaseExecutor } from "@/server/db/connection";
-import { type ProjectFile, projectFile, upload } from "@/server/db/schema";
+import {
+  type ProjectFile,
+  type ProjectFileTextStatus,
+  projectFile,
+  projectFileText,
+  upload,
+} from "@/server/db/schema";
+
+/** A file and, when an attempt to read it was made, what came of it. */
+export type ProjectFileWithReading = ProjectFile & {
+  textStatus?: ProjectFileTextStatus | null;
+  charCount?: number | null;
+};
 
 export const getProjectFileByUploadId = async (
   { uploadId }: { uploadId: string },
   executor: DatabaseExecutor
-): Promise<ProjectFile | null> => {
+): Promise<ProjectFileWithReading | null> => {
   const [row] = await executor
-    .select()
+    .select({
+      file: projectFile,
+      textStatus: projectFileText.status,
+      charCount: projectFileText.charCount,
+    })
     .from(projectFile)
+    .leftJoin(projectFileText, eq(projectFileText.fileId, projectFile.id))
     .where(eq(projectFile.uploadId, uploadId))
     .limit(1);
 
-  return row ?? null;
+  return row
+    ? { ...row.file, textStatus: row.textStatus, charCount: row.charCount }
+    : null;
 };
 
 export type ProjectFileFromUploadValues = {
@@ -37,6 +56,25 @@ export const insertProjectFileFromUpload = async (
     .returning();
 
   return created;
+};
+
+/**
+ * How many files the project has, exact until the transaction ends: an
+ * advisory lock makes parallel attaches to one project count one by one.
+ */
+export const lockAndCountProjectFiles = async (
+  { projectId }: { projectId: string },
+  executor: DatabaseExecutor
+): Promise<number> => {
+  await executor.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`project-files:${projectId}`}, 0))`
+  );
+  const [row] = await executor
+    .select({ fileCount: count() })
+    .from(projectFile)
+    .where(eq(projectFile.projectId, projectId));
+
+  return row.fileCount;
 };
 
 /** The file, only when it is the user's and in that project. */

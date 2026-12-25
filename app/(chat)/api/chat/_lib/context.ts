@@ -58,6 +58,11 @@ export type ChatTurnContext = {
   stepLimit: number;
   requestHints: RequestHints;
   projectContext: ProjectContextInput | null;
+  /**
+   * The project of a text chat that belongs to one: its files can be read with
+   * `readProjectFile`. Absent for every other chat.
+   */
+  fileProjectId?: string;
   imageUsageAccumulator: ImageGenerationUsageAccumulator;
   /** Text turns: keeps the cost near the balance. Absent: no limit. */
   turnBudget?: TurnBudget;

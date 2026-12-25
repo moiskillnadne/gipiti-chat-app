@@ -1,9 +1,11 @@
-import type { ProjectFile } from "@/server/db/schema";
-import { getProjectFiles } from "@/server/modules/projects/queries/get-project-files";
 import { getProjectOwnedByUser } from "@/server/modules/projects/queries/get-project-owned-by-user";
+import {
+  getProjectFilesWithTextStatus,
+  type ProjectFileWithTextStatus,
+} from "@/server/modules/projects/queries/project-file-texts";
 
 export type ListProjectFilesResult =
-  | { status: "ok"; files: ProjectFile[] }
+  | { status: "ok"; files: ProjectFileWithTextStatus[] }
   /** No such project, or it is another user's: one answer for both. */
   | { status: "project_not_found" };
 
@@ -20,5 +22,8 @@ export const listProjectFiles = async ({
     return { status: "project_not_found" };
   }
 
-  return { status: "ok", files: await getProjectFiles({ projectId, userId }) };
+  return {
+    status: "ok",
+    files: await getProjectFilesWithTextStatus({ projectId, userId }),
+  };
 };
