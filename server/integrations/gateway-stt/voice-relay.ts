@@ -25,6 +25,10 @@ const connectUpstream: UpstreamFactory = ({ url, protocols }) =>
     perMessageDeflate: false,
   });
 
+const ignoreSocketError = (): void => {
+  // `close` follows every error and does the work; unheard, an error throws.
+};
+
 const sizeOf = (data: RawData): number =>
   Array.isArray(data)
     ? data.reduce((total, part) => total + part.byteLength, 0)
@@ -107,7 +111,7 @@ export const relayVoiceSocket = ({
     upstream = createUpstream(target);
   } catch {
     // `ws` throws for a malformed subprotocol list; its message quotes it.
-    client.on("error", () => {});
+    client.on("error", ignoreSocketError);
     end(CLOSE_INTERNAL_ERROR, "upstream");
     client.close(CLOSE_INTERNAL_ERROR);
     return;
@@ -125,9 +129,8 @@ export const relayVoiceSocket = ({
     MAX_RELAY_DURATION_MS
   );
 
-  // An error is always followed by `close`; without a listener it would throw.
-  client.on("error", () => {});
-  upstream.on("error", () => {});
+  client.on("error", ignoreSocketError);
+  upstream.on("error", ignoreSocketError);
 
   client.on("message", (data: RawData, isBinary: boolean) => {
     if (isEnded) {

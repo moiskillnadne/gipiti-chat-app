@@ -53,12 +53,10 @@ const start = async ({
   isHeld = false,
 }: UpstreamOptions = {}): Promise<Harness> => {
   let offered: string | undefined;
-  let accept: () => void = () => {};
+  let accept: (() => void) | undefined;
   const received: Harness["received"] = [];
-  let resolveUpstream: (socket: WebSocket) => void = () => {};
-  const upstream = new Promise<WebSocket>((resolve) => {
-    resolveUpstream = resolve;
-  });
+  const connection = Promise.withResolvers<WebSocket>();
+  const upstream = connection.promise;
   const upstreamServer = new WebSocketServer({
     port: 0,
     verifyClient: (info, done) => {
@@ -74,7 +72,7 @@ const start = async ({
     socket.on("message", (data: RawData, isBinary: boolean) =>
       received.push({ data: data as Buffer, isBinary })
     );
-    resolveUpstream(socket);
+    connection.resolve(socket);
   });
   const upstreamUrl = await listen(upstreamServer);
 
@@ -100,7 +98,7 @@ const start = async ({
     upstream,
     received,
     offeredProtocols: () => offered,
-    accept: () => accept(),
+    accept: () => accept?.(),
   };
 };
 
