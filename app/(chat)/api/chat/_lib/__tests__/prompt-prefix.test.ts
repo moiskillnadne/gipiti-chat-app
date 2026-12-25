@@ -5,10 +5,23 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@/lib/types";
 
 vi.mock("server-only", () => ({}));
+vi.mock(
+  "@/server/modules/projects/file-text/read-project-file-content",
+  () => ({ readProjectFileContent: vi.fn() })
+);
 
 import { DEFAULT_CHAT_MODEL } from "@/lib/ai/models";
-import { buildContextMessage, systemPrompt } from "@/lib/ai/prompts";
+import {
+  buildContextMessage,
+  type ProjectContextInput,
+  systemPrompt,
+} from "@/lib/ai/prompts";
 import { createImageUsageAccumulator } from "@/lib/ai/tools/generate-image";
+import {
+  buildFilesBlock,
+  selectFilesLayout,
+} from "@/server/modules/projects/file-text/build-files-block";
+import { numberProjectFiles } from "@/server/modules/projects/file-text/number-project-files";
 
 import { buildChatTools } from "../chat-tools";
 import { buildModelMessages } from "../model-messages";
@@ -46,7 +59,7 @@ const assistantMessage = (id: string, text: string): ChatMessage => ({
   ],
 });
 
-const buildTools = () =>
+const buildTools = (fileProjectId?: string) =>
   buildChatTools(
     {
       model: MODEL_ID,
@@ -55,6 +68,7 @@ const buildTools = () =>
       userId: "user-1",
       imageUsageAccumulator: createImageUsageAccumulator(),
       webSearchEnabled: true,
+      fileProjectId,
     },
     undefined
   ) ?? {};
@@ -68,20 +82,23 @@ const describeTools = async (): Promise<unknown[]> =>
     }))
   );
 
-const buildFirstRequest = async (uiMessages: ChatMessage[]) => {
+const buildFirstRequest = async (
+  uiMessages: ChatMessage[],
+  projectContext: ProjectContextInput | null = null
+) => {
   const sanitized = sanitizeHistory(uiMessages);
   return {
     system: systemPrompt({ selectedChatModel: MODEL_ID }),
     contextMessage: buildContextMessage({
       requestHints: REQUEST_HINTS,
-      projectContext: null,
+      projectContext,
     }),
     messages: await buildModelMessages({
       uiMessages: sanitized,
       model: MODEL_ID,
       chatId: CHAT_ID,
       requestHints: REQUEST_HINTS,
-      projectContext: null,
+      projectContext,
     }),
   };
 };
@@ -169,5 +186,76 @@ describe("prompt prefix stability between two turns of one chat", () => {
 
     // Assert
     expect(later).toBe(earlier);
+  });
+});
+
+const projectWithFile = (charCount: number): ProjectContextInput => {
+  const files = numberProjectFiles([
+    {
+      id: "f1",
+      name: "a.txt",
+      mimeType: "text/plain",
+      blobUrl: "https://b.test/a",
+      status: "ready",
+      charCount,
+      isTruncated: false,
+      excerpt: "Beginning",
+      isDue: false,
+      isInProgress: false,
+    },
+  ]);
+  return {
+    name: "Survey",
+    contextEntries: ["Answer briefly.", "Use tables."],
+    files: buildFilesBlock({
+      files,
+      layout: selectFilesLayout(files, true),
+      texts: new Map([["f1", "File text"]]),
+    }),
+  };
+};
+
+describe("prompt prefix of a chat of a project", () => {
+  it.each([
+    ["inline files", 9, "File text"],
+    ["a list of files", 40_000, "readProjectFile"],
+  ])(
+    "stays byte for byte the same between turns (%s)",
+    async (_name, charCount, expected) => {
+      // Act: the context is built anew on each turn.
+      const turnOne = await buildFirstRequest(
+        [userMessage("u1", "Hello")],
+        projectWithFile(charCount)
+      );
+      const turnTwo = await buildFirstRequest(
+        [
+          userMessage("u1", "Hello"),
+          assistantMessage("a1", "Hi!"),
+          userMessage("u2", "And now?"),
+        ],
+        projectWithFile(charCount)
+      );
+
+      // Assert: instructions as plain text, then the files.
+      const content = turnOne.messages[0].content as string;
+      expect(content).toContain(
+        'Active project: "Survey".\nAnswer briefly.\n\nUse tables.\n\n<project_files>'
+      );
+      expect(content).toContain(expected);
+      turnOne.messages.forEach((message, index) => {
+        expect(JSON.stringify(turnTwo.messages[index])).toBe(
+          JSON.stringify(message)
+        );
+      });
+    }
+  );
+
+  it("adds the file tool at the end of the set, and only there", () => {
+    const names = Object.keys(buildTools());
+
+    expect(Object.keys(buildTools("p1"))).toEqual([
+      ...names,
+      "readProjectFile",
+    ]);
   });
 });

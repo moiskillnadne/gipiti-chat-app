@@ -5,13 +5,14 @@ import { deleteBlobByUrl } from "@/server/integrations/blob/store";
 import { attachUploadToProject } from "@/server/modules/projects/attach-upload-to-project";
 import { deleteProjectFileForUser } from "@/server/modules/projects/delete-project-file-for-user";
 import { listProjectFiles } from "@/server/modules/projects/list-project-files";
-import { getProjectFiles } from "@/server/modules/projects/queries/get-project-files";
 import { getProjectOwnedByUser } from "@/server/modules/projects/queries/get-project-owned-by-user";
+import { getProjectFilesWithTextStatus } from "@/server/modules/projects/queries/project-file-texts";
 import {
   deleteProjectFileWithUpload,
   getProjectFileByUploadId,
   getProjectFileOfProject,
   insertProjectFileFromUpload,
+  lockAndCountProjectFiles,
 } from "@/server/modules/projects/queries/project-files-of-upload";
 import { getUploadOfUser } from "@/server/modules/uploads/queries/get-upload-of-user";
 import { markUploadAttached } from "@/server/modules/uploads/queries/update-upload-outcome";
@@ -30,8 +31,8 @@ vi.mock("@/server/db/connection", () => ({
 vi.mock("@/server/integrations/blob/store", () => ({
   deleteBlobByUrl: vi.fn(),
 }));
-vi.mock("@/server/modules/projects/queries/get-project-files", () => ({
-  getProjectFiles: vi.fn(),
+vi.mock("@/server/modules/projects/queries/project-file-texts", () => ({
+  getProjectFilesWithTextStatus: vi.fn(),
 }));
 vi.mock("@/server/modules/projects/queries/get-project-owned-by-user", () => ({
   getProjectOwnedByUser: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock("@/server/modules/projects/queries/project-files-of-upload", () => ({
   getProjectFileByUploadId: vi.fn(),
   getProjectFileOfProject: vi.fn(),
   insertProjectFileFromUpload: vi.fn(),
+  lockAndCountProjectFiles: vi.fn(),
 }));
 vi.mock("@/server/modules/uploads/queries/get-upload-of-user", () => ({
   getUploadOfUser: vi.fn(),
@@ -99,13 +101,15 @@ beforeEach(() => {
   } as never);
   vi.mocked(getUploadOfUser).mockResolvedValue(makeUpload());
   vi.mocked(getProjectFileByUploadId).mockResolvedValue(null);
+  vi.mocked(lockAndCountProjectFiles).mockResolvedValue(0);
   vi.mocked(insertProjectFileFromUpload).mockResolvedValue(makeFile());
 });
 
 describe("listProjectFiles", () => {
   it("lists the files of a project of the user", async () => {
     // Arrange
-    vi.mocked(getProjectFiles).mockResolvedValue([makeFile()]);
+    const listed = { ...makeFile(), textStatus: null, charCount: null };
+    vi.mocked(getProjectFilesWithTextStatus).mockResolvedValue([listed]);
 
     // Act
     const result = await listProjectFiles({
@@ -114,7 +118,7 @@ describe("listProjectFiles", () => {
     });
 
     // Assert
-    expect(result).toEqual({ status: "ok", files: [makeFile()] });
+    expect(result).toEqual({ status: "ok", files: [listed] });
   });
 
   it("is not found for a project of another user, and reads no files", async () => {
@@ -129,11 +133,24 @@ describe("listProjectFiles", () => {
 
     // Assert
     expect(result).toEqual({ status: "project_not_found" });
-    expect(getProjectFiles).not.toHaveBeenCalled();
+    expect(getProjectFilesWithTextStatus).not.toHaveBeenCalled();
   });
 });
 
 describe("attachUploadToProject", () => {
+  it("refuses a file beyond the limit of the project", async () => {
+    // Arrange
+    vi.mocked(lockAndCountProjectFiles).mockResolvedValue(50);
+
+    // Act
+    const result = await attach();
+
+    // Assert
+    expect(result).toEqual({ status: "file_limit_reached", limit: 50 });
+    expect(insertProjectFileFromUpload).not.toHaveBeenCalled();
+    expect(markUploadAttached).not.toHaveBeenCalled();
+  });
+
   it("makes a file from a ready upload, copying what complete stored", async () => {
     // Act
     const result = await attach();

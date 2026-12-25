@@ -19,6 +19,7 @@ const off = toolPart("tool-webSearch", { refusalReason: "disabled" });
 const broke = toolPart("tool-webSearch", { refusalReason: "balance" });
 const search = toolPart("tool-webSearch", { results: [] });
 const failedSearch = toolPart("tool-webSearch", { error: "down" });
+const unread = toolPart("tool-readProjectFile", { refusalReason: "balance" });
 const calculation = toolPart("tool-calculator");
 
 describe("getRunTitleKey", () => {
@@ -27,6 +28,8 @@ describe("getRunTitleKey", () => {
     ["thoughts and a disabled search", [thought, off], "searchOffTitle"],
     ["a search the balance did not cover", [broke], "searchSkippedTitle"],
     ["both reasons", [broke, off], "searchOffTitle"],
+    ["a file the balance did not cover", [unread], "fileSkippedTitle"],
+    ["a refused file and search", [unread, broke], "searchSkippedTitle"],
     ["only a thought", [thought], "thoughtFor"],
     ["one search", [search], "lookedItUp"],
     ["one failed search", [failedSearch], "lookedItUp"],
