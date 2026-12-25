@@ -116,5 +116,10 @@
     "ultracite": "5.3.9",
     "vitest": "^4.1.12"
   },
-  "packageManager": "pnpm@9.12.3"
+  "packageManager": "pnpm@9.12.3",
+  "pnpm": {
+    "patchedDependencies": {
+      "pptxgenjs@4.0.1": "patches/pptxgenjs@4.0.1.patch"
+    }
+  }
 }
