@@ -109,6 +109,17 @@ describe("the project of a chat against a real database", () => {
     expect(await readBinding(chatId)).toMatchObject({ projectId: null });
   });
 
+  it("saves a chat without a project that does not exist", async () => {
+    // Arrange
+    const userId = await seedTestUser();
+
+    // Act
+    const chatId = await createChat({ userId, projectId: randomUUID() });
+
+    // Assert
+    expect(await readBinding(chatId)).toMatchObject({ projectId: null });
+  });
+
   it("moves the last message time forward and never back", async () => {
     // Arrange
     const userId = await seedTestUser();

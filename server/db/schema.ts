@@ -274,7 +274,8 @@ export const chat = pgTable(
     projectId: uuid("project_id").references((): AnyPgColumn => project.id, {
       onDelete: "set null",
     }),
-    // Time of the newest message, written only for a chat of a project.
+    // Time of the newest message, written only for a chat of a project. A
+    // regenerate moves it to the time of the resend.
     lastMessageAt: timestamp("last_message_at"),
   },
   (table) => ({

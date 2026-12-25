@@ -1,5 +1,7 @@
 import type postgres from "postgres";
 
+import { causeChain } from "@/server/db/unique-violation";
+
 /** SQLSTATE raised by Postgres when a foreign key rejects a row. */
 const FOREIGN_KEY_VIOLATION = "23503";
 
@@ -26,4 +28,19 @@ export function isForeignKeyViolation(error: unknown): boolean {
   }
 
   return false;
+}
+
+/**
+ * Whether the violation is of one named foreign key, for a table with several.
+ * The driver reports it as `constraint_name`.
+ */
+export function isForeignKeyViolationOf(
+  error: unknown,
+  constraintName: string
+): boolean {
+  return causeChain(error).some((link) => {
+    const { constraint_name: name } = link as { constraint_name?: string };
+
+    return link.code === FOREIGN_KEY_VIOLATION && name === constraintName;
+  });
 }
