@@ -1,0 +1,55 @@
+"use client";
+
+import {
+  type ModelButtonDetail,
+  THINKING_LEVEL_BARS,
+} from "@/lib/model-picker/model-settings";
+import { cn } from "@/lib/utils";
+
+import { LevelBars } from "./level-bars";
+import { useSettingLabels } from "./setting-labels";
+import { SwapLabel } from "./swap-label";
+
+/** The words of the detail: the level's name, or the media values. */
+export function useDetailText(detail: ModelButtonDetail): string | null {
+  const labels = useSettingLabels();
+
+  if (!detail) {
+    return null;
+  }
+  if (detail.kind === "level") {
+    return labels.getLevelName(detail.level);
+  }
+  return detail.values
+    .map(({ key, value }) => labels.getToken(key, value))
+    .join(" · ");
+}
+
+type TriggerDetailProps = {
+  detail: NonNullable<ModelButtonDetail>;
+  text: string;
+};
+
+/** What follows the model name on its button; a changed setting stands out. */
+export function TriggerDetail({ detail, text }: TriggerDetailProps) {
+  const bars =
+    detail.kind === "level" && !detail.isDefault
+      ? THINKING_LEVEL_BARS[detail.level]
+      : 0;
+
+  return (
+    <SwapLabel
+      className="flex-none"
+      labelClassName={cn(
+        "inline-flex items-center gap-1.5",
+        detail.isDefault ? "text-ink-3" : "text-ink"
+      )}
+      swapKey={`${bars}-${text}`}
+    >
+      {bars === 0 ? null : (
+        <LevelBars className="text-citrus-deep" count={bars} />
+      )}
+      {text}
+    </SwapLabel>
+  );
+}

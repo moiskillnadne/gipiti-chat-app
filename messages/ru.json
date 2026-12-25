@@ -806,18 +806,13 @@
       "thinkQuick": "Быстро",
       "thinkStandard": "Стандартно",
       "thinkExtended": "Расширенно",
-      "thinkOff": "Выкл",
       "thinkAutoDesc": "Модель сама решает, насколько глубоко думать.",
       "thinkQuickDesc": "Несколько секунд планирования перед ответом.",
       "thinkStandardDesc": "Сбалансировано — думает над задачей.",
       "thinkExtendedDesc": "Глубокое размышление для сложных задач.",
-      "reasoningHeader": "Размышление",
-      "reasoningSubtitle": "сколько модель будет думать",
-      "imageSettingsHeader": "Изображение",
       "imageFormat": "Формат",
       "imageQuality": "Качество",
       "imageQualityOnly": "только {value}",
-      "videoSettingsHeader": "Видео",
       "videoDuration": "Длительность",
       "videoResolution": "Разрешение",
       "videoSeconds": "{value}с",
@@ -1482,6 +1477,12 @@
       "dialogLabel": "Выбор модели",
       "sheetTitle": "Модель",
       "close": "Закрыть",
+      "back": "Назад",
+      "backFrom": "Назад, {title}",
+      "home": {
+        "popular": "Популярные",
+        "allModels": "Все модели"
+      },
       "searchPlaceholder": "Найти модель, в том числе старую",
       "searchPlaceholderPhone": "Найти модель",
       "searchLabel": "Найти модель",
@@ -1514,7 +1515,6 @@
         "selected": "выбрана {name}"
       },
       "old": {
-        "back": "Назад ко всем моделям",
         "title": "Старые версии",
         "captionDesktop": "Работают как раньше. Справа от названия — версия, которая пришла на смену.",
         "captionPhone": "Работают как раньше. Под названием — версия, которая пришла на смену.",
@@ -1542,7 +1542,10 @@
       "legend": "Больше молний — быстрее ответ. Больше монет — дороже ответ. Модель этого чата сменится только в новом чате."
     },
     "trigger": {
-      "open": "Выбрать модель"
+      "open": "Выбрать модель",
+      "modelLabel": "Модель {name}",
+      "levelLabel": "Модель {name}, размышление: {level}",
+      "mediaLabel": "Модель {name}, {values}"
     },
     "grok47": {
       "name": "Grok 4.7",

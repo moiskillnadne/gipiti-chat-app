@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 
 import type { ChatModel } from "@/lib/ai/models";
+import { buildHomeList } from "@/lib/model-picker/home-list";
 import {
   buildMainList,
   buildOldList,
@@ -21,10 +22,13 @@ type UsePickerListsArgs = {
   sort: PickerSort;
   query: string;
   selectedId: string;
+  /** The selection the short list was built for. */
+  homeSelectedId: string;
   getName: (model: ChatModel) => string;
 };
 
 type PickerLists = {
+  homeRows: PickerModelRow[];
   mainRows: PickerModelRow[];
   oldRows: PickerModelRow[];
   oldEntry: OldVersionsEntry | null;
@@ -38,11 +42,16 @@ export function usePickerLists({
   sort,
   query,
   selectedId,
+  homeSelectedId,
   getName,
 }: UsePickerListsArgs): PickerLists {
   // Only text models have speed and price to sort by.
   const effectiveSort = tab === "text" ? sort : "popular";
 
+  const homeRows = useMemo(
+    () => buildHomeList({ models, kind: tab, selectedId: homeSelectedId }),
+    [models, tab, homeSelectedId]
+  );
   const mainRows = useMemo(
     () => buildMainList({ models, kind: tab, sort: effectiveSort }),
     [models, tab, effectiveSort]
@@ -57,6 +66,7 @@ export function usePickerLists({
   );
 
   return {
+    homeRows,
     mainRows,
     oldRows,
     oldEntry,

@@ -6,10 +6,10 @@ export type DeleteProjectResult =
   | { status: "project_not_found" };
 
 /**
- * Deletes a project of the user. Only `ProjectFile` references a project, and
- * its rows go in the same statement through the foreign key's cascade. The
- * files in the blob store stay (known, out of scope). The user may be left
- * with no default project, which is allowed.
+ * Deletes a project of the user. The same statement, through the foreign keys,
+ * deletes its `ProjectFile` rows (cascade) and keeps its chats with no project
+ * (`Chat.project_id` set to null). The files in the blob store stay (known, out
+ * of scope). The user may be left with no default project, which is allowed.
  */
 export const deleteProjectForUser = async ({
   userId,

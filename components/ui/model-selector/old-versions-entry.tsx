@@ -1,7 +1,6 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { forwardRef } from "react";
 
 import { useTranslations } from "@/lib/i18n/translate";
 import type { OldVersionsEntry } from "@/lib/model-picker/picker-rows";
@@ -14,10 +13,11 @@ type OldVersionsEntryButtonProps = {
 };
 
 /** Full-width row under the list: how many old models there are, or which one is chosen. */
-export const OldVersionsEntryButton = forwardRef<
-  HTMLButtonElement,
-  OldVersionsEntryButtonProps
->(function OldVersionsEntryButton({ entry, isPhone, onOpen }, ref) {
+export function OldVersionsEntryButton({
+  entry,
+  isPhone,
+  onOpen,
+}: OldVersionsEntryButtonProps) {
   const t = useTranslations("modelList");
   const label = entry.selectedOldModel
     ? t("picker.oldEntry.selected", { name: t(entry.selectedOldModel.name) })
@@ -29,8 +29,8 @@ export const OldVersionsEntryButton = forwardRef<
         "flex w-full flex-none items-center gap-2 border-rule border-t text-left focus-visible:outline-offset-[-2px] transition-[background-color] duration-150 ease-out [-webkit-tap-highlight-color:transparent] hover:bg-paper-2",
         isPhone ? "h-12 rounded-xl border-t-0 pr-2 pl-1" : "h-11 pr-4 pl-5"
       )}
+      data-picker-opens="old"
       onClick={onOpen}
-      ref={ref}
       type="button"
     >
       <span
@@ -75,4 +75,4 @@ export const OldVersionsEntryButton = forwardRef<
       </svg>
     </button>
   );
-});
+}

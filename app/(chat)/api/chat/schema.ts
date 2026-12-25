@@ -85,6 +85,9 @@ export const postRequestBodySchema = z.object({
   videoGenSetting: videoGenSettingSchema.optional(),
   previousGenerationId: z.string().optional(),
   selectedProjectId: z.string().uuid().optional(),
+  // The project a new chat is created in; ignored for an existing chat.
+  // `selectedProjectId` applies to one turn and binds nothing.
+  projectId: z.string().uuid().optional(),
   webSearchEnabled: z.boolean().optional(),
 });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { type RefObject, forwardRef } from "react";
+import { forwardRef } from "react";
 
 import type { OldVersionsEntry } from "@/lib/model-picker/picker-rows";
 
@@ -12,7 +12,6 @@ type PhoneBottomBlockProps = {
   onQueryChange: (query: string) => void;
   /** Null while searching and in the old view. */
   oldEntry: OldVersionsEntry | null;
-  entryRef: RefObject<HTMLButtonElement>;
   onOpenOld: () => void;
 };
 
@@ -21,18 +20,17 @@ export const PhoneBottomBlock = forwardRef<
   HTMLInputElement,
   PhoneBottomBlockProps
 >(function PhoneBottomBlock(
-  { query, onQueryChange, oldEntry, entryRef, onOpenOld },
+  { query, onQueryChange, oldEntry, onOpenOld },
   searchRef
 ) {
   return (
-    <div className="flex-none border-rule border-t px-4 pt-1.5 pb-[30px]">
+    <div className="flex-none border-rule border-t bg-white px-3.5 pt-1.5 pb-(--sheet-bottom-space)">
       {oldEntry ? (
         <div className="mb-1.5">
           <OldVersionsEntryButton
             entry={oldEntry}
             isPhone
             onOpen={onOpenOld}
-            ref={entryRef}
           />
         </div>
       ) : null}

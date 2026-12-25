@@ -6,10 +6,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { ArrowUpIcon, StopIcon } from "../icons";
 import { AttachMenu } from "./attach-menu";
-import { ImageSettingsPopover } from "./image-settings-popover";
-import { ThinkPopover } from "./think-popover";
 import { useSendGraceAfterStop } from "./use-send-grace-after-stop";
-import { VideoSettingsPopover } from "./video-settings-popover";
 import { VoiceButton } from "./voice/voice-button";
 import type { VoicePhase } from "./voice/voice-dictation-types";
 import { WebSearchToggle } from "./web-search-toggle";
@@ -76,9 +73,6 @@ export function ComposerActions({
             onToggle={onToggleWebSearch}
           />
         )}
-        <ThinkPopover />
-        <ImageSettingsPopover />
-        <VideoSettingsPopover />
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
