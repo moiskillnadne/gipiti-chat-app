@@ -1,5 +1,7 @@
 import {
+  voiceBadAudioDataSchema,
   voiceForbiddenDataSchema,
+  voiceTooLargeDataSchema,
   voiceTooManyRequestsDataSchema,
 } from "@/server/api/v1/_schemas/voice-session";
 
@@ -18,5 +20,21 @@ export const voiceTooManyRequestsWithReason = {
     status: 429,
     message: "Too many requests. Try again later.",
     data: voiceTooManyRequestsDataSchema,
+  },
+} as const;
+
+export const voiceBadAudioWithReason = {
+  BAD_REQUEST: {
+    status: 400,
+    message: "The request is not valid.",
+    data: voiceBadAudioDataSchema,
+  },
+} as const;
+
+export const voiceTooLargeWithReason = {
+  PAYLOAD_TOO_LARGE: {
+    status: 413,
+    message: "The recording is too large.",
+    data: voiceTooLargeDataSchema,
   },
 } as const;

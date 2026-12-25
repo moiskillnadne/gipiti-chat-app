@@ -214,7 +214,7 @@ describe("uploadFile", () => {
     });
   });
 
-  it("never retries the PUT, even when it failed", async () => {
+  it("sends the PUT once without a fallback URL, even when it failed", async () => {
     // Arrange
     const fetchSpy = storeAnswers(500);
     vi.stubGlobal("fetch", fetchSpy);
@@ -528,6 +528,7 @@ describe("uploadFile PUT timeout and logging", () => {
       purpose: "project_file",
       target: "store",
       put: { kind: "sent", status: 403 },
+      attempts: 1,
       errorCode: "CONFLICT",
       sizeBytes: 3,
       mediaType: "image/png",
@@ -644,6 +645,224 @@ describe("uploadFile PUT timeout and logging", () => {
 
     // Assert
     expect(clientLog.error).not.toHaveBeenCalled();
+  });
+});
+
+const FRONT_URL = "https://gipiti.ru/_blob-upload/u/user/upload/photo.png";
+
+const startedBehindFront = (expiresAt = "2030-01-01T00:00:00.000Z") => ({
+  ...startedUpload(),
+  expiresAt,
+  upload: {
+    ...STORE_REQUEST,
+    url: FRONT_URL,
+    fallbackUrl: STORE_REQUEST.url,
+  },
+});
+
+const notFound = () =>
+  new ORPCError("CONFLICT", { data: { reason: "upload_not_found" } });
+
+/** One answer per attempt: a status, or a network failure. */
+const storeAnswersInTurn = (...answers: Array<number | "network">) => {
+  const fetchSpy = vi.fn<typeof fetch>();
+  for (const answer of answers) {
+    if (answer === "network") {
+      fetchSpy.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    } else {
+      fetchSpy.mockResolvedValueOnce(new Response(null, { status: answer }));
+    }
+  }
+
+  return fetchSpy;
+};
+
+const putUrls = (fetchSpy: ReturnType<typeof storeAnswersInTurn>) =>
+  fetchSpy.mock.calls.map(([url]) => url);
+
+describe("uploadFile with a fallback URL", () => {
+  beforeEach(() => {
+    startUpload.mockReset();
+    completeUpload.mockReset();
+    noSleep.mockClear();
+    vi.mocked(clientLog.error).mockReset();
+    startUpload.mockResolvedValue(startedBehindFront() as never);
+    completeUpload.mockResolvedValue(completedUpload() as never);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const upload = (
+    timing: Parameters<typeof uploadFile>[1]["timing"] = fastTiming,
+    signal?: AbortSignal
+  ) => uploadFile(makeFile(), { purpose: "chat_attachment", timing, signal });
+
+  it("tries the front, the front after a second, then the store's URL", async () => {
+    // Arrange
+    const fetchSpy = storeAnswersInTurn("network", 503, 200);
+    vi.stubGlobal("fetch", fetchSpy);
+
+    // Act
+    const result = await upload();
+
+    // Assert
+    expect(putUrls(fetchSpy)).toEqual([
+      FRONT_URL,
+      FRONT_URL,
+      STORE_REQUEST.url,
+    ]);
+    expect(noSleep.mock.calls.map(([delay]) => delay)).toEqual([1000]);
+    for (const [, init] of fetchSpy.mock.calls) {
+      expect(init?.headers).toEqual(STORE_REQUEST.headers);
+      expect(init?.credentials).toBe("omit");
+    }
+    expect(result.status).toBe("ready");
+  });
+
+  it.each([403, 404, 408, 429, 500, 502])(
+    "repeats the PUT after %i",
+    async (status) => {
+      // Arrange
+      const fetchSpy = storeAnswersInTurn(status, 200);
+      vi.stubGlobal("fetch", fetchSpy);
+
+      // Act
+      await upload();
+
+      // Assert
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it.each([200, 400, 401, 409, 413, 415])(
+    "does not repeat the PUT after %i",
+    async (status) => {
+      // Arrange
+      const fetchSpy = storeAnswersInTurn(status);
+      vi.stubGlobal("fetch", fetchSpy);
+
+      // Act
+      await upload();
+
+      // Assert
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("does not repeat a PUT that timed out", async () => {
+    // Arrange
+    const fetchSpy = vi.fn<typeof fetch>().mockImplementation(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(init.signal?.reason)
+          );
+        })
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+
+    // Act
+    await upload({ ...fastTiming, putTimeoutMs: 5 });
+
+    // Assert
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("cuts the attempt to the store's URL by its own, shorter timeout", async () => {
+    // Arrange
+    const fetchSpy = storeAnswersInTurn("network", "network");
+    fetchSpy.mockImplementationOnce(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(init.signal?.reason)
+          );
+        })
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    completeUpload.mockRejectedValue(new ORPCError("BAD_REQUEST"));
+
+    // Act
+    const result = await upload({ ...fastTiming, fallbackTimeoutMs: 5 });
+
+    // Assert
+    expect(result).toMatchObject({ put: { kind: "timeout" } });
+  });
+
+  it("starts no repeated attempt at or after the expiry", async () => {
+    // Arrange
+    const expiresAt = "2026-01-01T00:15:00.000Z";
+    startUpload.mockResolvedValue(startedBehindFront(expiresAt) as never);
+    const fetchSpy = storeAnswersInTurn(503);
+    vi.stubGlobal("fetch", fetchSpy);
+
+    // Act
+    await upload({ ...fastTiming, now: () => Date.parse(expiresAt) });
+
+    // Assert
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(completeUpload).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops when the signal aborts during the wait", async () => {
+    // Arrange
+    const controller = new AbortController();
+    const fetchSpy = storeAnswersInTurn(503);
+    vi.stubGlobal("fetch", fetchSpy);
+    const abortingSleep = vi.fn(async () => controller.abort());
+
+    // Act
+    const result = await upload({ sleep: abortingSleep }, controller.signal);
+
+    // Assert
+    expect(result).toEqual({ status: "aborted" });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(completeUpload).not.toHaveBeenCalled();
+  });
+
+  it("asks complete again when a refusal follows a lost answer", async () => {
+    // Arrange: the first PUT was written, the second is refused as a rewrite.
+    vi.stubGlobal("fetch", storeAnswersInTurn("network", 400));
+    completeUpload
+      .mockRejectedValueOnce(notFound())
+      .mockResolvedValueOnce(completedUpload() as never);
+
+    // Act
+    const result = await upload();
+
+    // Assert
+    expect(completeUpload).toHaveBeenCalledTimes(2);
+    expect(result.status).toBe("ready");
+  });
+
+  it("asks complete once when every attempt was refused outright", async () => {
+    // Arrange
+    vi.stubGlobal("fetch", storeAnswersInTurn(403, 403, 403));
+    completeUpload.mockRejectedValue(notFound());
+
+    // Act
+    await upload();
+
+    // Assert
+    expect(completeUpload).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs the number of attempts and where the last one went, without URLs", async () => {
+    // Arrange
+    vi.stubGlobal("window", { location: { origin: "https://gipiti.ru" } });
+    vi.stubGlobal("fetch", storeAnswersInTurn(403, 403, 403));
+    completeUpload.mockRejectedValue(notFound());
+
+    // Act
+    await upload();
+
+    // Assert
+    expect(clientLog.error).toHaveBeenCalledTimes(1);
+    const [, context] = vi.mocked(clientLog.error).mock.calls[0];
+    expect(context).toMatchObject({ attempts: 3, target: "store" });
+    expect(JSON.stringify(context)).not.toContain("https://");
   });
 });
 

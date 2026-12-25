@@ -23,6 +23,7 @@ import { saveChat } from "@/server/modules/chat/queries/save-chat";
 import { saveMessages } from "@/server/modules/chat/queries/save-messages";
 import { updateChatTitle } from "@/server/modules/chat/queries/update-chat-title";
 import { convertToUIMessages } from "@/server/modules/chat/to-ui-messages";
+import { loadProjectFilesContext } from "@/server/modules/projects/file-text/load-project-files-context";
 import { getProjectById } from "@/server/modules/projects/queries/get-project-by-id";
 import { incrementProjectUsage } from "@/server/modules/projects/queries/increment-project-usage";
 import type { PostRequestBody } from "../schema";
@@ -226,9 +227,21 @@ export async function prepareChatTurn(
       })
     : null;
 
-  const projectContext: ProjectContextInput | null = turnProject
-    ? { name: turnProject.name, contextEntries: turnProject.contextEntries }
-    : null;
+  // Files and their tool belong to a chat of a project, not to a project
+  // picked for one turn, and only to text chats. Read while the turn's own
+  // writes run; never rejects.
+  const fileProjectId =
+    projectCandidate?.source !== "selected" && resolveChatMode(model) === "text"
+      ? turnProject?.id
+      : undefined;
+  const projectFiles = fileProjectId
+    ? loadProjectFilesContext({
+        projectId: fileProjectId,
+        userId,
+        hasTools: !toolsDisabled,
+        runAfterResponse: (work) => after(() => work),
+      })
+    : undefined;
 
   if (!existingChat) {
     // Save chat with a placeholder title; generate the AI title in background.
@@ -238,7 +251,7 @@ export async function prepareChatTurn(
         ? textPart.text.substring(0, PLACEHOLDER_TITLE_MAX_LENGTH)
         : "New Chat";
 
-    const boundProjectId =
+    const newChatProjectId =
       projectCandidate?.source === "new_chat" ? turnProject?.id : undefined;
 
     await saveChat({
@@ -246,7 +259,7 @@ export async function prepareChatTurn(
       userId,
       title: placeholderTitle,
       modelId: model,
-      ...(boundProjectId ? { projectId: boundProjectId } : {}),
+      ...(newChatProjectId ? { projectId: newChatProjectId } : {}),
     });
 
     after(async () => {
@@ -319,6 +332,15 @@ export async function prepareChatTurn(
     });
   }
 
+  const files = await projectFiles;
+  const projectContext: ProjectContextInput | null = turnProject
+    ? {
+        name: turnProject.name,
+        contextEntries: turnProject.contextEntries,
+        ...(files ? { files } : {}),
+      }
+    : null;
+
   const imageUsageAccumulator = createImageUsageAccumulator();
   const turnBudget =
     resolveChatMode(model) === "text"
@@ -352,6 +374,7 @@ export async function prepareChatTurn(
     stepLimit,
     requestHints,
     projectContext,
+    fileProjectId,
     imageUsageAccumulator,
     turnBudget,
     lastUsage: {},

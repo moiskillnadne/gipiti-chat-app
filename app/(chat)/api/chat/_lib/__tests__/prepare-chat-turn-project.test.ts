@@ -11,6 +11,7 @@ const {
   afterMock,
   getProjectByIdMock,
   incrementProjectUsageMock,
+  loadFilesMock,
   pinTurnModelMock,
   saveChatMock,
 } = vi.hoisted(() => ({
@@ -19,10 +20,15 @@ const {
     vi.fn<(input: { id: string }) => Promise<Project | undefined>>(),
   incrementProjectUsageMock:
     vi.fn<(input: { id: string; userId: string }) => Promise<void>>(),
+  loadFilesMock: vi.fn<(input: object) => Promise<string | undefined>>(),
   pinTurnModelMock: vi.fn(),
   saveChatMock: vi.fn<(input: object) => Promise<void>>(),
 }));
 
+vi.mock(
+  "@/server/modules/projects/file-text/load-project-files-context",
+  () => ({ loadProjectFilesContext: loadFilesMock })
+);
 vi.mock("@/app/(chat)/api/chat/_lib/turn-budget", () => ({
   createTurnBudget: vi.fn(),
 }));
@@ -205,5 +211,56 @@ describe("the project of a prepared turn", () => {
 
     expect(getProjectByIdMock).not.toHaveBeenCalled();
     expect(context.projectContext).toBeNull();
+  });
+});
+
+describe("the files of a prepared turn", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    pinTurnModelMock.mockResolvedValue(MODEL_ID);
+    loadFilesMock.mockResolvedValue("<files>");
+    getProjectByIdMock.mockImplementation(async ({ id }) =>
+      storedProjects.find((stored) => stored.id === id)
+    );
+  });
+
+  it.each<[string, Parameters<typeof prepare>[0]]>([
+    ["a new chat", { body: { projectId: OWN_ID } }],
+    ["a bound chat", { existingChat: chatOfProject(OWN_ID) }],
+  ])("reads them for %s of the project", async (_name, turn) => {
+    const context = await prepare(turn);
+
+    expect(loadFilesMock).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        projectId: OWN_ID,
+        userId: USER_ID,
+        hasTools: true,
+      })
+    );
+    expect(context.projectContext).toEqual({
+      ...contextOf(OWN_ID),
+      files: "<files>",
+    });
+    expect(context.fileProjectId).toBe(OWN_ID);
+  });
+
+  it.each<[string, Parameters<typeof prepare>[0]]>([
+    ["a project picked for one turn", { body: { selectedProjectId: OWN_ID } }],
+    ["another user's project", { existingChat: chatOfProject(FOREIGN_ID) }],
+    ["a chat without a project", {}],
+  ])("reads none for %s", async (_name, turn) => {
+    const context = await prepare(turn);
+
+    expect(loadFilesMock).not.toHaveBeenCalled();
+    expect(context.fileProjectId).toBeUndefined();
+  });
+
+  it("reads none for an image chat", async () => {
+    pinTurnModelMock.mockResolvedValue("gpt-image-2");
+
+    const context = await prepare({ existingChat: chatOfProject(OWN_ID) });
+
+    expect(loadFilesMock).not.toHaveBeenCalled();
+    expect(context.fileProjectId).toBeUndefined();
   });
 });

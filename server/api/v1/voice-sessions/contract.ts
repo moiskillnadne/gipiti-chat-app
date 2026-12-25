@@ -10,9 +10,13 @@ import {
   finishVoiceSessionInputSchema,
   finishVoiceSessionOutputSchema,
   startVoiceSessionOutputSchema,
+  transcribeVoiceSessionInputSchema,
+  transcribeVoiceSessionOutputSchema,
 } from "@/server/api/v1/_schemas/voice-session";
 import {
+  voiceBadAudioWithReason,
   voiceForbiddenWithReason,
+  voiceTooLargeWithReason,
   voiceTooManyRequestsWithReason,
 } from "@/server/api/v1/_schemas/voice-session-errors";
 
@@ -61,4 +65,30 @@ export const voiceSessionsContract = {
     })
     .input(finishVoiceSessionInputSchema)
     .output(finishVoiceSessionOutputSchema),
+
+  transcribe: oc
+    .errors({
+      ...unauthorizedError,
+      ...voiceForbiddenWithReason,
+      ...notFoundError,
+      ...voiceBadAudioWithReason,
+      ...voiceTooLargeWithReason,
+      ...voiceTooManyRequestsWithReason,
+      ...upstreamError,
+    })
+    .route({
+      method: "POST",
+      path: "/voice-sessions/{sessionId}/transcription",
+      spec: callerAccess("required"),
+      inputStructure: "detailed",
+      summary: "Transcribe a finished recording",
+      description: [
+        "For a dictation whose live stream could not be used: the whole recording is sent as the request body (raw G.711 mu-law, mono, at the session's `sampleRateHz`, at most 4400000 bytes) and the answer is its text. The recording's length is counted against the day's allowance before it is transcribed, never above the reservation, even when `finish` was already called. It may be repeated, so a lost answer can be asked for again. Free: nothing is charged.",
+        "",
+        "404 for an unknown session, one of another account, and one started more than 10 minutes ago. 400 `audio_too_short` (under 0.3 s) or `audio_too_long` (over the session's `maxDurationSeconds` plus 5 s), 413 `audio_too_large`, 429 `rate_limited` (30 in 10 minutes, `data.retryAfterSeconds`), 502 when the recording could not be transcribed.",
+      ].join("\n"),
+      tags: VOICE_SESSIONS_TAGS,
+    })
+    .input(transcribeVoiceSessionInputSchema)
+    .output(transcribeVoiceSessionOutputSchema),
 };

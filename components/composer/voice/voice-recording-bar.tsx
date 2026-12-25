@@ -20,6 +20,8 @@ const COUNTDOWN_SECONDS = 15;
 
 type VoiceRecordingBarProps = {
   phase: VoicePhase;
+  /** No live stream: the row says when the text will appear. */
+  isOffline: boolean;
   elapsedSeconds: number;
   remainingSeconds: number;
   levelsStore: VoiceLevelsStore;
@@ -40,6 +42,14 @@ const formatTimer = (totalSeconds: number): string => {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 };
 
+const getStatusKey = (phase: VoicePhase, isOffline: boolean): string => {
+  if (phase === "finalizing") {
+    return isOffline ? "announceRecognizing" : "finalizing";
+  }
+
+  return isOffline ? "offline" : "connecting";
+};
+
 /**
  * The row that replaces the composer's toolbar while dictating, in the same
  * slots: cancel, level (or status) and timer, stop (keeps the text) and send
@@ -47,6 +57,7 @@ const formatTimer = (totalSeconds: number): string => {
  */
 export function VoiceRecordingBar({
   phase,
+  isOffline,
   elapsedSeconds,
   remainingSeconds,
   levelsStore,
@@ -79,6 +90,8 @@ export function VoiceRecordingBar({
   const isFinalizing = phase === "finalizing";
   const isStarting = phase === "starting";
   const isRecording = phase === "recording";
+  // Only the transcription of the whole recording takes long enough to cancel.
+  const isCancelBlocked = isFinalizing && !isOffline;
   const isCountingDown =
     phase === "recording" && remainingSeconds <= COUNTDOWN_SECONDS;
 
@@ -90,10 +103,10 @@ export function VoiceRecordingBar({
       <Hint align="start" lines={[tInput("cancelHint")]}>
         <RoundButton
           // Not `disabled`: that would drop the focus from the button.
-          aria-disabled={isFinalizing || undefined}
+          aria-disabled={isCancelBlocked || undefined}
           aria-label={tVoice("cancel")}
           data-testid="voice-cancel-button"
-          onClick={isFinalizing ? undefined : onCancel}
+          onClick={isCancelBlocked ? undefined : onCancel}
         >
           <IconSwap isAnimated>
             <X className="size-[17px] max-md:size-[19px]" strokeWidth={1.8} />
@@ -107,9 +120,9 @@ export function VoiceRecordingBar({
         initial={{ opacity: 0 }}
         transition={{ duration: 0.2 }}
       >
-        {isFinalizing || isStarting ? (
+        {isFinalizing || isStarting || isOffline ? (
           <span className="min-w-0 flex-1 truncate text-[13px] text-ink-3">
-            {tVoice(isFinalizing ? "finalizing" : "connecting")}
+            {tVoice(getStatusKey(phase, isOffline))}
           </span>
         ) : (
           <VoiceLevelBars

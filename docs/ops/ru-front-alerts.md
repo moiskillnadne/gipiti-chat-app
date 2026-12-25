@@ -4,9 +4,11 @@
 
 The upload, read and voice fronts (`ru-front-upload.md`, `ru-front-read.md`,
 `ru-front-voice.md`) all leave the proxy (`193.233.231.180`) from one address,
-with nginx's own TLS client, to Vercel's own hosts (`blob.vercel-storage.com`,
-the public store host, `ai-gateway.vercel.sh`). Our firewall and its system
-bypass do not cover those hosts. On 2026-12-09 from 19:12 to about 19:36 MSK
+with nginx's own TLS client. Until 2026-12-25 they went to Vercel's own hosts
+(`blob.vercel-storage.com`, the public store host, `ai-gateway.vercel.sh`), which our
+firewall and its system bypass do not cover. Since then the upload and read
+fronts go to `gipiti.ru`, which the bypass covers, and so does the voice front
+once its block is switched (`ru-front-voice.md`). On 2026-12-09 from 19:12 to about 19:36 MSK
 Vercel's bot protection answered every such request with `403` and
 `x-vercel-mitigated: challenge` (the "Vercel Security Checkpoint" page). Uploads
 from Russia that had worked for a day failed, and nobody was told: the smoke
@@ -61,6 +63,11 @@ node-exporter).
 - The full list of this server's alerts, the traffic dashboard and the access-log
   fields are described in `ru-proxy-monitoring.md`.
 
+With the upload and read blocks pointed at `gipiti.ru`, the usual answers stay
+the same, and they now pass through the app's rewrite. The `upload` probe then
+tells a broken route apart (the app's 404 is not the usual 403). The `read` probe
+does not: the app's 404 and the store's 404 look alike to it.
+
 The probe is about 4 300 tiny requests a day, which is small next to the
 traffic of the fronts themselves. It also probes a front that the app does not
 use at the moment: a challenge is on the address, so any of them shows it.
@@ -78,6 +85,9 @@ use at the moment: a challenge is on the address, so any of them shows it.
    Pages rendered before the redeploy keep front URLs until reloaded.
 3. Put the variables back after the alert has been RESOLVED for a while, one
    front at a time, and watch for a new alert.
+
+With `upload.fallbackUrl` an upload whose front is challenged is retried and
+ends on the store's own URL, which works on networks that do not cut it.
 
 Do not try to make nginx look like a browser to get past the check: that is
 evading Vercel's protection. The lasting fixes are a bypass for the proxy's

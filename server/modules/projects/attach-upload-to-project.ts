@@ -1,17 +1,21 @@
 import { db } from "@/server/db/connection";
 import { isForeignKeyViolation } from "@/server/db/foreign-key-violation";
-import type { ProjectFile } from "@/server/db/schema";
+import { MAX_PROJECT_FILES } from "@/server/modules/projects/file-text/file-text-limits";
 import { getProjectOwnedByUser } from "@/server/modules/projects/queries/get-project-owned-by-user";
 import {
   getProjectFileByUploadId,
   insertProjectFileFromUpload,
+  lockAndCountProjectFiles,
+  type ProjectFileWithReading,
 } from "@/server/modules/projects/queries/project-files-of-upload";
 import type { UploadRejectionReason } from "@/server/modules/uploads/complete-upload";
 import { getUploadOfUser } from "@/server/modules/uploads/queries/get-upload-of-user";
 import { markUploadAttached } from "@/server/modules/uploads/queries/update-upload-outcome";
 
 export type AttachUploadResult =
-  | { status: "attached"; file: ProjectFile }
+  | { status: "attached"; file: ProjectFileWithReading }
+  /** The project has the most files it may have. */
+  | { status: "file_limit_reached"; limit: number }
   | { status: "project_not_found" }
   /**
    * The upload is unknown, another user's, for another purpose, not `ready`
@@ -73,6 +77,11 @@ const attachInTransaction = async ({
     }
     if (uploadRow.attachedAt) {
       return { status: "upload_unavailable" };
+    }
+
+    const fileCount = await lockAndCountProjectFiles({ projectId }, tx);
+    if (fileCount >= MAX_PROJECT_FILES) {
+      return { status: "file_limit_reached", limit: MAX_PROJECT_FILES };
     }
 
     const file = await insertProjectFileFromUpload(

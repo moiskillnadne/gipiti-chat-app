@@ -6,6 +6,8 @@ import type { VoicePhase } from "./voice-dictation-types";
 
 type UseVoiceKeyboardOptions = {
   phase: VoicePhase;
+  /** There is no live stream, so finalizing can take long and be cancelled. */
+  isOffline: boolean;
   /** The composer form: keys pressed inside it count, popovers elsewhere do not. */
   containerRef: RefObject<HTMLElement | null>;
   onFinish: () => void;
@@ -42,6 +44,7 @@ export const isVoiceKeyTarget = (
  */
 export const useVoiceKeyboard = ({
   phase,
+  isOffline,
   containerRef,
   onFinish,
   onCancel,
@@ -57,8 +60,8 @@ export const useVoiceKeyboard = ({
       if (!isVoiceKeyTarget(event.target, containerRef.current)) {
         return;
       }
-      // The cancel button is disabled while finalizing; so is Esc.
-      if (event.key === "Escape" && phase !== "finalizing") {
+      // The cancel button is disabled while finalizing a live stream; so is Esc.
+      if (event.key === "Escape" && (phase !== "finalizing" || isOffline)) {
         event.preventDefault();
         onCancel();
         return;
@@ -77,5 +80,5 @@ export const useVoiceKeyboard = ({
     document.addEventListener("keydown", handleKeyDown, true);
 
     return () => document.removeEventListener("keydown", handleKeyDown, true);
-  }, [phase, containerRef, onFinish, onCancel]);
+  }, [phase, isOffline, containerRef, onFinish, onCancel]);
 };

@@ -27,6 +27,8 @@ const makeRunSnapshot = (
   retriedAfter: null,
   didFinalizeTimeOut: false,
   model: "voice-model",
+  fallback: null,
+  session: null,
   ...overrides,
 });
 
@@ -58,6 +60,7 @@ describe("describeVoiceRunForLog", () => {
       didFinalizeTimeOut: false,
       hadText: true,
       model: "voice-model",
+      usedFallback: false,
     });
   });
 
@@ -264,4 +267,43 @@ describe("logVoiceRun", () => {
     );
     expect(clientLog.error).not.toHaveBeenCalled();
   });
+});
+
+describe("a dictation that used the fallback", () => {
+  it("logs why, and how the fallback ended", () => {
+    const log = describeVoiceRunForLog(
+      makeRunSnapshot({
+        fallback: { cause: "mid_stream", outcome: "completed" },
+      }),
+      { failure: null, outcome: "completed", hadText: true }
+    );
+
+    expect(log).toMatchObject({
+      usedFallback: true,
+      fallbackCause: "mid_stream",
+      fallbackOutcome: "completed",
+    });
+  });
+});
+
+describe("the failure stage through our front", () => {
+  const failure = new VoiceDictationError("stream", new Error("closed"));
+  const session = {
+    gatewayBaseUrl: "https://gipiti.ru/_ai-gateway/v4/ai",
+  } as VoiceRunLogSnapshot["session"];
+
+  it.each([
+    [false, "connect"],
+    [true, "mid_stream"],
+  ])(
+    "goes by the gateway's answer (%s), not by the open socket",
+    (hasOpened, stage) => {
+      const log = describeVoiceRunForLog(
+        makeRunSnapshot({ session, hasOpened, hasSocketOpened: true }),
+        { failure, outcome: "failed", hadText: false }
+      );
+
+      expect(log.failureStage).toBe(stage);
+    }
+  );
 });

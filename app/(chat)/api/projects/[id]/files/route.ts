@@ -4,7 +4,9 @@ import { z } from "zod";
 import { resolveTextAttachmentMediaType } from "@/lib/ai/text-attachments";
 import { ChatSDKError } from "@/lib/errors";
 import { recordLegacyHit } from "@/server/http/legacy-hit";
+import { scheduleProjectFileText } from "@/server/http/schedule-project-file-text";
 import { auth } from "@/server/modules/auth/next-auth";
+import { MAX_PROJECT_FILES } from "@/server/modules/projects/file-text/file-text-limits";
 import { createProjectFile } from "@/server/modules/projects/queries/create-project-file";
 import { getProjectById } from "@/server/modules/projects/queries/get-project-by-id";
 import { getProjectFiles } from "@/server/modules/projects/queries/get-project-files";
@@ -14,7 +16,6 @@ const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const SUPPORTED_BINARY_TYPES = [
   "application/pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/msword",
 ];
 
 /**
@@ -31,7 +32,7 @@ const FileSchema = z.object({
     message: "File size should be less than 25MB",
   }),
   mediaType: z.string({
-    message: "Allowed types: PDF, DOC, DOCX, TXT, MD, CSV",
+    message: "Allowed types: PDF, DOCX, TXT, MD, CSV",
   }),
 });
 
@@ -99,6 +100,17 @@ export async function POST(
       return NextResponse.json({ error: errorMessage }, { status: 400 });
     }
 
+    const existingFiles = await getProjectFiles({
+      projectId,
+      userId: session.user.id,
+    });
+    if (existingFiles.length >= MAX_PROJECT_FILES) {
+      return NextResponse.json(
+        { error: `A project can have at most ${MAX_PROJECT_FILES} files` },
+        { status: 409 }
+      );
+    }
+
     const fileBuffer = await file.arrayBuffer();
 
     const blobPath = `projects/${projectId}/${Date.now()}-${filename}`;
@@ -117,6 +129,8 @@ export async function POST(
       blobUrl: blob.url,
       pathname: blob.pathname,
     });
+
+    scheduleProjectFileText(created);
 
     return Response.json(created, { status: 201 });
   } catch (_error) {

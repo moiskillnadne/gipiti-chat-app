@@ -9,6 +9,10 @@ import {
 } from "@/lib/search/tavily-client";
 
 // Every module behind `buildChatTools` that opens a database or a provider.
+vi.mock(
+  "@/server/modules/projects/file-text/read-project-file-content",
+  () => ({ readProjectFileContent: vi.fn() })
+);
 vi.mock("@/lib/search/tavily-client", () => ({
   extractUrlWithTavily: vi.fn(),
   formatExtractedContentForLLM: vi.fn(),

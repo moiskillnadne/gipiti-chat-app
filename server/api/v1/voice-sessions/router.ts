@@ -1,9 +1,11 @@
 import { requireAuth } from "@/server/api/_kit/middleware";
+import { MAX_VOICE_AUDIO_BYTES } from "@/server/api/v1/_schemas/voice-session";
 import { v1 } from "@/server/api/v1/implementer";
 import { isVoiceInputEnabled } from "@/server/flags";
 import { isFromTrustedProxy } from "@/server/http/client-ip";
 import { finishVoiceSession } from "@/server/modules/voice/finish-voice-session";
 import { startVoiceSession } from "@/server/modules/voice/start-voice-session";
+import { transcribeVoiceSession } from "@/server/modules/voice/transcribe-voice-session";
 
 /** Vercel's edge sets this header; it is absent locally. */
 const COUNTRY_HEADER = "x-vercel-ip-country";
@@ -110,6 +112,69 @@ export const voiceSessionsRouter = {
           return { remainingSecondsToday: result.remainingSecondsToday };
         case "not_found":
           throw errors.NOT_FOUND();
+        default: {
+          const unhandled: never = result;
+          throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);
+        }
+      }
+    }),
+
+  transcribe: v1.voiceSessions.transcribe
+    .use(requireAuth)
+    .handler(async ({ input, context, errors }) => {
+      const { userId } = context.principal;
+      const { sessionId } = input.params;
+      const country = readCountry(context.request);
+
+      // Before the bytes are copied: the size alone decides this.
+      if (input.body.size > MAX_VOICE_AUDIO_BYTES) {
+        console.warn("[voice] transcription", {
+          userId,
+          sessionId,
+          outcome: "audio_too_large",
+          country,
+        });
+        throw errors.PAYLOAD_TOO_LARGE({
+          data: {
+            reason: "audio_too_large",
+            maxSizeBytes: MAX_VOICE_AUDIO_BYTES,
+          },
+        });
+      }
+
+      const result = await transcribeVoiceSession({
+        userId,
+        sessionId,
+        audio: new Uint8Array(await input.body.arrayBuffer()),
+      });
+
+      // Never the text.
+      const log = result.status === "transcribed" ? console.log : console.warn;
+      log("[voice] transcription", {
+        userId,
+        sessionId,
+        seconds: "seconds" in result ? result.seconds : undefined,
+        outcome: result.status,
+        country,
+      });
+
+      switch (result.status) {
+        case "transcribed":
+          return { text: result.text };
+        case "not_found":
+          throw errors.NOT_FOUND();
+        case "audio_too_short":
+        case "audio_too_long":
+          throw errors.BAD_REQUEST({ data: { reason: result.status } });
+        case "rate_limited":
+          throw errors.TOO_MANY_REQUESTS({
+            data: {
+              reason: "rate_limited",
+              retryAfterSeconds: result.retryAfterSeconds,
+            },
+          });
+        case "upstream_failed":
+          throw errors.UPSTREAM_ERROR();
         default: {
           const unhandled: never = result;
           throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);

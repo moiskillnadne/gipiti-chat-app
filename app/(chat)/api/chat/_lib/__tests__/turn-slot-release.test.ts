@@ -30,6 +30,10 @@ const {
   saveDocumentMock: vi.fn(),
 }));
 
+vi.mock(
+  "@/server/modules/projects/file-text/read-project-file-content",
+  () => ({ readProjectFileContent: vi.fn() })
+);
 vi.mock("@/app/(chat)/api/chat/_lib/charge", () => ({
   chargeUsageSafe: chargeUsageSafeMock,
 }));

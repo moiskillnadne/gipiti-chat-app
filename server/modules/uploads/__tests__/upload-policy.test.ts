@@ -30,7 +30,6 @@ describe("resolveUploadMediaType", () => {
     ["chat_attachment", "doc.docx", DOCX],
     ["project_file", "doc.pdf", "application/pdf"],
     ["project_file", "doc.docx", DOCX],
-    ["project_file", "old.doc", "application/msword"],
   ] as const)(
     "accepts a declared type that %s allows (%s)",
     (purpose, filename, declaredMediaType) => {
@@ -69,6 +68,21 @@ describe("resolveUploadMediaType", () => {
     // Assert
     expect(mediaType).toBeUndefined();
   });
+
+  it.each(["application/msword", undefined])(
+    "refuses a .doc for a project file (declared %s)",
+    (declaredMediaType) => {
+      // Act
+      const mediaType = resolveUploadMediaType({
+        purpose: "project_file",
+        filename: "old.doc",
+        declaredMediaType,
+      });
+
+      // Assert
+      expect(mediaType).toBeUndefined();
+    }
+  );
 
   it("refuses a legacy .doc for a chat attachment", () => {
     // Act

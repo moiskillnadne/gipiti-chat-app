@@ -54,6 +54,9 @@ type StepDescriptor = {
     | "searching"
     | "extracted"
     | "extracting"
+    | "readFile"
+    | "readingFile"
+    | "fileNotRead"
     | "calculated"
     | "calculating"
     | "weather"
@@ -297,6 +300,29 @@ const buildStep = ({
               toolPart.output?.error &&
               errorNote(toolPart.output.error)}
             <StepSources chips={sources} />
+          </>
+        ),
+      };
+    }
+    case "tool-readProjectFile": {
+      // The call may name the file by its number; the result has the name.
+      const fileName: string =
+        toolPart.output?.fileName ?? String(toolPart.input?.file ?? "");
+      // A failed read's error is written for the model, so it is not shown.
+      const hasFailed =
+        state === "output-error" ||
+        (state === "output-available" && Boolean(toolPart.output?.error));
+      const ranVerbKey = isActive ? "readingFile" : "readFile";
+      return {
+        key,
+        kind: "readFile",
+        isActive,
+        hasSources: 0,
+        verbKey: hasFailed ? "fileNotRead" : ranVerbKey,
+        body: (
+          <>
+            {fileName && <StepQuery>{fileName}</StepQuery>}
+            {isRefused && errorNote(toolPart.output.error)}
           </>
         ),
       };
