@@ -4,6 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { RunGroupPart } from "@/lib/messages/group-tool-runs";
 import {
+  getLookupRefusalReason,
+  type LookupRefusalReason,
+} from "@/lib/messages/refused-lookup";
+import { getRunTitleKey } from "@/lib/messages/run-title";
+import {
   isToolStateRunning,
   isToolStepActive,
 } from "@/lib/messages/tool-step-activity";
@@ -54,7 +59,8 @@ type StepDescriptor = {
     | "weather"
     | "createdDocument"
     | "updatedDocument"
-    | "requestedSuggestions";
+    | "requestedSuggestions"
+    | "skipped";
   body: React.ReactNode;
   /**
    * For `thought` steps, the full reasoning text (rendered as markdown when
@@ -189,6 +195,8 @@ type BuildStepArgs = {
   index: number;
   isLastInGroup: boolean;
   isMessageStreaming: boolean;
+  /** Shown instead of the error of a lookup the server did not run. */
+  refusedTexts: Record<LookupRefusalReason, string>;
 };
 
 const buildStep = ({
@@ -196,6 +204,7 @@ const buildStep = ({
   index,
   isLastInGroup,
   isMessageStreaming,
+  refusedTexts,
 }: BuildStepArgs): StepDescriptor | null => {
   const key = `${part.type}-${index}`;
 
@@ -229,6 +238,15 @@ const buildStep = ({
     isMessageStreaming,
   });
 
+  const refusalReason = getLookupRefusalReason(part);
+  const isRefused = refusalReason !== null;
+  const errorNote = (error: unknown): React.ReactNode =>
+    refusalReason ? (
+      <span className="ml-2 text-ink-3">{refusedTexts[refusalReason]}</span>
+    ) : (
+      <span className="text-danger-ink">{String(error)}</span>
+    );
+
   switch (part.type) {
     case "tool-webSearch": {
       const query: string = toolPart.input?.query ?? "";
@@ -236,7 +254,8 @@ const buildStep = ({
         state === "output-available" && !toolPart.output?.error
           ? sourcesFromWebSearch(toolPart.output)
           : [];
-      const verbKey = isActive ? "searching" : "searched";
+      const ranVerbKey = isActive ? "searching" : "searched";
+      const verbKey = isRefused ? "skipped" : ranVerbKey;
       return {
         key,
         kind: "searched",
@@ -246,11 +265,9 @@ const buildStep = ({
         body: (
           <>
             {query && <StepQuery>{query}</StepQuery>}
-            {state === "output-available" && toolPart.output?.error && (
-              <span className="text-danger-ink">
-                {String(toolPart.output.error)}
-              </span>
-            )}
+            {state === "output-available" &&
+              toolPart.output?.error &&
+              errorNote(toolPart.output.error)}
             <StepSources chips={sources} />
           </>
         ),
@@ -267,19 +284,18 @@ const buildStep = ({
               const domain = extractDomain(url);
               return { url, domain, faviconUrl: faviconUrl(domain) };
             });
+      const ranVerbKey = isActive ? "extracting" : "extracted";
       return {
         key,
         kind: "extracted",
         isActive,
         hasSources: sources.length,
-        verbKey: isActive ? "extracting" : "extracted",
+        verbKey: isRefused ? "skipped" : ranVerbKey,
         body: (
           <>
-            {state === "output-available" && toolPart.output?.error && (
-              <span className="text-danger-ink">
-                {String(toolPart.output.error)}
-              </span>
-            )}
+            {state === "output-available" &&
+              toolPart.output?.error &&
+              errorNote(toolPart.output.error)}
             <StepSources chips={sources} />
           </>
         ),
@@ -360,6 +376,9 @@ export const ToolRunRenderer = ({
 
   const elapsed = useElapsedSeconds(isMessageStreaming, streamStartedAtMs);
 
+  const balanceRefusedText = tRun("notEnoughBalance");
+  const disabledRefusedText = tRun("searchDisabled");
+
   const steps = useMemo(() => {
     const result: StepDescriptor[] = [];
     for (let i = 0; i < group.parts.length; i++) {
@@ -368,13 +387,22 @@ export const ToolRunRenderer = ({
         index: i,
         isLastInGroup: i === group.parts.length - 1,
         isMessageStreaming,
+        refusedTexts: {
+          balance: balanceRefusedText,
+          disabled: disabledRefusedText,
+        },
       });
       if (step) {
         result.push(step);
       }
     }
     return result;
-  }, [group.parts, isMessageStreaming]);
+  }, [
+    group.parts,
+    isMessageStreaming,
+    balanceRefusedText,
+    disabledRefusedText,
+  ]);
 
   const totalSources = useMemo(() => {
     const seen = new Set<string>();
@@ -399,7 +427,8 @@ export const ToolRunRenderer = ({
     () =>
       group.parts.filter(
         (part) =>
-          part.type === "tool-webSearch" || part.type === "tool-extractUrl"
+          (part.type === "tool-webSearch" || part.type === "tool-extractUrl") &&
+          getLookupRefusalReason(part) === null
       ).length,
     [group.parts]
   );
@@ -408,16 +437,11 @@ export const ToolRunRenderer = ({
     return null;
   }
 
-  const onlyThought = steps.length === 1 && steps[0].kind === "thought";
-
-  let finishedTitle: string;
-  if (onlyThought) {
-    finishedTitle = tRun("thoughtFor", { duration: elapsed });
-  } else if (steps.length === 1) {
-    finishedTitle = tRun("lookedItUp");
-  } else {
-    finishedTitle = tRun("researched");
-  }
+  const titleKey = getRunTitleKey(group.parts);
+  const finishedTitle =
+    titleKey === "thoughtFor"
+      ? tRun(titleKey, { duration: elapsed })
+      : tRun(titleKey);
 
   // Each title variant is its own keyed element so the streaming → finished
   // swap replaces a whole element instead of removing bare text nodes, which

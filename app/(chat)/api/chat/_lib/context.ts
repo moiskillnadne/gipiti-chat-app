@@ -12,6 +12,7 @@ import type { AppUsage } from "@/lib/usage";
 import type { TurnBalanceCheck } from "@/server/modules/billing/turn-balance";
 import type { MediaGenerationPart } from "./media-part";
 import type { TurnAbort } from "./turn-abort";
+import type { TurnBudget } from "./turn-budget";
 import type { TurnOutcome, TurnSettlement } from "./turn-lifecycle";
 
 /**
@@ -58,6 +59,8 @@ export type ChatTurnContext = {
   requestHints: RequestHints;
   projectContext: ProjectContextInput | null;
   imageUsageAccumulator: ImageGenerationUsageAccumulator;
+  /** Text turns: keeps the cost near the balance. Absent: no limit. */
+  turnBudget?: TurnBudget;
   /**
    * Mutable sink for the merged usage record. Only the text handler sets it;
    * the stream's onEnd reads it to persist the chat's last context (image
