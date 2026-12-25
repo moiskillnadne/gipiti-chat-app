@@ -178,19 +178,27 @@ const stubMessageNotStored = (page: Page): Promise<unknown> =>
     })
   );
 
-type RecordedTurns = { selectedChatModels: string[] };
+type RecordedTurns = {
+  selectedChatModels: string[];
+  thinkingSettings: unknown[];
+};
 
 /** Answers each POST like the server does: the model it was asked for, then a text. */
 const fakeChatApi = async (page: Page): Promise<RecordedTurns> => {
-  const recorded: RecordedTurns = { selectedChatModels: [] };
+  const recorded: RecordedTurns = {
+    selectedChatModels: [],
+    thinkingSettings: [],
+  };
   await page.route(CHAT_API_URL, (route: Route) => {
     if (route.request().method() !== "POST") {
       return route.continue();
     }
     const body = route.request().postDataJSON() as {
       selectedChatModel: string;
+      thinkingSetting?: unknown;
     };
     recorded.selectedChatModels.push(body.selectedChatModel);
+    recorded.thinkingSettings.push(body.thinkingSetting);
     const chunks = [
       { type: "start" },
       { type: "data-modelId", data: body.selectedChatModel },
@@ -224,6 +232,17 @@ const openSelector = async (page: Page): Promise<void> => {
 
 const TAB_NAMES = { image: "Картинки", video: "Видео" } as const;
 const OLD_ENTRY_NAME = "Старые версии";
+const ALL_MODELS_NAME = "Все модели";
+const BACK_NAME = "Назад";
+
+const viewOf = (page: Page, view: string) =>
+  page.locator(`[data-picker-view="${view}"]`);
+
+/** From the first screen to the full list, once the first one is gone. */
+const openAllModels = async (page: Page): Promise<void> => {
+  await page.getByRole("button", { name: ALL_MODELS_NAME }).click();
+  await expect(viewOf(page, "home")).toHaveCount(0);
+};
 
 const pickModel = async (page: Page, model: ChatModel): Promise<void> => {
   await openSelector(page);
@@ -231,6 +250,7 @@ const pickModel = async (page: Page, model: ChatModel): Promise<void> => {
   if (kind !== "text") {
     await page.getByRole("tab", { name: TAB_NAMES[kind] }).click();
   }
+  await openAllModels(page);
   if (isOldModelVersion(model.id)) {
     await page.getByRole("button", { name: OLD_ENTRY_NAME }).click();
   }
@@ -351,6 +371,96 @@ test.describe("The model of a chat", () => {
     await removeAccount(email);
   });
 
+  test("the first screen lists five models with the current one selected", async ({
+    page,
+  }) => {
+    const firstModel = requireModel(FIRST_MODEL);
+    await openChat(page, "/chat");
+
+    await openSelector(page);
+
+    await expect(page.getByRole("option")).toHaveCount(5);
+    await expect(
+      page.getByTestId(`model-option-${firstModel.id}`)
+    ).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("a raised thinking level keeps the menu open, goes with the request and stays", async ({
+    page,
+  }) => {
+    const recorded = await fakeChatApi(page);
+    await openChat(page, "/chat");
+    await openSelector(page);
+
+    const extended = page.getByRole("radio", {
+      name: ru.chat.input.thinkExtended,
+    });
+    await extended.click();
+
+    await expect(extended).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("option").first()).toBeVisible();
+    await expect(page.getByTestId(TRIGGER_TEST_ID)).toContainText(
+      ru.chat.input.thinkExtended
+    );
+    await page.keyboard.press("Escape");
+    await sendMessage(page, "вопрос с размышлением");
+    await expect(page.getByText(ANSWER_TEXT)).toBeVisible();
+    expect(recorded.thinkingSettings).toEqual([
+      { type: "effort", value: "high" },
+    ]);
+
+    await openChat(page, "/chat");
+    await expect(page.getByTestId(TRIGGER_TEST_ID)).toContainText(
+      ru.chat.input.thinkExtended
+    );
+  });
+
+  test("Ctrl+K opens the full list with the search focused", async ({
+    page,
+  }) => {
+    await openChat(page, "/chat");
+
+    await page.keyboard.press("Control+k");
+
+    await expect(page.getByLabel("Найти модель")).toBeFocused();
+    await expect(viewOf(page, "all")).toBeVisible();
+    await page.keyboard.press("Control+k");
+    await expect(page.getByRole("option")).toHaveCount(0);
+  });
+
+  test("on a phone the menu is a sheet with screens and a way back", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openChat(page, "/chat");
+    await openSelector(page);
+    const sheet = page.getByRole("dialog");
+    const thinkingRow = sheet.getByRole("button", {
+      name: ru.chat.input.think,
+    });
+
+    await thinkingRow.click();
+
+    await expect(viewOf(page, "thinking")).toBeVisible();
+    await expect(
+      sheet.getByRole("radio", { name: ru.chat.input.thinkAuto })
+    ).toHaveAttribute("aria-checked", "true");
+    await sheet.getByRole("button", { name: BACK_NAME }).click();
+    await expect(thinkingRow).toBeFocused();
+
+    await openAllModels(page);
+    const oldEntry = sheet.getByRole("button", { name: OLD_ENTRY_NAME });
+    await oldEntry.click();
+    await expect(viewOf(page, "all")).toHaveCount(0);
+    await sheet.getByRole("button", { name: BACK_NAME }).click();
+    await expect(oldEntry).toBeFocused();
+    await sheet.getByRole("button", { name: BACK_NAME }).click();
+    await expect(viewOf(page, "home")).toBeVisible();
+    await expect(
+      sheet.getByRole("button", { name: ALL_MODELS_NAME })
+    ).toBeFocused();
+  });
+
   test("each chat shows its own model, also after a reload", async ({
     context,
   }) => {
@@ -388,6 +498,7 @@ test.describe("The model of a chat", () => {
     await expect(page.getByTestId(HINT_TEST_ID)).toHaveText(
       "Выбор другой модели откроет новый чат"
     );
+    await openAllModels(page);
     await page.getByTestId(`model-option-${secondModel.id}`).click();
 
     await expect(page).not.toHaveURL(new RegExp(chatId));
@@ -498,6 +609,7 @@ test.describe("The model of a chat", () => {
     await expectTriggerModel(page, requireModel(FIRST_MODEL));
     await openSelector(page);
     await expect(page.getByTestId(HINT_TEST_ID)).toHaveCount(0);
+    await openAllModels(page);
     await page.getByTestId(`model-option-${secondModel.id}`).click();
 
     await expect(page).toHaveURL(new RegExp(chatId));
@@ -545,6 +657,7 @@ test.describe("The model of a chat", () => {
 
     await openSelector(page);
     await expect(page.getByTestId(HINT_TEST_ID)).toHaveCount(0);
+    await openAllModels(page);
     await page.getByTestId(`model-option-${secondModel.id}`).click();
 
     await expectTriggerModel(page, secondModel);
@@ -563,6 +676,7 @@ test.describe("The model of a chat", () => {
     await expectTriggerModel(page, oldModel);
 
     await openSelector(page);
+    await openAllModels(page);
     await expect(
       page.getByRole("button", { name: OLD_ENTRY_NAME })
     ).toContainText(
@@ -614,6 +728,7 @@ test.describe("The model of a chat", () => {
 
     await openSelector(page);
     await expect(page.getByTestId(HINT_TEST_ID)).toBeVisible();
+    await openAllModels(page);
     await page.getByTestId(`model-option-${thirdModel.id}`).click();
 
     await expect(page).not.toHaveURL(chatUrl);

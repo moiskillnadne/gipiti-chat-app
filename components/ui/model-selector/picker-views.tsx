@@ -1,7 +1,5 @@
 "use client";
 
-import type { RefObject } from "react";
-
 import { useTranslations } from "@/lib/i18n/translate";
 import type {
   ModelKind,
@@ -31,19 +29,16 @@ type SharedViewProps = {
   onSelect: (modelId: string) => void;
 };
 
-type MainViewProps = SharedViewProps & {
+type AllViewProps = SharedViewProps & {
   rows: readonly PickerModelRow[];
   oldEntry: OldVersionsEntry | null;
-  entryRef: RefObject<HTMLButtonElement>;
   onTabChange: (tab: ModelKind) => void;
   onOpenOld: () => void;
 };
 
 type OldViewProps = SharedViewProps & {
   rows: readonly PickerModelRow[];
-  backRef: RefObject<HTMLButtonElement>;
   onBack: () => void;
-  onClose: () => void;
 };
 
 type SearchViewProps = Omit<SharedViewProps, "tab" | "sort"> & {
@@ -55,6 +50,9 @@ type MainListProps = {
   rows: readonly PickerModelRow[];
   listKey: string;
 };
+
+/** The phone's white body of a full-height screen. */
+const PHONE_BODY_CLASS = "flex min-h-0 flex-1 flex-col bg-white";
 
 function ListWithSortHeader(props: SharedViewProps & MainListProps) {
   const t = useTranslations("modelList.picker");
@@ -92,31 +90,33 @@ function ListWithSortHeader(props: SharedViewProps & MainListProps) {
   );
 }
 
-export function PickerMainView(props: MainViewProps) {
+export function PickerAllView(props: AllViewProps) {
   return (
     <>
       <div
         className={cn(
           "flex-none",
-          props.isPhone ? "px-4" : "px-3 pt-2.5 pb-1",
+          props.isPhone ? "px-3.5 pb-3" : "px-3 pt-2.5 pb-1",
           // No sort header under the tabs: keep the list's divider off them.
-          props.tab !== "text" && (props.isPhone ? "pb-2.5" : "pb-2")
+          !props.isPhone && props.tab !== "text" && "pb-2"
         )}
       >
         <TypeTabs
+          className={props.isPhone ? "bg-paper-3" : undefined}
           isPhone={props.isPhone}
           onChange={props.onTabChange}
           tab={props.tab}
         />
       </div>
-      <ListWithSortHeader {...props} listKey={`${props.tab}-main`} />
+      <div className={props.isPhone ? PHONE_BODY_CLASS : "contents"}>
+        <ListWithSortHeader {...props} listKey={`${props.tab}-all`} />
+      </div>
       {/* On the phone the entry sits in the panel's bottom block. */}
       {props.oldEntry && !props.isPhone ? (
         <OldVersionsEntryButton
           entry={props.oldEntry}
           isPhone={false}
           onOpen={props.onOpenOld}
-          ref={props.entryRef}
         />
       ) : null}
     </>
@@ -124,16 +124,19 @@ export function PickerMainView(props: MainViewProps) {
 }
 
 export function PickerOldView(props: OldViewProps) {
+  const t = useTranslations("modelList.picker.old");
+
   return (
-    <>
-      <OldVersionsHeader
-        isPhone={props.isPhone}
-        onBack={props.onBack}
-        onClose={props.onClose}
-        ref={props.backRef}
-      />
+    <div className={props.isPhone ? PHONE_BODY_CLASS : "contents"}>
+      {props.isPhone ? (
+        <p className="flex-none px-5 pt-3 text-[14px] text-ink-3 leading-[1.45]">
+          {t("captionPhone")}
+        </p>
+      ) : (
+        <OldVersionsHeader onBack={props.onBack} />
+      )}
       <ListWithSortHeader {...props} listKey={`${props.tab}-old`} />
-    </>
+    </div>
   );
 }
 
@@ -142,7 +145,7 @@ export function PickerSearchView(props: SearchViewProps) {
   const count = props.results.current.length + props.results.old.length;
 
   return (
-    <>
+    <div className={props.isPhone ? PHONE_BODY_CLASS : "contents"}>
       {/* Visual only: the panel's one status element announces it. */}
       <p
         aria-hidden="true"
@@ -159,6 +162,6 @@ export function PickerSearchView(props: SearchViewProps) {
         selectedId={props.selectedId}
       />
       {props.isLocked ? <LockedHint /> : null}
-    </>
+    </div>
   );
 }

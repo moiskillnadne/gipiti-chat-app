@@ -1,39 +1,33 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
-import { forwardRef, useEffect, useRef } from "react";
+import { AnimatePresence } from "framer-motion";
+import { forwardRef } from "react";
 
+import { AnimatedHeight } from "@/components/ui/animated-height";
+import { SheetHeader } from "@/components/ui/bottom-sheet/sheet-header";
 import { useModel } from "@/contexts/model-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { getModelKind } from "@/lib/model-picker/picker-rows";
+import {
+  getParentView,
+  type PickerView,
+} from "@/lib/model-picker/picker-view";
 import { cn } from "@/lib/utils";
 
-import { CloseButton } from "./close-button";
+import { BackButton } from "./back-button";
 import { PhoneBottomBlock } from "./phone-bottom-block";
-import { PickerMainView, PickerOldView, PickerSearchView } from "./picker-views";
+import { PickerScreen } from "./picker-screen";
 import { SearchInput } from "./search-input";
-import { useSheetDragStart } from "./sheet-drag-context";
+import { useSettingLabels } from "./setting-labels";
 import { useModelSelector } from "./use-model-selector";
+import { usePickerFocus } from "./use-picker-focus";
 import { usePickerLists } from "./use-picker-lists";
-
-const EASE_CANON = [0.22, 1, 0.36, 1] as const;
-
-const VIEW_VARIANTS = {
-  enter: (direction: number) => ({ opacity: 0, x: direction * 24 }),
-  center: {
-    opacity: 1,
-    x: 0,
-    transition: { duration: 0.25, ease: EASE_CANON },
-  },
-  exit: (direction: number) => ({
-    opacity: 0,
-    x: -direction * 12,
-    transition: { duration: 0.15, ease: "easeOut" },
-  }),
-} as const;
+import { ViewFrame } from "./view-frame";
 
 type PickerPanelProps = {
   isPhone: boolean;
+  /** «home» on a click, «all» on Cmd/Ctrl+K. */
+  initialView: PickerView;
   onSelectModel: (modelId: string) => void;
   onClose: () => void;
 };
@@ -43,45 +37,48 @@ type PickerPanelProps = {
  * current model's tab with the default sort and an empty search.
  */
 export const PickerPanel = forwardRef<HTMLInputElement, PickerPanelProps>(
-  function PickerPanel({ isPhone, onSelectModel, onClose }, searchRef) {
-    const t = useTranslations("modelList");
-    const { currentModelId, isModelLocked, availableModels } = useModel();
-    const state = useModelSelector(getModelKind(currentModelId));
-    const { tab, sort, view, query } = state;
-    const backRef = useRef<HTMLButtonElement>(null);
-    const entryRef = useRef<HTMLButtonElement>(null);
-    const previousViewRef = useRef(view);
-    const startSheetDrag = useSheetDragStart();
-
+  function PickerPanel(
+    { isPhone, initialView, onSelectModel, onClose },
+    searchRef
+  ) {
+    const t = useTranslations("modelList.picker");
+    const tModels = useTranslations("modelList");
+    const labels = useSettingLabels();
+    const { currentModelId, availableModels } = useModel();
+    const state = useModelSelector(getModelKind(currentModelId), initialView);
+    const { tab, sort, view, direction, query, goTo } = state;
+    const rootRef = usePickerFocus({
+      view,
+      previousView: state.previousView,
+      direction,
+      isPhone,
+    });
     const lists = usePickerLists({
       models: availableModels,
       tab,
       sort,
       query,
       selectedId: currentModelId,
-      getName: (model) => t(model.name),
+      getName: (model) => tModels(model.name),
     });
+
     const isSearching = query.trim() !== "";
-    const direction = view === "old" ? 1 : -1;
-
-    // Entering the old view focuses its back button; leaving it, the entry.
-    useEffect(() => {
-      if (previousViewRef.current === view) {
-        return;
+    const isList = view === "all" || view === "old";
+    const parentView = getParentView(view);
+    const goBack = (): void => {
+      if (parentView) {
+        goTo(parentView);
       }
-      previousViewRef.current = view;
-      (view === "old" ? backRef : entryRef).current?.focus();
-    }, [view]);
+    };
 
-    const shared = {
-      isPhone,
-      selectedId: currentModelId,
-      isLocked: isModelLocked,
-      tab,
-      sort,
-      onSortByColumn: state.sortByColumn,
-      onResetSort: state.resetSort,
-      onSelect: onSelectModel,
+    const getTitle = (): string => {
+      if (isSearching || view === "all") {
+        return t("home.allModels");
+      }
+      if (view === "home") {
+        return t("sheetTitle");
+      }
+      return view === "old" ? t("old.title") : labels.getTitle(view);
     };
 
     const searchCount = lists.search.current.length + lists.search.old.length;
@@ -89,90 +86,82 @@ export const PickerPanel = forwardRef<HTMLInputElement, PickerPanelProps>(
     if (isSearching) {
       statusText =
         searchCount === 0
-          ? t("picker.search.emptyTitle")
-          : t("picker.search.status", { count: searchCount });
+          ? t("search.emptyTitle")
+          : t("search.status", { count: searchCount });
     }
 
-    const isDesktopSearchShown = !isPhone && (view === "main" || isSearching);
+    // The full list takes the whole container; other screens are as tall as they are.
+    let heightClassName = isPhone
+      ? "max-h-(--sheet-max-height)"
+      : "max-h-[calc(100dvh-120px)]";
+    if (isList) {
+      heightClassName = isPhone
+        ? "h-(--sheet-max-height)"
+        : "h-[min(600px,calc(100dvh-120px))]";
+    }
 
     return (
-      <div className="flex h-full min-h-0 flex-col">
-        <p className="sr-only" role="status">
-          {statusText}
-        </p>
-        {isPhone && (view === "main" || isSearching) ? (
-          <div
-            className="flex flex-none touch-none items-center justify-between pt-1 pr-2 pl-5"
-            onPointerDown={startSheetDrag ?? undefined}
-          >
-            <div
-              aria-hidden="true"
-              className="font-semibold text-[18px] text-ink"
-            >
-              {t("picker.sheetTitle")}
-            </div>
-            <CloseButton onClick={onClose} />
-          </div>
-        ) : null}
-        {isDesktopSearchShown ? (
-          <SearchInput
-            isPhone={false}
-            onChange={state.setQuery}
-            ref={searchRef}
-            value={query}
-          />
-        ) : null}
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          {isSearching ? (
-            <PickerSearchView
-              {...shared}
-              query={query}
-              results={lists.search}
+      <AnimatedHeight
+        className={cn("flex flex-col", heightClassName)}
+        isAnimated={!isSearching}
+      >
+        <div className="flex min-h-0 flex-auto flex-col" ref={rootRef}>
+          <p className="sr-only" role="status">
+            {statusText}
+          </p>
+          {isPhone ? (
+            <SheetHeader
+              backTarget={parentView ? view : undefined}
+              buttonLabel={t(parentView ? "back" : "close")}
+              isDeeper={parentView !== null}
+              onButtonClick={parentView ? goBack : onClose}
+              title={getTitle()}
             />
-          ) : (
-            <AnimatePresence custom={direction} initial={false} mode="popLayout">
-              <motion.div
-                animate="center"
-                className={cn("flex min-h-0 flex-1 flex-col")}
-                custom={direction}
-                exit="exit"
-                initial="enter"
+          ) : null}
+          {!isPhone && view === "all" ? (
+            <SearchInput
+              isPhone={false}
+              leading={<BackButton backTarget="all" onClick={goBack} />}
+              onChange={state.setQuery}
+              ref={searchRef}
+              value={query}
+            />
+          ) : null}
+          <div className="relative flex min-h-0 flex-auto flex-col">
+            <AnimatePresence
+              custom={direction}
+              initial={false}
+              mode="popLayout"
+            >
+              <ViewFrame
+                className={isList ? "flex-1" : undefined}
+                direction={direction}
                 key={view}
-                variants={VIEW_VARIANTS}
+                view={view}
               >
-                {view === "main" ? (
-                  <PickerMainView
-                    {...shared}
-                    entryRef={entryRef}
-                    oldEntry={lists.oldEntry}
-                    onOpenOld={state.openOldView}
-                    onTabChange={state.setTab}
-                    rows={lists.mainRows}
-                  />
-                ) : (
-                  <PickerOldView
-                    {...shared}
-                    backRef={backRef}
-                    onBack={state.closeOldView}
-                    onClose={onClose}
-                    rows={lists.oldRows}
-                  />
-                )}
-              </motion.div>
+                <PickerScreen
+                  isPhone={isPhone}
+                  lists={lists}
+                  onBack={goBack}
+                  onSelectModel={onSelectModel}
+                  state={state}
+                />
+              </ViewFrame>
             </AnimatePresence>
-          )}
+          </div>
+          {isPhone && isList ? (
+            <PhoneBottomBlock
+              oldEntry={
+                view === "all" && !isSearching ? lists.oldEntry : null
+              }
+              onOpenOld={() => goTo("old")}
+              onQueryChange={state.setQuery}
+              query={query}
+              ref={searchRef}
+            />
+          ) : null}
         </div>
-        {isPhone ? (
-          <PhoneBottomBlock
-            entryRef={entryRef}
-            oldEntry={view === "main" && !isSearching ? lists.oldEntry : null}
-            onOpenOld={state.openOldView}
-            onQueryChange={state.setQuery}
-            query={query}
-            ref={searchRef}
-          />
-        ) : null}
-      </div>
+      </AnimatedHeight>
     );
   }
 );
