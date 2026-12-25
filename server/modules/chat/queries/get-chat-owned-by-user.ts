@@ -3,7 +3,13 @@ import { and, eq } from "drizzle-orm";
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { chat } from "@/server/db/schema";
 
-export type OwnedChat = { id: string; title: string; createdAt: Date };
+export type OwnedChat = {
+  id: string;
+  title: string;
+  createdAt: Date;
+  projectId: string | null;
+  lastMessageAt: Date | null;
+};
 
 /**
  * `update` blocks other transactions from changing or deleting the chat (and
@@ -28,7 +34,13 @@ export const getChatOwnedByUser = async (
   executor: DatabaseExecutor = db
 ): Promise<OwnedChat | null> => {
   const query = executor
-    .select({ id: chat.id, title: chat.title, createdAt: chat.createdAt })
+    .select({
+      id: chat.id,
+      title: chat.title,
+      createdAt: chat.createdAt,
+      projectId: chat.projectId,
+      lastMessageAt: chat.lastMessageAt,
+    })
     .from(chat)
     .where(and(eq(chat.id, chatId), eq(chat.userId, userId)))
     .limit(1);

@@ -122,7 +122,7 @@ describe("listing projects", () => {
     });
 
     // Act
-    const projects = await listProjects({ userId });
+    const projects = await listProjects({ userId, isArchived: false });
 
     // Assert
     expect(projects.map(({ id }) => id)).toEqual([

@@ -1,9 +1,17 @@
-import type { Project } from "@/server/db/schema";
-import { listProjectsOfUser } from "@/server/modules/projects/queries/list-projects-of-user";
+import {
+  listProjectsWithStats,
+  type ProjectWithStats,
+} from "@/server/modules/projects/queries/project-with-stats";
 
-/** Every project of the user. A user cannot grow the list large. */
+/**
+ * The user's active projects, or only the archived ones. A user cannot grow
+ * either list large.
+ */
 export const listProjects = async ({
   userId,
+  isArchived,
 }: {
   userId: string;
-}): Promise<Project[]> => await listProjectsOfUser({ userId });
+  isArchived: boolean;
+}): Promise<ProjectWithStats[]> =>
+  await listProjectsWithStats({ userId, isArchived });

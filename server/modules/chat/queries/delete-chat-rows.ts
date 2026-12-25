@@ -33,6 +33,7 @@ export const deleteChatRows = async (
  * Deleting a project is the exception: `ON DELETE SET NULL` updates its chats
  * in no fixed order, so a project deleted at the same moment can deadlock with
  * this call. Postgres then aborts one of the two (40P01) and rolls it back.
+ * Moving a chat (`move-chat.ts`) locks a project before the chat.
  *
  * The children are named by a subquery, not a list of ids, so a user with
  * very many chats cannot exceed the parameter limit.

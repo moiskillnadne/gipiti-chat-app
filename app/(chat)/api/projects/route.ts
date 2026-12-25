@@ -14,7 +14,7 @@ const createSchema = z.object({
   name: z.string().min(1).max(128),
   description: z.string().max(280).nullable().optional(),
   swatch: z.enum(SWATCH_VALUES).nullable().optional(),
-  contextEntries: z.array(z.string().min(1).max(2000)).max(20).optional(),
+  contextEntries: z.array(z.string().min(1).max(8000)).max(20).optional(),
   isDefault: z.boolean().optional(),
 });
 
@@ -23,7 +23,7 @@ const updateSchema = z.object({
   name: z.string().min(1).max(128).optional(),
   description: z.string().max(280).nullable().optional(),
   swatch: z.enum(SWATCH_VALUES).nullable().optional(),
-  contextEntries: z.array(z.string().min(1).max(2000)).max(20).optional(),
+  contextEntries: z.array(z.string().min(1).max(8000)).max(20).optional(),
   isDefault: z.boolean().optional(),
   pinned: z.boolean().optional(),
 });

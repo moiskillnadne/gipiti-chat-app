@@ -1,4 +1,6 @@
 import { requireAuth } from "@/server/api/_kit/middleware";
+import { decodeCursor, encodeCursor } from "@/server/api/_kit/pagination";
+import { toChatDto } from "@/server/api/v1/_mappers/chat";
 import { toProjectDto } from "@/server/api/v1/_mappers/project";
 import { toProjectFileDto } from "@/server/api/v1/_mappers/project-file";
 import { v1 } from "@/server/api/v1/implementer";
@@ -7,26 +9,45 @@ import { createProjectForUser } from "@/server/modules/projects/create-project-f
 import { deleteProjectFileForUser } from "@/server/modules/projects/delete-project-file-for-user";
 import { deleteProjectForUser } from "@/server/modules/projects/delete-project-for-user";
 import { getProject } from "@/server/modules/projects/get-project";
+import { toContextEntries } from "@/server/modules/projects/instructions";
+import { listProjectChats } from "@/server/modules/projects/list-project-chats";
 import { listProjectFiles } from "@/server/modules/projects/list-project-files";
 import { listProjects } from "@/server/modules/projects/list-projects";
 import { updateProjectForUser } from "@/server/modules/projects/update-project-for-user";
 
 export const projectsRouter = {
-  list: v1.projects.list.use(requireAuth).handler(async ({ context }) => ({
-    items: (await listProjects({ userId: context.principal.userId })).map(
-      toProjectDto
-    ),
-  })),
+  list: v1.projects.list
+    .use(requireAuth)
+    .handler(async ({ input, context }) => ({
+      items: (
+        await listProjects({
+          userId: context.principal.userId,
+          isArchived: input?.archived === "true",
+        })
+      ).map(toProjectDto),
+    })),
 
   create: v1.projects.create
     .use(requireAuth)
     .handler(async ({ input, context, errors }) => {
+      if (
+        input.instructions !== undefined &&
+        input.contextEntries !== undefined
+      ) {
+        throw errors.BAD_REQUEST({
+          data: { reason: "instructions_and_context_entries" },
+        });
+      }
+
       const result = await createProjectForUser({
         userId: context.principal.userId,
         name: input.name,
         description: input.description,
         swatch: input.swatch,
-        contextEntries: input.contextEntries,
+        contextEntries:
+          input.instructions === undefined
+            ? input.contextEntries
+            : toContextEntries(input.instructions),
         isDefault: input.isDefault,
       });
 
@@ -67,11 +88,20 @@ export const projectsRouter = {
   update: v1.projects.update
     .use(requireAuth)
     .handler(async ({ input, context, errors }) => {
-      const { projectId, ...changes } = input;
+      const { projectId, instructions, ...changes } = input;
+      if (instructions !== undefined && changes.contextEntries !== undefined) {
+        throw errors.BAD_REQUEST({
+          data: { reason: "instructions_and_context_entries" },
+        });
+      }
+
       const result = await updateProjectForUser({
         userId: context.principal.userId,
         projectId,
-        changes,
+        changes:
+          instructions === undefined
+            ? changes
+            : { ...changes, contextEntries: toContextEntries(instructions) },
       });
 
       switch (result.status) {
@@ -105,6 +135,40 @@ export const projectsRouter = {
         }
       }
     }),
+
+  chats: {
+    list: v1.projects.chats.list
+      .use(requireAuth)
+      .handler(async ({ input, context, errors }) => {
+        const decoded =
+          input.cursor === undefined ? null : decodeCursor(input.cursor);
+        if (decoded?.status === "invalid") {
+          throw errors.BAD_REQUEST({ data: { reason: "invalid_cursor" } });
+        }
+
+        const result = await listProjectChats({
+          userId: context.principal.userId,
+          projectId: input.projectId,
+          limit: input.limit,
+          after: decoded?.position ?? null,
+        });
+        if (result.status === "project_not_found") {
+          throw errors.NOT_FOUND();
+        }
+        const lastChat = result.chats.at(-1);
+
+        return {
+          items: result.chats.map(toChatDto),
+          nextCursor:
+            result.hasMore && lastChat
+              ? encodeCursor({
+                  createdAt: lastChat.positionText,
+                  id: lastChat.id,
+                })
+              : null,
+        };
+      }),
+  },
 
   files: {
     list: v1.projects.files.list

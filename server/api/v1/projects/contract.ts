@@ -6,14 +6,21 @@ import {
   notFoundError,
   unauthorizedError,
 } from "@/server/api/_kit/common-errors";
+import { chatListSchema } from "@/server/api/v1/_schemas/chat";
+import { chatListBadRequestWithReason } from "@/server/api/v1/_schemas/chat-errors";
 import {
   createProjectInputSchema,
+  projectChatListInputSchema,
   projectIdInputSchema,
+  projectListInputSchema,
   projectListSchema,
   projectSchema,
   updateProjectInputSchema,
 } from "@/server/api/v1/_schemas/project";
-import { projectCreateConflictWithReason } from "@/server/api/v1/_schemas/project-errors";
+import {
+  projectBadRequestWithReason,
+  projectCreateConflictWithReason,
+} from "@/server/api/v1/_schemas/project-errors";
 import {
   attachProjectFileInputSchema,
   projectFileIdInputSchema,
@@ -41,15 +48,17 @@ export const projectsContract = {
       spec: callerAccess("required"),
       summary: "The user's projects",
       description:
-        "All the caller's projects as one list, most recently changed first. Needs an access token or a browser session.",
+        "The caller's projects as one list, most recently changed first, without the archived ones (`archived=true` returns only those). Needs an access token or a browser session.",
       tags: PROJECTS_TAGS,
     })
+    .input(projectListInputSchema)
     .output(projectListSchema),
 
   create: oc
     .errors({
       ...unauthorizedError,
       ...forbiddenError,
+      ...projectBadRequestWithReason,
       ...projectCreateConflictWithReason,
     })
     .route({
@@ -59,7 +68,7 @@ export const projectsContract = {
       successStatus: 201,
       summary: "Create a project",
       description:
-        "With `isDefault: true` the flag is cleared on the caller's other projects in the same step. 409 `project_limit_reached` (with `data.limit`) when the caller already has the most projects a user may have.",
+        "With `isDefault: true` the flag is cleared on the caller's other projects in the same step. 409 `project_limit_reached` (with `data.limit`) when the caller already has the most projects a user may have; archived projects count. 400 `instructions_and_context_entries` when both are sent.",
       tags: PROJECTS_TAGS,
     })
     .input(createProjectInputSchema)
@@ -79,13 +88,18 @@ export const projectsContract = {
     .output(projectSchema),
 
   update: oc
-    .errors({ ...unauthorizedError, ...forbiddenError, ...notFoundError })
+    .errors({
+      ...unauthorizedError,
+      ...forbiddenError,
+      ...notFoundError,
+      ...projectBadRequestWithReason,
+    })
     .route({
       method: "PATCH",
       path: "/projects/{projectId}",
       spec: callerAccess("required"),
       summary: "Change a project",
-      description: `Changes the fields that are present and leaves the others. \`null\` clears \`description\` or \`swatch\`. An empty body changes nothing. \`isDefault: true\` moves the default to this project in one step. ${OWNERSHIP_NOTE}`,
+      description: `Changes the fields that are present and leaves the others. \`null\` clears \`description\` or \`swatch\`. An empty body changes nothing. \`isDefault: true\` moves the default to this project in one step. 400 \`instructions_and_context_entries\` when both are sent. ${OWNERSHIP_NOTE}`,
       tags: PROJECTS_TAGS,
     })
     .input(updateProjectInputSchema)
@@ -103,6 +117,25 @@ export const projectsContract = {
       tags: PROJECTS_TAGS,
     })
     .input(projectIdInputSchema),
+
+  chats: {
+    list: oc
+      .errors({
+        ...unauthorizedError,
+        ...notFoundError,
+        ...chatListBadRequestWithReason,
+      })
+      .route({
+        method: "GET",
+        path: "/projects/{projectId}/chats",
+        spec: callerAccess("required"),
+        summary: "The chats of a project, by last activity",
+        description: `One page of the project's chats, the most recently active first, also for an archived project. Pages as \`GET /chats\` does. 400 \`invalid_cursor\` when \`cursor\` is not one this API gave out. ${OWNERSHIP_NOTE}`,
+        tags: PROJECTS_TAGS,
+      })
+      .input(projectChatListInputSchema)
+      .output(chatListSchema),
+  },
 
   files: {
     list: oc

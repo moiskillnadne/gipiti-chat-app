@@ -1,15 +1,18 @@
 import { db } from "@/server/db/connection";
-import type { Project } from "@/server/db/schema";
 import { clearDefaultProjects } from "@/server/modules/projects/queries/clear-default-projects";
 import { getProjectOwnedByUser } from "@/server/modules/projects/queries/get-project-owned-by-user";
 import { lockProjectsOfUser } from "@/server/modules/projects/queries/lock-projects-of-user";
+import {
+  getProjectWithStats,
+  type ProjectWithStats,
+} from "@/server/modules/projects/queries/project-with-stats";
 import {
   type ProjectChanges,
   updateProjectOwnedByUser,
 } from "@/server/modules/projects/queries/update-project-owned-by-user";
 
 export type UpdateProjectResult =
-  | { status: "ok"; project: Project }
+  | { status: "ok"; project: ProjectWithStats }
   /** No such project, or it is another user's: nothing was changed. */
   | { status: "project_not_found" };
 
@@ -24,6 +27,49 @@ const definedChanges = (changes: ProjectChanges): ProjectChanges =>
     Object.entries(changes).filter(([, value]) => value !== undefined)
   );
 
+const readProject = async ({
+  userId,
+  projectId,
+}: {
+  userId: string;
+  projectId: string;
+}): Promise<UpdateProjectResult> => {
+  const found = await getProjectWithStats({ projectId, userId });
+
+  return found ? { status: "ok", project: found } : notFound;
+};
+
+/** Writes the changes; false when the user has no such project. */
+const writeChanges = async ({
+  userId,
+  projectId,
+  changes,
+}: {
+  userId: string;
+  projectId: string;
+  changes: ProjectChanges;
+}): Promise<boolean> => {
+  if (changes.isDefault !== true) {
+    return Boolean(
+      await updateProjectOwnedByUser({ projectId, userId, changes })
+    );
+  }
+
+  return await db.transaction(async (tx): Promise<boolean> => {
+    await lockProjectsOfUser({ userId }, tx);
+
+    if (!(await getProjectOwnedByUser({ projectId, userId }, tx))) {
+      return false;
+    }
+
+    await clearDefaultProjects({ userId }, tx);
+
+    return Boolean(
+      await updateProjectOwnedByUser({ projectId, userId, changes }, tx)
+    );
+  });
+};
+
 /**
  * Changes a project of the user.
  *
@@ -33,6 +79,7 @@ const definedChanges = (changes: ProjectChanges): ProjectChanges =>
  *   that the project is the user's, clears the other defaults and writes. A
  *   project that is not the user's changes nothing, the defaults included.
  * - Anything else is one statement.
+ * - The answer is read after the write, with the project's counts.
  */
 export const updateProjectForUser = async ({
   userId,
@@ -45,35 +92,12 @@ export const updateProjectForUser = async ({
 }): Promise<UpdateProjectResult> => {
   const toWrite = definedChanges(changes);
 
-  if (!hasChanges(toWrite)) {
-    const found = await getProjectOwnedByUser({ projectId, userId });
-
-    return found ? { status: "ok", project: found } : notFound;
+  if (
+    hasChanges(toWrite) &&
+    !(await writeChanges({ userId, projectId, changes: toWrite }))
+  ) {
+    return notFound;
   }
 
-  if (toWrite.isDefault !== true) {
-    const updated = await updateProjectOwnedByUser({
-      projectId,
-      userId,
-      changes: toWrite,
-    });
-
-    return updated ? { status: "ok", project: updated } : notFound;
-  }
-
-  return await db.transaction(async (tx): Promise<UpdateProjectResult> => {
-    await lockProjectsOfUser({ userId }, tx);
-
-    if (!(await getProjectOwnedByUser({ projectId, userId }, tx))) {
-      return notFound;
-    }
-
-    await clearDefaultProjects({ userId }, tx);
-    const updated = await updateProjectOwnedByUser(
-      { projectId, userId, changes: toWrite },
-      tx
-    );
-
-    return updated ? { status: "ok", project: updated } : notFound;
-  });
+  return await readProject({ userId, projectId });
 };

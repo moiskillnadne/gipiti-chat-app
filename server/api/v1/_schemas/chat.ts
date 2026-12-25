@@ -17,15 +17,54 @@ export const chatSchema = z.object({
   id: z.uuid(),
   title: z.string(),
   createdAt: z.string().meta({ description: "ISO 8601, UTC." }),
+  projectId: z.uuid().nullable().meta({
+    description: "The project the chat belongs to.",
+  }),
+  lastMessageAt: z.string().nullable().meta({
+    description:
+      "When the chat was last active, kept only for a chat of a project: `null` otherwise. ISO 8601, UTC.",
+  }),
 });
 
 export type ChatDto = z.infer<typeof chatSchema>;
 
-export const chatListInputSchema = pageQuerySchema;
+const MAX_SEARCH_LENGTH = 200;
+
+export const chatListInputSchema = pageQuerySchema.extend({
+  query: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_SEARCH_LENGTH)
+    // Postgres refuses a NUL character in text, which would be a 500.
+    .refine((value) => !value.includes("\u0000"))
+    .optional()
+    .meta({
+      description:
+        "Only chats whose title contains this text, in any letter case, with `е` and `ё` as one letter. Every other character is taken literally.",
+    }),
+  inProject: z.enum(["true", "false"]).optional().meta({
+    description: "`true` returns only chats that belong to a project.",
+  }),
+});
 
 export const chatListSchema = pageOutputSchema(chatSchema);
 
 export const chatIdInputSchema = z.object({ chatId: z.uuid() });
+
+/** `data.reason` of a 409 from `PATCH /chats/{chatId}`. */
+export const KNOWN_CHAT_CONFLICT_REASONS = ["project_archived"] as const;
+
+export const chatConflictDataSchema = z.object({
+  reason: openEnum(KNOWN_CHAT_CONFLICT_REASONS),
+});
+
+export const updateChatInputSchema = chatIdInputSchema.extend({
+  projectId: z.uuid().nullable().meta({
+    description:
+      "The project to move the chat to, or `null` to take it out of its project.",
+  }),
+});
 
 /**
  * The two DELETE routes that take a query use the `detailed` input structure:
