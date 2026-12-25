@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useTranslations } from "@/lib/i18n/translate";
 
+import { focusProject } from "../hooks/focus-project";
+
 type DeleteProjectDialogProps = {
   project: ProjectDto;
   onConfirm: (project: ProjectDto) => void;
@@ -42,7 +44,12 @@ export function DeleteProjectDialog({
         className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] overflow-y-auto rounded-[20px] sm:rounded-[20px]"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          returnFocusRef.current?.focus();
+          // A deleted row took its button with it.
+          if (returnFocusRef.current?.isConnected) {
+            returnFocusRef.current.focus();
+          } else {
+            focusProject(project.id);
+          }
         }}
       >
         <AlertDialogHeader>

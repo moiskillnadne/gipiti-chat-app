@@ -38,10 +38,19 @@ export function CreateProjectDialog({
   const swatch = pickedSwatch ?? getTemplateSwatch(template);
   const trimmedName = name.trim();
 
+  // Closing now would let a second project be started beside this one.
+  const close = (): void => {
+    if (!isCreating) {
+      onClose();
+    }
+  };
+
   const handleSubmit = (event: FormEvent): void => {
     event.preventDefault();
     if (trimmedName) {
-      create({ name: trimmedName, swatch, template });
+      const instructions =
+        template === "empty" ? "" : t(`templates.${template}.instructions`);
+      create({ name: trimmedName, swatch, template, instructions });
     }
   };
 
@@ -51,7 +60,8 @@ export function CreateProjectDialog({
         <>
           <Button
             className="h-11 rounded-[14px]! max-md:hidden"
-            onClick={onClose}
+            disabled={isCreating}
+            onClick={close}
             variant="ghost"
           >
             {t("cancel")}
@@ -67,7 +77,8 @@ export function CreateProjectDialog({
         </>
       }
       initialFocusRef={nameRef}
-      onClose={onClose}
+      isLocked={isCreating}
+      onClose={close}
       returnFocusRef={returnFocusRef}
       title={t("newProject")}
     >
@@ -81,6 +92,9 @@ export function CreateProjectDialog({
         />
         <ColorField onChange={setPickedSwatch} value={swatch} />
         <TemplateField onChange={setTemplate} value={template} />
+        {template === "empty" ? null : (
+          <p className="-mt-2 text-[13px] text-ink-3">{t("bracketsHint")}</p>
+        )}
       </form>
     </ResponsiveDialog>
   );

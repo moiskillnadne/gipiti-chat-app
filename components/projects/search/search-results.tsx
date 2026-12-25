@@ -25,7 +25,7 @@ export function SearchResults({
 }: SearchResultsProps) {
   const t = useTranslations("projects.redesign");
   const tErrors = useTranslations("errors");
-  const { chats, isLoading, hasError, retry } = useChatSearch(query);
+  const { chats, hasMore, isLoading, hasError, retry } = useChatSearch(query);
 
   if (!query.trim()) {
     return (
@@ -40,6 +40,7 @@ export function SearchResults({
   const projectsById = new Map(
     [...projects, ...archivedProjects].map((project) => [project.id, project])
   );
+  const chatCount = hasMore ? `${chats.length}+` : chats.length;
   const isEmpty =
     !(isLoading || hasError) && found.length === 0 && chats.length === 0;
 
@@ -50,7 +51,7 @@ export function SearchResults({
           ? t("searching")
           : t("searchResults", {
               projects: found.length,
-              chats: chats.length,
+              chats: chatCount,
             })}
       </output>
       {found.length > 0 ? (
@@ -66,7 +67,7 @@ export function SearchResults({
         </ProjectList>
       ) : null}
       {chats.length > 0 ? (
-        <ProjectList count={chats.length} title={t("searchChats")}>
+        <ProjectList count={chatCount} title={t("searchChats")}>
           {chats.map((chat) => (
             <ChatResultRow
               chat={chat}
@@ -77,6 +78,11 @@ export function SearchResults({
             />
           ))}
         </ProjectList>
+      ) : null}
+      {hasMore ? (
+        <p className="px-4 text-[13px] text-ink-3 md:px-0">
+          {t("searchMore", { count: chats.length })}
+        </p>
       ) : null}
       {isLoading ? (
         <p aria-hidden="true" className="px-4 text-ink-3 text-sm md:px-0">

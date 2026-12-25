@@ -4,7 +4,7 @@ import { SectionHeading } from "./section-heading";
 
 type ProjectListProps = {
   title?: string;
-  count?: number;
+  count?: number | string;
   children: ReactNode;
 };
 

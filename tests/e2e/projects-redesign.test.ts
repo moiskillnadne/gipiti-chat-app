@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { genSaltSync, hashSync } from "bcrypt-ts";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -11,6 +11,7 @@ import { TIMEOUTS } from "../fixtures";
 import { LoginPage } from "../pages/auth";
 
 const CHAT_URL_REGEX = /\/chat/;
+const PROJECT_CHAT_URL_REGEX = /\/chat\/[0-9a-f-]{36}$/;
 const PROJECT_URL_REGEX = /\/projects\/[0-9a-f-]{36}$/;
 const ARCHIVE_URL_REGEX = /\/projects\?view=archive$/;
 const SEED_PASSWORD = "TestPassword123!";
@@ -102,8 +103,14 @@ const signIn = async (
     .addCookies([{ name: FLAG_COOKIE_NAME, value, url: page.url() }]);
 };
 
+/**
+ * The page itself. The sidebar lists the same chats and, collapsed on a desktop,
+ * is only moved off screen, so a locator on the whole page would find it too.
+ */
+const content = (page: Page): Locator => page.getByRole("main");
+
 const openRowMenu = async (page: Page, name: string): Promise<void> => {
-  await page
+  await content(page)
     .getByRole("button", { name: `Действия с проектом «${name}»` })
     .click();
 };
@@ -126,8 +133,34 @@ test("with the flag off the old page is shown", async ({ page }) => {
   await page.goto("/projects");
 
   await expect(
-    page.getByText("Создавайте проекты с записями контекста")
+    content(page).getByText("Создавайте проекты с записями контекста")
   ).toBeVisible();
+});
+
+test.describe("redesigned projects on a touch tablet", () => {
+  // Without hover the date stays beside the row's buttons.
+  test.use({
+    viewport: { width: 1024, height: 768 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("a click on the date opens the project", async ({ page }) => {
+    await seedProject(accountId);
+    await signIn(page, accountEmail, true);
+    await page.goto("/projects");
+    const date = content(page).getByTestId("project-date");
+    await expect(date).toBeVisible();
+    const box = await date.boundingBox();
+    if (!box) {
+      throw new Error("The date has no box");
+    }
+
+    // By position: the date lets the click through to the row's link.
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+    await expect(page).toHaveURL(PROJECT_URL_REGEX);
+  });
 });
 
 const VIEWPORTS = [
@@ -141,10 +174,12 @@ for (const { label, isPhone, size } of VIEWPORTS) {
 
     const openArchive = async (page: Page): Promise<void> => {
       if (isPhone) {
-        await page.getByRole("button", { name: "Сортировка и архив" }).click();
+        await content(page)
+          .getByRole("button", { name: "Сортировка и архив" })
+          .click();
         await page.getByRole("menuitem", { name: "Архив" }).click();
       } else {
-        await page.getByRole("link", { name: "Архив" }).click();
+        await content(page).getByRole("link", { name: "Архив" }).click();
       }
       await expect(page).toHaveURL(ARCHIVE_URL_REGEX);
     };
@@ -154,9 +189,11 @@ for (const { label, isPhone, size } of VIEWPORTS) {
     }) => {
       await signIn(page, accountEmail, true);
       await page.goto("/projects");
-      await expect(page.getByText("Объясните один раз")).toBeVisible();
+      await expect(content(page).getByText("Объясните один раз")).toBeVisible();
 
-      await page.getByRole("button", { name: COURSEWORK_REGEX }).click();
+      await content(page)
+        .getByRole("button", { name: COURSEWORK_REGEX })
+        .click();
       const dialog = page.getByRole("dialog");
       await expect(
         dialog.getByRole("radio", { name: COURSEWORK_REGEX })
@@ -180,7 +217,7 @@ for (const { label, isPhone, size } of VIEWPORTS) {
       await openRowMenu(page, PROJECT_NAME);
       await page.getByRole("menuitem", { name: "Закрепить" }).click();
       await expect(
-        page.getByRole("heading", { name: "Закреплённые" })
+        content(page).getByRole("heading", { name: "Закреплённые" })
       ).toBeVisible();
       await expect
         .poll(async () => (await readProjects(accountId))[0].pinned)
@@ -191,7 +228,9 @@ for (const { label, isPhone, size } of VIEWPORTS) {
       const dialog = page.getByRole("dialog");
       await dialog.getByLabel("Название", { exact: true }).fill(RENAMED);
       await dialog.getByRole("button", { name: "Сохранить" }).click();
-      await expect(page.getByRole("link", { name: RENAMED })).toBeVisible();
+      await expect(
+        content(page).getByRole("link", { name: RENAMED })
+      ).toBeVisible();
       await expect
         .poll(async () => (await readProjects(accountId))[0].name)
         .toBe(RENAMED);
@@ -199,14 +238,18 @@ for (const { label, isPhone, size } of VIEWPORTS) {
       await openRowMenu(page, RENAMED);
       await page.getByRole("menuitem", { name: "В архив" }).click();
       // The only project left the list, so the empty screen keeps a way in.
-      await expect(page.getByText("Объясните один раз")).toBeVisible();
+      await expect(content(page).getByText("Объясните один раз")).toBeVisible();
       await openArchive(page);
-      await page
+      await content(page)
         .getByRole("button", { name: `Вернуть проект «${RENAMED}»` })
         .click();
-      await expect(page.getByText("В архиве пусто")).toBeVisible();
-      await page.getByRole("link", { name: "Назад к проектам" }).click();
-      await expect(page.getByRole("link", { name: RENAMED })).toBeVisible();
+      await expect(content(page).getByText("В архиве пусто")).toBeVisible();
+      await content(page)
+        .getByRole("link", { name: "Назад к проектам" })
+        .click();
+      await expect(
+        content(page).getByRole("link", { name: RENAMED })
+      ).toBeVisible();
 
       await openRowMenu(page, RENAMED);
       await page.getByRole("menuitem", { name: "Удалить" }).click();
@@ -215,7 +258,7 @@ for (const { label, isPhone, size } of VIEWPORTS) {
         confirmation.getByText("Чаты останутся в истории без проекта")
       ).toBeVisible();
       await confirmation.getByRole("button", { name: "Удалить" }).click();
-      await expect(page.getByText("Объясните один раз")).toBeVisible();
+      await expect(content(page).getByText("Объясните один раз")).toBeVisible();
       await expect
         .poll(async () => (await readProjects(accountId)).length)
         .toBe(0);
@@ -226,28 +269,30 @@ for (const { label, isPhone, size } of VIEWPORTS) {
       await signIn(page, accountEmail, true);
       await page.goto("/projects");
       await expect(
-        page.getByRole("link", { name: PROJECT_NAME, exact: true })
+        content(page).getByRole("link", { name: PROJECT_NAME, exact: true })
       ).toBeVisible();
 
       if (isPhone) {
-        await page.getByRole("button", { name: "Поиск" }).click();
+        await content(page).getByRole("button", { name: "Поиск" }).click();
       }
-      const field = page.getByRole("searchbox", {
+      const field = content(page).getByRole("searchbox", {
         name: "Найти проект или чат",
       });
       await field.fill("ДОГОВОР");
-      const chatLink = page.getByRole("link", { name: CHAT_LINK_REGEX });
+      const chatLink = content(page).getByRole("link", {
+        name: CHAT_LINK_REGEX,
+      });
       await expect(chatLink).toBeVisible();
       await field.fill("ремонт");
       await expect(
-        page.getByRole("link", { name: PROJECT_NAME, exact: true })
+        content(page).getByRole("link", { name: PROJECT_NAME, exact: true })
       ).toBeVisible();
       await field.fill("нет такого");
-      await expect(page.getByText("Ничего не найдено")).toBeVisible();
+      await expect(content(page).getByText("Ничего не найдено")).toBeVisible();
 
       await field.fill("договор");
       await chatLink.click();
-      await expect(page).toHaveURL(CHAT_URL_REGEX);
+      await expect(page).toHaveURL(PROJECT_CHAT_URL_REGEX);
     });
   });
 }

@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 
 type SectionHeadingProps = {
   title: string;
-  count?: number;
+  count?: number | string;
   className?: string;
 };
 

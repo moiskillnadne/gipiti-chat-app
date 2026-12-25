@@ -1,10 +1,12 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
+import type { ProjectDto } from "@/client/shared/api/types";
 import { useTranslations } from "@/lib/i18n/translate";
 
+import { focusProject } from "./hooks/focus-project";
 import { useProjectActions } from "./hooks/use-project-actions";
 import { useProjectDialogs } from "./hooks/use-project-dialogs";
 import {
@@ -36,6 +38,8 @@ export function ProjectsScreen() {
   const { dialog, returnFocusRef, openDialog, closeDialog } =
     useProjectDialogs();
 
+  const [announcement, setAnnouncement] = useState("");
+
   // The composer's picker links here; the query goes, so Back does not reopen.
   useEffect(() => {
     if (isCreateRequested) {
@@ -45,13 +49,31 @@ export function ProjectsScreen() {
   }, [isCreateRequested, openDialog]);
 
   const handlers: RowHandlers = {
-    onTogglePin: actions.togglePin,
-    onArchive: actions.archive,
-    onRestore: actions.restore,
+    onTogglePin: (project) => {
+      const announced = t(project.pinned ? "unpinned" : "pinned", {
+        name: project.name,
+      });
+      actions.togglePin(project);
+      setAnnouncement(announced);
+      focusProject(project.id);
+    },
+    onArchive: (project) => {
+      actions.archive(project);
+      focusProject(project.id);
+    },
+    onRestore: (project) => {
+      actions.restore(project);
+      focusProject(project.id);
+    },
     onRename: (project, returnFocusTo) =>
       openDialog({ kind: "edit", project }, returnFocusTo),
     onDelete: (project, returnFocusTo) =>
       openDialog({ kind: "delete", project }, returnFocusTo),
+  };
+  const deleteProject = async (project: ProjectDto): Promise<void> => {
+    if (await actions.remove(project)) {
+      focusProject(project.id);
+    }
   };
 
   const renderView = () => {
@@ -110,6 +132,9 @@ export function ProjectsScreen() {
   return (
     <>
       {renderView()}
+      <output aria-live="polite" className="sr-only">
+        {announcement}
+      </output>
       {dialog?.kind === "create" ? (
         <CreateProjectDialog
           initialTemplate={dialog.template}
@@ -128,7 +153,7 @@ export function ProjectsScreen() {
       {dialog?.kind === "delete" ? (
         <DeleteProjectDialog
           onClose={closeDialog}
-          onConfirm={actions.remove}
+          onConfirm={deleteProject}
           project={dialog.project}
           returnFocusRef={returnFocusRef}
         />

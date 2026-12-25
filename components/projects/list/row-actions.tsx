@@ -41,11 +41,12 @@ const ITEM_CLASS = "min-h-11 gap-3 rounded-[10px] px-3 text-[15px]";
 export function RowActions({ project, handlers }: RowActionsProps) {
   const t = useTranslations("projects.redesign");
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  // A dialog takes the focus itself; the closing menu must not pull it back.
-  const isOpeningDialog = useRef(false);
-  const openFromMenu = (open: RowHandlers["onRename"]): void => {
-    isOpeningDialog.current = true;
-    open(project, menuButtonRef.current);
+  // After an item the focus is moved by the dialog it opens or to where the
+  // row goes; the closing menu must not pull it back.
+  const isItemChosen = useRef(false);
+  const choose = (act: () => void): void => {
+    isItemChosen.current = true;
+    act();
   };
   const PinIcon = project.pinned ? PinOff : Pin;
   const name = { name: project.name };
@@ -65,6 +66,7 @@ export function RowActions({ project, handlers }: RowActionsProps) {
           <button
             aria-label={t("actions", name)}
             className={ICON_BUTTON_CLASS}
+            data-project-menu={project.id}
             ref={menuButtonRef}
             type="button"
           >
@@ -75,36 +77,40 @@ export function RowActions({ project, handlers }: RowActionsProps) {
           align="end"
           className="w-60 rounded-[18px] p-2"
           onCloseAutoFocus={(event) => {
-            if (isOpeningDialog.current) {
+            if (isItemChosen.current) {
               event.preventDefault();
-              isOpeningDialog.current = false;
+              isItemChosen.current = false;
             }
           }}
         >
           <DropdownMenuItem
             className={ITEM_CLASS}
-            onSelect={() => handlers.onTogglePin(project)}
+            onSelect={() => choose(() => handlers.onTogglePin(project))}
           >
             <PinIcon aria-hidden="true" />
             {t(project.pinned ? "unpin" : "pin")}
           </DropdownMenuItem>
           <DropdownMenuItem
             className={ITEM_CLASS}
-            onSelect={() => openFromMenu(handlers.onRename)}
+            onSelect={() =>
+              choose(() => handlers.onRename(project, menuButtonRef.current))
+            }
           >
             <Palette aria-hidden="true" />
             {t("rename")}
           </DropdownMenuItem>
           <DropdownMenuItem
             className={ITEM_CLASS}
-            onSelect={() => handlers.onArchive(project)}
+            onSelect={() => choose(() => handlers.onArchive(project))}
           >
             <Archive aria-hidden="true" />
             {t("moveToArchive")}
           </DropdownMenuItem>
           <DropdownMenuItem
             className={`${ITEM_CLASS} text-danger-ink focus:text-danger-ink`}
-            onSelect={() => openFromMenu(handlers.onDelete)}
+            onSelect={() =>
+              choose(() => handlers.onDelete(project, menuButtonRef.current))
+            }
           >
             <Trash2 aria-hidden="true" />
             {t("delete")}

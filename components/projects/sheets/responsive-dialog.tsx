@@ -13,6 +13,8 @@ import { useIsNarrow } from "../hooks/use-is-narrow";
 type ResponsiveDialogProps = {
   title: string;
   onClose: () => void;
+  /** Cannot be closed now: the close controls are off. */
+  isLocked?: boolean;
   /** Focus goes back here on close. */
   returnFocusRef: RefObject<HTMLElement | null>;
   initialFocusRef?: RefObject<HTMLElement | null>;
@@ -28,6 +30,7 @@ type ResponsiveDialogProps = {
 export function ResponsiveDialog({
   title,
   onClose,
+  isLocked = false,
   returnFocusRef,
   initialFocusRef,
   children,
@@ -49,6 +52,7 @@ export function ResponsiveDialog({
     return (
       <BottomSheet
         initialFocusRef={initialFocusRef}
+        isLocked={isLocked}
         isOpen
         onOpenChange={handleOpenChange}
         title={title}
@@ -94,7 +98,8 @@ export function ResponsiveDialog({
           </DialogTitle>
           <button
             aria-label={t("close")}
-            className="flex size-10 items-center justify-center rounded-[12px] text-ink hover:bg-paper-2"
+            className="flex size-10 items-center justify-center rounded-[12px] text-ink hover:bg-paper-2 disabled:opacity-40"
+            disabled={isLocked}
             onClick={onClose}
             type="button"
           >

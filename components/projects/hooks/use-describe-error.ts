@@ -7,7 +7,10 @@ import { useTranslations } from "@/lib/i18n/translate";
 /** The text of a failed project action: the general one unless it says more. */
 export const useDescribeError = (): ((
   error: unknown,
-  fallbackKey: "api.projectSaveFailed" | "api.projectDeleteFailed"
+  fallbackKey:
+    | "api.projectCreateFailed"
+    | "api.projectSaveFailed"
+    | "api.projectDeleteFailed"
 ) => string) => {
   const tErrors = useTranslations("errors");
 

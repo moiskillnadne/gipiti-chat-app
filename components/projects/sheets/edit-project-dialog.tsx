@@ -1,12 +1,20 @@
 "use client";
 
-import { type FormEvent, type RefObject, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import type { ProjectDto } from "@/client/shared/api/types";
+import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { useTranslations } from "@/lib/i18n/translate";
 import { resolveSwatchToken } from "@/lib/utils/swatch";
 
-import type { ProjectDetails } from "../hooks/use-project-actions";
+import type { ProjectDetails, SaveOutcome } from "../hooks/use-project-actions";
 import { ColorField } from "./color-field";
 import { FIELD_CLASS, FIELD_LABEL_CLASS, NameField } from "./name-field";
 import { ResponsiveDialog } from "./responsive-dialog";
@@ -15,7 +23,10 @@ const MAX_DESCRIPTION_LENGTH = 280;
 
 type EditProjectDialogProps = {
   project: ProjectDto;
-  onSave: (project: ProjectDto, details: ProjectDetails) => void;
+  onSave: (
+    project: ProjectDto,
+    details: ProjectDetails
+  ) => Promise<SaveOutcome>;
   onClose: () => void;
   returnFocusRef: RefObject<HTMLElement | null>;
 };
@@ -36,18 +47,44 @@ export function EditProjectDialog({
     resolveSwatchToken(project.swatch, project.id)
   );
   const trimmedName = name.trim();
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const isOpen = useRef(true);
 
-  const handleSubmit = (event: FormEvent): void => {
+  useEffect(() => {
+    isOpen.current = true;
+
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
+
+  const handleSubmit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
-    if (!trimmedName) {
+    if (!trimmedName || isSaving) {
       return;
     }
-    onSave(project, {
+    setIsSaving(true);
+    setSaveError(null);
+    const refusal = await onSave(project, {
       name: trimmedName,
       description: description.trim() || null,
       swatch,
     });
-    onClose();
+    if (!isOpen.current) {
+      // Closed while waiting: the refusal still has to reach the user.
+      if (refusal) {
+        toast({ type: "error", description: refusal });
+      }
+
+      return;
+    }
+    setIsSaving(false);
+    if (refusal) {
+      setSaveError(refusal);
+    } else {
+      onClose();
+    }
   };
 
   return (
@@ -63,7 +100,7 @@ export function EditProjectDialog({
           </Button>
           <Button
             className="h-[52px] rounded-[14px]! max-md:w-full md:h-11"
-            disabled={!trimmedName}
+            disabled={!trimmedName || isSaving}
             form={formId}
             type="submit"
           >
@@ -96,6 +133,11 @@ export function EditProjectDialog({
           />
         </label>
         <ColorField onChange={setSwatch} value={swatch} />
+        {saveError ? (
+          <p className="text-danger-ink text-sm" role="alert">
+            {saveError}
+          </p>
+        ) : null}
       </form>
     </ResponsiveDialog>
   );

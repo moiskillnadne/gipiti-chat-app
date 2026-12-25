@@ -80,18 +80,20 @@ export function ProjectRow({
       <span className="w-[13%] whitespace-nowrap text-right text-ink-3 text-sm max-[900px]:hidden">
         {project.fileCount > 0 ? files : null}
       </span>
-      <div className="flex shrink-0 items-center justify-end gap-0.5 md:relative md:min-w-24">
+      {/* Positioned over the row link from 768px, so clicks go through it. */}
+      <div className="flex shrink-0 items-center justify-end gap-0.5 md:pointer-events-none md:relative md:min-w-24">
         <span
           className={cn(
             "whitespace-nowrap text-[13px] text-ink-3 md:text-sm",
             actions &&
               "md:[@media(hover:hover)]:group-hover:invisible md:[@media(hover:hover)]:group-focus-within:invisible"
           )}
+          data-testid="project-date"
         >
           {formatShortRelativeDate(project.lastActivityAt, now, t)}
         </span>
         {actions ? (
-          <div className="relative z-10 flex items-center md:[@media(hover:hover)]:absolute md:[@media(hover:hover)]:right-0 md:[@media(hover:hover)]:opacity-0 md:[@media(hover:hover)]:group-hover:opacity-100 md:[@media(hover:hover)]:group-focus-within:opacity-100">
+          <div className="pointer-events-auto relative z-10 flex items-center md:[@media(hover:hover)]:absolute md:[@media(hover:hover)]:right-0 md:[@media(hover:hover)]:opacity-0 md:[@media(hover:hover)]:group-hover:opacity-100 md:[@media(hover:hover)]:group-focus-within:opacity-100">
             {actions}
           </div>
         ) : null}

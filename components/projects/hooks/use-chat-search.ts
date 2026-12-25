@@ -10,6 +10,8 @@ const RESULT_LIMIT = 50;
 
 type ChatSearch = {
   chats: ChatDto[];
+  /** The server has more matches than it sent. */
+  hasMore: boolean;
   isLoading: boolean;
   hasError: boolean;
   retry: () => void;
@@ -31,20 +33,19 @@ export const useChatSearch = (query: string): ChatSearch => {
 
   const { data, error, isLoading, mutate } = useSWR(
     debounced ? getProjectChatSearchKey(debounced) : null,
-    async ([, , , searched]) =>
-      (
-        await api.chats.list({
-          query: searched,
-          inProject: "true",
-          limit: RESULT_LIMIT,
-        })
-      ).items
+    ([, , , searched]) =>
+      api.chats.list({
+        query: searched,
+        inProject: "true",
+        limit: RESULT_LIMIT,
+      })
   );
 
   const isWaiting = trimmed !== debounced;
 
   return {
-    chats: isWaiting || !trimmed ? [] : (data ?? []),
+    chats: isWaiting || !trimmed ? [] : (data?.items ?? []),
+    hasMore: !isWaiting && Boolean(data?.nextCursor),
     isLoading: Boolean(trimmed) && (isWaiting || isLoading),
     hasError: !isWaiting && Boolean(error) && !data,
     retry: () => mutate(),

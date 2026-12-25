@@ -6,10 +6,7 @@ import { api } from "@/client/shared/api/orpc-client";
 import { PROJECTS_SWR_KEY } from "@/client/shared/api/swr-keys";
 import { toast } from "@/components/toast";
 
-import {
-  getTemplateInstructions,
-  type ProjectTemplateChoice,
-} from "../model/templates";
+import type { ProjectTemplateChoice } from "../model/templates";
 import { useDescribeError } from "./use-describe-error";
 import type { ProjectDetails } from "./use-project-actions";
 
@@ -17,6 +14,8 @@ export type NewProject = {
   name: string;
   swatch: ProjectDetails["swatch"];
   template: ProjectTemplateChoice;
+  /** Empty for the empty project. */
+  instructions: string;
 };
 
 type CreateProject = {
@@ -33,14 +32,18 @@ export const useCreateProject = (): CreateProject => {
   const isBusy = useRef(false);
 
   const create = useCallback(
-    async ({ name, swatch, template }: NewProject): Promise<void> => {
+    async ({
+      name,
+      swatch,
+      template,
+      instructions,
+    }: NewProject): Promise<void> => {
       if (isBusy.current) {
         return;
       }
       isBusy.current = true;
       setIsCreating(true);
       try {
-        const instructions = getTemplateInstructions(template);
         const created = await api.projects.create({
           name,
           swatch,
@@ -53,7 +56,7 @@ export const useCreateProject = (): CreateProject => {
       } catch (error) {
         toast({
           type: "error",
-          description: describeError(error, "api.projectSaveFailed"),
+          description: describeError(error, "api.projectCreateFailed"),
         });
         isBusy.current = false;
         setIsCreating(false);

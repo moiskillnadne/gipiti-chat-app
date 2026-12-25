@@ -8,10 +8,10 @@ import {
   removeProject,
   splitIntoSections,
 } from "@/components/projects/model/list";
-import {
-  getTemplateInstructions,
-  TEMPLATE_CHOICES,
-} from "@/components/projects/model/templates";
+import { FILLED_TEMPLATES } from "@/components/projects/model/templates";
+import messages from "@/messages/ru.json" with { type: "json" };
+
+const PLACEHOLDER_REGEX = /\[[^\]]+\]/;
 
 const buildProject = (overrides: Partial<ProjectDto>): ProjectDto => ({
   id: "id",
@@ -101,10 +101,16 @@ describe("getFirstLetter", () => {
   });
 });
 
-describe("getTemplateInstructions", () => {
-  it("is empty only for the empty template", () => {
-    for (const choice of TEMPLATE_CHOICES) {
-      expect(getTemplateInstructions(choice) === "").toBe(choice === "empty");
+describe("template instructions", () => {
+  it.each(FILLED_TEMPLATES.map((template) => template.id))(
+    "%s has 3 to 6 short lines with places to fill in",
+    (id) => {
+      const { instructions } = messages.projects.redesign.templates[id];
+      const lines = instructions.split("\n");
+
+      expect(lines.length).toBeGreaterThanOrEqual(3);
+      expect(lines.length).toBeLessThanOrEqual(6);
+      expect(instructions).toMatch(PLACEHOLDER_REGEX);
     }
-  });
+  );
 });

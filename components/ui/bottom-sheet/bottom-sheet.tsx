@@ -22,6 +22,8 @@ const SETTLE_TRANSITION = { type: "spring", duration: 0.3, bounce: 0 } as const;
 
 type BottomSheetProps = {
   isOpen: boolean;
+  /** A sheet that cannot be closed now springs back from a drag. */
+  isLocked?: boolean;
   onOpenChange: (isOpen: boolean) => void;
   /** The Dialog's name for screen readers. */
   title: string;
@@ -40,6 +42,7 @@ type BottomSheetProps = {
  */
 export function BottomSheet({
   isOpen,
+  isLocked = false,
   onOpenChange,
   title,
   triggerRef,
@@ -54,7 +57,8 @@ export function BottomSheet({
   const handleDragEnd = (_event: PointerEvent | MouseEvent | TouchEvent, info: PanInfo) => {
     const sheetHeight = sheetRef.current?.offsetHeight ?? 0;
     const isFarEnough = info.offset.y > sheetHeight * CLOSE_DRAG_FRACTION;
-    if (isFarEnough || info.velocity.y > CLOSE_DRAG_VELOCITY) {
+    const isFlung = info.velocity.y > CLOSE_DRAG_VELOCITY;
+    if (!isLocked && (isFarEnough || isFlung)) {
       onOpenChange(false);
       return;
     }

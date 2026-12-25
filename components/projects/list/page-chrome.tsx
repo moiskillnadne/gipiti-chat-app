@@ -67,7 +67,11 @@ export function PageChrome({
               <Menu aria-hidden="true" className="size-5" />
             </button>
           )}
-          <h1 className="min-w-0 flex-1 truncate text-center font-medium text-[17px] text-ink">
+          <h1
+            className="min-w-0 flex-1 truncate text-center font-medium text-[17px] text-ink"
+            data-projects-heading
+            tabIndex={-1}
+          >
             {title}
           </h1>
           {menu ?? <span className="w-11 shrink-0" />}
@@ -89,6 +93,8 @@ export function PageChrome({
                 "min-w-0 flex-1 font-light text-[32px] text-ink tracking-[-0.02em]",
                 isDesktopTitleHidden && "sr-only"
               )}
+              data-projects-heading
+              tabIndex={-1}
             >
               {title}
             </h1>

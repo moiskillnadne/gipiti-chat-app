@@ -17,6 +17,7 @@ export const DOMAIN_API_ERROR_MESSAGE_KEYS = {
   uploadStoreUnavailable: "api.uploadStoreUnavailable",
   projectLimitReached: "api.projectLimitReached",
   projectsLoadFailed: "api.projectsLoadFailed",
+  projectCreateFailed: "api.projectCreateFailed",
   projectSaveFailed: "api.projectSaveFailed",
   projectDeleteFailed: "api.projectDeleteFailed",
   projectSearchFailed: "api.projectSearchFailed",
