@@ -17,6 +17,7 @@ import { user, voiceSession } from "@/server/db/schema";
 import { finishVoiceSession } from "@/server/modules/voice/finish-voice-session";
 import { insertVoiceSession } from "@/server/modules/voice/queries/insert-voice-session";
 import { startVoiceSession } from "@/server/modules/voice/start-voice-session";
+import { transcribeVoiceSession } from "@/server/modules/voice/transcribe-voice-session";
 import { closeDatabaseConnection } from "@/tests/integration/helpers";
 
 const MS_PER_DAY = 86_400_000;
@@ -386,5 +387,30 @@ describe("voice sessions against a real database", () => {
     // Assert
     expect(response.status).toBe(200);
     expect((await rowsOf(userId)).map(({ id }) => id)).toEqual([recent.id]);
+  });
+
+  it("records a transcribed recording's length once, which finish cannot change", async () => {
+    // Arrange
+    const userId = await seedVerifiedUser();
+    const sessionId = await startedSessionId(userId);
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ text: "привет" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+    );
+    const audio = new Uint8Array(24_000 * 2).fill(0xff);
+
+    // Act
+    const first = await transcribeVoiceSession({ userId, sessionId, audio });
+    const repeated = await transcribeVoiceSession({ userId, sessionId, audio });
+    await finishVoiceSession({ userId, sessionId, durationMs: 100_000 });
+
+    // Assert
+    expect(first).toMatchObject({ status: "transcribed", text: "привет" });
+    expect(repeated.status).toBe("transcribed");
+    const [row] = await rowsOf(userId);
+    expect(row.usedSeconds).toBe(2);
   });
 });
