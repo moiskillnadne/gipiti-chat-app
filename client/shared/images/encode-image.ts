@@ -1,6 +1,9 @@
-const MAX_LONG_SIDE = 4096;
+/** PNG is kept large: it is mostly screenshots and drawings with small text. */
+const PNG_MAX_LONG_SIDE = 4096;
+/** Above the 2576 px that pictures are fitted to for Claude anyway. */
+const JPEG_MAX_LONG_SIDE = 3072;
+const JPEG_QUALITY = 0.85;
 const ALPHA_PROBE_LONG_SIDE = 256;
-const JPEG_QUALITY = 0.9;
 const OPAQUE_ALPHA = 255;
 const CHANNELS_PER_PIXEL = 4;
 
@@ -70,7 +73,9 @@ export const encodeImage = async (
   bitmap: ImageBitmap,
   type: EncodedType
 ): Promise<Blob> => {
-  const size = fitWithin(bitmap, MAX_LONG_SIDE);
+  const maxLongSide =
+    type === "image/jpeg" ? JPEG_MAX_LONG_SIDE : PNG_MAX_LONG_SIDE;
+  const size = fitWithin(bitmap, maxLongSide);
   const { canvas, context } = createCanvas(size);
   try {
     if (type === "image/jpeg") {

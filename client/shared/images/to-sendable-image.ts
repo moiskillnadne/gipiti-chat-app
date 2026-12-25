@@ -7,6 +7,13 @@ import { toSafeExtension } from "@/lib/attachments/safe-file-extension";
 import { clientLog } from "@/lib/client-logger";
 
 const CONVERSION_TIMEOUT_MS = 30_000;
+/** A larger JPEG is a camera photo, worth re-encoding before a slow upload. */
+const JPEG_COMPRESSION_THRESHOLD_BYTES = 1_500_000;
+/** A re-encoded JPEG is used only when it is at most this share of the original. */
+const JPEG_MAX_KEPT_SHARE = 0.8;
+
+const JPEG_TYPES: ReadonlySet<string> = new Set(["image/jpeg", "image/jpg"]);
+const JPEG_EXTENSIONS: ReadonlySet<string> = new Set([".jpg", ".jpeg"]);
 
 class ImageConversionTimeoutError extends Error {
   constructor() {
@@ -33,17 +40,36 @@ const TYPE_BY_EXTENSION: Readonly<Record<string, string>> = {
   ".heif": "image/heif",
 };
 
+/** The type the browser gives, lower-cased; empty when it gives none of its own. */
+const getDeclaredType = (file: File): string => {
+  const declaredType = file.type.toLowerCase();
+
+  return declaredType === "application/octet-stream" ? "" : declaredType;
+};
+
 /**
  * The type of a picture that needs converting, else `null`. The extension counts
  * only when the browser gives no type of its own.
  */
 const getConvertibleType = (file: File): string | null => {
-  const declaredType = file.type.toLowerCase();
-  if (declaredType && declaredType !== "application/octet-stream") {
+  const declaredType = getDeclaredType(file);
+  if (declaredType) {
     return CONVERTIBLE_TYPES.has(declaredType) ? declaredType : null;
   }
 
   return TYPE_BY_EXTENSION[toSafeExtension(file.name)] ?? null;
+};
+
+/** A JPEG photo large enough to be re-encoded. */
+const isLargeJpeg = (file: File): boolean => {
+  if (file.size <= JPEG_COMPRESSION_THRESHOLD_BYTES) {
+    return false;
+  }
+  const declaredType = getDeclaredType(file);
+
+  return declaredType
+    ? JPEG_TYPES.has(declaredType)
+    : JPEG_EXTENSIONS.has(toSafeExtension(file.name));
 };
 
 /**
@@ -76,16 +102,41 @@ const encodeSendable = async (
   return encodeImage(bitmap, "image/jpeg");
 };
 
+const toFile = (blob: Blob, name: string, source: File): File =>
+  new File([blob], name, {
+    type: blob.type,
+    lastModified: source.lastModified,
+  });
+
+/** Phone photos are rotated by EXIF, which the canvas drops: apply it here. */
+const decodeImage = (file: File): Promise<ImageBitmap> =>
+  createImageBitmap(file, { imageOrientation: "from-image" });
+
 const convertImage = async (file: File, sourceType: string): Promise<File> => {
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await decodeImage(file);
   try {
     const blob = await encodeSendable(bitmap, sourceType);
     const extension = blob.type === "image/png" ? ".png" : ".jpg";
 
-    return new File([blob], toConvertedName(file.name, extension), {
-      type: blob.type,
-      lastModified: file.lastModified,
-    });
+    return toFile(blob, toConvertedName(file.name, extension), file);
+  } finally {
+    bitmap.close();
+  }
+};
+
+/** The original file, unless re-encoding saves at least a fifth of it. */
+const compressJpeg = async (file: File): Promise<File> => {
+  const bitmap = await decodeImage(file);
+  try {
+    const blob = await encodeImage(bitmap, "image/jpeg");
+    if (blob.size > file.size * JPEG_MAX_KEPT_SHARE) {
+      return file;
+    }
+    const name = JPEG_EXTENSIONS.has(toSafeExtension(file.name))
+      ? file.name
+      : toConvertedName(file.name, ".jpg");
+
+    return toFile(blob, name, file);
   } finally {
     bitmap.close();
   }
@@ -95,7 +146,7 @@ const convertImage = async (file: File, sourceType: string): Promise<File> => {
  * A conversion that never settles would block the queue for the whole tab. A
  * late one is ignored: the race handles its outcome, and it closes its bitmap.
  */
-const convertInTime = async (file: File, sourceType: string): Promise<File> => {
+const convertInTime = async (conversion: Promise<File>): Promise<File> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(
@@ -104,19 +155,24 @@ const convertInTime = async (file: File, sourceType: string): Promise<File> => {
     );
   });
   try {
-    return await Promise.race([convertImage(file, sourceType), timeout]);
+    return await Promise.race([conversion, timeout]);
   } finally {
     clearTimeout(timer);
   }
 };
 
-const convertOrKeep = async (file: File, sourceType: string): Promise<File> => {
+const convertOrKeep = async (
+  file: File,
+  sourceType: string | null
+): Promise<File> => {
   try {
-    return await convertInTime(file, sourceType);
+    return await convertInTime(
+      sourceType ? convertImage(file, sourceType) : compressJpeg(file)
+    );
   } catch (error) {
     // Never the name: the server refuses the original with its own text.
     clientLog.error("Image conversion failed", {
-      mediaType: sourceType,
+      mediaType: sourceType ?? "image/jpeg",
       extension: toSafeExtension(file.name),
       sizeBytes: file.size,
       errorName: error instanceof Error ? error.name : "unknown",
@@ -130,13 +186,14 @@ let conversionQueue: Promise<unknown> = Promise.resolve();
 
 /**
  * Turns a WebP, AVIF or HEIC picture into a JPEG (or PNG, when transparent) that
- * the chat accepts. Any other file, and a picture the browser cannot convert,
- * comes back as the same object. Never rejects. Pictures are converted one at a
- * time, so several large photos do not exhaust a phone's memory.
+ * the chat accepts, and re-encodes a large JPEG photo to a smaller one. Any
+ * other file, and a picture the browser cannot convert, comes back as the same
+ * object. Never rejects. Pictures are converted one at a time, so several large
+ * photos do not exhaust a phone's memory.
  */
 export const toSendableImage = (file: File): Promise<File> => {
   const sourceType = getConvertibleType(file);
-  if (!sourceType) {
+  if (!(sourceType || isLargeJpeg(file))) {
     return Promise.resolve(file);
   }
   const conversion = conversionQueue.then(() =>
