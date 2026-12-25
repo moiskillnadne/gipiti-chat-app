@@ -18,6 +18,10 @@ const UPLOAD_START_WINDOW = "10 m";
 const VOICE_SESSION_START_LIMIT = 30;
 const VOICE_SESSION_START_WINDOW = "10 m";
 
+// POST /api/v1/voice-sessions/{id}/transcription: per user per sliding window.
+const VOICE_TRANSCRIPTION_LIMIT = 10;
+const VOICE_TRANSCRIPTION_WINDOW = "10 m";
+
 // POST /api/v1/me/api-keys: keys issued per user per sliding window.
 const API_KEY_CREATE_LIMIT = 10;
 const API_KEY_CREATE_WINDOW = "1 h";
@@ -46,6 +50,7 @@ let paymentStatusRateLimiter: Ratelimit | null = null;
 let chatRequestRateLimiter: Ratelimit | null = null;
 let uploadStartRateLimiter: Ratelimit | null = null;
 let voiceSessionStartRateLimiter: Ratelimit | null = null;
+let voiceTranscriptionRateLimiter: Ratelimit | null = null;
 let apiKeyCreateRateLimiter: Ratelimit | null = null;
 let publicApiKeyRateLimiter: Ratelimit | null = null;
 let publicApiAccountRateLimiter: Ratelimit | null = null;
@@ -145,6 +150,16 @@ if (upstashClient) {
     ),
     analytics: true,
     prefix: "ratelimit:voice-session-start",
+  });
+
+  voiceTranscriptionRateLimiter = new Ratelimit({
+    redis: upstashClient,
+    limiter: Ratelimit.slidingWindow(
+      VOICE_TRANSCRIPTION_LIMIT,
+      VOICE_TRANSCRIPTION_WINDOW
+    ),
+    analytics: true,
+    prefix: "ratelimit:voice-transcription",
   });
 
   apiKeyCreateRateLimiter = new Ratelimit({
@@ -616,6 +631,21 @@ export const checkVoiceSessionStartRateLimit = (
     key: userId,
     policy: "fail-open",
     label: "voice session start",
+  });
+
+/**
+ * Check if a user's recordings sent for transcription are rate limited. The
+ * request is allowed when the limiter cannot be checked.
+ * @param userId The authenticated user sending the recording
+ */
+export const checkVoiceTranscriptionRateLimit = (
+  userId: string
+): Promise<RateLimitResult> =>
+  checkLimit({
+    limiter: voiceTranscriptionRateLimiter,
+    key: userId,
+    policy: "fail-open",
+    label: "voice transcription",
   });
 
 /**

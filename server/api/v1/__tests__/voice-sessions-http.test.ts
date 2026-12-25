@@ -5,6 +5,7 @@ import { v1Router } from "@/server/api/v1/router";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 import { resolveBearerSession } from "@/server/modules/auth/sessions";
 import { startVoiceSession } from "@/server/modules/voice/start-voice-session";
+import { transcribeVoiceSession } from "@/server/modules/voice/transcribe-voice-session";
 
 // The handler, the router, the middlewares, the schemas and the mappers are
 // real. The upload services and what reaches outside the process are
@@ -66,6 +67,9 @@ vi.mock("@/server/modules/voice/start-voice-session", () => ({
 }));
 vi.mock("@/server/modules/voice/finish-voice-session", () => ({
   finishVoiceSession: vi.fn(),
+}));
+vi.mock("@/server/modules/voice/transcribe-voice-session", () => ({
+  transcribeVoiceSession: vi.fn(),
 }));
 
 const ORIGIN = "https://gipiti.test";
@@ -159,5 +163,70 @@ describe("POST /voice-sessions", () => {
       "[voice] start",
       expect.objectContaining({ via: "front" })
     );
+  });
+});
+
+const transcribe = (body: Uint8Array): Promise<Response> =>
+  handlers.POST(
+    new Request(
+      `${ORIGIN}${PREFIX}/voice-sessions/${VOICE_SESSION_ID}/transcription`,
+      {
+        method: "POST",
+        headers: { ...BEARER, "content-type": "application/octet-stream" },
+        body,
+      }
+    )
+  );
+
+describe("POST /voice-sessions/{sessionId}/transcription", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(silence);
+  });
+
+  it("hands the raw bytes to the service and answers the text", async () => {
+    vi.mocked(transcribeVoiceSession).mockResolvedValue({
+      status: "transcribed",
+      text: "привет",
+      seconds: 1,
+    });
+
+    const response = await transcribe(new Uint8Array([0, 127, 255]));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ text: "привет" });
+    expect(transcribeVoiceSession).toHaveBeenCalledWith({
+      userId: USER_ID,
+      sessionId: VOICE_SESSION_ID,
+      audio: new Uint8Array([0, 127, 255]),
+    });
+    expect(JSON.stringify(vi.mocked(console.log).mock.calls)).not.toContain(
+      "привет"
+    );
+  });
+
+  it("answers 413 with a reason for a body over the cap", async () => {
+    const response = await transcribe(new Uint8Array(4_400_001));
+
+    expect(response.status).toBe(413);
+    expect((await response.json()).data).toEqual({
+      reason: "audio_too_large",
+      maxSizeBytes: 4_400_000,
+    });
+    expect(transcribeVoiceSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["audio_too_long", 400],
+    ["not_found", 404],
+    ["upstream_failed", 502],
+  ] as const)("answers %s with %i", async (status, httpStatus) => {
+    vi.mocked(transcribeVoiceSession).mockResolvedValue({
+      status,
+      seconds: 1,
+    } as Awaited<ReturnType<typeof transcribeVoiceSession>>);
+
+    const response = await transcribe(new Uint8Array(3));
+
+    expect(response.status).toBe(httpStatus);
   });
 });
