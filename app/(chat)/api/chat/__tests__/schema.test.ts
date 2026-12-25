@@ -19,6 +19,32 @@ const bodyWithFileUrl = (url: string): unknown => ({
   selectedChatModel: chatModelIds[0],
 });
 
+describe("postRequestBodySchema projectId", () => {
+  const body = bodyWithFileUrl(
+    "https://store.public.blob.vercel-storage.com/notes.txt"
+  ) as Record<string, unknown>;
+
+  it("accepts a uuid beside selectedProjectId", () => {
+    const result = postRequestBodySchema.safeParse({
+      ...body,
+      projectId: CHAT_ID,
+      selectedProjectId: MESSAGE_ID,
+    });
+
+    expect(result.data?.projectId).toBe(CHAT_ID);
+    expect(result.data?.selectedProjectId).toBe(MESSAGE_ID);
+  });
+
+  it("rejects a value that is not a uuid", () => {
+    const result = postRequestBodySchema.safeParse({
+      ...body,
+      projectId: "my-project",
+    });
+
+    expect(result.success).toBe(false);
+  });
+});
+
 describe("postRequestBodySchema file part url", () => {
   it("accepts an attachment stored in Vercel Blob", () => {
     const result = postRequestBodySchema.safeParse(

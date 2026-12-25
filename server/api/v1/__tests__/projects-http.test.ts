@@ -103,6 +103,7 @@ const makeProjectRow = (overrides: Record<string, unknown> = {}) => ({
   isDefault: false,
   pinned: true,
   usageCount: 3,
+  archivedAt: null,
   createdAt: CREATED_AT,
   updatedAt: UPDATED_AT,
   ...overrides,
