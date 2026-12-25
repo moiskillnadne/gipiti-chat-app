@@ -7,6 +7,7 @@ import { generateDocx } from "@/lib/ai/tools/generate-docx";
 import { generateImage } from "@/lib/ai/tools/generate-image";
 import { generateMarkdown } from "@/lib/ai/tools/generate-markdown";
 import { generatePdf } from "@/lib/ai/tools/generate-pdf";
+import { generatePptx } from "@/lib/ai/tools/generate-pptx";
 import { generateTxt } from "@/lib/ai/tools/generate-txt";
 import { webSearch } from "@/lib/ai/tools/web-search";
 import { withSafeToolErrors } from "@/lib/ai/tools/with-safe-tool-errors";
@@ -70,6 +71,10 @@ export function buildChatTools(
             chatId: ctx.chatId,
           }),
           generateCsv: generateCsv({
+            userId: ctx.userId,
+            chatId: ctx.chatId,
+          }),
+          generatePptx: generatePptx({
             userId: ctx.userId,
             chatId: ctx.chatId,
           }),

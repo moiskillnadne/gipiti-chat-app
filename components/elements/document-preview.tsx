@@ -11,7 +11,13 @@ const CARD =
   "flex w-full max-w-[392px] items-center gap-3 rounded-lg border border-rule bg-card p-3.5 shadow-sm";
 
 /** Downloadable document formats produced by the generate* tools. */
-export type DocumentFormat = "pdf" | "docx" | "markdown" | "txt" | "csv";
+export type DocumentFormat =
+  | "pdf"
+  | "docx"
+  | "markdown"
+  | "txt"
+  | "csv"
+  | "pptx";
 
 type FormatLabels = {
   /** Short badge shown under the title (e.g. "PDF"). */
@@ -23,19 +29,22 @@ type FormatLabels = {
     | "generatingDocx"
     | "generatingMarkdown"
     | "generatingTxt"
-    | "generatingCsv";
+    | "generatingCsv"
+    | "generatingPptx";
   documentKey:
     | "pdfDocument"
     | "docxDocument"
     | "markdownDocument"
     | "txtDocument"
-    | "csvDocument";
+    | "csvDocument"
+    | "pptxDocument";
   downloadKey:
     | "downloadPdf"
     | "downloadDocx"
     | "downloadMarkdown"
     | "downloadTxt"
-    | "downloadCsv";
+    | "downloadCsv"
+    | "downloadPptx";
 };
 
 export const DOCUMENT_FORMAT_LABELS: Record<DocumentFormat, FormatLabels> = {
@@ -73,6 +82,13 @@ export const DOCUMENT_FORMAT_LABELS: Record<DocumentFormat, FormatLabels> = {
     generatingKey: "generatingCsv",
     documentKey: "csvDocument",
     downloadKey: "downloadCsv",
+  },
+  pptx: {
+    badge: "PPTX",
+    extension: "pptx",
+    generatingKey: "generatingPptx",
+    documentKey: "pptxDocument",
+    downloadKey: "downloadPptx",
   },
 };
 
@@ -204,7 +220,7 @@ export const DocumentCard = ({
 };
 
 /**
- * Card for a tool-generated document (PDF / DOCX / Markdown / TXT / CSV): a generating
+ * Card for a tool-generated document (PDF / DOCX / Markdown / TXT / CSV / PPTX): a generating
  * placeholder, an error state, or the finished file with open + download
  * actions. One component for every format so the cards stay identical.
  */

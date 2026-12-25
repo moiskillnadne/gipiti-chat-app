@@ -16,6 +16,7 @@ const STANDALONE_MEDIA_TOOL_TYPES = new Set([
   "tool-generateMarkdown",
   "tool-generateTxt",
   "tool-generateCsv",
+  "tool-generatePptx",
 ]);
 
 /**

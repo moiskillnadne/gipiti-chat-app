@@ -87,6 +87,7 @@ const DOCUMENT_FORMAT_BY_TOOL_TYPE = {
   "tool-generateMarkdown": "markdown",
   "tool-generateTxt": "txt",
   "tool-generateCsv": "csv",
+  "tool-generatePptx": "pptx",
 } as const satisfies Record<string, DocumentFormat>;
 
 type DocumentToolType = keyof typeof DOCUMENT_FORMAT_BY_TOOL_TYPE;
@@ -116,6 +117,8 @@ const documentUrlFromToolPart = (
       return part.output?.markdownUrl;
     case "tool-generateCsv":
       return part.output?.csvUrl;
+    case "tool-generatePptx":
+      return part.output?.pptxUrl;
     default:
       return part.output?.txtUrl;
   }

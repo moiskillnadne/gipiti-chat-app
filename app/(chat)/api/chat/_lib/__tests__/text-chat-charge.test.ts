@@ -94,6 +94,12 @@ vi.mock("@/lib/ai/tools/generate-csv", async () => {
   );
   return { generateCsv: () => buildInstantTool() };
 });
+vi.mock("@/lib/ai/tools/generate-pptx", async () => {
+  const { buildInstantTool } = await import(
+    "@/app/(chat)/api/chat/_lib/__tests__/fixtures/two-step-turn"
+  );
+  return { generatePptx: () => buildInstantTool() };
+});
 vi.mock("@/lib/ai/tools/generate-docx", async () => {
   const { buildInstantTool } = await import(
     "@/app/(chat)/api/chat/_lib/__tests__/fixtures/two-step-turn"
