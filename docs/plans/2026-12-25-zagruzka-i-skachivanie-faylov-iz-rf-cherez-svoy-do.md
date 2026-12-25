@@ -1,6 +1,6 @@
 ---
 date: 2026-12-25
-status: accepted
+status: done
 branch: feat/media-through-own-domain
 session: 1541fe00-67bb-4beb-bb60-fb8a9406c0c7
 ---

@@ -13,6 +13,9 @@ const validSamples = {
   login_completed: {},
   email_verified: {},
   project_created: { template: "coursework" },
+  chat_moved_to_project: { direction: "between" },
+  project_chat_started: {},
+  project_file_added: { kind: "pdf" },
   message_sent: {
     modelId: "gpt-6-luna",
     mode: "text",

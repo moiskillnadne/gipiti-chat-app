@@ -2,7 +2,11 @@
 
 import { DefaultChatTransport } from "ai";
 import { useState } from "react";
+import { useChatSession } from "@/components/projects/chat/chat-session-context";
+import { buildProjectFields } from "@/components/projects/chat/request-fields";
+import { watchSend } from "@/components/projects/chat/watch-send";
 import { useProjectRef } from "@/contexts/project-context";
+import { useIsProjectsRedesign } from "@/contexts/projects-redesign-context";
 import { useModelRefs } from "@/contexts/use-model-refs";
 import { useWebSearchRef } from "@/contexts/web-search-context";
 import type { ChatMessage } from "@/lib/types";
@@ -38,12 +42,15 @@ export const useChatTransport = ({
   } = useModelRefs();
   const { projectIdRef } = useProjectRef();
   const { webSearchEnabledRef } = useWebSearchRef();
+  // Both stay the same for the life of the chat, as the transport does.
+  const isProjectsRedesign = useIsProjectsRedesign();
+  const session = useChatSession();
 
   const [transport] = useState(
     () =>
       new DefaultChatTransport<ChatMessage>({
         api: "/api/chat",
-        fetch: transportFetch,
+        fetch: watchSend(transportFetch, session),
         // The default is `${api}/${chatId}/stream`; the server also wants to
         // know which message the reconnect is about.
         prepareReconnectToStreamRequest: ({ id: chatId }) =>
@@ -54,6 +61,7 @@ export const useChatTransport = ({
             : {},
         async prepareSendMessagesRequest(request) {
           await onSendPrepared();
+          session.sendStarted();
           const body = {
             id: request.id,
             turnId: beginTurn(),
@@ -69,9 +77,7 @@ export const useChatTransport = ({
             ...(lastGenerationIdRef.current && {
               previousGenerationId: lastGenerationIdRef.current,
             }),
-            ...(projectIdRef.current && {
-              selectedProjectId: projectIdRef.current,
-            }),
+            ...buildProjectFields(isProjectsRedesign, projectIdRef.current),
             webSearchEnabled: webSearchEnabledRef.current,
             ...request.body,
           };

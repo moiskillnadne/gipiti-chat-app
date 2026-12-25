@@ -9,6 +9,7 @@ import { unstable_serialize } from "swr/infinite";
 import {
   BILLING_BALANCE_SWR_KEY,
   getChatHistoryKey,
+  isProjectChatsKey,
 } from "@/client/shared/api/swr-keys";
 import { decideReconnect, describeTurnEnd } from "@/components/chat-reconnect";
 import { useDataStream } from "@/components/data-stream-provider";
@@ -75,6 +76,7 @@ export const useChatStreamEvents = ({
   /** The turn is over (or a loop that held it ended): refresh what depends on it, once. */
   const settleTurn = useCallback(() => {
     mutate(unstable_serialize(getChatHistoryKey));
+    mutate(isProjectChatsKey);
     // Refresh balance/spend so the composer spend banner re-evaluates its
     // 50%/75% thresholds after this message's charge is recorded.
     mutate(BILLING_BALANCE_SWR_KEY);

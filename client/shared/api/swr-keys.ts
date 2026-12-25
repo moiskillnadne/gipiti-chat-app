@@ -117,5 +117,56 @@ export const getProjectChatSearchKey = (
   query,
 ];
 
+/** How many chats the sidebar shows under the open chat's project. */
+export const SIDEBAR_PROJECT_CHATS_LIMIT = 3;
+
+export const getSidebarProjectChatsKey = (
+  projectId: string
+): readonly ["v1", "projects", string, "chats"] => [
+  "v1",
+  "projects",
+  projectId,
+  "chats",
+];
+
+/** The first page of the chats on a project's page. */
+export const getProjectChatsKey = (
+  projectId: string
+): readonly ["v1", "projects", string, "chats", "page"] => [
+  "v1",
+  "projects",
+  projectId,
+  "chats",
+  "page",
+];
+
+export const getProjectFilesKey = (
+  projectId: string
+): readonly ["v1", "projects", string, "files"] => [
+  "v1",
+  "projects",
+  projectId,
+  "files",
+];
+
+/** The chats offered to be added to a project, by the title typed. */
+export const getAddableChatsKey = (
+  query: string
+): readonly ["v1", "chats", "add-to-project", string] => [
+  "v1",
+  "chats",
+  "add-to-project",
+  query,
+];
+
+/** Matches the chats of every project, to read them again after a change. */
+export const isProjectChatsKey = (key: unknown): boolean =>
+  Array.isArray(key) && key[1] === "projects" && key[3] === "chats";
+
+/** The key of one project read on its own (it may be archived). */
+export const getProjectKey = (
+  projectId: string
+): readonly ["v1", "projects", string] => ["v1", "projects", projectId];
+
 /** The caller's API keys with the access state and the summary (one request). */
 export const API_KEYS_SWR_KEY = ["v1", "me", "api-keys"] as const;

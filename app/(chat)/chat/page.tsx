@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Chat } from "@/components/chat";
+import { ChatProjectProvider } from "@/contexts/chat-project-context";
 import { ModelProvider } from "@/contexts/model-context";
 import { generateUUID } from "@/lib/utils";
 import { isVoiceInputEnabled } from "@/server/flags";
@@ -21,13 +22,15 @@ export default async function Page() {
 
   return (
     <ModelProvider key={id} {...modelProviderProps}>
-      <Chat
-        autoResume={false}
-        id={id}
-        initialMessages={[]}
-        isReadonly={false}
-        isVoiceInputEnabled={hasVoiceInput}
-      />
+      <ChatProjectProvider chatId={id} initialProjectId={null} isStored={false}>
+        <Chat
+          autoResume={false}
+          id={id}
+          initialMessages={[]}
+          isReadonly={false}
+          isVoiceInputEnabled={hasVoiceInput}
+        />
+      </ChatProjectProvider>
     </ModelProvider>
   );
 }

@@ -9,6 +9,7 @@ import { api } from "@/client/shared/api/orpc-client";
 import { getChatVotesKey } from "@/client/shared/api/swr-keys";
 import { ChatHeader } from "@/components/chat-header";
 import { withStreamLiveness } from "@/components/chat-stream-liveness";
+import { useChatSession } from "@/components/projects/chat/chat-session-context";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,6 +42,7 @@ import { useChatTransport } from "./use-chat-transport";
 import { useLoopSettlement } from "./use-loop-settlement";
 import { useMessageSentReporter } from "./use-message-sent-reporter";
 import { useModelSwitch } from "./use-model-switch";
+import { useProjectHandover } from "./use-project-handover";
 import { useRefreshStaleEmptyChat } from "./use-refresh-stale-empty-chat";
 import { useSendRecovery } from "./use-send-recovery";
 import { useSettledActions, useSettledSend } from "./use-settled-actions";
@@ -278,6 +280,15 @@ export function Chat({
     onMessageSend: reportMessageSent,
   });
 
+  useProjectHandover({
+    chatId: id,
+    isNewChat: initialMessages.length === 0,
+    send: sendTrackedMessage,
+    setInput,
+    setAttachments,
+  });
+
+  const { showChatAddress } = useChatSession();
   const searchParams = useSearchParams();
   const query = searchParams.get("query");
   // `prefill` fills the composer without sending (used by the prompt library
@@ -295,17 +306,17 @@ export function Chat({
       });
 
       setHasAppendedQuery(true);
-      window.history.replaceState({}, "", `/chat/${id}`);
+      showChatAddress(id);
     }
-  }, [query, sendTrackedMessage, hasAppendedQuery, id]);
+  }, [query, sendTrackedMessage, hasAppendedQuery, id, showChatAddress]);
 
   useEffect(() => {
     if (prefill && !hasPrefilled) {
       setInput(prefill);
       setHasPrefilled(true);
-      window.history.replaceState({}, "", `/chat/${id}`);
+      showChatAddress(id);
     }
-  }, [prefill, hasPrefilled, id]);
+  }, [prefill, hasPrefilled, id, showChatAddress]);
 
   const { data: votesResponse } = useSWR(
     messages.length >= 2 ? getChatVotesKey(id) : null,

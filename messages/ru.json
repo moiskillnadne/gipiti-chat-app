@@ -859,7 +859,8 @@
         "search": "Поиск в интернете",
         "searchHint": "Модель сама решит, когда искать",
         "searchOff": "Поиск выключен, включить",
-        "withoutProject": "Без проекта"
+        "withoutProject": "Без проекта",
+        "openProject": "Открыть проект"
       },
       "searchStyles": "Поиск стилей...",
       "searchProjects": "Поиск проектов...",
@@ -998,13 +999,24 @@
       "endOfHistory": "Вы достигли конца истории чатов.",
       "loadingChats": "Загрузка чатов...",
       "deleteChatDialogTitle": "Вы абсолютно уверены?",
-      "deleteChatDialogDescription": "Это действие не может быть отменено. Это навсегда удалит ваш чат и удалит его с наших серверов."
+      "deleteChatDialogDescription": "Это действие не может быть отменено. Это навсегда удалит ваш чат и удалит его с наших серверов.",
+      "moveToProject": "Перенести в проект",
+      "moveDialogTitle": "Проект для чата",
+      "pinnedProjects": "Закреплённые проекты",
+      "chatProject": "Проект чата",
+      "allProjects": "Все проекты",
+      "projectMark": "Проект {name}"
     },
     "models": {
       "selectModel": "Выбрать модель",
       "currentModel": "Текущая модель",
       "imageGenerationModel": "Модель генерации изображений",
       "videoGenerationModel": "Модель генерации видео"
+    },
+    "projectMove": {
+      "notFound": "Чат или проект уже удалён",
+      "archived": "Проект в архиве, перенести в него нельзя",
+      "failed": "Не удалось перенести чат"
     },
     "tools": {
       "run": {
@@ -2099,6 +2111,93 @@
     "emptyFilteredDescription": "Попробуйте другой фильтр или создайте новый проект.",
     "pin": "Закрепить",
     "unpin": "Открепить",
+    "home": {
+      "allProjects": "Все проекты",
+      "addChats": "Добавить чаты",
+      "restore": "Вернуть из архива",
+      "composerPlaceholder": "Новый чат в проекте",
+      "opening": "Открываем чат…",
+      "mediaNotice": "Инструкции и файлы проекта действуют только в текстовых чатах.",
+      "archivedNotice": "Проект в архиве: новые чаты в нём не создаются.",
+      "earlierNotice": "Прежние чаты не связаны с проектом. Их можно добавить из истории.",
+      "dismissNotice": "Скрыть сообщение",
+      "addFromHistory": "Добавить из истории",
+      "instructions": "Инструкции",
+      "instructionsSet": "Заданы",
+      "instructionsUnset": "Не заданы",
+      "editInstructions": "Изменить инструкции",
+      "instructionsHint": "Расскажите, как отвечать в чатах этого проекта.",
+      "files": "Файлы",
+      "noFiles": "Нет файлов",
+      "chats": "Чаты",
+      "chatsEmpty": "Пока нет чатов: напишите первое сообщение.",
+      "chatsEmptyArchived": "В проекте нет чатов.",
+      "chatsLoading": "Загружаем чаты",
+      "chatsLoadFailed": "Не удалось загрузить чаты",
+      "showMore": "Показать ещё",
+      "chatActions": "Действия с чатом «{name}»",
+      "removeFromProject": "Убрать из проекта",
+      "instructionsDescription": "Как отвечать во всех чатах этого проекта: роль, тон, оформление, чего избегать.",
+      "instructionsPlaceholder": "Например: отвечай коротко и по делу, выводы в начале.",
+      "chipsHeading": "Добавить заготовку",
+      "chips": {
+        "role": {
+          "label": "Роль",
+          "line": "Ты выступаешь в роли [кто] и помогаешь с [чем]."
+        },
+        "tone": {
+          "label": "Тон",
+          "line": "Пиши в тоне: [деловой, разговорный, академический]."
+        },
+        "format": {
+          "label": "Формат",
+          "line": "Оформляй ответы так: [структура, длина, списки, таблицы]."
+        },
+        "avoid": {
+          "label": "Чего избегать",
+          "line": "Не делай так: [чего избегать]."
+        }
+      },
+      "counter": "{count} из {limit}",
+      "tooLong": "Чтобы сохранить, сократите текст до {limit} знаков. Сейчас {count}.",
+      "draftRestored": "Это несохранённый черновик.",
+      "discardDraft": "Вернуть сохранённое",
+      "saving": "Сохраняем…",
+      "saveInstructions": "Сохранить",
+      "instructionsSaved": "Инструкции сохранены",
+      "addFiles": "Добавить файлы",
+      "allFiles": "Все файлы",
+      "moreFiles": "Ещё {count}",
+      "filled": "Заполнено {percent}%",
+      "filesNote": "GIPITI обращается к файлам в чатах проекта. Большие файлы делают ответ дороже. PDF, Word, TXT, MD и CSV до 25 МБ.",
+      "filesEmpty": "Файлов пока нет",
+      "deleteFile": "Удалить файл «{name}»",
+      "deleteFileTitle": "Удалить файл?",
+      "deleteFileDescription": "Файл «{name}» будет удалён из проекта.",
+      "uploading": "Загружаем…",
+      "filesUploading": "{count, plural, one {Загружаем # файл} few {Загружаем # файла} many {Загружаем # файлов} other {Загружаем # файлов}}",
+      "fileAdded": "Файл «{name}» добавлен",
+      "dropTitle": "Отпустите, чтобы добавить в проект",
+      "dropHint": "PDF, Word, TXT, MD и CSV до 25 МБ",
+      "fileStatus": {
+        "ready": "Прочитан",
+        "processing": "Ещё обрабатывается",
+        "unread": "Будет прочитан в первом чате",
+        "no_text": "В файле нет текста",
+        "unsupported": "Формат .doc не читается, сохраните как .docx",
+        "failed": "Не удалось прочитать"
+      },
+      "nowInProject": "Сейчас в проекте «{name}»",
+      "addChatsHint": "Инструкции и файлы проекта будут действовать в этих чатах со следующего сообщения.",
+      "chatSearchLabel": "Найти чат по названию",
+      "addSelected": "Добавить",
+      "adding": "Добавляем…",
+      "nothingToAdd": "Нет чатов, которые можно добавить",
+      "nothingFound": "Ничего не найдено",
+      "addListCut": "Показаны не все чаты. Уточните название.",
+      "addFailed": "Не удалось добавить чатов: {failed} из {total}.",
+      "added": "{count, plural, one {Добавлен # чат} few {Добавлено # чата} many {Добавлено # чатов} other {Добавлено # чатов}}"
+    },
     "redesign": {
       "title": "Проекты",
       "newProject": "Новый проект",
