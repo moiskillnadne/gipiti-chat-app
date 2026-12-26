@@ -248,7 +248,9 @@ describe("createTemplatePptx", { timeout: 30_000 }, () => {
       font: "Georgia",
     });
 
+    // The fixture's master links a picture from outside the file.
     expect(adjustments).toEqual([
+      expect.stringContaining("could not be kept"),
       "The template sets the colours and the font, so these were ignored: theme, accentColor, font.",
     ]);
   });

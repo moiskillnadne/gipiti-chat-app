@@ -376,6 +376,7 @@ describe("generatePptxTool with a template", () => {
       runOnTemplate(TEMPLATE_DECK),
     ]);
 
+    expect(createTemplatePptxMock).toHaveBeenCalledTimes(3);
     expect(most).toBe(1);
   });
 

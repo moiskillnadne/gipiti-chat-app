@@ -98,6 +98,9 @@ const describeIgnored = ({
 const BARE_MASTER_NOTE =
   "The template keeps its design on the slides themselves, not in its master, so only its colours, fonts and slide size could be taken.";
 
+const LOST_PICTURE_NOTE =
+  "Some pictures of the template's design could not be kept (linked from outside the file, or in an unsupported format such as SVG with no PNG copy), so they are missing.";
+
 const NO_LAYOUT_NOTE =
   "the template has no layout for this kind of slide, so it is arranged without one.";
 
@@ -134,7 +137,7 @@ export const createTemplatePptx = async (
     pages.flatMap(({ page }) => (page.image ? [page.image.url] : []))
   );
   const generated = await drawFrames(pages, description);
-  const buffer = await assembleOnTemplate(
+  const { buffer, isPictureLost } = await assembleOnTemplate(
     {
       template,
       generated,
@@ -160,6 +163,7 @@ export const createTemplatePptx = async (
   const adjustments = listAdjustments(
     [
       ...(description.isDesignOnSlides ? [BARE_MASTER_NOTE] : []),
+      ...(isPictureLost ? [LOST_PICTURE_NOTE] : []),
       ...describeIgnored(safeDeck),
     ],
     pages.map(({ page, design, style }) => [

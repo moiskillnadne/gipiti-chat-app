@@ -24,6 +24,8 @@ const MAX_ATTRIBUTES = 200;
 const MAX_PART_ELEMENTS = 200_000;
 /** Of all the parts of one job; the thread ends with the job. */
 const MAX_JOB_ELEMENTS = 600_000;
+/** An element with hundreds of attributes costs as much as hundreds do. */
+const MAX_JOB_ATTRIBUTES = 1_200_000;
 const DOCTYPE = /<!DOCTYPE/i;
 const ENCODING = /^\uFEFF?<\?xml\s[^>]*?encoding\s*=\s*["']([^"']*)["']/;
 const READ_ENCODINGS = new Set(["", "utf-8", "utf-16", "utf-16le", "utf-16be"]);
@@ -38,6 +40,14 @@ export class PresentationRefusedError extends Error {
   constructor(reason) {
     super(reason);
     this.name = "PresentationRefusedError";
+  }
+}
+
+/** The parts of one job are together too much: each may be fine by itself. */
+export class JobLimitError extends PresentationRefusedError {
+  constructor() {
+    super("too many elements in one job");
+    this.name = "JobLimitError";
   }
 }
 
@@ -108,12 +118,14 @@ const COMMENT_LIKE = [
 ];
 
 let jobElements = 0;
+let jobAttributes = 0;
 
 /** Refuses a part the parser would take too long or too much memory for. */
 const assertModestShape = (text) => {
   const prefixes = new Set();
   let depth = 0;
   let elements = 0;
+  let attributes = 0;
   let at = text.indexOf("<");
   while (at !== -1) {
     const comment = COMMENT_LIKE.find(([start]) => text.startsWith(start, at));
@@ -129,6 +141,7 @@ const assertModestShape = (text) => {
         prefixes.add(prefix);
       }
       elements += 1;
+      attributes += words;
       depth += text[end - 1] === "/" ? 0 : 1;
       if (
         depth > MAX_DEPTH ||
@@ -142,10 +155,7 @@ const assertModestShape = (text) => {
     }
     at = text.indexOf("<", next);
   }
-  jobElements += elements;
-  if (jobElements > MAX_JOB_ELEMENTS) {
-    refuse("too complex");
-  }
+  return { elements, attributes };
 };
 
 export const parseXmlText = (text) => {
@@ -180,11 +190,19 @@ export const parseXml = (bytes) => {
     refuse("part too large");
   }
   const text = readXmlText(bytes);
-  assertModestShape(text);
+  const { elements, attributes } = assertModestShape(text);
+  jobElements += elements;
+  jobAttributes += attributes;
+  if (jobElements > MAX_JOB_ELEMENTS || jobAttributes > MAX_JOB_ATTRIBUTES) {
+    throw new JobLimitError();
+  }
   const document = parseXmlText(text);
   assertNotStrict(document);
   return document;
 };
+
+/** A part of the file we generated ourselves: no limit is for it. */
+export const parseOwnXml = (bytes) => parseXmlText(readXmlText(bytes));
 
 export const serializeXml = (document) =>
   Buffer.from(

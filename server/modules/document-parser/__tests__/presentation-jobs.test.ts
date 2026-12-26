@@ -7,6 +7,7 @@ import {
   parseInWorker,
   runInWorker,
 } from "@/server/modules/document-parser/parse-in-worker";
+import { overlappedZip } from "./overlapped-zip";
 import { changeFile, editEntry, readTemplate } from "./pptx-files";
 import { zipOf } from "./zip-of";
 
@@ -244,26 +245,44 @@ describe("what a template says about itself", { timeout: 30_000 }, () => {
   });
 });
 
-/** A zip whose entries all point at the data of the first one. */
-const overlapped = (count: number): Uint8Array => {
-  const one = Buffer.from(zipOf([["ppt/a0.bin", "x".repeat(MEGABYTE)]]));
-  const end = one.subarray(one.length - 22);
-  const start = end.readUInt32LE(16);
-  const header = one.subarray(start, one.length - 22);
-  const headers = Array.from({ length: count }, (_, at) => {
-    const copy = Buffer.from(header);
-    copy.write(`ppt/a${at % 10}`, 46);
-    copy.write(String.fromCharCode(97 + (at % 26)), 46 + 4);
-    copy.write(String.fromCharCode(97 + Math.floor(at / 26)), 46);
-    return copy;
-  });
-  return Buffer.concat([one.subarray(0, start), ...headers, end]);
-};
-
 describe("a zip built to take long", { timeout: 30_000 }, () => {
   it("is refused when its entries share their data", async () => {
-    await expect(textOf(overlapped(200))).rejects.toMatchObject({
+    await expect(textOf(overlappedZip(200, 10_000))).rejects.toMatchObject({
       reason: "ZipRefusedError",
     });
+  });
+});
+
+describe("more XML than one job reads", { timeout: 30_000 }, () => {
+  it("returns the slides that were read and says the rest were not", async () => {
+    const template = await changeFile(corporate(), (zip) =>
+      editEntry(zip, "ppt/slides/slide1.xml", (xml) =>
+        xml.replace("</p:spTree>", `${"<a:p/>".repeat(199_000)}</p:spTree>`)
+      )
+    );
+    const many = await changeFile(Buffer.from(template), async (zip) => {
+      const slide = await zip.file("ppt/slides/slide1.xml")?.async("string");
+      const ids = [0, 1, 2, 3];
+      for (const at of ids) {
+        zip.file(`ppt/slides/big${at}.xml`, slide ?? "");
+      }
+      await editEntry(zip, "ppt/_rels/presentation.xml.rels", (xml) =>
+        xml.replace(
+          "</Relationships>",
+          `${ids.map((at) => `<Relationship Id="b${at}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/big${at}.xml"/>`).join("")}</Relationships>`
+        )
+      );
+      await editEntry(zip, "ppt/presentation.xml", (xml) =>
+        xml.replace(
+          "</p:sldIdLst>",
+          `${ids.map((at) => `<p:sldId id="${900 + at}" r:id="b${at}"/>`).join("")}</p:sldIdLst>`
+        )
+      );
+    });
+
+    const text = await textOf(many);
+
+    expect(text).toContain("Old secret slide 1");
+    expect(text).toContain("Дальше слайды не прочитаны");
   });
 });

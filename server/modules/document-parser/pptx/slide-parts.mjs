@@ -49,13 +49,16 @@ const numberShapes = (slide) => {
   }
 };
 
-/** The layout may map the theme's colours its own way; the slide follows it. */
-const followColorMap = (slide, layoutBytes) => {
-  const override = findPath(
+/** How a layout maps the theme's colours its own way, if it does. */
+export const colorMapOf = (layoutBytes) =>
+  findPath(
     parseXml(layoutBytes).documentElement,
     "p:clrMapOvr",
     "a:overrideClrMapping"
   );
+
+/** The slide follows the colour map of its layout. */
+const followColorMap = (slide, override) => {
   if (!override) {
     return;
   }
@@ -67,7 +70,7 @@ const followColorMap = (slide, layoutBytes) => {
 export const buildSlideXml = ({
   shapes,
   backgroundColor,
-  layoutBytes,
+  colorMap,
   frameSource,
   relationIds,
 }) => {
@@ -77,7 +80,7 @@ export const buildSlideXml = ({
   if (frameSource) {
     addFrames(slide, frameSource, relationIds);
   }
-  followColorMap(slide, layoutBytes);
+  followColorMap(slide, colorMap);
   numberShapes(slide);
   return serializeXml(slide);
 };

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { planPages } from "@/lib/ai/pptx/plan-pages";
 import { createTemplateDesigner } from "@/lib/ai/pptx/template-layouts";
 import { textShapeXml } from "@/lib/ai/pptx/template-shapes";
+import { toAssemblySlide } from "@/lib/ai/pptx/template-slide";
 import { resolveTemplateStyle } from "@/lib/ai/pptx/template-style";
 import type {
   LayoutColors,
@@ -242,6 +243,21 @@ describe("how much fits", () => {
 
     expect(pagesOn(spaced)).toBeGreaterThan(pagesOn(BODY));
   });
+
+  it("counts a marker larger than the text", () => {
+    const deck = {
+      title: "D",
+      slides: [
+        { ...bullets, bullets: Array.from({ length: 12 }, () => "Пункт") },
+      ],
+    };
+    const pagesOn = (body: PlaceholderInfo): number =>
+      planPages(deck, new Set(), designWith(layout("L", [TITLE, body]))).length;
+
+    expect(pagesOn({ ...BODY, bulletScale: 2.5 })).toBeGreaterThan(
+      pagesOn(BODY)
+    );
+  });
 });
 
 describe("colours of what we write", () => {
@@ -286,5 +302,43 @@ describe("a centred list", () => {
     });
 
     expect(xml).toContain('<a:pPr marL="0" indent="0" algn="ctr"><a:buNone/>');
+  });
+});
+
+describe("tight line spacing", () => {
+  const tight = { lineSpacing: { share: 0.8 } };
+  const slideXmlOf = (title: string, items: string[]): string => {
+    const design = designWith(
+      layout("L", [
+        { ...TITLE, ...tight },
+        { ...BODY, ...tight },
+      ])
+    );
+    const deck = {
+      title: "D",
+      slides: [{ layout: "bullets" as const, title, bullets: items }],
+    };
+    const [page] = planPages(deck, new Set(), design);
+    const slide = page.design as ReturnType<typeof design>;
+    return toAssemblySlide(
+      {
+        page,
+        design: slide,
+        style: resolveTemplateStyle(slide, {}),
+        images: new Map(),
+      },
+      { number: 1, hasFrame: false }
+    ).shapes;
+  };
+  const LOOSENED = '<a:lnSpc><a:spcPct val="90000"/></a:lnSpc>';
+
+  it("is loosened for text that takes more than one line", () => {
+    const xml = slideXmlOf("Очень длинный заголовок ".repeat(4), ["a", "b"]);
+
+    expect(xml.split(LOOSENED)).toHaveLength(4);
+  });
+
+  it("is left alone for a single line", () => {
+    expect(slideXmlOf("Коротко", ["a"])).not.toContain("lnSpc");
   });
 });

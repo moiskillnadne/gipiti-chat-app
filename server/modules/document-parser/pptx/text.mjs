@@ -7,6 +7,7 @@ import {
   descendantsOf,
   findPath,
   isNamed,
+  JobLimitError,
   parseXml,
 } from "./xml.mjs";
 
@@ -110,22 +111,33 @@ const slideText = (pack, slide, number) => {
   ].join("\n");
 };
 
-/** Stops reading slides once the text is longer than kept. */
+/**
+ * Stops reading slides once the text is longer than kept, or once they are
+ * together too much to parse: what was read stands.
+ */
 export const readPresentationText = (bytes, maxChars) => {
   const { pack, slides } = openPresentation(bytes);
   const texts = [];
   let length = 0;
   for (const [index, slide] of slides.slice(0, MAX_SLIDES_READ).entries()) {
-    const text = slideText(pack, slide, index + 1);
+    let text;
+    try {
+      text = slideText(pack, slide, index + 1);
+    } catch (error) {
+      if (error instanceof JobLimitError) {
+        break;
+      }
+      throw error;
+    }
     texts.push(text);
     length += text.length;
     if (length > maxChars) {
       break;
     }
   }
-  if (slides.length > MAX_SLIDES_READ && length <= maxChars) {
+  if (texts.length < slides.length && length <= maxChars) {
     texts.push(
-      `[Дальше слайды не прочитаны: всего их ${slides.length}, прочитаны первые ${MAX_SLIDES_READ}.]`
+      `[Дальше слайды не прочитаны: всего их ${slides.length}, прочитаны первые ${texts.length}.]`
     );
   }
   return texts.join("\n\n");

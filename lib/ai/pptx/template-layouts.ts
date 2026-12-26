@@ -34,6 +34,8 @@ const MIN_FONT = 8;
 const MAX_FONT = 96;
 const GAP = 0.2;
 const MIN_SUBTITLE_ROOM = 0.6;
+/** The usual line height, in font sizes. */
+const MARKER_LINE = 1.2;
 /** A subtitle stays under the title while this much of its height fits. */
 const ENOUGH_SHARE = 0.6;
 
@@ -73,14 +75,20 @@ const toRange = (
   return { max, min: Math.min(fallback.min, max) };
 };
 
-const toSpacing = ({ lineSpacing, spaceBefore, spaceAfter }: Slot): Spacing => {
+const toSpacing = ({
+  lineSpacing,
+  spaceBefore,
+  spaceAfter,
+  bulletScale = 1,
+}: Slot): Spacing => {
   const sum = (side: keyof SpacingValue): number =>
     (spaceBefore?.[side] ?? 0) + (spaceAfter?.[side] ?? 0);
   return {
     // Tighter lines are not counted on: fonts differ in how tall they are.
     line: Math.max(1, lineSpacing?.share ?? DEFAULT_SPACING.line),
     linePoints: lineSpacing?.points,
-    share: sum("share"),
+    // A large marker makes the first line of each item that much taller.
+    share: sum("share") + Math.max(0, bulletScale - 1) * MARKER_LINE,
     points: sum("points"),
   };
 };

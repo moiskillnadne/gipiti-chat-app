@@ -12,7 +12,10 @@ const startsWith = (bytes, signature, at = 0) =>
 
 const text = (value) => [...Buffer.from(value, "latin1")];
 
-/** Extension and first bytes by content type: a picture must look like one. */
+/**
+ * Extension and first bytes by content type. A picture is what its first bytes
+ * say, whatever it is named or declared as.
+ */
 const IMAGES = {
   "image/png": ["png", (b) => startsWith(b, [0x89, 0x50, 0x4e, 0x47])],
   "image/jpeg": ["jpeg", (b) => startsWith(b, [0xff, 0xd8, 0xff])],
@@ -22,7 +25,10 @@ const IMAGES = {
     "tiff",
     (b) => startsWith(b, [0x49, 0x49, 0x2a]) || startsWith(b, [0x4d, 0x4d, 0]),
   ],
-  "image/x-emf": ["emf", (b) => startsWith(b, text(" EMF"), 40)],
+  "image/x-emf": [
+    "emf",
+    (b) => startsWith(b, [1, 0, 0, 0]) && startsWith(b, text(" EMF"), 40),
+  ],
   "image/x-wmf": [
     "wmf",
     (b) =>
@@ -51,6 +57,7 @@ const FONTS = {
 
 const xml = (pattern, contentType) => ({ pattern, contentType, isXml: true });
 const binary = (pattern, types) => ({ pattern, types, isXml: false });
+const picture = (pattern) => ({ pattern, isPicture: true, isXml: false });
 
 /** By relationship type, as written in full. */
 export const KINDS = new Map(
@@ -112,7 +119,7 @@ export const KINDS = new Map(
       "ppt/diagrams/drawing#.xml",
       "application/vnd.ms-office.drawingml.diagramDrawing+xml"
     ),
-    [`${OFFICE}image`]: binary("ppt/media/image#", IMAGES),
+    [`${OFFICE}image`]: picture("ppt/media/image#"),
     [`${MS}/2007/relationships/hdphoto`]: binary("ppt/media/hdphoto#", {
       "image/vnd.ms-photo": ["wdp", anyBytes],
     }),
@@ -147,11 +154,6 @@ export const PRESENTATION_KINDS = new Set(
 const RESERVED_NAME =
   /(^|\/)_rels\/|\.rels$|^\[content_types\]\.xml$|^docprops\//i;
 const XML_NAME = /\.xml$/i;
-const IMAGE_ALIASES = {
-  "image/emf": "image/x-emf",
-  "image/wmf": "image/x-wmf",
-};
-
 /**
  * The name pattern and content type the target of a relationship goes into the
  * new file with, or undefined when it may not go there.
@@ -165,9 +167,15 @@ export const fitPart = (kind, { name, contentType, data }) => {
       ? { pattern: kind.pattern, contentType }
       : undefined;
   }
-  const type = IMAGE_ALIASES[contentType] ?? contentType;
-  const fitting = Object.hasOwn(kind.types, type) ? kind.types[type] : null;
-  if (!(fitting && !XML_NAME.test(name) && fitting[1](data))) {
+  if (XML_NAME.test(name)) {
+    return;
+  }
+  const types = kind.isPicture ? IMAGES : kind.types;
+  const type = kind.isPicture
+    ? Object.keys(types).find((known) => types[known][1](data))
+    : contentType;
+  const fitting = Object.hasOwn(types, type ?? "") ? types[type] : undefined;
+  if (!fitting?.[1](data)) {
     return;
   }
   return { pattern: `${kind.pattern}.${fitting[0]}`, contentType: type };

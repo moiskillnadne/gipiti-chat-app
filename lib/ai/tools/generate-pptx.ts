@@ -73,6 +73,9 @@ const describeTemplateFailure = (error: unknown): string | null => {
     if (error.reason === "OutputTooLargeError") {
       return "the presentation on this template would be larger than 30 MB";
     }
+    if (error.reason === "DeckTooComplexError") {
+      return "the attached template is too complex for this deck; fewer slides may help";
+    }
     return TEMPORARY_REASONS.has(error.reason)
       ? "the attached template could not be read right now; trying again may help"
       : "the attached file cannot be used as a template: it is damaged, has macros or is too complex";
@@ -162,7 +165,7 @@ Use when the user asks for a presentation, slides or a deck (e.g. "сделай 
 - imageUrl: only a real image URL from this conversation.
 - chart: only real numbers the user gave or you found. Never invent them.
 - Set style fields only when the user asks for a look.
-- useTemplate: true when the user wants their attached .pptx/.potx template, brand or "the style of this file"; it sets colours and font.
+- useTemplate: true when the user wants their attached .pptx/.potx template, brand or "the style of this file"; it sets colours and font. With none attached, ask for the file first; make no deck.
 - Styling is only what the fields offer. Exact positions, animation or per-word formatting cannot be done: say so, do not claim it.
 - To change a presentation, re-emit the COMPLETE deck, its styling included, with only the requested changes. For one slide change only that slide's fields, never theme or deck colours.`,
     inputSchema: deckSchema,

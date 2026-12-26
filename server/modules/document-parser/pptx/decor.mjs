@@ -69,8 +69,13 @@ const hasOwnDesign = (root) =>
  * True when the master and its layouts are bare and the slides are not: the
  * design was put on the slides themselves, where a template cannot keep it.
  */
-export const isDesignOnSlides = (master, layouts, slides, isPlain) =>
+export const isDesignOnSlides = (
+  master,
+  layouts,
+  slides,
+  { isPlain, rootOf }
+) =>
   isPlain &&
   !layouts.some(hasOwnDesign) &&
   drawnShapes(master).length === 0 &&
-  slides.some(hasOwnDesign);
+  slides.some((slide) => hasOwnDesign(rootOf(slide)));

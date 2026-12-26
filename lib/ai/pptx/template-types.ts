@@ -22,6 +22,8 @@ export type PlaceholderInfo = {
   lineSpacing?: SpacingValue;
   spaceBefore?: SpacingValue;
   spaceAfter?: SpacingValue;
+  /** The size of a list's marker, as a share of the text's. */
+  bulletScale?: number;
   /** Left margin of a paragraph, in inches. */
   indent?: number;
   /** Inner margins, both sides together, in inches. */

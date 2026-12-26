@@ -8,6 +8,7 @@ import { bounded, inherit, placeholdersOf } from "./placeholders.mjs";
 import {
   attribute,
   findPath,
+  JobLimitError,
   PresentationRefusedError,
   parseXml,
 } from "./xml.mjs";
@@ -96,6 +97,23 @@ const fontOf = (theme, name) =>
     ) || "Arial"
   ).slice(0, MAX_NAME_LENGTH);
 
+/** Only a note depends on the slides: too many of them never refuse a file. */
+const hasDesignOnSlides = (pack, { root, layouts, slides, isPlain }) => {
+  try {
+    return isDesignOnSlides(
+      root,
+      layouts,
+      slides.slice(0, MAX_SLIDES_LOOKED_AT),
+      { isPlain, rootOf: (part) => rootOf(pack, part) }
+    );
+  } catch (error) {
+    if (error instanceof JobLimitError) {
+      return false;
+    }
+    throw error;
+  }
+};
+
 const sizeOf = (presentation) => {
   const size = findPath(presentation, "p:sldSz");
   const inches = (name) =>
@@ -149,11 +167,13 @@ export const describeTemplate = (bytes) => {
       minor: fontOf(theme, "a:minorFont"),
     },
     layouts: described,
-    isDesignOnSlides: isDesignOnSlides(
+    isDesignOnSlides: hasDesignOnSlides(pack, {
       root,
-      layouts.map((layout) => layout.root),
-      slides.slice(0, MAX_SLIDES_LOOKED_AT).map((part) => rootOf(pack, part)),
-      described.every(({ colors }) => PLAIN_COLORS.has(colors.background))
-    ),
+      layouts: layouts.map((layout) => layout.root),
+      slides,
+      isPlain: described.every(({ colors }) =>
+        PLAIN_COLORS.has(colors.background)
+      ),
+    }),
   };
 };

@@ -83,6 +83,19 @@ const spacingOf = (element) => {
   return points === undefined ? undefined : { points: points / 100 };
 };
 
+/** A marker larger than its text makes the line it stands on taller. */
+const bulletScaleOf = (level) => {
+  if (findPath(level, "a:buNone")) {
+    return 1;
+  }
+  const share = bounded(
+    attribute(findPath(level, "a:buSzPct"), "val"),
+    25_000,
+    400_000
+  );
+  return share === undefined ? undefined : share / 100_000;
+};
+
 /** What the first level of a list style says; nothing about the rest. */
 const levelOf = (listStyle) => {
   const level = findPath(listStyle, "a:lvl1pPr");
@@ -100,6 +113,7 @@ const levelOf = (listStyle) => {
     lineSpacing: spacingOf(findPath(level, "a:lnSpc")),
     spaceBefore: spacingOf(findPath(level, "a:spcBef")),
     spaceAfter: spacingOf(findPath(level, "a:spcAft")),
+    bulletScale: bulletScaleOf(level),
     indent: margin === undefined ? undefined : margin / EMU_PER_INCH,
   });
 };

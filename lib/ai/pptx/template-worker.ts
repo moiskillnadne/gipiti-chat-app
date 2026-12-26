@@ -3,7 +3,10 @@ import "server-only";
 /** The jobs on a template, which only the guarded worker opens. */
 
 import { createBoundedCache } from "@/server/modules/chat/image-fit-cache";
-import { runInWorker } from "@/server/modules/document-parser/parse-in-worker";
+import {
+  DocumentParseError,
+  runInWorker,
+} from "@/server/modules/document-parser/parse-in-worker";
 import type { AssemblyJob, TemplateDescription } from "./template-types";
 
 /** A chat turn waits for these, and others wait for the same worker. */
@@ -39,16 +42,34 @@ export const describeTemplate = async (
   return description;
 };
 
+type Assembled = {
+  buffer: Buffer;
+  /** A picture of the template's design could not be kept. */
+  isPictureLost: boolean;
+};
+
 export const assembleOnTemplate = async (
   job: AssemblyJob,
   signal: AbortSignal
-): Promise<Buffer> =>
-  Buffer.from(
-    (await runInWorker({
+): Promise<Assembled> => {
+  try {
+    const { bytes, isPictureLost } = (await runInWorker({
       kind: "pptx-assemble",
       job,
       priority: "turn",
       signal,
       timeoutMs: ASSEMBLE_TIMEOUT_MS,
-    })) as Uint8Array
-  );
+    })) as { bytes: Uint8Array; isPictureLost: boolean };
+    return { buffer: Buffer.from(bytes), isPictureLost };
+  } catch (error) {
+    // Which layouts are parsed depends on the deck, so this is not held
+    // against the template.
+    if (
+      error instanceof DocumentParseError &&
+      error.reason === "JobLimitError"
+    ) {
+      throw new DocumentParseError("DeckTooComplexError");
+    }
+    throw error;
+  }
+};

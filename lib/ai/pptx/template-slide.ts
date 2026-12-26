@@ -2,6 +2,7 @@
 
 import type { DocumentImageMap } from "../document-images";
 import { contain } from "./draw-blocks";
+import { countWrappedLines } from "./fit-text";
 import type { ListBlock, SlidePage, TextBlock } from "./plan-context";
 import type { TemplateDesign } from "./template-layouts";
 import type { Slot } from "./template-placeholders";
@@ -27,6 +28,29 @@ type SlideInput = {
 const sizeFor = (fontSize: number, slot: Slot | undefined) =>
   slot?.fontSize === fontSize ? undefined : fontSize;
 
+const TIGHT_SHARE = 0.9;
+
+/**
+ * True for a title or list of ours that takes several lines in a placeholder
+ * whose lines are set so tight that capitals touch.
+ */
+const isTight = (
+  texts: string[],
+  { slot, width, fontSize }: { slot?: Slot; width: number; fontSize: number },
+  { widthFactor }: TemplateDesign
+): boolean => {
+  const share = slot?.lineSpacing?.share;
+  if (!(slot && share !== undefined && share < TIGHT_SHARE)) {
+    return false;
+  }
+  const room = (width - slot.inset.w) / (widthFactor * slot.fontScale);
+  const lines = texts.reduce(
+    (total, text) => total + countWrappedLines(text, room, fontSize),
+    0
+  );
+  return lines > 1;
+};
+
 /** 0 for the left column, 1 for the right one. */
 const columnOf = (
   { rect }: TextBlock | ListBlock,
@@ -43,6 +67,15 @@ const toTitle = ({ page, design, style }: SlideInput): TextShape => {
     fontSize: sizeFor(page.title.fontSize, title),
     color: title ? style.titleColor : style.boxTitleColor,
     fontScale: title?.fontScale,
+    isLoosened: isTight(
+      [design.isTitleCaps ? page.title.text.toUpperCase() : page.title.text],
+      {
+        slot: title,
+        width: page.title.rect.w,
+        fontSize: page.title.fontSize,
+      },
+      design
+    ),
     align: page.align,
     isTitle: true,
     isBold: true,
@@ -78,6 +111,15 @@ const toLists = ({ page, design, style }: SlideInput): TextShape[] =>
       rect: list.rect,
       paragraphs: list.items,
       isList: true,
+      isLoosened: isTight(
+        list.items,
+        {
+          slot,
+          width: list.rect.w - (design.metrics.body.indent ?? 0),
+          fontSize: list.fontSize,
+        },
+        design
+      ),
       fontSize: sizeFor(list.fontSize, slot),
       color: slot ? style.textColor : style.boxTextColor,
       fontScale: slot?.fontScale,

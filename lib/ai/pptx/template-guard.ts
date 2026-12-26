@@ -22,6 +22,8 @@ const PASSING_REASONS: ReadonlySet<string> = new Set([
   "ParserLoadError",
   // The deck's own images may be what made it too large.
   "OutputTooLargeError",
+  // Which parts a job parses depends on the deck.
+  "DeckTooComplexError",
 ]);
 
 /** By URL, for ten minutes: see `createDocumentTextCache`. */
@@ -76,6 +78,9 @@ const userQueues = new Map<string, Promise<unknown>>();
 const ignore = (): void => {
   // Nothing to do here.
 };
+
+/** How many users have work queued or running. */
+export const countQueuedUsers = (): number => userQueues.size;
 
 /** Runs a user's tasks one after another on this instance. */
 export const runForUser = <Result>(

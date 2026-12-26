@@ -113,15 +113,27 @@ const removeObject = (element) => {
   remove(whole ?? element);
 };
 
+/** A blip that shows nothing by itself. */
+const isEmptyBlip = (blip) =>
+  Boolean(blip) && !blip.getAttributeNS(NS.r, "embed");
+
+/** True when a picture goes with the reference. */
 const removeReference = (element) => {
   const extension = extensionOf(element);
   if (extension) {
+    // An SVG that was all there was of its picture.
+    const blip = closest(element, "a:blip");
     removeAndEmptyList(extension);
+    if (isEmptyBlip(blip)) {
+      removeImage(blip);
+      return true;
+    }
   } else if (REFERENCE_ELEMENTS.has(element.localName)) {
     removeAndEmptyList(element);
   } else {
     removeObject(element);
   }
+  return false;
 };
 
 /** A picture whose image is gone: the fill, or the picture that needs one. */
@@ -144,20 +156,20 @@ const isAllowedUse = (element, item, relation) => {
   );
 };
 
-/** Takes out of one element what may not stay; true when it is gone. */
+/** Takes out of one element what may not stay; true when a picture went. */
 const scrubElement = (element, relations) => {
   if (isNamed(element, "p:controls", "p:custDataLst")) {
     remove(element);
-    return true;
+    return false;
   }
   if (isNamed(element, "p:oleObj", "p:control")) {
     removeObject(element);
-    return true;
+    return false;
   }
   const action = attribute(element, "action");
   if (action && !action.startsWith(SHOW_JUMP)) {
     remove(element);
-    return true;
+    return false;
   }
   const bad = Array.from(element.attributes).filter(
     (item) =>
@@ -169,25 +181,26 @@ const scrubElement = (element, relations) => {
     return false;
   }
   if (!isNamed(element, "a:blip")) {
-    removeReference(element);
-    return true;
+    return removeReference(element);
   }
   for (const item of bad) {
     element.removeAttributeNode(item);
   }
-  if (!element.getAttributeNS(NS.r, "embed")) {
-    removeImage(element);
+  if (!isEmptyBlip(element)) {
+    return false;
   }
-  return false;
+  removeImage(element);
+  return true;
 };
 
 /**
- * Cleans a parsed part against the relationships that may stay, and returns
- * the ids the part still refers to.
+ * Cleans a parsed part against the relationships that may stay. Returns the
+ * ids the part still refers to, and whether a picture went.
  */
 const scrub = (document, relations) => {
   const byId = new Map(relations.map((relation) => [relation.id, relation]));
   const elements = descendantsOf(document.documentElement);
+  let isPictureLost = false;
   for (const element of elements) {
     for (let node = element.firstChild; node; ) {
       const next = node.nextSibling;
@@ -196,8 +209,8 @@ const scrub = (document, relations) => {
       }
       node = next;
     }
-    if (element.parentNode) {
-      scrubElement(element, byId);
+    if (element.parentNode && scrubElement(element, byId)) {
+      isPictureLost = true;
     }
   }
   const used = new Set();
@@ -208,7 +221,7 @@ const scrub = (document, relations) => {
       }
     }
   }
-  return used;
+  return { used, isPictureLost };
 };
 
 const isUsed = (used) => (relation) =>
@@ -218,16 +231,22 @@ const isUsed = (used) => (relation) =>
  * The XML of an edited document with the relationships it still refers to.
  */
 export const writeScrubbed = (document, relations) => {
-  const used = scrub(document, relations);
+  const { used, isPictureLost } = scrub(document, relations);
   return {
     bytes: serializeXml(document),
     relations: relations.filter(isUsed(used)),
+    isPictureLost,
   };
 };
 
 /** The relationships of a part that may be followed, with what they lead to. */
-const allowedRelations = (pack, source, allowed) =>
-  pack.relsOf(source).flatMap((relation) => {
+const allowedRelations = (pack, source, allowed) => {
+  const all = pack.relsOf(source);
+  // A part's XML names a relationship by its id: two of one id are a trick.
+  if (new Set(all.map(({ id }) => id)).size < all.length) {
+    throw new PresentationRefusedError("repeated relationship id");
+  }
+  return all.flatMap((relation) => {
     if (relation.isExternal) {
       const isLink =
         relation.fullType === HYPERLINK && LINK_SCHEMES.test(relation.target);
@@ -245,6 +264,7 @@ const allowedRelations = (pack, source, allowed) =>
     });
     return fitting ? [{ ...relation, target: file.name, kind, fitting }] : [];
   });
+};
 
 /**
  * The reachable parts of the template, keyed by the name they had in it, and
@@ -257,6 +277,7 @@ export const collectParts = ({ pack, part }) => {
   };
   const queue = [...presentation.relations];
   let binaryBytes = 0;
+  let isPictureLost = false;
   while (queue.length > 0) {
     const reached = queue.pop();
     if (reached.isExternal || parts.has(reached.target)) {
@@ -266,7 +287,11 @@ export const collectParts = ({ pack, part }) => {
     const relations = allowedRelations(pack, reached.target);
     const entry = { ...reached.fitting, relations, bytes: file.data };
     if (reached.kind.isXml) {
-      const written = writeScrubbed(parseXml(file.data), relations);
+      const { isPictureLost: isLost, ...written } = writeScrubbed(
+        parseXml(file.data),
+        relations
+      );
+      isPictureLost ||= isLost;
       Object.assign(entry, written);
     } else {
       entry.relations = [];
@@ -281,7 +306,7 @@ export const collectParts = ({ pack, part }) => {
   if (parts.size === 0) {
     throw new PresentationRefusedError("no design");
   }
-  return { parts, presentation };
+  return { parts, presentation, isPictureLost };
 };
 
 export const isXmlType = (contentType) => XML_TYPE.test(contentType ?? "");

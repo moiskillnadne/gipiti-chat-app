@@ -394,3 +394,188 @@ describe("numbers and words of a hostile template", { timeout: 30_000 }, () => {
     expect(slides).not.toMatch(/(x|y|cx|cy|sz)="[^"]*(NaN|Infinity|e\+)/);
   });
 });
+
+const FREEFORM = `<p:sp><p:nvSpPr><p:cNvPr id="800" name="map"/><p:cNvSpPr/><p:nvPr userDrawn="1"/></p:nvSpPr><p:spPr><a:custGeom><a:pathLst><a:path w="9" h="9">${'<a:lnTo><a:pt x="1" y="7"/></a:lnTo>'.repeat(6000)}</a:path></a:pathLst></a:custGeom></p:spPr></p:sp>`;
+
+const layoutPath = (number: number): string =>
+  `ppt/slideLayouts/slideLayout${number}.xml`;
+
+const addToLayout =
+  (number: number, xml: string): Change =>
+  (zip) =>
+    editEntry(zip, layoutPath(number), (text) =>
+      text.replace("</p:spTree>", `${xml}</p:spTree>`)
+    );
+
+describe("the limit on a whole job", { timeout: 30_000 }, () => {
+  it("lets a large drawing in a layout stand under sixty slides", async () => {
+    const template = await change(addToLayout(2, FREEFORM));
+    const deck: Deck = {
+      title: "T",
+      slides: Array.from({ length: 60 }, () => ({
+        layout: "bullets" as const,
+        title: "t",
+        bullets: ["a"],
+      })),
+    };
+
+    const { buffer } = await createTemplatePptx(deck, { template });
+
+    expect(buffer.length).toBeGreaterThan(0);
+  });
+
+  it("refuses parts that are together too much", async () => {
+    const template = await change(
+      ...[1, 2, 3, 4, 5, 6, 7].map((number) =>
+        addToLayout(number, "<a:p/>".repeat(90_000))
+      )
+    );
+
+    await refused(template, "JobLimitError");
+  });
+
+  it("refuses attributes that are together too many", async () => {
+    const attributes = Array.from({ length: 195 }, (_, at) => `b${at}=""`);
+    const crowded = `<g ${attributes.join(" ")}/>`.repeat(2500);
+    const template = await change(
+      ...[1, 2, 3].map((number) => addToLayout(number, crowded))
+    );
+
+    await refused(template, "JobLimitError");
+  });
+});
+
+const picturePart = (
+  file: string,
+  data: Uint8Array | string,
+  type?: string
+): Change[] => [
+  (zip) => {
+    zip.file(`ppt/media/${file}`, data);
+  },
+  ...(type ? [addType(file.split(".")[1], type)] : []),
+  addRelations(relation("rId900", "image", `../media/${file}`)),
+  addShapes(picture('r:embed="rId900"')),
+];
+
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+const EMF = Buffer.alloc(60);
+EMF.writeUInt32LE(1, 0);
+EMF.write(" EMF", 40);
+const WMF = Buffer.from([0xd7, 0xcd, 0xc6, 0x9a, 0, 0, 0, 0]);
+const LOST = "could not be kept";
+
+/** The corporate template without the linked picture it has. */
+const unlinked: Change = (zip) =>
+  editEntry(zip, MASTER_RELS, (text) =>
+    text.replace(/<Relationship Id="rId14"[^>]*\/>/, "")
+  ).then(() =>
+    editEntry(zip, MASTER, (text) =>
+      text.replace(/<p:pic>(?:(?!<\/p:pic>).)*r:link="rId14".*?<\/p:pic>/s, "")
+    )
+  );
+
+describe("the logos of honest templates", { timeout: 30_000 }, () => {
+  it.each([
+    [
+      "a JPEG declared image/jpg",
+      { file: "logo.jpg", data: JPEG, type: "image/jpg", extension: "jpeg" },
+    ],
+    [
+      "PNG bytes named .jpg",
+      { file: "logo.jpg", data: PNG, type: "image/jpeg", extension: "png" },
+    ],
+    [
+      "JPEG bytes named .png",
+      { file: "logo.png", data: JPEG, type: undefined, extension: "jpeg" },
+    ],
+    [
+      "an EMF",
+      { file: "logo.emf", data: EMF, type: "image/x-emf", extension: "emf" },
+    ],
+    [
+      "a WMF",
+      { file: "logo.wmf", data: WMF, type: "image/x-wmf", extension: "wmf" },
+    ],
+  ])("keeps %s", async (_name, { file, data, type, extension }) => {
+    const template = await change(unlinked, ...picturePart(file, data, type));
+
+    const { buffer, adjustments } = await createTemplatePptx(DECK, {
+      template,
+    });
+    const entries = await readEntries(buffer);
+
+    expect(entries.get(MASTER)).toContain('name="x"');
+    expect(entries.get(MASTER_RELS)).toMatch(
+      new RegExp(`media/image\\d+\\.${extension}"`)
+    );
+    expect(adjustments.join()).not.toContain(LOST);
+  });
+
+  it.each([
+    ["of an unknown kind", "logo.bin", "nothing known"],
+    ["an SVG", "logo.svg", "<svg/>"],
+  ])("says that a picture %s is missing", async (_name, file, data) => {
+    const template = await change(unlinked, ...picturePart(file, data));
+
+    const { adjustments } = await createTemplatePptx(DECK, { template });
+
+    expect(adjustments.join()).toContain(LOST);
+  });
+
+  it("says so for an SVG that has no PNG beside it", async () => {
+    const template = await change(
+      unlinked,
+      (zip) => {
+        zip.file("ppt/media/logo.svg", "<svg/>");
+      },
+      addRelations(relation("rId901", "image", "../media/logo.svg")),
+      addShapes(
+        '<p:pic><p:nvPicPr><p:cNvPr id="920" name="only-svg"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rId901"/></a:ext></a:extLst></a:blip></p:blipFill><p:spPr/></p:pic>'
+      )
+    );
+
+    const { adjustments, buffer } = await createTemplatePptx(DECK, {
+      template,
+    });
+
+    expect(adjustments.join()).toContain(LOST);
+    expect((await readEntries(buffer)).get(MASTER)).not.toContain("only-svg");
+  });
+});
+
+describe("relationship ids", { timeout: 30_000 }, () => {
+  it("refuses a part that uses one twice", async () => {
+    const template = await change(
+      addRelations(
+        relation("rId900", "hyperlink", BEACON, true) +
+          relation("rId900", "image", "../media/image1.png")
+      )
+    );
+
+    await refused(template);
+  });
+
+  it("finds unused ids among a great many at once", async () => {
+    const template = await change((zip) =>
+      editEntry(zip, "ppt/_rels/presentation.xml.rels", (text) =>
+        text.replace(
+          "</Relationships>",
+          `${Array.from({ length: 24_000 }, (_, at) => relation(`gs${at + 1}`, "theme", "theme/theme1.xml")).join("")}</Relationships>`
+        )
+      )
+    );
+    const deck: Deck = {
+      title: "T",
+      slides: Array.from({ length: 30 }, () => ({
+        layout: "title" as const,
+        title: "t",
+      })),
+    };
+    const started = Date.now();
+
+    await createTemplatePptx(deck, { template });
+
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+});

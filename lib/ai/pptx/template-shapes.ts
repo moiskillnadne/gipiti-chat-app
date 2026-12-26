@@ -12,6 +12,8 @@ const ALIGN_CODES: Record<Alignment, string> = {
   right: "r",
 };
 const SAME_PLACE = 0.01;
+/** 90% of the usual line, where a template's own is tighter. */
+const LOOSENED_LINE = 90_000;
 
 const escapeXml = (text: string): string =>
   text.replace(MARKUP, (character) => `&#${character.charCodeAt(0)};`);
@@ -38,6 +40,8 @@ export type TextShape = {
   fontSize?: number;
   /** The template shows the placeholder's text this much smaller. */
   fontScale?: number;
+  /** The template sets lines so tight that wrapped ones would touch. */
+  isLoosened?: boolean;
   /** For a text box, which inherits nothing: a title, or bold. */
   isTitle?: boolean;
   isBold?: boolean;
@@ -72,8 +76,11 @@ const paragraph = (text: string, shape: TextShape): string => {
   // A marker stays at the left edge while the text moves, so a centred or
   // right-aligned list has none.
   const isUnmarked = shape.isList && shape.align && shape.align !== "left";
+  const spacing = shape.isLoosened
+    ? `<a:lnSpc><a:spcPct val="${LOOSENED_LINE}"/></a:lnSpc>`
+    : "";
   if (isUnmarked) {
-    return `<a:p><a:pPr marL="0" indent="0"${align}><a:buNone/></a:pPr>${runsOf(text, shape)}</a:p>`;
+    return `<a:p><a:pPr marL="0" indent="0"${align}>${spacing}<a:buNone/></a:pPr>${runsOf(text, shape)}</a:p>`;
   }
   const hasOwnBullet = shape.isList && !shape.slot;
   // A bullet follows the colour of its text, also where it has to be said.
@@ -82,8 +89,8 @@ const paragraph = (text: string, shape: TextShape): string => {
       ? `<a:buClr><a:srgbClr val="${shape.color}"/></a:buClr>`
       : "";
   const properties = hasOwnBullet
-    ? `<a:pPr marL="285750" indent="-285750"${align}>${bulletColor}<a:buFont typeface="Arial"/><a:buChar char="•"/></a:pPr>`
-    : `<a:pPr${align}>${bulletColor}</a:pPr>`;
+    ? `<a:pPr marL="285750" indent="-285750"${align}>${spacing}${bulletColor}<a:buFont typeface="Arial"/><a:buChar char="•"/></a:pPr>`
+    : `<a:pPr${align}>${spacing}${bulletColor}</a:pPr>`;
   return `<a:p>${properties}${runsOf(text, shape)}</a:p>`;
 };
 

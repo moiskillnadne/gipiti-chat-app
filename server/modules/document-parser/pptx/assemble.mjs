@@ -6,7 +6,7 @@ import { layoutsOf, openPackage, openPresentation } from "./package.mjs";
 import { writePackage } from "./package-writer.mjs";
 import { KINDS } from "./parts.mjs";
 import { collectParts, writeScrubbed } from "./prune.mjs";
-import { buildNotesXml, buildSlideXml } from "./slide-parts.mjs";
+import { buildNotesXml, buildSlideXml, colorMapOf } from "./slide-parts.mjs";
 import {
   childrenOf,
   escapeXml,
@@ -14,7 +14,7 @@ import {
   isNamed,
   NS,
   PresentationRefusedError,
-  parseXml,
+  parseOwnXml,
   remove,
 } from "./xml.mjs";
 
@@ -75,12 +75,18 @@ const createAdder = () => {
   return { add: name, parts: added };
 };
 
-const unusedId = (relations, prefix) => {
-  let number = 1;
-  while (relations.some(({ id }) => id === `${prefix}${number}`)) {
-    number += 1;
-  }
-  return `${prefix}${number}`;
+/** Ids that none of the relationships has: they are looked up in one set. */
+const createIdMaker = (relations) => {
+  const taken = new Set(relations.map(({ id }) => id));
+  const last = new Map();
+  return (prefix) => {
+    let number = (last.get(prefix) ?? 0) + 1;
+    while (taken.has(`${prefix}${number}`)) {
+      number += 1;
+    }
+    last.set(prefix, number);
+    return `${prefix}${number}`;
+  };
 };
 
 const toId = (document, name, attributes) => {
@@ -118,7 +124,7 @@ const copyChart = (generated, source, add) => {
 };
 
 /** Our own notes master with its theme, for a template that has none. */
-const addOwnNotesMaster = ({ presentation, generated, add }) => {
+const addOwnNotesMaster = ({ presentation, generated, add, nextId }) => {
   const source = "ppt/notesMasters/notesMaster1.xml";
   if (!generated.get(source)) {
     throw new PresentationRefusedError("no notes master");
@@ -129,7 +135,7 @@ const addOwnNotesMaster = ({ presentation, generated, add }) => {
     const theme = copyKind({ generated, add }, themeSource, "theme");
     master.relations = [relation("rId1", "theme", theme.name)];
   }
-  const id = unusedId(presentation.relations, "gn");
+  const id = nextId("gn");
   const added = relation(id, "notesMaster", master.name);
   presentation.relations.push(added);
   return added;
@@ -155,7 +161,8 @@ const findNotesMaster = (context) => {
   return used.target;
 };
 
-const addSlide = (slide, { pack, generated, add, layouts, notesMaster }) => {
+const addSlide = (slide, context) => {
+  const { generated, add, layouts, colorMapFor, notesMaster } = context;
   const layout = layouts.get(slide.layout);
   if (!layout) {
     throw new PresentationRefusedError("unknown layout");
@@ -173,7 +180,7 @@ const addSlide = (slide, { pack, generated, add, layouts, notesMaster }) => {
   let frameSource;
   if (slide.frameSlide) {
     const source = `ppt/slides/slide${slide.frameSlide}.xml`;
-    frameSource = parseXml(generated.get(source).data);
+    frameSource = parseOwnXml(generated.get(source).data);
     for (const item of generated.relsOf(source)) {
       if (item.type === "chart") {
         const id = `gen${relationIds.size + 1}`;
@@ -186,7 +193,7 @@ const addSlide = (slide, { pack, generated, add, layouts, notesMaster }) => {
   part.bytes = buildSlideXml({
     shapes: slide.shapes,
     backgroundColor: slide.backgroundColor,
-    layoutBytes: pack.get(slide.layout).data,
+    colorMap: colorMapFor(slide.layout),
     frameSource,
     relationIds,
   });
@@ -252,7 +259,7 @@ export const assemblePresentation = async (job) => {
   for (const element of dropped) {
     remove(element);
   }
-  const { parts: kept, presentation } = collectParts(template);
+  const { parts: kept, presentation, isPictureLost } = collectParts(template);
   const { add, parts } = createAdder();
   const main = add("ppt/presentation.xml", { contentType: MAIN_TYPE });
   const renamed = new Map(
@@ -267,8 +274,9 @@ export const assemblePresentation = async (job) => {
   presentation.document = document;
   presentation.relations = retarget(presentation.relations, renamed);
   const generated = openPackage(job.generated);
+  const nextId = createIdMaker(presentation.relations);
   const notesMaster = job.slides.some((slide) => slide.notes)
-    ? findNotesMaster({ presentation, generated, add })
+    ? findNotesMaster({ presentation, generated, add, nextId })
     : undefined;
   const layouts = new Map(
     template.masters
@@ -276,11 +284,19 @@ export const assemblePresentation = async (job) => {
       .filter((name) => renamed.has(name))
       .map((name) => [name, renamed.get(name)])
   );
-  const context = { pack, generated, add, layouts, notesMaster };
+  // A layout is parsed once, however many slides are on it.
+  const colorMaps = new Map();
+  const colorMapFor = (layout) => {
+    if (!colorMaps.has(layout)) {
+      colorMaps.set(layout, colorMapOf(pack.get(layout).data));
+    }
+    return colorMaps.get(layout);
+  };
+  const context = { generated, add, layouts, colorMapFor, notesMaster };
   const list = toId(document, "sldIdLst", {});
   for (const [index, slide] of job.slides.entries()) {
     const part = addSlide(slide, context);
-    const id = unusedId(presentation.relations, "gs");
+    const id = nextId("gs");
     presentation.relations.push(relation(id, "slide", part.name));
     list.appendChild(
       toId(document, "sldId", {
@@ -291,10 +307,15 @@ export const assemblePresentation = async (job) => {
   }
   root.insertBefore(list, findPath(root, "p:sldSz"));
   // Written last, when its relationships are complete.
-  Object.assign(main, writeScrubbed(document, presentation.relations));
+  const written = writeScrubbed(document, presentation.relations);
+  Object.assign(main, {
+    bytes: written.bytes,
+    relations: written.relations,
+  });
   const properties = addProperties(add, job.title);
-  return await writePackage(parts, [
+  const bytes = await writePackage(parts, [
     relation("rId1", "officeDocument", main.name),
     ...properties,
   ]);
+  return { bytes, isPictureLost };
 };
