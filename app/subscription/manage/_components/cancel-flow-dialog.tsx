@@ -30,12 +30,15 @@ type CancelFlowDialogProps = {
   data: CancelDialogData;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Where the focus goes on close, for a caller without a dialog trigger. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 export function CancelFlowDialog({
   data,
   isOpen,
   onOpenChange,
+  onCloseAutoFocus,
 }: CancelFlowDialogProps) {
   const router = useRouter();
   const isMobile = useIsMobile();
@@ -120,7 +123,11 @@ export function CancelFlowDialog({
 
   return (
     <Dialog onOpenChange={handleOpenChange} open={isOpen}>
-      <DialogContent aria-describedby={undefined} className={contentClass}>
+      <DialogContent
+        aria-describedby={undefined}
+        className={contentClass}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogTitle className="sr-only">{stageTitle}</DialogTitle>
         <div className={`${tu.body} ${isMobile ? tu.bodySheet : ""}`}>
           {stage.name === "confirm" && (

@@ -32,12 +32,15 @@ type ResumeDialogProps = {
   data: ResumeDialogData;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Where the focus goes on close, for a caller without a dialog trigger. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 export function ResumeDialog({
   data,
   isOpen,
   onOpenChange,
+  onCloseAutoFocus,
 }: ResumeDialogProps) {
   const router = useRouter();
   const isMobile = useIsMobile();
@@ -98,7 +101,11 @@ export function ResumeDialog({
 
   return (
     <Dialog onOpenChange={handleOpenChange} open={isOpen}>
-      <DialogContent aria-describedby={undefined} className={contentClass}>
+      <DialogContent
+        aria-describedby={undefined}
+        className={contentClass}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogTitle className="sr-only">
           {stage.name === "done" ? t("doneTitle") : t("title")}
         </DialogTitle>

@@ -82,6 +82,7 @@ Plan: `docs/plans/2026-12-26-novyy-lichnyy-kabinet-balans-sverkhu-pod-nim-razde.
 - **One `TopUpButton`** in the whole area (`balance-section.tsx`): it holds the recovery of a payment made in a bank app, so a second one would show the success twice. It takes `className` and `label` to look like the account.
 - **Section registry.** `_lib/account-sections.ts` is the only place a section is added: icon, group, address, availability and value text. Until a section has its own page its `href` leads to today's page. A secondary value that fails to load leaves the row without it; `loadSpendingRowValue()` returns null until the spending endpoint is merged.
 - The states and the email, quiz and withheld-bonus rules are those of `/subscription` (`resolveBalanceViewState`, `_lib/home-notices.ts`); the home reads `loadBalanceSummary()` (no per-chat spend). Shared parts: `SettingsGroup`, `SettingsRow`, `SectionHeader`, `MoneyFigure`. e2e: `tests/e2e/account.test.ts` (seeding shared with the billing pages in `tests/e2e/helpers/billing-seed.ts`).
+- **«Подписка»** (`subscription/`) opens in every state: a managed one (`active`, `cancelled`, `past_due`; texts in `_lib/build-subscription-view.ts`) or the offer from `GET /plans` (no button for a balance not in RUB), both with the card charges paged by cursor. Cancel and resume are the manage page's own dialogs, fed by `buildManageDialogData` (`app/subscription/_lib/`, used by both pages). e2e: `tests/e2e/account-subscription.test.ts`.
 
 ### AI integration
 

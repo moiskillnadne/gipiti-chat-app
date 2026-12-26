@@ -40,13 +40,6 @@ type AccountSection = {
   value: (context: AccountSectionContext) => SectionValue | null;
 };
 
-/** A subscription in one of these states has something to manage. */
-const MANAGEABLE_STATES: ReadonlySet<string> = new Set([
-  "active",
-  "cancelled",
-  "past_due",
-]);
-
 const subscriptionValue = ({
   subscription,
   t,
@@ -107,10 +100,7 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
     segment: "subscription",
     icon: RefreshCw,
     group: 1,
-    href: ({ subscription }) =>
-      subscription && MANAGEABLE_STATES.has(subscription.state)
-        ? "/subscription/manage"
-        : "/manage-subscription",
+    href: () => "/account/subscription",
     isAvailable: () => true,
     value: subscriptionValue,
   },

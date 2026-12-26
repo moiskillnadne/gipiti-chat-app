@@ -15,7 +15,7 @@ import { PastDueBlock } from "./past-due-block";
 import { SectionNav } from "./section-nav";
 import { WithheldNotice } from "./withheld-notice";
 
-const SUBSCRIPTION_HREF = "/subscription/manage";
+const SUBSCRIPTION_HREF = "/account/subscription";
 
 /** The balance, the notices and the list of sections. */
 export async function AccountColumn() {
