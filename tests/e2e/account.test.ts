@@ -94,7 +94,7 @@ test.describe("Account home", () => {
     expect(body).not.toContain("Можно получить ещё");
     await expect(sectionLink(page, "Расходы")).toHaveAttribute(
       "href",
-      "/subscription/usage"
+      "/account/spending"
     );
     await expect(sectionLink(page, "Подписка")).toHaveAttribute(
       "href",
