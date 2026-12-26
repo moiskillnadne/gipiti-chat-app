@@ -1,14 +1,28 @@
 import type {
   CardPaymentDto,
   ChatSpendDto,
+  SpendingDaysDto,
+  SpendingDto,
   SubscriptionDto,
   TransactionDto,
 } from "@/server/api/v1/_schemas/billing";
 import type { Money } from "@/server/api/v1/_schemas/money";
+import { modelDisplayName } from "@/server/modules/billing/debit-model-name";
+import type { MonthlySpending } from "@/server/modules/billing/get-monthly-spending";
+import type { MonthlySpendingDays } from "@/server/modules/billing/get-monthly-spending-days";
 import type { CardPaymentPageRow } from "@/server/modules/billing/queries/list-card-payments-page";
 import type { TransactionPageRow } from "@/server/modules/billing/queries/list-transactions-page";
 import type { ChatSpendRow } from "@/server/modules/billing/spend";
 import type { SubscriptionSummary } from "@/server/modules/subscription/get-subscription-summary";
+
+/** Translates a model registry name key (`modelList` namespace). */
+type ModelTextResolver = (key: string) => string;
+
+const toModelName = (
+  modelId: string | null,
+  resolveText: ModelTextResolver
+): string | null =>
+  modelId === null ? null : modelDisplayName(modelId, resolveText);
 
 export const toMoney = (amountMinor: number, currencyCode: string): Money => ({
   amountMinor,
@@ -30,17 +44,58 @@ export const toTransactionDto = (row: TransactionPageRow): TransactionDto => ({
 
 export const toChatSpendDto = (
   row: ChatSpendRow,
-  currencyCode: string
+  currencyCode: string,
+  resolveText: ModelTextResolver
 ): ChatSpendDto => ({
   chatId: row.chatId,
   title: row.title,
-  model: row.model,
+  model: toModelName(row.modelId, resolveText),
   messages: row.messages,
   searches: row.searches,
   images: row.images,
   videos: row.videos,
   total: toMoney(row.totalMinor, currencyCode),
   lastActivityAt: row.last.toISOString(),
+});
+
+export const toSpendingDto = (
+  month: string,
+  spending: MonthlySpending
+): SpendingDto => ({
+  month,
+  total: toMoney(spending.totalMinor, spending.currencyCode),
+  byType: spending.byType.map((row) => ({
+    type: row.type,
+    amount: toMoney(row.amountMinor, spending.currencyCode),
+  })),
+  firstMonth: spending.firstMonth,
+});
+
+export const toSpendingDaysDto = (
+  month: string,
+  spending: MonthlySpendingDays,
+  resolveText: ModelTextResolver
+): SpendingDaysDto => ({
+  month,
+  days: spending.days.map((day) => ({
+    date: day.date,
+    items: day.items.map((item) => ({
+      kind: item.kind,
+      id: item.id,
+      title: item.title,
+      modelName: toModelName(item.modelId, resolveText),
+      amount: toMoney(item.amountMinor, spending.currencyCode),
+      counts: {
+        messages: item.messages,
+        images: item.images,
+        videos: item.videos,
+        searches: item.searches,
+        requests: item.requests,
+      },
+      lastAt: item.lastAt.toISOString(),
+    })),
+  })),
+  isTruncated: spending.isTruncated,
 });
 
 export const toCardPaymentDto = (row: CardPaymentPageRow): CardPaymentDto => ({

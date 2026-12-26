@@ -6,6 +6,7 @@ import { normalizeAspectRatio } from "@/lib/ai/models";
 import { saveDocument } from "@/lib/db/query/document/save-document";
 import { ChatSDKError } from "@/lib/errors";
 import { generateUUID } from "@/lib/utils";
+import { IMAGE_DESCRIPTION } from "@/server/modules/billing/usage-debit-kind";
 import { isFreeUserById } from "@/server/modules/subscription/is-free-user";
 import { chargeUsageSafe } from "../charge";
 import type { ChatTurnContext, StreamWriter } from "../context";
@@ -164,7 +165,7 @@ export async function runImageGeneration(
       usdCost: result.costUsd,
       modelId: ctx.model,
       chatId: ctx.chatId,
-      description: "Image generation",
+      description: IMAGE_DESCRIPTION,
     },
     "image generation usage"
   );

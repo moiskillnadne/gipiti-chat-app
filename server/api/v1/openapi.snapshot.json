@@ -6224,6 +6224,446 @@
         ]
       }
     },
+    "/me/billing/spending": {
+      "get": {
+        "description": "The caller's usage spend of one Moscow calendar month, split by type. Credits, renewals and refunds are not counted. 400 `invalid_month` when `month` is not `YYYY-MM`. Needs an access token or a browser session.",
+        "operationId": "me.billing.spending.get",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "month",
+            "schema": {
+              "description": "`YYYY-MM`, years 2000 to 2099, by Moscow time. Leave it out for the current month. A future month is empty.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "byType": {
+                      "description": "Only the types with spend, largest first; the amounts add up to `total`. `api` is everything made through an API key. An image made by a tool inside a text chat is part of `text`.",
+                      "items": {
+                        "properties": {
+                          "amount": {
+                            "properties": {
+                              "amountMinor": {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer"
+                              },
+                              "currencyCode": {
+                                "maxLength": 3,
+                                "minLength": 3,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currencyCode"
+                            ],
+                            "type": "object"
+                          },
+                          "type": {
+                            "description": "One of: text, image, video, search, api. Clients must accept other values.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "amount"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "firstMonth": {
+                      "anyOf": [
+                        {
+                          "description": "A calendar month by Moscow time (UTC+3), `YYYY-MM`.",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The month of the account's earliest spend, `YYYY-MM`; null when it never spent."
+                    },
+                    "month": {
+                      "description": "A calendar month by Moscow time (UTC+3), `YYYY-MM`.",
+                      "type": "string"
+                    },
+                    "total": {
+                      "properties": {
+                        "amountMinor": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "currencyCode": {
+                          "maxLength": 3,
+                          "minLength": 3,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currencyCode"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "total",
+                    "byType",
+                    "firstMonth"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "What a month's usage cost, by type",
+        "tags": [
+          "me",
+          "billing"
+        ]
+      }
+    },
+    "/me/billing/spending/days": {
+      "get": {
+        "description": "The same spend as GET /me/billing/spending, one item per chat or API key and Moscow calendar day, at most 1000 items. 400 `invalid_month` when `month` is not `YYYY-MM`. Needs an access token or a browser session.",
+        "operationId": "me.billing.spending.days.get",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "month",
+            "schema": {
+              "description": "`YYYY-MM`, years 2000 to 2099, by Moscow time. Leave it out for the current month. A future month is empty.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "days": {
+                      "description": "Newest day first; only days with spend.",
+                      "items": {
+                        "properties": {
+                          "date": {
+                            "description": "A calendar day by Moscow time, `YYYY-MM-DD`.",
+                            "type": "string"
+                          },
+                          "items": {
+                            "description": "Newest activity first.",
+                            "items": {
+                              "properties": {
+                                "amount": {
+                                  "properties": {
+                                    "amountMinor": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "currencyCode": {
+                                      "maxLength": 3,
+                                      "minLength": 3,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currencyCode"
+                                  ],
+                                  "type": "object"
+                                },
+                                "counts": {
+                                  "properties": {
+                                    "images": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "messages": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "requests": {
+                                      "description": "Charged API requests; zero for a chat.",
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "searches": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "videos": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "messages",
+                                    "images",
+                                    "videos",
+                                    "searches",
+                                    "requests"
+                                  ],
+                                  "type": "object"
+                                },
+                                "id": {
+                                  "anyOf": [
+                                    {
+                                      "format": "uuid",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The chat or API key. Null for the deleted ones, which are one item per day and kind."
+                                },
+                                "kind": {
+                                  "description": "One of: chat, api_key. Clients must accept other values.",
+                                  "type": "string"
+                                },
+                                "lastAt": {
+                                  "description": "ISO 8601, UTC.",
+                                  "type": "string"
+                                },
+                                "modelName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Display name of the model used most recently that day, web search aside."
+                                },
+                                "title": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "The chat's title or the key's current name; null when `id` is."
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "id",
+                                "title",
+                                "modelName",
+                                "amount",
+                                "counts",
+                                "lastAt"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "date",
+                          "items"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "isTruncated": {
+                      "description": "True when the month has more than 1000 items: only the newest are kept, so the oldest day listed may be incomplete and earlier days may be missing entirely. The full total of the month is in GET /me/billing/spending.",
+                      "type": "boolean"
+                    },
+                    "month": {
+                      "description": "A calendar month by Moscow time (UTC+3), `YYYY-MM`.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "days",
+                    "isTruncated"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "What a month's usage cost, day by day",
+        "tags": [
+          "me",
+          "billing"
+        ]
+      }
+    },
     "/me/billing/transactions": {
       "get": {
         "description": "One page of the caller's transactions (credits and usage debits), with the total count. Pass the `nextCursor` of a page as `cursor` to get the next one; `nextCursor` is `null` on the last page. 400 `invalid_cursor` when `cursor` is not one this API gave out. Needs an access token or a browser session.",
