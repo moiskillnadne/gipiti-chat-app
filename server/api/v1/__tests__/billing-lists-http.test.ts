@@ -108,6 +108,10 @@ const makeTransactionRow = (id: string, overrides = {}) => ({
   pool: "subscription" as const,
   currencyCode: "RUB",
   amount: -1250,
+  subscriptionBalanceAfter: 0,
+  referenceId: null,
+  metadata: null,
+  isCardCharge: false,
   modelId: "openai/gpt-5",
   description: null,
   chatTitle: "Trip plan",
@@ -186,6 +190,12 @@ describe("GET /me/billing/transactions", () => {
           apiKeyName: null,
           description: null,
           createdAt: "2026-03-04T05:06:07.123Z",
+          modelName: "openai/gpt-5",
+          isSubscriptionEnd: false,
+          chargedAmount: null,
+          burnedAmount: null,
+          refundedAmount: null,
+          repaidAmount: null,
         },
       ],
       nextCursor: null,
@@ -194,18 +204,68 @@ describe("GET /me/billing/transactions", () => {
     expect(readKeys(body.items[0])).toEqual([
       "amount",
       "apiKeyName",
+      "burnedAmount",
+      "chargedAmount",
       "chatTitle",
       "createdAt",
       "description",
       "id",
+      "isSubscriptionEnd",
       "modelId",
+      "modelName",
       "pool",
+      "refundedAmount",
+      "repaidAmount",
       "type",
     ]);
     expect(listTransactions).toHaveBeenCalledExactlyOnceWith({
       userId: USER_ID,
       limit: 20,
       after: null,
+    });
+  });
+
+  it("says what each balance change was beyond its amount", async () => {
+    // Arrange
+    vi.mocked(listTransactions).mockResolvedValue({
+      transactions: [
+        makeTransactionRow(TRANSACTION_ID, {
+          type: "subscription_renewal",
+          amount: 89_000,
+          subscriptionBalanceAfter: 99_000,
+          referenceId: "payment-1",
+          isCardCharge: true,
+          modelId: null,
+        }),
+        makeTransactionRow(OTHER_TRANSACTION_ID, {
+          type: "refund",
+          amount: 0,
+          metadata: { refundedAmount: 100_000 },
+          modelId: null,
+        }),
+      ],
+      hasMore: false,
+      totalCount: 2,
+    });
+
+    // Act
+    const body = await (await get("/me/billing/transactions")).json();
+
+    // Assert
+    const rub = (amountMinor: number) => ({
+      amountMinor,
+      currencyCode: "RUB",
+    });
+    expect(body.items[0]).toMatchObject({
+      modelName: null,
+      chargedAmount: rub(99_000),
+      burnedAmount: rub(10_000),
+      refundedAmount: null,
+    });
+    expect(body.items[1]).toMatchObject({
+      chargedAmount: null,
+      burnedAmount: null,
+      refundedAmount: rub(100_000),
     });
   });
 

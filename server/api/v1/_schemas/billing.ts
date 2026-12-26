@@ -106,6 +106,30 @@ export const transactionSchema = z.object({
   }),
   description: z.string().nullable(),
   createdAt: isoDate,
+  modelName: z.string().nullable().meta({
+    description:
+      "Display name of `modelId`; the id itself when the model is unknown. Null when `modelId` is.",
+  }),
+  isSubscriptionEnd: z.boolean().meta({
+    description:
+      "The reset of the subscription pool when a subscription ended. Its `type` is `subscription_renewal`, but nothing was renewed or charged.",
+  }),
+  chargedAmount: moneySchema.nullable().meta({
+    description:
+      "What the card was charged for this row; null when no card was charged. For a renewal or purchase `amount` is the change of the balance, not this.",
+  }),
+  burnedAmount: moneySchema.nullable().meta({
+    description:
+      "What was left in the subscription pool and burned at a renewal, a purchase or the end of a subscription; null when nothing did.",
+  }),
+  refundedAmount: moneySchema.nullable().meta({
+    description:
+      "What a refund returned to the card; `amount` is only what it took from the balance. Null for other rows.",
+  }),
+  repaidAmount: moneySchema.nullable().meta({
+    description:
+      "What a debt repayment moved from the subscription pool to the API debt; its `amount` is zero. Null for other rows.",
+  }),
 });
 
 export type TransactionDto = z.infer<typeof transactionSchema>;

@@ -21,6 +21,8 @@ export type SettingsRowProps = {
   valueTone?: "default" | "success" | "danger";
   isDanger?: boolean;
   isCurrent?: boolean;
+  /** `true` for a current row that is not the page itself. */
+  currentAs?: "page" | "true";
   isSidebarOnDesktop?: boolean;
   /** Off for a row that acts in place rather than leading somewhere. */
   hasChevron?: boolean;
@@ -47,6 +49,7 @@ export function SettingsRow({
   valueTone = "default",
   isDanger = false,
   isCurrent = false,
+  currentAs = "page",
   isSidebarOnDesktop = false,
   hasChevron = true,
   action,
@@ -124,7 +127,7 @@ export function SettingsRow({
       {!action && <div className={className}>{content}</div>}
       {action && "href" in action && (
         <Link
-          aria-current={isCurrent ? "page" : undefined}
+          aria-current={isCurrent ? currentAs : undefined}
           className={className}
           href={action.href}
         >

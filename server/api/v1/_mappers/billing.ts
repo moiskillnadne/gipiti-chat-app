@@ -8,6 +8,7 @@ import type {
 } from "@/server/api/v1/_schemas/billing";
 import type { Money } from "@/server/api/v1/_schemas/money";
 import { modelDisplayName } from "@/server/modules/billing/debit-model-name";
+import { describeTransaction } from "@/server/modules/billing/describe-transaction";
 import type { MonthlySpending } from "@/server/modules/billing/get-monthly-spending";
 import type { MonthlySpendingDays } from "@/server/modules/billing/get-monthly-spending-days";
 import type { CardPaymentPageRow } from "@/server/modules/billing/queries/list-card-payments-page";
@@ -30,17 +31,32 @@ export const toMoney = (amountMinor: number, currencyCode: string): Money => ({
 });
 
 /** Leaves out the owner, the balances after the change and the raw metadata. */
-export const toTransactionDto = (row: TransactionPageRow): TransactionDto => ({
-  id: row.id,
-  type: row.type,
-  pool: row.pool,
-  amount: toMoney(row.amount, row.currencyCode),
-  modelId: row.modelId,
-  chatTitle: row.chatTitle,
-  apiKeyName: row.apiKeyName,
-  description: row.description,
-  createdAt: row.createdAt.toISOString(),
-});
+export const toTransactionDto = (
+  row: TransactionPageRow,
+  resolveText: ModelTextResolver
+): TransactionDto => {
+  const facts = describeTransaction(row);
+  const toOptionalMoney = (amountMinor: number | null): Money | null =>
+    amountMinor === null ? null : toMoney(amountMinor, row.currencyCode);
+
+  return {
+    id: row.id,
+    type: row.type,
+    pool: row.pool,
+    amount: toMoney(row.amount, row.currencyCode),
+    modelId: row.modelId,
+    chatTitle: row.chatTitle,
+    apiKeyName: row.apiKeyName,
+    description: row.description,
+    createdAt: row.createdAt.toISOString(),
+    modelName: toModelName(row.modelId, resolveText),
+    isSubscriptionEnd: facts.isSubscriptionEnd,
+    chargedAmount: toOptionalMoney(facts.chargedMinor),
+    burnedAmount: toOptionalMoney(facts.burnedMinor),
+    refundedAmount: toOptionalMoney(facts.refundedMinor),
+    repaidAmount: toOptionalMoney(facts.repaidMinor),
+  };
+};
 
 export const toChatSpendDto = (
   row: ChatSpendRow,
