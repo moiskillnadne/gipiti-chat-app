@@ -1,5 +1,9 @@
 import { resolveTextAttachmentMediaType } from "@/lib/ai/text-attachments";
 import { MAX_ATTACHMENT_BYTES } from "@/lib/attachments/attachment-limits";
+import {
+  POTX_MIME_TYPE,
+  PPTX_MIME_TYPE,
+} from "@/lib/attachments/presentation-types";
 import type { UploadPurpose } from "@/server/db/schema";
 
 const MEDIA_TYPE_JPEG = "image/jpeg";
@@ -17,6 +21,8 @@ const BINARY_MEDIA_TYPES: Record<UploadPurpose, readonly string[]> = {
     MEDIA_TYPE_PNG,
     MEDIA_TYPE_PDF,
     MEDIA_TYPE_DOCX,
+    PPTX_MIME_TYPE,
+    POTX_MIME_TYPE,
   ],
   project_file: [MEDIA_TYPE_PDF, MEDIA_TYPE_DOCX],
 };
@@ -35,6 +41,8 @@ const EXTENSION_BY_MEDIA_TYPE: Record<string, string> = {
   [MEDIA_TYPE_PNG]: ".png",
   [MEDIA_TYPE_PDF]: ".pdf",
   [MEDIA_TYPE_DOCX]: ".docx",
+  [PPTX_MIME_TYPE]: ".pptx",
+  [POTX_MIME_TYPE]: ".potx",
   "text/markdown": ".md",
   "text/plain": ".txt",
   "text/csv": ".csv",
@@ -51,6 +59,8 @@ const BINARY_MEDIA_TYPE_BY_EXTENSION: Record<string, string> = {
   ".png": MEDIA_TYPE_PNG,
   ".pdf": MEDIA_TYPE_PDF,
   ".docx": MEDIA_TYPE_DOCX,
+  ".pptx": PPTX_MIME_TYPE,
+  ".potx": POTX_MIME_TYPE,
 };
 
 const extensionOf = (filename: string): string => {

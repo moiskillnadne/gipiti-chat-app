@@ -11,11 +11,18 @@ import {
 import type { UploadPurpose } from "@/client/shared/api/upload-file";
 import { formatFileSize } from "@/lib/attachments/attachment-display";
 
+/** Formats of PowerPoint that are not read: the old one and those with macros. */
+const UNREAD_PRESENTATION = /\.(ppt|pps|pot|pptm|ppsm|potm)$/i;
+
 const getUnsupportedTypeMessage = (
   purpose: UploadPurpose,
   fileName: string
 ): ErrorMessage => {
   const keys = DOMAIN_API_ERROR_MESSAGE_KEYS;
+
+  if (purpose === "chat_attachment" && UNREAD_PRESENTATION.test(fileName)) {
+    return { key: keys.uploadUnreadPresentation, values: { name: fileName } };
+  }
 
   return purpose === "project_file"
     ? { key: keys.uploadUnsupportedProjectType, values: {} }

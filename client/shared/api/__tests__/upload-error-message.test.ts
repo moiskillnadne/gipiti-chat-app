@@ -262,3 +262,23 @@ describe("getProjectLimitMessage", () => {
     expect(message).toBeNull();
   });
 });
+
+describe("getUploadErrorMessage for old PowerPoint formats", () => {
+  it.each(["deck.ppt", "deck.PPTM", "show.ppsm"])(
+    "asks for .pptx instead of %s",
+    (fileName) => {
+      const message = getUploadErrorMessage(
+        new ORPCError("UNSUPPORTED_MEDIA_TYPE", {
+          data: { reason: "unsupported_type" },
+        }),
+        { purpose: "chat_attachment", fileName }
+      );
+
+      expect(message).toEqual({
+        key: "api.uploadUnreadPresentation",
+        values: { name: fileName },
+      });
+      expect(errors.api.uploadUnreadPresentation).toContain(".pptx");
+    }
+  );
+});
