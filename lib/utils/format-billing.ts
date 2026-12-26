@@ -1,16 +1,24 @@
+// Every formatter is pinned to Moscow: the pages render on the server (UTC on
+// Vercel), so an unpinned one would show the RU audience a time 3 hours off,
+// and a date a day early for anything after 21:00 UTC.
+const TIME_ZONE = "Europe/Moscow";
+
 const RU_DATE_SAME_MONTH = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric",
+  timeZone: TIME_ZONE,
 });
 
 const RU_DATE_FULL = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric",
   month: "long",
   year: "numeric",
+  timeZone: TIME_ZONE,
 });
 
 const RU_DATE_DAY_MONTH = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric",
   month: "long",
+  timeZone: TIME_ZONE,
 });
 
 const MS_PER_HOUR = 1000 * 60 * 60;
@@ -20,19 +28,34 @@ const RU_TIME_HM = new Intl.DateTimeFormat("ru-RU", {
   hour: "2-digit",
   minute: "2-digit",
   hour12: false,
+  timeZone: TIME_ZONE,
 });
+
+// "YYYY-MM-DD" of the Moscow calendar day.
+const MOSCOW_DAY_KEY = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: TIME_ZONE,
+});
+
+/** The Moscow calendar day as a UTC midnight, to count days between dates. */
+const toMoscowDay = (date: Date): number =>
+  Date.parse(MOSCOW_DAY_KEY.format(date));
 
 const HOUR_FORMS: RuPluralForms = ["час", "часа", "часов"];
 const DAY_FORMS: RuPluralForms = ["день", "дня", "дней"];
 
 export function formatBillingCycle(start: Date, end: Date): string {
-  const sameYear = start.getFullYear() === end.getFullYear();
-  const sameMonth = sameYear && start.getMonth() === end.getMonth();
+  const startDay = MOSCOW_DAY_KEY.format(start);
+  const endDay = MOSCOW_DAY_KEY.format(end);
+  const sameYear = startDay.slice(0, 4) === endDay.slice(0, 4);
+  const sameMonth = startDay.slice(0, 7) === endDay.slice(0, 7);
 
   if (sameMonth) {
-    const startDay = RU_DATE_SAME_MONTH.format(start);
+    const startOfCycle = RU_DATE_SAME_MONTH.format(start);
     const endFull = RU_DATE_FULL.format(end);
-    return `${startDay} — ${endFull}`;
+    return `${startOfCycle} — ${endFull}`;
   }
 
   if (sameYear) {
@@ -48,8 +71,6 @@ export function formatRuDate(date: Date): string {
   return RU_DATE_FULL.format(date);
 }
 
-// Pinned to Moscow: the page renders on the server (UTC on Vercel), so an
-// unpinned formatter would show a time 3 hours off for the RU audience.
 const RU_DATE_TIME_FULL = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric",
   month: "long",
@@ -57,7 +78,7 @@ const RU_DATE_TIME_FULL = new Intl.DateTimeFormat("ru-RU", {
   hour: "2-digit",
   minute: "2-digit",
   hour12: false,
-  timeZone: "Europe/Moscow",
+  timeZone: TIME_ZONE,
 });
 
 /** Full date with time in Moscow time, e.g. "12 июня 2026 г., 14:30 МСК". */
@@ -72,6 +93,7 @@ export function formatRuDayMonth(date: Date): string {
 const RU_DATE_DAY_MONTH_SHORT = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric",
   month: "short",
+  timeZone: TIME_ZONE,
 });
 
 /** Compact uppercase day + month for tags, e.g. "1 ИЮН". */
@@ -81,6 +103,7 @@ export function formatRuDayMonthShort(date: Date): string {
 
 const RU_MONTH_STANDALONE = new Intl.DateTimeFormat("ru-RU", {
   month: "long",
+  timeZone: TIME_ZONE,
 });
 
 /** Standalone lowercase month name, e.g. "май". */
@@ -129,13 +152,7 @@ export function formatRelativeRu(
 }
 
 export function formatRuDayTime(date: Date, now: Date = new Date()): string {
-  const startOfToday = new Date(now);
-  startOfToday.setHours(0, 0, 0, 0);
-  const startOfTarget = new Date(date);
-  startOfTarget.setHours(0, 0, 0, 0);
-  const dayDiff = Math.round(
-    (startOfTarget.getTime() - startOfToday.getTime()) / MS_PER_DAY
-  );
+  const dayDiff = (toMoscowDay(date) - toMoscowDay(now)) / MS_PER_DAY;
 
   if (dayDiff === 0) {
     return `сегодня · ${RU_TIME_HM.format(date)}`;

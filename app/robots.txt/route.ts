@@ -15,6 +15,7 @@ const DISALLOWED_PATHS = [
   "/api/",
   "/chat/",
   "/subscription",
+  "/account",
   "/blog/preview",
 ] as const;
 

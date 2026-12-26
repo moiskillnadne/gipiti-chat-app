@@ -1,5 +1,6 @@
 import type { AnalyticsFlags } from "@/core/analytics/flags";
 import {
+  isAccountRedesignEnabled,
   isApiKeysEnabled,
   isTopupAltPaymentsEnabled,
   isVoiceInputEnabled,
@@ -11,6 +12,7 @@ import {
  * says nothing about a visitor, so it is not listed.
  */
 const USER_TARGETED_FLAGS: Readonly<Record<string, () => Promise<boolean>>> = {
+  isAccountRedesignEnabled,
   isApiKeysEnabled,
   isTopupAltPaymentsEnabled,
   isVoiceInputEnabled,

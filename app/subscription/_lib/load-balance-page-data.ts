@@ -19,28 +19,41 @@ export type BalancePageData = {
   isSignupBonusWithheld: boolean;
 };
 
+export type BalanceSummary = Omit<BalancePageData, "spendHistory">;
+
 /**
- * Everything the balance page reads from `/api/v1`, in one round of parallel
- * calls: the balance, the subscription, the per-chat spend and the user (for
- * the top-up bounds and whether the sign-up bonuses are withheld). The calls run in this process as the cookie's user.
+ * The balance, the subscription and the user (for the top-up bounds and whether
+ * the sign-up bonuses are withheld), read in parallel from `/api/v1` as the
+ * cookie's user. The account home needs no more than this.
  */
-export const loadBalancePageData = (): Promise<BalancePageData> => {
+export const loadBalanceSummary = (): Promise<BalanceSummary> => {
   const api = createServerCaller();
 
   return withLoginRedirect(async () => {
-    const [balance, subscription, spendHistory, me] = await Promise.all([
+    const [balance, subscription, me] = await Promise.all([
       api.me.billing.balance.get(),
       api.me.subscription.get(),
-      api.me.billing.spendHistory.get({ limit: SPEND_HISTORY_LIMIT }),
       api.me.get(),
     ]);
 
     return {
       balance: balance.balance,
       subscription: subscription.subscription,
-      spendHistory,
       topup: me.topup,
       isSignupBonusWithheld: me.signupBonuses === "withheld",
     };
   });
+};
+
+/** Everything the balance page reads: the summary and the per-chat spend. */
+export const loadBalancePageData = async (): Promise<BalancePageData> => {
+  const api = createServerCaller();
+  const [summary, spendHistory] = await Promise.all([
+    loadBalanceSummary(),
+    withLoginRedirect(() =>
+      api.me.billing.spendHistory.get({ limit: SPEND_HISTORY_LIMIT })
+    ),
+  ]);
+
+  return { ...summary, spendHistory };
 };

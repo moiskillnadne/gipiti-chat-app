@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { startOfMoscowMonth } from "../moscow-month";
+import {
+  parseMoscowMonth,
+  startOfMoscowMonth,
+  toMoscowMonth,
+} from "../moscow-month";
 
 describe("startOfMoscowMonth", () => {
   it("starts the month at 00:00 Moscow time, which is 21:00 UTC the day before", () => {
@@ -49,5 +53,47 @@ describe("startOfMoscowMonth", () => {
     const start = startOfMoscowMonth(new Date("2028-02-29T20:00:00Z"));
 
     expect(start.toISOString()).toBe("2028-01-31T21:00:00.000Z");
+  });
+});
+
+describe("toMoscowMonth", () => {
+  it.each([
+    ["2026-11-30T20:59:59.999Z", "2026-11"],
+    ["2026-11-30T21:00:00.000Z", "2026-12"],
+    ["2026-12-31T20:59:59.999Z", "2026-12"],
+    ["2026-12-31T21:00:00.000Z", "2027-01"],
+  ])("puts %s into %s", (instant, month) => {
+    expect(toMoscowMonth(new Date(instant))).toBe(month);
+  });
+});
+
+describe("parseMoscowMonth", () => {
+  it("gives a half-open range from Moscow midnight to Moscow midnight", () => {
+    expect(parseMoscowMonth("2026-03")).toEqual({
+      from: new Date("2026-02-28T21:00:00.000Z"),
+      to: new Date("2026-03-31T21:00:00.000Z"),
+    });
+  });
+
+  it("ends December where January of the next year starts", () => {
+    const december = parseMoscowMonth("2026-12");
+    const january = parseMoscowMonth("2027-01");
+
+    expect(december?.to).toEqual(new Date("2026-12-31T21:00:00.000Z"));
+    expect(january?.from).toEqual(december?.to);
+  });
+
+  it.each([
+    "2026-00",
+    "2026-13",
+    "2026-1",
+    "26-01",
+    "1999-12",
+    "2100-01",
+    "2026-01-01",
+    " 2026-01",
+    "",
+  ])("refuses %j", (month) => {
+    expect(parseMoscowMonth(month)).toBeNull();
   });
 });
