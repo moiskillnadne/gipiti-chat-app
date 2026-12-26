@@ -109,6 +109,7 @@ const walkZip = (buffer, limits, onEntry) => {
   let entries = 0;
   let totalBytes = 0;
   let xmlBytes = 0;
+  let packedBytes = 0;
 
   // By signature, not by the declared count: that is how the reader walks it.
   while (buffer.readUInt32LE(entry) === ENTRY_SIGNATURE) {
@@ -119,6 +120,12 @@ const walkZip = (buffer, limits, onEntry) => {
     const nameLength = buffer.readUInt16LE(entry + 28);
     const name = buffer.toString("utf8", entry + 46, entry + 46 + nameLength);
     const isXml = XML_ENTRY.test(name);
+    // Honest entries lie one after another. Thousands of entries over one
+    // stream inflate to next to nothing and take minutes to.
+    packedBytes += buffer.readUInt32LE(entry + 20);
+    if (packedBytes > buffer.length) {
+      throw new ZipRefusedError("overlapping entries");
+    }
     const limit = Math.min(
       limits.inflatedBytes - totalBytes,
       isXml ? limits.xmlBytes - xmlBytes : limits.inflatedBytes
@@ -126,7 +133,7 @@ const walkZip = (buffer, limits, onEntry) => {
     const data = inflateEntry(buffer, entry, limit);
     totalBytes += data.length;
     xmlBytes += isXml ? data.length : 0;
-    onEntry?.(name, data, buffer.readUInt32LE(entry + 20));
+    onEntry?.(name, data);
     entry +=
       46 +
       nameLength +
@@ -149,14 +156,7 @@ export const assertDocxWithinLimits = (buffer) => {
  */
 export const readPresentationZip = (buffer) => {
   const files = new Map();
-  let packedBytes = 0;
-  walkZip(buffer, PRESENTATION_LIMITS, (name, data, size) => {
-    // Honest entries lie one after another. Thousands of entries over one
-    // stream inflate to next to nothing and take minutes to.
-    packedBytes += size;
-    if (packedBytes > buffer.length) {
-      throw new ZipRefusedError("overlapping entries");
-    }
+  walkZip(buffer, PRESENTATION_LIMITS, (name, data) => {
     if (name.endsWith("/")) {
       return;
     }
