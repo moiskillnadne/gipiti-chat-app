@@ -7,6 +7,7 @@ import type { ApiKeyListDto, MoneyDto } from "@/client/shared/api/types";
 import { useTranslations } from "@/lib/i18n/translate";
 import {
   type CreateBlock,
+  isPaymentThresholdMet,
   resolveAccessView,
   resolveCreateBlock,
 } from "../_lib/key-view";
@@ -94,7 +95,7 @@ export function ApiKeysView({
           email={email}
           hasBalance={balance.amountMinor > 0}
           isEmailVerified={list.access.state !== "email_not_verified"}
-          isPaymentMet={list.access.state !== "purchase_required"}
+          isPaymentMet={isPaymentThresholdMet(list.access)}
           paidText={paidText}
           requiredText={requiredText}
         />

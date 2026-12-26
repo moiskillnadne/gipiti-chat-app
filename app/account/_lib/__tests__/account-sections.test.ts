@@ -66,6 +66,14 @@ describe("buildAccountSectionGroups", () => {
     ]);
   });
 
+  it("leads to the API keys page of the account", () => {
+    // Act
+    const row = rowOf({ apiKeys: apiKeysWith({}) }, "apiKeys");
+
+    // Assert
+    expect(row?.href).toBe("/account/api-keys");
+  });
+
   it.each([
     ["active", "продлится 14 января", "14 января"],
     ["cancelled", "доступ до 14 января", undefined],

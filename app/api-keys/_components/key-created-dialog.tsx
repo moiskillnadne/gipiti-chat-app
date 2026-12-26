@@ -101,11 +101,11 @@ export function KeyCreatedDialog({
           type="button"
         >
           {secretCopy.isCopied ? (
-            <span>
+            <span className={styles.iconLabel}>
               <CheckMarkIcon /> {t("copied")}
             </span>
           ) : (
-            <span>
+            <span className={styles.iconLabel}>
               <CopyIcon /> {t("copy")}
             </span>
           )}

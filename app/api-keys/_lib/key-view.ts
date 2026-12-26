@@ -44,6 +44,18 @@ export const resolveAccessView = (
   }
 };
 
+/**
+ * Whether enough has been paid. The amounts decide when the API sends them: an
+ * unverified account gets `email_not_verified` whatever it has paid.
+ */
+export const isPaymentThresholdMet = ({
+  state,
+  payments,
+}: ApiKeyListDto["access"]): boolean =>
+  payments
+    ? payments.paid.amountMinor >= payments.required.amountMinor
+    : state !== "purchase_required";
+
 /** Why the "create" button is off, or `none` when it works. */
 export type CreateBlock =
   | "none"
