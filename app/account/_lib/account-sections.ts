@@ -25,6 +25,7 @@ export type AccountSectionContext = {
   /** Null when API keys are not on for this user. */
   apiKeys: ApiCardData | null;
   spending: SectionValue | null;
+  now: Date;
   /** Scoped to the `account` namespace. */
   t: TranslateFn;
 };
@@ -41,15 +42,9 @@ type AccountSection = {
   value: (context: AccountSectionContext) => SectionValue | null;
 };
 
-/** A subscription in one of these states has something to manage. */
-const MANAGEABLE_STATES: ReadonlySet<string> = new Set([
-  "active",
-  "cancelled",
-  "past_due",
-]);
-
 const subscriptionValue = ({
   subscription,
+  now,
   t,
 }: AccountSectionContext): SectionValue => {
   const state = subscription?.state;
@@ -59,7 +54,13 @@ const subscriptionValue = ({
   }
 
   if (subscription && (state === "active" || state === "cancelled")) {
-    const date = formatRuDayMonth(new Date(subscription.currentPeriodEnd));
+    const periodEnd = new Date(subscription.currentPeriodEnd);
+    // The renewal has not arrived: no date in the past is announced.
+    if (state === "active" && periodEnd.getTime() <= now.getTime()) {
+      return { text: t("values.awaitingRenewal") };
+    }
+
+    const date = formatRuDayMonth(periodEnd);
 
     return state === "active"
       ? { text: t("values.renews", { date }), shortText: date }
@@ -108,10 +109,7 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
     segment: "subscription",
     icon: RefreshCw,
     group: 1,
-    href: ({ subscription }) =>
-      subscription && MANAGEABLE_STATES.has(subscription.state)
-        ? "/subscription/manage"
-        : "/manage-subscription",
+    href: () => "/account/subscription",
     isAvailable: () => true,
     value: subscriptionValue,
   },
@@ -129,7 +127,7 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
     segment: "api-keys",
     icon: KeyRound,
     group: 2,
-    href: () => "/api-keys",
+    href: () => "/account/api-keys",
     isAvailable: ({ apiKeys }) => apiKeys !== null,
     value: apiKeysValue,
   },

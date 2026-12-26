@@ -43,45 +43,53 @@ export async function ModelsCard({
       {models?.length === 0 && <p className={styles.note}>{t("empty")}</p>}
 
       {groups.length > 0 && (
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th scope="col">{t("colId")}</th>
-              <th className={styles.numeric} scope="col">
-                {t("colInput")}
-              </th>
-              <th className={styles.numeric} scope="col">
-                {t("colOutput")}
-              </th>
-            </tr>
-          </thead>
-          {groups.map((group) => (
-            <tbody key={group.provider ?? "other"}>
-              <tr className={styles.providerRow}>
-                <td colSpan={3}>{providerLabel(group.provider)}</td>
+        <div className={styles.tableScroll}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th scope="col">{t("colId")}</th>
+                <th className={styles.numeric} scope="col">
+                  {t("colInput")}
+                </th>
+                <th className={styles.numeric} scope="col">
+                  {t("colOutput")}
+                </th>
               </tr>
-              {group.models.map((model) => (
-                <tr key={model.id}>
-                  <td>
-                    <span className={styles.idCell}>
-                      <span translate="no">{model.id}</span>
-                      <CopyIdButton
-                        ariaLabel={t("copyAria", { id: model.id })}
-                        value={model.id}
-                      />
-                    </span>
-                  </td>
-                  <td className={styles.numeric}>
-                    {formatMoneyOrDash(model.inputPricePerMillion, minorUnits)}
-                  </td>
-                  <td className={styles.numeric}>
-                    {formatMoneyOrDash(model.outputPricePerMillion, minorUnits)}
-                  </td>
+            </thead>
+            {groups.map((group) => (
+              <tbody key={group.provider ?? "other"}>
+                <tr className={styles.providerRow}>
+                  <td colSpan={3}>{providerLabel(group.provider)}</td>
                 </tr>
-              ))}
-            </tbody>
-          ))}
-        </table>
+                {group.models.map((model) => (
+                  <tr key={model.id}>
+                    <td>
+                      <span className={styles.idCell}>
+                        <span translate="no">{model.id}</span>
+                        <CopyIdButton
+                          ariaLabel={t("copyAria", { id: model.id })}
+                          value={model.id}
+                        />
+                      </span>
+                    </td>
+                    <td className={styles.numeric}>
+                      {formatMoneyOrDash(
+                        model.inputPricePerMillion,
+                        minorUnits
+                      )}
+                    </td>
+                    <td className={styles.numeric}>
+                      {formatMoneyOrDash(
+                        model.outputPricePerMillion,
+                        minorUnits
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+          </table>
+        </div>
       )}
 
       <p className={styles.note}>{t("priceNote")}</p>

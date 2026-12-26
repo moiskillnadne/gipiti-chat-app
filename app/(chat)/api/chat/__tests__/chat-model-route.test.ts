@@ -85,6 +85,9 @@ const {
 vi.mock("@/server/http/is-integrations-enabled", () => ({
   isIntegrationsEnabledForUser: async () => false,
 }));
+vi.mock("@/app/(chat)/api/chat/_lib/load-turn-memory", () => ({
+  loadTurnMemory: vi.fn(async () => null),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/db/connection", () => ({ db: {} }));
 

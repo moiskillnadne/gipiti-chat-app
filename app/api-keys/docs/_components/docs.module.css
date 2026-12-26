@@ -115,6 +115,11 @@
   padding-left: 18px;
 }
 
+/* A table wider than its card scrolls by itself, not the page. */
+.tableScroll {
+  overflow-x: auto;
+}
+
 .table {
   border-collapse: collapse;
   font-size: 13px;
@@ -166,10 +171,12 @@
   text-transform: uppercase;
 }
 
+/* A code is read and copied whole; the table scrolls if it has to. */
 .errorCode {
   font-family: var(--font-mono);
   font-size: 12px;
-  overflow-wrap: anywhere;
+  padding-right: 12px;
+  white-space: nowrap;
 }
 
 .errorStatus {

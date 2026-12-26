@@ -86,6 +86,11 @@ export function formatRuDateTime(date: Date): string {
   return `${RU_DATE_TIME_FULL.format(date)} МСК`;
 }
 
+/** Time of day in Moscow, e.g. "14:30 МСК". */
+export function formatRuTime(date: Date): string {
+  return `${RU_TIME_HM.format(date)} МСК`;
+}
+
 export function formatRuDayMonth(date: Date): string {
   return RU_DATE_DAY_MONTH.format(date);
 }

@@ -203,6 +203,7 @@
 }
 
 .inlineCode {
+  overflow-wrap: anywhere;
   background: var(--paper-2);
   border-radius: 4px;
   font-family: var(--font-mono);
@@ -224,6 +225,13 @@
 
 .copy:hover {
   color: var(--ink);
+}
+
+/* An icon beside its label inside one element: an svg is a block by default. */
+.iconLabel {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
 }
 
 .copy svg {
@@ -581,6 +589,12 @@
   justify-content: space-between;
   margin-top: 6px;
   padding: 9px 12px;
+}
+
+/* A long address wraps and leaves the copy button inside the row. */
+.fieldRow > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .how summary {

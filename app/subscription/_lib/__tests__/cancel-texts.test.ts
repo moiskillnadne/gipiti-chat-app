@@ -46,34 +46,69 @@ describe("parseCancelOutcome", () => {
 describe("pickCancelDoneKeys", () => {
   it.each([
     {
-      input: { outcome: "closed", isPeriodOver: false, hasTopup: true },
+      input: {
+        outcome: "closed",
+        isPeriodOver: false,
+        isRenewalOverdue: false,
+        hasTopup: true,
+      },
       expected: { bodyKey: "doneBodyEnded", fineKey: "doneFineEnded" },
     },
     {
-      input: { outcome: "closed", isPeriodOver: true, hasTopup: false },
+      input: {
+        outcome: "closed",
+        isPeriodOver: true,
+        isRenewalOverdue: false,
+        hasTopup: false,
+      },
       expected: { bodyKey: "doneBodyEndedNoTopup", fineKey: "doneFineEnded" },
     },
     {
-      input: { outcome: "scheduled", isPeriodOver: false, hasTopup: true },
+      input: {
+        outcome: "scheduled",
+        isPeriodOver: false,
+        isRenewalOverdue: false,
+        hasTopup: true,
+      },
       expected: { bodyKey: "doneBody", fineKey: "doneFine" },
     },
     {
-      input: { outcome: "scheduled", isPeriodOver: false, hasTopup: false },
+      input: {
+        outcome: "scheduled",
+        isPeriodOver: false,
+        isRenewalOverdue: false,
+        hasTopup: false,
+      },
       expected: { bodyKey: "doneBodyNoTopup", fineKey: "doneFine" },
     },
     {
-      input: { outcome: "scheduled", isPeriodOver: true, hasTopup: true },
+      input: {
+        outcome: "scheduled",
+        isPeriodOver: true,
+        isRenewalOverdue: false,
+        hasTopup: true,
+      },
       expected: {
         bodyKey: "doneBodyScheduledLate",
         fineKey: "doneFineScheduledLate",
       },
     },
     {
-      input: { outcome: null, isPeriodOver: true, hasTopup: true },
+      input: {
+        outcome: null,
+        isPeriodOver: true,
+        isRenewalOverdue: false,
+        hasTopup: true,
+      },
       expected: { bodyKey: "doneBodyEnded", fineKey: "doneFineEnded" },
     },
     {
-      input: { outcome: null, isPeriodOver: false, hasTopup: true },
+      input: {
+        outcome: null,
+        isPeriodOver: false,
+        isRenewalOverdue: false,
+        hasTopup: true,
+      },
       expected: { bodyKey: "doneBody", fineKey: "doneFine" },
     },
   ] as const)("picks $expected.bodyKey for $input", ({ input, expected }) => {

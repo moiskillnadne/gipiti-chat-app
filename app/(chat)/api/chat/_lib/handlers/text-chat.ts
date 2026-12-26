@@ -181,6 +181,9 @@ function extractPromptText(system: string, messages: ModelMessage[]): string {
   return chunks.join("\n");
 }
 
+const hasMemoryFacts = (memory: ChatTurnContext["memory"]): boolean =>
+  Boolean(memory && memory.account.count + memory.project.count > 0);
+
 /** The turn's cache summary, or undefined when it cannot be built. Never throws. */
 function summarizeCacheUsageSafely(
   steps: readonly { usage: LanguageModelUsage }[]
@@ -239,6 +242,11 @@ function logCacheUsage({
         : null,
       isFinalStepForced: stepCount >= ctx.stepLimit,
       isBalanceForced,
+      ...(ctx.memory && {
+        accountFactCount: ctx.memory.account.count,
+        projectFactCount: ctx.memory.project.count,
+        isMemorySnapshotReused: ctx.memory.isSnapshotReused,
+      }),
     });
   } catch (error) {
     console.warn("[chat-cache] log failed", error);
@@ -296,6 +304,7 @@ async function streamTextTurn(
     chatId: ctx.chatId,
     requestHints: ctx.requestHints,
     projectContext: ctx.projectContext,
+    memory: ctx.memory,
     abortSignal: ctx.turnAbort.signal,
   });
 
@@ -451,6 +460,7 @@ async function streamTextTurn(
   let isBalanceForced = false;
   const holdsPrivateText =
     Boolean(ctx.fileProjectId || ctx.integrations?.length) ||
+    hasMemoryFacts(ctx.memory) ||
     hasIntegrationData(ctx.uiMessages);
 
   watchdog.start();
@@ -513,8 +523,9 @@ async function streamTextTurn(
     },
     tools: chatTools,
     telemetry: buildTextTurnTelemetry(undefined, {
-      // Spans must not carry the text of project files or of connected
-      // services: not the prompt, and not what a tool returned.
+      // Spans must not carry the text of project files, of connected services
+      // or of remembered facts: not the prompt, not what a tool returned, and
+      // not an answer or a tool call, which can repeat them.
       shouldRecordInputs: !(
         hasInlineFileData(chatMessages) || holdsPrivateText
       ),
