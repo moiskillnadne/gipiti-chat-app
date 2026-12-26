@@ -18,6 +18,7 @@ type ProjectChatsProps = {
   isArchived: boolean;
   list: ProjectChatsState;
   onAddChats: (returnFocusTo: HTMLElement) => void;
+  hasMemory: boolean;
 };
 
 /** The chats of the project, newest activity first. */
@@ -26,6 +27,7 @@ export function ProjectChats({
   isArchived,
   list,
   onAddChats,
+  hasMemory,
 }: ProjectChatsProps) {
   const t = useTranslations("projects.home");
   const { moveChat } = useChatMoves();
@@ -119,6 +121,7 @@ export function ProjectChats({
       ) : null}
       <DeleteChatDialog
         isOpen={deletedId !== null}
+        keepsFacts={hasMemory}
         onConfirm={confirmDelete}
         onOpenChange={(isOpen) => {
           if (!isOpen) {

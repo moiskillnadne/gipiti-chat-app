@@ -3,7 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useRef } from "react";
 
-import type { ProjectDto, ProjectFileDto } from "@/client/shared/api/types";
+import type {
+  MemoryDto,
+  ProjectDto,
+  ProjectFileDto,
+} from "@/client/shared/api/types";
+import { useProjectMemoryCount } from "@/components/memory/hooks/use-project-memory-count";
 
 import { useProjectActions } from "../hooks/use-project-actions";
 import { DropOverlay } from "./drop-overlay";
@@ -31,6 +36,8 @@ import { ProjectTitle } from "./project-title";
 type ProjectHomeProps = {
   initialProject: ProjectDto;
   initialFiles: ProjectFileDto[];
+  /** Null while memory is off for the user. */
+  initialMemory: MemoryDto | null;
   isVoiceInputEnabled: boolean;
 };
 
@@ -38,11 +45,13 @@ type ProjectHomeProps = {
 export function ProjectHome({
   initialProject,
   initialFiles,
+  initialMemory,
   isVoiceInputEnabled,
 }: ProjectHomeProps) {
   const router = useRouter();
   const project = useLiveProject(initialProject);
   const chats = useProjectChats(project.id);
+  const memoryCount = useProjectMemoryCount(project.id, initialMemory);
   const fileList = useProjectFileList(project.id, initialFiles);
   const uploads = useProjectUploads(project.id, fileList.add);
   const drop = usePageDrop((files) => {
@@ -88,6 +97,7 @@ export function ProjectHome({
             <ProjectTitle project={project} />
             <ProjectTiles
               fileCount={fileList.files.length}
+              memoryCount={memoryCount}
               onOpenFiles={openFiles}
               onOpenInstructions={openInstructions}
               project={project}
@@ -117,6 +127,7 @@ export function ProjectHome({
               usageCount={project.usageCount}
             />
             <ProjectChats
+              hasMemory={memoryCount !== null}
               isArchived={project.isArchived}
               list={chats}
               onAddChats={addChats}
@@ -125,6 +136,7 @@ export function ProjectHome({
           </div>
           <ProjectAside
             fileList={fileList}
+            memoryCount={memoryCount}
             onOpenFiles={openFiles}
             onOpenInstructions={openInstructions}
             onPick={pickFiles}
