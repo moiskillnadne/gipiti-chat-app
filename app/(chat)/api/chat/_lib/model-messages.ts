@@ -4,6 +4,7 @@ import { attachOfficeContentForModel } from "@/lib/ai/office-extract";
 import { omitUnsupportedPdfs } from "@/lib/ai/pdf-attachments";
 import {
   buildContextMessage,
+  type MemoryContextInput,
   type ProjectContextInput,
   type RequestHints,
 } from "@/lib/ai/prompts";
@@ -33,6 +34,7 @@ type ModelMessagesInput = {
   chatId: string;
   requestHints: RequestHints;
   projectContext: ProjectContextInput | null;
+  memory?: MemoryContextInput | null;
   /** Stops the image downloads and the documents when the turn is stopped. */
   abortSignal?: AbortSignal;
 };
@@ -47,11 +49,12 @@ export async function buildModelMessages({
   chatId,
   requestHints,
   projectContext,
+  memory,
   abortSignal,
 }: ModelMessagesInput): Promise<ModelMessage[]> {
   // Static system prompt + dynamic context as a leading message keeps the
   // system block byte-identical across users so the Gateway cache prefix is
-  // shared. Per-user data (geolocation, project) lives in the leading context
+  // shared. Per-user data (geolocation, memory, project) lives in the leading context
   // message, which must stay byte-stable for the chat.
   // Replace uploaded .docx, presentation and text (.md/.txt/code) attachments
   // with their extracted text so the model can read them (providers only accept images and
@@ -82,6 +85,7 @@ export async function buildModelMessages({
   const contextMessage = buildContextMessage({
     requestHints,
     projectContext,
+    memory,
   });
   const chatMessages = contextMessage
     ? [contextMessage, ...baseMessages]
