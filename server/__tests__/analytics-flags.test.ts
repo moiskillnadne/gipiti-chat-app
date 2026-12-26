@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readAnalyticsFlags } from "@/server/analytics-flags";
 
 const flagMocks = vi.hoisted(() => ({
+  isAccountRedesignEnabled: vi.fn(),
   isApiKeysEnabled: vi.fn(),
   isIntegrationsEnabled: vi.fn(),
   isTopupAltPaymentsEnabled: vi.fn(),
@@ -13,6 +14,7 @@ vi.mock("@/server/flags", () => flagMocks);
 describe("readAnalyticsFlags", () => {
   beforeEach(() => {
     vi.spyOn(console, "error").mockReturnValue(undefined);
+    flagMocks.isAccountRedesignEnabled.mockResolvedValue(false);
     flagMocks.isApiKeysEnabled.mockResolvedValue(true);
     flagMocks.isIntegrationsEnabled.mockResolvedValue(false);
     flagMocks.isTopupAltPaymentsEnabled.mockResolvedValue(false);
@@ -23,6 +25,7 @@ describe("readAnalyticsFlags", () => {
     const flags = await readAnalyticsFlags();
 
     expect(flags).toEqual({
+      isAccountRedesignEnabled: false,
       isApiKeysEnabled: true,
       isIntegrationsEnabled: false,
       isTopupAltPaymentsEnabled: false,
@@ -36,6 +39,7 @@ describe("readAnalyticsFlags", () => {
     const flags = await readAnalyticsFlags();
 
     expect(flags).toEqual({
+      isAccountRedesignEnabled: false,
       isApiKeysEnabled: true,
       isIntegrationsEnabled: false,
       isVoiceInputEnabled: true,

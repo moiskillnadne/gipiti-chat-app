@@ -17,6 +17,11 @@ export type ApiCardData = {
     /** Whether a top-up is possible for this user. */
     canTopUp: boolean;
   } | null;
+  /**
+   * The payment threshold, formatted, while it is not met, whatever else
+   * stands in the way. The account's section list reads it; the card does not.
+   */
+  unmetThresholdText: string | null;
 };
 
 const formatPurchaseProgress = async (
@@ -30,6 +35,18 @@ const formatPurchaseProgress = async (
     requiredText: formatMoney(payments.required, minorUnits),
     canTopUp,
   };
+};
+
+const formatUnmetThreshold = async (
+  payments: ApiKeyListDto["access"]["payments"]
+): Promise<string | null> => {
+  if (!payments || payments.paid.amountMinor >= payments.required.amountMinor) {
+    return null;
+  }
+
+  const minorUnits = await getMinorUnits(payments.required.currencyCode);
+
+  return formatMoney(payments.required, minorUnits);
 };
 
 /**
@@ -67,6 +84,7 @@ export const loadApiCardData = async (): Promise<ApiCardData | null> => {
       activeKeyCount: list.summary.activeCount,
       spentThisMonthText,
       purchaseProgress,
+      unmetThresholdText: await formatUnmetThreshold(payments),
     };
   } catch (error) {
     // Next's own control flow (redirect, not-found, a dynamic bailout) is not a
@@ -78,6 +96,7 @@ export const loadApiCardData = async (): Promise<ApiCardData | null> => {
       activeKeyCount: null,
       spentThisMonthText: null,
       purchaseProgress: null,
+      unmetThresholdText: null,
     };
   }
 };

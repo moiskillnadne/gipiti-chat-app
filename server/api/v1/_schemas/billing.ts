@@ -54,6 +54,15 @@ export const billingListBadRequestDataSchema = z.object({
   reason: openEnum(KNOWN_BILLING_LIST_BAD_REQUEST_REASONS),
 });
 
+/** `data.reason` of a 400 from the monthly spend reads of `/me/billing`. */
+export const KNOWN_BILLING_MONTH_BAD_REQUEST_REASONS = [
+  "invalid_month",
+] as const;
+
+export const billingMonthBadRequestDataSchema = z.object({
+  reason: openEnum(KNOWN_BILLING_MONTH_BAD_REQUEST_REASONS),
+});
+
 const isoDate = z.string().meta({ description: "ISO 8601, UTC." });
 
 export const billingBalanceSchema = z.object({
@@ -148,6 +157,102 @@ export const spendHistorySchema = z.object({
     description: "Total spent on usage over the last seven days.",
   }),
 });
+
+export const KNOWN_SPENDING_TYPES = [
+  "text",
+  "image",
+  "video",
+  "search",
+  "api",
+] as const;
+
+export const KNOWN_SPENDING_ITEM_KINDS = ["chat", "api_key"] as const;
+
+const monthString = z.string().meta({
+  description: "A calendar month by Moscow time (UTC+3), `YYYY-MM`.",
+});
+
+export const spendingInputSchema = z.object({
+  month: z.string().optional().meta({
+    description:
+      "`YYYY-MM`, years 2000 to 2099, by Moscow time. Leave it out for the current month. A future month is empty.",
+  }),
+});
+
+export const spendingSchema = z.object({
+  month: monthString,
+  total: moneySchema,
+  byType: z
+    .array(
+      z.object({
+        type: openEnum(KNOWN_SPENDING_TYPES),
+        amount: moneySchema,
+      })
+    )
+    .meta({
+      description:
+        "Only the types with spend, largest first; the amounts add up to `total`. `api` is everything made through an API key. An image made by a tool inside a text chat is part of `text`.",
+    }),
+  firstMonth: monthString.nullable().meta({
+    description:
+      "The month of the account's earliest spend, `YYYY-MM`; null when it never spent.",
+  }),
+});
+
+export type SpendingDto = z.infer<typeof spendingSchema>;
+
+const count = z.number().int().min(0);
+
+export const spendingItemSchema = z.object({
+  kind: openEnum(KNOWN_SPENDING_ITEM_KINDS),
+  id: z.uuid().nullable().meta({
+    description:
+      "The chat or API key. Null for the deleted ones, which are one item per day and kind.",
+  }),
+  title: z.string().nullable().meta({
+    description:
+      "The chat's title or the key's current name; null when `id` is.",
+  }),
+  modelName: z.string().nullable().meta({
+    description:
+      "Display name of the model used most recently that day, web search aside.",
+  }),
+  amount: moneySchema,
+  counts: z.object({
+    messages: count,
+    images: count,
+    videos: count,
+    searches: count,
+    requests: count.meta({
+      description: "Charged API requests; zero for a chat.",
+    }),
+  }),
+  lastAt: isoDate,
+});
+
+export type SpendingItemDto = z.infer<typeof spendingItemSchema>;
+
+export const spendingDaysSchema = z.object({
+  month: monthString,
+  days: z
+    .array(
+      z.object({
+        date: z.string().meta({
+          description: "A calendar day by Moscow time, `YYYY-MM-DD`.",
+        }),
+        items: z.array(spendingItemSchema).meta({
+          description: "Newest activity first.",
+        }),
+      })
+    )
+    .meta({ description: "Newest day first; only days with spend." }),
+  isTruncated: z.boolean().meta({
+    description:
+      "True when the month has more than 1000 items: only the newest are kept, so the oldest day listed may be incomplete and earlier days may be missing entirely. The full total of the month is in GET /me/billing/spending.",
+  }),
+});
+
+export type SpendingDaysDto = z.infer<typeof spendingDaysSchema>;
 
 export const cardPaymentSchema = z.object({
   id: z.uuid(),

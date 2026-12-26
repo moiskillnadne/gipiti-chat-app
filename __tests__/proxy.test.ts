@@ -151,6 +151,31 @@ describe("proxy without a session", () => {
     }
   );
 
+  it.each([
+    "/account",
+    "/account/subscription",
+    "/account/spending",
+    "/account/spending/operations",
+    "/account/api-keys",
+    "/account/api-keys/docs",
+    "/account/memory",
+    "/account/security",
+  ])("sends an anonymous visitor from %s to the login", async (pathname) => {
+    // Act
+    const response = await proxy(requestTo(pathname));
+
+    // Assert
+    expect(redirectTargetOf(response)).toBe("/login");
+  });
+
+  it("lets an unknown path under /account fall through to a 404", async () => {
+    // Act
+    const response = await proxy(requestTo("/account/nothing"));
+
+    // Assert
+    expect(redirectTargetOf(response)).toBeNull();
+  });
+
   it("does not read the session on a page where it decides nothing", async () => {
     // Act
     const response = await proxy(signedInRequestTo("/legal/terms"));

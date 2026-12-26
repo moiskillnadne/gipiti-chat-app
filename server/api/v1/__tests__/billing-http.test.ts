@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createHandler } from "@/server/api/_kit/create-handler";
 import { v1Router } from "@/server/api/v1/router";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 import { resolveBearerSession } from "@/server/modules/auth/sessions";
 import { getBillingBalance } from "@/server/modules/billing/get-billing-balance";
+import { getMonthlySpending } from "@/server/modules/billing/get-monthly-spending";
+import { getMonthlySpendingDays } from "@/server/modules/billing/get-monthly-spending-days";
 import { getSpendHistory } from "@/server/modules/billing/get-spend-history";
 import { listCardPayments } from "@/server/modules/billing/list-card-payments";
 import { listTransactions } from "@/server/modules/billing/list-transactions";
@@ -66,6 +68,12 @@ vi.mock(
 );
 vi.mock("@/server/modules/billing/get-billing-balance", () => ({
   getBillingBalance: vi.fn(),
+}));
+vi.mock("@/server/modules/billing/get-monthly-spending", () => ({
+  getMonthlySpending: vi.fn(),
+}));
+vi.mock("@/server/modules/billing/get-monthly-spending-days", () => ({
+  getMonthlySpendingDays: vi.fn(),
 }));
 vi.mock("@/server/modules/billing/get-spend-history", () => ({
   getSpendHistory: vi.fn(),
@@ -146,6 +154,17 @@ beforeEach(() => {
     hasMore: false,
   });
   vi.mocked(getSubscriptionSummary).mockResolvedValue(null);
+  vi.mocked(getMonthlySpending).mockResolvedValue({
+    currencyCode: "RUB",
+    totalMinor: 0,
+    byType: [],
+    firstMonth: null,
+  });
+  vi.mocked(getMonthlySpendingDays).mockResolvedValue({
+    currencyCode: "RUB",
+    days: [],
+    isTruncated: false,
+  });
 });
 
 describe("every billing read", () => {
@@ -154,6 +173,8 @@ describe("every billing read", () => {
     "/me/billing/transactions",
     "/me/billing/spend-history",
     "/me/billing/payments",
+    "/me/billing/spending",
+    "/me/billing/spending/days",
     "/me/subscription",
   ])("%s answers 401 to an anonymous caller", async (path) => {
     // Act
@@ -220,7 +241,7 @@ describe("GET /me/billing/spend-history", () => {
         {
           chatId: CHAT_ID,
           title: "Trip plan",
-          model: "GPT-5",
+          modelId: "openai/gpt-6.1-terra",
           messages: 4,
           searches: 1,
           images: 0,
@@ -243,7 +264,7 @@ describe("GET /me/billing/spend-history", () => {
         {
           chatId: CHAT_ID,
           title: "Trip plan",
-          model: "GPT-5",
+          model: "GPT-6.1 Terra",
           messages: 4,
           searches: 1,
           images: 0,
@@ -454,6 +475,168 @@ describe("GET /me/subscription", () => {
       status: "paused",
       state: "paused",
       billingPeriod: "quarterly",
+    });
+  });
+});
+
+describe("GET /me/billing/spending", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("returns the total, the types as money and the first month", async () => {
+    // Arrange
+    vi.mocked(getMonthlySpending).mockResolvedValue({
+      currencyCode: "RUB",
+      totalMinor: 1500,
+      byType: [
+        { type: "api", amountMinor: 1000 },
+        { type: "text", amountMinor: 500 },
+      ],
+      firstMonth: "2026-01",
+    });
+
+    // Act
+    const response = await get("/me/billing/spending?month=2026-03");
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      month: "2026-03",
+      total: { amountMinor: 1500, currencyCode: "RUB" },
+      byType: [
+        { type: "api", amount: { amountMinor: 1000, currencyCode: "RUB" } },
+        { type: "text", amount: { amountMinor: 500, currencyCode: "RUB" } },
+      ],
+      firstMonth: "2026-01",
+    });
+    expect(getMonthlySpending).toHaveBeenCalledWith({
+      userId: USER_ID,
+      range: {
+        from: new Date("2026-02-28T21:00:00.000Z"),
+        to: new Date("2026-03-31T21:00:00.000Z"),
+      },
+    });
+  });
+
+  it.each(["/me/billing/spending", "/me/billing/spending/days"])(
+    "%s takes the current Moscow month by default",
+    async (path) => {
+      // Arrange: already January in Moscow, still December in UTC
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-31T21:30:00.000Z"));
+
+      // Act
+      const response = await get(path);
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ month: "2027-01" });
+      const service = path.endsWith("/days")
+        ? getMonthlySpendingDays
+        : getMonthlySpending;
+      expect(service).toHaveBeenCalledExactlyOnceWith({
+        userId: USER_ID,
+        range: {
+          from: new Date("2026-12-31T21:00:00.000Z"),
+          to: new Date("2027-01-31T21:00:00.000Z"),
+        },
+      });
+    }
+  );
+
+  it.each(["/me/billing/spending", "/me/billing/spending/days"])(
+    "%s answers 400 invalid_month to anything but YYYY-MM",
+    async (path) => {
+      for (const month of [
+        "2026-13",
+        "2026-00",
+        "2026-3",
+        "1999-01",
+        "2026-03-01",
+        "march",
+        "",
+      ]) {
+        // Act
+        const response = await get(`${path}?month=${month}`);
+
+        // Assert
+        expect(response.status).toBe(400);
+        expect(((await response.json()) as ErrorBody).data?.reason).toBe(
+          "invalid_month"
+        );
+      }
+      expect(getMonthlySpending).not.toHaveBeenCalled();
+      expect(getMonthlySpendingDays).not.toHaveBeenCalled();
+    }
+  );
+});
+
+describe("GET /me/billing/spending/days", () => {
+  it("returns the days with their items, money and counts", async () => {
+    // Arrange
+    vi.mocked(getMonthlySpendingDays).mockResolvedValue({
+      currencyCode: "RUB",
+      days: [
+        {
+          date: "2026-03-04",
+          items: [
+            {
+              kind: "chat",
+              id: CHAT_ID,
+              title: "Trip plan",
+              modelId: "openai/gpt-6.1-terra",
+              amountMinor: 700,
+              messages: 2,
+              images: 0,
+              videos: 0,
+              searches: 1,
+              requests: 0,
+              lastAt: CREATED_AT,
+            },
+          ],
+        },
+      ],
+      isTruncated: true,
+    });
+
+    // Act
+    const response = await get("/me/billing/spending/days?month=2026-03");
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      month: "2026-03",
+      days: [
+        {
+          date: "2026-03-04",
+          items: [
+            {
+              kind: "chat",
+              id: CHAT_ID,
+              title: "Trip plan",
+              modelName: "GPT-6.1 Terra",
+              amount: { amountMinor: 700, currencyCode: "RUB" },
+              counts: {
+                messages: 2,
+                images: 0,
+                videos: 0,
+                searches: 1,
+                requests: 0,
+              },
+              lastAt: CREATED_AT.toISOString(),
+            },
+          ],
+        },
+      ],
+      isTruncated: true,
+    });
+    expect(getMonthlySpendingDays).toHaveBeenCalledExactlyOnceWith({
+      userId: USER_ID,
+      range: {
+        from: new Date("2026-02-28T21:00:00.000Z"),
+        to: new Date("2026-03-31T21:00:00.000Z"),
+      },
     });
   });
 });

@@ -6,6 +6,7 @@ import { isRolledBackByServer } from "@/server/db/server-rejected-error";
 import { isUniqueViolationOf } from "@/server/db/unique-violation";
 import type { GatewayHttpClient } from "@/server/integrations/ai-gateway/gateway-http";
 import { chargeUsage } from "@/server/modules/billing/balance";
+import { GENERATION_REFERENCE_TYPE } from "@/server/modules/billing/usage-debit-kind";
 import type { RequestHolds } from "@/server/modules/public-api/request-holds";
 import { mayTakeApiDebt } from "@/server/modules/subscription/may-take-api-debt";
 
@@ -28,8 +29,6 @@ export const DEFAULT_LOOKUP_SCHEDULE: LookupSchedule = {
 
 /** The widest reference id the `Transaction` column holds. */
 export const MAX_REFERENCE_ID_LENGTH = 128;
-/** The reference type of a charge made for one gateway generation. */
-export const GENERATION_REFERENCE_TYPE = "gateway_generation";
 /** The unique index that stops a second charge of one generation. */
 export const GENERATION_REFERENCE_INDEX =
   "transaction_generation_reference_unique_idx";
