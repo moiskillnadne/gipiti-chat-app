@@ -18,6 +18,7 @@ import { integrationTools } from "@/lib/ai/tools/integration-tools";
 import { readProjectFile } from "@/lib/ai/tools/read-project-file";
 import { webSearch } from "@/lib/ai/tools/web-search";
 import { withSafeToolErrors } from "@/lib/ai/tools/with-safe-tool-errors";
+import { hasIntegrationData } from "@/lib/messages/integration-data";
 import type { ChatTurnContext } from "./context";
 
 /**
@@ -46,11 +47,12 @@ export function buildChatTools(
     return;
   }
   const integrations = ctx.integrations ?? [];
-  // Built for a user with connected services only: every other turn runs the
-  // tools exactly as they are.
+  const messages = ctx.uiMessages ?? [];
+  // Also after the last service is disconnected: what it returned is still in
+  // the chat. Every other turn runs the tools exactly as they are.
   const urlGuard =
-    integrations.length > 0
-      ? createOutboundUrlGuard(ctx.uiMessages ?? [])
+    integrations.length > 0 || hasIntegrationData(messages)
+      ? createOutboundUrlGuard(messages)
       : undefined;
 
   const tools = withSafeToolErrors(
