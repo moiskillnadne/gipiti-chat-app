@@ -53,16 +53,21 @@ export const meBillingRouter = {
           throw errors.BAD_REQUEST({ data: { reason: "invalid_cursor" } });
         }
 
-        const page = await listTransactions({
-          userId: context.principal.userId,
-          limit: input.limit,
-          after: decoded?.position ?? null,
-          source: input.source,
-        });
+        const [page, resolveText] = await Promise.all([
+          listTransactions({
+            userId: context.principal.userId,
+            limit: input.limit,
+            after: decoded?.position ?? null,
+            source: input.source,
+          }),
+          getTranslations(MODEL_TEXT_NAMESPACE),
+        ]);
         const lastTransaction = page.transactions.at(-1);
 
         return {
-          items: page.transactions.map(toTransactionDto),
+          items: page.transactions.map((row) =>
+            toTransactionDto(row, resolveText)
+          ),
           nextCursor:
             page.hasMore && lastTransaction
               ? encodeCursor({

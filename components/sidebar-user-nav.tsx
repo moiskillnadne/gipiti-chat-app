@@ -4,7 +4,7 @@ import { LogOut } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { User } from "next-auth";
-import { signOut, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { undoToast } from "@/components/memory/hooks/memory-stores";
 import {
   OVERFLOW_TOOLTIP_CONTENT_CLASS,
@@ -12,7 +12,7 @@ import {
 } from "@/hooks/use-overflow-tooltip";
 import { useTranslations } from "@/lib/i18n/translate";
 import { HelpIcon, LoaderIcon } from "./icons";
-import { toast } from "./toast";
+import { signOutToLogin } from "./sign-out-to-login";
 import { useSidebar } from "./ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
@@ -46,17 +46,12 @@ export function SidebarUserNav({ user }: { user: User }) {
       : t("navigation.planFree");
   const displayName = user.email ?? t("navigation.account");
 
+  // The button is not rendered while the session is loading; an
+  // "unauthenticated" tab may still hold a valid cookie, so it may sign out.
   const handleSignOut = async (): Promise<void> => {
-    if (status !== "authenticated") {
-      toast({
-        type: "error",
-        description: t("navigation.checkingAuthStatus"),
-      });
-      return;
-    }
     // A fact still waiting for its "undo" must be deleted with the session.
     await undoToast.commit();
-    await signOut({ redirectTo: "/login" });
+    await signOutToLogin();
   };
 
   return (
