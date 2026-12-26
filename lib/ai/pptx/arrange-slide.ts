@@ -73,10 +73,64 @@ const widenHeader = (slide: DeckSlide): DeckSlide => {
   };
 };
 
-/** The slides that show one slide of the model, each with a single layout. */
-export const arrangeSlide = (slide: DeckSlide): DeckSlide[] => {
+const LIST_LAYOUTS = new Set<DeckSlide["layout"]>([
+  "bullets",
+  "two_columns",
+  "image",
+]);
+
+export const isSideAsked = ({ imagePosition }: DeckSlide): boolean =>
+  imagePosition === "left" || imagePosition === "right";
+
+/**
+ * The one slide that shows the image beside the slide's only list, or null
+ * when no side was asked or the content does not allow it. The title of the
+ * column the list came from stays over it, as `leftTitle`.
+ */
+const combineWithImage = (slide: DeckSlide): DeckSlide | null => {
+  if (
+    !(isSideAsked(slide) && slide.imageUrl && LIST_LAYOUTS.has(slide.layout))
+  ) {
+    return null;
+  }
+  const columns = [
+    { items: slide.bullets, title: undefined },
+    { items: slide.leftBullets, title: slide.leftTitle },
+    { items: slide.rightBullets, title: slide.rightTitle },
+  ];
+  const lists = columns.filter((column) => hasItems(column.items));
+  // A title over an empty column would be lost.
+  const hasStrayTitle = columns.some(
+    (column) => column.title && !hasItems(column.items)
+  );
+  if (lists.length !== 1 || hasStrayTitle) {
+    return null;
+  }
+  const [{ items, title }] = lists;
+  return {
+    ...slide,
+    layout: "image",
+    bullets: items,
+    leftTitle: title,
+    leftBullets: undefined,
+    rightTitle: undefined,
+    rightBullets: undefined,
+  };
+};
+
+/**
+ * The slides that show one slide of the model, each with a single layout. An
+ * image slide that keeps `bullets` shows them beside the image.
+ */
+export const arrangeSlide = (source: DeckSlide): DeckSlide[] => {
+  const combined = combineWithImage(source);
+  const isCombined = combined !== null;
+  const slide = combined ?? source;
   const extras = BLOCK_LAYOUTS.filter(
-    (layout) => layout !== slide.layout && HAS_BLOCK[layout](slide)
+    (layout) =>
+      layout !== slide.layout &&
+      !(isCombined && layout === "bullets") &&
+      HAS_BLOCK[layout](slide)
   );
   // Nothing of its own to show: the first extra content takes its place.
   const isReplaced =
@@ -98,6 +152,15 @@ export const arrangeSlide = (slide: DeckSlide): DeckSlide[] => {
   );
   return parts.map((part, index) => {
     const own = index === captioned ? part : { ...part, caption: undefined };
+    if (own.layout === "image" && !isCombined) {
+      // With other content on other slides, a side would leave half empty.
+      return {
+        ...own,
+        bullets: undefined,
+        leftTitle: undefined,
+        imagePosition: parts.length > 1 ? undefined : own.imagePosition,
+      };
+    }
     return own.layout === "table" ? widenHeader(own) : own;
   });
 };

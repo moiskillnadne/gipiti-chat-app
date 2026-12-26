@@ -25,6 +25,7 @@ import {
 } from "./deck-schema";
 import { MIN_TABLE_BODY_LINES } from "./fit-table";
 import { fitsBox } from "./fit-text";
+import { resolveFont } from "./fonts";
 import { planPages, type SlidePage } from "./plan-pages";
 import { toXmlSafeText } from "./sanitize-text";
 
@@ -178,11 +179,15 @@ const findDeckSizeProblems = (deck: Deck): string[] => {
 };
 
 /** A text or table header that cannot be drawn in its place. */
-const findPageProblems = (page: SlidePage): string[] => {
+const findPageProblems = (page: SlidePage, widthFactor: number): string[] => {
   const problems = [{ ...page.title, role: "title" }, ...page.texts]
     .filter(
       ({ text, rect, fontSize }) =>
-        !fitsBox(text, { width: rect.w, height: rect.h }, fontSize)
+        !fitsBox(
+          text,
+          { width: rect.w / widthFactor, height: rect.h },
+          fontSize
+        )
     )
     .map(({ role }) => `the ${role} does not fit the slide; shorten it`);
   if (page.table && page.table.bodyLines < MIN_TABLE_BODY_LINES) {
@@ -196,7 +201,10 @@ const findPlanProblems = (
   skipped: ReadonlySet<number>
 ): string[] => {
   const pages = planPages(deck, skipped);
-  const problems = [...new Set(pages.flatMap(findPageProblems))];
+  const { widthFactor } = resolveFont(deck.font);
+  const problems = [
+    ...new Set(pages.flatMap((page) => findPageProblems(page, widthFactor))),
+  ];
   return pages.length > MAX_OUTPUT_PAGES
     ? [
         `The content would take more than ${MAX_OUTPUT_PAGES} slides. ` +

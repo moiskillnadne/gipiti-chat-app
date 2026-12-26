@@ -1,4 +1,5 @@
 import z from "zod/v4";
+import { COLUMN_SPLITS } from "./geometry";
 import { normalizeDeckInput } from "./normalize-input";
 
 // The limits are checked by `findDeckProblems`, not by the schema: some
@@ -32,10 +33,23 @@ export const SLIDE_LAYOUTS = [
   "image",
 ] as const;
 
+export const ALIGNMENTS = ["left", "center", "right"] as const;
+export const IMAGE_POSITIONS = ["full", "left", "right"] as const;
+
 export const THEME_NAMES = ["light", "dark", "color"] as const;
 export const CHART_TYPES = ["bar", "line", "pie"] as const;
 
 const bulletList = z.array(z.string()).optional();
+const color = z.string().optional();
+const size = z.number().optional();
+
+// The provider is told the choices, but another value does not refuse the
+// deck: it is ignored and reported.
+const choice = (values: readonly string[]) =>
+  z
+    .string()
+    .meta({ enum: [...values] })
+    .optional();
 
 // One flat object for every layout on purpose: some providers handle unions in
 // tool schemas badly. What each layout needs is checked by `findDeckProblems`.
@@ -59,6 +73,18 @@ const slideSchema = z.object({
   imageUrl: z.string().optional().describe("image slide"),
   caption: z.string().optional().describe("table, chart and image slides"),
   notes: z.string().optional().describe("speaker notes"),
+  titleSize: size.describe("points"),
+  textSize: size.describe("points"),
+  align: choice(ALIGNMENTS),
+  backgroundColor: color.describe(
+    "this slide only; text stays readable by itself"
+  ),
+  titleColor: color,
+  textColor: color,
+  imagePosition: choice(IMAGE_POSITIONS).describe(
+    "left|right: that side, bullets on the other"
+  ),
+  columns: choice(COLUMN_SPLITS).describe("column widths"),
 });
 
 const deckObjectSchema = z.object({
@@ -67,6 +93,10 @@ const deckObjectSchema = z.object({
     .enum(THEME_NAMES)
     .optional()
     .describe("light unless the user asks for another look"),
+  accentColor: color.describe("hex, like every colour"),
+  backgroundColor: color,
+  textColor: color,
+  font: z.string().optional().describe("font name"),
   slides: z.array(slideSchema).describe(`1 to ${MAX_SLIDES} slides`),
 });
 

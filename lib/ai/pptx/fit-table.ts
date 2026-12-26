@@ -1,6 +1,7 @@
 import {
   countWrappedLines,
   type FontRange,
+  hasBrokenWord,
   lineHeightInches,
   splitLongText,
   widthInEm,
@@ -13,6 +14,8 @@ export const TABLE_CELL_MARGIN = 0.1;
 export const MIN_TABLE_BODY_LINES = 4;
 
 const TABLE_FONT: FontRange = { max: 20, min: 12 };
+/** A size the user asked for may be reduced down to this. */
+const MIN_REQUESTED_FONT = 10;
 const FONT_SIZE_STEP = 2;
 /** Column widths follow the longest cell, within these character counts. */
 const MIN_COLUMN_WEIGHT = 8;
@@ -40,6 +43,10 @@ type TableInput = {
   height: number;
   /** Stops after this many pages plus one. */
   maxPages?: number;
+  /** A size asked for, instead of the one chosen here. */
+  requestedSize?: number;
+  /** How much wider than Arial the font sets text. */
+  widthFactor?: number;
 };
 
 const longestLine = (cell: string): number =>
@@ -133,9 +140,17 @@ export const estimateRowHeight = (
 /** A row taller than a slide goes on as several rows, keeping every word. */
 const splitTallRow = (
   row: string[],
-  columnWidths: number[],
-  fontSize: number,
-  height: number
+  {
+    columnWidths,
+    fontSize,
+    height,
+    maxParts,
+  }: {
+    columnWidths: number[];
+    fontSize: number;
+    height: number;
+    maxParts: number;
+  }
 ): string[][] => {
   if (estimateRowHeight(row, columnWidths, fontSize) <= height) {
     return [row];
@@ -147,7 +162,8 @@ const splitTallRow = (
         width: columnWidths[column] - 2 * TABLE_CELL_MARGIN,
         height: height - 2 * TABLE_CELL_MARGIN,
       },
-      fontSize
+      fontSize,
+      maxParts
     )
   );
   const partCount = Math.max(...cells.map((parts) => parts.length));
@@ -183,7 +199,15 @@ const paginateAt = (
   let heights = [headerHeight];
   let usedHeight = 0;
   for (const row of rows.flatMap((entry) =>
-    splitTallRow(entry, columnWidths, fontSize, bodyHeight)
+    splitTallRow(entry, {
+      columnWidths,
+      fontSize,
+      height: bodyHeight,
+      // A page takes this many rows at most, so a row cut short at this many
+      // parts still fills more than `maxPages`. Parts of a cell can be as
+      // small as a line, so one part per page would not be enough.
+      maxParts: (maxPages + 1) * MAX_TABLE_ROWS_PER_SLIDE,
+    })
   )) {
     const next = estimateRowHeight(row, columnWidths, fontSize);
     const isFull =
@@ -208,18 +232,31 @@ const paginateAt = (
   return { ...table, pages, rowHeights };
 };
 
-/**
- * Split the body rows over slides, each of which repeats the header. The font
- * is the largest that takes no more slides than the smallest one and breaks no
- * word. Short rows are padded to the header's length.
- */
-export const paginateTable = (input: TableInput): TablePages => {
-  const { header, rows, maxPages = Number.POSITIVE_INFINITY } = input;
-  const padded = {
-    ...input,
-    rows: rows.map((row) => header.map((_, column) => row[column] ?? "")),
-  };
-  const smallest = paginateAt(TABLE_FONT.min, padded, maxPages);
+/** The asked size, or the nearest one below it that leaves room for rows. */
+const paginateRequested = (
+  input: TableInput,
+  requestedSize: number,
+  maxPages: number
+): TablePages => {
+  for (
+    let size = requestedSize;
+    size >= MIN_REQUESTED_FONT;
+    size -= FONT_SIZE_STEP
+  ) {
+    const table = paginateAt(size, input, maxPages);
+    if (table.bodyLines >= MIN_TABLE_BODY_LINES) {
+      return table;
+    }
+  }
+  return paginateAt(MIN_REQUESTED_FONT, input, maxPages);
+};
+
+const chooseSize = (input: TableInput): TablePages => {
+  const { requestedSize, maxPages = Number.POSITIVE_INFINITY } = input;
+  if (requestedSize !== undefined) {
+    return paginateRequested(input, requestedSize, maxPages);
+  }
+  const smallest = paginateAt(TABLE_FONT.min, input, maxPages);
   if (smallest.bodyLines < MIN_TABLE_BODY_LINES) {
     return smallest;
   }
@@ -228,7 +265,7 @@ export const paginateTable = (input: TableInput): TablePages => {
     size > TABLE_FONT.min;
     size -= FONT_SIZE_STEP
   ) {
-    const larger = paginateAt(size, padded, smallest.pages.length);
+    const larger = paginateAt(size, input, smallest.pages.length);
     if (
       larger.isWordSafe &&
       larger.bodyLines >= MIN_TABLE_BODY_LINES &&
@@ -238,4 +275,42 @@ export const paginateTable = (input: TableInput): TablePages => {
     }
   }
   return smallest;
+};
+
+const hasBrokenCell = (
+  rows: string[][],
+  { columnWidths, fontSize }: TablePages
+): boolean =>
+  columnWidths.some((columnWidth, column) =>
+    hasBrokenWord(
+      rows.map((row) => row[column] ?? ""),
+      columnWidth - 2 * TABLE_CELL_MARGIN,
+      fontSize
+    )
+  );
+
+/**
+ * Split the body rows over slides, each of which repeats the header. The font
+ * is the largest that takes no more slides than the smallest one and breaks no
+ * word, unless a size was asked for. Short rows are padded to the header's
+ * length.
+ */
+export const paginateTable = (
+  input: TableInput
+): TablePages & { hasBrokenWords: boolean } => {
+  const { header, rows, width, widthFactor = 1 } = input;
+  // A wider font fits a table like Arial fits a narrower one.
+  const table = chooseSize({
+    ...input,
+    width: width / widthFactor,
+    rows: rows.map((row) => header.map((_, column) => row[column] ?? "")),
+  });
+  return {
+    ...table,
+    // Only an asked size breaks words where a smaller one might not.
+    hasBrokenWords:
+      input.requestedSize !== undefined &&
+      hasBrokenCell([header, ...rows], table),
+    columnWidths: table.columnWidths.map((value) => value * widthFactor),
+  };
 };
