@@ -47,7 +47,7 @@ export function SidebarUserNav({ user }: { user: User }) {
 
   // The button is not rendered while the session is loading; an
   // "unauthenticated" tab may still hold a valid cookie, so it may sign out.
-  const handleSignOut = () => {
+  const handleSignOut = (): void => {
     signOutToLogin();
   };
 

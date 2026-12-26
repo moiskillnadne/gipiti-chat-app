@@ -1,5 +1,6 @@
 import { signOut } from "next-auth/react";
 
+import { undoToast } from "@/components/memory/hooks/memory-stores";
 import { getTranslations } from "@/lib/i18n/translate";
 import { toast } from "./toast";
 
@@ -9,6 +10,8 @@ import { toast } from "./toast";
  */
 export const signOutToLogin = async (): Promise<boolean> => {
   try {
+    // A fact still waiting for its "undo" must be deleted with the session.
+    await undoToast.commit();
     await signOut({ redirectTo: "/login" });
     return true;
   } catch (error) {

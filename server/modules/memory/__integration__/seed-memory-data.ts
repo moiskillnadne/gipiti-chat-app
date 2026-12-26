@@ -87,6 +87,13 @@ export const seedScene = async (): Promise<Scene> => {
   return { userId, projectId, memoryId, chatId, messageId, messageAt };
 };
 
+const HOUR_MS = 60 * 60_000;
+let nextFactCreatedAt = Date.now() - HOUR_MS;
+
+/**
+ * Facts are listed by `createdAt`, then by a random id: each gets a time of its
+ * own, so that two seeded within a millisecond keep the order they were seeded.
+ */
 export const seedFact = async ({
   memoryId,
   text,
@@ -100,6 +107,7 @@ export const seedFact = async ({
   sourceChatId?: string | null;
   sourceMessageId?: string | null;
 }): Promise<string> => {
+  nextFactCreatedAt += 1;
   const [row] = await db
     .insert(memoryFact)
     .values({
@@ -109,7 +117,7 @@ export const seedFact = async ({
       origin,
       sourceChatId,
       sourceMessageId,
-      createdAt: new Date(),
+      createdAt: new Date(nextFactCreatedAt),
       updatedAt: new Date(),
     })
     .returning({ id: memoryFact.id });

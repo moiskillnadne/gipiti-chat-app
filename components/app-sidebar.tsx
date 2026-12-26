@@ -19,17 +19,20 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useNewChat } from "@/components/use-new-chat";
+import { MemoryFlagProvider } from "@/contexts/memory-flag-context";
 import { useTranslations } from "@/lib/i18n/translate";
 
 export function AppSidebar({
   user,
   userNav,
   deleteAllChats,
+  memoryNavItem,
 }: {
   user: User | undefined;
-  /** Both come from the server, which knows whether the new account is on. */
+  /** All three come from the server, which knows what is on for the user. */
   userNav: ReactNode;
   deleteAllChats: ReactNode;
+  memoryNavItem?: ReactNode;
 }) {
   const t = useTranslations("chat.sidebar");
   const tProjects = useTranslations("projects");
@@ -39,8 +42,7 @@ export function AppSidebar({
   const openNewChat = useNewChat();
 
   return (
-    // biome-ignore lint/complexity/noUselessFragments: feat/memory-screen puts a provider here; re-indenting the file would make the two clash.
-    <>
+    <MemoryFlagProvider>
       <Sidebar className="group-data-[side=left]:border-r-0">
         <SidebarHeader className="px-3 pt-4 pb-2">
           <div className="flex items-center justify-between">
@@ -93,6 +95,7 @@ export function AppSidebar({
                 <span>{tPrompts("managePrompts")}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
+            {user ? memoryNavItem : null}
           </SidebarMenu>
         </div>
 
@@ -103,6 +106,6 @@ export function AppSidebar({
 
         <SidebarFooter className="p-0">{user ? userNav : null}</SidebarFooter>
       </Sidebar>
-    </>
+    </MemoryFlagProvider>
   );
 }

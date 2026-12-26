@@ -10,13 +10,21 @@ const isOfScope = ({ userId, projectId }: MemoryScope): SQL | undefined =>
     projectId ? eq(memory.projectId, projectId) : isNull(memory.projectId)
   );
 
+export const findMemory = async (
+  scope: MemoryScope,
+  executor: DatabaseExecutor = db
+): Promise<Memory | undefined> => {
+  const [row] = await executor.select().from(memory).where(isOfScope(scope));
+  return row;
+};
+
 /** The row of this memory, made now when there is none. */
 export const ensureMemory = async (
   scope: MemoryScope,
   executor: DatabaseExecutor = db
 ): Promise<Memory> => {
   await executor.insert(memory).values(scope).onConflictDoNothing();
-  const [row] = await executor.select().from(memory).where(isOfScope(scope));
+  const row = await findMemory(scope, executor);
   if (!row) {
     throw new Error("The memory row is missing after its insert");
   }

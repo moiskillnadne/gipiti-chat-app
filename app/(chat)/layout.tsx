@@ -3,6 +3,7 @@ import { SessionProvider } from "next-auth/react";
 import { Suspense } from "react";
 import { AccountRedesignSwitch } from "@/app/_components/account-redesign-switch";
 import { AnalyticsIdentityLoader } from "@/app/_components/analytics-identity-loader";
+import { MemoryNavLoader } from "@/app/_components/memory-nav-loader";
 import { SidebarAccountLink } from "@/app/account/_components/sidebar-account-link";
 import { AppSidebar } from "@/components/app-sidebar";
 import { DataStreamProvider } from "@/components/data-stream-provider";
@@ -61,6 +62,11 @@ export default async function Layout({
                           off={<DeleteAllChatsButton />}
                           on={null}
                         />
+                      </Suspense>
+                    }
+                    memoryNavItem={
+                      <Suspense fallback={null}>
+                        <MemoryNavLoader />
                       </Suspense>
                     }
                     user={session?.user}
