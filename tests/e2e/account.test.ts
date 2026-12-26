@@ -16,7 +16,7 @@ import {
 
 const LOGIN_URL_REGEX = /\/login/;
 const PURCHASE_URL_REGEX = /\/manage-subscription$/;
-const MANAGE_URL_REGEX = /\/subscription\/manage$/;
+const ACCOUNT_SUBSCRIPTION_URL_REGEX = /\/account\/subscription$/;
 const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1280, height: 860 };
@@ -94,11 +94,11 @@ test.describe("Account home", () => {
     expect(body).not.toContain("Можно получить ещё");
     await expect(sectionLink(page, "Расходы")).toHaveAttribute(
       "href",
-      "/subscription/usage"
+      "/account/spending"
     );
     await expect(sectionLink(page, "Подписка")).toHaveAttribute(
       "href",
-      "/subscription/manage"
+      "/account/subscription"
     );
     await expect(sectionLink(page, "API-ключи")).toContainText("после оплат");
     await expect(page.getByRole("main")).toHaveCount(1);
@@ -128,7 +128,7 @@ test.describe("Account home", () => {
     expect(body).toContain("Дополнительные 909,89 ₽ останутся на балансе.");
     expect(body).toContain("доступ до 15 марта");
     await page.getByRole("link", { name: "Возобновить" }).click();
-    await expect(page).toHaveURL(MANAGE_URL_REGEX);
+    await expect(page).toHaveURL(ACCOUNT_SUBSCRIPTION_URL_REGEX);
   });
 
   test("a failed payment leads, and the top-up button steps back", async ({
@@ -167,7 +167,7 @@ test.describe("Account home", () => {
     await expect(sectionLink(page, "Подписка")).toContainText("не подключена");
     await expect(sectionLink(page, "Подписка")).toHaveAttribute(
       "href",
-      "/manage-subscription"
+      "/account/subscription"
     );
   });
 
@@ -179,8 +179,10 @@ test.describe("Account home", () => {
     });
     await openAccount(page, email);
 
-    await expect(page.getByTestId("pool-bar")).toBeVisible();
-    await expect(page.getByTestId("pool-bar").locator("span")).toHaveCount(0);
+    await expect(page.getByRole("main").getByTestId("pool-bar")).toBeVisible();
+    await expect(
+      page.getByRole("main").getByTestId("pool-bar").locator("span")
+    ).toHaveCount(0);
     await expect(
       page.getByText("Сообщения, поиск и генерация недоступны.")
     ).toBeVisible();
@@ -198,7 +200,7 @@ test.describe("Account home", () => {
     expect(body).toContain("−125");
     expect(body).toContain("Долг по API: 125,50 ₽.");
     expect(body).toContain("Сообщения, поиск и генерация недоступны.");
-    await expect(page.getByTestId("pool-bar")).toHaveCount(0);
+    await expect(page.getByRole("main").getByTestId("pool-bar")).toHaveCount(0);
   });
 
   test("a new user is offered the bonuses", async ({ page }) => {
@@ -279,13 +281,17 @@ test.describe("Account home", () => {
     await expect(heading).toBeVisible();
     await expect(backToChat).toBeVisible();
     await expect(desktopBack).toBeHidden();
-    await expect(page.getByTestId("account-content")).toBeHidden();
+    await expect(
+      page.getByRole("main").getByTestId("account-content")
+    ).toBeHidden();
 
     await page.setViewportSize(DESKTOP);
 
     await expect(desktopBack).toBeVisible();
     await expect(backToChat).toBeHidden();
-    await expect(page.getByTestId("account-content")).toBeAttached();
+    await expect(
+      page.getByRole("main").getByTestId("account-content")
+    ).toBeAttached();
     await expect(page.getByRole("navigation")).toBeVisible();
     await expect(topUpButtons(page)).toHaveCount(1);
   });

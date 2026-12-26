@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -11,6 +10,7 @@ import { CheckIcon, XIcon } from "../../_components/icons";
 import tu from "../../_components/top-up.module.css";
 import styles from "./manage.module.css";
 import type { ResumeDialogData } from "./manage-types";
+import { useRefreshAfterSuccess } from "./use-refresh-after-success";
 
 const SUBSCRIBE_HREF = "/manage-subscription";
 
@@ -32,14 +32,17 @@ type ResumeDialogProps = {
   data: ResumeDialogData;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Where the focus goes on close, for a caller without a dialog trigger. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 export function ResumeDialog({
   data,
   isOpen,
   onOpenChange,
+  onCloseAutoFocus,
 }: ResumeDialogProps) {
-  const router = useRouter();
+  const { markSucceeded, refreshIfPending } = useRefreshAfterSuccess();
   const isMobile = useIsMobile();
   const t = useTranslations("auth.subscription.manage.resume");
   const tManage = useTranslations("auth.subscription.manage");
@@ -56,14 +59,11 @@ export function ResumeDialog({
         return;
       }
       onOpenChange(false);
-      if (stage.name === "done") {
-        // Subscription resumed — re-render the page behind the dialog.
-        // Deferred until close so the dialog is not unmounted mid-flow.
-        router.refresh();
-      }
+      // Deferred until close so the dialog is not unmounted mid-flow.
+      refreshIfPending();
       setStage(INITIAL_STAGE);
     },
-    [onOpenChange, router, stage]
+    [onOpenChange, refreshIfPending, stage]
   );
 
   const handleConfirm = useCallback(async () => {
@@ -71,6 +71,7 @@ export function ResumeDialog({
     try {
       const res = await fetch("/api/subscription/resume", { method: "POST" });
       if (res.ok) {
+        markSucceeded();
         setStage({ name: "done" });
         return;
       }
@@ -82,7 +83,7 @@ export function ResumeDialog({
     } catch {
       setStage({ name: "confirm", isSubmitting: false, error: "generic" });
     }
-  }, []);
+  }, [markSucceeded]);
 
   const contentClass = isMobile
     ? "top-auto bottom-0 left-0 w-full max-w-none translate-x-0 translate-y-0 rounded-t-[20px] rounded-b-none data-[state=open]:slide-in-from-bottom-full data-[state=closed]:slide-out-to-bottom-full"
@@ -98,7 +99,11 @@ export function ResumeDialog({
 
   return (
     <Dialog onOpenChange={handleOpenChange} open={isOpen}>
-      <DialogContent aria-describedby={undefined} className={contentClass}>
+      <DialogContent
+        aria-describedby={undefined}
+        className={contentClass}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogTitle className="sr-only">
           {stage.name === "done" ? t("doneTitle") : t("title")}
         </DialogTitle>
@@ -168,7 +173,10 @@ export function ResumeDialog({
               </div>
               <h4 className={tu.resultTitle}>{t("doneTitle")}</h4>
               <p className={tu.resultText}>
-                {t("doneBody", { date: data.dateFull, price: data.priceText })}
+                {t(data.cardMask ? "doneBody" : "doneBodyNoCard", {
+                  date: data.dateFull,
+                  price: data.priceText,
+                })}
               </p>
               <div className={tu.resultActions}>
                 <button

@@ -6,14 +6,13 @@ import {
   formatBillingCycle,
   formatRuDate,
   formatRuDateTime,
-  formatRuDayMonth,
 } from "@/lib/utils/format-billing";
 import { auth } from "@/server/modules/auth/next-auth";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import type { BalanceViewState } from "@/server/modules/subscription/subscription-state";
 import dash from "../_components/dashboard.module.css";
 import { getPriceSuffix, toBillingPeriodKey } from "../_lib/billing-period";
-import { isPaidPeriodOver } from "../_lib/cancel-texts";
+import { buildManageDialogData } from "../_lib/build-manage-dialog-data";
 import { formatMoneyOrDash } from "../_lib/format-money";
 import { loadManagePageData } from "../_lib/load-manage-page-data";
 import { CancelledBanner } from "./_components/cancelled-banner";
@@ -21,10 +20,6 @@ import styles from "./_components/manage.module.css";
 import { ManageFooterStrip } from "./_components/manage-footer-strip";
 import { ManageHeader } from "./_components/manage-header";
 import { ManageTopNav } from "./_components/manage-top-nav";
-import type {
-  CancelDialogData,
-  ResumeDialogData,
-} from "./_components/manage-types";
 import { PaymentHistoryCard } from "./_components/payment-history-card";
 import { PaymentMethodCard } from "./_components/payment-method-card";
 import { TariffCard } from "./_components/tariff-card";
@@ -62,15 +57,12 @@ export default async function ManageSubscriptionPage() {
     subscription.price?.currencyCode ??
     DEFAULT_CURRENCY_CODE;
   const minorUnits = await getMinorUnits(currencyCode);
-  const formatBalanceAmount = (amountMinor: number | undefined): string =>
-    formatCurrency(amountMinor ?? 0, currencyCode, minorUnits);
 
   const priceText = formatMoneyOrDash(subscription.price, minorUnits);
 
   const periodStart = new Date(subscription.currentPeriodStart);
   const periodEnd = new Date(subscription.currentPeriodEnd);
   const periodEndFull = formatRuDate(periodEnd);
-  const periodEndShort = formatRuDayMonth(periodEnd);
   const cycleRange = formatBillingCycle(periodStart, periodEnd);
 
   // The API's next payment (the retry, for a past-due one); the period end
@@ -81,30 +73,16 @@ export default async function ManageSubscriptionPage() {
       : periodEnd
   );
 
-  const subAmount = formatBalanceAmount(balance?.subscription.amountMinor);
-  // A topup pool at or below zero (API debt) has nothing that "stays".
-  const topupMinor = balance?.topup.amountMinor ?? 0;
-  const topupAmount = topupMinor > 0 ? formatBalanceAmount(topupMinor) : null;
   const { cardMask } = subscription;
-
-  const cancelData: CancelDialogData = {
-    dateFull: periodEndFull,
-    dateShort: periodEndShort,
-    subAmount,
-    topupAmount,
-    cardMask,
-    isPeriodOver: isPaidPeriodOver({
-      state: subscription.state,
-      periodEnd,
-      now: new Date(),
-    }),
-  };
-
-  const resumeData: ResumeDialogData = {
-    dateFull: periodEndFull,
+  const { cancelData, resumeData } = buildManageDialogData({
+    subscription,
+    balance,
     priceText,
-    cardMask,
-  };
+    formatAmount: (amountMinor) =>
+      formatCurrency(amountMinor, currencyCode, minorUnits),
+    now: new Date(),
+  });
+  const { subAmount, topupAmount } = cancelData;
 
   return (
     <>

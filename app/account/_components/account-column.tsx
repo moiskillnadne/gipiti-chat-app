@@ -10,12 +10,14 @@ import { loadAccountHome } from "../_lib/load-account-home";
 import { requireAccountAccess } from "../_lib/require-account-access";
 import { BalanceSection } from "./balance-section";
 import { BonusSection } from "./bonus-section";
+import { HideOnSection } from "./hide-on-section";
 import { HomeNotice } from "./home-notice";
 import { PastDueBlock } from "./past-due-block";
+import { RevalidateOnBalanceChange } from "./revalidate-on-balance-change";
 import { SectionNav } from "./section-nav";
 import { WithheldNotice } from "./withheld-notice";
 
-const SUBSCRIPTION_HREF = "/subscription/manage";
+const SUBSCRIPTION_HREF = "/account/subscription";
 
 /** The balance, the notices and the list of sections. */
 export async function AccountColumn() {
@@ -33,6 +35,7 @@ export async function AccountColumn() {
   const periodEnd = subscription
     ? new Date(subscription.currentPeriodEnd)
     : null;
+  const now = new Date();
   const notices = resolveHomeNotices({
     state,
     totalMinor,
@@ -47,12 +50,13 @@ export async function AccountColumn() {
     minorUnits,
     state,
     periodEnd,
+    now,
     t,
     tBalance,
   });
   const pastDue =
     notices.isPastDue && subscription
-      ? buildPastDue({ subscription, minorUnits, now: new Date(), t })
+      ? buildPastDue({ subscription, minorUnits, now, t })
       : null;
   const cancelled =
     notices.isCancelled && periodEnd
@@ -69,7 +73,8 @@ export async function AccountColumn() {
   const groups = buildAccountSectionGroups({
     subscription,
     apiKeys: data.apiKeys,
-    spendingText: data.spendingText,
+    spending: data.spending,
+    now,
     t,
   }).map((rows) =>
     rows.map(({ icon: Icon, ...row }) => ({ ...row, icon: <Icon /> }))
@@ -77,20 +82,25 @@ export async function AccountColumn() {
 
   return (
     <div className="flex flex-col gap-5 lg:gap-6">
-      {pastDue && (
-        <PastDueBlock
-          {...pastDue}
-          actionLabel={t("pastDue.action")}
-          label={t("pastDue.label")}
-        />
-      )}
-      {cancelled && (
-        <HomeNotice
-          {...cancelled}
-          action={{ href: SUBSCRIPTION_HREF, label: tCancelled("resume") }}
-          tone="neutral"
-        />
-      )}
+      <RevalidateOnBalanceChange
+        balanceSignature={`${balance?.subscription.amountMinor}:${balance?.topup.amountMinor}`}
+      />
+      <HideOnSection segment="subscription">
+        {pastDue && (
+          <PastDueBlock
+            {...pastDue}
+            actionLabel={t("pastDue.action")}
+            label={t("pastDue.label")}
+          />
+        )}
+        {cancelled && (
+          <HomeNotice
+            {...cancelled}
+            action={{ href: SUBSCRIPTION_HREF, label: tCancelled("resume") }}
+            tone="neutral"
+          />
+        )}
+      </HideOnSection>
       <BalanceSection
         data={data}
         isLow={notices.isLow}

@@ -14,6 +14,7 @@ const NBSP = /\u00A0/g;
 const plain = (text: string | null | undefined): string =>
   (text ?? "").replace(NBSP, " ");
 
+const NOW = new Date("2026-12-26T09:00:00.000Z");
 const LATE_EVENING_UTC = new Date("2029-12-31T22:00:00.000Z");
 
 const rub = (amountMinor: number) => ({ amountMinor, currencyCode: "RUB" });
@@ -28,7 +29,8 @@ const balanceOf = (subscription: number, topup: number): BalanceDto =>
 const viewOf = (
   subscription: number,
   topup: number,
-  state: "active" | "past_due" = "active"
+  state: "active" | "past_due" = "active",
+  now = NOW
 ) =>
   buildBalanceView({
     balance: balanceOf(subscription, topup),
@@ -36,6 +38,7 @@ const viewOf = (
     minorUnits: 2,
     state,
     periodEnd: new Date("2027-01-14T09:00:00.000Z"),
+    now,
     t,
     tBalance,
   });
@@ -60,6 +63,14 @@ describe("buildBalanceView", () => {
   it("gives no burn date while the payment has failed", () => {
     // Act
     const view = viewOf(100, 0, "past_due");
+
+    // Assert
+    expect(view.pools[0]?.label).toBe("подписка");
+  });
+
+  it("gives no burn date that has passed", () => {
+    // Act
+    const view = viewOf(100, 0, "active", new Date("2027-01-15T00:00:00.000Z"));
 
     // Assert
     expect(view.pools[0]?.label).toBe("подписка");
@@ -109,6 +120,7 @@ describe("buildBalanceView", () => {
       minorUnits: 2,
       state: "active",
       periodEnd: LATE_EVENING_UTC,
+      now: NOW,
       t,
       tBalance,
     });

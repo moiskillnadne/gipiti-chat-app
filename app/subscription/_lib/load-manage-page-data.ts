@@ -4,16 +4,16 @@ import type {
   SubscriptionDto,
 } from "@/client/shared/api/types";
 import { createServerCaller } from "@/server/api/_kit/server-caller";
+import { PAYMENT_HISTORY_LIMIT } from "./payment-history-limit";
 import { withLoginRedirect } from "./with-login-redirect";
-
-/** How many card charges the payment history shows. */
-const PAYMENT_HISTORY_LIMIT = 10;
 
 export type ManagePageData = {
   subscription: SubscriptionDto | null;
   /** For the amounts the cancel and resume dialogs show. */
   balance: BalanceDto | null;
   payments: CardPaymentDto[];
+  /** Where the charges after `payments` start; null when there are none. */
+  paymentsNextCursor: string | null;
 };
 
 /**
@@ -34,6 +34,7 @@ export const loadManagePageData = (): Promise<ManagePageData> => {
       subscription: subscription.subscription,
       balance: balance.balance,
       payments: payments.items,
+      paymentsNextCursor: payments.nextCursor,
     };
   });
 };

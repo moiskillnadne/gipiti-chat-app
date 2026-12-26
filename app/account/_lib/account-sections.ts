@@ -4,6 +4,7 @@ import {
   type LucideIcon,
   ReceiptText,
   RefreshCw,
+  UserRound,
 } from "lucide-react";
 
 import type { ApiCardData } from "@/app/subscription/_lib/load-api-card-data";
@@ -23,13 +24,14 @@ export type AccountSectionContext = {
   subscription: SubscriptionDto | null;
   /** Null when API keys are not on for this user. */
   apiKeys: ApiCardData | null;
-  spendingText: string | null;
+  spending: SectionValue | null;
+  now: Date;
   /** Scoped to the `account` namespace. */
   t: TranslateFn;
 };
 
 type AccountSection = {
-  id: "subscription" | "spending" | "apiKeys" | "help";
+  id: "subscription" | "spending" | "apiKeys" | "security" | "help";
   /** The folder under `/account` whose row is highlighted; null for none. */
   segment: string | null;
   icon: LucideIcon;
@@ -40,15 +42,9 @@ type AccountSection = {
   value: (context: AccountSectionContext) => SectionValue | null;
 };
 
-/** A subscription in one of these states has something to manage. */
-const MANAGEABLE_STATES: ReadonlySet<string> = new Set([
-  "active",
-  "cancelled",
-  "past_due",
-]);
-
 const subscriptionValue = ({
   subscription,
+  now,
   t,
 }: AccountSectionContext): SectionValue => {
   const state = subscription?.state;
@@ -58,7 +54,13 @@ const subscriptionValue = ({
   }
 
   if (subscription && (state === "active" || state === "cancelled")) {
-    const date = formatRuDayMonth(new Date(subscription.currentPeriodEnd));
+    const periodEnd = new Date(subscription.currentPeriodEnd);
+    // The renewal has not arrived: no date in the past is announced.
+    if (state === "active" && periodEnd.getTime() <= now.getTime()) {
+      return { text: t("values.awaitingRenewal") };
+    }
+
+    const date = formatRuDayMonth(periodEnd);
 
     return state === "active"
       ? { text: t("values.renews", { date }), shortText: date }
@@ -99,7 +101,7 @@ const apiKeysValue = ({
 /**
  * The sections of the account. A new section is added here and nowhere else.
  * Until the pages under `/account` exist, `href` leads to today's pages.
- * «Память» and «Вход и данные» have no page yet, so they have no row.
+ * «Память» has no page yet, so it has no row.
  */
 const ACCOUNT_SECTIONS: readonly AccountSection[] = [
   {
@@ -107,10 +109,7 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
     segment: "subscription",
     icon: RefreshCw,
     group: 1,
-    href: ({ subscription }) =>
-      subscription && MANAGEABLE_STATES.has(subscription.state)
-        ? "/subscription/manage"
-        : "/manage-subscription",
+    href: () => "/account/subscription",
     isAvailable: () => true,
     value: subscriptionValue,
   },
@@ -119,10 +118,9 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
     segment: "spending",
     icon: ReceiptText,
     group: 1,
-    href: () => "/subscription/usage",
+    href: () => "/account/spending",
     isAvailable: () => true,
-    value: ({ spendingText }) =>
-      spendingText === null ? null : { text: spendingText },
+    value: ({ spending }) => spending,
   },
   {
     id: "apiKeys",
@@ -132,6 +130,15 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
     href: () => "/api-keys",
     isAvailable: ({ apiKeys }) => apiKeys !== null,
     value: apiKeysValue,
+  },
+  {
+    id: "security",
+    segment: "security",
+    icon: UserRound,
+    group: 3,
+    href: () => "/account/security",
+    isAvailable: () => true,
+    value: () => null,
   },
   {
     id: "help",

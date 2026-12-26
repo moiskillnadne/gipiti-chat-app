@@ -6749,6 +6749,60 @@
                             ],
                             "description": "The current name of the API key the row was made through. Null for a row made in a chat, and for a key that no longer exists."
                           },
+                          "burnedAmount": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "amountMinor": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "currencyCode": {
+                                    "maxLength": 3,
+                                    "minLength": 3,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "amountMinor",
+                                  "currencyCode"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "What was left in the subscription pool and burned at a renewal, a purchase or the end of a subscription; null when nothing did."
+                          },
+                          "chargedAmount": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "amountMinor": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "currencyCode": {
+                                    "maxLength": 3,
+                                    "minLength": 3,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "amountMinor",
+                                  "currencyCode"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "What the card was charged for this row; null when no card was charged. For a renewal or purchase `amount` is the change of the balance, not this."
+                          },
                           "chatTitle": {
                             "anyOf": [
                               {
@@ -6778,6 +6832,10 @@
                             "format": "uuid",
                             "type": "string"
                           },
+                          "isSubscriptionEnd": {
+                            "description": "The reset of the subscription pool when a subscription ended. Its `type` is `subscription_renewal`, but nothing was renewed or charged.",
+                            "type": "boolean"
+                          },
                           "modelId": {
                             "anyOf": [
                               {
@@ -6789,9 +6847,74 @@
                             ],
                             "description": "The model of a usage debit. Usually an id from `GET /models`; a web search or page extraction debit carries `tavily-search` or `tavily-extract`."
                           },
+                          "modelName": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Display name of `modelId`; the id itself when the model is unknown. Null when `modelId` is."
+                          },
                           "pool": {
                             "description": "The balance pool the transaction changed.",
                             "type": "string"
+                          },
+                          "refundedAmount": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "amountMinor": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "currencyCode": {
+                                    "maxLength": 3,
+                                    "minLength": 3,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "amountMinor",
+                                  "currencyCode"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "What a refund returned to the card; `amount` is only what it took from the balance. Null for other rows."
+                          },
+                          "repaidAmount": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "amountMinor": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "currencyCode": {
+                                    "maxLength": 3,
+                                    "minLength": 3,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "amountMinor",
+                                  "currencyCode"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "What a debt repayment moved from the subscription pool to the API debt; its `amount` is zero. Null for other rows."
                           },
                           "type": {
                             "description": "One of: welcome, email_bonus, quiz_bonus, subscription_renewal, subscription_purchase, topup_purchase, usage_debit, refund, adjustment, debt_repayment. Clients must accept other values.",
@@ -6807,7 +6930,13 @@
                           "chatTitle",
                           "apiKeyName",
                           "description",
-                          "createdAt"
+                          "createdAt",
+                          "modelName",
+                          "isSubscriptionEnd",
+                          "chargedAmount",
+                          "burnedAmount",
+                          "refundedAmount",
+                          "repaidAmount"
                         ],
                         "type": "object"
                       },

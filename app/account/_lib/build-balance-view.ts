@@ -41,6 +41,7 @@ export const buildBalanceView = ({
   minorUnits,
   state,
   periodEnd,
+  now,
   t,
   tBalance,
 }: {
@@ -49,6 +50,7 @@ export const buildBalanceView = ({
   minorUnits: number;
   state: BalanceViewState;
   periodEnd: Date | null;
+  now: Date;
   /** Scoped to the `account` namespace. */
   t: TranslateFn;
   /** Scoped to `auth.subscription.balance`. */
@@ -61,8 +63,11 @@ export const buildBalanceView = ({
     topupMinor,
   });
 
+  // A period that has ended with no renewal names no burn date.
+  const isPeriodRunning =
+    periodEnd !== null && periodEnd.getTime() > now.getTime();
   const subscriptionLabel =
-    periodEnd && BURNING_STATES.has(state)
+    isPeriodRunning && BURNING_STATES.has(state)
       ? t("pool.subscriptionBurns", { date: formatRuDayMonth(periodEnd) })
       : t("pool.subscription");
   const labels: Record<PoolKind, string> = {
