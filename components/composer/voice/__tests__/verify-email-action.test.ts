@@ -13,7 +13,9 @@ const PAGE = "/subscription/verify-email";
 const makeOptions = (
   status: ResendVerificationActionState["status"] = "success"
 ) => ({
-  email: EMAIL as string | null,
+  getEmail: vi.fn(
+    (): Promise<string | null | undefined> => Promise.resolve(EMAIL)
+  ),
   isSendingRef: { current: false },
   sendCode: vi.fn(
     (_email: string): Promise<ResendVerificationActionState> =>
@@ -68,13 +70,16 @@ describe("sendVerificationCodeAndOpen", () => {
     expect(options.isSendingRef.current).toBe(false);
   });
 
-  it("only opens the page when the session has no email", async () => {
-    const options = { ...makeOptions(), email: null };
+  it("never opens the page without a sent code when there is no email", async () => {
+    const options = makeOptions();
+    options.getEmail.mockResolvedValue(null);
 
     await sendVerificationCodeAndOpen(options);
 
     expect(options.sendCode).not.toHaveBeenCalled();
-    expect(options.openPage).toHaveBeenCalledWith(PAGE);
+    expect(options.openPage).not.toHaveBeenCalled();
+    expect(options.showSendError).toHaveBeenCalledOnce();
+    expect(options.isSendingRef.current).toBe(false);
   });
 
   it("sends once for a double click", async () => {

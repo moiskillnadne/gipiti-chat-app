@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
+import { getSession } from "next-auth/react";
 import { useCallback, useRef } from "react";
 import { toast } from "sonner";
 
@@ -16,21 +16,30 @@ const sendCode = (email: string): ReturnType<typeof resendVerificationCode> => {
   return resendVerificationCode({ status: "idle" }, formData);
 };
 
-/** What the "confirm email" button of the dictation refusal does. */
+const getEmail = async (): Promise<string | null | undefined> => {
+  const session = await getSession({ broadcast: false });
+
+  return session?.user?.email;
+};
+
+/**
+ * What the "confirm email" button of the dictation refusal does. The toast keeps
+ * the callback of the render in which the mic was pressed, and a press right
+ * after the page opened comes before `useSession` has loaded. So the email is
+ * asked for at the click.
+ */
 export const useVerifyEmailAction = (): (() => void) => {
   const tVoice = useTranslations("chat.input.voice");
   const router = useRouter();
-  const { data: session } = useSession();
-  const email = session?.user?.email;
   const isSendingRef = useRef(false);
 
   return useCallback(() => {
     sendVerificationCodeAndOpen({
-      email,
+      getEmail,
       isSendingRef,
       sendCode,
       openPage: (path) => router.push(path),
       showSendError: () => toast.error(tVoice("verifyEmailSendError")),
     });
-  }, [email, router, tVoice]);
+  }, [router, tVoice]);
 };
