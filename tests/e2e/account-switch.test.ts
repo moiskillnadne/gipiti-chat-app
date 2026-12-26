@@ -51,6 +51,12 @@ const openSidebar = async (page: Page): Promise<void> => {
   await expect(page.getByTestId("user-nav-button")).toBeInViewport();
 };
 
+/** By the arrow: in development Next.js's own badge covers the left corner. */
+const openAccountFromFooter = async (page: Page): Promise<void> => {
+  const footer = page.getByTestId("user-nav-button");
+  await footer.locator("svg").last().click();
+};
+
 const signInWithFlag = async (
   page: Page,
   email: string,
@@ -279,7 +285,7 @@ test.describe("The switch to the new account area", () => {
     await signInWithFlag(page, email, true);
     await openSidebar(page);
 
-    await page.getByTestId("user-nav-button").click();
+    await openAccountFromFooter(page);
     await expect(page).toHaveURL(new URL("/account", page.url()).href);
     await expect(page.getByRole("heading", { name: "Аккаунт" })).toBeVisible();
     await page.goBack();
@@ -319,7 +325,7 @@ test.describe("The switch to the new account area", () => {
     await expect(page).toHaveURL(new URL("/memory", page.url()).href);
     // A phone's memory screen opens the sidebar with its own button.
     await page.getByRole("button", { name: "Открыть меню" }).click();
-    await page.getByTestId("user-nav-button").click();
+    await openAccountFromFooter(page);
 
     await expect(page).toHaveURL(new URL("/account", page.url()).href);
   });
