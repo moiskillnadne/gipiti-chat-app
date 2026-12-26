@@ -5,6 +5,7 @@ import {
   getLimitProgressPercent,
   hasReachedKeyLimit,
   isKeyEditable,
+  isPaymentThresholdMet,
   resolveAccessView,
   resolveCreateBlock,
   resolveKeyStatus,
@@ -117,5 +118,30 @@ describe("resolveCreateBlock", () => {
     ["something_new", "unavailable"],
   ] as const)("blocks %s as %s, whatever the key count", (state, expected) => {
     expect(resolveCreateBlock(list(state, 10))).toBe(expected);
+  });
+});
+
+describe("isPaymentThresholdMet", () => {
+  it.each([
+    ["email_not_verified", 0, false],
+    ["email_not_verified", 50_000, true],
+    ["no_balance", 50_000, true],
+  ])("reads the amounts for %s with %i paid", (state, paid, isMet) => {
+    // Act
+    const result = isPaymentThresholdMet({
+      state,
+      payments: { paid: rub(paid), required: rub(50_000) },
+    });
+
+    // Assert
+    expect(result).toBe(isMet);
+  });
+
+  it("falls back to the state without amounts", () => {
+    // Act
+    const access = { state: "purchase_required", payments: null };
+
+    // Assert
+    expect(isPaymentThresholdMet(access)).toBe(false);
   });
 });

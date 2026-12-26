@@ -17,6 +17,8 @@ type KeyDialogsProps = {
   currencyCode: string;
   now: Date;
   onChange: (dialog: KeyDialogState) => void;
+  /** Called once a key has been revoked from here. */
+  onRevoked?: () => void;
 };
 
 /**
@@ -30,6 +32,7 @@ export function KeyDialogs({
   currencyCode,
   now,
   onChange,
+  onRevoked,
 }: KeyDialogsProps) {
   if (dialog.kind === "closed") {
     return null;
@@ -53,5 +56,7 @@ export function KeyDialogs({
     );
   }
 
-  return <RevokeKeyDialog apiKey={apiKey} onClose={close} />;
+  return (
+    <RevokeKeyDialog apiKey={apiKey} onClose={close} onRevoked={onRevoked} />
+  );
 }

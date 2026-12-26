@@ -2780,6 +2780,41 @@
     "navLabel": "Разделы аккаунта",
     "balanceLabel": "На балансе",
     "topUp": "Пополнить",
+    "notFound": {
+      "title": "Такой страницы нет",
+      "text": "Ссылка устарела или этот раздел вам недоступен.",
+      "link": "К аккаунту"
+    },
+    "apiKeys": {
+      "title": "API-ключи",
+      "create": "Создать ключ",
+      "activeTitle": "Активные",
+      "activeMeta": "{active} из {max}",
+      "noActive": "Активных ключей нет",
+      "note": "Суммы за {month}, всего по ключам {total}. Запросы по ключам списываются с общего баланса.",
+      "limit": "Лимит {amount} в месяц",
+      "noLimit": "Без лимита",
+      "expires": "действует до {date}",
+      "answerErrors": "ошибки как ответ",
+      "revokedOn": "Отозван {date}",
+      "expiredOn": "Срок истёк {date}",
+      "unavailableKey": "Недоступен",
+      "inactiveTitle": "Неактивные ключи",
+      "loadingLabel": "Загружаем ключи",
+      "connectionTitle": "Подключение",
+      "address": "Адрес",
+      "copyAddress": "Скопировать адрес",
+      "copied": "Скопировано",
+      "copyFailed": "Не удалось скопировать. Выделите адрес и скопируйте его вручную.",
+      "docsLink": "Инструкция и цены моделей",
+      "topUpHint": "Кнопка «Пополнить» — слева, под балансом.",
+      "docsTitle": "Инструкция",
+      "docsBack": "К ключам",
+      "loadError": {
+        "title": "Не удалось открыть API-ключи",
+        "retry": "Повторить"
+      }
+    },
     "pool": {
       "subscription": "подписка",
       "subscriptionBurns": "подписка, сгорит {date}",

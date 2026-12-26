@@ -12,19 +12,25 @@ import { useRevokeApiKey } from "./use-revoke-api-key";
 type RevokeKeyDialogProps = {
   apiKey: ApiKeyDto;
   onClose: () => void;
+  onRevoked?: () => void;
 };
 
 /**
  * Confirmation of a revoke, laid out like the cancel-subscription dialog: the
  * consequences as a list, the safe action on the left, the dangerous on the right.
  */
-export function RevokeKeyDialog({ apiKey, onClose }: RevokeKeyDialogProps) {
+export function RevokeKeyDialog({
+  apiKey,
+  onClose,
+  onRevoked,
+}: RevokeKeyDialogProps) {
   const t = useTranslations("apiKeys.revoke");
   const { isRevoking, revoke } = useRevokeApiKey();
 
   const handleRevoke = async () => {
     const isRevoked = await revoke(apiKey.id, apiKey.name);
     if (isRevoked) {
+      onRevoked?.();
       onClose();
     }
   };
