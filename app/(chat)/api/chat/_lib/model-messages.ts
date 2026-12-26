@@ -32,7 +32,7 @@ type ModelMessagesInput = {
   chatId: string;
   requestHints: RequestHints;
   projectContext: ProjectContextInput | null;
-  /** Stops the image downloads when the turn is stopped. */
+  /** Stops the image downloads and the documents when the turn is stopped. */
   abortSignal?: AbortSignal;
 };
 
@@ -58,7 +58,9 @@ export async function buildModelMessages({
   // still shows the attachment chip.
   // A model that rejects PDFs gets a text note in place of every PDF part.
   const messagesForModel = await attachTextContentForModel(
-    await attachDocxContentForModel(omitUnsupportedPdfs(uiMessages, model))
+    await attachDocxContentForModel(omitUnsupportedPdfs(uiMessages, model), {
+      abortSignal,
+    })
   );
   // A message the user stopped mid tool call must not replay the dangling call.
   const convertedMessages = await convertToModelMessages(

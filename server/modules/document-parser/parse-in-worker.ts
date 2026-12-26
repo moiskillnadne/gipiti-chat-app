@@ -15,7 +15,12 @@ const MEMORY_CHECK_MS = 50;
 const PARSE_TIMEOUT_MS = 20_000;
 
 export class DocumentParseError extends Error {
-  /** Why: the parser's error name, `aborted`, `timeout`, `memory` or `exit`. */
+  /**
+   * Why: the parser's error name (`ParserLoadError` when its library did not
+   * load), `aborted`, `timeout`, `heap` (the thread's heap limit), `memory`
+   * (the growth of the process), `worker` (the script did not load or the
+   * thread crashed) or `exit`.
+   */
   readonly reason: string;
 
   constructor(reason: string) {
@@ -27,12 +32,19 @@ export class DocumentParseError extends Error {
 
 type WorkerAnswer = { text: string } | { errorName: string };
 
+/** A chat turn waits for its answer, so it goes ahead of background work. */
+type ParsePriority = "turn" | "background";
+
 type ParseInput = {
-  kind: "pdf" | "docx";
+  /** `docx` gives plain text, `docx-html` keeps the structure as HTML. */
+  kind: "pdf" | "docx" | "docx-html";
   bytes: Uint8Array;
   maxChars: number;
-  /** Kills the parser. */
+  priority: ParsePriority;
+  /** Takes a waiting parse out of the queue, or kills the running parser. */
   signal: AbortSignal;
+  /** Override of `PARSE_TIMEOUT_MS`. */
+  timeoutMs?: number;
 };
 
 const runParser = ({
@@ -40,6 +52,7 @@ const runParser = ({
   bytes,
   maxChars,
   signal,
+  timeoutMs = PARSE_TIMEOUT_MS,
 }: ParseInput): Promise<string> =>
   new Promise((resolve, reject) => {
     if (signal.aborted) {
@@ -76,7 +89,7 @@ const runParser = ({
       }
     }, MEMORY_CHECK_MS);
 
-    const timeout = setTimeout(() => fail("timeout"), PARSE_TIMEOUT_MS);
+    const timeout = setTimeout(() => fail("timeout"), timeoutMs);
     signal.addEventListener("abort", onAbort, { once: true });
     worker.once("message", (answer: WorkerAnswer) => {
       if ("text" in answer) {
@@ -85,18 +98,67 @@ const runParser = ({
         fail(answer.errorName);
       }
     });
-    worker.once("error", (error) => fail(error.name));
+    worker.once("error", (error: Error & { code?: string }) =>
+      fail(error.code === "ERR_WORKER_OUT_OF_MEMORY" ? "heap" : "worker")
+    );
     worker.once("exit", () => fail("exit"));
   });
 
-/** One parser at a time on an instance: each may take much memory. */
-let queue: Promise<unknown> = Promise.resolve();
-
-/** The text of a PDF or .docx. Rejects with `DocumentParseError`. */
-export const parseInWorker = (input: ParseInput): Promise<string> => {
-  const parsed = queue.then(() => runParser(input));
-  queue = parsed.catch(() => {
-    // The caller of this parse gets the failure; the next one runs.
-  });
-  return parsed;
+type ParseJob = {
+  input: ParseInput;
+  resolve: (text: string) => void;
+  reject: (error: unknown) => void;
+  /** Takes the waiting job out of the queue. */
+  leave: () => void;
 };
+
+const waitingJobs: Record<ParsePriority, ParseJob[]> = {
+  turn: [],
+  background: [],
+};
+
+/** One parser at a time on an instance: each may take much memory. */
+let isParserBusy = false;
+
+const startNextJob = (): void => {
+  if (isParserBusy) {
+    return;
+  }
+  const job = waitingJobs.turn.shift() ?? waitingJobs.background.shift();
+  if (!job) {
+    return;
+  }
+  isParserBusy = true;
+  job.input.signal.removeEventListener("abort", job.leave);
+  runParser(job.input)
+    .then(job.resolve, job.reject)
+    .finally(() => {
+      isParserBusy = false;
+      startNextJob();
+    });
+};
+
+/**
+ * The text of a PDF or .docx. Waiting turns run before waiting background
+ * parses, each in the order they came. Rejects with `DocumentParseError`.
+ */
+export const parseInWorker = (input: ParseInput): Promise<string> =>
+  new Promise((resolve, reject) => {
+    if (input.signal.aborted) {
+      reject(new DocumentParseError("aborted"));
+      return;
+    }
+    const jobs = waitingJobs[input.priority];
+    const job: ParseJob = {
+      input,
+      resolve,
+      reject,
+      leave: () => {
+        jobs.splice(jobs.indexOf(job), 1);
+        reject(new DocumentParseError("aborted"));
+      },
+    };
+    input.signal.addEventListener("abort", job.leave, { once: true });
+    jobs.push(job);
+    startNextJob();
+  });
