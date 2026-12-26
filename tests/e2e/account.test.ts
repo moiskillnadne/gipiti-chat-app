@@ -16,7 +16,7 @@ import {
 
 const LOGIN_URL_REGEX = /\/login/;
 const PURCHASE_URL_REGEX = /\/manage-subscription$/;
-const MANAGE_URL_REGEX = /\/subscription\/manage$/;
+const ACCOUNT_SUBSCRIPTION_URL_REGEX = /\/account\/subscription$/;
 const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1280, height: 860 };
@@ -98,7 +98,7 @@ test.describe("Account home", () => {
     );
     await expect(sectionLink(page, "Подписка")).toHaveAttribute(
       "href",
-      "/subscription/manage"
+      "/account/subscription"
     );
     await expect(sectionLink(page, "API-ключи")).toContainText("после оплат");
     await expect(page.getByRole("main")).toHaveCount(1);
@@ -128,7 +128,7 @@ test.describe("Account home", () => {
     expect(body).toContain("Дополнительные 909,89 ₽ останутся на балансе.");
     expect(body).toContain("доступ до 15 марта");
     await page.getByRole("link", { name: "Возобновить" }).click();
-    await expect(page).toHaveURL(MANAGE_URL_REGEX);
+    await expect(page).toHaveURL(ACCOUNT_SUBSCRIPTION_URL_REGEX);
   });
 
   test("a failed payment leads, and the top-up button steps back", async ({
@@ -167,7 +167,7 @@ test.describe("Account home", () => {
     await expect(sectionLink(page, "Подписка")).toContainText("не подключена");
     await expect(sectionLink(page, "Подписка")).toHaveAttribute(
       "href",
-      "/manage-subscription"
+      "/account/subscription"
     );
   });
 

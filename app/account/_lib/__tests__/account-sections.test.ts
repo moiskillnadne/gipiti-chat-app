@@ -30,6 +30,7 @@ const rowsFor = (context: Partial<AccountSectionContext>) =>
     subscription: null,
     apiKeys: null,
     spending: null,
+    now: new Date("2026-12-26T09:00:00.000Z"),
     t,
     ...context,
   });
@@ -66,19 +67,33 @@ describe("buildAccountSectionGroups", () => {
   });
 
   it.each([
-    ["active", "продлится 14 января", "14 января", "/subscription/manage"],
-    ["cancelled", "доступ до 14 января", undefined, "/subscription/manage"],
-    ["past_due", "платёж не прошёл", undefined, "/subscription/manage"],
-    ["none", "не подключена", undefined, "/manage-subscription"],
-    ["a_new_state", "не подключена", undefined, "/manage-subscription"],
-  ])("describes a %s subscription", (state, text, shortText, href) => {
+    ["active", "продлится 14 января", "14 января"],
+    ["cancelled", "доступ до 14 января", undefined],
+    ["past_due", "платёж не прошёл", undefined],
+    ["none", "не подключена", undefined],
+    ["a_new_state", "не подключена", undefined],
+  ])("describes a %s subscription", (state, text, shortText) => {
     // Act
     const row = rowOf({ subscription: subscriptionIn(state) }, "subscription");
 
     // Assert
     expect(row?.value?.text).toBe(text);
     expect(row?.value?.shortText).toBe(shortText);
-    expect(row?.href).toBe(href);
+    expect(row?.href).toBe("/account/subscription");
+  });
+
+  it("announces no date in the past for a late renewal", () => {
+    // Act
+    const row = rowOf(
+      {
+        subscription: subscriptionIn("active"),
+        now: new Date("2027-01-15T00:00:00.000Z"),
+      },
+      "subscription"
+    );
+
+    // Assert
+    expect(row?.value).toEqual({ text: "ждём продления" });
   });
 
   it("marks a failed payment as danger", () => {

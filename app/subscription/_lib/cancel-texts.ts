@@ -28,7 +28,9 @@ export type CancelDoneKeys = {
     | "doneBodyNoTopup"
     | "doneBodyEnded"
     | "doneBodyEndedNoTopup"
-    | "doneBodyScheduledLate";
+    | "doneBodyScheduledLate"
+    | "doneBodyOverdue"
+    | "doneBodyOverdueNoTopup";
   fineKey: "doneFine" | "doneFineEnded" | "doneFineScheduledLate";
 };
 
@@ -39,12 +41,23 @@ export type CancelDoneKeys = {
 export const pickCancelDoneKeys = ({
   outcome,
   isPeriodOver,
+  isRenewalOverdue,
   hasTopup,
 }: {
   outcome: CancelOutcome | null;
   isPeriodOver: boolean;
+  isRenewalOverdue: boolean;
   hasTopup: boolean;
 }): CancelDoneKeys => {
+  // An `active` row past its period is only scheduled: neither access nor a
+  // resume may be promised.
+  if (isRenewalOverdue && outcome !== "closed") {
+    return {
+      bodyKey: hasTopup ? "doneBodyOverdue" : "doneBodyOverdueNoTopup",
+      fineKey: "doneFineEnded",
+    };
+  }
+
   // A retry charge went through while the tab was open: the page's date is stale.
   if (outcome === "scheduled" && isPeriodOver) {
     return {

@@ -209,6 +209,7 @@ export function CancelDoneStage({
   const { bodyKey, fineKey } = pickCancelDoneKeys({
     outcome,
     isPeriodOver: data.isPeriodOver,
+    isRenewalOverdue: data.isRenewalOverdue,
     hasTopup: data.topupAmount !== null,
   });
 
