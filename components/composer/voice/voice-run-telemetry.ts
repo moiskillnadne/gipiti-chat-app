@@ -1,3 +1,4 @@
+import { isUnverifiedEmailError } from "@/client/shared/api/voice-error-message";
 import { clientLog } from "@/lib/client-logger";
 import {
   describeErrorForLog,
@@ -16,7 +17,9 @@ export type VoiceRunOutcome =
   | "completed"
   | "cancelled"
   | "nothing_heard"
-  | "failed";
+  | "failed"
+  /** The server said no until the email is verified: expected, not an error. */
+  | "refused";
 
 /** The fields of a run the summary reads (a run that never began has defaults). */
 export type VoiceRunLogSnapshot = Pick<
@@ -38,6 +41,7 @@ export type VoiceRunLogSnapshot = Pick<
 /** Safe fields only: no transcript, no length of it, no token, no URL. */
 export type VoiceRunLog = {
   outcome: VoiceRunOutcome;
+  refusalReason?: "email_not_verified";
   failureKind?: VoiceDictationError["kind"];
   failureStage?: VoiceFailureStage;
   errorName?: string;
@@ -122,7 +126,10 @@ export const decideVoiceRunOutcome = ({
   hadText: boolean;
 }): VoiceRunOutcome => {
   if (failure) {
-    return "failed";
+    const isRefusal =
+      failure.kind === "session" && isUnverifiedEmailError(failure.cause);
+
+    return isRefusal ? "refused" : "failed";
   }
   if (isCancelled) {
     return "cancelled";
@@ -136,6 +143,9 @@ export const describeVoiceRunForLog = (
   { failure, outcome, hadText }: DescribeOptions
 ): VoiceRunLog => ({
   outcome,
+  ...(outcome === "refused"
+    ? { refusalReason: "email_not_verified" as const }
+    : {}),
   ...(failure
     ? {
         failureKind: failure.kind,
@@ -168,6 +178,10 @@ export const logVoiceRun = (
   options: DescribeOptions
 ): void => {
   const summary = describeVoiceRunForLog(run, options);
+  if (options.outcome === "refused") {
+    clientLog.info("Voice dictation refused", summary);
+    return;
+  }
   if (options.failure) {
     clientLog.error("Voice dictation failed", summary);
     return;

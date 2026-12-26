@@ -7,11 +7,10 @@ import {
   resendVerificationCode,
 } from "@/app/(auth)/actions";
 import { toast } from "@/components/toast";
+import { VERIFY_EMAIL_PATH } from "@/lib/auth/verify-email-path";
 import { useTranslations } from "@/lib/i18n/translate";
 import styles from "./dashboard.module.css";
 import { GiftIcon } from "./icons";
-
-const VERIFY_EMAIL_PATH = "/subscription/verify-email";
 
 export type RewardBannerProps = {
   email: string;

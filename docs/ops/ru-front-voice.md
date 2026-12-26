@@ -34,8 +34,8 @@ from time to time. The new road is **browser → nginx → a function on
 **Rollout state: live since 2026-12-25** (nginx and the `voice` probe). The
 previous block, which forwarded straight to the gateway, and the previous probe
 script are in `/root/backup-20261225-voice-front/` on the server. The flag
-`isVoiceInputEnabled` is on in production only for the owner and the smoke
-account.
+`isVoiceInputEnabled` has been on in production for everyone since 2026-12-25
+(20:12 UTC).
 
 When the socket cannot be used at all, the client records on and, after the
 stop, sends the whole recording to
