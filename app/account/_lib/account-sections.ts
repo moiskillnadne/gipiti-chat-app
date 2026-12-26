@@ -23,7 +23,7 @@ export type AccountSectionContext = {
   subscription: SubscriptionDto | null;
   /** Null when API keys are not on for this user. */
   apiKeys: ApiCardData | null;
-  spendingText: string | null;
+  spending: SectionValue | null;
   /** Scoped to the `account` namespace. */
   t: TranslateFn;
 };
@@ -119,10 +119,9 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
     segment: "spending",
     icon: ReceiptText,
     group: 1,
-    href: () => "/subscription/usage",
+    href: () => "/account/spending",
     isAvailable: () => true,
-    value: ({ spendingText }) =>
-      spendingText === null ? null : { text: spendingText },
+    value: ({ spending }) => spending,
   },
   {
     id: "apiKeys",

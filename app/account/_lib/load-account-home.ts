@@ -11,6 +11,7 @@ import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import { ONBOARDING_QUIZ_KEY } from "@/lib/quiz/types";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { getQuizResponse } from "@/server/modules/quiz/queries/get-quiz-response";
+import type { SectionValue } from "./account-sections";
 import { loadSpendingRowValue } from "./load-spending-row-value";
 
 const DEFAULT_MINOR_UNITS = 2;
@@ -23,7 +24,7 @@ export type AccountHomeData = BalanceSummary & {
   topupMinorUnits: number;
   isQuizCompleted: boolean;
   apiKeys: ApiCardData | null;
-  spendingText: string | null;
+  spending: SectionValue | null;
   hasAlternativePaymentMethods: boolean;
 };
 
@@ -54,7 +55,7 @@ export const loadAccountHome = async (
     summary,
     isQuizCompleted,
     apiKeys,
-    spendingText,
+    spending,
     hasAlternativePaymentMethods,
   ] = await Promise.all([
     loadBalanceSummary(),
@@ -77,7 +78,7 @@ export const loadAccountHome = async (
     topupMinorUnits,
     isQuizCompleted,
     apiKeys,
-    spendingText,
+    spending,
     hasAlternativePaymentMethods,
   };
 };

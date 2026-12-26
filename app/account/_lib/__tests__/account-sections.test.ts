@@ -29,7 +29,7 @@ const rowsFor = (context: Partial<AccountSectionContext>) =>
   buildAccountSectionGroups({
     subscription: null,
     apiKeys: null,
-    spendingText: null,
+    spending: null,
     t,
     ...context,
   });
