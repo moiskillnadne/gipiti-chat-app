@@ -73,10 +73,25 @@ const widenHeader = (slide: DeckSlide): DeckSlide => {
   };
 };
 
-/** The slides that show one slide of the model, each with a single layout. */
-export const arrangeSlide = (slide: DeckSlide): DeckSlide[] => {
+/** An image slide or a list slide that shows its image next to its list. */
+const isImageBesideList = (slide: DeckSlide): boolean =>
+  (slide.layout === "image" || slide.layout === "bullets") &&
+  (slide.imagePosition === "left" || slide.imagePosition === "right") &&
+  HAS_BLOCK.image(slide) &&
+  HAS_BLOCK.bullets(slide);
+
+/**
+ * The slides that show one slide of the model, each with a single layout. An
+ * image slide that keeps `bullets` shows them beside the image.
+ */
+export const arrangeSlide = (source: DeckSlide): DeckSlide[] => {
+  const isCombined = isImageBesideList(source);
+  const slide: DeckSlide = isCombined ? { ...source, layout: "image" } : source;
   const extras = BLOCK_LAYOUTS.filter(
-    (layout) => layout !== slide.layout && HAS_BLOCK[layout](slide)
+    (layout) =>
+      layout !== slide.layout &&
+      !(isCombined && layout === "bullets") &&
+      HAS_BLOCK[layout](slide)
   );
   // Nothing of its own to show: the first extra content takes its place.
   const isReplaced =
@@ -98,6 +113,9 @@ export const arrangeSlide = (slide: DeckSlide): DeckSlide[] => {
   );
   return parts.map((part, index) => {
     const own = index === captioned ? part : { ...part, caption: undefined };
+    if (own.layout === "image" && !isCombined) {
+      return { ...own, bullets: undefined };
+    }
     return own.layout === "table" ? widenHeader(own) : own;
   });
 };

@@ -163,35 +163,91 @@ const toTokens = (text: string): Token[] => {
   return tokens;
 };
 
+const appendTokens = (
+  text: string,
+  tokens: Token[],
+  from: number,
+  count: number
+): string => {
+  let joined = text;
+  for (let index = from; index < from + count; index += 1) {
+    const { word, separator } = tokens[index];
+    joined = joined ? `${joined}${separator}${word}` : word;
+  }
+  return joined;
+};
+
+/**
+ * How many of the tokens from `from` still fit after `current`. The height only
+ * grows with every word, so the count is found in a few probes: measuring
+ * after each word would take quadratic time on a very long text.
+ */
+const countFittingTokens = (
+  { current, tokens, from }: { current: string; tokens: Token[]; from: number },
+  box: TextBox,
+  fontSize: number
+): number => {
+  const fitsWith = (length: number): boolean =>
+    from + length <= tokens.length &&
+    fitsBox(appendTokens(current, tokens, from, length), box, fontSize);
+  let count = 0;
+  let step = 1;
+  while (fitsWith(count + step)) {
+    count += step;
+    step *= 2;
+  }
+  while (step > 1) {
+    step /= 2;
+    if (fitsWith(count + step)) {
+      count += step;
+    }
+  }
+  return count;
+};
+
 /**
  * Cut a text that is taller than the box into pieces that each fit, at word
  * boundaries and keeping line breaks; only a word that alone overfills the box
- * is cut inside.
+ * is cut inside. Stops at `maxChunks`: each piece takes a page of its own, so
+ * that many already tell there are too many, and the work stays bounded.
  */
 export const splitLongText = (
   text: string,
   box: TextBox,
-  fontSize: number
+  fontSize: number,
+  maxChunks = Number.POSITIVE_INFINITY
 ): string[] => {
   if (fitsBox(text, box, fontSize)) {
     return [text];
   }
+  const tokens = toTokens(text);
   const chunks: string[] = [];
   let current = "";
-  for (const { word, separator } of toTokens(text)) {
-    const candidate = current ? `${current}${separator}${word}` : word;
-    if (fitsBox(candidate, box, fontSize)) {
-      current = candidate;
-      continue;
+  let next = 0;
+  while (next < tokens.length && chunks.length < maxChunks) {
+    const count = countFittingTokens(
+      { current, tokens, from: next },
+      box,
+      fontSize
+    );
+    current = appendTokens(current, tokens, next, count);
+    next += count;
+    if (next === tokens.length) {
+      break;
     }
+    // The next word does not fit: it starts a piece of its own.
     if (current) {
       chunks.push(current);
     }
-    let rest = word;
-    while (!fitsBox(rest, box, fontSize)) {
+    let rest = tokens[next].word;
+    next += 1;
+    while (chunks.length < maxChunks) {
       // Never zero, so the loop ends even for a box lower than one line.
       const length = takeFittingPrefix(rest, box, fontSize);
-      if (length >= rest.length) {
+      // A rest twice the prefix cannot fit; measuring it would take long.
+      const isFitting =
+        rest.length <= 2 * length && fitsBox(rest, box, fontSize);
+      if (isFitting || length >= rest.length) {
         break;
       }
       chunks.push(rest.slice(0, length));
@@ -199,7 +255,7 @@ export const splitLongText = (
     }
     current = rest;
   }
-  if (current) {
+  if (current && chunks.length < maxChunks) {
     chunks.push(current);
   }
   return chunks;
@@ -216,7 +272,7 @@ const paginate = (
   let page: string[] = [];
   let usedHeight = 0;
   for (const item of items.flatMap((entry) =>
-    splitLongText(entry, box, fontSize)
+    splitLongText(entry, box, fontSize, maxPages + 1)
   )) {
     const height = paragraphHeight(item, box.width, fontSize);
     if (page.length > 0 && usedHeight + height > box.height) {

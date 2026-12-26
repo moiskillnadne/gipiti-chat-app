@@ -86,3 +86,57 @@ describe("repair of the tool input", () => {
     }
   );
 });
+
+describe("repair of style fields", () => {
+  it.each([
+    ["28pt", 28],
+    ["28", 28],
+    ["28,5 px", 28.5],
+    ["28 пт", 28],
+    ["крупный", 0],
+  ])("reads the size %s", (text, size) => {
+    expect(parseSlide({ textSize: text })).toEqual({
+      ...base,
+      textSize: size,
+    });
+  });
+
+  it.each([
+    ["align", "Centre", "center"],
+    ["align", "middle", "center"],
+    ["imagePosition", "Left", "left"],
+    ["imagePosition", "full-width", "full"],
+    ["columns", "wide-left", "wide_left"],
+    ["columns", "Wider Right", "wide_right"],
+    ["align", "justify", "justify"],
+  ])("reads %s %s", (field, value, repaired) => {
+    expect(parseSlide({ [field]: value })).toEqual({
+      ...base,
+      [field]: repaired,
+    });
+  });
+
+  it("treats empty and default choices as absent", () => {
+    const deck = deckSchema.parse({
+      title: "D",
+      font: "",
+      accentColor: null,
+      textColor: "default",
+      slides: [
+        { ...base, align: "auto", textSize: "", backgroundColor: "none" },
+      ],
+    });
+
+    expect(deck.font).toBeUndefined();
+    expect(deck.textColor).toBeUndefined();
+    expect(deck.slides[0]).toEqual(base);
+  });
+
+  it("takes a colour with or without #, or as a number", () => {
+    expect(parseSlide({ textColor: "0af", titleColor: 112_233 })).toEqual({
+      ...base,
+      textColor: "0af",
+      titleColor: "112233",
+    });
+  });
+});

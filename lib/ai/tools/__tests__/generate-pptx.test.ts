@@ -1,3 +1,4 @@
+import { asSchema } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // vi.mock is hoisted above imports, so the mocks it references must be too.
@@ -19,6 +20,8 @@ vi.mock("@/lib/ai/pptx/create-pptx-buffer", () => ({
 import type { Deck } from "@/lib/ai/pptx/deck-schema";
 import { generatePptxTool } from "../generate-pptx";
 
+/** What it took before styling, and the 1,200 characters styling may add. */
+const MAX_TOOL_CHARACTERS = 2362 + 1200;
 const PPTX_FILENAME = /^generated-.+\.pptx$/;
 
 type ToolExecute = (
@@ -53,6 +56,7 @@ describe("generatePptxTool", () => {
     createPptxBufferMock.mockResolvedValue({
       buffer: Buffer.from("pptx"),
       missingImageSlides: [],
+      adjustments: [],
     });
     vi.spyOn(console, "error").mockImplementation(() => {
       // Silence the expected "Failed to generate" log in the failure case.
@@ -96,11 +100,39 @@ describe("generatePptxTool", () => {
     createPptxBufferMock.mockResolvedValue({
       buffer: Buffer.from("pptx"),
       missingImageSlides: [2, 5],
+      adjustments: [],
     });
 
     const result = await runTool(DECK);
 
     expect(result.content).toContain("slide(s) 2, 5");
+  });
+
+  it("passes on what was not done as asked", async () => {
+    putMock.mockResolvedValue({ url: "https://blob.example/deck.pptx" });
+    createPptxBufferMock.mockResolvedValue({
+      buffer: Buffer.from("pptx"),
+      missingImageSlides: [],
+      adjustments: ["Slide 2: the title is smaller."],
+    });
+
+    const result = await runTool(DECK);
+
+    expect(result.content).toContain("tell the user");
+    expect(result.content).toContain("Slide 2: the title is smaller.");
+  });
+
+  it("keeps the description and schema within their budget", async () => {
+    const { description = "", inputSchema } = generatePptxTool({
+      userId: "user-1",
+      chatId: "chat-1",
+    });
+
+    const schema = JSON.stringify(await asSchema(inputSchema).jsonSchema);
+
+    expect(description.length + schema.length).toBeLessThanOrEqual(
+      MAX_TOOL_CHARACTERS
+    );
   });
 
   it("tells the model what to fix and builds nothing for a bad slide", async () => {

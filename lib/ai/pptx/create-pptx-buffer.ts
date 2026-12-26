@@ -8,10 +8,14 @@ import {
   type DocumentImageMap,
   loadDocumentImages,
 } from "../document-images";
+import { listAdjustments, quoteValue } from "./adjustments";
 import { type Deck, MAX_OUTPUT_PAGES } from "./deck-schema";
 import { TABLE_CELL_MARGIN } from "./fit-table";
 import { PARAGRAPH_SPACING } from "./fit-text";
+import { CHECKED_FONT_NAMES, type DeckFont, resolveFont } from "./fonts";
+import { DEFAULT_GEOMETRY, type Geometry } from "./geometry";
 import {
+  type Alignment,
   BULLET_INDENT_POINTS,
   type ChartBlock,
   type ImageBlock,
@@ -22,53 +26,63 @@ import {
   type TableBlock,
   type TextBlock,
 } from "./plan-pages";
+import { type PagePalette, resolveStyle } from "./resolve-style";
 import { sanitizeDeck, toXmlSafeText } from "./sanitize-text";
-import { type Palette, THEMES, type Theme } from "./themes";
 
-/** Ships with Windows, macOS and Google Slides, and covers Cyrillic. */
-const FONT = "Arial";
 const COVER_MASTER = "GIPITI_COVER";
 const CONTENT_MASTER = "GIPITI_CONTENT";
+const ACCENT_BAR_WIDTH = 1.1;
 
 type Slide = PptxGenJS.Slide;
+
+/** How one page is drawn. */
+type Look = { palette: PagePalette; font: string; align?: Alignment };
 
 /** No inner margin, so bullet markers line up with the title's left edge. */
 const textOptions = (
   rect: Rect,
   fontSize: number,
-  color: string
+  color: string,
+  { font, align }: Look
 ): PptxGenJS.TextPropsOptions => ({
   ...rect,
   fontSize,
   color,
-  fontFace: FONT,
+  fontFace: font,
+  ...(align ? { align } : {}),
   margin: 0,
   wrap: true,
 });
 
+/** The bar under a title stays under the side the title is aligned to. */
+const accentBarLeft = (rect: Rect, align: Alignment | undefined): number => {
+  const free = rect.w - ACCENT_BAR_WIDTH;
+  return rect.x + { left: 0, center: free / 2, right: free }[align ?? "left"];
+};
+
 const addTitle = (
   slide: Slide,
   { text, rect, fontSize }: TextBlock,
-  palette: Palette
+  look: Look
 ): void => {
   slide.addText(text, {
-    ...textOptions(rect, fontSize, palette.text),
+    ...textOptions(rect, fontSize, look.palette.title, look),
     bold: true,
     valign: "bottom",
   });
   slide.addShape("rect", {
-    x: rect.x,
+    x: accentBarLeft(rect, look.align),
     y: rect.y + rect.h + 0.14,
-    w: 1.1,
+    w: ACCENT_BAR_WIDTH,
     h: 0.07,
-    fill: { color: palette.accent },
+    fill: { color: look.palette.accent },
   });
 };
 
 const addList = (
   slide: Slide,
   { items, rect, fontSize }: ListBlock,
-  theme: Theme
+  look: Look
 ): void => {
   const paragraphs = items.map((item, index) => ({
     text: item,
@@ -79,12 +93,16 @@ const addList = (
     },
   }));
   slide.addText(paragraphs, {
-    ...textOptions(rect, fontSize, theme.text),
+    ...textOptions(rect, fontSize, look.palette.text, look),
     valign: "top",
   });
 };
 
-const addTable = (slide: Slide, table: TableBlock, theme: Theme): void => {
+const addTable = (
+  slide: Slide,
+  table: TableBlock,
+  { palette, font, align }: Look
+): void => {
   const toRow = (
     cells: string[],
     options: PptxGenJS.TableCellProps
@@ -93,25 +111,30 @@ const addTable = (slide: Slide, table: TableBlock, theme: Theme): void => {
     cells.map((text) => ({ text: text || " ", options }));
   const header = toRow(table.header, {
     bold: true,
-    color: theme.tableHeaderText,
-    fill: { color: theme.tableHeaderFill },
+    color: palette.tableHeaderText,
+    fill: { color: palette.tableHeaderFill },
   });
-  const body = table.rows.map((row) => toRow(row, { color: theme.text }));
+  const body = table.rows.map((row) => toRow(row, { color: palette.text }));
   slide.addTable([header, ...body], {
     x: table.rect.x,
     y: table.rect.y,
     w: table.rect.w,
     colW: table.columnWidths,
     rowH: table.rowHeights,
-    fontFace: FONT,
+    fontFace: font,
     fontSize: table.fontSize,
+    ...(align ? { align } : {}),
     margin: TABLE_CELL_MARGIN,
     valign: "middle",
-    border: { type: "solid", pt: 0.75, color: theme.line },
+    border: { type: "solid", pt: 0.75, color: palette.line },
   });
 };
 
-const addChart = (slide: Slide, chart: ChartBlock, theme: Theme): void => {
+const addChart = (
+  slide: Slide,
+  chart: ChartBlock,
+  { palette, font }: Look
+): void => {
   const isPie = chart.type === "pie";
   const data = chart.series.map(({ name, values }, index) => ({
     // The chart's embedded table needs a name for every column.
@@ -125,26 +148,26 @@ const addChart = (slide: Slide, chart: ChartBlock, theme: Theme): void => {
     // Several colours on a single series would paint every bar differently.
     chartColors:
       isPie || chart.series.length > 1
-        ? theme.chartColors
-        : theme.chartColors.slice(0, 1),
+        ? palette.chartColors
+        : palette.chartColors.slice(0, 1),
     showLegend: isPie || chart.series.length > 1,
     legendPos: isPie ? "r" : "b",
-    legendFontFace: FONT,
+    legendFontFace: font,
     legendFontSize: 14,
-    legendColor: theme.text,
-    catAxisLabelFontFace: FONT,
-    catAxisLabelColor: theme.muted,
+    legendColor: palette.text,
+    catAxisLabelFontFace: font,
+    catAxisLabelColor: palette.muted,
     catAxisLabelFontSize: 12,
-    valAxisLabelFontFace: FONT,
-    valAxisLabelColor: theme.muted,
+    valAxisLabelFontFace: font,
+    valAxisLabelColor: palette.muted,
     valAxisLabelFontSize: 12,
-    valGridLine: { color: theme.line, size: 0.75 },
+    valGridLine: { color: palette.line, size: 0.75 },
     showValue: false,
     showPercent: isPie,
     dataLabelPosition: isPie ? "outEnd" : undefined,
-    dataLabelFontFace: FONT,
+    dataLabelFontFace: font,
     dataLabelFontSize: 12,
-    dataLabelColor: theme.text,
+    dataLabelColor: palette.text,
   });
 };
 
@@ -180,31 +203,31 @@ const addImage = (
 const addPage = (
   pptx: PptxGenJS,
   page: SlidePage,
-  theme: Theme,
-  images: DocumentImageMap
+  {
+    masterName,
+    look,
+    images,
+  }: { masterName: string; look: Look; images: DocumentImageMap }
 ): void => {
-  const slide = pptx.addSlide({
-    masterName: page.kind === "cover" ? COVER_MASTER : CONTENT_MASTER,
-  });
-  const palette = page.kind === "cover" ? theme.cover : theme;
-  addTitle(slide, page.title, palette);
+  const slide = pptx.addSlide({ masterName });
+  addTitle(slide, page.title, look);
   for (const block of page.texts) {
     const isHeading = block.role === "column title";
-    const color = isHeading ? palette.text : palette.muted;
+    const color = isHeading ? look.palette.text : look.palette.muted;
     slide.addText(block.text, {
-      ...textOptions(block.rect, block.fontSize, color),
+      ...textOptions(block.rect, block.fontSize, color, look),
       bold: isHeading,
       valign: "top",
     });
   }
   for (const list of page.lists) {
-    addList(slide, list, theme);
+    addList(slide, list, look);
   }
   if (page.table) {
-    addTable(slide, page.table, theme);
+    addTable(slide, page.table, look);
   }
   if (page.chart) {
-    addChart(slide, page.chart, theme);
+    addChart(slide, page.chart, look);
   }
   if (page.image) {
     addImage(slide, page.image, images);
@@ -214,33 +237,85 @@ const addPage = (
   }
 };
 
-const defineMasters = (pptx: PptxGenJS, theme: Theme): void => {
-  const background = { color: theme.background };
+/** What every master is made with. */
+type MasterContext = { pptx: PptxGenJS; font: string; geometry: Geometry };
+
+type Master = { kind: SlidePage["kind"]; palette: PagePalette };
+
+/** Pages with the same background and number colour share a master. */
+const masterKey = ({ kind, palette }: Master): string =>
+  kind === "cover"
+    ? `${kind} ${palette.background}`
+    : `${kind} ${palette.background} ${palette.muted}`;
+
+const defineMaster = (
+  title: string,
+  { kind, palette }: Master,
+  { pptx, font, geometry }: MasterContext
+): void => {
+  const { slide, title: titleRect } = geometry;
   pptx.defineSlideMaster({
-    title: COVER_MASTER,
-    background: { color: theme.cover.background },
-  });
-  pptx.defineSlideMaster({
-    title: CONTENT_MASTER,
-    background,
-    slideNumber: {
-      x: 11.93,
-      y: 6.95,
-      w: 0.7,
-      h: 0.35,
-      align: "right",
-      margin: 0,
-      fontFace: FONT,
-      fontSize: 11,
-      color: theme.muted,
-    },
+    title,
+    background: { color: palette.background },
+    ...(kind === "content"
+      ? {
+          slideNumber: {
+            x: titleRect.x + titleRect.w - 0.7,
+            y: slide.h - 0.55,
+            w: 0.7,
+            h: 0.35,
+            align: "right",
+            margin: 0,
+            fontFace: font,
+            fontSize: 11,
+            color: palette.muted,
+          },
+        }
+      : {}),
   });
 };
+
+/** Defines the masters the pages need and names the one of each page. */
+const defineMasters = (
+  pages: Master[],
+  defaults: Master[],
+  context: MasterContext
+): string[] => {
+  const names = new Map<string, string>();
+  // The first cover and content masters exist even for a deck without one.
+  for (const fallback of defaults) {
+    const master = pages.find((page) => page.kind === fallback.kind);
+    const name = fallback.kind === "cover" ? COVER_MASTER : CONTENT_MASTER;
+    names.set(masterKey(master ?? fallback), name);
+    defineMaster(name, master ?? fallback, context);
+  }
+  return pages.map((page) => {
+    const key = masterKey(page);
+    const known = names.get(key);
+    if (known) {
+      return known;
+    }
+    const base = page.kind === "cover" ? COVER_MASTER : CONTENT_MASTER;
+    const name = `${base}_${names.size}`;
+    names.set(key, name);
+    defineMaster(name, page, context);
+    return name;
+  });
+};
+
+const describeFont = ({ name, isChecked }: DeckFont): string[] =>
+  isChecked
+    ? []
+    : [
+        `The font ${quoteValue(name)} is not one of the checked ones (${CHECKED_FONT_NAMES.join(", ")}): it shows only on computers that have it installed.`,
+      ];
 
 export type PptxResult = {
   buffer: Buffer;
   /** Numbers of the slides whose image could not be loaded. */
   missingImageSlides: number[];
+  /** What was done differently from what was asked. */
+  adjustments: string[];
 };
 
 /**
@@ -249,8 +324,9 @@ export type PptxResult = {
  */
 export const createPptxBuffer = async (deck: Deck): Promise<PptxResult> => {
   const safeDeck = sanitizeDeck(deck);
-  const theme = THEMES[safeDeck.theme ?? "light"];
-  const pages = planPages(safeDeck);
+  const font = resolveFont(safeDeck.font);
+  const geometry = DEFAULT_GEOMETRY;
+  const pages = planPages(safeDeck, new Set(), geometry);
   if (pages.length > MAX_OUTPUT_PAGES) {
     throw new RangeError("The deck takes too many slides");
   }
@@ -261,10 +337,30 @@ export const createPptxBuffer = async (deck: Deck): Promise<PptxResult> => {
   const pptx = new PptxGenJS();
   pptx.layout = "LAYOUT_WIDE";
   pptx.title = toXmlSafeText(safeDeck.title);
-  pptx.theme = { headFontFace: FONT, bodyFontFace: FONT };
-  defineMasters(pptx, theme);
-  for (const page of pages) {
-    addPage(pptx, page, theme, images);
+  pptx.theme = { headFontFace: font.name, bodyFontFace: font.name };
+  const styleOf = (kind: SlidePage["kind"], slideIndex?: number) =>
+    resolveStyle({
+      theme: safeDeck.theme,
+      kind,
+      deck: safeDeck,
+      slide: safeDeck.slides[slideIndex ?? -1] ?? {},
+    });
+  const styles = pages.map((page) => styleOf(page.kind, page.slideIndex));
+  const masters = defineMasters(
+    pages.map(({ kind }, index) => ({ kind, palette: styles[index].palette })),
+    [
+      { kind: "cover", palette: styleOf("cover").palette },
+      { kind: "content", palette: styleOf("content").palette },
+    ],
+    { pptx, font: font.name, geometry }
+  );
+  for (const [index, page] of pages.entries()) {
+    const look = {
+      palette: styles[index].palette,
+      font: font.name,
+      align: page.align,
+    };
+    addPage(pptx, page, { masterName: masters[index], look, images });
   }
 
   const output = await pptx.write({ outputType: "nodebuffer" });
@@ -275,5 +371,12 @@ export const createPptxBuffer = async (deck: Deck): Promise<PptxResult> => {
   const missingImageSlides = pages.flatMap((page, index) =>
     page.image && !images.has(page.image.url) ? [index + 1] : []
   );
-  return { buffer: output, missingImageSlides };
+  const adjustments = listAdjustments(
+    describeFont(font),
+    pages.map((page, index) => [
+      ...styles[index].adjustments,
+      ...page.adjustments,
+    ])
+  );
+  return { buffer: output, missingImageSlides, adjustments };
 };

@@ -85,6 +85,56 @@ const toNumber = (value: unknown): unknown => {
   return Number.isFinite(parsed) ? parsed : value;
 };
 
+/** "28", "28pt" or "28,5 px". */
+const SIZE_TEXT = /^(\d+(?:[.,]\d+)?)\s*(?:pt|px|пт|пунктов|пункта)?$/i;
+/** Words that ask for nothing but the usual look. */
+const NO_CHOICE = new Set(["", "default", "auto", "none", "inherit"]);
+const CHOICE_SYNONYMS: Record<string, string> = {
+  centre: "center",
+  centered: "center",
+  centred: "center",
+  middle: "center",
+  fullscreen: "full",
+  full_width: "full",
+  even: "equal",
+  left_wide: "wide_left",
+  wider_left: "wide_left",
+  wideleft: "wide_left",
+  right_wide: "wide_right",
+  wider_right: "wide_right",
+  wideright: "wide_right",
+};
+const WORD_BREAKS = /[\s-]+/g;
+
+/** A size that cannot be read becomes 0, which is reported as ignored. */
+const toSize = (value: unknown): unknown => {
+  if (typeof value === "number") {
+    return value;
+  }
+  const text = typeof value === "string" ? value.trim().toLowerCase() : null;
+  if (text !== null && NO_CHOICE.has(text)) {
+    return;
+  }
+  const digits = text?.match(SIZE_TEXT)?.[1];
+  return digits ? Number(digits.replace(",", ".")) : 0;
+};
+
+const toStyleText = (value: unknown): unknown => {
+  const text = typeof value === "number" ? String(value) : value;
+  return typeof text === "string" && NO_CHOICE.has(text.trim().toLowerCase())
+    ? undefined
+    : text;
+};
+
+const toChoice = (value: unknown): unknown => {
+  const text = toStyleText(value);
+  if (typeof text !== "string") {
+    return text;
+  }
+  const key = text.trim().toLowerCase().replace(WORD_BREAKS, "_");
+  return CHOICE_SYNONYMS[key] ?? key;
+};
+
 const dropNulls = (items: unknown[]): unknown[] => items.filter(isPresent);
 
 const omitNullKeys = (value: JsonObject): JsonObject =>
@@ -126,6 +176,14 @@ const FIELD_NORMALIZERS: Record<string, (value: unknown) => unknown> = {
     return mapArray(list, (items) => dropNulls(items).map(toTextList));
   },
   chartLabels: toTextList,
+  titleSize: toSize,
+  textSize: toSize,
+  align: toChoice,
+  imagePosition: toChoice,
+  columns: toChoice,
+  backgroundColor: toStyleText,
+  titleColor: toStyleText,
+  textColor: toStyleText,
   chartSeries: (value) =>
     mapArray(value, (items) =>
       dropNulls(items)
@@ -136,6 +194,22 @@ const FIELD_NORMALIZERS: Record<string, (value: unknown) => unknown> = {
 
 const isBlankList = (value: unknown): boolean =>
   Array.isArray(value) && value.every(isBlank);
+
+const DECK_STYLE_FIELDS = [
+  "accentColor",
+  "backgroundColor",
+  "textColor",
+  "font",
+];
+
+/** `value` with the fields that have a normalizer rewritten by it. */
+const normalizeFields = (value: JsonObject): JsonObject =>
+  Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [
+      key,
+      FIELD_NORMALIZERS[key] ? FIELD_NORMALIZERS[key](entry) : entry,
+    ])
+  );
 
 /** Fields a model filled only with placeholders count as absent. */
 const omitPlaceholders = (slide: JsonObject): JsonObject => {
@@ -158,17 +232,9 @@ const omitPlaceholders = (slide: JsonObject): JsonObject => {
 
 const normalizeSlide = (slide: unknown): unknown => {
   const parsed = parseJson(slide);
-  if (!isObject(parsed)) {
-    return parsed;
-  }
-  return omitPlaceholders(
-    Object.fromEntries(
-      Object.entries(omitNullKeys(parsed)).map(([key, value]) => [
-        key,
-        FIELD_NORMALIZERS[key]?.(value) ?? value,
-      ])
-    )
-  );
+  return isObject(parsed)
+    ? omitPlaceholders(normalizeFields(omitNullKeys(parsed)))
+    : parsed;
 };
 
 export const normalizeDeckInput = (input: unknown): unknown => {
@@ -176,6 +242,11 @@ export const normalizeDeckInput = (input: unknown): unknown => {
     return input;
   }
   const clean = omitNullKeys(input);
+  for (const field of DECK_STYLE_FIELDS) {
+    if (field in clean) {
+      clean[field] = toStyleText(clean[field]);
+    }
+  }
   return {
     ...clean,
     slides: mapArray(clean.slides, (slides) =>
