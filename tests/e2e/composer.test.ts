@@ -575,6 +575,32 @@ test.describe("Composer", () => {
       await expectExpanded(page, false);
     });
 
+    test("holds the field until a click that comes late after the tap", async ({
+      page,
+    }) => {
+      const down = await openScrolledUpChat(page);
+      const sheet = page.getByRole("dialog", { name: "Добавить в чат" });
+      await page.getByTestId("multimodal-input").tap();
+      await page.getByTestId("add-menu-button").tap();
+      await sheet.getByRole("button", { name: "Закрыть" }).tap();
+      await expect(page.getByTestId("add-menu-button")).toBeFocused();
+
+      // What a slow phone does: the finger is up, its click is still to come.
+      const wasExpanded = await down.evaluate(async (button) => {
+        for (const type of ["pointerdown", "pointerup"]) {
+          button.dispatchEvent(new PointerEvent(type, { bubbles: true }));
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        const isExpanded = document.querySelector('form[data-expanded="true"]');
+        (button as HTMLButtonElement).click();
+        return Boolean(isExpanded);
+      });
+
+      expect(wasExpanded).toBe(true);
+      await expect(down).toHaveCount(0);
+      await expectExpanded(page, false);
+    });
+
     test("closes the field after ↑, and keeps the focus on a refused send", async ({
       page,
     }) => {
