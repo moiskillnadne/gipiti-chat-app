@@ -20,7 +20,10 @@ import {
   MODEL_CALL_TIMEOUT_MS,
   RETRY_DELAYS_MS,
 } from "@/server/modules/memory/memory-config";
-import { memoryOfChat } from "@/server/modules/memory/memory-of-chat";
+import {
+  memoryOfChat,
+  scopeNameOf,
+} from "@/server/modules/memory/memory-of-chat";
 import { rescheduleChat } from "@/server/modules/memory/queries/chat-memory-states";
 import { listFacts } from "@/server/modules/memory/queries/list-facts";
 import { loadPassMessages } from "@/server/modules/memory/queries/load-pass-messages";
@@ -54,10 +57,13 @@ type ChatPassInput = {
   abortSignal: AbortSignal;
 };
 
-type Result = Omit<PassReport, "memoryId" | "chatId" | "durationMs">;
+type Result = Omit<PassReport, "scope" | "memoryId" | "chatId" | "durationMs">;
 
-const latest = (first: Date | null, second: Date | null): Date | null =>
-  first && second ? (first > second ? first : second) : (first ?? second);
+const latest = (...times: (Date | null)[]): Date | null =>
+  times.reduce(
+    (newest, time) => (time && !(newest && newest > time) ? time : newest),
+    null
+  );
 
 /** Backs off 10, 20, 40, 80 minutes; the fifth failure waits for a message. */
 const recordFailure = async ({
@@ -91,13 +97,21 @@ const runChatPass = async (
   const scope = chat ? memoryOfChat(chat) : null;
   const project = claim.projectId
     ? await getProjectById({ id: claim.projectId })
-    : undefined;
-  if (!(memory && project && scope?.projectId === claim.projectId)) {
+    : null;
+  const isOfThisMemory =
+    scope?.userId === claim.userId && scope.projectId === claim.projectId;
+  if (!(memory && chat && isOfThisMemory && project !== undefined)) {
     await giveUp();
     return { outcome: "moved" };
   }
 
-  const readFrom = latest(state.readFrom, memory.readFrom);
+  // Nothing written inside a project reaches the account memory, not even as
+  // context: it reads a chat only from when the chat last left one.
+  const readFrom = latest(
+    state.readFrom,
+    memory.readFrom,
+    claim.projectId ? null : chat.projectLeftAt
+  );
   const [{ messages, hasMoreRows }, facts] = await Promise.all([
     loadPassMessages({
       chatId: state.chatId,
@@ -106,8 +120,14 @@ const runChatPass = async (
     }),
     listFacts(claim.id, state.chatId),
   ]);
+  // An answer may restate the project even after the move (finished late,
+  // regenerated, "sum up what we decided"): the account memory reads none of
+  // the assistant's lines in a chat that has been in a project.
+  const hasLeftProject = !claim.projectId && chat.projectLeftAt !== null;
   const transcript = selectTranscript({
-    messages,
+    messages: hasLeftProject
+      ? messages.filter((message) => message.role !== "assistant")
+      : messages,
     processedThrough: state.processedThrough,
     readFrom,
   });
@@ -120,6 +140,7 @@ const runChatPass = async (
   const write = {
     claim,
     memoryReadFrom: memory.readFrom,
+    projectLeftAt: chat.projectLeftAt,
     chatId: state.chatId,
     processedThrough: state.processedThrough,
     dueAt: state.dueAt,
@@ -160,8 +181,13 @@ const runChatPass = async (
   }
 
   const { accepted, rejected, usage, costUsd } = await deps.extract({
-    projectName: project.name,
-    projectInstructions: joinInstructions(project.contextEntries) || null,
+    ...(project
+      ? {
+          scope: "project",
+          projectName: project.name,
+          projectInstructions: joinInstructions(project.contextEntries) || null,
+        }
+      : { scope: "account" }),
     facts: shown,
     lines: transcript.lines,
     abortSignal: AbortSignal.any([
@@ -203,6 +229,7 @@ export const processChat = async (
   const startedAt = Date.now();
   const report = (result: Result): void =>
     logPass({
+      scope: scopeNameOf(input.claim),
       memoryId: input.claim.id,
       chatId: input.state.chatId,
       durationMs: Date.now() - startedAt,

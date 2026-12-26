@@ -17,11 +17,12 @@ import {
   type ExtractionUsage,
   MemoryExtractionError,
 } from "@/server/modules/memory/extraction-error";
-import { buildExtractionPrompt } from "@/server/modules/memory/extraction-prompt";
+import {
+  buildExtractionPrompt,
+  type ExtractionPromptInput,
+} from "@/server/modules/memory/extraction-prompt";
 import { extractionSchema } from "@/server/modules/memory/extraction-schema";
 import { MODEL_MAX_OUTPUT_TOKENS } from "@/server/modules/memory/memory-config";
-import type { MemoryFact } from "@/server/modules/memory/memory-fact";
-import type { TranscriptLine } from "@/server/modules/memory/select-transcript";
 import {
   type ValidationResult,
   validateOperations,
@@ -29,11 +30,7 @@ import {
 
 export const DEFAULT_MEMORY_MODEL_ID = "memory-model";
 
-export type ExtractMemoryInput = {
-  projectName: string;
-  projectInstructions: string | null;
-  facts: readonly MemoryFact[];
-  lines: readonly TranscriptLine[];
+export type ExtractMemoryInput = ExtractionPromptInput & {
   modelId?: GatewayModelShortId;
   abortSignal?: AbortSignal;
 };
@@ -67,24 +64,17 @@ const toExtractionUsage = (usage: LanguageModelUsage): ExtractionUsage => ({
 });
 
 /**
- * Asks the model what to change in a project's memory and checks its answer.
+ * Asks the model what to change in a memory and checks its answer.
  * Telemetry records neither messages nor facts. An answer that cannot be read
  * is thrown as `MemoryExtractionError`.
  */
 export const extractMemory = async ({
-  projectName,
-  projectInstructions,
-  facts,
-  lines,
   modelId = DEFAULT_MEMORY_MODEL_ID,
   abortSignal,
+  ...input
 }: ExtractMemoryInput): Promise<ExtractMemoryResult> => {
-  const { instructions, prompt } = buildExtractionPrompt({
-    projectName,
-    projectInstructions,
-    facts,
-    lines,
-  });
+  const { facts, lines } = input;
+  const { instructions, prompt } = buildExtractionPrompt(input);
   // The step ends before its answer is parsed, so these survive a bad answer.
   let finishReason = "unknown";
   let costUsd: number | null = null;
@@ -97,7 +87,7 @@ export const extractMemory = async ({
       abortSignal,
       maxOutputTokens: MODEL_MAX_OUTPUT_TOKENS,
       telemetry: {
-        functionId: "project-memory-extraction",
+        functionId: `${input.scope}-memory-extraction`,
         recordInputs: false,
         recordOutputs: false,
       },

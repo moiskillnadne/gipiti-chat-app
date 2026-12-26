@@ -70,8 +70,13 @@ export const runCase = async (
 
   try {
     const result = await extractMemory({
-      projectName: evalCase.projectName,
-      projectInstructions: evalCase.projectInstructions ?? null,
+      ...(evalCase.scope === "account"
+        ? { scope: evalCase.scope }
+        : {
+            scope: "project" as const,
+            projectName: evalCase.projectName,
+            projectInstructions: evalCase.projectInstructions ?? null,
+          }),
       facts: evalCase.facts ?? [],
       lines: transcript.lines,
       modelId,

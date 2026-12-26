@@ -309,15 +309,24 @@ export async function prepareChatTurn(
     newMessageCreatedAt
   );
 
-  if (resolveChatMode(model) === "text") {
+  // No memory pass for a turn refused for lack of balance. A project picked
+  // for one turn owns neither the chat nor this text, and a new chat whose
+  // project was refused is not a chat without a project: neither goes to the
+  // account memory.
+  const isProjectRefused =
+    projectCandidate?.source === "new_chat" && !turnProject;
+  if (
+    resolveChatMode(model) === "text" &&
+    balanceCheck.isSufficient &&
+    projectCandidate?.source !== "selected" &&
+    !isProjectRefused
+  ) {
     scheduleMessageMemoryPass({
       userId,
       chatId: id,
-      // A project picked for one turn does not own the chat or its memory.
-      projectId:
-        projectCandidate?.source === "selected"
-          ? null
-          : (turnProject?.id ?? null),
+      projectId: existingChat
+        ? existingChat.projectId
+        : (turnProject?.id ?? null),
       messageAt: userMessageCreatedAt,
     });
   }

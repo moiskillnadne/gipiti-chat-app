@@ -51,6 +51,7 @@ const answer = (gateway: Record<string, unknown> | undefined): void => {
 
 const extract = (): ReturnType<typeof extractMemory> =>
   extractMemory({
+    scope: "project",
     projectName: "Диплом",
     projectInstructions: null,
     facts: [],

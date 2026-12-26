@@ -2,7 +2,6 @@ import { after } from "next/server";
 
 import { isMemoryEnabledForUser } from "@/server/http/is-memory-enabled";
 import { describeError } from "@/server/modules/memory/log-pass";
-import { memoryOfChat } from "@/server/modules/memory/memory-of-chat";
 import {
   scheduleMessagePass,
   scheduleMovedChatPass,
@@ -31,9 +30,7 @@ export const scheduleMessageMemoryPass = (input: {
   projectId: string | null;
   messageAt: Date;
 }): void => {
-  if (memoryOfChat(input)) {
-    runAfter(input.chatId, () => scheduleMessagePass(input, deps));
-  }
+  runAfter(input.chatId, () => scheduleMessagePass(input, deps));
 };
 
 export const scheduleMovedChatMemoryPass = (input: {

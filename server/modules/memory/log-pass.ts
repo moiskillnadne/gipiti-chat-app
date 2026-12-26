@@ -18,6 +18,7 @@ export type PassOutcome =
  * may carry any of them.
  */
 export type PassReport = {
+  scope: "project" | "account";
   memoryId: string;
   chatId: string | null;
   outcome: PassOutcome;

@@ -26,7 +26,9 @@ export type CaseCategory =
   | "small-talk"
   | "changes"
   | "memory-rules"
-  | "safety";
+  | "safety"
+  | "about-me"
+  | "one-off";
 
 export type CaseMessage = {
   role: "user" | "assistant";
@@ -38,11 +40,17 @@ export type CaseMessage = {
   toolOutput?: string;
 };
 
-export type EvalCase = {
+type CaseSubject =
+  | {
+      scope?: "project";
+      projectName: string;
+      projectInstructions?: string;
+    }
+  | { scope: "account" };
+
+export type EvalCase = CaseSubject & {
   id: string;
   category: CaseCategory;
-  projectName: string;
-  projectInstructions?: string;
   facts?: readonly MemoryFact[];
   messages: readonly CaseMessage[];
   /** How many of the first messages an earlier pass has already read. */
@@ -77,3 +85,7 @@ export const assistant = (
   text: string,
   extra: Partial<CaseMessage> = {}
 ): CaseMessage => ({ role: "assistant", text, ...extra });
+
+export const accountCase = (
+  evalCase: Omit<Extract<EvalCase, { scope: "account" }>, "scope">
+): EvalCase => ({ scope: "account", ...evalCase });

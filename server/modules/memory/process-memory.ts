@@ -4,6 +4,7 @@ import {
 } from "@/server/modules/memory/claim-memories";
 import { describeError, logPass } from "@/server/modules/memory/log-pass";
 import { FLAG_OFF_DELAY_MS } from "@/server/modules/memory/memory-config";
+import { scopeNameOf } from "@/server/modules/memory/memory-of-chat";
 import {
   type DueChat,
   type PassDeps,
@@ -37,6 +38,7 @@ export const processMemory = async (
   try {
     const report = (outcome: "flag_off" | "disabled"): void => {
       logPass({
+        scope: scopeNameOf(claim),
         memoryId: claim.id,
         chatId: null,
         outcome,

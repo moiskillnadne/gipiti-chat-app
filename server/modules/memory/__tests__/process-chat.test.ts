@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getChatById } from "@/server/modules/chat/queries/get-chat-by-id";
 import { applyOperations } from "@/server/modules/memory/apply-operations";
 import { MemoryExtractionError } from "@/server/modules/memory/extraction-error";
 import {
@@ -49,14 +50,15 @@ const deps = {
 
 const run = (
   overrides: Partial<DueChat> = {},
-  abortSignal = new AbortController().signal
+  abortSignal = new AbortController().signal,
+  projectId: string | null = "p-1"
 ) =>
   processChat(
     {
       claim: {
         id: "memory-1",
         userId: "user-1",
-        projectId: "p-1",
+        projectId,
         leaseToken: "token",
       },
       state: { ...state, ...overrides },
@@ -296,4 +298,54 @@ describe("processChat", () => {
     expect(rescheduleChat).not.toHaveBeenCalled();
     expect(logLines()).toContain('"outcome":"deadline"');
   });
+
+  it("reads an account chat only from when it last left a project", async () => {
+    const projectLeftAt = new Date("2026-12-26T09:00:00Z");
+    vi.mocked(getChatById).mockResolvedValue({
+      userId: "user-1",
+      projectId: null,
+      projectLeftAt,
+    } as Awaited<ReturnType<typeof getChatById>>);
+
+    await run({}, undefined, null);
+
+    expect(loadPassMessages).toHaveBeenCalledWith(
+      expect.objectContaining({ readFrom: projectLeftAt })
+    );
+    expect(deps.extract).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: "account" })
+    );
+    expect(deps.extract.mock.calls[0]?.[0]).not.toHaveProperty("projectName");
+    expect(applyOperations).toHaveBeenCalledWith(
+      expect.objectContaining({ projectLeftAt })
+    );
+    expect(logLines()).toContain('"scope":"account"');
+  });
+
+  it.each([
+    [new Date("2026-12-26T09:00:00Z"), ["user"]],
+    [null, ["user", "assistant"]],
+  ])(
+    "reads the assistant of an account chat unless it left a project (%s)",
+    async (projectLeftAt, roles) => {
+      vi.mocked(getChatById).mockResolvedValue({
+        userId: "user-1",
+        projectId: null,
+        projectLeftAt,
+      } as Awaited<ReturnType<typeof getChatById>>);
+      vi.mocked(loadPassMessages).mockResolvedValue({
+        messages: [
+          messageOf(SECRET_TEXT),
+          { ...messageOf("Noted"), id: "message-2", role: "assistant" },
+        ],
+        hasMoreRows: false,
+      });
+
+      await run({}, undefined, null);
+
+      expect(
+        deps.extract.mock.calls[0]?.[0].lines.map((line) => line.role)
+      ).toEqual(roles);
+    }
+  );
 });

@@ -34,6 +34,8 @@ export type ApplyInput = {
   claim: ClaimedMemory;
   /** `Memory.read_from` as the pass read it. */
   memoryReadFrom: Date | null;
+  /** `Chat.project_left_at` as the pass read it. */
+  projectLeftAt: Date | null;
   chatId: string;
   /** The state as the pass read it. */
   processedThrough: Date | null;
@@ -197,12 +199,20 @@ export const applyOperations = (input: ApplyInput): Promise<ApplyStatus> =>
     }
 
     const [current] = await tx
-      .select({ userId: chat.userId, projectId: chat.projectId })
+      .select({
+        userId: chat.userId,
+        projectId: chat.projectId,
+        projectLeftAt: chat.projectLeftAt,
+      })
       .from(chat)
       .where(eq(chat.id, chatId))
       .for("no key update");
     const scope = current ? memoryOfChat(current) : null;
-    if (scope?.userId !== claim.userId || scope.projectId !== claim.projectId) {
+    if (
+      !current ||
+      scope?.userId !== claim.userId ||
+      scope.projectId !== claim.projectId
+    ) {
       return "moved";
     }
 
@@ -219,7 +229,10 @@ export const applyOperations = (input: ApplyInput): Promise<ApplyStatus> =>
       !(
         state &&
         isSameTime(state.processedThrough, input.processedThrough) &&
-        isSameTime(locked.readFrom, input.memoryReadFrom)
+        isSameTime(locked.readFrom, input.memoryReadFrom) &&
+        // The chat may have been in a project and out again meanwhile.
+        (claim.projectId !== null ||
+          isSameTime(current.projectLeftAt, input.projectLeftAt))
       )
     ) {
       return "mark_moved";

@@ -79,7 +79,8 @@ export const isVoiceInputEnabled = flag<boolean, UserEntities>({
 
 export const isMemoryEnabled = flag<boolean, UserEntities>({
   key: "isMemoryEnabled",
-  description: "Controls whether GIPITI remembers facts from project chats",
+  description:
+    "Controls whether GIPITI reads ordinary and project chats into memory",
   // Fail closed: nothing is read until the owner allowlists a user.
   defaultValue: false,
   options: [

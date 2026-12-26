@@ -470,6 +470,13 @@
       "when": 1795431658193,
       "tag": "0066_memory_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795435258193,
+      "tag": "0067_chat_project_left_at",
+      "breakpoints": true
     }
   ]
 }
