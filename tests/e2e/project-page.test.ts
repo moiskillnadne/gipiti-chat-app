@@ -4,7 +4,6 @@ import { expect, type Page, type Route, test } from "@playwright/test";
 import { genSaltSync, hashSync } from "bcrypt-ts";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { encryptOverrides } from "flags";
 import postgres from "postgres";
 import { isOldModelVersion } from "@/lib/ai/model-lineage";
 import {
@@ -29,7 +28,6 @@ const CHAT_PAGE_URL_REGEX = /\/chat\/[0-9a-f-]{36}$/;
 const PROJECTS_URL_REGEX = /\/projects$/;
 const CHAT_API_URL = "**/api/chat";
 const SEED_PASSWORD = "TestPassword123!";
-const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 const PROJECT_NAME = "E2E курсовая";
 const OLD_CHAT = "Старый вопрос без проекта";
 const INSTRUCTIONS = "Пиши коротко и по делу.";
@@ -105,21 +103,11 @@ const seedAccount = (): Promise<void> =>
     });
   });
 
-const signIn = async (
-  page: Page,
-  isRedesignEnabled: boolean
-): Promise<void> => {
+const signIn = async (page: Page): Promise<void> => {
   const loginPage = new LoginPage(page);
   await loginPage.goto();
   await loginPage.login(accountEmail, SEED_PASSWORD);
   await page.waitForURL(CHAT_URL_REGEX, { timeout: TIMEOUTS.formSubmission });
-  const value = await encryptOverrides(
-    { isProjectsRedesignEnabled: isRedesignEnabled },
-    process.env.FLAGS_SECRET
-  );
-  await page
-    .context()
-    .addCookies([{ name: FLAG_COOKIE_NAME, value, url: page.url() }]);
 };
 
 const mockTurns = async (page: Page): Promise<TurnBody[]> => {
@@ -253,17 +241,8 @@ test.afterEach(async () => {
   );
 });
 
-test("with the flag off the old editor is shown", async ({ page }) => {
-  await signIn(page, false);
-
-  await page.goto(`/projects/${projectId}`);
-
-  await expect(page.getByTestId("project-composer")).toHaveCount(0);
-  await expect(page.getByRole("main")).toContainText(PROJECT_NAME);
-});
-
 test("Enter during an upload sends nothing", async ({ page }) => {
-  await signIn(page, true);
+  await signIn(page);
   // The upload never starts: the composer keeps waiting for it.
   await page.route("**/api/v1/uploads", () => {
     // Left unanswered.
@@ -291,7 +270,7 @@ for (const width of [1101, 1440]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
-    await signIn(page, true);
+    await signIn(page);
     await openProject(page);
     const expectNarrower = async (): Promise<void> => {
       const aside = await page.getByTestId("files-card").boundingBox();
@@ -318,7 +297,7 @@ for (const { label, size, isWide } of VIEWPORTS) {
     test("sends once, and Back returns to the chat in the list", async ({
       page,
     }) => {
-      await signIn(page, true);
+      await signIn(page);
       const bodies = await mockTurns(page);
       await openProject(page);
       const input = composer(page).getByTestId("multimodal-input");
@@ -346,7 +325,7 @@ for (const { label, size, isWide } of VIEWPORTS) {
     });
 
     test("a reload before sending keeps the text", async ({ page }) => {
-      await signIn(page, true);
+      await signIn(page);
       await openProject(page);
       const input = composer(page).getByTestId("multimodal-input");
       await input.fill("черновик");
@@ -361,7 +340,7 @@ for (const { label, size, isWide } of VIEWPORTS) {
       if (!model) {
         throw new Error("The registry has no second text model");
       }
-      await signIn(page, true);
+      await signIn(page);
       const bodies = await mockTurns(page);
       await openProject(page);
       await page.getByRole("link", { name: "Назад к проектам" }).click();
@@ -380,7 +359,7 @@ for (const { label, size, isWide } of VIEWPORTS) {
     });
 
     test("a file being read turns into a read one", async ({ page }) => {
-      await signIn(page, true);
+      await signIn(page);
       await mockUploads(page, { isReadLate: true });
       await openProject(page);
       if (!isWide) {
@@ -401,7 +380,7 @@ for (const { label, size, isWide } of VIEWPORTS) {
     });
 
     test("instructions are saved and shown again", async ({ page }) => {
-      await signIn(page, true);
+      await signIn(page);
       await openProject(page);
       const open = isWide
         ? page.getByRole("button", { name: "Изменить инструкции" })
@@ -422,7 +401,7 @@ for (const { label, size, isWide } of VIEWPORTS) {
     });
 
     test("a file is added and listed with its status", async ({ page }) => {
-      await signIn(page, true);
+      await signIn(page);
       await mockUploads(page);
       await openProject(page);
       if (!isWide) {
@@ -443,7 +422,7 @@ for (const { label, size, isWide } of VIEWPORTS) {
     });
 
     test("a chat of the history is added to the project", async ({ page }) => {
-      await signIn(page, true);
+      await signIn(page);
       await openProject(page);
       await page
         .getByRole("button", { name: `Действия с проектом «${PROJECT_NAME}»` })
@@ -459,7 +438,7 @@ for (const { label, size, isWide } of VIEWPORTS) {
     });
 
     test("an archived project has no composer", async ({ page }) => {
-      await signIn(page, true);
+      await signIn(page);
       await openProject(page);
       await page
         .getByRole("button", { name: `Действия с проектом «${PROJECT_NAME}»` })

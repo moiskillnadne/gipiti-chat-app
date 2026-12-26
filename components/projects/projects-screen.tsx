@@ -24,7 +24,7 @@ import { CreateProjectDialog } from "./sheets/create-project-dialog";
 import { DeleteProjectDialog } from "./sheets/delete-project-dialog";
 import { EditProjectDialog } from "./sheets/edit-project-dialog";
 
-/** The redesigned projects section: the list, its archive and their dialogs. */
+/** The projects section: the list, its archive and their dialogs. */
 export function ProjectsScreen() {
   const t = useTranslations("projects.redesign");
   const tErrors = useTranslations("errors");

@@ -12,6 +12,7 @@ import { waitForToast } from "../helpers";
 import { LoginPage } from "../pages/auth";
 
 const CHAT_URL_REGEX = /\/chat/;
+const EMPTY_TEMPLATE_REGEX = /Пустой проект/;
 const PROJECT_URL_REGEX = /\/projects\/[0-9a-f-]{36}$/;
 const PROJECTS_LIST_URL_REGEX = /\/projects$/;
 const SEED_PASSWORD = "TestPassword123!";
@@ -233,7 +234,7 @@ const expectStoreWriteMatches = (
   expect(write.body?.equals(fileBytes)).toBe(true);
 };
 
-test.describe("Projects and uploads on /api/v1", () => {
+test.describe("The project limit and uploads on /api/v1", () => {
   let email = "";
   let userId = "";
 
@@ -253,113 +254,35 @@ test.describe("Projects and uploads on /api/v1", () => {
     await removeAccount(email);
   });
 
-  test("creates, renames, pins and deletes a project without legacy calls", async ({
+  test("creates a project without a template and opens its page", async ({
     page,
   }) => {
     const requests = recordRequests(page);
-    const projectName = `E2E project ${randomUUID().slice(0, 6)}`;
-    const renamedName = `${projectName} renamed`;
-
-    // Create from the gallery: lands on the editor of the new project.
-    await page.goto("/projects");
-    await page.getByRole("button", { name: "Создать", exact: true }).click();
-    await page.locator("#new-entity-name").fill(projectName);
-    await page.getByRole("button", { name: "Сохранить", exact: true }).click();
-    await page.waitForURL(PROJECT_URL_REGEX, {
-      timeout: TIMEOUTS.formSubmission,
-    });
-    const projectId = page.url().split("/").at(-1) ?? "";
-    const projectPath = `${V1_PROJECTS_PATH}/${projectId}`;
-    await expect(page.locator(".editor-v1-name-input")).toHaveValue(
-      projectName
-    );
-
-    // Rename: saved when the field loses focus, and still there after a reload.
-    const renameSaved = page.waitForResponse(
-      (response) =>
-        response.request().method() === "PATCH" &&
-        new URL(response.url()).pathname === projectPath
-    );
-    await page.locator(".editor-v1-name-input").fill(renamedName);
-    await page.locator(".editor-v1-name-input").blur();
-    expect((await renameSaved).ok()).toBe(true);
-    await page.reload();
-    await expect(page.locator(".editor-v1-name-input")).toHaveValue(
-      renamedName
-    );
-
-    // Pin.
-    const pinSaved = page.waitForResponse(
-      (response) =>
-        response.request().method() === "PATCH" &&
-        new URL(response.url()).pathname === projectPath
-    );
-    await page.locator(".editor-v1-switch").click();
-    expect((await pinSaved).ok()).toBe(true);
-    await expect(page.locator(".editor-v1-switch.on")).toBeVisible();
-
-    // Delete: back on the list, and the project is gone from it.
-    const listReadsBeforeDelete = requests.filter(
-      ({ method, pathname }) =>
-        method === "GET" && pathname === V1_PROJECTS_PATH
-    ).length;
-    await page
-      .locator(".editor-v1-save-bar")
-      .getByRole("button", { name: "Удалить" })
-      .click();
-    await page
-      .getByRole("alertdialog")
-      .getByRole("button", { name: "Удалить" })
-      .click();
-    await page.waitForURL(PROJECTS_LIST_URL_REGEX, {
-      timeout: TIMEOUTS.formSubmission,
-    });
-    // Wait for the refreshed list before asserting the card is gone: an empty
-    // page would pass the check too.
-    await expect
-      .poll(
-        () =>
-          requests.filter(
-            ({ method, pathname }) =>
-              method === "GET" && pathname === V1_PROJECTS_PATH
-          ).length
-      )
-      .toBeGreaterThan(listReadsBeforeDelete);
-    await expect(page.getByText(renamedName)).toHaveCount(0);
-
-    expect(hasRequest(requests, "POST", V1_PROJECTS_PATH)).toBe(true);
-    expect(hasRequest(requests, "GET", V1_PROJECTS_PATH)).toBe(true);
-    expect(hasRequest(requests, "GET", `${projectPath}/files`)).toBe(false);
-    expect(
-      requests
-        .filter(
-          ({ method, pathname }) =>
-            method === "PATCH" && pathname === projectPath
-        )
-        .map(({ body }) => JSON.parse(body ?? "{}") as Record<string, unknown>)
-    ).toEqual([{ name: renamedName }, { pinned: true }]);
-    expect(hasRequest(requests, "DELETE", projectPath)).toBe(true);
-    expect(legacyRequests(requests)).toEqual([]);
-  });
-
-  test("pins a project from the gallery card", async ({ page }) => {
-    const requests = recordRequests(page);
-    const projectName = `E2E pinned ${randomUUID().slice(0, 6)}`;
-    const projectId = await seedProject(userId, projectName);
+    const projectName = `E2E empty ${randomUUID().slice(0, 6)}`;
 
     await page.goto("/projects");
-    const card = page
-      .locator('[role="button"]')
-      .filter({ hasText: projectName });
-    await expect(card).toBeVisible();
-    await card.getByRole("button", { name: "Закрепить" }).click();
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: "Создать проект" })
+      .click();
+    const dialog = page.getByRole("dialog");
+    await expect(
+      dialog.getByRole("radio", { name: EMPTY_TEMPLATE_REGEX })
+    ).toBeChecked();
+    await dialog.getByLabel("Название", { exact: true }).fill(projectName);
+    await dialog.getByRole("button", { name: "Создать проект" }).click();
 
-    await expect(card.getByRole("button", { name: "Открепить" })).toBeVisible();
-    const pinRequest = requests.find(
+    await expect(page).toHaveURL(PROJECT_URL_REGEX);
+    await expect(
+      page.getByTestId("project-composer").getByTestId("multimodal-input")
+    ).toBeVisible();
+    const createRequests = requests.filter(
       ({ method, pathname }) =>
-        method === "PATCH" && pathname === `${V1_PROJECTS_PATH}/${projectId}`
+        method === "POST" && pathname === V1_PROJECTS_PATH
     );
-    expect(JSON.parse(pinRequest?.body ?? "{}")).toEqual({ pinned: true });
+    expect(createRequests.map(({ body }) => JSON.parse(body ?? "{}"))).toEqual([
+      { name: projectName, swatch: "sw1" },
+    ]);
     expect(legacyRequests(requests)).toEqual([]);
   });
 
@@ -384,9 +307,15 @@ test.describe("Projects and uploads on /api/v1", () => {
     );
 
     await page.goto("/projects");
-    await page.getByRole("button", { name: "Создать", exact: true }).click();
-    await page.locator("#new-entity-name").fill("E2E over the limit");
-    await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: "Создать проект" })
+      .click();
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByLabel("Название", { exact: true })
+      .fill("E2E over the limit");
+    await dialog.getByRole("button", { name: "Создать проект" }).click();
 
     await waitForToast(page, LIMIT_TOAST_TEXT);
     await expect(page).toHaveURL(PROJECTS_LIST_URL_REGEX);
@@ -403,15 +332,30 @@ test.describe("Projects and uploads on /api/v1", () => {
     const fileBytes = Buffer.from("project notes, line one\n");
     const fileName = "brief.txt";
     const attachedFileId = randomUUID();
+    const attachedFile = {
+      id: attachedFileId,
+      name: fileName,
+      sizeBytes: fileBytes.length,
+      mediaType: "text/plain",
+      url: `https://e2e-store.public.blob.vercel-storage.com/u/e2e/${fileName}`,
+      createdAt: new Date().toISOString(),
+      textStatus: "ready",
+      charCount: fileBytes.length,
+    };
+    let isAttached = false;
 
     await page.goto(`/projects/${projectId}`);
+    // The composer is drawn only after hydration.
+    await expect(
+      page.getByTestId("project-composer").getByTestId("multimodal-input")
+    ).toBeVisible();
     const storeWrites = await interceptStoreWrites(page);
     await stubUploadCompletion(page, {
       name: fileName,
       mediaType: "text/plain",
       sizeBytes: fileBytes.length,
     });
-    // The upload is not a real blob, so the attach and the delete are answered here.
+    // The upload is not a real blob, so the project's files are answered here.
     await page.route(
       (url) =>
         PROJECT_FILES_PATH_REGEX.test(url.pathname) ||
@@ -419,32 +363,31 @@ test.describe("Projects and uploads on /api/v1", () => {
       async (route) => {
         const method = route.request().method();
         if (method === "POST") {
-          await jsonResponse(route, 201, {
-            id: attachedFileId,
-            name: fileName,
-            sizeBytes: fileBytes.length,
-            mediaType: "text/plain",
-            url: `https://e2e-store.public.blob.vercel-storage.com/u/e2e/${fileName}`,
-            createdAt: new Date().toISOString(),
-          });
+          isAttached = true;
+          await jsonResponse(route, 201, attachedFile);
           return;
         }
         if (method === "DELETE") {
+          isAttached = false;
           await route.fulfill({ status: 204 });
           return;
         }
-        await route.fallback();
+        await jsonResponse(route, 200, {
+          items: isAttached ? [attachedFile] : [],
+        });
       }
     );
 
     const started = waitForStartedUpload(page);
-    await page.locator('input[type="file"]').setInputFiles({
+    // The composer of the page has a file input of its own.
+    await page.getByTestId("project-file-input").setInputFiles({
       name: fileName,
       mimeType: "text/plain",
       buffer: fileBytes,
     });
 
-    await expect(page.getByRole("link", { name: fileName })).toBeVisible();
+    const filesCard = page.getByTestId("files-card");
+    await expect(filesCard.getByRole("link", { name: fileName })).toBeVisible();
     const startedUpload = await started;
     // The chip and the start answer can come before the page's PUT is seen.
     await expect.poll(() => storeWrites.length).toBe(1);
@@ -494,17 +437,25 @@ test.describe("Projects and uploads on /api/v1", () => {
       uploadId: startedUpload.id,
     });
 
+    await filesCard.getByRole("button", { name: "Все файлы" }).click();
     await page
-      .getByRole("button", { name: `Удалить файл ${fileName}` })
+      .getByRole("dialog", { name: "Файлы" })
+      .getByRole("button", { name: `Удалить файл «${fileName}»` })
       .click();
-    await expect(page.getByRole("link", { name: fileName })).toHaveCount(0);
-    expect(
-      hasRequest(
-        requests,
-        "DELETE",
-        `${V1_PROJECTS_PATH}/${projectId}/files/${attachedFileId}`
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Удалить" })
+      .click();
+    await expect(page.getByTestId("project-file")).toHaveCount(0);
+    await expect
+      .poll(() =>
+        hasRequest(
+          requests,
+          "DELETE",
+          `${V1_PROJECTS_PATH}/${projectId}/files/${attachedFileId}`
+        )
       )
-    ).toBe(true);
+      .toBe(true);
     expect(legacyRequests(requests)).toEqual([]);
   });
 

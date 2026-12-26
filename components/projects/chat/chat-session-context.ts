@@ -15,7 +15,7 @@ export const showPlainChatAddress = (chatId: string): void => {
   window.history.replaceState({}, "", buildChatPath(chatId, null));
 };
 
-/** Without the redesign's provider a send changes only the address, as before. */
+/** Outside a provider of its own a send changes only the address. */
 export const ChatSessionContext = createContext<ChatSession>({
   sendStarted: () => {
     // Nothing follows the send.

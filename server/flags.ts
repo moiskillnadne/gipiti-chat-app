@@ -76,16 +76,3 @@ export const isVoiceInputEnabled = flag<boolean, UserEntities>({
   identify: identifyUser,
   adapter: vercelAdapter(),
 });
-
-export const isProjectsRedesignEnabled = flag<boolean, UserEntities>({
-  key: "isProjectsRedesignEnabled",
-  description: "Controls whether the redesigned projects section is shown",
-  // Fail closed: allowlist the owner first, then roll out.
-  defaultValue: false,
-  options: [
-    { value: false, label: "Off" },
-    { value: true, label: "On" },
-  ],
-  identify: identifyUser,
-  adapter: vercelAdapter(),
-});

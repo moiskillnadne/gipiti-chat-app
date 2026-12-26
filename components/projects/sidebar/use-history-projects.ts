@@ -13,13 +13,11 @@ const fetchArchived = async (): Promise<ProjectDto[]> =>
  * when a chat belongs to a project the active list does not hold.
  */
 export const useHistoryProjects = (
-  chats: ChatDto[],
-  isEnabled: boolean
+  chats: ChatDto[]
 ): ReadonlyMap<string, ProjectDto> => {
   const { projects, isLoading } = useProject();
   const activeIds = new Set(projects.map((project) => project.id));
   const hasUnlisted =
-    isEnabled &&
     !isLoading &&
     chats.some((chat) => chat.projectId && !activeIds.has(chat.projectId));
   const { data: archived } = useSWR<ProjectDto[]>(
@@ -30,13 +28,11 @@ export const useHistoryProjects = (
   return useMemo(
     () =>
       new Map(
-        isEnabled
-          ? [...projects, ...(archived ?? [])].map((project) => [
-              project.id,
-              project,
-            ])
-          : []
+        [...projects, ...(archived ?? [])].map((project) => [
+          project.id,
+          project,
+        ])
       ),
-    [projects, archived, isEnabled]
+    [projects, archived]
   );
 };

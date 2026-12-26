@@ -4,7 +4,6 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { genSaltSync, hashSync } from "bcrypt-ts";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { encryptOverrides } from "flags";
 import postgres from "postgres";
 import { chat, project, user } from "@/server/db/schema";
 import { TIMEOUTS } from "../fixtures";
@@ -15,12 +14,47 @@ const PROJECT_CHAT_URL_REGEX = /\/chat\/[0-9a-f-]{36}$/;
 const PROJECT_URL_REGEX = /\/projects\/[0-9a-f-]{36}$/;
 const ARCHIVE_URL_REGEX = /\/projects\?view=archive$/;
 const SEED_PASSWORD = "TestPassword123!";
-const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 const PROJECT_NAME = "E2E ремонт";
 const RENAMED = "E2E ремонт на Садовой";
 const CHAT_TITLE = "Что проверить в договоре с бригадой";
 const CHAT_LINK_REGEX = /Что проверить в договоре с бригадой/;
 const COURSEWORK_REGEX = /Курсовая работа/;
+const SWATCH_REGEX = /^sw[1-6]$/;
+const V1_PROJECTS_PATH = "/api/v1/projects";
+const LEGACY_PATH_REGEX = /^\/api\/(projects(\/|$)|files\/upload$)/;
+
+type RecordedRequest = {
+  method: string;
+  pathname: string;
+  body: string | null;
+};
+
+const recordRequests = (page: Page): RecordedRequest[] => {
+  const recorded: RecordedRequest[] = [];
+  page.on("request", (request) => {
+    recorded.push({
+      method: request.method(),
+      pathname: new URL(request.url()).pathname,
+      body: request.postData(),
+    });
+  });
+
+  return recorded;
+};
+
+const readBodies = (
+  requests: RecordedRequest[],
+  method: string,
+  pathname: string
+): unknown[] =>
+  requests
+    .filter(
+      (request) => request.method === method && request.pathname === pathname
+    )
+    .map(({ body }) => JSON.parse(body ?? "{}"));
+
+const legacyRequests = (requests: RecordedRequest[]): RecordedRequest[] =>
+  requests.filter(({ pathname }) => LEGACY_PATH_REGEX.test(pathname));
 
 const openDatabase = () => {
   const connectionString = process.env.POSTGRES_URL;
@@ -85,22 +119,11 @@ const readProjects = (userId: string) =>
 const removeAccount = (email: string): Promise<unknown> =>
   withDatabase((db) => db.delete(user).where(eq(user.email, email)));
 
-const signIn = async (
-  page: Page,
-  email: string,
-  isRedesignEnabled: boolean
-): Promise<void> => {
+const signIn = async (page: Page, email: string): Promise<void> => {
   const loginPage = new LoginPage(page);
   await loginPage.goto();
   await loginPage.login(email, SEED_PASSWORD);
   await page.waitForURL(CHAT_URL_REGEX, { timeout: TIMEOUTS.formSubmission });
-  const value = await encryptOverrides(
-    { isProjectsRedesignEnabled: isRedesignEnabled },
-    process.env.FLAGS_SECRET
-  );
-  await page
-    .context()
-    .addCookies([{ name: FLAG_COOKIE_NAME, value, url: page.url() }]);
 };
 
 /**
@@ -127,17 +150,7 @@ test.afterEach(async () => {
   await removeAccount(accountEmail);
 });
 
-test("with the flag off the old page is shown", async ({ page }) => {
-  await signIn(page, accountEmail, false);
-
-  await page.goto("/projects");
-
-  await expect(
-    content(page).getByText("Создавайте проекты с записями контекста")
-  ).toBeVisible();
-});
-
-test.describe("redesigned projects on a touch tablet", () => {
+test.describe("projects on a touch tablet", () => {
   // Without hover the date stays beside the row's buttons.
   test.use({
     viewport: { width: 1024, height: 768 },
@@ -147,7 +160,7 @@ test.describe("redesigned projects on a touch tablet", () => {
 
   test("a click on the date opens the project", async ({ page }) => {
     await seedProject(accountId);
-    await signIn(page, accountEmail, true);
+    await signIn(page, accountEmail);
     await page.goto("/projects");
     const date = content(page).getByTestId("project-date");
     await expect(date).toBeVisible();
@@ -169,7 +182,7 @@ const VIEWPORTS = [
 ] as const;
 
 for (const { label, isPhone, size } of VIEWPORTS) {
-  test.describe(`redesigned projects on a ${label}`, () => {
+  test.describe(`projects on a ${label}`, () => {
     test.use({ viewport: size });
 
     const openArchive = async (page: Page): Promise<void> => {
@@ -187,7 +200,8 @@ for (const { label, isPhone, size } of VIEWPORTS) {
     test("the empty screen creates a project from a template", async ({
       page,
     }) => {
-      await signIn(page, accountEmail, true);
+      await signIn(page, accountEmail);
+      const requests = recordRequests(page);
       await page.goto("/projects");
       await expect(content(page).getByText("Объясните один раз")).toBeVisible();
 
@@ -205,13 +219,23 @@ for (const { label, isPhone, size } of VIEWPORTS) {
       const [created] = await readProjects(accountId);
       expect(created.name).toBe(PROJECT_NAME);
       expect(created.contextEntries[0]).toContain("ГОСТ");
+      expect(readBodies(requests, "POST", V1_PROJECTS_PATH)).toEqual([
+        {
+          name: PROJECT_NAME,
+          swatch: "sw1",
+          instructions: expect.stringContaining("ГОСТ"),
+        },
+      ]);
+      expect(legacyRequests(requests)).toEqual([]);
     });
 
     test("a project is pinned, renamed, archived, returned and deleted", async ({
       page,
     }) => {
-      await seedProject(accountId);
-      await signIn(page, accountEmail, true);
+      const projectId = await seedProject(accountId);
+      const projectPath = `${V1_PROJECTS_PATH}/${projectId}`;
+      await signIn(page, accountEmail);
+      const requests = recordRequests(page);
       await page.goto("/projects");
 
       await openRowMenu(page, PROJECT_NAME);
@@ -262,11 +286,23 @@ for (const { label, isPhone, size } of VIEWPORTS) {
       await expect
         .poll(async () => (await readProjects(accountId)).length)
         .toBe(0);
+      expect(readBodies(requests, "PATCH", projectPath)).toEqual([
+        { pinned: true },
+        {
+          name: RENAMED,
+          description: null,
+          swatch: expect.stringMatching(SWATCH_REGEX),
+        },
+        { isArchived: true },
+        { isArchived: false },
+      ]);
+      expect(readBodies(requests, "DELETE", projectPath)).toHaveLength(1);
+      expect(legacyRequests(requests)).toEqual([]);
     });
 
     test("the search finds a project and a chat", async ({ page }) => {
       await seedProject(accountId);
-      await signIn(page, accountEmail, true);
+      await signIn(page, accountEmail);
       await page.goto("/projects");
       await expect(
         content(page).getByRole("link", { name: PROJECT_NAME, exact: true })

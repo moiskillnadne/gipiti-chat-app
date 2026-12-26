@@ -27,7 +27,7 @@ const hashId = (id: string): number => {
   return Math.abs(hash);
 };
 
-export const getSwatchClass = (id: string): SwatchClass => {
+const getSwatchClass = (id: string): SwatchClass => {
   const index = hashId(id) % SWATCH_COUNT;
   return `swatch-${index + 1}` as SwatchClass;
 };

@@ -6,7 +6,6 @@ import { useChatSession } from "@/components/projects/chat/chat-session-context"
 import { buildProjectFields } from "@/components/projects/chat/request-fields";
 import { watchSend } from "@/components/projects/chat/watch-send";
 import { useProjectRef } from "@/contexts/project-context";
-import { useIsProjectsRedesign } from "@/contexts/projects-redesign-context";
 import { useModelRefs } from "@/contexts/use-model-refs";
 import { useWebSearchRef } from "@/contexts/web-search-context";
 import type { ChatMessage } from "@/lib/types";
@@ -42,8 +41,7 @@ export const useChatTransport = ({
   } = useModelRefs();
   const { projectIdRef } = useProjectRef();
   const { webSearchEnabledRef } = useWebSearchRef();
-  // Both stay the same for the life of the chat, as the transport does.
-  const isProjectsRedesign = useIsProjectsRedesign();
+  // Stays the same for the life of the chat, as the transport does.
   const session = useChatSession();
 
   const [transport] = useState(
@@ -77,7 +75,7 @@ export const useChatTransport = ({
             ...(lastGenerationIdRef.current && {
               previousGenerationId: lastGenerationIdRef.current,
             }),
-            ...buildProjectFields(isProjectsRedesign, projectIdRef.current),
+            ...buildProjectFields(projectIdRef.current),
             webSearchEnabled: webSearchEnabledRef.current,
             ...request.body,
           };

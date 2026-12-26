@@ -66,7 +66,6 @@
   "accountNav": {
     "back": "Назад",
     "account": "Аккаунт",
-    "projects": "Проекты",
     "promptLibrary": "Библиотека промптов",
     "subscription": "Подписка"
   },
@@ -2065,57 +2064,7 @@
     }
   },
   "projects": {
-    "noProject": "Без проекта",
-    "noProjectDescription": "Чат без контекста проекта",
-    "manageProjects": "Управление проектами",
-    "contextEntryCount": "{count, plural, one {# запись контекста} few {# записи контекста} other {# записей контекста}}",
     "title": "Проекты",
-    "pageDescription": "Создавайте проекты с записями контекста, чтобы дать ИИ базовые знания о вашей работе.",
-    "createProject": "Создать",
-    "projectName": "Название проекта",
-    "projectNamePlaceholder": "напр. Моё приложение, Научная работа, Маркетинговая кампания...",
-    "contextEntries": "Записи контекста",
-    "contextEntryPlaceholder": "Добавьте контекст о проекте — цели, технологии, соглашения, аудиторию и т.д.",
-    "addContextEntry": "Добавить запись",
-    "setAsDefault": "Установить как проект по умолчанию",
-    "defaultBadge": "По умолчанию",
-    "saveSuccess": "Проект успешно сохранён",
-    "deleteSuccess": "Проект успешно удалён",
-    "saveError": "Не удалось сохранить проект",
-    "deleteError": "Не удалось удалить проект",
-    "deleteConfirmTitle": "Удалить проект?",
-    "deleteConfirmDescription": "Вы уверены, что хотите удалить \"{name}\"? Это действие нельзя отменить.",
-    "contextEntrySaved": "Запись контекста сохранена",
-    "contextEntryDeleted": "Запись контекста удалена",
-    "noContextEntriesYet": "Записей контекста пока нет",
-    "noContextEntriesDescription": "Добавьте записи контекста, чтобы дать ИИ базовые знания о вашем проекте.",
-    "editName": "Переименовать проект",
-    "editContextEntry": "Редактировать запись",
-    "deleteContextEntry": "Удалить запись",
-    "deleteContextEntryConfirm": "Удалить эту запись контекста?",
-    "renameSuccess": "Проект успешно переименован",
-    "noProjectsYet": "Проектов пока нет",
-    "noProjectsDescription": "Создайте проект, чтобы дать ИИ контекст о вашей работе.",
-    "projectTitle": "Проект: {name}",
-    "headlineEm": "работы",
-    "yourProjects": "Ваши проекты",
-    "newProject": "Новый проект",
-    "newProjectHint": "с нуля или из шаблона",
-    "searchPlaceholder": "Поиск проектов...",
-    "filterAll": "Все",
-    "filterPinned": "Закреплённые",
-    "filterRecent": "Недавние",
-    "sortBy": "Сорт. по",
-    "sortByUses": "Использованию",
-    "sortByName": "Имени",
-    "sortByDate": "Дате",
-    "usesLabel": "использований",
-    "templatesHeading": "Шаблоны",
-    "templatesHint": "начните с готового — отредактируйте под себя",
-    "emptyFilteredTitle": "Ничего не найдено",
-    "emptyFilteredDescription": "Попробуйте другой фильтр или создайте новый проект.",
-    "pin": "Закрепить",
-    "unpin": "Открепить",
     "home": {
       "allProjects": "Все проекты",
       "addChats": "Добавить чаты",
@@ -2179,6 +2128,7 @@
       "deleteFile": "Удалить файл «{name}»",
       "deleteFileTitle": "Удалить файл?",
       "deleteFileDescription": "Файл «{name}» будет удалён из проекта.",
+      "deleteFileError": "Не удалось удалить файл",
       "uploading": "Загружаем…",
       "filesUploading": "{count, plural, one {Загружаем # файл} few {Загружаем # файла} many {Загружаем # файлов} other {Загружаем # файлов}}",
       "fileAdded": "Файл «{name}» добавлен",
@@ -2297,74 +2247,6 @@
       "searchNothing": "Ничего не найдено",
       "searchNothingHint": "Ищем по названиям проектов и чатов в них.",
       "searchResults": "Найдено проектов: {projects}, чатов: {chats}"
-    },
-    "templates": {
-      "coursework": {
-        "name": "Курсовая работа",
-        "preview": "Академический контекст: тема, источники, требования к оформлению ссылок."
-      },
-      "blog": {
-        "name": "Блог / Newsletter",
-        "preview": "Тон, длина, структура поста, целевой читатель."
-      },
-      "legal": {
-        "name": "Юр. документы",
-        "preview": "Реквизиты, подпись, регистр обращения, обязательные формулировки."
-      }
-    },
-    "editor": {
-      "untitledProject": "Новый проект",
-      "descriptionPlaceholder": "Зачем этот проект, в одном предложении",
-      "itemsHelpProject": "Контекст, который ИИ всегда видит в этом проекте: тема, материалы, требования к оформлению, реквизиты.",
-      "emptyDescriptionProject": "Добавьте первую запись — например, тему работы, источники, требования к ссылкам."
-    }
-  },
-  "editorShared": {
-    "addBtn": "Добавить",
-    "addItem": "Добавить {item}",
-    "editItem": "Изменить {item} {number}",
-    "deleteItem": "Удалить {item} {number}",
-    "newSuffix": "новый",
-    "usageMeta": "{count, plural, one {# использование} few {# использования} many {# использований} other {# использований}} · создан {date}",
-    "nouns": {
-      "example": "пример",
-      "examplesPl": "примеры",
-      "exampleLabel": "Пример",
-      "entry": "запись",
-      "entriesPl": "записи",
-      "entryLabel": "Запись"
-    },
-    "status": {
-      "saved": "Сохранено",
-      "saving": "Сохранение…",
-      "error": "Ошибка"
-    },
-    "saveBar": {
-      "autosave": "Автосохранение включено",
-      "backToList": "Готово"
-    },
-    "settings": {
-      "heading": "Настройки",
-      "pinTitle": "Закрепить в списке",
-      "pinHelp": "Будет наверху галереи и в быстром выборе",
-      "defaultTitle": "По умолчанию для новых чатов",
-      "defaultHelp": "Применять автоматически, если не выбран другой стиль"
-    },
-    "empty": {
-      "title": "Пока нет {itemPl}",
-      "cta": "Первый {item}"
-    },
-    "files": {
-      "heading": "Файлы",
-      "help": "PDF, DOCX, TXT — до 25 МБ каждый. Модель прочитает их перед ответом.",
-      "dropzone": "Перетащите файл или нажмите, чтобы выбрать",
-      "uploading": "Загрузка…",
-      "deleteError": "Не удалось удалить файл",
-      "deleteFile": "Удалить файл {name}",
-      "fileCount": "{count, plural, =0 {нет файлов} one {# файл} few {# файла} many {# файлов} other {# файлов}}"
-    },
-    "swatchPicker": {
-      "label": "Цвет"
     }
   },
   "promptLibrary": {

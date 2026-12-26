@@ -6,7 +6,6 @@ import { buildChatPath } from "@/components/projects/chat/address";
 import { toast } from "@/components/toast";
 import { useModel } from "@/contexts/model-context";
 import { useProject } from "@/contexts/project-context";
-import { useIsProjectsRedesign } from "@/contexts/projects-redesign-context";
 import { decideModelChoice } from "@/lib/chat/chat-model";
 import { stashComposerAttachments } from "@/lib/chat/composer-handoff";
 import { moveInputDraft } from "@/lib/chat/input-draft";
@@ -38,10 +37,8 @@ export const useModelSwitch = (chatId: string): ModelSwitch => {
   const router = useRouter();
   const t = useTranslations("chat");
   const { currentModelId, isModelLocked, selectModel } = useModel();
-  const isProjectsRedesign = useIsProjectsRedesign();
-  const { currentProjectId } = useProject();
-  // The redesign's new chat stays in the project of the one it came from.
-  const carriedProjectId = isProjectsRedesign ? currentProjectId : null;
+  // The new chat stays in the project of the one it came from.
+  const { currentProjectId: carriedProjectId } = useProject();
 
   // Read through a ref so the callback stays the same while the user types:
   // the memoised composer would otherwise re-render on every attachment change.

@@ -84,6 +84,7 @@ export const postRequestBodySchema = z.object({
   imageGenSetting: imageGenSettingSchema.optional(),
   videoGenSetting: videoGenSettingSchema.optional(),
   previousGenerationId: z.string().optional(),
+  // Sent only by tabs opened before 2026-12-26; keep it for them.
   selectedProjectId: z.string().uuid().optional(),
   // The project a new chat is created in; ignored for an existing chat.
   // `selectedProjectId` applies to one turn and binds nothing.
