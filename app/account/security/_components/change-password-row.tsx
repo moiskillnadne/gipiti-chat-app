@@ -1,9 +1,9 @@
 "use client";
 
 import { LockKeyhole, X } from "lucide-react";
-import { signOut } from "next-auth/react";
-import { useCallback, useRef, useState } from "react";
+import { type MouseEvent, useCallback, useRef, useState } from "react";
 
+import { signOutToLogin } from "@/components/sign-out-to-login";
 import {
   Dialog,
   DialogClose,
@@ -22,6 +22,8 @@ export function ChangePasswordRow({ email }: { email: string }) {
   const returnFocus = useReturnFocus();
   const [isOpen, setIsOpen] = useState(false);
   const formState = useRef({ isPending: false, isSignInNeeded: false });
+  // Here, not in the form: the form goes away with the dialog.
+  const isResultUnknownRef = useRef(false);
   const handleStateChange = useCallback(
     (state: { isPending: boolean; isSignInNeeded: boolean }): void => {
       formState.current = state;
@@ -29,8 +31,8 @@ export function ChangePasswordRow({ email }: { email: string }) {
     []
   );
 
-  const open = (): void => {
-    returnFocus.remember();
+  const open = (event: MouseEvent<HTMLButtonElement>): void => {
+    returnFocus.remember(event.currentTarget);
     setIsOpen(true);
   };
 
@@ -41,7 +43,7 @@ export function ChangePasswordRow({ email }: { email: string }) {
     }
     // There is no session to stay with.
     if (formState.current.isSignInNeeded) {
-      signOut({ redirectTo: "/login" });
+      signOutToLogin();
       return;
     }
     setIsOpen(nextIsOpen);
@@ -78,6 +80,8 @@ export function ChangePasswordRow({ email }: { email: string }) {
           <div className="min-h-0 overflow-y-auto px-5 pt-3 pb-5">
             <ChangePasswordForm
               email={email}
+              isResultUnknownRef={isResultUnknownRef}
+              onChanged={() => setIsOpen(false)}
               onStateChange={handleStateChange}
             />
           </div>

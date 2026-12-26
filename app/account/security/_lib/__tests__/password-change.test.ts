@@ -105,7 +105,6 @@ describe("describePasswordChangeFailure", () => {
   it.each([
     ["TOO_MANY_REQUESTS", apiError("TOO_MANY_REQUESTS")],
     ["SERVICE_UNAVAILABLE", apiError("SERVICE_UNAVAILABLE")],
-    ["network", new TypeError("Failed to fetch")],
   ])("says %s at the form", (_name, error) => {
     // Act
     const failure = describePasswordChangeFailure(error);
@@ -115,4 +114,30 @@ describe("describePasswordChangeFailure", () => {
     const key = failure.kind === "form" ? failure.messageKey : null;
     expect(key && t(key)).not.toBe(key);
   });
+
+  it("says the result is unknown when the answer was lost", () => {
+    // Act
+    const failure = describePasswordChangeFailure(
+      new TypeError("Failed to fetch")
+    );
+
+    // Assert: the key exists in the dictionary.
+    expect(failure.kind).toBe("result_unknown");
+    const key = failure.kind === "result_unknown" ? failure.messageKey : "";
+    expect(t(key)).not.toBe(key);
+  });
+
+  it.each(["invalid_credentials", "not_authenticated", undefined])(
+    "does not conclude anything from a 401 (%s) after a lost answer",
+    (reason) => {
+      // Act
+      const failure = describePasswordChangeFailure(
+        apiError("UNAUTHORIZED", reason),
+        { isResultUnknown: true }
+      );
+
+      // Assert
+      expect(failure).toEqual({ kind: "sign_in_again_uncertain" });
+    }
+  );
 });

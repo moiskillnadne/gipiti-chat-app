@@ -3,8 +3,8 @@
 import { useRef } from "react";
 
 export type ReturnFocus = {
-  /** Call before opening, while the control that opens is still focused. */
-  remember: () => void;
+  /** Takes the control that opens; Safari does not focus a clicked button. */
+  remember: (opener: HTMLElement) => void;
   /** For `onCloseAutoFocus` of a dialog that has no Radix trigger. */
   restore: (event: Event) => void;
 };
@@ -13,11 +13,8 @@ export const useReturnFocus = (): ReturnFocus => {
   const openerRef = useRef<HTMLElement | null>(null);
 
   return {
-    remember: (): void => {
-      openerRef.current =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
+    remember: (opener: HTMLElement): void => {
+      openerRef.current = opener;
     },
     restore: (event: Event): void => {
       event.preventDefault();

@@ -117,9 +117,11 @@ test.describe("Account security", () => {
     await seed();
     await openSecurity(page, email);
 
-    const content = page.getByTestId("account-content");
+    const content = page.getByRole("main").getByTestId("account-content");
     await expect(content).toContainText(email);
-    await expect(content).toContainText("API-ключи будут отозваны");
+    await expect(content).toContainText(
+      "API-ключи, если они есть, будут отозваны"
+    );
     await expect(content.getByText("Подтверждена")).toBeAttached();
     await expect(content.getByRole("link", { name: "Оферта" })).toHaveAttribute(
       "href",
@@ -203,9 +205,10 @@ test.describe("Account security", () => {
     await fillPasswords(page, SEED_PASSWORD, NEW_PASSWORD);
 
     await expect(page.getByText("Пароль изменён")).toBeVisible();
+    await expect(dialog).toBeHidden();
     await expect(
-      dialog.getByLabel("Текущий пароль", { exact: true })
-    ).toHaveValue("");
+      page.getByRole("button", { name: "Сменить пароль" })
+    ).toBeFocused();
     await expectSignedIn(page);
 
     // A context of its own: a request still in flight on this page would set
@@ -243,7 +246,7 @@ test.describe("Account security", () => {
       .getByRole("button", { name: "Выйти на всех устройствах" })
       .click();
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText("API-ключи будут отозваны");
+    await expect(dialog).toContainText("API-ключи, если они есть");
     await dialog.getByRole("button", { name: "Выйти везде" }).click();
 
     await expect(page).toHaveURL(LOGIN_URL_REGEX);
@@ -277,6 +280,66 @@ test.describe("Account security", () => {
     await expect(dialog.getByRole("alert")).toBeVisible();
     await dialog.getByRole("button", { name: "Отмена" }).click();
     await expectSignedIn(page);
+  });
+
+  test("a 401 from logout everywhere still signs out here", async ({
+    page,
+  }) => {
+    await seed();
+    await openSecurity(page, email);
+    // The sessions really end, as they have when this 401 happens: with a live
+    // cookie a session read still in flight could set it again after sign-out.
+    await page.route("**/api/v1/auth/logout-all", async (route) => {
+      await route.fetch();
+      await route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({
+          defined: true,
+          code: "UNAUTHORIZED",
+          status: 401,
+          message: "Authentication failed.",
+          data: { reason: "session_revoked" },
+        }),
+      });
+    });
+
+    await page
+      .getByRole("button", { name: "Выйти на всех устройствах" })
+      .click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Выйти везде" })
+      .click();
+
+    await expect(page).toHaveURL(LOGIN_URL_REGEX);
+    await page.goto("/account");
+    await expect(page).toHaveURL(LOGIN_URL_REGEX);
+  });
+
+  test("a lost answer to a password change is not called a failure", async ({
+    page,
+  }) => {
+    await seed();
+    await openSecurity(page, email);
+    const dialog = await openPasswordDialog(page);
+    // The server changes the password; the browser never hears of it.
+    await page.route(
+      "**/api/v1/auth/password/change",
+      async (route) => {
+        await route.fetch();
+        await route.abort("failed");
+      },
+      { times: 1 }
+    );
+
+    await fillPasswords(page, SEED_PASSWORD, NEW_PASSWORD);
+    await expect(dialog).toContainText("Не удалось узнать результат");
+    await dialog.getByRole("button", { name: "Сменить пароль" }).click();
+
+    await expect(dialog).toContainText("Возможно, пароль уже изменён. Войдите");
+    await dialog.getByRole("button", { name: "Войти" }).click();
+    await expect(page).toHaveURL(LOGIN_URL_REGEX);
   });
 
   test("deletes all chats and stays on the page", async ({ page }) => {

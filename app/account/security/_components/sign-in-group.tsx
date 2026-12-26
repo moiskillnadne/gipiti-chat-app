@@ -7,22 +7,17 @@ import { SecurityGroup } from "./security-group";
 export async function SignInGroup({
   email,
   isEmailVerified,
-  hasApiKeys,
 }: {
   email: string;
   isEmailVerified: boolean;
-  hasApiKeys: boolean;
 }) {
   const t = await getTranslations("account.security");
 
   return (
-    <SecurityGroup
-      note={t(hasApiKeys ? "logoutAll.noteWithKeys" : "logoutAll.note")}
-      title={t("signInHeading")}
-    >
+    <SecurityGroup note={t("logoutAll.note")} title={t("signInHeading")}>
       <EmailRow email={email} isVerified={isEmailVerified} />
       <ChangePasswordRow email={email} />
-      <LogoutEverywhereRow hasApiKeys={hasApiKeys} />
+      <LogoutEverywhereRow />
     </SecurityGroup>
   );
 }

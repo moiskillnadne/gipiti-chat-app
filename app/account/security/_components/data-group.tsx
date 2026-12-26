@@ -2,7 +2,7 @@
 
 import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { type MouseEvent, useState } from "react";
 
 import { useDeleteAllChats } from "@/components/use-delete-all-chats";
 import { useTranslations } from "@/lib/i18n/translate";
@@ -20,8 +20,8 @@ export function DataGroup() {
   const [isOpen, setIsOpen] = useState(false);
   const [isPending, setIsPending] = useState(false);
 
-  const open = (): void => {
-    returnFocus.remember();
+  const open = (event: MouseEvent<HTMLButtonElement>): void => {
+    returnFocus.remember(event.currentTarget);
     setIsOpen(true);
   };
 

@@ -1,21 +1,28 @@
 "use client";
 
-import { signOut } from "next-auth/react";
-import { type FormEvent, useEffect, useRef } from "react";
+import {
+  type FormEvent,
+  type MutableRefObject,
+  useEffect,
+  useRef,
+} from "react";
 
+import { signOutToLogin } from "@/components/sign-out-to-login";
 import { Button } from "@/components/ui/button";
 import { useTranslations } from "@/lib/i18n/translate";
 import { PasswordField } from "./password-field";
-import { useChangePassword } from "./use-change-password";
+import { type SignInReason, useChangePassword } from "./use-change-password";
 
-/** Shown when the password changed but this browser lost its session. */
-function SignInAgain() {
+/** Shown when the password changed, or may have, and the session is gone. */
+function SignInAgain({ reason }: { reason: SignInReason }) {
   const t = useTranslations("account.security.password");
 
   return (
     <div className="flex flex-col gap-4">
-      <output className="block text-[15px]">{t("signInAgain")}</output>
-      <Button onClick={() => signOut({ redirectTo: "/login" })} size="lg">
+      <output className="block text-[15px]">
+        {t(reason === "changed" ? "signInAgain" : "signInAgainUncertain")}
+      </output>
+      <Button onClick={signOutToLogin} size="lg">
         {t("goToLogin")}
       </Button>
     </div>
@@ -24,9 +31,13 @@ function SignInAgain() {
 
 export function ChangePasswordForm({
   email,
+  isResultUnknownRef,
+  onChanged,
   onStateChange,
 }: {
   email: string;
+  isResultUnknownRef: MutableRefObject<boolean>;
+  onChanged: () => void;
   /** Lets the dialog stay open while a request runs. */
   onStateChange: (state: {
     isPending: boolean;
@@ -41,10 +52,11 @@ export function ChangePasswordForm({
     fieldErrors,
     formErrorKey,
     isPending,
-    isSignInNeeded,
+    signInReason,
     setField,
     submit,
-  } = useChangePassword(formRef);
+  } = useChangePassword({ formRef, isResultUnknownRef, onChanged });
+  const isSignInNeeded = signInReason !== null;
 
   useEffect(() => {
     onStateChange({ isPending, isSignInNeeded });
@@ -55,8 +67,8 @@ export function ChangePasswordForm({
     submit();
   };
 
-  if (isSignInNeeded) {
-    return <SignInAgain />;
+  if (signInReason) {
+    return <SignInAgain reason={signInReason} />;
   }
 
   return (
@@ -107,7 +119,13 @@ export function ChangePasswordForm({
           {tRoot(formErrorKey)}
         </p>
       )}
-      <Button disabled={isPending} size="lg" type="submit">
+      {/* `aria-disabled` keeps the focus here; `submit` ignores a repeat. */}
+      <Button
+        aria-disabled={isPending}
+        className="aria-disabled:cursor-progress aria-disabled:opacity-50"
+        size="lg"
+        type="submit"
+      >
         {isPending ? (
           <span>{t("submitting")}</span>
         ) : (

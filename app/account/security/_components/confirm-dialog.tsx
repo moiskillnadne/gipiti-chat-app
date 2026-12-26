@@ -67,14 +67,17 @@ export function ConfirmDialog({
             {t("cancel")}
           </AlertDialogCancel>
           <AlertDialogAction
+            aria-disabled={isPending}
+            // `aria-disabled`, not `disabled`: the focus stays on the button.
             className={cn(
               isDanger && buttonVariants({ variant: "destructive" }),
-              "min-h-11"
+              "min-h-11 aria-disabled:cursor-progress aria-disabled:opacity-50"
             )}
-            disabled={isPending}
             onClick={(event) => {
               event.preventDefault();
-              onConfirm();
+              if (!isPending) {
+                onConfirm();
+              }
             }}
           >
             {actionLabel}
