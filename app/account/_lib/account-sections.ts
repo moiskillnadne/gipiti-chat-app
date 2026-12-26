@@ -127,7 +127,7 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
     segment: "api-keys",
     icon: KeyRound,
     group: 2,
-    href: () => "/api-keys",
+    href: () => "/account/api-keys",
     isAvailable: ({ apiKeys }) => apiKeys !== null,
     value: apiKeysValue,
   },

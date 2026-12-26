@@ -13,6 +13,8 @@ type CreateKeyFlowProps = {
   currencyCode: string;
   baseUrl: string;
   onClose: () => void;
+  /** Called once the key exists, while its secret is still on screen. */
+  onCreated?: () => void;
 };
 
 /**
@@ -26,6 +28,7 @@ export function CreateKeyFlow({
   currencyCode,
   baseUrl,
   onClose,
+  onCreated,
 }: CreateKeyFlowProps) {
   const [created, setCreated] = useState<CreatedSecret | null>(null);
 
@@ -46,7 +49,10 @@ export function CreateKeyFlow({
       email={email}
       minorUnits={minorUnits}
       onClose={onClose}
-      onCreated={({ key, secret }) => setCreated({ keyName: key.name, secret })}
+      onCreated={({ key, secret }) => {
+        setCreated({ keyName: key.name, secret });
+        onCreated?.();
+      }}
     />
   );
 }
