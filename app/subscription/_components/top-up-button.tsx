@@ -19,6 +19,10 @@ type TopUpButtonProps = {
   isFullWidth?: boolean;
   /** The top-up widget also offers SBP, T-Pay and SberPay. */
   hasAlternativePaymentMethods: boolean;
+  /** Replaces the dashboard's button classes (the account area's own look). */
+  className?: string;
+  /** Replaces the default button text. */
+  label?: string;
 };
 
 /**
@@ -32,6 +36,8 @@ export function TopUpButton({
   minorUnits,
   isFullWidth = false,
   hasAlternativePaymentMethods,
+  className,
+  label,
 }: TopUpButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [recoveredTopup, setRecoveredTopup] = useState<RecoveredTopup | null>(
@@ -61,18 +67,21 @@ export function TopUpButton({
   const t = useTranslations("auth.subscription.balance.topup");
 
   const variantClass = state === "past_due" ? dash.btnOutline : dash.btnPrimary;
+  const dashboardClassName = `${dash.btn} ${variantClass} ${
+    isFullWidth ? dash.btnFull : dash.btnSm
+  }`;
 
   return (
     <>
       <button
-        className={`${dash.btn} ${variantClass} ${
-          isFullWidth ? dash.btnFull : dash.btnSm
-        }`}
+        // Without it the icon's title is read as part of a custom label.
+        aria-label={label}
+        className={className ?? dashboardClassName}
         onClick={() => setIsOpen(true)}
         type="button"
       >
         <PlusIcon />
-        {t("button")}
+        {label ?? t("button")}
       </button>
       <TopUpDialog
         hasAlternativePaymentMethods={hasAlternativePaymentMethods}

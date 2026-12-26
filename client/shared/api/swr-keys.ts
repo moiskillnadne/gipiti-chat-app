@@ -97,6 +97,29 @@ export const getTransactionPageKey = (
   source,
 ];
 
+/** A month's spend by type; `null` is the current month (nothing is sent). */
+export const getSpendingKey = (
+  month: string | null
+): readonly ["v1", "me", "billing", "spending", string | null] => [
+  "v1",
+  "me",
+  "billing",
+  "spending",
+  month,
+];
+
+/** The same month day by day; `null` is the current month. */
+export const getSpendingDaysKey = (
+  month: string | null
+): readonly ["v1", "me", "billing", "spending", "days", string | null] => [
+  "v1",
+  "me",
+  "billing",
+  "spending",
+  "days",
+  month,
+];
+
 /**
  * The caller's projects (the whole list). The composer's picker, the sidebar and
  * the projects section share it.

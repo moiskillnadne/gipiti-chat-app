@@ -13,6 +13,7 @@ import { saveDocument } from "@/lib/db/query/document/save-document";
 import { ChatSDKError } from "@/lib/errors";
 import type { AppUsage } from "@/lib/usage";
 import { generateUUID } from "@/lib/utils";
+import { VIDEO_DESCRIPTION } from "@/server/modules/billing/usage-debit-kind";
 import { chargeUsageSafe } from "../charge";
 import type { ChatTurnContext, StreamWriter } from "../context";
 import {
@@ -310,7 +311,7 @@ export async function runVideoGeneration(
       usdCost: costUsd,
       modelId: ctx.model,
       chatId: ctx.chatId,
-      description: "Video generation",
+      description: VIDEO_DESCRIPTION,
     },
     "video generation usage"
   );

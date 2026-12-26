@@ -8,10 +8,16 @@ import {
   cardPaymentListSchema,
   spendHistoryInputSchema,
   spendHistorySchema,
+  spendingDaysSchema,
+  spendingInputSchema,
+  spendingSchema,
   transactionListInputSchema,
   transactionListSchema,
 } from "@/server/api/v1/_schemas/billing";
-import { billingListBadRequestWithReason } from "@/server/api/v1/_schemas/billing-errors";
+import {
+  billingListBadRequestWithReason,
+  billingMonthBadRequestWithReason,
+} from "@/server/api/v1/_schemas/billing-errors";
 
 const BILLING_TAGS = ["me", "billing"];
 
@@ -63,6 +69,38 @@ export const meBillingContract = {
       })
       .input(spendHistoryInputSchema)
       .output(spendHistorySchema),
+  },
+
+  spending: {
+    get: oc
+      .errors({ ...unauthorizedError, ...billingMonthBadRequestWithReason })
+      .route({
+        method: "GET",
+        path: "/me/billing/spending",
+        spec: callerAccess("required"),
+        summary: "What a month's usage cost, by type",
+        description:
+          "The caller's usage spend of one Moscow calendar month, split by type. Credits, renewals and refunds are not counted. 400 `invalid_month` when `month` is not `YYYY-MM`. Needs an access token or a browser session.",
+        tags: BILLING_TAGS,
+      })
+      .input(spendingInputSchema)
+      .output(spendingSchema),
+
+    days: {
+      get: oc
+        .errors({ ...unauthorizedError, ...billingMonthBadRequestWithReason })
+        .route({
+          method: "GET",
+          path: "/me/billing/spending/days",
+          spec: callerAccess("required"),
+          summary: "What a month's usage cost, day by day",
+          description:
+            "The same spend as GET /me/billing/spending, one item per chat or API key and Moscow calendar day, at most 1000 items. 400 `invalid_month` when `month` is not `YYYY-MM`. Needs an access token or a browser session.",
+          tags: BILLING_TAGS,
+        })
+        .input(spendingInputSchema)
+        .output(spendingDaysSchema),
+    },
   },
 
   payments: {

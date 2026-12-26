@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  type AccountSectionContext,
+  buildAccountSectionGroups,
+} from "@/app/account/_lib/account-sections";
+import type { ApiCardData } from "@/app/subscription/_lib/load-api-card-data";
+import type { SubscriptionDto } from "@/client/shared/api/types";
+import { createTranslator } from "@/lib/i18n/format";
+import messages from "@/messages/ru.json" with { type: "json" };
+
+const t = createTranslator(messages, "account");
+
+const subscriptionIn = (state: string): SubscriptionDto =>
+  ({
+    state,
+    currentPeriodEnd: "2027-01-14T09:00:00.000Z",
+  }) as SubscriptionDto;
+
+const apiKeysWith = (overrides: Partial<ApiCardData>): ApiCardData => ({
+  activeKeyCount: 2,
+  spentThisMonthText: null,
+  purchaseProgress: null,
+  unmetThresholdText: null,
+  ...overrides,
+});
+
+const rowsFor = (context: Partial<AccountSectionContext>) =>
+  buildAccountSectionGroups({
+    subscription: null,
+    apiKeys: null,
+    spendingText: null,
+    t,
+    ...context,
+  });
+
+const rowOf = (context: Partial<AccountSectionContext>, id: string) =>
+  rowsFor(context)
+    .flat()
+    .find((row) => row.id === id);
+
+describe("buildAccountSectionGroups", () => {
+  it("groups the rows and hides API keys when they are off", () => {
+    // Act
+    const ids = rowsFor({}).map((group) => group.map(({ id }) => id));
+
+    // Assert
+    expect(ids).toEqual([["subscription", "spending"], ["help"]]);
+  });
+
+  it("shows API keys in their own group when they are on", () => {
+    // Act
+    const ids = rowsFor({ apiKeys: apiKeysWith({}) }).map((group) =>
+      group.map(({ id }) => id)
+    );
+
+    // Assert
+    expect(ids).toEqual([["subscription", "spending"], ["apiKeys"], ["help"]]);
+  });
+
+  it.each([
+    ["active", "продлится 14 января", "14 января", "/subscription/manage"],
+    ["cancelled", "доступ до 14 января", undefined, "/subscription/manage"],
+    ["past_due", "платёж не прошёл", undefined, "/subscription/manage"],
+    ["none", "не подключена", undefined, "/manage-subscription"],
+    ["a_new_state", "не подключена", undefined, "/manage-subscription"],
+  ])("describes a %s subscription", (state, text, shortText, href) => {
+    // Act
+    const row = rowOf({ subscription: subscriptionIn(state) }, "subscription");
+
+    // Assert
+    expect(row?.value?.text).toBe(text);
+    expect(row?.value?.shortText).toBe(shortText);
+    expect(row?.href).toBe(href);
+  });
+
+  it("marks a failed payment as danger", () => {
+    // Act
+    const row = rowOf(
+      { subscription: subscriptionIn("past_due") },
+      "subscription"
+    );
+
+    // Assert
+    expect(row?.value?.tone).toBe("danger");
+  });
+
+  it.each([
+    [0, "нет ключей"],
+    [1, "1 активный"],
+    [2, "2 активных"],
+    [5, "5 активных"],
+    [11, "11 активных"],
+    [21, "21 активный"],
+  ])("counts %i active keys in Russian", (count, text) => {
+    // Act
+    const row = rowOf(
+      { apiKeys: apiKeysWith({ activeKeyCount: count }) },
+      "apiKeys"
+    );
+
+    // Assert
+    expect(row?.value?.text).toBe(text);
+  });
+
+  it("names the payment threshold while it is not met", () => {
+    // Arrange: no purchase progress, as for an unverified email.
+    const apiKeys = apiKeysWith({
+      activeKeyCount: 0,
+      unmetThresholdText: "500 ₽",
+    });
+
+    // Act
+    const row = rowOf({ apiKeys }, "apiKeys");
+
+    // Assert
+    expect(row?.value?.text).toBe("после оплат от 500 ₽");
+  });
+
+  it.each([
+    ["active", "продлится 1 января"],
+    ["cancelled", "доступ до 1 января"],
+  ])("dates a %s subscription in Moscow", (state, text) => {
+    // Arrange
+    const subscription = {
+      state,
+      currentPeriodEnd: "2029-12-31T22:00:00.000Z",
+    } as SubscriptionDto;
+
+    // Act
+    const row = rowOf({ subscription }, "subscription");
+
+    // Assert
+    expect(row?.value?.text).toBe(text);
+  });
+
+  it("leaves a value that could not be read empty", () => {
+    // Act
+    const context = { apiKeys: apiKeysWith({ activeKeyCount: null }) };
+
+    // Assert
+    expect(rowOf(context, "apiKeys")?.value).toBeNull();
+    expect(rowOf(context, "spending")?.value).toBeNull();
+  });
+});
