@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { User } from "next-auth";
 import { useSession } from "next-auth/react";
+import { undoToast } from "@/components/memory/hooks/memory-stores";
 import {
   OVERFLOW_TOOLTIP_CONTENT_CLASS,
   useOverflowTooltip,
@@ -47,8 +48,10 @@ export function SidebarUserNav({ user }: { user: User }) {
 
   // The button is not rendered while the session is loading; an
   // "unauthenticated" tab may still hold a valid cookie, so it may sign out.
-  const handleSignOut = () => {
-    signOutToLogin();
+  const handleSignOut = async (): Promise<void> => {
+    // A fact still waiting for its "undo" must be deleted with the session.
+    await undoToast.commit();
+    await signOutToLogin();
   };
 
   return (

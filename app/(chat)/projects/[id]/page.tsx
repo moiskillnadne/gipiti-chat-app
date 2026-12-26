@@ -5,6 +5,7 @@ import { isValidUUID } from "@/lib/utils";
 import { isVoiceInputEnabled } from "@/server/flags";
 import { auth } from "@/server/modules/auth/next-auth";
 import { loadModelProviderProps } from "../../chat/_lib/load-model-provider-props";
+import { loadProjectMemory } from "./_lib/load-project-memory";
 import { loadProjectPageData } from "./_lib/load-project-page-data";
 
 export default async function ProjectDetailPage({
@@ -24,7 +25,10 @@ export default async function ProjectDetailPage({
     notFound();
   }
 
-  const { project, files } = await loadProjectPageData(id);
+  const [{ project, files }, memory] = await Promise.all([
+    loadProjectPageData(id),
+    loadProjectMemory(id),
+  ]);
 
   // One after another: a flag evaluated beside `cookies()` once failed in dev.
   const modelProviderProps = await loadModelProviderProps(null);
@@ -35,6 +39,7 @@ export default async function ProjectDetailPage({
     <ModelProvider key={project.id} {...modelProviderProps}>
       <ProjectHome
         initialFiles={files}
+        initialMemory={memory}
         initialProject={project}
         isVoiceInputEnabled={hasVoiceInput}
         key={project.id}

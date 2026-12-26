@@ -4,7 +4,7 @@ import { Library, Plug } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { User } from "next-auth";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { FolderIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import { SidebarProjects } from "@/components/projects/sidebar/sidebar-projects";
 import { SidebarHistory } from "@/components/sidebar-history";
@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useDeleteAllChats } from "@/components/use-delete-all-chats";
 import { useNewChat } from "@/components/use-new-chat";
+import { MemoryFlagProvider } from "@/contexts/memory-flag-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import {
   AlertDialog,
@@ -39,11 +40,14 @@ type AppSidebarProps = {
   user: User | undefined;
   /** Shows the way to the page where services are connected. */
   isIntegrationsEnabled?: boolean;
+  /** Comes from the server, which knows whether memory is on for the user. */
+  memoryNavItem?: ReactNode;
 };
 
 export function AppSidebar({
   user,
   isIntegrationsEnabled = false,
+  memoryNavItem,
 }: AppSidebarProps) {
   const t = useTranslations("chat.sidebar");
   const tCommon = useTranslations("common.buttons");
@@ -67,7 +71,7 @@ export function AppSidebar({
   };
 
   return (
-    <>
+    <MemoryFlagProvider>
       <Sidebar className="group-data-[side=left]:border-r-0">
         <SidebarHeader className="px-3 pt-4 pb-2">
           <div className="flex items-center justify-between">
@@ -154,6 +158,7 @@ export function AppSidebar({
                 </SidebarMenuButton>
               </SidebarMenuItem>
             ) : null}
+            {user ? memoryNavItem : null}
           </SidebarMenu>
         </div>
 
@@ -192,6 +197,6 @@ export function AppSidebar({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
+    </MemoryFlagProvider>
   );
 }

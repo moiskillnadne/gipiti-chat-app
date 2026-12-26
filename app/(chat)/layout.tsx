@@ -2,6 +2,7 @@ import { cookies, headers } from "next/headers";
 import { SessionProvider } from "next-auth/react";
 import { Suspense } from "react";
 import { AnalyticsIdentityLoader } from "@/app/_components/analytics-identity-loader";
+import { MemoryNavLoader } from "@/app/_components/memory-nav-loader";
 import { checkIntegrationsFlag } from "@/app/integrations/_lib/check-integrations-flag";
 import { AppSidebar } from "@/components/app-sidebar";
 import { DataStreamProvider } from "@/components/data-stream-provider";
@@ -50,6 +51,11 @@ export default async function Layout({
                   <SidebarProvider defaultOpen={!isCollapsed}>
                     <AppSidebar
                       isIntegrationsEnabled={isIntegrationsEnabled}
+                      memoryNavItem={
+                        <Suspense fallback={null}>
+                          <MemoryNavLoader />
+                        </Suspense>
+                      }
                       user={session?.user}
                     />
                     <SidebarInset>{children}</SidebarInset>

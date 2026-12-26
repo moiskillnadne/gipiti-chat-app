@@ -117,3 +117,12 @@ export type IntegrationDto = IntegrationListDto["items"][number];
 /** A change in a connected service, waiting for an answer or decided. */
 export type IntegrationActionDto =
   ApiOutputs["me"]["integrations"]["actions"]["get"];
+
+/** Every memory of the caller with its size, as `GET /memories` answers. */
+export type MemoriesDto = ApiOutputs["memory"]["list"];
+
+/** One memory with its facts, as `GET /memory` answers. */
+export type MemoryDto = ApiOutputs["memory"]["get"];
+
+/** One remembered fact as it arrives on the wire. */
+export type MemoryFactDto = MemoryDto["items"][number];

@@ -140,6 +140,8 @@ const runChatPass = async (
   const write = {
     claim,
     memoryReadFrom: memory.readFrom,
+    memoryEditedAt: memory.editedAt,
+    shownFacts: shown,
     projectLeftAt: chat.projectLeftAt,
     chatId: state.chatId,
     processedThrough: state.processedThrough,
@@ -195,8 +197,12 @@ const runChatPass = async (
       AbortSignal.timeout(MODEL_CALL_TIMEOUT_MS),
     ]),
   });
+  let written = accepted;
   const status = await applyOperations({
     ...write,
+    onUserWrite: (operations) => {
+      written = [...operations];
+    },
     operations: accepted,
     sources: new Map(
       transcript.lines
@@ -213,7 +219,7 @@ const runChatPass = async (
 
   return {
     outcome: status,
-    ...(status === "applied" && countOperations(accepted)),
+    ...(status === "applied" && countOperations(written)),
     ...removedBy(status),
     rejected: countReasons(rejected),
     ...usage,
