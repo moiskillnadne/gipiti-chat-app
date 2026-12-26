@@ -1,6 +1,8 @@
 import { ChevronLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { PageSearchParams } from "@/app/account/_lib/build-account-address";
+import { redirectToAccount } from "@/app/account/_lib/redirect-to-account";
 import { checkApiKeysFlag } from "@/app/api-keys/_lib/check-api-keys-flag";
 import { TokenHistoryTable } from "@/components/token-history-table";
 import { TokenUsageSummary } from "@/components/token-usage-summary";
@@ -9,12 +11,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getTranslations } from "@/lib/i18n/translate";
 import { auth } from "@/server/modules/auth/next-auth";
 
-export default async function UsageHistoryPage() {
+export default async function UsageHistoryPage({
+  searchParams,
+}: {
+  searchParams: Promise<PageSearchParams>;
+}) {
   const session = await auth();
 
   if (!session?.user) {
     redirect("/login");
   }
+
+  await redirectToAccount("/account/spending", searchParams);
 
   const t = await getTranslations("auth.subscription.history");
   const isApiKeysEnabled = await checkApiKeysFlag();

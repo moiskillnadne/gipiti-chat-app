@@ -20,6 +20,16 @@ const checkoutKind = z.enum(["subscription", "topup"]);
 const paywallSurface = z.enum(["quota_dialog", "spend_banner"]);
 
 export const analyticsEventSchemas = {
+  account_section_opened: z.strictObject({
+    section: z.enum([
+      "subscription",
+      "spending",
+      "memory",
+      "api_keys",
+      "security",
+      "help",
+    ]),
+  }),
   signup_cta_clicked: z.strictObject({ placement: identifier }),
   signup_completed: z.strictObject({}),
   signup_failed: z.strictObject({ reason: identifier }),

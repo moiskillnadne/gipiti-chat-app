@@ -122,6 +122,7 @@ export type IntegrationActionDto =
 export type MemoriesDto = ApiOutputs["memory"]["list"];
 
 /** One memory with its facts, as `GET /memory` answers. */
+export type MemoryListDto = ApiOutputs["memory"]["list"];
 export type MemoryDto = ApiOutputs["memory"]["get"];
 
 /** One remembered fact as it arrives on the wire. */

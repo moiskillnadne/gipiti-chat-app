@@ -7,6 +7,7 @@ import {
 const SNAKE_CASE_PATTERN = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/;
 
 const validSamples = {
+  account_section_opened: { section: "spending" },
   signup_cta_clicked: { placement: "hero" },
   signup_completed: {},
   signup_failed: { reason: "user_exists" },
@@ -41,6 +42,24 @@ describe("analytics event catalogue", () => {
     for (const name of ANALYTICS_EVENT_NAMES) {
       expect(name).toMatch(SNAKE_CASE_PATTERN);
       expect(name.length).toBeLessThanOrEqual(64);
+    }
+  });
+
+  it("knows every section of the account", () => {
+    const sections = [
+      "subscription",
+      "spending",
+      "memory",
+      "api_keys",
+      "security",
+      "help",
+    ];
+
+    for (const section of sections) {
+      expect(
+        analyticsEventSchemas.account_section_opened.safeParse({ section })
+          .success
+      ).toBe(true);
     }
   });
 

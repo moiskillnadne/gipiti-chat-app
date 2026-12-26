@@ -184,7 +184,9 @@ test.describe("Account home", () => {
       page.getByRole("main").getByTestId("pool-bar").locator("span")
     ).toHaveCount(0);
     await expect(
-      page.getByText("Сообщения, поиск и генерация недоступны.")
+      page
+        .getByRole("main")
+        .getByText("Сообщения, поиск и генерация недоступны.")
     ).toBeVisible();
   });
 

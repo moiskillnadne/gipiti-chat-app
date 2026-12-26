@@ -37,7 +37,9 @@
       "subscription": "Подписка",
       "planPro": "Pro · подписка активна",
       "planTester": "Tester · бесплатный план",
-      "planFree": "Free · без подписки"
+      "planFree": "Free · без подписки",
+      "openAccount": "Открыть личный кабинет:",
+      "balance": "Баланс"
     },
     "language": {
       "switchLanguage": "Сменить язык",
@@ -642,7 +644,6 @@
       "verifyEmail": {
         "back": "Назад",
         "crumbAccount": "Аккаунт",
-        "crumbSubscription": "Подписка",
         "crumb": "Подтверждение email",
         "pillUnverified": "Email не подтверждён",
         "pillVerified": "Email подтверждён",
@@ -2957,6 +2958,7 @@
     "sections": {
       "subscription": "Подписка",
       "spending": "Расходы",
+      "memory": "Память",
       "apiKeys": "API-ключи",
       "security": "Вход и данные",
       "help": "Помощь"
@@ -2967,6 +2969,11 @@
       "pastDue": "платёж не прошёл",
       "notConnected": "не подключена",
       "awaitingRenewal": "ждём продления",
+      "factsOne": "{count} факт",
+      "factsFew": "{count} факта",
+      "factsMany": "{count} фактов",
+      "memoryEmpty": "пока пусто",
+      "memoryOff": "выключена",
       "noKeys": "нет ключей",
       "activeKeysOne": "{count} активный",
       "activeKeysFew": "{count} активных",

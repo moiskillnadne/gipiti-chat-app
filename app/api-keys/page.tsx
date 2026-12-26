@@ -1,4 +1,6 @@
 import { notFound, redirect } from "next/navigation";
+import type { PageSearchParams } from "@/app/account/_lib/build-account-address";
+import { redirectToAccount } from "@/app/account/_lib/redirect-to-account";
 import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import { formatCurrency } from "@/lib/billing/money";
 import { auth } from "@/server/modules/auth/next-auth";
@@ -8,12 +10,18 @@ import { ApiKeysView } from "./_components/api-keys-view";
 import { checkApiKeysFlag } from "./_lib/check-api-keys-flag";
 import { loadApiKeysPageData } from "./_lib/load-api-keys-page-data";
 
-export default async function ApiKeysPage() {
+export default async function ApiKeysPage({
+  searchParams,
+}: {
+  searchParams: Promise<PageSearchParams>;
+}) {
   const session = await auth();
 
   if (!session?.user) {
     redirect("/login");
   }
+
+  await redirectToAccount("/account/api-keys", searchParams);
 
   // Off for this visitor: the page does not exist.
   if (!(await checkApiKeysFlag())) {

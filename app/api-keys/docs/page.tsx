@@ -1,4 +1,6 @@
 import { notFound, redirect } from "next/navigation";
+import type { PageSearchParams } from "@/app/account/_lib/build-account-address";
+import { redirectToAccount } from "@/app/account/_lib/redirect-to-account";
 import dash from "@/app/subscription/_components/dashboard.module.css";
 import { FALLBACK_MODEL_ID } from "@/lib/api-docs/code-snippets";
 import { deriveCursorBaseUrl } from "@/lib/api-docs/cursor-base-url";
@@ -28,12 +30,18 @@ import { PromptCacheCard } from "./_components/prompt-cache-card";
 import { loadDocsPageData } from "./_lib/load-docs-page-data";
 import { PROVIDER_ORDER } from "./_lib/provider-order";
 
-export default async function ApiKeysDocsPage() {
+export default async function ApiKeysDocsPage({
+  searchParams,
+}: {
+  searchParams: Promise<PageSearchParams>;
+}) {
   const session = await auth();
 
   if (!session?.user) {
     redirect("/login");
   }
+
+  await redirectToAccount("/account/api-keys/docs", searchParams);
 
   // Off for this visitor: the page does not exist.
   if (!(await checkApiKeysFlag())) {

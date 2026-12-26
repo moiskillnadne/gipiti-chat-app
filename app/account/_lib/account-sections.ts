@@ -1,4 +1,5 @@
 import {
+  Brain,
   KeyRound,
   LifeBuoy,
   type LucideIcon,
@@ -8,7 +9,7 @@ import {
 } from "lucide-react";
 
 import type { ApiCardData } from "@/app/subscription/_lib/load-api-card-data";
-import type { SubscriptionDto } from "@/client/shared/api/types";
+import type { MemoryListDto, SubscriptionDto } from "@/client/shared/api/types";
 import type { TranslateFn } from "@/lib/i18n/translate";
 import { formatRuDayMonth, pluralRu } from "@/lib/utils/format-billing";
 
@@ -20,18 +21,25 @@ export type SectionValue = {
   tone?: "danger";
 };
 
+export type MemoryRowData = {
+  /** Null when the list could not be read. */
+  memories: MemoryListDto | null;
+};
+
 export type AccountSectionContext = {
   subscription: SubscriptionDto | null;
   /** Null when API keys are not on for this user. */
   apiKeys: ApiCardData | null;
   spending: SectionValue | null;
+  /** Null when memory is not on for this user. */
+  memory: MemoryRowData | null;
   now: Date;
   /** Scoped to the `account` namespace. */
   t: TranslateFn;
 };
 
 type AccountSection = {
-  id: "subscription" | "spending" | "apiKeys" | "security" | "help";
+  id: "subscription" | "spending" | "memory" | "apiKeys" | "security" | "help";
   /** The folder under `/account` whose row is highlighted; null for none. */
   segment: string | null;
   icon: LucideIcon;
@@ -98,10 +106,42 @@ const apiKeysValue = ({
   return { text: t(pluralRu(count, ACTIVE_KEY_FORMS), { count }) };
 };
 
+const FACT_FORMS = [
+  "values.factsOne",
+  "values.factsFew",
+  "values.factsMany",
+] as const;
+
+/** The facts of the account memory and of the projects' memories together. */
+const memoryValue = ({
+  memory,
+  t,
+}: AccountSectionContext): SectionValue | null => {
+  const memories = memory?.memories;
+  if (!memories) {
+    return null;
+  }
+
+  const count = [memories.account, ...memories.projects].reduce(
+    (total, { factCount }) => total + factCount,
+    0
+  );
+
+  if (count > 0) {
+    return { text: t(pluralRu(count, FACT_FORMS), { count }) };
+  }
+
+  return {
+    text: t(
+      memories.account.isEnabled ? "values.memoryEmpty" : "values.memoryOff"
+    ),
+  };
+};
+
 /**
  * The sections of the account. A new section is added here and nowhere else.
- * Until the pages under `/account` exist, `href` leads to today's pages.
- * «Память» has no page yet, so it has no row.
+ * «Память» leads to its own screen outside the account: it has two panes and
+ * the chat sidebar, which the account's narrow pane cannot hold.
  */
 const ACCOUNT_SECTIONS: readonly AccountSection[] = [
   {
@@ -121,6 +161,15 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
     href: () => "/account/spending",
     isAvailable: () => true,
     value: ({ spending }) => spending,
+  },
+  {
+    id: "memory",
+    segment: null,
+    icon: Brain,
+    group: 2,
+    href: () => "/memory",
+    isAvailable: ({ memory }) => memory !== null,
+    value: memoryValue,
   },
   {
     id: "apiKeys",

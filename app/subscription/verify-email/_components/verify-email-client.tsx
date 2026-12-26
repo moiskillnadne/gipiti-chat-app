@@ -208,8 +208,6 @@ export function VerifyEmailClient({
         <span className={styles.crumb}>
           {t("crumbAccount")}
           <span className={styles.crumbSep}>/</span>
-          {t("crumbSubscription")}
-          <span className={styles.crumbSep}>/</span>
           <span className={styles.crumbActive}>{t("crumb")}</span>
         </span>
         <div className={styles.navSpacer} />

@@ -39,7 +39,7 @@ const PROTECTED_ROUTE_PATTERNS = [
   /^\/manage-subscription$/,
   /^\/api-keys(?:\/docs)?$/,
   /^\/integrations$/,
-  /^\/account(?:\/(?:subscription|spending(?:\/operations)?|api-keys(?:\/docs)?|memory|security))?$/,
+  /^\/account(?:\/(?:subscription|spending(?:\/operations)?|api-keys(?:\/docs)?|security))?$/,
 ];
 
 const isProtectedRoute = (pathname: string): boolean =>

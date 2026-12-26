@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import type { PageSearchParams } from "@/app/account/_lib/build-account-address";
+import { redirectToAccount } from "@/app/account/_lib/redirect-to-account";
 import {
   DEFAULT_CURRENCY_CODE,
   EMAIL_CONFIRM_BONUS_MAJOR_UNITS,
@@ -37,12 +39,18 @@ import { resolveHeroReset } from "./_lib/resolve-hero-reset";
 
 const DEFAULT_MINOR_UNITS = 2;
 
-export default async function SubscriptionPage() {
+export default async function SubscriptionPage({
+  searchParams,
+}: {
+  searchParams: Promise<PageSearchParams>;
+}) {
   const session = await auth();
 
   if (!session?.user) {
     redirect("/login");
   }
+
+  await redirectToAccount("/account", searchParams);
 
   // The API card and the flag are extras: their loaders never throw, so they
   // cannot break the page.

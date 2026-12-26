@@ -370,6 +370,52 @@ test.describe("Account security", () => {
     expect(rows).toHaveLength(0);
   });
 
+  test("a session read answered after the sign-out does not sign back in", async ({
+    page,
+  }) => {
+    await seed();
+    await openSecurity(page, email);
+    await page.waitForLoadState("networkidle");
+
+    // The first read reaches the server while signed in, and its answer, with
+    // the Set-Cookie, is held until the sign-out has been answered.
+    let deliverStaleRead: (() => Promise<void>) | null = null;
+    const { promise: delivery, resolve: staleReadDelivered } =
+      Promise.withResolvers<void>();
+    let hasHeldRead = false;
+    await page.route("**/api/auth/session", async (route) => {
+      if (hasHeldRead) {
+        await delivery;
+        await route.continue();
+        return;
+      }
+      hasHeldRead = true;
+      const response = await route.fetch();
+      deliverStaleRead = async () => {
+        await route.fulfill({ response });
+        staleReadDelivered();
+      };
+    });
+    await page.route("**/api/auth/signout", async (route) => {
+      await route.fulfill({ response: await route.fetch() });
+      // Once: a repeated sign-out finds nothing left to deliver.
+      const deliver = deliverStaleRead;
+      deliverStaleRead = null;
+      await deliver?.();
+    });
+
+    // What a return to the tab does: the session is read again.
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange"))
+    );
+    await expect.poll(() => deliverStaleRead !== null).toBe(true);
+    await page.getByRole("button", { name: "Выйти", exact: true }).click();
+
+    await expect(page).toHaveURL(LOGIN_URL_REGEX);
+    await page.goto("/account");
+    await expect(page).toHaveURL(LOGIN_URL_REGEX);
+  });
+
   test("signs out", async ({ page }) => {
     await seed();
     await openSecurity(page, email);
