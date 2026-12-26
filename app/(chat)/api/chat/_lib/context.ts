@@ -10,6 +10,7 @@ import type { ImageGenerationUsageAccumulator } from "@/lib/ai/tools/generate-im
 import type { ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
 import type { TurnBalanceCheck } from "@/server/modules/billing/turn-balance";
+import type { AnswerMemory } from "@/server/modules/memory/load-answer-memory";
 import type { MediaGenerationPart } from "./media-part";
 import type { TurnAbort } from "./turn-abort";
 import type { TurnBudget } from "./turn-budget";
@@ -58,6 +59,8 @@ export type ChatTurnContext = {
   stepLimit: number;
   requestHints: RequestHints;
   projectContext: ProjectContextInput | null;
+  /** The facts this turn answers with; only a text turn with memory on. */
+  memory?: AnswerMemory | null;
   /**
    * The project of a text chat that belongs to one: its files can be read with
    * `readProjectFile`. Absent for every other chat.
