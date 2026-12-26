@@ -55,3 +55,13 @@ export const RUN_DEADLINE_MS = 270_000;
 export const PASS_MESSAGE_LIMIT = 200;
 /** Rows before the mark to find the context messages in: some have no text. */
 export const CONTEXT_ROW_LIMIT = 10;
+
+/**
+ * How long a chat keeps the facts it answers with, counted from its last turn.
+ * A provider's prompt cache may live longer (Gemini up to 24 h, DeepSeek, xAI
+ * and Moonshot up to 1 h, `docs/ops/prompt-cache.md`), so a turn after a longer
+ * pause can pay for reading new facts once; in exchange they reach the chat.
+ */
+export const SNAPSHOT_TTL_SECONDS = 30 * 60;
+/** The longest a turn waits for one Redis call of the snapshot. */
+export const SNAPSHOT_REDIS_TIMEOUT_MS = 500;

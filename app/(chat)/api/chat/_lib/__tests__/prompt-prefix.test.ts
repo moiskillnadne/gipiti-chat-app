@@ -1,10 +1,25 @@
 import { asSchema, type Tool } from "ai";
 import type { Session } from "next-auth";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatMessage } from "@/lib/types";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/server/integrations/redis/client", () => ({
+  getUpstashClient: () => memoryStore.redis,
+}));
+vi.mock("@/server/modules/memory/queries/answer-memories", () => ({
+  listAnswerMemories: (userId: string, projectId: string | null) =>
+    memoryStore.listRows(userId, projectId),
+  listAnswerFacts: (userId: string, memoryIds: string[]) =>
+    memoryStore.listFacts(userId, memoryIds),
+}));
+const memoryStore = await vi.hoisted(async () => {
+  const { createFakeStore } = await import(
+    "@/server/modules/memory/__tests__/fake-memory-store"
+  );
+  return createFakeStore();
+});
 vi.mock(
   "@/server/modules/projects/file-text/read-project-file-content",
   () => ({ readProjectFileContent: vi.fn() })
@@ -14,11 +29,13 @@ import { DEFAULT_CHAT_MODEL } from "@/lib/ai/models";
 import { pptxTextCache } from "@/lib/ai/pptx-extract";
 import {
   buildContextMessage,
+  type MemoryContextInput,
   type ProjectContextInput,
   systemPrompt,
 } from "@/lib/ai/prompts";
 import { createImageUsageAccumulator } from "@/lib/ai/tools/generate-image";
 import { PPTX_MIME_TYPE } from "@/lib/attachments/presentation-types";
+import { loadAnswerMemory } from "@/server/modules/memory/load-answer-memory";
 import {
   buildFilesBlock,
   selectFilesLayout,
@@ -86,7 +103,8 @@ const describeTools = async (): Promise<unknown[]> =>
 
 const buildFirstRequest = async (
   uiMessages: ChatMessage[],
-  projectContext: ProjectContextInput | null = null
+  projectContext: ProjectContextInput | null = null,
+  memory: MemoryContextInput | null = null
 ) => {
   const sanitized = sanitizeHistory(uiMessages);
   return {
@@ -94,6 +112,7 @@ const buildFirstRequest = async (
     contextMessage: buildContextMessage({
       requestHints: REQUEST_HINTS,
       projectContext,
+      memory,
     }),
     messages: await buildModelMessages({
       uiMessages: sanitized,
@@ -101,6 +120,7 @@ const buildFirstRequest = async (
       chatId: CHAT_ID,
       requestHints: REQUEST_HINTS,
       projectContext,
+      memory,
     }),
   };
 };
@@ -295,5 +315,60 @@ describe("prompt prefix of a chat of a project", () => {
       ...names,
       "readProjectFile",
     ]);
+  });
+});
+
+describe("prompt prefix of chats with memory", () => {
+  const project = { name: "Survey", contextEntries: [] };
+
+  /** A turn of one chat of the project, with the memory it would load. */
+  const turn = async (chatId: string, uiMessages: ChatMessage[]) =>
+    await buildFirstRequest(
+      uiMessages,
+      project,
+      await loadAnswerMemory({ userId: "user-1", chatId, projectId: "p1" })
+    );
+
+  const firstTurn = [userMessage("u1", "Hello")];
+  const secondTurn = [
+    userMessage("u1", "Hello"),
+    assistantMessage("a1", "Hi!"),
+    userMessage("u2", "And now?"),
+  ];
+
+  beforeEach(() => {
+    memoryStore.clear();
+    memoryStore.addMemory("account", null);
+    memoryStore.addMemory("project", "p1");
+    memoryStore.addFact("project", "Due in June");
+  });
+
+  it("keeps turn N a prefix of N+1 when a fact is learnt in between", async () => {
+    const turnOne = await turn("chat-a", firstTurn);
+    memoryStore.addFact("project", "Two hundred respondents");
+    memoryStore.addFact("account", "Answer briefly");
+
+    const turnTwo = await turn("chat-a", secondTurn);
+
+    expect(JSON.stringify(turnOne.messages[0])).toContain("Due in June");
+    turnOne.messages.forEach((message, index) => {
+      expect(JSON.stringify(turnTwo.messages[index])).toBe(
+        JSON.stringify(message)
+      );
+    });
+  });
+
+  it("does not change chat B when chat A teaches the project something", async () => {
+    const before = await turn("chat-b", firstTurn);
+    await turn("chat-a", firstTurn);
+    memoryStore.addFact("project", "Learnt from chat A");
+
+    const after = await turn("chat-b", secondTurn);
+    const fresh = await turn("chat-c", firstTurn);
+
+    expect(JSON.stringify(after.contextMessage)).toBe(
+      JSON.stringify(before.contextMessage)
+    );
+    expect(JSON.stringify(fresh.contextMessage)).toContain("chat A");
   });
 });

@@ -29,6 +29,7 @@ import { getProjectById } from "@/server/modules/projects/queries/get-project-by
 import { incrementProjectUsage } from "@/server/modules/projects/queries/increment-project-usage";
 import type { PostRequestBody } from "../schema";
 import type { ChatTurnContext } from "./context";
+import { loadTurnMemory } from "./load-turn-memory";
 import { pinTurnModel } from "./pin-turn-model";
 import { resolveChatMode, resolveRequestedModel } from "./resolve-mode";
 import type { TurnModel } from "./resolve-turn-model";
@@ -208,25 +209,35 @@ export async function prepareChatTurn(
     selectedProjectId,
   });
 
+  const readTurnProject = async () =>
+    projectCandidate
+      ? acceptTurnProject({
+          project: await getProjectById({ id: projectCandidate.projectId }),
+          source: projectCandidate.source,
+          userId,
+        })
+      : null;
+  const turnProjectRead = readTurnProject();
+
+  // Runs beside everything below; never rejects.
+  const turnMemory = loadTurnMemory({
+    mode: resolveChatMode(model),
+    userId,
+    chatId: id,
+    projectId: turnProjectRead.then((project) =>
+      projectCandidate?.source === "selected" ? null : (project?.id ?? null)
+    ),
+  });
+
   // Independent pre-stream reads in parallel.
-  const [balanceCheck, projectRow] = await Promise.all([
+  const [balanceCheck, turnProject] = await Promise.all([
     checkTurnBalance({
       userId,
       mode: resolveChatMode(model),
       estimatedCostUsd: getMediaCostEstimateUsd(model, videoGenSetting),
     }),
-    projectCandidate
-      ? getProjectById({ id: projectCandidate.projectId })
-      : Promise.resolve(undefined),
+    turnProjectRead,
   ]);
-
-  const turnProject = projectCandidate
-    ? acceptTurnProject({
-        project: projectRow,
-        source: projectCandidate.source,
-        userId,
-      })
-    : null;
 
   // Files and their tool belong to a chat of a project, not to a project
   // picked for one turn, and only to text chats. Read while the turn's own
@@ -355,7 +366,7 @@ export async function prepareChatTurn(
     });
   }
 
-  const files = await projectFiles;
+  const [files, memory] = await Promise.all([projectFiles, turnMemory]);
   const projectContext: ProjectContextInput | null = turnProject
     ? {
         name: turnProject.name,
@@ -397,6 +408,7 @@ export async function prepareChatTurn(
     stepLimit,
     requestHints,
     projectContext,
+    memory,
     fileProjectId,
     imageUsageAccumulator,
     turnBudget,
