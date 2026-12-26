@@ -2,8 +2,8 @@ import "server-only";
 
 import { DOCX_MIME_TYPE } from "@/lib/ai/docx-mime-type";
 import { decodeTextFile } from "@/lib/ai/text-attachments";
+import { parseInWorker } from "@/server/modules/document-parser/parse-in-worker";
 import { DOC_MIME_TYPE, MAX_FILE_TEXT_CHARS } from "./file-text-limits";
-import { parseInWorker } from "./parse-in-worker";
 import { sliceText } from "./text-slices";
 
 export const PDF_MIME_TYPE = "application/pdf";
@@ -25,6 +25,7 @@ const readText = async (
       kind: mimeType === PDF_MIME_TYPE ? "pdf" : "docx",
       bytes,
       maxChars: MAX_FILE_TEXT_CHARS,
+      priority: "background",
       signal,
     });
   }

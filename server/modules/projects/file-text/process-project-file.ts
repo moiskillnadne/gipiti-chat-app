@@ -1,5 +1,6 @@
 import "server-only";
 
+import { DocumentParseError } from "@/server/modules/document-parser/parse-in-worker";
 import {
   claimFileExtraction,
   saveFileText,
@@ -7,7 +8,6 @@ import {
 import { fetchAttachmentBytes } from "@/server/modules/uploads/attachment-fetch-policy";
 import { extractFileText } from "./extract-file-text";
 import { DOC_MIME_TYPE, EXTRACTION_TIMEOUT_MS } from "./file-text-limits";
-import { DocumentParseError } from "./parse-in-worker";
 
 /** The largest project file a route accepts. */
 const MAX_PROJECT_FILE_BYTES = 25 * 1024 * 1024;
