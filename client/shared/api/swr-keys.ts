@@ -194,6 +194,19 @@ export const getProjectKey = (
   projectId: string
 ): readonly ["v1", "projects", string] => ["v1", "projects", projectId];
 
+/** The services the caller can connect, with their connections. */
+export const INTEGRATIONS_SWR_KEY = ["v1", "me", "integrations"] as const;
+
+/** One change that waits for the caller's approval, or its outcome. */
+export const getIntegrationActionKey = (
+  actionId: string
+): readonly ["v1", "me", "integration-actions", string] => [
+  "v1",
+  "me",
+  "integration-actions",
+  actionId,
+];
+
 /** The caller's API keys with the access state and the summary (one request). */
 export const API_KEYS_SWR_KEY = ["v1", "me", "api-keys"] as const;
 

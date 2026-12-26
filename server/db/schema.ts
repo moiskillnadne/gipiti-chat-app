@@ -21,6 +21,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { QuizAnswers } from "@/lib/quiz/types";
 import type { AppUsage } from "@/lib/usage";
+import type { IntegrationProviderId } from "@/server/modules/integrations/catalog";
 import type { FactKind } from "@/server/modules/memory/memory-fact";
 
 // ============================================================================
@@ -1075,6 +1076,130 @@ export const chatMemoryState = pgTable(
 );
 
 export type ChatMemoryState = InferSelectModel<typeof chatMemoryState>;
+
+// ============================================================================
+// INTEGRATIONS (services a user connected over MCP)
+// ============================================================================
+
+/** A tool of a connected service, as its server described it (cleaned). */
+export type IntegrationTool = {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  /** The call may change something, so the user confirms it first. */
+  isWrite: boolean;
+};
+
+/** One connected service of one account. */
+export const integrationConnection = pgTable(
+  "IntegrationConnection",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    provider: varchar("provider", { length: 32 })
+      .$type<IntegrationProviderId>()
+      .notNull(),
+    status: varchar("status", { length: 16 })
+      .$type<"active" | "needs_reauth">()
+      .notNull()
+      .default("active"),
+    // Which account of the service this is (an email), when it tells us.
+    accountLabel: varchar("account_label", { length: 320 }),
+    // Tokens and the OAuth client they belong to, sealed with AES-256-GCM
+    // (server/modules/integrations/sealed-secret.ts). Never leaves the server.
+    sealedCredentials: text("sealed_credentials").notNull(),
+    accessTokenExpiresAt: timestamp("access_token_expires_at"),
+    // Raised by every write of the tokens; a refresh commits only over the
+    // version it read.
+    tokenVersion: integer("token_version").notNull().default(0),
+    refreshLeaseUntil: timestamp("refresh_lease_until"),
+    tools: jsonb("tools").$type<IntegrationTool[]>().notNull().default([]),
+    toolsReadAt: timestamp("tools_read_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    userProviderIdx: uniqueIndex("integration_connection_user_provider_idx").on(
+      table.userId,
+      table.provider
+    ),
+  })
+);
+
+export type IntegrationConnection = InferSelectModel<
+  typeof integrationConnection
+>;
+
+/** A consent screen the user was sent to and has not come back from yet. */
+export const integrationOAuthState = pgTable(
+  "IntegrationOAuthState",
+  {
+    // SHA-256 of the `state` parameter; the value itself is not stored.
+    stateHash: varchar("state_hash", { length: 64 }).primaryKey().notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    provider: varchar("provider", { length: 32 })
+      .$type<IntegrationProviderId>()
+      .notNull(),
+    sealedPayload: text("sealed_payload").notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+  },
+  (table) => ({
+    userIdx: index("integration_oauth_state_user_idx").on(table.userId),
+  })
+);
+
+/**
+ * A change the model proposed in a connected service. It runs only after the
+ * user approves it, with exactly the arguments stored here.
+ */
+export const integrationAction = pgTable(
+  "IntegrationAction",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => chat.id, { onDelete: "cascade" }),
+    // The connection the action was proposed for: it never runs on another
+    // account the user connected later.
+    connectionId: uuid("connection_id").references(
+      () => integrationConnection.id,
+      { onDelete: "set null" }
+    ),
+    provider: varchar("provider", { length: 32 })
+      .$type<IntegrationProviderId>()
+      .notNull(),
+    toolName: varchar("tool_name", { length: 128 }).notNull(),
+    toolArguments: jsonb("tool_arguments")
+      .$type<Record<string, unknown>>()
+      .notNull(),
+    status: varchar("status", { length: 16 })
+      .$type<
+        "pending" | "running" | "succeeded" | "failed" | "denied" | "unknown"
+      >()
+      .notNull()
+      .default("pending"),
+    resultSummary: text("result_summary"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    expiresAt: timestamp("expires_at").notNull(),
+    decidedAt: timestamp("decided_at"),
+  },
+  (table) => ({
+    userIdx: index("integration_action_user_idx").on(table.userId),
+    chatIdx: index("integration_action_chat_idx").on(table.chatId),
+    connectionIdx: index("integration_action_connection_idx").on(
+      table.connectionId
+    ),
+  })
+);
+
+export type IntegrationAction = InferSelectModel<typeof integrationAction>;
 
 // ============================================================================
 // PROMPT LIBRARY

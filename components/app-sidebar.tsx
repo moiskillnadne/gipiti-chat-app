@@ -1,6 +1,6 @@
 "use client";
 
-import { Library } from "lucide-react";
+import { Library, Plug } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { User } from "next-auth";
@@ -36,18 +36,24 @@ import {
 } from "./ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
-export function AppSidebar({
-  user,
-  memoryNavItem,
-}: {
+type AppSidebarProps = {
   user: User | undefined;
+  /** Shows the way to the page where services are connected. */
+  isIntegrationsEnabled?: boolean;
   /** Comes from the server, which knows whether memory is on for the user. */
   memoryNavItem?: ReactNode;
-}) {
+};
+
+export function AppSidebar({
+  user,
+  isIntegrationsEnabled = false,
+  memoryNavItem,
+}: AppSidebarProps) {
   const t = useTranslations("chat.sidebar");
   const tCommon = useTranslations("common.buttons");
   const tProjects = useTranslations("projects");
   const tPrompts = useTranslations("promptLibrary");
+  const tIntegrations = useTranslations("integrations");
   const router = useRouter();
   const { setOpenMobile } = useSidebar();
   const openNewChat = useNewChat();
@@ -138,6 +144,20 @@ export function AppSidebar({
                 <span>{tPrompts("managePrompts")}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
+            {isIntegrationsEnabled ? (
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  className="h-9 gap-2.5 rounded-sm px-3 text-[13px] text-ink-2 hover:bg-paper-3 hover:text-ink"
+                  onClick={() => {
+                    setOpenMobile(false);
+                    router.push("/integrations");
+                  }}
+                >
+                  <Plug className="size-3.5" />
+                  <span>{tIntegrations("title")}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ) : null}
             {user ? memoryNavItem : null}
           </SidebarMenu>
         </div>

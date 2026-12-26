@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/lib/i18n/translate";
+import { formatToolName } from "@/lib/messages/format-tool-name";
 import type { RunGroupPart } from "@/lib/messages/group-tool-runs";
 import {
   getLookupRefusalReason,
@@ -58,6 +59,9 @@ type StepDescriptor = {
     | "readFile"
     | "readingFile"
     | "fileNotRead"
+    | "lookedAtService"
+    | "lookingAtService"
+    | "serviceFailed"
     | "calculated"
     | "calculating"
     | "weather"
@@ -74,6 +78,13 @@ type StepDescriptor = {
 };
 
 const TOOL_PART_PREFIX = "tool-";
+
+/** Product names, the same in every language. */
+const SERVICE_NAMES = {
+  gmail: "Gmail",
+  google_calendar: "Google Calendar",
+  linear: "Linear",
+} as const;
 
 const isToolPart = (part: AnyPart): boolean =>
   part.type.startsWith(TOOL_PART_PREFIX);
@@ -310,6 +321,33 @@ const buildStep = ({
             {fileName && <StepQuery>{fileName}</StepQuery>}
             {isRefused && errorNote(toolPart.output.error)}
           </>
+        ),
+      };
+    }
+    case "tool-findIntegrationTools":
+    case "tool-callIntegrationTool": {
+      const service = String(toolPart.input?.service ?? "");
+      const serviceName = Object.hasOwn(SERVICE_NAMES, service)
+        ? SERVICE_NAMES[service as keyof typeof SERVICE_NAMES]
+        : service;
+      const toolName = toolPart.input?.tool
+        ? formatToolName(String(toolPart.input.tool))
+        : "";
+      // A failed call's error is written for the model, so it is not shown.
+      const hasFailed =
+        state === "output-error" ||
+        (state === "output-available" && Boolean(toolPart.output?.error));
+      const ranVerbKey = isActive ? "lookingAtService" : "lookedAtService";
+      return {
+        key,
+        kind: "readFile",
+        isActive,
+        hasSources: 0,
+        verbKey: hasFailed ? "serviceFailed" : ranVerbKey,
+        body: (
+          <StepQuery>
+            {[serviceName, toolName].filter(Boolean).join(" · ")}
+          </StepQuery>
         ),
       };
     }

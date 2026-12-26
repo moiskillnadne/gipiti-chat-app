@@ -3,6 +3,7 @@
 import { type ComponentProps, memo, type ReactNode } from "react";
 import { Streamdown } from "streamdown";
 import { useBlobReadUrl } from "@/contexts/blob-read-context";
+import { useIsImageShown } from "@/contexts/external-images-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { useMediaLightbox } from "./media-lightbox-provider";
@@ -93,10 +94,17 @@ const MarkdownImage = ({
   const t = useTranslations("chat.media");
   const lightbox = useMediaLightbox();
   const toReadUrl = useBlobReadUrl();
+  const isImageShown = useIsImageShown();
   const imageClassName = cn("max-w-full rounded-lg", className);
 
   if (typeof src !== "string" || !src) {
     return null;
+  }
+
+  if (!isImageShown(src)) {
+    return (
+      <span className="text-[13px] text-ink-3">{t("externalImageHidden")}</span>
+    );
   }
 
   const image = (

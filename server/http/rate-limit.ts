@@ -55,6 +55,7 @@ let chatRequestRateLimiter: Ratelimit | null = null;
 let uploadStartRateLimiter: Ratelimit | null = null;
 let voiceSessionStartRateLimiter: Ratelimit | null = null;
 let voiceTranscriptionRateLimiter: Ratelimit | null = null;
+let integrationConnectRateLimiter: Ratelimit | null = null;
 let apiKeyCreateRateLimiter: Ratelimit | null = null;
 let publicApiKeyRateLimiter: Ratelimit | null = null;
 let publicApiAccountRateLimiter: Ratelimit | null = null;
@@ -165,6 +166,13 @@ if (upstashClient) {
     ),
     analytics: true,
     prefix: "ratelimit:voice-transcription",
+  });
+
+  integrationConnectRateLimiter = new Ratelimit({
+    redis: upstashClient,
+    limiter: Ratelimit.slidingWindow(20, "1 h"),
+    analytics: true,
+    prefix: "ratelimit:integration-connect",
   });
 
   apiKeyCreateRateLimiter = new Ratelimit({
@@ -612,6 +620,21 @@ export const checkUploadStartRateLimit = (
     key: userId,
     policy: "fail-open",
     label: "upload start",
+  });
+
+/**
+ * Check if a user's attempts to connect a service are rate limited: each may
+ * register a client at the service. Allowed when the limiter cannot be checked.
+ * @param userId The authenticated user asking to connect a service
+ */
+export const checkIntegrationConnectRateLimit = (
+  userId: string
+): Promise<RateLimitResult> =>
+  checkLimit({
+    limiter: integrationConnectRateLimiter,
+    key: userId,
+    policy: "fail-open",
+    label: "integration connect",
   });
 
 /**

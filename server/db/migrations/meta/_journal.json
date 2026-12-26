@@ -477,6 +477,13 @@
       "when": 1795435258193,
       "tag": "0067_chat_project_left_at",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1795438858193,
+      "tag": "0068_integrations",
+      "breakpoints": true
     }
   ]
 }

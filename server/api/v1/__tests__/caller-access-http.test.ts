@@ -132,6 +132,7 @@ const VALID_BODY_BY_OPERATION: Record<string, unknown> = {
   "PATCH /memory/facts/{factId}": { text: "Likes short answers" },
   "POST /me/api-keys": { name: "Cursor", password: "Str0ng!Passw0rd" },
   "PATCH /me/api-keys/{keyId}": { name: "Renamed" },
+  "POST /me/integration-actions/{actionId}/decision": { decision: "deny" },
   "POST /voice-sessions/{sessionId}/finish": { durationMs: 1000 },
   "POST /payment-intents": { kind: "topup", amountMinor: 75_000 },
 };

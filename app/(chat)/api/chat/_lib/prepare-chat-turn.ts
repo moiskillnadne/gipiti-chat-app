@@ -16,6 +16,7 @@ import { ChatSDKError } from "@/lib/errors";
 import { isInterruptedMessage } from "@/lib/messages/interrupted";
 import type { ChatMessage } from "@/lib/types";
 import { generateUUID } from "@/lib/utils";
+import { isIntegrationsEnabledForUser } from "@/server/http/is-integrations-enabled";
 import { scheduleMessageMemoryPass } from "@/server/http/schedule-memory-pass";
 import { checkTurnBalance } from "@/server/modules/billing/turn-balance";
 import { createStreamId } from "@/server/modules/chat/queries/create-stream-id";
@@ -24,6 +25,8 @@ import { saveChat } from "@/server/modules/chat/queries/save-chat";
 import { saveMessages } from "@/server/modules/chat/queries/save-messages";
 import { updateChatTitle } from "@/server/modules/chat/queries/update-chat-title";
 import { convertToUIMessages } from "@/server/modules/chat/to-ui-messages";
+import { applyActionOutcomes } from "@/server/modules/integrations/apply-action-outcomes";
+import { listTurnIntegrations } from "@/server/modules/integrations/turn-integrations";
 import { loadProjectFilesContext } from "@/server/modules/projects/file-text/load-project-files-context";
 import { getProjectById } from "@/server/modules/projects/queries/get-project-by-id";
 import { incrementProjectUsage } from "@/server/modules/projects/queries/increment-project-usage";
@@ -255,6 +258,14 @@ export async function prepareChatTurn(
       })
     : undefined;
 
+  // Read while the turn's own writes run; never rejects.
+  const turnIntegrations =
+    !toolsDisabled && resolveChatMode(model) === "text"
+      ? isIntegrationsEnabledForUser(userId).then((isEnabled) =>
+          listTurnIntegrations({ userId, isEnabled })
+        )
+      : undefined;
+
   if (!existingChat) {
     // Save chat with a placeholder title; generate the AI title in background.
     const textPart = message.parts.find((p) => p.type === "text");
@@ -348,10 +359,10 @@ export async function prepareChatTurn(
     newMessageCreatedAt
   );
 
-  const uiMessages = sanitizeHistory([
-    ...convertToUIMessages(messagesFromDb),
-    message,
-  ]);
+  const uiMessages = await applyActionOutcomes(
+    sanitizeHistory([...convertToUIMessages(messagesFromDb), message]),
+    userId
+  );
 
   // Fire-and-forget usage increment for the active project, once per turn that
   // reaches the inference path.
@@ -366,7 +377,11 @@ export async function prepareChatTurn(
     });
   }
 
-  const [files, memory] = await Promise.all([projectFiles, turnMemory]);
+  const [files, memory, integrations] = await Promise.all([
+    projectFiles,
+    turnMemory,
+    turnIntegrations,
+  ]);
   const projectContext: ProjectContextInput | null = turnProject
     ? {
         name: turnProject.name,
@@ -410,6 +425,7 @@ export async function prepareChatTurn(
     projectContext,
     memory,
     fileProjectId,
+    integrations,
     imageUsageAccumulator,
     turnBudget,
     lastUsage: {},

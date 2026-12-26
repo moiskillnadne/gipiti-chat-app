@@ -4,6 +4,7 @@ import { readAnalyticsFlags } from "@/server/analytics-flags";
 const flagMocks = vi.hoisted(() => ({
   isAccountRedesignEnabled: vi.fn(),
   isApiKeysEnabled: vi.fn(),
+  isIntegrationsEnabled: vi.fn(),
   isTopupAltPaymentsEnabled: vi.fn(),
   isVoiceInputEnabled: vi.fn(),
 }));
@@ -15,6 +16,7 @@ describe("readAnalyticsFlags", () => {
     vi.spyOn(console, "error").mockReturnValue(undefined);
     flagMocks.isAccountRedesignEnabled.mockResolvedValue(false);
     flagMocks.isApiKeysEnabled.mockResolvedValue(true);
+    flagMocks.isIntegrationsEnabled.mockResolvedValue(false);
     flagMocks.isTopupAltPaymentsEnabled.mockResolvedValue(false);
     flagMocks.isVoiceInputEnabled.mockResolvedValue(true);
   });
@@ -25,6 +27,7 @@ describe("readAnalyticsFlags", () => {
     expect(flags).toEqual({
       isAccountRedesignEnabled: false,
       isApiKeysEnabled: true,
+      isIntegrationsEnabled: false,
       isTopupAltPaymentsEnabled: false,
       isVoiceInputEnabled: true,
     });
@@ -38,6 +41,7 @@ describe("readAnalyticsFlags", () => {
     expect(flags).toEqual({
       isAccountRedesignEnabled: false,
       isApiKeysEnabled: true,
+      isIntegrationsEnabled: false,
       isVoiceInputEnabled: true,
     });
     expect(console.error).toHaveBeenCalledWith(

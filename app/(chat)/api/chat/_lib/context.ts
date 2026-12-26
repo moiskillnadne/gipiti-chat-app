@@ -10,6 +10,7 @@ import type { ImageGenerationUsageAccumulator } from "@/lib/ai/tools/generate-im
 import type { ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
 import type { TurnBalanceCheck } from "@/server/modules/billing/turn-balance";
+import type { TurnIntegration } from "@/server/modules/integrations/turn-integrations";
 import type { AnswerMemory } from "@/server/modules/memory/load-answer-memory";
 import type { MediaGenerationPart } from "./media-part";
 import type { TurnAbort } from "./turn-abort";
@@ -66,6 +67,8 @@ export type ChatTurnContext = {
    * `readProjectFile`. Absent for every other chat.
    */
   fileProjectId?: string;
+  /** Services the user connected (text turns); absent or empty: none. */
+  integrations?: readonly TurnIntegration[];
   imageUsageAccumulator: ImageGenerationUsageAccumulator;
   /** Text turns: keeps the cost near the balance. Absent: no limit. */
   turnBudget?: TurnBudget;
