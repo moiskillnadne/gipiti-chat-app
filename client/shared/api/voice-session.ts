@@ -22,6 +22,25 @@ export const finishVoiceSession = (
   api.voiceSessions.finish({ sessionId, durationMs });
 
 /**
+ * Sends a whole recording (G.711 mu-law, mono, at the session's sample rate)
+ * to be transcribed, for a dictation whose live stream could not be used.
+ */
+export const transcribeVoiceRecording = (
+  sessionId: string,
+  audio: Uint8Array<ArrayBuffer>,
+  signal: AbortSignal
+): Promise<ApiOutputs["voiceSessions"]["transcribe"]> =>
+  api.voiceSessions.transcribe(
+    {
+      params: { sessionId },
+      body: new File([audio], "recording.ulaw", {
+        type: "application/octet-stream",
+      }),
+    },
+    { signal }
+  );
+
+/**
  * The same call for a closing page. The oRPC client cannot set `keepalive`,
  * which lets the request outlive the page, so this one is a plain same-origin
  * `fetch` (the session cookie goes along). Never throws: the page is going away.

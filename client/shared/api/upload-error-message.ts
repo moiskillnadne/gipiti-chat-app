@@ -81,6 +81,15 @@ export const getUploadErrorMessage = (
   if (code === "UPSTREAM_ERROR" || code === "BAD_GATEWAY") {
     return { key: keys.uploadStoreUnavailable, values: {} };
   }
+  if (reason === "project_file_limit_reached") {
+    const limit = readErrorDataNumber(error, "limit");
+    if (limit !== undefined) {
+      return {
+        key: keys.projectFileLimitReached,
+        values: { limit: String(limit) },
+      };
+    }
+  }
   // From `complete` a 404 is an upload that expired or is unknown; from the
   // attach call it means the project is gone, which the generic text says.
   if (code === "CONFLICT" || (code === "NOT_FOUND" && stage === "upload")) {

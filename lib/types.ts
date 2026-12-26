@@ -10,6 +10,7 @@ import type { generateMarkdownTool } from "./ai/tools/generate-markdown";
 import type { generatePdfTool } from "./ai/tools/generate-pdf";
 import type { generatePptxTool } from "./ai/tools/generate-pptx";
 import type { generateTxtTool } from "./ai/tools/generate-txt";
+import type { readProjectFile } from "./ai/tools/read-project-file";
 import type { webSearch } from "./ai/tools/web-search";
 import type { AppUsage } from "./usage";
 
@@ -30,6 +31,7 @@ export type MessageMetadata = z.infer<typeof messageMetadataSchema>;
 type calculatorTool = InferUITool<typeof calculator>;
 type webSearchTool = InferUITool<ReturnType<typeof webSearch>>;
 type extractUrlTool = InferUITool<ReturnType<typeof extractUrl>>;
+type readProjectFileTool = InferUITool<ReturnType<typeof readProjectFile>>;
 type generateImageToolType = InferUITool<ReturnType<typeof generateImageTool>>;
 type generatePdfToolType = InferUITool<ReturnType<typeof generatePdfTool>>;
 type generateDocxToolType = InferUITool<ReturnType<typeof generateDocxTool>>;
@@ -51,6 +53,7 @@ export type ChatTools = {
   generateTxt: generateTxtToolType;
   generateCsv: generateCsvToolType;
   generatePptx: generatePptxToolType;
+  readProjectFile: readProjectFileTool;
 };
 
 /**

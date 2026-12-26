@@ -498,6 +498,8 @@ test.describe("The model of a chat", () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openChat(page, "/chat");
+    // At rest a phone's composer shows no model button.
+    await page.getByTestId("multimodal-input").click();
     await openSelector(page);
     const sheet = page.getByRole("dialog");
     const thinkingRow = sheet.getByRole("button", {

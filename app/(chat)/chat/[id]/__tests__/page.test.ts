@@ -42,11 +42,15 @@ import Page from "../page";
 
 type ProviderElement = {
   key: string | null;
-  props: { boundModelId: string | null; children: { props: unknown } };
+  props: {
+    boundModelId: string | null;
+    /** The chat's project provider, around `Chat`. */
+    children: { props: { children: { props: unknown } } };
+  };
 };
 
 const chatPropsOf = (element: ProviderElement): unknown =>
-  element.props.children.props;
+  element.props.children.props.children.props;
 
 const renderPage = (id: string) => Page({ params: Promise.resolve({ id }) });
 

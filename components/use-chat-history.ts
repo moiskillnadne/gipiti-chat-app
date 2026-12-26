@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useSWRConfig } from "swr";
 import useSWRInfinite from "swr/infinite";
 import {
   getApiErrorCode,
@@ -11,6 +12,7 @@ import { api } from "@/client/shared/api/orpc-client";
 import {
   type ChatHistoryKey,
   getChatHistoryKey,
+  isProjectChatsKey,
 } from "@/client/shared/api/swr-keys";
 import type { ChatListDto } from "@/client/shared/api/types";
 import { useTranslations } from "@/lib/i18n/translate";
@@ -25,7 +27,8 @@ type ChatHistory = {
   isValidating: boolean;
   hasReachedEnd: boolean;
   setSentinelInView: (isInView: boolean) => void;
-  deleteChat: (chatId: string) => Promise<void>;
+  /** False when the chat is still there. */
+  deleteChat: (chatId: string) => Promise<boolean>;
 };
 
 const NOT_FOUND_CODE = "NOT_FOUND";
@@ -54,6 +57,7 @@ export const useChatHistory = (): ChatHistory => {
     isLoading,
     mutate,
   } = useSWRInfinite(getChatHistoryKey, fetchChatPage, { fallbackData: [] });
+  const { mutate: mutateAll } = useSWRConfig();
   // A second delete of a chat whose request is in flight is ignored.
   const inFlightIds = useRef<Set<string>>(new Set());
   const [isSentinelInView, setSentinelInView] = useState(false);
@@ -89,9 +93,9 @@ export const useChatHistory = (): ChatHistory => {
   ]);
 
   const deleteChat = useCallback(
-    async (chatId: string): Promise<void> => {
+    async (chatId: string): Promise<boolean> => {
       if (inFlightIds.current.has(chatId)) {
-        return;
+        return false;
       }
       inFlightIds.current.add(chatId);
       const removedChat = findChat(data, chatId);
@@ -108,6 +112,7 @@ export const useChatHistory = (): ChatHistory => {
           revalidate: false,
         });
         toast.success(t("deleteChatSuccess"), { id: toastId });
+        return true;
       } catch (error) {
         // 404 means the chat is already gone, which is what was asked for.
         if (getApiErrorCode(error) === NOT_FOUND_CODE) {
@@ -115,7 +120,7 @@ export const useChatHistory = (): ChatHistory => {
             revalidate: false,
           });
           toast.success(t("deleteChatSuccess"), { id: toastId });
-          return;
+          return true;
         }
         if (removedChat) {
           await mutate((current) => withChatRestored(current, removedChat), {
@@ -133,11 +138,13 @@ export const useChatHistory = (): ChatHistory => {
         }
         // Catch up with whatever the server really holds.
         await mutate();
+        return false;
       } finally {
         inFlightIds.current.delete(chatId);
+        mutateAll(isProjectChatsKey);
       }
     },
-    [data, mutate, t, tErrors]
+    [data, mutate, mutateAll, t, tErrors]
   );
 
   return {

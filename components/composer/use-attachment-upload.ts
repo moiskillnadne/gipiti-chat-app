@@ -26,7 +26,6 @@ import { toAttachment } from "./to-attachment";
 export type UploadQueueEntry = {
   id: string;
   name: string;
-  size: number;
 };
 
 type UseAttachmentUploadResult = {
@@ -84,7 +83,6 @@ export const useAttachmentUpload = (
         ...files.map((file) => ({
           id: queueIdByFile.get(file) ?? "",
           name: file.name,
-          size: file.size,
         })),
       ]);
 

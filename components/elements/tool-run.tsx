@@ -269,6 +269,7 @@ export type StepKind =
   | "thought"
   | "searched"
   | "extracted"
+  | "readFile"
   | "calculated"
   | "weather"
   | "createDocument"
@@ -302,6 +303,7 @@ const KIND_GLYPH: Record<StepKind, () => ReactNode> = {
   thought: ThoughtGlyph,
   searched: SearchedGlyph,
   extracted: SearchedGlyph,
+  readFile: DocGlyph,
   calculated: CalculatorGlyph,
   weather: WeatherGlyph,
   createDocument: DocGlyph,

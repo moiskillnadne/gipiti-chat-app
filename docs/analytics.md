@@ -40,6 +40,10 @@ sinks. Call sites never name a tool.
 | `login_completed` | none | `login-page-client.tsx`, the success effect |
 | `email_verified` | none | `verify-email-client.tsx`, `verifyState.status === "success"` (not `already_verified`) |
 | `message_sent` | `modelId`, `mode` (`text` / `image` / `video`), `isFirstInChat`, `hasAttachments` | `useSettledSend` (`components/use-settled-actions.ts`) via `onMessageSend` from `components/chat.tsx`; props from `buildMessageSentProps` |
+| `project_created` | `template` (`empty` / `coursework` / `blog` / `legal`) | `useCreateProject` (`components/projects/hooks/use-create-project.ts`), after `POST /projects` of the redesigned projects section succeeded |
+| `chat_moved_to_project` | `direction` (`in` / `out` / `between`) | `ChatMovesProvider` (`contexts/chat-moves-context.tsx`), after `PATCH /chats/{chatId}` of the redesigned projects succeeded. A project picked for a chat that is not sent yet is not a move |
+| `project_chat_started` | none | `ChatProjectProvider` (`contexts/chat-project-context.tsx`), when the server takes the first message of a chat that has a project; once per chat and tab (`trackOnce`) |
+| `project_file_added` | `kind` (`pdf` / `docx` / `text` / `other`), never the name | `useProjectUploads` (`components/projects/home/hooks/use-project-uploads.ts`), after `POST /projects/{projectId}/files` of the redesigned project page succeeded |
 | `paywall_shown` | `surface` (`quota_dialog` / `spend_banner`), `threshold?` | `onQuotaExceeded` in `components/chat.tsx`; `hooks/use-spend-banner.ts` (through `trackOnce`, key epoch + threshold) |
 | `paywall_cta_clicked` | `surface` | the quota dialog action in `components/chat.tsx` (before the navigation); the link in `components/composer/balance-spend-banner.tsx` |
 | `checkout_started` | `kind` (`subscription` / `topup`), `planCode?`, `amountMinor?` | start of `subscribe` in `use-payment.ts`; start of `handleSubmit` in `top-up-dialog.tsx` |
@@ -66,7 +70,7 @@ storage error means "fire anyway".
 
 One "JavaScript event" goal per event name, identifier = the name: `signup_cta_clicked`,
 `signup_completed`, `signup_failed`, `login_completed`, `email_verified`,
-`message_sent`, `paywall_shown`, `paywall_cta_clicked`, `checkout_started`,
+`project_created`, `chat_moved_to_project`, `project_chat_started`, `project_file_added`, `message_sent`, `paywall_shown`, `paywall_cta_clicked`, `checkout_started`,
 `checkout_widget_opened`, `checkout_abandoned`, `payment_failed`,
 `payment_unconfirmed`, `payment_succeeded`. A goal counts only from its creation.
 

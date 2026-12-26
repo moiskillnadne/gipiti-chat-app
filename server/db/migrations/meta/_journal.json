@@ -456,6 +456,13 @@
       "when": 1795424458193,
       "tag": "0064_chat_project_binding",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1795428058193,
+      "tag": "0065_project_file_text",
+      "breakpoints": true
     }
   ]
 }

@@ -37,6 +37,10 @@ const { chargeUsageSafeMock, summarizeCacheUsageOverride, modelHolder } =
     },
   }));
 
+vi.mock(
+  "@/server/modules/projects/file-text/read-project-file-content",
+  () => ({ readProjectFileContent: vi.fn() })
+);
 vi.mock("@/app/(chat)/api/chat/_lib/usage", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/app/(chat)/api/chat/_lib/usage")>();

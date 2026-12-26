@@ -5,6 +5,8 @@ export type VoicePhase = "idle" | "starting" | "recording" | "finalizing";
 
 export type VoiceDictation = {
   phase: VoicePhase;
+  /** No live stream: the text will appear after the recording stops. */
+  isOffline: boolean;
   transcript: VoiceTranscript;
   elapsedSeconds: number;
   /** Seconds until the recording stops by itself. */

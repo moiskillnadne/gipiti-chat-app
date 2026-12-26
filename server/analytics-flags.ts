@@ -1,6 +1,7 @@
 import type { AnalyticsFlags } from "@/core/analytics/flags";
 import {
   isApiKeysEnabled,
+  isProjectsRedesignEnabled,
   isTopupAltPaymentsEnabled,
   isVoiceInputEnabled,
 } from "@/server/flags";
@@ -12,6 +13,7 @@ import {
  */
 const USER_TARGETED_FLAGS: Readonly<Record<string, () => Promise<boolean>>> = {
   isApiKeysEnabled,
+  isProjectsRedesignEnabled,
   isTopupAltPaymentsEnabled,
   isVoiceInputEnabled,
 };

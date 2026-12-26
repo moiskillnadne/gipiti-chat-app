@@ -2,8 +2,14 @@ import {
   startVoiceSession,
   type VoiceSessionDto,
 } from "@/client/shared/api/voice-session";
+import { raceAbort } from "./voice-abort";
 import { startAudioCapture } from "./voice-audio-capture";
 import { VoiceDictationError } from "./voice-dictation-error";
+import {
+  FALLBACK_SAMPLE_RATE_HZ,
+  getVoiceFallbackCause,
+  runVoiceFallback,
+} from "./voice-fallback";
 import { reportVoiceSessionFinish, type VoiceRun } from "./voice-run";
 import { consumeTranscriptionStream } from "./voice-stream";
 import type { VoiceTranscriptEvent } from "./voice-transcript";
@@ -21,11 +27,18 @@ export type VoiceRunCallbacks = {
   /** The audio stream is open: the recording has begun. */
   onStreamOpened: () => void;
   onTranscriptEvent: (event: VoiceTranscriptEvent) => void;
+  /** No live stream: the text will appear after the recording stops. */
+  onOffline: () => void;
 };
 
 type AttemptOutcome =
   | { type: "done" }
-  | { type: "retry"; failure: VoiceDictationError };
+  | { type: "retry"; failure: VoiceDictationError }
+  /**
+   * A retry got no session, or was stopped while asking for one: the earlier
+   * attempt's failure stands, and its session.
+   */
+  | { type: "abandoned" };
 
 /**
  * Only a lost connection (`fetch` rejects with a TypeError) is worth a second
@@ -39,6 +52,46 @@ const isRetriableStartError = (error: unknown): boolean =>
 /** The SDK's "no transcript" error, by name: `ai` is never imported statically here. */
 const isNoTranscriptError = (error: unknown): boolean =>
   error instanceof Error && error.name === "AI_NoTranscriptGeneratedError";
+
+const ignoreLateFailure = (): void => {
+  // Nobody waits for this start any more.
+};
+
+/** A session that arrives after the run stopped waiting for it goes back. */
+const giveBackLateSession = (
+  run: VoiceRun,
+  start: Promise<VoiceSessionDto>
+): void => {
+  start
+    .then((session) =>
+      reportVoiceSessionFinish(run, session.id, 0, { isPageHide: false })
+    )
+    .catch(ignoreLateFailure);
+};
+
+/**
+ * What a start that brought no session means. After an attempt that already
+ * had one the recording goes on with it; a refusal is final only when there is
+ * no session to fall back on.
+ */
+const resolveFailedStart = (
+  run: VoiceRun,
+  error: unknown,
+  isLastAttempt: boolean
+): AttemptOutcome => {
+  if (run.session && !run.isCancelled) {
+    return { type: "abandoned" };
+  }
+  if (run.stopController.signal.aborted) {
+    return { type: "done" };
+  }
+  const failure = new VoiceDictationError("session", error);
+  if (!isLastAttempt && isRetriableStartError(error)) {
+    run.retriedAfter = "start";
+    return { type: "retry", failure };
+  }
+  throw failure;
+};
 
 /**
  * One session: starts it, connects and streams until the audio ends. A failure
@@ -54,25 +107,33 @@ const runAttempt = async (
   if (!capture) {
     return { type: "done" };
   }
-  run.hasOpened = false;
-  run.hasSocketOpened = false;
-
   let session: VoiceSessionDto;
   run.attempts += 1;
+  const start = startVoiceSession();
   try {
-    session = await startVoiceSession();
+    // A start that hangs must not hold up a stop.
+    session = await raceAbort(start, run.stopController.signal);
   } catch (error) {
-    const failure = new VoiceDictationError("session", error);
-    if (!isLastAttempt && isRetriableStartError(error)) {
-      run.retriedAfter = "start";
-      return { type: "retry", failure };
+    if (run.stopController.signal.aborted) {
+      giveBackLateSession(run, start);
     }
-    throw failure;
+    return resolveFailedStart(run, error, isLastAttempt);
   }
 
+  // The earlier attempt's session is given back only now that there is another.
+  if (run.session) {
+    reportVoiceSessionFinish(run, run.session.id, 0, { isPageHide: false });
+  }
+  run.hasOpened = false;
+  run.hasSocketOpened = false;
   run.sessionId = session.id;
+  run.session = session;
   run.model = session.model;
   if (run.isStopping) {
+    // A retry: the audio of the recording so far is not to be lost.
+    if (run.connectedAtMs !== null && !run.isCancelled) {
+      return { type: "abandoned" };
+    }
     // Stopped while the session was starting: nothing was streamed.
     reportVoiceSessionFinish(run, session.id, 0, { isPageHide: false });
     return { type: "done" };
@@ -106,8 +167,7 @@ const runAttempt = async (
     }
     const failure = new VoiceDictationError("stream", error);
     if (!(run.hasOpened || run.isStopping || isLastAttempt)) {
-      // The socket never opened: give the session back and try a new one.
-      reportVoiceSessionFinish(run, session.id, 0, { isPageHide: false });
+      // The gateway never answered: try a new session.
       run.retriedAfter = "connect";
       return { type: "retry", failure };
     }
@@ -119,21 +179,23 @@ const runAttempt = async (
 
 /**
  * Opens the microphone, then runs sessions until one streams to its end.
- * Resolves with the failure that ended the run, or null. Never rejects.
+ * Resolves with the failure that ended them, or null. Never rejects.
  */
-export const executeVoiceRun = async (
+const runLiveSessions = async (
   run: VoiceRun,
   callbacks: VoiceRunCallbacks
 ): Promise<VoiceDictationError | null> => {
   try {
     run.capture = await startAudioCapture({
       audioContext: run.audioContext,
+      sampleRateHz: FALLBACK_SAMPLE_RATE_HZ,
       onLevel: callbacks.onLevel,
       onEnded: callbacks.onCaptureEnded,
     }).catch((error: unknown) => {
       throw new VoiceDictationError("microphone", error);
     });
 
+    let retriedFailure: VoiceDictationError | null = null;
     for (
       let attempt = 0;
       attempt < MAX_CONNECT_ATTEMPTS && !run.isStopping;
@@ -144,6 +206,10 @@ export const executeVoiceRun = async (
       if (outcome.type === "done") {
         return null;
       }
+      if (outcome.type === "abandoned") {
+        return retriedFailure;
+      }
+      retriedFailure = outcome.failure;
     }
 
     return null;
@@ -152,4 +218,30 @@ export const executeVoiceRun = async (
       ? error
       : new VoiceDictationError("stream", error);
   }
+};
+
+/**
+ * One dictation: the live stream, and when it could not be used, the whole
+ * recording transcribed after the stop. Resolves with the failure that ended
+ * the run, or null. Never rejects.
+ */
+export const executeVoiceRun = async (
+  run: VoiceRun,
+  callbacks: VoiceRunCallbacks
+): Promise<VoiceDictationError | null> => {
+  const failure = await runLiveSessions(run, callbacks);
+  const cause = getVoiceFallbackCause(run, failure);
+  if (!cause) {
+    return failure;
+  }
+  run.fallback = { cause, outcome: null };
+  const { outcome, error } = await runVoiceFallback(run, callbacks);
+  run.fallback = { cause, outcome };
+
+  if (outcome !== "failed") {
+    return null;
+  }
+
+  // After a finalize timeout there was no failure yet: this one is it.
+  return failure ?? new VoiceDictationError("stream", error);
 };

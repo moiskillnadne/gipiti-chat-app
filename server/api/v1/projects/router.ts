@@ -4,6 +4,7 @@ import { toChatDto } from "@/server/api/v1/_mappers/chat";
 import { toProjectDto } from "@/server/api/v1/_mappers/project";
 import { toProjectFileDto } from "@/server/api/v1/_mappers/project-file";
 import { v1 } from "@/server/api/v1/implementer";
+import { scheduleProjectFileText } from "@/server/http/schedule-project-file-text";
 import { attachUploadToProject } from "@/server/modules/projects/attach-upload-to-project";
 import { createProjectForUser } from "@/server/modules/projects/create-project-for-user";
 import { deleteProjectFileForUser } from "@/server/modules/projects/delete-project-file-for-user";
@@ -202,7 +203,15 @@ export const projectsRouter = {
 
         switch (result.status) {
           case "attached":
+            scheduleProjectFileText(result.file);
             return toProjectFileDto(result.file);
+          case "file_limit_reached":
+            throw errors.CONFLICT({
+              data: {
+                reason: "project_file_limit_reached",
+                limit: result.limit,
+              },
+            });
           case "project_not_found":
             throw errors.NOT_FOUND();
           case "upload_unavailable":

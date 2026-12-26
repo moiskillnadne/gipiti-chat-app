@@ -10,9 +10,15 @@ import {
   useReducedMotion,
 } from "framer-motion";
 import { Dialog } from "radix-ui";
-import { type PointerEvent, type ReactNode, type RefObject, useRef } from "react";
+import {
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+  useRef,
+} from "react";
 
 import { SheetDragContext } from "./sheet-drag-context";
+import { useInputModality } from "./use-input-modality";
 
 const SHEET_EASE = [0.22, 1, 0.36, 1] as const;
 /** The sheet closes when it was dragged this far (of its height) or this fast. */
@@ -22,6 +28,8 @@ const SETTLE_TRANSITION = { type: "spring", duration: 0.3, bounce: 0 } as const;
 
 type BottomSheetProps = {
   isOpen: boolean;
+  /** A sheet that cannot be closed now springs back from a drag. */
+  isLocked?: boolean;
   onOpenChange: (isOpen: boolean) => void;
   /** The Dialog's name for screen readers. */
   title: string;
@@ -29,6 +37,8 @@ type BottomSheetProps = {
   triggerRef: RefObject<HTMLElement | null>;
   /** Gets the focus on open when there is a fine pointer; else the sheet does. */
   initialFocusRef?: RefObject<HTMLElement | null>;
+  /** The sheet is gone and the focus is back on the trigger. */
+  onClosed?: () => void;
   children: ReactNode;
 };
 
@@ -40,21 +50,25 @@ type BottomSheetProps = {
  */
 export function BottomSheet({
   isOpen,
+  isLocked = false,
   onOpenChange,
   title,
   triggerRef,
   initialFocusRef,
+  onClosed,
   children,
 }: BottomSheetProps) {
-  const sheetRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
   const dragControls = useDragControls();
   const offsetY = useMotionValue(0);
   const isReducedMotion = useReducedMotion();
+  const modalityRef = useInputModality(sheetRef);
 
   const handleDragEnd = (_event: PointerEvent | MouseEvent | TouchEvent, info: PanInfo) => {
     const sheetHeight = sheetRef.current?.offsetHeight ?? 0;
     const isFarEnough = info.offset.y > sheetHeight * CLOSE_DRAG_FRACTION;
-    if (isFarEnough || info.velocity.y > CLOSE_DRAG_VELOCITY) {
+    const isFlung = info.velocity.y > CLOSE_DRAG_VELOCITY;
+    if (!isLocked && (isFarEnough || isFlung)) {
       onOpenChange(false);
       return;
     }
@@ -84,7 +98,13 @@ export function BottomSheet({
               forceMount
               onCloseAutoFocus={(event) => {
                 event.preventDefault();
-                triggerRef.current?.focus();
+                // No ring on the trigger after a tap either.
+                const focusOptions: FocusOptions & { focusVisible?: boolean } =
+                  modalityRef.current === "pointer"
+                    ? { focusVisible: false }
+                    : {};
+                triggerRef.current?.focus(focusOptions);
+                onClosed?.();
               }}
               onOpenAutoFocus={(event) => {
                 // A phone has no hardware keyboard: focus the sheet, not a field
@@ -104,7 +124,7 @@ export function BottomSheet({
                   y: 0,
                   transition: { duration: 0.4, ease: SHEET_EASE },
                 }}
-                className="fixed inset-x-0 bottom-0 z-50 flex flex-col overflow-clip rounded-t-[20px] bg-paper-2 shadow-[0_-12px_40px_-16px_rgba(20,22,26,.3)] outline-none [--sheet-bottom-space:max(22px,env(safe-area-inset-bottom))] [--sheet-max-height:calc(100dvh-84px)]"
+                className="fixed inset-x-0 bottom-0 z-50 flex flex-col overflow-clip rounded-t-[20px] bg-paper-2 shadow-[0_-12px_40px_-16px_rgba(20,22,26,.3)] outline-none data-[input=pointer]:[&_:focus-visible]:outline-none! [--sheet-bottom-space:max(22px,env(safe-area-inset-bottom))] [--sheet-max-height:calc(100dvh-84px)]"
                 drag="y"
                 dragConstraints={{ top: 0 }}
                 dragControls={dragControls}
@@ -118,7 +138,12 @@ export function BottomSheet({
                 }}
                 initial={{ opacity: 0, y: "100%" }}
                 onDragEnd={handleDragEnd}
-                ref={sheetRef}
+                ref={(element) => {
+                  sheetRef.current = element;
+                  if (element) {
+                    element.dataset.input = modalityRef.current;
+                  }
+                }}
                 style={{ y: offsetY }}
                 tabIndex={-1}
               >

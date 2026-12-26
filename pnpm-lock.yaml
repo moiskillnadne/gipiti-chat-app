@@ -30,7 +30,7 @@ importers:
         version: 4.0.196(react@19.2.7)(zod@3.25.76)
       '@flags-sdk/vercel':
         specifier: ^1.4.5
-        version: 1.4.5(flags@4.2.0(@opentelemetry/api@1.9.1)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(ws@8.21.1(bufferutil@4.2.0))
+        version: 1.4.5(flags@4.2.0(@opentelemetry/api@1.9.1)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(ws@8.23.4(bufferutil@4.2.0))
       '@opentelemetry/api-logs':
         specifier: ^0.220.0
         version: 0.220.0
@@ -42,16 +42,16 @@ importers:
         version: 1.16.2(@opentelemetry/api@1.9.1)
       '@orpc/openapi':
         specifier: 1.16.2
-        version: 1.16.2(@opentelemetry/api@1.9.1)(ws@8.21.1(bufferutil@4.2.0))
+        version: 1.16.2(@opentelemetry/api@1.9.1)(ws@8.23.4(bufferutil@4.2.0))
       '@orpc/openapi-client':
         specifier: 1.16.2
         version: 1.16.2(@opentelemetry/api@1.9.1)
       '@orpc/server':
         specifier: 1.16.2
-        version: 1.16.2(@opentelemetry/api@1.9.1)(ws@8.21.1(bufferutil@4.2.0))
+        version: 1.16.2(@opentelemetry/api@1.9.1)(ws@8.23.4(bufferutil@4.2.0))
       '@orpc/zod':
         specifier: 1.16.2
-        version: 1.16.2(@opentelemetry/api@1.9.1)(@orpc/contract@1.16.2(@opentelemetry/api@1.9.1))(@orpc/server@1.16.2(@opentelemetry/api@1.9.1)(ws@8.21.1(bufferutil@4.2.0)))(ws@8.21.1(bufferutil@4.2.0))(zod@3.25.76)
+        version: 1.16.2(@opentelemetry/api@1.9.1)(@orpc/contract@1.16.2(@opentelemetry/api@1.9.1))(@orpc/server@1.16.2(@opentelemetry/api@1.9.1)(ws@8.23.4(bufferutil@4.2.0)))(ws@8.23.4(bufferutil@4.2.0))(zod@3.25.76)
       '@upstash/ratelimit':
         specifier: ^2.0.8
         version: 2.0.8(@upstash/redis@1.38.0)
@@ -65,8 +65,8 @@ importers:
         specifier: ^0.24.1
         version: 0.24.1
       '@vercel/functions':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^4.0.8
+        version: 4.0.8(ws@8.23.4(bufferutil@4.2.0))
       '@vercel/otel':
         specifier: ^1.12.0
         version: 1.12.0(@opentelemetry/api-logs@0.220.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@1.30.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@1.30.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@1.30.1(@opentelemetry/api@1.9.1))
@@ -199,12 +199,18 @@ importers:
       tokenlens:
         specifier: 1.3.0
         version: 1.3.0
+      unpdf:
+        specifier: ^3.1.0
+        version: 3.1.0
       use-stick-to-bottom:
         specifier: ^1.1.1
         version: 1.1.1(react@19.2.7)
       usehooks-ts:
         specifier: ^3.1.0
         version: 3.1.1(react@19.2.7)
+      ws:
+        specifier: 8.23.4
+        version: 8.23.4(bufferutil@4.2.0)
       yet-another-react-lightbox:
         specifier: ^3.32.2
         version: 3.32.2(@types/react-dom@18.3.7(@types/react@18.3.27))(@types/react@18.3.27)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -239,6 +245,9 @@ importers:
       '@types/react-dom':
         specifier: ^18.3.7
         version: 18.3.7(@types/react@18.3.27)
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
       '@vitest/coverage-v8':
         specifier: 4.1.12
         version: 4.1.12(vitest@4.1.12)
@@ -3086,6 +3095,9 @@ packages:
   '@types/unist@3.0.3':
     resolution: {integrity: sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q==}
 
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
+
   '@ungap/structured-clone@1.3.0':
     resolution: {integrity: sha512-WmoN8qaIAo7WTYWbAZuG8PYEhn5fkz7dZrqTBZ7dtt//lL2Gwms1IcnQ5yHqjDfX8Ft5j4YzDM23f87zBfDe9g==}
 
@@ -3134,9 +3146,16 @@ packages:
   '@vercel/cli-config@0.2.0':
     resolution: {integrity: sha512-fJRRRB7734BDuXZ89yBEaA2ncYhH7bWX30mk04W80J6VAfQc+4iB8lyzAdaGpFV3/vNlkt9VZt+/uoQoWX6UsQ==}
 
+  '@vercel/cli-config@0.6.4':
+    resolution: {integrity: sha512-uzzTXQs08K3hrLRXQyk1d2D/5vc8+X4huEpi+p1q4kOka815Cruj2cuaQYeRqTOoxGSU6Vyzl7qTgEWq160g/Q==}
+
   '@vercel/cli-exec@1.0.0':
     resolution: {integrity: sha512-kQF8LGie/Hbdq9/psJxLE7owRTcqMQMhgybU04gCeR7cbQAr5t8OrjefDNColJv1QSSucFt4pLwRiARVmlOnug==}
     engines: {node: '>= 18'}
+
+  '@vercel/cli-exec@2.0.4':
+    resolution: {integrity: sha512-Fxduw9HQo3egHqXGwLKhHLFJDFpAyAqaCRVMo8X5iCqgeMvX6YUYVhXz9pelvGlnFi/izO0x8Bh8NyvBt3/qDw==}
+    engines: {node: '>= 22'}
 
   '@vercel/flags-core@1.7.0':
     resolution: {integrity: sha512-lQTNIL/9hWQvrGAOydGQEAKhcvVkif3FlZbX14BnIF4G9D5h/BIR9myssmw0j+QrqHN3rbh+c0WVHapw1QYy9g==}
@@ -3149,18 +3168,21 @@ packages:
       next:
         optional: true
 
-  '@vercel/functions@2.0.0':
-    resolution: {integrity: sha512-BSwIihLHoV18gerKZJyGuqd3rtaYM6rJvET1kOwKktshucyaHXTJel7Cxegs+sdX0NZqsX4LO2MFnMU2jG01Cw==}
-    engines: {node: '>= 18'}
-    peerDependencies:
-      '@aws-sdk/credential-provider-web-identity': '*'
-    peerDependenciesMeta:
-      '@aws-sdk/credential-provider-web-identity':
-        optional: true
-
   '@vercel/functions@3.7.5':
     resolution: {integrity: sha512-ESf8BbeDebqRUyMi09JwRbQqpLn4g6fjcVVHPsHB56j2dSqRrSHO4h3X4aaxJf6iQQjzhAtDGI2xCWQ27JE8PA==}
     engines: {node: '>= 20'}
+    peerDependencies:
+      '@aws-sdk/credential-provider-web-identity': '*'
+      ws: '>=8'
+    peerDependenciesMeta:
+      '@aws-sdk/credential-provider-web-identity':
+        optional: true
+      ws:
+        optional: true
+
+  '@vercel/functions@4.0.8':
+    resolution: {integrity: sha512-RsywMiyBhqSvBKWfxjUL6V+jiwWknMReBg6+rQQQU3zEsG8jEzDbHWGc5ZV5zQsCUDpqjhQa+FdoUI3A6k9Azw==}
+    engines: {node: '>= 22'}
     peerDependencies:
       '@aws-sdk/credential-provider-web-identity': '*'
       ws: '>=8'
@@ -3208,6 +3230,10 @@ packages:
   '@vercel/oidc@3.8.0':
     resolution: {integrity: sha512-r00laGW6Pv778RoR6M2NxX91ycSj+PBwVo+fOb9Bif+F0IyUKt25zrvBzfEzQpeAzbqOgPZyQibEWDdDFApd+A==}
     engines: {node: '>= 20'}
+
+  '@vercel/oidc@6.0.8':
+    resolution: {integrity: sha512-bP/o0Uv2viZ8hy9sz+aRDszVC49Jr9Z1gGfpBuRLCJSmXVHuXa2GOE1R+zgHjw9NTEd0KwFm6GPK7KXEdWitCg==}
+    engines: {node: '>= 22'}
 
   '@vercel/otel@1.12.0':
     resolution: {integrity: sha512-KiTlMvJf6tjxcJUlpU1u7o1YpTddhx+aLhJ6Obn9dExr3ykVp5Lzi4ACET029TCzJ63NBzcF641rGMZly6x4aw==}
@@ -5712,6 +5738,17 @@ packages:
   unist-util-visit@5.0.0:
     resolution: {integrity: sha512-MR04uvD+07cwl/yhVuVWAtw+3GOR/knlL55Nd/wAdblk27GCVt3lqpTivy/tkJcZoNPzTwS1Y+KMojlLDhoTzg==}
 
+  unpdf@3.1.0:
+    resolution: {integrity: sha512-QR8UEfSvfKoj6dJ94p9Ao91ozcyGQlUHwYs3/ev0fYXW++WMBo7KFQYQ9VAvnDzbx+WHeaf/ZsacUaUqnWfhYg==}
+    peerDependencies:
+      '@napi-rs/canvas': ^0.1.69 || ^1.0.0
+      pdfjs-dist: '*'
+    peerDependenciesMeta:
+      '@napi-rs/canvas':
+        optional: true
+      pdfjs-dist:
+        optional: true
+
   update-browserslist-db@1.2.3:
     resolution: {integrity: sha512-Js0m9cx+qOgDxo0eMiFGEueWztz+d4+M3rGlmKPT+T4IS/jP4ylw3Nwpu6cpTTP8R1MAC1kF4VbdLt3ARf209w==}
     hasBin: true
@@ -5925,8 +5962,8 @@ packages:
   wildcard-match@5.1.6:
     resolution: {integrity: sha512-Dh5N543my42ynFsbT0v6iPpaqJt95MOK1n/lhojVTe/hS3gpP6e938bbzsfaS0goLlJbhEOCIJPe/Tc3hckoaQ==}
 
-  ws@8.21.1:
-    resolution: {integrity: sha512-+0NTnW77fFN/DjQi6k/Sq/Yvk4Sgajw7urW8V+asjXnRgDs9gyGkdb7EzgfhA4goXsRIZKE28fzIXBHEzhuiWw==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -5936,6 +5973,10 @@ packages:
         optional: true
       utf-8-validate:
         optional: true
+
+  xdg-app-paths@5.1.0:
+    resolution: {integrity: sha512-RAQ3WkPf4KTU1A8RtFx3gWywzVKe00tfOPFfl2NDGqbIFENQO4kqAJp7mhQjNj/33W5x5hiWWUdyfPq/5SU3QA==}
+    engines: {node: '>=6'}
 
   xdg-app-paths@5.5.1:
     resolution: {integrity: sha512-hI3flOB4PLZIy5prbtTpirobtPE2ZtZ52szO+2mM9Efp6ErM398La+C1lIpNWDfNoQk+6Lsi6nMcCwVB7pxeMQ==}
@@ -5984,6 +6025,9 @@ packages:
 
   zod@4.1.11:
     resolution: {integrity: sha512-WPsqwxITS2tzx1bzhIKsEs19ABD5vmCVa4xBo2tq/SrV4RNZtfws1EnCWQXM6yh8bD08a1idvkB5MZSBiZsjwg==}
+
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
   zwitch@2.0.4:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
@@ -7099,9 +7143,9 @@ snapshots:
 
   '@fastify/busboy@2.1.1': {}
 
-  '@flags-sdk/vercel@1.4.5(flags@4.2.0(@opentelemetry/api@1.9.1)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(ws@8.21.1(bufferutil@4.2.0))':
+  '@flags-sdk/vercel@1.4.5(flags@4.2.0(@opentelemetry/api@1.9.1)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(ws@8.23.4(bufferutil@4.2.0))':
     dependencies:
-      '@vercel/flags-core': 1.7.0(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(ws@8.21.1(bufferutil@4.2.0))
+      '@vercel/flags-core': 1.7.0(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(ws@8.23.4(bufferutil@4.2.0))
       flags: 4.2.0(@opentelemetry/api@1.9.1)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-web-identity'
@@ -7378,12 +7422,12 @@ snapshots:
 
   '@orpc/interop@1.16.2': {}
 
-  '@orpc/json-schema@1.16.2(@opentelemetry/api@1.9.1)(ws@8.21.1(bufferutil@4.2.0))':
+  '@orpc/json-schema@1.16.2(@opentelemetry/api@1.9.1)(ws@8.23.4(bufferutil@4.2.0))':
     dependencies:
       '@orpc/contract': 1.16.2(@opentelemetry/api@1.9.1)
       '@orpc/interop': 1.16.2
-      '@orpc/openapi': 1.16.2(@opentelemetry/api@1.9.1)(ws@8.21.1(bufferutil@4.2.0))
-      '@orpc/server': 1.16.2(@opentelemetry/api@1.9.1)(ws@8.21.1(bufferutil@4.2.0))
+      '@orpc/openapi': 1.16.2(@opentelemetry/api@1.9.1)(ws@8.23.4(bufferutil@4.2.0))
+      '@orpc/server': 1.16.2(@opentelemetry/api@1.9.1)(ws@8.23.4(bufferutil@4.2.0))
       '@orpc/shared': 1.16.2(@opentelemetry/api@1.9.1)
       json-schema-typed: 8.0.2
     transitivePeerDependencies:
@@ -7401,13 +7445,13 @@ snapshots:
     transitivePeerDependencies:
       - '@opentelemetry/api'
 
-  '@orpc/openapi@1.16.2(@opentelemetry/api@1.9.1)(ws@8.21.1(bufferutil@4.2.0))':
+  '@orpc/openapi@1.16.2(@opentelemetry/api@1.9.1)(ws@8.23.4(bufferutil@4.2.0))':
     dependencies:
       '@orpc/client': 1.16.2(@opentelemetry/api@1.9.1)
       '@orpc/contract': 1.16.2(@opentelemetry/api@1.9.1)
       '@orpc/interop': 1.16.2
       '@orpc/openapi-client': 1.16.2(@opentelemetry/api@1.9.1)
-      '@orpc/server': 1.16.2(@opentelemetry/api@1.9.1)(ws@8.21.1(bufferutil@4.2.0))
+      '@orpc/server': 1.16.2(@opentelemetry/api@1.9.1)(ws@8.23.4(bufferutil@4.2.0))
       '@orpc/shared': 1.16.2(@opentelemetry/api@1.9.1)
       '@orpc/standard-server': 1.16.2(@opentelemetry/api@1.9.1)
       json-schema-typed: 8.0.2
@@ -7418,7 +7462,7 @@ snapshots:
       - fastify
       - ws
 
-  '@orpc/server@1.16.2(@opentelemetry/api@1.9.1)(ws@8.21.1(bufferutil@4.2.0))':
+  '@orpc/server@1.16.2(@opentelemetry/api@1.9.1)(ws@8.23.4(bufferutil@4.2.0))':
     dependencies:
       '@orpc/client': 1.16.2(@opentelemetry/api@1.9.1)
       '@orpc/contract': 1.16.2(@opentelemetry/api@1.9.1)
@@ -7432,7 +7476,7 @@ snapshots:
       '@orpc/standard-server-peer': 1.16.2(@opentelemetry/api@1.9.1)
       cookie: 1.1.1
     optionalDependencies:
-      ws: 8.21.1(bufferutil@4.2.0)
+      ws: 8.23.4(bufferutil@4.2.0)
     transitivePeerDependencies:
       - '@opentelemetry/api'
       - fastify
@@ -7489,12 +7533,12 @@ snapshots:
     transitivePeerDependencies:
       - '@opentelemetry/api'
 
-  '@orpc/zod@1.16.2(@opentelemetry/api@1.9.1)(@orpc/contract@1.16.2(@opentelemetry/api@1.9.1))(@orpc/server@1.16.2(@opentelemetry/api@1.9.1)(ws@8.21.1(bufferutil@4.2.0)))(ws@8.21.1(bufferutil@4.2.0))(zod@3.25.76)':
+  '@orpc/zod@1.16.2(@opentelemetry/api@1.9.1)(@orpc/contract@1.16.2(@opentelemetry/api@1.9.1))(@orpc/server@1.16.2(@opentelemetry/api@1.9.1)(ws@8.23.4(bufferutil@4.2.0)))(ws@8.23.4(bufferutil@4.2.0))(zod@3.25.76)':
     dependencies:
       '@orpc/contract': 1.16.2(@opentelemetry/api@1.9.1)
-      '@orpc/json-schema': 1.16.2(@opentelemetry/api@1.9.1)(ws@8.21.1(bufferutil@4.2.0))
-      '@orpc/openapi': 1.16.2(@opentelemetry/api@1.9.1)(ws@8.21.1(bufferutil@4.2.0))
-      '@orpc/server': 1.16.2(@opentelemetry/api@1.9.1)(ws@8.21.1(bufferutil@4.2.0))
+      '@orpc/json-schema': 1.16.2(@opentelemetry/api@1.9.1)(ws@8.23.4(bufferutil@4.2.0))
+      '@orpc/openapi': 1.16.2(@opentelemetry/api@1.9.1)(ws@8.23.4(bufferutil@4.2.0))
+      '@orpc/server': 1.16.2(@opentelemetry/api@1.9.1)(ws@8.23.4(bufferutil@4.2.0))
       '@orpc/shared': 1.16.2(@opentelemetry/api@1.9.1)
       escape-string-regexp: 5.0.0
       wildcard-match: 5.1.6
@@ -8841,6 +8885,10 @@ snapshots:
 
   '@types/unist@3.0.3': {}
 
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 22.20.5
+
   '@ungap/structured-clone@1.3.0': {}
 
   '@upstash/core-analytics@0.0.10':
@@ -8873,13 +8921,22 @@ snapshots:
       xdg-app-paths: 5.5.1
       zod: 4.1.11
 
+  '@vercel/cli-config@0.6.4':
+    dependencies:
+      xdg-app-paths: 5.1.0
+      zod: 4.6.7
+
   '@vercel/cli-exec@1.0.0':
     dependencies:
       execa: 5.1.1
 
-  '@vercel/flags-core@1.7.0(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(ws@8.21.1(bufferutil@4.2.0))':
+  '@vercel/cli-exec@2.0.4':
     dependencies:
-      '@vercel/functions': 3.7.5(ws@8.21.1(bufferutil@4.2.0))
+      execa: 5.1.1
+
+  '@vercel/flags-core@1.7.0(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(ws@8.23.4(bufferutil@4.2.0))':
+    dependencies:
+      '@vercel/functions': 3.7.5(ws@8.23.4(bufferutil@4.2.0))
       '@vercel/oidc': 3.5.0
       jose: 5.2.1
       js-xxhash: 4.0.0
@@ -8889,13 +8946,17 @@ snapshots:
       - '@aws-sdk/credential-provider-web-identity'
       - ws
 
-  '@vercel/functions@2.0.0': {}
-
-  '@vercel/functions@3.7.5(ws@8.21.1(bufferutil@4.2.0))':
+  '@vercel/functions@3.7.5(ws@8.23.4(bufferutil@4.2.0))':
     dependencies:
       '@vercel/oidc': 3.8.0
     optionalDependencies:
-      ws: 8.21.1(bufferutil@4.2.0)
+      ws: 8.23.4(bufferutil@4.2.0)
+
+  '@vercel/functions@4.0.8(ws@8.23.4(bufferutil@4.2.0))':
+    dependencies:
+      '@vercel/oidc': 6.0.8
+    optionalDependencies:
+      ws: 8.23.4(bufferutil@4.2.0)
 
   '@vercel/microfrontends@2.3.6(@vercel/analytics@1.5.0(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7))(@vercel/speed-insights@2.0.0(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.13.10)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vite@7.1.6(@types/node@22.13.10)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.19.3))':
     dependencies:
@@ -8931,6 +8992,11 @@ snapshots:
       '@vercel/cli-exec': 1.0.0
       jose: 5.10.0
 
+  '@vercel/oidc@6.0.8':
+    dependencies:
+      '@vercel/cli-config': 0.6.4
+      '@vercel/cli-exec': 2.0.4
+
   '@vercel/otel@1.12.0(@opentelemetry/api-logs@0.220.0)(@opentelemetry/api@1.9.1)(@opentelemetry/resources@1.30.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@1.30.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@1.30.1(@opentelemetry/api@1.9.1))':
     dependencies:
       '@opentelemetry/api': 1.9.1
@@ -8943,7 +9009,7 @@ snapshots:
     dependencies:
       '@neondatabase/serverless': 0.9.5
       bufferutil: 4.2.0
-      ws: 8.21.1(bufferutil@4.2.0)
+      ws: 8.23.4(bufferutil@4.2.0)
     transitivePeerDependencies:
       - utf-8-validate
     optional: true
@@ -11786,6 +11852,8 @@ snapshots:
       unist-util-is: 6.0.0
       unist-util-visit-parents: 6.0.1
 
+  unpdf@3.1.0: {}
+
   update-browserslist-db@1.2.3(browserslist@4.28.4):
     dependencies:
       browserslist: 4.28.4
@@ -11980,10 +12048,13 @@ snapshots:
 
   wildcard-match@5.1.6: {}
 
-  ws@8.21.1(bufferutil@4.2.0):
+  ws@8.23.4(bufferutil@4.2.0):
     optionalDependencies:
       bufferutil: 4.2.0
-    optional: true
+
+  xdg-app-paths@5.1.0:
+    dependencies:
+      xdg-portable: 7.3.0
 
   xdg-app-paths@5.5.1:
     dependencies:
@@ -12019,5 +12090,7 @@ snapshots:
   zod@3.25.76: {}
 
   zod@4.1.11: {}
+
+  zod@4.6.7: {}
 
   zwitch@2.0.4: {}

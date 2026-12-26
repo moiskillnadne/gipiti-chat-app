@@ -1,11 +1,15 @@
 "use client";
 
+import { motion } from "framer-motion";
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import { IconSwap } from "@/components/ui/icon-swap";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { ArrowUpIcon, StopIcon } from "../../icons";
+import { Hint } from "../hint";
+import { RoundButton } from "../round-button";
 import { useSendGraceAfterStop } from "../use-send-grace-after-stop";
 import type { VoicePhase } from "./voice-dictation-types";
 import { VoiceLevelBars } from "./voice-level-bars";
@@ -16,6 +20,8 @@ const COUNTDOWN_SECONDS = 15;
 
 type VoiceRecordingBarProps = {
   phase: VoicePhase;
+  /** No live stream: the row says when the text will appear. */
+  isOffline: boolean;
   elapsedSeconds: number;
   remainingSeconds: number;
   levelsStore: VoiceLevelsStore;
@@ -36,15 +42,22 @@ const formatTimer = (totalSeconds: number): string => {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 };
 
-const BUTTON_BASE =
-  "inline-flex size-[34px] shrink-0 items-center justify-center rounded-full transition-colors duration-fast ease-canon disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 [@media(hover:none)]:size-11";
+const getStatusKey = (phase: VoicePhase, isOffline: boolean): string => {
+  if (phase === "finalizing") {
+    return isOffline ? "announceRecognizing" : "finalizing";
+  }
+
+  return isOffline ? "offline" : "connecting";
+};
 
 /**
- * The row that replaces the composer's toolbar while dictating: cancel, timer,
- * level (or status), stop (keeps the text) and send (finishes and sends).
+ * The row that replaces the composer's toolbar while dictating, in the same
+ * slots: cancel, level (or status) and timer, stop (keeps the text) and send
+ * (finishes and sends).
  */
 export function VoiceRecordingBar({
   phase,
+  isOffline,
   elapsedSeconds,
   remainingSeconds,
   levelsStore,
@@ -77,100 +90,107 @@ export function VoiceRecordingBar({
   const isFinalizing = phase === "finalizing";
   const isStarting = phase === "starting";
   const isRecording = phase === "recording";
+  // Only the transcription of the whole recording takes long enough to cancel.
+  const isCancelBlocked = isFinalizing && !isOffline;
   const isCountingDown =
     phase === "recording" && remainingSeconds <= COUNTDOWN_SECONDS;
 
   return (
     <div
-      className="flex items-center gap-3 px-2.5 pt-2 pb-2.5 [@media(hover:none)]:gap-2"
+      className="flex items-center gap-1.5 p-2"
       data-testid="voice-recording-bar"
     >
-      <button
-        aria-disabled={isFinalizing || undefined}
-        aria-label={tVoice("cancel")}
-        className={cn(
-          BUTTON_BASE,
-          "border border-rule bg-white text-ink hover:bg-paper-2 aria-disabled:hover:bg-white"
-        )}
-        // Not `disabled`: that would drop the focus from the button.
-        data-testid="voice-cancel-button"
-        onClick={isFinalizing ? undefined : onCancel}
-        type="button"
+      <Hint align="start" lines={[tInput("cancelHint")]}>
+        <RoundButton
+          // Not `disabled`: that would drop the focus from the button.
+          aria-disabled={isCancelBlocked || undefined}
+          aria-label={tVoice("cancel")}
+          data-testid="voice-cancel-button"
+          onClick={isCancelBlocked ? undefined : onCancel}
+        >
+          <IconSwap isAnimated>
+            <X className="size-[17px] max-md:size-[19px]" strokeWidth={1.8} />
+          </IconSwap>
+        </RoundButton>
+      </Hint>
+
+      <motion.div
+        animate={{ opacity: 1 }}
+        className="flex min-w-0 flex-1 items-center gap-3 px-2"
+        initial={{ opacity: 0 }}
+        transition={{ duration: 0.2 }}
       >
-        <X className="size-4" strokeWidth={1.8} />
-      </button>
-      <span
-        aria-hidden="true"
-        className="size-2.5 shrink-0 rounded-full bg-danger motion-safe:animate-pulse"
-      />
-      <span
-        className={cn(
-          "shrink-0 font-mono text-[13px] text-ink tabular-nums",
-          isCountingDown && "text-citrus-ink"
-        )}
-      >
-        {formatTimer(elapsedSeconds)}
-        {isCountingDown && (
-          <span className="ml-2 hidden sm:inline">
-            {tVoice("timeLeft", { seconds: remainingSeconds })}
+        {isFinalizing || isStarting || isOffline ? (
+          <span className="min-w-0 flex-1 truncate text-[13px] text-ink-3">
+            {tVoice(getStatusKey(phase, isOffline))}
           </span>
+        ) : (
+          <VoiceLevelBars
+            className="min-w-0 flex-1"
+            levelsStore={levelsStore}
+          />
         )}
-      </span>
-
-      {isFinalizing || isStarting ? (
-        <span className="min-w-0 flex-1 truncate text-[13px] text-ink-3">
-          {tVoice(isFinalizing ? "finalizing" : "connecting")}
+        <span
+          className={cn(
+            "shrink-0 font-mono text-[13px] text-ink tabular-nums",
+            isCountingDown && "text-citrus-ink"
+          )}
+        >
+          {formatTimer(elapsedSeconds)}
+          {isCountingDown && (
+            <span className="ml-2 hidden sm:inline">
+              {tVoice("timeLeft", { seconds: remainingSeconds })}
+            </span>
+          )}
         </span>
-      ) : (
-        <VoiceLevelBars className="min-w-0 flex-1" levelsStore={levelsStore} />
-      )}
+      </motion.div>
 
-      <button
-        aria-disabled={!isRecording || undefined}
-        aria-label={tVoice("stop")}
-        className={cn(
-          BUTTON_BASE,
-          "bg-paper-2 text-ink hover:bg-rule aria-disabled:hover:bg-paper-2"
-        )}
-        data-testid="voice-done-button"
-        onClick={isRecording ? onFinish : undefined}
-        ref={stopButtonRef}
-        type="button"
-      >
-        <StopIcon size={12} />
-      </button>
+      <Hint isHoverOnly lines={[tInput("doneHint")]}>
+        <RoundButton
+          aria-disabled={!isRecording || undefined}
+          aria-label={tVoice("stop")}
+          data-testid="voice-done-button"
+          onClick={isRecording ? onFinish : undefined}
+          ref={stopButtonRef}
+        >
+          <IconSwap isAnimated>
+            <StopIcon size={13} />
+          </IconSwap>
+        </RoundButton>
+      </Hint>
       {isStreaming ? (
-        <button
+        <RoundButton
           aria-label={tInput("stop")}
-          className="inline-flex size-[34px] shrink-0 items-center justify-center rounded-full bg-ink text-paper transition-colors duration-fast ease-canon hover:bg-ink-2 [@media(hover:none)]:size-11"
           data-testid="stop-button"
+          key="stop"
           onClick={() => {
             noteStopRequested();
             onStopGeneration();
           }}
-          type="button"
+          tone="ink"
         >
-          <StopIcon size={12} />
-        </button>
+          <IconSwap isAnimated>
+            <StopIcon size={13} />
+          </IconSwap>
+        </RoundButton>
       ) : (
-        <button
+        <RoundButton
           aria-disabled={!isRecording || isSendBlocked || undefined}
           aria-label={tVoice("finishAndSend")}
-          className={cn(
-            BUTTON_BASE,
-            "bg-ink text-paper hover:bg-citrus hover:text-ink aria-disabled:hover:bg-ink aria-disabled:hover:text-paper"
-          )}
           data-testid="voice-send-button"
+          key="send"
           onClick={() => {
             // A double-click on stop-generation must not reach this button.
             if (isRecording && !isSendBlocked && !isInSendGrace()) {
               onFinishAndSend();
             }
           }}
-          type="button"
+          tone="citrus"
         >
-          <ArrowUpIcon size={14} />
-        </button>
+          <IconSwap isAnimated>
+            <ArrowUpIcon size={16} />
+          </IconSwap>
+        </RoundButton>
       )}
     </div>
   );

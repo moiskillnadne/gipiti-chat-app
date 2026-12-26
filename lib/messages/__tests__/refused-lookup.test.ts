@@ -15,6 +15,7 @@ describe("getLookupRefusalReason", () => {
     ["tool-webSearch", "balance"],
     ["tool-extractUrl", "balance"],
     ["tool-webSearch", "disabled"],
+    ["tool-readProjectFile", "balance"],
   ])("reads the reason of a %s refused as %s", (type, refusalReason) => {
     const part = partOf(type, "output-available", {
       error: "not run",

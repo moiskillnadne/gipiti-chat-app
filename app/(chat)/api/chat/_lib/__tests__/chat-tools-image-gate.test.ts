@@ -6,6 +6,10 @@ import { buildChatTools } from "@/app/(chat)/api/chat/_lib/chat-tools";
 import { createImageUsageAccumulator } from "@/lib/ai/tools/generate-image";
 
 // Every tool module behind `buildChatTools` that opens a database on import.
+vi.mock(
+  "@/server/modules/projects/file-text/read-project-file-content",
+  () => ({ readProjectFileContent: vi.fn() })
+);
 vi.mock("@/lib/ai/media-upload", () => ({ uploadGeneratedImage: vi.fn() }));
 vi.mock("@/lib/db/query/document/save-document", () => ({
   saveDocument: vi.fn(),

@@ -1,7 +1,7 @@
 "use client";
 
 import type { UseChatHelpers } from "@ai-sdk/react";
-import equal from "fast-deep-equal";
+import { motion } from "framer-motion";
 import {
   type Dispatch,
   memo,
@@ -9,37 +9,26 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useState,
 } from "react";
 import type { OutgoingMessage } from "@/components/chat-send-recovery";
 import { useModel } from "@/contexts/model-context";
-import { useWebSearch } from "@/contexts/web-search-context";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useSpendBanner } from "@/hooks/use-spend-banner";
 import { supportsAttachments, supportsPdfInput } from "@/lib/ai/models";
-import { usesSearchToggle } from "@/lib/ai/search-toggle";
-import { readInputDraft, writeInputDraft } from "@/lib/chat/input-draft";
-import { useTranslations } from "@/lib/i18n/translate";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
-import { cn } from "@/lib/utils";
-import { ALL_ATTACH_ACCEPT } from "./composer/attach-menu";
-import { BalanceSpendBanner } from "./composer/balance-spend-banner";
-import { ComposerActions } from "./composer/composer-actions";
+import { areComposerPropsEqual } from "./composer/are-composer-props-equal";
 import { ComposerAttachmentRow } from "./composer/composer-attachment-row";
-import { DragOverlay } from "./composer/drag-overlay";
-import { KeyboardHints } from "./composer/keyboard-hints";
-import { ProjectPickerPopover } from "./composer/project-picker-popover";
+import { ComposerFrame } from "./composer/composer-frame";
+import { useComposerMotion } from "./composer/composer-motion";
+import { ComposerTextarea } from "./composer/composer-textarea";
+import { ComposerToolbar } from "./composer/composer-toolbar";
+import { useComposerDraft } from "./composer/use-composer-draft";
+import { useComposerExpansion } from "./composer/use-composer-expansion";
 import { useComposerFiles } from "./composer/use-composer-files";
 import { useComposerSubmit } from "./composer/use-composer-submit";
 import { useVoiceComposer } from "./composer/voice/use-voice-composer";
-import { VoiceLiveText } from "./composer/voice/voice-live-text";
 import { VoiceRecordingBar } from "./composer/voice/voice-recording-bar";
-import {
-  COMPOSER_TEXTAREA_MAX_HEIGHT,
-  COMPOSER_TEXTAREA_MIN_HEIGHT,
-  COMPOSER_TEXTAREA_TYPOGRAPHY,
-} from "./composer/voice/voice-textarea";
-import { PromptInputTextarea } from "./elements/prompt-input";
 
 type MultimodalInputProps = {
   chatId: string;
@@ -57,6 +46,8 @@ type MultimodalInputProps = {
   uploadsPendingRef?: { current: boolean };
   /** The `isVoiceInputEnabled` flag, read on the server: no microphone button without it. */
   isVoiceInputEnabled?: boolean;
+  /** What picking a model does: the chat decides. */
+  onSelectModel: (modelId: string) => void;
   // Kept for backward compatibility with chat.tsx; usage UI is hidden in this redesign.
   usage?: AppUsage;
 };
@@ -74,9 +65,8 @@ function PureMultimodalInput({
   focusRef,
   uploadsPendingRef,
   isVoiceInputEnabled = false,
+  onSelectModel,
 }: MultimodalInputProps) {
-  const tInput = useTranslations("chat.input");
-  const spendBanner = useSpendBanner();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -92,27 +82,17 @@ function PureMultimodalInput({
   const containerRef = useRef<HTMLFormElement>(null);
   const isMobile = useIsMobile();
   const { currentModelId } = useModel();
-  const { isWebSearchEnabled, toggleWebSearch } = useWebSearch();
   const canAttachFiles = supportsAttachments(currentModelId);
   const isPdfSupported = supportsPdfInput(currentModelId);
-  const hasSearchToggle = usesSearchToggle(currentModelId);
 
-  const {
-    uploadQueue,
-    isDragging,
-    handleFileChange,
-    handleAttachPick,
-    handleDragEnter,
-    handleDragLeave,
-    handleDragOver,
-    handleDrop,
-  } = useComposerFiles({
+  const files = useComposerFiles({
     canAttachFiles,
     isPdfSupported,
     setAttachments,
     fileInputRef,
     uploadsPendingRef,
   });
+  const { uploadQueue, handleAttachPick } = files;
 
   const resetHeight = useCallback(() => {
     if (textareaRef.current) {
@@ -122,7 +102,7 @@ function PureMultimodalInput({
 
   const isStreaming = status === "submitted" || status === "streaming";
   const hasPendingUploads = uploadQueue.length > 0;
-  const { submitFromForm, sendAfterDictation } = useComposerSubmit({
+  const { submit } = useComposerSubmit({
     chatId,
     input,
     setInput,
@@ -141,189 +121,123 @@ function PureMultimodalInput({
     setInput,
     textareaRef,
     containerRef,
-    onSendAfterDictation: sendAfterDictation,
+    onSendAfterDictation: submit,
   });
 
-  const prevChatIdRef = useRef(chatId);
-  const hasMountedRef = useRef(false);
+  const isDraftSettled = useComposerDraft({
+    chatId,
+    input,
+    setInput,
+    textareaRef,
+    resetHeight,
+  });
+  const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
+  const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
+  const hasText = input.trim() !== "";
+  const hasFiles = attachments.length > 0 || hasPendingUploads;
+  const isAnimated = isMobile && isDraftSettled;
+  const expansion = useComposerExpansion({
+    formRef: containerRef,
+    textareaRef,
+    // As typed, spaces and new lines too: they take room in the field.
+    hasText: input !== "",
+    hasFiles,
+    isDictating: voice.isActive,
+    isOverlayOpen: isAddMenuOpen || isModelMenuOpen,
+    isAnimated,
+  });
+  const composerMotion = useComposerMotion({
+    isPhone: isMobile,
+    isAnimated,
+    isExpanded: expansion.isExpanded,
+    hasFiles,
+    isDictating: voice.isActive,
+  });
 
-  // Restore the draft on mount and when switching chats. Runs before the
-  // effect below, so the draft is read before the current input overwrites it.
-  useEffect(() => {
-    if (!hasMountedRef.current) {
-      hasMountedRef.current = true;
-      if (textareaRef.current) {
-        const domValue = textareaRef.current.value;
-        setInput(domValue || readInputDraft(chatId));
-      }
-      return;
-    }
-
-    if (prevChatIdRef.current !== chatId) {
-      prevChatIdRef.current = chatId;
-      setInput(readInputDraft(chatId));
-      resetHeight();
-    }
-  }, [chatId, setInput, resetHeight]);
-
-  // Storage only, no state update: see lib/chat/input-draft.ts for why.
-  useEffect(() => {
-    writeInputDraft(chatId, input);
-  }, [chatId, input]);
-
-  const handleInput = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setInput(event.target.value);
-  };
-
-  const sendDisabled = !input.trim() || hasPendingUploads || voice.isActive;
+  // After a dictation the toolbar comes back with a swap, not on first render.
+  const hasDictatedRef = useRef(false);
+  hasDictatedRef.current ||= voice.isActive;
 
   return (
-    <div className={cn("relative flex w-full flex-col", className)}>
-      <input
-        accept={ALL_ATTACH_ACCEPT}
-        className="-top-4 -left-4 pointer-events-none fixed size-0.5 opacity-0"
-        multiple
-        onChange={handleFileChange}
-        ref={fileInputRef}
-        tabIndex={-1}
-        type="file"
+    <ComposerFrame
+      className={className}
+      expansion={expansion}
+      fileInputRef={fileInputRef}
+      files={files}
+      formRef={containerRef}
+      isAnimated={isAnimated}
+      isPhone={isMobile}
+      motion={composerMotion.form}
+      onSubmit={() => {
+        if (!voice.isActive) {
+          submit();
+        }
+      }}
+    >
+      <ComposerAttachmentRow
+        attachments={attachments}
+        fileInputRef={fileInputRef}
+        motion={composerMotion.child}
+        onControlGone={expansion.syncFocus}
+        setAttachments={setAttachments}
+        uploadQueue={uploadQueue}
       />
 
-      {spendBanner.isVisible && spendBanner.threshold !== null && (
-        <BalanceSpendBanner
-          onDismiss={spendBanner.dismiss}
-          percent={spendBanner.percent}
-          threshold={spendBanner.threshold}
+      <ComposerTextarea
+        isClosing={expansion.isMoving && !expansion.isExpanded}
+        isKeyboardSubmitDisabled={isMobile || voice.isActive}
+        isLive={voice.isLive}
+        isReadOnly={voice.isActive}
+        liveSegments={voice.liveSegments}
+        motion={composerMotion.child}
+        onChange={(event) => setInput(event.target.value)}
+        textareaRef={textareaRef}
+        value={voice.liveValue ?? input}
+      />
+
+      <output aria-live="polite" className="sr-only">
+        {voice.announcement}
+      </output>
+
+      {voice.isActive ? (
+        <motion.div
+          {...composerMotion.child}
+          className="max-md:col-span-full max-md:row-start-3"
+        >
+          <VoiceRecordingBar
+            elapsedSeconds={voice.dictation.elapsedSeconds}
+            isOffline={voice.dictation.isOffline}
+            isSendBlocked={hasPendingUploads}
+            isStreaming={isStreaming}
+            levelsStore={voice.dictation.levelsStore}
+            onCancel={voice.cancel}
+            onFinish={voice.finish}
+            onFinishAndSend={voice.finishAndSend}
+            onStopGeneration={stop}
+            phase={voice.dictation.phase}
+            remainingSeconds={voice.dictation.remainingSeconds}
+          />
+        </motion.div>
+      ) : (
+        <ComposerToolbar
+          hasPendingUploads={hasPendingUploads}
+          hasText={hasText}
+          isAnimated={isDraftSettled}
+          isDictationAvailable={isVoiceInputEnabled && voice.isSupported}
+          isReturning={hasDictatedRef.current}
+          isStreaming={isStreaming}
+          motion={composerMotion.child}
+          onAddMenuOpenChange={setIsAddMenuOpen}
+          onAttachPick={handleAttachPick}
+          onControlGone={expansion.syncFocus}
+          onDictate={voice.toggle}
+          onModelMenuOpenChange={setIsModelMenuOpen}
+          onSelectModel={onSelectModel}
+          onStop={stop}
         />
       )}
-
-      {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: drag-and-drop file upload requires drop handlers on the composer surface */}
-      <form
-        className={cn(
-          "relative w-full overflow-visible rounded-[20px] border border-rule bg-card shadow-md transition-[border-color,box-shadow,background-color] duration-fast ease-canon",
-          "focus-within:border-ink-3 focus-within:shadow-lg",
-          spendBanner.isVisible && "rounded-t-none",
-          isDragging &&
-            "border-citrus-deep bg-citrus-soft shadow-[0_0_0_4px_var(--citrus-soft),var(--shadow-lg)]"
-        )}
-        onDragEnter={handleDragEnter}
-        onDragLeave={handleDragLeave}
-        onDragOver={handleDragOver}
-        onDrop={handleDrop}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (voice.isActive) {
-            return;
-          }
-          submitFromForm();
-        }}
-        ref={containerRef}
-      >
-        {/* Kept so the text does not jump, but out of reach while dictating. */}
-        <div
-          className={cn(
-            "flex flex-wrap items-center gap-2 px-3 pt-2.5 transition-opacity duration-fast ease-canon",
-            voice.isActive && "opacity-50"
-          )}
-          inert={voice.isActive}
-        >
-          <ProjectPickerPopover />
-        </div>
-
-        <ComposerAttachmentRow
-          attachments={attachments}
-          fileInputRef={fileInputRef}
-          setAttachments={setAttachments}
-          uploadQueue={uploadQueue}
-        />
-
-        <div className="relative">
-          <PromptInputTextarea
-            autoFocus
-            className={cn(
-              "min-w-0 grow resize-none border-0! border-none! bg-transparent text-ink outline-none [-ms-overflow-style:none] [scrollbar-width:none] placeholder:text-ink-3 [&::-webkit-scrollbar]:hidden",
-              COMPOSER_TEXTAREA_TYPOGRAPHY,
-              // While dictating, the overlay draws the text (ink and grey).
-              voice.isLive && "text-transparent"
-            )}
-            data-testid="multimodal-input"
-            disableAutoResize={false}
-            disableKeyboardSubmit={isMobile || voice.isActive}
-            maxHeight={COMPOSER_TEXTAREA_MAX_HEIGHT}
-            minHeight={COMPOSER_TEXTAREA_MIN_HEIGHT}
-            onChange={handleInput}
-            placeholder={tInput("placeholder")}
-            readOnly={voice.isActive}
-            ref={textareaRef}
-            rows={1}
-            value={voice.liveValue ?? input}
-          />
-          {voice.liveSegments && (
-            <VoiceLiveText
-              segments={voice.liveSegments}
-              textareaRef={textareaRef}
-            />
-          )}
-        </div>
-
-        <output aria-live="polite" className="sr-only">
-          {voice.announcement}
-        </output>
-
-        <ComposerActions
-          canAttachFiles={canAttachFiles}
-          hasSearchToggle={hasSearchToggle}
-          isPdfSupported={isPdfSupported}
-          isSendDisabled={sendDisabled}
-          isStreaming={isStreaming}
-          isVoiceActive={voice.isActive}
-          isVoiceInputEnabled={isVoiceInputEnabled}
-          isVoiceSupported={voice.isSupported}
-          isWebSearchEnabled={isWebSearchEnabled}
-          onAttachPick={handleAttachPick}
-          onStop={stop}
-          onToggleWebSearch={toggleWebSearch}
-          onVoiceToggle={voice.toggle}
-          recordingRow={
-            <VoiceRecordingBar
-              elapsedSeconds={voice.dictation.elapsedSeconds}
-              isSendBlocked={hasPendingUploads}
-              isStreaming={isStreaming}
-              levelsStore={voice.dictation.levelsStore}
-              onCancel={voice.cancel}
-              onFinish={voice.finish}
-              onFinishAndSend={voice.finishAndSend}
-              onStopGeneration={stop}
-              phase={voice.dictation.phase}
-              remainingSeconds={voice.dictation.remainingSeconds}
-            />
-          }
-          voicePhase={voice.dictation.phase}
-        />
-
-        {isDragging && <DragOverlay />}
-      </form>
-
-      <KeyboardHints isVoiceActive={voice.isActive} />
-    </div>
+    </ComposerFrame>
   );
 }
 
-export const MultimodalInput = memo(
-  PureMultimodalInput,
-  (prevProps, nextProps) => {
-    // `isVoiceInputEnabled` is not compared: the server component reads the
-    // flag once per page render, so it is the same for the life of this
-    // component (a flag change arrives with a navigation that remounts it).
-    if (prevProps.input !== nextProps.input) {
-      return false;
-    }
-    if (prevProps.status !== nextProps.status) {
-      return false;
-    }
-    if (!equal(prevProps.attachments, nextProps.attachments)) {
-      return false;
-    }
-    return true;
-  }
-);
+export const MultimodalInput = memo(PureMultimodalInput, areComposerPropsEqual);

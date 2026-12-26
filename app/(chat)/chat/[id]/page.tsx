@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { Chat } from "@/components/chat";
+import { ChatProjectProvider } from "@/contexts/chat-project-context";
 import { ModelProvider } from "@/contexts/model-context";
 import {
   findLastAssistantModelId,
@@ -46,13 +47,19 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
         key={`${id}:empty`}
         {...(await loadModelProviderProps(null))}
       >
-        <Chat
-          autoResume={false}
-          id={id}
-          initialMessages={[]}
-          isReadonly={false}
-          isVoiceInputEnabled={hasVoiceInput}
-        />
+        <ChatProjectProvider
+          chatId={id}
+          initialProjectId={null}
+          isStored={false}
+        >
+          <Chat
+            autoResume={false}
+            id={id}
+            initialMessages={[]}
+            isReadonly={false}
+            isVoiceInputEnabled={hasVoiceInput}
+          />
+        </ChatProjectProvider>
       </ModelProvider>
     );
   }
@@ -82,14 +89,20 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
       key={chat.id}
       {...(await loadModelProviderProps(boundModelId))}
     >
-      <Chat
-        autoResume={true}
-        id={chat.id}
-        initialLastContext={chat.lastContext ?? undefined}
-        initialMessages={uiMessages}
-        isReadonly={session?.user?.id !== chat.userId}
-        isVoiceInputEnabled={hasVoiceInput}
-      />
+      <ChatProjectProvider
+        chatId={chat.id}
+        initialProjectId={chat.projectId}
+        isStored
+      >
+        <Chat
+          autoResume={true}
+          id={chat.id}
+          initialLastContext={chat.lastContext ?? undefined}
+          initialMessages={uiMessages}
+          isReadonly={session?.user?.id !== chat.userId}
+          isVoiceInputEnabled={hasVoiceInput}
+        />
+      </ChatProjectProvider>
     </ModelProvider>
   );
 }

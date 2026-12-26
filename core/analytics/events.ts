@@ -25,6 +25,16 @@ export const analyticsEventSchemas = {
   signup_failed: z.strictObject({ reason: identifier }),
   login_completed: z.strictObject({}),
   email_verified: z.strictObject({}),
+  project_created: z.strictObject({
+    template: z.enum(["empty", "coursework", "blog", "legal"]),
+  }),
+  chat_moved_to_project: z.strictObject({
+    direction: z.enum(["in", "out", "between"]),
+  }),
+  project_chat_started: z.strictObject({}),
+  project_file_added: z.strictObject({
+    kind: z.enum(["pdf", "docx", "text", "other"]),
+  }),
   message_sent: z.strictObject({
     modelId: z.string().max(128),
     mode: z.enum(["text", "image", "video"]),

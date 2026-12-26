@@ -946,6 +946,34 @@ export const projectFile = pgTable(
 
 export type ProjectFile = InferSelectModel<typeof projectFile>;
 
+export type ProjectFileTextStatus =
+  | "pending"
+  | "ready"
+  | "no_text"
+  | "unsupported"
+  | "failed";
+
+/**
+ * The text read out of a project file, kept apart from `ProjectFile` so that
+ * file lists never load it. No row: nobody has tried to read the file yet.
+ */
+export const projectFileText = pgTable("ProjectFileText", {
+  fileId: uuid("file_id")
+    .primaryKey()
+    .notNull()
+    .references(() => projectFile.id, { onDelete: "cascade" }),
+  status: varchar("status", { length: 16 })
+    .$type<ProjectFileTextStatus>()
+    .notNull(),
+  text: text("text"),
+  charCount: integer("char_count").notNull().default(0),
+  isTruncated: boolean("is_truncated").notNull().default(false),
+  /** How often reading was started; a file is given up after a few. */
+  attempts: integer("attempts").notNull().default(0),
+  /** When an attempt last started or ended. */
+  extractedAt: timestamp("extracted_at").notNull().defaultNow(),
+});
+
 // ============================================================================
 // PROMPT LIBRARY
 // ============================================================================

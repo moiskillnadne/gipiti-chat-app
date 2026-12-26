@@ -40,7 +40,7 @@ export const uploadsContract = {
       successStatus: 201,
       summary: "Start a file upload",
       description: [
-        "Checks the file against what the purpose accepts and answers with the request to make: send the file's bytes as the body of `upload.method` to `upload.url` with `upload.headers`, unchanged, before `expiresAt` (15 minutes). The file goes straight to the file store, not through this API. Then call `POST /uploads/{uploadId}/complete`.",
+        "Checks the file against what the purpose accepts and answers with the request to make: send the file's bytes as the body of `upload.method` to `upload.url` with `upload.headers`, unchanged, before `expiresAt` (15 minutes). The file goes to the file store, not through this API. When the answer has `upload.fallbackUrl`, a `PUT` that failed on `upload.url` may be sent again, the last time to `fallbackUrl`, before `expiresAt`. Then call `POST /uploads/{uploadId}/complete`.",
         "",
         "400 `empty_file` for `sizeBytes: 0`, 413 `file_too_large` (with `data.maxSizeBytes`), 415 `unsupported_type`, 429 `rate_limited` after 60 starts in 10 minutes (wait a little), 429 `too_many_pending` while 20 uploads of the caller still wait for their bytes (call `complete` for each, also after a `PUT` that failed, or wait: an upload stops counting once `complete` has answered it with the file, 400, 413, 415 or 409 `upload_not_found` (not after a 502), and 45 minutes after it was started in any case). Needs an access token or a browser session.",
       ].join("\n"),

@@ -14,6 +14,7 @@ type FakeCanvasOptions = {
   pngSizeBytes?: number;
   /** What the browser writes instead of the asked type. */
   writtenType?: string;
+  jpegSizeBytes?: number;
 };
 
 type Encoded = {
@@ -21,6 +22,7 @@ type Encoded = {
   width: number;
   height: number;
   isWhiteBackground: boolean;
+  quality: number;
 };
 
 const encoded: Encoded[] = [];
@@ -30,6 +32,7 @@ const stubCanvas = ({
   alpha = 255,
   pngSizeBytes = 8,
   writtenType,
+  jpegSizeBytes = 4,
 }: FakeCanvasOptions = {}): void => {
   const createElement = () => {
     const operations: string[] = [];
@@ -47,14 +50,19 @@ const stubCanvas = ({
         };
         return context;
       },
-      toBlob: (callback: (blob: Blob) => void, type: string) => {
+      toBlob: (
+        callback: (blob: Blob) => void,
+        type: string,
+        quality: number
+      ) => {
         encoded.push({
           type,
           width: canvas.width,
           height: canvas.height,
           isWhiteBackground: operations[0] === "fill #ffffff",
+          quality,
         });
-        const sizeBytes = type === "image/png" ? pngSizeBytes : 4;
+        const sizeBytes = type === "image/png" ? pngSizeBytes : jpegSizeBytes;
         callback(
           new Blob([new Uint8Array(sizeBytes)], { type: writtenType ?? type })
         );
@@ -146,7 +154,7 @@ describe("toSendableImage", () => {
     expect(encoded[1].isWhiteBackground).toBe(true);
   });
 
-  it("scales the long side down to 4096", async () => {
+  it("scales a JPEG's long side down to 3072, at quality 0.85", async () => {
     // Arrange
     decode.mockResolvedValue(makeBitmap(8000, 6000));
 
@@ -154,7 +162,55 @@ describe("toSendableImage", () => {
     await toSendableImage(makeFile("huge.webp", "image/webp"));
 
     // Assert
+    expect(encoded[0]).toMatchObject({
+      width: 3072,
+      height: 2304,
+      quality: 0.85,
+    });
+  });
+
+  it.each([
+    ["a long screenshot", [1080, 12_000], [1080, 12_000]],
+    ["a shorter long screenshot", [1080, 7900], [1080, 7900]],
+    ["a panorama", [16_000, 4000], [6144, 1536]],
+    ["an ordinary photo", [4032, 3024], [3072, 2304]],
+    ["a tall picture past the canvas limit", [2000, 20_000], [1295, 12_952]],
+  ])("sizes the JPEG of %s: %j to %j", async (_case, [width, height], sent) => {
+    // Arrange
+    decode.mockResolvedValue(makeBitmap(width, height));
+
+    // Act
+    await toSendableImage(makeFile("tall.webp", "image/webp"));
+
+    // Assert
+    const [sentWidth, sentHeight] = sent;
+    expect(encoded[0]).toMatchObject({ width: sentWidth, height: sentHeight });
+    expect(sentWidth * sentHeight).toBeLessThanOrEqual(16_777_216);
+  });
+
+  it("keeps a transparent PNG up to 4096", async () => {
+    // Arrange
+    stubCanvas({ alpha: 0 });
+    decode.mockResolvedValue(makeBitmap(8000, 6000));
+
+    // Act
+    await toSendableImage(makeFile("huge.webp", "image/webp"));
+
+    // Assert
     expect(encoded[0]).toMatchObject({ width: 4096, height: 3072 });
+  });
+
+  it("asks the decoder to apply the EXIF orientation", async () => {
+    // Arrange
+    const file = makeFile("cat.webp", "image/webp");
+
+    // Act
+    await toSendableImage(file);
+
+    // Assert
+    expect(decode).toHaveBeenCalledWith(file, {
+      imageOrientation: "from-image",
+    });
   });
 
   it("never scales a small picture up", async () => {
@@ -299,6 +355,170 @@ describe("toSendableImage", () => {
     // Assert
     await expect(pending).resolves.toBe(slow);
     expect(close).toHaveBeenCalledTimes(1);
+  });
+});
+
+const PHOTO_BYTES = 2_000_000;
+
+/** The start of a JPEG with a baseline frame header of this size. */
+const jpegHeader = (width: number, height: number): number[] => [
+  ...[0xff, 0xd8, 0xff, 0xc0, 0, 8, 8],
+  ...[Math.floor(height / 256), height % 256],
+  ...[Math.floor(width / 256), width % 256, 3],
+];
+
+const makePhoto = (
+  name: string,
+  type: string,
+  {
+    sizeBytes = PHOTO_BYTES,
+    width = 4032,
+    height = 3024,
+  }: { sizeBytes?: number; width?: number; height?: number } = {}
+): File => {
+  const bytes = new Uint8Array(sizeBytes);
+  bytes.set(jpegHeader(width, height));
+
+  return new File([bytes], name, { type, lastModified: 42 });
+};
+
+describe("toSendableImage with a large JPEG", () => {
+  it.each([
+    ["IMG_1.jpg", "image/jpeg", "IMG_1.jpg"],
+    ["IMG_1.JPEG", "image/jpg", "IMG_1.JPEG"],
+    ["IMG_1.jpg", "", "IMG_1.jpg"],
+    ["IMG_1.jpeg", "application/octet-stream", "IMG_1.jpeg"],
+    ["snapshot", "image/jpeg", "snapshot.jpg"],
+  ])("re-encodes %s of type '%s'", async (name, type, sentName) => {
+    // Arrange
+    stubCanvas({ jpegSizeBytes: 500_000 });
+
+    // Act
+    const result = await toSendableImage(makePhoto(name, type));
+
+    // Assert
+    expect(result).toMatchObject({
+      name: sentName,
+      type: "image/jpeg",
+      size: 500_000,
+      lastModified: 42,
+    });
+    expect(encoded).toHaveLength(1);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["IMG_1.jpg", "image/jpeg", 1_500_000],
+    ["shot.png", "image/png", PHOTO_BYTES],
+    ["drawing.jpg", "image/png", PHOTO_BYTES],
+    ["scan.pdf", "", PHOTO_BYTES],
+  ])(
+    "leaves %s of type '%s' and %i bytes alone",
+    async (name, type, sizeBytes) => {
+      // Arrange
+      const file = makePhoto(name, type, { sizeBytes });
+
+      // Act
+      const result = await toSendableImage(file);
+
+      // Assert
+      expect(result).toBe(file);
+      expect(decode).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    [1_600_000, false],
+    [1_600_001, true],
+  ])(
+    "judges a result of %i bytes (keeps the original: %s)",
+    async (jpegSizeBytes, isOriginalKept) => {
+      // Arrange
+      stubCanvas({ jpegSizeBytes });
+      const file = makePhoto("IMG_1.jpg", "image/jpeg");
+
+      // Act
+      const result = await toSendableImage(file);
+
+      // Assert
+      expect(result === file).toBe(isOriginalKept);
+    }
+  );
+
+  it.each([
+    ["a long screenshot", 1080, 12_000],
+    ["a shorter long screenshot", 1080, 7900],
+    ["a panorama", 16_000, 4000],
+    ["a picture over 50 MP", 12_000, 9000],
+  ])(
+    "sends %s (%i x %i) as it is, without decoding",
+    async (_case, width, height) => {
+      // Arrange
+      const file = makePhoto("IMG_1.jpg", "image/jpeg", { width, height });
+
+      // Act
+      const result = await toSendableImage(file);
+
+      // Assert
+      expect(result).toBe(file);
+      expect(decode).not.toHaveBeenCalled();
+      expect(clientLog.error).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    [4032, 3024, 3072, 2304],
+    [8064, 6048, 3072, 2304],
+    [3000, 7500, 1536, 3840],
+  ])(
+    "re-encodes a %i x %i photo to %i x %i",
+    async (width, height, sentWidth, sentHeight) => {
+      // Arrange
+      stubCanvas({ jpegSizeBytes: 500_000 });
+      decode.mockResolvedValue(makeBitmap(width, height));
+
+      // Act
+      await toSendableImage(
+        makePhoto("IMG_1.jpg", "image/jpeg", { width, height })
+      );
+
+      // Assert
+      expect(encoded[0]).toMatchObject({
+        width: sentWidth,
+        height: sentHeight,
+      });
+    }
+  );
+
+  it("sends the original without decoding when its size cannot be read", async () => {
+    // Arrange
+    const file = new File([new Uint8Array(PHOTO_BYTES)], "IMG_1.jpg", {
+      type: "image/jpeg",
+    });
+
+    // Act
+    const result = await toSendableImage(file);
+
+    // Assert
+    expect(result).toBe(file);
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it("keeps the original, logs and does not call it unconverted when decoding fails", async () => {
+    // Arrange
+    decode.mockRejectedValue(new Error("boom"));
+    const file = makePhoto("IMG_1.jpg", "");
+
+    // Act
+    const result = await toSendableImage(file);
+
+    // Assert
+    expect(result).toBe(file);
+    expect(isUnconvertedImage(result)).toBe(false);
+    expect(vi.mocked(clientLog.error).mock.calls[0][1]).toMatchObject({
+      mediaType: "image/jpeg",
+      sizeBytes: PHOTO_BYTES,
+    });
   });
 });
 

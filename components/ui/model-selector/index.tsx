@@ -2,6 +2,8 @@
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 
+import { COMPOSER_POPOVER_CLASS_NAME } from "@/components/composer/popover-class-name";
+import { useReportOverlay } from "@/components/composer/use-report-overlay";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useModel } from "@/contexts/model-context";
@@ -9,6 +11,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useTranslations } from "@/lib/i18n/translate";
 import { getModelButtonDetail } from "@/lib/model-picker/model-settings";
 import type { PickerView } from "@/lib/model-picker/picker-view";
+import { cn } from "@/lib/utils";
 
 import { PickerPanel } from "./picker-panel";
 import { ModelSelectorTrigger } from "./trigger";
@@ -17,22 +20,20 @@ import type { PickerShortcut } from "./use-picker-shortcut";
 type ModelSelectorProps = {
   /** What picking a model does: the chat decides (select it, or open a new chat). */
   onSelectModel: (modelId: string) => void;
+  /** True from the opening until the focus is back on the button. */
+  onOpenStateChange?: (isOpen: boolean) => void;
 };
 
 // `!` because the base PopoverContent's own enter/exit classes sort later in the CSS.
-const POPOVER_CLASS_NAME = [
-  "w-[min(460px,calc(100vw-1rem))] overflow-hidden",
-  "rounded-[14px] border-rule bg-white p-0 shadow-pop",
-  "origin-(--radix-popover-content-transform-origin)",
-  // A smaller start than the default, longer in than out, and no slide.
-  "data-[state=open]:zoom-in-[0.96]! data-[state=closed]:zoom-out-[0.96]!",
-  "data-[side=bottom]:slide-in-from-top-0! data-[side=top]:slide-in-from-bottom-0!",
-  "data-[state=open]:duration-250 data-[state=closed]:duration-150 ease-out",
-  // Reduced motion: fade only, no zoom.
-  "motion-reduce:data-[state=open]:zoom-in-100! motion-reduce:data-[state=closed]:zoom-out-100!",
-].join(" ");
+const POPOVER_CLASS_NAME = cn(
+  COMPOSER_POPOVER_CLASS_NAME,
+  "w-[min(460px,calc(100vw-1rem))]"
+);
 
-function PureModelSelector({ onSelectModel }: ModelSelectorProps) {
+function PureModelSelector({
+  onSelectModel,
+  onOpenStateChange,
+}: ModelSelectorProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [initialView, setInitialView] = useState<PickerView>("home");
   // Every opening gets a fresh panel, even one that interrupts the exit animation
@@ -74,6 +75,15 @@ function PureModelSelector({ onSelectModel }: ModelSelectorProps) {
   }, []);
 
   const handleClose = useCallback(() => setIsOpen(false), []);
+  useReportOverlay({
+    isOpen,
+    isSheet: isPhone,
+    onChange: onOpenStateChange,
+  });
+  const handleClosed = useCallback(
+    () => onOpenStateChange?.(false),
+    [onOpenStateChange]
+  );
 
   const handleSelect = useCallback(
     (modelId: string) => {
@@ -156,6 +166,7 @@ function PureModelSelector({ onSelectModel }: ModelSelectorProps) {
               ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
               ?.focus({ preventScroll: true });
           }}
+          side="top"
           sideOffset={8}
         >
           {panel}
@@ -164,6 +175,7 @@ function PureModelSelector({ onSelectModel }: ModelSelectorProps) {
       <BottomSheet
         initialFocusRef={searchRef}
         isOpen={isOpen && isPhone}
+        onClosed={handleClosed}
         onOpenChange={handleOpenChange}
         title={t("picker.sheetTitle")}
         triggerRef={triggerRef}

@@ -1,5 +1,6 @@
 import createWithVercelToolbar from "@vercel/toolbar/plugins/next";
 import type { NextConfig } from "next";
+import { blobFrontRewrites } from "./lib/blob/blob-front-routing";
 import {
   publicApiHostRedirects,
   publicApiHostRewrites,
@@ -56,9 +57,15 @@ const nextConfig: NextConfig = {
     ]);
   },
   // `/v1/*` and `/cursor/v1/*` on the API host reach the public routes under
-  // `/api/public`. `beforeFiles` so they win over any page of the site.
+  // `/api/public`. `/api/v1/blob-front/*` is what the Russian proxy sends for
+  // the Blob store. `beforeFiles` so they win over any page or route.
   rewrites() {
-    return Promise.resolve({ beforeFiles: publicApiHostRewrites() });
+    return Promise.resolve({
+      beforeFiles: [
+        ...publicApiHostRewrites(),
+        ...blobFrontRewrites(process.env.BLOB_READ_WRITE_TOKEN),
+      ],
+    });
   },
   headers() {
     return Promise.resolve([

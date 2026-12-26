@@ -6,7 +6,10 @@ import { useSWRConfig } from "swr";
 import { unstable_serialize } from "swr/infinite";
 import { getApiErrorMessageKey } from "@/client/shared/api/errors";
 import { api } from "@/client/shared/api/orpc-client";
-import { getChatHistoryKey } from "@/client/shared/api/swr-keys";
+import {
+  getChatHistoryKey,
+  isProjectChatsKey,
+} from "@/client/shared/api/swr-keys";
 import { useTranslations } from "@/lib/i18n/translate";
 import { EMPTY_CHAT_HISTORY } from "./chat-history-cache";
 
@@ -32,6 +35,7 @@ export const useDeleteAllChats = (): (() => Promise<boolean>) => {
       await mutate(unstable_serialize(getChatHistoryKey), EMPTY_CHAT_HISTORY, {
         revalidate: false,
       });
+      await mutate(isProjectChatsKey);
       toast.success(t("deleteAllSuccess"), { id: toastId });
       return true;
     } catch (error) {

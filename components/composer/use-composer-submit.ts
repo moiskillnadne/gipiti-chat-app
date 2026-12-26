@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { useWindowSize } from "usehooks-ts";
 
 import type { OutgoingMessage } from "@/components/chat-send-recovery";
+import { useChatSession } from "@/components/projects/chat/chat-session-context";
 import {
   getTooLongMessageParams,
   isChatMessageTooLong,
@@ -30,13 +31,16 @@ type UseComposerSubmitOptions = {
   isStreaming: boolean;
   /** A file is still uploading. */
   hasPendingUploads: boolean;
+  /** What a send does to the address; by default it becomes the chat's. */
+  showChatAddress?: (chatId: string) => void;
 };
 
 type UseComposerSubmit = {
-  /** The form's submit: refuses while the model is answering. */
-  submitFromForm: () => void;
-  /** After a dictation: sends the merged `input`, or says why it cannot. */
-  sendAfterDictation: () => void;
+  /**
+   * Sends the composer's content, or says why it cannot. The voice hook keeps
+   * the latest copy, so after a dictation `input` already holds the text.
+   */
+  submit: () => void;
 };
 
 /** Sending the composer's text and attachments as a user message. */
@@ -51,10 +55,13 @@ export const useComposerSubmit = ({
   resetHeight,
   isStreaming,
   hasPendingUploads,
+  showChatAddress,
 }: UseComposerSubmitOptions): UseComposerSubmit => {
   const tCommon = useTranslations("common.toasts");
   const tInput = useTranslations("chat.input");
   const { width } = useWindowSize();
+  const session = useChatSession();
+  const showAddress = showChatAddress ?? session.showChatAddress;
 
   const submitForm = useCallback(() => {
     // Refused here, not by the server: the text stays in the composer.
@@ -63,7 +70,7 @@ export const useComposerSubmit = ({
       return;
     }
 
-    window.history.replaceState({}, "", `/chat/${chatId}`);
+    showAddress(chatId);
 
     sendMessage({
       role: "user",
@@ -91,6 +98,9 @@ export const useComposerSubmit = ({
 
     if (width && width > 768) {
       textareaRef.current?.focus();
+    } else {
+      // A phone's keyboard closes, and the field goes back to rest.
+      textareaRef.current?.blur();
     }
   }, [
     input,
@@ -100,22 +110,15 @@ export const useComposerSubmit = ({
     setAttachments,
     width,
     chatId,
+    showAddress,
     resetHeight,
     textareaRef,
     tInput,
   ]);
 
-  const submitFromForm = useCallback(() => {
-    if (isStreaming) {
-      toast.error(tCommon("waitForResponse"));
-      return;
-    }
-    submitForm();
-  }, [isStreaming, submitForm, tCommon]);
-
-  // The voice hook keeps the latest copy of this function, so it runs with the
-  // `input` that already holds the dictated text.
-  const sendAfterDictation = useCallback(() => {
+  // The one guard of every way to send: the button, Enter and a dictation.
+  // It refuses what the disabled ↑ refuses, and the text stays.
+  const submit = useCallback(() => {
     if (!input.trim()) {
       return;
     }
@@ -130,5 +133,5 @@ export const useComposerSubmit = ({
     submitForm();
   }, [hasPendingUploads, input, isStreaming, submitForm, tCommon, tInput]);
 
-  return { submitFromForm, sendAfterDictation };
+  return { submit };
 };

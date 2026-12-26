@@ -17,6 +17,7 @@ import { user, voiceSession } from "@/server/db/schema";
 import { finishVoiceSession } from "@/server/modules/voice/finish-voice-session";
 import { insertVoiceSession } from "@/server/modules/voice/queries/insert-voice-session";
 import { startVoiceSession } from "@/server/modules/voice/start-voice-session";
+import { transcribeVoiceSession } from "@/server/modules/voice/transcribe-voice-session";
 import { closeDatabaseConnection } from "@/tests/integration/helpers";
 
 const MS_PER_DAY = 86_400_000;
@@ -386,5 +387,55 @@ describe("voice sessions against a real database", () => {
     // Assert
     expect(response.status).toBe(200);
     expect((await rowsOf(userId)).map(({ id }) => id)).toEqual([recent.id]);
+  });
+
+  const stubTranscription = (): void => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ text: "привет" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+    );
+  };
+
+  const twoSeconds = (): Uint8Array => new Uint8Array(24_000 * 2).fill(0xff);
+
+  it("counts a recording transcribed after a finish with zero", async () => {
+    // Arrange
+    const userId = await seedVerifiedUser();
+    const sessionId = await startedSessionId(userId);
+    await finishVoiceSession({ userId, sessionId, durationMs: 0 });
+    stubTranscription();
+
+    // Act
+    const result = await transcribeVoiceSession({
+      userId,
+      sessionId,
+      audio: twoSeconds(),
+    });
+
+    // Assert
+    expect(result).toMatchObject({ status: "transcribed", text: "привет" });
+    const [row] = await rowsOf(userId);
+    expect(row.usedSeconds).toBe(2);
+  });
+
+  it("keeps a transcribed recording counted through a later finish", async () => {
+    // Arrange
+    const userId = await seedVerifiedUser();
+    const sessionId = await startedSessionId(userId);
+    stubTranscription();
+    const audio = twoSeconds();
+
+    // Act
+    await transcribeVoiceSession({ userId, sessionId, audio });
+    await transcribeVoiceSession({ userId, sessionId, audio });
+    await finishVoiceSession({ userId, sessionId, durationMs: 0 });
+
+    // Assert
+    const [row] = await rowsOf(userId);
+    expect(row.usedSeconds).toBe(2);
+    expect(row.finishedAt).not.toBeNull();
   });
 });

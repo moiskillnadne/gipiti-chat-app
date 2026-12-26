@@ -9,6 +9,7 @@ import { generateMarkdown } from "@/lib/ai/tools/generate-markdown";
 import { generatePdf } from "@/lib/ai/tools/generate-pdf";
 import { generatePptx } from "@/lib/ai/tools/generate-pptx";
 import { generateTxt } from "@/lib/ai/tools/generate-txt";
+import { readProjectFile } from "@/lib/ai/tools/read-project-file";
 import { webSearch } from "@/lib/ai/tools/web-search";
 import { withSafeToolErrors } from "@/lib/ai/tools/with-safe-tool-errors";
 import type { ChatTurnContext } from "./context";
@@ -28,6 +29,7 @@ export function buildChatTools(
     | "imageUsageAccumulator"
     | "turnBudget"
     | "webSearchEnabled"
+    | "fileProjectId"
   >,
   latestImageUrl: string | undefined
 ): ToolSet | undefined {
@@ -78,6 +80,16 @@ export function buildChatTools(
             userId: ctx.userId,
             chatId: ctx.chatId,
           }),
+          // Always last, and only in chats of a project.
+          ...(ctx.fileProjectId
+            ? {
+                readProjectFile: readProjectFile({
+                  userId: ctx.userId,
+                  projectId: ctx.fileProjectId,
+                  gate: ctx.turnBudget,
+                }),
+              }
+            : {}),
         },
         { chatId: ctx.chatId }
       )
