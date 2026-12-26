@@ -200,9 +200,10 @@ that.
   `entitlements.ts`, and the registry test passing. `toolCalling: false` models
   must not receive tools. Grok, Qwen, Kimi, Sonar, DeepSeek-4.1, Alibaba, and
   Moonshot reject PDFs.
-- **Reasoning.** `extractReasoningMiddleware` only applies to models that need
-  `<think>` tags (`usesReasoningTagMiddleware()`). Wrapping a native-reasoning
-  model breaks it. Gemini 3 thought signatures must be stripped from history.
+- **Reasoning.** No prompt may ask a model to write its reasoning in tags
+  (OpenAI blocks such answers). Models stream reasoning natively, so wrapping
+  one in `extractReasoningMiddleware` breaks it. Gemini 3 thought signatures
+  must be stripped from history.
 - **Silent gateway params.** The gateway drops unknown image/video params
   silently. A new param, such as an aspect ratio or resolution, needs evidence
   that it actually changes output. Otherwise it's a placebo UI control.

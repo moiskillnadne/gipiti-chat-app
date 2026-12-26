@@ -2,46 +2,16 @@ import type { Geo } from "@vercel/functions";
 import type { ModelMessage } from "ai";
 import { joinInstructions } from "@/server/modules/projects/instructions";
 
-import { isReasoningModelId, usesReasoningTagMiddleware } from "./models";
+import { isReasoningModelId } from "./models";
 
 export const regularPrompt =
   "You are a friendly assistant! Keep your responses concise and helpful.";
 
 /**
- * For models wrapped with `extractReasoningMiddleware({tagName:"think"})` in
- * providers.ts (currently OpenAI gpt-5.x only). Both layers must agree: the
- * middleware strips `<think></think>` blocks into the reasoning channel, and
- * this prompt tells the model to emit them.
- */
-export const reasoningPrompt = `\
-You are a friendly assistant that uses explicit reasoning! When responding:
-
-1. First, wrap your thinking process in <think></think> tags
-2. Inside <think> tags, write out your reasoning step-by-step
-3. **CRITICAL**: After the </think> tag, you MUST provide your final response to the user
-4. Use tools judiciously - aim to call only the most essential tools
-5. If you approach your step limit, prioritize providing a final answer over calling more tools
-
-Example:
-<think>
-The user is asking about X. Let me break this down:
-- First consideration: Y
-- Second consideration: Z
-- Therefore, I should respond with...
-</think>
-
-[Your actual response here - THIS IS REQUIRED]
-
-Keep your responses concise and helpful.
-
-IMPORTANT: Every response must include both thinking AND a final answer. Never end with just </think>.`;
-
-/**
- * For models that emit reasoning via a native channel rather than `<think>`
- * tags (Anthropic extended thinking, grok-4.3). Preserves the universally-
- * useful tool-usage and step-limit guidance from `reasoningPrompt` while
- * omitting the tag-format instructions, which would otherwise leak literal
- * `<think>` text into the visible message body.
+ * For all reasoning models. Their reasoning arrives through a native channel.
+ * A prompt must never ask a model to write its reasoning in tags: OpenAI cuts
+ * such answers off with "Invalid prompt: … flagged as potentially violating our
+ * usage policy" (measured 2026-12-26).
  */
 export const nativeReasoningPrompt = `\
 You are a friendly assistant. When responding:
@@ -82,9 +52,7 @@ export const systemPrompt = ({
   selectedChatModel: string;
 }): string => {
   if (isReasoningModelId(selectedChatModel)) {
-    return usesReasoningTagMiddleware(selectedChatModel)
-      ? reasoningPrompt
-      : nativeReasoningPrompt;
+    return nativeReasoningPrompt;
   }
   return regularPrompt;
 };

@@ -29,66 +29,23 @@ export const myProvider = customProvider({
     "grok-4.3": gatewayModel("grok-4.3"),
     "title-model": gatewayModel("title-model"),
     "memory-model": gatewayModel("memory-model"),
-    "gpt-6.1-terra": wrapLanguageModel({
-      model: gatewayModel("gpt-6.1-terra"),
-      middleware: extractReasoningMiddleware({ tagName: "think" }),
-    }),
-    "gpt-6.2-sol": wrapLanguageModel({
-      model: gatewayModel("gpt-6.2-sol"),
-      middleware: extractReasoningMiddleware({ tagName: "think" }),
-    }),
-    "gpt-6.3-astra": wrapLanguageModel({
-      model: gatewayModel("gpt-6.3-astra"),
-      middleware: extractReasoningMiddleware({ tagName: "think" }),
-    }),
-    "gpt-6.2-astra": wrapLanguageModel({
-      model: gatewayModel("gpt-6.2-astra"),
-      middleware: extractReasoningMiddleware({ tagName: "think" }),
-    }),
-    "gpt-6.1-sol": wrapLanguageModel({
-      model: gatewayModel("gpt-6.1-sol"),
-      middleware: extractReasoningMiddleware({ tagName: "think" }),
-    }),
-    "gpt-6-astra": wrapLanguageModel({
-      model: gatewayModel("gpt-6-astra"),
-      middleware: extractReasoningMiddleware({ tagName: "think" }),
-    }),
-    "gpt-6-sol": wrapLanguageModel({
-      model: gatewayModel("gpt-6-sol"),
-      middleware: extractReasoningMiddleware({ tagName: "think" }),
-    }),
-    "gpt-6-luna": wrapLanguageModel({
-      model: gatewayModel("gpt-6-luna"),
-      middleware: extractReasoningMiddleware({ tagName: "think" }),
-    }),
-    "gpt-5.6-sol": wrapLanguageModel({
-      model: gatewayModel("gpt-5.6-sol"),
-      middleware: extractReasoningMiddleware({ tagName: "think" }),
-    }),
-    "gpt-5.6-terra": wrapLanguageModel({
-      model: gatewayModel("gpt-5.6-terra"),
-      middleware: extractReasoningMiddleware({ tagName: "think" }),
-    }),
-    "gpt-5.6-luna": wrapLanguageModel({
-      model: gatewayModel("gpt-5.6-luna"),
-      middleware: extractReasoningMiddleware({ tagName: "think" }),
-    }),
-    "gpt-5.5": wrapLanguageModel({
-      model: gatewayModel("gpt-5.5"),
-      middleware: extractReasoningMiddleware({ tagName: "think" }),
-    }),
-    "gpt-5.4-mini": wrapLanguageModel({
-      model: gatewayModel("gpt-5.4-mini"),
-      middleware: extractReasoningMiddleware({ tagName: "think" }),
-    }),
-    "gpt-5.4-nano": wrapLanguageModel({
-      model: gatewayModel("gpt-5.4-nano"),
-      middleware: extractReasoningMiddleware({ tagName: "think" }),
-    }),
-    "gpt-codex-5.3": wrapLanguageModel({
-      model: gatewayModel("gpt-codex-5.3"),
-      middleware: extractReasoningMiddleware({ tagName: "think" }),
-    }),
+    // OpenAI reasoning arrives natively as summaries (`reasoningSummary` in
+    // `getProviderOptions`), no <think> tags.
+    "gpt-6.1-terra": gatewayModel("gpt-6.1-terra"),
+    "gpt-6.2-sol": gatewayModel("gpt-6.2-sol"),
+    "gpt-6.3-astra": gatewayModel("gpt-6.3-astra"),
+    "gpt-6.2-astra": gatewayModel("gpt-6.2-astra"),
+    "gpt-6.1-sol": gatewayModel("gpt-6.1-sol"),
+    "gpt-6-astra": gatewayModel("gpt-6-astra"),
+    "gpt-6-sol": gatewayModel("gpt-6-sol"),
+    "gpt-6-luna": gatewayModel("gpt-6-luna"),
+    "gpt-5.6-sol": gatewayModel("gpt-5.6-sol"),
+    "gpt-5.6-terra": gatewayModel("gpt-5.6-terra"),
+    "gpt-5.6-luna": gatewayModel("gpt-5.6-luna"),
+    "gpt-5.5": gatewayModel("gpt-5.5"),
+    "gpt-5.4-mini": gatewayModel("gpt-5.4-mini"),
+    "gpt-5.4-nano": gatewayModel("gpt-5.4-nano"),
+    "gpt-codex-5.3": gatewayModel("gpt-codex-5.3"),
     // Gemini 3 streams reasoning natively (with thought signatures), not
     // <think> tags, so no extractReasoningMiddleware wrapper — same as grok-4.3
     // above. Wrapping it mangles the thoughtSignature on persisted assistant
@@ -159,8 +116,7 @@ export const myProvider = customProvider({
     // MiniMax M3.1 Flash streamed native reasoning parts with no <think> tags
     // in the text (probed 2026-10-29, unwrapped). The wrapper is kept as a
     // no-op guard in case a MiniMax route starts emitting literal tags; the
-    // model is never told to emit them — usesReasoningTagMiddleware in
-    // models.ts stays false for it.
+    // system prompt never asks any model to emit them.
     "minimax-m3.1-flash": wrapLanguageModel({
       model: gatewayModel("minimax-m3.1-flash"),
       middleware: extractReasoningMiddleware({ tagName: "think" }),

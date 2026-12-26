@@ -22,7 +22,6 @@ import {
   supportsImageGenConfig,
   supportsPdfInput,
   supportsToolCalling,
-  usesReasoningTagMiddleware,
   validateVideoGenSetting,
 } from "../models";
 import { myProvider } from "../providers";
@@ -314,21 +313,6 @@ describe("newly added models", () => {
     }
   );
 
-  it("strips <think> tags only for the OpenAI additions", () => {
-    expect(usesReasoningTagMiddleware("gpt-6.1-terra")).toBe(true);
-    // MiniMax is wrapped in providers.ts as a no-op guard, never prompted.
-    expect(usesReasoningTagMiddleware("minimax-m3.1-flash")).toBe(false);
-    expect(usesReasoningTagMiddleware("gpt-6.1-sol")).toBe(true);
-    expect(usesReasoningTagMiddleware("gpt-6-astra")).toBe(true);
-    expect(usesReasoningTagMiddleware("gpt-6.2-sol")).toBe(true);
-    expect(usesReasoningTagMiddleware("gpt-6.2-astra")).toBe(true);
-    expect(usesReasoningTagMiddleware("gpt-6.3-astra")).toBe(true);
-    expect(usesReasoningTagMiddleware("fable-5.2")).toBe(false);
-    expect(usesReasoningTagMiddleware("sonnet-5.5")).toBe(false);
-    expect(usesReasoningTagMiddleware("fable-5.1")).toBe(false);
-    expect(usesReasoningTagMiddleware("haiku-5.5")).toBe(false);
-  });
-
   it("has a picker group label for every model provider", () => {
     const labels: Record<string, unknown> = ru.modelList.providers;
     const providers = chatModels.flatMap((model) =>
@@ -532,8 +516,7 @@ describe("December 2026 models", () => {
       expect(myProvider.languageModel(id).modelId).toBe(gatewayId);
       expect(getModelById(id)?.capabilities?.reasoning).toBe(true);
       expect(getModelById(id)?.capabilities?.attachments).toBe(true);
-      // Native reasoning parts: no <think> tags, no reasoning picker.
-      expect(usesReasoningTagMiddleware(id)).toBe(false);
+      // No reasoning picker.
       expect(getModelById(id)?.thinkingConfig).toBeUndefined();
     }
   );
@@ -803,7 +786,6 @@ describe("late December 2026 text models", () => {
       expect(getModelById(id)?.capabilities?.reasoning).toBe(true);
       expect(getModelById(id)?.capabilities?.attachments).toBe(true);
       expect(supportsToolCalling(id)).toBe(true);
-      expect(usesReasoningTagMiddleware(id)).toBe(false);
       expect(supportsPdfInput(id)).toBe(hasPdfInput);
       expect(getEffortValues(id)).toEqual(effortValues);
     }
