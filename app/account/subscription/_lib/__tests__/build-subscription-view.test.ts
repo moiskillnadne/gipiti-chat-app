@@ -37,12 +37,13 @@ const subscriptionWith = (
 const viewOf = (
   state: ManagedState,
   overrides: Partial<SubscriptionDto> = {},
-  now = NOW
+  now = NOW,
+  pools: BalanceDto | null = balance
 ) => {
   const view = buildSubscriptionView({
     subscription: subscriptionWith(overrides),
     state,
-    balance,
+    balance: pools,
     currencyCode: "RUB",
     minorUnits: 2,
     now,
@@ -79,8 +80,10 @@ describe("buildSubscriptionView", () => {
 
     // Assert
     expect(view.headline.body).not.toContain("спишется");
-    expect(view.headline.body).toContain("на баланс придёт 999,00 ₽");
-    expect(view.cardText).toBe("не привязана");
+    expect(view.headline.body).toBe(
+      "Следующий период стоит 999,00 ₽, и столько же придёт на баланс."
+    );
+    expect(view.cardText).toBe("не указана");
   });
 
   it("names no renewal date in the past", () => {
@@ -123,5 +126,29 @@ describe("buildSubscriptionView", () => {
 
     // Assert
     expect(view.note).toContain("Оплаченный период закончился");
+  });
+
+  it.each([0, -12_550])(
+    "promises nothing to stay with a top-up pool of %i",
+    (topupMinor) => {
+      // Act
+      const view = viewOf("cancelled", { nextPayment: null }, NOW, {
+        ...balance,
+        topup: rub(topupMinor),
+      });
+
+      // Assert
+      expect(view.headline.body).toContain("528,80 ₽ сгорит");
+      expect(view.headline.body).not.toContain("останутся");
+    }
+  );
+
+  it("reads a missing balance as zero", () => {
+    // Act
+    const view = viewOf("cancelled", { nextPayment: null }, NOW, null);
+
+    // Assert
+    expect(view.pool.amountText).toBe("0,00 ₽");
+    expect(view.headline.body).not.toContain("останутся");
   });
 });

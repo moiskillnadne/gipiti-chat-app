@@ -85,11 +85,15 @@ const ensureCatalogPlan = async (): Promise<void> => {
         )
       );
     if (!price) {
-      await db.insert(subscriptionPrice).values({
-        subscriptionId: plan.id,
-        currencyCode: "RUB",
-        price: 99_900,
-      });
+      // Another worker may have added it just now.
+      await db
+        .insert(subscriptionPrice)
+        .values({
+          subscriptionId: plan.id,
+          currencyCode: "RUB",
+          price: 99_900,
+        })
+        .onConflictDoNothing();
     }
   });
 };
@@ -193,8 +197,8 @@ test.describe("Account subscription", () => {
 
     const body = await content(page);
     expect(body).not.toContain("спишется");
-    expect(body).toContain("на баланс придёт 990,00 ₽");
-    expect(body).toContain("не привязана");
+    expect(body).toContain("Следующий период стоит 990,00 ₽");
+    expect(body).toContain("не указана");
   });
 
   test("a late renewal names no date in the past as the next one", async ({
@@ -214,6 +218,64 @@ test.describe("Account subscription", () => {
     expect(body).toContain("Сгорит при продлении");
     expect(body).not.toContain("Продлится");
     expect(body).not.toContain("спишется");
+  });
+
+  test("cancelling a late renewal promises no access and no resume", async ({
+    page,
+  }) => {
+    await page.setViewportSize(DESKTOP);
+    const userId = await seedPaid();
+    const past = new Date("2026-01-10T09:00:00.000Z");
+    await patchSubscription(userId, {
+      currentPeriodStart: new Date("2025-12-10T09:00:00.000Z"),
+      currentPeriodEnd: past,
+      nextBillingDate: past,
+    });
+    await openPage(page, email);
+    const column = page.getByRole("navigation");
+    await expect(column.getByRole("link", { name: "Подписка" })).toContainText(
+      "ждём продления"
+    );
+    expect(await textOf(page, "body")).not.toContain("сгорит 10 января");
+
+    await cancelRow(page).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Оплаченный период закончился");
+    await expect(dialog).not.toContainText("сохранится");
+    await expect(dialog).not.toContainText("возобновить");
+    await dialog.getByRole("button", { name: "Отменить", exact: true }).click();
+    await dialog.getByRole("button", { name: "Пропустить" }).click();
+    await expect(dialog).toContainText("новых списаний не будет");
+    await expect(dialog).not.toContainText("Доступ");
+    await expect(dialog).not.toContainText("Возобновить");
+    await dialog.getByRole("button", { name: "Понятно" }).click();
+
+    await expect(
+      page.getByRole("heading", { name: "Подписка не подключена" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Подписка", level: 1 })
+    ).toBeFocused();
+  });
+
+  test("Back after a cancel leaves no stale column on a phone", async ({
+    page,
+  }) => {
+    await seedPaid();
+    await openPage(page, email);
+    await page.goto("/account");
+    const row = page
+      .getByRole("navigation")
+      .getByRole("link", { name: "Подписка" });
+    await row.click();
+
+    await cancelRow(page).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Отменить", exact: true }).click();
+    await expect(dialog).toContainText("Почему решили отменить?");
+    await page.goBack();
+
+    await expect(row).toContainText("доступ до 15 марта");
   });
 
   test("cancelling and resuming change the page and the column", async ({
@@ -246,6 +308,12 @@ test.describe("Account subscription", () => {
     ).toBeVisible();
     await expect(column).toContainText("доступ до 15 марта");
     await expect(cancelRow(page)).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: "Подписка", level: 1 })
+    ).toBeFocused();
+    await expect(page.getByText("Подписка отменена · доступ до")).toHaveCount(
+      0
+    );
     const body = await content(page);
     expect(body).toContain("Остаток подписки 528,80 ₽ сгорит в эту дату.");
     expect(body).toContain("Дополнительные 909,89 ₽ останутся на балансе.");
@@ -264,8 +332,12 @@ test.describe("Account subscription", () => {
   test("a failed payment can be paid with another card or cancelled", async ({
     page,
   }) => {
+    await page.setViewportSize(DESKTOP);
     await seedPaid({ status: "past_due" });
     await openPage(page, email);
+    await expect(
+      page.getByRole("region", { name: "Платёж не прошёл" })
+    ).toHaveCount(1);
 
     const block = page
       .getByTestId("account-content")
@@ -352,6 +424,7 @@ test.describe("Account subscription", () => {
     await expect(
       page.getByRole("button", { name: "Показать ещё" })
     ).toHaveCount(0);
+    await expect(paymentRows(page).nth(20)).toBeFocused();
     const amounts = await paymentRows(page).allInnerTexts();
     expect(new Set(amounts).size).toBe(23);
   });

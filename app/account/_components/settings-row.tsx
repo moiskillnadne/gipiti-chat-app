@@ -1,12 +1,12 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { cn } from "@/lib/utils";
 
 /** What pressing a row does; a row without an action is static. */
 export type SettingsRowAction =
   | { href: string }
-  | { onClick: () => void }
+  | { onClick: () => void; buttonRef?: Ref<HTMLButtonElement> }
   | {
       formAction: (formData: FormData) => void;
       hiddenFields: Record<string, string>;
@@ -129,7 +129,12 @@ export function SettingsRow({
         </Link>
       )}
       {action && "onClick" in action && (
-        <button className={className} onClick={action.onClick} type="button">
+        <button
+          className={className}
+          onClick={action.onClick}
+          ref={action.buttonRef}
+          type="button"
+        >
           {content}
         </button>
       )}

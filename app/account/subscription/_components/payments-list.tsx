@@ -5,6 +5,11 @@ import { useTranslations } from "@/lib/i18n/translate";
 import { type PaymentLabels, toPaymentRow } from "../_lib/payment-rows";
 import { usePaymentPages } from "./use-payment-pages";
 
+/** A stable callback ref: it runs only when the row appears. */
+const focusOnAttach = (node: HTMLLIElement | null): void => {
+  node?.focus();
+};
+
 export function PaymentsList({
   initialPayments,
   initialCursor,
@@ -16,10 +21,8 @@ export function PaymentsList({
 }) {
   const t = useTranslations("account.subscription.payments");
   const tErrors = useTranslations("errors");
-  const { payments, hasMore, isLoading, errorKey, loadMore } = usePaymentPages(
-    initialPayments,
-    initialCursor
-  );
+  const { payments, hasMore, isLoading, errorKey, loadMore, focusRowId } =
+    usePaymentPages(initialPayments, initialCursor);
   const labels: PaymentLabels = {
     subscription: t("subscription"),
     topup: t("topup"),
@@ -46,7 +49,12 @@ export function PaymentsList({
                 toPaymentRow({ payment, minorUnits, labels, now })
               )
               .map((row) => (
-                <li className="group/row pl-4" key={row.id}>
+                <li
+                  className="group/row -outline-offset-2 pl-4"
+                  key={row.id}
+                  ref={row.id === focusRowId ? focusOnAttach : undefined}
+                  tabIndex={row.id === focusRowId ? -1 : undefined}
+                >
                   <div className="flex min-h-14 items-center gap-2.5 border-rule border-b py-2 pr-4 group-last/row:border-b-0">
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="text-base leading-[1.3]">

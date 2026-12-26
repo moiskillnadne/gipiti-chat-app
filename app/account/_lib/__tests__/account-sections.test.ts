@@ -30,6 +30,7 @@ const rowsFor = (context: Partial<AccountSectionContext>) =>
     subscription: null,
     apiKeys: null,
     spendingText: null,
+    now: new Date("2026-12-26T09:00:00.000Z"),
     t,
     ...context,
   });
@@ -72,6 +73,20 @@ describe("buildAccountSectionGroups", () => {
     expect(row?.value?.text).toBe(text);
     expect(row?.value?.shortText).toBe(shortText);
     expect(row?.href).toBe("/account/subscription");
+  });
+
+  it("announces no date in the past for a late renewal", () => {
+    // Act
+    const row = rowOf(
+      {
+        subscription: subscriptionIn("active"),
+        now: new Date("2027-01-15T00:00:00.000Z"),
+      },
+      "subscription"
+    );
+
+    // Assert
+    expect(row?.value).toEqual({ text: "ждём продления" });
   });
 
   it("marks a failed payment as danger", () => {

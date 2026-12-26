@@ -18,15 +18,16 @@ export function CancelRow({
 }) {
   const t = useTranslations("account.subscription");
   const [isOpen, setIsOpen] = useState(false);
-  const { rememberFocus, restoreFocus } = useReturnFocus();
+  const { openerRef, rememberOpening, restoreFocus } = useReturnFocus();
 
   return (
     <section className="flex flex-col gap-2">
       <SettingsGroup>
         <SettingsRow
           action={{
+            buttonRef: openerRef,
             onClick: () => {
-              rememberFocus();
+              rememberOpening();
               setIsOpen(true);
             },
           }}

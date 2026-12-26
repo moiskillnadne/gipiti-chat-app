@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { getClientDiagnostics, truncateStack } from "@/lib/client-diagnostics";
 import { clientLog } from "@/lib/client-logger";
 import { useTranslations } from "@/lib/i18n/translate";
+import { SectionHeader } from "../_components/section-header";
 
 export default function AccountSubscriptionError({
   error,
@@ -13,7 +14,7 @@ export default function AccountSubscriptionError({
   error: Error & { digest?: string };
   retry: () => void;
 }) {
-  const t = useTranslations("account.subscription.loadError");
+  const t = useTranslations("account.subscription");
 
   useEffect(() => {
     clientLog.error("Account subscription failed to load", {
@@ -25,14 +26,17 @@ export default function AccountSubscriptionError({
   }, [error]);
 
   return (
-    <div
-      className="flex flex-col gap-3 rounded-[16px] border border-rule bg-card p-4"
-      role="alert"
-    >
-      <p className="text-[15px]">{t("title")}</p>
-      <Button onClick={retry} size="lg">
-        {t("retry")}
-      </Button>
+    <div className="flex flex-col gap-6">
+      <SectionHeader title={t("title")} />
+      <div
+        className="flex flex-col gap-3 rounded-[16px] border border-rule bg-card p-4"
+        role="alert"
+      >
+        <p className="text-[15px]">{t("loadError.title")}</p>
+        <Button onClick={retry} size="lg">
+          {t("loadError.retry")}
+        </Button>
+      </div>
     </div>
   );
 }

@@ -9,8 +9,13 @@ export type CancelDialogData = {
   /** Formatted top-up pool remainder (stays on the balance); null when it is not above zero. */
   topupAmount: string | null;
   cardMask: string | null;
-  /** A past-due subscription whose paid period has ended: cancelling closes it at once. */
+  /**
+   * The paid period has ended: a past-due subscription (cancelling closes it at
+   * once) or an `active` one whose renewal has not arrived.
+   */
   isPeriodOver: boolean;
+  /** An `active` subscription whose period ended with no renewal. */
+  isRenewalOverdue: boolean;
 };
 
 /** Server-formatted strings handed to the resume dialog. */

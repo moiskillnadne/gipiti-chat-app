@@ -27,6 +27,9 @@ export const buildManageDialogData = ({
   // A topup pool at or below zero (API debt) has nothing that "stays".
   const topupMinor = balance?.topup.amountMinor ?? 0;
   const { cardMask } = subscription;
+  // The server still calls it active, but there is no access left to promise.
+  const isRenewalOverdue =
+    subscription.state === "active" && periodEnd.getTime() <= now.getTime();
 
   return {
     cancelData: {
@@ -35,11 +38,10 @@ export const buildManageDialogData = ({
       subAmount: formatAmount(balance?.subscription.amountMinor ?? 0),
       topupAmount: topupMinor > 0 ? formatAmount(topupMinor) : null,
       cardMask,
-      isPeriodOver: isPaidPeriodOver({
-        state: subscription.state,
-        periodEnd,
-        now,
-      }),
+      isPeriodOver:
+        isRenewalOverdue ||
+        isPaidPeriodOver({ state: subscription.state, periodEnd, now }),
+      isRenewalOverdue,
     },
     resumeData: { dateFull: periodEndFull, priceText, cardMask },
   };

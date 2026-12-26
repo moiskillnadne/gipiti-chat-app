@@ -24,6 +24,7 @@ export type AccountSectionContext = {
   /** Null when API keys are not on for this user. */
   apiKeys: ApiCardData | null;
   spendingText: string | null;
+  now: Date;
   /** Scoped to the `account` namespace. */
   t: TranslateFn;
 };
@@ -42,6 +43,7 @@ type AccountSection = {
 
 const subscriptionValue = ({
   subscription,
+  now,
   t,
 }: AccountSectionContext): SectionValue => {
   const state = subscription?.state;
@@ -51,7 +53,13 @@ const subscriptionValue = ({
   }
 
   if (subscription && (state === "active" || state === "cancelled")) {
-    const date = formatRuDayMonth(new Date(subscription.currentPeriodEnd));
+    const periodEnd = new Date(subscription.currentPeriodEnd);
+    // The renewal has not arrived: no date in the past is announced.
+    if (state === "active" && periodEnd.getTime() <= now.getTime()) {
+      return { text: t("values.awaitingRenewal") };
+    }
+
+    const date = formatRuDayMonth(periodEnd);
 
     return state === "active"
       ? { text: t("values.renews", { date }), shortText: date }

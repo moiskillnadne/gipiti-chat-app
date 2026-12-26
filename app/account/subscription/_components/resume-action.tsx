@@ -16,16 +16,17 @@ export function ResumeAction({
 }) {
   const t = useTranslations("account.subscription");
   const [isOpen, setIsOpen] = useState(false);
-  const { rememberFocus, restoreFocus } = useReturnFocus();
+  const { openerRef, rememberOpening, restoreFocus } = useReturnFocus();
 
   return (
     <section className="flex flex-col gap-2">
       <button
         className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-ink font-medium text-[15px] text-paper hover:bg-ink-2"
         onClick={() => {
-          rememberFocus();
+          rememberOpening();
           setIsOpen(true);
         }}
+        ref={openerRef}
         type="button"
       >
         <RefreshCw aria-hidden className="size-4" />

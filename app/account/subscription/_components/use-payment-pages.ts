@@ -15,6 +15,8 @@ type PaymentPages = {
   isLoading: boolean;
   errorKey: ApiErrorMessageKey | null;
   loadMore: () => Promise<void>;
+  /** The first row of the last page: it takes the focus the button had. */
+  focusRowId: string | null;
 };
 
 /** The first page comes from the server; further ones are read by cursor. */
@@ -26,6 +28,7 @@ export const usePaymentPages = (
   const [cursor, setCursor] = useState(initialCursor);
   const [isLoading, setIsLoading] = useState(false);
   const [errorKey, setErrorKey] = useState<ApiErrorMessageKey | null>(null);
+  const [focusRowId, setFocusRowId] = useState<string | null>(null);
 
   const loadMore = async (): Promise<void> => {
     if (cursor === null || isLoading) {
@@ -38,7 +41,12 @@ export const usePaymentPages = (
         limit: PAYMENT_HISTORY_LIMIT,
         cursor,
       });
-      setPayments((shown) => appendPayments(shown, page.items));
+      const appended = appendPayments(payments, page.items);
+      // The button goes away with the last page.
+      if (page.nextCursor === null) {
+        setFocusRowId(appended[payments.length]?.id ?? null);
+      }
+      setPayments(appended);
       setCursor(page.nextCursor);
     } catch (error) {
       clientLog.error("Could not load more payments", {
@@ -56,5 +64,6 @@ export const usePaymentPages = (
     isLoading,
     errorKey,
     loadMore,
+    focusRowId,
   };
 };

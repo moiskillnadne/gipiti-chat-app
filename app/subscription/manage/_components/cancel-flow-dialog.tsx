@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -14,6 +13,7 @@ import {
   CancelSurveyStage,
 } from "./cancel-stages";
 import type { CancelDialogData } from "./manage-types";
+import { useRefreshAfterSuccess } from "./use-refresh-after-success";
 
 type CancelStage =
   | { name: "confirm"; isSubmitting: boolean; hasError: boolean }
@@ -40,7 +40,7 @@ export function CancelFlowDialog({
   onOpenChange,
   onCloseAutoFocus,
 }: CancelFlowDialogProps) {
-  const router = useRouter();
+  const { markSucceeded, refreshIfPending } = useRefreshAfterSuccess();
   const isMobile = useIsMobile();
   const t = useTranslations("auth.subscription.manage.cancel");
 
@@ -58,15 +58,12 @@ export function CancelFlowDialog({
         return;
       }
       onOpenChange(false);
-      if (stage.name !== "confirm") {
-        // Cancellation already happened — re-render the page behind the
-        // dialog so it flips to the cancelled state. Deferred until close so
-        // the survey/done steps are not unmounted mid-flow.
-        router.refresh();
-      }
+      // The page behind flips to the cancelled state. Deferred until close so
+      // the survey/done steps are not unmounted mid-flow.
+      refreshIfPending();
       setStage(INITIAL_STAGE);
     },
-    [onOpenChange, router, stage]
+    [onOpenChange, refreshIfPending, stage]
   );
 
   const handleConfirm = useCallback(async () => {
@@ -76,6 +73,7 @@ export function CancelFlowDialog({
       if (!res.ok) {
         throw new Error(`Cancel request failed with status ${res.status}`);
       }
+      markSucceeded();
       // The cancel went through: an unreadable body must not read as a failure.
       const body: unknown = await res.json().catch(() => null);
       setOutcome(parseCancelOutcome(body));
@@ -83,7 +81,7 @@ export function CancelFlowDialog({
     } catch {
       setStage({ name: "confirm", isSubmitting: false, hasError: true });
     }
-  }, []);
+  }, [markSucceeded]);
 
   const handleSurveySubmit = useCallback(
     async (reason: string | null, otherText: string) => {
