@@ -13,6 +13,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import { groupToolRuns } from "@/lib/messages/group-tool-runs";
 import { isHiddenDocumentResult } from "@/lib/messages/hidden-document-result";
 import { getImageRefusalMessage } from "@/lib/messages/image-refusal-message";
+import { getProposedActionId } from "@/lib/messages/integration-data";
 import {
   getInterruptedReason,
   isInterruptedMessage,
@@ -34,6 +35,7 @@ import {
   SourcesContent,
   SourcesTrigger,
 } from "./elements/source";
+import { IntegrationActionCard } from "./integrations/integration-action-card";
 import { MessageActions } from "./message-actions";
 import { MessageAttachments } from "./message-attachments";
 import { MessageEditor } from "./message-editor";
@@ -241,6 +243,7 @@ const PurePreviewMessage = ({
                     p.type === "data-imageGenerationFinish" ||
                     p.type === "data-videoGenerationFinish" ||
                     p.type === "tool-generateImage" ||
+                    getProposedActionId(p) !== null ||
                     (isDocumentToolPart(p) && !isHiddenDocumentResult(p))
                 )) ||
               mode === "edit",
@@ -263,6 +266,17 @@ const PurePreviewMessage = ({
                   isMessageLoading={isLoading}
                   key={part.key}
                   streamStartedAtMs={streamStartedAtMs}
+                />
+              );
+            }
+
+            const proposedActionId = getProposedActionId(part);
+            if (proposedActionId) {
+              return (
+                <IntegrationActionCard
+                  actionId={proposedActionId}
+                  isReadonly={isReadonly}
+                  key={key}
                 />
               );
             }

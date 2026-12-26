@@ -3,6 +3,7 @@ import { createFlagsDiscoveryEndpoint } from "flags/next";
 import {
   isAccountRedesignEnabled,
   isApiKeysEnabled,
+  isIntegrationsEnabled,
   isMemoryEnabled,
   isSignupEnabled,
   isTopupAltPaymentsEnabled,
@@ -13,6 +14,7 @@ export const GET = createFlagsDiscoveryEndpoint(async () =>
   getProviderData({
     isAccountRedesignEnabled,
     isApiKeysEnabled,
+    isIntegrationsEnabled,
     isMemoryEnabled,
     isSignupEnabled,
     isTopupAltPaymentsEnabled,

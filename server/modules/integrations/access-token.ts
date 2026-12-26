@@ -1,0 +1,139 @@
+import type { IntegrationConnection } from "@/server/db/schema";
+import { getIntegrationProvider } from "@/server/modules/integrations/catalog";
+import {
+  type IntegrationCredentials,
+  openCredentials,
+  sealCredentials,
+} from "@/server/modules/integrations/credentials";
+import {
+  TOKEN_REFRESH_LEASE_MS,
+  TOKEN_REFRESH_MARGIN_MS,
+} from "@/server/modules/integrations/integration-config";
+import { IntegrationError } from "@/server/modules/integrations/integration-error";
+import {
+  OAuthRequestError,
+  refreshTokens,
+} from "@/server/modules/integrations/oauth-client";
+import {
+  commitRefreshedTokens,
+  getConnectionOfUser,
+  markNeedsReauth,
+  releaseRefreshLease,
+  takeRefreshLease,
+} from "@/server/modules/integrations/queries/connections";
+
+const REFRESH_WAIT_STEP_MS = 500;
+const REFRESH_WAIT_STEPS = 12;
+
+const isExpiring = (
+  { accessTokenExpiresAt }: IntegrationConnection,
+  marginMs: number
+): boolean =>
+  accessTokenExpiresAt !== null &&
+  accessTokenExpiresAt.getTime() <= Date.now() + marginMs;
+
+const accessTokenOf = (connection: IntegrationConnection): string =>
+  openCredentials(connection.sealedCredentials, connection).accessToken;
+
+/** Another request is refreshing the same tokens: wait for what it stores. */
+const waitForOtherRefresh = async (
+  connection: IntegrationConnection
+): Promise<string> => {
+  for (let step = 0; step < REFRESH_WAIT_STEPS; step++) {
+    await new Promise((resolve) => setTimeout(resolve, REFRESH_WAIT_STEP_MS));
+    const current = await getConnectionOfUser(
+      connection.userId,
+      connection.provider
+    );
+    if (current?.id !== connection.id) {
+      throw new IntegrationError("not_connected");
+    }
+    if (current.status === "needs_reauth") {
+      throw new IntegrationError("needs_reauth");
+    }
+    if (current.tokenVersion !== connection.tokenVersion) {
+      return accessTokenOf(current);
+    }
+  }
+  throw new IntegrationError("unavailable");
+};
+
+const requestNewTokens = async (
+  connection: IntegrationConnection,
+  credentials: IntegrationCredentials,
+  refreshToken: string
+): Promise<string> => {
+  const { tokenVersion } = connection;
+  try {
+    const tokens = await refreshTokens(
+      getIntegrationProvider(connection.provider),
+      {
+        tokenEndpoint: credentials.tokenEndpoint,
+        client: credentials.client,
+        refreshToken,
+      }
+    );
+    const isCommitted = await commitRefreshedTokens({
+      connectionId: connection.id,
+      tokenVersion,
+      sealedCredentials: sealCredentials(
+        {
+          ...credentials,
+          accessToken: tokens.accessToken,
+          // A server that rotates refresh tokens sends a new one.
+          refreshToken: tokens.refreshToken ?? refreshToken,
+        },
+        connection
+      ),
+      accessTokenExpiresAt: tokens.expiresAt,
+    });
+    if (!isCommitted) {
+      console.warn("[integrations] refreshed tokens were not stored", {
+        connectionId: connection.id,
+      });
+    }
+
+    return tokens.accessToken;
+  } catch (error) {
+    if (error instanceof OAuthRequestError && error.code === "grant_rejected") {
+      await markNeedsReauth(connection.id, tokenVersion);
+      throw new IntegrationError("needs_reauth", { cause: error });
+    }
+    await releaseRefreshLease(connection.id);
+    throw new IntegrationError("unavailable", { cause: error });
+  }
+};
+
+/** Renews the access token, whatever its expiry says. */
+export const refreshAccessToken = async (
+  connection: IntegrationConnection
+): Promise<string> => {
+  const credentials = openCredentials(connection.sealedCredentials, connection);
+  const { refreshToken } = credentials;
+  if (!refreshToken) {
+    await markNeedsReauth(connection.id, connection.tokenVersion);
+    throw new IntegrationError("needs_reauth");
+  }
+  const isLeaseTaken = await takeRefreshLease({
+    connectionId: connection.id,
+    tokenVersion: connection.tokenVersion,
+    leaseMs: TOKEN_REFRESH_LEASE_MS,
+  });
+
+  return isLeaseTaken
+    ? await requestNewTokens(connection, credentials, refreshToken)
+    : await waitForOtherRefresh(connection);
+};
+
+/** A token that is good for at least the next request. */
+export const getAccessToken = async (
+  connection: IntegrationConnection
+): Promise<string> => {
+  if (connection.status === "needs_reauth") {
+    throw new IntegrationError("needs_reauth");
+  }
+
+  return isExpiring(connection, TOKEN_REFRESH_MARGIN_MS)
+    ? await refreshAccessToken(connection)
+    : accessTokenOf(connection);
+};

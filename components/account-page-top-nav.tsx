@@ -4,7 +4,7 @@ import { getTranslations } from "@/lib/i18n/translate";
 
 type AccountPageTopNavProps = {
   backHref?: string;
-  currentLabelKey: "promptLibrary" | "subscription";
+  currentLabelKey: "promptLibrary" | "subscription" | "integrations";
 };
 
 export async function AccountPageTopNav({

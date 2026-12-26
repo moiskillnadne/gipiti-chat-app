@@ -38,6 +38,7 @@ const PROTECTED_ROUTE_PATTERNS = [
   /^\/subscription(?:\/(?:manage|usage|verify-email))?$/,
   /^\/manage-subscription$/,
   /^\/api-keys(?:\/docs)?$/,
+  /^\/integrations$/,
   /^\/account(?:\/(?:subscription|spending(?:\/operations)?|api-keys(?:\/docs)?|security))?$/,
 ];
 

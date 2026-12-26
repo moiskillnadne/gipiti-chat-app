@@ -30,6 +30,18 @@ const {
   saveChatMock: vi.fn<(input: object) => Promise<void>>(),
 }));
 
+vi.mock("@/server/http/is-integrations-enabled", () => ({
+  isIntegrationsEnabledForUser: async () => false,
+}));
+vi.mock("@/server/modules/integrations/queries/connections", () => ({
+  listConnectionsOfUser: vi.fn(),
+}));
+vi.mock("@/server/modules/integrations/queries/actions", () => ({
+  listActionsOfUser: vi.fn(),
+}));
+vi.mock("@/server/modules/integrations/get-integration-access", () => ({
+  getIntegrationAccess: vi.fn(),
+}));
 vi.mock(
   "@/server/modules/projects/file-text/load-project-files-context",
   () => ({ loadProjectFilesContext: loadFilesMock })

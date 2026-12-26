@@ -1,6 +1,6 @@
 "use client";
 
-import { Library } from "lucide-react";
+import { Library, Plug } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { User } from "next-auth";
@@ -22,21 +22,27 @@ import { useNewChat } from "@/components/use-new-chat";
 import { MemoryFlagProvider } from "@/contexts/memory-flag-context";
 import { useTranslations } from "@/lib/i18n/translate";
 
+type AppSidebarProps = {
+  user: User | undefined;
+  /** These three come from the server, which knows what is on for the user. */
+  userNav: ReactNode;
+  deleteAllChats: ReactNode;
+  memoryNavItem?: ReactNode;
+  /** Shows the way to the page where services are connected. */
+  isIntegrationsEnabled?: boolean;
+};
+
 export function AppSidebar({
   user,
   userNav,
   deleteAllChats,
+  isIntegrationsEnabled = false,
   memoryNavItem,
-}: {
-  user: User | undefined;
-  /** All three come from the server, which knows what is on for the user. */
-  userNav: ReactNode;
-  deleteAllChats: ReactNode;
-  memoryNavItem?: ReactNode;
-}) {
+}: AppSidebarProps) {
   const t = useTranslations("chat.sidebar");
   const tProjects = useTranslations("projects");
   const tPrompts = useTranslations("promptLibrary");
+  const tIntegrations = useTranslations("integrations");
   const router = useRouter();
   const { setOpenMobile } = useSidebar();
   const openNewChat = useNewChat();
@@ -95,6 +101,20 @@ export function AppSidebar({
                 <span>{tPrompts("managePrompts")}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
+            {isIntegrationsEnabled ? (
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  className="h-9 gap-2.5 rounded-sm px-3 text-[13px] text-ink-2 hover:bg-paper-3 hover:text-ink"
+                  onClick={() => {
+                    setOpenMobile(false);
+                    router.push("/integrations");
+                  }}
+                >
+                  <Plug className="size-3.5" />
+                  <span>{tIntegrations("title")}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ) : null}
             {user ? memoryNavItem : null}
           </SidebarMenu>
         </div>

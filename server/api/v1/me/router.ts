@@ -3,6 +3,7 @@ import { v1 } from "@/server/api/v1/implementer";
 import { meApiKeysRouter } from "@/server/api/v1/me/api-keys/router";
 import { meBillingRouter } from "@/server/api/v1/me/billing/router";
 import { meFavoritePromptsRouter } from "@/server/api/v1/me/favorite-prompts/router";
+import { meIntegrationsRouter } from "@/server/api/v1/me/integrations/router";
 import { loadMe } from "@/server/api/v1/me/load-me";
 import { meQuizzesRouter } from "@/server/api/v1/me/quizzes/router";
 import { meSubscriptionRouter } from "@/server/api/v1/me/subscription/router";
@@ -24,4 +25,5 @@ export const meRouter = {
   billing: meBillingRouter,
   subscription: meSubscriptionRouter,
   apiKeys: meApiKeysRouter,
+  integrations: meIntegrationsRouter,
 };

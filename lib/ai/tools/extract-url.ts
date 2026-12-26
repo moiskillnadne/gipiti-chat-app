@@ -11,7 +11,15 @@ import {
   formatExtractedContentForLLM,
 } from "@/lib/search/tavily-client";
 import { chargeUsage } from "@/server/modules/billing/balance";
+import { isOutboundUrlAllowed } from "../outbound-url-policy";
 import { reserveLookup, SEARCH_REFUSAL, type SearchGate } from "./search-gate";
+
+/** The tool output when the chat holds private data; see `outbound-url-policy.ts`. */
+const URL_REFUSAL = {
+  error:
+    "Not opened: this chat has data from the user's connected services, so only links the user typed can be opened. Nothing was requested or charged. If the page is needed, ask the user to send the link themselves.",
+  results: [],
+};
 
 export const extractUrl = ({
   session,
@@ -51,6 +59,9 @@ Do NOT use this tool for:
         .describe("Maximum content length per URL in characters"),
     }),
     execute: async ({ urls, maxContentLength = 5000 }) => {
+      if (!urls.every(isOutboundUrlAllowed)) {
+        return URL_REFUSAL;
+      }
       const reservation = await reserveLookup(gate, {
         feeUsd: SEARCH_COST_USD.basic,
         resultTokens: Math.ceil(

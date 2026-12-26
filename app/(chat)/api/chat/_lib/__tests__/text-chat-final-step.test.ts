@@ -19,6 +19,12 @@ const { modelHolder } = vi.hoisted(() => ({
   modelHolder: { current: undefined as MockLanguageModelV4 | undefined },
 }));
 
+vi.mock("@/server/modules/integrations/find-tools", () => ({
+  findTools: vi.fn(),
+}));
+vi.mock("@/server/modules/integrations/call-tool", () => ({
+  callIntegrationTool: vi.fn(),
+}));
 vi.mock(
   "@/server/modules/projects/file-text/read-project-file-content",
   () => ({ readProjectFileContent: vi.fn() })
