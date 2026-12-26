@@ -9,6 +9,8 @@ import { FactRow } from "./fact-row";
 
 type FactListProps = {
   facts: MemoryFactDto[];
+  /** How many the memory holds: an editor may outlive its fact. */
+  count: number;
   now: Date;
   /** The card that takes a row's place, or null to keep the row. */
   renderEditor: (fact: MemoryFactDto) => ReactNode;
@@ -20,6 +22,7 @@ type FactListProps = {
 /** What is remembered, with how it gets there and the way to clear it. */
 export function FactList({
   facts,
+  count,
   now,
   renderEditor,
   onEdit,
@@ -33,7 +36,7 @@ export function FactList({
       <section className="flex flex-col gap-0.5">
         <h2 className="flex items-baseline gap-2 pb-0.5 font-medium font-mono text-[11px] text-ink-3 uppercase tracking-[0.08em]">
           {t("listHeading")}
-          <span className="tracking-normal">{facts.length}</span>
+          <span className="tracking-normal">{count}</span>
         </h2>
         <ul className="divide-y divide-rule">
           {facts.map((fact) => (
@@ -54,7 +57,6 @@ export function FactList({
         <p className="text-[13px] text-ink-3 leading-normal">{t("hint")}</p>
         <button
           className="-ml-4 h-11 rounded-[12px] px-4 font-medium text-[15px] text-danger-ink hover:bg-danger-soft"
-          data-memory-clear
           onClick={(event) => onClear(event.currentTarget)}
           type="button"
         >

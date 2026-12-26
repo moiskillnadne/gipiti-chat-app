@@ -11,7 +11,10 @@ import { loadMemoryPageData } from "./_lib/load-memory-page-data";
 export default async function MemoryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ project?: string; scope?: string }>;
+  searchParams: Promise<{
+    project?: string | string[];
+    scope?: string | string[];
+  }>;
 }) {
   const session = await auth();
 
@@ -23,7 +26,10 @@ export default async function MemoryPage({
   }
 
   const selection = readMemorySelection(await searchParams);
-  if (selection.projectId !== null && !isValidUUID(selection.projectId)) {
+  if (
+    !selection ||
+    (selection.projectId !== null && !isValidUUID(selection.projectId))
+  ) {
     notFound();
   }
   const data = await loadMemoryPageData(selection.projectId);

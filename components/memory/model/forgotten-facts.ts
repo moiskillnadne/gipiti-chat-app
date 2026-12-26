@@ -9,11 +9,16 @@ export type ForgottenFacts = {
   hide: (factId: string) => void;
   restore: (factId: string) => void;
   /** Sends the delete, once per fact; restores it when that fails. */
-  send: (factId: string) => Promise<"done" | "failed" | "already_sent">;
+  send: (factId: string) => Promise<SendOutcome>;
 };
 
+export type SendOutcome =
+  | { status: "done" | "already_sent" }
+  | { status: "failed"; error: unknown };
+
 export const createForgottenFacts = (
-  deleteFact: (factId: string) => Promise<boolean>
+  /** Resolves once the fact is gone, rejects with why it is not. */
+  deleteFact: (factId: string) => Promise<void>
 ): ForgottenFacts => {
   let hidden: ReadonlySet<string> = new Set();
   const sent = new Set<string>();
@@ -42,16 +47,17 @@ export const createForgottenFacts = (
     restore,
     send: async (factId) => {
       if (sent.has(factId)) {
-        return "already_sent";
+        return { status: "already_sent" };
       }
       sent.add(factId);
-      const isDone = await deleteFact(factId).catch(() => false);
-      if (!isDone) {
+      try {
+        await deleteFact(factId);
+      } catch (error) {
         sent.delete(factId);
         restore(factId);
-        return "failed";
+        return { status: "failed", error };
       }
-      return "done";
+      return { status: "done" };
     },
   };
 };

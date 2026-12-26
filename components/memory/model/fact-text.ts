@@ -11,8 +11,17 @@ export const normalizeFactText = (text: string): string =>
 export const countFactText = (text: string): number =>
   [...normalizeFactText(text)].length;
 
-export const isSavableFactText = (text: string): boolean => {
-  const length = countFactText(text);
+// What the server's comparison of two facts throws away (`toComparableFact`).
+const INVISIBLE = /[\u00ad\u200b-\u200d\ufeff]/g;
+const TRAILING_PUNCTUATION = /[.!;\s]+$/;
 
-  return length > 0 && length <= MAX_FACT_LENGTH;
-};
+/** False for a text of invisible characters or full stops alone. */
+export const saysSomething = (text: string): boolean =>
+  text
+    .normalize("NFKC")
+    .replace(INVISIBLE, "")
+    .replace(TRAILING_PUNCTUATION, "")
+    .trim() !== "";
+
+export const isSavableFactText = (text: string): boolean =>
+  saysSomething(text) && countFactText(text) <= MAX_FACT_LENGTH;

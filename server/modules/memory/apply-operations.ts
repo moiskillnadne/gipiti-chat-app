@@ -40,8 +40,8 @@ export type ApplyInput = {
   memoryEditedAt: Date | null;
   /** The facts the model was shown. */
   shownFacts: readonly MemoryFact[];
-  /** The changes left out because the user wrote during the pass. */
-  onDropped?: (operations: readonly AcceptedOperation[]) => void;
+  /** What is written instead, when the user wrote during the pass. */
+  onUserWrite?: (operations: readonly AcceptedOperation[]) => void;
   /** `Chat.project_left_at` as the pass read it. */
   projectLeftAt: Date | null;
   chatId: string;
@@ -125,6 +125,33 @@ const isConflicting = async (
   }
   const hasAdditions = operations.some(({ op }) => op === "add");
   return hasAdditions && texts.size + written.length > MAX_FACTS_PER_PROJECT;
+};
+
+/**
+ * Locks the facts to change, and says when it could not get them all. The
+ * deletion of another chat unlinks its facts in an order of its own, so waiting
+ * for one while holding another could deadlock with it.
+ */
+const isFactBusy = async (
+  { operations, lostFacts }: ApplyInput,
+  tx: DatabaseExecutor
+): Promise<boolean> => {
+  const factIds = [
+    ...lostFacts.map(({ id }) => id),
+    ...operations.flatMap((operation) =>
+      operation.op === "add" ? [] : [operation.factId]
+    ),
+  ];
+  if (factIds.length === 0) {
+    return false;
+  }
+  const locked = await tx
+    .select({ id: memoryFact.id })
+    .from(memoryFact)
+    .where(inArray(memoryFact.id, factIds))
+    .for("update", { skipLocked: true });
+
+  return locked.length < new Set(factIds).size;
 };
 
 const writeFacts = async (
@@ -250,11 +277,7 @@ export const applyOperations = (input: ApplyInput): Promise<ApplyStatus> =>
     if (!isSameTime(locked.editedAt, input.memoryEditedAt)) {
       const factsNow = await listFacts(claim.id, chatId, tx);
       const left = withoutUsersChanges({ ...input, current: factsNow });
-      input.onDropped?.(
-        input.operations.filter(
-          (operation) => !left.operations.includes(operation)
-        )
-      );
+      input.onUserWrite?.(left.operations);
       changes = { ...input, ...left };
     }
     const hasChanges = changes.operations.length + changes.lostFacts.length > 0;
@@ -263,7 +286,10 @@ export const applyOperations = (input: ApplyInput): Promise<ApplyStatus> =>
       if (changes.operations.length > 0 && (await isSourceGone(changes, tx))) {
         return "source_gone";
       }
-      if (await isConflicting(changes, tx)) {
+      if (
+        (await isConflicting(changes, tx)) ||
+        (await isFactBusy(changes, tx))
+      ) {
         return "conflict";
       }
       await writeFacts(changes, tx);

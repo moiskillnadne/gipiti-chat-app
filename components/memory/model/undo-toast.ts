@@ -14,7 +14,7 @@ export type UndoToastStore = {
   subscribe: (listener: () => void) => () => void;
   show: (entry: UndoEntry) => void;
   undo: () => void;
-  /** Ends the chance now; resolves when the commit is done. */
+  /** Ends the chance now; resolves when every commit under way is done. */
   commit: () => Promise<void>;
   hold: (reason: HoldReason) => void;
   release: (reason: HoldReason) => void;
@@ -33,6 +33,7 @@ export const createUndoToastStore = (
   let current: UndoEntry | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const holds = new Set<HoldReason>();
+  const running = new Set<Promise<void>>();
   const listeners = new Set<() => void>();
 
   const set = (entry: UndoEntry | null): void => {
@@ -46,14 +47,27 @@ export const createUndoToastStore = (
     clearTimeout(timer);
     const entry = current;
     if (entry) {
-      holds.clear();
       set(null);
     }
     return entry;
   };
 
-  const commit = async (): Promise<void> => {
-    await take()?.commit?.();
+  /** Starts the commit of `entry` and keeps track of it until it is done. */
+  const run = (entry: UndoEntry | null): void => {
+    const committed = Promise.resolve(entry?.commit?.()).finally(() => {
+      running.delete(committed);
+    });
+    running.add(committed);
+  };
+
+  const settle = async (): Promise<void> => {
+    await Promise.all([...running]);
+  };
+
+  const commit = (): Promise<void> => {
+    holds.clear();
+    run(take());
+    return settle();
   };
 
   const startTimer = (): void => {
@@ -72,11 +86,13 @@ export const createUndoToastStore = (
       };
     },
     show: (entry) => {
-      commit();
+      // The same element stays on screen, so a pointer or focus on it holds on.
+      run(take());
       set(entry);
       startTimer();
     },
     undo: () => {
+      holds.clear();
       take()?.undo();
     },
     commit,

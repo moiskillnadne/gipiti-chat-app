@@ -11,7 +11,7 @@ import {
 } from "vitest";
 
 import { db } from "@/server/db/connection";
-import { chatMemoryState } from "@/server/db/schema";
+import { chatMemoryState, memory } from "@/server/db/schema";
 import { addFact } from "@/server/modules/memory/add-fact";
 import { applyOperations } from "@/server/modules/memory/apply-operations";
 import { clearMemory } from "@/server/modules/memory/clear-memory";
@@ -32,6 +32,7 @@ import {
   type Scene,
   seedFact,
 } from "./seed-memory-data";
+import { waitForBlockedSessions } from "./wait-for-blocked-sessions";
 
 const DELETED = "The supervisor is Irina";
 const NEW = "The thesis draft is due on 20 January";
@@ -235,38 +236,98 @@ describe("a user's write during a pass", () => {
     expect(await textsOf(seeded.memoryId)).toEqual([]);
   });
 
-  it("holds the limit when a pass and an add write at once", async () => {
-    for (let round = 0; round < 5; round += 1) {
-      const seeded = await scene();
-      for (let index = 0; index < 39; index += 1) {
-        await seedFact({ memoryId: seeded.memoryId, text: `Fact ${index}` });
-      }
-      const claim = await claimOf(seeded.memoryId);
-      const state = await readState(seeded.chatId, seeded.memoryId);
-      const shownFacts = await readFacts(seeded.memoryId);
+  it("keeps a merge whole when the user deletes its target", async () => {
+    const seeded = await seedOld();
+    const { userId, memoryId, messageId } = seeded;
+    const otherId = await seedFact({ memoryId, text: "Fridays are busy" });
 
-      const [status, added] = await Promise.all([
-        applyOperations({
-          claim,
-          memoryReadFrom: null,
-          memoryEditedAt: null,
-          shownFacts,
-          projectLeftAt: null,
-          chatId: seeded.chatId,
-          processedThrough: null,
-          dueAt: state.dueAt as Date,
-          coveredThrough: seeded.messageAt,
-          hasMore: false,
-          operations: [addition(seeded.messageId, NEW)],
-          lostFacts: [],
-          sources: new Map([[seeded.messageId, seeded.messageAt]]),
-        }),
-        addFact(seeded, "Typed by the user"),
-      ]);
+    await pass(
+      seeded,
+      () => deleteFact({ userId, factId: otherId }),
+      modelAnswer([
+        { op: "remove", factId: seeded.factId },
+        {
+          op: "update",
+          factId: otherId,
+          text: "Irina is busy on Fridays",
+          sourceMessageId: messageId,
+        },
+      ])
+    );
 
-      expect(status).toBe("applied");
-      expect(["ok", "memory_full"]).toContain(added.status);
-      expect(await readFacts(seeded.memoryId)).toHaveLength(40);
+    expect(await textsOf(memoryId)).toEqual([DELETED]);
+    expect(await readMark(seeded)).toEqual(READ);
+  });
+
+  /** A memory with room for one fact, and a pass ready to add one. */
+  const seedLastPlace = async () => {
+    const seeded = await scene();
+    for (let index = 0; index < 39; index += 1) {
+      await seedFact({ memoryId: seeded.memoryId, text: `Fact ${index}` });
     }
+    const claim = await claimOf(seeded.memoryId);
+    const state = await readState(seeded.chatId, seeded.memoryId);
+    const shownFacts = await readFacts(seeded.memoryId);
+    const apply = () =>
+      applyOperations({
+        claim,
+        memoryReadFrom: null,
+        memoryEditedAt: null,
+        shownFacts,
+        projectLeftAt: null,
+        chatId: seeded.chatId,
+        processedThrough: null,
+        dueAt: state.dueAt as Date,
+        coveredThrough: seeded.messageAt,
+        hasMore: false,
+        operations: [addition(seeded.messageId, NEW)],
+        lostFacts: [],
+        sources: new Map([[seeded.messageId, seeded.messageAt]]),
+      });
+    const type = () => addFact(seeded, "Typed by the user");
+
+    return { ...seeded, apply, type };
+  };
+
+  /** Both wait for the memory's row, and get it in the order they asked. */
+  const inOrder = async <TFirst, TSecond>(
+    memoryId: string,
+    first: () => Promise<TFirst>,
+    second: () => Promise<TSecond>
+  ): Promise<[TFirst, TSecond]> => {
+    let waiting: [Promise<TFirst>, Promise<TSecond>] | undefined;
+    await db.transaction(async (tx) => {
+      await tx
+        .select({ id: memory.id })
+        .from(memory)
+        .where(eq(memory.id, memoryId))
+        .for("update");
+      const running = first();
+      await waitForBlockedSessions(1);
+      waiting = [running, second()];
+      await waitForBlockedSessions(2);
+    });
+    return await Promise.all(waiting as [Promise<TFirst>, Promise<TSecond>]);
+  };
+
+  it("refuses the user's add when the pass takes the last place", async () => {
+    const { memoryId, apply, type } = await seedLastPlace();
+
+    const [status, added] = await inOrder(memoryId, apply, type);
+
+    expect(status).toBe("applied");
+    expect(added.status).toBe("memory_full");
+    expect(await textsOf(memoryId)).toContain(NEW);
+  });
+
+  it("drops the pass's fact when the user takes the last place", async () => {
+    const { memoryId, apply, type } = await seedLastPlace();
+
+    const [added, status] = await inOrder(memoryId, type, apply);
+
+    expect(added.status).toBe("ok");
+    expect(status).toBe("applied");
+    expect(await textsOf(memoryId)).not.toContain(NEW);
+    expect(await readFacts(memoryId)).toHaveLength(40);
   });
 });

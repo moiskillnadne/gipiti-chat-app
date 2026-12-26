@@ -45,6 +45,10 @@ describe("the text of a fact", () => {
     expect(isSavableFactText("a".repeat(240))).toBe(true);
     expect(isSavableFactText("a".repeat(241))).toBe(false);
   });
+
+  it.each([".", " ; ! ", "\u200b\u200c"])("says nothing: %j", (text) => {
+    expect(isSavableFactText(text)).toBe(false);
+  });
 });
 
 describe("the date of a fact", () => {
@@ -110,6 +114,7 @@ describe("the selection in the address", () => {
       projectId: "abc",
       isChosen: true,
     });
+    expect(readMemorySelection({ project: ["a", "b"] })).toBeNull();
     expect(getMemoryHref("abc")).toBe("/memory?project=abc");
     expect(getMemoryHref(null)).toBe("/memory?scope=account");
   });

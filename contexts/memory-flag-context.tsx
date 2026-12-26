@@ -3,8 +3,10 @@
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 
@@ -29,11 +31,11 @@ const MemoryFlagContext = createContext<MemoryFlag>({
  */
 export function MemoryFlagProvider({ children }: { children: ReactNode }) {
   const [isEnabled, setIsEnabled] = useState(false);
+  const enable = useCallback(() => setIsEnabled(true), []);
+  const value = useMemo(() => ({ isEnabled, enable }), [isEnabled, enable]);
 
   return (
-    <MemoryFlagContext.Provider
-      value={{ isEnabled, enable: () => setIsEnabled(true) }}
-    >
+    <MemoryFlagContext.Provider value={value}>
       {children}
     </MemoryFlagContext.Provider>
   );
@@ -44,8 +46,7 @@ export const useIsMemoryEnabled = (): boolean =>
 
 export const useEnableMemoryFlag = (): void => {
   const { enable } = useContext(MemoryFlagContext);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, on mount
   useEffect(() => {
     enable();
-  }, []);
+  }, [enable]);
 };

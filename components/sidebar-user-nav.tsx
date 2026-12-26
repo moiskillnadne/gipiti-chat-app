@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { User } from "next-auth";
 import { signOut, useSession } from "next-auth/react";
+import { undoToast } from "@/components/memory/hooks/memory-stores";
 import {
   OVERFLOW_TOOLTIP_CONTENT_CLASS,
   useOverflowTooltip,
@@ -45,7 +46,7 @@ export function SidebarUserNav({ user }: { user: User }) {
       : t("navigation.planFree");
   const displayName = user.email ?? t("navigation.account");
 
-  const handleSignOut = () => {
+  const handleSignOut = async (): Promise<void> => {
     if (status !== "authenticated") {
       toast({
         type: "error",
@@ -53,7 +54,9 @@ export function SidebarUserNav({ user }: { user: User }) {
       });
       return;
     }
-    signOut({ redirectTo: "/login" });
+    // A fact still waiting for its "undo" must be deleted with the session.
+    await undoToast.commit();
+    await signOut({ redirectTo: "/login" });
   };
 
   return (

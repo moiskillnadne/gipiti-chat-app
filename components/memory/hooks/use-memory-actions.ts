@@ -11,6 +11,7 @@ import type { MemoryDto, MemoryFactDto } from "@/client/shared/api/types";
 import { toast } from "@/components/toast";
 import { useTranslations } from "@/lib/i18n/translate";
 
+import { FOCUS, fallbackFocus, focusSoon } from "../focus";
 import { normalizeFactText } from "../model/fact-text";
 import type { MemoryProjectId } from "../model/scope";
 import { forgottenFacts, undoToast } from "./memory-stores";
@@ -25,7 +26,10 @@ export type SaveResult = "unchanged" | "saved" | "moved" | "gone";
  * Every write of the open memory. A forget still waiting for its undo is sent
  * first, so that the server counts what the screen shows.
  */
-export const useMemoryActions = (projectId: MemoryProjectId) => {
+export const useMemoryActions = (
+  projectId: MemoryProjectId,
+  shown: MemoryDto
+) => {
   const t = useTranslations("memory");
   const { mutate } = useSWRConfig();
   const describeError = useDescribeMemoryError();
@@ -35,6 +39,18 @@ export const useMemoryActions = (projectId: MemoryProjectId) => {
       mutate(getMemoryKey(projectId)),
       mutate(MEMORIES_SWR_KEY),
     ]);
+  };
+
+  /**
+   * Writes into the open memory's cache at once. The cache is empty while the
+   * server's answer is what is shown, so the change then starts from that.
+   */
+  const writeCache = (change: (current: MemoryDto) => MemoryDto): void => {
+    mutate<MemoryDto>(
+      getMemoryKey(projectId),
+      (current) => change(current ?? shown),
+      { revalidate: false }
+    );
   };
 
   /** A memory that is not on screen is read anew when it is opened. */
@@ -50,24 +66,58 @@ export const useMemoryActions = (projectId: MemoryProjectId) => {
     forgottenFacts.hide(factId);
     undoToast.show({
       message: t("forgotten"),
-      undo: () => forgottenFacts.restore(factId),
+      undo: () => {
+        forgottenFacts.restore(factId);
+        focusSoon(FOCUS.fact(factId), fallbackFocus());
+      },
       commit: async () => {
         const outcome = await forgottenFacts.send(factId);
-        if (outcome === "failed") {
-          showError(new Error("The fact was not forgotten"));
+        if (outcome.status === "failed") {
+          showError(outcome.error);
         }
         await refresh();
       },
     });
   };
 
-  const add = async (text: string): Promise<void> => {
+  const create = async (
+    text: string,
+    target: MemoryProjectId
+  ): Promise<void> => {
     await undoToast.commit();
     await api.memory.facts.create({
       text,
-      ...(projectId && { projectId }),
+      ...(target && { projectId: target }),
     });
+  };
+
+  const add = async (text: string): Promise<void> => {
+    await create(text, projectId);
     await refresh();
+  };
+
+  /** A fact that left the memory while it was edited is written anew. */
+  const addAgain = async ({
+    text,
+    projectId: target,
+  }: FactChange): Promise<SaveResult> => {
+    await create(text, target);
+    if (target !== projectId) {
+      dropCached(target);
+    }
+    refresh();
+
+    return "saved";
+  };
+
+  /** Shows the answer at once, before the memory is read again. */
+  const putIntoCache = (saved: MemoryFactDto, isMoved: boolean): void => {
+    writeCache((current) => ({
+      ...current,
+      items: isMoved
+        ? current.items.filter(({ id }) => id !== saved.id)
+        : current.items.map((item) => (item.id === saved.id ? saved : item)),
+    }));
   };
 
   const save = async (
@@ -80,8 +130,9 @@ export const useMemoryActions = (projectId: MemoryProjectId) => {
       return "unchanged";
     }
     await undoToast.commit();
+    let saved: MemoryFactDto;
     try {
-      await api.memory.facts.update({
+      saved = await api.memory.facts.update({
         factId: fact.id,
         text,
         ...(isMoved && { projectId: change.projectId }),
@@ -91,7 +142,7 @@ export const useMemoryActions = (projectId: MemoryProjectId) => {
         throw error;
       }
       if (getApiErrorReason(error) === "fact_not_found") {
-        await refresh();
+        refresh();
         return "gone";
       }
       // The chosen project is gone: the editor stays, with the list fresh.
@@ -101,7 +152,8 @@ export const useMemoryActions = (projectId: MemoryProjectId) => {
     if (isMoved) {
       dropCached(change.projectId);
     }
-    await refresh();
+    putIntoCache(saved, isMoved);
+    refresh();
     if (!isMoved) {
       return "saved";
     }
@@ -114,8 +166,12 @@ export const useMemoryActions = (projectId: MemoryProjectId) => {
             text: fact.text,
             projectId,
           });
-          dropCached(change.projectId);
-          await refresh();
+          // Either of the two may be the one on screen by now.
+          await Promise.all([
+            refresh(),
+            mutate(getMemoryKey(change.projectId)),
+          ]);
+          focusSoon(FOCUS.fact(fact.id), fallbackFocus());
         } catch (error) {
           showError(error);
         }
@@ -132,30 +188,27 @@ export const useMemoryActions = (projectId: MemoryProjectId) => {
     await refresh();
   };
 
-  const setEnabled = async (
-    current: MemoryDto,
-    isEnabled: boolean
-  ): Promise<void> => {
+  /**
+   * Only `isEnabled` is written into the cache: the answer to the PATCH may be
+   * older than the facts already there.
+   */
+  const setEnabled = async (isEnabled: boolean): Promise<void> => {
+    const show = (value: boolean): void =>
+      writeCache((current) => ({ ...current, isEnabled: value }));
+    show(isEnabled);
     try {
-      await mutate(
-        getMemoryKey(projectId),
-        api.memory.update({
-          query: projectId ? { projectId } : {},
-          body: { isEnabled },
-        }),
-        {
-          optimisticData: { ...current, isEnabled },
-          rollbackOnError: true,
-          revalidate: false,
-        }
-      );
-      await mutate(MEMORIES_SWR_KEY);
+      await api.memory.update({
+        query: projectId ? { projectId } : {},
+        body: { isEnabled },
+      });
     } catch (error) {
+      show(!isEnabled);
       showError(error);
     }
+    await refresh();
   };
 
-  return { forget, add, save, clear, setEnabled };
+  return { forget, add, addAgain, save, clear, setEnabled };
 };
 
 export type MemoryActions = ReturnType<typeof useMemoryActions>;

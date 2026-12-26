@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 
+import { getApiErrorCode } from "@/client/shared/api/errors";
 import type {
   MemoriesDto,
   MemoryDto,
@@ -10,7 +11,6 @@ import type {
 import { LoadError } from "@/components/projects/list/load-states";
 import { SidebarToggle } from "@/components/sidebar-toggle";
 import { useSidebar } from "@/components/ui/sidebar";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 
@@ -48,9 +48,19 @@ const useSendOnLeave = ({ projectId, isChosen }: MemorySelection): void => {
     const send = (): void => {
       undoToast.commit();
     };
+    // A hidden tab may be closed with no further event: the undo is given up.
+    const sendWhenHidden = (): void => {
+      if (document.visibilityState === "hidden") {
+        send();
+      }
+    };
     window.addEventListener("pagehide", send);
+    document.addEventListener("visibilitychange", sendWhenHidden);
 
-    return () => window.removeEventListener("pagehide", send);
+    return () => {
+      window.removeEventListener("pagehide", send);
+      document.removeEventListener("visibilitychange", sendWhenHidden);
+    };
   }, []);
 };
 
@@ -59,8 +69,8 @@ export function MemoryScreen({ selection, initial, now }: MemoryScreenProps) {
   const { open } = useSidebar();
   const { projectId, isChosen } = selection;
   const data = useMemoryData(projectId, initial);
-  const { data: memory, error } = data.memory;
-  const projects = data.projects.data ?? [];
+  const memory = data.memory.data ?? initial.memory;
+  const projects = data.projects.data ?? initial.projects;
   // An archived project is in no list, so it comes on its own.
   const project =
     projects.find(({ id }) => id === projectId) ?? initial.project;
@@ -71,13 +81,11 @@ export function MemoryScreen({ selection, initial, now }: MemoryScreenProps) {
   const list = buildMemoryList(
     data.memories.data ?? initial.memories,
     projects,
-    memory
-      ? {
-          projectId,
-          isEnabled: memory.isEnabled,
-          factCount: data.facts.length,
-        }
-      : null
+    { projectId, isEnabled: memory.isEnabled, factCount: data.facts.length }
+  );
+  // Gone, or switched off for the account. Offline, what is shown stays.
+  const isRefused = ["NOT_FOUND", "FORBIDDEN"].includes(
+    getApiErrorCode(data.memory.error) ?? ""
   );
   const name = project?.name ?? t("account");
   useSendOnLeave(selection);
@@ -119,30 +127,27 @@ export function MemoryScreen({ selection, initial, now }: MemoryScreenProps) {
                 "flex min-w-0 flex-col gap-5 px-4 pt-2 md:flex-[2_1_420px] md:px-0 md:pt-0",
                 isChosen ? "max-md:flex-1" : "max-md:hidden"
               )}
+              data-memory-panel
+              tabIndex={-1}
             >
               <h2 className="font-normal text-[22px] text-ink leading-tight tracking-[-0.01em] [overflow-wrap:anywhere] max-md:hidden">
                 {name}
               </h2>
-              {memory ? (
-                <MemoryPanel
-                  accountFactCount={list.account.factCount}
-                  facts={data.facts}
-                  key={projectId ?? "account"}
-                  memory={memory}
-                  now={new Date(now)}
-                  projectId={projectId}
-                  projects={targets}
-                />
-              ) : error ? (
+              {isRefused ? (
                 <LoadError
                   message={t("loadFailed")}
                   onRetry={() => data.memory.mutate()}
                 />
-              ) : (
-                <output aria-label={t("loading")}>
-                  <Skeleton className="h-40 w-full rounded-[14px]" />
-                </output>
-              )}
+              ) : null}
+              <MemoryPanel
+                accountFactCount={list.account.factCount}
+                facts={data.facts}
+                key={projectId ?? "account"}
+                memory={memory}
+                now={new Date(now)}
+                projectId={projectId}
+                projects={targets}
+              />
             </section>
           </div>
         </div>

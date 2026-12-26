@@ -17,9 +17,13 @@ import { ClearMemoryDialog } from "./clear-memory-dialog";
 import { EmptyMemory } from "./empty-memory";
 import { InlineFactEditor, SheetFactEditor } from "./fact-editor";
 import { FactList } from "./fact-list";
-import { FOCUS, focusSoon } from "./focus";
+import { FOCUS, fallbackFocus, focusSoon } from "./focus";
 import { undoToast } from "./hooks/memory-stores";
-import { useMemoryActions } from "./hooks/use-memory-actions";
+import {
+  type FactChange,
+  type SaveResult,
+  useMemoryActions,
+} from "./hooks/use-memory-actions";
 import { MemorySwitch } from "./memory-switch";
 import { getMemoryHref, type MemoryProjectId } from "./model/scope";
 
@@ -34,6 +38,8 @@ type MemoryPanelProps = {
   now: Date;
 };
 
+type Edited = { fact: MemoryFactDto; index: number; isGone: boolean };
+
 export function MemoryPanel({
   projectId,
   memory,
@@ -43,30 +49,43 @@ export function MemoryPanel({
   now,
 }: MemoryPanelProps) {
   const t = useTranslations("memory");
-  const actions = useMemoryActions(projectId);
+  const actions = useMemoryActions(projectId, memory);
   const isNarrow = useIsNarrow();
-  const [editedId, setEditedId] = useState<string | null>(null);
+  // The fact as the editor was opened on it, kept if it leaves the memory.
+  const [edited, setEdited] = useState<Edited | null>(null);
+  const [isSwitching, setIsSwitching] = useState(false);
   const [isClearOpen, setIsClearOpen] = useState(false);
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  const editedFact = facts.find(({ id }) => id === editedId);
+  const editedRef = useRef<string | null>(null);
+  editedRef.current = edited?.fact.id ?? null;
+  const isGone = Boolean(
+    edited &&
+      (edited.isGone || !memory.items.some(({ id }) => id === edited.fact.id))
+  );
+  // The editor stays where the row was, also when the row is gone.
+  const listed =
+    edited && isGone && !facts.some(({ id }) => id === edited.fact.id)
+      ? facts.toSpliced(edited.index, 0, edited.fact)
+      : facts;
 
-  const closeEditor = (): void => {
-    const factId = editedId;
-    setEditedId(null);
-    if (factId) {
-      focusSoon(FOCUS.fact(factId));
+  /** Closes the editor if it is still this fact's; says whether it was. */
+  const closeEditorOf = (factId: string): boolean => {
+    if (editedRef.current !== factId) {
+      return false;
     }
+    setEdited(null);
+    return true;
   };
 
   const forget = (factId: string, isByKeyboard: boolean): void => {
     const index = facts.findIndex(({ id }) => id === factId);
     const neighbour = facts[index + 1] ?? facts[index - 1];
-    setEditedId(null);
+    closeEditorOf(factId);
     actions.forget(factId);
     focusSoon(
       isByKeyboard ? FOCUS.undo : null,
       neighbour ? FOCUS.fact(neighbour.id) : null,
-      FOCUS.addField
+      fallbackFocus()
     );
   };
 
@@ -75,33 +94,50 @@ export function MemoryPanel({
     projectId,
     projects,
     now,
-    onSave: (change: Parameters<typeof actions.save>[1]) =>
-      actions.save(fact, change),
-    onSaved: (result: Awaited<ReturnType<typeof actions.save>>) => {
-      setEditedId(null);
-      focusSoon(
-        result === "moved" ? FOCUS.undo : FOCUS.fact(fact.id),
-        FOCUS.addField
-      );
+    isGone,
+    onSave: (change: FactChange) =>
+      isGone ? actions.addAgain(change) : actions.save(fact, change),
+    onSaved: (result: SaveResult) => {
+      if (result === "gone") {
+        setEdited((current) => current && { ...current, isGone: true });
+        return;
+      }
+      if (closeEditorOf(fact.id)) {
+        focusSoon(
+          result === "moved" ? FOCUS.undo : FOCUS.fact(fact.id),
+          fallbackFocus()
+        );
+      }
     },
-    onCancel: closeEditor,
+    onCancel: () => {
+      closeEditorOf(fact.id);
+      focusSoon(FOCUS.fact(fact.id), fallbackFocus());
+    },
     onForget: (isByKeyboard: boolean) => forget(fact.id, isByKeyboard),
   });
 
+  const toggle = async (isOn: boolean): Promise<void> => {
+    setIsSwitching(true);
+    await actions.setEnabled(isOn);
+    setIsSwitching(false);
+  };
+
   const clear = async (): Promise<void> => {
     await actions.clear();
+    setEdited(null);
     setIsClearOpen(false);
     // The button that opened the dialog has left with the facts.
     returnFocusRef.current = null;
-    focusSoon(FOCUS.addField);
+    focusSoon(fallbackFocus());
   };
 
   return (
     <>
       <MemorySwitch
         isOn={memory.isEnabled}
+        isPending={isSwitching}
         isProject={projectId !== null}
-        onChange={(isOn) => actions.setEnabled(memory, isOn)}
+        onChange={toggle}
       />
       {projectId && accountFactCount > 0 ? (
         <Link
@@ -123,36 +159,38 @@ export function MemoryPanel({
         limit={memory.limit}
         onAdd={actions.add}
       />
-      {facts.length === 0 ? (
+      {listed.length === 0 ? (
         <EmptyMemory
           isEnabled={memory.isEnabled}
           isProject={projectId !== null}
         />
       ) : (
         <FactList
-          facts={facts}
+          count={facts.length}
+          facts={listed}
           now={now}
           onClear={(button) => {
             returnFocusRef.current = button;
             setIsClearOpen(true);
           }}
           onEdit={(factId, button) => {
+            const index = facts.findIndex(({ id }) => id === factId);
             undoToast.commit();
             returnFocusRef.current = button;
-            setEditedId(factId);
+            setEdited({ fact: facts[index], index, isGone: false });
           }}
           onForget={forget}
           renderEditor={(fact) =>
-            fact.id === editedId && isNarrow === false ? (
-              <InlineFactEditor {...editorProps(fact)} />
+            fact.id === edited?.fact.id && isNarrow === false ? (
+              <InlineFactEditor {...editorProps(edited.fact)} />
             ) : null
           }
         />
       )}
-      {editedFact && isNarrow ? (
+      {edited && isNarrow ? (
         <SheetFactEditor
-          {...editorProps(editedFact)}
-          key={editedFact.id}
+          {...editorProps(edited.fact)}
+          key={edited.fact.id}
           returnFocusRef={returnFocusRef}
         />
       ) : null}

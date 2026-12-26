@@ -19,6 +19,8 @@ type FactEditorFieldsProps = {
   /** Where a fact may be moved to. */
   projects: ProjectDto[];
   now: Date;
+  /** The fact left the memory while it was being edited. */
+  isGone: boolean;
   textRef?: RefObject<HTMLTextAreaElement>;
 };
 
@@ -27,6 +29,7 @@ export function FactEditorFields({
   draft,
   projects,
   now,
+  isGone,
   textRef,
 }: FactEditorFieldsProps) {
   const t = useTranslations("memory");
@@ -56,33 +59,38 @@ export function FactEditorFields({
         </legend>
         <label className={RADIO_ROW_CLASS}>
           <input
-            checked={draft.target === null}
+            checked={draft.isForAccount}
             className="m-0 size-5 accent-ink"
             name={scopeName}
-            onChange={() => draft.setTarget(null)}
+            onChange={() => draft.setIsForAccount(true)}
             type="radio"
           />
           {t("whereAccount")}
         </label>
-        {projects.length > 0 ? (
+        {projects.length > 0 || !draft.isForAccount ? (
           <label className={RADIO_ROW_CLASS}>
             <input
-              checked={draft.target !== null}
+              checked={!draft.isForAccount}
               className="m-0 size-5 accent-ink"
               name={scopeName}
-              onChange={() => draft.setTarget(projects[0]?.id ?? null)}
+              onChange={() => draft.setIsForAccount(false)}
               type="radio"
             />
             {t("whereProject")}
           </label>
         ) : null}
-        {draft.target === null ? null : (
+        {draft.isForAccount ? null : (
           <select
             aria-label={t("projectLabel")}
             className="mt-0.5 ml-8 h-11 min-w-0 rounded-[12px] border border-rule bg-card px-3 text-base text-ink md:text-[15px]"
-            onChange={(event) => draft.setTarget(event.target.value)}
-            value={draft.target}
+            onChange={(event) => draft.setChosenId(event.target.value)}
+            value={draft.chosenProjectId ?? ""}
           >
+            {draft.chosenProjectId === null ? (
+              <option disabled value="">
+                {t("chooseProject")}
+              </option>
+            ) : null}
             {projects.map((project) => (
               <option key={project.id} value={project.id}>
                 {project.name}
@@ -91,20 +99,26 @@ export function FactEditorFields({
           </select>
         )}
       </fieldset>
-      <div className="flex flex-col gap-1 text-[13px] text-ink-3 leading-normal">
-        <p className="[overflow-wrap:anywhere]">
-          {describeFactSource(fact, now, t)}.{" "}
-          {fact.sourceChat ? (
-            <Link
-              className="text-ink underline underline-offset-[3px]"
-              href={`/chat/${fact.sourceChat.id}`}
-            >
-              {t("openChat")}
-            </Link>
-          ) : null}
+      {isGone ? (
+        <p className="text-[13px] text-ink-2 leading-normal" role="alert">
+          {t("factGone")}
         </p>
-        <p>{t("editedNote")}</p>
-      </div>
+      ) : (
+        <div className="flex flex-col gap-1 text-[13px] text-ink-3 leading-normal">
+          <p className="[overflow-wrap:anywhere]">
+            {describeFactSource(fact, now, t)}.{" "}
+            {fact.sourceChat ? (
+              <Link
+                className="items-center text-ink underline underline-offset-[3px] [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11"
+                href={`/chat/${fact.sourceChat.id}`}
+              >
+                {t("openChat")}
+              </Link>
+            ) : null}
+          </p>
+          <p>{t("editedNote")}</p>
+        </div>
+      )}
       {draft.error ? (
         <p className="text-[13px] text-danger-ink" role="alert">
           {draft.error}

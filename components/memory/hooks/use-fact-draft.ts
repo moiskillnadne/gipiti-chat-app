@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { MemoryFactDto } from "@/client/shared/api/types";
+import type { MemoryFactDto, ProjectDto } from "@/client/shared/api/types";
 
 import { isSavableFactText } from "../model/fact-text";
 import type { MemoryProjectId } from "../model/scope";
@@ -11,20 +11,33 @@ import type { FactChange, SaveResult } from "./use-memory-actions";
 export const useFactDraft = ({
   fact,
   projectId,
+  projects,
   onSave,
   onSaved,
 }: {
   fact: MemoryFactDto;
   projectId: MemoryProjectId;
+  projects: ProjectDto[];
   onSave: (change: FactChange) => Promise<SaveResult>;
   onSaved: (result: SaveResult) => void;
 }) => {
   const describeError = useDescribeMemoryError();
   const [text, setText] = useState(fact.text);
-  const [target, setTarget] = useState<MemoryProjectId>(projectId);
+  const [isForAccount, setIsForAccount] = useState(projectId === null);
+  // Kept while "all chats" is chosen, so that going back finds it again.
+  const [chosenId, setChosenId] = useState(
+    () => projectId ?? projects[0]?.id ?? null
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canSave = !isSaving && isSavableFactText(text);
+  // A chosen project that was deleted meanwhile is no choice.
+  const chosenProjectId = projects.some(({ id }) => id === chosenId)
+    ? chosenId
+    : null;
+  const canSave =
+    !isSaving &&
+    isSavableFactText(text) &&
+    (isForAccount || chosenProjectId !== null);
 
   const save = async (): Promise<void> => {
     if (!canSave) {
@@ -33,7 +46,15 @@ export const useFactDraft = ({
     setIsSaving(true);
     setError(null);
     try {
-      onSaved(await onSave({ text, projectId: target }));
+      const result = await onSave({
+        text,
+        projectId: isForAccount ? null : chosenProjectId,
+      });
+      // The editor closes, unless the fact turned out to be gone.
+      if (result === "gone") {
+        setIsSaving(false);
+      }
+      onSaved(result);
     } catch (failure) {
       setError(describeError(failure));
       setIsSaving(false);
@@ -43,8 +64,10 @@ export const useFactDraft = ({
   return {
     text,
     setText,
-    target,
-    setTarget,
+    isForAccount,
+    setIsForAccount,
+    chosenProjectId,
+    setChosenId,
     isSaving,
     canSave,
     error,

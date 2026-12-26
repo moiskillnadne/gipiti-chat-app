@@ -11,6 +11,7 @@ import {
   countFactText,
   isSavableFactText,
   MAX_FACT_LENGTH,
+  saysSomething,
 } from "./model/fact-text";
 
 type AddFactFormProps = {
@@ -52,11 +53,15 @@ export function AddFactForm({
       setIsSaving(false);
     }
   };
-  const message = isFull
-    ? t("full", { count: factCount, limit })
-    : isTooLong
-      ? t("tooLong", { limit: MAX_FACT_LENGTH })
-      : error;
+  const isWordless = text.trim() !== "" && !saysSomething(text);
+  let message = error;
+  if (isFull) {
+    message = t("full", { count: factCount, limit });
+  } else if (isTooLong) {
+    message = t("tooLong", { limit: MAX_FACT_LENGTH });
+  } else if (isWordless) {
+    message = t("wordless");
+  }
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>
@@ -80,7 +85,7 @@ export function AddFactForm({
           aria-describedby={message ? messageId : undefined}
           aria-label={t("addLabel")}
           autoComplete="off"
-          className="h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3 disabled:cursor-not-allowed md:h-10"
+          className="h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3 disabled:cursor-not-allowed md:h-10 [@media(pointer:coarse)]:h-11"
           data-memory-add
           disabled={isFull}
           onChange={(event) => {
@@ -96,7 +101,7 @@ export function AddFactForm({
         <button
           aria-label={t("addSend")}
           className={cn(
-            "flex size-11 shrink-0 items-center justify-center rounded-full md:size-10",
+            "flex size-11 shrink-0 items-center justify-center rounded-full md:size-10 [@media(pointer:coarse)]:size-11",
             canSend ? "bg-ink text-white" : "bg-paper-2 text-ink-3"
           )}
           disabled={!canSend}

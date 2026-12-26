@@ -26,6 +26,7 @@ export const DOMAIN_API_ERROR_MESSAGE_KEYS = {
   memoryFull: "api.memoryFull",
   factExists: "api.factExists",
   memoryProjectGone: "api.memoryProjectGone",
+  memoryInvalidText: "api.memoryInvalidText",
   paymentAlreadySubscribed: "api.paymentAlreadySubscribed",
   paymentInvalidPlan: "api.paymentInvalidPlan",
   paymentRetry: "api.paymentRetry",

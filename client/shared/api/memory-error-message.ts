@@ -19,6 +19,12 @@ export const getMemoryErrorMessage = (error: unknown): ErrorMessage | null => {
       values: {},
     };
   }
+  if (code === "BAD_REQUEST" && reason === "invalid_text") {
+    return {
+      key: DOMAIN_API_ERROR_MESSAGE_KEYS.memoryInvalidText,
+      values: {},
+    };
+  }
   if (code !== "CONFLICT") {
     return null;
   }

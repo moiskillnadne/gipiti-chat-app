@@ -79,6 +79,45 @@ describe("the toast with undo", () => {
     expect(shown.commit).toHaveBeenCalledTimes(1);
   });
 
+  it("stays held when another entry takes the place under the pointer", async () => {
+    const store = createUndoToastStore(DELAY);
+    const second = entry("second");
+    store.show(entry("first"));
+    store.hold("hover");
+
+    store.show(second);
+    await vi.advanceTimersByTimeAsync(DELAY * 10);
+    expect(second.commit).not.toHaveBeenCalled();
+    store.release("hover");
+    await vi.advanceTimersByTimeAsync(DELAY);
+
+    expect(second.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not done while a commit that the timer started is still running", async () => {
+    const store = createUndoToastStore(DELAY);
+    let finish: () => void = vi.fn();
+    store.show({
+      ...entry(),
+      commit: () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    });
+    await vi.advanceTimersByTimeAsync(DELAY);
+    let isDone = false;
+
+    const committed = store.commit().then(() => {
+      isDone = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(isDone).toBe(false);
+    finish();
+    await committed;
+
+    expect(isDone).toBe(true);
+  });
+
   it("tells its readers", () => {
     const store = createUndoToastStore(DELAY);
     const listener = vi.fn();
@@ -103,25 +142,26 @@ describe("the forgotten facts", () => {
   });
 
   it("sends one delete per fact and keeps it hidden after", async () => {
-    const deleteFact = vi.fn().mockResolvedValue(true);
+    const deleteFact = vi.fn().mockResolvedValue(undefined);
     const facts = createForgottenFacts(deleteFact);
     facts.hide("a");
 
     const outcomes = await Promise.all([facts.send("a"), facts.send("a")]);
 
-    expect(outcomes).toEqual(["done", "already_sent"]);
+    expect(outcomes).toEqual([{ status: "done" }, { status: "already_sent" }]);
     expect(deleteFact).toHaveBeenCalledExactlyOnceWith("a");
     expect([...facts.getSnapshot()]).toEqual(["a"]);
   });
 
-  it.each([
-    ["refused", () => Promise.resolve(false)],
-    ["lost", () => Promise.reject(new TypeError("offline"))],
-  ])("shows the fact again when the delete is %s", async (_name, answer) => {
-    const facts = createForgottenFacts(answer);
+  it("shows the fact again, with the reason, when the delete fails", async () => {
+    const offline = new TypeError("offline");
+    const facts = createForgottenFacts(() => Promise.reject(offline));
     facts.hide("a");
 
-    expect(await facts.send("a")).toBe("failed");
+    expect(await facts.send("a")).toEqual({
+      status: "failed",
+      error: offline,
+    });
     expect([...facts.getSnapshot()]).toEqual([]);
   });
 });

@@ -197,11 +197,11 @@ const runChatPass = async (
       AbortSignal.timeout(MODEL_CALL_TIMEOUT_MS),
     ]),
   });
-  let dropped: readonly unknown[] = [];
+  let written = accepted;
   const status = await applyOperations({
     ...write,
-    onDropped: (operations) => {
-      dropped = operations;
+    onUserWrite: (operations) => {
+      written = [...operations];
     },
     operations: accepted,
     sources: new Map(
@@ -219,10 +219,7 @@ const runChatPass = async (
 
   return {
     outcome: status,
-    ...(status === "applied" &&
-      countOperations(
-        accepted.filter((operation) => !dropped.includes(operation))
-      )),
+    ...(status === "applied" && countOperations(written)),
     ...removedBy(status),
     rejected: countReasons(rejected),
     ...usage,

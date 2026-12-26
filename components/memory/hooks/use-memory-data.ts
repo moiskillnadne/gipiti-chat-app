@@ -54,6 +54,8 @@ export const useMemoryData = (
     memories,
     projects,
     memory,
-    facts: memory.data?.items.filter(({ id }) => !hidden.has(id)) ?? [],
+    facts: (memory.data ?? initial.memory).items.filter(
+      ({ id }) => !hidden.has(id)
+    ),
   };
 };

@@ -18,6 +18,7 @@ export type FactEditorProps = {
   projectId: MemoryProjectId;
   projects: ProjectDto[];
   now: Date;
+  isGone: boolean;
   onSave: (change: FactChange) => Promise<SaveResult>;
   onSaved: (result: SaveResult) => void;
   onCancel: () => void;
@@ -57,14 +58,14 @@ export function InlineFactEditor(props: FactEditorProps) {
       <FactEditorFields {...props} draft={draft} textRef={textRef} />
       <div className="flex flex-wrap items-center gap-2.5">
         <Button
-          className="h-10 rounded-[12px]!"
+          className="h-10 rounded-[12px]! [@media(pointer:coarse)]:h-11"
           disabled={!draft.canSave}
           type="submit"
         >
           {t("save")}
         </Button>
         <Button
-          className="h-10 rounded-[12px]!"
+          className="h-10 rounded-[12px]! [@media(pointer:coarse)]:h-11"
           onClick={props.onCancel}
           type="button"
           variant="outline"
@@ -72,14 +73,16 @@ export function InlineFactEditor(props: FactEditorProps) {
           {t("cancel")}
         </Button>
         <span className="flex-1" />
-        <Button
-          className="h-10 rounded-[12px]! text-danger-ink hover:text-danger-ink"
-          onClick={(event) => props.onForget(event.detail === 0)}
-          type="button"
-          variant="ghost"
-        >
-          {t("forget")}
-        </Button>
+        {props.isGone ? null : (
+          <Button
+            className="h-10 rounded-[12px]! text-danger-ink hover:text-danger-ink [@media(pointer:coarse)]:h-11"
+            onClick={(event) => props.onForget(event.detail === 0)}
+            type="button"
+            variant="ghost"
+          >
+            {t("forget")}
+          </Button>
+        )}
       </div>
     </form>
   );
@@ -117,17 +120,19 @@ export function SheetFactEditor({
         <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto px-4 pb-4">
           <FactEditorFields {...props} draft={draft} />
         </div>
-        <div className="grid grid-cols-2 gap-2.5 px-4 pt-2 pb-[var(--sheet-bottom-space)]">
+        <div className="flex gap-2.5 px-4 pt-2 pb-[var(--sheet-bottom-space)]">
+          {props.isGone ? null : (
+            <Button
+              className="h-12 flex-1 rounded-[14px]!"
+              onClick={(event) => props.onForget(event.detail === 0)}
+              type="button"
+              variant="outline"
+            >
+              {t("forget")}
+            </Button>
+          )}
           <Button
-            className="h-12 rounded-[14px]!"
-            onClick={(event) => props.onForget(event.detail === 0)}
-            type="button"
-            variant="outline"
-          >
-            {t("forget")}
-          </Button>
-          <Button
-            className="h-12 rounded-[14px]!"
+            className="h-12 flex-1 rounded-[14px]!"
             disabled={!draft.canSave}
             type="submit"
           >

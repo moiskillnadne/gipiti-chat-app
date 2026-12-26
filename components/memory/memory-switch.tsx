@@ -8,11 +8,18 @@ import { cn } from "@/lib/utils";
 type MemorySwitchProps = {
   isOn: boolean;
   isProject: boolean;
+  /** A change is on its way: presses are ignored, the focus stays. */
+  isPending: boolean;
   onChange: (isOn: boolean) => void;
 };
 
 /** "Remember from chats" of one memory, with what that means right now. */
-export function MemorySwitch({ isOn, isProject, onChange }: MemorySwitchProps) {
+export function MemorySwitch({
+  isOn,
+  isProject,
+  isPending,
+  onChange,
+}: MemorySwitchProps) {
   const t = useTranslations("memory");
   const labelId = useId();
   const hintId = useId();
@@ -34,9 +41,14 @@ export function MemorySwitch({ isOn, isProject, onChange }: MemorySwitchProps) {
       <button
         aria-checked={isOn}
         aria-describedby={hintId}
+        aria-disabled={isPending}
         aria-labelledby={labelId}
         className="-my-2 flex h-11 w-12 shrink-0 items-center rounded-full focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
-        onClick={() => onChange(!isOn)}
+        onClick={() => {
+          if (!isPending) {
+            onChange(!isOn);
+          }
+        }}
         role="switch"
         type="button"
       >

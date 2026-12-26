@@ -10,14 +10,21 @@ export type MemorySelection = {
   isChosen: boolean;
 };
 
+/** Null for an address that names no one memory (`?project=` given twice). */
 export const readMemorySelection = ({
   project,
   scope,
 }: {
-  project?: string;
-  scope?: string;
-}): MemorySelection => ({
-  // Ids are compared as the API writes them.
-  projectId: project?.toLowerCase() ?? null,
-  isChosen: project !== undefined || scope === "account",
-});
+  project?: string | string[];
+  scope?: string | string[];
+}): MemorySelection | null => {
+  if (Array.isArray(project)) {
+    return null;
+  }
+
+  return {
+    // Ids are compared as the API writes them.
+    projectId: project?.toLowerCase() ?? null,
+    isChosen: project !== undefined || scope === "account",
+  };
+};
