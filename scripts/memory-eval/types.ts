@@ -65,7 +65,6 @@ export const storedFact = (
   text,
   kind: "fact",
   origin: "chat",
-  hasLostSource: false,
   ...overrides,
 });
 

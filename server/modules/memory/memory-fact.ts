@@ -16,8 +16,6 @@ export type MemoryFact = {
   kind: FactKind;
   /** "user": written or edited by the user, never changed by the extraction. */
   origin: "chat" | "user";
-  /** The message the fact came from was deleted or rewritten. */
-  hasLostSource: boolean;
 };
 
 export type ReferencedFact = MemoryFact & { ref: string };

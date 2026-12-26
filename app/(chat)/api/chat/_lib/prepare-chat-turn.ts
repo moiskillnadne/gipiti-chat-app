@@ -16,6 +16,7 @@ import { ChatSDKError } from "@/lib/errors";
 import { isInterruptedMessage } from "@/lib/messages/interrupted";
 import type { ChatMessage } from "@/lib/types";
 import { generateUUID } from "@/lib/utils";
+import { scheduleMessageMemoryPass } from "@/server/http/schedule-memory-pass";
 import { checkTurnBalance } from "@/server/modules/billing/turn-balance";
 import { createStreamId } from "@/server/modules/chat/queries/create-stream-id";
 import { getMessagesByChatId } from "@/server/modules/chat/queries/get-messages-by-chat-id";
@@ -307,6 +308,19 @@ export async function prepareChatTurn(
     message.id,
     newMessageCreatedAt
   );
+
+  if (resolveChatMode(model) === "text") {
+    scheduleMessageMemoryPass({
+      userId,
+      chatId: id,
+      // A project picked for one turn does not own the chat or its memory.
+      projectId:
+        projectCandidate?.source === "selected"
+          ? null
+          : (turnProject?.id ?? null),
+      messageAt: userMessageCreatedAt,
+    });
+  }
 
   const secondsSincePreviousTurn = getSecondsSincePreviousMessage(
     messagesFromDb,

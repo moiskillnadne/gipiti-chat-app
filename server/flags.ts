@@ -76,3 +76,16 @@ export const isVoiceInputEnabled = flag<boolean, UserEntities>({
   identify: identifyUser,
   adapter: vercelAdapter(),
 });
+
+export const isMemoryEnabled = flag<boolean, UserEntities>({
+  key: "isMemoryEnabled",
+  description: "Controls whether GIPITI remembers facts from project chats",
+  // Fail closed: nothing is read until the owner allowlists a user.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});

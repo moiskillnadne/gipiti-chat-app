@@ -12,14 +12,12 @@ const build = (): ReturnType<typeof buildExtractionPrompt> =>
         text: "Научрук проверяет по пятницам",
         kind: "person",
         origin: "user",
-        hasLostSource: false,
       },
       {
         id: "b",
         text: "Опрос на 200 человек",
         kind: "decision",
         origin: "chat",
-        hasLostSource: true,
       },
     ],
     lines: [
@@ -36,13 +34,13 @@ const build = (): ReturnType<typeof buildExtractionPrompt> =>
   });
 
 describe("buildExtractionPrompt", () => {
-  it("numbers the facts and marks user-written and sourceless ones", () => {
+  it("numbers the facts and marks user-written ones", () => {
     const { prompt } = build();
 
     expect(prompt).toContain('"ref":"f1"');
     expect(prompt).toContain('"writtenByUser":true');
     expect(prompt).toContain('"ref":"f2"');
-    expect(prompt).toContain('"sourceLost":true');
+    expect(prompt.match(/writtenByUser/g)).toHaveLength(1);
   });
 
   it("dates messages in Moscow time", () => {

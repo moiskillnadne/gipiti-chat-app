@@ -29,7 +29,6 @@ const fact = (
   text,
   kind: "fact",
   origin: "chat",
-  hasLostSource: false,
   ...overrides,
 });
 
@@ -159,19 +158,20 @@ describe("validateOperations", () => {
     ]);
   });
 
-  it("removes without a quote only a fact that lost its source", () => {
-    // Act
+  it("removes only with a quote of a new user message", () => {
     const result = validate(
       [
-        { op: "remove", factId: "f1", evidence: null },
-        { op: "remove", factId: "f2", evidence: null },
+        {
+          op: "remove",
+          factId: "f1",
+          evidence: { messageRef: "m3", quote: "про срок" },
+        },
       ],
-      [fact("a", "Есть источник"), fact("b", "Нет", { hasLostSource: true })]
+      [fact("a", "Первый")]
     );
 
-    // Assert
-    expect(result.accepted).toEqual([{ op: "remove", factId: "b" }]);
-    expect(reasonsOf(result)).toEqual(["missing_evidence"]);
+    expect(result.accepted).toEqual([]);
+    expect(reasonsOf(result)).toEqual(["context_message"]);
   });
 
   it("counts the removals of the same answer towards the limit", () => {

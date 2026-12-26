@@ -8,6 +8,7 @@ import {
   type LookupRefusalReason,
 } from "@/lib/messages/refused-lookup";
 import { getRunTitleKey } from "@/lib/messages/run-title";
+import { summarizeReasoning } from "@/lib/messages/summarize-reasoning";
 import {
   isToolStateRunning,
   isToolStepActive,
@@ -73,24 +74,9 @@ type StepDescriptor = {
 };
 
 const TOOL_PART_PREFIX = "tool-";
-const FIRST_SENTENCE = /^.*?[.!?](\s|$)/;
-const SUMMARY_MAX_LEN = 160;
 
 const isToolPart = (part: AnyPart): boolean =>
   part.type.startsWith(TOOL_PART_PREFIX);
-
-const summarizeReasoning = (text: string): string => {
-  const trimmed = text.trim().replace(/\s+/g, " ");
-  if (!trimmed) {
-    return "";
-  }
-  const sentenceMatch = trimmed.match(FIRST_SENTENCE);
-  const candidate = sentenceMatch ? sentenceMatch[0].trim() : trimmed;
-  if (candidate.length <= SUMMARY_MAX_LEN) {
-    return candidate;
-  }
-  return `${candidate.slice(0, SUMMARY_MAX_LEN - 1).trimEnd()}…`;
-};
 
 const sourcesFromWebSearch = (
   // biome-ignore lint/suspicious/noExplicitAny: tool output type is per-tool

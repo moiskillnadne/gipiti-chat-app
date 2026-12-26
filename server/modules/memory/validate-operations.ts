@@ -18,7 +18,6 @@ export type RejectionReason =
   | "unknown_fact"
   | "user_fact"
   | "repeated_fact"
-  | "missing_evidence"
   | "unknown_message"
   | "context_message"
   | "not_user_message"
@@ -98,7 +97,8 @@ const checkEvidence = (
     : { reason: "quote_not_found" };
 };
 
-const toComparableFact = (text: string): string =>
+/** Two facts with the same form say the same. */
+export const toComparableFact = (text: string): string =>
   normalizeForComparison(text).replace(TRAILING_PUNCTUATION, "");
 
 const checkText = (
@@ -193,15 +193,10 @@ const runChecks = (
         reject("replacement_rejected");
         continue;
       }
-      // A fact whose source message is gone needs no quote.
-      if (!fact.hasLostSource) {
-        const source = operation.evidence
-          ? checkEvidence(operation.evidence, lines)
-          : { reason: "missing_evidence" as const };
-        if ("reason" in source) {
-          reject(source.reason);
-          continue;
-        }
+      const source = checkEvidence(operation.evidence, lines);
+      if ("reason" in source) {
+        reject(source.reason);
+        continue;
       }
       changedFactIds.add(fact.id);
       knownTexts.delete(toComparableFact(fact.text));
@@ -253,9 +248,7 @@ const findUnsafeRemovals = (
   );
   return operations.filter(
     (operation) =>
-      operation.op === "remove" &&
-      operation.evidence !== null &&
-      failedRefs.has(operation.evidence.messageRef)
+      operation.op === "remove" && failedRefs.has(operation.evidence.messageRef)
   );
 };
 
