@@ -321,6 +321,35 @@ describe("a two-step text turn is charged", () => {
     });
   });
 
+  it("with the memory fact counts in the [chat-cache] line", async () => {
+    // Arrange
+    const infoSpy = vi.spyOn(console, "info");
+    infoSpy.mockClear();
+    modelHolder.current = buildTwoStepModel({});
+    const ctx = buildContext();
+    ctx.memory = {
+      account: { records: '{"kind":"fact","text":"SECRET"}', count: 1 },
+      project: { records: "", count: 0 },
+      isRememberingOff: false,
+      isSnapshotReused: true,
+    };
+
+    // Act
+    await runTextChat(ctx, buildWriter().writer);
+    await ctx.turnSettlement.promise;
+
+    // Assert
+    const logged = infoSpy.mock.calls.find(
+      ([tag]) => tag === "[chat-cache]"
+    )?.[1];
+    expect(logged).toMatchObject({
+      accountFactCount: 1,
+      projectFactCount: 0,
+      isMemorySnapshotReused: true,
+    });
+    expect(JSON.stringify(logged)).not.toContain("SECRET");
+  });
+
   it("the same amount, without token sums, when the cache summary throws", async () => {
     // Arrange
     summarizeCacheUsageOverride.current = () => {
