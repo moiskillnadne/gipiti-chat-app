@@ -171,6 +171,25 @@ describe("a styled deck", () => {
     expect(await readSlide(zip, 2)).toContain('type="slidenum"');
   });
 
+  it("draws a centred list without markers, each item on its own line", async () => {
+    const bullets = ["Один", "Два"];
+
+    const { zip } = await build({
+      slides: [
+        { ...list, bullets },
+        { ...list, bullets, align: "center" },
+      ],
+    });
+    const [left, centred] = await Promise.all(
+      [1, 2].map((number) => readPart(zip, `ppt/slides/slide${number}.xml`))
+    );
+
+    expect(left).toContain("<a:buChar");
+    expect(centred).not.toContain("<a:buChar");
+    const gap = centred.slice(centred.indexOf("Один"), centred.indexOf("Два"));
+    expect(gap).toContain("</a:p>");
+  });
+
   it("aligns the title, the list and the bar", async () => {
     const { zip } = await build({ slides: [{ ...list, align: "center" }] });
 

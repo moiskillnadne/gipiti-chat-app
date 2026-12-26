@@ -78,10 +78,12 @@ const addList = (
   { items, rect, fontSize }: ListBlock,
   look: Look
 ): void => {
+  // Keynote leaves the markers at the left edge when the text is elsewhere.
+  const hasMarkers = !look.align || look.align === "left";
   const paragraphs = items.map((item, index) => ({
     text: item,
     options: {
-      bullet: { indent: BULLET_INDENT_POINTS },
+      ...(hasMarkers ? { bullet: { indent: BULLET_INDENT_POINTS } } : {}),
       breakLine: index < items.length - 1,
       paraSpaceAfter: Math.round(fontSize * PARAGRAPH_SPACING),
     },

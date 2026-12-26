@@ -26,7 +26,8 @@
     "check:characterization-diff": "tsx scripts/check-characterization-diff.ts",
     "api:spec": "tsx scripts/api-spec.ts",
     "models:list": "tsx scripts/fetch-gateway-models.ts",
-    "prompts:sync": "tsx scripts/sync-prompts.ts"
+    "prompts:sync": "tsx scripts/sync-prompts.ts",
+    "memory:eval": "tsx scripts/memory-eval.ts"
   },
   "dependencies": {
     "@ai-sdk/gateway": "4.0.163",
