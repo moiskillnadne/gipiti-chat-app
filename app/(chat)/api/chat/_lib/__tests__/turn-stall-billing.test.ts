@@ -38,6 +38,9 @@ vi.mock("ai", () => ({
   streamText: streamTextMock,
   toUIMessageStream: () => new ReadableStream(),
 }));
+vi.mock("@/lib/ai/pptx-extract", () => ({
+  attachPptxContentForModel: vi.fn((messages) => Promise.resolve(messages)),
+}));
 vi.mock("@/lib/ai/docx-extract", () => ({
   attachDocxContentForModel: attachDocxContentMock,
 }));

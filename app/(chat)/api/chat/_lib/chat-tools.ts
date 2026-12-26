@@ -31,7 +31,8 @@ export function buildChatTools(
     | "webSearchEnabled"
     | "fileProjectId"
   >,
-  latestImageUrl: string | undefined
+  latestImageUrl: string | undefined,
+  latestTemplateUrl?: string
 ): ToolSet | undefined {
   return supportsToolCalling(ctx.model)
     ? withSafeToolErrors(
@@ -79,6 +80,7 @@ export function buildChatTools(
           generatePptx: generatePptx({
             userId: ctx.userId,
             chatId: ctx.chatId,
+            templateUrl: latestTemplateUrl,
           }),
           // Always last, and only in chats of a project.
           ...(ctx.fileProjectId

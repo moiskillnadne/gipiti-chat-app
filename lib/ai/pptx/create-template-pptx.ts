@@ -9,6 +9,7 @@ import { type Deck, MAX_OUTPUT_PAGES } from "./deck-schema";
 import { addChart, addTable } from "./draw-blocks";
 import { planPages, type SlidePage } from "./plan-pages";
 import { sanitizeDeck, toXmlSafeText } from "./sanitize-text";
+import { TemplateFitError } from "./template-errors";
 import {
   createTemplateDesigner,
   type TemplateDesign,
@@ -20,14 +21,6 @@ import { assembleOnTemplate, describeTemplate } from "./template-worker";
 
 /** The fonts of the theme the file ends up in. */
 const THEME_FONT = "+mn-lt";
-
-/** The deck does not go onto this template. */
-export class TemplateFitError extends Error {
-  constructor() {
-    super("The deck takes too many slides on this template");
-    this.name = "TemplateFitError";
-  }
-}
 
 type TemplatePage = {
   page: SlidePage;

@@ -2,26 +2,49 @@ import { asSchema } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // vi.mock is hoisted above imports, so the mocks it references must be too.
-const { putMock, saveDocumentMock, createPptxBufferMock } = vi.hoisted(() => ({
+const mocks = vi.hoisted(() => ({
   putMock: vi.fn(),
   saveDocumentMock: vi.fn(),
   createPptxBufferMock: vi.fn(),
+  createTemplatePptxMock: vi.fn(),
+  fetchBytesMock: vi.fn(),
 }));
+const {
+  putMock,
+  saveDocumentMock,
+  createPptxBufferMock,
+  createTemplatePptxMock,
+  fetchBytesMock,
+} = mocks;
 
-vi.mock("@vercel/blob", () => ({ put: putMock }));
+vi.mock("@vercel/blob", () => ({ put: mocks.putMock }));
 vi.mock("@/lib/ai/watermark", () => ({ applyImageWatermark: vi.fn() }));
 vi.mock("@/lib/db/query/document/save-document", () => ({
-  saveDocument: saveDocumentMock,
+  saveDocument: mocks.saveDocumentMock,
 }));
 vi.mock("@/lib/ai/pptx/create-pptx-buffer", () => ({
-  createPptxBuffer: createPptxBufferMock,
+  createPptxBuffer: mocks.createPptxBufferMock,
 }));
+vi.mock("@/lib/ai/pptx/create-template-pptx", () => ({
+  createTemplatePptx: mocks.createTemplatePptxMock,
+}));
+vi.mock(
+  "@/server/modules/uploads/attachment-fetch-policy",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@/server/modules/uploads/attachment-fetch-policy")
+    >()),
+    fetchAttachmentBytes: mocks.fetchBytesMock,
+  })
+);
 
-import type { Deck } from "@/lib/ai/pptx/deck-schema";
+import { type Deck, deckSchema } from "@/lib/ai/pptx/deck-schema";
+import { TemplateFitError } from "@/lib/ai/pptx/template-errors";
+import { DocumentParseError } from "@/server/modules/document-parser/parse-in-worker";
 import { generatePptxTool } from "../generate-pptx";
 
-/** What it took before styling, and the 1,200 characters styling may add. */
-const MAX_TOOL_CHARACTERS = 2362 + 1200;
+/** What it took before styling, and what styling and templates may add. */
+const MAX_TOOL_CHARACTERS = 2362 + 1200 + 300;
 const PPTX_FILENAME = /^generated-.+\.pptx$/;
 
 type ToolExecute = (
@@ -160,5 +183,109 @@ describe("generatePptxTool", () => {
     expect(result.needsFix).toBe(true);
     expect(createPptxBufferMock).not.toHaveBeenCalled();
     expect(putMock).not.toHaveBeenCalled();
+  });
+});
+
+const TEMPLATE_URL = "https://store.public.blob.vercel-storage.com/brand.pptx";
+const TEMPLATE_DECK: Deck = { ...DECK, useTemplate: true };
+
+const runOnTemplate = (
+  deck: Deck,
+  {
+    templateUrl = TEMPLATE_URL,
+    abortSignal = undefined as AbortSignal | undefined,
+  } = {}
+) => {
+  const pptxTool = generatePptxTool({
+    userId: "user-1",
+    chatId: "chat-1",
+    templateUrl: templateUrl || undefined,
+  });
+  return (pptxTool.execute as unknown as ToolExecute)(deck, {
+    toolCallId: "call-1",
+    messages: [],
+    ...(abortSignal ? { abortSignal } : {}),
+  });
+};
+
+describe("generatePptxTool with a template", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    putMock.mockResolvedValue({ url: "https://blob.example/deck.pptx" });
+    fetchBytesMock.mockResolvedValue(new Uint8Array([1]));
+    for (const build of [createPptxBufferMock, createTemplatePptxMock]) {
+      build.mockResolvedValue({
+        buffer: Buffer.from("pptx"),
+        missingImageSlides: [],
+        adjustments: [],
+      });
+    }
+    vi.spyOn(console, "warn").mockImplementation(() => {
+      // The refusals log a warning.
+    });
+  });
+
+  it("builds on the attached file when asked to", async () => {
+    const result = await runOnTemplate(TEMPLATE_DECK);
+
+    expect(result.pptxUrl).toBeDefined();
+    expect(fetchBytesMock).toHaveBeenCalledWith(
+      TEMPLATE_URL,
+      expect.objectContaining({ maxBytes: 10 * 1024 * 1024 })
+    );
+    expect(createTemplatePptxMock).toHaveBeenCalled();
+    expect(createPptxBufferMock).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing when the model does not ask for the template", async () => {
+    await runOnTemplate(DECK);
+
+    expect(fetchBytesMock).not.toHaveBeenCalled();
+    expect(createPptxBufferMock).toHaveBeenCalled();
+  });
+
+  it("builds no ordinary deck when nothing is attached", async () => {
+    const result = await runOnTemplate(TEMPLATE_DECK, { templateUrl: "" });
+
+    expect(result).toMatchObject({ pptxUrl: undefined, needsFix: true });
+    expect(result.content).toContain("no .pptx or .potx file attached");
+    expect(result.content).toContain("Tell the user");
+    expect(createPptxBufferMock).not.toHaveBeenCalled();
+    expect(putMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new DocumentParseError("PresentationRefusedError"), "cannot be used"],
+    [new DocumentParseError("worker"), "could not be read right now"],
+    [new TemplateFitError(), "takes too many slides"],
+  ])("says why %s stopped it", async (error, reason) => {
+    createTemplatePptxMock.mockRejectedValue(error);
+
+    const result = await runOnTemplate(TEMPLATE_DECK);
+
+    expect(result.content).toContain(reason);
+    expect(result.pptxUrl).toBeUndefined();
+    expect(createPptxBufferMock).not.toHaveBeenCalled();
+  });
+
+  it("hands the turn's stop on and reports nothing", async () => {
+    const controller = new AbortController();
+    createTemplatePptxMock.mockImplementation(() => {
+      controller.abort();
+      return Promise.reject(new DocumentParseError("aborted"));
+    });
+
+    await expect(
+      runOnTemplate(TEMPLATE_DECK, { abortSignal: controller.signal })
+    ).rejects.toThrow();
+    expect(createTemplatePptxMock.mock.calls[0][1].signal).toBe(
+      controller.signal
+    );
+  });
+
+  it("reads useTemplate written as text", () => {
+    const deck = deckSchema.parse({ ...DECK, useTemplate: "True" });
+
+    expect(deck.useTemplate).toBe(true);
   });
 });

@@ -153,6 +153,14 @@ const toChoice = (value: unknown): unknown => {
   return CHOICE_SYNONYMS[key] ?? key;
 };
 
+const toFlag = (value: unknown): unknown => {
+  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (text === "true" || text === "false") {
+    return text === "true";
+  }
+  return value;
+};
+
 const dropNulls = (items: unknown[]): unknown[] => items.filter(isPresent);
 
 const omitNullKeys = (value: JsonObject): JsonObject =>
@@ -218,6 +226,7 @@ const DECK_STYLE_NORMALIZERS: Record<string, (value: unknown) => unknown> = {
   backgroundColor: toColorText,
   textColor: toColorText,
   font: toStyleText,
+  useTemplate: toFlag,
 };
 
 /** `value` with the fields that have a normalizer rewritten by it. */

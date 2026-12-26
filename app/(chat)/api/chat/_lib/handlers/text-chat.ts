@@ -17,6 +17,7 @@ import {
 import { systemPrompt } from "@/lib/ai/prompts";
 import { myProvider } from "@/lib/ai/providers";
 import { resolveLatestImageUrl } from "@/lib/ai/resolve-latest-image";
+import { resolveLatestTemplateUrl } from "@/lib/ai/resolve-latest-template";
 import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
 import type { AppUsage } from "@/lib/usage";
 import { isGeminiSignatureDebugEnabled } from "@/server/env";
@@ -314,7 +315,11 @@ async function streamTextTurn(
 
   // Models without function calling (Perplexity Sonar — search is built into
   // the model and tool definitions are rejected) run without the app tool set.
-  const chatTools = buildChatTools(ctx, latestImageUrl);
+  const chatTools = buildChatTools(
+    ctx,
+    latestImageUrl,
+    resolveLatestTemplateUrl(ctx.uiMessages)
+  );
 
   // The user stopped before any request was made (e.g. during the preparation
   // above): there is nothing to abort and nothing to bill.
