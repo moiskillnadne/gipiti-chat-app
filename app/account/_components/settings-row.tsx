@@ -16,12 +16,14 @@ export type SettingsRowAction =
 export type SettingsRowProps = {
   icon: ReactNode;
   label: string;
-  description?: string;
+  description?: ReactNode;
   value?: ReactNode;
   valueTone?: "default" | "success" | "danger";
   isDanger?: boolean;
   isCurrent?: boolean;
   isSidebarOnDesktop?: boolean;
+  /** Off for a row that acts in place rather than leading somewhere. */
+  hasChevron?: boolean;
   action?: SettingsRowAction;
 };
 
@@ -46,6 +48,7 @@ export function SettingsRow({
   isDanger = false,
   isCurrent = false,
   isSidebarOnDesktop = false,
+  hasChevron = true,
   action,
 }: SettingsRowProps) {
   const className = cn(
@@ -103,7 +106,7 @@ export function SettingsRow({
             {value}
           </span>
         )}
-        {action && (
+        {action && hasChevron && (
           <ChevronRight
             aria-hidden
             className={cn(

@@ -1,0 +1,322 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, type Page, test } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { encryptOverrides } from "flags";
+import { apiKey, chat } from "@/server/db/schema";
+import {
+  PLAN_CODE_PREFIX,
+  removeAccount,
+  SEED_PASSWORD,
+  seedAccount,
+  signIn,
+  sweepStaleLeftovers,
+  withDatabase,
+} from "./helpers/billing-seed";
+
+const SECURITY_PATH = "/account/security";
+const SECURITY_URL_REGEX = /\/account\/security$/;
+const LOGIN_URL_REGEX = /\/login/;
+const CHAT_URL_REGEX = /\/chat/;
+const VERIFY_URL_REGEX = /\/subscription\/verify-email/;
+const FLAG_COOKIE_NAME = "vercel-flag-overrides";
+const NEW_PASSWORD = "NewPassword456!";
+const PHONE = { width: 375, height: 812 };
+const CHAT_COUNT = 3;
+
+const enableFlags = async (page: Page): Promise<void> => {
+  const value = await encryptOverrides(
+    { isAccountRedesignEnabled: true, isApiKeysEnabled: true },
+    process.env.FLAGS_SECRET
+  );
+  await page
+    .context()
+    .addCookies([{ name: FLAG_COOKIE_NAME, value, url: page.url() }]);
+};
+
+const openSecurity = async (page: Page, email: string): Promise<void> => {
+  await signIn(page, email);
+  await enableFlags(page);
+  await page.goto(SECURITY_PATH);
+  await expect(
+    page.getByRole("heading", { name: "Вход и данные" })
+  ).toBeVisible();
+};
+
+const submitLogin = async (
+  page: Page,
+  email: string,
+  password: string
+): Promise<void> => {
+  await page.goto("/login");
+  await page.locator("#email-display").fill(email);
+  await page.locator("#password-display").fill(password);
+  await page.locator("#password-display").press("Enter");
+};
+
+const openPasswordDialog = async (page: Page) => {
+  await page.getByRole("button", { name: "Сменить пароль" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+
+  return dialog;
+};
+
+const fillPasswords = async (
+  page: Page,
+  current: string,
+  next: string,
+  repeat: string = next
+): Promise<void> => {
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Текущий пароль", { exact: true }).fill(current);
+  await dialog.getByLabel("Новый пароль", { exact: true }).fill(next);
+  await dialog
+    .getByLabel("Повторите новый пароль", { exact: true })
+    .fill(repeat);
+  await dialog.getByRole("button", { name: "Сменить пароль" }).click();
+};
+
+/** Signed in still: the page loads and was not sent to the login. */
+const expectSignedIn = async (page: Page): Promise<void> => {
+  await page.reload();
+  await expect(page).toHaveURL(SECURITY_URL_REGEX);
+  await expect(
+    page.getByRole("heading", { name: "Вход и данные" })
+  ).toBeVisible();
+};
+
+test.describe("Account security", () => {
+  let email = "";
+  let planCode = "";
+
+  test.beforeAll(async () => {
+    await sweepStaleLeftovers();
+  });
+
+  test.beforeEach(async ({ page }) => {
+    const runToken = randomUUID().slice(0, 8);
+    email = `e2e-billing-sec-${runToken}@example.com`;
+    planCode = `${PLAN_CODE_PREFIX}${runToken}`;
+    await page.setViewportSize(PHONE);
+  });
+
+  test.afterEach(async () => {
+    await removeAccount(email, planCode);
+  });
+
+  const seed = async (isEmailVerified = true) =>
+    await seedAccount({
+      email,
+      subscriptionPoolMinor: 0,
+      topupPoolMinor: 1000,
+      isEmailVerified,
+    });
+
+  test("shows the verified address and the documents", async ({ page }) => {
+    await seed();
+    await openSecurity(page, email);
+
+    const content = page.getByTestId("account-content");
+    await expect(content).toContainText(email);
+    await expect(content).toContainText("API-ключи будут отозваны");
+    await expect(content.getByText("Подтверждена")).toBeAttached();
+    await expect(content.getByRole("link", { name: "Оферта" })).toHaveAttribute(
+      "href",
+      "/legal/offer"
+    );
+    await expect(
+      content.getByRole("link", { name: "Политика конфиденциальности" })
+    ).toHaveAttribute("href", "/legal/privacy");
+  });
+
+  test("an unverified address says so and starts the confirmation", async ({
+    page,
+  }) => {
+    await seed(false);
+    await openSecurity(page, email);
+
+    const row = page
+      .getByTestId("account-content")
+      .getByRole("button", { name: "Почта" });
+    await expect(row).toContainText("Не подтверждена");
+    await expect(row).toContainText(email);
+    await row.click();
+    // With no mail service in a local run the send fails with a toast.
+    await expect
+      .poll(async () => {
+        const isOnVerifyPage = VERIFY_URL_REGEX.test(page.url());
+        const toasts = await page.locator("[data-sonner-toast]").count();
+
+        return isOnVerifyPage || toasts > 0;
+      })
+      .toBe(true);
+  });
+
+  test("a wrong current password is an error at the field", async ({
+    page,
+  }) => {
+    await seed();
+    await openSecurity(page, email);
+    const dialog = await openPasswordDialog(page);
+
+    await fillPasswords(page, "Wrong-password-1!", NEW_PASSWORD);
+
+    await expect(dialog).toContainText("Неверный текущий пароль");
+    await expect(
+      dialog.getByLabel("Текущий пароль", { exact: true })
+    ).toBeFocused();
+    await dialog.getByRole("button", { name: "Закрыть" }).click();
+    await expect(
+      page.getByRole("button", { name: "Сменить пароль" })
+    ).toBeFocused();
+    await expectSignedIn(page);
+  });
+
+  test("a weak new password is refused before sending", async ({ page }) => {
+    await seed();
+    await openSecurity(page, email);
+    const dialog = await openPasswordDialog(page);
+    let requestCount = 0;
+    page.on("request", (request) => {
+      if (request.url().includes("/api/v1/auth/password/change")) {
+        requestCount += 1;
+      }
+    });
+
+    await fillPasswords(page, SEED_PASSWORD, "password");
+
+    await expect(dialog.getByRole("alert")).toContainText(
+      "Одна заглавная буква"
+    );
+    expect(requestCount).toBe(0);
+  });
+
+  test("changes the password and stays signed in", async ({
+    page,
+    browser,
+  }) => {
+    await seed();
+    await openSecurity(page, email);
+    const dialog = await openPasswordDialog(page);
+
+    await fillPasswords(page, SEED_PASSWORD, NEW_PASSWORD);
+
+    await expect(page.getByText("Пароль изменён")).toBeVisible();
+    await expect(
+      dialog.getByLabel("Текущий пароль", { exact: true })
+    ).toHaveValue("");
+    await expectSignedIn(page);
+
+    // A context of its own: a request still in flight on this page would set
+    // its cookie again after clearing.
+    const otherContext = await browser.newContext();
+    const otherPage = await otherContext.newPage();
+    await submitLogin(otherPage, email, SEED_PASSWORD);
+    await expect(otherPage.getByTestId("form-error")).toBeVisible();
+    await expect(otherPage).toHaveURL(LOGIN_URL_REGEX);
+    await submitLogin(otherPage, email, NEW_PASSWORD);
+    await expect(otherPage).toHaveURL(CHAT_URL_REGEX);
+    await otherContext.close();
+  });
+
+  test("logs out everywhere and revokes the API keys", async ({
+    page,
+    browser,
+  }) => {
+    const { userId } = await seed();
+    await withDatabase(async (db) => {
+      await db.insert(apiKey).values({
+        userId,
+        name: "E2E key",
+        keyHash: randomUUID().replaceAll("-", "").repeat(2),
+        keyPrefix: "sk-gipiti-abcd",
+        keyLast4: "wxyz",
+      });
+    });
+    const otherContext = await browser.newContext();
+    const otherPage = await otherContext.newPage();
+    await openSecurity(otherPage, email);
+    await openSecurity(page, email);
+
+    await page
+      .getByRole("button", { name: "Выйти на всех устройствах" })
+      .click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText("API-ключи будут отозваны");
+    await dialog.getByRole("button", { name: "Выйти везде" }).click();
+
+    await expect(page).toHaveURL(LOGIN_URL_REGEX);
+    await page.goto("/account");
+    await expect(page).toHaveURL(LOGIN_URL_REGEX);
+    await otherPage.goto(SECURITY_PATH);
+    await expect(otherPage).toHaveURL(LOGIN_URL_REGEX);
+    await otherContext.close();
+
+    const [key] = await withDatabase(
+      async (db) =>
+        await db.select().from(apiKey).where(eq(apiKey.userId, userId))
+    );
+    expect(key.revokedAt).not.toBeNull();
+    expect(key.revokedReason).toBe("logout_all");
+  });
+
+  test("a failed logout everywhere keeps the session", async ({ page }) => {
+    await seed();
+    await openSecurity(page, email);
+    await page.route("**/api/v1/auth/logout-all", (route) =>
+      route.abort("failed")
+    );
+
+    await page
+      .getByRole("button", { name: "Выйти на всех устройствах" })
+      .click();
+    const dialog = page.getByRole("alertdialog");
+    await dialog.getByRole("button", { name: "Выйти везде" }).click();
+
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await dialog.getByRole("button", { name: "Отмена" }).click();
+    await expectSignedIn(page);
+  });
+
+  test("deletes all chats and stays on the page", async ({ page }) => {
+    const { userId } = await seed();
+    await withDatabase(async (db) => {
+      await db.insert(chat).values(
+        Array.from({ length: CHAT_COUNT }, (_, index) => ({
+          id: randomUUID(),
+          title: `E2E chat ${index}`,
+          userId,
+          createdAt: new Date(),
+        }))
+      );
+    });
+    await openSecurity(page, email);
+
+    await page.getByRole("button", { name: "Удалить все чаты" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText("Удалить все чаты?");
+    await dialog.getByRole("button", { name: "Удалить все" }).click();
+
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText("Все чаты успешно удалены")).toBeVisible();
+    await expect(page).toHaveURL(SECURITY_URL_REGEX);
+    const rows = await withDatabase(
+      async (db) => await db.select().from(chat).where(eq(chat.userId, userId))
+    );
+    expect(rows).toHaveLength(0);
+  });
+
+  test("signs out", async ({ page }) => {
+    await seed();
+    await openSecurity(page, email);
+
+    // Until the page has read the session, a press only asks to try again.
+    await expect(async () => {
+      await page.getByRole("button", { name: "Выйти", exact: true }).click();
+      await expect(page).toHaveURL(LOGIN_URL_REGEX, { timeout: 5000 });
+    }).toPass();
+    await page.goto("/account");
+    await expect(page).toHaveURL(LOGIN_URL_REGEX);
+  });
+});

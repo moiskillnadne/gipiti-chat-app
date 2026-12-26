@@ -1,0 +1,64 @@
+"use client";
+
+import { Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+import { useDeleteAllChats } from "@/components/use-delete-all-chats";
+import { useTranslations } from "@/lib/i18n/translate";
+import { SettingsRow } from "../../_components/settings-row";
+import { ConfirmDialog } from "./confirm-dialog";
+import { SecurityGroup } from "./security-group";
+import { useReturnFocus } from "./use-return-focus";
+
+export function DataGroup() {
+  const t = useTranslations("account.security.data");
+  const tSidebar = useTranslations("chat.sidebar");
+  const router = useRouter();
+  const deleteAllChats = useDeleteAllChats();
+  const returnFocus = useReturnFocus();
+  const [isOpen, setIsOpen] = useState(false);
+  const [isPending, setIsPending] = useState(false);
+
+  const open = (): void => {
+    returnFocus.remember();
+    setIsOpen(true);
+  };
+
+  const handleConfirm = async (): Promise<void> => {
+    setIsPending(true);
+    // The hook reports both outcomes with a toast.
+    const areChatsDeleted = await deleteAllChats();
+    setIsPending(false);
+
+    if (areChatsDeleted) {
+      setIsOpen(false);
+      router.refresh();
+    }
+  };
+
+  return (
+    <>
+      <SecurityGroup note={t("note")} title={t("heading")}>
+        <SettingsRow
+          action={{ onClick: open }}
+          hasChevron={false}
+          icon={<Trash2 />}
+          isDanger
+          label={tSidebar("deleteAllChats")}
+        />
+      </SecurityGroup>
+      <ConfirmDialog
+        actionLabel={tSidebar("deleteAllButton")}
+        description={tSidebar("deleteAllDialogDescription")}
+        isDanger
+        isOpen={isOpen}
+        isPending={isPending}
+        onCloseAutoFocus={returnFocus.restore}
+        onConfirm={handleConfirm}
+        onOpenChange={setIsOpen}
+        title={tSidebar("deleteAllDialogTitle")}
+      />
+    </>
+  );
+}
