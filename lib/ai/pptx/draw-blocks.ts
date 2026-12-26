@@ -4,7 +4,7 @@ import type PptxGenJS from "pptxgenjs";
 
 import type { DocumentImage } from "../document-images";
 import { TABLE_CELL_MARGIN } from "./fit-table";
-import type { Alignment, ChartBlock, Rect, TableBlock } from "./plan-pages";
+import type { Alignment, ChartBlock, Rect, TableBlock } from "./plan-context";
 import type { PagePalette } from "./resolve-style";
 
 /** Colours are RRGGBB or the name of a theme colour. */

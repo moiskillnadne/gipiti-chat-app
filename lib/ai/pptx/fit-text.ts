@@ -18,10 +18,28 @@ const UPPERCASE_LETTER = /\p{Lu}/u;
 const WHITESPACE = /\s+/;
 const LINE_BREAK = /\r\n|\r|\n/;
 
+/** How a template sets paragraphs apart; ours when not said. */
+export type Spacing = {
+  /** A multiple of the usual line height. */
+  line: number;
+  /** A line height that does not follow the font size, in points. */
+  linePoints?: number;
+  /** Space around a paragraph: a share of the font size, and points. */
+  share: number;
+  points: number;
+};
+
+export const DEFAULT_SPACING: Spacing = {
+  line: 1,
+  share: PARAGRAPH_SPACING,
+  points: 0,
+};
+
 export type TextBox = {
   /** Width available to the text itself, in inches. */
   width: number;
   height: number;
+  spacing?: Spacing;
 };
 
 export type FontRange = { max: number; min: number };
@@ -88,30 +106,40 @@ export const countWrappedLines = (
 export const lineHeightInches = (fontSize: number): number =>
   (fontSize * LINE_HEIGHT) / POINTS_PER_INCH;
 
+const lineOf = (fontSize: number, { line, linePoints }: Spacing): number =>
+  linePoints === undefined
+    ? lineHeightInches(fontSize) * line
+    : linePoints / POINTS_PER_INCH;
+
+const gapOf = (fontSize: number, { share, points }: Spacing): number =>
+  (fontSize * share + points) / POINTS_PER_INCH;
+
 const paragraphHeight = (
   text: string,
   width: number,
-  fontSize: number
+  fontSize: number,
+  spacing: Spacing = DEFAULT_SPACING
 ): number =>
-  countWrappedLines(text, width, fontSize) * lineHeightInches(fontSize) +
-  (fontSize * PARAGRAPH_SPACING) / POINTS_PER_INCH;
+  countWrappedLines(text, width, fontSize) * lineOf(fontSize, spacing) +
+  gapOf(fontSize, spacing);
 
 /** Estimated height of paragraphs stacked in a box of this width, in inches. */
 export const estimateHeight = (
   items: string[],
   width: number,
-  fontSize: number
+  fontSize: number,
+  spacing?: Spacing
 ): number =>
   items.reduce(
-    (height, item) => height + paragraphHeight(item, width, fontSize),
+    (height, item) => height + paragraphHeight(item, width, fontSize, spacing),
     0
   );
 
 export const fitsBox = (
   text: string,
-  { width, height }: TextBox,
+  { width, height, spacing }: TextBox,
   fontSize: number
-): boolean => paragraphHeight(text, width, fontSize) <= height;
+): boolean => paragraphHeight(text, width, fontSize, spacing) <= height;
 
 /** The largest size in the range at which every list fits its box, else null. */
 export const findFittingSize = (
@@ -121,7 +149,8 @@ export const findFittingSize = (
 ): number | null => {
   for (let size = max; size >= min; size -= FONT_SIZE_STEP) {
     const isFitting = lists.every(
-      (items) => estimateHeight(items, box.width, size) <= box.height
+      (items) =>
+        estimateHeight(items, box.width, size, box.spacing) <= box.height
     );
     if (isFitting) {
       return size;
@@ -140,11 +169,12 @@ export const fitFontSize = (
 /** Longest prefix of an unbroken word that fits the box, at least one glyph. */
 const takeFittingPrefix = (
   word: string,
-  { width, height }: TextBox,
+  { width, height, spacing = DEFAULT_SPACING }: TextBox,
   fontSize: number
 ): number => {
-  const spacing = (fontSize * PARAGRAPH_SPACING) / POINTS_PER_INCH;
-  const lineCount = Math.floor((height - spacing) / lineHeightInches(fontSize));
+  const lineCount = Math.floor(
+    (height - gapOf(fontSize, spacing)) / lineOf(fontSize, spacing)
+  );
   const availableEm =
     (Math.max(1, lineCount) * width * POINTS_PER_INCH) / fontSize;
   let usedEm = 0;
@@ -286,7 +316,7 @@ const paginate = (
   for (const item of items.flatMap((entry) =>
     splitLongText(entry, box, fontSize, maxPages + 1)
   )) {
-    const height = paragraphHeight(item, box.width, fontSize);
+    const height = paragraphHeight(item, box.width, fontSize, box.spacing);
     if (page.length > 0 && usedHeight + height > box.height) {
       pages.push(page);
       page = [];

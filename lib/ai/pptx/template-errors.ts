@@ -5,3 +5,14 @@ export class TemplateFitError extends Error {
     this.name = "TemplateFitError";
   }
 }
+
+/** The turn's time for templates ran out. */
+export class TemplateTimeError extends Error {
+  constructor() {
+    super("The time for building on a template ran out");
+    this.name = "TemplateTimeError";
+  }
+}
+
+/** The largest file a chat is handed back; the worker holds to it too. */
+export const MAX_TEMPLATE_DECK_BYTES = 30 * 1024 * 1024;

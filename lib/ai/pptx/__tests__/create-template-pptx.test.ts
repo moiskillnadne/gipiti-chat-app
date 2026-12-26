@@ -1,3 +1,4 @@
+// biome-ignore-all lint/performance/useTopLevelRegex: patterns read best beside the assertion
 /** The real worker builds on each of the test templates. */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -140,14 +141,17 @@ describe("createTemplatePptx", { timeout: 30_000 }, () => {
     expect(slideXml(entries, 3)).not.toContain("srgbClr");
     expect(slideXml(entries, 3)).not.toContain(" sz=");
     // Comparison: two headings and two bodies.
-    expect(slideXml(entries, 4).match(/<p:ph /g)).toHaveLength(5);
+    // The four places of the columns, the title and the slide number.
+    expect(slideXml(entries, 4).match(/<p:ph /g)).toHaveLength(6);
   });
 
   it("leaves no empty placeholder under a table or chart", async () => {
     const { entries } = await build("corporate-4x3.pptx");
 
     for (const number of [5, 6]) {
-      expect(slideXml(entries, number).match(/<p:ph /g)).toHaveLength(1);
+      // The title and the slide number.
+      expect(slideXml(entries, number).match(/<p:ph /g)).toHaveLength(2);
+      expect(slideXml(entries, number)).toContain('type="sldNum"');
       expect(slideXml(entries, number)).toContain("<p:graphicFrame");
     }
     expect(entries.get("ppt/charts/chart1.xml")).toContain('val="accent1"');
@@ -189,6 +193,12 @@ describe("createTemplatePptx", { timeout: 30_000 }, () => {
       readTemplate("corporate-4x3.pptx"),
       async (zip) => {
         zip.file("ppt/charts/chart1.xml", "<master-chart/>");
+        await editEntry(zip, "ppt/slideMasters/slideMaster1.xml", (xml) =>
+          xml.replace(
+            "</p:spTree>",
+            '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="90" name="c"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm/><a:graphic><a:graphicData><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rIdChart"/></a:graphicData></a:graphic></p:graphicFrame></p:spTree>'
+          )
+        );
         await editEntry(zip, "[Content_Types].xml", (xml) =>
           xml.replace(
             "</Types>",
@@ -212,7 +222,7 @@ describe("createTemplatePptx", { timeout: 30_000 }, () => {
 
     // Assert
     const entries = await readEntries(buffer);
-    expect(entries.get("ppt/charts/chart1.xml")).toBe("<master-chart/>");
+    expect(entries.get("ppt/charts/chart1.xml")).toContain("<master-chart");
     expect(entries.get("ppt/charts/chart2.xml")).toContain("c:barChart");
     expect(await findIntegrityProblems(buffer)).toEqual([]);
   });
@@ -256,9 +266,19 @@ describe("createTemplatePptx", { timeout: 30_000 }, () => {
   it("builds on the master the old slides used", async () => {
     const { entries } = await build("two-masters.pptx");
 
-    expect(entries.get("ppt/slides/_rels/slide3.xml.rels")).toContain(
-      "slideLayout13.xml"
+    const targetOf = (part: string, kind: string): string =>
+      new RegExp(`Target="\\.\\./${kind}s/(${kind}\\d+\\.xml)"`).exec(
+        entries.get(part) ?? ""
+      )?.[1] ?? "";
+    const layout = targetOf("ppt/slides/_rels/slide3.xml.rels", "slideLayout");
+    const master = targetOf(
+      `ppt/slideLayouts/_rels/${layout}.rels`,
+      "slideMaster"
     );
+    const theme = /Target="\.\.\/theme\/(theme\d+\.xml)"/.exec(
+      entries.get(`ppt/slideMasters/_rels/${master}.rels`) ?? ""
+    )?.[1];
+    expect(entries.get(`ppt/theme/${theme}`)).toContain('val="C0392B"');
   });
 
   it("stops with the turn", async () => {

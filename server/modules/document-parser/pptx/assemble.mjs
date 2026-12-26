@@ -3,8 +3,9 @@
 // pptxgenjs: it gives the tables, the charts and a notes master.
 
 import { layoutsOf, openPackage, openPresentation } from "./package.mjs";
-import { typeForExtension, writePackage } from "./package-writer.mjs";
-import { collectParts, scrubbedBytes } from "./prune.mjs";
+import { writePackage } from "./package-writer.mjs";
+import { KINDS } from "./parts.mjs";
+import { collectParts, writeScrubbed } from "./prune.mjs";
 import { buildNotesXml, buildSlideXml } from "./slide-parts.mjs";
 import {
   childrenOf,
@@ -36,6 +37,10 @@ const DROPPED_ELEMENTS = [
   "p:extLst",
 ];
 
+const XLSX_TYPE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const MEDIA_TYPES = { png: "image/png", jpeg: "image/jpeg" };
+
 const relation = (id, type, target) => ({
   id,
   type,
@@ -44,17 +49,30 @@ const relation = (id, type, target) => ({
   target,
 });
 
-/** Adds parts under names nothing else has, compared without case. */
-const createAdder = (parts) => (pattern, part) => {
-  let number = 1;
-  let name = pattern.replace("#", number);
-  while (parts.has(name.toLowerCase())) {
-    number += 1;
-    name = pattern.replace("#", number);
-  }
-  const added = { relations: [], ...part, name };
-  parts.set(name.toLowerCase(), added);
-  return added;
+/**
+ * Gives a part a name nothing else has, compared without case: the number
+ * goes where the pattern has `#`.
+ */
+const createAdder = () => {
+  const taken = new Set();
+  const added = [];
+  const name = (pattern, part) => {
+    let number = 1;
+    let candidate = pattern.replace("#", number);
+    while (taken.has(candidate.toLowerCase())) {
+      if (!pattern.includes("#")) {
+        throw new PresentationRefusedError("name taken");
+      }
+      number += 1;
+      candidate = pattern.replace("#", number);
+    }
+    taken.add(candidate.toLowerCase());
+    const entry = Object.assign(part, { name: candidate });
+    entry.relations ??= [];
+    added.push(entry);
+    return entry;
+  };
+  return { add: name, parts: added };
 };
 
 const unusedId = (relations, prefix) => {
@@ -77,22 +95,22 @@ const toId = (document, name, attributes) => {
   return element;
 };
 
-/** Copies a chart with its workbook, or gives the notes master of our file. */
-const copyPart = (generated, source, add, pattern) =>
-  add(pattern, {
-    contentType: generated.contentTypeOf(source),
-    bytes: generated.get(source).data,
-  });
+/** Copies a part of our own generated file. */
+const copyPart = ({ generated, add }, source, { pattern, contentType }) =>
+  add(pattern, { contentType, bytes: generated.get(source).data });
+
+const copyKind = (context, source, type) =>
+  copyPart(context, source, KINDS.get(`${OFFICE}/relationships/${type}`));
 
 const copyChart = (generated, source, add) => {
-  const chart = copyPart(generated, source, add, "ppt/charts/chart#.xml");
+  const chart = copyKind({ generated, add }, source, "chart");
   chart.relations = generated
     .relsOf(source)
     .filter((item) => item.type === "package" && generated.get(item.target))
     .map((item) => {
-      const workbook = add("ppt/embeddings/Microsoft_Excel_Worksheet#.xlsx", {
-        contentType: typeForExtension("xlsx"),
-        bytes: generated.get(item.target).data,
+      const workbook = copyPart({ generated, add }, item.target, {
+        pattern: "ppt/embeddings/Microsoft_Excel_Worksheet#.xlsx",
+        contentType: XLSX_TYPE,
       });
       return { ...item, target: workbook.name };
     });
@@ -105,15 +123,10 @@ const addOwnNotesMaster = ({ presentation, generated, add }) => {
   if (!generated.get(source)) {
     throw new PresentationRefusedError("no notes master");
   }
-  const master = copyPart(
-    generated,
-    source,
-    add,
-    "ppt/notesMasters/notesMaster#.xml"
-  );
+  const master = copyKind({ generated, add }, source, "notesMaster");
   const themeSource = generated.related(source, "theme");
   if (themeSource) {
-    const theme = copyPart(generated, themeSource, add, "ppt/theme/theme#.xml");
+    const theme = copyKind({ generated, add }, themeSource, "theme");
     master.relations = [relation("rId1", "theme", theme.name)];
   }
   const id = unusedId(presentation.relations, "gn");
@@ -143,14 +156,15 @@ const findNotesMaster = (context) => {
 };
 
 const addSlide = (slide, { pack, generated, add, layouts, notesMaster }) => {
-  if (!layouts.has(slide.layout)) {
+  const layout = layouts.get(slide.layout);
+  if (!layout) {
     throw new PresentationRefusedError("unknown layout");
   }
   const part = add("ppt/slides/slide#.xml", { contentType: SLIDE_TYPE });
-  part.relations = [relation("rId1", "slideLayout", slide.layout)];
+  part.relations = [relation("rId1", "slideLayout", layout.name)];
   for (const image of slide.images) {
     const media = add(`ppt/media/image#.${image.extension}`, {
-      contentType: typeForExtension(image.extension),
+      contentType: MEDIA_TYPES[image.extension],
       bytes: image.data,
     });
     part.relations.push(relation(image.id, "image", media.name));
@@ -191,8 +205,7 @@ const addSlide = (slide, { pack, generated, add, layouts, notesMaster }) => {
 };
 
 /** Fresh document properties: the title, and nothing about who or when. */
-const addProperties = (parts, title) => {
-  const add = createAdder(parts);
+const addProperties = (add, title) => {
   const core = add("docProps/core.xml", {
     contentType: "application/vnd.openxmlformats-package.core-properties+xml",
     bytes: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${escapeXml(title)}</dc:title></cp:coreProperties>`,
@@ -213,6 +226,20 @@ const addProperties = (parts, title) => {
   ];
 };
 
+/** Relationships of kept parts, which lead to the parts' new names. */
+const retarget = (relations, parts) =>
+  relations.map((item) =>
+    item.isExternal
+      ? item
+      : {
+          id: item.id,
+          type: item.type,
+          fullType: item.fullType,
+          isExternal: false,
+          target: parts.get(item.target).name,
+        }
+  );
+
 export const assemblePresentation = async (job) => {
   const template = openPresentation(job.template);
   const { pack, document } = template;
@@ -225,17 +252,29 @@ export const assemblePresentation = async (job) => {
   for (const element of dropped) {
     remove(element);
   }
-  const parts = collectParts(template);
-  const main = parts.get(template.part.toLowerCase());
-  main.contentType = MAIN_TYPE;
-  const presentation = { document, relations: main.relations };
+  const { parts: kept, presentation } = collectParts(template);
+  const { add, parts } = createAdder();
+  const main = add("ppt/presentation.xml", { contentType: MAIN_TYPE });
+  const renamed = new Map(
+    Array.from(kept, ([oldName, { pattern, ...entry }]) => [
+      oldName,
+      add(pattern, entry),
+    ])
+  );
+  for (const part of renamed.values()) {
+    part.relations = retarget(part.relations, renamed);
+  }
+  presentation.document = document;
+  presentation.relations = retarget(presentation.relations, renamed);
   const generated = openPackage(job.generated);
-  const add = createAdder(parts);
   const notesMaster = job.slides.some((slide) => slide.notes)
     ? findNotesMaster({ presentation, generated, add })
     : undefined;
-  const layouts = new Set(
-    template.masters.flatMap((master) => layoutsOf(pack, master))
+  const layouts = new Map(
+    template.masters
+      .flatMap((master) => layoutsOf(pack, master))
+      .filter((name) => renamed.has(name))
+      .map((name) => [name, renamed.get(name)])
   );
   const context = { pack, generated, add, layouts, notesMaster };
   const list = toId(document, "sldIdLst", {});
@@ -252,10 +291,10 @@ export const assemblePresentation = async (job) => {
   }
   root.insertBefore(list, findPath(root, "p:sldSz"));
   // Written last, when its relationships are complete.
-  main.relations = presentation.relations;
-  main.bytes = scrubbedBytes(document, main.relations);
+  Object.assign(main, writeScrubbed(document, presentation.relations));
+  const properties = addProperties(add, job.title);
   return await writePackage(parts, [
     relation("rId1", "officeDocument", main.name),
-    ...addProperties(parts, job.title),
+    ...properties,
   ]);
 };

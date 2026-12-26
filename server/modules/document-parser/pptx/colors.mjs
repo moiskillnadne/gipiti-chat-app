@@ -4,17 +4,24 @@ import { attribute, childrenOf, findPath } from "./xml.mjs";
 
 const HEX = /^[0-9a-f]{6}$/i;
 const PRESETS = { black: "000000", white: "FFFFFF" };
+/** A system colour a file does not spell out, as Windows has it by default. */
+const SYSTEM = { window: "FFFFFF", windowText: "000000" };
 const DEFAULT_MAP = { bg1: "lt1", tx1: "dk1", bg2: "lt2", tx2: "dk2" };
 
+/** An own entry only: a file may name `constructor` for a colour. */
+const lookUp = (table, key) =>
+  Object.hasOwn(table, key) ? table[key] : undefined;
+
 const literalOf = (element) => {
-  const value =
-    element.localName === "sysClr"
-      ? attribute(element, "lastClr")
-      : attribute(element, "val");
+  const value = attribute(element, "val") ?? "";
   if (element.localName === "prstClr") {
-    return PRESETS[value];
+    return lookUp(PRESETS, value);
   }
-  return value && HEX.test(value) ? value.toUpperCase() : undefined;
+  const literal =
+    element.localName === "sysClr"
+      ? (attribute(element, "lastClr") ?? lookUp(SYSTEM, value))
+      : value;
+  return literal && HEX.test(literal) ? literal.toUpperCase() : undefined;
 };
 
 /** `{ dk1: "000000", ... }` of the theme's colour scheme. */
@@ -66,7 +73,7 @@ export const colorOf = (parent, { scheme, map }) => {
   const value = attribute(element, "val") ?? "";
   const color =
     element.localName === "schemeClr"
-      ? scheme[map[value] ?? value]
+      ? lookUp(scheme, lookUp(map, value) ?? value)
       : literalOf(element);
   return color ? shade(color, element) : undefined;
 };

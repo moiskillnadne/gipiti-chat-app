@@ -8,252 +8,36 @@ import { quoteValue } from "./adjustments";
 import { arrangeSlide, isSideAsked } from "./arrange-slide";
 import {
   ALIGNMENTS,
-  type ChartSeries,
-  type ChartType,
   type Deck,
   type DeckSlide,
   IMAGE_POSITIONS,
   MAX_OUTPUT_PAGES,
 } from "./deck-schema";
 import { paginateTable } from "./fit-table";
-import {
-  estimateHeight,
-  type FontRange,
-  fitBullets,
-  fitColumns,
-  fitFontSize,
-  hasBrokenWord,
-} from "./fit-text";
+import { fitBullets } from "./fit-text";
 import { resolveFont } from "./fonts";
+import { COLUMN_SPLITS, DEFAULT_GEOMETRY, type Geometry } from "./geometry";
+import { planColumns, planImage } from "./plan-columns";
 import {
-  COLUMN_SPLITS,
-  DEFAULT_GEOMETRY,
-  type Geometry,
-  type Rect,
-  splitColumns,
-} from "./geometry";
+  addNotes,
+  type Context,
+  contentPage,
+  DEFAULT_FIELD_METRICS,
+  DEFAULT_RANGES,
+  type DesignFor,
+  describeBrokenWords,
+  fitSized,
+  listBox,
+  listRange,
+  noteBrokenWords,
+  noteContinued,
+  type PageDesign,
+  type PlannedPage,
+  type SlidePage,
+  toListItems,
+  withCaption,
+} from "./plan-context";
 import { clampSize, readChoice } from "./user-choices";
-
-export type { Rect } from "./geometry";
-
-export type TextBlock = { text: string; rect: Rect; fontSize: number };
-
-export type ListBlock = { items: string[]; rect: Rect; fontSize: number };
-
-export type TableBlock = {
-  header: string[];
-  rows: string[][];
-  rect: Rect;
-  columnWidths: number[];
-  /** The header's height and then each row's. */
-  rowHeights: number[];
-  fontSize: number;
-  bodyLines: number;
-};
-
-export type ChartBlock = {
-  type: ChartType;
-  labels: string[];
-  series: ChartSeries[];
-  rect: Rect;
-};
-
-export type ImageBlock = { url: string; altText: string; rect: Rect };
-
-export type TextRole = "subtitle" | "column title" | "caption";
-
-export type Alignment = (typeof ALIGNMENTS)[number];
-
-type PlannedPage = {
-  kind: "cover" | "content";
-  title: TextBlock;
-  /** Subtitle, column titles and captions. */
-  texts: (TextBlock & { role: TextRole })[];
-  lists: ListBlock[];
-  table?: TableBlock;
-  chart?: ChartBlock;
-  image?: ImageBlock;
-  notes?: string;
-  /** What this page does differently from what was asked. */
-  adjustments: string[];
-  /** Set only for a deck built on a template. */
-  design?: PageDesign;
-};
-
-/** A slide of the file, and which slide of the deck it shows. */
-export type SlidePage = PlannedPage & {
-  slideIndex: number;
-  align?: Alignment;
-};
-
-export const BULLET_INDENT_POINTS = 22;
-
-const COLUMN_TITLE_HEIGHT = 0.6;
-const CAPTION_HEIGHT = 0.6;
-const BULLET_INDENT_INCHES = BULLET_INDENT_POINTS / 72;
-const LINE_BREAKS = /\s*[\r\n]+\s*/g;
-
-export type FontRanges = Record<
-  "body" | "title" | "coverTitle" | "subtitle" | "columnTitle" | "caption",
-  FontRange
->;
-
-export const DEFAULT_RANGES: FontRanges = {
-  body: { max: 24, min: 16 },
-  title: { max: 32, min: 18 },
-  coverTitle: { max: 44, min: 24 },
-  subtitle: { max: 22, min: 14 },
-  columnTitle: { max: 20, min: 12 },
-  caption: { max: 14, min: 10 },
-};
-
-const SMALLEST_FONT = 10;
-
-/** Where the blocks of a slide go and how large their text is by itself. */
-export type PageDesign = {
-  geometry: Geometry;
-  ranges: FontRanges;
-  widthFactor: number;
-  /** Inner margins of a text box, in inches, both sides together. */
-  inset: { w: number; h: number };
-  /** The titles show in capitals, which take more room. */
-  isTitleCaps: boolean;
-};
-
-/** The design of one slide, which a template chooses by what it shows. */
-export type DesignFor = (slide: DeckSlide) => PageDesign;
-
-/** What a planner needs besides the slide. */
-type Context = PageDesign & {
-  maxPages: number;
-  hasOwnFont: boolean;
-  titleSize?: number;
-  textSize?: number;
-};
-
-const textBox = (
-  rect: Rect,
-  { widthFactor, inset }: Context
-): { width: number; height: number } => ({
-  width: (rect.w - inset.w) / widthFactor,
-  height: rect.h - inset.h,
-});
-
-const fitText = (
-  text: string,
-  rect: Rect,
-  range: FontRange,
-  context: Context
-): TextBlock => ({
-  text,
-  rect,
-  fontSize: fitFontSize(text, textBox(rect, context), range),
-});
-
-type SizedText = {
-  text: string;
-  rect: Rect;
-  /** The range used when no size was asked for. */
-  auto: FontRange;
-  requested: number | undefined;
-  /** What the note calls this text. */
-  name: string;
-  isCapitals?: boolean;
-};
-
-/** Words are cut in the middle only where an asked size leaves no choice. */
-const noteBrokenWords = (
-  texts: string[],
-  width: number,
-  size: number | undefined
-): string[] =>
-  size !== undefined && hasBrokenWord(texts, width, size)
-    ? [describeBrokenWords(size)]
-    : [];
-
-const describeBrokenWords = (size: number): string =>
-  `at ${size} pt long words are broken across lines.`;
-
-/**
- * A single text that cannot continue on another slide: the asked size, made
- * smaller when it does not fit.
- */
-const fitSized = (
-  { text, rect, auto, requested, name, isCapitals }: SizedText,
-  context: Context
-): { block: TextBlock; adjustments: string[] } => {
-  const range =
-    requested === undefined ? auto : { max: requested, min: SMALLEST_FONT };
-  const shown = isCapitals ? text.toUpperCase() : text;
-  const block = { ...fitText(shown, rect, range, context), text };
-  const reduced =
-    requested !== undefined && block.fontSize < requested
-      ? [
-          `the ${name} does not fit at ${requested} pt, so it is ${block.fontSize} pt.`,
-        ]
-      : [];
-  const broken = noteBrokenWords(
-    [shown],
-    textBox(rect, context).width,
-    requested === undefined ? undefined : block.fontSize
-  );
-  return { block, adjustments: [...reduced, ...broken] };
-};
-
-const listBox = (
-  rect: Rect,
-  context: Context
-): { width: number; height: number } =>
-  textBox({ ...rect, w: rect.w - BULLET_INDENT_INCHES }, context);
-
-const listRange = ({ textSize, ranges }: Context): FontRange =>
-  textSize === undefined ? ranges.body : { max: textSize, min: textSize };
-
-const addNotes = (
-  [first, ...rest]: PlannedPage[],
-  notes: string[]
-): PlannedPage[] => [
-  { ...first, adjustments: [...first.adjustments, ...notes] },
-  ...rest,
-];
-
-/** Said once, about content whose size was asked for. */
-const noteContinued = (
-  pages: PlannedPage[],
-  size: number | undefined
-): PlannedPage[] =>
-  size === undefined || pages.length === 1
-    ? pages
-    : addNotes(pages, [
-        `at ${size} pt the content takes more than one slide and continues on the next.`,
-      ]);
-
-/** A line break inside a bullet would start a bullet of its own. */
-const toListItems = (items: string[] = []): string[] =>
-  items
-    .map((item) => item.replace(LINE_BREAKS, " ").trim())
-    .filter((item) => item.length > 0);
-
-const contentPage = (slide: DeckSlide, context: Context): PlannedPage => {
-  const { block, adjustments } = fitSized(
-    {
-      text: slide.title,
-      rect: context.geometry.title,
-      auto: context.ranges.title,
-      requested: context.titleSize,
-      name: "title",
-      isCapitals: context.isTitleCaps,
-    },
-    context
-  );
-  return {
-    kind: "content",
-    title: block,
-    texts: [],
-    lists: [],
-    adjustments,
-  };
-};
 
 const planCover = (slide: DeckSlide, context: Context): PlannedPage[] => {
   const title = fitSized(
@@ -263,6 +47,7 @@ const planCover = (slide: DeckSlide, context: Context): PlannedPage[] => {
       auto: context.ranges.coverTitle,
       requested: context.titleSize,
       name: "title",
+      field: "coverTitle",
       isCapitals: context.isTitleCaps,
     },
     context
@@ -275,6 +60,7 @@ const planCover = (slide: DeckSlide, context: Context): PlannedPage[] => {
           auto: context.ranges.subtitle,
           requested: context.textSize,
           name: "subtitle",
+          field: "subtitle",
         },
         context
       )
@@ -311,197 +97,6 @@ const planBullets = (slide: DeckSlide, context: Context): PlannedPage[] => {
     ),
     noteBrokenWords(list, listBox(rect, context).width, context.textSize)
   );
-};
-
-/** Column titles in the places a template has for them. */
-const placeColumnTitles = (
-  headings: (string | undefined)[],
-  rects: Rect[],
-  context: Context
-): { texts: PlannedPage["texts"]; offset: number; adjustments: string[] } => {
-  const { textSize, ranges } = context;
-  const range = {
-    max: textSize ?? ranges.columnTitle.max,
-    min: Math.min(SMALLEST_FONT, ranges.columnTitle.min),
-  };
-  const texts = headings.flatMap((heading, column) =>
-    heading
-      ? [
-          {
-            ...fitText(heading, rects[column], range, context),
-            role: "column title" as const,
-          },
-        ]
-      : []
-  );
-  const adjustments = texts.flatMap(({ fontSize }) =>
-    textSize !== undefined && fontSize < textSize
-      ? [
-          `the column title does not fit at ${textSize} pt, so it is ${fontSize} pt.`,
-        ]
-      : []
-  );
-  return { texts, offset: 0, adjustments };
-};
-
-/**
- * Column titles follow the text size, and their row grows with it. With a
- * style set they are made smaller and then the row taller, never refused.
- */
-const planColumnTitles = (
-  headings: (string | undefined)[],
-  rects: Rect[],
-  slide: DeckSlide,
-  context: Context
-): { texts: PlannedPage["texts"]; offset: number; adjustments: string[] } => {
-  const { textSize, widthFactor, ranges } = context;
-  if (!headings.some(Boolean)) {
-    return { texts: [], offset: 0, adjustments: [] };
-  }
-  const isStyled =
-    textSize !== undefined || Boolean(slide.columns) || context.hasOwnFont;
-  const baseHeight = COLUMN_TITLE_HEIGHT - 0.1;
-  const oneLine =
-    textSize === undefined ? 0 : estimateHeight(["x"], baseHeight, textSize);
-  const height = Math.max(baseHeight, oneLine);
-  const range = {
-    max: textSize ?? ranges.columnTitle.max,
-    min: isStyled ? SMALLEST_FONT : ranges.columnTitle.min,
-  };
-  const fitted = headings.flatMap((heading, column) => {
-    if (!heading) {
-      return [];
-    }
-    const rect = { ...rects[column], h: height };
-    return [fitText(heading, rect, range, context)];
-  });
-  const needed = fitted.map(({ text, rect, fontSize }) =>
-    estimateHeight([text], rect.w / widthFactor, fontSize)
-  );
-  const rowHeight = isStyled ? Math.max(height, ...needed) : height;
-  const adjustments = fitted.flatMap(({ text, rect, fontSize }) => {
-    if (textSize === undefined) {
-      return [];
-    }
-    const reduced =
-      fontSize < textSize
-        ? [
-            `the column title does not fit at ${textSize} pt, so it is ${fontSize} pt.`,
-          ]
-        : [];
-    return [
-      ...reduced,
-      ...noteBrokenWords([text], rect.w / widthFactor, fontSize),
-    ];
-  });
-  return {
-    texts: fitted.map((block) => ({
-      ...block,
-      rect: { ...block.rect, h: rowHeight },
-      role: "column title",
-    })),
-    offset: COLUMN_TITLE_HEIGHT + (rowHeight - baseHeight),
-    adjustments,
-  };
-};
-
-/** The area under the column titles. */
-const below = (rect: Rect, offset: number): Rect => ({
-  ...rect,
-  y: rect.y + offset,
-  h: rect.h - offset,
-});
-
-/**
- * The template's own two places, within `area`, unless a split was asked for.
- */
-const columnsOf = (
-  area: Rect,
-  slide: DeckSlide,
-  { geometry }: Context
-): { columns: [Rect, Rect]; titles?: [Rect, Rect] } => {
-  const split = readChoice(slide.columns, COLUMN_SPLITS);
-  if (split || !geometry.columns) {
-    return { columns: splitColumns(area, split) };
-  }
-  const limit = (rect: Rect): Rect => ({
-    ...rect,
-    h: Math.min(rect.h, area.y + area.h - rect.y),
-  });
-  const [left, right] = geometry.columns;
-  return {
-    columns: [limit(left), limit(right)],
-    titles: geometry.columnTitles,
-  };
-};
-
-const planColumns = (slide: DeckSlide, context: Context): PlannedPage[] => {
-  const { columns, titles } = columnsOf(context.geometry.body, slide, context);
-  const headingTexts = [slide.leftTitle, slide.rightTitle];
-  const headings =
-    titles && headingTexts.some(Boolean)
-      ? placeColumnTitles(headingTexts, titles, context)
-      : planColumnTitles(headingTexts, columns, slide, context);
-  const rects = columns.map((rect) => below(rect, headings.offset));
-  const lists = [
-    toListItems(slide.leftBullets),
-    toListItems(slide.rightBullets),
-  ];
-  // The narrower column decides the size of both.
-  const narrow = rects[0].w <= rects[1].w ? rects[0] : rects[1];
-  const { fontSize, pages } = fitColumns(
-    lists,
-    listBox(narrow, context),
-    listRange(context),
-    context.maxPages
-  );
-  const broken = lists.flatMap((items, column) =>
-    noteBrokenWords(
-      items,
-      listBox(rects[column], context).width,
-      context.textSize
-    )
-  );
-  const page = contentPage(slide, context);
-  return addNotes(
-    noteContinued(
-      pages.map((columnItems, index) => ({
-        ...page,
-        adjustments: index === 0 ? page.adjustments : [],
-        texts: headings.texts,
-        lists: columnItems.flatMap((items, column) =>
-          items.length > 0 ? [{ items, rect: rects[column], fontSize }] : []
-        ),
-      })),
-      context.textSize
-    ),
-    [...headings.adjustments, ...new Set(broken)]
-  );
-};
-
-/** The caption line under a table, chart or image, and the space above it. */
-const withCaption = (
-  slide: DeckSlide,
-  context: Context
-): { rect: Rect; page: PlannedPage } => {
-  const page = contentPage(slide, context);
-  const { body } = context.geometry;
-  if (!slide.caption) {
-    return { rect: body, page };
-  }
-  const rect = { ...body, h: body.h - CAPTION_HEIGHT };
-  const captionRect = {
-    ...body,
-    y: body.y + body.h - CAPTION_HEIGHT + 0.05,
-    h: CAPTION_HEIGHT - 0.05,
-  };
-  page.texts = [
-    {
-      ...fitText(slide.caption, captionRect, context.ranges.caption, context),
-      role: "caption",
-    },
-  ];
-  return { rect, page };
 };
 
 const planTable = (slide: DeckSlide, context: Context): PlannedPage[] => {
@@ -556,63 +151,6 @@ const planChart = (slide: DeckSlide, context: Context): PlannedPage[] => {
       },
     },
   ];
-};
-
-/**
- * The image fills the area, or takes one side of it; a list then takes the
- * other side and continues on further slides without the image.
- */
-const planImage = (slide: DeckSlide, context: Context): PlannedPage[] => {
-  const { rect, page } = withCaption(slide, context);
-  const position = readChoice(slide.imagePosition, IMAGE_POSITIONS);
-  const image = {
-    url: slide.imageUrl ?? "",
-    altText: slide.caption || slide.title,
-    rect,
-  };
-  if (position !== "left" && position !== "right") {
-    return [{ ...page, image }];
-  }
-  const { columns, titles } = columnsOf(rect, slide, context);
-  const [left, right] = columns;
-  const [imageRect, textRect] =
-    position === "left" ? [left, right] : [right, left];
-  const headings =
-    titles && slide.leftTitle
-      ? placeColumnTitles(
-          [slide.leftTitle],
-          [titles[position === "left" ? 1 : 0]],
-          context
-        )
-      : planColumnTitles([slide.leftTitle], [textRect], slide, context);
-  const listRect = below(textRect, headings.offset);
-  const list = toListItems(slide.bullets);
-  const { fontSize, pages } = fitBullets(
-    list,
-    listBox(listRect, context),
-    listRange(context),
-    context.maxPages
-  );
-  return addNotes(
-    noteContinued(
-      pages.map((items, index) => ({
-        ...page,
-        adjustments: index === 0 ? page.adjustments : [],
-        texts: [...page.texts, ...headings.texts],
-        lists: items.length > 0 ? [{ items, rect: listRect, fontSize }] : [],
-        ...(index === 0 ? { image: { ...image, rect: imageRect } } : {}),
-      })),
-      context.textSize
-    ),
-    [
-      ...headings.adjustments,
-      ...noteBrokenWords(
-        list,
-        listBox(listRect, context).width,
-        context.textSize
-      ),
-    ]
-  );
 };
 
 type Planner = (slide: DeckSlide, context: Context) => PlannedPage[];
@@ -686,7 +224,6 @@ const findUnusedStyles = (
 const isBodyText = ({ role }: PlannedPage["texts"][number]): boolean =>
   role !== "caption";
 
-/** The pages of one slide of the deck. */
 /** What every slide of the deck is planned with. */
 type DeckContext = {
   /** The design is one for all slides, unless a template chooses it. */
@@ -695,6 +232,7 @@ type DeckContext = {
   maxPages: number;
 };
 
+/** The pages of one slide of the deck. */
 const planSlide = (
   slide: DeckSlide,
   slideIndex: number,
@@ -748,7 +286,7 @@ const toDesign = (
         geometry: design,
         ranges: DEFAULT_RANGES,
         widthFactor: resolveFont(font).widthFactor,
-        inset: { w: 0, h: 0 },
+        metrics: DEFAULT_FIELD_METRICS,
         isTitleCaps: false,
       };
 

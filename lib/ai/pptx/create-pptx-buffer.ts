@@ -15,11 +15,11 @@ import {
   BULLET_INDENT_POINTS,
   type ImageBlock,
   type ListBlock,
-  planPages,
   type Rect,
   type SlidePage,
   type TextBlock,
-} from "./plan-pages";
+} from "./plan-context";
+import { planPages } from "./plan-pages";
 import { type PagePalette, resolveStyle } from "./resolve-style";
 import { sanitizeDeck, toXmlSafeText } from "./sanitize-text";
 
@@ -231,6 +231,8 @@ export type PptxResult = {
   missingImageSlides: number[];
   /** What was done differently from what was asked. */
   adjustments: string[];
+  /** Every text can be read on its background. */
+  isTextReadable: boolean;
 };
 
 /**
@@ -300,5 +302,11 @@ export const createPptxBuffer = async (deck: Deck): Promise<PptxResult> => {
       ...page.adjustments,
     ])
   );
-  return { buffer: output, missingImageSlides, adjustments };
+  return {
+    buffer: output,
+    missingImageSlides,
+    adjustments,
+    // `resolveStyle` sees to it.
+    isTextReadable: true,
+  };
 };

@@ -1,33 +1,37 @@
 // What a presentation offers to build slides on: its size, the layouts of one
 // master with their placeholders, and the theme's colours and fonts.
 
-import { backgroundOf, readColorMap, readScheme } from "./colors.mjs";
+import { readColorMap, readScheme } from "./colors.mjs";
+import { backgroundBehind, isDesignOnSlides } from "./decor.mjs";
 import { layoutsOf, openPresentation } from "./package.mjs";
+import { bounded, inherit, placeholdersOf } from "./placeholders.mjs";
 import {
   attribute,
-  childrenOf,
   findPath,
   PresentationRefusedError,
   parseXml,
 } from "./xml.mjs";
 
 const EMU_PER_INCH = 914_400;
+/** The sizes PowerPoint allows a slide to be. */
+const MIN_SLIDE_INCHES = 1;
+const MAX_SLIDE_INCHES = 56;
 const MAX_LAYOUTS = 60;
-const MAX_PLACEHOLDERS = 30;
 const MAX_SLIDES_COUNTED = 500;
+const MAX_SLIDES_LOOKED_AT = 20;
 const MAX_NAME_LENGTH = 100;
-const DEFAULT_FONT_SIZE = 18;
-const TITLE_TYPES = new Set(["title", "ctrTitle"]);
-/** Placeholder types that take their text style from the body of the master. */
-const BODY_TYPES = new Set(["body", "obj", "subTitle", "tbl", "chart", "pic"]);
 const ACCENTS = [1, 2, 3, 4, 5, 6];
+const PLAIN_COLORS = new Set(["FFFFFF"]);
+
+const PLAIN_BODY = { type: "body", idx: null, level: {}, body: {} };
 
 const rootOf = (pack, part) => parseXml(pack.get(part).data).documentElement;
 
-/** The master most slides use, the first one when none does. */
-const chooseMaster = (pack, masters, slides) => {
+/** How many slides use each layout, and each master through them. */
+const countUses = (pack, slides) => {
+  const layouts = new Map();
+  const masters = new Map();
   const masterOfLayout = new Map();
-  const uses = new Map(masters.map((master) => [master, 0]));
   for (const slide of slides.slice(0, MAX_SLIDES_COUNTED)) {
     const layout = pack.related(slide, "slideLayout");
     if (!layout) {
@@ -36,132 +40,49 @@ const chooseMaster = (pack, masters, slides) => {
     const master =
       masterOfLayout.get(layout) ?? pack.related(layout, "slideMaster");
     masterOfLayout.set(layout, master);
-    if (uses.has(master)) {
-      uses.set(master, uses.get(master) + 1);
-    }
+    layouts.set(layout, (layouts.get(layout) ?? 0) + 1);
+    masters.set(master, (masters.get(master) ?? 0) + 1);
   }
-  return masters.reduce((best, master) =>
-    uses.get(master) > uses.get(best) ? master : best
+  return { layouts, masters };
+};
+
+/** The master most slides use, the first one when none does. */
+const chooseMaster = (masters, uses) =>
+  masters.reduce((best, master) =>
+    (uses.get(master) ?? 0) > (uses.get(best) ?? 0) ? master : best
   );
-};
 
-const rectOf = (shape) => {
-  const transform =
-    findPath(shape, "p:spPr", "a:xfrm") ?? findPath(shape, "p:xfrm");
-  const offset = findPath(transform, "a:off");
-  const extent = findPath(transform, "a:ext");
-  if (!(offset && extent)) {
-    return;
-  }
-  const [x, y, w, h] = [
-    attribute(offset, "x"),
-    attribute(offset, "y"),
-    attribute(extent, "cx"),
-    attribute(extent, "cy"),
-  ].map((value) => Number(value) / EMU_PER_INCH);
-  return [x, y, w, h].every(Number.isFinite) && w > 0 && h > 0
-    ? { x, y, w, h }
-    : undefined;
-};
-
-/** The first level's size, caps and alignment, as far as a list style says. */
-const styleOf = (listStyle) => {
-  const level = findPath(listStyle, "a:lvl1pPr");
-  const run = findPath(level, "a:defRPr");
-  const size = Number(attribute(run, "sz")) / 100;
-  return {
-    ...(size > 0 ? { fontSize: size } : {}),
-    ...(attribute(run, "cap")
-      ? { isCaps: attribute(run, "cap") === "all" }
-      : {}),
-  };
-};
-
-const placeholdersOf = (root) =>
-  childrenOf(
-    findPath(root, "p:cSld", "p:spTree"),
-    "p:sp",
-    "p:pic",
-    "p:graphicFrame"
-  ).flatMap((shape) => {
-    const properties = childrenOf(shape).find((child) =>
-      child.localName?.startsWith("nv")
-    );
-    const element = findPath(properties, "p:nvPr", "p:ph");
-    if (!element) {
-      return [];
-    }
-    const idx = Number(attribute(element, "idx"));
-    return [
-      {
-        type: attribute(element, "type") ?? "obj",
-        idx: Number.isInteger(idx) && idx >= 0 ? idx : null,
-        rect: rectOf(shape),
-        style: styleOf(findPath(shape, "p:txBody", "a:lstStyle")),
-      },
-    ];
-  });
-
-const styleNameOf = (type) => {
-  if (TITLE_TYPES.has(type)) {
-    return "p:titleStyle";
-  }
-  return BODY_TYPES.has(type) ? "p:bodyStyle" : "p:otherStyle";
-};
-
-/** A layout placeholder with what it inherits from the master. */
-const inherit = (placeholder, master) => {
-  const { type, idx } = placeholder;
-  const kind = TITLE_TYPES.has(type) ? "title" : "body";
-  const parent =
-    master.placeholders.find(
-      (candidate) => candidate.type === type && candidate.idx === idx
-    ) ??
-    master.placeholders.find((candidate) => candidate.type === type) ??
-    (BODY_TYPES.has(type) || TITLE_TYPES.has(type)
-      ? master.placeholders.find((candidate) => candidate.type === kind)
-      : undefined);
-  const style = {
-    fontSize: DEFAULT_FONT_SIZE,
-    isCaps: false,
-    ...styleOf(findPath(master.textStyles, styleNameOf(type))),
-    ...parent?.style,
-    ...placeholder.style,
-  };
-  return {
-    type,
-    idx,
-    rect: placeholder.rect ?? parent?.rect ?? null,
-    ...style,
-  };
-};
-
-const describeLayout = (pack, part, master) => {
-  const root = rootOf(pack, part);
+const describeLayout = ({ root, part, uses }, master, slide) => {
   const override = findPath(root, "p:clrMapOvr", "a:overrideClrMapping");
+  const map = override ? readColorMap(override) : master.map;
+  const colorOfSlot = (name) =>
+    (Object.hasOwn(master.scheme, map[name]) && master.scheme[map[name]]) ||
+    "000000";
   const context = {
     scheme: master.scheme,
-    map: override ? readColorMap(override) : master.map,
+    map,
+    textColor: colorOfSlot("tx1"),
+    backgroundColor: colorOfSlot("bg1"),
   };
-  const colorOfSlot = (name) => context.scheme[context.map[name]] ?? "000000";
-  const background =
-    backgroundOf(root, context) ?? backgroundOf(master.root, context);
   return {
     part,
-    type: attribute(root, "type") ?? "cust",
+    uses,
+    type: (attribute(root, "type") ?? "cust").slice(0, MAX_NAME_LENGTH),
     name: (attribute(findPath(root, "p:cSld"), "name") ?? "").slice(
       0,
       MAX_NAME_LENGTH
     ),
-    placeholders: placeholdersOf(root)
-      .slice(0, MAX_PLACEHOLDERS)
-      .map((placeholder) => inherit(placeholder, master)),
+    placeholders: placeholdersOf(root).map((placeholder) =>
+      inherit(placeholder, master, context)
+    ),
     colors: {
-      background: background?.color ?? colorOfSlot("bg1"),
-      light: colorOfSlot("bg1"),
-      text: colorOfSlot("tx1"),
+      background: backgroundBehind(root, master.root, slide, context),
+      light: context.backgroundColor,
+      text: context.textColor,
+      // What text of ours takes where the layout has no place for it.
+      body: inherit(PLAIN_BODY, master, context).color,
       accents: ACCENTS.map(
-        (number) => context.scheme[`accent${number}`] ?? colorOfSlot("tx1")
+        (number) => master.scheme[`accent${number}`] ?? context.textColor
       ),
     },
   };
@@ -175,12 +96,29 @@ const fontOf = (theme, name) =>
     ) || "Arial"
   ).slice(0, MAX_NAME_LENGTH);
 
+const sizeOf = (presentation) => {
+  const size = findPath(presentation, "p:sldSz");
+  const inches = (name) =>
+    bounded(
+      attribute(size, name),
+      MIN_SLIDE_INCHES * EMU_PER_INCH,
+      MAX_SLIDE_INCHES * EMU_PER_INCH
+    );
+  const [w, h] = [inches("cx"), inches("cy")];
+  if (w === undefined || h === undefined) {
+    throw new PresentationRefusedError("no slide size");
+  }
+  return { w: w / EMU_PER_INCH, h: h / EMU_PER_INCH };
+};
+
 export const describeTemplate = (bytes) => {
   const { pack, document, masters, slides } = openPresentation(bytes);
   if (masters.length === 0) {
     throw new PresentationRefusedError("no slide master");
   }
-  const masterPart = chooseMaster(pack, masters, slides);
+  const slide = sizeOf(document.documentElement);
+  const uses = countUses(pack, slides);
+  const masterPart = chooseMaster(masters, uses.masters);
   const root = rootOf(pack, masterPart);
   const themePart = pack.related(masterPart, "theme");
   if (!themePart) {
@@ -194,20 +132,28 @@ export const describeTemplate = (bytes) => {
     placeholders: placeholdersOf(root),
     textStyles: findPath(root, "p:txStyles"),
   };
-  const size = findPath(document.documentElement, "p:sldSz");
-  const w = Number(attribute(size, "cx")) / EMU_PER_INCH;
-  const h = Number(attribute(size, "cy")) / EMU_PER_INCH;
-  if (!(w >= 1 && h >= 1)) {
-    throw new PresentationRefusedError("no slide size");
-  }
+  const layouts = layoutsOf(pack, masterPart)
+    .slice(0, MAX_LAYOUTS)
+    .map((part) => ({
+      part,
+      root: rootOf(pack, part),
+      uses: uses.layouts.get(part) ?? 0,
+    }));
+  const described = layouts.map((layout) =>
+    describeLayout(layout, master, slide)
+  );
   return {
-    slide: { w, h },
+    slide,
     fonts: {
       major: fontOf(theme, "a:majorFont"),
       minor: fontOf(theme, "a:minorFont"),
     },
-    layouts: layoutsOf(pack, masterPart)
-      .slice(0, MAX_LAYOUTS)
-      .map((part) => describeLayout(pack, part, master)),
+    layouts: described,
+    isDesignOnSlides: isDesignOnSlides(
+      root,
+      layouts.map((layout) => layout.root),
+      slides.slice(0, MAX_SLIDES_LOOKED_AT).map((part) => rootOf(pack, part)),
+      described.every(({ colors }) => PLAIN_COLORS.has(colors.background))
+    ),
   };
 };

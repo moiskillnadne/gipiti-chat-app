@@ -1,3 +1,4 @@
+// biome-ignore-all lint/performance/useTopLevelRegex: patterns read best beside the assertion
 // The presentation jobs of the real worker, on honest and hostile files.
 
 import { describe, expect, it } from "vitest";
@@ -161,6 +162,108 @@ describe("a presentation that is refused", { timeout: 30_000 }, () => {
 
     await expect(describeFile(bytes)).rejects.toMatchObject({
       reason: "PresentationRefusedError",
+    });
+  });
+});
+
+describe("what a template says about itself", { timeout: 30_000 }, () => {
+  it("says when the design is on the slides and not in the master", async () => {
+    const template = await changeFile(corporate(), async (zip) => {
+      for (const name of Object.keys(zip.files)) {
+        if (/slide(Master|Layout)s\/[^/]*\.xml$/.test(name)) {
+          await editEntry(zip, name, (xml) =>
+            xml
+              .replace(/<p:bg>.*?<\/p:bg>/s, "")
+              .replace(/<p:(pic|cxnSp|grpSp)>.*?<\/p:\1>/gs, "")
+              .replace(/<p:sp>(?:(?!<p:ph).)*?<\/p:sp>/gs, "")
+          );
+        }
+      }
+      await editEntry(zip, "ppt/slides/slide1.xml", (xml) =>
+        xml.replace(
+          "</p:spTree>",
+          '<p:sp><p:nvSpPr><p:cNvPr id="90" name="d"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/></p:sp></p:spTree>'
+        )
+      );
+    });
+
+    const plain = await describeFile(corporate());
+    const bare = await describeFile(template);
+
+    expect(plain).toMatchObject({ isDesignOnSlides: false });
+    expect(bare).toMatchObject({ isDesignOnSlides: true });
+  });
+
+  it("takes the window colours of a system colour that is not spelled out", async () => {
+    const template = await changeFile(corporate(), (zip) =>
+      editEntry(zip, "ppt/theme/theme1.xml", (xml) =>
+        xml
+          .replace(
+            /<a:dk1>.*?<\/a:dk1>/s,
+            '<a:dk1><a:sysClr val="windowText"/></a:dk1>'
+          )
+          .replace(
+            /<a:lt1>.*?<\/a:lt1>/s,
+            '<a:lt1><a:sysClr val="window"/></a:lt1>'
+          )
+      )
+    );
+
+    const description = await describeFile(template);
+
+    expect(JSON.stringify(description)).toContain(
+      '"light":"FFFFFF","text":"000000"'
+    );
+  });
+
+  it("says that slides past the limit are not read", async () => {
+    const slide =
+      '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree/></p:cSld></p:sld>';
+    const template = await changeFile(corporate(), async (zip) => {
+      const ids = Array.from({ length: 301 }, (_, at) => at);
+      for (const at of ids) {
+        zip.file(`ppt/slides/extra${at}.xml`, slide);
+      }
+      await editEntry(zip, "ppt/_rels/presentation.xml.rels", (xml) =>
+        xml.replace(
+          "</Relationships>",
+          `${ids.map((at) => `<Relationship Id="x${at}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/extra${at}.xml"/>`).join("")}</Relationships>`
+        )
+      );
+      await editEntry(zip, "ppt/presentation.xml", (xml) =>
+        xml.replace(
+          "</p:sldIdLst>",
+          `${ids.map((at) => `<p:sldId id="${1000 + at}" r:id="x${at}"/>`).join("")}</p:sldIdLst>`
+        )
+      );
+    });
+
+    const text = await textOf(template, 200_000);
+
+    expect(text).toContain("прочитаны первые 300");
+  });
+});
+
+/** A zip whose entries all point at the data of the first one. */
+const overlapped = (count: number): Uint8Array => {
+  const one = Buffer.from(zipOf([["ppt/a0.bin", "x".repeat(MEGABYTE)]]));
+  const end = one.subarray(one.length - 22);
+  const start = end.readUInt32LE(16);
+  const header = one.subarray(start, one.length - 22);
+  const headers = Array.from({ length: count }, (_, at) => {
+    const copy = Buffer.from(header);
+    copy.write(`ppt/a${at % 10}`, 46);
+    copy.write(String.fromCharCode(97 + (at % 26)), 46 + 4);
+    copy.write(String.fromCharCode(97 + Math.floor(at / 26)), 46);
+    return copy;
+  });
+  return Buffer.concat([one.subarray(0, start), ...headers, end]);
+};
+
+describe("a zip built to take long", { timeout: 30_000 }, () => {
+  it("is refused when its entries share their data", async () => {
+    await expect(textOf(overlapped(200))).rejects.toMatchObject({
+      reason: "ZipRefusedError",
     });
   });
 });

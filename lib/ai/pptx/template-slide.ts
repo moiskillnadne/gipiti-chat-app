@@ -2,10 +2,15 @@
 
 import type { DocumentImageMap } from "../document-images";
 import { contain } from "./draw-blocks";
-import type { ListBlock, SlidePage, TextBlock } from "./plan-pages";
+import type { ListBlock, SlidePage, TextBlock } from "./plan-context";
 import type { TemplateDesign } from "./template-layouts";
 import type { Slot } from "./template-placeholders";
-import { pictureXml, type TextShape, textShapeXml } from "./template-shapes";
+import {
+  pictureXml,
+  slideNumberXml,
+  type TextShape,
+  textShapeXml,
+} from "./template-shapes";
 import type { TemplateStyle } from "./template-style";
 import type { AssemblySlide } from "./template-types";
 
@@ -36,7 +41,8 @@ const toTitle = ({ page, design, style }: SlideInput): TextShape => {
     rect: page.title.rect,
     paragraphs: [page.title.text],
     fontSize: sizeFor(page.title.fontSize, title),
-    color: style.titleColor,
+    color: title ? style.titleColor : style.boxTitleColor,
+    fontScale: title?.fontScale,
     align: page.align,
     isTitle: true,
     isBold: true,
@@ -55,7 +61,8 @@ const toTexts = ({ page, design, style }: SlideInput): TextShape[] =>
       rect: block.rect,
       paragraphs: [block.text],
       fontSize: sizeFor(block.fontSize, slot),
-      color: style.textColor,
+      color: slot ? style.textColor : style.boxTextColor,
+      fontScale: slot?.fontScale,
       align: page.align,
       isBold: block.role === "column title",
     };
@@ -72,19 +79,23 @@ const toLists = ({ page, design, style }: SlideInput): TextShape[] =>
       paragraphs: list.items,
       isList: true,
       fontSize: sizeFor(list.fontSize, slot),
-      color: style.textColor,
+      color: slot ? style.textColor : style.boxTextColor,
+      fontScale: slot?.fontScale,
       align: page.align,
     };
   });
 
 export const toAssemblySlide = (
   input: SlideInput,
-  frameSlide: number | undefined
+  { number, hasFrame }: { number: number; hasFrame: boolean }
 ): AssemblySlide => {
   const { page, design, style, images } = input;
   const shapes = [toTitle(input), ...toTexts(input), ...toLists(input)].map(
     textShapeXml
   );
+  if (design.number) {
+    shapes.push(slideNumberXml(design.number, number, style.textColor));
+  }
   const image = page.image ? images.get(page.image.url) : undefined;
   if (page.image && image) {
     shapes.push(
@@ -98,7 +109,7 @@ export const toAssemblySlide = (
     images: image
       ? [{ id: IMAGE_ID, extension: image.format, data: image.data }]
       : [],
-    frameSlide,
+    frameSlide: hasFrame ? number : undefined,
     notes: page.notes,
   };
 };

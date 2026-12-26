@@ -126,7 +126,7 @@ const walkZip = (buffer, limits, onEntry) => {
     const data = inflateEntry(buffer, entry, limit);
     totalBytes += data.length;
     xmlBytes += isXml ? data.length : 0;
-    onEntry?.(name, data);
+    onEntry?.(name, data, buffer.readUInt32LE(entry + 20));
     entry +=
       46 +
       nameLength +
@@ -149,7 +149,14 @@ export const assertDocxWithinLimits = (buffer) => {
  */
 export const readPresentationZip = (buffer) => {
   const files = new Map();
-  walkZip(buffer, PRESENTATION_LIMITS, (name, data) => {
+  let packedBytes = 0;
+  walkZip(buffer, PRESENTATION_LIMITS, (name, data, size) => {
+    // Honest entries lie one after another. Thousands of entries over one
+    // stream inflate to next to nothing and take minutes to.
+    packedBytes += size;
+    if (packedBytes > buffer.length) {
+      throw new ZipRefusedError("overlapping entries");
+    }
     if (name.endsWith("/")) {
       return;
     }

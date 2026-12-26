@@ -123,5 +123,10 @@ export const readPresentationText = (bytes, maxChars) => {
       break;
     }
   }
+  if (slides.length > MAX_SLIDES_READ && length <= maxChars) {
+    texts.push(
+      `[Дальше слайды не прочитаны: всего их ${slides.length}, прочитаны первые ${MAX_SLIDES_READ}.]`
+    );
+  }
   return texts.join("\n\n");
 };

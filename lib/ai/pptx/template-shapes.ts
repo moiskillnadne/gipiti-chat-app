@@ -1,7 +1,7 @@
 /** The XML of the text boxes and pictures of a slide built on a template. */
 
 import type { Rect } from "./geometry";
-import type { Alignment } from "./plan-pages";
+import type { Alignment } from "./plan-context";
 import type { Slot } from "./template-placeholders";
 
 const EMU_PER_INCH = 914_400;
@@ -36,6 +36,8 @@ export type TextShape = {
   /** Written only when given: else the template decides. */
   color?: string;
   fontSize?: number;
+  /** The template shows the placeholder's text this much smaller. */
+  fontScale?: number;
   /** For a text box, which inherits nothing: a title, or bold. */
   isTitle?: boolean;
   isBold?: boolean;
@@ -57,8 +59,22 @@ const runProperties = ({
   return `<a:rPr lang="ru-RU" dirty="0"${size}${bold}>${fill}${font}</a:rPr>`;
 };
 
+const runsOf = (text: string, shape: TextShape): string => {
+  const run = runProperties(shape);
+  return text
+    .split("\n")
+    .map((line) => `<a:r>${run}<a:t>${escapeXml(line)}</a:t></a:r>`)
+    .join("<a:br/>");
+};
+
 const paragraph = (text: string, shape: TextShape): string => {
   const align = shape.align ? ` algn="${ALIGN_CODES[shape.align]}"` : "";
+  // A marker stays at the left edge while the text moves, so a centred or
+  // right-aligned list has none.
+  const isUnmarked = shape.isList && shape.align && shape.align !== "left";
+  if (isUnmarked) {
+    return `<a:p><a:pPr marL="0" indent="0"${align}><a:buNone/></a:pPr>${runsOf(text, shape)}</a:p>`;
+  }
   const hasOwnBullet = shape.isList && !shape.slot;
   // A bullet follows the colour of its text, also where it has to be said.
   const bulletColor =
@@ -68,12 +84,7 @@ const paragraph = (text: string, shape: TextShape): string => {
   const properties = hasOwnBullet
     ? `<a:pPr marL="285750" indent="-285750"${align}>${bulletColor}<a:buFont typeface="Arial"/><a:buChar char="•"/></a:pPr>`
     : `<a:pPr${align}>${bulletColor}</a:pPr>`;
-  const run = runProperties(shape);
-  const runs = text
-    .split("\n")
-    .map((line) => `<a:r>${run}<a:t>${escapeXml(line)}</a:t></a:r>`)
-    .join("<a:br/>");
-  return `<a:p>${properties}${runs}</a:p>`;
+  return `<a:p>${properties}${runsOf(text, shape)}</a:p>`;
 };
 
 const placeholderTag = ({ type, idx }: Slot): string => {
@@ -82,13 +93,42 @@ const placeholderTag = ({ type, idx }: Slot): string => {
   return `<p:ph${typeAttribute}${idxAttribute}/>`;
 };
 
+const placeholderXml = (
+  slot: Slot,
+  place: string,
+  paragraphs: string,
+  fontScale = 1
+): string => {
+  // Said on the slide, so that the text is sure to show as it was fitted.
+  const fit =
+    fontScale < 1
+      ? `<a:bodyPr><a:normAutofit fontScale="${Math.round(fontScale * 100_000)}"/></a:bodyPr>`
+      : "<a:bodyPr/>";
+  return `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Placeholder"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr>${placeholderTag(slot)}</p:nvPr></p:nvSpPr><p:spPr>${place}</p:spPr><p:txBody>${fit}<a:lstStyle/>${paragraphs}</p:txBody></p:sp>`;
+};
+
+export const slideNumberXml = (
+  slot: Slot,
+  number: number,
+  color: string | undefined
+): string => {
+  const fill = color
+    ? `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill>`
+    : "";
+  return placeholderXml(
+    slot,
+    "",
+    `<a:p><a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr lang="ru-RU">${fill}</a:rPr><a:t>${number}</a:t></a:fld></a:p>`
+  );
+};
+
 /** A placeholder keeps the template's place unless ours differs from it. */
 export const textShapeXml = (shape: TextShape): string => {
   const { slot, rect, paragraphs, isTitle } = shape;
   const body = paragraphs.map((text) => paragraph(text, shape)).join("");
   if (slot) {
     const place = isSameRect(slot.rect, rect) ? "" : transform(rect);
-    return `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Placeholder"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr>${placeholderTag(slot)}</p:nvPr></p:nvSpPr><p:spPr>${place}</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/>${body}</p:txBody></p:sp>`;
+    return placeholderXml(slot, place, body, shape.fontScale);
   }
   const anchor = isTitle ? "b" : "t";
   return `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${transform(rect)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" anchor="${anchor}"><a:noAutofit/></a:bodyPr><a:lstStyle/>${body}</p:txBody></p:sp>`;

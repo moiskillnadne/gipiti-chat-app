@@ -6,6 +6,9 @@
 
 import type { Rect } from "./geometry";
 
+/** `a:lnSpc` and the like: a share of a line, or points. */
+export type SpacingValue = { share?: number; points?: number };
+
 export type PlaceholderInfo = {
   /** `obj` for a content placeholder with no type of its own. */
   type: string;
@@ -14,13 +17,28 @@ export type PlaceholderInfo = {
   rect: Rect | null;
   fontSize: number;
   isCaps: boolean;
+  /** The colour the template gives its text. */
+  color: string;
+  lineSpacing?: SpacingValue;
+  spaceBefore?: SpacingValue;
+  spaceAfter?: SpacingValue;
+  /** Left margin of a paragraph, in inches. */
+  indent?: number;
+  /** Inner margins, both sides together, in inches. */
+  inset: { w: number; h: number };
+  /** The text shows this much smaller than its size. */
+  fontScale: number;
+  isVertical: boolean;
 };
 
 export type LayoutColors = {
-  background: string;
+  /** Null when a picture or something else of no one colour lies behind. */
+  background: string | null;
   /** The theme colours `bg1` and `tx1` as this layout maps them. */
   light: string;
   text: string;
+  /** The master's colour of body text. */
+  body: string;
   accents: string[];
 };
 
@@ -28,6 +46,8 @@ export type LayoutInfo = {
   part: string;
   type: string;
   name: string;
+  /** How many of the template's own slides are on it. */
+  uses: number;
   placeholders: PlaceholderInfo[];
   colors: LayoutColors;
 };
@@ -36,6 +56,8 @@ export type TemplateDescription = {
   slide: { w: number; h: number };
   fonts: { major: string; minor: string };
   layouts: LayoutInfo[];
+  /** The master is bare and the design was put on the slides themselves. */
+  isDesignOnSlides: boolean;
 };
 
 export type AssemblyImage = {

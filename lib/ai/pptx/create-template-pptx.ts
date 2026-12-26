@@ -1,3 +1,4 @@
+import { DocumentParseError } from "@/server/modules/document-parser/parse-in-worker";
 import "server-only";
 
 import PptxGenJS from "pptxgenjs";
@@ -7,9 +8,10 @@ import { listAdjustments } from "./adjustments";
 import type { PptxResult } from "./create-pptx-buffer";
 import { type Deck, MAX_OUTPUT_PAGES } from "./deck-schema";
 import { addChart, addTable } from "./draw-blocks";
-import { planPages, type SlidePage } from "./plan-pages";
+import type { SlidePage } from "./plan-context";
+import { planPages } from "./plan-pages";
 import { sanitizeDeck, toXmlSafeText } from "./sanitize-text";
-import { TemplateFitError } from "./template-errors";
+import { MAX_TEMPLATE_DECK_BYTES, TemplateFitError } from "./template-errors";
 import {
   createTemplateDesigner,
   type TemplateDesign,
@@ -40,10 +42,7 @@ const planOnTemplate = (
   return pages.map((page) => {
     // Every page planned with a designer carries the design it was given.
     const design = page.design as TemplateDesign;
-    const style = resolveTemplateStyle(
-      design.layout.colors,
-      deck.slides[page.slideIndex]
-    );
+    const style = resolveTemplateStyle(design, deck.slides[page.slideIndex]);
     return { page, design, style };
   });
 };
@@ -61,7 +60,8 @@ const drawFrames = async (
     const look = {
       palette: style.palette,
       font: THEME_FONT,
-      align: page.align,
+      // A template may set table text to any side; ours reads from the left.
+      align: page.align ?? "left",
     };
     if (page.table) {
       addTable(slide, page.table, look);
@@ -95,6 +95,9 @@ const describeIgnored = ({
     : [];
 };
 
+const BARE_MASTER_NOTE =
+  "The template keeps its design on the slides themselves, not in its master, so only its colours, fonts and slide size could be taken.";
+
 const NO_LAYOUT_NOTE =
   "the template has no layout for this kind of slide, so it is arranged without one.";
 
@@ -115,11 +118,17 @@ export const createTemplatePptx = async (
   deck: Deck,
   {
     template,
+    cacheKey,
     signal = new AbortController().signal,
-  }: { template: Uint8Array; signal?: AbortSignal }
+  }: {
+    template: Uint8Array;
+    /** Names the stored file, so that it is described once. */
+    cacheKey?: string;
+    signal?: AbortSignal;
+  }
 ): Promise<PptxResult> => {
   const safeDeck = sanitizeDeck(deck);
-  const description = await describeTemplate(template, signal);
+  const description = await describeTemplate(template, signal, cacheKey);
   const pages = planOnTemplate(safeDeck, description);
   const images = await loadDocumentImages(
     pages.flatMap(({ page }) => (page.image ? [page.image.url] : []))
@@ -133,16 +142,26 @@ export const createTemplatePptx = async (
       slides: pages.map((templatePage, index) =>
         toAssemblySlide(
           { ...templatePage, images },
-          templatePage.page.table || templatePage.page.chart
-            ? index + 1
-            : undefined
+          {
+            number: index + 1,
+            hasFrame: Boolean(
+              templatePage.page.table || templatePage.page.chart
+            ),
+          }
         )
       ),
     },
     signal
   );
+  // The worker holds to it too; nothing larger goes on to the store.
+  if (buffer.length > MAX_TEMPLATE_DECK_BYTES) {
+    throw new DocumentParseError("OutputTooLargeError");
+  }
   const adjustments = listAdjustments(
-    describeIgnored(safeDeck),
+    [
+      ...(description.isDesignOnSlides ? [BARE_MASTER_NOTE] : []),
+      ...describeIgnored(safeDeck),
+    ],
     pages.map(({ page, design, style }) => [
       ...(design.isOwnArrangement ? [NO_LAYOUT_NOTE] : []),
       ...style.adjustments,
@@ -153,5 +172,7 @@ export const createTemplatePptx = async (
     buffer,
     missingImageSlides: findMissingImages(pages, images),
     adjustments,
+    isTextReadable:
+      !safeDeck.backgroundColor && pages.every(({ style }) => style.isReadable),
   };
 };

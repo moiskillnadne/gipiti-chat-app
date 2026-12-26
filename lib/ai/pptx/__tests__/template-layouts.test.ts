@@ -11,6 +11,7 @@ import type {
 
 const COLORS: LayoutColors = {
   background: "FFFFFF",
+  body: "000000",
   light: "FFFFFF",
   text: "000000",
   accents: ["0A5FFF", "FF6B35", "FFFFFF", "000000", "123456", "654321"],
@@ -26,6 +27,10 @@ const holder = (
   rect: { x, y, w, h },
   fontSize: type === "title" ? 40 : 28,
   isCaps: false,
+  color: "000000",
+  inset: { w: 0.2, h: 0.1 },
+  fontScale: 1,
+  isVertical: false,
 });
 
 const TITLE = holder("title", [0.5, 0.3, 9, 1.2]);
@@ -38,6 +43,7 @@ const layout = (
   part: `ppt/slideLayouts/${name}.xml`,
   type,
   name,
+  uses: 0,
   placeholders,
   colors: COLORS,
 });
@@ -49,6 +55,7 @@ const describeWith = (
   slide,
   fonts: { major: "Georgia", minor: "Calibri" },
   layouts,
+  isDesignOnSlides: false,
 });
 
 const bullets = { layout: "bullets" as const, title: "t", bullets: ["a"] };
@@ -140,9 +147,15 @@ describe("createTemplateDesigner", () => {
   );
 });
 
+const DESIGN = createTemplateDesigner(
+  describeWith([
+    layout("content", "obj", [TITLE, holder("obj", [0.5, 2, 9, 4], 1)]),
+  ])
+)(bullets);
+
 describe("resolveTemplateStyle", () => {
   it("leaves the text to the template and names theme colours", () => {
-    const style = resolveTemplateStyle(COLORS, {});
+    const style = resolveTemplateStyle(DESIGN, {});
 
     expect(style).toMatchObject({
       backgroundColor: undefined,
@@ -151,14 +164,14 @@ describe("resolveTemplateStyle", () => {
       adjustments: [],
     });
     expect(style.palette.tableHeaderFill).toBe("accent1");
-    expect(style.palette.tableHeaderText).toBe("bg1");
+    expect(style.palette.tableHeaderText).toBe("FFFFFF");
     expect(style.palette.chartColors[0]).toBe("accent1");
     // White on white would not show.
     expect(style.palette.chartColors[2]).not.toBe("accent3");
   });
 
   it("writes readable text on a background the user set", () => {
-    const style = resolveTemplateStyle(COLORS, { backgroundColor: "#000" });
+    const style = resolveTemplateStyle(DESIGN, { backgroundColor: "#000" });
 
     expect(style.backgroundColor).toBe("000000");
     expect(style.textColor).toBe("F4F2EA");
@@ -166,7 +179,7 @@ describe("resolveTemplateStyle", () => {
   });
 
   it("replaces a text colour that cannot be read and says so", () => {
-    const style = resolveTemplateStyle(COLORS, { textColor: "FEFEFE" });
+    const style = resolveTemplateStyle(DESIGN, { textColor: "FEFEFE" });
 
     expect(style.textColor).toBe("000000");
     expect(style.adjustments).toEqual([

@@ -1,53 +1,35 @@
 // What of a template goes into the new file: the parts reachable over allowed
-// relationships, with every reference to a dropped one taken out of the XML.
+// relationships, under names of ours, with every XML part written anew from its
+// parsed tree and every reference to what was dropped taken out of it.
 
+import {
+  fitPart,
+  HYPERLINK,
+  KINDS,
+  PRESENTATION_KINDS,
+  REFERENCED_ONLY,
+} from "./parts.mjs";
 import {
   attribute,
   descendantsOf,
   isNamed,
   NS,
+  PresentationRefusedError,
   parseXml,
-  readXmlText,
   remove,
   serializeXml,
 } from "./xml.mjs";
 
-/** Of the presentation itself. Its old slides are not among them. */
-const PRESENTATION_RELATIONS = new Set([
-  "slideMaster",
-  "notesMaster",
-  "theme",
-  "tableStyles",
-  "font",
-]);
-
-/** Of every other part: design and media, nothing executable or personal. */
-const PART_RELATIONS = new Set([
-  "slideMaster",
-  "slideLayout",
-  "theme",
-  "themeOverride",
-  "image",
-  "hdphoto",
-  "media",
-  "video",
-  "audio",
-  "font",
-  "chart",
-  "chartStyle",
-  "chartColorStyle",
-  "chartUserShapes",
-  "diagramData",
-  "diagramLayout",
-  "diagramQuickStyle",
-  "diagramColors",
-  "diagramDrawing",
-]);
-
+/** Pictures, sounds and fonts of the design: more is not a template. */
+const MAX_BINARY_BYTES = 25 * 1024 * 1024;
 const LINK_SCHEMES = /^(https?:\/\/|mailto:)/i;
-const ACTIVE_ACTIONS = /^ppaction:\/\/(program|macro|ole)/i;
+/** The one action that only moves between slides. */
+const SHOW_JUMP = "ppaction://hlinkshowjump?";
+const COMMENT_NODE = 8;
 const XML_TYPE = /[/+]xml$/;
-const FORBIDDEN_TYPE = /macroEnabled|vbaProject|activeX|oleObject/i;
+
+/** Where an external address may stand: on a link a reader clicks. */
+const LINK_ELEMENTS = ["a:hlinkClick", "a:hlinkHover", "a:hlinkMouseOver"];
 
 /** Elements that are only the reference: they go, their parent stays. */
 const REFERENCE_ELEMENTS = new Set([
@@ -77,10 +59,24 @@ const REFERENCE_ELEMENTS = new Set([
 /** Lists the schema does not allow to be empty. */
 const LISTS = new Set([
   "custDataLst",
-  "controls",
   "notesMasterIdLst",
   "embeddedFontLst",
+  "extLst",
 ]);
+
+export class TemplateTooLargeError extends Error {
+  constructor() {
+    super("the template brings too many pictures and media");
+    this.name = "TemplateTooLargeError";
+  }
+}
+
+export class OutputTooLargeError extends Error {
+  constructor() {
+    super("the presentation would be too large");
+    this.name = "OutputTooLargeError";
+  }
+}
 
 const closest = (element, ...names) => {
   let current = element;
@@ -90,19 +86,42 @@ const closest = (element, ...names) => {
   return current;
 };
 
-const removeReference = (element) => {
-  if (REFERENCE_ELEMENTS.has(element.localName)) {
-    const list = element.parentNode;
-    remove(element);
-    if (LISTS.has(list?.localName) && !list.firstChild) {
-      remove(list);
-    }
-    return;
+const removeAndEmptyList = (element) => {
+  const list = element.parentNode;
+  remove(element);
+  if (LISTS.has(list?.localName) && !list.firstChild) {
+    remove(list);
   }
-  // An embedded object: the whole frame, with its fallback picture.
+};
+
+/** An extension that adds to a shape, such as the SVG beside a PNG. */
+const extensionOf = (element) => {
+  let current = element;
+  while (
+    current &&
+    !(current.localName === "ext" && current.getAttribute?.("uri"))
+  ) {
+    current = current.parentNode;
+  }
+  return current;
+};
+
+/** An embedded object or control: the whole frame, with its fallback. */
+const removeObject = (element) => {
   const shape = closest(element, "p:graphicFrame", "p:sp", "p:pic");
-  const whole = closest(shape, "mc:AlternateContent") ?? shape;
+  const whole = closest(shape ?? element, "mc:AlternateContent") ?? shape;
   remove(whole ?? element);
+};
+
+const removeReference = (element) => {
+  const extension = extensionOf(element);
+  if (extension) {
+    removeAndEmptyList(extension);
+  } else if (REFERENCE_ELEMENTS.has(element.localName)) {
+    removeAndEmptyList(element);
+  } else {
+    removeObject(element);
+  }
 };
 
 /** A picture whose image is gone: the fill, or the picture that needs one. */
@@ -114,119 +133,155 @@ const removeImage = (blip) => {
   remove(holder);
 };
 
-/** Takes out what points at a relationship that is not kept. */
-const scrub = (document, keptIds) => {
-  let isChanged = false;
-  for (const element of descendantsOf(document.documentElement)) {
-    if (!element.parentNode) {
-      continue;
-    }
-    if (ACTIVE_ACTIONS.test(attribute(element, "action") ?? "")) {
-      remove(element);
-      isChanged = true;
-      continue;
-    }
-    if (isNamed(element, "p:controls", "p:custDataLst")) {
-      remove(element);
-      isChanged = true;
-      continue;
-    }
-    const dead = Array.from(element.attributes).filter(
-      (item) =>
-        item.namespaceURI === NS.r && item.value && !keptIds.has(item.value)
-    );
-    if (dead.length === 0) {
-      continue;
-    }
-    isChanged = true;
-    if (!isNamed(element, "a:blip")) {
-      removeReference(element);
-    } else if (dead.some((item) => item.localName === "embed")) {
-      removeImage(element);
-    } else {
-      for (const item of dead) {
-        element.removeAttributeNode(item);
-      }
-      if (!element.getAttributeNS(NS.r, "embed")) {
-        removeImage(element);
-      }
-    }
-  }
-  return isChanged;
-};
-
-const isKept = (pack, relation, allowed) => {
-  if (relation.isExternal) {
-    return relation.type === "hyperlink" && LINK_SCHEMES.test(relation.target);
+const isAllowedUse = (element, item, relation) => {
+  // Linked content lives outside the file.
+  if (!relation || item.localName === "link") {
+    return false;
   }
   return (
-    allowed.has(relation.type) &&
-    Boolean(relation.target) &&
-    Boolean(pack.get(relation.target)) &&
-    !FORBIDDEN_TYPE.test(pack.contentTypeOf(relation.target) ?? "")
+    !relation.isExternal ||
+    (item.localName === "id" && isNamed(element, ...LINK_ELEMENTS))
   );
 };
 
-export const isXmlType = (contentType) => XML_TYPE.test(contentType ?? "");
-
-/** An edited document with every reference to a dropped relationship gone. */
-export const scrubbedBytes = (document, relations) => {
-  scrub(document, new Set(relations.map((relation) => relation.id)));
-  return serializeXml(document);
-};
-
-/** The bytes of a part as they go into the new file: untouched unless a
- * reference had to be removed. */
-const toPartBytes = (file, contentType, relations) => {
-  if (!isXmlType(contentType)) {
-    return file.data;
+/** Takes out of one element what may not stay; true when it is gone. */
+const scrubElement = (element, relations) => {
+  if (isNamed(element, "p:controls", "p:custDataLst")) {
+    remove(element);
+    return true;
   }
-  const text = readXmlText(file.data);
-  if (relations.length === 0 && !text.includes("relationships")) {
-    return file.data;
+  if (isNamed(element, "p:oleObj", "p:control")) {
+    removeObject(element);
+    return true;
   }
-  const parsed = parseXml(file.data);
-  return scrub(parsed, new Set(relations.map((relation) => relation.id)))
-    ? serializeXml(parsed)
-    : file.data;
+  const action = attribute(element, "action");
+  if (action && !action.startsWith(SHOW_JUMP)) {
+    remove(element);
+    return true;
+  }
+  const bad = Array.from(element.attributes).filter(
+    (item) =>
+      item.namespaceURI === NS.r &&
+      item.value &&
+      !isAllowedUse(element, item, relations.get(item.value))
+  );
+  if (bad.length === 0) {
+    return false;
+  }
+  if (!isNamed(element, "a:blip")) {
+    removeReference(element);
+    return true;
+  }
+  for (const item of bad) {
+    element.removeAttributeNode(item);
+  }
+  if (!element.getAttributeNS(NS.r, "embed")) {
+    removeImage(element);
+  }
+  return false;
 };
 
 /**
- * The reachable parts of the template by name. The presentation's own bytes
- * are left out: they are written once the new slides are in it.
+ * Cleans a parsed part against the relationships that may stay, and returns
+ * the ids the part still refers to.
  */
-export const collectParts = ({ pack, part }) => {
-  const parts = new Map();
-  const queue = [part];
-  while (queue.length > 0) {
-    const name = queue.pop();
-    if (parts.has(name.toLowerCase())) {
-      continue;
+const scrub = (document, relations) => {
+  const byId = new Map(relations.map((relation) => [relation.id, relation]));
+  const elements = descendantsOf(document.documentElement);
+  for (const element of elements) {
+    for (let node = element.firstChild; node; ) {
+      const next = node.nextSibling;
+      if (node.nodeType === COMMENT_NODE) {
+        element.removeChild(node);
+      }
+      node = next;
     }
-    const isPresentation = name === part;
-    const allowed = isPresentation ? PRESENTATION_RELATIONS : PART_RELATIONS;
-    const relations = pack
-      .relsOf(name)
-      .filter((relation) => isKept(pack, relation, allowed))
-      .map((relation) =>
-        relation.isExternal
-          ? relation
-          : { ...relation, target: pack.get(relation.target).name }
-      );
-    const contentType = pack.contentTypeOf(name);
-    parts.set(name.toLowerCase(), {
-      name,
-      contentType,
-      relations,
-      bytes: isPresentation
-        ? undefined
-        : toPartBytes(pack.get(name), contentType, relations),
-    });
-    for (const relation of relations) {
-      if (!relation.isExternal) {
-        queue.push(relation.target);
+    if (element.parentNode) {
+      scrubElement(element, byId);
+    }
+  }
+  const used = new Set();
+  for (const element of descendantsOf(document.documentElement)) {
+    for (const item of Array.from(element.attributes)) {
+      if (item.namespaceURI === NS.r) {
+        used.add(item.value);
       }
     }
   }
-  return parts;
+  return used;
 };
+
+const isUsed = (used) => (relation) =>
+  !REFERENCED_ONLY.has(relation.fullType) || used.has(relation.id);
+
+/**
+ * The XML of an edited document with the relationships it still refers to.
+ */
+export const writeScrubbed = (document, relations) => {
+  const used = scrub(document, relations);
+  return {
+    bytes: serializeXml(document),
+    relations: relations.filter(isUsed(used)),
+  };
+};
+
+/** The relationships of a part that may be followed, with what they lead to. */
+const allowedRelations = (pack, source, allowed) =>
+  pack.relsOf(source).flatMap((relation) => {
+    if (relation.isExternal) {
+      const isLink =
+        relation.fullType === HYPERLINK && LINK_SCHEMES.test(relation.target);
+      return isLink ? [relation] : [];
+    }
+    const kind = KINDS.get(relation.fullType);
+    const file = relation.target ? pack.get(relation.target) : undefined;
+    if (!(kind && file && (!allowed || allowed.has(relation.fullType)))) {
+      return [];
+    }
+    const fitting = fitPart(kind, {
+      name: file.name,
+      data: file.data,
+      contentType: pack.contentTypeOf(file.name),
+    });
+    return fitting ? [{ ...relation, target: file.name, kind, fitting }] : [];
+  });
+
+/**
+ * The reachable parts of the template, keyed by the name they had in it, and
+ * the relationships of the presentation itself, whose bytes are written later.
+ */
+export const collectParts = ({ pack, part }) => {
+  const parts = new Map();
+  const presentation = {
+    relations: allowedRelations(pack, part, PRESENTATION_KINDS),
+  };
+  const queue = [...presentation.relations];
+  let binaryBytes = 0;
+  while (queue.length > 0) {
+    const reached = queue.pop();
+    if (reached.isExternal || parts.has(reached.target)) {
+      continue;
+    }
+    const file = pack.get(reached.target);
+    const relations = allowedRelations(pack, reached.target);
+    const entry = { ...reached.fitting, relations, bytes: file.data };
+    if (reached.kind.isXml) {
+      const written = writeScrubbed(parseXml(file.data), relations);
+      Object.assign(entry, written);
+    } else {
+      entry.relations = [];
+      binaryBytes += file.data.length;
+      if (binaryBytes > MAX_BINARY_BYTES) {
+        throw new TemplateTooLargeError();
+      }
+    }
+    parts.set(reached.target, entry);
+    queue.push(...entry.relations);
+  }
+  if (parts.size === 0) {
+    throw new PresentationRefusedError("no design");
+  }
+  return { parts, presentation };
+};
+
+export const isXmlType = (contentType) => XML_TYPE.test(contentType ?? "");

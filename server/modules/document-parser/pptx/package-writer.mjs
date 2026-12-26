@@ -3,29 +3,20 @@
 import { posix } from "node:path";
 import JSZip from "jszip";
 
-import { isXmlType } from "./prune.mjs";
-import { escapeXml, PresentationRefusedError } from "./xml.mjs";
+import { isXmlType, OutputTooLargeError } from "./prune.mjs";
+import { escapeXml } from "./xml.mjs";
 
 const PACKAGE_NS = "http://schemas.openxmlformats.org/package/2006";
 const DECLARATION = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const RELS_TYPE = "application/vnd.openxmlformats-package.relationships+xml";
-const FALLBACK_TYPES = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  emf: "image/x-emf",
-  wmf: "image/x-wmf",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-};
+/** What a chat may be handed back. */
+const MAX_OUTPUT_BYTES = 30 * 1024 * 1024;
 /** Pictures and media are compressed already. */
 const STORED_EXTENSIONS = /\.(png|jpe?g|gif|mp3|mp4|m4a|m4v|xlsx|fntdata)$/i;
 
-export const typeForExtension = (extension) => FALLBACK_TYPES[extension];
-
 const extensionOf = (name) => posix.extname(name).slice(1).toLowerCase();
 
-export const toRelationshipsXml = (source, relations) => {
+const toRelationshipsXml = (source, relations) => {
   const entries = relations.map(({ id, fullType, target, isExternal }) => {
     const written = isExternal
       ? target
@@ -43,16 +34,12 @@ const toContentTypesXml = (parts) => {
   ]);
   const overrides = [];
   for (const { name, contentType } of parts) {
-    const type = contentType ?? typeForExtension(extensionOf(name));
-    if (!type) {
-      throw new PresentationRefusedError("part without a content type");
-    }
     const extension = extensionOf(name);
     const known = defaults.get(extension);
-    if (!(isXmlType(type) || known) && extension) {
-      defaults.set(extension, type);
-    } else if (known !== type) {
-      overrides.push([name, type]);
+    if (!(isXmlType(contentType) || known)) {
+      defaults.set(extension, contentType);
+    } else if (known !== contentType) {
+      overrides.push([name, contentType]);
     }
   }
   const lines = [
@@ -69,7 +56,7 @@ const toContentTypesXml = (parts) => {
   return `${DECLARATION}<Types xmlns="${PACKAGE_NS}/content-types">${lines.join("")}</Types>`;
 };
 
-/** `parts` is a map of `{ name, contentType, bytes, relations }`. */
+/** `parts` is a list of `{ name, contentType, bytes, relations }`. */
 export const writePackage = async (parts, rootRelations) => {
   const zip = new JSZip();
   const add = (name, data) =>
@@ -77,9 +64,9 @@ export const writePackage = async (parts, rootRelations) => {
       compression: STORED_EXTENSIONS.test(name) ? "STORE" : "DEFLATE",
       createFolders: false,
     });
-  add("[Content_Types].xml", toContentTypesXml([...parts.values()]));
+  add("[Content_Types].xml", toContentTypesXml(parts));
   add("_rels/.rels", toRelationshipsXml("", rootRelations));
-  for (const { name, bytes, relations } of parts.values()) {
+  for (const { name, bytes, relations } of parts) {
     add(name, bytes);
     if (relations.length > 0) {
       const rels = posix.join(
@@ -90,5 +77,9 @@ export const writePackage = async (parts, rootRelations) => {
       add(rels, toRelationshipsXml(name, relations));
     }
   }
-  return await zip.generateAsync({ type: "uint8array" });
+  const output = await zip.generateAsync({ type: "uint8array" });
+  if (output.length > MAX_OUTPUT_BYTES) {
+    throw new OutputTooLargeError();
+  }
+  return output;
 };
