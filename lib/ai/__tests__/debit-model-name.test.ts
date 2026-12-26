@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-
+import { modelDisplayName } from "@/lib/ai/debit-model-name";
 import { messages } from "@/lib/i18n/dictionary";
 import { createTranslator } from "@/lib/i18n/format";
-import { modelDisplayName } from "../debit-model-name";
 
 describe("modelDisplayName", () => {
   const resolveText = createTranslator(messages, "modelList");

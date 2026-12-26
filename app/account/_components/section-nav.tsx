@@ -4,6 +4,7 @@ import { useSelectedLayoutSegment } from "next/navigation";
 import { Fragment, type ReactNode } from "react";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { SectionValue } from "../_lib/account-sections";
+import { useIsDesktop } from "../_lib/use-is-desktop";
 import { SettingsGroup } from "./settings-group";
 import { SettingsRow } from "./settings-row";
 
@@ -16,6 +17,9 @@ export type SectionNavRow = {
   href: string;
   value: SectionValue | null;
 };
+
+/** The section `/account` itself shows on a desktop. */
+const HOME_SEGMENT = "spending";
 
 /** Both wordings are in the page; the breakpoint picks one. */
 const renderValue = (value: SectionValue): ReactNode =>
@@ -31,6 +35,9 @@ const renderValue = (value: SectionValue): ReactNode =>
 export function SectionNav({ groups }: { groups: SectionNavRow[][] }) {
   const t = useTranslations("account");
   const segment = useSelectedLayoutSegment();
+  // A desktop `/account` shows «Расходы» beside the list; a phone shows none.
+  const isDesktop = useIsDesktop();
+  const currentSegment = segment ?? (isDesktop ? HOME_SEGMENT : null);
 
   return (
     <nav aria-label={t("navLabel")} className="flex flex-col gap-5 lg:gap-0.5">
@@ -47,7 +54,9 @@ export function SectionNav({ groups }: { groups: SectionNavRow[][] }) {
               <SettingsRow
                 action={{ href: row.href }}
                 icon={row.icon}
-                isCurrent={segment !== null && row.segment === segment}
+                isCurrent={
+                  currentSegment !== null && row.segment === currentSegment
+                }
                 isSidebarOnDesktop
                 key={row.id}
                 label={row.label}

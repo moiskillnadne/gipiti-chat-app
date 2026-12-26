@@ -1,3 +1,4 @@
+import { modelDisplayName } from "@/lib/ai/debit-model-name";
 import type {
   CardPaymentDto,
   ChatSpendDto,
@@ -7,7 +8,6 @@ import type {
   TransactionDto,
 } from "@/server/api/v1/_schemas/billing";
 import type { Money } from "@/server/api/v1/_schemas/money";
-import { modelDisplayName } from "@/server/modules/billing/debit-model-name";
 import type { MonthlySpending } from "@/server/modules/billing/get-monthly-spending";
 import type { MonthlySpendingDays } from "@/server/modules/billing/get-monthly-spending-days";
 import type { CardPaymentPageRow } from "@/server/modules/billing/queries/list-card-payments-page";

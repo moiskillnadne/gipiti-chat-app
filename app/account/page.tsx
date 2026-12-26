@@ -1,8 +1,14 @@
+import { DesktopOnly } from "./_components/desktop-only";
 import { requireAccountAccess } from "./_lib/require-account-access";
+import { SpendingView } from "./spending/_components/spending-view";
 
 export default async function AccountPage() {
-  await requireAccountAccess();
+  const { user } = await requireAccountAccess();
 
-  // Slot for «Расходы», shown here on desktop only once that section exists.
-  return null;
+  // A phone shows the list alone here, and must not load the spend.
+  return (
+    <DesktopOnly>
+      <SpendingView userId={user.id} />
+    </DesktopOnly>
+  );
 }

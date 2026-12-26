@@ -69,7 +69,7 @@ export async function AccountColumn() {
   const groups = buildAccountSectionGroups({
     subscription,
     apiKeys: data.apiKeys,
-    spendingText: data.spendingText,
+    spending: data.spending,
     t,
   }).map((rows) =>
     rows.map(({ icon: Icon, ...row }) => ({ ...row, icon: <Icon /> }))
