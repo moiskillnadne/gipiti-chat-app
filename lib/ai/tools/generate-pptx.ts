@@ -11,11 +11,21 @@ type GeneratePptxProps = {
   chatId: string;
 };
 
+const hasOwnBackground = ({ backgroundColor, slides }: Deck): boolean =>
+  [backgroundColor, ...slides.map((slide) => slide.backgroundColor)].some(
+    Boolean
+  );
+
 const toSuccessMessage = (
+  deck: Deck,
   missingImageSlides: number[],
   adjustments: string[]
 ): string => {
-  const success = "PPTX was generated and uploaded successfully.";
+  // Without it some models warn about dark text on a dark background.
+  const readable = hasOwnBackground(deck)
+    ? " All text is readable on its background: text colours were matched to it."
+    : "";
+  const success = `PPTX was generated and uploaded successfully.${readable}`;
   const missing =
     missingImageSlides.length === 0
       ? ""
@@ -39,7 +49,7 @@ Use when the user asks for a presentation, slides or a deck (e.g. "сделай 
 - chart: only real numbers the user gave or you found. Never invent them.
 - Set style fields only when the user asks for a look.
 - Styling is only what the fields offer. Exact positions, animation or per-word formatting cannot be done: say so, do not claim it.
-- To change a presentation, re-emit the COMPLETE deck, its styling included, with only the requested changes.`,
+- To change a presentation, re-emit the COMPLETE deck, its styling included, with only the requested changes. For one slide change only that slide's fields, never theme or deck colours.`,
     inputSchema: deckSchema,
     execute: async (deck: Deck) => {
       const id = generateUUID();
@@ -77,7 +87,7 @@ Use when the user asks for a presentation, slides or a deck (e.g. "сделай 
           pptxUrl,
           title,
           needsFix: undefined as boolean | undefined,
-          content: toSuccessMessage(missingImageSlides, adjustments),
+          content: toSuccessMessage(deck, missingImageSlides, adjustments),
         };
       } catch (error) {
         console.error("Failed to generate PPTX", error);

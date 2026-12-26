@@ -76,7 +76,9 @@ const slideSchema = z.object({
   titleSize: size.describe("points"),
   textSize: size.describe("points"),
   align: choice(ALIGNMENTS),
-  backgroundColor: color,
+  backgroundColor: color.describe(
+    "this slide only; text stays readable by itself"
+  ),
   titleColor: color,
   textColor: color,
   imagePosition: choice(IMAGE_POSITIONS).describe(

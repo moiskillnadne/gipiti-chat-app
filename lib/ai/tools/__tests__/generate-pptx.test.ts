@@ -122,6 +122,20 @@ describe("generatePptxTool", () => {
     expect(result.content).toContain("Slide 2: the title is smaller.");
   });
 
+  it("says that text was matched to a background the user chose", async () => {
+    putMock.mockResolvedValue({ url: "https://blob.example/deck.pptx" });
+    const [slide] = DECK.slides;
+
+    const plain = await runTool(DECK);
+    const styled = await runTool({
+      ...DECK,
+      slides: [{ ...slide, backgroundColor: "0B1F44" }],
+    });
+
+    expect(plain.content).not.toContain("readable");
+    expect(styled.content).toContain("readable");
+  });
+
   it("keeps the description and schema within their budget", async () => {
     const { description = "", inputSchema } = generatePptxTool({
       userId: "user-1",
