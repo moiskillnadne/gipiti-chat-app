@@ -204,6 +204,7 @@ const storedChat = (modelId: string | null, userId = USER_ID): Chat => ({
   modelId,
   projectId: null,
   lastMessageAt: null,
+  projectLeftAt: null,
 });
 
 const buildBody = (

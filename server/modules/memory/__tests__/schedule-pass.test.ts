@@ -33,8 +33,11 @@ describe("scheduling a memory pass", () => {
     } as Awaited<ReturnType<typeof ensureMemory>>);
   });
 
-  it("maps only a chat of a project to a memory", () => {
-    expect(memoryOfChat({ userId: "u", projectId: null })).toBeNull();
+  it("maps a chat to its project's memory, else the account's", () => {
+    expect(memoryOfChat({ userId: "u", projectId: null })).toEqual({
+      userId: "u",
+      projectId: null,
+    });
     expect(memoryOfChat({ userId: "u", projectId: "p" })).toEqual({
       userId: "u",
       projectId: "p",
@@ -52,11 +55,14 @@ describe("scheduling a memory pass", () => {
     });
   });
 
-  it("touches nothing for a chat outside a project", async () => {
+  it("reads a chat outside projects into the account memory", async () => {
     await schedule(null);
 
-    expect(isEnabledForUser).not.toHaveBeenCalled();
-    expect(ensureMemory).not.toHaveBeenCalled();
+    expect(ensureMemory).toHaveBeenCalledExactlyOnceWith({
+      userId: "user-1",
+      projectId: null,
+    });
+    expect(upsertDueChat).toHaveBeenCalledOnce();
   });
 
   it("makes no rows while the flag is off", async () => {

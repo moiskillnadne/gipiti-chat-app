@@ -59,15 +59,14 @@ export const scheduleMessagePass = async (
   deps: ScheduleDeps
 ): Promise<void> => {
   const scope = memoryOfChat({ userId, projectId });
-  if (scope) {
-    await scheduleChat({ scope, chatId, readFrom: messageAt }, deps);
-  }
+  await scheduleChat({ scope, chatId, readFrom: messageAt }, deps);
 };
 
 /**
- * After a chat moved: its new memory reads it from the beginning, or from
- * where it stopped when the chat has been there before. An image or video chat
- * is not read.
+ * After a chat moved into a project: that memory reads it from the beginning,
+ * or from where it stopped when the chat has been there before. A chat moved
+ * out of one has nothing to read yet: what was written inside stays there, and
+ * its next message schedules it. An image or video chat is not read.
  */
 export const scheduleMovedChatPass = async (
   { userId, chatId }: { userId: string; chatId: string },
@@ -81,10 +80,10 @@ export const scheduleMovedChatPass = async (
     })
     .from(chat)
     .where(eq(chat.id, chatId));
-  const scope = row?.userId === userId ? memoryOfChat(row) : null;
-  if (!(row && scope)) {
+  if (!(row?.userId === userId && row.projectId)) {
     return;
   }
+  const scope = memoryOfChat(row);
   const modelId =
     row.modelId ?? (await getLastAssistantModelId({ chatId })) ?? "";
   if (isImageGenerationModel(modelId) || isVideoGenerationModel(modelId)) {

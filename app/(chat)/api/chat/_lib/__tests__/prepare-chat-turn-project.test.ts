@@ -6,6 +6,7 @@ import { createTurnAbort } from "@/app/(chat)/api/chat/_lib/turn-abort";
 import type { TurnProjectSource } from "@/app/(chat)/api/chat/_lib/turn-project";
 import type { PostRequestBody } from "@/app/(chat)/api/chat/schema";
 import type { Chat, Project } from "@/server/db/schema";
+import { checkTurnBalance } from "@/server/modules/billing/turn-balance";
 
 const {
   afterMock,
@@ -49,7 +50,11 @@ vi.mock("@/lib/ai/tools/generate-image", () => ({
   createImageUsageAccumulator: () => ({ totalCost: 0 }),
 }));
 vi.mock("@/server/modules/billing/turn-balance", () => ({
-  checkTurnBalance: vi.fn(),
+  checkTurnBalance: vi.fn(async () => ({
+    isSufficient: true,
+    requiredMinor: 0,
+    availableMinor: 100,
+  })),
 }));
 vi.mock("@/server/modules/chat/queries/create-stream-id", () => ({
   createStreamId: vi.fn(),
@@ -157,12 +162,13 @@ describe("the project of a prepared turn", () => {
   it.each([
     ["a new chat of a project", { body: { projectId: OWN_ID } }, OWN_ID],
     ["a bound chat", { existingChat: chatOfProject(OWN_ID) }, OWN_ID],
+    ["a new chat outside projects", {}, null],
     [
-      "a project picked for one turn",
-      { body: { selectedProjectId: SELECTED_ID } },
-      null,
+      // Its project's memory, never the account's.
+      "a chat bound to a project that cannot be read",
+      { existingChat: chatOfProject("project-gone") },
+      "project-gone",
     ],
-    ["another user's project", { body: { projectId: FOREIGN_ID } }, null],
   ])(
     "schedules the memory pass for %s",
     async (_name, input, expectedProjectId) => {
@@ -176,6 +182,49 @@ describe("the project of a prepared turn", () => {
       });
     }
   );
+
+  it.each([
+    ["a new chat", null],
+    [
+      "a chat outside projects",
+      { id: "chat-1", userId: USER_ID, projectId: null } as Chat,
+    ],
+  ])(
+    "schedules nothing for %s with a project picked for one turn",
+    async (_name, existingChat) => {
+      await prepare({
+        body: { selectedProjectId: SELECTED_ID },
+        existingChat,
+      });
+
+      expect(scheduleMemoryMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ["another user's", FOREIGN_ID],
+    ["an archived", ARCHIVED_ID],
+    ["a deleted", "project-gone"],
+  ])(
+    "schedules nothing for a new chat refused %s project",
+    async (_name, projectId) => {
+      await prepare({ body: { projectId } });
+
+      expect(scheduleMemoryMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it("schedules nothing for a turn refused for lack of balance", async () => {
+    vi.mocked(checkTurnBalance).mockResolvedValueOnce({
+      isSufficient: false,
+      requiredMinor: 100,
+      availableMinor: 0,
+    });
+
+    await prepare({ existingChat: chatOfProject(OWN_ID) });
+
+    expect(scheduleMemoryMock).not.toHaveBeenCalled();
+  });
 
   it("binds a new chat to the caller's project", async () => {
     const context = await prepare({ body: { projectId: OWN_ID } });

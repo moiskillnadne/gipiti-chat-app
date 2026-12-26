@@ -278,6 +278,10 @@ export const chat = pgTable(
     // Time of the newest message, written only for a chat of a project. A
     // regenerate moves it to the time of the resend.
     lastMessageAt: timestamp("last_message_at"),
+    // When the chat last left a project; written by a database trigger, so
+    // that no path can forget it (migration 0067). The account memory never
+    // reads what is older.
+    projectLeftAt: timestamp("project_left_at"),
   },
   (table) => ({
     // Serves the sidebar chat list (userId = ? ORDER BY createdAt DESC with

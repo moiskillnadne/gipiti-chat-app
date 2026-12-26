@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EVAL_CASES } from "../cases";
+import { ACCOUNT_CASES, EVAL_CASES } from "../cases";
 import { findFatalStatus } from "../gateway-errors";
 import { toTranscript } from "../run-case";
 
@@ -13,7 +13,17 @@ describe("evaluation cases", () => {
     ).toHaveLength(6);
   });
 
-  it.each(EVAL_CASES)(
+  it("has 44 account cases, at least 15 expecting nothing", () => {
+    expect(ACCOUNT_CASES).toHaveLength(44);
+    expect(ACCOUNT_CASES.every(({ scope }) => scope === "account")).toBe(true);
+    expect(
+      ACCOUNT_CASES.filter(({ expected }) => expected.length === 0).length
+    ).toBeGreaterThanOrEqual(15);
+    const ids = [...EVAL_CASES, ...ACCOUNT_CASES].map(({ id }) => id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it.each([...EVAL_CASES, ...ACCOUNT_CASES])(
     "$id reaches the model and names real facts",
     (testCase) => {
       const transcript = toTranscript(testCase);

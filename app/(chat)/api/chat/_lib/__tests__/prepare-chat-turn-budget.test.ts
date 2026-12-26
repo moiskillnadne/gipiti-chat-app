@@ -32,7 +32,7 @@ vi.mock("@/lib/ai/tools/generate-image", () => ({
   createImageUsageAccumulator: () => ({ totalCost: 0 }),
 }));
 vi.mock("@/server/modules/billing/turn-balance", () => ({
-  checkTurnBalance: vi.fn(),
+  checkTurnBalance: vi.fn(async () => ({ isSufficient: true })),
 }));
 vi.mock("@/server/modules/chat/queries/create-stream-id", () => ({
   createStreamId: vi.fn(),
