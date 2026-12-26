@@ -1,4 +1,13 @@
-import { and, count, desc, eq, isNotNull, isNull, type SQL } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import {
@@ -12,6 +21,7 @@ import {
   isBeforePosition,
   type KeysetPosition,
 } from "@/server/modules/billing/queries/keyset-position";
+import { isRealCardCharge } from "@/server/modules/billing/queries/list-card-payments-page";
 
 export type TransactionPageRow = {
   id: string;
@@ -20,6 +30,11 @@ export type TransactionPageRow = {
   currencyCode: string;
   /** Signed minor units: a debit is negative. */
   amount: number;
+  subscriptionBalanceAfter: number;
+  referenceId: string | null;
+  metadata: Transaction["metadata"];
+  /** The row passes `isRealCardCharge`. */
+  isCardCharge: boolean;
   modelId: string | null;
   description: string | null;
   chatTitle: string | null;
@@ -82,6 +97,13 @@ export const buildTransactionPageQuery = (
       pool: transaction.pool,
       currencyCode: transaction.currencyCode,
       amount: transaction.amount,
+      subscriptionBalanceAfter: transaction.subscriptionBalanceAfter,
+      referenceId: transaction.referenceId,
+      metadata: transaction.metadata,
+      // NULL (a row with no reference) is no charge.
+      isCardCharge: sql<boolean>`coalesce(${isRealCardCharge}, false)`.mapWith(
+        Boolean
+      ),
       modelId: transaction.modelId,
       description: transaction.description,
       chatTitle: chat.title,

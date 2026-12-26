@@ -94,7 +94,7 @@ test.describe("Account home", () => {
     expect(body).not.toContain("Можно получить ещё");
     await expect(sectionLink(page, "Расходы")).toHaveAttribute(
       "href",
-      "/subscription/usage"
+      "/account/spending"
     );
     await expect(sectionLink(page, "Подписка")).toHaveAttribute(
       "href",
@@ -179,8 +179,10 @@ test.describe("Account home", () => {
     });
     await openAccount(page, email);
 
-    await expect(page.getByTestId("pool-bar")).toBeVisible();
-    await expect(page.getByTestId("pool-bar").locator("span")).toHaveCount(0);
+    await expect(page.getByRole("main").getByTestId("pool-bar")).toBeVisible();
+    await expect(
+      page.getByRole("main").getByTestId("pool-bar").locator("span")
+    ).toHaveCount(0);
     await expect(
       page.getByText("Сообщения, поиск и генерация недоступны.")
     ).toBeVisible();
@@ -198,7 +200,7 @@ test.describe("Account home", () => {
     expect(body).toContain("−125");
     expect(body).toContain("Долг по API: 125,50 ₽.");
     expect(body).toContain("Сообщения, поиск и генерация недоступны.");
-    await expect(page.getByTestId("pool-bar")).toHaveCount(0);
+    await expect(page.getByRole("main").getByTestId("pool-bar")).toHaveCount(0);
   });
 
   test("a new user is offered the bonuses", async ({ page }) => {
@@ -279,13 +281,17 @@ test.describe("Account home", () => {
     await expect(heading).toBeVisible();
     await expect(backToChat).toBeVisible();
     await expect(desktopBack).toBeHidden();
-    await expect(page.getByTestId("account-content")).toBeHidden();
+    await expect(
+      page.getByRole("main").getByTestId("account-content")
+    ).toBeHidden();
 
     await page.setViewportSize(DESKTOP);
 
     await expect(desktopBack).toBeVisible();
     await expect(backToChat).toBeHidden();
-    await expect(page.getByTestId("account-content")).toBeAttached();
+    await expect(
+      page.getByRole("main").getByTestId("account-content")
+    ).toBeAttached();
     await expect(page.getByRole("navigation")).toBeVisible();
     await expect(topUpButtons(page)).toHaveCount(1);
   });

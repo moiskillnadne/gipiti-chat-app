@@ -1,12 +1,12 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /** What pressing a row does; a row without an action is static. */
 export type SettingsRowAction =
   | { href: string }
-  | { onClick: () => void }
+  | { onClick: (event: MouseEvent<HTMLButtonElement>) => void }
   | {
       formAction: (formData: FormData) => void;
       hiddenFields: Record<string, string>;
@@ -16,12 +16,16 @@ export type SettingsRowAction =
 export type SettingsRowProps = {
   icon: ReactNode;
   label: string;
-  description?: string;
+  description?: ReactNode;
   value?: ReactNode;
   valueTone?: "default" | "success" | "danger";
   isDanger?: boolean;
   isCurrent?: boolean;
+  /** `true` for a current row that is not the page itself. */
+  currentAs?: "page" | "true";
   isSidebarOnDesktop?: boolean;
+  /** Off for a row that acts in place rather than leading somewhere. */
+  hasChevron?: boolean;
   action?: SettingsRowAction;
 };
 
@@ -45,7 +49,9 @@ export function SettingsRow({
   valueTone = "default",
   isDanger = false,
   isCurrent = false,
+  currentAs = "page",
   isSidebarOnDesktop = false,
+  hasChevron = true,
   action,
 }: SettingsRowProps) {
   const className = cn(
@@ -103,7 +109,7 @@ export function SettingsRow({
             {value}
           </span>
         )}
-        {action && (
+        {action && hasChevron && (
           <ChevronRight
             aria-hidden
             className={cn(
@@ -121,7 +127,7 @@ export function SettingsRow({
       {!action && <div className={className}>{content}</div>}
       {action && "href" in action && (
         <Link
-          aria-current={isCurrent ? "page" : undefined}
+          aria-current={isCurrent ? currentAs : undefined}
           className={className}
           href={action.href}
         >

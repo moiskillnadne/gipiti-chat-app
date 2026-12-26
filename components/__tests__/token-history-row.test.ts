@@ -15,6 +15,12 @@ const baseTransaction: TransactionDto = {
   chatTitle: "Бумажный кораблик",
   apiKeyName: null,
   description: "ignored when a chat title exists",
+  modelName: "GPT-5",
+  isSubscriptionEnd: false,
+  chargedAmount: null,
+  burnedAmount: null,
+  refundedAmount: null,
+  repaidAmount: null,
 };
 
 describe("toHistoryRow", () => {

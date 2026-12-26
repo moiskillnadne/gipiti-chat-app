@@ -74,12 +74,13 @@ export function PasswordInput({
       )}
 
       <div className="relative">
+        {/* ym-disable-keys: Webvisor must not record a password shown as text */}
         <Input
           aria-describedby={describedBy}
           aria-invalid={ariaInvalid}
           autoComplete={autoComplete}
           autoFocus={autoFocus}
-          className="pr-10"
+          className="ym-disable-keys pr-10"
           disabled={disabled}
           id={id}
           name={name}

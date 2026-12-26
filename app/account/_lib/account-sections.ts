@@ -4,6 +4,7 @@ import {
   type LucideIcon,
   ReceiptText,
   RefreshCw,
+  UserRound,
 } from "lucide-react";
 
 import type { ApiCardData } from "@/app/subscription/_lib/load-api-card-data";
@@ -23,13 +24,13 @@ export type AccountSectionContext = {
   subscription: SubscriptionDto | null;
   /** Null when API keys are not on for this user. */
   apiKeys: ApiCardData | null;
-  spendingText: string | null;
+  spending: SectionValue | null;
   /** Scoped to the `account` namespace. */
   t: TranslateFn;
 };
 
 type AccountSection = {
-  id: "subscription" | "spending" | "apiKeys" | "help";
+  id: "subscription" | "spending" | "apiKeys" | "security" | "help";
   /** The folder under `/account` whose row is highlighted; null for none. */
   segment: string | null;
   icon: LucideIcon;
@@ -99,7 +100,7 @@ const apiKeysValue = ({
 /**
  * The sections of the account. A new section is added here and nowhere else.
  * Until the pages under `/account` exist, `href` leads to today's pages.
- * «Память» and «Вход и данные» have no page yet, so they have no row.
+ * «Память» has no page yet, so it has no row.
  */
 const ACCOUNT_SECTIONS: readonly AccountSection[] = [
   {
@@ -119,10 +120,9 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
     segment: "spending",
     icon: ReceiptText,
     group: 1,
-    href: () => "/subscription/usage",
+    href: () => "/account/spending",
     isAvailable: () => true,
-    value: ({ spendingText }) =>
-      spendingText === null ? null : { text: spendingText },
+    value: ({ spending }) => spending,
   },
   {
     id: "apiKeys",
@@ -132,6 +132,15 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
     href: () => "/api-keys",
     isAvailable: ({ apiKeys }) => apiKeys !== null,
     value: apiKeysValue,
+  },
+  {
+    id: "security",
+    segment: "security",
+    icon: UserRound,
+    group: 3,
+    href: () => "/account/security",
+    isAvailable: () => true,
+    value: () => null,
   },
   {
     id: "help",
