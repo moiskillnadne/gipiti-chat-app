@@ -14,7 +14,9 @@ const {
   loadFilesMock,
   pinTurnModelMock,
   saveChatMock,
+  scheduleMemoryMock,
 } = vi.hoisted(() => ({
+  scheduleMemoryMock: vi.fn<(input: object) => void>(),
   afterMock: vi.fn<(task: () => Promise<void>) => void>(),
   getProjectByIdMock:
     vi.fn<(input: { id: string }) => Promise<Project | undefined>>(),
@@ -36,6 +38,9 @@ vi.mock("@/app/(chat)/api/chat/_lib/pin-turn-model", () => ({
   pinTurnModel: pinTurnModelMock,
 }));
 vi.mock("next/server", () => ({ after: afterMock }));
+vi.mock("@/server/http/schedule-memory-pass", () => ({
+  scheduleMessageMemoryPass: scheduleMemoryMock,
+}));
 vi.mock("@vercel/functions", () => ({ geolocation: () => ({}) }));
 vi.mock("@/lib/ai/generate-chat-title", () => ({
   generateTitleFromUserMessage: vi.fn(),
@@ -148,6 +153,29 @@ describe("the project of a prepared turn", () => {
       storedProjects.find((stored) => stored.id === id)
     );
   });
+
+  it.each([
+    ["a new chat of a project", { body: { projectId: OWN_ID } }, OWN_ID],
+    ["a bound chat", { existingChat: chatOfProject(OWN_ID) }, OWN_ID],
+    [
+      "a project picked for one turn",
+      { body: { selectedProjectId: SELECTED_ID } },
+      null,
+    ],
+    ["another user's project", { body: { projectId: FOREIGN_ID } }, null],
+  ])(
+    "schedules the memory pass for %s",
+    async (_name, input, expectedProjectId) => {
+      await prepare(input);
+
+      expect(scheduleMemoryMock).toHaveBeenCalledExactlyOnceWith({
+        userId: USER_ID,
+        chatId: "chat-1",
+        projectId: expectedProjectId,
+        messageAt: expect.any(Date),
+      });
+    }
+  );
 
   it("binds a new chat to the caller's project", async () => {
     const context = await prepare({ body: { projectId: OWN_ID } });

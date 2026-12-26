@@ -113,6 +113,14 @@ describe("extractMemory", () => {
     expect((error as Error).cause).toBeUndefined();
   });
 
+  it("caps the length of the answer", async () => {
+    answer(undefined);
+
+    await extract();
+
+    expect(callOptions()).toMatchObject({ maxOutputTokens: 4000 });
+  });
+
   it("records nothing in telemetry", async () => {
     // Arrange
     answer(undefined);

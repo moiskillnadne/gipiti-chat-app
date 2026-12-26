@@ -2,6 +2,7 @@ import { requireAuth } from "@/server/api/_kit/middleware";
 import { decodeCursor, encodeCursor } from "@/server/api/_kit/pagination";
 import { toChatDto } from "@/server/api/v1/_mappers/chat";
 import { v1 } from "@/server/api/v1/implementer";
+import { scheduleMovedChatMemoryPass } from "@/server/http/schedule-memory-pass";
 import { deleteAllChatsForUser } from "@/server/modules/chat/delete-all-chats";
 import { deleteChatForUser } from "@/server/modules/chat/delete-chat";
 import { getChat } from "@/server/modules/chat/get-chat";
@@ -73,6 +74,12 @@ export const chatsRouter = {
 
       switch (result.status) {
         case "ok":
+          if (result.hasChangedProject) {
+            scheduleMovedChatMemoryPass({
+              userId: context.principal.userId,
+              chatId: result.chat.id,
+            });
+          }
           return toChatDto(result.chat);
         // One answer for a missing chat and a missing project.
         case "chat_not_found":

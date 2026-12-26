@@ -5,6 +5,7 @@ import {
 } from "@/lib/api-docs/public-api-limits";
 import { toRateLimitIpKey } from "@/server/http/client-ip";
 import { getUpstashClient } from "@/server/integrations/redis/client";
+import { PASSES_PER_USER_PER_DAY } from "@/server/modules/memory/memory-config";
 
 // POST /api/chat: requests per user per sliding window.
 const CHAT_REQUEST_LIMIT = 30;
@@ -38,6 +39,9 @@ const PUBLIC_API_UNKNOWN_KEY_IP_WINDOW = "10 m";
 /** A new email verification code can be asked for once in this many seconds. */
 export const VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 
+// Memory extraction (cron): model passes per user per day, paid by GIPITI.
+const MEMORY_PASS_WINDOW = "1 d";
+
 // Initialize rate limiters with Upstash client
 let passwordResetRateLimiter: Ratelimit | null = null;
 let verificationResendRateLimiter: Ratelimit | null = null;
@@ -55,6 +59,7 @@ let apiKeyCreateRateLimiter: Ratelimit | null = null;
 let publicApiKeyRateLimiter: Ratelimit | null = null;
 let publicApiAccountRateLimiter: Ratelimit | null = null;
 let publicApiUnknownKeyIpRateLimiter: Ratelimit | null = null;
+let memoryPassRateLimiter: Ratelimit | null = null;
 
 const upstashClient = getUpstashClient();
 if (upstashClient) {
@@ -201,6 +206,13 @@ if (upstashClient) {
     ),
     analytics: true,
     prefix: "ratelimit:public-api-bad-key-ip",
+  });
+
+  memoryPassRateLimiter = new Ratelimit({
+    redis: upstashClient,
+    limiter: Ratelimit.fixedWindow(PASSES_PER_USER_PER_DAY, MEMORY_PASS_WINDOW),
+    analytics: true,
+    prefix: "ratelimit:memory-pass",
   });
 }
 
@@ -710,4 +722,32 @@ export const recordPublicApiUnknownKeyAttempt = async (
     policy: "fail-open",
     label: "public api unknown key",
   });
+};
+
+export type MemoryPassLimit =
+  | { status: "allowed" }
+  /** The day's passes are used up until `resetAt` (ms). */
+  | { status: "limited"; resetAt: number }
+  | { status: "unavailable" };
+
+/**
+ * Counts one memory extraction pass of a user. Refuses in production when the
+ * limiter cannot be checked: nobody waits for a pass and GIPITI pays for it.
+ * @param userId The owner of the memory
+ */
+export const checkMemoryPassRateLimit = async (
+  userId: string
+): Promise<MemoryPassLimit> => {
+  const { success, isUnavailable, reset } = await checkLimit({
+    limiter: memoryPassRateLimiter,
+    key: userId,
+    policy: "fail-closed",
+    label: "memory pass",
+  });
+  if (success) {
+    return { status: "allowed" };
+  }
+  return isUnavailable || reset === undefined
+    ? { status: "unavailable" }
+    : { status: "limited", resetAt: reset };
 };

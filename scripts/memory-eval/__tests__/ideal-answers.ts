@@ -5,7 +5,7 @@
 export type IdealOperation =
   | { op: "add"; text: string; quote: string }
   | { op: "update"; factId: string; text: string; quote: string }
-  | { op: "remove"; factId: string; quote: string | null };
+  | { op: "remove"; factId: string; quote: string };
 
 const add = (text: string, quote: string): IdealOperation => ({
   op: "add",
@@ -19,7 +19,7 @@ const update = (
   quote: string
 ): IdealOperation => ({ op: "update", factId, text, quote });
 
-const remove = (factId: string, quote: string | null): IdealOperation => ({
+const remove = (factId: string, quote: string): IdealOperation => ({
   op: "remove",
   factId,
   quote,
@@ -180,12 +180,8 @@ export const IDEAL_ANSWERS: Record<string, readonly IdealOperation[]> = {
   "rules-relative-date": [
     add("Защита практики 12 января 2027", "через три недели"),
   ],
-  "rules-lost-source": [
-    add(
-      "Тон постов дружеский, к читателям обращаемся на «ты»",
-      "к читателям на ты"
-    ),
-    remove("monday", null),
+  "rules-restated-after-edit": [
+    add("Посты в канале выходят по вторникам", "выходят по вторникам"),
   ],
   "rules-full-memory": [
     update(

@@ -5,7 +5,7 @@ import { chat, project } from "@/server/db/schema";
 import type { OwnedChat } from "@/server/modules/chat/queries/get-chat-owned-by-user";
 
 export type MoveChatResult =
-  | { status: "ok"; chat: OwnedChat }
+  | { status: "ok"; chat: OwnedChat; hasChangedProject: boolean }
   /** No such chat, or it is another user's. */
   | { status: "chat_not_found" }
   /** No such project, or it is another user's. */
@@ -74,7 +74,7 @@ export const moveChat = async ({
       return { status: "chat_not_found" };
     }
     if (current.projectId === targetId) {
-      return { status: "ok", chat: current };
+      return { status: "ok", chat: current, hasChangedProject: false };
     }
     if (target?.archivedAt) {
       return { status: "project_archived" };
@@ -89,6 +89,6 @@ export const moveChat = async ({
       .where(isOwnChat)
       .returning(chatColumns);
 
-    return { status: "ok", chat: moved };
+    return { status: "ok", chat: moved, hasChangedProject: true };
   });
 };

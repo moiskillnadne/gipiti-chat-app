@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHandler } from "@/server/api/_kit/create-handler";
 import { encodeCursor } from "@/server/api/_kit/pagination";
 import { v1Router } from "@/server/api/v1/router";
+import { scheduleMovedChatMemoryPass } from "@/server/http/schedule-memory-pass";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 import { resolveBearerSession } from "@/server/modules/auth/sessions";
 import { deleteAllChatsForUser } from "@/server/modules/chat/delete-all-chats";
@@ -80,6 +81,9 @@ vi.mock("@/server/modules/chat/list-chat-votes", () => ({
 }));
 vi.mock("@/server/modules/chat/list-chats", () => ({ listChats: vi.fn() }));
 vi.mock("@/server/modules/chat/move-chat", () => ({ moveChat: vi.fn() }));
+vi.mock("@/server/http/schedule-memory-pass", () => ({
+  scheduleMovedChatMemoryPass: vi.fn(),
+}));
 vi.mock("@/server/modules/chat/remove-messages-from", () => ({
   removeMessagesFrom: vi.fn(),
 }));
@@ -904,7 +908,11 @@ describe("PATCH /chats/{chatId}", () => {
   };
 
   beforeEach(() => {
-    vi.mocked(moveChat).mockResolvedValue({ status: "ok", chat: movedChat });
+    vi.mocked(moveChat).mockResolvedValue({
+      status: "ok",
+      chat: movedChat,
+      hasChangedProject: true,
+    });
   });
 
   it.each([PROJECT_ID, null])(
@@ -928,6 +936,27 @@ describe("PATCH /chats/{chatId}", () => {
       });
     }
   );
+
+  it("schedules the memory pass only when the project changed", async () => {
+    await call("PATCH", path, {
+      headers: BEARER,
+      body: { projectId: PROJECT_ID },
+    });
+    vi.mocked(moveChat).mockResolvedValue({
+      status: "ok",
+      chat: movedChat,
+      hasChangedProject: false,
+    });
+    await call("PATCH", path, {
+      headers: BEARER,
+      body: { projectId: PROJECT_ID },
+    });
+
+    expect(scheduleMovedChatMemoryPass).toHaveBeenCalledExactlyOnceWith({
+      userId: USER_ID,
+      chatId: CHAT_ID,
+    });
+  });
 
   it.each(["chat_not_found", "project_not_found"] as const)(
     "answers the same 404 for %s",
