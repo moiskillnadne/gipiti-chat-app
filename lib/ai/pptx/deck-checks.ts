@@ -26,7 +26,8 @@ import {
 import { MIN_TABLE_BODY_LINES } from "./fit-table";
 import { fitsBox } from "./fit-text";
 import { resolveFont } from "./fonts";
-import { planPages, type SlidePage } from "./plan-pages";
+import type { SlidePage } from "./plan-context";
+import { planPages } from "./plan-pages";
 import { toXmlSafeText } from "./sanitize-text";
 
 const MAX_REPORTED_PROBLEMS = 10;

@@ -28,8 +28,8 @@ vi.mock("@/app/(chat)/api/chat/_lib/charge", () => ({
 }));
 
 // Both modules import `server-only`; with no attachments they change nothing.
-vi.mock("@/lib/ai/docx-extract", () => ({
-  attachDocxContentForModel: async (messages: unknown) => messages,
+vi.mock("@/lib/ai/office-extract", () => ({
+  attachOfficeContentForModel: async (messages: unknown) => messages,
 }));
 vi.mock("@/lib/ai/text-attachments", () => ({
   attachTextContentForModel: async (messages: unknown) => messages,

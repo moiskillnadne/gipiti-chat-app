@@ -1,4 +1,5 @@
-// Parses one PDF or .docx off the main thread. pdf.js and mammoth are
+// Parses one PDF, .docx or presentation off the main thread, and builds a
+// presentation on an uploaded template. pdf.js and mammoth are
 // synchronous for as long as a file makes them, so only a thread that can be
 // killed keeps a hostile file from holding up the chats. Plain JavaScript: a
 // worker runs it as it is.
@@ -82,13 +83,51 @@ const readDocxHtml = async (docxBytes) => {
   return result.value.replace(/<img[^>]*>/gi, "[изображение]");
 };
 
-const READERS = { pdf: readPdf, docx: readDocx, "docx-html": readDocxHtml };
+/** The presentation modules load jszip and the XML parser only when used. */
+const readPptxText = async (pptxBytes, maxChars) => {
+  const { readPresentationText } = await loadLibrary(
+    () => import("./pptx/text.mjs")
+  );
+  return readPresentationText(pptxBytes, maxChars);
+};
+
+const describePptxTemplate = async (pptxBytes) => {
+  const { describeTemplate } = await loadLibrary(
+    () => import("./pptx/describe.mjs")
+  );
+  return describeTemplate(pptxBytes);
+};
+
+const assemblePptx = async (_bytes, _maxChars, job) => {
+  const { assemblePresentation } = await loadLibrary(
+    () => import("./pptx/assemble.mjs")
+  );
+  return await assemblePresentation(job);
+};
+
+const READERS = {
+  pdf: readPdf,
+  docx: readDocx,
+  "docx-html": readDocxHtml,
+  "pptx-text": readPptxText,
+  "pptx-template": describePptxTemplate,
+  "pptx-assemble": assemblePptx,
+};
 
 try {
   const read = READERS[workerData.kind];
-  const text = await read(workerData.bytes, workerData.maxChars);
+  const output = await read(
+    workerData.bytes,
+    workerData.maxChars,
+    workerData.job
+  );
   // One more than is kept tells the caller that the text was cut.
-  parentPort.postMessage({ text: text.slice(0, workerData.maxChars + 2) });
+  parentPort.postMessage({
+    output:
+      typeof output === "string"
+        ? output.slice(0, workerData.maxChars + 2)
+        : output,
+  });
 } catch (error) {
   // The name only: a parser's message can quote the file.
   parentPort.postMessage({

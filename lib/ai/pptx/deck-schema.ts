@@ -97,6 +97,7 @@ const deckObjectSchema = z.object({
   backgroundColor: color,
   textColor: color,
   font: z.string().optional().describe("font name"),
+  useTemplate: z.boolean().optional(),
   slides: z.array(slideSchema).describe(`1 to ${MAX_SLIDES} slides`),
 });
 

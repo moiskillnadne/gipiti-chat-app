@@ -5,6 +5,10 @@ import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENT_NAME_LENGTH,
 } from "@/lib/attachments/attachment-limits";
+import {
+  POTX_MIME_TYPE,
+  PPTX_MIME_TYPE,
+} from "@/lib/attachments/presentation-types";
 import { isAllowedAttachmentUrl } from "@/server/modules/uploads/attachment-fetch-policy";
 
 const textPartSchema = z.object({
@@ -19,6 +23,8 @@ const filePartSchema = z.object({
     "image/png",
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    PPTX_MIME_TYPE,
+    POTX_MIME_TYPE,
     "text/markdown",
     "text/plain",
     "text/csv",

@@ -8,7 +8,7 @@ import { createTurnSettlement } from "../turn-lifecycle";
 const {
   chargeUsageSafeMock,
   streamTextMock,
-  attachDocxContentMock,
+  attachOfficeContentMock,
   computeAbortedMock,
   computeErroredMock,
   isNonReasoningModel,
@@ -16,7 +16,7 @@ const {
 } = vi.hoisted(() => ({
   chargeUsageSafeMock: vi.fn(),
   streamTextMock: vi.fn(),
-  attachDocxContentMock: vi.fn(),
+  attachOfficeContentMock: vi.fn(),
   computeAbortedMock: vi.fn(),
   computeErroredMock: vi.fn(),
   isNonReasoningModel: { value: true },
@@ -38,8 +38,8 @@ vi.mock("ai", () => ({
   streamText: streamTextMock,
   toUIMessageStream: () => new ReadableStream(),
 }));
-vi.mock("@/lib/ai/docx-extract", () => ({
-  attachDocxContentForModel: attachDocxContentMock,
+vi.mock("@/lib/ai/office-extract", () => ({
+  attachOfficeContentForModel: attachOfficeContentMock,
 }));
 vi.mock("@/lib/ai/text-attachments", () => ({
   attachTextContentForModel: async (messages: unknown) => messages,
@@ -157,7 +157,7 @@ describe("a stalled text turn", () => {
     vi.useFakeTimers();
     isNonReasoningModel.value = true;
     supportsToolCallingMock.mockReturnValue(false);
-    attachDocxContentMock.mockImplementation(async (messages) => messages);
+    attachOfficeContentMock.mockImplementation(async (messages) => messages);
     chargeUsageSafeMock.mockResolvedValue(undefined);
     computeAbortedMock.mockReturnValue({ aborted: true });
     computeErroredMock.mockReturnValue({ errored: true });

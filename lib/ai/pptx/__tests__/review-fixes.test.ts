@@ -9,7 +9,8 @@ import {
   MAX_OUTPUT_PAGES,
 } from "../deck-schema";
 import { resolveFont } from "../fonts";
-import { planPages, type SlidePage } from "../plan-pages";
+import type { SlidePage } from "../plan-context";
+import { planPages } from "../plan-pages";
 
 const IMAGE_URL = "https://blob.example/photo.png";
 const SPACES = /\s/g;

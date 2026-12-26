@@ -1,6 +1,7 @@
 import type { MockLanguageModelV3, MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PPTX_MIME_TYPE } from "@/lib/attachments/presentation-types";
 import type { ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
 
@@ -21,6 +22,10 @@ import {
 // two-step mock model (tool call, then answer). Only the edges are replaced:
 // the charge, the provider lookup, the tools and the TokenLens catalog fetch.
 // The usage record and the charge must not change when the AI SDK is upgraded.
+
+const { generatePptxMock } = vi.hoisted(() => ({
+  generatePptxMock: vi.fn(),
+}));
 
 const { chargeUsageSafeMock, summarizeCacheUsageOverride, modelHolder } =
   vi.hoisted(() => ({
@@ -60,8 +65,8 @@ vi.mock("@/app/(chat)/api/chat/_lib/charge", () => ({
 }));
 
 // Both modules import `server-only`; with no attachments they change nothing.
-vi.mock("@/lib/ai/docx-extract", () => ({
-  attachDocxContentForModel: async (messages: unknown) => messages,
+vi.mock("@/lib/ai/office-extract", () => ({
+  attachOfficeContentForModel: async (messages: unknown) => messages,
 }));
 vi.mock("@/lib/ai/text-attachments", () => ({
   attachTextContentForModel: async (messages: unknown) => messages,
@@ -102,7 +107,12 @@ vi.mock("@/lib/ai/tools/generate-pptx", async () => {
   const { buildInstantTool } = await import(
     "@/app/(chat)/api/chat/_lib/__tests__/fixtures/two-step-turn"
   );
-  return { generatePptx: () => buildInstantTool() };
+  return {
+    generatePptx: (props: unknown) => {
+      generatePptxMock(props);
+      return buildInstantTool();
+    },
+  };
 });
 vi.mock("@/lib/ai/tools/generate-docx", async () => {
   const { buildInstantTool } = await import(
@@ -201,9 +211,15 @@ const buildWriter = () => {
   return { writer, writes };
 };
 
-const runTurn = async (gatewayCosts?: readonly [string, string]) => {
+const runTurn = async (
+  gatewayCosts?: readonly [string, string],
+  uiMessages?: ChatMessage[]
+) => {
   modelHolder.current = buildTwoStepModel({ gatewayCosts });
   const ctx = buildContext();
+  if (uiMessages) {
+    Object.assign(ctx, { uiMessages });
+  }
   const { writer, writes } = buildWriter();
   await runTextChat(ctx, writer);
   await ctx.turnSettlement.promise;
@@ -217,6 +233,32 @@ describe("a two-step text turn is charged", () => {
     chargeUsageSafeMock.mockResolvedValue(undefined);
     vi.spyOn(console, "info").mockImplementation(vi.fn());
     vi.spyOn(console, "warn").mockImplementation(vi.fn());
+  });
+
+  it("with the attached presentation handed to the deck tool", async () => {
+    await runTurn(undefined, [
+      {
+        id: "u1",
+        role: "user",
+        parts: [
+          {
+            type: "file",
+            mediaType: PPTX_MIME_TYPE,
+            url: "https://blob.example/brand.pptx",
+            filename: "brand.pptx",
+          } as ChatMessage["parts"][number],
+        ],
+      },
+    ]);
+
+    expect(generatePptxMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        template: {
+          url: "https://blob.example/brand.pptx",
+          name: "brand.pptx",
+        },
+      })
+    );
   });
 
   it("the sum of the gateway costs of both steps, once", async () => {

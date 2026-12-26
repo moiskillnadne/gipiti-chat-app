@@ -17,14 +17,14 @@ type StreamTextOptions = {
 const {
   chargeUsageSafeMock,
   streamTextMock,
-  attachDocxContentMock,
+  attachOfficeContentMock,
   resolveImageProviderMock,
   uploadGeneratedImageMock,
   saveDocumentMock,
 } = vi.hoisted(() => ({
   chargeUsageSafeMock: vi.fn(),
   streamTextMock: vi.fn(),
-  attachDocxContentMock: vi.fn(),
+  attachOfficeContentMock: vi.fn(),
   resolveImageProviderMock: vi.fn(),
   uploadGeneratedImageMock: vi.fn(),
   saveDocumentMock: vi.fn(),
@@ -45,8 +45,8 @@ vi.mock("ai", () => ({
   streamText: streamTextMock,
   toUIMessageStream: () => new ReadableStream(),
 }));
-vi.mock("@/lib/ai/docx-extract", () => ({
-  attachDocxContentForModel: attachDocxContentMock,
+vi.mock("@/lib/ai/office-extract", () => ({
+  attachOfficeContentForModel: attachOfficeContentMock,
 }));
 vi.mock("@/lib/ai/text-attachments", () => ({
   attachTextContentForModel: async (messages: unknown) => messages,
@@ -169,7 +169,7 @@ const flushPromises = async () => {
 describe("runHoldingTurnSlot: text turn", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    attachDocxContentMock.mockImplementation(async (messages) => messages);
+    attachOfficeContentMock.mockImplementation(async (messages) => messages);
     streamTextMock.mockReturnValue({
       // The stream never ends on its own: only onEnd settles the turn.
       consumeStream: () => new Promise<void>(vi.fn()),
@@ -229,7 +229,7 @@ describe("runHoldingTurnSlot: text turn", () => {
   it("releases the slot when the turn throws", async () => {
     const ctx = buildContext();
     const { slot, release } = buildSlot();
-    attachDocxContentMock.mockRejectedValue(new Error("extract failed"));
+    attachOfficeContentMock.mockRejectedValue(new Error("extract failed"));
 
     await expect(
       runHoldingTurnSlot({

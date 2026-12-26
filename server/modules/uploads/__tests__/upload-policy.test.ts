@@ -187,3 +187,43 @@ describe("shouldNormaliseText", () => {
     expect(shouldNormaliseText("project_file", "text/csv")).toBe(false);
   });
 });
+
+describe("presentations", () => {
+  const PPTX =
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+  const POTX =
+    "application/vnd.openxmlformats-officedocument.presentationml.template";
+
+  it.each([
+    ["brand.pptx", PPTX, PPTX],
+    ["brand.potx", POTX, POTX],
+    ["brand.PPTX", "application/octet-stream", PPTX],
+    ["brand.potx", undefined, POTX],
+    ["old.ppt", "application/vnd.ms-powerpoint", undefined],
+    ["old.ppt", undefined, undefined],
+    [
+      "macros.pptm",
+      "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+      undefined,
+    ],
+    ["show.ppsm", "application/octet-stream", undefined],
+  ])("resolves %s declared as %s", (filename, declaredMediaType, expected) => {
+    expect(
+      resolveUploadMediaType({
+        purpose: "chat_attachment",
+        filename,
+        declaredMediaType,
+      })
+    ).toBe(expected);
+  });
+
+  it("are not project files", () => {
+    expect(
+      resolveUploadMediaType({
+        purpose: "project_file",
+        filename: "brand.pptx",
+        declaredMediaType: PPTX,
+      })
+    ).toBeUndefined();
+  });
+});

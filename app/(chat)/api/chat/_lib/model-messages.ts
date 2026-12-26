@@ -1,5 +1,6 @@
 import { convertToModelMessages, type ModelMessage } from "ai";
-import { attachDocxContentForModel } from "@/lib/ai/docx-extract";
+import { supportsToolCalling } from "@/lib/ai/models";
+import { attachOfficeContentForModel } from "@/lib/ai/office-extract";
 import { omitUnsupportedPdfs } from "@/lib/ai/pdf-attachments";
 import {
   buildContextMessage,
@@ -52,16 +53,16 @@ export async function buildModelMessages({
   // system block byte-identical across users so the Gateway cache prefix is
   // shared. Per-user data (geolocation, project) lives in the leading context
   // message, which must stay byte-stable for the chat.
-  // Replace uploaded .docx and text (.md/.txt/code) attachments with their
-  // extracted text so the model can read them (providers only accept images and
+  // Replace uploaded .docx, presentation and text (.md/.txt/code) attachments
+  // with their extracted text so the model can read them (providers only accept images and
   // PDFs as file parts). The stored user message keeps its file part, so the UI
   // still shows the attachment chip.
   // A model that rejects PDFs gets a text note in place of every PDF part.
-  const messagesForModel = await attachTextContentForModel(
-    await attachDocxContentForModel(omitUnsupportedPdfs(uiMessages, model), {
-      abortSignal,
-    })
+  const withDocuments = await attachOfficeContentForModel(
+    omitUnsupportedPdfs(uiMessages, model),
+    { canUseTemplate: supportsToolCalling(model), abortSignal }
   );
+  const messagesForModel = await attachTextContentForModel(withDocuments);
   // A message the user stopped mid tool call must not replay the dangling call.
   const convertedMessages = await convertToModelMessages(
     sanitizeFilePartsForModel(messagesForModel, chatId),

@@ -1,6 +1,6 @@
-// A .docx is a zip: this inflates it under a hard cap on the real output, not
-// on the sizes the zip declares, before anything parses it. Plain JavaScript,
-// because the parser worker loads it as it is.
+// An Office document (.docx, .pptx) is a zip: this inflates it under a hard cap
+// on the real output, not on the sizes the zip declares, before anything parses
+// it. Plain JavaScript, because the parser worker loads it as it is.
 
 import { inflateRawSync } from "node:zlib";
 
@@ -32,6 +32,22 @@ export const MAX_DOCX_INFLATED_BYTES = 64 * 1024 * 1024;
 /** A Word document has tens of parts, one with many pictures a few hundred. */
 export const MAX_DOCX_ENTRIES = 2000;
 
+const DOCX_LIMITS = {
+  xmlBytes: MAX_DOCX_XML_BYTES,
+  inflatedBytes: MAX_DOCX_INFLATED_BYTES,
+  entries: MAX_DOCX_ENTRIES,
+};
+
+/**
+ * A presentation has several parts per slide and may hold large uncompressed
+ * pictures. Its XML is parsed part by part (see `pptx/xml.mjs`), never whole.
+ */
+const PRESENTATION_LIMITS = {
+  xmlBytes: 32 * 1024 * 1024,
+  inflatedBytes: 128 * 1024 * 1024,
+  entries: 5000,
+};
+
 export class ZipRefusedError extends Error {
   constructor(reason) {
     super(reason);
@@ -49,8 +65,8 @@ const findEnd = (buffer) => {
   throw new ZipRefusedError("not a zip");
 };
 
-/** The inflated length of one entry, refusing one longer than `limit`. */
-const inflatedLength = (buffer, entry, limit) => {
+/** The inflated bytes of one entry, refusing one longer than `limit`. */
+const inflateEntry = (buffer, entry, limit) => {
   const method = buffer.readUInt16LE(entry + 10);
   const size = buffer.readUInt32LE(entry + 20);
   const local = buffer.readUInt32LE(entry + 42);
@@ -70,43 +86,54 @@ const inflatedLength = (buffer, entry, limit) => {
     if (data.length > limit) {
       throw new ZipRefusedError("too large");
     }
-    return data.length;
+    return data;
   }
   if (method !== DEFLATED) {
     throw new ZipRefusedError("unknown compression");
   }
   try {
     // zlib stops as soon as the output passes the limit.
-    return inflateRawSync(data, { maxOutputLength: Math.max(1, limit) }).length;
+    return inflateRawSync(data, { maxOutputLength: Math.max(1, limit) });
   } catch {
     throw new ZipRefusedError("too large or broken");
   }
 };
 
-/** Throws `ZipRefusedError` for a zip that is broken or inflates too far. */
-export const assertDocxWithinLimits = (buffer) => {
+/**
+ * Inflates every entry under the limits and hands each to `onEntry`. Throws
+ * `ZipRefusedError` for a zip that is broken or inflates too far.
+ */
+const walkZip = (buffer, limits, onEntry) => {
   const end = findEnd(buffer);
   let entry = buffer.readUInt32LE(end + 16);
   let entries = 0;
   let totalBytes = 0;
   let xmlBytes = 0;
+  let packedBytes = 0;
 
   // By signature, not by the declared count: that is how the reader walks it.
   while (buffer.readUInt32LE(entry) === ENTRY_SIGNATURE) {
     entries += 1;
-    if (entries > MAX_DOCX_ENTRIES) {
+    if (entries > limits.entries) {
       throw new ZipRefusedError("too many entries");
     }
     const nameLength = buffer.readUInt16LE(entry + 28);
     const name = buffer.toString("utf8", entry + 46, entry + 46 + nameLength);
     const isXml = XML_ENTRY.test(name);
+    // Honest entries lie one after another. Thousands of entries over one
+    // stream inflate to next to nothing and take minutes to.
+    packedBytes += buffer.readUInt32LE(entry + 20);
+    if (packedBytes > buffer.length) {
+      throw new ZipRefusedError("overlapping entries");
+    }
     const limit = Math.min(
-      MAX_DOCX_INFLATED_BYTES - totalBytes,
-      isXml ? MAX_DOCX_XML_BYTES - xmlBytes : MAX_DOCX_INFLATED_BYTES
+      limits.inflatedBytes - totalBytes,
+      isXml ? limits.xmlBytes - xmlBytes : limits.inflatedBytes
     );
-    const length = inflatedLength(buffer, entry, limit);
-    totalBytes += length;
-    xmlBytes += isXml ? length : 0;
+    const data = inflateEntry(buffer, entry, limit);
+    totalBytes += data.length;
+    xmlBytes += isXml ? data.length : 0;
+    onEntry?.(name, data);
     entry +=
       46 +
       nameLength +
@@ -116,4 +143,29 @@ export const assertDocxWithinLimits = (buffer) => {
   if (entries === 0) {
     throw new ZipRefusedError("empty zip");
   }
+};
+
+/** Throws `ZipRefusedError` for a zip that is broken or inflates too far. */
+export const assertDocxWithinLimits = (buffer) => {
+  walkZip(buffer, DOCX_LIMITS);
+};
+
+/**
+ * The files of a .pptx by name. What is read is exactly what was checked: no
+ * second zip reader, which could see other entries than the guard did.
+ */
+export const readPresentationZip = (buffer) => {
+  const files = new Map();
+  walkZip(buffer, PRESENTATION_LIMITS, (name, data) => {
+    if (name.endsWith("/")) {
+      return;
+    }
+    // Part names are compared without case.
+    const key = name.toLowerCase();
+    if (files.has(key)) {
+      throw new ZipRefusedError("duplicate entry");
+    }
+    files.set(key, { name, data });
+  });
+  return files;
 };

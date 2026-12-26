@@ -11,12 +11,14 @@ vi.mock(
 );
 
 import { DEFAULT_CHAT_MODEL } from "@/lib/ai/models";
+import { pptxTextCache } from "@/lib/ai/pptx-extract";
 import {
   buildContextMessage,
   type ProjectContextInput,
   systemPrompt,
 } from "@/lib/ai/prompts";
 import { createImageUsageAccumulator } from "@/lib/ai/tools/generate-image";
+import { PPTX_MIME_TYPE } from "@/lib/attachments/presentation-types";
 import {
   buildFilesBlock,
   selectFilesLayout,
@@ -168,6 +170,41 @@ describe("prompt prefix stability between two turns of one chat", () => {
 
     // Assert
     expect(turnTwo.messages.length).toBeGreaterThan(turnOne.messages.length);
+    turnOne.messages.forEach((message, index) => {
+      expect(JSON.stringify(turnTwo.messages[index])).toBe(
+        JSON.stringify(message)
+      );
+    });
+  });
+
+  it("keeps the text of an attached presentation in the prefix", async () => {
+    // Arrange
+    const url = "https://store.public.blob.vercel-storage.com/brand.pptx";
+    pptxTextCache.rememberText(url, "Слайд 1\nОтчёт");
+    const attached: ChatMessage = {
+      id: "u1",
+      role: "user",
+      parts: [
+        {
+          type: "file",
+          mediaType: PPTX_MIME_TYPE,
+          url,
+          filename: "brand.pptx",
+        } as ChatMessage["parts"][number],
+        { type: "text", text: "Сделай так же" },
+      ],
+    };
+
+    // Act
+    const turnOne = await buildFirstRequest([attached]);
+    const turnTwo = await buildFirstRequest([
+      attached,
+      assistantMessage("a1", "Готово"),
+      userMessage("u2", "Ещё"),
+    ]);
+
+    // Assert
+    expect(JSON.stringify(turnOne.messages)).toContain("Отчёт");
     turnOne.messages.forEach((message, index) => {
       expect(JSON.stringify(turnTwo.messages[index])).toBe(
         JSON.stringify(message)

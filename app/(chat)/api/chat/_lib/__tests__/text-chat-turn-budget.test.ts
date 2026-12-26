@@ -40,8 +40,8 @@ vi.mock("@/server/modules/billing/balance", () => ({ getBalance: vi.fn() }));
 vi.mock("@/server/modules/billing/fx", () => ({ getCurrencyPricing: vi.fn() }));
 
 // Both modules import `server-only`; with no attachments they change nothing.
-vi.mock("@/lib/ai/docx-extract", () => ({
-  attachDocxContentForModel: async (messages: unknown) => messages,
+vi.mock("@/lib/ai/office-extract", () => ({
+  attachOfficeContentForModel: async (messages: unknown) => messages,
 }));
 vi.mock("@/lib/ai/text-attachments", () => ({
   attachTextContentForModel: async (messages: unknown) => messages,

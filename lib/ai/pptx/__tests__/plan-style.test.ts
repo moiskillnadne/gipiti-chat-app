@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { findDeckProblems } from "../deck-checks";
 import { type Deck, type DeckSlide, MAX_OUTPUT_PAGES } from "../deck-schema";
 import { DEFAULT_GEOMETRY } from "../geometry";
-import { planPages, type SlidePage } from "../plan-pages";
+import type { SlidePage } from "../plan-context";
+import { planPages } from "../plan-pages";
 
 const HOSTILE_TIME_LIMIT_MS = 2000;
 const IMAGE_URL = "https://blob.example/photo.png";
