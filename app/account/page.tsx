@@ -8,7 +8,7 @@ export default async function AccountPage() {
   // A phone shows the list alone here, and must not load the spend.
   return (
     <DesktopOnly>
-      <SpendingView userId={user.id} />
+      <SpendingView headingLevel="h2" userId={user.id} />
     </DesktopOnly>
   );
 }

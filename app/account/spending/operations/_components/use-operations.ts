@@ -24,18 +24,26 @@ const fetchPage = ([
     ...(source ? { source } : {}),
   });
 
+/** The keys of the pages of one source. */
+export const getOperationsPageKey =
+  (source: TransactionSourceFilter) =>
+  (
+    index: number,
+    previous: TransactionListDto | null
+  ): TransactionPageKey | null => {
+    if (index === 0) {
+      return getTransactionPageKey(null, source);
+    }
+
+    return previous?.nextCursor
+      ? getTransactionPageKey(previous.nextCursor, source)
+      : null;
+  };
+
 /** The operations of one source, a page more at a time. */
 export const useOperations = (source: TransactionSourceFilter) => {
   const { data, error, isValidating, size, setSize, mutate } = useSWRInfinite(
-    (index, previous: TransactionListDto | null) => {
-      if (index === 0) {
-        return getTransactionPageKey(null, source);
-      }
-
-      return previous?.nextCursor
-        ? getTransactionPageKey(previous.nextCursor, source)
-        : null;
-    },
+    getOperationsPageKey(source),
     fetchPage,
     { revalidateOnFocus: false, shouldRetryOnError: false }
   );
@@ -51,8 +59,6 @@ export const useOperations = (source: TransactionSourceFilter) => {
     loadMore: () => {
       setSize(size + 1);
     },
-    retry: () => {
-      mutate();
-    },
+    retry: (): Promise<unknown> => mutate(),
   };
 };

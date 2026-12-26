@@ -1,4 +1,4 @@
-import type { TransactionDto } from "@/client/shared/api/types";
+import type { MoneyDto, TransactionDto } from "@/client/shared/api/types";
 import type { TranslateFn } from "@/lib/i18n/translate";
 import { formatExactMoney } from "../../../_lib/format-exact-money";
 import type { DayGroup, MoneyRowData } from "../../_lib/build-day-groups";
@@ -18,15 +18,9 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set([
   "debt_repayment",
 ]);
 
-/** The descriptions the server writes for itself; the type says the same. */
-const INTERNAL_DESCRIPTIONS: ReadonlySet<string> = new Set([
-  "One-time balance top-up",
-  "Email verification bonus",
-  "Welcome grant",
-  "Onboarding quiz bonus",
-  "API debt repaid from the subscription pool",
-  "CloudPayments refund",
-]);
+/** The descriptions the server and its scripts write for themselves. */
+const INTERNAL_DESCRIPTION =
+  /^(One-time balance top-up|Email verification bonus|Welcome grant|Onboarding quiz bonus|API debt repaid from the subscription pool|CloudPayments refund|Manual balance credit|Free plan assignment)/;
 
 const KIND_BY_DESCRIPTION: Record<string, string> = {
   "Chat completion": "text",
@@ -58,21 +52,25 @@ export type OperationContext = {
   t: TranslateFn;
   /** Scoped to `account.spending`. */
   tDays: TranslateFn;
-  /** The human name of a model id. */
-  resolveModelName: (modelId: string) => string;
 };
 
-type Wording = { title: string; details: (string | null)[] };
+type Wording = {
+  title: string;
+  details: (string | null)[];
+  /** What the row's figure says; zero shows none. */
+  shownMinor: number;
+};
 
 const describeDebit = (
   transaction: TransactionDto,
-  { isApiFilter, t, resolveModelName }: OperationContext
+  { isApiFilter, t }: OperationContext
 ): Wording => {
-  const { modelId, description, apiKeyName, chatTitle } = transaction;
+  const { modelId, modelName, description, apiKeyName, chatTitle } =
+    transaction;
   const toolKind = modelId ? KIND_BY_TOOL_MODEL[modelId] : undefined;
   const kind = toolKind ?? KIND_BY_DESCRIPTION[description ?? ""];
   const kindLabel = kind ? t(`kinds.${kind}`) : null;
-  const model = modelId && !toolKind ? resolveModelName(modelId) : null;
+  const model = toolKind ? null : modelName;
   let subject: string | null = chatTitle;
 
   if (apiKeyName) {
@@ -84,35 +82,98 @@ const describeDebit = (
   return {
     title: subject ?? kindLabel ?? t("types.usage_debit"),
     details: [subject ? kindLabel : null, model],
+    shownMinor: transaction.amount.amountMinor,
+  };
+};
+
+const formatAmount = (
+  { amountMinor, currencyCode }: MoneyDto,
+  { minorUnits }: OperationContext
+): string => formatExactMoney(amountMinor, currencyCode, minorUnits);
+
+/**
+ * The end of a subscription and a renewal are both stored as a renewal. The
+ * end shows what burned; a renewal or purchase shows what came to the pool,
+ * which is the change of the balance plus what burned to make room.
+ */
+const describePoolReset = (
+  transaction: TransactionDto,
+  context: OperationContext
+): Wording => {
+  const { t } = context;
+  const { type, amount, burnedAmount, isSubscriptionEnd } = transaction;
+
+  if (isSubscriptionEnd) {
+    return {
+      title: t("types.subscription_end"),
+      details: [burnedAmount ? t("burnedAll") : null],
+      shownMinor: amount.amountMinor,
+    };
+  }
+
+  return {
+    title: t(`types.${type}`),
+    details: [
+      burnedAmount
+        ? t("burned", { amount: formatAmount(burnedAmount, context) })
+        : null,
+    ],
+    shownMinor: amount.amountMinor + (burnedAmount?.amountMinor ?? 0),
   };
 };
 
 const describeOther = (
-  { type, description }: TransactionDto,
-  { t }: OperationContext
-): Wording => ({
-  title: t(`types.${KNOWN_TYPES.has(type) ? type : "other"}`),
-  // What a person wrote (a plan's name, support's note) is not in the type.
-  details: [
-    description && !INTERNAL_DESCRIPTIONS.has(description) ? description : null,
-  ],
-});
+  transaction: TransactionDto,
+  context: OperationContext
+): Wording => {
+  const { t } = context;
+  const { type, amount, description, refundedAmount, repaidAmount } =
+    transaction;
+
+  if (type === "subscription_renewal" || type === "subscription_purchase") {
+    return describePoolReset(transaction, context);
+  }
+
+  const title = t(`types.${KNOWN_TYPES.has(type) ? type : "other"}`);
+  const shownMinor = amount.amountMinor;
+
+  if (refundedAmount) {
+    const toCard = formatAmount(refundedAmount, context);
+
+    return { title, details: [t("toCard", { amount: toCard })], shownMinor };
+  }
+  if (repaidAmount) {
+    const repaid = formatAmount(repaidAmount, context);
+
+    return { title, details: [t("repaid", { amount: repaid })], shownMinor };
+  }
+
+  return {
+    title,
+    // What a person wrote (support's note) is not in the type.
+    details: [
+      description && !INTERNAL_DESCRIPTION.test(description)
+        ? description
+        : null,
+    ],
+    shownMinor,
+  };
+};
 
 export const toOperationRow = (
   transaction: TransactionDto,
   context: OperationContext
 ): MoneyRowData => {
-  const { amountMinor, currencyCode } = transaction.amount;
-  const { title, details } =
+  const { title, details, shownMinor } =
     transaction.type === "usage_debit"
       ? describeDebit(transaction, context)
       : describeOther(transaction, context);
-  const amount = formatExactMoney(
-    amountMinor,
-    currencyCode,
-    context.minorUnits
+  const amount = formatAmount(
+    { ...transaction.amount, amountMinor: shownMinor },
+    context
   );
-  const isCredit = amountMinor > 0;
+  const isCredit = shownMinor > 0;
+  const amountText = isCredit ? `+${amount}` : amount;
 
   return {
     key: transaction.id,
@@ -120,7 +181,7 @@ export const toOperationRow = (
     details: [...details, TIME.format(new Date(transaction.createdAt))]
       .filter(Boolean)
       .join(", "),
-    amountText: isCredit ? `+${amount}` : amount,
+    amountText: shownMinor === 0 ? "" : amountText,
     isCredit,
   };
 };

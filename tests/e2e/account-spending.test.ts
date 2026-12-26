@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 
 import { expect, type Page, test } from "@playwright/test";
+import { eq } from "drizzle-orm";
 import { encryptOverrides } from "flags";
 
-import { apiKey, chat, transaction } from "@/server/db/schema";
+import { apiKey, balance, chat, transaction } from "@/server/db/schema";
 import {
   NBSP_REGEX,
   PLAN_CODE_PREFIX,
@@ -23,6 +24,20 @@ const MONTH_URL_REGEX = /\?month=/;
 const CHAT_HREF_REGEX = /\/chat\//;
 const OPERATIONS_URL_REGEX = /\/account\/spending\/operations$/;
 const SPENDING_URL_REGEX = /\/account\/spending$/;
+
+const PAY_BUTTON_REGEX = /Перейти к оплате/;
+const WIDGET_SCRIPT_URL =
+  "https://widget.cloudpayments.ru/bundles/cloudpayments.js";
+/** Keeps the callbacks of the payment widget; nothing is charged. */
+const FAKE_WIDGET_SCRIPT = `
+window.cp = { CloudPayments: function () {
+  this.pay = function (scheme, options, callbacks) {
+    window.__widgetCallbacks = callbacks;
+  };
+} };
+`;
+
+type FakeWidgetWindow = { __widgetCallbacks?: { onSuccess: () => void } };
 
 const MONTHS = [
   "Январь",
@@ -418,7 +433,8 @@ test.describe("Account spending", () => {
     await open(page, email, "/account");
 
     await expect(summary(page)).toContainText("196");
-    await expect(spendingLink(page)).toHaveAttribute("aria-current", "page");
+    await expect(spendingLink(page)).toHaveAttribute("aria-current", "true");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await expect(spendingLink(page)).toContainText("196 ₽");
 
     await previousButton(page).click();
@@ -426,6 +442,135 @@ test.describe("Account spending", () => {
     await expect(summary(page)).toContainText("229");
     await page.goBack();
     await expect(summary(page)).toContainText("196");
+  });
+
+  test("reads the operations again after a top-up made beside them", async ({
+    page,
+  }) => {
+    const intentId = randomUUID();
+    const rub = (amountMinor: number) => ({
+      amountMinor,
+      currencyCode: "RUB",
+    });
+    const intent = {
+      id: intentId,
+      kind: "topup",
+      status: "pending",
+      amount: rub(75_000),
+      planCode: null,
+      expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+      provider: "cloudpayments",
+    };
+    await page.route(WIDGET_SCRIPT_URL, (route) =>
+      route.fulfill({
+        contentType: "application/javascript",
+        body: FAKE_WIDGET_SCRIPT,
+      })
+    );
+    await page.route("**/api/v1/payment-intents", (route) =>
+      route.fulfill({
+        status: 201,
+        json: {
+          ...intent,
+          cloudpayments: {
+            publicId: "pk_e2e_fake",
+            scheme: "charge",
+            accountId: "e2e",
+            email: "e2e@example.com",
+            description: "Пополнить баланс",
+            amount: 750,
+            currency: "RUB",
+            skin: "classic",
+            data: { kind: "topup" },
+          },
+        },
+      })
+    );
+    await page.route(`**/api/v1/payment-intents/${intentId}`, (route) =>
+      route.fulfill({
+        json: {
+          ...intent,
+          status: "succeeded",
+          failureCode: null,
+          subscription: null,
+          balance: {
+            subscription: rub(0),
+            topup: rub(175_000),
+            total: rub(175_000),
+          },
+        },
+      })
+    );
+    await page.setViewportSize(DESKTOP);
+    await open(page, email, "/account/spending/operations");
+    await expect(page.getByText("Операций пока нет")).toBeVisible();
+
+    await page.getByRole("button", { name: "Пополнить", exact: true }).click();
+    await page.getByPlaceholder("Сумма").fill("750");
+    await page.getByRole("button", { name: PAY_BUTTON_REGEX }).click();
+    await page.waitForFunction(() =>
+      Boolean((window as unknown as FakeWidgetWindow).__widgetCallbacks)
+    );
+    // What the webhook would write.
+    await seedTransactions(userId, [
+      { type: "topup_purchase", amountMinor: 75_000 },
+    ]);
+    await withDatabase(async (db) => {
+      await db
+        .update(balance)
+        .set({ topupAmount: 175_000 })
+        .where(eq(balance.userId, userId));
+    });
+    await page.evaluate(() =>
+      (window as unknown as FakeWidgetWindow).__widgetCallbacks?.onSuccess()
+    );
+
+    await expect(
+      page.getByTestId("account-content").getByText("+750,00 ₽")
+    ).toBeAttached();
+  });
+
+  test("keeps the month on the way to the operations and back", async ({
+    page,
+  }) => {
+    await seedMonths(userId);
+    const previous = previousMonth();
+    await open(page, email, `/account/spending?month=${previous.param}`);
+
+    await page.getByRole("link", { name: "Все операции" }).click();
+    await expect(page).toHaveURL(
+      `/account/spending/operations?month=${previous.param}`
+    );
+    await page.getByRole("link", { name: "Назад к расходам" }).click();
+    await expect(page).toHaveURL(`/account/spending?month=${previous.param}`);
+  });
+
+  test("does not call a new month empty while it loads", async ({ page }) => {
+    const previous = previousMonth();
+    await seedTransactions(userId, [
+      { amountMinor: 1000, at: previous.at, description: "Chat completion" },
+    ]);
+    let release: (value?: unknown) => void = Boolean;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route(`**${SPENDING_REQUEST}?**`, async (route) => {
+      if (route.request().url().includes(previous.param)) {
+        await held;
+      }
+      await route.continue();
+    });
+    await open(page, email, "/account/spending");
+    await expect(page.getByText("расходов пока нет")).toBeVisible();
+
+    // The month before is known to exist: the current one is empty.
+    await previousButton(page).click();
+    await expect(month(page)).toHaveText(previous.title);
+    await expect(page.getByTestId("spending-loading")).toBeVisible();
+    await expect(page.getByText("расходов пока нет")).toHaveCount(0);
+
+    release();
+    await expect(summary(page)).toContainText("10");
   });
 
   test("lists every operation and loads more of them", async ({ page }) => {
@@ -469,6 +614,8 @@ test.describe("Account spending", () => {
     await expect(
       page.getByRole("button", { name: "Показать ещё" })
     ).toHaveCount(0);
+    // The focus moves to the first of the new rows.
+    await expect(rows.nth(20)).toBeFocused();
 
     await page.getByText("API", { exact: true }).click();
     await expect(page.getByText("Списаний через API пока нет")).toBeVisible();

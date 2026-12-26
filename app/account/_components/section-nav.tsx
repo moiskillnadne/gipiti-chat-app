@@ -1,6 +1,6 @@
 "use client";
 
-import { useSelectedLayoutSegment } from "next/navigation";
+import { usePathname, useSelectedLayoutSegment } from "next/navigation";
 import { Fragment, type ReactNode } from "react";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { SectionValue } from "../_lib/account-sections";
@@ -35,6 +35,7 @@ const renderValue = (value: SectionValue): ReactNode =>
 export function SectionNav({ groups }: { groups: SectionNavRow[][] }) {
   const t = useTranslations("account");
   const segment = useSelectedLayoutSegment();
+  const pathname = usePathname();
   // A desktop `/account` shows «Расходы» beside the list; a phone shows none.
   const isDesktop = useIsDesktop();
   const currentSegment = segment ?? (isDesktop ? HOME_SEGMENT : null);
@@ -53,6 +54,7 @@ export function SectionNav({ groups }: { groups: SectionNavRow[][] }) {
             {rows.map((row) => (
               <SettingsRow
                 action={{ href: row.href }}
+                currentAs={pathname === row.href ? "page" : "true"}
                 icon={row.icon}
                 isCurrent={
                   currentSegment !== null && row.segment === currentSegment

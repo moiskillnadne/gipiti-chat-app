@@ -24,14 +24,16 @@ export function MoneyRow({
           </span>
         )}
       </span>
-      <span
-        className={cn(
-          "whitespace-nowrap text-[15px] tabular-nums",
-          isCredit && "text-success-ink"
-        )}
-      >
-        {amountText}
-      </span>
+      {amountText && (
+        <span
+          className={cn(
+            "whitespace-nowrap text-[15px] tabular-nums",
+            isCredit && "text-success-ink"
+          )}
+        >
+          {amountText}
+        </span>
+      )}
     </span>
   );
 

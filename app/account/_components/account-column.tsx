@@ -12,6 +12,7 @@ import { BalanceSection } from "./balance-section";
 import { BonusSection } from "./bonus-section";
 import { HomeNotice } from "./home-notice";
 import { PastDueBlock } from "./past-due-block";
+import { RevalidateOnBalanceChange } from "./revalidate-on-balance-change";
 import { SectionNav } from "./section-nav";
 import { WithheldNotice } from "./withheld-notice";
 
@@ -77,6 +78,9 @@ export async function AccountColumn() {
 
   return (
     <div className="flex flex-col gap-5 lg:gap-6">
+      <RevalidateOnBalanceChange
+        balanceSignature={`${balance?.subscription.amountMinor}:${balance?.topup.amountMinor}`}
+      />
       {pastDue && (
         <PastDueBlock
           {...pastDue}

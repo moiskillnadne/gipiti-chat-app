@@ -2867,6 +2867,7 @@
       "operationsDescription": "Пополнения, бонусы, возвраты и списания",
       "rowValue": "{amount} в {month}",
       "rowNone": "пока нет",
+      "lessThanOne": "меньше 1 {symbol}",
       "monthIn": {
         "m01": "январе",
         "m02": "феврале",
@@ -2892,6 +2893,10 @@
       "loadError": "Не удалось загрузить операции",
       "api": "API",
       "apiKey": "API · {name}",
+      "burned": "остаток {amount} сгорел",
+      "burnedAll": "остаток сгорел",
+      "toCard": "на карту {amount}",
+      "repaid": "{amount} из подписки",
       "types": {
         "welcome": "Приветственный бонус",
         "email_bonus": "Бонус за почту",
@@ -2900,8 +2905,9 @@
         "subscription_purchase": "Покупка подписки",
         "topup_purchase": "Пополнение",
         "usage_debit": "Списание",
-        "refund": "Возврат",
+        "refund": "Возврат на карту",
         "adjustment": "Корректировка",
+        "subscription_end": "Подписка закончилась",
         "debt_repayment": "Погашение долга по API",
         "other": "Операция"
       },

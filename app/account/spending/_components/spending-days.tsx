@@ -10,6 +10,7 @@ import {
   type SpendingFilterValue,
 } from "../_lib/build-day-groups";
 import { DayGroups } from "./day-groups";
+import { useFocusNewRows } from "./use-focus-new-rows";
 
 const DAYS_PER_STEP = 10;
 
@@ -32,19 +33,30 @@ export function SpendingDays({
     minorUnits,
     t,
   });
+  const hasMore = days.length > visibleCount;
+  const { listRef, rememberRows } = useFocusNewRows({
+    hasMore,
+    rowCount: groups.reduce((count, group) => count + group.rows.length, 0),
+  });
+
+  const showMore = (): void => {
+    rememberRows();
+    setVisibleCount(visibleCount + DAYS_PER_STEP);
+  };
 
   return (
-    <div className="flex flex-col gap-5">
-      {days.length === 0 && filter !== "all" && (
+    <div className="flex flex-col gap-5" ref={listRef}>
+      {/* A cut month cannot say there was nothing. */}
+      {days.length === 0 && filter !== "all" && !spending.isTruncated && (
         <p className="py-6 text-center text-ink-3 text-sm">
           {t(`emptyFilter.${filter}`)}
         </p>
       )}
       <DayGroups groups={groups} />
-      {days.length > visibleCount && (
+      {hasMore && (
         <Button
           className="min-h-11"
-          onClick={() => setVisibleCount(visibleCount + DAYS_PER_STEP)}
+          onClick={showMore}
           size="lg"
           variant="outline"
         >

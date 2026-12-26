@@ -3,12 +3,13 @@
 import { useState } from "react";
 import type { TransactionSourceFilter } from "@/client/shared/api/swr-keys";
 import { Button } from "@/components/ui/button";
-import { modelDisplayName } from "@/lib/ai/debit-model-name";
 import { useTranslations } from "@/lib/i18n/translate";
 import { DayGroups } from "../../_components/day-groups";
 import { DaysSkeleton } from "../../_components/days-skeleton";
 import { LoadError } from "../../_components/load-error";
+import { LoadingStatus } from "../../_components/loading-status";
 import { SourceFilter } from "../../_components/source-filter";
+import { useFocusNewRows } from "../../_components/use-focus-new-rows";
 import type { SpendingFilterValue } from "../../_lib/build-day-groups";
 import { buildOperationGroups } from "../_lib/build-operation-groups";
 import { useOperations } from "./use-operations";
@@ -25,7 +26,6 @@ export function OperationsList({
 }) {
   const t = useTranslations("account.operations");
   const tDays = useTranslations("account.spending");
-  const tModels = useTranslations("modelList");
   const [filter, setFilter] = useState<SpendingFilterValue>("all");
   const source: TransactionSourceFilter = filter === "all" ? null : filter;
   const operations = useOperations(source);
@@ -36,13 +36,33 @@ export function OperationsList({
     now: new Date(),
     t,
     tDays,
-    resolveModelName: (modelId) => modelDisplayName(modelId, tModels),
+  });
+  const { listRef, rememberRows } = useFocusNewRows({
+    hasMore: operations.hasMore,
+    rowCount: items.length,
   });
 
+  const loadMore = (): void => {
+    if (operations.isLoadingMore) {
+      return;
+    }
+    rememberRows();
+    operations.loadMore();
+  };
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5" ref={listRef}>
+      <LoadingStatus
+        isLoading={
+          (!isLoaded && error === undefined) || operations.isLoadingMore
+        }
+      />
       {isApiFilterEnabled && (
-        <SourceFilter onChange={setFilter} value={filter} />
+        <SourceFilter
+          label={t("filterLabel")}
+          onChange={setFilter}
+          value={filter}
+        />
       )}
       {!isLoaded && error === undefined && <DaysSkeleton />}
       {isLoaded && items.length === 0 && (
@@ -62,7 +82,7 @@ export function OperationsList({
         <Button
           aria-busy={operations.isLoadingMore}
           className="min-h-11"
-          onClick={() => !operations.isLoadingMore && operations.loadMore()}
+          onClick={loadMore}
           size="lg"
           variant="outline"
         >

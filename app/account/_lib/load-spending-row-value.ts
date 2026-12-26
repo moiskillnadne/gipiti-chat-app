@@ -22,9 +22,12 @@ export const loadSpendingRowValue = async (): Promise<SectionValue | null> => {
 
     const minorUnits = await getMinorUnits(total.currencyCode);
     const factor = 10 ** minorUnits;
+    const symbol = currencySymbol(total.currencyCode);
     const rounded = Math.round(total.amountMinor / factor) * factor;
-    const { whole } = splitMoney(rounded, minorUnits);
-    const amount = `${whole} ${currencySymbol(total.currencyCode)}`;
+    const amount =
+      total.amountMinor < factor
+        ? t("lessThanOne", { symbol })
+        : `${splitMoney(rounded, minorUnits).whole} ${symbol}`;
     const monthName = t(`monthIn.m${month.slice(5)}`);
 
     return {

@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslations } from "@/lib/i18n/translate";
-import { formatMonthTitle } from "../_lib/month";
+import { formatMonthTitle, hasEarlierMonth } from "../_lib/month";
 
 // `aria-disabled` rather than `disabled`: the button that just reached the end
 // keeps the focus.
@@ -13,16 +13,18 @@ export function MonthSwitcher({
   month,
   currentMonth,
   firstMonth,
+  hasFailed,
   onChange,
 }: {
   month: string;
   currentMonth: string;
-  /** Null while unknown, and for an account that never spent. */
-  firstMonth: string | null;
+  /** Undefined while unknown, null for an account that never spent. */
+  firstMonth: string | null | undefined;
+  hasFailed: boolean;
   onChange: (delta: number) => void;
 }) {
   const t = useTranslations("account.spending");
-  const hasPrevious = firstMonth !== null && month > firstMonth;
+  const hasPrevious = hasEarlierMonth(month, firstMonth, hasFailed);
   const hasNext = month < currentMonth;
 
   return (

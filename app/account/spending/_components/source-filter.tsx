@@ -9,9 +9,12 @@ const OPTIONS: readonly SpendingFilterValue[] = ["all", "chat", "api"];
 
 /** «Все / Чаты / API» as radio buttons (arrow keys move between them). */
 export function SourceFilter({
+  label,
   value,
   onChange,
 }: {
+  /** The accessible name of the group. */
+  label: string;
   value: SpendingFilterValue;
   onChange: (value: SpendingFilterValue) => void;
 }) {
@@ -20,7 +23,7 @@ export function SourceFilter({
 
   return (
     <fieldset className="min-w-0 lg:w-[280px]">
-      <legend className="sr-only">{t("label")}</legend>
+      <legend className="sr-only">{label}</legend>
       <div className="flex gap-0.5 rounded-[12px] bg-paper-2 p-[3px]">
         {OPTIONS.map((option) => (
           <label

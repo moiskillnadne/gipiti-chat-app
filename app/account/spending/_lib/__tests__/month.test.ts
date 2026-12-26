@@ -4,6 +4,7 @@ import { formatDayLabel } from "@/app/account/spending/_lib/day-label";
 import {
   formatFirstOfMonth,
   formatMonthTitle,
+  hasEarlierMonth,
   parseMonthParam,
   shiftMonth,
   toMoscowMonth,
@@ -68,4 +69,19 @@ describe("formatDayLabel", () => {
       "5 января"
     );
   });
+});
+
+describe("hasEarlierMonth", () => {
+  it.each([
+    ["2026-12", "2026-10", false, true],
+    ["2026-10", "2026-10", true, false],
+    ["2026-12", null, true, false],
+    ["2026-12", undefined, false, false],
+    ["2026-12", undefined, true, true],
+  ])(
+    "from %s with first month %s and failure %s is %s",
+    (month, firstMonth, hasFailed, expected) => {
+      expect(hasEarlierMonth(month, firstMonth, hasFailed)).toBe(expected);
+    }
+  );
 });

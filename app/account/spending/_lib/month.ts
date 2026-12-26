@@ -63,3 +63,19 @@ export const formatMonthTitle = (
 /** «1 декабря». */
 export const formatFirstOfMonth = (month: string): string =>
   formatRuDayMonth(firstDayOf(month));
+
+/**
+ * Whether there is an earlier month to go to. `firstMonth` is undefined while
+ * no read has told it; a failed month must not lock the reader in then.
+ */
+export const hasEarlierMonth = (
+  month: string,
+  firstMonth: string | null | undefined,
+  hasFailed: boolean
+): boolean => {
+  if (firstMonth === undefined) {
+    return hasFailed;
+  }
+
+  return firstMonth !== null && month > firstMonth;
+};

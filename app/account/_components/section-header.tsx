@@ -8,8 +8,10 @@ const ACCOUNT_HREF = "/account";
 export async function SectionHeader({
   title,
   back,
+  headingLevel: Heading = "h1",
 }: {
   title: string;
+  headingLevel?: "h1" | "h2";
   /** For a page under a section: the way back is to that section. */
   back?: { href: string; label: string };
 }) {
@@ -24,9 +26,9 @@ export async function SectionHeader({
       >
         <ChevronLeft aria-hidden className="size-5" />
       </Link>
-      <h1 className="text-center font-medium text-[17px] lg:text-left lg:font-light lg:text-[30px] lg:tracking-[-0.02em]">
+      <Heading className="text-center font-medium text-[17px] lg:text-left lg:font-light lg:text-[30px] lg:tracking-[-0.02em]">
         {title}
-      </h1>
+      </Heading>
     </header>
   );
 }

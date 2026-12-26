@@ -21,7 +21,7 @@ export type MonthRead<TData> = {
   isStale: boolean;
   /** Set when the month asked for could not be read. */
   error: unknown;
-  retry: () => void;
+  retry: () => Promise<unknown>;
 };
 
 const toMonthRead = <TData extends { month: string }>(
@@ -39,9 +39,7 @@ const toMonthRead = <TData extends { month: string }>(
     data: hasFailed ? undefined : data,
     isStale: isStale && !hasFailed,
     error: hasFailed ? error : undefined,
-    retry: () => {
-      mutate();
-    },
+    retry: mutate,
   };
 };
 
