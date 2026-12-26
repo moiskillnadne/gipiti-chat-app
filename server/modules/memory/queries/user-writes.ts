@@ -2,10 +2,10 @@
  * The locks and the mark of the user's own writes of facts. The order is the
  * one `apply-operations.ts` follows: projects, then memories, then facts.
  */
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { asc, eq, inArray, type SQLWrapper, sql } from "drizzle-orm";
 
 import type { DatabaseExecutor } from "@/server/db/connection";
-import { memory, project } from "@/server/db/schema";
+import { chat, memory, project } from "@/server/db/schema";
 import type { MemoryScope } from "@/server/modules/memory/memory-of-chat";
 import { ensureMemory } from "@/server/modules/memory/queries/memories";
 
@@ -61,6 +61,24 @@ export const lockMemories = async (
     .where(inArray(memory.id, [...memoryIds]))
     .orderBy(asc(memory.id))
     .for("no key update");
+};
+
+/**
+ * Keeps these chats from being deleted until the transaction ends. Chats come
+ * before facts in the lock order: a chat deletion empties `source_chat_id` of
+ * the facts and removes the state rows, so a write of many of them that did
+ * not wait here would deadlock with it. By id, as "delete all chats" locks.
+ */
+export const lockChats = async (
+  chatIds: SQLWrapper,
+  tx: DatabaseExecutor
+): Promise<void> => {
+  await tx
+    .select({ id: chat.id })
+    .from(chat)
+    .where(inArray(chat.id, chatIds))
+    .orderBy(asc(chat.id))
+    .for("key share");
 };
 
 /**

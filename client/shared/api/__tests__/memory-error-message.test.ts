@@ -20,6 +20,18 @@ describe("getMemoryErrorMessage", () => {
     });
   });
 
+  it("says that the chosen project is gone", () => {
+    const error = new ORPCError("NOT_FOUND", {
+      status: 404,
+      data: { reason: "project_not_found" },
+    });
+
+    expect(getMemoryErrorMessage(error)).toEqual({
+      key: "api.memoryProjectGone",
+      values: {},
+    });
+  });
+
   it("leaves other errors to the caller", () => {
     expect(getMemoryErrorMessage(conflict({ reason: "other" }))).toBeNull();
     expect(getMemoryErrorMessage(new Error("offline"))).toBeNull();

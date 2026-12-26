@@ -6,15 +6,22 @@ import {
 import { getApiErrorCode, getApiErrorReason } from "@/client/shared/api/errors";
 
 /**
- * The text of a fact that was refused (the memory is full, or holds it
- * already), or `null` for any other error (the caller then shows its own
- * text).
+ * The text of a fact that was refused (the memory is full or holds it already,
+ * or the chosen project is gone), or `null` for any other error (the caller
+ * then shows its own text).
  */
 export const getMemoryErrorMessage = (error: unknown): ErrorMessage | null => {
-  if (getApiErrorCode(error) !== "CONFLICT") {
+  const code = getApiErrorCode(error);
+  const reason = getApiErrorReason(error);
+  if (code === "NOT_FOUND" && reason === "project_not_found") {
+    return {
+      key: DOMAIN_API_ERROR_MESSAGE_KEYS.memoryProjectGone,
+      values: {},
+    };
+  }
+  if (code !== "CONFLICT") {
     return null;
   }
-  const reason = getApiErrorReason(error);
   if (reason === "fact_exists") {
     return { key: DOMAIN_API_ERROR_MESSAGE_KEYS.factExists, values: {} };
   }

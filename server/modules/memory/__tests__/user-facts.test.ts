@@ -21,6 +21,21 @@ describe("the text of a fact the user typed", () => {
     expect(checkFactText(" \n\u0001 ")).toBeNull();
   });
 
+  it("turns a NUL into a space", () => {
+    expect(checkFactText("a\u0000b")).toBe("a b");
+  });
+
+  it.each(["\u200b\u200c", ".", " ; ! "])(
+    "is refused when it says nothing (%j)",
+    (text) => {
+      expect(checkFactText(text)).toBeNull();
+    }
+  );
+
+  it("is refused when the input is far too long", () => {
+    expect(checkFactText(`a${" ".repeat(2000)}`)).toBeNull();
+  });
+
   it("counts characters as the column does, not UTF-16 units", () => {
     expect(checkFactText("😀".repeat(240))).toBe("😀".repeat(240));
     expect(checkFactText("😀".repeat(241))).toBeNull();

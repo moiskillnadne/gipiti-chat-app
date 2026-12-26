@@ -20,6 +20,7 @@ import {
   memoryBadRequestWithReason,
   memoryConflictWithReason,
   memoryForbiddenWithReason,
+  memoryNotFoundWithReason,
 } from "@/server/api/v1/_schemas/memory-errors";
 
 const MEMORY_TAGS = ["memory"];
@@ -112,7 +113,7 @@ export const memoryContract = {
         spec: callerAccess("required"),
         successStatus: 201,
         summary: "Add a fact in the user's own words",
-        description: `${WRITE_NOTE} ${NOTE}`,
+        description: `The body takes no other fields and the request no query (400). ${WRITE_NOTE} ${NOTE}`,
         tags: MEMORY_TAGS,
       })
       .input(createMemoryFactInputSchema)
@@ -122,7 +123,7 @@ export const memoryContract = {
       .errors({
         ...unauthorizedError,
         ...memoryForbiddenWithReason,
-        ...notFoundError,
+        ...memoryNotFoundWithReason,
         ...memoryBadRequestWithReason,
         ...memoryConflictWithReason,
       })
@@ -131,7 +132,7 @@ export const memoryContract = {
         path: "/memory/facts/{factId}",
         spec: callerAccess("required"),
         summary: "Change or move a fact",
-        description: `A real change makes the fact the user's own (\`origin: user\`, no source chat), and chats never change it again; a request that changes nothing writes nothing. ${WRITE_NOTE} ${NOTE}`,
+        description: `404 says what is gone in \`data.reason\`: \`fact_not_found\` or \`project_not_found\` (the one to move to). A real change makes the fact the user's own (\`origin: user\`, no source chat), and chats never change it again; a request that changes nothing writes nothing. ${WRITE_NOTE} ${NOTE}`,
         tags: MEMORY_TAGS,
       })
       .input(updateMemoryFactInputSchema)

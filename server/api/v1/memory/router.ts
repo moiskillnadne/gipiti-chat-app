@@ -12,6 +12,10 @@ import { updateFact } from "@/server/modules/memory/update-fact";
 
 const UNAVAILABLE = { data: { reason: "memory_unavailable" } };
 
+/** Postgres writes a uuid in lower case; a client may send it in upper case. */
+const toProjectId = (projectId: string | null | undefined): string | null =>
+  projectId?.toLowerCase() ?? null;
+
 export const memoryRouter = {
   list: v1.memory.list.use(requireAuth).handler(async ({ context, errors }) => {
     const { userId } = context.principal;
@@ -30,7 +34,7 @@ export const memoryRouter = {
       }
       const result = await getMemory({
         userId,
-        projectId: input.projectId ?? null,
+        projectId: toProjectId(input.projectId),
       });
       if (result.status === "project_not_found") {
         throw errors.NOT_FOUND();
@@ -46,7 +50,7 @@ export const memoryRouter = {
         throw errors.FORBIDDEN(UNAVAILABLE);
       }
       const result = await setMemoryEnabledForUser(
-        { userId, projectId: input.query?.projectId ?? null },
+        { userId, projectId: toProjectId(input.query?.projectId) },
         input.body.isEnabled
       );
       if (result.status === "project_not_found") {
@@ -64,7 +68,7 @@ export const memoryRouter = {
       }
       const result = await clearMemory({
         userId,
-        projectId: input.query.projectId ?? null,
+        projectId: toProjectId(input.query.projectId),
       });
       if (result.status === "project_not_found") {
         throw errors.NOT_FOUND();
@@ -79,8 +83,12 @@ export const memoryRouter = {
         if (!(await isMemoryEnabledForUser(userId))) {
           throw errors.FORBIDDEN(UNAVAILABLE);
         }
+        // The body says where the fact goes; a query would be ignored.
+        if (new URL(context.request.url).search !== "") {
+          throw errors.BAD_REQUEST({ data: { reason: "unexpected_query" } });
+        }
         const result = await addFact(
-          { userId, projectId: input.projectId ?? null },
+          { userId, projectId: toProjectId(input.projectId) },
           input.text
         );
 
@@ -111,14 +119,20 @@ export const memoryRouter = {
         if (!(await isMemoryEnabledForUser(userId))) {
           throw errors.FORBIDDEN(UNAVAILABLE);
         }
-        const result = await updateFact({ userId, ...input });
+        const result = await updateFact({
+          userId,
+          ...input,
+          ...(input.projectId !== undefined && {
+            projectId: toProjectId(input.projectId),
+          }),
+        });
 
         switch (result.status) {
           case "ok":
             return toMemoryFactDto(result.fact);
           case "fact_not_found":
           case "project_not_found":
-            throw errors.NOT_FOUND();
+            throw errors.NOT_FOUND({ data: { reason: result.status } });
           case "invalid_text":
             throw errors.BAD_REQUEST({ data: { reason: "invalid_text" } });
           case "fact_exists":

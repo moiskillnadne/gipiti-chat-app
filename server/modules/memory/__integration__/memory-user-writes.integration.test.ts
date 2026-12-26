@@ -78,6 +78,7 @@ describe("the user's writes of facts", () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     await deleteUsers(createdUserIds.splice(0));
   });
@@ -98,29 +99,88 @@ describe("the user's writes of facts", () => {
     ).toHaveLength(0);
   });
 
-  it("lists the account and every project that is not archived", async () => {
-    const { userId, projectId } = await seedAccount();
-    const second = await seedProject({ userId });
+  it("lists the account first, then the projects last changed first", async () => {
+    const { userId } = await seedAccount();
+    const older = await seedProject({
+      userId,
+      updatedAt: "2020-01-01 10:00:00",
+    });
+    const newer = await seedProject({
+      userId,
+      updatedAt: "2040-01-01 10:00:00",
+    });
     const archived = await seedProject({ userId });
     await db
       .update(project)
       .set({ archivedAt: new Date() })
       .where(eq(project.id, archived));
     await added(userId, null, "Lives in Belgrade");
-    await added(userId, projectId, "The draft is due in January");
-    await added(userId, projectId, "Sources after 2021 only");
-    await setMemoryEnabledForUser({ userId, projectId: second }, false);
+    await added(userId, older, "The draft is due in January");
+    await added(userId, older, "Sources after 2021 only");
+    await setMemoryEnabledForUser({ userId, projectId: newer }, false);
 
     const memories = await listMemories(userId);
 
     expect(memories.account).toEqual({ isEnabled: true, factCount: 1 });
-    expect(memories.projects).toHaveLength(2);
-    expect(memories.projects).toEqual(
-      expect.arrayContaining([
-        { projectId, isEnabled: true, factCount: 2 },
-        { projectId: second, isEnabled: false, factCount: 0 },
-      ])
-    );
+    expect(memories.projects).toEqual([
+      { projectId: newer, isEnabled: false, factCount: 0 },
+      expect.objectContaining({ factCount: 0 }),
+      { projectId: older, isEnabled: true, factCount: 2 },
+    ]);
+  });
+
+  it("lists nothing of another user's memories", async () => {
+    const owner = await seedAccount();
+    const other = await seedAccount();
+    await added(owner.userId, null, "Private");
+    await added(owner.userId, owner.projectId, "Also private");
+
+    const memories = await listMemories(other.userId);
+
+    expect(memories).toEqual({
+      account: { isEnabled: true, factCount: 0 },
+      projects: [{ projectId: other.projectId, isEnabled: true, factCount: 0 }],
+    });
+  });
+
+  it("does not name a source chat of another user", async () => {
+    const owner = await seedAccount();
+    const other = await seedAccount();
+    const foreignChat = await seedChatOfProject(other.userId, other.projectId);
+    const memoryId = await memoryIdOf(owner.userId, null);
+    await seedFact({ memoryId, text: "Due", sourceChatId: foreignChat });
+
+    const result = await getMemory({ userId: owner.userId, projectId: null });
+
+    expect(result).toMatchObject({
+      memory: { items: [{ sourceChat: null }] },
+    });
+  });
+
+  it("makes the row on a clear and reads nothing from before it", async () => {
+    const { userId, projectId } = await seedAccount();
+
+    await clearMemory({ userId, projectId });
+
+    const [row] = await db
+      .select()
+      .from(memory)
+      .where(eq(memory.projectId, projectId));
+    expect(row?.readFrom).toBeInstanceOf(Date);
+  });
+
+  it("answers not found for the switch of a deleted project", async () => {
+    const { userId, projectId } = await seedAccount();
+
+    const [result] = await Promise.all([
+      setMemoryEnabledForUser({ userId, projectId }, false),
+      deleteProjectForUser({ userId, projectId }),
+    ]);
+
+    expect(["ok", "project_not_found"]).toContain(result.status);
+    expect(await setMemoryEnabledForUser({ userId, projectId }, true)).toEqual({
+      status: "project_not_found",
+    });
   });
 
   it("stores a user fact and refuses the same text again", async () => {
@@ -180,7 +240,6 @@ describe("the user's writes of facts", () => {
     const afterDelete = await editedAt();
     await clearMemory(scope);
     const afterClear = await editedAt();
-    vi.useRealTimers();
 
     expect(afterEdit).toBeGreaterThan(afterAdd ?? Number.POSITIVE_INFINITY);
     expect(afterNoChange).toBe(afterEdit);

@@ -14,7 +14,16 @@ export const KNOWN_MEMORY_FACT_KINDS = [
 export const KNOWN_MEMORY_FACT_ORIGINS = ["chat", "user"] as const;
 
 /** `data.reason` of a 400 from the fact writes. */
-export const KNOWN_MEMORY_BAD_REQUEST_REASONS = ["invalid_text"] as const;
+export const KNOWN_MEMORY_BAD_REQUEST_REASONS = [
+  "invalid_text",
+  "unexpected_query",
+] as const;
+
+/** `data.reason` of a 404 from `PATCH /memory/facts/{factId}`. */
+export const KNOWN_MEMORY_NOT_FOUND_REASONS = [
+  "fact_not_found",
+  "project_not_found",
+] as const;
 
 /** `data.reason` of a 403 from every memory endpoint. */
 export const KNOWN_MEMORY_FORBIDDEN_REASONS = [
@@ -30,6 +39,10 @@ export const KNOWN_MEMORY_CONFLICT_REASONS = [
 
 export const memoryBadRequestDataSchema = z.object({
   reason: openEnum(KNOWN_MEMORY_BAD_REQUEST_REASONS),
+});
+
+export const memoryNotFoundDataSchema = z.object({
+  reason: openEnum(KNOWN_MEMORY_NOT_FOUND_REASONS),
 });
 
 export const memoryForbiddenDataSchema = z.object({
@@ -83,21 +96,10 @@ export const memorySchema = z.object({
 
 export type MemoryDto = z.infer<typeof memorySchema>;
 
-/** Bounds the request only; the real limit applies to the normalised text. */
-const MAX_RAW_TEXT_LENGTH = 2000;
-
-const factTextField = z
-  .string()
-  .max(MAX_RAW_TEXT_LENGTH)
-  // Postgres refuses a NUL character in text, which would be a 500.
-  .refine(
-    (value) => !value.includes("\u0000"),
-    "Must not contain a NUL character."
-  )
-  .meta({
-    description:
-      "1 to 240 characters once trimmed, with runs of spaces, line breaks and control characters as one space.",
-  });
+const factTextField = z.string().meta({
+  description:
+    "1 to 240 characters once trimmed, with runs of spaces, line breaks and control characters as one space. 400 `invalid_text` otherwise.",
+});
 
 const memoryQuerySchema = z.object({
   projectId: z.uuid().optional().meta({
@@ -112,7 +114,8 @@ export const updateMemoryInputSchema = z.object({
   body: z.object({ isEnabled: z.boolean() }),
 });
 
-export const createMemoryFactInputSchema = z.object({
+/** Strict: a misspelt `projectId` must not put a fact in the account memory. */
+export const createMemoryFactInputSchema = z.strictObject({
   text: factTextField,
   projectId: z.uuid().nullable().optional().meta({
     description: "The project; absent or `null` is the account memory.",

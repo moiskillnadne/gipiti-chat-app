@@ -2,6 +2,7 @@ import {
   memoryBadRequestDataSchema,
   memoryConflictDataSchema,
   memoryForbiddenDataSchema,
+  memoryNotFoundDataSchema,
 } from "@/server/api/v1/_schemas/memory";
 
 /** The errors of the memory endpoints that say why in `data.reason`. */
@@ -27,5 +28,13 @@ export const memoryConflictWithReason = {
     status: 409,
     message: "The fact cannot be saved.",
     data: memoryConflictDataSchema,
+  },
+} as const;
+
+export const memoryNotFoundWithReason = {
+  NOT_FOUND: {
+    status: 404,
+    message: "Not found.",
+    data: memoryNotFoundDataSchema,
   },
 } as const;

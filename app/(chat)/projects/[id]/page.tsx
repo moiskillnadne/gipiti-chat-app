@@ -5,6 +5,8 @@ import { isValidUUID } from "@/lib/utils";
 import { isVoiceInputEnabled } from "@/server/flags";
 import { auth } from "@/server/modules/auth/next-auth";
 import { loadModelProviderProps } from "../../chat/_lib/load-model-provider-props";
+import { checkMemoryFlag } from "../../memory/_lib/check-memory-flag";
+import { loadProjectMemory } from "./_lib/load-project-memory";
 import { loadProjectPageData } from "./_lib/load-project-page-data";
 
 export default async function ProjectDetailPage({
@@ -29,12 +31,16 @@ export default async function ProjectDetailPage({
   // One after another: a flag evaluated beside `cookies()` once failed in dev.
   const modelProviderProps = await loadModelProviderProps(null);
   const hasVoiceInput = await isVoiceInputEnabled();
+  const memory = (await checkMemoryFlag())
+    ? await loadProjectMemory(project.id)
+    : null;
 
   return (
     // The model of a new chat of this project.
     <ModelProvider key={project.id} {...modelProviderProps}>
       <ProjectHome
         initialFiles={files}
+        initialMemory={memory}
         initialProject={project}
         isVoiceInputEnabled={hasVoiceInput}
         key={project.id}

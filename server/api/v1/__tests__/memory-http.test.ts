@@ -325,14 +325,56 @@ describe("POST /memory/facts", () => {
     expect((await response.json()).data).toEqual(data);
   });
 
-  it.each([
-    ["a NUL character", "a\u0000b"],
-    ["a huge text", "a".repeat(2001)],
-  ])("answers 400 for %s", async (_name, text) => {
-    const response = await call("POST", "/memory/facts", { body: { text } });
+  it("answers 400 for a field it does not know", async () => {
+    const response = await call("POST", "/memory/facts", {
+      body: { text: "Likes short answers", projectID: PROJECT_ID },
+    });
 
     expect(response.status).toBe(400);
     expect(addFact).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 for a project named in the query", async () => {
+    const response = await call(
+      "POST",
+      `/memory/facts?projectId=${PROJECT_ID}`,
+      { body: { text: "Likes short answers" } }
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      data: { reason: "unexpected_query" },
+    });
+    expect(addFact).not.toHaveBeenCalled();
+  });
+});
+
+describe("a project id in upper case", () => {
+  const UPPER = PROJECT_ID.toUpperCase();
+
+  it("is the same project on every endpoint", async () => {
+    await call("GET", `/memory?projectId=${UPPER}`);
+    await call("PATCH", `/memory?projectId=${UPPER}`, {
+      body: { isEnabled: false },
+    });
+    await call("POST", "/memory/facts", {
+      body: { text: "Text", projectId: UPPER },
+    });
+    await call("PATCH", `/memory/facts/${FACT_ID}`, {
+      body: { projectId: UPPER },
+    });
+    await call("DELETE", `/memory/facts?projectId=${UPPER}&confirm=true`);
+
+    const scope = { userId: USER_ID, projectId: PROJECT_ID };
+    expect(getMemory).toHaveBeenCalledWith(scope);
+    expect(setMemoryEnabledForUser).toHaveBeenCalledWith(scope, false);
+    expect(addFact).toHaveBeenCalledWith(scope, "Text");
+    expect(updateFact).toHaveBeenCalledWith({
+      userId: USER_ID,
+      factId: FACT_ID,
+      projectId: PROJECT_ID,
+    });
+    expect(clearMemory).toHaveBeenCalledWith(scope);
   });
 });
 
@@ -361,8 +403,12 @@ describe("PATCH /memory/facts/{factId}", () => {
   });
 
   it.each([
-    [{ status: "fact_not_found" as const }, 404, undefined],
-    [{ status: "project_not_found" as const }, 404, undefined],
+    [{ status: "fact_not_found" as const }, 404, { reason: "fact_not_found" }],
+    [
+      { status: "project_not_found" as const },
+      404,
+      { reason: "project_not_found" },
+    ],
     [{ status: "invalid_text" as const }, 400, { reason: "invalid_text" }],
     [{ status: "fact_exists" as const }, 409, { reason: "fact_exists" }],
     [

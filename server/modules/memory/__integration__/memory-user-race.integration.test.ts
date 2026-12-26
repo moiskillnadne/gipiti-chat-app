@@ -1,4 +1,5 @@
 /** A pass is asked, the user writes, the answer arrives. */
+import { and, eq } from "drizzle-orm";
 import {
   afterAll,
   afterEach,
@@ -9,16 +10,22 @@ import {
   vi,
 } from "vitest";
 
+import { db } from "@/server/db/connection";
+import { chatMemoryState } from "@/server/db/schema";
 import { addFact } from "@/server/modules/memory/add-fact";
+import { applyOperations } from "@/server/modules/memory/apply-operations";
 import { clearMemory } from "@/server/modules/memory/clear-memory";
 import { deleteFact } from "@/server/modules/memory/delete-fact";
+import { ensureMemory } from "@/server/modules/memory/queries/memories";
 import { updateFact } from "@/server/modules/memory/update-fact";
+import type { AcceptedOperation } from "@/server/modules/memory/validate-operations";
 import { deleteUsers } from "@/server/modules/projects/__integration__/seed-project-data";
 import { closeDatabaseConnection } from "@/tests/integration/helpers";
 
-import { createdUserIds, deps, pass, scene } from "./run-pass";
+import { claimOf, createdUserIds, deps, pass, scene } from "./run-pass";
 import {
   addition,
+  minutesAgo,
   modelAnswer,
   readFacts,
   readState,
@@ -26,9 +33,46 @@ import {
   seedFact,
 } from "./seed-memory-data";
 
+const DELETED = "The supervisor is Irina";
+const NEW = "The thesis draft is due on 20 January";
+
 const silence = (): void => {
   // The log lines are not the subject here.
 };
+
+const textsOf = async (memoryId: string): Promise<string[]> =>
+  (await readFacts(memoryId)).map(({ text }) => text);
+
+/** The pass after: nothing of the messages already read may come back. */
+const runNextPass = async (seeded: Scene): Promise<void> => {
+  await db
+    .update(chatMemoryState)
+    .set({ dueAt: minutesAgo(1) })
+    .where(
+      and(
+        eq(chatMemoryState.chatId, seeded.chatId),
+        eq(chatMemoryState.memoryId, seeded.memoryId)
+      )
+    );
+  deps.extract.mockReset();
+  await pass(
+    seeded,
+    undefined,
+    modelAnswer([addition(seeded.messageId, DELETED)])
+  );
+};
+
+/** The mark is past the messages and the chat waits for a new one. */
+const readMark = async ({ chatId, memoryId, messageAt }: Scene) => {
+  const state = await readState(chatId, memoryId);
+  return {
+    isRead: state.processedThrough?.getTime() === messageAt.getTime(),
+    dueAt: state.dueAt,
+    attempts: state.attempts,
+  };
+};
+
+const READ = { isRead: true, dueAt: null, attempts: 0 };
 
 describe("a user's write during a pass", () => {
   beforeEach(() => {
@@ -39,83 +83,143 @@ describe("a user's write during a pass", () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     await deleteUsers(createdUserIds.splice(0));
   });
 
   afterAll(closeDatabaseConnection);
 
-  /** The mark has not moved and the chat is due again after the back-off. */
-  const readRetry = async ({ chatId, memoryId }: Scene) => {
-    const state = await readState(chatId, memoryId);
-    return {
-      processedThrough: state.processedThrough,
-      isDueLater: (state.dueAt?.getTime() ?? 0) > Date.now(),
-      attempts: state.attempts,
-    };
-  };
-
-  const RETRY_LATER = {
-    processedThrough: null,
-    isDueLater: true,
-    attempts: 1,
-  };
-
-  it("discards the answer after a delete, so the fact does not come back", async () => {
+  const seedOld = async (): Promise<Scene & { factId: string }> => {
     const seeded = await scene();
     const factId = await seedFact({
       memoryId: seeded.memoryId,
-      text: "Something else",
+      text: DELETED,
     });
+    return { ...seeded, factId };
+  };
 
-    await pass(seeded, () => deleteFact({ userId: seeded.userId, factId }));
+  const adds = ({ messageId }: Scene, ...more: AcceptedOperation[]) =>
+    modelAnswer([...more, addition(messageId, NEW)]);
 
-    expect(await readFacts(seeded.memoryId)).toHaveLength(0);
-    expect(await readRetry(seeded)).toEqual(RETRY_LATER);
+  it("keeps the new fact and not the one deleted meanwhile", async () => {
+    const seeded = await seedOld();
+    const { userId, factId } = seeded;
+
+    await pass(seeded, () => deleteFact({ userId, factId }), adds(seeded));
+
+    expect(await textsOf(seeded.memoryId)).toEqual([NEW]);
+    expect(await readMark(seeded)).toEqual(READ);
+
+    await runNextPass(seeded);
+
+    expect(deps.extract).not.toHaveBeenCalled();
+    expect(await textsOf(seeded.memoryId)).toEqual([NEW]);
   });
 
-  it("discards the answer after an edit and keeps the user's version", async () => {
+  it("does the same for a fact moved out of the project", async () => {
+    const seeded = await seedOld();
+    const { userId, factId } = seeded;
+    const account = await ensureMemory({ userId, projectId: null });
+
+    await pass(
+      seeded,
+      () => updateFact({ userId, factId, projectId: null }),
+      adds(seeded, addition(seeded.messageId, DELETED))
+    );
+    await runNextPass(seeded);
+
+    expect(await textsOf(seeded.memoryId)).toEqual([NEW]);
+    expect(await textsOf(account.id)).toEqual([DELETED]);
+  });
+
+  it.each(["update", "remove"] as const)(
+    "drops an %s of a deleted fact and writes the rest",
+    async (op) => {
+      const seeded = await seedOld();
+      const { userId, factId, messageId } = seeded;
+      const change: AcceptedOperation =
+        op === "remove"
+          ? { op, factId }
+          : {
+              op,
+              factId,
+              text: "The supervisor is Irina P.",
+              sourceMessageId: messageId,
+            };
+
+      await pass(
+        seeded,
+        () => deleteFact({ userId, factId }),
+        adds(seeded, change)
+      );
+
+      expect(await textsOf(seeded.memoryId)).toEqual([NEW]);
+      expect(await readMark(seeded)).toEqual(READ);
+    }
+  );
+
+  it("keeps the user's version of an edited fact", async () => {
+    const seeded = await seedOld();
+    const { userId, factId, messageId } = seeded;
+
+    await pass(
+      seeded,
+      () => updateFact({ userId, factId, text: "The supervisor is Anna" }),
+      adds(
+        seeded,
+        {
+          op: "update",
+          factId,
+          text: "The supervisor is Irina P.",
+          sourceMessageId: messageId,
+        },
+        addition(messageId, DELETED)
+      )
+    );
+
+    expect(await textsOf(seeded.memoryId)).toEqual([
+      "The supervisor is Anna",
+      NEW,
+    ]);
+    expect(await readMark(seeded)).toEqual(READ);
+  });
+
+  it("does not bring back a lost fact the user deleted", async () => {
     const seeded = await scene();
+    const { userId, chatId } = seeded;
+    // Its source message is gone, so the model is not shown it.
     const factId = await seedFact({
       memoryId: seeded.memoryId,
-      text: "Due in January",
+      text: DELETED,
+      sourceChatId: chatId,
+      sourceMessageId: seeded.userId,
     });
 
     await pass(
       seeded,
-      () => updateFact({ userId: seeded.userId, factId, text: "Due in March" }),
-      modelAnswer([
-        {
-          op: "update",
-          factId,
-          text: "Due on 20 January",
-          sourceMessageId: seeded.messageId,
-        },
-      ])
+      () => deleteFact({ userId, factId }),
+      adds(seeded, addition(seeded.messageId, DELETED))
     );
 
-    expect((await readFacts(seeded.memoryId)).map(({ text }) => text)).toEqual([
-      "Due in March",
-    ]);
-    expect(await readRetry(seeded)).toEqual(RETRY_LATER);
+    expect(await textsOf(seeded.memoryId)).toEqual([NEW]);
   });
 
-  it("discards the answer after an add", async () => {
+  it("does not write twice what the user added meanwhile", async () => {
     const seeded = await scene();
 
-    await pass(seeded, () => addFact(seeded, "The thesis is due 20.01"));
+    await pass(seeded, () => addFact(seeded, NEW), adds(seeded));
 
-    expect(await readFacts(seeded.memoryId)).toHaveLength(1);
-    expect(await readRetry(seeded)).toEqual(RETRY_LATER);
+    expect(await textsOf(seeded.memoryId)).toEqual([NEW]);
+    expect(await readMark(seeded)).toEqual(READ);
   });
 
   it("writes nothing after a clear and never reads those messages", async () => {
-    const seeded = await scene();
-    await seedFact({ memoryId: seeded.memoryId, text: "Old fact" });
+    const seeded = await seedOld();
 
-    await pass(seeded, () => clearMemory(seeded));
+    await pass(seeded, () => clearMemory(seeded), adds(seeded));
 
-    expect(await readFacts(seeded.memoryId)).toHaveLength(0);
+    expect(await textsOf(seeded.memoryId)).toEqual([]);
     const state = await readState(seeded.chatId, seeded.memoryId);
     expect(state.dueAt?.getTime()).toBeGreaterThan(Date.now());
 
@@ -125,18 +229,44 @@ describe("a user's write during a pass", () => {
       toFake: ["Date"],
       now: (state.dueAt?.getTime() ?? 0) + 1,
     });
-    await pass(seeded, undefined, modelAnswer([addition(seeded.messageId)]));
-    vi.useRealTimers();
+    await pass(seeded, undefined, adds(seeded));
 
     expect(deps.extract).not.toHaveBeenCalled();
-    expect(await readFacts(seeded.memoryId)).toHaveLength(0);
+    expect(await textsOf(seeded.memoryId)).toEqual([]);
   });
 
-  it("applies as before when the user wrote nothing", async () => {
-    const seeded = await scene();
+  it("holds the limit when a pass and an add write at once", async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const seeded = await scene();
+      for (let index = 0; index < 39; index += 1) {
+        await seedFact({ memoryId: seeded.memoryId, text: `Fact ${index}` });
+      }
+      const claim = await claimOf(seeded.memoryId);
+      const state = await readState(seeded.chatId, seeded.memoryId);
+      const shownFacts = await readFacts(seeded.memoryId);
 
-    await pass(seeded);
+      const [status, added] = await Promise.all([
+        applyOperations({
+          claim,
+          memoryReadFrom: null,
+          memoryEditedAt: null,
+          shownFacts,
+          projectLeftAt: null,
+          chatId: seeded.chatId,
+          processedThrough: null,
+          dueAt: state.dueAt as Date,
+          coveredThrough: seeded.messageAt,
+          hasMore: false,
+          operations: [addition(seeded.messageId, NEW)],
+          lostFacts: [],
+          sources: new Map([[seeded.messageId, seeded.messageAt]]),
+        }),
+        addFact(seeded, "Typed by the user"),
+      ]);
 
-    expect(await readFacts(seeded.memoryId)).toHaveLength(1);
+      expect(status).toBe("applied");
+      expect(["ok", "memory_full"]).toContain(added.status);
+      expect(await readFacts(seeded.memoryId)).toHaveLength(40);
+    }
   });
 });

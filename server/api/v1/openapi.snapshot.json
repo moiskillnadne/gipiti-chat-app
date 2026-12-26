@@ -8143,12 +8143,13 @@
         ]
       },
       "post": {
-        "description": "400 `invalid_text` when the text is empty or longer than 240 characters after normalising. 409 `fact_exists` when the memory already holds the same text (letter case, spacing, quote marks and `ё` aside), 409 `memory_full` (with `data.limit`) when it has no room. 403 `memory_unavailable` while the feature is off for the account. 404 when there is no such project or fact, which is also the answer for one of another account.",
+        "description": "The body takes no other fields and the request no query (400). 400 `invalid_text` when the text is empty or longer than 240 characters after normalising. 409 `fact_exists` when the memory already holds the same text (letter case, spacing, quote marks and `ё` aside), 409 `memory_full` (with `data.limit`) when it has no room. 403 `memory_unavailable` while the feature is off for the account. 404 when there is no such project or fact, which is also the answer for one of another account.",
         "operationId": "memory.facts.create",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": false,
                 "properties": {
                   "projectId": {
                     "anyOf": [
@@ -8163,8 +8164,7 @@
                     "description": "The project; absent or `null` is the account memory."
                   },
                   "text": {
-                    "description": "1 to 240 characters once trimmed, with runs of spaces, line breaks and control characters as one space.",
-                    "maxLength": 2000,
+                    "description": "1 to 240 characters once trimmed, with runs of spaces, line breaks and control characters as one space. 400 `invalid_text` otherwise.",
                     "type": "string"
                   }
                 },
@@ -8565,7 +8565,7 @@
         ]
       },
       "patch": {
-        "description": "A real change makes the fact the user's own (`origin: user`, no source chat), and chats never change it again; a request that changes nothing writes nothing. 400 `invalid_text` when the text is empty or longer than 240 characters after normalising. 409 `fact_exists` when the memory already holds the same text (letter case, spacing, quote marks and `ё` aside), 409 `memory_full` (with `data.limit`) when it has no room. 403 `memory_unavailable` while the feature is off for the account. 404 when there is no such project or fact, which is also the answer for one of another account.",
+        "description": "404 says what is gone in `data.reason`: `fact_not_found` or `project_not_found` (the one to move to). A real change makes the fact the user's own (`origin: user`, no source chat), and chats never change it again; a request that changes nothing writes nothing. 400 `invalid_text` when the text is empty or longer than 240 characters after normalising. 409 `fact_exists` when the memory already holds the same text (letter case, spacing, quote marks and `ё` aside), 409 `memory_full` (with `data.limit`) when it has no room. 403 `memory_unavailable` while the feature is off for the account. 404 when there is no such project or fact, which is also the answer for one of another account.",
         "operationId": "memory.facts.update",
         "parameters": [
           {
@@ -8596,8 +8596,7 @@
                     "description": "Moves the fact: to that project, or with `null` to the account memory."
                   },
                   "text": {
-                    "description": "1 to 240 characters once trimmed, with runs of spaces, line breaks and control characters as one space.",
-                    "maxLength": 2000,
+                    "description": "1 to 240 characters once trimmed, with runs of spaces, line breaks and control characters as one space. 400 `invalid_text` otherwise.",
                     "type": "string"
                   }
                 },

@@ -11,15 +11,17 @@ import {
 } from "@/server/db/schema";
 import type { ClaimedMemory } from "@/server/modules/memory/claim-memories";
 import { MAX_FACTS_PER_PROJECT } from "@/server/modules/memory/memory-config";
+import type { MemoryFact } from "@/server/modules/memory/memory-fact";
 import { memoryOfChat } from "@/server/modules/memory/memory-of-chat";
-import {
-  listFacts,
-  type StoredFact,
-} from "@/server/modules/memory/queries/list-facts";
+import { listFacts } from "@/server/modules/memory/queries/list-facts";
 import {
   type AcceptedOperation,
   toComparableFact,
 } from "@/server/modules/memory/validate-operations";
+import {
+  type LostFact,
+  withoutUsersChanges,
+} from "@/server/modules/memory/without-user-changes";
 
 export type ApplyStatus =
   | "applied"
@@ -36,6 +38,10 @@ export type ApplyInput = {
   memoryReadFrom: Date | null;
   /** `Memory.edited_at` as the pass read it, before it read the facts. */
   memoryEditedAt: Date | null;
+  /** The facts the model was shown. */
+  shownFacts: readonly MemoryFact[];
+  /** The changes left out because the user wrote during the pass. */
+  onDropped?: (operations: readonly AcceptedOperation[]) => void;
   /** `Chat.project_left_at` as the pass read it. */
   projectLeftAt: Date | null;
   chatId: string;
@@ -47,7 +53,7 @@ export type ApplyInput = {
   hasMore: boolean;
   operations: readonly AcceptedOperation[];
   /** Facts of this chat to delete: their source is gone or written anew. */
-  lostFacts: readonly Pick<StoredFact, "id" | "lostSource">[];
+  lostFacts: readonly LostFact[];
   /** The new messages the model saw: id to `createdAt`. */
   sources: ReadonlyMap<string, Date>;
 };
@@ -240,21 +246,27 @@ export const applyOperations = (input: ApplyInput): Promise<ApplyStatus> =>
       return "mark_moved";
     }
 
-    const hasChanges = input.operations.length + input.lostFacts.length > 0;
+    let changes = input;
+    if (!isSameTime(locked.editedAt, input.memoryEditedAt)) {
+      const factsNow = await listFacts(claim.id, chatId, tx);
+      const left = withoutUsersChanges({ ...input, current: factsNow });
+      input.onDropped?.(
+        input.operations.filter(
+          (operation) => !left.operations.includes(operation)
+        )
+      );
+      changes = { ...input, ...left };
+    }
+    const hasChanges = changes.operations.length + changes.lostFacts.length > 0;
     if (hasChanges) {
-      // The user added, changed or deleted a fact since the model was asked:
-      // its answer may bring the old text back, so the pass is run again.
-      if (!isSameTime(locked.editedAt, input.memoryEditedAt)) {
-        return "conflict";
-      }
       // Only what the model proposed rests on the messages it read.
-      if (input.operations.length > 0 && (await isSourceGone(input, tx))) {
+      if (changes.operations.length > 0 && (await isSourceGone(changes, tx))) {
         return "source_gone";
       }
-      if (await isConflicting(input, tx)) {
+      if (await isConflicting(changes, tx)) {
         return "conflict";
       }
-      await writeFacts(input, tx);
+      await writeFacts(changes, tx);
     }
 
     const hasNewMessage = !isSameTime(state.dueAt, input.dueAt);

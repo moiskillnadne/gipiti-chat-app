@@ -1,9 +1,11 @@
 "use client";
 
-import { Pencil, Plus } from "lucide-react";
+import { ChevronRight, Pencil, Plus } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import type { ProjectDto } from "@/client/shared/api/types";
+import { getMemoryHref } from "@/components/memory/model/scope";
 import { useTranslations } from "@/lib/i18n/translate";
 
 import { CapacityBar } from "./capacity-bar";
@@ -53,6 +55,8 @@ function Card({
 
 type ProjectAsideProps = {
   project: ProjectDto;
+  /** Null while memory is off for the user. */
+  memoryCount: number | null;
   fileList: ProjectFileList;
   pending: PendingUpload[];
   onOpenInstructions: (button: HTMLElement) => void;
@@ -63,6 +67,7 @@ type ProjectAsideProps = {
 /** The right column where the content is wide enough; another card stacks under these. */
 export function ProjectAside({
   project,
+  memoryCount,
   fileList,
   pending,
   onOpenInstructions,
@@ -70,6 +75,7 @@ export function ProjectAside({
   onPick,
 }: ProjectAsideProps) {
   const t = useTranslations("projects.home");
+  const tMemory = useTranslations("memory");
   const { files } = fileList;
   const hidden = files.length - CARD_FILE_LIMIT;
 
@@ -113,6 +119,25 @@ export function ProjectAside({
           {hidden > 0 ? t("moreFiles", { count: hidden }) : t("allFiles")}
         </button>
       </Card>
+      {memoryCount === null ? null : (
+        <Link
+          className="flex items-center gap-3 rounded-[18px] border border-rule bg-card p-[18px] hover:bg-paper-2"
+          data-testid="memory-card"
+          href={getMemoryHref(project.id)}
+        >
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="font-medium text-[15px] text-ink">
+              {tMemory("title")}
+            </span>
+            <span className="text-ink-3 text-sm">
+              {memoryCount > 0
+                ? tMemory("factCount", { count: memoryCount })
+                : tMemory("empty")}
+            </span>
+          </span>
+          <ChevronRight aria-hidden="true" className="size-4 text-ink-3" />
+        </Link>
+      )}
     </aside>
   );
 }

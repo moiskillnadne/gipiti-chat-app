@@ -3,11 +3,10 @@ import { eq } from "drizzle-orm";
 import { db } from "@/server/db/connection";
 import { memory, memoryFact } from "@/server/db/schema";
 import type { MemoryScope } from "@/server/modules/memory/memory-of-chat";
-import { findMemory } from "@/server/modules/memory/queries/memories";
 import {
+  lockChats,
   lockFactWritesOfUser,
-  lockMemories,
-  lockProjectsOfScopes,
+  lockScopes,
   markMemoriesEdited,
 } from "@/server/modules/memory/queries/user-writes";
 
@@ -23,21 +22,25 @@ export type ClearMemoryResult =
 export const clearMemory = (scope: MemoryScope): Promise<ClearMemoryResult> =>
   db.transaction(async (tx): Promise<ClearMemoryResult> => {
     await lockFactWritesOfUser(scope.userId, tx);
-    if (!(await lockProjectsOfScopes([scope], tx))) {
+    // The row is made when missing: `read_from` must be kept somewhere.
+    const ids = await lockScopes([scope], tx);
+    if (!ids) {
       return { status: "project_not_found" };
     }
-    const row = await findMemory(scope, tx);
-    // No row: nothing is stored and nothing is waiting to be read.
-    if (!row) {
-      return { status: "cleared" };
-    }
-    await lockMemories([row.id], tx);
-    await tx.delete(memoryFact).where(eq(memoryFact.memoryId, row.id));
+    const [memoryId] = ids;
+    await lockChats(
+      tx
+        .select({ chatId: memoryFact.sourceChatId })
+        .from(memoryFact)
+        .where(eq(memoryFact.memoryId, memoryId)),
+      tx
+    );
+    await tx.delete(memoryFact).where(eq(memoryFact.memoryId, memoryId));
     await tx
       .update(memory)
       .set({ readFrom: new Date() })
-      .where(eq(memory.id, row.id));
-    await markMemoriesEdited([row.id], tx);
+      .where(eq(memory.id, memoryId));
+    await markMemoriesEdited([memoryId], tx);
 
     return { status: "cleared" };
   });

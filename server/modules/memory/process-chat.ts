@@ -141,6 +141,7 @@ const runChatPass = async (
     claim,
     memoryReadFrom: memory.readFrom,
     memoryEditedAt: memory.editedAt,
+    shownFacts: shown,
     projectLeftAt: chat.projectLeftAt,
     chatId: state.chatId,
     processedThrough: state.processedThrough,
@@ -196,8 +197,12 @@ const runChatPass = async (
       AbortSignal.timeout(MODEL_CALL_TIMEOUT_MS),
     ]),
   });
+  let dropped: readonly unknown[] = [];
   const status = await applyOperations({
     ...write,
+    onDropped: (operations) => {
+      dropped = operations;
+    },
     operations: accepted,
     sources: new Map(
       transcript.lines
@@ -214,7 +219,10 @@ const runChatPass = async (
 
   return {
     outcome: status,
-    ...(status === "applied" && countOperations(accepted)),
+    ...(status === "applied" &&
+      countOperations(
+        accepted.filter((operation) => !dropped.includes(operation))
+      )),
     ...removedBy(status),
     rejected: countReasons(rejected),
     ...usage,
