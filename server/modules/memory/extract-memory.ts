@@ -1,4 +1,3 @@
-import type { GatewayProviderOptions } from "@ai-sdk/gateway";
 import {
   generateText,
   type LanguageModelUsage,
@@ -7,10 +6,7 @@ import {
   Output,
 } from "ai";
 
-import {
-  GATEWAY_MODEL_IDS,
-  type GatewayModelShortId,
-} from "@/lib/ai/gateway-model-ids";
+import type { GatewayModelShortId } from "@/lib/ai/gateway-model-ids";
 import { myProvider } from "@/lib/ai/providers";
 import {
   highestAmount,
@@ -32,17 +28,12 @@ import {
 
 export const DEFAULT_MEMORY_MODEL_ID = "memory-model";
 
-/** Tried when the model itself fails: only a model the evaluation measures. */
-const FALLBACK_MODEL_IDS: readonly string[] = [GATEWAY_MODEL_IDS["haiku-5.5"]];
-
 export type ExtractMemoryInput = {
   projectName: string;
   projectInstructions: string | null;
   facts: readonly MemoryFact[];
   lines: readonly TranscriptLine[];
   modelId?: GatewayModelShortId;
-  /** Empty when the answer of exactly `modelId` is wanted (the evaluation). */
-  fallbackModelIds?: readonly string[];
   abortSignal?: AbortSignal;
 };
 
@@ -85,7 +76,6 @@ export const extractMemory = async ({
   facts,
   lines,
   modelId = DEFAULT_MEMORY_MODEL_ID,
-  fallbackModelIds = FALLBACK_MODEL_IDS,
   abortSignal,
 }: ExtractMemoryInput): Promise<ExtractMemoryResult> => {
   const { instructions, prompt } = buildExtractionPrompt({
@@ -113,13 +103,6 @@ export const extractMemory = async ({
         finishReason = step.finishReason;
         costUsd = readCostUsd(step.providerMetadata);
       },
-      ...(fallbackModelIds.length > 0 && {
-        providerOptions: {
-          gateway: {
-            models: [...fallbackModelIds],
-          } satisfies GatewayProviderOptions,
-        },
-      }),
     });
 
   try {

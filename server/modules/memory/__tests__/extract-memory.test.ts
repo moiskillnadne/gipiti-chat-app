@@ -49,15 +49,12 @@ const answer = (gateway: Record<string, unknown> | undefined): void => {
   } as unknown as Awaited<ReturnType<typeof generateText>>);
 };
 
-const extract = (
-  fallbackModelIds?: string[]
-): ReturnType<typeof extractMemory> =>
+const extract = (): ReturnType<typeof extractMemory> =>
   extractMemory({
     projectName: "Диплом",
     projectInstructions: null,
     facts: [],
     lines,
-    fallbackModelIds,
   });
 
 const callOptions = (): Record<string, unknown> =>
@@ -116,7 +113,7 @@ describe("extractMemory", () => {
     expect((error as Error).cause).toBeUndefined();
   });
 
-  it("records nothing in telemetry and names fallback models", async () => {
+  it("records nothing in telemetry", async () => {
     // Arrange
     answer(undefined);
 
@@ -126,21 +123,17 @@ describe("extractMemory", () => {
     // Assert
     expect(callOptions()).toMatchObject({
       telemetry: { recordInputs: false, recordOutputs: false },
-      providerOptions: {
-        gateway: { models: ["anthropic/claude-haiku-5.5"] },
-      },
     });
   });
 
-  it("sends no fallback when there is none", async () => {
+  it("reports no cost when the gateway gave none", async () => {
     // Arrange
     answer(undefined);
 
     // Act
-    const result = await extract([]);
+    const result = await extract();
 
     // Assert
-    expect(callOptions().providerOptions).toBeUndefined();
     expect(result.costUsd).toBeNull();
   });
 

@@ -75,8 +75,6 @@ export const runCase = async (
       facts: evalCase.facts ?? [],
       lines: transcript.lines,
       modelId,
-      // A fallback would mix another model's answers into the comparison.
-      fallbackModelIds: [],
       abortSignal,
     });
     return {
