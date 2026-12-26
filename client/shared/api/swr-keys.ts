@@ -173,3 +173,11 @@ export const getProjectKey = (
 
 /** The caller's API keys with the access state and the summary (one request). */
 export const API_KEYS_SWR_KEY = ["v1", "me", "api-keys"] as const;
+
+/** Every memory of the caller with its size: the list of the memory screen. */
+export const MEMORIES_SWR_KEY = ["v1", "memories"] as const;
+
+/** One memory with its facts; `null` is the account memory. */
+export const getMemoryKey = (
+  projectId: string | null
+): readonly ["v1", "memory", string | null] => ["v1", "memory", projectId];

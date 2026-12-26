@@ -34,6 +34,8 @@ export type ApplyInput = {
   claim: ClaimedMemory;
   /** `Memory.read_from` as the pass read it. */
   memoryReadFrom: Date | null;
+  /** `Memory.edited_at` as the pass read it, before it read the facts. */
+  memoryEditedAt: Date | null;
   /** `Chat.project_left_at` as the pass read it. */
   projectLeftAt: Date | null;
   chatId: string;
@@ -240,6 +242,11 @@ export const applyOperations = (input: ApplyInput): Promise<ApplyStatus> =>
 
     const hasChanges = input.operations.length + input.lostFacts.length > 0;
     if (hasChanges) {
+      // The user added, changed or deleted a fact since the model was asked:
+      // its answer may bring the old text back, so the pass is run again.
+      if (!isSameTime(locked.editedAt, input.memoryEditedAt)) {
+        return "conflict";
+      }
       // Only what the model proposed rests on the messages it read.
       if (input.operations.length > 0 && (await isSourceGone(input, tx))) {
         return "source_gone";

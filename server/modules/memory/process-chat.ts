@@ -140,6 +140,7 @@ const runChatPass = async (
   const write = {
     claim,
     memoryReadFrom: memory.readFrom,
+    memoryEditedAt: memory.editedAt,
     projectLeftAt: chat.projectLeftAt,
     chatId: state.chatId,
     processedThrough: state.processedThrough,

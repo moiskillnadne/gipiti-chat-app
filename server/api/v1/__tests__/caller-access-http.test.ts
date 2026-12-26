@@ -127,6 +127,9 @@ const VALID_BODY_BY_OPERATION: Record<string, unknown> = {
     sizeBytes: 10,
   },
   "PATCH /projects/{projectId}": {},
+  "PATCH /memory": { isEnabled: false },
+  "POST /memory/facts": { text: "Likes short answers" },
+  "PATCH /memory/facts/{factId}": { text: "Likes short answers" },
   "POST /me/api-keys": { name: "Cursor", password: "Str0ng!Passw0rd" },
   "PATCH /me/api-keys/{keyId}": { name: "Renamed" },
   "POST /voice-sessions/{sessionId}/finish": { durationMs: 1000 },
@@ -159,6 +162,7 @@ const VALID_HEADERS_BY_OPERATION: Record<string, Record<string, string>> = {
 const VALID_QUERY_BY_OPERATION: Record<string, string> = {
   "DELETE /chats": "?confirm=true",
   "DELETE /chats/{chatId}/messages": `?fromMessageId=${SOME_UUID}`,
+  "DELETE /memory/facts": "?confirm=true",
 };
 
 const routeHandlers: Record<string, (request: Request) => Promise<Response>> = {
