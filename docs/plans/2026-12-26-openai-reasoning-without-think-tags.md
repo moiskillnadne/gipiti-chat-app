@@ -1,6 +1,6 @@
 ---
 date: 2026-12-26
-status: in-progress
+status: done
 branch: fix/openai-reasoning-without-think-tags
 ---
 
@@ -51,6 +51,9 @@ Real system prompt and tool definitions, canned tool results, thinking on `auto`
   guard stays.
 - Tests: prompt never mentions `<think>` for any model; provider options for OpenAI on auto, with
   no setting and with an effort; other providers unchanged.
+- `lib/messages/summarize-reasoning.ts` (moved out of `components/tool-run-renderer.tsx`): the
+  collapsed reasoning row shows the bold heading of an OpenAI summary without `**`. Added after
+  the review: summaries are now the default, and the row is not rendered as markdown.
 - `CLAUDE.md`: gotcha 6.
 
 ## Risks
@@ -64,7 +67,7 @@ Real system prompt and tool definitions, canned tool results, thinking on `auto`
 
 - `pnpm check`.
 - Live probe through the changed code (`systemPrompt`, `getProviderOptions`, `myProvider`,
-  `buildModelMessages`), two-turn chats with a web search in every turn: 18 turns on
+  `sanitizeHistory`, `buildModelMessages`), two-turn chats with a web search in every turn: 18 turns on
   gpt-5.4-nano (10), gpt-5.4-mini, gpt-6-luna, gpt-5.6-luna and gpt-6.1-terra (2 each), no
   refusal, no literal tag in the text. Both Lunas and Terra now return reasoning for the UI block.
 - Not checked: the block in a browser (it reads the same `reasoning` parts as before).
