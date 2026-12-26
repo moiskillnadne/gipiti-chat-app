@@ -44,6 +44,10 @@ const openPage = async (page: Page, email: string): Promise<void> => {
   await expect(
     page.getByRole("heading", { name: "Подписка", level: 1 })
   ).toBeVisible();
+  // The loading screen has the same heading; every state has the payments.
+  await expect(
+    page.getByRole("main").getByRole("heading", { name: "Платежи" })
+  ).toBeVisible();
 };
 
 const content = (page: Page): Promise<string> =>
