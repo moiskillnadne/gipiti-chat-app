@@ -29,7 +29,7 @@ const rowsFor = (context: Partial<AccountSectionContext>) =>
   buildAccountSectionGroups({
     subscription: null,
     apiKeys: null,
-    spendingText: null,
+    spending: null,
     now: new Date("2026-12-26T09:00:00.000Z"),
     t,
     ...context,
@@ -46,7 +46,10 @@ describe("buildAccountSectionGroups", () => {
     const ids = rowsFor({}).map((group) => group.map(({ id }) => id));
 
     // Assert
-    expect(ids).toEqual([["subscription", "spending"], ["help"]]);
+    expect(ids).toEqual([
+      ["subscription", "spending"],
+      ["security", "help"],
+    ]);
   });
 
   it("shows API keys in their own group when they are on", () => {
@@ -56,7 +59,11 @@ describe("buildAccountSectionGroups", () => {
     );
 
     // Assert
-    expect(ids).toEqual([["subscription", "spending"], ["apiKeys"], ["help"]]);
+    expect(ids).toEqual([
+      ["subscription", "spending"],
+      ["apiKeys"],
+      ["security", "help"],
+    ]);
   });
 
   it.each([

@@ -1,6 +1,9 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef } from "react";
 
+/** The areas that show the subscription. */
+const SUBSCRIPTION_AREA = /^\/(?:account|subscription)(?:\/|$)/;
+
 /**
  * Re-renders the page once after a change that went through: when the dialog is
  * closed, or when it goes away without being closed (browser Back), so that no
@@ -23,8 +26,12 @@ export const useRefreshAfterSuccess = (): {
 
   const markSucceeded = useCallback((): void => {
     isPendingRef.current = true;
-    // The answer came after the user had already left.
-    if (!isMountedRef.current) {
+    // The answer came after the user had already left. A page outside the area
+    // shows nothing of it, and refreshing a new chat would drop its draft.
+    if (
+      !isMountedRef.current &&
+      SUBSCRIPTION_AREA.test(window.location.pathname)
+    ) {
       refreshIfPending();
     }
   }, [refreshIfPending]);
