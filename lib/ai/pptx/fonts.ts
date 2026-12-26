@@ -3,6 +3,8 @@
  * other font has a factor: how much wider it sets the same text.
  */
 
+import { takeCharacters } from "./adjustments";
+
 export const DEFAULT_FONT = "Arial";
 
 /**
@@ -40,13 +42,14 @@ export type DeckFont = {
 };
 
 export const resolveFont = (requested = ""): DeckFont => {
-  const name = requested
+  // "Georgia, serif" is a list of the web: the first one is meant.
+  const [first] = requested.split(",", 1);
+  const cleaned = first
     .replace(SPACES, " ")
     .replace(UNSAFE_CHARACTERS, "")
     .trim()
-    .replace(LEADING_PLUS, "")
-    .slice(0, MAX_FONT_NAME_LENGTH)
-    .trim();
+    .replace(LEADING_PLUS, "");
+  const name = takeCharacters(cleaned, MAX_FONT_NAME_LENGTH).trim();
   if (!name) {
     return { name: DEFAULT_FONT, widthFactor: 1, isChecked: true };
   }

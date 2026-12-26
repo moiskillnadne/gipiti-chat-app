@@ -1,3 +1,4 @@
+import { asSchema } from "ai";
 import { describe, expect, it } from "vitest";
 
 import { deckSchema } from "../deck-schema";
@@ -139,4 +140,34 @@ describe("repair of style fields", () => {
       titleColor: "112233",
     });
   });
+});
+
+describe("slides sent as a string", () => {
+  const sent = {
+    title: "D",
+    slides:
+      '[{"layout": "title", "title": "T"}, {"layout": "two_columns", "title": "C", "leftBullets": "[\\"a\\"]", "rightBullets": "[\\"b\\"]"}, {"layout": "chart", "title": "G", "chartType": "bar", "chartLabels": "[\\"x\\"]", "chartSeries": "[{\\"name\\": \\"s\\", \\"values\\": [1]}]"}]',
+  };
+
+  it("pass the validation the SDK runs on a tool call", async () => {
+    const result = await asSchema(deckSchema).validate?.(sent);
+
+    expect(result).toMatchObject({
+      success: true,
+      value: {
+        slides: [
+          { layout: "title" },
+          { leftBullets: ["a"], rightBullets: ["b"] },
+          { chartLabels: ["x"], chartSeries: [{ name: "s", values: [1] }] },
+        ],
+      },
+    });
+  });
+
+  it.each(['[{"layout": "title", "title": "T"', "title slide"])(
+    "are left to be refused when %s is not an array",
+    (slides) => {
+      expect(deckSchema.safeParse({ title: "D", slides }).success).toBe(false);
+    }
+  );
 });

@@ -338,14 +338,21 @@ export const createPptxBuffer = async (deck: Deck): Promise<PptxResult> => {
   pptx.layout = "LAYOUT_WIDE";
   pptx.title = toXmlSafeText(safeDeck.title);
   pptx.theme = { headFontFace: font.name, bodyFontFace: font.name };
-  const styleOf = (kind: SlidePage["kind"], slideIndex?: number) =>
+  const styleOf = (
+    kind: SlidePage["kind"],
+    slideIndex?: number,
+    hasChart?: boolean
+  ) =>
     resolveStyle({
+      hasChart,
       theme: safeDeck.theme,
       kind,
       deck: safeDeck,
       slide: safeDeck.slides[slideIndex ?? -1] ?? {},
     });
-  const styles = pages.map((page) => styleOf(page.kind, page.slideIndex));
+  const styles = pages.map((page) =>
+    styleOf(page.kind, page.slideIndex, Boolean(page.chart))
+  );
   const masters = defineMasters(
     pages.map(({ kind }, index) => ({ kind, palette: styles[index].palette })),
     [

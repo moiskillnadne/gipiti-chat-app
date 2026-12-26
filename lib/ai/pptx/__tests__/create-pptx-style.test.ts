@@ -30,6 +30,17 @@ const LAYOUT_NAME = /slideLayout\d+\.xml/;
 const UNREADABLE_NOTE = /^Slides 2, 4: textColor #FEFEFE cannot be read/;
 const ALL_SLIDES_NOTE = /^All slides: /;
 
+const CHART_ACCENT_NOTE = /^Slide 2: accentColor #F7CF3C .*charts/;
+const ACCENT_CELL_FILL = /val="0A5FFF"\/><\/a:solidFill>\s*<\/a:tcPr>/;
+const LONE_SURROGATE = /\p{Cs}/u;
+const RUN_COLOR = /<a:srgbClr val="([0-9A-F]{6})"\/>/;
+
+/** The colour of the run that holds the text. */
+const colorOfRun = (xml: string, text: string): string | undefined => {
+  const before = xml.slice(0, xml.indexOf(`<a:t>${text}</a:t>`));
+  return before.slice(before.lastIndexOf("<a:rPr")).match(RUN_COLOR)?.[1];
+};
+
 const list: DeckSlide = {
   layout: "bullets",
   title: "Заголовок",
@@ -88,6 +99,61 @@ describe("a styled deck", () => {
       expect(xml).toContain('typeface="Georgia"');
       expect(xml).not.toContain('typeface="Arial"');
     }
+  });
+
+  it("writes the title, text and table header colours", async () => {
+    const { zip } = await build({
+      accentColor: "0A5FFF",
+      slides: [
+        { ...list, titleColor: "7A0000", textColor: "004400" },
+        {
+          layout: "table",
+          title: "T",
+          tableHeader: ["Шапка"],
+          tableRows: [["1"]],
+        },
+      ],
+    });
+
+    const slide = await readSlide(zip, 1);
+    expect(colorOfRun(slide, "Заголовок")).toBe("7A0000");
+    expect(colorOfRun(slide, "Пункт")).toBe("004400");
+    const table = await readSlide(zip, 2);
+    expect(colorOfRun(table, "Шапка")).toBe("F4F2EA");
+    expect(table).toMatch(ACCENT_CELL_FILL);
+  });
+
+  it("says when charts cannot use the accent as it is", async () => {
+    const chart: DeckSlide = {
+      layout: "chart",
+      title: "C",
+      chartType: "bar",
+      chartLabels: ["a"],
+      chartSeries: [{ name: "s", values: [1] }],
+    };
+
+    const light = await build({
+      accentColor: "F7CF3C",
+      slides: [list, chart],
+    });
+    const dark = await build({ accentColor: "0A5FFF", slides: [chart] });
+    const noChart = await build({ accentColor: "F7CF3C", slides: [list] });
+
+    expect(light.adjustments).toEqual([
+      expect.stringMatching(CHART_ACCENT_NOTE),
+    ]);
+    expect(dark.adjustments).toEqual([]);
+    expect(noChart.adjustments).toEqual([]);
+  });
+
+  it("returns well-formed adjustments", async () => {
+    const { adjustments } = await build({
+      font: `a${"😀".repeat(100)}`,
+      slides: [{ ...list, textColor: `a${"😀".repeat(40)}` }],
+    });
+
+    expect(adjustments).toHaveLength(2);
+    expect(adjustments.join()).not.toMatch(LONE_SURROGATE);
   });
 
   it("gives a slide its own background and keeps the others", async () => {

@@ -61,6 +61,18 @@ const countLineWraps = (line: string, lineEm: number): number => {
   return lines;
 };
 
+/** A word wider than the line is broken in the middle of it. */
+export const hasBrokenWord = (
+  texts: string[],
+  width: number,
+  fontSize: number
+): boolean => {
+  const lineEm = (width * POINTS_PER_INCH) / fontSize;
+  return texts.some((text) =>
+    toWords(text).some((word) => widthInEm(word) > lineEm)
+  );
+};
+
 /** Lines a text takes after word wrapping, its own line breaks included. */
 export const countWrappedLines = (
   text: string,

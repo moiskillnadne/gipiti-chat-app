@@ -55,6 +55,8 @@ type StyleInput = {
   kind: "cover" | "content";
   deck: DeckColors;
   slide: SlideColors;
+  /** Charts show the accent as their first colour. */
+  hasChart?: boolean;
 };
 
 /** The colour asked for, or undefined with a note when it cannot be read. */
@@ -168,6 +170,7 @@ export const resolveStyle = ({
   kind,
   deck,
   slide,
+  hasChart,
 }: StyleInput): PageStyle => {
   const notes: string[] = [];
   const theme = THEMES[themeName];
@@ -202,6 +205,19 @@ export const resolveStyle = ({
   const softer =
     contrastRatio(mixed, background) >= MIN_TEXT_CONTRAST ? mixed : text;
   const isFilledByAccent = isFilledCover && background === accent;
+  const surfaces = resolveSurfaces({
+    theme,
+    accent,
+    background,
+    text,
+    isRecoloured,
+  });
+  const [chartColor] = surfaces.chartColors;
+  if (hasChart && accent && chartColor !== accent) {
+    notes.push(
+      `accentColor #${accent} is too faint for charts on #${background}, so charts use #${chartColor}.`
+    );
+  }
   return {
     palette: {
       background,
@@ -214,7 +230,7 @@ export const resolveStyle = ({
             { requested: accent, fallback: base.accent, background, notes },
             text
           ),
-      ...resolveSurfaces({ theme, accent, background, text, isRecoloured }),
+      ...surfaces,
     },
     adjustments: notes,
   };

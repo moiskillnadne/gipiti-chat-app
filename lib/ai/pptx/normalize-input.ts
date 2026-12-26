@@ -85,8 +85,9 @@ const toNumber = (value: unknown): unknown => {
   return Number.isFinite(parsed) ? parsed : value;
 };
 
-/** "28", "28pt" or "28,5 px". */
-const SIZE_TEXT = /^(\d+(?:[.,]\d+)?)\s*(?:pt|px|пт|пунктов|пункта)?$/i;
+/** "28", "28pt", "28,5 px" or "28 points". */
+const SIZE_TEXT =
+  /^(\d+(?:[.,]\d+)?)\s*(?:(?:pt|px|points?|пт|пунктов|пункта|пункт)\.?)?$/i;
 /** Words that ask for nothing but the usual look. */
 const NO_CHOICE = new Set(["", "default", "auto", "none", "inherit"]);
 const CHOICE_SYNONYMS: Record<string, string> = {
@@ -124,6 +125,23 @@ const toStyleText = (value: unknown): unknown => {
   return typeof text === "string" && NO_CHOICE.has(text.trim().toLowerCase())
     ? undefined
     : text;
+};
+
+const HEX_TEXT = /^#?(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/**
+ * A colour sent as an object or a list: the hex inside it, else its JSON, which
+ * is reported as unreadable rather than refusing the deck.
+ */
+const toColorText = (value: unknown): unknown => {
+  const parsed = parseJson(value);
+  if (typeof parsed !== "object" || parsed === null) {
+    return toStyleText(value);
+  }
+  const hex = Object.values(parsed).find(
+    (entry) => typeof entry === "string" && HEX_TEXT.test(entry.trim())
+  );
+  return hex ?? JSON.stringify(parsed);
 };
 
 const toChoice = (value: unknown): unknown => {
@@ -181,9 +199,9 @@ const FIELD_NORMALIZERS: Record<string, (value: unknown) => unknown> = {
   align: toChoice,
   imagePosition: toChoice,
   columns: toChoice,
-  backgroundColor: toStyleText,
-  titleColor: toStyleText,
-  textColor: toStyleText,
+  backgroundColor: toColorText,
+  titleColor: toColorText,
+  textColor: toColorText,
   chartSeries: (value) =>
     mapArray(value, (items) =>
       dropNulls(items)
@@ -195,12 +213,12 @@ const FIELD_NORMALIZERS: Record<string, (value: unknown) => unknown> = {
 const isBlankList = (value: unknown): boolean =>
   Array.isArray(value) && value.every(isBlank);
 
-const DECK_STYLE_FIELDS = [
-  "accentColor",
-  "backgroundColor",
-  "textColor",
-  "font",
-];
+const DECK_STYLE_NORMALIZERS: Record<string, (value: unknown) => unknown> = {
+  accentColor: toColorText,
+  backgroundColor: toColorText,
+  textColor: toColorText,
+  font: toStyleText,
+};
 
 /** `value` with the fields that have a normalizer rewritten by it. */
 const normalizeFields = (value: JsonObject): JsonObject =>
@@ -242,9 +260,9 @@ export const normalizeDeckInput = (input: unknown): unknown => {
     return input;
   }
   const clean = omitNullKeys(input);
-  for (const field of DECK_STYLE_FIELDS) {
+  for (const [field, normalize] of Object.entries(DECK_STYLE_NORMALIZERS)) {
     if (field in clean) {
-      clean[field] = toStyleText(clean[field]);
+      clean[field] = normalize(clean[field]);
     }
   }
   return {

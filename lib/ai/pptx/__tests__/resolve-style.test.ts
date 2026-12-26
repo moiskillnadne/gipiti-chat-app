@@ -85,7 +85,8 @@ describe("resolveStyle", () => {
     });
 
     expect(palette.background).toBe("00AAFF");
-    expect(palette.accent).toBeDefined();
+    // The theme's yellow does not show on this blue either.
+    expect(palette.accent).toBe(palette.text);
     expect(adjustments).toEqual([
       'accentColor "синий" is not a hex colour, so it was ignored.',
     ]);
