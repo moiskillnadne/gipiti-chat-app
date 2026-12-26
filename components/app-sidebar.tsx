@@ -22,7 +22,6 @@ import {
 } from "@/components/ui/sidebar";
 import { useDeleteAllChats } from "@/components/use-delete-all-chats";
 import { useNewChat } from "@/components/use-new-chat";
-import { useIsProjectsRedesign } from "@/contexts/projects-redesign-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import {
   AlertDialog,
@@ -42,7 +41,6 @@ export function AppSidebar({ user }: { user: User | undefined }) {
   const tProjects = useTranslations("projects");
   const tPrompts = useTranslations("promptLibrary");
   const router = useRouter();
-  const isProjectsRedesign = useIsProjectsRedesign();
   const { setOpenMobile } = useSidebar();
   const openNewChat = useNewChat();
   const deleteAllChats = useDeleteAllChats();
@@ -117,11 +115,7 @@ export function AppSidebar({ user }: { user: User | undefined }) {
                 }}
               >
                 <FolderIcon size={14} />
-                <span>
-                  {isProjectsRedesign
-                    ? tProjects("title")
-                    : tProjects("manageProjects")}
-                </span>
+                <span>{tProjects("title")}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
@@ -140,7 +134,7 @@ export function AppSidebar({ user }: { user: User | undefined }) {
         </div>
 
         <SidebarContent className="px-3">
-          {isProjectsRedesign && user ? <SidebarProjects /> : null}
+          {user ? <SidebarProjects /> : null}
           <SidebarHistory user={user} />
         </SidebarContent>
 

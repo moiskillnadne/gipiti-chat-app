@@ -4,7 +4,6 @@ import { expect, type Page, type Route, test } from "@playwright/test";
 import { genSaltSync, hashSync } from "bcrypt-ts";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { encryptOverrides } from "flags";
 import postgres from "postgres";
 import { chat, project, user } from "@/server/db/schema";
 import { TIMEOUTS } from "../fixtures";
@@ -18,7 +17,6 @@ import { LoginPage } from "../pages/auth";
 const CHAT_URL_REGEX = /\/chat/;
 const CHAT_API_URL = "**/api/chat";
 const SEED_PASSWORD = "TestPassword123!";
-const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 const FIRST_PROJECT = "E2E курсовая";
 const SECOND_PROJECT = "E2E договоры";
 const OLD_CHAT = "План второй главы";
@@ -108,21 +106,11 @@ const storeChat = (body: TurnBody): Promise<unknown> =>
       .onConflictDoNothing();
   });
 
-const signIn = async (
-  page: Page,
-  isRedesignEnabled: boolean
-): Promise<void> => {
+const signIn = async (page: Page): Promise<void> => {
   const loginPage = new LoginPage(page);
   await loginPage.goto();
   await loginPage.login(accountEmail, SEED_PASSWORD);
   await page.waitForURL(CHAT_URL_REGEX, { timeout: TIMEOUTS.formSubmission });
-  const value = await encryptOverrides(
-    { isProjectsRedesignEnabled: isRedesignEnabled },
-    process.env.FLAGS_SECRET
-  );
-  await page
-    .context()
-    .addCookies([{ name: FLAG_COOKIE_NAME, value, url: page.url() }]);
 };
 
 /** Answers every turn; `isFailing` refuses it before the chat is made. */
@@ -208,22 +196,6 @@ test.afterEach(async () => {
   );
 });
 
-test("with the flag off a turn sends selectedProjectId", async ({ page }) => {
-  await signIn(page, false);
-  const bodies = await mockTurns(page);
-  await page.goto("/chat");
-  await page.getByTestId("add-menu-button").click();
-  await page.getByRole("button", { name: "Проект Нет" }).click();
-  await page.getByRole("radio", { name: FIRST_PROJECT }).click();
-  await page.keyboard.press("Escape");
-
-  await send(page, "вопрос");
-
-  await expect.poll(() => bodies.length).toBe(1);
-  expect(bodies[0].selectedProjectId).toBe(firstProjectId);
-  expect(bodies[0].projectId).toBeUndefined();
-});
-
 const VIEWPORTS = [
   { label: "phone", size: { width: 390, height: 844 } },
   { label: "desktop", size: { width: 1440, height: 900 } },
@@ -236,7 +208,7 @@ for (const { label, size } of VIEWPORTS) {
     test("a chat started with ?project= is bound, moved and listed", async ({
       page,
     }) => {
-      await signIn(page, true);
+      await signIn(page);
       const bodies = await mockTurns(page);
       await page.goto(`/chat?project=${firstProjectId}`);
       const chip = page.getByTestId("project-chip");
@@ -275,7 +247,7 @@ for (const { label, size } of VIEWPORTS) {
     test("a chat of the history moves to a project from its menu", async ({
       page,
     }) => {
-      await signIn(page, true);
+      await signIn(page);
       await gotoHydrated(page, "/chat");
       await openSidebar(page);
       const item = page
@@ -305,7 +277,7 @@ for (const { label, size } of VIEWPORTS) {
     test("a project archived before the first send leaves the chip", async ({
       page,
     }) => {
-      await signIn(page, true);
+      await signIn(page);
       const bodies = await mockTurns(page);
       await gotoHydrated(page, `/chat?project=${firstProjectId}`);
       const chip = page.getByTestId("project-chip");
@@ -329,7 +301,7 @@ for (const { label, size } of VIEWPORTS) {
     test("a failed first send keeps the project after a reload", async ({
       page,
     }) => {
-      await signIn(page, true);
+      await signIn(page);
       const bodies = await mockTurns(page, { isFailing: true });
       await page.goto(`/chat?project=${firstProjectId}`);
       await expect(page.getByTestId("project-chip")).toBeVisible();

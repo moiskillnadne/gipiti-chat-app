@@ -46,7 +46,6 @@ const setUp = () => {
     active: [buildProject("first")],
     archived: [],
   };
-  const selection = { id: "first" as string | null };
   const ports = {
     change: vi.fn(
       (
@@ -54,10 +53,6 @@ const setUp = () => {
         update: (projects?: ProjectDto[]) => ProjectDto[] | undefined
       ) => {
         lists[list] = update(lists[list]);
-        // The composer drops a selected project that left the active list.
-        if (!lists.active?.some((item) => item.id === selection.id)) {
-          selection.id = null;
-        }
 
         return Promise.resolve();
       }
@@ -65,13 +60,9 @@ const setUp = () => {
     revalidate: vi.fn(),
     update: vi.fn((): Promise<void> => Promise.resolve()),
     remove: vi.fn((): Promise<void> => Promise.resolve()),
-    getSelectedId: () => selection.id,
-    select: vi.fn((id: string) => {
-      selection.id = id;
-    }),
   };
 
-  return { lists, selection, ports, mutations: createProjectMutations(ports) };
+  return { lists, ports, mutations: createProjectMutations(ports) };
 };
 
 describe("createKeyedQueue", () => {
@@ -146,8 +137,8 @@ describe("createProjectMutations", () => {
     expect(lists.active?.[0]).toMatchObject({ name: "first", swatch: null });
   });
 
-  it("gives the composer its project back when an archive is refused", async () => {
-    const { lists, selection, ports, mutations } = setUp();
+  it("moves a project back when an archive is refused", async () => {
+    const { lists, ports, mutations } = setUp();
     ports.update.mockRejectedValueOnce(new Error("refused"));
     const [project] = lists.active ?? [];
 
@@ -155,18 +146,16 @@ describe("createProjectMutations", () => {
 
     expect(lists.active).toEqual([project]);
     expect(lists.archived).toEqual([]);
-    expect(selection.id).toBe("first");
   });
 
-  it("leaves the composer unselected after an archive that worked", async () => {
-    const { lists, selection, ports, mutations } = setUp();
+  it("moves a project to the archive", async () => {
+    const { lists, mutations } = setUp();
     const [project] = lists.active ?? [];
 
     await mutations.setArchived(project, true);
 
+    expect(lists.active).toEqual([]);
     expect(lists.archived?.[0]).toMatchObject({ isArchived: true });
-    expect(selection.id).toBeNull();
-    expect(ports.select).not.toHaveBeenCalled();
   });
 
   it("reads the lists again after a failed delete that others waited on", async () => {

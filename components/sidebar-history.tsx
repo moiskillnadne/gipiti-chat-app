@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams, usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { User } from "next-auth";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { getApiErrorMessageKey } from "@/client/shared/api/errors";
@@ -14,7 +14,6 @@ import {
   SidebarMenu,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { useIsProjectsRedesign } from "@/contexts/projects-redesign-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { HistorySentinel } from "./history-sentinel";
 import { LoaderIcon } from "./icons";
@@ -31,12 +30,10 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
   const t = useTranslations("chat.sidebar");
   const tErrors = useTranslations("errors");
   const { setOpenMobile } = useSidebar();
-  const params = useParams();
   const pathname = usePathname();
-  const isProjectsRedesign = useIsProjectsRedesign();
-  // On `/projects/<id>` the parameter is a project, and a new chat takes its
-  // address without a navigation: the redesign reads the path.
-  const id = isProjectsRedesign ? getChatIdOfPath(pathname) : params.id;
+  // Read from the path: on `/projects/<id>` the route parameter is a project,
+  // and a new chat takes its address without a navigation.
+  const id = getChatIdOfPath(pathname);
   const router = useRouter();
   const stableNow = useMemo(() => new Date(), []);
   const {
@@ -69,7 +66,7 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
     () => groupChatsByDate(chats, stableNow),
     [chats, stableNow]
   );
-  const projectsById = useHistoryProjects(chats, isProjectsRedesign);
+  const projectsById = useHistoryProjects(chats);
   const movedChat = chats.find((chat) => chat.id === movedChatId);
 
   const handleDelete = () => {
@@ -161,7 +158,7 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
                           setDeleteId(chatId);
                           setShowDeleteDialog(true);
                         }}
-                        onMove={isProjectsRedesign ? openMoveDialog : undefined}
+                        onMove={openMoveDialog}
                         project={projectsById.get(chat.projectId ?? "")}
                         setOpenMobile={setOpenMobile}
                       />

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { useSWRConfig } from "swr";
 
 import { getApiErrorCode } from "@/client/shared/api/errors";
@@ -9,7 +9,6 @@ import {
 } from "@/client/shared/api/swr-keys";
 import type { ProjectDto } from "@/client/shared/api/types";
 import { toast } from "@/components/toast";
-import { useProject } from "@/contexts/project-context";
 import { useTranslations } from "@/lib/i18n/translate";
 
 import {
@@ -52,13 +51,6 @@ export const useProjectActions = (): ProjectActions => {
   const t = useTranslations("projects.redesign");
   const { mutate } = useSWRConfig();
   const describeError = useDescribeError();
-  const { currentProjectId, setProjectId } = useProject();
-  const selection = useRef({ currentProjectId, setProjectId });
-
-  useEffect(() => {
-    selection.current = { currentProjectId, setProjectId };
-  }, [currentProjectId, setProjectId]);
-
   // One per screen: it holds the queue of the requests under way.
   const mutations: ProjectMutations = useMemo(
     () =>
@@ -76,8 +68,6 @@ export const useProjectActions = (): ProjectActions => {
         update: (projectId, patch) =>
           api.projects.update({ projectId, ...patch }),
         remove: removeOnServer,
-        getSelectedId: () => selection.current.currentProjectId,
-        select: (projectId) => selection.current.setProjectId(projectId),
       }),
     [mutate]
   );

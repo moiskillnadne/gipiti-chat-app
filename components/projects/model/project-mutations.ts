@@ -34,9 +34,6 @@ export type ProjectMutationPorts = {
   ) => Promise<unknown>;
   /** Resolves also for a project that is already gone. */
   remove: (projectId: string) => Promise<unknown>;
-  /** The project the composer has selected. */
-  getSelectedId: () => string | null;
-  select: (projectId: string) => void;
 };
 
 export type ProjectMutations = {
@@ -139,17 +136,9 @@ export const createProjectMutations = (
     setArchived: (project, isArchived) => {
       const from = isArchived ? "active" : "archived";
       const to = isArchived ? "archived" : "active";
-      // Leaving the active list unselects the project in the composer.
-      const wasSelected = ports.getSelectedId() === project.id;
-
       return run(project.id, `archived:${isArchived}`, {
         apply: () => transfer(from, to, { ...project, isArchived }),
-        revert: async () => {
-          await transfer(to, from, project);
-          if (wasSelected && ports.getSelectedId() === null) {
-            ports.select(project.id);
-          }
-        },
+        revert: () => transfer(to, from, project),
         request: () => ports.update(project.id, { isArchived }),
       });
     },

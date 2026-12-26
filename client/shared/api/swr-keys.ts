@@ -97,7 +97,10 @@ export const getTransactionPageKey = (
   source,
 ];
 
-/** The caller's projects (the whole list). The composer picker and the gallery share it. */
+/**
+ * The caller's projects (the whole list). The composer's picker, the sidebar and
+ * the projects section share it.
+ */
 export const PROJECTS_SWR_KEY = ["v1", "projects"] as const;
 
 /** The caller's archived projects. */

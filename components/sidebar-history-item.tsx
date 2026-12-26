@@ -40,8 +40,8 @@ const PureChatItem = ({
   chat: ChatDto;
   isActive: boolean;
   onDelete: (chatId: string) => void;
-  /** Redesigned projects only: asks which project the chat goes to. */
-  onMove?: (chatId: string, menuButton: HTMLButtonElement | null) => void;
+  /** Asks which project the chat goes to. */
+  onMove: (chatId: string, menuButton: HTMLButtonElement | null) => void;
   /** The chat's project, drawn as a mark in its colour. */
   project?: ProjectDto;
   setOpenMobile: (open: boolean) => void;
@@ -107,15 +107,13 @@ const PureChatItem = ({
           className="min-w-[160px] rounded-md border-rule p-1 shadow-md"
           side="bottom"
         >
-          {onMove ? (
-            <DropdownMenuItem
-              className="cursor-pointer gap-2 rounded-sm px-2.5 py-1.5 text-[13px] [@media(pointer:coarse)]:min-h-11"
-              onSelect={() => onMove(chat.id, menuButtonRef.current)}
-            >
-              <FolderInput aria-hidden="true" className="size-4" />
-              <span>{tSidebar("moveToProject")}</span>
-            </DropdownMenuItem>
-          ) : null}
+          <DropdownMenuItem
+            className="cursor-pointer gap-2 rounded-sm px-2.5 py-1.5 text-[13px] [@media(pointer:coarse)]:min-h-11"
+            onSelect={() => onMove(chat.id, menuButtonRef.current)}
+          >
+            <FolderInput aria-hidden="true" className="size-4" />
+            <span>{tSidebar("moveToProject")}</span>
+          </DropdownMenuItem>
           <DropdownMenuItem
             className="cursor-pointer gap-2 rounded-sm px-2.5 py-1.5 text-[13px] text-danger-ink focus:bg-danger-soft focus:text-danger-ink"
             onSelect={() => onDelete(chat.id)}

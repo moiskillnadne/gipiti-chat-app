@@ -13,7 +13,6 @@ import { useState } from "react";
 
 import { SheetCard, SheetRow } from "@/components/ui/bottom-sheet/sheet-card";
 import { useProject } from "@/contexts/project-context";
-import { useIsProjectsRedesign } from "@/contexts/projects-redesign-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { MenuRow } from "./menu-row";
 import { ProjectRadioRow } from "./project-radio-row";
@@ -47,7 +46,6 @@ export function ProjectList({
   const tMenu = useTranslations("chat.input.addMenu");
   const router = useRouter();
   const { currentProjectId, setProjectId, projects, isLoading } = useProject();
-  const isProjectsRedesign = useIsProjectsRedesign();
   const [query, setQuery] = useState("");
 
   const needle = query.trim().toLowerCase();
@@ -76,7 +74,7 @@ export function ProjectList({
   };
 
   const actions: ProjectAction[] = [
-    ...(isProjectsRedesign && currentProjectId
+    ...(currentProjectId
       ? [
           {
             label: tMenu("openProject"),

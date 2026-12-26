@@ -34,7 +34,7 @@ type ProjectHomeProps = {
   isVoiceInputEnabled: boolean;
 };
 
-/** The redesigned project page: its chats, instructions and files. */
+/** The project page: its chats, instructions and files. */
 export function ProjectHome({
   initialProject,
   initialFiles,

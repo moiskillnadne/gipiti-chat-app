@@ -35,7 +35,7 @@ export const useProjectFileList = (
   projectId: string,
   initialFiles: ProjectFileDto[]
 ): ProjectFileList => {
-  const t = useTranslations("editorShared");
+  const t = useTranslations("projects.home");
   const { mutate: mutateAll } = useSWRConfig();
   const [now, setNow] = useState(() => Date.now());
   const [addedAt, setAddedAt] = useState<ReadonlyMap<string, number>>(
@@ -88,7 +88,7 @@ export const useProjectFileList = (
       } catch (error) {
         // Already gone (another tab, a retry) counts as done.
         if (getApiErrorCode(error) !== "NOT_FOUND") {
-          toast({ type: "error", description: t("files.deleteError") });
+          toast({ type: "error", description: t("deleteFileError") });
           return;
         }
       }

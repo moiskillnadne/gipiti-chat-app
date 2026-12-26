@@ -9,19 +9,12 @@ import {
 import { buildProjectFields } from "@/components/projects/chat/request-fields";
 
 describe("what a turn request says about the project", () => {
-  it("sends projectId in the redesign and never selectedProjectId", () => {
-    expect(buildProjectFields(true, "p1")).toEqual({ projectId: "p1" });
-  });
-
-  it("sends selectedProjectId without the redesign", () => {
-    expect(buildProjectFields(false, "p1")).toEqual({
-      selectedProjectId: "p1",
-    });
+  it("sends projectId and nothing else", () => {
+    expect(buildProjectFields("p1")).toEqual({ projectId: "p1" });
   });
 
   it("says nothing for a chat without a project", () => {
-    expect(buildProjectFields(true, null)).toEqual({});
-    expect(buildProjectFields(false, null)).toEqual({});
+    expect(buildProjectFields(null)).toEqual({});
   });
 });
 

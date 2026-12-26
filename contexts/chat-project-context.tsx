@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { ChatSessionContext } from "@/components/projects/chat/chat-session-context";
 import { useChatProjectState } from "@/components/projects/chat/use-chat-project-state";
 import { ProjectContext } from "./project-context";
-import { useIsProjectsRedesign } from "./projects-redesign-context";
 
 type ChatProjectProviderProps = {
   children: ReactNode;
@@ -15,10 +14,14 @@ type ChatProjectProviderProps = {
   initialProjectId: string | null;
 };
 
-const BoundChatProject = ({
+/**
+ * The project of one chat: mounted by the chat pages, keyed like
+ * `ModelProvider`, it gives `useProject()` that chat's project.
+ */
+export function ChatProjectProvider({
   children,
   ...options
-}: ChatProjectProviderProps) => {
+}: ChatProjectProviderProps) {
   const { value, session } = useChatProjectState(options);
 
   return (
@@ -28,15 +31,4 @@ const BoundChatProject = ({
       </ProjectContext.Provider>
     </ChatSessionContext.Provider>
   );
-};
-
-/**
- * The project of one chat, in the redesign: mounted by the chat pages, keyed
- * like `ModelProvider`, it gives `useProject()` that chat's project. With the
- * flag off it adds nothing.
- */
-export function ChatProjectProvider(props: ChatProjectProviderProps) {
-  const isRedesign = useIsProjectsRedesign();
-
-  return isRedesign ? <BoundChatProject {...props} /> : props.children;
 }
