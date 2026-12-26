@@ -74,6 +74,7 @@ export async function AccountColumn() {
     subscription,
     apiKeys: data.apiKeys,
     spending: data.spending,
+    memory: data.memory,
     now,
     t,
   }).map((rows) =>

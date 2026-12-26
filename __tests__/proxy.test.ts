@@ -158,7 +158,6 @@ describe("proxy without a session", () => {
     "/account/spending/operations",
     "/account/api-keys",
     "/account/api-keys/docs",
-    "/account/memory",
     "/account/security",
   ])("sends an anonymous visitor from %s to the login", async (pathname) => {
     // Act

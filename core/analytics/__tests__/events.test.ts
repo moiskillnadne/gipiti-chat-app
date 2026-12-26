@@ -45,6 +45,24 @@ describe("analytics event catalogue", () => {
     }
   });
 
+  it("knows every section of the account", () => {
+    const sections = [
+      "subscription",
+      "spending",
+      "memory",
+      "api_keys",
+      "security",
+      "help",
+    ];
+
+    for (const section of sections) {
+      expect(
+        analyticsEventSchemas.account_section_opened.safeParse({ section })
+          .success
+      ).toBe(true);
+    }
+  });
+
   it("has a valid sample for every event", () => {
     expect(Object.keys(validSamples).sort()).toEqual(
       [...ANALYTICS_EVENT_NAMES].sort()

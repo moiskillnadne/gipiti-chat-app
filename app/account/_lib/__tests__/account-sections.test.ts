@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type AccountSectionContext,
   buildAccountSectionGroups,
+  type MemoryRowData,
 } from "@/app/account/_lib/account-sections";
 import type { ApiCardData } from "@/app/subscription/_lib/load-api-card-data";
 import type { SubscriptionDto } from "@/client/shared/api/types";
@@ -30,6 +31,7 @@ const rowsFor = (context: Partial<AccountSectionContext>) =>
     subscription: null,
     apiKeys: null,
     spending: null,
+    memory: null,
     now: new Date("2026-12-26T09:00:00.000Z"),
     t,
     ...context,
@@ -162,6 +164,67 @@ describe("buildAccountSectionGroups", () => {
 
     // Assert
     expect(row?.value?.text).toBe(text);
+  });
+
+  const memoryWith = (
+    accountCount: number,
+    projectCounts: number[] = [],
+    isEnabled = true
+  ): MemoryRowData => ({
+    memories: {
+      account: { isEnabled, factCount: accountCount },
+      projects: projectCounts.map((factCount, index) => ({
+        projectId: `project-${index}`,
+        isEnabled: true,
+        factCount,
+      })),
+    },
+  });
+
+  it("has no memory row while memory is off for the user", () => {
+    // Act
+    const row = rowOf({ memory: null }, "memory");
+
+    // Assert
+    expect(row).toBeUndefined();
+  });
+
+  it("puts memory above API keys and leads to its screen", () => {
+    // Act
+    const groups = rowsFor({
+      memory: memoryWith(0),
+      apiKeys: apiKeysWith({}),
+    });
+
+    // Assert
+    expect(groups[1]?.map(({ id }) => id)).toEqual(["memory", "apiKeys"]);
+    expect(groups[1]?.[0]?.href).toBe("/memory");
+    expect(groups[1]?.[0]?.segment).toBeNull();
+  });
+
+  it.each([
+    [memoryWith(0), "пока пусто"],
+    [memoryWith(0, [], false), "выключена"],
+    [memoryWith(1, [], false), "1 факт"],
+    [memoryWith(1, [1]), "2 факта"],
+    [memoryWith(0, [3, 2]), "5 фактов"],
+    [memoryWith(10, [1]), "11 фактов"],
+    [memoryWith(12), "12 фактов"],
+    [memoryWith(20, [1]), "21 факт"],
+  ])("counts the facts of every memory (%#)", (memory, text) => {
+    // Act
+    const row = rowOf({ memory }, "memory");
+
+    // Assert
+    expect(row?.value?.text).toBe(text);
+  });
+
+  it("keeps the memory row when its list could not be read", () => {
+    // Act
+    const row = rowOf({ memory: { memories: null } }, "memory");
+
+    // Assert
+    expect(row?.value).toBeNull();
   });
 
   it("leaves a value that could not be read empty", () => {

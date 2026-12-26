@@ -24,6 +24,7 @@ export const analyticsEventSchemas = {
     section: z.enum([
       "subscription",
       "spending",
+      "memory",
       "api_keys",
       "security",
       "help",

@@ -11,7 +11,8 @@ import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import { ONBOARDING_QUIZ_KEY } from "@/lib/quiz/types";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { getQuizResponse } from "@/server/modules/quiz/queries/get-quiz-response";
-import type { SectionValue } from "./account-sections";
+import type { MemoryRowData, SectionValue } from "./account-sections";
+import { loadMemoryRow } from "./load-memory-row";
 import { loadSpendingRowValue } from "./load-spending-row-value";
 
 const DEFAULT_MINOR_UNITS = 2;
@@ -25,6 +26,7 @@ export type AccountHomeData = BalanceSummary & {
   isQuizCompleted: boolean;
   apiKeys: ApiCardData | null;
   spending: SectionValue | null;
+  memory: MemoryRowData | null;
   hasAlternativePaymentMethods: boolean;
 };
 
@@ -57,12 +59,14 @@ export const loadAccountHome = async (
     apiKeys,
     spending,
     hasAlternativePaymentMethods,
+    memory,
   ] = await Promise.all([
     loadBalanceSummary(),
     loadIsQuizCompleted(userId),
     loadApiCardData(),
     loadSpendingRowValue(),
     checkTopupAltPaymentsFlag(),
+    loadMemoryRow(),
   ]);
   const { balance, topup } = summary;
   const currencyCode = balance?.total.currencyCode ?? DEFAULT_CURRENCY_CODE;
@@ -79,6 +83,7 @@ export const loadAccountHome = async (
     isQuizCompleted,
     apiKeys,
     spending,
+    memory,
     hasAlternativePaymentMethods,
   };
 };

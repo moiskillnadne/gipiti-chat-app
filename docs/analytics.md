@@ -34,7 +34,7 @@ sinks. Call sites never name a tool.
 
 | Event | Props | Where it fires |
 |---|---|---|
-| `account_section_opened` | `section` (`subscription` / `spending` / `api_keys` / `security` / `help`) | a press on a row of the account's section list (`app/account/_components/section-nav.tsx`) |
+| `account_section_opened` | `section` (`subscription` / `spending` / `memory` / `api_keys` / `security` / `help`) | a press on a row of the account's section list (`app/account/_components/section-nav.tsx`) |
 | `signup_cta_clicked` | `placement` | `TrackedLink` (`components/analytics/tracked-link.tsx`) on every `/register` link of `components/landing/*` and `components/models/*`; `onClick` of the `<a>` in `components/blog/blog-cta.tsx`. Placements: `landing_nav`, `landing_mobile_menu`, `landing_hero`, `landing_pricing`, `landing_cta`, `landing_benefits`, `landing_features`, `landing_footer`, `models_hero`, `models_type_hero`, `models_cta`, `model_landing_hero`, `model_landing_cta`, `developers_hero`, `developers_cta`, `blog_cta` |
 | `signup_completed` | none | `register-page-client.tsx`, effect on the action result (`status: "success"`) |
 | `signup_failed` | `reason` | same effect, any other status except `idle` / `in_progress` (`user_exists`, `rate_limited`, `disposable_email`, `invalid_data`, `failed`) |

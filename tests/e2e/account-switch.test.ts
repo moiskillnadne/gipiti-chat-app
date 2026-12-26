@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { encryptOverrides } from "flags";
-import { balance } from "@/server/db/schema";
+import { balance, memory, memoryFact } from "@/server/db/schema";
 import {
   removeAccount,
   seedAccount,
@@ -32,10 +32,11 @@ const QUERY = "?from=chat&tag=a&tag=b";
 /** API keys stay on, so the old key pages exist with the account flag off. */
 const setFlags = async (
   page: Page,
-  isAccountRedesignEnabled: boolean
+  isAccountRedesignEnabled: boolean,
+  isMemoryEnabled = false
 ): Promise<void> => {
   const value = await encryptOverrides(
-    { isAccountRedesignEnabled, isApiKeysEnabled: true },
+    { isAccountRedesignEnabled, isApiKeysEnabled: true, isMemoryEnabled },
     process.env.FLAGS_SECRET
   );
   await page
@@ -286,6 +287,41 @@ test.describe("The switch to the new account area", () => {
     await expect(page.getByTestId("multimodal-input")).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByTestId("user-nav-button")).toHaveCount(0);
+  });
+
+  test("the memory row counts the facts and opens the memory screen", async ({
+    page,
+  }) => {
+    const { userId } = await seed();
+    await withDatabase(async (db) => {
+      const [accountMemory] = await db
+        .insert(memory)
+        .values({ userId })
+        .returning({ id: memory.id });
+      await db.insert(memoryFact).values(
+        ["Отвечать коротко", "Третий курс"].map((text) => ({
+          memoryId: accountMemory.id,
+          text,
+          kind: "fact" as const,
+          origin: "user" as const,
+        }))
+      );
+    });
+    await signIn(page, email);
+    await setFlags(page, true, true);
+    await page.goto("/account");
+
+    const row = page.getByRole("navigation").getByRole("link", {
+      name: "Память",
+    });
+    await expect(row).toContainText("2 факта");
+    await row.click();
+    await expect(page).toHaveURL(new URL("/memory", page.url()).href);
+    // A phone's memory screen opens the sidebar with its own button.
+    await page.getByRole("button", { name: "Открыть меню" }).click();
+    await page.getByTestId("user-nav-button").click();
+
+    await expect(page).toHaveURL(new URL("/account", page.url()).href);
   });
 
   test("a press on a section row is tracked", async ({ page }) => {
