@@ -1,6 +1,6 @@
 import type { Session } from "next-auth";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
+import type { loadTurnMemory as LoadTurnMemory } from "@/app/(chat)/api/chat/_lib/load-turn-memory";
 import { prepareChatTurn } from "@/app/(chat)/api/chat/_lib/prepare-chat-turn";
 import { createTurnAbort } from "@/app/(chat)/api/chat/_lib/turn-abort";
 import type { TurnProjectSource } from "@/app/(chat)/api/chat/_lib/turn-project";
@@ -16,7 +16,9 @@ const {
   pinTurnModelMock,
   saveChatMock,
   scheduleMemoryMock,
+  loadTurnMemoryMock,
 } = vi.hoisted(() => ({
+  loadTurnMemoryMock: vi.fn<typeof LoadTurnMemory>(),
   scheduleMemoryMock: vi.fn<(input: object) => void>(),
   afterMock: vi.fn<(task: () => Promise<void>) => void>(),
   getProjectByIdMock:
@@ -39,6 +41,9 @@ vi.mock("@/app/(chat)/api/chat/_lib/pin-turn-model", () => ({
   pinTurnModel: pinTurnModelMock,
 }));
 vi.mock("next/server", () => ({ after: afterMock }));
+vi.mock("@/app/(chat)/api/chat/_lib/load-turn-memory", () => ({
+  loadTurnMemory: loadTurnMemoryMock,
+}));
 vi.mock("@/server/http/schedule-memory-pass", () => ({
   scheduleMessageMemoryPass: scheduleMemoryMock,
 }));
@@ -225,6 +230,47 @@ describe("the project of a prepared turn", () => {
 
     expect(scheduleMemoryMock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["a bound chat", { existingChat: chatOfProject(OWN_ID) }, OWN_ID],
+    ["a new chat of a project", { body: { projectId: OWN_ID } }, OWN_ID],
+    ["a chat outside projects", {}, null],
+    [
+      "a project picked for one turn",
+      { body: { selectedProjectId: SELECTED_ID } },
+      null,
+    ],
+    ["a refused project", { body: { projectId: ARCHIVED_ID } }, null],
+    [
+      "a chat of another user's project",
+      { existingChat: chatOfProject(FOREIGN_ID) },
+      null,
+    ],
+  ])(
+    "asks for the memory of %s and hands it to the turn",
+    async (_name, input, expectedProjectId) => {
+      const memory = {
+        account: { records: "{}", count: 1 },
+        project: { records: "", count: 0 },
+        isRememberingOff: false,
+        isSnapshotReused: false,
+      };
+      loadTurnMemoryMock.mockResolvedValue(memory);
+
+      const context = await prepare(input);
+
+      expect(loadTurnMemoryMock).toHaveBeenCalledExactlyOnceWith({
+        mode: "text",
+        userId: USER_ID,
+        chatId: "chat-1",
+        projectId: expect.any(Promise),
+      });
+      await expect(
+        loadTurnMemoryMock.mock.calls[0]?.[0].projectId
+      ).resolves.toBe(expectedProjectId);
+      expect(context.memory).toBe(memory);
+    }
+  );
 
   it("binds a new chat to the caller's project", async () => {
     const context = await prepare({ body: { projectId: OWN_ID } });

@@ -21,6 +21,9 @@ vi.mock("@/app/(chat)/api/chat/_lib/pin-turn-model", () => ({
   pinTurnModel: pinTurnModelMock,
 }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
+vi.mock("@/app/(chat)/api/chat/_lib/load-turn-memory", () => ({
+  loadTurnMemory: vi.fn(async () => null),
+}));
 vi.mock("@/server/http/schedule-memory-pass", () => ({
   scheduleMessageMemoryPass: vi.fn(),
 }));
