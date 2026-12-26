@@ -46,6 +46,19 @@ export type SpendHistoryDto =
 /** What one recent chat cost. */
 export type ChatSpendDto = SpendHistoryDto["items"][number];
 
+/** What one month's usage cost, by type. */
+export type SpendingDto = ApiOutputs["me"]["billing"]["spending"]["get"];
+
+/** The same month, day by day. */
+export type SpendingDaysDto =
+  ApiOutputs["me"]["billing"]["spending"]["days"]["get"];
+
+/** One day of that list. */
+export type SpendingDayDto = SpendingDaysDto["days"][number];
+
+/** What one chat or API key cost on one day. */
+export type SpendingItemDto = SpendingDayDto["items"][number];
+
 /** One page of the caller's card charges, newest first. */
 export type CardPaymentListDto =
   ApiOutputs["me"]["billing"]["payments"]["list"];

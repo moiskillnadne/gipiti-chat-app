@@ -1,32 +1,18 @@
 import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
-import { chatModels } from "@/lib/ai/models";
 import { db } from "@/server/db/connection";
 import { chat, transaction } from "@/server/db/schema";
 import { type BalanceSummary, getBalance } from "./balance";
-
-// usage_debit rows are tagged by chargeUsage: web search/extract use these
-// synthetic modelIds, image generation uses this description, everything else
-// is a chat completion. See server/modules/billing/balance.ts + the tool callsites.
-const SEARCH_MODEL_IDS = new Set(["tavily-search", "tavily-extract"]);
-const IMAGE_DESCRIPTION = "Image generation";
-const VIDEO_DESCRIPTION = "Video generation";
+import { classifyChatDebit } from "./usage-debit-kind";
 
 // How many recent debit rows to scan when rolling up per-chat spend. The card
 // only shows the few most-recent chats, so a bounded window is plenty.
 const RECENT_DEBIT_WINDOW = 500;
 
-const MODEL_NAME_BY_ID = new Map(
-  chatModels.map((model) => [model.id, model.name])
-);
-
-function modelDisplayName(modelId: string): string {
-  return MODEL_NAME_BY_ID.get(modelId) ?? modelId;
-}
-
 export type ChatSpendRow = {
   chatId: string;
   title: string;
-  model: string | null;
+  /** Of the most recent chat completion, as the debit stores it. */
+  modelId: string | null;
   messages: number;
   searches: number;
   images: number;
@@ -43,7 +29,7 @@ function createSpendRow(
   return {
     chatId,
     title,
-    model: null,
+    modelId: null,
     messages: 0,
     searches: 0,
     images: 0,
@@ -96,21 +82,19 @@ export async function getChatSpendHistory(
       agg.last = row.createdAt;
     }
 
-    const isSearch = row.modelId != null && SEARCH_MODEL_IDS.has(row.modelId);
-    const isImage = row.description === IMAGE_DESCRIPTION;
-    const isVideo = row.description === VIDEO_DESCRIPTION;
+    const kind = classifyChatDebit(row);
 
-    if (isSearch) {
+    if (kind === "search") {
       agg.searches += 1;
-    } else if (isImage) {
+    } else if (kind === "image") {
       agg.images += 1;
-    } else if (isVideo) {
+    } else if (kind === "video") {
       agg.videos += 1;
     } else {
       agg.messages += 1;
       // Rows are newest-first, so the first chat model seen is the most recent.
-      if (agg.model == null && row.modelId) {
-        agg.model = modelDisplayName(row.modelId);
+      if (agg.modelId == null && row.modelId) {
+        agg.modelId = row.modelId;
       }
     }
   }
