@@ -38,13 +38,26 @@ const toVersion = (
       }
     : null;
 
+/**
+ * A memory the user has not touched and left on. The first turns of a chat run
+ * before its row exists, so its mere appearance is not a change.
+ */
+const isUntouched = (version: SnapshotVersions["account"]): boolean =>
+  version?.editedAt === null && version.isEnabled;
+
 const isSameVersion = (
-  first: SnapshotVersions["account"],
-  second: SnapshotVersions["account"]
-): boolean =>
-  first?.id === second?.id &&
-  first?.editedAt === second?.editedAt &&
-  first?.isEnabled === second?.isEnabled;
+  stored: SnapshotVersions["account"],
+  current: SnapshotVersions["account"]
+): boolean => {
+  if (stored === null && isUntouched(current)) {
+    return true;
+  }
+  return (
+    stored?.id === current?.id &&
+    stored?.editedAt === current?.editedAt &&
+    stored?.isEnabled === current?.isEnabled
+  );
+};
 
 const loadOrReuse = async (key: SnapshotKey): Promise<AnswerMemory> => {
   const [read, rows] = await Promise.all([

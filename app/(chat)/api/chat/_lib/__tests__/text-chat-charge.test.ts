@@ -23,9 +23,22 @@ import {
 // the charge, the provider lookup, the tools and the TokenLens catalog fetch.
 // The usage record and the charge must not change when the AI SDK is upgraded.
 
-const { generatePptxMock } = vi.hoisted(() => ({
+const { generatePptxMock, streamTextSpy } = vi.hoisted(() => ({
   generatePptxMock: vi.fn(),
+  streamTextSpy: vi.fn(),
 }));
+
+// The real `streamText`, with its options recorded.
+vi.mock("ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("ai")>();
+  return {
+    ...actual,
+    streamText: (options: Parameters<typeof actual.streamText>[0]) => {
+      streamTextSpy(options);
+      return actual.streamText(options);
+    },
+  };
+});
 
 const { chargeUsageSafeMock, summarizeCacheUsageOverride, modelHolder } =
   vi.hoisted(() => ({
@@ -348,6 +361,31 @@ describe("a two-step text turn is charged", () => {
       isMemorySnapshotReused: true,
     });
     expect(JSON.stringify(logged)).not.toContain("SECRET");
+  });
+
+  it.each([
+    ["off for a turn with facts", 1, false],
+    ["as before for a turn without facts", 0, undefined],
+  ])("with telemetry records %s", async (_name, count, isRecorded) => {
+    // Arrange
+    streamTextSpy.mockClear();
+    modelHolder.current = buildTwoStepModel({});
+    const ctx = buildContext();
+    ctx.memory = {
+      account: { records: "", count },
+      project: { records: "", count: 0 },
+      isRememberingOff: false,
+      isSnapshotReused: false,
+    };
+
+    // Act
+    await runTextChat(ctx, buildWriter().writer);
+    await ctx.turnSettlement.promise;
+
+    // Assert
+    const { telemetry } = streamTextSpy.mock.calls[0][0];
+    expect(telemetry.recordInputs).toBe(isRecorded);
+    expect(telemetry.recordOutputs).toBe(isRecorded);
   });
 
   it("the same amount, without token sums, when the cache summary throws", async () => {

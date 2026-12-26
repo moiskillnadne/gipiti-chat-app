@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { loadTurnMemory } from "@/app/(chat)/api/chat/_lib/load-turn-memory";
+import {
+  loadTurnMemory,
+  TURN_MEMORY_DEADLINE_MS,
+} from "@/app/(chat)/api/chat/_lib/load-turn-memory";
 import { isMemoryEnabledForUser } from "@/server/http/is-memory-enabled";
 import { loadAnswerMemory } from "@/server/modules/memory/load-answer-memory";
 
@@ -65,4 +68,30 @@ describe("loadTurnMemory", () => {
 
     expect(loadAnswerMemory).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["the flag read", true, isMemoryEnabledForUser],
+    ["the memory read", false, loadAnswerMemory],
+  ] as const)(
+    "gives none when %s never settles",
+    async (_name, isFlagPending, slowRead) => {
+      vi.useFakeTimers();
+      const warn = vi.spyOn(console, "warn").mockImplementation(vi.fn());
+      vi.mocked(slowRead).mockReturnValue(new Promise<never>(vi.fn()));
+
+      try {
+        const result = load();
+        await vi.advanceTimersByTimeAsync(TURN_MEMORY_DEADLINE_MS);
+
+        await expect(result).resolves.toBeNull();
+        expect(warn).toHaveBeenCalledExactlyOnceWith("[memory] answer", {
+          code: "deadline",
+          isFlagPending,
+        });
+      } finally {
+        vi.useRealTimers();
+        warn.mockRestore();
+      }
+    }
+  );
 });

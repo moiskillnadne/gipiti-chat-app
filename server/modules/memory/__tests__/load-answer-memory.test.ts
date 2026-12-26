@@ -124,8 +124,22 @@ describe("loadAnswerMemory", () => {
     }
   );
 
+  it("keeps the snapshot when a memory merely appears", async () => {
+    await load("p1");
+    store.addMemory("project", "p1");
+
+    await expect(load("p1")).resolves.toMatchObject({ isSnapshotReused: true });
+  });
+
   it.each([
-    ["appears", () => store.addMemory("project", "p1")],
+    [
+      "appears edited by the user",
+      () => store.addMemory("project", "p1", new Date()),
+    ],
+    [
+      "appears switched off",
+      () => store.addMemory("project", "p1", null, false),
+    ],
     ["is gone", () => store.rows.splice(0)],
   ])("reads anew when a memory %s", async (_name, change) => {
     await load("p1");
