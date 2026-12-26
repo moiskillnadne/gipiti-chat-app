@@ -4,6 +4,7 @@ import { DOMAIN_API_ERROR_MESSAGE_KEYS } from "@/client/shared/api/domain-error-
 import {
   formatVoiceResetTime,
   getVoiceErrorMessage,
+  isUnverifiedEmailError,
 } from "@/client/shared/api/voice-error-message";
 
 const refusal = (code: string, data: unknown) => new ORPCError(code, { data });
@@ -63,6 +64,22 @@ describe("getVoiceErrorMessage", () => {
     const aborted = new DOMException("aborted", "AbortError");
 
     expect(getVoiceErrorMessage(aborted)).toBeNull();
+  });
+});
+
+describe("isUnverifiedEmailError", () => {
+  it("recognises the unverified email refusal", () => {
+    const error = refusal("FORBIDDEN", { reason: "email_not_verified" });
+
+    expect(isUnverifiedEmailError(error)).toBe(true);
+  });
+
+  it.each([
+    ["another reason", refusal("FORBIDDEN", { reason: "voice_unavailable" })],
+    ["another code", refusal("CONFLICT", { reason: "email_not_verified" })],
+    ["a plain error", new Error("email_not_verified")],
+  ])("rejects %s", (_name, error) => {
+    expect(isUnverifiedEmailError(error)).toBe(false);
   });
 });
 

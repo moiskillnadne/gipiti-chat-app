@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VoiceDictationError } from "@/components/composer/voice/voice-dictation-error";
 import {
@@ -266,6 +267,51 @@ describe("logVoiceRun", () => {
       expect.objectContaining({ outcome: "completed" })
     );
     expect(clientLog.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("a refused start", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const logSessionFailure = (code: string, reason: string) => {
+    const failure = new VoiceDictationError(
+      "session",
+      new ORPCError(code, { data: { reason } })
+    );
+    const outcome = decideVoiceRunOutcome({
+      failure,
+      isCancelled: false,
+      hadText: false,
+    });
+    logVoiceRun(makeRunSnapshot(), { failure, outcome, hadText: false });
+  };
+
+  it("is an info event for an unverified email", () => {
+    logSessionFailure("FORBIDDEN", "email_not_verified");
+
+    expect(clientLog.info).toHaveBeenCalledWith(
+      "Voice dictation refused",
+      expect.objectContaining({
+        outcome: "refused",
+        refusalReason: "email_not_verified",
+      })
+    );
+    expect(clientLog.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["FORBIDDEN", "voice_unavailable"],
+    ["TOO_MANY_REQUESTS", "daily_limit_reached"],
+  ])("stays an error for %s %s", (code, reason) => {
+    logSessionFailure(code, reason);
+
+    expect(clientLog.error).toHaveBeenCalledWith(
+      "Voice dictation failed",
+      expect.objectContaining({ outcome: "failed" })
+    );
+    expect(clientLog.info).not.toHaveBeenCalled();
   });
 });
 

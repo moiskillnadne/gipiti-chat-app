@@ -41,6 +41,11 @@ const readResetAt = (error: unknown): string | undefined => {
   return typeof resetAt === "string" ? resetAt : undefined;
 };
 
+/** True for the one refusal the user lifts themselves: the email is not verified. */
+export const isUnverifiedEmailError = (error: unknown): boolean =>
+  getApiErrorCode(error) === "FORBIDDEN" &&
+  getApiErrorReason(error) === "email_not_verified";
+
 /**
  * Which text to show when a voice session could not start. The refusals the
  * user can act on have their own text; everything else uses the code-based
@@ -65,7 +70,7 @@ export const getVoiceErrorMessage = (
   if (code === "FORBIDDEN" && reason === "voice_unavailable") {
     return { key: keys.voiceUnavailable, values: {} };
   }
-  if (code === "FORBIDDEN" && reason === "email_not_verified") {
+  if (isUnverifiedEmailError(error)) {
     return { key: keys.voiceEmailNotVerified, values: {} };
   }
 
