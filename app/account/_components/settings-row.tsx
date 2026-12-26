@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 /** What pressing a row does; a row without an action is static. */
 export type SettingsRowAction =
-  | { href: string }
+  | { href: string; onFollow?: () => void }
   | {
       onClick: (event: MouseEvent<HTMLButtonElement>) => void;
       buttonRef?: Ref<HTMLButtonElement>;
@@ -133,6 +133,7 @@ export function SettingsRow({
           aria-current={isCurrent ? currentAs : undefined}
           className={className}
           href={action.href}
+          onClick={action.onFollow}
         >
           {content}
         </Link>

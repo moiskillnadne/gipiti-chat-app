@@ -37,7 +37,9 @@
       "subscription": "Подписка",
       "planPro": "Pro · подписка активна",
       "planTester": "Tester · бесплатный план",
-      "planFree": "Free · без подписки"
+      "planFree": "Free · без подписки",
+      "openAccount": "Открыть личный кабинет:",
+      "balance": "Баланс"
     },
     "language": {
       "switchLanguage": "Сменить язык",
@@ -641,7 +643,6 @@
       "verifyEmail": {
         "back": "Назад",
         "crumbAccount": "Аккаунт",
-        "crumbSubscription": "Подписка",
         "crumb": "Подтверждение email",
         "pillUnverified": "Email не подтверждён",
         "pillVerified": "Email подтверждён",

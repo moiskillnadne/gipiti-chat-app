@@ -2,20 +2,34 @@
 
 import { usePathname, useSelectedLayoutSegment } from "next/navigation";
 import { Fragment, type ReactNode } from "react";
+import { track } from "@/client/shared/analytics/analytics";
+import type { AnalyticsEventProps } from "@/core/analytics/events";
 import { useTranslations } from "@/lib/i18n/translate";
-import type { SectionValue } from "../_lib/account-sections";
+import type { AccountSectionRow, SectionValue } from "../_lib/account-sections";
 import { useIsDesktop } from "../_lib/use-is-desktop";
 import { SettingsGroup } from "./settings-group";
 import { SettingsRow } from "./settings-row";
 
 export type SectionNavRow = {
-  id: string;
+  id: AccountSectionRow["id"];
   segment: string | null;
   /** An element, not a component: it crosses from the server. */
   icon: ReactNode;
   label: string;
   href: string;
   value: SectionValue | null;
+};
+
+/** What analytics calls a section: renaming one must not change the data. */
+const EVENT_SECTIONS: Record<
+  AccountSectionRow["id"],
+  AnalyticsEventProps<"account_section_opened">["section"]
+> = {
+  subscription: "subscription",
+  spending: "spending",
+  apiKeys: "api_keys",
+  security: "security",
+  help: "help",
 };
 
 /** The section `/account` itself shows on a desktop. */
@@ -53,7 +67,13 @@ export function SectionNav({ groups }: { groups: SectionNavRow[][] }) {
           <SettingsGroup isSidebarOnDesktop>
             {rows.map((row) => (
               <SettingsRow
-                action={{ href: row.href }}
+                action={{
+                  href: row.href,
+                  onFollow: () =>
+                    track("account_section_opened", {
+                      section: EVENT_SECTIONS[row.id],
+                    }),
+                }}
                 currentAs={pathname === row.href ? "page" : "true"}
                 icon={row.icon}
                 isCurrent={

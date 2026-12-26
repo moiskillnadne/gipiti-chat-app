@@ -6,6 +6,7 @@ import { type RefObject, useCallback } from "react";
 import { splitTurnTail } from "@/components/chat-reconnect-messages";
 import type { OutgoingMessage } from "@/components/chat-send-recovery";
 import type { UseChatReconnectResult } from "@/components/use-chat-reconnect";
+import { useDelayedBalanceReread } from "@/hooks/use-delayed-balance-reread";
 import type { ChatMessage } from "@/lib/types";
 
 type Reconnect = Pick<
@@ -38,6 +39,8 @@ export const useSettledActions = ({
 } => {
   const { cancelAndSettle, noteRemovedAnswers, stopReconnect } = reconnect;
 
+  const rereadBalanceLater = useDelayedBalanceReread();
+
   const regenerateSettled = useCallback<
     UseChatHelpers<ChatMessage>["regenerate"]
   >(
@@ -59,7 +62,8 @@ export const useSettledActions = ({
     // loop then ends with the "connection lost" row instead of silence.
     stopReconnect(hasTurnId());
     handleStop();
-  }, [stopReconnect, hasTurnId, handleStop]);
+    rereadBalanceLater();
+  }, [stopReconnect, hasTurnId, handleStop, rereadBalanceLater]);
 
   return { regenerateSettled, handleStopTurn };
 };

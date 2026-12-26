@@ -4,12 +4,10 @@ import { Library } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { User } from "next-auth";
-import { useRef, useState } from "react";
-import { FolderIcon, PlusIcon, TrashIcon } from "@/components/icons";
+import type { ReactNode } from "react";
+import { FolderIcon, PlusIcon } from "@/components/icons";
 import { SidebarProjects } from "@/components/projects/sidebar/sidebar-projects";
 import { SidebarHistory } from "@/components/sidebar-history";
-import { SidebarUserNav } from "@/components/sidebar-user-nav";
-import { Button } from "@/components/ui/button";
 import {
   Sidebar,
   SidebarContent,
@@ -20,43 +18,28 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { useDeleteAllChats } from "@/components/use-delete-all-chats";
 import { useNewChat } from "@/components/use-new-chat";
 import { useTranslations } from "@/lib/i18n/translate";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "./ui/alert-dialog";
-import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
-export function AppSidebar({ user }: { user: User | undefined }) {
+export function AppSidebar({
+  user,
+  userNav,
+  deleteAllChats,
+}: {
+  user: User | undefined;
+  /** Both come from the server, which knows whether the new account is on. */
+  userNav: ReactNode;
+  deleteAllChats: ReactNode;
+}) {
   const t = useTranslations("chat.sidebar");
-  const tCommon = useTranslations("common.buttons");
   const tProjects = useTranslations("projects");
   const tPrompts = useTranslations("promptLibrary");
   const router = useRouter();
   const { setOpenMobile } = useSidebar();
   const openNewChat = useNewChat();
-  const deleteAllChats = useDeleteAllChats();
-  const [showDeleteAllDialog, setShowDeleteAllDialog] = useState(false);
-  const deleteAllButtonRef = useRef<HTMLButtonElement>(null);
-
-  const handleDeleteAll = async () => {
-    const areChatsDeleted = await deleteAllChats();
-
-    if (areChatsDeleted) {
-      router.push("/");
-      setShowDeleteAllDialog(false);
-    }
-  };
 
   return (
+    // biome-ignore lint/complexity/noUselessFragments: feat/memory-screen puts a provider here; re-indenting the file would make the two clash.
     <>
       <Sidebar className="group-data-[side=left]:border-r-0">
         <SidebarHeader className="px-3 pt-4 pb-2">
@@ -72,27 +55,7 @@ export function AppSidebar({ user }: { user: User | undefined }) {
                 GIPITI
               </span>
             </Link>
-            {user && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  {/* The tooltip repeats the name, so it must not also become the description */}
-                  <Button
-                    aria-describedby={undefined}
-                    aria-label={t("deleteAllChats")}
-                    className="size-[26px] rounded-sm p-0 text-ink-3 hover:bg-paper-3 hover:text-ink"
-                    onClick={() => setShowDeleteAllDialog(true)}
-                    ref={deleteAllButtonRef}
-                    type="button"
-                    variant="ghost"
-                  >
-                    <TrashIcon size={14} />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent align="end" className="hidden md:block">
-                  {t("deleteAllChats")}
-                </TooltipContent>
-              </Tooltip>
-            )}
+            {user ? deleteAllChats : null}
           </div>
         </SidebarHeader>
 
@@ -138,36 +101,8 @@ export function AppSidebar({ user }: { user: User | undefined }) {
           <SidebarHistory user={user} />
         </SidebarContent>
 
-        <SidebarFooter className="p-0">
-          {user && <SidebarUserNav user={user} />}
-        </SidebarFooter>
+        <SidebarFooter className="p-0">{user ? userNav : null}</SidebarFooter>
       </Sidebar>
-
-      <AlertDialog
-        onOpenChange={setShowDeleteAllDialog}
-        open={showDeleteAllDialog}
-      >
-        <AlertDialogContent
-          onCloseAutoFocus={(event) => {
-            // Opened from state, not a Trigger, so Radix has no element to return focus to
-            event.preventDefault();
-            deleteAllButtonRef.current?.focus();
-          }}
-        >
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("deleteAllDialogTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("deleteAllDialogDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDeleteAll}>
-              {t("deleteAllButton")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   );
 }
