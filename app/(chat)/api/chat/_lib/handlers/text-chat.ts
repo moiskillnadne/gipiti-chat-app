@@ -19,6 +19,7 @@ import { myProvider } from "@/lib/ai/providers";
 import { resolveLatestImageUrl } from "@/lib/ai/resolve-latest-image";
 import { resolveLatestTemplate } from "@/lib/ai/resolve-latest-template";
 import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
+import { hasIntegrationData } from "@/lib/messages/integration-data";
 import type { AppUsage } from "@/lib/usage";
 import { isGeminiSignatureDebugEnabled } from "@/server/env";
 import { appendBalanceCutNotice } from "../balance-cut-notice";
@@ -448,6 +449,9 @@ async function streamTextTurn(
   ctx.turnSettlement.promise.finally(() => watchdog.dispose());
 
   let isBalanceForced = false;
+  const holdsPrivateText =
+    Boolean(ctx.fileProjectId || ctx.integrations?.length) ||
+    hasIntegrationData(ctx.uiMessages);
 
   watchdog.start();
   const result = streamText({
@@ -509,12 +513,12 @@ async function streamTextTurn(
     },
     tools: chatTools,
     telemetry: buildTextTurnTelemetry(undefined, {
-      // Spans must not carry the text of project files: not the prompt, and
-      // not what the file tool returned.
+      // Spans must not carry the text of project files or of connected
+      // services: not the prompt, and not what a tool returned.
       shouldRecordInputs: !(
-        hasInlineFileData(chatMessages) || ctx.fileProjectId
+        hasInlineFileData(chatMessages) || holdsPrivateText
       ),
-      shouldRecordOutputs: !ctx.fileProjectId,
+      shouldRecordOutputs: !holdsPrivateText,
     }),
     onEnd: async ({ finalStep, usage: turnUsage, steps }) => {
       // `turnUsage` is the sum over all steps and only decides whether the turn

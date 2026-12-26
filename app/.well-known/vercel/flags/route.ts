@@ -2,6 +2,7 @@ import { getProviderData } from "@flags-sdk/vercel";
 import { createFlagsDiscoveryEndpoint } from "flags/next";
 import {
   isApiKeysEnabled,
+  isIntegrationsEnabled,
   isMemoryEnabled,
   isSignupEnabled,
   isTopupAltPaymentsEnabled,
@@ -11,6 +12,7 @@ import {
 export const GET = createFlagsDiscoveryEndpoint(async () =>
   getProviderData({
     isApiKeysEnabled,
+    isIntegrationsEnabled,
     isMemoryEnabled,
     isSignupEnabled,
     isTopupAltPaymentsEnabled,

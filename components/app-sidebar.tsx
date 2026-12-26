@@ -1,6 +1,6 @@
 "use client";
 
-import { Library } from "lucide-react";
+import { Library, Plug } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { User } from "next-auth";
@@ -35,11 +35,21 @@ import {
 } from "./ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
-export function AppSidebar({ user }: { user: User | undefined }) {
+type AppSidebarProps = {
+  user: User | undefined;
+  /** Shows the way to the page where services are connected. */
+  isIntegrationsEnabled?: boolean;
+};
+
+export function AppSidebar({
+  user,
+  isIntegrationsEnabled = false,
+}: AppSidebarProps) {
   const t = useTranslations("chat.sidebar");
   const tCommon = useTranslations("common.buttons");
   const tProjects = useTranslations("projects");
   const tPrompts = useTranslations("promptLibrary");
+  const tIntegrations = useTranslations("integrations");
   const router = useRouter();
   const { setOpenMobile } = useSidebar();
   const openNewChat = useNewChat();
@@ -130,6 +140,20 @@ export function AppSidebar({ user }: { user: User | undefined }) {
                 <span>{tPrompts("managePrompts")}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
+            {isIntegrationsEnabled ? (
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  className="h-9 gap-2.5 rounded-sm px-3 text-[13px] text-ink-2 hover:bg-paper-3 hover:text-ink"
+                  onClick={() => {
+                    setOpenMobile(false);
+                    router.push("/integrations");
+                  }}
+                >
+                  <Plug className="size-3.5" />
+                  <span>{tIntegrations("title")}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ) : null}
           </SidebarMenu>
         </div>
 

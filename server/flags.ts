@@ -77,6 +77,20 @@ export const isVoiceInputEnabled = flag<boolean, UserEntities>({
   adapter: vercelAdapter(),
 });
 
+export const isIntegrationsEnabled = flag<boolean, UserEntities>({
+  key: "isIntegrationsEnabled",
+  description:
+    "Controls whether Gmail, Google Calendar and Linear can be connected",
+  // Fail closed: allowlist the owner first, then roll out.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
 export const isMemoryEnabled = flag<boolean, UserEntities>({
   key: "isMemoryEnabled",
   description:

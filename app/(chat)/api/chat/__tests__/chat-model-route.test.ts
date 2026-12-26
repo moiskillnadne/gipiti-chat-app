@@ -82,6 +82,9 @@ const {
 }));
 
 // Safety net: nothing below may reach a real database.
+vi.mock("@/server/http/is-integrations-enabled", () => ({
+  isIntegrationsEnabledForUser: async () => false,
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/db/connection", () => ({ db: {} }));
 

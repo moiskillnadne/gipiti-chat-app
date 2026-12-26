@@ -1,0 +1,122 @@
+import { requireAuth } from "@/server/api/_kit/middleware";
+import {
+  toIntegrationActionDto,
+  toIntegrationDto,
+} from "@/server/api/v1/_mappers/integration";
+import { v1 } from "@/server/api/v1/implementer";
+import { isIntegrationsEnabledForUser } from "@/server/http/is-integrations-enabled";
+import { checkIntegrationConnectRateLimit } from "@/server/http/rate-limit";
+import { isUuid } from "@/server/modules/api-keys/is-uuid";
+import { isIntegrationProviderId } from "@/server/modules/integrations/catalog";
+import { decideIntegrationAction } from "@/server/modules/integrations/decide-action";
+import { disconnectIntegration } from "@/server/modules/integrations/disconnect-integration";
+import { getIntegrationAccess } from "@/server/modules/integrations/get-integration-access";
+import { listIntegrations } from "@/server/modules/integrations/list-integrations";
+import { getActionOfUser } from "@/server/modules/integrations/queries/actions";
+import { startConnection } from "@/server/modules/integrations/start-connection";
+
+const readAccess = async (userId: string) =>
+  await getIntegrationAccess({
+    userId,
+    isEnabled: await isIntegrationsEnabledForUser(userId),
+  });
+
+const FORBIDDEN_REASONS = {
+  disabled: "integrations_unavailable",
+  purchase_required: "purchase_required",
+} as const;
+
+export const meIntegrationsRouter = {
+  list: v1.me.integrations.list
+    .use(requireAuth)
+    .handler(async ({ context }) => {
+      const { userId } = context.principal;
+      const state = await readAccess(userId);
+      const items = state === "disabled" ? [] : await listIntegrations(userId);
+
+      return { items: items.map(toIntegrationDto), access: { state } };
+    }),
+
+  authorize: v1.me.integrations.authorize
+    .use(requireAuth)
+    .handler(async ({ input, context, errors }) => {
+      const { userId } = context.principal;
+      const access = await readAccess(userId);
+      if (access !== "available") {
+        throw errors.FORBIDDEN({ data: { reason: FORBIDDEN_REASONS[access] } });
+      }
+      if (!isIntegrationProviderId(input.provider)) {
+        throw errors.NOT_FOUND();
+      }
+      const limit = await checkIntegrationConnectRateLimit(userId);
+      if (!limit.success) {
+        throw errors.TOO_MANY_REQUESTS();
+      }
+
+      const result = await startConnection(userId, input.provider);
+      switch (result.kind) {
+        case "started":
+          return { authorizationUrl: result.authorizationUrl };
+        case "not_configured":
+          throw errors.NOT_FOUND();
+        case "service_unavailable":
+          throw errors.UPSTREAM_ERROR();
+        default: {
+          const unhandled: never = result;
+          throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);
+        }
+      }
+    }),
+
+  // Allowed while the feature is off: an access must always be endable.
+  disconnect: v1.me.integrations.disconnect
+    .use(requireAuth)
+    .handler(async ({ input, context, errors }) => {
+      if (!isIntegrationProviderId(input.provider)) {
+        throw errors.NOT_FOUND();
+      }
+      await disconnectIntegration(context.principal.userId, input.provider);
+    }),
+
+  actions: {
+    get: v1.me.integrations.actions.get
+      .use(requireAuth)
+      .handler(async ({ input, context, errors }) => {
+        const action = isUuid(input.actionId)
+          ? await getActionOfUser(context.principal.userId, input.actionId)
+          : null;
+        if (!action) {
+          throw errors.NOT_FOUND();
+        }
+
+        return toIntegrationActionDto(action);
+      }),
+
+    decide: v1.me.integrations.actions.decide
+      .use(requireAuth)
+      .handler(async ({ input, context, errors }) => {
+        const { userId } = context.principal;
+        // Declining needs no rights; making a change needs all of them.
+        if (input.decision === "approve") {
+          const access = await readAccess(userId);
+          if (access !== "available") {
+            throw errors.FORBIDDEN({
+              data: { reason: FORBIDDEN_REASONS[access] },
+            });
+          }
+        }
+        const action = isUuid(input.actionId)
+          ? await decideIntegrationAction({
+              userId,
+              actionId: input.actionId,
+              decision: input.decision,
+            })
+          : null;
+        if (!action) {
+          throw errors.NOT_FOUND();
+        }
+
+        return toIntegrationActionDto(action);
+      }),
+  },
+};

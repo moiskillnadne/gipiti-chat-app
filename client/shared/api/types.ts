@@ -94,3 +94,13 @@ export type CloudPaymentsWidgetDto = PaymentIntentDto["cloudpayments"];
 
 /** The state of a payment, as `GET /payment-intents/{intentId}` answers. */
 export type PaymentIntentStatusDto = ApiOutputs["paymentIntents"]["get"];
+
+/** The services the caller can connect and whether they may. */
+export type IntegrationListDto = ApiOutputs["me"]["integrations"]["list"];
+
+/** One service of that list. */
+export type IntegrationDto = IntegrationListDto["items"][number];
+
+/** A change in a connected service, waiting for an answer or decided. */
+export type IntegrationActionDto =
+  ApiOutputs["me"]["integrations"]["actions"]["get"];

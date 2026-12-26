@@ -23,6 +23,12 @@ const {
   supportsToolCallingMock: vi.fn(),
 }));
 
+vi.mock("@/server/modules/integrations/find-tools", () => ({
+  findTools: vi.fn(),
+}));
+vi.mock("@/server/modules/integrations/call-tool", () => ({
+  callIntegrationTool: vi.fn(),
+}));
 vi.mock(
   "@/server/modules/projects/file-text/read-project-file-content",
   () => ({ readProjectFileContent: vi.fn() })

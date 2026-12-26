@@ -6,6 +6,7 @@ import { request as httpsRequest } from "node:https";
 import { isIP, type LookupFunction } from "node:net";
 import { addAbortSignal } from "node:stream";
 
+import { isOutboundUrlAllowed } from "./outbound-url-policy";
 import { isPublicAddress } from "./public-address";
 
 /**
@@ -326,6 +327,13 @@ export const fetchPublicImageBytes = async (
     signal,
   } = options;
   signal?.throwIfAborted();
+  // A chat with data of a connected service: see `outbound-url-policy.ts`.
+  if (!isOutboundUrlAllowed(rawUrl)) {
+    throw new RemoteImageFetchError(
+      "url_not_allowed",
+      "This chat may load only pictures the user linked to"
+    );
+  }
 
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const requestSignal = signal

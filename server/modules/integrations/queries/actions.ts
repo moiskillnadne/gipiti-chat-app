@@ -1,0 +1,104 @@
+import { and, eq, gt, inArray } from "drizzle-orm";
+import { db } from "@/server/db/connection";
+import { type IntegrationAction, integrationAction } from "@/server/db/schema";
+
+export const insertAction = async (
+  values: Pick<
+    IntegrationAction,
+    | "userId"
+    | "chatId"
+    | "connectionId"
+    | "provider"
+    | "toolName"
+    | "toolArguments"
+    | "expiresAt"
+  >
+): Promise<string> => {
+  const [row] = await db
+    .insert(integrationAction)
+    .values(values)
+    .returning({ id: integrationAction.id });
+  if (!row) {
+    throw new Error("The integration action was not stored");
+  }
+
+  return row.id;
+};
+
+export const getActionOfUser = async (
+  userId: string,
+  actionId: string
+): Promise<IntegrationAction | null> => {
+  const [row] = await db
+    .select()
+    .from(integrationAction)
+    .where(
+      and(
+        eq(integrationAction.id, actionId),
+        eq(integrationAction.userId, userId)
+      )
+    )
+    .limit(1);
+
+  return row ?? null;
+};
+
+export const listActionsOfUser = (
+  userId: string,
+  actionIds: string[]
+): Promise<IntegrationAction[]> =>
+  db
+    .select()
+    .from(integrationAction)
+    .where(
+      and(
+        inArray(integrationAction.id, actionIds),
+        eq(integrationAction.userId, userId)
+      )
+    );
+
+/**
+ * The user's answer. One statement, so of two clicks (or two tabs) only one
+ * gets the row back, and an approved change runs once.
+ */
+export const decideAction = async ({
+  userId,
+  actionId,
+  status,
+}: {
+  userId: string;
+  actionId: string;
+  status: "running" | "denied";
+}): Promise<IntegrationAction | null> => {
+  const now = new Date();
+  const [row] = await db
+    .update(integrationAction)
+    .set({ status, decidedAt: now })
+    .where(
+      and(
+        eq(integrationAction.id, actionId),
+        eq(integrationAction.userId, userId),
+        eq(integrationAction.status, "pending"),
+        gt(integrationAction.expiresAt, now)
+      )
+    )
+    .returning();
+
+  return row ?? null;
+};
+
+export const finishAction = async (
+  actionId: string,
+  status: "succeeded" | "failed" | "unknown",
+  resultSummary: string | null
+): Promise<void> => {
+  await db
+    .update(integrationAction)
+    .set({ status, resultSummary })
+    .where(
+      and(
+        eq(integrationAction.id, actionId),
+        eq(integrationAction.status, "running")
+      )
+    );
+};

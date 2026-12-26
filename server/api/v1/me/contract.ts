@@ -6,6 +6,7 @@ import { meSchema } from "@/server/api/v1/_schemas/me";
 import { meApiKeysContract } from "@/server/api/v1/me/api-keys/contract";
 import { meBillingContract } from "@/server/api/v1/me/billing/contract";
 import { meFavoritePromptsContract } from "@/server/api/v1/me/favorite-prompts/contract";
+import { meIntegrationsContract } from "@/server/api/v1/me/integrations/contract";
 import { meQuizzesContract } from "@/server/api/v1/me/quizzes/contract";
 import { meSubscriptionContract } from "@/server/api/v1/me/subscription/contract";
 
@@ -26,4 +27,5 @@ export const meContract = {
   billing: meBillingContract,
   subscription: meSubscriptionContract,
   apiKeys: meApiKeysContract,
+  integrations: meIntegrationsContract,
 };

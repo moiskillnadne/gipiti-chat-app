@@ -10,6 +10,7 @@ import type { generateMarkdownTool } from "./ai/tools/generate-markdown";
 import type { generatePdfTool } from "./ai/tools/generate-pdf";
 import type { generatePptxTool } from "./ai/tools/generate-pptx";
 import type { generateTxtTool } from "./ai/tools/generate-txt";
+import type { IntegrationToolSet } from "./ai/tools/integration-tools";
 import type { readProjectFile } from "./ai/tools/read-project-file";
 import type { webSearch } from "./ai/tools/web-search";
 import type { AppUsage } from "./usage";
@@ -41,6 +42,12 @@ type generateMarkdownToolType = InferUITool<
 type generateTxtToolType = InferUITool<ReturnType<typeof generateTxtTool>>;
 type generateCsvToolType = InferUITool<ReturnType<typeof generateCsvTool>>;
 type generatePptxToolType = InferUITool<ReturnType<typeof generatePptxTool>>;
+type findIntegrationToolsTool = InferUITool<
+  IntegrationToolSet["findIntegrationTools"]
+>;
+type callIntegrationToolTool = InferUITool<
+  IntegrationToolSet["callIntegrationTool"]
+>;
 
 export type ChatTools = {
   calculator: calculatorTool;
@@ -54,6 +61,8 @@ export type ChatTools = {
   generateCsv: generateCsvToolType;
   generatePptx: generatePptxToolType;
   readProjectFile: readProjectFileTool;
+  findIntegrationTools: findIntegrationToolsTool;
+  callIntegrationTool: callIntegrationToolTool;
 };
 
 /**

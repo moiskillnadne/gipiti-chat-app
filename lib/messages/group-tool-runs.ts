@@ -1,4 +1,5 @@
 import type { ChatMessage } from "@/lib/types";
+import { getProposedActionId } from "./integration-data";
 
 type ChatMessagePart = ChatMessage["parts"][number];
 
@@ -41,6 +42,10 @@ const isRunPart = (part: ChatMessagePart): boolean => {
     return Boolean(part.text?.trim());
   }
   if (STANDALONE_MEDIA_TOOL_TYPES.has(part.type)) {
+    return false;
+  }
+  // A change that waits for the user has its own card with the buttons.
+  if (getProposedActionId(part) !== null) {
     return false;
   }
   return part.type.startsWith(TOOL_PART_TYPE_PREFIX);
