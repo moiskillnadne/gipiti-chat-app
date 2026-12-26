@@ -14,6 +14,7 @@ import {
   SidebarMenu,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { useIsMemoryEnabled } from "@/contexts/memory-flag-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { HistorySentinel } from "./history-sentinel";
 import { LoaderIcon } from "./icons";
@@ -67,6 +68,10 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
     [chats, stableNow]
   );
   const projectsById = useHistoryProjects(chats);
+  const isMemoryEnabled = useIsMemoryEnabled();
+  const isInProject = Boolean(
+    chats.find((chat) => chat.id === deleteId)?.projectId
+  );
   const movedChat = chats.find((chat) => chat.id === movedChatId);
 
   const handleDelete = () => {
@@ -195,6 +200,7 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
 
       <DeleteChatDialog
         isOpen={showDeleteDialog}
+        keepsFacts={isMemoryEnabled && isInProject}
         onConfirm={handleDelete}
         onOpenChange={setShowDeleteDialog}
       />

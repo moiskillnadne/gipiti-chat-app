@@ -2,6 +2,7 @@ import { cookies, headers } from "next/headers";
 import { SessionProvider } from "next-auth/react";
 import { Suspense } from "react";
 import { AnalyticsIdentityLoader } from "@/app/_components/analytics-identity-loader";
+import { MemoryNavLoader } from "@/app/_components/memory-nav-loader";
 import { AppSidebar } from "@/components/app-sidebar";
 import { DataStreamProvider } from "@/components/data-stream-provider";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -47,7 +48,14 @@ export default async function Layout({
             <ChatMovesProvider>
               <WebSearchProvider initialEnabled={initialWebSearchEnabled}>
                 <SidebarProvider defaultOpen={!isCollapsed}>
-                  <AppSidebar user={session?.user} />
+                  <AppSidebar
+                    memoryNavItem={
+                      <Suspense fallback={null}>
+                        <MemoryNavLoader />
+                      </Suspense>
+                    }
+                    user={session?.user}
+                  />
                   <SidebarInset>{children}</SidebarInset>
                 </SidebarProvider>
               </WebSearchProvider>

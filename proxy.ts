@@ -34,6 +34,7 @@ const PROTECTED_ROUTE_PATTERNS = [
   /^\/chat(?:\/[^/]+)?$/,
   /^\/projects(?:\/[^/]+)?$/,
   /^\/prompts$/,
+  /^\/memory$/,
   /^\/subscription(?:\/(?:manage|usage|verify-email))?$/,
   /^\/manage-subscription$/,
   /^\/api-keys(?:\/docs)?$/,

@@ -998,8 +998,9 @@ export const memory = pgTable(
       onDelete: "cascade",
     }),
     isEnabled: boolean("is_enabled").notNull().default(true),
-    // Set when the memory is enabled again: nothing older is ever read.
+    // Set when the memory is enabled again or cleared: nothing older is read.
     readFrom: timestamp("read_from"),
+    // Changes with every write of facts by the user, and with nothing else.
     editedAt: timestamp("edited_at"),
     // The pass that holds the memory; see `claim-memories.ts`.
     leaseToken: uuid("lease_token"),
