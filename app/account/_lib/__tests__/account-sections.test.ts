@@ -45,7 +45,10 @@ describe("buildAccountSectionGroups", () => {
     const ids = rowsFor({}).map((group) => group.map(({ id }) => id));
 
     // Assert
-    expect(ids).toEqual([["subscription", "spending"], ["help"]]);
+    expect(ids).toEqual([
+      ["subscription", "spending"],
+      ["security", "help"],
+    ]);
   });
 
   it("shows API keys in their own group when they are on", () => {
@@ -55,7 +58,11 @@ describe("buildAccountSectionGroups", () => {
     );
 
     // Assert
-    expect(ids).toEqual([["subscription", "spending"], ["apiKeys"], ["help"]]);
+    expect(ids).toEqual([
+      ["subscription", "spending"],
+      ["apiKeys"],
+      ["security", "help"],
+    ]);
   });
 
   it.each([

@@ -124,11 +124,12 @@ export function PasswordField({
       <label className={tu.lbl} htmlFor={inputId}>
         {t("passwordLabel")}
       </label>
+      {/* ym-disable-keys: Webvisor must not record a password */}
       <input
         aria-describedby={errorText ? errorId : undefined}
         aria-invalid={errorText ? true : undefined}
         autoComplete="current-password"
-        className={`${styles.textInput} ${errorText ? styles.textInputError : ""}`}
+        className={`ym-disable-keys ${styles.textInput} ${errorText ? styles.textInputError : ""}`}
         id={inputId}
         name="password"
         onChange={(event) => onChange(event.target.value)}
