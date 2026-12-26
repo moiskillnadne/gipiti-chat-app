@@ -80,6 +80,21 @@ export async function uploadGeneratedDocx(docxData: Buffer): Promise<string> {
   return url;
 }
 
+/**
+ * Upload a generated PPTX Buffer to Vercel Blob and return its public URL.
+ * Used by the generatePptx tool.
+ */
+export async function uploadGeneratedPptx(pptxData: Buffer): Promise<string> {
+  const filename = `generated-${generateUUID()}.pptx`;
+
+  const { url } = await put(filename, pptxData, {
+    access: "public",
+    contentType:
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  });
+  return url;
+}
+
 type TextFileUploadOptions = {
   /** File extension without the dot, e.g. "md" or "txt". */
   extension: string;

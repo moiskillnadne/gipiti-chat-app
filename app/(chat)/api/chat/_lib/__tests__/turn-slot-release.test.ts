@@ -75,6 +75,7 @@ vi.mock("@/lib/ai/resolve-latest-image", () => ({
 vi.mock("@/lib/ai/tools/calculator", () => ({ calculator: {} }));
 vi.mock("@/lib/ai/tools/extract-url", () => ({ extractUrl: vi.fn() }));
 vi.mock("@/lib/ai/tools/generate-csv", () => ({ generateCsv: vi.fn() }));
+vi.mock("@/lib/ai/tools/generate-pptx", () => ({ generatePptx: vi.fn() }));
 vi.mock("@/lib/ai/tools/generate-docx", () => ({ generateDocx: vi.fn() }));
 vi.mock("@/lib/ai/tools/generate-image", () => ({ generateImage: vi.fn() }));
 vi.mock("@/lib/ai/tools/generate-markdown", () => ({

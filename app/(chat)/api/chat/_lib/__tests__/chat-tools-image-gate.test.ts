@@ -26,6 +26,7 @@ vi.mock("@/lib/ai/tools/generate-markdown", () => ({
 }));
 vi.mock("@/lib/ai/tools/generate-txt", () => ({ generateTxt: () => ({}) }));
 vi.mock("@/lib/ai/tools/generate-csv", () => ({ generateCsv: () => ({}) }));
+vi.mock("@/lib/ai/tools/generate-pptx", () => ({ generatePptx: () => ({}) }));
 
 type ImageExecute = (
   input: { prompt: string; modelId: string },

@@ -74,6 +74,7 @@
     "next-auth": "5.0.0-beta.32",
     "pdfmake": "^0.3.11",
     "postgres": "^3.4.9",
+    "pptxgenjs": "4.0.1",
     "radix-ui": "^1.6.2",
     "react": "19.2.7",
     "react-dom": "19.2.7",
@@ -118,5 +119,10 @@
     "ultracite": "5.3.9",
     "vitest": "^4.1.12"
   },
-  "packageManager": "pnpm@9.12.3"
+  "packageManager": "pnpm@9.12.3",
+  "pnpm": {
+    "patchedDependencies": {
+      "pptxgenjs@4.0.1": "patches/pptxgenjs@4.0.1.patch"
+    }
+  }
 }

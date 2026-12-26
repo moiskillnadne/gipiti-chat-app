@@ -138,6 +138,7 @@ describe("prompt prefix stability between two turns of one chat", () => {
       "generateMarkdown",
       "generateTxt",
       "generateCsv",
+      "generatePptx",
     ]);
   });
 

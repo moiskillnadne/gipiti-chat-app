@@ -11,6 +11,7 @@ import { getModelById } from "@/lib/ai/models";
 import { downloadFromUrl } from "@/lib/download";
 import { useTranslations } from "@/lib/i18n/translate";
 import { groupToolRuns } from "@/lib/messages/group-tool-runs";
+import { isHiddenDocumentResult } from "@/lib/messages/hidden-document-result";
 import { getImageRefusalMessage } from "@/lib/messages/image-refusal-message";
 import {
   getInterruptedReason,
@@ -87,6 +88,7 @@ const DOCUMENT_FORMAT_BY_TOOL_TYPE = {
   "tool-generateMarkdown": "markdown",
   "tool-generateTxt": "txt",
   "tool-generateCsv": "csv",
+  "tool-generatePptx": "pptx",
 } as const satisfies Record<string, DocumentFormat>;
 
 type DocumentToolType = keyof typeof DOCUMENT_FORMAT_BY_TOOL_TYPE;
@@ -116,6 +118,8 @@ const documentUrlFromToolPart = (
       return part.output?.markdownUrl;
     case "tool-generateCsv":
       return part.output?.csvUrl;
+    case "tool-generatePptx":
+      return part.output?.pptxUrl;
     default:
       return part.output?.txtUrl;
   }
@@ -237,7 +241,7 @@ const PurePreviewMessage = ({
                     p.type === "data-imageGenerationFinish" ||
                     p.type === "data-videoGenerationFinish" ||
                     p.type === "tool-generateImage" ||
-                    isDocumentToolPart(p)
+                    (isDocumentToolPart(p) && !isHiddenDocumentResult(p))
                 )) ||
               mode === "edit",
             "max-w-[calc(100%-2.5rem)] sm:max-w-[min(fit-content,80%)]":
@@ -295,6 +299,9 @@ const PurePreviewMessage = ({
             // Tool-generated documents share one card; only the output URL
             // field and the download extension differ per format.
             if (isDocumentToolPart(part)) {
+              if (isHiddenDocumentResult(part)) {
+                return null;
+              }
               const format = DOCUMENT_FORMAT_BY_TOOL_TYPE[part.type];
               const documentUrl = documentUrlFromToolPart(part);
               const documentTitle = part.input?.title;

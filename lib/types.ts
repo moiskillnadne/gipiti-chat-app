@@ -8,6 +8,7 @@ import type { generateDocxTool } from "./ai/tools/generate-docx";
 import type { generateImageTool } from "./ai/tools/generate-image";
 import type { generateMarkdownTool } from "./ai/tools/generate-markdown";
 import type { generatePdfTool } from "./ai/tools/generate-pdf";
+import type { generatePptxTool } from "./ai/tools/generate-pptx";
 import type { generateTxtTool } from "./ai/tools/generate-txt";
 import type { readProjectFile } from "./ai/tools/read-project-file";
 import type { webSearch } from "./ai/tools/web-search";
@@ -39,6 +40,7 @@ type generateMarkdownToolType = InferUITool<
 >;
 type generateTxtToolType = InferUITool<ReturnType<typeof generateTxtTool>>;
 type generateCsvToolType = InferUITool<ReturnType<typeof generateCsvTool>>;
+type generatePptxToolType = InferUITool<ReturnType<typeof generatePptxTool>>;
 
 export type ChatTools = {
   calculator: calculatorTool;
@@ -50,6 +52,7 @@ export type ChatTools = {
   generateMarkdown: generateMarkdownToolType;
   generateTxt: generateTxtToolType;
   generateCsv: generateCsvToolType;
+  generatePptx: generatePptxToolType;
   readProjectFile: readProjectFileTool;
 };
 

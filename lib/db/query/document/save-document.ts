@@ -9,7 +9,8 @@ export type DocumentKind =
   | "docx"
   | "markdown"
   | "txt"
-  | "csv";
+  | "csv"
+  | "pptx";
 
 export async function saveDocument({
   id,
