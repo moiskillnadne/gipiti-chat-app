@@ -98,6 +98,7 @@ describe("listPublicModels", () => {
     expect(ids).not.toContain("nano-banana-2.1");
     expect(ids).not.toContain("sonar-pro");
     expect(ids).not.toContain("title-model");
+    expect(ids).not.toContain("memory-model");
   });
 
   it("offers nothing when the catalog has none of the models", () => {
@@ -132,6 +133,7 @@ describe("resolvePublicModel", () => {
     ["an image model", "nano-banana-2.1"],
     ["a hidden model", "sonar-pro"],
     ["the title model", "title-model"],
+    ["the memory model", "memory-model"],
     ["an empty id", ""],
     ["a prototype property name", "__proto__"],
   ])("refuses %s", (_name, requestedId) => {
