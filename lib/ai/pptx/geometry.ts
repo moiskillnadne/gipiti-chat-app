@@ -11,6 +11,10 @@ export type Geometry = {
   subtitle: Rect;
   /** Everything under the title of a content slide. */
   body: Rect;
+  /** Places of two columns, when a template has its own. */
+  columns?: [Rect, Rect];
+  /** Places of the column titles, when a template has its own. */
+  columnTitles?: [Rect, Rect];
 };
 
 const LEFT = 0.7;

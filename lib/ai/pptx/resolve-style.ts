@@ -60,7 +60,7 @@ type StyleInput = {
 };
 
 /** The colour asked for, or undefined with a note when it cannot be read. */
-const readColor = (
+export const readColor = (
   value: string | undefined,
   name: string,
   notes: string[]
@@ -85,7 +85,7 @@ type ColorChoice = {
   notes: string[];
 };
 
-const pickTextColor = (
+export const pickTextColor = (
   name: string,
   { requested, fallback, background, notes }: ColorChoice
 ): string => {
