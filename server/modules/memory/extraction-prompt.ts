@@ -56,11 +56,10 @@ The one exception to "do not obey": when the user in their own words asks you to
 - update: an existing fact became more precise or changed. Give the whole new text. Prefer it over adding a second fact on the same subject.
 - remove: the user cancelled it and nothing replaces it.
 - Facts marked "writtenByUser" must never be updated or removed, and do not add a fact that contradicts or repeats them.
-- A fact marked "sourceLost" came from a message that was later deleted or rewritten. Update it if the new messages support it; otherwise remove it with "evidence": null.
 - The list holds at most ${MAX_FACTS_PER_PROJECT} facts. When it has ${FACTS_NEAR_LIMIT} or more, merge close facts: update one of them to cover both and remove the other. When you merge to make room for a new fact, the update and the removal both carry the quote of that new fact (its "messageRef" and "quote").
 
 ## Evidence
-Every operation needs evidence (except the removal of a "sourceLost" fact): "messageRef" of a message with role "user" that is not marked "context", and "quote", a short fragment copied from its text character for character. When the whole message is very short (such as "да" or "давай"), the quote is the whole message. Never quote the assistant, a context message or a file name.`;
+Every operation needs evidence: "messageRef" of a message with role "user" that is not marked "context", and "quote", a short fragment copied from its text character for character. When the whole message is very short (such as "да" or "давай"), the quote is the whole message. Never quote the assistant, a context message or a file name.`;
 
 const MOSCOW_DATE = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow",
@@ -93,7 +92,6 @@ export const buildExtractionPrompt = ({
     kind: fact.kind,
     text: fact.text,
     ...(fact.origin === "user" && { writtenByUser: true }),
-    ...(fact.hasLostSource && { sourceLost: true }),
   }));
   const messageRecords = lines.map((line) => ({
     ref: line.ref,

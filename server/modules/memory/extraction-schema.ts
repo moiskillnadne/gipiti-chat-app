@@ -10,8 +10,7 @@ const evidenceSchema = z.object({
 /*
  * No length limits here: one long text would fail the whole answer, while the
  * validator rejects only that operation. Every key is required, because strict
- * structured output (OpenAI) has no optional keys: a `remove` without evidence
- * sends null.
+ * structured output (OpenAI) has no optional keys.
  */
 const addSchema = z.object({
   op: z.literal("add"),
@@ -30,7 +29,7 @@ const updateSchema = z.object({
 const removeSchema = z.object({
   op: z.literal("remove"),
   factId: z.string().describe("ref of an existing fact, such as f2"),
-  evidence: evidenceSchema.nullable(),
+  evidence: evidenceSchema,
 });
 
 // A plain union becomes `anyOf`; a discriminated one may become `oneOf`,

@@ -21,6 +21,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { QuizAnswers } from "@/lib/quiz/types";
 import type { AppUsage } from "@/lib/usage";
+import type { FactKind } from "@/server/modules/memory/memory-fact";
 
 // ============================================================================
 // USER & AUTH
@@ -973,6 +974,102 @@ export const projectFileText = pgTable("ProjectFileText", {
   /** When an attempt last started or ended. */
   extractedAt: timestamp("extracted_at").notNull().defaultNow(),
 });
+
+// ============================================================================
+// MEMORY
+// ============================================================================
+
+/**
+ * What GIPITI remembers for one account (`projectId` null) or one project. The
+ * row is made on first need: no row means enabled and empty.
+ */
+export const memory = pgTable(
+  "Memory",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").references(() => project.id, {
+      onDelete: "cascade",
+    }),
+    isEnabled: boolean("is_enabled").notNull().default(true),
+    // Set when the memory is enabled again: nothing older is ever read.
+    readFrom: timestamp("read_from"),
+    editedAt: timestamp("edited_at"),
+    // The pass that holds the memory; see `claim-memories.ts`.
+    leaseToken: uuid("lease_token"),
+    leaseUntil: timestamp("lease_until"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    accountIdx: uniqueIndex("memory_account_idx")
+      .on(table.userId)
+      .where(sql`${table.projectId} IS NULL`),
+    projectIdx: uniqueIndex("memory_project_idx")
+      .on(table.projectId)
+      .where(sql`${table.projectId} IS NOT NULL`),
+  })
+);
+
+export type Memory = InferSelectModel<typeof memory>;
+
+export const memoryFact = pgTable(
+  "MemoryFact",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    memoryId: uuid("memory_id")
+      .notNull()
+      .references(() => memory.id, { onDelete: "cascade" }),
+    text: varchar("text", { length: 240 }).notNull(),
+    kind: varchar("kind", { length: 16 }).$type<FactKind>().notNull(),
+    // "user": written or edited by the user, never changed by the extraction.
+    origin: varchar("origin", { length: 8 }).$type<"chat" | "user">().notNull(),
+    sourceChatId: uuid("source_chat_id").references(() => chat.id, {
+      onDelete: "set null",
+    }),
+    // No foreign key: a deleted message is how a fact loses its source.
+    sourceMessageId: uuid("source_message_id"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    memoryCreatedIdx: index("memory_fact_memory_created_idx").on(
+      table.memoryId,
+      table.createdAt,
+      table.id
+    ),
+    sourceChatIdx: index("memory_fact_source_chat_idx").on(table.sourceChatId),
+  })
+);
+
+export type MemoryFactRow = InferSelectModel<typeof memoryFact>;
+
+/** How far one chat was read for one memory, and when to read it again. */
+export const chatMemoryState = pgTable(
+  "ChatMemoryState",
+  {
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => chat.id, { onDelete: "cascade" }),
+    memoryId: uuid("memory_id")
+      .notNull()
+      .references(() => memory.id, { onDelete: "cascade" }),
+    readFrom: timestamp("read_from"),
+    processedThrough: timestamp("processed_through"),
+    dueAt: timestamp("due_at"),
+    attempts: integer("attempts").notNull().default(0),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.chatId, table.memoryId] }),
+    memoryIdx: index("chat_memory_state_memory_idx").on(table.memoryId),
+    dueIdx: index("chat_memory_state_due_idx")
+      .on(table.dueAt)
+      .where(sql`${table.dueAt} IS NOT NULL`),
+  })
+);
+
+export type ChatMemoryState = InferSelectModel<typeof chatMemoryState>;
 
 // ============================================================================
 // PROMPT LIBRARY

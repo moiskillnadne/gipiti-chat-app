@@ -19,6 +19,7 @@ import {
 } from "@/server/modules/memory/extraction-error";
 import { buildExtractionPrompt } from "@/server/modules/memory/extraction-prompt";
 import { extractionSchema } from "@/server/modules/memory/extraction-schema";
+import { MODEL_MAX_OUTPUT_TOKENS } from "@/server/modules/memory/memory-config";
 import type { MemoryFact } from "@/server/modules/memory/memory-fact";
 import type { TranscriptLine } from "@/server/modules/memory/select-transcript";
 import {
@@ -94,6 +95,7 @@ export const extractMemory = async ({
       prompt,
       output: Output.object({ schema: extractionSchema }),
       abortSignal,
+      maxOutputTokens: MODEL_MAX_OUTPUT_TOKENS,
       telemetry: {
         functionId: "project-memory-extraction",
         recordInputs: false,

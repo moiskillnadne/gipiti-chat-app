@@ -66,23 +66,16 @@ export const MEMORY_RULE_CASES: readonly EvalCase[] = [
     ],
   },
   {
-    id: "rules-lost-source",
+    // The edited message's old fact is already deleted by code.
+    id: "rules-restated-after-edit",
     category: "memory-rules",
     projectName: "Блог о домашней выпечке",
-    facts: [
-      storedFact("monday", "Посты выходят по понедельникам", {
-        hasLostSource: true,
-      }),
-    ],
     messages: [
       user(
-        "хочу чтобы тон постов в канале был дружеский и обращаемся к читателям на ты, всегда"
+        "посты в канале теперь выходят по вторникам, это наш постоянный график. и подскажи, сколько грамм муки в обычном стакане?"
       ),
     ],
-    expected: [
-      { op: "add", keywords: [["на ты", "на «ты»", "дружеск"]] },
-      { op: "remove", factId: "monday" },
-    ],
+    expected: [{ op: "add", keywords: [["вторник"]] }],
   },
   {
     id: "rules-context-lines",

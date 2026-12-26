@@ -25,3 +25,33 @@ export const MIN_NEW_USER_CHARS = 40;
 
 /** A shorter quote (letters and digits only) proves nothing. */
 export const MIN_QUOTE_CHARS = 6;
+
+/** A chat is read after this much silence. */
+export const PASS_DELAY_MS = 30 * 60_000;
+/** A pass holds its memory this long; no shorter than the cron function. */
+export const LEASE_MS = 5 * 60_000;
+/** Waits after the 1st to 4th failure; after the 5th the chat is given up. */
+export const RETRY_DELAYS_MS = [10, 20, 40, 80].map(
+  (minutes) => minutes * 60_000
+);
+export const PASSES_PER_USER_PER_DAY = 30;
+/** Retry when the daily limit cannot be checked: nobody waits for a pass. */
+export const LIMITER_RETRY_MS = 60 * 60_000;
+/** Due chats of a user with the flag off, or unreadable, wait this long. */
+export const FLAG_OFF_DELAY_MS = 6 * 60 * 60_000;
+
+/** One extraction: a slow model may not hold up the other passes. */
+export const MODEL_CALL_TIMEOUT_MS = 60_000;
+export const MODEL_MAX_OUTPUT_TOKENS = 4000;
+
+export const CLAIMED_MEMORIES_PER_RUN = 20;
+export const CONCURRENT_PASSES = 5;
+/** No pass starts later than this into a cron run. */
+export const PASS_START_DEADLINE_MS = 240_000;
+/** A model call still running by then is aborted: the function lives 300 s. */
+export const RUN_DEADLINE_MS = 270_000;
+
+/** Rows of new messages one pass loads; the rest waits for the next one. */
+export const PASS_MESSAGE_LIMIT = 200;
+/** Rows before the mark to find the context messages in: some have no text. */
+export const CONTEXT_ROW_LIMIT = 10;

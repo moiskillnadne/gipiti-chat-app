@@ -42,7 +42,7 @@ const toModelOperations = (
     }
     const factId = `f${facts.findIndex(({ id }) => id === answer.factId) + 1}`;
     if (answer.op === "remove") {
-      const evidence = answer.quote ? toEvidence(answer.quote) : null;
+      const evidence = toEvidence(answer.quote);
       return { op: "remove", factId, evidence };
     }
     return {
