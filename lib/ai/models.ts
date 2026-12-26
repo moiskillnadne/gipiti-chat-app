@@ -2481,33 +2481,6 @@ export const isCertainlyNonReasoningModel = (modelId: string): boolean => {
   );
 };
 
-/**
- * True when this model is wrapped with `extractReasoningMiddleware({tagName:"think"})`
- * in `lib/ai/providers.ts` and therefore needs the system prompt to instruct
- * `<think></think>` tag emission. Only OpenAI models are wrapped for that.
- *
- * Exception: minimax-m3.1-flash is also wrapped in providers.ts as a no-op
- * guard (it streamed native reasoning, no tags, when probed 2026-10-29). It is
- * never told to emit `<think>` tags, so it intentionally stays false here and
- * receives `nativeReasoningPrompt`. sonar-reasoning-pro is no longer wrapped:
- * it is aliased to plain perplexity/sonar, which emits no tags.
- *
- * Native-reasoning models (Anthropic extended thinking, grok-4.x, and Gemini 3
- * with `includeThoughts`) must NOT receive that instruction — they'd echo literal
- * `<think>` tags into the visible body since no middleware strips them, and for
- * Gemini the tag path also corrupts thought signatures across multi-turn tool
- * calls (GIPITI-82).
- *
- * Keep this in sync if the wrapping rule in providers.ts ever changes.
- */
-export const usesReasoningTagMiddleware = (modelId: string): boolean => {
-  const model = getModelById(modelId);
-  if (!model?.capabilities?.reasoning) {
-    return false;
-  }
-  return model.provider === "openai";
-};
-
 const imageGenerationModelIds = new Set(
   chatModels
     .filter((model) => model.capabilities?.imageGeneration)
@@ -2757,7 +2730,8 @@ export const isOpenAIModel = (modelId: string) => {
 };
 
 type OpenAIProviderOptionsInput = {
-  reasoningEffort: string;
+  /** Left out when the user chose no effort: the model then picks its own. */
+  reasoningEffort?: string;
   reasoningSummary?: ReasoningSummary;
 };
 
@@ -2766,7 +2740,9 @@ export const getOpenAIProviderOptions = (
 ): SharedV2ProviderOptions => {
   return {
     openai: {
-      reasoningEffort: options.reasoningEffort,
+      ...(options.reasoningEffort && {
+        reasoningEffort: options.reasoningEffort,
+      }),
       reasoningSummary: options.reasoningSummary ?? "auto",
     },
   };
@@ -2855,6 +2831,23 @@ export const getProviderOptions = (
   };
 
   const model = getModelById(modelId);
+
+  // OpenAI shows reasoning only as summaries, so they are asked for always,
+  // with or without an explicit effort.
+  if (model?.provider === "openai" && model.capabilities?.reasoning) {
+    const hasExplicitEffort =
+      model.thinkingConfig !== undefined &&
+      thinkingSetting?.type === "effort" &&
+      !isAutoReasoning(thinkingSetting);
+
+    return {
+      ...base,
+      ...getOpenAIProviderOptions({
+        reasoningEffort: hasExplicitEffort ? thinkingSetting.value : undefined,
+      }),
+    };
+  }
+
   if (!model?.provider || !model.thinkingConfig || !thinkingSetting) {
     return base;
   }
@@ -2873,19 +2866,6 @@ export const getProviderOptions = (
   }
 
   switch (model.provider) {
-    case "openai": {
-      if (thinkingSetting.type !== "effort") {
-        return base;
-      }
-      return {
-        ...base,
-        ...getOpenAIProviderOptions({
-          reasoningEffort: thinkingSetting.value,
-          reasoningSummary: "auto",
-        }),
-      };
-    }
-
     case "google": {
       if (thinkingSetting.type !== "effort") {
         return base;
