@@ -30,16 +30,12 @@ export class DocumentParseError extends Error {
   }
 }
 
-type WorkerAnswer = { text: string } | { errorName: string };
+type WorkerAnswer = { output: unknown } | { errorName: string };
 
 /** A chat turn waits for its answer, so it goes ahead of background work. */
 type ParsePriority = "turn" | "background";
 
-type ParseInput = {
-  /** `docx` gives plain text, `docx-html` keeps the structure as HTML. */
-  kind: "pdf" | "docx" | "docx-html";
-  bytes: Uint8Array;
-  maxChars: number;
+type JobControl = {
   priority: ParsePriority;
   /** Takes a waiting parse out of the queue, or kills the running parser. */
   signal: AbortSignal;
@@ -47,13 +43,27 @@ type ParseInput = {
   timeoutMs?: number;
 };
 
+type ParseInput = JobControl & {
+  /** `docx` gives plain text, `docx-html` keeps the structure as HTML. */
+  kind: "pdf" | "docx" | "docx-html" | "pptx-text";
+  bytes: Uint8Array;
+  maxChars: number;
+};
+
+/** What the thread is started with, and how it is run. */
+type WorkerInput = JobControl &
+  (
+    | ParseInput
+    | { kind: "pptx-template"; bytes: Uint8Array }
+    | { kind: "pptx-assemble"; job: unknown }
+  );
+
 const runParser = ({
-  kind,
-  bytes,
-  maxChars,
+  priority: _priority,
   signal,
   timeoutMs = PARSE_TIMEOUT_MS,
-}: ParseInput): Promise<string> =>
+  ...workerData
+}: WorkerInput): Promise<unknown> =>
   new Promise((resolve, reject) => {
     if (signal.aborted) {
       reject(new DocumentParseError("aborted"));
@@ -62,7 +72,7 @@ const runParser = ({
     const startRss = process.memoryUsage.rss();
     // The URL form is what lets the bundler ship the worker and its imports.
     const worker = new Worker(new URL("./parser-worker.mjs", import.meta.url), {
-      workerData: { kind, bytes, maxChars },
+      workerData,
       resourceLimits: { maxOldGenerationSizeMb: MAX_WORKER_HEAP_MB },
     });
 
@@ -92,8 +102,8 @@ const runParser = ({
     const timeout = setTimeout(() => fail("timeout"), timeoutMs);
     signal.addEventListener("abort", onAbort, { once: true });
     worker.once("message", (answer: WorkerAnswer) => {
-      if ("text" in answer) {
-        finish(() => resolve(answer.text));
+      if ("output" in answer) {
+        finish(() => resolve(answer.output));
       } else {
         fail(answer.errorName);
       }
@@ -105,8 +115,8 @@ const runParser = ({
   });
 
 type ParseJob = {
-  input: ParseInput;
-  resolve: (text: string) => void;
+  input: WorkerInput;
+  resolve: (output: unknown) => void;
   reject: (error: unknown) => void;
   /** Takes the waiting job out of the queue. */
   leave: () => void;
@@ -139,10 +149,11 @@ const startNextJob = (): void => {
 };
 
 /**
- * The text of a PDF or .docx. Waiting turns run before waiting background
- * parses, each in the order they came. Rejects with `DocumentParseError`.
+ * One job of the worker, whose answer the caller knows the shape of. Waiting
+ * turns run before waiting background jobs, each in the order they came.
+ * Rejects with `DocumentParseError`.
  */
-export const parseInWorker = (input: ParseInput): Promise<string> =>
+export const runInWorker = (input: WorkerInput): Promise<unknown> =>
   new Promise((resolve, reject) => {
     if (input.signal.aborted) {
       reject(new DocumentParseError("aborted"));
@@ -162,3 +173,7 @@ export const parseInWorker = (input: ParseInput): Promise<string> =>
     jobs.push(job);
     startNextJob();
   });
+
+/** The text of a PDF, .docx or presentation: see `runInWorker`. */
+export const parseInWorker = async (input: ParseInput): Promise<string> =>
+  (await runInWorker(input)) as string;
