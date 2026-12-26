@@ -11,13 +11,21 @@ import { uploadGeneratedPptx } from "../media-upload";
 import { createPptxBuffer, type PptxResult } from "../pptx/create-pptx-buffer";
 import { findDeckProblems } from "../pptx/deck-checks";
 import { type Deck, deckSchema } from "../pptx/deck-schema";
-import { TemplateFitError } from "../pptx/template-errors";
+import { TemplateFitError, TemplateTimeError } from "../pptx/template-errors";
+import {
+  createTemplateBudget,
+  isFailedTemplate,
+  rememberFailedTemplate,
+  runForUser,
+} from "../pptx/template-guard";
+import { pptxTextCache } from "../pptx-extract";
+import type { TemplateFile } from "../resolve-latest-template";
 
 type GeneratePptxProps = {
   userId: string;
   chatId: string;
   /** The presentation the user attached last: never named by the model. */
-  templateUrl?: string;
+  template?: TemplateFile;
 };
 
 const hasOwnBackground = ({ backgroundColor, slides }: Deck): boolean =>
@@ -27,14 +35,18 @@ const hasOwnBackground = ({ backgroundColor, slides }: Deck): boolean =>
 
 const toSuccessMessage = (
   deck: Deck,
-  missingImageSlides: number[],
-  adjustments: string[]
+  { missingImageSlides, adjustments, isTextReadable }: PptxResult,
+  templateName: string | undefined
 ): string => {
   // Without it some models warn about dark text on a dark background.
-  const readable = hasOwnBackground(deck)
-    ? " All text is readable on its background: text colours were matched to it."
+  const readable =
+    isTextReadable && hasOwnBackground(deck)
+      ? " All text is readable on its background: text colours were matched to it."
+      : "";
+  const builtOn = templateName
+    ? ` It is built on the attached file "${templateName}".`
     : "";
-  const success = `PPTX was generated and uploaded successfully.${readable}`;
+  const success = `PPTX was generated and uploaded successfully.${builtOn}${readable}`;
   const missing =
     missingImageSlides.length === 0
       ? ""
@@ -51,10 +63,16 @@ const describeTemplateFailure = (error: unknown): string | null => {
   if (error instanceof TemplateFitError) {
     return "on this template the content takes too many slides; it has to be shortened";
   }
+  if (error instanceof TemplateTimeError) {
+    return "building on the attached template took too long";
+  }
   if (error instanceof AttachmentFetchError) {
     return "the attached template could not be downloaded";
   }
   if (error instanceof DocumentParseError) {
+    if (error.reason === "OutputTooLargeError") {
+      return "the presentation on this template would be larger than 30 MB";
+    }
     return TEMPORARY_REASONS.has(error.reason)
       ? "the attached template could not be read right now; trying again may help"
       : "the attached file cannot be used as a template: it is damaged, has macros or is too complex";
@@ -66,6 +84,7 @@ const TEMPORARY_REASONS: ReadonlySet<string> = new Set([
   "memory",
   "exit",
   "worker",
+  "aborted",
   "ParserLoadError",
 ]);
 
@@ -81,25 +100,59 @@ const refuseTemplate = (id: string, title: string, reason: string) => ({
   content: `The presentation was not created: ${reason}. Tell the user this. Do not make it without the template unless they agree.`,
 });
 
-const buildDeck = async (
+type Budget = ReturnType<typeof createTemplateBudget>;
+
+const buildOnTemplate = async (
   deck: Deck,
-  templateUrl: string | undefined,
-  signal: AbortSignal | undefined
+  { url }: TemplateFile,
+  signal: AbortSignal
 ): Promise<PptxResult> => {
-  if (!(deck.useTemplate && templateUrl)) {
-    return await createPptxBuffer(deck);
+  // Said by this work or by the reading of the file's text.
+  if (isFailedTemplate(url) || pptxTextCache.get(url)?.kind === "unreadable") {
+    throw new DocumentParseError("known to be unreadable");
   }
-  const template = await fetchAttachmentBytes(templateUrl, {
-    signal,
-    maxBytes: MAX_ATTACHMENT_BYTES,
-  });
-  // Loaded when first needed: most decks have no template.
-  const { createTemplatePptx } = await import("../pptx/create-template-pptx");
-  return await createTemplatePptx(deck, { template, signal });
+  try {
+    const bytes = await fetchAttachmentBytes(url, {
+      signal,
+      maxBytes: MAX_ATTACHMENT_BYTES,
+    });
+    // Loaded when first needed: most decks have no template.
+    const { createTemplatePptx } = await import("../pptx/create-template-pptx");
+    return await createTemplatePptx(deck, {
+      template: bytes,
+      cacheKey: url,
+      signal,
+    });
+  } catch (error) {
+    rememberFailedTemplate(url, error);
+    throw error;
+  }
 };
 
-export const generatePptxTool = ({ userId, templateUrl }: GeneratePptxProps) =>
-  tool({
+type BuildContext = {
+  userId: string;
+  template: TemplateFile | undefined;
+  budget: Budget;
+  signal: AbortSignal | undefined;
+};
+
+const buildDeck = async (
+  deck: Deck,
+  { userId, template, budget, signal }: BuildContext
+): Promise<PptxResult> => {
+  if (!(deck.useTemplate && template)) {
+    return await createPptxBuffer(deck);
+  }
+  return await runForUser(userId, () =>
+    budget((bounded) => buildOnTemplate(deck, template, bounded), signal)
+  );
+};
+
+export const generatePptxTool = ({ userId, template }: GeneratePptxProps) => {
+  // One tool serves one turn, so its calls share the turn's time.
+  const budget = createTemplateBudget();
+
+  return tool({
     description: `Generate a downloadable PowerPoint (.pptx) presentation, or an updated version of one you made earlier in this chat.
 
 Use when the user asks for a presentation, slides or a deck (e.g. "сделай презентацию", "слайды", "pptx"). Do not use it when they only want an outline or an answer in chat.
@@ -132,17 +185,18 @@ Use when the user asks for a presentation, slides or a deck (e.g. "сделай 
         };
       }
 
-      if (deck.useTemplate && !templateUrl) {
+      if (deck.useTemplate && !template) {
         return refuseTemplate(id, title, NO_TEMPLATE);
       }
 
       try {
-        const { buffer, missingImageSlides, adjustments } = await buildDeck(
-          deck,
-          templateUrl,
-          abortSignal
-        );
-        const pptxUrl = await uploadGeneratedPptx(buffer);
+        const result = await buildDeck(deck, {
+          userId,
+          template,
+          budget,
+          signal: abortSignal,
+        });
+        const pptxUrl = await uploadGeneratedPptx(result.buffer);
 
         await saveDocument({
           id,
@@ -157,7 +211,11 @@ Use when the user asks for a presentation, slides or a deck (e.g. "сделай 
           pptxUrl,
           title,
           needsFix: undefined as boolean | undefined,
-          content: toSuccessMessage(deck, missingImageSlides, adjustments),
+          content: toSuccessMessage(
+            deck,
+            result,
+            deck.useTemplate ? template?.name : undefined
+          ),
         };
       } catch (error) {
         // A stopped turn: nothing to report to the model.
@@ -166,7 +224,11 @@ Use when the user asks for a presentation, slides or a deck (e.g. "сделай 
         if (reason) {
           // Errors of these kinds carry no text of the file.
           console.warn("Failed to build on a template", error);
-          return refuseTemplate(id, title, reason);
+          return refuseTemplate(
+            id,
+            title,
+            `${reason} (the file is "${template?.name}")`
+          );
         }
         console.error("Failed to generate PPTX", error);
         return {
@@ -179,5 +241,6 @@ Use when the user asks for a presentation, slides or a deck (e.g. "сделай 
       }
     },
   });
+};
 
 export const generatePptx = generatePptxTool;

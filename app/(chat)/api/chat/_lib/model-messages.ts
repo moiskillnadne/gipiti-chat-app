@@ -1,8 +1,7 @@
 import { convertToModelMessages, type ModelMessage } from "ai";
-import { attachDocxContentForModel } from "@/lib/ai/docx-extract";
 import { supportsToolCalling } from "@/lib/ai/models";
+import { attachOfficeContentForModel } from "@/lib/ai/office-extract";
 import { omitUnsupportedPdfs } from "@/lib/ai/pdf-attachments";
-import { attachPptxContentForModel } from "@/lib/ai/pptx-extract";
 import {
   buildContextMessage,
   type ProjectContextInput,
@@ -59,15 +58,11 @@ export async function buildModelMessages({
   // PDFs as file parts). The stored user message keeps its file part, so the UI
   // still shows the attachment chip.
   // A model that rejects PDFs gets a text note in place of every PDF part.
-  const withDocuments = await attachDocxContentForModel(
+  const withDocuments = await attachOfficeContentForModel(
     omitUnsupportedPdfs(uiMessages, model),
-    { abortSignal }
+    { canUseTemplate: supportsToolCalling(model), abortSignal }
   );
-  const withPresentations = await attachPptxContentForModel(withDocuments, {
-    canUseTemplate: supportsToolCalling(model),
-    abortSignal,
-  });
-  const messagesForModel = await attachTextContentForModel(withPresentations);
+  const messagesForModel = await attachTextContentForModel(withDocuments);
   // A message the user stopped mid tool call must not replay the dangling call.
   const convertedMessages = await convertToModelMessages(
     sanitizeFilePartsForModel(messagesForModel, chatId),

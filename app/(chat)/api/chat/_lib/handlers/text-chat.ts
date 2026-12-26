@@ -17,7 +17,7 @@ import {
 import { systemPrompt } from "@/lib/ai/prompts";
 import { myProvider } from "@/lib/ai/providers";
 import { resolveLatestImageUrl } from "@/lib/ai/resolve-latest-image";
-import { resolveLatestTemplateUrl } from "@/lib/ai/resolve-latest-template";
+import { resolveLatestTemplate } from "@/lib/ai/resolve-latest-template";
 import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
 import type { AppUsage } from "@/lib/usage";
 import { isGeminiSignatureDebugEnabled } from "@/server/env";
@@ -318,7 +318,7 @@ async function streamTextTurn(
   const chatTools = buildChatTools(
     ctx,
     latestImageUrl,
-    resolveLatestTemplateUrl(ctx.uiMessages)
+    resolveLatestTemplate(ctx.uiMessages)
   );
 
   // The user stopped before any request was made (e.g. during the preparation

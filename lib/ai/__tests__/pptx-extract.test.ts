@@ -9,10 +9,8 @@ vi.mock("@/server/modules/uploads/attachment-fetch-policy", () => ({
   fetchAttachmentBytes: fetchBytesMock,
 }));
 
-import {
-  attachPptxContentForModel,
-  pptxTextCache,
-} from "@/lib/ai/pptx-extract";
+import { attachOfficeContentForModel } from "@/lib/ai/office-extract";
+import { pptxTextCache } from "@/lib/ai/pptx-extract";
 import { PPTX_MIME_TYPE } from "@/lib/attachments/presentation-types";
 import type { ChatMessage } from "@/lib/types";
 import { readTemplate } from "@/server/modules/document-parser/__tests__/pptx-files";
@@ -31,14 +29,14 @@ const MESSAGE: ChatMessage = {
 };
 
 const readText = async (canUseTemplate = true): Promise<string> => {
-  const [message] = await attachPptxContentForModel([MESSAGE], {
+  const [message] = await attachOfficeContentForModel([MESSAGE], {
     canUseTemplate,
   });
   const [part] = message.parts;
   return part.type === "text" ? part.text : "";
 };
 
-describe("attachPptxContentForModel", { timeout: 30_000 }, () => {
+describe("attachOfficeContentForModel", { timeout: 30_000 }, () => {
   beforeEach(() => {
     pptxTextCache.clear();
     fetchBytesMock.mockReset();

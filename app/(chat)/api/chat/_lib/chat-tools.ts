@@ -1,5 +1,6 @@
 import type { ToolSet } from "ai";
 import { supportsToolCalling } from "@/lib/ai/models";
+import type { TemplateFile } from "@/lib/ai/resolve-latest-template";
 import { calculator } from "@/lib/ai/tools/calculator";
 import { extractUrl } from "@/lib/ai/tools/extract-url";
 import { generateCsv } from "@/lib/ai/tools/generate-csv";
@@ -32,7 +33,7 @@ export function buildChatTools(
     | "fileProjectId"
   >,
   latestImageUrl: string | undefined,
-  latestTemplateUrl?: string
+  latestTemplate?: TemplateFile
 ): ToolSet | undefined {
   return supportsToolCalling(ctx.model)
     ? withSafeToolErrors(
@@ -80,7 +81,7 @@ export function buildChatTools(
           generatePptx: generatePptx({
             userId: ctx.userId,
             chatId: ctx.chatId,
-            templateUrl: latestTemplateUrl,
+            template: latestTemplate,
           }),
           // Always last, and only in chats of a project.
           ...(ctx.fileProjectId

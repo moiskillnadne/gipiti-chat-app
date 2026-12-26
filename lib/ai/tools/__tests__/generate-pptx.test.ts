@@ -17,6 +17,7 @@ const {
   fetchBytesMock,
 } = mocks;
 
+vi.mock("server-only", () => ({}));
 vi.mock("@vercel/blob", () => ({ put: mocks.putMock }));
 vi.mock("@/lib/ai/watermark", () => ({ applyImageWatermark: vi.fn() }));
 vi.mock("@/lib/db/query/document/save-document", () => ({
@@ -40,6 +41,8 @@ vi.mock(
 
 import { type Deck, deckSchema } from "@/lib/ai/pptx/deck-schema";
 import { TemplateFitError } from "@/lib/ai/pptx/template-errors";
+import { templateFailures } from "@/lib/ai/pptx/template-guard";
+import { pptxTextCache } from "@/lib/ai/pptx-extract";
 import { DocumentParseError } from "@/server/modules/document-parser/parse-in-worker";
 import { generatePptxTool } from "../generate-pptx";
 
@@ -78,6 +81,7 @@ describe("generatePptxTool", () => {
     createPptxBufferMock.mockReset();
     createPptxBufferMock.mockResolvedValue({
       buffer: Buffer.from("pptx"),
+      isTextReadable: true,
       missingImageSlides: [],
       adjustments: [],
     });
@@ -122,6 +126,7 @@ describe("generatePptxTool", () => {
     putMock.mockResolvedValue({ url: "https://blob.example/deck.pptx" });
     createPptxBufferMock.mockResolvedValue({
       buffer: Buffer.from("pptx"),
+      isTextReadable: true,
       missingImageSlides: [2, 5],
       adjustments: [],
     });
@@ -135,6 +140,7 @@ describe("generatePptxTool", () => {
     putMock.mockResolvedValue({ url: "https://blob.example/deck.pptx" });
     createPptxBufferMock.mockResolvedValue({
       buffer: Buffer.from("pptx"),
+      isTextReadable: true,
       missingImageSlides: [],
       adjustments: ["Slide 2: the title is smaller."],
     });
@@ -194,14 +200,20 @@ const runOnTemplate = (
   {
     templateUrl = TEMPLATE_URL,
     abortSignal = undefined as AbortSignal | undefined,
+    userId = "user-1",
+    pptxTool = undefined as ReturnType<typeof generatePptxTool> | undefined,
   } = {}
 ) => {
-  const pptxTool = generatePptxTool({
-    userId: "user-1",
-    chatId: "chat-1",
-    templateUrl: templateUrl || undefined,
-  });
-  return (pptxTool.execute as unknown as ToolExecute)(deck, {
+  const used =
+    pptxTool ??
+    generatePptxTool({
+      userId,
+      chatId: "chat-1",
+      template: templateUrl
+        ? { url: templateUrl, name: "brand.pptx" }
+        : undefined,
+    });
+  return (used.execute as unknown as ToolExecute)(deck, {
     toolCallId: "call-1",
     messages: [],
     ...(abortSignal ? { abortSignal } : {}),
@@ -211,11 +223,13 @@ const runOnTemplate = (
 describe("generatePptxTool with a template", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    templateFailures.clear();
     putMock.mockResolvedValue({ url: "https://blob.example/deck.pptx" });
     fetchBytesMock.mockResolvedValue(new Uint8Array([1]));
     for (const build of [createPptxBufferMock, createTemplatePptxMock]) {
       build.mockResolvedValue({
         buffer: Buffer.from("pptx"),
+        isTextReadable: true,
         missingImageSlides: [],
         adjustments: [],
       });
@@ -278,9 +292,115 @@ describe("generatePptxTool with a template", () => {
     await expect(
       runOnTemplate(TEMPLATE_DECK, { abortSignal: controller.signal })
     ).rejects.toThrow();
-    expect(createTemplatePptxMock.mock.calls[0][1].signal).toBe(
-      controller.signal
+    expect(createTemplatePptxMock.mock.calls[0][1].signal.aborted).toBe(true);
+  });
+
+  it("names the file the deck was built on", async () => {
+    const result = await runOnTemplate(TEMPLATE_DECK);
+
+    expect(result.content).toContain('attached file "brand.pptx"');
+  });
+
+  it.each([
+    [true, true],
+    [false, false],
+  ])(
+    "claims readable text only when it is (%s)",
+    async (isTextReadable, isSaid) => {
+      createTemplatePptxMock.mockResolvedValue({
+        buffer: Buffer.from("pptx"),
+        isTextReadable,
+        missingImageSlides: [],
+        adjustments: [],
+      });
+
+      const result = await runOnTemplate({
+        ...TEMPLATE_DECK,
+        backgroundColor: "000000",
+      });
+
+      expect(result.content.includes("All text is readable")).toBe(isSaid);
+    }
+  );
+
+  it("does not try a file that failed by its own fault again", async () => {
+    createTemplatePptxMock.mockRejectedValue(
+      new DocumentParseError("PresentationRefusedError")
     );
+    await runOnTemplate(TEMPLATE_DECK);
+
+    const result = await runOnTemplate(TEMPLATE_DECK);
+
+    expect(result.content).toContain("cannot be used");
+    expect(createTemplatePptxMock).toHaveBeenCalledTimes(1);
+    expect(fetchBytesMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("tries again after a failure that was not the file's", async () => {
+    createTemplatePptxMock.mockRejectedValue(new DocumentParseError("memory"));
+    await runOnTemplate(TEMPLATE_DECK);
+
+    await runOnTemplate(TEMPLATE_DECK);
+
+    expect(createTemplatePptxMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not try a file its text reader could not read", async () => {
+    pptxTextCache.rememberUnreadable(TEMPLATE_URL);
+
+    const result = await runOnTemplate(TEMPLATE_DECK);
+    pptxTextCache.clear();
+
+    expect(result.content).toContain("cannot be used");
+    expect(fetchBytesMock).not.toHaveBeenCalled();
+  });
+
+  it("builds one template deck of a user at a time", async () => {
+    let running = 0;
+    let most = 0;
+    createTemplatePptxMock.mockImplementation(async () => {
+      running += 1;
+      most = Math.max(most, running);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      running -= 1;
+      return {
+        buffer: Buffer.from("pptx"),
+        missingImageSlides: [],
+        adjustments: [],
+      };
+    });
+
+    await Promise.all([
+      runOnTemplate(TEMPLATE_DECK),
+      runOnTemplate(TEMPLATE_DECK),
+      runOnTemplate(TEMPLATE_DECK),
+    ]);
+
+    expect(most).toBe(1);
+  });
+
+  it("gives all the template work of a turn one time", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const pptxTool = generatePptxTool({
+      userId: "user-1",
+      chatId: "chat-1",
+      template: { url: TEMPLATE_URL, name: "brand.pptx" },
+    });
+    createTemplatePptxMock.mockImplementation(() => {
+      vi.setSystemTime(Date.now() + 31_000);
+      return Promise.resolve({
+        buffer: Buffer.from("pptx"),
+        missingImageSlides: [],
+        adjustments: [],
+      });
+    });
+    await runOnTemplate(TEMPLATE_DECK, { pptxTool });
+
+    const result = await runOnTemplate(TEMPLATE_DECK, { pptxTool });
+    vi.useRealTimers();
+
+    expect(result.content).toContain("took too long");
+    expect(createTemplatePptxMock).toHaveBeenCalledTimes(1);
   });
 
   it("reads useTemplate written as text", () => {

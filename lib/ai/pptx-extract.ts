@@ -2,9 +2,7 @@ import "server-only";
 
 import { isPresentationMediaType } from "@/lib/attachments/presentation-types";
 import { parseInWorker } from "@/server/modules/document-parser/parse-in-worker";
-import type { ChatMessage } from "../types";
 import {
-  attachDocumentsForModel,
   CHAT_PARSE_TIMEOUT_MS,
   type DocumentReader,
 } from "./document-attachments";
@@ -40,7 +38,7 @@ export async function extractPptxText(
 }
 
 /** A model without tools is not told about a tool it cannot call. */
-const createPptxReader = ({
+export const createPptxReader = ({
   canUseTemplate,
 }: {
   canUseTemplate: boolean;
@@ -55,15 +53,3 @@ const createPptxReader = ({
     return `Содержимое презентации "${label}":\n\n${text}${hint}`;
   },
 });
-
-/** Replace every presentation file part with its content, for the model. */
-export const attachPptxContentForModel = (
-  messages: ChatMessage[],
-  {
-    canUseTemplate,
-    abortSignal,
-  }: { canUseTemplate: boolean; abortSignal?: AbortSignal }
-): Promise<ChatMessage[]> =>
-  attachDocumentsForModel(messages, [createPptxReader({ canUseTemplate })], {
-    abortSignal,
-  });
