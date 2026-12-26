@@ -2767,5 +2767,55 @@
       "manage": "Управлять ключами",
       "create": "Создать ключ"
     }
+  },
+  "account": {
+    "title": "Аккаунт",
+    "backToChat": "В чат",
+    "backToChatLabel": "Назад в чат",
+    "backToAccount": "Назад в аккаунт",
+    "navLabel": "Разделы аккаунта",
+    "balanceLabel": "На балансе",
+    "topUp": "Пополнить",
+    "pool": {
+      "subscription": "подписка",
+      "subscriptionBurns": "подписка, сгорит {date}",
+      "topup": "бонусы и пополнения, не сгорают"
+    },
+    "pastDue": {
+      "label": "Платёж не прошёл",
+      "title": "Не удалось списать {price}",
+      "card": "Карта заканчивается на {digits}.",
+      "retry": "Повторим {date}.",
+      "retrySoon": "Скоро повторим.",
+      "action": "Оплатить другой картой"
+    },
+    "bonus": {
+      "heading": "Можно получить ещё {amount}",
+      "email": "Подтвердить почту",
+      "quiz": "Пройти короткий опрос",
+      "quizLocked": "Откроется после почты",
+      "amount": "+{amount}"
+    },
+    "columnError": {
+      "title": "Не удалось загрузить баланс и разделы",
+      "retry": "Повторить"
+    },
+    "sections": {
+      "subscription": "Подписка",
+      "spending": "Расходы",
+      "apiKeys": "API-ключи",
+      "help": "Помощь"
+    },
+    "values": {
+      "renews": "продлится {date}",
+      "accessUntil": "доступ до {date}",
+      "pastDue": "платёж не прошёл",
+      "notConnected": "не подключена",
+      "noKeys": "нет ключей",
+      "activeKeysOne": "{count} активный",
+      "activeKeysFew": "{count} активных",
+      "activeKeysMany": "{count} активных",
+      "apiAfterPayments": "после оплат от {amount}"
+    }
   }
 }

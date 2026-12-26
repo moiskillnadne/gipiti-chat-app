@@ -1,32 +1,24 @@
 import { randomUUID } from "node:crypto";
 
 import { expect, type Page, test } from "@playwright/test";
-import { genSaltSync, hashSync } from "bcrypt-ts";
-import { and, eq, inArray, like, lt } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-// Import schema types directly (schema doesn't have server-only)
+import { chat, transaction } from "@/server/db/schema";
 import {
-  balance,
-  chat,
-  currency,
-  subscription,
-  subscriptionPrice,
-  transaction,
-  user,
-  userSubscription,
-} from "@/server/db/schema";
-import { TIMEOUTS } from "../fixtures";
-import { LoginPage } from "../pages/auth";
+  NBSP_REGEX,
+  PLAN_CODE_PREFIX,
+  PLAN_PRICE_MINOR,
+  removeAccount,
+  SECOND_CURRENCY_CODE,
+  type SeededAccount,
+  seedAccount,
+  seedSubscription,
+  signIn,
+  sweepStaleLeftovers,
+  textOf,
+  withDatabase,
+} from "./helpers/billing-seed";
 
-const CHAT_URL_REGEX = /\/chat/;
 const LOGIN_URL_REGEX = /\/login/;
 const SUBSCRIPTION_URL_REGEX = /\/subscription$/;
-const SEED_PASSWORD = "TestPassword123!";
-const PLAN_CODE_PREFIX = "e2e_billing_";
-const STALE_AFTER_MS = 60 * 60 * 1000;
-const SECOND_CURRENCY_CODE = "XTS";
-const NBSP_REGEX = /\u00A0/g;
 const HERO_TOTAL_REGEX = /1 751\s*,25\s*₽/;
 const TOPUP_POOL_REGEX = /250,75\s*₽/;
 
@@ -38,170 +30,12 @@ const LEGACY_TRANSACTIONS_PATH = "/api/transactions";
 // Amounts in kopecks, chosen so a wrong unit or sign shows in the text.
 const SUBSCRIPTION_POOL_MINOR = 150_050;
 const TOPUP_POOL_MINOR = 25_075;
-const PLAN_PRICE_MINOR = 99_000;
 const TOPUP_CHARGE_MINOR = 50_000;
-const NEXT_BILLING_DATE = new Date("2030-03-15T09:30:00.000Z");
 
 const PAGE_SIZE = 20;
 const SEEDED_TRANSACTION_COUNT = 45;
 
 type RecordedRequest = { method: string; pathname: string; search: string };
-
-type SeededAccount = { userId: string; email: string };
-
-const openDatabase = () => {
-  const connectionString = process.env.POSTGRES_URL;
-  if (!connectionString) {
-    throw new Error("POSTGRES_URL is required to seed billing data");
-  }
-  const client = postgres(connectionString);
-  return { client, db: drizzle(client) };
-};
-
-type Database = ReturnType<typeof openDatabase>["db"];
-
-const withDatabase = async <TResult>(
-  work: (db: Database) => Promise<TResult>
-): Promise<TResult> => {
-  const { client, db } = openDatabase();
-  try {
-    return await work(db);
-  } finally {
-    await client.end();
-  }
-};
-
-/**
- * What a killed run left behind: plans and accounts of this spec that are over
- * an hour old. Younger ones belong to tests running on other workers.
- */
-async function sweepStaleLeftovers(): Promise<void> {
-  await withDatabase(async (db) => {
-    const staleBefore = new Date(Date.now() - STALE_AFTER_MS);
-    await db
-      .delete(user)
-      .where(
-        and(like(user.email, "e2e-billing-%"), lt(user.createdAt, staleBefore))
-      );
-    const stalePlans = await db
-      .select({ id: subscription.id })
-      .from(subscription)
-      .where(
-        and(
-          like(subscription.code, `${PLAN_CODE_PREFIX}%`),
-          lt(subscription.createdAt, staleBefore)
-        )
-      );
-    const stalePlanIds = stalePlans.map(({ id }) => id);
-    if (stalePlanIds.length === 0) {
-      return;
-    }
-    await db
-      .delete(userSubscription)
-      .where(inArray(userSubscription.subscriptionId, stalePlanIds));
-    await db.delete(subscription).where(inArray(subscription.id, stalePlanIds));
-  });
-}
-
-/** A verified account of its own, with a RUB balance of the given pools. */
-async function seedAccount({
-  email,
-  subscriptionPoolMinor,
-  topupPoolMinor,
-  isTester = false,
-  currencyCode = "RUB",
-}: {
-  email: string;
-  subscriptionPoolMinor: number;
-  topupPoolMinor: number;
-  isTester?: boolean;
-  currencyCode?: string;
-}): Promise<SeededAccount> {
-  return await withDatabase(async (db) => {
-    // The dictionary row may not exist in a fresh database.
-    await db
-      .insert(currency)
-      .values({ code: "RUB", name: "Russian ruble", symbol: "₽" })
-      .onConflictDoNothing();
-    // A second dictionary row, added once and left (nothing else uses the code).
-    await db
-      .insert(currency)
-      .values({
-        code: SECOND_CURRENCY_CODE,
-        name: "Test currency",
-        symbol: "¤",
-      })
-      .onConflictDoNothing();
-    const [account] = await db
-      .insert(user)
-      .values({
-        email,
-        password: hashSync(SEED_PASSWORD, genSaltSync(10)),
-        emailVerified: true,
-        isTester,
-      })
-      .returning({ id: user.id });
-    await db.insert(balance).values({
-      userId: account.id,
-      currencyCode,
-      subscriptionAmount: subscriptionPoolMinor,
-      topupAmount: topupPoolMinor,
-    });
-
-    return { userId: account.id, email };
-  });
-}
-
-type SubscriptionSeed = {
-  status?: "active" | "past_due";
-  cancelAtPeriodEnd?: boolean;
-  currencyCode?: string;
-};
-
-/**
- * A monthly plan of the catalogue and the user's subscription to it. The plan
- * is inactive in the catalogue, so a run that is killed leaves nothing on the
- * pricing pages (`getLatestSubscription` and `priceForCurrency` do not look at
- * `Subscription.isActive`; the price row stays active, which they do check).
- */
-async function seedSubscription(
-  userId: string,
-  planCode: string,
-  {
-    status = "active",
-    cancelAtPeriodEnd = false,
-    currencyCode = "RUB",
-  }: SubscriptionSeed = {}
-): Promise<void> {
-  await withDatabase(async (db) => {
-    const [plan] = await db
-      .insert(subscription)
-      .values({
-        code: planCode,
-        displayName: "E2E План",
-        billingPeriod: "monthly",
-        isActive: false,
-      })
-      .returning({ id: subscription.id });
-    await db.insert(subscriptionPrice).values({
-      subscriptionId: plan.id,
-      currencyCode,
-      price: PLAN_PRICE_MINOR,
-    });
-    await db.insert(userSubscription).values({
-      userId,
-      subscriptionId: plan.id,
-      currencyCode,
-      status,
-      cancelAtPeriodEnd,
-      cancelledAt: cancelAtPeriodEnd ? new Date() : null,
-      currentPeriodStart: new Date("2030-02-15T09:30:00.000Z"),
-      currentPeriodEnd: NEXT_BILLING_DATE,
-      nextBillingDate: NEXT_BILLING_DATE,
-      cardMask: "Visa ****4242",
-    });
-  });
-}
 
 /** A tester's renewal: at the plan price, with no card and no plan code in its metadata. */
 async function seedCardlessRenewal(userId: string): Promise<void> {
@@ -320,14 +154,6 @@ async function seedNumberedTransactions(userId: string): Promise<void> {
   });
 }
 
-/** The account goes with its balance, chats and transactions (cascade); the plan is removed after. */
-async function removeAccount(email: string, planCode: string): Promise<void> {
-  await withDatabase(async (db) => {
-    await db.delete(user).where(eq(user.email, email));
-    await db.delete(subscription).where(eq(subscription.code, planCode));
-  });
-}
-
 const recordRequests = (page: Page): RecordedRequest[] => {
   const recorded: RecordedRequest[] = [];
   page.on("request", (request) => {
@@ -340,20 +166,6 @@ const recordRequests = (page: Page): RecordedRequest[] => {
   });
   return recorded;
 };
-
-const signIn = async (page: Page, email: string): Promise<void> => {
-  const loginPage = new LoginPage(page);
-  await loginPage.goto();
-  await loginPage.login(email, SEED_PASSWORD);
-  await page.waitForURL(CHAT_URL_REGEX, { timeout: TIMEOUTS.formSubmission });
-};
-
-/** The visible text of a locator with the non-breaking spaces of ru-RU turned to plain ones. */
-const textOf = async (page: Page, selector: string): Promise<string> =>
-  ((await page.locator(selector).first().innerText()) ?? "").replace(
-    NBSP_REGEX,
-    " "
-  );
 
 const pageNumbers = async (page: Page): Promise<string[]> => {
   const titles = await page.locator("tbody tr td:nth-child(4)").allInnerTexts();
