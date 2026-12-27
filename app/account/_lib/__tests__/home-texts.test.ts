@@ -51,7 +51,7 @@ describe("buildBalanceView", () => {
     // Assert
     expect(view.pools.map(({ label }) => label)).toEqual([
       "подписка, сгорит 14 января",
-      "бонусы и пополнения, не сгорают",
+      "бонусы без срока, пополнения 180 дней",
     ]);
     expect(view.pools.map(({ amountText }) => plain(amountText))).toEqual([
       "528,80 ₽",

@@ -79,6 +79,13 @@ export const SUBSCRIPTION_NO_ROLLOVER_RU =
   "Остаток не переносится на следующий месяц.";
 
 /**
+ * How long money lasts on the balance, per section 15 of the public offer
+ * (`/legal/offer`): top-ups are kept for 180 days, bonuses do not expire.
+ */
+export const TOPUP_STORAGE_RU =
+  "Пополнения хранятся на балансе 180 дней со дня зачисления, бонусы не сгорают.";
+
+/**
  * {@link NEW_USER_BONUS_RUB} as an upper bound, «до 200 ₽», for prose that names
  * the total: registration alone credits only {@link WELCOME_GRANT_MAJOR_UNITS}.
  */
@@ -249,6 +256,6 @@ export const homeFaqItems: HomeFaqItem[] = [
   },
   {
     question: "Как расходуется баланс?",
-    answer: `Каждый запрос оплачивается с баланса по факту: цена зависит от модели и объёма запроса и ответа. Сначала тратится остаток подписки, затем пополнения и бонусы. Остаток подписки сгорает при продлении, когда на баланс зачисляются новые ${SUBSCRIPTION_PRICE_RU}, а пополнения и бонусы не сгорают. В личном кабинете видно каждое списание.`,
+    answer: `Каждый запрос оплачивается с баланса по факту: цена зависит от модели и объёма запроса и ответа. Сначала тратится остаток подписки, затем пополнения и бонусы. Остаток подписки сгорает при продлении, когда на баланс зачисляются новые ${SUBSCRIPTION_PRICE_RU}. ${TOPUP_STORAGE_RU} В личном кабинете видно каждое списание.`,
   },
 ];

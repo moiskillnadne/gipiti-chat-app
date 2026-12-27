@@ -88,7 +88,7 @@ test.describe("Account home", () => {
     expect(body).toContain("1 438");
     expect(body).toContain("подписка, сгорит 15 марта");
     expect(body).toContain("528,80 ₽");
-    expect(body).toContain("бонусы и пополнения, не сгорают");
+    expect(body).toContain("бонусы без срока, пополнения 180 дней");
     expect(body).toContain("909,89 ₽");
     expect(body).toContain("продлится 15 марта");
     expect(body).not.toContain("Можно получить ещё");
@@ -162,7 +162,7 @@ test.describe("Account home", () => {
     await openAccount(page, email);
 
     const body = await textOf(page, "body");
-    expect(body).toContain("бонусы и пополнения, не сгорают");
+    expect(body).toContain("бонусы без срока, пополнения 180 дней");
     expect(body).not.toContain("подписка, сгорит");
     await expect(sectionLink(page, "Подписка")).toContainText("не подключена");
     await expect(sectionLink(page, "Подписка")).toHaveAttribute(
