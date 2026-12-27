@@ -7433,6 +7433,16 @@
                       "description": "`unknown`: it was sent, and the service did not say how it ended.",
                       "type": "string"
                     },
+                    "targetLabels": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "Names of what ids in `arguments` point at, by id, as the service answered. For display only; absent when unknown.",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
                     "toolName": {
                       "type": "string"
                     }
@@ -7606,6 +7616,16 @@
                     "state": {
                       "description": "`unknown`: it was sent, and the service did not say how it ended.",
                       "type": "string"
+                    },
+                    "targetLabels": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "Names of what ids in `arguments` point at, by id, as the service answered. For display only; absent when unknown.",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "type": "object"
                     },
                     "toolName": {
                       "type": "string"

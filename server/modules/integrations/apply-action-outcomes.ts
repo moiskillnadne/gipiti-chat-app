@@ -7,15 +7,22 @@ import {
 } from "@/server/modules/integrations/action-view";
 import { listActionsOfUser } from "@/server/modules/integrations/queries/actions";
 
+/**
+ * The stored "awaiting confirmation" was true when the model answered, so each
+ * note says that what it tells happened after that answer. One constant text a
+ * state, so the prompt cache still fits.
+ */
 const OUTCOME_NOTES: Record<ActionState, string> = {
   pending: "Still waiting for the user's answer in the card.",
-  running: "The user approved it; it is being done now.",
-  succeeded: "The user approved it and it was done.",
-  failed: "The user approved it, but the service did not do it.",
-  denied: "The user declined it. It was not done.",
-  expired: "The user did not answer in time. It was not done.",
+  running: "After this answer the user approved it, and it is being done now.",
+  succeeded: "After this answer the user approved it, and it was done.",
+  failed:
+    "After this answer the user approved it, but the service did not do it.",
+  denied: "After this answer the user declined it. It was not done.",
+  expired:
+    "After this answer the time to confirm it ran out without the user's answer. It was not done.",
   unknown:
-    "The user approved it, but it is not known whether it was done. Check in the service before proposing it again.",
+    "After this answer the user approved it, but it is not known whether it was done. Check in the service before proposing it again.",
 };
 
 type Part = ChatMessage["parts"][number];
