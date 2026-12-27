@@ -1,3 +1,4 @@
+import { describeCalendarTargets } from "@/server/modules/integrations/describe-calendar-targets";
 import {
   describeLinearTargets,
   type TargetDescriber,
@@ -80,6 +81,7 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
           "https://www.googleapis.com/auth/calendar.events",
         ],
       },
+      describeTargets: describeCalendarTargets,
     },
     linear: {
       id: "linear",

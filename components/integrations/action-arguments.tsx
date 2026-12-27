@@ -1,5 +1,5 @@
 import { useTranslations } from "@/lib/i18n/translate";
-import { formatArgumentValue } from "./format-argument-value";
+import { formatArgument } from "./format-argument-value";
 
 /**
  * Arguments with a name of ours, in the order they are shown. Any other comes
@@ -96,7 +96,7 @@ export const ActionArguments = ({
               : name}
           </dt>
           <dd className="whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
-            {formatArgumentValue(value, labels, texts)}
+            {formatArgument(name, value, labels, texts)}
           </dd>
         </div>
       ))}

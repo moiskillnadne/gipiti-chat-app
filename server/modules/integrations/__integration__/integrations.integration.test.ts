@@ -40,6 +40,7 @@ import {
 const TOKEN_PATTERN = /refresh-1|access-1/;
 const MCP_URL = "https://gmailmcp.googleapis.com/mcp/v1";
 const LINEAR_URL = "https://mcp.linear.app/mcp";
+const CALENDAR_URL = "https://calendarmcp.googleapis.com/mcp/v1";
 const SCOPES =
   "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose openid";
 
@@ -89,15 +90,35 @@ const LINEAR_TOOLS = [
   },
 ];
 
-const ENTITIES = {
-  entities: [
-    {
-      id: "issue-1",
-      type: "Issue",
-      identifier: "ENG-12",
-      title: "An example",
-    },
-  ],
+/** As Linear answers over MCP: indented text, not JSON. */
+const ENTITIES_TEXT = [
+  "entities:",
+  " -",
+  "  id: issue-1",
+  "  title: An example: part 2",
+  "  identifier: ENG-12",
+  "  team:",
+  "   name: example",
+  "  entityName: Issue",
+].join("\n");
+
+const CALENDAR_TOOLS = [
+  {
+    name: "get_event",
+    inputSchema: { type: "object" },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "delete_event",
+    inputSchema: { type: "object", required: ["eventId"] },
+    annotations: { readOnlyHint: false },
+  },
+];
+
+const EVENT = {
+  id: "event-1",
+  summary: "Call",
+  start: { dateTime: "2026-12-30T20:00:00Z", timeZone: "Europe/Moscow" },
 };
 
 type FakeGoogle = {
@@ -136,6 +157,11 @@ const answerToken = (params: URLSearchParams): Response => {
   });
 };
 
+const TOOLS_BY_URL: Record<string, unknown[]> = {
+  [LINEAR_URL]: LINEAR_TOOLS,
+  [CALENDAR_URL]: CALENDAR_TOOLS,
+};
+
 const answerEntities = (id: unknown): Response | Promise<Response> => {
   if (google.labelRead === "unauthorized") {
     return json({ error: "unauthorized" }, 401);
@@ -152,7 +178,7 @@ const answerEntities = (id: unknown): Response | Promise<Response> => {
   return json({
     jsonrpc: "2.0",
     id,
-    result: { content: [{ type: "text", text: JSON.stringify(ENTITIES) }] },
+    result: { content: [{ type: "text", text: ENTITIES_TEXT }] },
   });
 };
 
@@ -180,7 +206,7 @@ const answerMcp = (
       });
     case "tools/list":
       return reply({
-        tools: request.url === LINEAR_URL ? LINEAR_TOOLS : TOOLS,
+        tools: TOOLS_BY_URL[request.url] ?? TOOLS,
       });
     case "tools/call":
       google.calls.push({
@@ -192,6 +218,11 @@ const answerMcp = (
       }
       if (message.params.name === "RetrieveEntities") {
         return answerEntities(message.id);
+      }
+      if (message.params.name === "get_event") {
+        return reply({
+          content: [{ type: "text", text: JSON.stringify(EVENT) }],
+        });
       }
       return reply({
         content: [{ type: "text", text: `${message.params.name} done` }],
@@ -218,6 +249,7 @@ const fakeFetch: typeof fetch = async (input, init) => {
       return json({});
     case MCP_URL:
     case LINEAR_URL:
+    case CALENDAR_URL:
       return answerMcp(request, body);
     default:
       throw new Error(`Unexpected request to ${request.url}`);
@@ -631,10 +663,10 @@ describe("a change that needs the user's approval", () => {
     expect(await applyActionOutcomes(messages, userId)).toEqual(messages);
     await decideIntegrationAction({ userId, actionId, decision: "approve" });
 
-    const [message] = await applyActionOutcomes(messages, userId);
-    expect(JSON.stringify(message)).toContain(
-      "After this answer the user approved it, and it was done."
-    );
+    const [reply, note] = await applyActionOutcomes(messages, userId);
+    expect(JSON.stringify(reply)).toContain("send_message done");
+    expect(JSON.stringify(note)).toContain("Gmail · send message: approved");
+    expect(JSON.stringify(note)).not.toContain("send_message done");
   });
 });
 
@@ -643,7 +675,9 @@ describe("a change in Linear", () => {
     const { found, action } = await proposeIssueChange();
 
     expect(found.tools[0]?.name).toBe("UpdateIssue");
-    expect(action.targetLabels).toEqual({ "issue-1": "ENG-12 · An example" });
+    expect(action.targetLabels).toEqual({
+      "issue-1": "ENG-12 · An example: part 2",
+    });
     expect(google.calls).toEqual([
       {
         name: "RetrieveEntities",
@@ -677,6 +711,53 @@ describe("a change in Linear", () => {
     },
     15_000
   );
+});
+
+describe("a change in Calendar", () => {
+  it("names the event and sends only the stored arguments", async () => {
+    google.validTokens.add("calendar-access");
+    await db.insert(integrationConnection).values({
+      userId,
+      provider: "google_calendar",
+      sealedCredentials: sealCredentials(
+        {
+          accessToken: "calendar-access",
+          client: { clientId: "client" },
+          tokenEndpoint: "https://oauth2.googleapis.com/token",
+        },
+        { userId, provider: "google_calendar" }
+      ),
+    });
+    await findTools({
+      userId,
+      provider: "google_calendar",
+      query: "delete event",
+    });
+    const proposed = await callIntegrationTool({
+      userId,
+      chatId,
+      provider: "google_calendar",
+      toolName: "delete_event",
+      toolArguments: { eventId: "event-1" },
+    });
+    if (proposed.kind !== "awaiting_confirmation") {
+      throw new Error(`Not proposed: ${proposed.kind}`);
+    }
+
+    const decided = await decideIntegrationAction({
+      userId,
+      actionId: proposed.actionId,
+      decision: "approve",
+    });
+
+    expect(decided?.targetLabels).toEqual({
+      "event-1": "Call · 30 декабря 2026, 23:00",
+    });
+    expect(google.calls).toEqual([
+      { name: "get_event", arguments: { eventId: "event-1" } },
+      { name: "delete_event", arguments: { eventId: "event-1" } },
+    ]);
+  });
 });
 
 describe("an ended access", () => {

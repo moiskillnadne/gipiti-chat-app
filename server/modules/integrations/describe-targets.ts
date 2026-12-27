@@ -1,6 +1,7 @@
 import type { CallToolResult } from "@ai-sdk/mcp";
 import { z } from "zod/v4";
 import type { IntegrationTool } from "@/server/db/schema";
+import { parseLinearText } from "@/server/modules/integrations/parse-linear-answer";
 import { INVISIBLE_PATTERN } from "@/server/modules/integrations/tool-definitions";
 
 /**
@@ -58,7 +59,7 @@ const entitySchema = z.object({
   name: z.string().nullish(),
 });
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const idOf = (value: unknown): string | null =>
@@ -106,32 +107,54 @@ export const collectLinearReferences = (
   return [...references.values()].slice(0, MAX_REFERENCES);
 };
 
-const parseEntities = (text: string): unknown[] | null => {
-  if (text.length > MAX_ANSWER_CHARS) {
-    return null;
-  }
+export const parseJson = (text: string): unknown => {
   try {
-    return answerSchema.safeParse(JSON.parse(text)).data?.entities ?? null;
+    return JSON.parse(text);
   } catch {
-    // A note beside the data, not the data.
     return null;
   }
 };
 
+const entitiesIn = (value: unknown): unknown[] | null =>
+  answerSchema.safeParse(value).data?.entities ?? null;
+
+/** The text blocks of an answer, leaving out an unreadably large one. */
+export const textsOf = (answer: CallToolResult): string[] => {
+  const content: unknown = "content" in answer ? answer.content : undefined;
+
+  return (Array.isArray(content) ? content : []).flatMap((item: unknown) =>
+    isRecord(item) &&
+    typeof item.text === "string" &&
+    item.text.length <= MAX_ANSWER_CHARS
+      ? [item.text]
+      : []
+  );
+};
+
 /**
- * The entities of the first text block that has them. The whole text is read:
- * cutting it, as for the model, would break the JSON.
+ * The entities of an answer: its structured content, else the first text block
+ * that is JSON, else the first in Linear's own text format. The whole text is
+ * read: cutting it, as for the model, would break it.
  */
-const entitiesOf = (answer: CallToolResult): unknown[] => {
+const entitiesOf = (answer: CallToolResult, maxEntities: number): unknown[] => {
   if ("isError" in answer && answer.isError === true) {
     return [];
   }
-  const content: unknown = "content" in answer ? answer.content : undefined;
-  for (const item of Array.isArray(content) ? content : []) {
-    const entities =
-      isRecord(item) && typeof item.text === "string"
-        ? parseEntities(item.text)
-        : null;
+  const structured = entitiesIn(
+    "structuredContent" in answer ? answer.structuredContent : undefined
+  );
+  if (structured) {
+    return structured;
+  }
+  const texts = textsOf(answer);
+  for (const text of texts) {
+    const entities = entitiesIn(parseJson(text));
+    if (entities) {
+      return entities;
+    }
+  }
+  for (const text of texts) {
+    const entities = parseLinearText(text, maxEntities);
     if (entities) {
       return entities;
     }
@@ -141,7 +164,7 @@ const entitiesOf = (answer: CallToolResult): unknown[] => {
 };
 
 /** One line without invisible characters, bounded. */
-const cleanLabel = (text: string): string => {
+export const cleanLabel = (text: string): string => {
   const line = text
     .replace(WHITESPACE_PATTERN, " ")
     .replace(INVISIBLE_PATTERN, "")
@@ -216,5 +239,17 @@ export const describeLinearTargets: TargetDescriber = async ({
   }
   const answer = await read(READ_TOOL_NAME, { entities: references });
 
-  return readLinearLabels(entitiesOf(answer), references);
+  const entities = entitiesOf(answer, references.length);
+  const labels = readLinearLabels(entities, references);
+  const labelCount = Object.keys(labels).length;
+  if (labelCount < references.length) {
+    // Counts only: ids, titles and names are the user's data.
+    console.warn("[integrations] targets left without a name", {
+      asked: references.length,
+      read: entities.length,
+      named: labelCount,
+    });
+  }
+
+  return labels;
 };
