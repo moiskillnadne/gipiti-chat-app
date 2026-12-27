@@ -189,6 +189,13 @@ const NAMING_FIELDS: Readonly<Record<string, readonly string[]>> = {
 };
 const DEFAULT_NAMING_FIELDS = ["name"];
 const ALL_NAMING_FIELDS = ["identifier", "title", "name"] as const;
+/**
+ * Fields a kind has beside those that name it: a project has a number of its
+ * own ("P-ENG-1"). They are never shown.
+ */
+const OTHER_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  Project: ["identifier"],
+};
 
 /**
  * "ENG-12 · Title" for an issue. A name that is not unique (a user, a project)
@@ -199,8 +206,9 @@ const labelOf = (
   { type, id }: EntityReference
 ): string => {
   const fields = NAMING_FIELDS[type] ?? DEFAULT_NAMING_FIELDS;
+  const known = [...fields, ...(OTHER_FIELDS[type] ?? [])];
   const isForeign = ALL_NAMING_FIELDS.some(
-    (field) => !fields.includes(field) && typeof entity[field] === "string"
+    (field) => !known.includes(field) && typeof entity[field] === "string"
   );
   const values = fields.map((field) =>
     cleanLabel(entity[field as (typeof ALL_NAMING_FIELDS)[number]] ?? "")
@@ -234,7 +242,8 @@ export const readLinearLabels = (
       const entity = found.find(
         (candidate) =>
           (candidate.entityName ?? candidate.type) === type &&
-          (candidate.id === id || candidate.identifier === id)
+          (candidate.id === id ||
+            (type === "Issue" && candidate.identifier === id))
       );
       const label = entity ? labelOf(entity, reference) : "";
 
