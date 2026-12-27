@@ -84,6 +84,18 @@ describe("ActionArguments", () => {
     expect(html.indexOf("Задача")).toBeLessThan(html.indexOf("Статус"));
   });
 
+  it("names an event by its id argument, and no other equal text", () => {
+    const html = renderToStaticMarkup(
+      createElement(ActionArguments, {
+        values: { eventId: "event-1", description: "event-1" },
+        labels: { "event-1": "Call · 30 декабря 2026, 23:00" },
+      })
+    );
+
+    expect(html).toContain(">Call · 30 декабря 2026, 23:00</dd>");
+    expect(html).toContain(">event-1</dd>");
+  });
+
   it("labels the fields of a calendar event as Google names them", () => {
     const html = renderToStaticMarkup(
       createElement(ActionArguments, {

@@ -107,3 +107,19 @@ export const formatArgumentValue = (
     2
   );
 };
+
+/**
+ * Arguments whose plain string is an id. Only these take a name: any other text
+ * that happens to equal an id is shown as it is.
+ */
+const ID_ARGUMENTS = new Set(["eventId"]);
+
+export const formatArgument = (
+  name: string,
+  value: unknown,
+  labels: Record<string, string>,
+  texts: ArgumentTexts
+): string =>
+  ID_ARGUMENTS.has(name) && typeof value === "string"
+    ? (labelOf(value, labels) ?? formatArgumentValue(value, labels, texts))
+    : formatArgumentValue(value, labels, texts);

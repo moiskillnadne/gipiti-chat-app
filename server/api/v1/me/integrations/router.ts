@@ -8,7 +8,10 @@ import { isIntegrationsEnabledForUser } from "@/server/http/is-integrations-enab
 import { checkIntegrationConnectRateLimit } from "@/server/http/rate-limit";
 import { isUuid } from "@/server/modules/api-keys/is-uuid";
 import { isIntegrationProviderId } from "@/server/modules/integrations/catalog";
-import { decideIntegrationAction } from "@/server/modules/integrations/decide-action";
+import {
+  decideIntegrationAction,
+  InvalidChoiceError,
+} from "@/server/modules/integrations/decide-action";
 import { disconnectIntegration } from "@/server/modules/integrations/disconnect-integration";
 import { getIntegrationAccess } from "@/server/modules/integrations/get-integration-access";
 import { listIntegrations } from "@/server/modules/integrations/list-integrations";
@@ -105,13 +108,23 @@ export const meIntegrationsRouter = {
             });
           }
         }
-        const action = isUuid(input.actionId)
-          ? await decideIntegrationAction({
+        const decide = async () => {
+          try {
+            return await decideIntegrationAction({
               userId,
               actionId: input.actionId,
               decision: input.decision,
-            })
-          : null;
+              choice: input.choice,
+              promptId: input.promptId,
+            });
+          } catch (error) {
+            if (error instanceof InvalidChoiceError) {
+              throw errors.BAD_REQUEST();
+            }
+            throw error;
+          }
+        };
+        const action = isUuid(input.actionId) ? await decide() : null;
         if (!action) {
           throw errors.NOT_FOUND();
         }

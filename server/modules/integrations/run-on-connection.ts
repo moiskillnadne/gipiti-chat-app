@@ -5,6 +5,7 @@ import {
 } from "@/server/modules/integrations/access-token";
 import { getIntegrationProvider } from "@/server/modules/integrations/catalog";
 import {
+  failureNumbersOf,
   IntegrationError,
   isUnauthorized,
   toIntegrationError,
@@ -56,6 +57,7 @@ export const runOnConnection = async <T>(
         provider: connection.provider,
         connectionId: connection.id,
         code: failure.code,
+        ...failureNumbersOf(error),
         errorName: error instanceof Error ? error.name : "unknown",
       });
     }

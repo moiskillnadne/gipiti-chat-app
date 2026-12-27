@@ -86,7 +86,41 @@ export const integrationActionInputSchema = z.object({
 export const integrationDecisionInputSchema =
   integrationActionInputSchema.extend({
     decision: z.enum(["approve", "deny"]),
+    choice: z.string().max(64).optional().meta({
+      description:
+        "With `approve`, while the action has a `servicePrompt`: the `value` of the picked choice.",
+    }),
+    promptId: z.string().max(64).optional().meta({
+      description:
+        "The `id` of the `servicePrompt` the choice was made for. When the question has changed since, nothing is sent.",
+    }),
   });
+
+export const KNOWN_INTEGRATION_FAILURE_REASONS = [
+  "unsupported_prompt",
+] as const;
+
+export const integrationServicePromptSchema = z.object({
+  id: z.string(),
+  message: z.string().meta({
+    description: "The service's own words. Show as plain text.",
+  }),
+  title: z.string().nullable(),
+  description: z.string().nullable(),
+  choices: z
+    .array(
+      z.object({
+        value: z.string(),
+        label: z.string(),
+        isLasting: z.boolean().meta({
+          description: "The service remembers it and will not ask again.",
+        }),
+      })
+    )
+    .meta({
+      description: "Approvals only. Declining is the `deny` decision.",
+    }),
+});
 
 export const integrationActionSchema = z.object({
   id: z.uuid(),
@@ -99,6 +133,14 @@ export const integrationActionSchema = z.object({
   targetLabels: z.record(z.string(), z.string()).optional().meta({
     description:
       "Names of what ids in `arguments` point at, by id, as the service answered. For display only; absent when unknown.",
+  }),
+  servicePrompt: integrationServicePromptSchema.optional().meta({
+    description:
+      "While `pending`: the service asked this before making the change, and waits for one of its choices.",
+  }),
+  failureReason: openEnum(KNOWN_INTEGRATION_FAILURE_REASONS).optional().meta({
+    description:
+      "`unsupported_prompt`: the service asked for something that cannot be shown.",
   }),
   state: openEnum(KNOWN_INTEGRATION_ACTION_STATES).meta({
     description:

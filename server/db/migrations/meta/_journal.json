@@ -491,6 +491,13 @@
       "when": 1798362773034,
       "tag": "0069_integration_target_labels",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1798366057849,
+      "tag": "0070_integration_service_prompt",
+      "breakpoints": true
     }
   ]
 }
