@@ -8034,7 +8034,7 @@
                 "schema": {
                   "properties": {
                     "authorizationUrl": {
-                      "description": "The service's consent screen. Open it in the browser that holds the session: the user comes back to `/integrations`.",
+                      "description": "The service's consent screen. Open it in the browser that holds the session: the user comes back to `/account/integrations`.",
                       "format": "uri",
                       "type": "string"
                     }

@@ -47,7 +47,7 @@ export function InlineFactEditor(props: FactEditorProps) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape cancels from any field of the form
     <form
-      className="my-2 flex flex-col gap-4 rounded-[16px] border border-rule bg-card p-4 shadow-[0_4px_16px_-8px_rgba(20,22,26,0.08)]"
+      className="m-2 flex flex-col gap-4 rounded-[12px] border border-rule-strong bg-card p-3 shadow-[0_4px_16px_-8px_rgba(20,22,26,0.08)]"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           props.onCancel();

@@ -30,11 +30,16 @@ export default async function OperationsPage({
     loadSpendingMinorUnits(user.id),
   ]);
   const t = await getTranslations("account.operations");
+  const tSpending = await getTranslations("account.spending");
 
   return (
     <div className="flex flex-col gap-5 lg:gap-7">
       <SectionHeader
-        back={{ href: buildBackHref(month), label: t("back") }}
+        back={{
+          href: buildBackHref(month),
+          label: t("back"),
+          parent: tSpending("title"),
+        }}
         title={t("title")}
       />
       <OperationsList

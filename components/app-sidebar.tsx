@@ -1,6 +1,6 @@
 "use client";
 
-import { Library, Plug } from "lucide-react";
+import { Library } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { User } from "next-auth";
@@ -27,28 +27,25 @@ type AppSidebarProps = {
   /** These three come from the server, which knows what is on for the user. */
   userNav: ReactNode;
   deleteAllChats: ReactNode;
-  memoryNavItem?: ReactNode;
-  /** Shows the way to the page where services are connected. */
-  isIntegrationsEnabled?: boolean;
+  memoryFlag?: ReactNode;
 };
 
 export function AppSidebar({
   user,
   userNav,
   deleteAllChats,
-  isIntegrationsEnabled = false,
-  memoryNavItem,
+  memoryFlag,
 }: AppSidebarProps) {
   const t = useTranslations("chat.sidebar");
   const tProjects = useTranslations("projects");
   const tPrompts = useTranslations("promptLibrary");
-  const tIntegrations = useTranslations("integrations");
   const router = useRouter();
   const { setOpenMobile } = useSidebar();
   const openNewChat = useNewChat();
 
   return (
     <MemoryFlagProvider>
+      {user ? memoryFlag : null}
       <Sidebar className="group-data-[side=left]:border-r-0">
         <SidebarHeader className="px-3 pt-4 pb-2">
           <div className="flex items-center justify-between">
@@ -101,21 +98,6 @@ export function AppSidebar({
                 <span>{tPrompts("managePrompts")}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
-            {isIntegrationsEnabled ? (
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  className="h-9 gap-2.5 rounded-sm px-3 text-[13px] text-ink-2 hover:bg-paper-3 hover:text-ink"
-                  onClick={() => {
-                    setOpenMobile(false);
-                    router.push("/integrations");
-                  }}
-                >
-                  <Plug className="size-3.5" />
-                  <span>{tIntegrations("title")}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ) : null}
-            {user ? memoryNavItem : null}
           </SidebarMenu>
         </div>
 

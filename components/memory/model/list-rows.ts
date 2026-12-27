@@ -24,6 +24,13 @@ const overlay = (
     ? { isEnabled: open.isEnabled, factCount: open.factCount }
     : { isEnabled: state.isEnabled, factCount: state.factCount };
 
+/**
+ * Whether a project's memory has anything to show: the API lists every project,
+ * the account's «Память проектов» only those with facts or switched off.
+ */
+export const hasOwnMemory = ({ factCount, isEnabled }: MemoryRow): boolean =>
+  factCount > 0 || !isEnabled;
+
 export const buildMemoryList = (
   memories: MemoriesDto,
   projects: readonly ProjectDto[],

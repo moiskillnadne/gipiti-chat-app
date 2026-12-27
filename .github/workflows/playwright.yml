@@ -7,7 +7,7 @@ on:
 
 jobs:
   test:
-    timeout-minutes: 30
+    timeout-minutes: 45
     runs-on: ubuntu-24.04
 
     services:
@@ -42,6 +42,11 @@ jobs:
       FLAGS_SECRET: LbcB1zHcIoyxn8-OSvaY1DkC8TjffBDjRtFQVzvpC5w
       # A made-up terminal id for the widget payload of tests/e2e/payments.test.ts; nothing calls the provider.
       CLOUDPAYMENTS_PUBLIC_ID: pk_e2e_test_only_not_a_real_terminal
+      # Made-up values, so that tests/e2e/account-integrations.test.ts is offered the services.
+      # No test presses "connect", so nothing is asked of Google or Linear.
+      INTEGRATIONS_ENCRYPTION_KEY: ZTJlLXRlc3Qtb25seS1rZXktbm90LWEtc2VjcmV0ISE=
+      GOOGLE_MCP_CLIENT_ID: e2e-test-only-not-a-real-client
+      GOOGLE_MCP_CLIENT_SECRET: e2e-test-only-not-a-real-secret
 
     steps:
       - uses: actions/checkout@v4

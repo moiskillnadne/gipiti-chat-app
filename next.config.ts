@@ -42,6 +42,18 @@ const nextConfig: NextConfig = {
         destination: "https://gipiti.ru/:path*",
         permanent: true,
       },
+      // Old addresses of two screens that are sections of the account now.
+      // Temporary: both are still behind flags. The query is kept.
+      {
+        source: "/memory",
+        destination: "/account/memory",
+        permanent: false,
+      },
+      {
+        source: "/integrations",
+        destination: "/account/integrations",
+        permanent: false,
+      },
       // Sonar Pro and Sonar Reasoning Pro are hidden (the gateway now serves
       // them as plain Sonar), so their landings were removed.
       {

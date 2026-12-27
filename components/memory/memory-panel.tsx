@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
-import Link from "next/link";
+import { Brain, Folder } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { SettingsGroup } from "@/app/account/_components/settings-group";
+import { SettingsRow } from "@/app/account/_components/settings-row";
 import type {
   MemoryDto,
   MemoryFactDto,
@@ -25,7 +26,11 @@ import {
   useMemoryActions,
 } from "./hooks/use-memory-actions";
 import { MemorySwitch } from "./memory-switch";
-import { getMemoryHref, type MemoryProjectId } from "./model/scope";
+import {
+  getMemoryHref,
+  MEMORY_PROJECTS_HREF,
+  type MemoryProjectId,
+} from "./model/scope";
 
 type MemoryPanelProps = {
   projectId: MemoryProjectId;
@@ -35,7 +40,11 @@ type MemoryPanelProps = {
   /** Where a fact may be moved to. */
   projects: ProjectDto[];
   accountFactCount: number;
+  /** How many projects have a memory. */
+  projectCount: number;
   now: Date;
+  /** Called after every write of the memory. */
+  onChanged: () => void;
 };
 
 type Edited = { fact: MemoryFactDto; index: number; isGone: boolean };
@@ -46,10 +55,12 @@ export function MemoryPanel({
   facts,
   projects,
   accountFactCount,
+  projectCount,
   now,
+  onChanged,
 }: MemoryPanelProps) {
   const t = useTranslations("memory");
-  const actions = useMemoryActions(projectId, memory);
+  const actions = useMemoryActions(projectId, memory, onChanged);
   const isNarrow = useIsNarrow();
   // The fact as the editor was opened on it, kept if it leaves the memory.
   const [edited, setEdited] = useState<Edited | null>(null);
@@ -133,28 +144,32 @@ export function MemoryPanel({
 
   return (
     <>
-      <MemorySwitch
-        isOn={memory.isEnabled}
-        isPending={isSwitching}
-        isProject={projectId !== null}
-        onChange={toggle}
-      />
-      {projectId && accountFactCount > 0 ? (
-        <Link
-          className="flex min-h-12 items-center gap-3 rounded-[14px] bg-paper-2 px-3.5 py-2 text-ink-2 text-sm hover:bg-paper-3"
-          href={getMemoryHref(null)}
-        >
-          <span className="flex-1">
-            {t("alsoAccount", {
+      <SettingsGroup>
+        <MemorySwitch
+          isOn={memory.isEnabled}
+          isPending={isSwitching}
+          isProject={projectId !== null}
+          onChange={toggle}
+        />
+        {projectId === null && projectCount > 0 ? (
+          <SettingsRow
+            action={{ href: MEMORY_PROJECTS_HREF }}
+            icon={<Folder />}
+            label={t("projectsTitle")}
+            value={t("projectCount", { count: projectCount })}
+          />
+        ) : null}
+        {projectId && accountFactCount > 0 ? (
+          <SettingsRow
+            action={{ href: getMemoryHref(null) }}
+            icon={<Brain />}
+            label={t("alsoAccount", {
               facts: t("factCount", { count: accountFactCount }),
             })}
-          </span>
-          <ChevronRight aria-hidden="true" className="size-4" />
-        </Link>
-      ) : null}
-      {/* One field: under the switch on a desktop, pinned at the bottom on a phone. */}
+          />
+        ) : null}
+      </SettingsGroup>
       <AddFactForm
-        className="max-md:-mx-1 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:order-last max-md:mt-auto max-md:bg-paper max-md:pt-2 max-md:pb-[max(1.375rem,env(safe-area-inset-bottom))]"
         factCount={facts.length}
         limit={memory.limit}
         onAdd={actions.add}

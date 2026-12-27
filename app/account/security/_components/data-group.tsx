@@ -6,9 +6,9 @@ import { type MouseEvent, useState } from "react";
 
 import { useDeleteAllChats } from "@/components/use-delete-all-chats";
 import { useTranslations } from "@/lib/i18n/translate";
+import { ConfirmDialog } from "../../_components/confirm-dialog";
+import { NamedGroup } from "../../_components/named-group";
 import { SettingsRow } from "../../_components/settings-row";
-import { ConfirmDialog } from "./confirm-dialog";
-import { SecurityGroup } from "./security-group";
 import { useReturnFocus } from "./use-return-focus";
 
 export function DataGroup() {
@@ -39,7 +39,7 @@ export function DataGroup() {
 
   return (
     <>
-      <SecurityGroup note={t("note")} title={t("heading")}>
+      <NamedGroup note={t("note")} title={t("heading")}>
         <SettingsRow
           action={{ onClick: open }}
           hasChevron={false}
@@ -47,7 +47,7 @@ export function DataGroup() {
           isDanger
           label={tSidebar("deleteAllChats")}
         />
-      </SecurityGroup>
+      </NamedGroup>
       <ConfirmDialog
         actionLabel={tSidebar("deleteAllButton")}
         description={tSidebar("deleteAllDialogDescription")}

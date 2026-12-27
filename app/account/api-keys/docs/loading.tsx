@@ -11,7 +11,11 @@ export default function AccountApiKeysDocsLoading() {
   return (
     <div className="flex flex-col gap-4">
       <SectionHeader
-        back={{ href: "/account/api-keys", label: t("docsBack") }}
+        back={{
+          href: "/account/api-keys",
+          label: t("docsBack"),
+          parent: t("title"),
+        }}
         title={t("docsTitle")}
       />
       <div aria-hidden className="flex flex-col gap-4">

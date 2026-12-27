@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type AccountSectionContext,
   buildAccountSectionGroups,
+  type IntegrationsRowData,
   type MemoryRowData,
 } from "@/app/account/_lib/account-sections";
 import type { ApiCardData } from "@/app/subscription/_lib/load-api-card-data";
@@ -32,6 +33,7 @@ const rowsFor = (context: Partial<AccountSectionContext>) =>
     apiKeys: null,
     spending: null,
     memory: null,
+    integrations: null,
     now: new Date("2026-12-26T09:00:00.000Z"),
     t,
     ...context,
@@ -189,7 +191,7 @@ describe("buildAccountSectionGroups", () => {
     expect(row).toBeUndefined();
   });
 
-  it("puts memory above API keys and leads to its screen", () => {
+  it("puts memory above API keys and leads to its section", () => {
     // Act
     const groups = rowsFor({
       memory: memoryWith(0),
@@ -198,8 +200,8 @@ describe("buildAccountSectionGroups", () => {
 
     // Assert
     expect(groups[1]?.map(({ id }) => id)).toEqual(["memory", "apiKeys"]);
-    expect(groups[1]?.[0]?.href).toBe("/memory");
-    expect(groups[1]?.[0]?.segment).toBeNull();
+    expect(groups[1]?.[0]?.href).toBe("/account/memory");
+    expect(groups[1]?.[0]?.segment).toBe("memory");
   });
 
   it.each([
@@ -222,6 +224,88 @@ describe("buildAccountSectionGroups", () => {
   it("keeps the memory row when its list could not be read", () => {
     // Act
     const row = rowOf({ memory: { memories: null } }, "memory");
+
+    // Assert
+    expect(row?.value).toBeNull();
+  });
+
+  const integrationsWith = (
+    statuses: string[],
+    state = "available"
+  ): IntegrationsRowData => ({
+    integrations: {
+      items: statuses.map((status, index) => ({
+        provider: `service-${index}`,
+        status,
+      })),
+      access: { state },
+    } as NonNullable<IntegrationsRowData["integrations"]>,
+  });
+
+  it("has no integrations row while they are off for the user", () => {
+    // Act
+    const row = rowOf({ integrations: null }, "integrations");
+
+    // Assert
+    expect(row).toBeUndefined();
+  });
+
+  it("puts integrations between memory and API keys", () => {
+    // Act
+    const groups = rowsFor({
+      memory: memoryWith(0),
+      integrations: integrationsWith([]),
+      apiKeys: apiKeysWith({}),
+    });
+
+    // Assert
+    expect(groups[1]?.map(({ id }) => id)).toEqual([
+      "memory",
+      "integrations",
+      "apiKeys",
+    ]);
+    expect(groups[1]?.[1]?.href).toBe("/account/integrations");
+    expect(groups[1]?.[1]?.segment).toBe("integrations");
+  });
+
+  it.each([
+    [[], "available", "не подключены"],
+    [["not_connected"], "available", "не подключены"],
+    [["not_connected"], "purchase_required", "после первой оплаты"],
+    [["connected"], "purchase_required", "1 подключён"],
+    [["connected", "not_connected"], "available", "1 подключён"],
+    [["connected", "connected"], "available", "2 подключены"],
+    [new Array(5).fill("connected"), "available", "5 подключено"],
+    [new Array(11).fill("connected"), "available", "11 подключено"],
+    [new Array(21).fill("connected"), "available", "21 подключён"],
+  ])("says what is connected (%#)", (statuses, state, text) => {
+    // Arrange
+    const integrations = integrationsWith(statuses, state);
+
+    // Act
+    const row = rowOf({ integrations }, "integrations");
+
+    // Assert
+    expect(row?.value).toEqual({ text });
+  });
+
+  it("says that access ended before counting what still works", () => {
+    // Arrange
+    const integrations = integrationsWith(["connected", "needs_reauth"]);
+
+    // Act
+    const row = rowOf({ integrations }, "integrations");
+
+    // Assert
+    expect(row?.value).toEqual({
+      text: "доступ закончился",
+      tone: "danger",
+    });
+  });
+
+  it("keeps the integrations row when its list could not be read", () => {
+    // Act
+    const row = rowOf({ integrations: { integrations: null } }, "integrations");
 
     // Assert
     expect(row?.value).toBeNull();

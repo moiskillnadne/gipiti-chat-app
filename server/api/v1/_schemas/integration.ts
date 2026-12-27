@@ -75,7 +75,7 @@ export const integrationProviderInputSchema = z.object({
 export const integrationAuthorizationSchema = z.object({
   authorizationUrl: z.url().meta({
     description:
-      "The service's consent screen. Open it in the browser that holds the session: the user comes back to `/integrations`.",
+      "The service's consent screen. Open it in the browser that holds the session: the user comes back to `/account/integrations`.",
   }),
 });
 

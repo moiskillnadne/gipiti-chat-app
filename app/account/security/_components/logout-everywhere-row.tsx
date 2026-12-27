@@ -10,8 +10,8 @@ import {
 import { api } from "@/client/shared/api/orpc-client";
 import { signOutToLogin } from "@/components/sign-out-to-login";
 import { useTranslations } from "@/lib/i18n/translate";
+import { ConfirmDialog } from "../../_components/confirm-dialog";
 import { SettingsRow } from "../../_components/settings-row";
-import { ConfirmDialog } from "./confirm-dialog";
 import { useReturnFocus } from "./use-return-focus";
 
 export function LogoutEverywhereRow() {

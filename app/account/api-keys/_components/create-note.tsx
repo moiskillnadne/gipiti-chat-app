@@ -5,7 +5,7 @@ import {
   VERIFY_EMAIL_PATH,
 } from "@/app/api-keys/_lib/paths";
 import { useTranslations } from "@/lib/i18n/translate";
-import { ActionLink, TopUpAction } from "./access-links";
+import { ActionLink, TopUpAction } from "../../_components/access-links";
 
 export const CREATE_NOTE_ID = "account-api-keys-create-note";
 

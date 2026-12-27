@@ -1,30 +1,37 @@
 /** Which memory the screen shows; null is the account memory. */
 export type MemoryProjectId = string | null;
 
-export const getMemoryHref = (projectId: MemoryProjectId): string =>
-  projectId ? `/memory?project=${projectId}` : "/memory?scope=account";
+const MEMORY_PATH = "/account/memory";
 
-export type MemorySelection = {
-  projectId: MemoryProjectId;
-  /** False for bare `/memory`: a phone shows the list then. */
-  isChosen: boolean;
-};
+/** The list of the projects that have a memory. */
+export const MEMORY_PROJECTS_HREF = `${MEMORY_PATH}?view=projects`;
+
+export const getMemoryHref = (projectId: MemoryProjectId): string =>
+  projectId ? `${MEMORY_PATH}?project=${projectId}` : MEMORY_PATH;
+
+export type MemorySelection =
+  | { view: "account"; projectId: null }
+  | { view: "projects"; projectId: null }
+  | { view: "project"; projectId: string };
 
 /** Null for an address that names no one memory (`?project=` given twice). */
 export const readMemorySelection = ({
   project,
-  scope,
+  view,
 }: {
   project?: string | string[];
-  scope?: string | string[];
+  view?: string | string[];
 }): MemorySelection | null => {
   if (Array.isArray(project)) {
     return null;
   }
+  if (project !== undefined) {
+    // Ids are compared as the API writes them.
+    return { view: "project", projectId: project.toLowerCase() };
+  }
 
   return {
-    // Ids are compared as the API writes them.
-    projectId: project?.toLowerCase() ?? null,
-    isChosen: project !== undefined || scope === "account",
+    view: view === "projects" ? "projects" : "account",
+    projectId: null,
   };
 };

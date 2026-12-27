@@ -3,9 +3,8 @@ import { SessionProvider } from "next-auth/react";
 import { Suspense } from "react";
 import { AccountRedesignSwitch } from "@/app/_components/account-redesign-switch";
 import { AnalyticsIdentityLoader } from "@/app/_components/analytics-identity-loader";
-import { MemoryNavLoader } from "@/app/_components/memory-nav-loader";
+import { MemoryFlagLoader } from "@/app/_components/memory-flag-loader";
 import { SidebarAccountLink } from "@/app/account/_components/sidebar-account-link";
-import { checkIntegrationsFlag } from "@/app/integrations/_lib/check-integrations-flag";
 import { AppSidebar } from "@/components/app-sidebar";
 import { DataStreamProvider } from "@/components/data-stream-provider";
 import { DeleteAllChatsButton } from "@/components/delete-all-chats-button";
@@ -26,8 +25,11 @@ export default async function Layout({
 }: {
   children: React.ReactNode;
 }) {
-  const [session, cookieStore, headerList, isIntegrationsEnabled] =
-    await Promise.all([auth(), cookies(), headers(), checkIntegrationsFlag()]);
+  const [session, cookieStore, headerList] = await Promise.all([
+    auth(),
+    cookies(),
+    headers(),
+  ]);
   const blobReadFront = getBlobReadFront(headerList);
 
   // Daily-active marker for the admin dashboard; deduped and fire-and-forget.
@@ -65,10 +67,9 @@ export default async function Layout({
                           />
                         </Suspense>
                       }
-                      isIntegrationsEnabled={isIntegrationsEnabled}
-                      memoryNavItem={
+                      memoryFlag={
                         <Suspense fallback={null}>
-                          <MemoryNavLoader />
+                          <MemoryFlagLoader />
                         </Suspense>
                       }
                       user={session?.user}

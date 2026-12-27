@@ -19,9 +19,9 @@ export function FactRow({ fact, now, onEdit, onForget }: FactRowProps) {
   const t = useTranslations("memory");
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-1 pr-1.5">
       <button
-        className="flex min-h-[60px] min-w-0 flex-1 flex-col justify-center gap-1 rounded-[8px] py-2.5 text-left"
+        className="-outline-offset-2 flex min-h-[60px] min-w-0 flex-1 flex-col justify-center gap-1 rounded-[8px] py-2.5 pl-4 text-left"
         data-fact-edit={fact.id}
         onClick={(event) => onEdit(event.currentTarget)}
         type="button"
