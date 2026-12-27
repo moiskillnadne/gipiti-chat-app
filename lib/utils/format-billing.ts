@@ -21,9 +21,6 @@ const RU_DATE_DAY_MONTH = new Intl.DateTimeFormat("ru-RU", {
   timeZone: TIME_ZONE,
 });
 
-const MS_PER_HOUR = 1000 * 60 * 60;
-const MS_PER_DAY = MS_PER_HOUR * 24;
-
 const RU_TIME_HM = new Intl.DateTimeFormat("ru-RU", {
   hour: "2-digit",
   minute: "2-digit",
@@ -38,13 +35,6 @@ const MOSCOW_DAY_KEY = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
   timeZone: TIME_ZONE,
 });
-
-/** The Moscow calendar day as a UTC midnight, to count days between dates. */
-const toMoscowDay = (date: Date): number =>
-  Date.parse(MOSCOW_DAY_KEY.format(date));
-
-const HOUR_FORMS: RuPluralForms = ["час", "часа", "часов"];
-const DAY_FORMS: RuPluralForms = ["день", "дня", "дней"];
 
 export function formatBillingCycle(start: Date, end: Date): string {
   const startDay = MOSCOW_DAY_KEY.format(start);
@@ -95,17 +85,6 @@ export function formatRuDayMonth(date: Date): string {
   return RU_DATE_DAY_MONTH.format(date);
 }
 
-const RU_DATE_DAY_MONTH_SHORT = new Intl.DateTimeFormat("ru-RU", {
-  day: "numeric",
-  month: "short",
-  timeZone: TIME_ZONE,
-});
-
-/** Compact uppercase day + month for tags, e.g. "1 ИЮН". */
-export function formatRuDayMonthShort(date: Date): string {
-  return RU_DATE_DAY_MONTH_SHORT.format(date).replace(".", "").toUpperCase();
-}
-
 const RU_MONTH_STANDALONE = new Intl.DateTimeFormat("ru-RU", {
   month: "long",
   timeZone: TIME_ZONE,
@@ -130,43 +109,4 @@ export function pluralRu(n: number, forms: RuPluralForms): string {
     return forms[1];
   }
   return forms[2];
-}
-
-export function daysUntil(target: Date, from: Date = new Date()): number {
-  const diffMs = target.getTime() - from.getTime();
-  return Math.max(0, Math.ceil(diffMs / MS_PER_DAY));
-}
-
-export function formatRelativeRu(
-  target: Date,
-  from: Date = new Date()
-): string {
-  const diffMs = target.getTime() - from.getTime();
-  if (!Number.isFinite(diffMs) || diffMs <= 0) {
-    return "скоро";
-  }
-  if (diffMs < MS_PER_HOUR) {
-    return "менее чем через час";
-  }
-  if (diffMs < MS_PER_DAY) {
-    const hours = Math.round(diffMs / MS_PER_HOUR);
-    return `через ${hours} ${pluralRu(hours, HOUR_FORMS)}`;
-  }
-  const days = Math.ceil(diffMs / MS_PER_DAY);
-  return `через ${days} ${pluralRu(days, DAY_FORMS)}`;
-}
-
-export function formatRuDayTime(date: Date, now: Date = new Date()): string {
-  const dayDiff = (toMoscowDay(date) - toMoscowDay(now)) / MS_PER_DAY;
-
-  if (dayDiff === 0) {
-    return `сегодня · ${RU_TIME_HM.format(date)}`;
-  }
-  if (dayDiff === 1) {
-    return `завтра · ${RU_TIME_HM.format(date)}`;
-  }
-  if (dayDiff > 1 && dayDiff <= 7) {
-    return `через ${dayDiff} ${pluralRu(dayDiff, DAY_FORMS)}`;
-  }
-  return formatRuDate(date);
 }

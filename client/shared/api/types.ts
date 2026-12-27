@@ -39,13 +39,6 @@ export type TransactionListDto =
 /** A balance transaction as it arrives on the wire. */
 export type TransactionDto = TransactionListDto["items"][number];
 
-/** The per-chat spend summary of the balance page. */
-export type SpendHistoryDto =
-  ApiOutputs["me"]["billing"]["spendHistory"]["get"];
-
-/** What one recent chat cost. */
-export type ChatSpendDto = SpendHistoryDto["items"][number];
-
 /** What one month's usage cost, by type. */
 export type SpendingDto = ApiOutputs["me"]["billing"]["spending"]["get"];
 

@@ -21,8 +21,6 @@ const subscriptionIn = (state: string): SubscriptionDto =>
 
 const apiKeysWith = (overrides: Partial<ApiCardData>): ApiCardData => ({
   activeKeyCount: 2,
-  spentThisMonthText: null,
-  purchaseProgress: null,
   unmetThresholdText: null,
   ...overrides,
 });
