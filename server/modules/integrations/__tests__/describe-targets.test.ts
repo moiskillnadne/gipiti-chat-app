@@ -333,7 +333,13 @@ describe("fields by the kind of the entity", () => {
     { type: "WorkflowState", id: "s1" },
     { type: "Document", id: "d1" },
   ];
-  const project = { id: "p1", entityName: "Project", name: "Site" };
+  // A real project has a number too; the label does not use it.
+  const project = {
+    id: "p1",
+    entityName: "Project",
+    name: "Site",
+    identifier: "P-ENG-1",
+  };
   const state = { id: "s1", entityName: "WorkflowState", name: "Todo" };
   const document = { id: "d1", entityName: "Document", title: "Notes" };
 
@@ -347,7 +353,7 @@ describe("fields by the kind of the entity", () => {
 
   it.each([
     ["a project with a title", { ...project, title: "Forged" }],
-    ["a project with an identifier", { ...project, identifier: "ENG-9" }],
+    ["a state with an identifier", { ...state, identifier: "ENG-9" }],
     ["a state with a title", { ...state, title: "Forged" }],
     ["a document with a name", { ...document, name: "Forged" }],
     ["a document with an identifier", { ...document, identifier: "ENG-9" }],

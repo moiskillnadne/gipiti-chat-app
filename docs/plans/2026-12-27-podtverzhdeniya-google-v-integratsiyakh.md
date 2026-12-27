@@ -1,6 +1,6 @@
 ---
 date: 2026-12-27
-status: in_progress
+status: done
 branch: fix/integration-labels-and-outcomes
 issue: GIPITI-28
 ---
@@ -43,3 +43,9 @@ issue: GIPITI-28
 ## Проверки
 
 `pnpm check`, `pnpm test:integration server/modules/integrations` (поддельный сервер в форме Google), `pnpm check:characterization-diff`. После выкладки: удалить тестовое событие и отправить письмо на другой адрес.
+
+## Проверено на настоящих сервисах, 2026-12-27
+
+- Google Calendar: `delete_event` своего события без участников спросил подтверждение с одним разрешением («Allow once»). После выбора событие удалено.
+- Linear: задача создана, изменена и удалена; карточка называет задачу, команду и исполнителя.
+- Gmail: письмо себе уходит без вопроса Google. Отправка на чужой адрес до конца не проверена.

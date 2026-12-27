@@ -1,6 +1,6 @@
 ---
 date: 2026-12-27
-status: accepted
+status: done
 branch: feat/account-memory-integrations
 ---
 
