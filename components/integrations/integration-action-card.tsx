@@ -131,6 +131,7 @@ export const IntegrationActionCard = ({
       </div>
       {prompt ? (
         <ServiceQuestion
+          description={prompt.description}
           message={prompt.message}
           serviceName={data.serviceName}
           title={prompt.title}
@@ -174,6 +175,9 @@ export const IntegrationActionCard = ({
             >
               {t("deny")}
             </Button>
+            {prompt?.choices.some(({ isLasting }) => isLasting) ? (
+              <p className="w-full text-[12px] text-ink-3">{t("lasting")}</p>
+            ) : null}
           </div>
         ) : (
           <output

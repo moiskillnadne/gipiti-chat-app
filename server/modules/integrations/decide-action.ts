@@ -22,10 +22,7 @@ import {
 } from "@/server/modules/integrations/queries/actions";
 import { getConnectionOfUser } from "@/server/modules/integrations/queries/connections";
 import { runOnConnection } from "@/server/modules/integrations/run-on-connection";
-import {
-  isDenialChoice,
-  promptIdOf,
-} from "@/server/modules/integrations/service-prompt";
+import { promptIdOf } from "@/server/modules/integrations/service-prompt";
 import {
   cutText,
   toResultText,
@@ -110,9 +107,9 @@ const runAction = async (
  * for; without them, or for an older question, nothing is sent and the answer
  * shows the question as it is now.
  *
- * A choice that denies is not sent: the service keeps nothing of the first
- * call here, so sending it would mean calling the tool again, and the service
- * might make the change without asking.
+ * The question's refusals are not among its choices: declining is ours, and
+ * sends nothing. The service keeps nothing of the first call here, so telling
+ * it would mean calling the tool again, and it might make the change unasked.
  */
 export const decideIntegrationAction = async ({
   userId,
@@ -135,6 +132,10 @@ export const decideIntegrationAction = async ({
     current.servicePrompt?.kind === "choice" ? current.servicePrompt : null;
   let answer: PromptAnswer | null = null;
   if (decision === "approve") {
+    // An answer to an older question is not looked at.
+    if (question && promptId !== promptIdOf(question)) {
+      return current;
+    }
     if (
       choice !== undefined &&
       !question?.choices.some(({ value }) => value === choice)
@@ -142,21 +143,20 @@ export const decideIntegrationAction = async ({
       throw new InvalidChoiceError();
     }
     if (question) {
-      if (choice === undefined || promptId !== promptIdOf(question)) {
+      if (choice === undefined || promptId === undefined) {
         return current;
       }
       answer = { choice, promptId };
     }
   }
 
-  const isDenied =
-    decision === "deny" || (answer !== null && isDenialChoice(answer.choice));
   const decided = await decideAction({
     userId,
     actionId,
-    status: isDenied ? "denied" : "running",
+    status: decision === "approve" ? "running" : "denied",
+    servicePrompt: current.servicePrompt,
   });
-  if (decided && !isDenied) {
+  if (decided && decision === "approve") {
     await runAction(decided, answer);
   }
 

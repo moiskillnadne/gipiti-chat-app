@@ -106,7 +106,20 @@ export const integrationServicePromptSchema = z.object({
     description: "The service's own words. Show as plain text.",
   }),
   title: z.string().nullable(),
-  choices: z.array(z.object({ value: z.string(), label: z.string() })),
+  description: z.string().nullable(),
+  choices: z
+    .array(
+      z.object({
+        value: z.string(),
+        label: z.string(),
+        isLasting: z.boolean().meta({
+          description: "The service remembers it and will not ask again.",
+        }),
+      })
+    )
+    .meta({
+      description: "Approvals only. Declining is the `deny` decision.",
+    }),
 });
 
 export const integrationActionSchema = z.object({

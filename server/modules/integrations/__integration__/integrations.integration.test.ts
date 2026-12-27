@@ -28,7 +28,10 @@ import {
 import { disconnectIntegration } from "@/server/modules/integrations/disconnect-integration";
 import { findTools } from "@/server/modules/integrations/find-tools";
 import { finishConnection } from "@/server/modules/integrations/finish-connection";
-import { getActionOfUser } from "@/server/modules/integrations/queries/actions";
+import {
+  decideAction,
+  getActionOfUser,
+} from "@/server/modules/integrations/queries/actions";
 import { getConnectionOfUser } from "@/server/modules/integrations/queries/connections";
 import { promptIdOf } from "@/server/modules/integrations/service-prompt";
 import { startConnection } from "@/server/modules/integrations/start-connection";
@@ -130,7 +133,7 @@ type FakeGoogle = {
   validTokens: Set<string>;
   grantedScopes: string;
   refreshAnswer: "ok" | "invalid_grant";
-  mcpBehaviour: "ok" | "lost_after_send";
+  mcpBehaviour: "ok" | "lost_after_send" | "asks_old_way";
   labelRead: "ok" | "fails" | "hangs" | "unauthorized";
   tokenRequests: URLSearchParams[];
   revocations: URLSearchParams[];
@@ -172,6 +175,8 @@ type FakeApproval = {
   isAsked: boolean;
   message: string;
   form: Record<string, unknown>;
+  /** Replaces the parts of the request for input. */
+  request: Record<string, unknown>;
   /** Every `tools/call` of the change, as received. */
   requests: {
     answer: unknown;
@@ -226,7 +231,8 @@ const answerChange = (
         inputRequests: {
           approval_choice: {
             method: "elicitation/create",
-            params: {
+            ...approval.request,
+            params: approval.request.params ?? {
               mode: "form",
               message: approval.message,
               requestedSchema: {
@@ -352,6 +358,9 @@ const answerMcp = (
       });
       if (google.mcpBehaviour === "lost_after_send") {
         throw new TypeError("connection lost");
+      }
+      if (google.mcpBehaviour === "asks_old_way") {
+        return reply({ resultType: "input_required", requestState: "s" });
       }
       if (message.params.name === "RetrieveEntities") {
         return answerEntities(message.id);
@@ -535,6 +544,7 @@ beforeEach(async () => {
     isAsked: true,
     message: QUESTION,
     form: { approval_choice: CHOICE },
+    request: {},
     requests: [],
     otherCapabilities: [],
     executed: 0,
@@ -915,7 +925,9 @@ describe("a change in Calendar", () => {
 
     expect(decided).toMatchObject({
       status: "succeeded",
-      targetLabels: { "event-1": "Call · 30 декабря 2026, 23:00" },
+      targetLabels: {
+        "event-1": "Call · 30 декабря 2026, 23:00 (Europe/Moscow)",
+      },
     });
     expect(google.calls).toEqual([
       { name: "get_event", arguments: { eventId: "event-1" } },
@@ -1010,36 +1022,92 @@ describe("a question of the service", () => {
     expect(approval.requests).toHaveLength(1);
   });
 
+  it("is not decided by a press that read an older one", async () => {
+    const actionId = await proposeDeletion();
+    await askFor(actionId);
+
+    const claimed = await decideAction({
+      userId,
+      actionId,
+      status: "running",
+      servicePrompt: null,
+    });
+
+    expect(claimed).toBeNull();
+  });
+
+  it.each([
+    [
+      "a form at an address",
+      { params: { mode: "url", message: "?", url: "https://x.test" } },
+    ],
+    ["another method", { method: "sampling/createMessage" }],
+    [
+      "a schema that is no object",
+      {
+        params: {
+          mode: "form",
+          message: "?",
+          requestedSchema: { type: "string" },
+        },
+      },
+    ],
+  ])("fails for %s, which the library refuses", async (_case, request) => {
+    approval.request = request;
+    const actionId = await proposeDeletion();
+
+    const action = await approve(actionId);
+
+    expect(action).toMatchObject({
+      status: "failed",
+      servicePrompt: { kind: "unsupported" },
+    });
+    expect(approval.executed).toBe(0);
+  });
+
+  it("fails when a server of the older protocol asks", async () => {
+    await connectGmail(userId);
+    const actionId = await proposeEmail(userId, chatId);
+    google.mcpBehaviour = "asks_old_way";
+
+    const action = await decideIntegrationAction({
+      userId,
+      actionId,
+      decision: "approve",
+    });
+
+    expect(action).toMatchObject({
+      status: "failed",
+      servicePrompt: { kind: "unsupported" },
+    });
+  });
+
   it("takes no choice it did not offer", async () => {
     const actionId = await proposeDeletion();
     const promptId = await askFor(actionId);
 
-    await expect(
-      approve(actionId, "ALLOW_EVERYTHING", promptId)
-    ).rejects.toBeInstanceOf(InvalidChoiceError);
+    for (const choice of ["ALLOW_EVERYTHING", "DENY_ONCE"]) {
+      await expect(approve(actionId, choice, promptId)).rejects.toBeInstanceOf(
+        InvalidChoiceError
+      );
+    }
     expect(approval.requests).toHaveLength(1);
   });
 
-  it.each(["choice", "button"])(
-    "can be declined by the %s, and nothing more is sent",
-    async (way) => {
-      const actionId = await proposeDeletion();
-      const promptId = await askFor(actionId);
+  it("is declined by our button, and nothing more is sent", async () => {
+    const actionId = await proposeDeletion();
+    await askFor(actionId);
 
-      const action =
-        way === "choice"
-          ? await approve(actionId, "DENY_ONCE", promptId)
-          : await decideIntegrationAction({
-              userId,
-              actionId,
-              decision: "deny",
-            });
+    const action = await decideIntegrationAction({
+      userId,
+      actionId,
+      decision: "deny",
+    });
 
-      expect(action?.status).toBe("denied");
-      expect(approval.requests).toHaveLength(1);
-      expect(approval.executed).toBe(0);
-    }
-  );
+    expect(action?.status).toBe("denied");
+    expect(approval.requests).toHaveLength(1);
+    expect(approval.executed).toBe(0);
+  });
 
   it("fails when it asks for something that cannot be shown", async () => {
     approval.form = { password: { type: "string" } };

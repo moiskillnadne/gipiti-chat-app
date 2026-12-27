@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { db } from "@/server/db/connection";
 import { type IntegrationAction, integrationAction } from "@/server/db/schema";
 import type { ServicePrompt } from "@/server/modules/integrations/service-prompt";
@@ -67,11 +67,15 @@ export const decideAction = async ({
   userId,
   actionId,
   status,
+  servicePrompt,
 }: {
   userId: string;
   actionId: string;
   status: "running" | "denied";
+  /** The question as it was read: a newer one is not decided by this answer. */
+  servicePrompt: ServicePrompt | null;
 }): Promise<IntegrationAction | null> => {
+  const question = servicePrompt ? JSON.stringify(servicePrompt) : null;
   const now = new Date();
   const [row] = await db
     .update(integrationAction)
@@ -81,7 +85,8 @@ export const decideAction = async ({
         eq(integrationAction.id, actionId),
         eq(integrationAction.userId, userId),
         eq(integrationAction.status, "pending"),
-        gt(integrationAction.expiresAt, now)
+        gt(integrationAction.expiresAt, now),
+        sql`${integrationAction.servicePrompt} IS NOT DISTINCT FROM ${question}::jsonb`
       )
     )
     .returning();
@@ -97,7 +102,7 @@ export const finishAction = async (
 ): Promise<void> => {
   await db
     .update(integrationAction)
-    .set({ status, resultSummary, servicePrompt })
+    .set({ status, resultSummary, servicePrompt, finishedAt: new Date() })
     .where(
       and(
         eq(integrationAction.id, actionId),

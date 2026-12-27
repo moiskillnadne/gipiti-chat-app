@@ -5,7 +5,8 @@ import {
   toIntegrationError,
 } from "@/server/modules/integrations/integration-error";
 import {
-  isDenialChoice,
+  describePromptShape,
+  isLastingChoice,
   promptIdOf,
   readServicePrompt,
   type ServiceQuestion,
@@ -33,16 +34,81 @@ const params = (
 });
 
 describe("readServicePrompt", () => {
-  it("keeps the question and the choices in the service's order", () => {
-    expect(readServicePrompt(params())).toEqual({
-      kind: "choice",
-      message: "GIPITI wants to **delete** an event",
-      title: "Do you want to allow it?",
-      choices: [
-        { value: "ALLOW_ONCE", label: "Allow once" },
-        { value: "DENY_ONCE", label: "Don't allow" },
-      ],
-    });
+  const question = {
+    kind: "choice",
+    message: "GIPITI wants to **delete** an event",
+    title: "Do you want to allow it?",
+    description: null,
+    choices: [{ value: "ALLOW_ONCE", label: "Allow once" }],
+  };
+
+  it("keeps the question and its approvals only", () => {
+    expect(readServicePrompt(params())).toEqual(question);
+  });
+
+  it.each(["oneOf", "anyOf"])("reads choices given as %s", (keyword) => {
+    const options = [
+      { const: "ALLOW_ONCE", title: "Allow once" },
+      { const: "DENY_ONCE", title: "Don't allow" },
+    ];
+
+    expect(
+      readServicePrompt(
+        params(
+          {},
+          {
+            approval_choice: {
+              type: "string",
+              title: field.title,
+              description: "About the choice",
+              [keyword]: options,
+            },
+          }
+        )
+      )
+    ).toEqual({ ...question, description: "About the choice" });
+  });
+
+  it.each(["APPROVE", "accept_once", "ALLOW_TOOL_ALWAYS"])(
+    "takes %s as an approval",
+    (value) => {
+      const prompt = readServicePrompt(
+        params({}, { approval_choice: { enum: [value] } })
+      );
+
+      expect(prompt).toMatchObject({ choices: [{ value }] });
+    }
+  );
+
+  it.each([
+    "DENY",
+    "Decline_once",
+    "REJECT",
+    "DISALLOW",
+    "BLOCK",
+    "CANCEL",
+    "NO",
+    "NEVER",
+  ])("takes %s as a refusal, which is not offered", (value) => {
+    const prompt = readServicePrompt(
+      params({}, { approval_choice: { enum: ["ALLOW", value] } })
+    );
+
+    expect(prompt).toMatchObject({ choices: [{ value: "ALLOW" }] });
+  });
+
+  it("logs the shape of a question without its words", () => {
+    const shape = describePromptShape(
+      params({ message: "secret" }, { approval_choice: field })
+    );
+
+    expect(shape).toEqual([
+      {
+        name: "approval_choice",
+        type: "string",
+        values: ["ALLOW_ONCE", "DENY_ONCE"],
+      },
+    ]);
   });
 
   it.each([
@@ -50,10 +116,22 @@ describe("readServicePrompt", () => {
     ["another field", params({}, { reason: { type: "string" } })],
     ["no choices", params({}, { approval_choice: { type: "string" } })],
     ["an empty list", params({}, { approval_choice: { enum: [] } })],
-    ["a choice twice", params({}, { approval_choice: { enum: ["A", "A"] } })],
+    ["only refusals", params({}, { approval_choice: { enum: ["DENY"] } })],
+    [
+      "a choice of no known meaning",
+      params({}, { approval_choice: { enum: ["ALLOW", "LATER"] } }),
+    ],
+    [
+      "a word that only begins like one",
+      params({}, { approval_choice: { enum: ["NOTIFY"] } }),
+    ],
+    [
+      "a choice twice",
+      params({}, { approval_choice: { enum: ["ALLOW", "ALLOW"] } }),
+    ],
     [
       "a value with an invisible character",
-      params({}, { approval_choice: { enum: ["A\u200B"] } }),
+      params({}, { approval_choice: { enum: ["ALLOW\u200B"] } }),
     ],
     ["a question too long to show", params({ message: "x".repeat(4001) })],
     [
@@ -72,20 +150,20 @@ describe("readServicePrompt", () => {
   });
 
   it("gives another id to another question or choice", () => {
-    const question = readServicePrompt(params()) as ServiceQuestion;
+    const asked = readServicePrompt(params()) as ServiceQuestion;
 
-    expect(promptIdOf(question)).toBe(promptIdOf({ ...question }));
-    expect(promptIdOf({ ...question, message: "Other" })).not.toBe(
-      promptIdOf(question)
+    expect(promptIdOf(asked)).toBe(promptIdOf({ ...asked }));
+    expect(promptIdOf({ ...asked, message: "Other" })).not.toBe(
+      promptIdOf(asked)
     );
-    expect(
-      promptIdOf({ ...question, choices: question.choices.slice(0, 1) })
-    ).not.toBe(promptIdOf(question));
+    expect(promptIdOf({ ...asked, choices: asked.choices.slice(1) })).not.toBe(
+      promptIdOf(asked)
+    );
   });
 
-  it("tells a denying choice from an allowing one", () => {
-    expect(isDenialChoice("DENY_ONCE")).toBe(true);
-    expect(isDenialChoice("ALLOW_TOOL_ALWAYS")).toBe(false);
+  it("tells a lasting approval", () => {
+    expect(isLastingChoice("ALLOW_TOOL_ALWAYS")).toBe(true);
+    expect(isLastingChoice("ALLOW_ONCE")).toBe(false);
   });
 });
 

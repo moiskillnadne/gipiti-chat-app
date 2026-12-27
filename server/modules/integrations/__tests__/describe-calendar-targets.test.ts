@@ -42,7 +42,9 @@ describe("describeCalendarTargets", () => {
       sendUpdates: "all",
     });
 
-    expect(labels).toEqual({ event1: "Call · 30 декабря 2026, 23:00" });
+    expect(labels).toEqual({
+      event1: "Call · 30 декабря 2026, 23:00 (Europe/Moscow)",
+    });
     expect(read).toHaveBeenCalledWith("get_event", {
       eventId: "event1",
       calendarId: "primary",
@@ -61,6 +63,21 @@ describe("describeCalendarTargets", () => {
     const { labels } = await describeWith(answerWith({ ...event, start }));
 
     expect(labels.event1).toBe(label);
+  });
+
+  it.each([
+    [
+      "a whole series",
+      { recurrence: ["RRULE:FREQ=WEEKLY"] },
+      "повторяющееся, вся серия",
+    ],
+    ["one meeting", { recurringEventId: "base" }, "одна встреча из серии"],
+  ])("says that a change reaches %s", async (_case, extra, note) => {
+    const { labels } = await describeWith(answerWith({ ...event, ...extra }));
+
+    expect(labels.event1).toBe(
+      `Call · 30 декабря 2026, 23:00 (Europe/Moscow) · ${note}`
+    );
   });
 
   it("says that an event has no title", async () => {

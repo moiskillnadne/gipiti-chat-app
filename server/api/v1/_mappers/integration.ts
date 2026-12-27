@@ -6,7 +6,10 @@ import type { IntegrationAction } from "@/server/db/schema";
 import { resolveActionState } from "@/server/modules/integrations/action-view";
 import { getIntegrationProvider } from "@/server/modules/integrations/catalog";
 import type { IntegrationView } from "@/server/modules/integrations/list-integrations";
-import { promptIdOf } from "@/server/modules/integrations/service-prompt";
+import {
+  isLastingChoice,
+  promptIdOf,
+} from "@/server/modules/integrations/service-prompt";
 
 export const toIntegrationDto = ({
   provider,
@@ -26,14 +29,18 @@ const promptFields = (
   state: string
 ): Pick<IntegrationActionDto, "servicePrompt" | "failureReason"> => {
   if (servicePrompt?.kind === "choice" && state === "pending") {
-    const { message, title, choices } = servicePrompt;
+    const { message, title, description, choices } = servicePrompt;
 
     return {
       servicePrompt: {
         id: promptIdOf(servicePrompt),
         message,
         title,
-        choices,
+        description,
+        choices: choices.map((choice) => ({
+          ...choice,
+          isLasting: isLastingChoice(choice.value),
+        })),
       },
     };
   }

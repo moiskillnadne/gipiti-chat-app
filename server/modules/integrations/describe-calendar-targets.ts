@@ -24,6 +24,10 @@ const DATE_TIME_PATTERN =
 const eventSchema = z.object({
   id: z.string(),
   summary: z.string().nullish(),
+  /** The rules of a series: this is its master. */
+  recurrence: z.array(z.unknown()).nullish(),
+  /** The series this one meeting belongs to. */
+  recurringEventId: z.string().nullish(),
   start: z
     .object({
       date: z.string().nullish(),
@@ -68,7 +72,9 @@ const formatStart = (start: CalendarEvent["start"]): string => {
     }
     const [dateTime, wallClock, offset] = written;
     if (start?.timeZone) {
-      return formatInZone(new Date(dateTime), start.timeZone, true);
+      const inZone = formatInZone(new Date(dateTime), start.timeZone, true);
+
+      return `${inZone} (${start.timeZone})`;
     }
     // No zone named: the time as written, with its offset.
     const asWritten = formatInZone(new Date(`${wallClock}Z`), "UTC", true);
@@ -80,7 +86,19 @@ const formatStart = (start: CalendarEvent["start"]): string => {
   }
 };
 
-/** "Title · 30 декабря 2026, 23:00", for the event that was asked about only. */
+/** What a change to it reaches, when it belongs to a series. */
+const describeSeries = ({
+  recurrence,
+  recurringEventId,
+}: CalendarEvent): string => {
+  if (recurrence?.length) {
+    return "повторяющееся, вся серия";
+  }
+
+  return recurringEventId ? "одна встреча из серии" : "";
+};
+
+/** "Title · 30 декабря 2026, 23:00 (Europe/Moscow)", for the event that was asked about only. */
 export const readEventLabel = (
   answer: CallToolResult,
   eventId: string
@@ -98,7 +116,11 @@ export const readEventLabel = (
       const title = cleanLabel(event.summary ?? "");
       const start = formatStart(event.start);
 
-      return [LETTER_OR_DIGIT_PATTERN.test(title) ? title : UNTITLED, start]
+      return [
+        LETTER_OR_DIGIT_PATTERN.test(title) ? title : UNTITLED,
+        start,
+        describeSeries(event),
+      ]
         .filter(Boolean)
         .join(" · ");
     }

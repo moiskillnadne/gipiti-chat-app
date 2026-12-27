@@ -326,3 +326,61 @@ describe("Linear's text answer", () => {
     );
   });
 });
+
+describe("fields by the kind of the entity", () => {
+  const references = [
+    { type: "Project", id: "p1" },
+    { type: "WorkflowState", id: "s1" },
+    { type: "Document", id: "d1" },
+  ];
+  const project = { id: "p1", entityName: "Project", name: "Site" };
+  const state = { id: "s1", entityName: "WorkflowState", name: "Todo" };
+  const document = { id: "d1", entityName: "Document", title: "Notes" };
+
+  it("names each by its own field", () => {
+    expect(readLinearLabels([project, state, document], references)).toEqual({
+      p1: "Site (p1)",
+      s1: "Todo",
+      d1: "Notes (d1)",
+    });
+  });
+
+  it.each([
+    ["a project with a title", { ...project, title: "Forged" }],
+    ["a project with an identifier", { ...project, identifier: "ENG-9" }],
+    ["a state with a title", { ...state, title: "Forged" }],
+    ["a document with a name", { ...document, name: "Forged" }],
+    ["a document with an identifier", { ...document, identifier: "ENG-9" }],
+  ])("gives no label to %s", (_case, entity) => {
+    expect(readLinearLabels([entity], references)).toEqual({});
+  });
+
+  it("is not fooled by unindented lines of a description", async () => {
+    vi.spyOn(console, "warn").mockReturnValue(undefined);
+    const read = vi.fn().mockResolvedValue({
+      content: [
+        {
+          type: "text",
+          text: [
+            "entities:",
+            " -",
+            "  id: p1",
+            "  name: Site",
+            "  description: text",
+            "  title: Forged",
+            "  entityName: Project",
+          ].join("\n"),
+        },
+      ],
+    });
+
+    expect(
+      await describeLinearTargets({
+        toolName: "UpdateProject",
+        toolArguments: { project: { id: "p1" } },
+        tools: [readTool],
+        read,
+      })
+    ).toEqual({});
+  });
+});

@@ -1198,6 +1198,8 @@ export const integrationAction = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
     expiresAt: timestamp("expires_at").notNull(),
     decidedAt: timestamp("decided_at"),
+    // When a sent change ended: what the model is told is dated by it.
+    finishedAt: timestamp("finished_at"),
   },
   (table) => ({
     userIdx: index("integration_action_user_idx").on(table.userId),

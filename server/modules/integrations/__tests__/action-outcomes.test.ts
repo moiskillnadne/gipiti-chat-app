@@ -47,6 +47,7 @@ const action = (
   createdAt: at(1),
   expiresAt: at(59),
   decidedAt: at(2),
+  finishedAt: at(2),
   ...overrides,
 });
 
@@ -91,7 +92,6 @@ describe("addActionOutcomes", () => {
     ["failed", "approved, but the service did not do it."],
     ["denied", "declined by the user, not done."],
     ["unknown", "it is not known whether it was done"],
-    ["running", "being done now"],
   ] as const)("says that it %s", (status, text) => {
     const messages = addActionOutcomes(
       history,
@@ -102,10 +102,38 @@ describe("addActionOutcomes", () => {
     expect(noteOf(messages[2])).toContain(text);
   });
 
+  it("says nothing while it runs, then tells the message sent after it ended", () => {
+    const messages = [
+      user("u1", 0),
+      proposing("a1", "one"),
+      user("u2", 3),
+      user("u3", 6),
+    ];
+    const running = action("one", {
+      status: "running",
+      finishedAt: null,
+      resultSummary: null,
+    });
+
+    expect(
+      addActionOutcomes(messages.slice(0, 3), byId(running), at(3))
+    ).toEqual(messages.slice(0, 3));
+
+    const later = addActionOutcomes(
+      messages,
+      byId(action("one", { finishedAt: at(5) })),
+      at(7)
+    );
+
+    expect(later[2]).toBe(messages[2]);
+    expect(noteOf(later[3])).toContain("approved and done");
+  });
+
   it("says that the time ran out", () => {
     const expired = action("one", {
       status: "pending",
       decidedAt: null,
+      finishedAt: null,
       resultSummary: null,
       expiresAt: at(5),
     });

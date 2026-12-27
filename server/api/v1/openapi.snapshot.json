@@ -7437,8 +7437,13 @@
                       "description": "While `pending`: the service asked this before making the change, and waits for one of its choices.",
                       "properties": {
                         "choices": {
+                          "description": "Approvals only. Declining is the `deny` decision.",
                           "items": {
                             "properties": {
+                              "isLasting": {
+                                "description": "The service remembers it and will not ask again.",
+                                "type": "boolean"
+                              },
                               "label": {
                                 "type": "string"
                               },
@@ -7448,11 +7453,22 @@
                             },
                             "required": [
                               "value",
-                              "label"
+                              "label",
+                              "isLasting"
                             ],
                             "type": "object"
                           },
                           "type": "array"
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "id": {
                           "type": "string"
@@ -7476,6 +7492,7 @@
                         "id",
                         "message",
                         "title",
+                        "description",
                         "choices"
                       ],
                       "type": "object"
@@ -7682,8 +7699,13 @@
                       "description": "While `pending`: the service asked this before making the change, and waits for one of its choices.",
                       "properties": {
                         "choices": {
+                          "description": "Approvals only. Declining is the `deny` decision.",
                           "items": {
                             "properties": {
+                              "isLasting": {
+                                "description": "The service remembers it and will not ask again.",
+                                "type": "boolean"
+                              },
                               "label": {
                                 "type": "string"
                               },
@@ -7693,11 +7715,22 @@
                             },
                             "required": [
                               "value",
-                              "label"
+                              "label",
+                              "isLasting"
                             ],
                             "type": "object"
                           },
                           "type": "array"
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "id": {
                           "type": "string"
@@ -7721,6 +7754,7 @@
                         "id",
                         "message",
                         "title",
+                        "description",
                         "choices"
                       ],
                       "type": "object"

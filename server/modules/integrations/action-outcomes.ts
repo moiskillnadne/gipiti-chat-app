@@ -7,6 +7,7 @@ import {
   resolveActionState,
 } from "@/server/modules/integrations/action-view";
 import { getIntegrationProvider } from "@/server/modules/integrations/catalog";
+import { ACTION_RUN_LIMIT_MS } from "@/server/modules/integrations/integration-config";
 
 /**
  * How the model learns what became of the changes it proposed. The user answers
@@ -19,8 +20,7 @@ import { getIntegrationProvider } from "@/server/modules/integrations/catalog";
  * is constant for its action, so the prompt cache still fits.
  */
 
-const OUTCOMES: Record<Exclude<ActionState, "pending">, string> = {
-  running: "approved, being done now.",
+const OUTCOMES: Record<Exclude<ActionState, "pending" | "running">, string> = {
   succeeded: "approved and done.",
   failed: "approved, but the service did not do it.",
   denied: "declined by the user, not done.",
@@ -69,20 +69,37 @@ const withAnswer = (
   } as unknown as Part;
 };
 
+/**
+ * When the outcome became known. A message sent before that, while the change
+ * was still running, gets nothing, then or later.
+ */
+const knownSince = (action: IntegrationAction): Date => {
+  const { finishedAt, decidedAt, expiresAt, status } = action;
+  if (finishedAt) {
+    return finishedAt;
+  }
+  // Cut off by the platform: "unknown" from the run limit on.
+  if (status === "running" && decidedAt) {
+    return new Date(decidedAt.getTime() + ACTION_RUN_LIMIT_MS);
+  }
+
+  return decidedAt ?? expiresAt;
+};
+
 const outcomeOf = (
   action: IntegrationAction,
   index: number,
   now: Date
 ): Outcome | null => {
   const state = resolveActionState(action, now);
-  if (state === "pending") {
+  if (state === "pending" || state === "running") {
     return null;
   }
   const { name } = getIntegrationProvider(action.provider);
 
   return {
     index,
-    since: action.decidedAt ?? action.expiresAt,
+    since: knownSince(action),
     line: `${name} · ${formatToolName(action.toolName)}: ${OUTCOMES[state]}`,
   };
 };

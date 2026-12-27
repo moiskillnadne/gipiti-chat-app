@@ -179,19 +179,38 @@ const shortenId = (id: string): string =>
   id.length > SHORT_ID_CHARS ? `${id.slice(0, SHORT_ID_CHARS)}…` : id;
 
 /**
+ * Which fields name an entity of each kind. A long text in the answer can put
+ * lines of its own among the fields, so a field the kind does not have means the
+ * entity cannot be trusted.
+ */
+const NAMING_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  Issue: ["identifier", "title"],
+  Document: ["title"],
+};
+const DEFAULT_NAMING_FIELDS = ["name"];
+const ALL_NAMING_FIELDS = ["identifier", "title", "name"] as const;
+
+/**
  * "ENG-12 · Title" for an issue. A name that is not unique (a user, a project)
  * gets the start of the id beside it, so the user can tell namesakes apart.
  */
 const labelOf = (
-  { identifier, title, name }: z.infer<typeof entitySchema>,
+  entity: z.infer<typeof entitySchema>,
   { type, id }: EntityReference
 ): string => {
-  const own = cleanLabel(title ?? name ?? "");
-  if (!LETTER_OR_DIGIT_PATTERN.test(own)) {
+  const fields = NAMING_FIELDS[type] ?? DEFAULT_NAMING_FIELDS;
+  const isForeign = ALL_NAMING_FIELDS.some(
+    (field) => !fields.includes(field) && typeof entity[field] === "string"
+  );
+  const values = fields.map((field) =>
+    cleanLabel(entity[field as (typeof ALL_NAMING_FIELDS)[number]] ?? "")
+  );
+  const own = values.at(-1) ?? "";
+  if (isForeign || values.includes("") || !LETTER_OR_DIGIT_PATTERN.test(own)) {
     return "";
   }
-  if (identifier && title) {
-    return cleanLabel(`${identifier} · ${title}`);
+  if (type === "Issue") {
+    return cleanLabel(values.join(" · "));
   }
 
   return NAMED_TYPES.has(type) ? own : `${own} (${shortenId(id)})`;

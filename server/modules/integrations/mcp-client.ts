@@ -6,6 +6,7 @@ import {
 import { MCP_CALL_TIMEOUT_MS } from "@/server/modules/integrations/integration-config";
 import {
   CHOICE_FIELD,
+  describePromptShape,
   promptIdOf,
   readServicePrompt,
   type ServicePrompt,
@@ -115,6 +116,37 @@ class ApprovalNeededError extends Error {
   }
 }
 
+/** Where a zod issue lies when it is the server's request that did not parse. */
+const INPUT_REQUEST_PATHS = new Set(["params", "method", "inputRequests"]);
+
+/**
+ * Whether the library itself would not take the server's request for input: a
+ * URL form, another method, a schema that is no object, or any request on the
+ * older protocol. Nothing was carried out then. It has no code for this, so its
+ * messages are read; a result that did come and did not parse is not this.
+ */
+const isRefusedInputRequest = (error: unknown): boolean => {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  if (
+    error.message.startsWith("Unsupported input request") ||
+    error.message.startsWith("Input-required results are not supported")
+  ) {
+    return true;
+  }
+  const { cause } = error;
+  const issues: unknown =
+    cause instanceof Error && "issues" in cause ? cause.issues : undefined;
+
+  return (
+    Array.isArray(issues) &&
+    issues.some((issue: { path?: unknown[] }) =>
+      INPUT_REQUEST_PATHS.has(String(issue.path?.[0]))
+    )
+  );
+};
+
 /**
  * A change the user approved, to a server that may ask before making it. The
  * question is answered only with the user's own choice, once, and only if it is
@@ -147,6 +179,11 @@ export const callMcpToolAsUser = (
             content: { [CHOICE_FIELD]: answer.choice },
           };
         }
+        if (prompt.kind === "unsupported") {
+          console.warn("[integrations] question not understood", {
+            fields: describePromptShape(params),
+          });
+        }
         asked = prompt;
         throw new ApprovalNeededError();
       });
@@ -164,6 +201,9 @@ export const callMcpToolAsUser = (
       } catch (error) {
         if (asked) {
           return { kind: "asks", prompt: asked };
+        }
+        if (isRefusedInputRequest(error)) {
+          return { kind: "asks", prompt: { kind: "unsupported" } };
         }
         throw error;
       }
