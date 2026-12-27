@@ -10,6 +10,7 @@ const { emailClientState, verifyMock, receivingGetMock, forwardEmailMock } =
   }));
 
 vi.mock("@/server/integrations/resend/client", () => ({
+  emailConfig: { from: "noreply@mail.example.test" },
   resend: {
     webhooks: { verify: verifyMock },
     emails: { receiving: { get: receivingGetMock } },
@@ -59,6 +60,7 @@ describe("POST /api/webhooks/resend", () => {
   beforeEach(() => {
     emailClientState.webhookSecret = WEBHOOK_SECRET;
     vi.spyOn(console, "info").mockReturnValue(undefined);
+    vi.spyOn(console, "warn").mockReturnValue(undefined);
     vi.spyOn(console, "error").mockReturnValue(undefined);
     verifyMock.mockReset().mockReturnValue(emailReceivedEvent);
     receivingGetMock.mockReset().mockResolvedValue({
@@ -111,5 +113,25 @@ describe("POST /api/webhooks/resend", () => {
         subject: "Hello",
       })
     );
+  });
+
+  it.each([
+    ["a bare address", "noreply@mail.example.test"],
+    ["a named address in another case", "GIPITI <NoReply@Mail.Example.TEST>"],
+  ])("does not forward our own mail sent as %s", async (_case, from) => {
+    // Arrange
+    verifyMock.mockReturnValue({
+      ...emailReceivedEvent,
+      data: { ...emailReceivedEvent.data, from },
+    });
+
+    // Act
+    const response = await POST(webhookRequest(SVIX_HEADERS));
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ received: true });
+    expect(receivingGetMock).not.toHaveBeenCalled();
+    expect(forwardEmailMock).not.toHaveBeenCalled();
   });
 });

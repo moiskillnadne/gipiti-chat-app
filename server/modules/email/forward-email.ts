@@ -55,6 +55,7 @@ ${html}`
     const response = await resend.emails.send({
       from: emailConfig.from,
       to: emailConfig.forwardTo,
+      replyTo: originalFrom,
       subject: formattedSubject,
       html: formattedHtml,
       text: formattedText,
