@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { eq } from "drizzle-orm";
 import { encryptOverrides } from "flags";
-import { integrationConnection } from "@/server/db/schema";
+import { integrationConnection, user } from "@/server/db/schema";
 import {
   PLAN_CODE_PREFIX,
   removeAccount,
+  SECOND_CURRENCY_CODE,
   seedAccount,
   seedSubscription,
   signIn,
@@ -87,17 +89,32 @@ test.afterEach(async () => {
   await removeAccount(email, planCode);
 });
 
+const readUserId = (address: string): Promise<string> =>
+  withDatabase(async (db) => {
+    const [account] = await db
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.email, address));
+    return account.id;
+  });
+
 const openAs = async (
   page: Page,
   {
     hasSubscription = true,
     connections = [],
-  }: { hasSubscription?: boolean; connections?: Connection[] }
+    currencyCode,
+  }: {
+    hasSubscription?: boolean;
+    connections?: Connection[];
+    currencyCode?: string;
+  }
 ): Promise<void> => {
   const { userId } = await seedAccount({
     email,
     subscriptionPoolMinor: 0,
     topupPoolMinor: 10_000,
+    currencyCode,
   });
   if (hasSubscription) {
     await seedSubscription(userId, planCode);
@@ -108,6 +125,48 @@ const openAs = async (
   await signIn(page, email);
   await setFlags(page, true);
 };
+
+test.describe("Account integrations, what the server says anew", () => {
+  test.use({ viewport: SCREENS[0].viewport });
+
+  test("enables the buttons after a payment", async ({ page }) => {
+    await openAs(page, { hasSubscription: false });
+    await page.goto(PAGE_PATH);
+    const connect = row(page, "linear").getByRole("button", {
+      name: "Подключить: Linear",
+    });
+    await expect(connect).toBeDisabled();
+    // The list is now kept by the tab, as after any visit of some length.
+    const revalidated = page.waitForResponse("**/api/v1/me/integrations");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await revalidated;
+
+    const userId = await readUserId(email);
+    await seedSubscription(userId, planCode);
+    // Away and back without a load: the server renders the section anew.
+    const column = page.getByRole("navigation");
+    await column.getByRole("link", { name: "Вход и данные" }).click();
+    await expect(page).toHaveURL("/account/security");
+    await columnRow(page).click();
+
+    await expect(connect).toBeEnabled();
+  });
+
+  test("offers the subscription where there is no top-up", async ({ page }) => {
+    await openAs(page, {
+      hasSubscription: false,
+      currencyCode: SECOND_CURRENCY_CODE,
+    });
+    await page.goto(PAGE_PATH);
+
+    await expect(
+      content(page).getByRole("link", { name: "Оформить подписку" })
+    ).toHaveAttribute("href", "/manage-subscription");
+    await expect(
+      content(page).getByText("Кнопка «Пополнить»", { exact: false })
+    ).toHaveCount(0);
+  });
+});
 
 for (const screen of SCREENS) {
   test.describe(`Account integrations, ${screen.name}`, () => {
@@ -126,7 +185,8 @@ for (const screen of SCREENS) {
         `Подключено · ${ACCOUNT_LABEL}`
       );
       const opener = row(page, "gmail").getByRole("button", {
-        name: "Отключить",
+        name: "Отключить: Gmail",
+        exact: true,
       });
 
       // Cancel changes nothing and gives the focus back.
@@ -180,7 +240,7 @@ for (const screen of SCREENS) {
       await expect(
         row(page, "linear").getByRole("button", { name: "Подключить снова" })
       ).toBeEnabled();
-      await expect(columnRow(page)).toContainText("нужно подключить снова");
+      await expect(columnRow(page)).toContainText("доступ закончился");
     });
 
     test("says that a service is connected once", async ({ page }) => {

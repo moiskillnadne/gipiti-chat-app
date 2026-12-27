@@ -107,7 +107,6 @@ describe("the number of facts in words", () => {
 describe("the selection in the address", () => {
   it.each([
     [{}, { view: "account", projectId: null }],
-    // The old address of the account memory.
     [{ view: "something" }, { view: "account", projectId: null }],
     [{ view: "projects" }, { view: "projects", projectId: null }],
     [{ project: "ABC" }, { view: "project", projectId: "abc" }],
@@ -117,6 +116,15 @@ describe("the selection in the address", () => {
     ],
   ])("reads %o", (params, selection) => {
     expect(readMemorySelection(params)).toEqual(selection);
+  });
+
+  it("takes the old ?scope=account address for the account memory", () => {
+    const oldQuery: Record<string, string> = { scope: "account" };
+
+    expect(readMemorySelection(oldQuery)).toEqual({
+      view: "account",
+      projectId: null,
+    });
   });
 
   it("names no memory when the project is given twice", () => {

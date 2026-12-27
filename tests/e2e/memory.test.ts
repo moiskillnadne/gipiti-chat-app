@@ -323,6 +323,33 @@ for (const screen of SCREENS) {
       ).toBeVisible();
     });
 
+    test("sends a project's forget when the account memory is opened", async ({
+      page,
+    }) => {
+      const { email, userId, projectId } = seeded;
+      await seedProjectFact(seeded);
+      await signIn(page, email, { isMemoryEnabled: true });
+      await page.goto(`/account/memory?project=${projectId}`);
+      const deletes: string[] = [];
+      page.on("request", (request) => {
+        if (request.method() === "DELETE") {
+          deletes.push(new URL(request.url()).pathname);
+        }
+      });
+
+      await forget(page, PROJECT_FACT);
+      await content(page)
+        .getByRole("link", { name: "Плюс общая память: 2 факта" })
+        .click();
+
+      await expect(page).toHaveURL("/account/memory");
+      await expect(factButton(page, COURSE)).toBeVisible();
+      await expect.poll(() => readFacts(userId, projectId)).toEqual([]);
+      // Past the toast's time: nothing is sent a second time.
+      await page.waitForTimeout(PAST_THE_TOAST_MS);
+      expect(deletes).toHaveLength(1);
+    });
+
     test("keeps a long word inside the page", async ({ page }) => {
       const { email } = seeded;
       await signIn(page, email, { isMemoryEnabled: true });
@@ -545,6 +572,55 @@ test.describe("Memory screen, what can go wrong", () => {
     await expect(toggle).toBeChecked();
     await expect(toggle).toHaveAttribute("aria-disabled", "false");
     expect(patches).toBe(1);
+  });
+
+  test("keeps the page and a draft when a write fails offline", async ({
+    context,
+    page,
+  }) => {
+    const draft = content(page).getByRole("textbox", {
+      name: "Добавить факт",
+    });
+    const toggle = content(page).getByRole("switch", {
+      name: "Запоминать из чатов",
+    });
+    await draft.fill(ADDED);
+    // Survives only while the document does.
+    await page.evaluate(() => {
+      document.body.dataset.isSameDocument = "true";
+    });
+
+    await context.setOffline(true);
+    await toggle.click();
+
+    await expect(page.getByTestId("toast")).toBeVisible();
+    await expect(toggle).toBeChecked();
+    // A reload would have come by now.
+    await page.waitForTimeout(3000);
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-is-same-document",
+      "true"
+    );
+    await expect(draft).toHaveValue(ADDED);
+    await context.setOffline(false);
+  });
+
+  test("goes up from a project's memory by the links above the title", async ({
+    page,
+  }) => {
+    await seedProjectFact(seeded);
+    await page.goto(`/account/memory?project=${seeded.projectId}`);
+
+    await content(page)
+      .getByRole("link", { name: "Память проектов", exact: true })
+      .click();
+    await expect(page).toHaveURL("/account/memory?view=projects");
+    await content(page)
+      .getByRole("link", { name: "Память", exact: true })
+      .click();
+
+    await expect(page).toHaveURL("/account/memory");
+    await expect(factButton(page, COURSE)).toBeVisible();
   });
 
   test("keeps the typed text of a fact that is gone", async ({ page }) => {

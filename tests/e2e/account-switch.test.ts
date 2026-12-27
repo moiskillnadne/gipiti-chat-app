@@ -349,6 +349,23 @@ test.describe("The switch to the new account area", () => {
     }
   });
 
+  test("an old memory address keeps the project it names", async ({ page }) => {
+    await seed();
+    const path = `/memory?project=${randomUUID()}`;
+    await page.goto(path);
+    await expect(page).toHaveURL(LOGIN_URL_REGEX);
+    const callbackUrl = new URL(page.url()).searchParams.get("callbackUrl");
+    const target = new URL(callbackUrl ?? "", page.url());
+    expect(`${target.pathname}${target.search}`).toBe(`/account${path}`);
+
+    await signIn(page, email);
+    await setFlags(page, true, true);
+    await page.goto(path);
+
+    const address = new URL(page.url());
+    expect(`${address.pathname}${address.search}`).toBe(`/account${path}`);
+  });
+
   test("the memory row counts the facts and opens the memory section", async ({
     page,
   }) => {
