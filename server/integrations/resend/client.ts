@@ -25,9 +25,11 @@ export const resendWebhookSecret = process.env.RESEND_WEBHOOK_SECRET;
 
 // Email configuration
 export const emailConfig = {
+  // Sending differs from the mailbox: only the email.gipiti.ru subdomain is verified in Resend.
   from: "support@email.gipiti.ru",
-  supportEmail: "support@email.gipiti.ru",
-  forwardTo: "support@email.gipiti.ru",
+  supportEmail: "support@gipiti.ru",
+  // Never an email.gipiti.ru address: our own webhook receives that domain, so it would loop.
+  forwardTo: "support@gipiti.ru",
   appName: "GIPITI",
   appUrl,
 };
