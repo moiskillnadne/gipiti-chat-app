@@ -1,9 +1,9 @@
 "use client";
 
+import { useResendVerification } from "@/app/account/_components/use-resend-verification";
+import styles from "@/components/billing/dashboard.module.css";
+import { GiftIcon } from "@/components/billing/icons";
 import { useTranslations } from "@/lib/i18n/translate";
-import styles from "./dashboard.module.css";
-import { GiftIcon } from "./icons";
-import { useResendVerification } from "./use-resend-verification";
 
 export type RewardBannerProps = {
   email: string;

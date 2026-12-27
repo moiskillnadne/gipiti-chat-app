@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import dash from "@/app/subscription/_components/dashboard.module.css";
-import { PlusIcon } from "@/app/subscription/_components/icons";
+import type { CreateBlock } from "@/app/account/api-keys/_lib/key-view";
+import {
+  BALANCE_PATH,
+  MANAGE_SUBSCRIPTION_PATH,
+} from "@/app/account/api-keys/_lib/paths";
+import styles from "@/components/api-docs/api-keys.module.css";
+import dash from "@/components/billing/dashboard.module.css";
+import { PlusIcon } from "@/components/billing/icons";
 import { useTranslations } from "@/lib/i18n/translate";
-import type { CreateBlock } from "../_lib/key-view";
-import { BALANCE_PATH, MANAGE_SUBSCRIPTION_PATH } from "../_lib/paths";
-import styles from "./api-keys.module.css";
 
 const NOTE_KEY_BY_BLOCK = {
   limit: "limitReached",

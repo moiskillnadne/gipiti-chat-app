@@ -1,15 +1,12 @@
 import Link from "next/link";
 import {
-  ChevronRightIcon,
-  KeyIcon,
-} from "@/app/api-keys/_components/key-icons";
-import {
   API_KEYS_PATH,
   MANAGE_SUBSCRIPTION_PATH,
-} from "@/app/api-keys/_lib/paths";
+} from "@/app/account/api-keys/_lib/paths";
+import { ChevronRightIcon, KeyIcon } from "@/components/api-docs/key-icons";
+import styles from "@/components/billing/dashboard.module.css";
 import { getTranslations } from "@/lib/i18n/translate";
 import cardStyles from "./api-card.module.css";
-import styles from "./dashboard.module.css";
 
 type ApiCardProps = {
   /** Active keys of the account; null when they could not be counted. */

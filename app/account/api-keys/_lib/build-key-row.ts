@@ -1,8 +1,8 @@
 import { formatExactMoney } from "@/app/account/_lib/format-exact-money";
-import { formatDayMonthShort } from "@/app/api-keys/_lib/format-key-dates";
-import { resolveKeyStatus } from "@/app/api-keys/_lib/key-view";
-import { MISSING_AMOUNT_TEXT } from "@/app/subscription/_lib/format-money";
+import { formatDayMonthShort } from "@/app/account/api-keys/_lib/format-key-dates";
+import { resolveKeyStatus } from "@/app/account/api-keys/_lib/key-view";
 import type { ApiKeyDto } from "@/client/shared/api/types";
+import { MISSING_AMOUNT_TEXT } from "@/lib/billing/format-money";
 import type { TranslateFn } from "@/lib/i18n/translate";
 
 export type KeyRowData = {

@@ -1,7 +1,7 @@
+import styles from "@/app/account/_components/manage.module.css";
+import dash from "@/components/billing/dashboard.module.css";
+import { CardIcon } from "@/components/billing/icons";
 import { getTranslations } from "@/lib/i18n/translate";
-import dash from "../../_components/dashboard.module.css";
-import { CardIcon } from "../../_components/icons";
-import styles from "./manage.module.css";
 
 type PaymentMethodCardProps = {
   cardMask: string | null;

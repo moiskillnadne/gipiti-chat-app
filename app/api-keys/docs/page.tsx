@@ -1,9 +1,20 @@
 import { notFound, redirect } from "next/navigation";
 import type { PageSearchParams } from "@/app/account/_lib/build-account-address";
+import { checkApiKeysFlag } from "@/app/account/_lib/check-api-keys-flag";
 import { redirectToAccount } from "@/app/account/_lib/redirect-to-account";
-import dash from "@/app/subscription/_components/dashboard.module.css";
+import { loadDocsPageData } from "@/app/account/api-keys/docs/_lib/load-docs-page-data";
+import { AnswerErrorsCard } from "@/components/api-docs/answer-errors-card";
+import { CursorCard } from "@/components/api-docs/cursor-card";
+import styles from "@/components/api-docs/docs.module.css";
+import { ErrorsCard } from "@/components/api-docs/errors-card";
+import { GenericCard } from "@/components/api-docs/generic-card";
+import { LimitsCard } from "@/components/api-docs/limits-card";
+import { ModelsCard } from "@/components/api-docs/models-card";
+import { PromptCacheCard } from "@/components/api-docs/prompt-cache-card";
+import dash from "@/components/billing/dashboard.module.css";
 import { FALLBACK_MODEL_ID } from "@/lib/api-docs/code-snippets";
 import { deriveCursorBaseUrl } from "@/lib/api-docs/cursor-base-url";
+import { PROVIDER_ORDER } from "@/lib/api-docs/provider-order";
 import {
   MAX_REQUEST_BODY_MEGABYTES,
   PUBLIC_API_ACCOUNT_LIMIT,
@@ -17,18 +28,7 @@ import { formatCurrency } from "@/lib/billing/money";
 import { auth } from "@/server/modules/auth/next-auth";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { ApiKeysTopNav } from "../_components/api-keys-top-nav";
-import { checkApiKeysFlag } from "../_lib/check-api-keys-flag";
-import { AnswerErrorsCard } from "./_components/answer-errors-card";
-import { CursorCard } from "./_components/cursor-card";
-import styles from "./_components/docs.module.css";
 import { DocsHeader } from "./_components/docs-header";
-import { ErrorsCard } from "./_components/errors-card";
-import { GenericCard } from "./_components/generic-card";
-import { LimitsCard } from "./_components/limits-card";
-import { ModelsCard } from "./_components/models-card";
-import { PromptCacheCard } from "./_components/prompt-cache-card";
-import { loadDocsPageData } from "./_lib/load-docs-page-data";
-import { PROVIDER_ORDER } from "./_lib/provider-order";
 
 export default async function ApiKeysDocsPage({
   searchParams,

@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import dash from "../../_components/dashboard.module.css";
-import { RefreshIcon } from "../../_components/icons";
-import type { ResumeDialogData } from "./manage-types";
-import { ResumeDialog } from "./resume-dialog";
+import type { ResumeDialogData } from "@/app/account/subscription/_components/manage-types";
+import { ResumeDialog } from "@/app/account/subscription/_components/resume-dialog";
+import dash from "@/components/billing/dashboard.module.css";
+import { RefreshIcon } from "@/components/billing/icons";
 
 type ResumeButtonProps = {
   data: ResumeDialogData;

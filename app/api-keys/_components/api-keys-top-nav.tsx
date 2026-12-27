@@ -1,8 +1,8 @@
 import Link from "next/link";
-import dash from "@/app/subscription/_components/dashboard.module.css";
-import { ArrowLeftIcon } from "@/app/subscription/_components/icons";
+import { API_KEYS_PATH, BALANCE_PATH } from "@/app/account/api-keys/_lib/paths";
+import dash from "@/components/billing/dashboard.module.css";
+import { ArrowLeftIcon } from "@/components/billing/icons";
 import { getTranslations } from "@/lib/i18n/translate";
-import { API_KEYS_PATH, BALANCE_PATH } from "../_lib/paths";
 
 type ApiKeysTopNavProps = {
   /** Which page of the section this is; the docs page links back to the keys. */

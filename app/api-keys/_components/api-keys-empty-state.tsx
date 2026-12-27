@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import dash from "@/app/subscription/_components/dashboard.module.css";
-import { PlusIcon } from "@/app/subscription/_components/icons";
+import { DOCS_PATH } from "@/app/account/api-keys/_lib/paths";
+import styles from "@/components/api-docs/api-keys.module.css";
+import { ArrowRightLineIcon, KeyIcon } from "@/components/api-docs/key-icons";
+import dash from "@/components/billing/dashboard.module.css";
+import { PlusIcon } from "@/components/billing/icons";
 import { useTranslations } from "@/lib/i18n/translate";
-import { DOCS_PATH } from "../_lib/paths";
-import styles from "./api-keys.module.css";
-import { ArrowRightLineIcon, KeyIcon } from "./key-icons";
 
 /** Product names, not UI text: they are the same in every language. */
 const EXAMPLE_APPS = ["Cursor", "Open WebUI", "n8n"] as const;

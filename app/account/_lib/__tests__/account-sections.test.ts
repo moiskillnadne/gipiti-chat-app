@@ -6,7 +6,7 @@ import {
   type IntegrationsRowData,
   type MemoryRowData,
 } from "@/app/account/_lib/account-sections";
-import type { ApiCardData } from "@/app/subscription/_lib/load-api-card-data";
+import type { ApiCardData } from "@/app/account/_lib/load-api-card-data";
 import type { SubscriptionDto } from "@/client/shared/api/types";
 import { createTranslator } from "@/lib/i18n/format";
 import messages from "@/messages/ru.json" with { type: "json" };

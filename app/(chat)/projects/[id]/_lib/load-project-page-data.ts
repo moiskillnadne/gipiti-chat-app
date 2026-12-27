@@ -1,8 +1,8 @@
 import { ORPCError } from "@orpc/server";
 import { notFound } from "next/navigation";
-import { withLoginRedirect } from "@/app/subscription/_lib/with-login-redirect";
 import type { ProjectDto, ProjectFileDto } from "@/client/shared/api/types";
 import { createServerCaller } from "@/server/api/_kit/server-caller";
+import { withLoginRedirect } from "@/server/http/with-login-redirect";
 
 export type ProjectPageData = {
   project: ProjectDto;

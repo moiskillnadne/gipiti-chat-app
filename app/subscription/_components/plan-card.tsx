@@ -1,12 +1,12 @@
 import Link from "next/link";
+import { TopUpButton } from "@/app/account/_components/top-up-button";
 import type { MoneyDto } from "@/client/shared/api/types";
+import styles from "@/components/billing/dashboard.module.css";
+import { CardIcon } from "@/components/billing/icons";
 import { minorToMajorUnits } from "@/lib/billing/money";
 import { getTranslations } from "@/lib/i18n/translate";
 import type { BalanceViewState } from "@/server/modules/subscription/subscription-state";
 import { cn } from "../../../lib/utils";
-import styles from "./dashboard.module.css";
-import { CardIcon } from "./icons";
-import { TopUpButton } from "./top-up-button";
 
 const MANAGE_HREF = "/subscription/manage";
 

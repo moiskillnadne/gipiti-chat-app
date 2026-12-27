@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import {
   MANAGE_SUBSCRIPTION_PATH,
   VERIFY_EMAIL_PATH,
-} from "@/app/api-keys/_lib/paths";
+} from "@/app/account/api-keys/_lib/paths";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { ActionLink, TopUpAction } from "../../_components/access-links";

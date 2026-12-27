@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { AnswerErrorsCard } from "@/app/api-keys/docs/_components/answer-errors-card";
-import { CursorCard } from "@/app/api-keys/docs/_components/cursor-card";
-import styles from "@/app/api-keys/docs/_components/docs.module.css";
-import { ErrorsCard } from "@/app/api-keys/docs/_components/errors-card";
-import { GenericCard } from "@/app/api-keys/docs/_components/generic-card";
-import { LimitsCard } from "@/app/api-keys/docs/_components/limits-card";
-import { ModelsCard } from "@/app/api-keys/docs/_components/models-card";
-import { PromptCacheCard } from "@/app/api-keys/docs/_components/prompt-cache-card";
-import { PROVIDER_ORDER } from "@/app/api-keys/docs/_lib/provider-order";
+import { AnswerErrorsCard } from "@/components/api-docs/answer-errors-card";
+import { CursorCard } from "@/components/api-docs/cursor-card";
+import styles from "@/components/api-docs/docs.module.css";
+import { ErrorsCard } from "@/components/api-docs/errors-card";
+import { GenericCard } from "@/components/api-docs/generic-card";
+import { LimitsCard } from "@/components/api-docs/limits-card";
+import { ModelsCard } from "@/components/api-docs/models-card";
+import { PromptCacheCard } from "@/components/api-docs/prompt-cache-card";
 import { LandingFooter } from "@/components/landing/landing-footer";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { deriveCursorBaseUrl } from "@/lib/api-docs/cursor-base-url";
+import { PROVIDER_ORDER } from "@/lib/api-docs/provider-order";
 import {
   MAX_REQUEST_BODY_MEGABYTES,
   PUBLIC_API_ACCOUNT_LIMIT,

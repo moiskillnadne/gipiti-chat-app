@@ -1,7 +1,10 @@
+import styles from "@/app/account/_components/manage.module.css";
+import type {
+  CancelDialogData,
+  ResumeDialogData,
+} from "@/app/account/subscription/_components/manage-types";
 import { getTranslations } from "@/lib/i18n/translate";
 import { CancelButton } from "./cancel-button";
-import styles from "./manage.module.css";
-import type { CancelDialogData, ResumeDialogData } from "./manage-types";
 import { ResumeButton } from "./resume-button";
 
 type ManageFooterStripProps = {

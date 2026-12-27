@@ -1,11 +1,11 @@
 "use client";
 
-import dash from "@/app/subscription/_components/dashboard.module.css";
-import { formatMoneyOrDash } from "@/app/subscription/_lib/format-money";
 import type { ApiKeyListDto } from "@/client/shared/api/types";
+import styles from "@/components/api-docs/api-keys.module.css";
+import dash from "@/components/billing/dashboard.module.css";
+import { formatMoneyOrDash } from "@/lib/billing/format-money";
 import { useTranslations } from "@/lib/i18n/translate";
 import { ApiKeyRow } from "./api-key-row";
-import styles from "./api-keys.module.css";
 
 type ApiKeysListCardProps = {
   list: ApiKeyListDto;

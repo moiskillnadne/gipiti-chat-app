@@ -1,10 +1,10 @@
 "use client";
 
+import { useQuizReward } from "@/app/account/_components/use-quiz-reward";
+import styles from "@/components/billing/dashboard.module.css";
+import { GiftIcon } from "@/components/billing/icons";
 import { QuizWizard } from "@/components/quiz/quiz-wizard";
 import { useTranslations } from "@/lib/i18n/translate";
-import styles from "./dashboard.module.css";
-import { GiftIcon } from "./icons";
-import { useQuizReward } from "./use-quiz-reward";
 
 export type QuizRewardBannerProps = {
   bonusAmount: string;

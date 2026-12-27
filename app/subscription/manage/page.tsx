@@ -1,7 +1,16 @@
 import { redirect } from "next/navigation";
+import styles from "@/app/account/_components/manage.module.css";
 import type { PageSearchParams } from "@/app/account/_lib/build-account-address";
 import { redirectToAccount } from "@/app/account/_lib/redirect-to-account";
+import {
+  getPriceSuffix,
+  toBillingPeriodKey,
+} from "@/app/account/subscription/_lib/billing-period";
+import { buildManageDialogData } from "@/app/account/subscription/_lib/build-manage-dialog-data";
+import { loadManagePageData } from "@/app/account/subscription/_lib/load-manage-page-data";
+import dash from "@/components/billing/dashboard.module.css";
 import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
+import { formatMoneyOrDash } from "@/lib/billing/format-money";
 import { formatCurrency } from "@/lib/billing/money";
 import { getTranslations } from "@/lib/i18n/translate";
 import {
@@ -12,13 +21,7 @@ import {
 import { auth } from "@/server/modules/auth/next-auth";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import type { BalanceViewState } from "@/server/modules/subscription/subscription-state";
-import dash from "../_components/dashboard.module.css";
-import { getPriceSuffix, toBillingPeriodKey } from "../_lib/billing-period";
-import { buildManageDialogData } from "../_lib/build-manage-dialog-data";
-import { formatMoneyOrDash } from "../_lib/format-money";
-import { loadManagePageData } from "../_lib/load-manage-page-data";
 import { CancelledBanner } from "./_components/cancelled-banner";
-import styles from "./_components/manage.module.css";
 import { ManageFooterStrip } from "./_components/manage-footer-strip";
 import { ManageHeader } from "./_components/manage-header";
 import { ManageTopNav } from "./_components/manage-top-nav";

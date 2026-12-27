@@ -1,4 +1,4 @@
-import { resolveBalanceViewState } from "@/app/subscription/_lib/balance-view-state";
+import { resolveBalanceViewState } from "@/app/account/_lib/balance-view-state";
 import { getTranslations } from "@/lib/i18n/translate";
 import { buildAccountSectionGroups } from "../_lib/account-sections";
 import { buildBalanceView } from "../_lib/build-balance-view";

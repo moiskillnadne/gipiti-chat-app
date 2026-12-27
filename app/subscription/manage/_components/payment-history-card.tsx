@@ -1,10 +1,10 @@
+import styles from "@/app/account/_components/manage.module.css";
 import type { CardPaymentDto } from "@/client/shared/api/types";
+import dash from "@/components/billing/dashboard.module.css";
+import { PlusIcon, RefreshIcon } from "@/components/billing/icons";
+import { formatMoney } from "@/lib/billing/format-money";
 import { getTranslations } from "@/lib/i18n/translate";
 import { formatRuDateTime, formatRuMonth } from "@/lib/utils/format-billing";
-import dash from "../../_components/dashboard.module.css";
-import { PlusIcon, RefreshIcon } from "../../_components/icons";
-import { formatMoney } from "../../_lib/format-money";
-import styles from "./manage.module.css";
 
 type PaymentHistoryCardProps = {
   payments: CardPaymentDto[];

@@ -17,8 +17,6 @@ import {
   verifyEmail,
 } from "@/app/(auth)/actions";
 import { track } from "@/client/shared/analytics/analytics";
-import { toast } from "@/components/toast";
-import { useTranslations } from "@/lib/i18n/translate";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -27,7 +25,9 @@ import {
   MailIcon,
   RefreshIcon,
   XIcon,
-} from "../../_components/icons";
+} from "@/components/billing/icons";
+import { toast } from "@/components/toast";
+import { useTranslations } from "@/lib/i18n/translate";
 import styles from "../verify-email.module.css";
 import { OtpInputs, type OtpStatus } from "./otp-inputs";
 

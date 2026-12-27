@@ -1,7 +1,7 @@
+import styles from "@/app/account/_components/manage.module.css";
+import dash from "@/components/billing/dashboard.module.css";
 import { getTranslations } from "@/lib/i18n/translate";
 import type { BillingPeriodKey } from "@/server/modules/subscription/get-latest-subscription";
-import dash from "../../_components/dashboard.module.css";
-import styles from "./manage.module.css";
 
 type TariffCardProps = {
   displayName: string;

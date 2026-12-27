@@ -1,25 +1,28 @@
 "use client";
 
-import dash from "@/app/subscription/_components/dashboard.module.css";
-import { formatMoney } from "@/app/subscription/_lib/format-money";
+import { KeyStatusBadge } from "@/app/account/api-keys/_components/key-status-badge";
+import {
+  describeLastUsed,
+  formatDayMonthShort,
+  formatMonthName,
+} from "@/app/account/api-keys/_lib/format-key-dates";
+import {
+  isKeyEditable,
+  resolveKeyStatus,
+} from "@/app/account/api-keys/_lib/key-view";
+import { formatLastUsed } from "@/app/account/api-keys/_lib/last-used-text";
 import type { ApiKeyDto } from "@/client/shared/api/types";
+import styles from "@/components/api-docs/api-keys.module.css";
+import { BanIcon, DotsIcon, KeyIcon } from "@/components/api-docs/key-icons";
+import dash from "@/components/billing/dashboard.module.css";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { formatMoney } from "@/lib/billing/format-money";
 import { useTranslations } from "@/lib/i18n/translate";
-import {
-  describeLastUsed,
-  formatDayMonthShort,
-  formatMonthName,
-} from "../_lib/format-key-dates";
-import { isKeyEditable, resolveKeyStatus } from "../_lib/key-view";
-import { formatLastUsed } from "../_lib/last-used-text";
-import styles from "./api-keys.module.css";
-import { BanIcon, DotsIcon, KeyIcon } from "./key-icons";
-import { KeyStatusBadge } from "./key-status-badge";
 
 type ApiKeyRowProps = {
   apiKey: ApiKeyDto;

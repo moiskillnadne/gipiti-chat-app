@@ -1,16 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import dash from "@/app/subscription/_components/dashboard.module.css";
-import tu from "@/app/subscription/_components/top-up.module.css";
-import { useTranslations } from "@/lib/i18n/translate";
+import tu from "@/app/account/_components/top-up.module.css";
 import {
   BALANCE_PATH,
   MANAGE_SUBSCRIPTION_PATH,
   VERIFY_EMAIL_PATH,
-} from "../_lib/paths";
-import styles from "./api-keys.module.css";
-import { CheckMarkIcon, LockIcon } from "./key-icons";
+} from "@/app/account/api-keys/_lib/paths";
+import styles from "@/components/api-docs/api-keys.module.css";
+import { CheckMarkIcon, LockIcon } from "@/components/api-docs/key-icons";
+import dash from "@/components/billing/dashboard.module.css";
+import { useTranslations } from "@/lib/i18n/translate";
 
 type GateStepProps = {
   number: number;

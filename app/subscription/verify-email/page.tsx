@@ -2,10 +2,10 @@ import { redirect } from "next/navigation";
 import { EMAIL_CONFIRM_BONUS_MAJOR_UNITS } from "@/lib/billing/constants";
 import { formatCurrency, majorToMinorUnits } from "@/lib/billing/money";
 import { createServerCaller } from "@/server/api/_kit/server-caller";
+import { withLoginRedirect } from "@/server/http/with-login-redirect";
 import { auth } from "@/server/modules/auth/next-auth";
 import { getBalance } from "@/server/modules/billing/balance";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
-import { withLoginRedirect } from "../_lib/with-login-redirect";
 import { VerifyEmailClient } from "./_components/verify-email-client";
 
 export default async function VerifyEmailPage() {

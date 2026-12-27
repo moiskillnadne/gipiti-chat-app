@@ -2,8 +2,8 @@ import { formatExactMoney } from "@/app/account/_lib/format-exact-money";
 import {
   getPriceSuffix,
   toBillingPeriodKey,
-} from "@/app/subscription/_lib/billing-period";
-import { isPaidPeriodOver } from "@/app/subscription/_lib/cancel-texts";
+} from "@/app/account/subscription/_lib/billing-period";
+import { isPaidPeriodOver } from "@/app/account/subscription/_lib/cancel-texts";
 import type { BalanceDto, SubscriptionDto } from "@/client/shared/api/types";
 import type { TranslateFn } from "@/lib/i18n/translate";
 import {

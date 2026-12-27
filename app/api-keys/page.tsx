@@ -1,14 +1,14 @@
 import { notFound, redirect } from "next/navigation";
 import type { PageSearchParams } from "@/app/account/_lib/build-account-address";
+import { checkApiKeysFlag } from "@/app/account/_lib/check-api-keys-flag";
 import { redirectToAccount } from "@/app/account/_lib/redirect-to-account";
+import { loadApiKeysPageData } from "@/app/account/api-keys/_lib/load-api-keys-page-data";
 import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import { formatCurrency } from "@/lib/billing/money";
 import { auth } from "@/server/modules/auth/next-auth";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { ApiKeysTopNav } from "./_components/api-keys-top-nav";
 import { ApiKeysView } from "./_components/api-keys-view";
-import { checkApiKeysFlag } from "./_lib/check-api-keys-flag";
-import { loadApiKeysPageData } from "./_lib/load-api-keys-page-data";
 
 export default async function ApiKeysPage({
   searchParams,

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
-import { checkApiKeysFlag } from "@/app/api-keys/_lib/check-api-keys-flag";
-import { loadApiKeysPageData } from "@/app/api-keys/_lib/load-api-keys-page-data";
+import { checkApiKeysFlag } from "@/app/account/_lib/check-api-keys-flag";
+import { loadApiKeysPageData } from "@/app/account/api-keys/_lib/load-api-keys-page-data";
 import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { requireAccountAccess } from "../_lib/require-account-access";

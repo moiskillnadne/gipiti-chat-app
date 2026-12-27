@@ -1,4 +1,10 @@
 import Link from "next/link";
+import styles from "@/components/billing/dashboard.module.css";
+import {
+  ArrowRightIcon,
+  InfinityIcon,
+  RefreshIcon,
+} from "@/components/billing/icons";
 import {
   currencySymbol,
   formatCurrency,
@@ -6,8 +12,6 @@ import {
 } from "@/lib/billing/money";
 import { getTranslations } from "@/lib/i18n/translate";
 import type { BalanceViewState } from "@/server/modules/subscription/subscription-state";
-import styles from "./dashboard.module.css";
-import { ArrowRightIcon, InfinityIcon, RefreshIcon } from "./icons";
 
 const MANAGE_HREF = "/manage-subscription";
 

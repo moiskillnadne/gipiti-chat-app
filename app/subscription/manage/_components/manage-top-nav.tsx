@@ -1,8 +1,8 @@
 import Link from "next/link";
+import dash from "@/components/billing/dashboard.module.css";
+import { ArrowLeftIcon } from "@/components/billing/icons";
 import { getTranslations } from "@/lib/i18n/translate";
 import type { BalanceViewState } from "@/server/modules/subscription/subscription-state";
-import dash from "../../_components/dashboard.module.css";
-import { ArrowLeftIcon } from "../../_components/icons";
 import { StatusPill } from "../../_components/status-pill";
 
 type ManageTopNavProps = {

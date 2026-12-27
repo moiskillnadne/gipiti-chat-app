@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import dash from "@/app/subscription/_components/dashboard.module.css";
+import { DOCS_PATH } from "@/app/account/api-keys/_lib/paths";
+import styles from "@/components/api-docs/api-keys.module.css";
+import { CopyButton } from "@/components/api-docs/copy-button";
+import { ArrowRightLineIcon } from "@/components/api-docs/key-icons";
+import { useCopyToClipboard } from "@/components/api-docs/use-copy-to-clipboard";
+import dash from "@/components/billing/dashboard.module.css";
+import { splitCodeSegments } from "@/lib/api-docs/split-code-segments";
 import { useTranslations } from "@/lib/i18n/translate";
-import { DOCS_PATH } from "../_lib/paths";
-import { splitCodeSegments } from "../_lib/split-code-segments";
-import styles from "./api-keys.module.css";
-import { CopyButton } from "./copy-button";
-import { ArrowRightLineIcon } from "./key-icons";
-import { useCopyToClipboard } from "./use-copy-to-clipboard";
 
 type ConnectionCardProps = { baseUrl: string };
 

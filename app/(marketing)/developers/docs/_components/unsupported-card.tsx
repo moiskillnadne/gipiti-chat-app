@@ -1,5 +1,5 @@
-import docsStyles from "@/app/api-keys/docs/_components/docs.module.css";
-import dash from "@/app/subscription/_components/dashboard.module.css";
+import docsStyles from "@/components/api-docs/docs.module.css";
+import dash from "@/components/billing/dashboard.module.css";
 import { getTranslations } from "@/lib/i18n/translate";
 import { developersUnsupportedSection } from "@/lib/marketing/developers-content";
 

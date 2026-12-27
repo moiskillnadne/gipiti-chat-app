@@ -1,6 +1,6 @@
+import styles from "@/components/billing/dashboard.module.css";
 import { getTranslations } from "@/lib/i18n/translate";
 import type { BalanceViewState } from "@/server/modules/subscription/subscription-state";
-import styles from "./dashboard.module.css";
 
 const PILL_VARIANT_CLASS: Record<BalanceViewState, string> = {
   active: styles.pillActive,

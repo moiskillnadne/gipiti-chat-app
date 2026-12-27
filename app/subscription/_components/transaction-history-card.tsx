@@ -1,10 +1,10 @@
 import Link from "next/link";
 import type { ChatSpendDto, MoneyDto } from "@/client/shared/api/types";
+import styles from "@/components/billing/dashboard.module.css";
+import { ArrowRightIcon } from "@/components/billing/icons";
+import { formatMoney } from "@/lib/billing/format-money";
 import { getTranslations } from "@/lib/i18n/translate";
 import { pluralRu, type RuPluralForms } from "@/lib/utils/format-billing";
-import { formatMoney } from "../_lib/format-money";
-import styles from "./dashboard.module.css";
-import { ArrowRightIcon } from "./icons";
 
 const MESSAGE_FORMS: RuPluralForms = ["сообщение", "сообщения", "сообщений"];
 const SEARCH_FORMS: RuPluralForms = ["поиск", "поиска", "поисков"];

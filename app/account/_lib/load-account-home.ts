@@ -1,12 +1,12 @@
-import { checkTopupAltPaymentsFlag } from "@/app/subscription/_lib/check-topup-alt-payments-flag";
+import { checkTopupAltPaymentsFlag } from "@/app/account/_lib/check-topup-alt-payments-flag";
 import {
   type ApiCardData,
   loadApiCardData,
-} from "@/app/subscription/_lib/load-api-card-data";
+} from "@/app/account/_lib/load-api-card-data";
 import {
   type BalanceSummary,
   loadBalanceSummary,
-} from "@/app/subscription/_lib/load-balance-page-data";
+} from "@/app/account/_lib/load-balance-page-data";
 import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import { ONBOARDING_QUIZ_KEY } from "@/lib/quiz/types";
 import { getMinorUnits } from "@/server/modules/billing/currencies";

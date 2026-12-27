@@ -9,7 +9,7 @@ import {
   UserRound,
 } from "lucide-react";
 
-import type { ApiCardData } from "@/app/subscription/_lib/load-api-card-data";
+import type { ApiCardData } from "@/app/account/_lib/load-api-card-data";
 import type {
   IntegrationListDto,
   MemoryListDto,

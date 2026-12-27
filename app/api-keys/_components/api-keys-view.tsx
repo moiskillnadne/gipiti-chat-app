@@ -1,26 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import dash from "@/app/subscription/_components/dashboard.module.css";
-import { formatMoney } from "@/app/subscription/_lib/format-money";
-import type { ApiKeyListDto, MoneyDto } from "@/client/shared/api/types";
-import { useTranslations } from "@/lib/i18n/translate";
+import { CreateKeyFlow } from "@/app/account/api-keys/_components/create-key-flow";
+import {
+  type KeyDialogState,
+  KeyDialogs,
+} from "@/app/account/api-keys/_components/key-dialogs";
+import { useApiKeys } from "@/app/account/api-keys/_components/use-api-keys";
+import { useNow } from "@/app/account/api-keys/_components/use-now";
 import {
   type CreateBlock,
   isPaymentThresholdMet,
   resolveAccessView,
   resolveCreateBlock,
-} from "../_lib/key-view";
-import styles from "./api-keys.module.css";
+} from "@/app/account/api-keys/_lib/key-view";
+import type { ApiKeyListDto, MoneyDto } from "@/client/shared/api/types";
+import styles from "@/components/api-docs/api-keys.module.css";
+import dash from "@/components/billing/dashboard.module.css";
+import { formatMoney } from "@/lib/billing/format-money";
+import { useTranslations } from "@/lib/i18n/translate";
 import { ApiKeysEmptyState } from "./api-keys-empty-state";
 import { ApiKeysGate, ApiKeysUnavailable } from "./api-keys-gate";
 import { ApiKeysHeader } from "./api-keys-header";
 import { ApiKeysListCard } from "./api-keys-list-card";
 import { ConnectionCard } from "./connection-card";
-import { CreateKeyFlow } from "./create-key-flow";
-import { type KeyDialogState, KeyDialogs } from "./key-dialogs";
-import { useApiKeys } from "./use-api-keys";
-import { useNow } from "./use-now";
 
 type ApiKeysViewProps = {
   initialData: ApiKeyListDto;

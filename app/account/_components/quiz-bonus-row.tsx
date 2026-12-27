@@ -1,7 +1,7 @@
 "use client";
 
 import { Gift } from "lucide-react";
-import { useQuizReward } from "@/app/subscription/_components/use-quiz-reward";
+import { useQuizReward } from "@/app/account/_components/use-quiz-reward";
 import { QuizWizard } from "@/components/quiz/quiz-wizard";
 import { useTranslations } from "@/lib/i18n/translate";
 import { SettingsRow } from "./settings-row";

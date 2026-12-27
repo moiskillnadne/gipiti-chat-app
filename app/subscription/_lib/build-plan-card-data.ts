@@ -1,10 +1,13 @@
+import {
+  getPriceSuffix,
+  toBillingPeriodKey,
+} from "@/app/account/subscription/_lib/billing-period";
 import type { SubscriptionDto } from "@/client/shared/api/types";
+import { formatMoney, formatMoneyOrDash } from "@/lib/billing/format-money";
 import type { TranslateFn } from "@/lib/i18n/translate";
 import { formatRuDateTime, formatRuDayTime } from "@/lib/utils/format-billing";
 import type { BalanceViewState } from "@/server/modules/subscription/subscription-state";
 import type { PlanCardData } from "../_components/plan-card";
-import { getPriceSuffix, toBillingPeriodKey } from "./billing-period";
-import { formatMoney, formatMoneyOrDash } from "./format-money";
 
 /**
  * The plan card's strings, from the subscription the API returned. The next

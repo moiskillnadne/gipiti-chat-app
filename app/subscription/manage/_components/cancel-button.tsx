@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { CancelFlowDialog } from "@/app/account/subscription/_components/cancel-flow-dialog";
+import type { CancelDialogData } from "@/app/account/subscription/_components/manage-types";
+import dash from "@/components/billing/dashboard.module.css";
 import { useTranslations } from "@/lib/i18n/translate";
-import dash from "../../_components/dashboard.module.css";
-import { CancelFlowDialog } from "./cancel-flow-dialog";
-import type { CancelDialogData } from "./manage-types";
 
 type CancelButtonProps = {
   data: CancelDialogData;

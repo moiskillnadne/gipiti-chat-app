@@ -1,5 +1,5 @@
+import dash from "@/components/billing/dashboard.module.css";
 import { getTranslations } from "@/lib/i18n/translate";
-import dash from "../../_components/dashboard.module.css";
 
 type ManageHeaderProps = {
   isCancelled: boolean;

@@ -2,8 +2,8 @@
 
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
-import type { ResumeDialogData } from "@/app/subscription/manage/_components/manage-types";
-import { ResumeDialog } from "@/app/subscription/manage/_components/resume-dialog";
+import type { ResumeDialogData } from "@/app/account/subscription/_components/manage-types";
+import { ResumeDialog } from "@/app/account/subscription/_components/resume-dialog";
 import { useTranslations } from "@/lib/i18n/translate";
 import { useReturnFocus } from "./use-return-focus";
 

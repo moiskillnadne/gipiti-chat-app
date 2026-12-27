@@ -1,12 +1,21 @@
 import { redirect } from "next/navigation";
+import {
+  isPaidState,
+  resolveBalanceViewState,
+} from "@/app/account/_lib/balance-view-state";
 import type { PageSearchParams } from "@/app/account/_lib/build-account-address";
+import { checkTopupAltPaymentsFlag } from "@/app/account/_lib/check-topup-alt-payments-flag";
+import { loadApiCardData } from "@/app/account/_lib/load-api-card-data";
+import { loadBalancePageData } from "@/app/account/_lib/load-balance-page-data";
 import { redirectToAccount } from "@/app/account/_lib/redirect-to-account";
+import styles from "@/components/billing/dashboard.module.css";
 import {
   DEFAULT_CURRENCY_CODE,
   EMAIL_CONFIRM_BONUS_MAJOR_UNITS,
   ONBOARDING_QUIZ_BONUS_MAJOR_UNITS,
   WELCOME_GRANT_MAJOR_UNITS,
 } from "@/lib/billing/constants";
+import { formatMoneyOrDash } from "@/lib/billing/format-money";
 import { formatCurrency, majorToMinorUnits } from "@/lib/billing/money";
 import { getTranslations } from "@/lib/i18n/translate";
 import { ONBOARDING_QUIZ_KEY } from "@/lib/quiz/types";
@@ -17,7 +26,6 @@ import { getQuizResponse } from "@/server/modules/quiz/queries/get-quiz-response
 import { ApiCard } from "./_components/api-card";
 import { BalanceHero } from "./_components/balance-hero";
 import { BonusWithheldNotice } from "./_components/bonus-withheld-notice";
-import styles from "./_components/dashboard.module.css";
 import { FreeSideCard } from "./_components/free-side-card";
 import { PlanCard } from "./_components/plan-card";
 import { QuizRewardBanner } from "./_components/quiz-reward-banner";
@@ -26,15 +34,7 @@ import { StatusBanner } from "./_components/status-banner";
 import { SubscriptionHeader } from "./_components/subscription-header";
 import { SubscriptionTopNav } from "./_components/subscription-top-nav";
 import { TransactionHistoryCard } from "./_components/transaction-history-card";
-import {
-  isPaidState,
-  resolveBalanceViewState,
-} from "./_lib/balance-view-state";
 import { buildPlanCardData } from "./_lib/build-plan-card-data";
-import { checkTopupAltPaymentsFlag } from "./_lib/check-topup-alt-payments-flag";
-import { formatMoneyOrDash } from "./_lib/format-money";
-import { loadApiCardData } from "./_lib/load-api-card-data";
-import { loadBalancePageData } from "./_lib/load-balance-page-data";
 import { resolveHeroReset } from "./_lib/resolve-hero-reset";
 
 const DEFAULT_MINOR_UNITS = 2;

@@ -1,7 +1,7 @@
+import type { ResumeDialogData } from "@/app/account/subscription/_components/manage-types";
+import dash from "@/components/billing/dashboard.module.css";
+import { InfoIcon } from "@/components/billing/icons";
 import { getTranslations } from "@/lib/i18n/translate";
-import dash from "../../_components/dashboard.module.css";
-import { InfoIcon } from "../../_components/icons";
-import type { ResumeDialogData } from "./manage-types";
 import { ResumeButton } from "./resume-button";
 
 type CancelledBannerProps = {
