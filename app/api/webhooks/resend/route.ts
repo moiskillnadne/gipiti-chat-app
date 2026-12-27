@@ -1,8 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
+  emailConfig,
   resend,
   resendWebhookSecret,
 } from "@/server/integrations/resend/client";
+import { extractEmailAddress } from "@/server/modules/email/extract-email-address";
 import { forwardEmail } from "@/server/modules/email/forward-email";
 
 type EmailReceivedEvent = {
@@ -119,6 +121,18 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
 
   const emailEvent = event as EmailReceivedEvent;
+
+  // Our own mail coming back would be forwarded again and again.
+  if (
+    extractEmailAddress(emailEvent.data.from) ===
+    extractEmailAddress(emailConfig.from)
+  ) {
+    console.warn(
+      "[ResendWebhook] Skipped an email sent from our own sending address"
+    );
+    return NextResponse.json({ received: true });
+  }
+
   console.info(
     `[ResendWebhook] Received email from ${emailEvent.data.from} to ${emailEvent.data.to.join(", ")}`
   );
