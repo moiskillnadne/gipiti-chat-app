@@ -8,7 +8,6 @@ import {
   TopUpAction,
 } from "@/app/account/_components/access-links";
 import { ConfirmDialog } from "@/app/account/_components/confirm-dialog";
-import { MANAGE_SUBSCRIPTION_PATH } from "@/app/api-keys/_lib/paths";
 import { api } from "@/client/shared/api/orpc-client";
 import { INTEGRATIONS_SWR_KEY } from "@/client/shared/api/swr-keys";
 import type { IntegrationListDto } from "@/client/shared/api/types";
@@ -20,6 +19,8 @@ import { IntegrationRow } from "./integration-row";
 import { useDisconnectDialog } from "./use-disconnect-dialog";
 import { useIntegrationActions } from "./use-integration-actions";
 
+// Says what an account can buy: a balance not in roubles cannot buy the plan.
+const SUBSCRIPTION_HREF = "/account/subscription";
 const CARD_CLASS = "rounded-[16px] border border-rule bg-card";
 
 type IntegrationsViewProps = {
@@ -93,9 +94,9 @@ export function IntegrationsView({
             <TopUpAction isPrimary label={t("topUp")} />
           ) : (
             <ActionLink
-              href={MANAGE_SUBSCRIPTION_PATH}
+              href={SUBSCRIPTION_HREF}
               isPrimary
-              label={t("subscribe")}
+              label={t("aboutSubscription")}
             />
           )}
         </div>

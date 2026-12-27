@@ -162,7 +162,7 @@ test.describe("Account integrations, what the server says anew", () => {
     await expect(connect).toBeEnabled();
   });
 
-  test("offers the subscription where there is no top-up", async ({ page }) => {
+  test("leads to «Подписка» where there is no top-up", async ({ page }) => {
     await openAs(page, {
       hasSubscription: false,
       currencyCode: SECOND_CURRENCY_CODE,
@@ -170,8 +170,8 @@ test.describe("Account integrations, what the server says anew", () => {
     await page.goto(PAGE_PATH);
 
     await expect(
-      content(page).getByRole("link", { name: "Оформить подписку" })
-    ).toHaveAttribute("href", "/manage-subscription");
+      content(page).getByRole("link", { name: "Открыть «Подписку»" })
+    ).toHaveAttribute("href", "/account/subscription");
     await expect(
       content(page).getByText("Кнопка «Пополнить»", { exact: false })
     ).toHaveCount(0);
