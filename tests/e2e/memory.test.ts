@@ -699,8 +699,11 @@ test.describe("Memory screen, what can go wrong", () => {
       .getByRole("navigation")
       .getByRole("link", { name: "Вход и данные" })
       .click();
-    await page.getByRole("button", { name: "Выйти", exact: true }).click();
-    await page.waitForURL("**/login**", { timeout: FORGET_WAIT_MS });
+    // Until the page has read the session, a press only asks to try again.
+    await expect(async () => {
+      await page.getByRole("button", { name: "Выйти", exact: true }).click();
+      await page.waitForURL("**/login**", { timeout: 5000 });
+    }).toPass({ timeout: FORGET_WAIT_MS });
 
     expect(await readFacts(seeded.userId)).toEqual([SHORT_ANSWERS]);
   });

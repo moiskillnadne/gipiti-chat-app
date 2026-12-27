@@ -375,6 +375,11 @@ test.describe("Account security", () => {
   }) => {
     await seed();
     await openSecurity(page, email);
+    // The page's own first read must be over: until then «Выйти» only asks to
+    // wait. A slow page starts it late, so an idle network alone proves nothing.
+    const firstRead = page.waitForResponse("**/api/auth/session");
+    await page.reload();
+    await (await firstRead).finished();
     await page.waitForLoadState("networkidle");
 
     // The first read reaches the server while signed in, and its answer, with
