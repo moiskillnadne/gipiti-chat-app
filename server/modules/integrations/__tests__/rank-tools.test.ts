@@ -148,8 +148,34 @@ describe("rankTools with everyday words", () => {
     ["create task", "CreateIssue"],
     ["add comment", "PostComment"],
     ["remove the issue", "DeleteIssue"],
+    ["create comment", "PostComment"],
+    ["create comment on issue", "PostComment"],
   ])("Linear: %j gives %s", (query, expected) => {
     expect(rankTools(ALL_LINEAR, query)[0]?.name).toBe(expected);
+  });
+
+  // The same words are no verbs further on; the list tool comes last here.
+  it.each([
+    ["list new issues", "ListIssues"],
+    ["list issues assigned to me", "ListIssues"],
+    ["list closed issues", "ListIssues"],
+    ["list new events", "list_events"],
+  ])("lists for %j", (query, expected) => {
+    const all = [...ALL_LINEAR, ...ALL_GOOGLE];
+    const listLast = [
+      ...all.filter(({ name }) => name !== expected),
+      ...all.filter(({ name }) => name === expected),
+    ];
+
+    expect(rankTools(listLast, query)[0]?.name).toBe(expected);
+  });
+
+  it("Linear: getting an issue offers the tool that reads one", () => {
+    const names = rankTools(ALL_LINEAR, "get issue")
+      .slice(0, 6)
+      .map(({ name }) => name);
+
+    expect(names).toContain("RetrieveEntities");
   });
 
   it("Linear: finding an issue offers a search", () => {

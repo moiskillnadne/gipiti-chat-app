@@ -35,8 +35,12 @@ const CREATE = ["create", "post"];
 const FIND = ["search", "list", "get"];
 const LETTER = ["message", "thread"];
 
-/** Everyday words, and the words the vendors' tools use for them. */
-const SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map([
+/**
+ * Everyday verbs, and the words the vendors' tools use for them. They count
+ * only at the start of a query: in "list new events" and "issues assigned to
+ * me" the same words are no verbs.
+ */
+const VERB_SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map([
   ["change", UPDATE],
   ["move", UPDATE],
   ["set", UPDATE],
@@ -46,13 +50,19 @@ const SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map([
   ["rename", UPDATE],
   ["close", UPDATE],
   ["reschedule", UPDATE],
+  ["create", CREATE],
   ["add", CREATE],
   ["new", CREATE],
   ["make", CREATE],
   ["find", FIND],
   ["look", FIND],
+  ["get", ["retrieve"]],
   ["remove", ["delete"]],
   ["answer", ["reply"]],
+]);
+
+/** Everyday names of things, anywhere in a query. */
+const NOUN_SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map([
   ["task", ["issue"]],
   ["ticket", ["issue"]],
   ["mail", LETTER],
@@ -71,12 +81,18 @@ const isFormOf = (long: string, short: string): boolean =>
 const isSameWord = (left: string, right: string): boolean =>
   left === right || isFormOf(left, right) || isFormOf(right, left);
 
-/** A word of the query with its synonyms: any of them counts as the word. */
-const withSynonyms = (word: string): string[] => {
-  const entry = [...SYNONYMS].find(([key]) => isSameWord(word, key));
+const synonymsIn = (
+  synonyms: ReadonlyMap<string, readonly string[]>,
+  word: string
+): readonly string[] =>
+  [...synonyms].find(([key]) => isSameWord(word, key))?.[1] ?? [];
 
-  return [word, ...(entry?.[1] ?? [])];
-};
+/** A word of the query with its synonyms: any of them counts as the word. */
+const withSynonyms = (word: string, position: number): string[] => [
+  word,
+  ...synonymsIn(NOUN_SYNONYMS, word),
+  ...(position === 0 ? synonymsIn(VERB_SYNONYMS, word) : []),
+];
 
 type Match = {
   isExactName: boolean;
