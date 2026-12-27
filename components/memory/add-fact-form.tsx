@@ -58,7 +58,8 @@ export function AddFactForm({ factCount, limit, onAdd }: AddFactFormProps) {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    // ym-hide-content: Webvisor must not record the fact being written
+    <div className="ym-hide-content flex flex-col gap-2">
       {message ? (
         <p
           className={cn(
@@ -79,7 +80,8 @@ export function AddFactForm({ factCount, limit, onAdd }: AddFactFormProps) {
           aria-describedby={message ? messageId : undefined}
           aria-label={t("addLabel")}
           autoComplete="off"
-          className="h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3 disabled:cursor-not-allowed md:h-10 [@media(pointer:coarse)]:h-11"
+          // ym-disable-keys: nor its keystrokes
+          className="ym-disable-keys h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3 disabled:cursor-not-allowed md:h-10 [@media(pointer:coarse)]:h-11"
           data-memory-add
           disabled={isFull}
           onChange={(event) => {

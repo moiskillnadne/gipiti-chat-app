@@ -32,7 +32,7 @@ export const buildClaimQuery = (now: Date, limit: number) => {
       WHERE "due_at" IS NOT NULL AND "due_at" <= ${nowParam}
     ),
     "claimed" AS (
-      SELECT "Memory"."id"
+      SELECT "Memory"."id", "due"."oldest"
       FROM "Memory"
       JOIN (
         SELECT "memory_id", min("due_at") AS "oldest"
@@ -49,16 +49,23 @@ export const buildClaimQuery = (now: Date, limit: number) => {
     FROM "claimed"
     WHERE "Memory"."id" = "claimed"."id"
     RETURNING "Memory"."id", "Memory"."user_id" AS "userId",
-      "Memory"."project_id" AS "projectId", "Memory"."lease_token" AS "leaseToken"
+      "Memory"."project_id" AS "projectId", "Memory"."lease_token" AS "leaseToken",
+      extract(epoch FROM "claimed"."oldest")::float8 AS "dueEpoch"
   `;
 };
 
+/** The claims, the longest waiting first: `RETURNING` keeps no order. */
 export const claimMemories = async (
   now: Date,
   limit: number
-): Promise<ClaimedMemory[]> => [
-  ...(await db.execute<ClaimedMemory>(buildClaimQuery(now, limit))),
-];
+): Promise<ClaimedMemory[]> => {
+  const rows = await db.execute<ClaimedMemory & { dueEpoch: number }>(
+    buildClaimQuery(now, limit)
+  );
+  return [...rows]
+    .sort((first, second) => first.dueEpoch - second.dueEpoch)
+    .map(({ dueEpoch: _dueEpoch, ...claim }) => claim);
+};
 
 /** Gives a memory back, unless another pass has taken it since. */
 export const releaseMemory = async ({

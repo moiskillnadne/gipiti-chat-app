@@ -3,6 +3,7 @@ import {
   isAccountRedesignEnabled,
   isApiKeysEnabled,
   isIntegrationsEnabled,
+  isMemoryEnabled,
   isTopupAltPaymentsEnabled,
   isVoiceInputEnabled,
 } from "@/server/flags";
@@ -16,6 +17,7 @@ const USER_TARGETED_FLAGS: Readonly<Record<string, () => Promise<boolean>>> = {
   isAccountRedesignEnabled,
   isApiKeysEnabled,
   isIntegrationsEnabled,
+  isMemoryEnabled,
   isTopupAltPaymentsEnabled,
   isVoiceInputEnabled,
 };

@@ -44,7 +44,7 @@ export const FLAG_OFF_DELAY_MS = 6 * 60 * 60_000;
 export const MODEL_CALL_TIMEOUT_MS = 60_000;
 export const MODEL_MAX_OUTPUT_TOKENS = 4000;
 
-export const CLAIMED_MEMORIES_PER_RUN = 20;
+export const CLAIMED_MEMORIES_PER_RUN = 100;
 export const CONCURRENT_PASSES = 5;
 /** No pass starts later than this into a cron run. */
 export const PASS_START_DEADLINE_MS = 240_000;

@@ -6,6 +6,7 @@ import { db } from "@/server/db/connection";
 import { chat } from "@/server/db/schema";
 import { moveChat } from "@/server/modules/chat/move-chat";
 import { buildClaimQuery } from "@/server/modules/memory/claim-memories";
+import { CLAIMED_MEMORIES_PER_RUN } from "@/server/modules/memory/memory-config";
 import { loadPassMessages } from "@/server/modules/memory/queries/load-pass-messages";
 import {
   scheduleMessagePass,
@@ -147,7 +148,7 @@ describe("scheduling memory passes", () => {
       await connection.unsafe("BEGIN");
       await connection.unsafe("SET LOCAL enable_seqscan = off");
       const { sql: text, params } = new PgDialect().sqlToQuery(
-        buildClaimQuery(new Date(), 20)
+        buildClaimQuery(new Date(), CLAIMED_MEMORIES_PER_RUN)
       );
       const rows = await connection.unsafe(
         `EXPLAIN ${text}`,
