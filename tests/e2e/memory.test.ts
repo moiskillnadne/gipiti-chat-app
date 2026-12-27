@@ -6,7 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { encryptOverrides } from "flags";
 import postgres from "postgres";
-import { memory, memoryFact, project, user } from "@/server/db/schema";
+import { chat, memory, memoryFact, project, user } from "@/server/db/schema";
 import { TIMEOUTS } from "../fixtures";
 import { LoginPage } from "../pages/auth";
 
@@ -15,11 +15,13 @@ const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 const SEED_PASSWORD = "TestPassword123!";
 const PROJECT_NAME = "E2E курсовая";
 const PROJECT_LINK_REGEX = /E2E курсовая/;
-const ACCOUNT_LINK_REGEX = /Общая память/;
+const PROJECTS_ROW_REGEX = /Память проектов/;
 const SHORT_ANSWERS = "Отвечать коротко";
 const COURSE = "Третий курс, маркетинг";
 const ADDED = "Английский B1";
 const EDITED = "Английский B2";
+const CHAT_TITLE = "План второй главы";
+const PROJECT_FACT = "Оформление по ГОСТу";
 /** The toast lasts six seconds; the delete leaves after it. */
 const FORGET_WAIT_MS = 20_000;
 /** Longer than the toast: a delete that was going to leave has left. */
@@ -75,6 +77,22 @@ const seedAccount = (): Promise<Seeded> =>
     return { email, userId: account.id, projectId: seededProject.id };
   });
 
+/** Gives the seeded project a memory of its own, older than what follows. */
+const seedProjectFact = ({ userId, projectId }: Seeded): Promise<void> =>
+  withDatabase(async (db) => {
+    const [projectMemory] = await db
+      .insert(memory)
+      .values({ userId, projectId })
+      .returning({ id: memory.id });
+    await db.insert(memoryFact).values({
+      memoryId: projectMemory.id,
+      text: PROJECT_FACT,
+      kind: "fact",
+      origin: "user",
+      createdAt: new Date(Date.now() - 5 * 60_000),
+    });
+  });
+
 /** The stored texts of one memory, oldest first. */
 const readFacts = (
   userId: string,
@@ -103,7 +121,7 @@ const signIn = async (
   await loginPage.login(email, SEED_PASSWORD);
   await page.waitForURL(CHAT_URL_REGEX, { timeout: TIMEOUTS.formSubmission });
   const override = await encryptOverrides(
-    { isMemoryEnabled },
+    { isAccountRedesignEnabled: true, isMemoryEnabled },
     process.env.FLAGS_SECRET
   );
   await page.context().addCookies([
@@ -112,8 +130,12 @@ const signIn = async (
   ]);
 };
 
-/** The page itself, without the sidebar. */
-const content = (page: Page): Locator => page.getByRole("main");
+/** The section itself, without the account's column or the sidebar. */
+const content = (page: Page): Locator => page.getByTestId("account-content");
+
+/** The column's row; a phone keeps it mounted but hidden on a section. */
+const columnRow = (page: Page): Locator =>
+  page.locator('main nav a[href="/account/memory"]');
 
 const factButton = (page: Page, text: string): Locator =>
   content(page).getByRole("button", { name: new RegExp(`^${text}`) });
@@ -165,20 +187,20 @@ for (const screen of SCREENS) {
       page,
     }) => {
       const { email, userId, projectId } = seeded;
+      await seedProjectFact(seeded);
       await signIn(page, email, { isMemoryEnabled: true });
-      await page.goto("/memory");
+      await page.goto("/account/memory");
 
-      // The list and the way into a memory.
-      if (isPhone) {
-        await expect(factButton(page, COURSE)).toBeHidden();
-        await content(page)
-          .getByRole("link", { name: ACCOUNT_LINK_REGEX })
-          .click();
-      }
+      // The account memory opens at once.
       await expect(factButton(page, COURSE)).toBeVisible();
+      await expect(
+        content(page).getByRole("link", { name: PROJECTS_ROW_REGEX })
+      ).toContainText("1 проект");
+      await expect(columnRow(page)).toContainText("3 факта");
 
       await addFact(page, ADDED);
       expect(await readFacts(userId)).toEqual([COURSE, SHORT_ANSWERS, ADDED]);
+      await expect(columnRow(page)).toContainText("4 факта");
 
       // Edit.
       await factButton(page, ADDED).click();
@@ -193,10 +215,13 @@ for (const screen of SCREENS) {
       await save(page);
       await expect(page.getByText("Перенесено в проект")).toBeVisible();
       await expect(factButton(page, EDITED)).toBeHidden();
-      expect(await readFacts(userId, projectId)).toEqual([EDITED]);
+      expect(await readFacts(userId, projectId)).toEqual([
+        PROJECT_FACT,
+        EDITED,
+      ]);
       await undo(page).click();
       await expect(factButton(page, EDITED)).toBeVisible();
-      expect(await readFacts(userId, projectId)).toEqual([]);
+      expect(await readFacts(userId, projectId)).toEqual([PROJECT_FACT]);
 
       const deletes: string[] = [];
       page.on("request", (request) => {
@@ -222,23 +247,42 @@ for (const screen of SCREENS) {
         .poll(() => readFacts(userId))
         .toEqual([COURSE, SHORT_ANSWERS]);
       expect(deletes).toHaveLength(1);
+      await expect(columnRow(page)).toContainText("3 факта");
 
       // Leaving the memory sends a waiting forget at once.
       await forget(page, SHORT_ANSWERS);
-      if (isPhone) {
-        await content(page)
-          .getByRole("link", { name: "К списку памяти" })
-          .click();
-      } else {
-        await content(page)
-          .getByRole("link", { name: PROJECT_LINK_REGEX })
-          .click();
-      }
+      await content(page)
+        .getByRole("link", { name: PROJECTS_ROW_REGEX })
+        .click();
       await expect.poll(() => readFacts(userId)).toEqual([COURSE]);
       expect(deletes).toHaveLength(2);
+      await expect(columnRow(page)).toContainText("2 факта");
+
+      // The list, a project's memory and the way back.
+      await expect(page).toHaveURL("/account/memory?view=projects");
+      await content(page)
+        .getByRole("link", { name: PROJECT_LINK_REGEX })
+        .click();
+      await expect(page).toHaveURL(`/account/memory?project=${projectId}`);
+      await expect(
+        content(page).getByRole("heading", { name: PROJECT_NAME })
+      ).toBeVisible();
+      await expect(
+        content(page).getByRole("link", { name: "Плюс общая память: 1 факт" })
+      ).toBeVisible();
+      if (isPhone) {
+        await content(page)
+          .getByRole("link", { name: "К памяти проектов" })
+          .click();
+        await expect(page).toHaveURL("/account/memory?view=projects");
+        await content(page)
+          .getByRole("link", { name: "К общей памяти" })
+          .click();
+        await expect(page).toHaveURL("/account/memory");
+      }
 
       // Clear.
-      await page.goto("/memory?scope=account");
+      await page.goto("/account/memory");
       await content(page)
         .getByRole("button", { name: "Очистить память" })
         .click();
@@ -262,10 +306,27 @@ for (const screen of SCREENS) {
       await expect(toggle).not.toBeChecked();
     });
 
+    test("offers the projects' memories only when one has something", async ({
+      page,
+    }) => {
+      const { email } = seeded;
+      await signIn(page, email, { isMemoryEnabled: true });
+      await page.goto("/account/memory");
+      await expect(factButton(page, COURSE)).toBeVisible();
+      await expect(
+        content(page).getByRole("link", { name: PROJECTS_ROW_REGEX })
+      ).toHaveCount(0);
+
+      await page.goto("/account/memory?view=projects");
+      await expect(
+        content(page).getByText("Пока ни у одного проекта нет своей памяти.")
+      ).toBeVisible();
+    });
+
     test("keeps a long word inside the page", async ({ page }) => {
       const { email } = seeded;
       await signIn(page, email, { isMemoryEnabled: true });
-      await page.goto("/memory?scope=account");
+      await page.goto("/account/memory");
 
       await addFact(page, "Ы".repeat(200));
 
@@ -284,7 +345,7 @@ for (const screen of SCREENS) {
     test("a closed page still forgets", async ({ page }) => {
       const { email, userId } = seeded;
       await signIn(page, email, { isMemoryEnabled: true });
-      await page.goto("/memory?scope=account");
+      await page.goto("/account/memory");
 
       await forget(page, COURSE);
       await page.goto("about:blank");
@@ -292,7 +353,7 @@ for (const screen of SCREENS) {
       await expect.poll(() => readFacts(userId)).toEqual([SHORT_ANSWERS]);
     });
 
-    test("has a way in from the sidebar and the project page", async ({
+    test("has a way in from the project page, none from the sidebar", async ({
       page,
     }) => {
       const { email, projectId } = seeded;
@@ -300,20 +361,50 @@ for (const screen of SCREENS) {
       await page.goto(`/projects/${projectId}`);
 
       await page.getByTestId(isPhone ? "memory-tile" : "memory-card").click();
-      await expect(page).toHaveURL(`/memory?project=${projectId}`);
+      await expect(page).toHaveURL(`/account/memory?project=${projectId}`);
       await expect(
         content(page).getByText("Из чатов этого проекта", { exact: false })
       ).toBeVisible();
 
-      await page.goto("/memory");
+      await page.goto("/chat");
+      await page.getByTestId("sidebar-toggle-button").first().click();
       if (isPhone) {
-        await content(page)
-          .getByRole("button", { name: "Открыть меню" })
-          .click();
+        await expect(page.getByTestId("user-nav-button")).toBeInViewport();
       }
       await expect(
         page.getByRole("link", { name: "Память", exact: true })
-      ).toBeVisible();
+      ).toHaveCount(0);
+    });
+
+    test("says that the facts stay when a project's chat is deleted", async ({
+      page,
+    }) => {
+      const { email, userId, projectId } = seeded;
+      await withDatabase((db) =>
+        db.insert(chat).values({
+          userId,
+          projectId,
+          title: CHAT_TITLE,
+          createdAt: new Date(),
+          lastMessageAt: new Date(),
+        })
+      );
+      await signIn(page, email, { isMemoryEnabled: true });
+      await page.goto("/chat");
+      // The desktop sidebar starts open here.
+      if (isPhone) {
+        await page.getByTestId("sidebar-toggle-button").first().click();
+      }
+      const item = page
+        .locator('[data-sidebar="menu-item"]')
+        .filter({ hasText: CHAT_TITLE });
+      await item.hover();
+      await item.getByRole("button", { name: "More" }).click();
+      await page.getByRole("menuitem", { name: "Удалить" }).click();
+
+      await expect(page.getByRole("alertdialog")).toContainText(
+        "Факты, записанные в память проекта, останутся."
+      );
     });
 
     test("moves the focus to what is left after forget, undo and save", async ({
@@ -321,7 +412,7 @@ for (const screen of SCREENS) {
     }) => {
       const { email } = seeded;
       await signIn(page, email, { isMemoryEnabled: true });
-      await page.goto("/memory?scope=account");
+      await page.goto("/account/memory");
       const forgetButton = content(page).getByRole("button", {
         name: `Забыть: ${COURSE}`,
       });
@@ -342,7 +433,8 @@ for (const screen of SCREENS) {
         name: "Добавить факт",
       });
       if (isPhone) {
-        await expect(field).not.toBeFocused();
+        // The focus moves two frames later.
+        await expect(page.locator("[data-memory-panel]")).toBeFocused();
       } else {
         await expect(field).toBeFocused();
       }
@@ -358,7 +450,7 @@ for (const screen of SCREENS) {
       const { email, projectId } = seeded;
       await signIn(page, email, { isMemoryEnabled: false });
 
-      const response = await page.goto("/memory");
+      const response = await page.goto("/account/memory");
       expect(response?.status()).toBe(404);
 
       await page.goto(`/projects/${projectId}`);
@@ -385,7 +477,7 @@ test.describe("Memory screen, what can go wrong", () => {
 
   test.beforeEach(async ({ page }) => {
     await signIn(page, seeded.email, { isMemoryEnabled: true });
-    await page.goto("/memory?scope=account");
+    await page.goto("/account/memory");
     await expect(factButton(page, COURSE)).toBeVisible();
   });
 
@@ -527,7 +619,11 @@ test.describe("Memory screen, what can go wrong", () => {
   test("forgets before signing out", async ({ page }) => {
     await forget(page, COURSE);
 
-    await page.getByTestId("user-nav-item-auth").click();
+    await page
+      .getByRole("navigation")
+      .getByRole("link", { name: "Вход и данные" })
+      .click();
+    await page.getByRole("button", { name: "Выйти", exact: true }).click();
     await page.waitForURL("**/login**", { timeout: FORGET_WAIT_MS });
 
     expect(await readFacts(seeded.userId)).toEqual([SHORT_ANSWERS]);

@@ -33,10 +33,16 @@ const QUERY = "?from=chat&tag=a&tag=b";
 const setFlags = async (
   page: Page,
   isAccountRedesignEnabled: boolean,
-  isMemoryEnabled = false
+  isMemoryEnabled = false,
+  isIntegrationsEnabled = false
 ): Promise<void> => {
   const value = await encryptOverrides(
-    { isAccountRedesignEnabled, isApiKeysEnabled: true, isMemoryEnabled },
+    {
+      isAccountRedesignEnabled,
+      isApiKeysEnabled: true,
+      isMemoryEnabled,
+      isIntegrationsEnabled,
+    },
     process.env.FLAGS_SECRET
   );
   await page
@@ -295,7 +301,55 @@ test.describe("The switch to the new account area", () => {
     await expect(page.getByTestId("user-nav-button")).toHaveCount(0);
   });
 
-  test("the memory row counts the facts and opens the memory screen", async ({
+  test("neither memory nor integrations is in the sidebar", async ({
+    page,
+  }) => {
+    await seed();
+    await signIn(page, email);
+    await setFlags(page, true, true, true);
+    await page.goto("/chat");
+    await openSidebar(page);
+
+    const sidebar = page.getByRole("dialog");
+    await expect(
+      sidebar.getByRole("button", { name: "Проекты" })
+    ).toBeVisible();
+    for (const name of ["Память", "Интеграции"]) {
+      await expect(sidebar.getByRole("button", { name })).toHaveCount(0);
+      await expect(
+        sidebar.getByRole("link", { name, exact: true })
+      ).toHaveCount(0);
+    }
+  });
+
+  test("the old addresses of memory and integrations keep the query", async ({
+    page,
+  }) => {
+    await seed();
+    await signIn(page, email);
+    await setFlags(page, true, true, true);
+
+    for (const path of ["/memory", "/integrations"]) {
+      await page.goto(`${path}?from=chat`);
+
+      const address = new URL(page.url());
+      expect(`${address.pathname}${address.search}`).toBe(
+        `/account${path}?from=chat`
+      );
+    }
+  });
+
+  test("a signed-out visitor of the old addresses ends at the login", async ({
+    page,
+  }) => {
+    for (const path of ["/memory", "/integrations"]) {
+      await page.goto(path);
+
+      await expect(page).toHaveURL(LOGIN_URL_REGEX);
+    }
+  });
+
+  test("the memory row counts the facts and opens the memory section", async ({
     page,
   }) => {
     const { userId } = await seed();
@@ -322,10 +376,8 @@ test.describe("The switch to the new account area", () => {
     });
     await expect(row).toContainText("2 факта");
     await row.click();
-    await expect(page).toHaveURL(new URL("/memory", page.url()).href);
-    // A phone's memory screen opens the sidebar with its own button.
-    await page.getByRole("button", { name: "Открыть меню" }).click();
-    await openAccountFromFooter(page);
+    await expect(page).toHaveURL(new URL("/account/memory", page.url()).href);
+    await page.getByRole("link", { name: "Назад в аккаунт" }).click();
 
     await expect(page).toHaveURL(new URL("/account", page.url()).href);
   });
