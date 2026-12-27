@@ -55,7 +55,7 @@ const setFlags = async (
   isIntegrationsEnabled: boolean
 ): Promise<void> => {
   const value = await encryptOverrides(
-    { isAccountRedesignEnabled: true, isIntegrationsEnabled },
+    { isIntegrationsEnabled },
     process.env.FLAGS_SECRET
   );
   await page

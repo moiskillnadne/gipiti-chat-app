@@ -42,8 +42,35 @@ const nextConfig: NextConfig = {
         destination: "https://gipiti.ru/:path*",
         permanent: true,
       },
-      // Old addresses of two screens that are sections of the account now.
-      // Temporary: both are still behind flags. The query is kept.
+      // Old addresses of the screens that are sections of the account now. The
+      // query is kept. They must keep redirecting for good: the offer names
+      // `/subscription/manage` and stored chat messages name `/subscription`.
+      // Exact paths: `/subscription/verify-email` is a page of its own.
+      {
+        source: "/subscription",
+        destination: "/account",
+        permanent: false,
+      },
+      {
+        source: "/subscription/manage",
+        destination: "/account/subscription",
+        permanent: false,
+      },
+      {
+        source: "/subscription/usage",
+        destination: "/account/spending",
+        permanent: false,
+      },
+      {
+        source: "/api-keys",
+        destination: "/account/api-keys",
+        permanent: false,
+      },
+      {
+        source: "/api-keys/docs",
+        destination: "/account/api-keys/docs",
+        permanent: false,
+      },
       {
         source: "/memory",
         destination: "/account/memory",

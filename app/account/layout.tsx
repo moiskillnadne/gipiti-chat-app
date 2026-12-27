@@ -12,7 +12,7 @@ export default async function AccountLayout({
 }: {
   children: ReactNode;
 }) {
-  // Without this a page's `notFound()` would render inside the column.
+  // A signed-out visitor must not get as far as the column.
   await requireAccountAccess();
 
   return (

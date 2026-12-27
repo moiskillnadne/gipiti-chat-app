@@ -26,7 +26,7 @@ const CHAT_COUNT = 3;
 
 const enableFlags = async (page: Page): Promise<void> => {
   const value = await encryptOverrides(
-    { isAccountRedesignEnabled: true, isApiKeysEnabled: true },
+    { isApiKeysEnabled: true },
     process.env.FLAGS_SECRET
   );
   await page

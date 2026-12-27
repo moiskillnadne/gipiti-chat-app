@@ -108,40 +108,6 @@ export function WarnIcon(props: IconProps) {
   );
 }
 
-export function PauseIcon(props: IconProps) {
-  return (
-    <svg
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth={1.8}
-      viewBox="0 0 24 24"
-      {...props}
-    >
-      <title>{props["aria-label"] ?? "Paused"}</title>
-      <path d="M6 4h4v16H6zM14 4h4v16h-4z" />
-    </svg>
-  );
-}
-
-export function SparkIcon(props: IconProps) {
-  return (
-    <svg
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth={1.8}
-      viewBox="0 0 24 24"
-      {...props}
-    >
-      <title>{props["aria-label"] ?? "Spark"}</title>
-      <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" />
-    </svg>
-  );
-}
-
 export function CheckIcon(props: IconProps) {
   return (
     <svg
@@ -246,23 +212,6 @@ export function InfinityIcon(props: IconProps) {
     >
       <title>{props["aria-label"] ?? "Never expires"}</title>
       <path d="M12 12C12 8.5 5 8.5 5 12C5 15.5 12 15.5 12 12C12 8.5 19 8.5 19 12C19 15.5 12 15.5 12 12Z" />
-    </svg>
-  );
-}
-
-export function BoltIcon(props: IconProps) {
-  return (
-    <svg
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth={1.8}
-      viewBox="0 0 24 24"
-      {...props}
-    >
-      <title>{props["aria-label"] ?? "Power"}</title>
-      <path d="M13 2 4 14h7l-1 8 9-12h-7z" />
     </svg>
   );
 }

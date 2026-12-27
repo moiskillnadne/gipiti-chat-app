@@ -13,7 +13,7 @@ const KNOWN_UI_STATES: ReadonlySet<string> = new Set<SubscriptionUiState>([
 ]);
 
 /**
- * The state the dashboard renders: what the API says about the subscription
+ * The state the account home renders: what the API says about the subscription
  * (`state`, already decided on the server) with the balance layered on top. A
  * state a newer server adds reads as the free tier.
  */
@@ -28,13 +28,3 @@ export const resolveBalanceViewState = (
 
   return deriveBalanceViewState({ uiState, balanceTotal: balanceTotalMinor });
 };
-
-const PAID_STATES: ReadonlySet<BalanceViewState> = new Set([
-  "active",
-  "low",
-  "cancelled",
-  "past_due",
-]);
-
-export const isPaidState = (state: BalanceViewState): boolean =>
-  PAID_STATES.has(state);

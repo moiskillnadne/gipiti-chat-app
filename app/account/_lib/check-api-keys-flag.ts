@@ -2,8 +2,8 @@ import { isApiKeysEnabled } from "@/server/flags";
 
 /**
  * Whether API keys are on for the current visitor. A flag that cannot be read
- * counts as off: the keys page is then a 404 and the balance page simply has
- * no API card, instead of an error page for something that is not ready.
+ * counts as off: the keys page is then a 404 and the account has no row for
+ * it, instead of an error page for something that is not ready.
  */
 export const checkApiKeysFlag = async (): Promise<boolean> => {
   try {

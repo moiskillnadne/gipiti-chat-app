@@ -21,10 +21,10 @@ const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1280, height: 860 };
 
-/** Turns the account area (and API keys) on for this browser. */
+/** Turns API keys on for this browser. */
 const enableFlags = async (page: Page): Promise<void> => {
   const value = await encryptOverrides(
-    { isAccountRedesignEnabled: true, isApiKeysEnabled: true },
+    { isApiKeysEnabled: true },
     process.env.FLAGS_SECRET
   );
   await page
@@ -255,6 +255,34 @@ test.describe("Account home", () => {
     expect(body).not.toContain("Пройти короткий опрос");
   });
 
+  for (const { name, isTester, isSubscriber, minimum } of [
+    { name: "a subscriber", isTester: false, isSubscriber: true, minimum: 500 },
+    {
+      name: "a user without a subscription",
+      isTester: false,
+      isSubscriber: false,
+      minimum: 500,
+    },
+    { name: "a tester", isTester: true, isSubscriber: true, minimum: 1 },
+  ]) {
+    test(`${name} is offered a top-up from ${minimum} ₽`, async ({ page }) => {
+      const { userId } = await seedAccount({
+        email,
+        subscriptionPoolMinor: 0,
+        topupPoolMinor: 25_075,
+        isTester,
+      });
+      if (isSubscriber) {
+        await seedSubscription(userId, planCode);
+      }
+      await openAccount(page, email);
+
+      await topUpButtons(page).click();
+
+      await expect(page.getByText(`₽ · от ${minimum} до`)).toBeVisible();
+    });
+  }
+
   test("a balance not in RUB has no top-up button", async ({ page }) => {
     await seedAccount({
       email,
@@ -296,20 +324,6 @@ test.describe("Account home", () => {
     ).toBeAttached();
     await expect(page.getByRole("navigation")).toBeVisible();
     await expect(topUpButtons(page)).toHaveCount(1);
-  });
-
-  test("with the flag off the page does not exist", async ({ page }) => {
-    await seedAccount({
-      email,
-      subscriptionPoolMinor: 0,
-      topupPoolMinor: 5000,
-    });
-    await signIn(page, email);
-
-    const response = await page.goto("/account");
-
-    expect(response?.status()).toBe(404);
-    await expect(page.getByText("На балансе")).toHaveCount(0);
   });
 
   test("a signed-out visitor is sent to the login page", async ({ page }) => {

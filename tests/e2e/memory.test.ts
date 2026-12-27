@@ -121,7 +121,7 @@ const signIn = async (
   await loginPage.login(email, SEED_PASSWORD);
   await page.waitForURL(CHAT_URL_REGEX, { timeout: TIMEOUTS.formSubmission });
   const override = await encryptOverrides(
-    { isAccountRedesignEnabled: true, isMemoryEnabled },
+    { isMemoryEnabled },
     process.env.FLAGS_SECRET
   );
   await page.context().addCookies([

@@ -19,6 +19,10 @@ const ACCOUNT_URL_REGEX = /\/account$/;
 const KEYS_URL_REGEX = /\/account\/api-keys$/;
 const SECRET_REGEX = /sk-gipiti-[A-Za-z0-9]{46}/;
 const BASE_URL_REGEX = /https?:\/\/\S+\/v1$/;
+const CURSOR_URL_REGEX = /\/cursor\/v1$/;
+const COPY_MODEL_ID_REGEX = /Скопировать идентификатор/;
+const WRONG_PASSWORD_TEXT =
+  "Пароль не подошёл. Проверьте его и попробуйте ещё раз.";
 const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 const PHONE = { width: 375, height: 812 };
 const NARROW = { width: 320, height: 700 };
@@ -31,7 +35,7 @@ const setFlags = async (
   { isApiKeysEnabled = true }: { isApiKeysEnabled?: boolean } = {}
 ): Promise<void> => {
   const value = await encryptOverrides(
-    { isAccountRedesignEnabled: true, isApiKeysEnabled },
+    { isApiKeysEnabled },
     process.env.FLAGS_SECRET
   );
   await page
@@ -182,11 +186,42 @@ test.describe("Account API keys", () => {
     ).toBeAttached();
     await expect(secretLocator).toHaveText(secret);
 
+    // Closing without a copy asks first; going back keeps the secret.
+    await dialog.getByRole("button", { name: "Закрыть" }).first().click();
+    await expect(page.getByText("Закрыть, не скопировав ключ?")).toBeVisible();
+    await page.getByRole("button", { name: "Вернуться к ключу" }).click();
+    await expect(secretLocator).toHaveText(secret);
+
     await dialog.getByRole("button", { name: "Я сохранил ключ" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(columnRow(page)).toContainText("1 активный");
     await expect(keyRow(page, "E2E ключ")).toContainText("в месяц");
     expect(await page.content()).not.toContain(secret);
+  });
+
+  test("a wrong password keeps the form open and creates nothing", async ({
+    page,
+  }) => {
+    const userId = await seedPayer(email);
+    await openKeys(page, email);
+
+    await page.getByRole("button", { name: "Создать первый ключ" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Название").fill("E2E ключ");
+    await dialog.getByLabel("Пароль от аккаунта").fill("WrongPassword123!");
+    await dialog.getByRole("button", { name: "Создать ключ" }).click();
+
+    // The refusal is worded for a wrong password, and the password is gone.
+    await expect(
+      dialog.getByRole("alert").filter({ hasText: WRONG_PASSWORD_TEXT })
+    ).toHaveText(WRONG_PASSWORD_TEXT);
+    await expect(dialog.getByLabel("Пароль от аккаунта")).toHaveValue("");
+    await expect(dialog.getByText("Сохраните ключ")).toHaveCount(0);
+    const keys = await withDatabase(
+      async (db) =>
+        await db.select().from(apiKey).where(eq(apiKey.userId, userId))
+    );
+    expect(keys).toHaveLength(0);
   });
 
   test("a limit is edited, the key revoked and listed as revoked", async ({
@@ -261,6 +296,18 @@ test.describe("Account API keys", () => {
       page.getByRole("heading", { name: "Если что-то не работает" })
     ).toBeVisible();
     expect(await findOverflows(page)).toEqual([]);
+    // The same base URL, and the one for Cursor beside it.
+    await expect(page.getByText(BASE_URL_REGEX).first()).toBeVisible();
+    await expect(page.getByText(CURSOR_URL_REGEX).first()).toBeVisible();
+    // The gateway catalog is live: either a model row with a copy button of its
+    // own or the note that prices are unavailable, exactly one of the two.
+    const modelCopyButtons = page.getByRole("button", {
+      name: COPY_MODEL_ID_REGEX,
+    });
+    const unavailableNote = page.getByText("Цены временно недоступны");
+    await expect(modelCopyButtons.first().or(unavailableNote)).toBeVisible();
+    const hasModels = (await modelCopyButtons.count()) > 0;
+    expect(hasModels).not.toBe(await unavailableNote.isVisible());
     await page.getByRole("link", { name: "К ключам" }).click();
     await expect(page).toHaveURL(KEYS_URL_REGEX);
   });
@@ -296,10 +343,6 @@ test.describe("Account API keys", () => {
       .getByRole("listitem")
       .filter({ hasText: "Оплатите от" });
     await expect(payment).toContainText("не выполнено");
-    await page.goto("/api-keys");
-    await expect(
-      page.getByRole("listitem").filter({ hasText: "Оплатите от" })
-    ).toContainText("не выполнено");
   });
 
   test("an unverified email sees the steps", async ({ page }) => {
@@ -378,15 +421,5 @@ test.describe("Account API keys", () => {
       ).toBeVisible();
       await expect(page.getByRole("main")).toHaveCount(1);
     }
-  });
-
-  test("with the account off the site's own 404 answers", async ({ page }) => {
-    await seedPayer(email);
-    await signIn(page, email);
-
-    await page.goto("/account/api-keys");
-
-    await expect(page.getByText("такой страницы нет")).toBeVisible();
-    await expect(page.getByTestId("account-content")).toHaveCount(0);
   });
 });

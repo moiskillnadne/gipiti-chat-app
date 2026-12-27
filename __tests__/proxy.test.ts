@@ -140,16 +140,13 @@ describe("proxy without a session", () => {
     expect(isSessionVersionCurrent).not.toHaveBeenCalled();
   });
 
-  it.each(["/api-keys", "/api-keys/docs"])(
-    "sends an anonymous visitor from %s to the login",
-    async (pathname) => {
-      // Act
-      const response = await proxy(requestTo(pathname));
+  it("sends an anonymous visitor of the email confirmation to the login", async () => {
+    // Act
+    const response = await proxy(requestTo("/subscription/verify-email"));
 
-      // Assert
-      expect(redirectTargetOf(response)).toBe("/login");
-    }
-  );
+    // Assert
+    expect(redirectTargetOf(response)).toBe("/login");
+  });
 
   it.each([
     "/account",
