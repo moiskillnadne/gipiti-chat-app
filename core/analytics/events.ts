@@ -18,6 +18,7 @@ const identifier = z
 
 const checkoutKind = z.enum(["subscription", "topup"]);
 const paywallSurface = z.enum(["quota_dialog", "spend_banner"]);
+const memoryScope = z.enum(["account", "project"]);
 
 export const analyticsEventSchemas = {
   account_section_opened: z.strictObject({
@@ -45,6 +46,20 @@ export const analyticsEventSchemas = {
   project_chat_started: z.strictObject({}),
   project_file_added: z.strictObject({
     kind: z.enum(["pdf", "docx", "text", "other"]),
+  }),
+  memory_fact_added: z.strictObject({ scope: memoryScope }),
+  memory_fact_edited: z.strictObject({
+    scope: memoryScope,
+    isMoved: z.boolean(),
+  }),
+  memory_fact_forgotten: z.strictObject({
+    scope: memoryScope,
+    origin: z.enum(["chat", "user"]),
+  }),
+  memory_cleared: z.strictObject({ scope: memoryScope }),
+  memory_switched: z.strictObject({
+    scope: memoryScope,
+    isEnabled: z.boolean(),
   }),
   message_sent: z.strictObject({
     modelId: z.string().max(128),

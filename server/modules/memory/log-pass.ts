@@ -1,4 +1,5 @@
 import type { ApplyStatus } from "@/server/modules/memory/apply-operations";
+import { PASS_START_DEADLINE_MS } from "@/server/modules/memory/memory-config";
 import type { AcceptedOperation } from "@/server/modules/memory/validate-operations";
 
 export type PassOutcome =
@@ -71,4 +72,24 @@ export const logPass = (report: PassReport): void => {
     report.outcome === "failed" || report.outcome === "model_failed";
   const log = isFailure ? console.warn : console.info;
   log("[memory] pass", JSON.stringify(report));
+};
+
+export type RunReport = {
+  claimed: number;
+  /** Given back unstarted after the deadline. */
+  released: number;
+  /** The claim hit its limit: more may be waiting. */
+  isFull: boolean;
+  durationMs: number;
+};
+
+/** A warning means the queue may be falling behind. */
+export const logRun = (report: RunReport): void => {
+  // One memory with many due chats stops mid-way at the deadline.
+  const isBehind =
+    report.isFull ||
+    report.released > 0 ||
+    report.durationMs >= PASS_START_DEADLINE_MS;
+  const log = isBehind ? console.warn : console.info;
+  log("[memory] run", JSON.stringify(report));
 };

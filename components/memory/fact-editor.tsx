@@ -47,7 +47,8 @@ export function InlineFactEditor(props: FactEditorProps) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape cancels from any field of the form
     <form
-      className="m-2 flex flex-col gap-4 rounded-[12px] border border-rule-strong bg-card p-3 shadow-[0_4px_16px_-8px_rgba(20,22,26,0.08)]"
+      // ym-hide-content: Webvisor must not record the fact
+      className="ym-hide-content m-2 flex flex-col gap-4 rounded-[12px] border border-rule-strong bg-card p-3 shadow-[0_4px_16px_-8px_rgba(20,22,26,0.08)]"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           props.onCancel();
@@ -107,8 +108,9 @@ export function SheetFactEditor({
       title={t("editTitle")}
       triggerRef={returnFocusRef}
     >
+      {/* ym-hide-content: Webvisor must not record the fact */}
       <form
-        className="flex max-h-[var(--sheet-max-height)] flex-col"
+        className="ym-hide-content flex max-h-[var(--sheet-max-height)] flex-col"
         onSubmit={submitWith(draft.save)}
       >
         <SheetHeader

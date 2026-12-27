@@ -1,5 +1,6 @@
 import { useSWRConfig } from "swr";
 
+import { track } from "@/client/shared/analytics/analytics";
 import { getApiErrorCode, getApiErrorReason } from "@/client/shared/api/errors";
 import { api } from "@/client/shared/api/orpc-client";
 import {
@@ -13,6 +14,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 
 import { FOCUS, fallbackFocus, focusSoon } from "../focus";
 import { normalizeFactText } from "../model/fact-text";
+import { toFactOrigin, toMemoryScope } from "../model/memory-analytics";
 import type { MemoryProjectId } from "../model/scope";
 import { forgottenFacts, undoToast } from "./memory-stores";
 import { useDescribeMemoryError } from "./use-describe-memory-error";
@@ -34,6 +36,7 @@ export const useMemoryActions = (
   const t = useTranslations("memory");
   const { mutate } = useSWRConfig();
   const describeError = useDescribeMemoryError();
+  const scope = toMemoryScope(projectId);
 
   const refresh = async (hasWritten = true): Promise<void> => {
     await Promise.all([
@@ -68,6 +71,8 @@ export const useMemoryActions = (
   };
 
   const forget = (factId: string): void => {
+    // Read now: by the time of the delete the list may no longer hold it.
+    const fact = shown.items.find(({ id }) => id === factId);
     forgottenFacts.hide(factId);
     undoToast.show({
       message: t("forgotten"),
@@ -79,6 +84,12 @@ export const useMemoryActions = (
         const outcome = await forgottenFacts.send(factId);
         if (outcome.status === "failed") {
           showError(outcome.error);
+        }
+        if (outcome.status === "done" && fact) {
+          track("memory_fact_forgotten", {
+            scope,
+            origin: toFactOrigin(fact.origin),
+          });
         }
         await refresh(outcome.status !== "failed");
       },
@@ -98,6 +109,7 @@ export const useMemoryActions = (
 
   const add = async (text: string): Promise<void> => {
     await create(text, projectId);
+    track("memory_fact_added", { scope });
     await refresh();
   };
 
@@ -157,6 +169,7 @@ export const useMemoryActions = (
     if (isMoved) {
       dropCached(change.projectId);
     }
+    track("memory_fact_edited", { scope, isMoved });
     putIntoCache(saved, isMoved);
     refresh();
     if (!isMoved) {
@@ -190,6 +203,7 @@ export const useMemoryActions = (
     await api.memory.clearFacts({
       query: { confirm: "true", ...(projectId && { projectId }) },
     });
+    track("memory_cleared", { scope });
     await refresh();
   };
 
@@ -207,6 +221,7 @@ export const useMemoryActions = (
         query: projectId ? { projectId } : {},
         body: { isEnabled },
       });
+      track("memory_switched", { scope, isEnabled });
     } catch (error) {
       hasWritten = false;
       show(!isEnabled);

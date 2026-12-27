@@ -2,7 +2,7 @@ import {
   claimMemories,
   releaseMemory,
 } from "@/server/modules/memory/claim-memories";
-import { describeError } from "@/server/modules/memory/log-pass";
+import { describeError, logRun } from "@/server/modules/memory/log-pass";
 import {
   CLAIMED_MEMORIES_PER_RUN,
   CONCURRENT_PASSES,
@@ -29,12 +29,14 @@ export const runMemoryPasses = async (
     abortSignal: AbortSignal.timeout(RUN_DEADLINE_MS),
   };
   const queue = [...claims];
+  let released = 0;
   // A memory reached after the deadline is only given back: nothing starts.
   const work = async (): Promise<void> => {
     for (let claim = queue.shift(); claim; claim = queue.shift()) {
       if (Date.now() < deadlines.startBefore) {
         await processMemory(claim, deadlines, deps);
       } else {
+        released += 1;
         await releaseMemory(claim).catch((error) => {
           // The lease expires by itself.
           console.error(
@@ -46,6 +48,12 @@ export const runMemoryPasses = async (
     }
   };
   await Promise.all(Array.from({ length: CONCURRENT_PASSES }, work));
+  logRun({
+    claimed: claims.length,
+    released,
+    isFull: claims.length === CLAIMED_MEMORIES_PER_RUN,
+    durationMs: Date.now() - startedAt,
+  });
 
   return { claimed: claims.length };
 };

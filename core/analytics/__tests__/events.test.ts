@@ -17,6 +17,11 @@ const validSamples = {
   chat_moved_to_project: { direction: "between" },
   project_chat_started: {},
   project_file_added: { kind: "pdf" },
+  memory_fact_added: { scope: "account" },
+  memory_fact_edited: { scope: "project", isMoved: true },
+  memory_fact_forgotten: { scope: "account", origin: "chat" },
+  memory_cleared: { scope: "project" },
+  memory_switched: { scope: "account", isEnabled: false },
   message_sent: {
     modelId: "gpt-6-luna",
     mode: "text",

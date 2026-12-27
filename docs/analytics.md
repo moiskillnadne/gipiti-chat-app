@@ -45,6 +45,11 @@ sinks. Call sites never name a tool.
 | `chat_moved_to_project` | `direction` (`in` / `out` / `between`) | `ChatMovesProvider` (`contexts/chat-moves-context.tsx`), after `PATCH /chats/{chatId}` with a project succeeded. A project picked for a chat that is not sent yet is not a move |
 | `project_chat_started` | none | `ChatProjectProvider` (`contexts/chat-project-context.tsx`), when the server takes the first message of a chat that has a project; once per chat and tab (`trackOnce`) |
 | `project_file_added` | `kind` (`pdf` / `docx` / `text` / `other`), never the name | `useProjectUploads` (`components/projects/home/hooks/use-project-uploads.ts`), after `POST /projects/{projectId}/files` of the project page succeeded |
+| `memory_fact_added` | `scope` (`account` / `project`) | `useMemoryActions` (`components/memory/hooks/use-memory-actions.ts`), after the POST of a fact written by hand succeeded. Writing anew a fact that vanished while being edited is not counted |
+| `memory_fact_edited` | `scope` (the memory the fact was in), `isMoved` | the same hook, after a save that changed something succeeded. The undo of a move sends nothing |
+| `memory_fact_forgotten` | `scope`, `origin` (`chat` / `user`) | the same hook, once the delete was sent and succeeded, so an undone forget is never counted. `origin: chat` is the signal of a wrongly remembered fact (a fact the user has edited counts as `user`). A delete sent as the page closes may go unreported |
+| `memory_cleared` | `scope` | the same hook, after the memory was cleared |
+| `memory_switched` | `scope`, `isEnabled` | the same hook, after the switch was saved |
 | `paywall_shown` | `surface` (`quota_dialog` / `spend_banner`), `threshold?` | `onQuotaExceeded` in `components/chat.tsx`; `hooks/use-spend-banner.ts` (through `trackOnce`, key epoch + threshold) |
 | `paywall_cta_clicked` | `surface` | the quota dialog action in `components/chat.tsx` (before the navigation); the link in `components/composer/balance-spend-banner.tsx` |
 | `checkout_started` | `kind` (`subscription` / `topup`), `planCode?`, `amountMinor?` | start of `subscribe` in `use-payment.ts`; start of `handleSubmit` in `top-up-dialog.tsx` |
@@ -71,7 +76,8 @@ storage error means "fire anyway".
 
 One "JavaScript event" goal per event name, identifier = the name: `account_section_opened`, `signup_cta_clicked`,
 `signup_completed`, `signup_failed`, `login_completed`, `email_verified`,
-`project_created`, `chat_moved_to_project`, `project_chat_started`, `project_file_added`, `message_sent`, `paywall_shown`, `paywall_cta_clicked`, `checkout_started`,
+`project_created`, `chat_moved_to_project`, `project_chat_started`, `project_file_added`, `memory_fact_added`, `memory_fact_edited`,
+`memory_fact_forgotten`, `memory_cleared`, `memory_switched`, `message_sent`, `paywall_shown`, `paywall_cta_clicked`, `checkout_started`,
 `checkout_widget_opened`, `checkout_abandoned`, `payment_failed`,
 `payment_unconfirmed`, `payment_succeeded`. A goal counts only from its creation.
 
@@ -122,6 +128,9 @@ its id on the first message, `history.replaceState`) is not a page view
 - A small inline script (`beforeInteractive`) defines the `ym` queue and queues
   `init` before hydration, so calls from the first effects are queued too;
   `tag.js` loads after `load` and takes over the queue.
+- Webvisor records page text by default. `ym-hide-content` hides an element with
+  all its children: it is on the memory fact row, both fact editors and the add
+  form, whose text fields also carry `ym-disable-keys` (no keystrokes).
 - `setUserID` sends the internal user UUID to Metrika, which ties Webvisor
   recordings and goals to that id.
 

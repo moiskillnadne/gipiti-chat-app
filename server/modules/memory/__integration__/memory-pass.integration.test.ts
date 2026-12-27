@@ -10,7 +10,7 @@ import {
 } from "vitest";
 
 import { db } from "@/server/db/connection";
-import { memory, message } from "@/server/db/schema";
+import { chatMemoryState, memory, message } from "@/server/db/schema";
 import { deleteChatForUser } from "@/server/modules/chat/delete-chat";
 import { moveChat } from "@/server/modules/chat/move-chat";
 import {
@@ -99,6 +99,27 @@ describe("a memory pass", () => {
       ({ id }) => id === seeded.memoryId
     );
     expect(owners).toHaveLength(1);
+  });
+
+  it("gives claims back with the longest waiting first", async () => {
+    // Seeded newest due first, against the order the rows are stored in.
+    const scenes: Scene[] = [];
+    for (const waitedMinutes of [40, 90, 60]) {
+      const seeded = await scene();
+      await db
+        .update(chatMemoryState)
+        .set({ dueAt: minutesAgo(waitedMinutes) })
+        .where(eq(chatMemoryState.memoryId, seeded.memoryId));
+      scenes.push(seeded);
+    }
+    const seededIds = scenes.map(({ memoryId }) => memoryId);
+
+    const claims = await claimMemories(new Date(), 100);
+
+    expect(
+      claims.map(({ id }) => id).filter((id) => seededIds.includes(id))
+    ).toEqual([seededIds[1], seededIds[2], seededIds[0]]);
+    expect(claims[0]).not.toHaveProperty("dueEpoch");
   });
 
   it("claims a memory again after its lease expired, and the old claim writes nothing", async () => {

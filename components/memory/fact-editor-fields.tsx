@@ -41,7 +41,8 @@ export function FactEditorFields({
       <div className="flex flex-col gap-1.5">
         <textarea
           aria-label={t("textLabel")}
-          className="block w-full resize-none rounded-[14px] border border-rule bg-card px-3.5 py-3 text-base text-ink leading-[1.45] outline-none focus:border-ink"
+          // ym-disable-keys: Webvisor must not record keystrokes of a fact
+          className="ym-disable-keys block w-full resize-none rounded-[14px] border border-rule bg-card px-3.5 py-3 text-base text-ink leading-[1.45] outline-none focus:border-ink"
           onChange={(event) => draft.setText(event.target.value)}
           ref={textRef}
           rows={3}
