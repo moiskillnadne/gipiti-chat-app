@@ -140,8 +140,6 @@ const memoryValue = ({
 
 /**
  * The sections of the account. A new section is added here and nowhere else.
- * «Память» leads to its own screen outside the account: it has two panes and
- * the chat sidebar, which the account's narrow pane cannot hold.
  */
 const ACCOUNT_SECTIONS: readonly AccountSection[] = [
   {
@@ -164,10 +162,10 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
   },
   {
     id: "memory",
-    segment: null,
+    segment: "memory",
     icon: Brain,
     group: 2,
-    href: () => "/memory",
+    href: () => "/account/memory",
     isAvailable: ({ memory }) => memory !== null,
     value: memoryValue,
   },

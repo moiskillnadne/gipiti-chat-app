@@ -11,7 +11,7 @@ export function EmptyMemory({
   const hintKey = isProject ? "emptyProject" : "emptyAccount";
 
   return (
-    <div className="flex flex-col gap-1.5 px-1 py-7">
+    <div className="flex flex-col gap-1.5 px-4 py-5">
       <p className="font-medium text-ink text-lg">{t("empty")}</p>
       <p className="max-w-[460px] text-[15px] text-ink-3 leading-normal">
         {t(isEnabled ? hintKey : "emptyOff")}

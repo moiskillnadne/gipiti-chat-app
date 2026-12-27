@@ -28,7 +28,8 @@ export type SaveResult = "unchanged" | "saved" | "moved" | "gone";
  */
 export const useMemoryActions = (
   projectId: MemoryProjectId,
-  shown: MemoryDto
+  shown: MemoryDto,
+  onChanged: () => void
 ) => {
   const t = useTranslations("memory");
   const { mutate } = useSWRConfig();
@@ -39,6 +40,7 @@ export const useMemoryActions = (
       mutate(getMemoryKey(projectId)),
       mutate(MEMORIES_SWR_KEY),
     ]);
+    onChanged();
   };
 
   /**

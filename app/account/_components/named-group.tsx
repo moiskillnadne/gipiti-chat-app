@@ -1,14 +1,14 @@
 import { type ReactNode, useId } from "react";
 
-import { SettingsGroup } from "../../_components/settings-group";
+import { SettingsGroup } from "./settings-group";
 
 /** A named group of rows, with an optional note under it. */
-export function SecurityGroup({
+export function NamedGroup({
   title,
   note,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   note?: string;
   children: ReactNode;
 }) {

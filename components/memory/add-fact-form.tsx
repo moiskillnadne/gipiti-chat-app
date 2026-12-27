@@ -18,15 +18,9 @@ type AddFactFormProps = {
   factCount: number;
   limit: number;
   onAdd: (text: string) => Promise<void>;
-  className?: string;
 };
 
-export function AddFactForm({
-  factCount,
-  limit,
-  onAdd,
-  className,
-}: AddFactFormProps) {
+export function AddFactForm({ factCount, limit, onAdd }: AddFactFormProps) {
   const t = useTranslations("memory");
   const describeError = useDescribeMemoryError();
   const messageId = useId();
@@ -64,7 +58,7 @@ export function AddFactForm({
   }
 
   return (
-    <div className={cn("flex flex-col gap-2", className)}>
+    <div className="flex flex-col gap-2">
       {message ? (
         <p
           className={cn(

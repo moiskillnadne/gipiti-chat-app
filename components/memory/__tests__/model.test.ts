@@ -16,7 +16,11 @@ import {
   normalizeFactText,
 } from "../model/fact-text";
 import { buildMemoryList } from "../model/list-rows";
-import { getMemoryHref, readMemorySelection } from "../model/scope";
+import {
+  getMemoryHref,
+  MEMORY_PROJECTS_HREF,
+  readMemorySelection,
+} from "../model/scope";
 
 const NOW = new Date("2026-12-26T12:00:00.000Z");
 
@@ -101,22 +105,28 @@ describe("the number of facts in words", () => {
 });
 
 describe("the selection in the address", () => {
-  it("reads the list, the account memory and a project", () => {
-    expect(readMemorySelection({})).toEqual({
-      projectId: null,
-      isChosen: false,
-    });
-    expect(readMemorySelection({ scope: "account" })).toEqual({
-      projectId: null,
-      isChosen: true,
-    });
-    expect(readMemorySelection({ project: "ABC" })).toEqual({
-      projectId: "abc",
-      isChosen: true,
-    });
+  it.each([
+    [{}, { view: "account", projectId: null }],
+    // The old address of the account memory.
+    [{ view: "something" }, { view: "account", projectId: null }],
+    [{ view: "projects" }, { view: "projects", projectId: null }],
+    [{ project: "ABC" }, { view: "project", projectId: "abc" }],
+    [
+      { project: "abc", view: "projects" },
+      { view: "project", projectId: "abc" },
+    ],
+  ])("reads %o", (params, selection) => {
+    expect(readMemorySelection(params)).toEqual(selection);
+  });
+
+  it("names no memory when the project is given twice", () => {
     expect(readMemorySelection({ project: ["a", "b"] })).toBeNull();
-    expect(getMemoryHref("abc")).toBe("/memory?project=abc");
-    expect(getMemoryHref(null)).toBe("/memory?scope=account");
+  });
+
+  it("builds the addresses inside the account", () => {
+    expect(getMemoryHref(null)).toBe("/account/memory");
+    expect(getMemoryHref("abc")).toBe("/account/memory?project=abc");
+    expect(MEMORY_PROJECTS_HREF).toBe("/account/memory?view=projects");
   });
 });
 

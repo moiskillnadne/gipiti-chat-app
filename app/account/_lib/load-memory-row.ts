@@ -1,6 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 
-import { checkMemoryFlag } from "@/app/(chat)/memory/_lib/check-memory-flag";
+import { checkMemoryFlag } from "@/app/account/memory/_lib/check-memory-flag";
 import { createServerCaller } from "@/server/api/_kit/server-caller";
 import type { MemoryRowData } from "./account-sections";
 

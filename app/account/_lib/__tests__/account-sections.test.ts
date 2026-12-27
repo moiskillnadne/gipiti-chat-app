@@ -189,7 +189,7 @@ describe("buildAccountSectionGroups", () => {
     expect(row).toBeUndefined();
   });
 
-  it("puts memory above API keys and leads to its screen", () => {
+  it("puts memory above API keys and leads to its section", () => {
     // Act
     const groups = rowsFor({
       memory: memoryWith(0),
@@ -198,8 +198,8 @@ describe("buildAccountSectionGroups", () => {
 
     // Assert
     expect(groups[1]?.map(({ id }) => id)).toEqual(["memory", "apiKeys"]);
-    expect(groups[1]?.[0]?.href).toBe("/memory");
-    expect(groups[1]?.[0]?.segment).toBeNull();
+    expect(groups[1]?.[0]?.href).toBe("/account/memory");
+    expect(groups[1]?.[0]?.segment).toBe("memory");
   });
 
   it.each([

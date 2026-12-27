@@ -1,5 +1,6 @@
 "use client";
 
+import { MessageSquare } from "lucide-react";
 import { useId } from "react";
 
 import { useTranslations } from "@/lib/i18n/translate";
@@ -28,45 +29,50 @@ export function MemorySwitch({
     : t("switchOff");
 
   return (
-    <div className="flex items-center gap-4 rounded-[14px] border border-rule bg-card px-4 py-3.5">
-      <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
-        <span className="font-medium text-[15px] text-ink" id={labelId}>
-          {t("switchLabel")}
-        </span>
-        <span className="text-[13px] text-ink-3 leading-[1.4]" id={hintId}>
-          {hint}
-        </span>
-      </div>
-      {/* The button is larger than the track it draws, for a finger. */}
-      <button
-        aria-checked={isOn}
-        aria-describedby={hintId}
-        aria-disabled={isPending}
-        aria-labelledby={labelId}
-        className="-my-2 flex h-11 w-12 shrink-0 items-center rounded-full focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
-        onClick={() => {
-          if (!isPending) {
-            onChange(!isOn);
-          }
-        }}
-        role="switch"
-        type="button"
-      >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "flex h-7 w-12 items-center rounded-full p-[3px] motion-safe:transition-colors",
-            isOn ? "bg-ink" : "bg-rule-strong"
-          )}
+    <li className="group/row flex items-center gap-3.5 pl-4">
+      <span aria-hidden className="flex w-[22px] shrink-0 justify-center">
+        <MessageSquare className="size-5 text-ink-2" />
+      </span>
+      <div className="flex min-h-14 min-w-0 flex-1 items-center gap-3 border-rule border-b py-2.5 pr-4 group-last/row:border-b-0">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-base text-ink leading-[1.3]" id={labelId}>
+            {t("switchLabel")}
+          </span>
+          <span className="text-[13px] text-ink-3 leading-[1.4]" id={hintId}>
+            {hint}
+          </span>
+        </div>
+        {/* The button is larger than the track it draws, for a finger. */}
+        <button
+          aria-checked={isOn}
+          aria-describedby={hintId}
+          aria-disabled={isPending}
+          aria-labelledby={labelId}
+          className="-my-2 flex h-11 w-12 shrink-0 items-center rounded-full focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+          onClick={() => {
+            if (!isPending) {
+              onChange(!isOn);
+            }
+          }}
+          role="switch"
+          type="button"
         >
           <span
+            aria-hidden="true"
             className={cn(
-              "size-[22px] rounded-full motion-safe:transition-transform",
-              isOn ? "translate-x-5 bg-citrus" : "bg-white"
+              "flex h-7 w-12 items-center rounded-full p-[3px] motion-safe:transition-colors",
+              isOn ? "bg-ink" : "bg-rule-strong"
             )}
-          />
-        </span>
-      </button>
-    </div>
+          >
+            <span
+              className={cn(
+                "size-[22px] rounded-full motion-safe:transition-transform",
+                isOn ? "translate-x-5 bg-citrus" : "bg-white"
+              )}
+            />
+          </span>
+        </button>
+      </div>
+    </li>
   );
 }

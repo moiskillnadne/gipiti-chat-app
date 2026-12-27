@@ -6,7 +6,11 @@ import { useTranslations } from "@/lib/i18n/translate";
 
 import { undoToast } from "./hooks/memory-stores";
 
-/** The screen's own toast: it waits while it is pointed at or focused. */
+/**
+ * The screen's own toast, centred over the content pane: from `lg` the
+ * account's 360px column is beside it. It waits
+ * while it is pointed at or focused.
+ */
 export function UndoToast() {
   const t = useTranslations("memory");
   const entry = useSyncExternalStore(
@@ -19,7 +23,7 @@ export function UndoToast() {
     // The region is always there, so that a new message is announced.
     <output
       aria-live="polite"
-      className="md:-translate-x-1/2 pointer-events-none absolute right-3 bottom-[calc(76px+max(22px,env(safe-area-inset-bottom)))] left-3 z-20 block md:right-auto md:bottom-7 md:left-1/2 md:w-[360px] md:max-w-[calc(100%-2rem)]"
+      className="md:-translate-x-1/2 pointer-events-none fixed right-3 bottom-[max(22px,env(safe-area-inset-bottom))] left-3 z-20 block md:right-auto md:bottom-7 md:left-1/2 md:w-[360px] md:max-w-[calc(100%-2rem)] lg:left-[calc(50%+180px)]"
     >
       {entry ? (
         // biome-ignore lint/a11y/noNoninteractiveElementInteractions: hovering only holds the countdown

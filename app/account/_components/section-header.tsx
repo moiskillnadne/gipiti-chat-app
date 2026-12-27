@@ -39,7 +39,7 @@ export function SectionHeader({
         <ChevronLeft aria-hidden className="size-5" />
       </Link>
       <Heading
-        className="text-center font-medium text-[17px] lg:text-left lg:font-light lg:text-[30px] lg:tracking-[-0.02em]"
+        className="min-w-0 text-center font-medium text-[17px] [overflow-wrap:anywhere] lg:text-left lg:font-light lg:text-[30px] lg:tracking-[-0.02em]"
         id={SECTION_TITLE_ID}
         tabIndex={-1}
       >
