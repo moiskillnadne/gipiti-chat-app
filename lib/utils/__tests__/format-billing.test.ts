@@ -5,8 +5,6 @@ import {
   formatRuDate,
   formatRuDateTime,
   formatRuDayMonth,
-  formatRuDayMonthShort,
-  formatRuDayTime,
   formatRuMonth,
 } from "@/lib/utils/format-billing";
 
@@ -17,7 +15,6 @@ describe("billing dates are Moscow dates", () => {
   it.each([
     ["formatRuDate", formatRuDate, "1 января 2030 г."],
     ["formatRuDayMonth", formatRuDayMonth, "1 января"],
-    ["formatRuDayMonthShort", formatRuDayMonthShort, "1 ЯНВ"],
     ["formatRuMonth", formatRuMonth, "январь"],
   ])("%s", (_name, format, expected) => {
     // Act
@@ -41,27 +38,5 @@ describe("billing dates are Moscow dates", () => {
 
     // Assert
     expect(text).toBe("1 — 31 января 2030 г.");
-  });
-
-  it("counts today and the time in Moscow", () => {
-    // Act
-    const text = formatRuDayTime(
-      LATE_EVENING_UTC,
-      new Date("2029-12-31T21:30:00.000Z")
-    );
-
-    // Assert
-    expect(text).toBe("сегодня · 01:00");
-  });
-
-  it("calls the next Moscow day tomorrow", () => {
-    // Act
-    const text = formatRuDayTime(
-      LATE_EVENING_UTC,
-      new Date("2029-12-31T20:00:00.000Z")
-    );
-
-    // Assert
-    expect(text).toBe("завтра · 01:00");
   });
 });

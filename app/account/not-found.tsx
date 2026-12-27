@@ -1,10 +1,7 @@
 import Link from "next/link";
 import { useTranslations } from "@/lib/i18n/translate";
 
-/**
- * A section that does not exist, inside the account's frame. The account's own
- * flag being off is thrown by the layout and shows the site's 404 instead.
- */
+/** A section that does not exist, inside the account's frame. */
 export default function AccountNotFound() {
   const t = useTranslations("account.notFound");
 

@@ -26,7 +26,7 @@ import { TIMEOUTS } from "../fixtures";
 import { LoginPage } from "../pages/auth";
 
 const CHAT_URL_REGEX = /\/chat/;
-const SUBSCRIPTION_URL_REGEX = /\/subscription$/;
+const ACCOUNT_URL_REGEX = /\/account$/;
 const SEED_PASSWORD = "TestPassword123!";
 const STALE_AFTER_MS = 60 * 60 * 1000;
 const PAY_BUTTON_REGEX = /Перейти к оплате/;
@@ -328,7 +328,7 @@ const submitTopup = async (
   page: Page,
   amountMajor: number
 ): Promise<Request> => {
-  await page.getByRole("button", { name: "Пополнить баланс" }).click();
+  await page.getByRole("button", { name: "Пополнить", exact: true }).click();
   await page.getByPlaceholder("Сумма").fill(String(amountMajor));
   const requestPromise = page.waitForRequest(isCreateRequest);
   await page.getByRole("button", { name: PAY_BUTTON_REGEX }).click();
@@ -480,7 +480,7 @@ test.describe("Payments on /api/v1/payment-intents", () => {
     await markIntentSucceeded(body.id);
     await settleWidget(page, "success");
 
-    await page.waitForURL(SUBSCRIPTION_URL_REGEX);
+    await page.waitForURL(ACCOUNT_URL_REGEX);
   });
 
   test("every click sends its own idempotency key", async ({ page }) => {
@@ -608,7 +608,7 @@ test.describe("Payments on /api/v1/payment-intents", () => {
       });
     });
     await signIn(page, email);
-    await page.goto("/subscription");
+    await page.goto("/account");
 
     const request = await submitTopup(page, TOPUP_AMOUNT_MAJOR);
 
@@ -646,7 +646,7 @@ test.describe("Payments on /api/v1/payment-intents", () => {
 
     await page.goto(`/manage-subscription?intentId=${intentId}`);
 
-    await page.waitForURL(SUBSCRIPTION_URL_REGEX);
+    await page.waitForURL(ACCOUNT_URL_REGEX);
     expect(await readStoredIntentId(page)).toBeNull();
   });
 

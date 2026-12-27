@@ -69,7 +69,7 @@ function ManageSubscriptionContent({
   const tSupport = useTranslations("legal.support");
 
   const { state, subscribe, reset } = usePayment({
-    successRedirectUrl: "/subscription",
+    successRedirectUrl: "/account",
   });
 
   const periodKeys = offer ? getOfferPeriodTextKeys(offer) : null;

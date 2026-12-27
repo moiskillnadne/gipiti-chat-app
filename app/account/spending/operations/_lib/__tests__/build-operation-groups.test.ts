@@ -106,6 +106,17 @@ describe("toOperationRow", () => {
     });
   });
 
+  it("reads just «API» under the API filter when the key has no name", () => {
+    // Act
+    const row = toOperationRow(transaction({ chatTitle: null }), {
+      ...context,
+      isApiFilter: true,
+    });
+
+    // Assert
+    expect(row.title).toBe("API");
+  });
+
   it("calls a new type an operation", () => {
     expect(toOperationRow(transaction({ type: "gift" }), context).title).toBe(
       "Операция"

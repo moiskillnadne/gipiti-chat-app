@@ -1,20 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CreateKeyFlow } from "@/app/api-keys/_components/create-key-flow";
+import { CreateKeyFlow } from "@/app/account/api-keys/_components/create-key-flow";
 import {
   type KeyDialogState,
   KeyDialogs,
-} from "@/app/api-keys/_components/key-dialogs";
-import { useApiKeys } from "@/app/api-keys/_components/use-api-keys";
-import { useNow } from "@/app/api-keys/_components/use-now";
+} from "@/app/account/api-keys/_components/key-dialogs";
+import { useApiKeys } from "@/app/account/api-keys/_components/use-api-keys";
+import { useNow } from "@/app/account/api-keys/_components/use-now";
 import {
   isPaymentThresholdMet,
   resolveAccessView,
   resolveCreateBlock,
-} from "@/app/api-keys/_lib/key-view";
-import { formatMoney } from "@/app/subscription/_lib/format-money";
+} from "@/app/account/api-keys/_lib/key-view";
 import type { ApiKeyListDto, MoneyDto } from "@/client/shared/api/types";
+import { formatMoney } from "@/lib/billing/format-money";
 import { useTranslations } from "@/lib/i18n/translate";
 import {
   SECTION_TITLE_ID,

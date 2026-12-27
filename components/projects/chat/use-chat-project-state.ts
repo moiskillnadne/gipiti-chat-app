@@ -117,11 +117,15 @@ export const useChatProjectState = ({
     }
   }, [chatId, isDropped, forgetMove]);
 
+  // `searchParams` changes when Next commits an address it was told of, which it
+  // then writes itself. For a quick answer that comes after `onStored` and puts
+  // the project back, so the stored chat drops it again.
   useEffect(() => {
-    if (isStored) {
+    const isInAddress = searchParams.has(PROJECT_PARAM);
+    if (isInAddress && (isStored || storage.getStatus() === "stored")) {
       dropProjectFromChatAddress(chatId);
     }
-  }, [chatId, isStored]);
+  }, [chatId, isStored, searchParams, storage]);
 
   useEffect(() => {
     setOpenChat({ chatId, projectId: currentProjectId });

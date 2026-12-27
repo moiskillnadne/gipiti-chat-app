@@ -1,4 +1,4 @@
-import { loadManagePageData } from "@/app/subscription/_lib/load-manage-page-data";
+import { loadManagePageData } from "@/app/account/subscription/_lib/load-manage-page-data";
 import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import { getTranslations } from "@/lib/i18n/translate";
 import { getMinorUnits } from "@/server/modules/billing/currencies";

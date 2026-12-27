@@ -2,7 +2,7 @@
 
 import { BookOpen, Check, Copy } from "lucide-react";
 import { toast } from "sonner";
-import { useCopyToClipboard } from "@/app/api-keys/_components/use-copy-to-clipboard";
+import { useCopyToClipboard } from "@/components/api-docs/use-copy-to-clipboard";
 import { useTranslations } from "@/lib/i18n/translate";
 import { SettingsGroup } from "../../_components/settings-group";
 import { SettingsRow } from "../../_components/settings-row";

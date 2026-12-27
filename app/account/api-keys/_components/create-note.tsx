@@ -1,9 +1,9 @@
 import { TriangleAlert } from "lucide-react";
-import type { CreateBlock } from "@/app/api-keys/_lib/key-view";
+import type { CreateBlock } from "@/app/account/api-keys/_lib/key-view";
 import {
   MANAGE_SUBSCRIPTION_PATH,
   VERIFY_EMAIL_PATH,
-} from "@/app/api-keys/_lib/paths";
+} from "@/app/account/api-keys/_lib/paths";
 import { useTranslations } from "@/lib/i18n/translate";
 import { ActionLink, TopUpAction } from "../../_components/access-links";
 

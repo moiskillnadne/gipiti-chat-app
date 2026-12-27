@@ -24,18 +24,12 @@ import { useTranslations } from "@/lib/i18n/translate";
 
 type AppSidebarProps = {
   user: User | undefined;
-  /** These three come from the server, which knows what is on for the user. */
+  /** Both come from the server: the footer link and the memory flag's loader. */
   userNav: ReactNode;
-  deleteAllChats: ReactNode;
   memoryFlag?: ReactNode;
 };
 
-export function AppSidebar({
-  user,
-  userNav,
-  deleteAllChats,
-  memoryFlag,
-}: AppSidebarProps) {
+export function AppSidebar({ user, userNav, memoryFlag }: AppSidebarProps) {
   const t = useTranslations("chat.sidebar");
   const tProjects = useTranslations("projects");
   const tPrompts = useTranslations("promptLibrary");
@@ -60,7 +54,6 @@ export function AppSidebar({
                 GIPITI
               </span>
             </Link>
-            {user ? deleteAllChats : null}
           </div>
         </SidebarHeader>
 

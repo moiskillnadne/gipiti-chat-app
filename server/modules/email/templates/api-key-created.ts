@@ -5,7 +5,7 @@ type ApiKeyCreatedEmailProps = {
   /** The masked key, never the full one. */
   displayKey: string;
   timestamp: Date;
-  /** `<app url>/api-keys`. */
+  /** `<app url>/account/api-keys`. */
   keysUrl: string;
   /** `<app url>/forgot-password`. */
   resetUrl: string;

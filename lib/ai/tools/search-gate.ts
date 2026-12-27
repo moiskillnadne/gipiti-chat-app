@@ -19,7 +19,7 @@ export type SearchGate = {
 /** The tool output of a refused lookup: nothing was requested or charged. */
 export const SEARCH_REFUSAL = {
   error:
-    "The search was not run: the user's balance does not cover more searches or page reads. Nothing was charged for it. Answer with what you already have and tell the user, in the language of their request, that the balance can be topped up at /subscription.",
+    "The search was not run: the user's balance does not cover more searches or page reads. Nothing was charged for it. Answer with what you already have and tell the user, in the language of their request, that the balance can be topped up at /account.",
   refusalReason: "balance",
 } as const;
 

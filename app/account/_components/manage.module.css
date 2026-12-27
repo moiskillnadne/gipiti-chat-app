@@ -1,0 +1,156 @@
+/* cancel modal: honest-consequences list */
+.conseq {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.conseqRow {
+  align-items: flex-start;
+  background: var(--paper);
+  border-bottom: 1px dashed var(--rule);
+  color: var(--ink-2);
+  display: flex;
+  font-size: 12.5px;
+  gap: 10px;
+  line-height: 1.5;
+  padding: 11px 14px;
+}
+
+.conseqRow:last-child {
+  border-bottom: none;
+}
+
+.conseqRow svg {
+  color: var(--ink-3);
+  flex-shrink: 0;
+  height: 14px;
+  margin-top: 2px;
+  width: 14px;
+}
+
+.conseqRow b {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.conseqWarn {
+  background: var(--warn-soft);
+  color: var(--ink);
+}
+
+.conseqWarn svg {
+  color: var(--warn);
+}
+
+/* cancel modal: reason survey */
+.surveyNote {
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: -8px;
+}
+
+.opts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.opt {
+  align-items: center;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  cursor: pointer;
+  display: flex;
+  font-size: 13px;
+  gap: 11px;
+  padding: 11px 14px;
+  text-align: left;
+  transition: all var(--d-fast) var(--ease-canon);
+}
+
+.opt:hover {
+  border-color: var(--rule-strong);
+}
+
+.optSelected,
+.optSelected:hover {
+  background: var(--card-bg);
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.radio {
+  border: 1.5px solid var(--rule-strong);
+  border-radius: 50%;
+  flex-shrink: 0;
+  height: 15px;
+  position: relative;
+  transition: border-color var(--d-fast) var(--ease-canon);
+  width: 15px;
+}
+
+.optSelected .radio {
+  border-color: var(--ink);
+}
+
+.optSelected .radio::after {
+  background: var(--ink);
+  border-radius: 50%;
+  content: "";
+  inset: 3px;
+  position: absolute;
+}
+
+.textarea {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  min-height: 64px;
+  outline: none;
+  padding: 10px 12px;
+  resize: none;
+  width: 100%;
+}
+
+.textarea:focus {
+  border-color: var(--ink);
+}
+
+/* modal misc */
+.orbCalm {
+  background: var(--paper-2);
+  color: var(--ink-2);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.actionWide {
+  flex: 1.2;
+}
+
+.actionGrow {
+  flex: 1;
+}
+
+.errMsg {
+  color: var(--danger-ink);
+  font-size: 12px;
+}
+
+.modalBody {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.55;
+  margin-top: -6px;
+}

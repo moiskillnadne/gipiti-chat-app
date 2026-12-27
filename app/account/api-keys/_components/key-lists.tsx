@@ -1,5 +1,8 @@
-import { formatMonthName } from "@/app/api-keys/_lib/format-key-dates";
-import { isKeyEditable, resolveAccessView } from "@/app/api-keys/_lib/key-view";
+import { formatMonthName } from "@/app/account/api-keys/_lib/format-key-dates";
+import {
+  isKeyEditable,
+  resolveAccessView,
+} from "@/app/account/api-keys/_lib/key-view";
 import type { ApiKeyListDto } from "@/client/shared/api/types";
 import { useTranslations } from "@/lib/i18n/translate";
 import { formatExactMoney } from "../../_lib/format-exact-money";

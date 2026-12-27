@@ -12,8 +12,8 @@ export type HomeNotices = {
 };
 
 /**
- * What the account home shows besides the balance. The email, quiz and
- * withheld-bonus rules are those of the old balance page.
+ * What the account home shows besides the balance: the warnings, the bonuses
+ * still open and the notice of withheld ones.
  */
 export const resolveHomeNotices = ({
   state,

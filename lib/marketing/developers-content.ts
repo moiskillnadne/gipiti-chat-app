@@ -34,7 +34,7 @@ export type DevelopersStep = {
 };
 
 /** Where the keys are created (the page is behind the login). */
-export const API_KEYS_PAGE_PATH = "/api-keys";
+export const API_KEYS_PAGE_PATH = "/account/api-keys";
 
 const REGISTER_PATH = "/register";
 

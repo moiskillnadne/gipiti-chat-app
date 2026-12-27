@@ -47,7 +47,7 @@ const CALL_LIMIT = {
 
 const BALANCE_REFUSAL = {
   error:
-    "Not done: the user's balance does not cover more calls to services. Answer with what you already have and tell the user, in the language of their request, that the balance can be topped up at /subscription.",
+    "Not done: the user's balance does not cover more calls to services. Answer with what you already have and tell the user, in the language of their request, that the balance can be topped up at /account.",
 } as const;
 
 const FAILURE_TEXTS: Record<IntegrationFailureCode, string> = {

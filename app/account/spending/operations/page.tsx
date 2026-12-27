@@ -1,4 +1,4 @@
-import { checkApiKeysFlag } from "@/app/api-keys/_lib/check-api-keys-flag";
+import { checkApiKeysFlag } from "@/app/account/_lib/check-api-keys-flag";
 import { getTranslations } from "@/lib/i18n/translate";
 import { SectionHeader } from "../../_components/section-header";
 import { requireAccountAccess } from "../../_lib/require-account-access";

@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-
-import { withLoginRedirect } from "@/app/subscription/_lib/with-login-redirect";
 import { getTranslations } from "@/lib/i18n/translate";
 import { createServerCaller } from "@/server/api/_kit/server-caller";
+import { withLoginRedirect } from "@/server/http/with-login-redirect";
 
 import { SectionHeader } from "../_components/section-header";
 import { requireAccountAccess } from "../_lib/require-account-access";

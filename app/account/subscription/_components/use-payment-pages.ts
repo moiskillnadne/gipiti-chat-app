@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { PAYMENT_HISTORY_LIMIT } from "@/app/subscription/_lib/payment-history-limit";
+import { PAYMENT_HISTORY_LIMIT } from "@/app/account/subscription/_lib/payment-history-limit";
 import {
   type ApiErrorMessageKey,
   getApiErrorMessageKey,

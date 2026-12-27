@@ -1,5 +1,5 @@
-import { withLoginRedirect } from "@/app/subscription/_lib/with-login-redirect";
 import { createServerCaller } from "@/server/api/_kit/server-caller";
+import { withLoginRedirect } from "@/server/http/with-login-redirect";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { type PlanOffer, pickOfferedPlan } from "./pick-offered-plan";
 

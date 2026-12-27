@@ -56,7 +56,7 @@ export const PUBLIC_API_ERRORS = {
   purchase_required: {
     status: 403,
     type: "permission_error",
-    message: `Для API нужно оплатить в GIPITI от ${API_KEYS_MIN_PAID_MAJOR_UNITS} ₽ за всё время (подписка или пополнение). Оплатить подписку или пополнить баланс: https://gipiti.ru/subscription / The API needs at least ${API_KEYS_MIN_PAID_MAJOR_UNITS} RUB paid in GIPITI in total (subscription or top-up). Pay for a subscription or top up: https://gipiti.ru/subscription`,
+    message: `Для API нужно оплатить в GIPITI от ${API_KEYS_MIN_PAID_MAJOR_UNITS} ₽ за всё время (подписка или пополнение). Оплатить подписку или пополнить баланс: https://gipiti.ru/account / The API needs at least ${API_KEYS_MIN_PAID_MAJOR_UNITS} RUB paid in GIPITI in total (subscription or top-up). Pay for a subscription or top up: https://gipiti.ru/account`,
   },
   email_not_verified: {
     status: 403,

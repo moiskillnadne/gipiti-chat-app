@@ -2,7 +2,7 @@
 
 import { Check, Mail } from "lucide-react";
 
-import { useResendVerification } from "@/app/subscription/_components/use-resend-verification";
+import { useResendVerification } from "@/app/account/_components/use-resend-verification";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { SettingsRow } from "../../_components/settings-row";

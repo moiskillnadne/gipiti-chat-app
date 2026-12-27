@@ -14,7 +14,7 @@ sinks. Call sites never name a tool.
 | Sinks | `client/shared/analytics/sinks/` (`yandex-metrika-sink.ts`, `debug-sink.ts`) |
 | Browser context (path, build id, viewport, first-touch UTM) | `client/shared/analytics/browser-environment.ts` |
 | Page views | `components/analytics/analytics-page-views.tsx`, mounted in `app/layout.tsx` |
-| Identity and flags | `components/analytics/analytics-identity.tsx`, fed by `app/_components/analytics-identity-loader.tsx` (server) inside the `(chat)` and `subscription` layouts; the `(auth)` layout mounts it without flags |
+| Identity and flags | `components/analytics/analytics-identity.tsx`, fed by `app/_components/analytics-identity-loader.tsx` (server) inside the `(chat)`, `account` and `subscription` layouts; the `(auth)` layout mounts it without flags |
 | Flags read on the server | `server/analytics-flags.ts` (`readAnalyticsFlags`) |
 | Metrika counter | `components/yandex-metrika.tsx`, id in `client/shared/analytics/yandex-metrika-config.ts` |
 
@@ -96,11 +96,11 @@ a tool is deleting its line there.
 
 ## How flags reach events
 
-The `(chat)` and `subscription` layouts render `AnalyticsIdentityLoader` inside
+The `(chat)`, `account` and `subscription` layouts render `AnalyticsIdentityLoader` inside
 `<Suspense>`; it calls `readAnalyticsFlags()` and passes the result to
 `AnalyticsIdentity`, which calls `identify({ userId, flags })` once the session
 is known. Flags live in the tracker's memory for the tab and go into every later
-event's context. Pages outside those two layouts keep the flags of the last
+event's context. Pages outside those layouts keep the flags of the last
 `identify` for the same user: the `(auth)` layout mounts `AnalyticsIdentity`
 without flags and does not clear them. An `identify` with another user id
 resets the flags first, so they never carry over between users. The root layout

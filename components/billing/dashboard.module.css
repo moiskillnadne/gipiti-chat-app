@@ -1,0 +1,103 @@
+.card {
+  background: var(--card-bg);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  padding: 22px;
+  transition: opacity 200ms var(--ease-canon);
+}
+
+.cardHead {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.cardTitle {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.btn {
+  align-items: center;
+  border-radius: var(--radius-md);
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 500;
+  gap: 8px;
+  justify-content: center;
+  padding: 11px 18px;
+  transition: all var(--d-fast) var(--ease-canon);
+  white-space: nowrap;
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.btnFull {
+  width: 100%;
+}
+
+.btn svg {
+  height: 14px;
+  width: 14px;
+}
+
+.btnPrimary {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.btnPrimary:hover:not(:disabled) {
+  background: var(--ink-2);
+}
+
+.btnOutline {
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  color: var(--ink);
+}
+
+.btnOutline:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.btnDanger {
+  background: var(--danger);
+  color: white;
+}
+
+.btnDanger:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.btnSm {
+  border-radius: 8px;
+  font-size: 12px;
+  padding: 7px 12px;
+}
+
+.btnGhost {
+  color: var(--ink-2);
+}
+
+.btnGhost:hover:not(:disabled) {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.cardMeta {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Fluid balance sizes (see .balanceRow); px caps match the rules above. */

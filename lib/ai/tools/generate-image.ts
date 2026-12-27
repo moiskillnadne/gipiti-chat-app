@@ -46,7 +46,7 @@ const REFUSAL_CONTENT = {
   limit:
     "The image was not generated: the limit of images in one message is reached. Nothing was charged for it. Tell the user, in the language of their request, that the rest can be made in their next message.",
   balance:
-    "The image was not generated: the user's balance is not enough for it. Nothing was charged for it. Tell the user, in the language of their request, that the balance can be topped up at /subscription.",
+    "The image was not generated: the user's balance is not enough for it. Nothing was charged for it. Tell the user, in the language of their request, that the balance can be topped up at /account.",
 } as const;
 
 type ImageToolInput = { prompt: string; editPreviousImage?: boolean };

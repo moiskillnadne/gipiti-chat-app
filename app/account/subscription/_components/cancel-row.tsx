@@ -2,8 +2,8 @@
 
 import { X } from "lucide-react";
 import { useState } from "react";
-import { CancelFlowDialog } from "@/app/subscription/manage/_components/cancel-flow-dialog";
-import type { CancelDialogData } from "@/app/subscription/manage/_components/manage-types";
+import { CancelFlowDialog } from "@/app/account/subscription/_components/cancel-flow-dialog";
+import type { CancelDialogData } from "@/app/account/subscription/_components/manage-types";
 import { useTranslations } from "@/lib/i18n/translate";
 import { SettingsGroup } from "../../_components/settings-group";
 import { SettingsRow } from "../../_components/settings-row";

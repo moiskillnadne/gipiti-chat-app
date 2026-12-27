@@ -48,7 +48,7 @@ describe("a lookup the gate refuses", () => {
     });
 
     expect(output).toMatchObject({ refusalReason: "balance" });
-    expect(output.error).toContain("/subscription");
+    expect(output.error).toContain("/account");
     expect(gate.reserveSearch).toHaveBeenCalledExactlyOnceWith({
       feeUsd: 0.005,
       resultTokens: 5000,

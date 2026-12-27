@@ -53,7 +53,7 @@ export const BalanceSpendBanner = ({
 
         <Link
           className="shrink-0 whitespace-nowrap font-medium text-[13.5px] text-ink underline decoration-rule-strong underline-offset-[3px] transition-colors duration-fast ease-canon hover:decoration-ink"
-          href="/subscription"
+          href="/account"
           onClick={() =>
             track("paywall_cta_clicked", { surface: "spend_banner" })
           }

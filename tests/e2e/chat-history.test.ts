@@ -222,13 +222,14 @@ test.describe("Chat history on /api/v1", () => {
     await expect(chatLinkOf(page, fifthChat.title)).toHaveCount(0);
     expect(await sidebarChatHrefs(page)).toHaveLength(SEEDED_CHAT_COUNT - 1);
 
-    // All chats: confirmed in the dialog, the list is empty after a reload.
+    // All chats, from the account: confirmed in the dialog, the list is empty.
+    await page.goto("/account/security");
     await page.getByRole("button", { name: "Удалить все чаты" }).click();
     await page
       .getByRole("button", { name: "Удалить все", exact: true })
       .click();
-    await expect(page.getByText(EMPTY_HISTORY_TEXT)).toBeVisible();
-    await openHistory(page, page.url());
+    await waitForToast(page, "Все чаты успешно удалены");
+    await openHistory(page, "/");
     await expect(page.getByText(EMPTY_HISTORY_TEXT)).toBeVisible();
     await expect(page.locator(CHAT_LINK_SELECTOR)).toHaveCount(0);
 

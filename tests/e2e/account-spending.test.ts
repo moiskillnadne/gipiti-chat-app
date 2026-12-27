@@ -177,7 +177,7 @@ const enableFlags = async (
   isApiKeysEnabled = true
 ): Promise<void> => {
   const value = await encryptOverrides(
-    { isAccountRedesignEnabled: true, isApiKeysEnabled },
+    { isApiKeysEnabled },
     process.env.FLAGS_SECRET
   );
   await page
@@ -622,5 +622,44 @@ test.describe("Account spending", () => {
 
     await page.getByRole("link", { name: "Назад к расходам" }).click();
     await expect(page).toHaveURL(SPENDING_URL_REGEX);
+  });
+
+  test("keeps the rows when a further page fails, and retries", async ({
+    page,
+  }) => {
+    await seedTransactions(
+      userId,
+      Array.from({ length: 24 }, (_, index) => ({
+        amountMinor: 100 + index,
+        description: "Chat completion",
+        at: new Date(Date.now() - index * 60_000),
+      }))
+    );
+    let isFailing = true;
+    await page.route(
+      (url) =>
+        url.pathname === "/api/v1/me/billing/transactions" &&
+        url.searchParams.has("cursor"),
+      async (route) => {
+        if (!isFailing) {
+          await route.fallback();
+          return;
+        }
+        await route.abort();
+      }
+    );
+    await open(page, email, "/account/spending/operations");
+    const rows = page.getByTestId("account-content").locator("li");
+    await expect(rows).toHaveCount(20);
+
+    await page.getByRole("button", { name: "Показать ещё" }).click();
+    await expect(
+      page.getByTestId("account-content").getByRole("alert")
+    ).toBeVisible();
+    await expect(rows).toHaveCount(20);
+
+    isFailing = false;
+    await page.getByRole("button", { name: "Повторить" }).click();
+    await expect(rows).toHaveCount(24);
   });
 });

@@ -1,4 +1,4 @@
-import { TopUpButton } from "@/app/subscription/_components/top-up-button";
+import { TopUpButton } from "@/app/account/_components/top-up-button";
 import { minorToMajorUnits } from "@/lib/billing/money";
 import { getTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";

@@ -19,7 +19,7 @@ import { SidebarBalance } from "./sidebar-balance";
 
 const EMAIL_TOOLTIP_DELAY_MS = 400;
 
-/** The sidebar footer of the new account area: one link to `/account`. */
+/** The sidebar footer: one link to `/account`. */
 export function SidebarAccountLink({ user }: { user: User }) {
   const t = useTranslations("common.navigation");
   const { isMobile, setOpenMobile } = useSidebar();

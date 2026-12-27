@@ -1,6 +1,6 @@
 import { CreditCard, Gem, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
-import { buildManageDialogData } from "@/app/subscription/_lib/build-manage-dialog-data";
+import { buildManageDialogData } from "@/app/account/subscription/_lib/build-manage-dialog-data";
 import type { BalanceDto, SubscriptionDto } from "@/client/shared/api/types";
 import { getTranslations } from "@/lib/i18n/translate";
 import { PastDueBlock } from "../../_components/past-due-block";

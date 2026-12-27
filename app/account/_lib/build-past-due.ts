@@ -1,5 +1,5 @@
-import { formatMoneyOrDash } from "@/app/subscription/_lib/format-money";
 import type { SubscriptionDto } from "@/client/shared/api/types";
+import { formatMoneyOrDash } from "@/lib/billing/format-money";
 import type { TranslateFn } from "@/lib/i18n/translate";
 import { formatRuDayMonth } from "@/lib/utils/format-billing";
 

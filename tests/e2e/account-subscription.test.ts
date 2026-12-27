@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import { expect, type Page, test } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
-import { encryptOverrides } from "flags";
 import {
   currency,
   subscription,
@@ -26,20 +25,12 @@ const PAGE_PATH = "/account/subscription";
 const PAYMENTS_PATH = "/api/v1/me/billing/payments";
 const PURCHASE_URL_REGEX = /\/manage-subscription$/;
 const CATALOG_PLAN_CODE = "basic_monthly";
-const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1280, height: 860 };
 const CANCEL_ROW = "Отменить подписку";
 
 const openPage = async (page: Page, email: string): Promise<void> => {
   await signIn(page, email);
-  const value = await encryptOverrides(
-    { isAccountRedesignEnabled: true },
-    process.env.FLAGS_SECRET
-  );
-  await page
-    .context()
-    .addCookies([{ name: FLAG_COOKIE_NAME, value, url: page.url() }]);
   await page.goto(PAGE_PATH);
   await expect(
     page.getByRole("heading", { name: "Подписка", level: 1 })
@@ -379,6 +370,48 @@ test.describe("Account subscription", () => {
     await expect(cancelRow(page)).toHaveCount(0);
     await page.getByRole("link", { name: "Оформить подписку" }).click();
     await expect(page).toHaveURL(PURCHASE_URL_REGEX);
+  });
+
+  test("only real card charges are listed among the payments", async ({
+    page,
+  }) => {
+    const userId = await seedPaid();
+    await withDatabase(async (db) => {
+      const base = {
+        userId,
+        currencyCode: "RUB",
+        pool: "subscription" as const,
+        subscriptionBalanceAfter: 99_000,
+        topupBalanceAfter: 0,
+      };
+      await db.insert(transaction).values([
+        {
+          ...base,
+          type: "subscription_purchase",
+          amount: 99_000,
+          metadata: { subscriptionCode: planCode },
+        },
+        // A tester's renewal: at the plan price, with no card behind it.
+        { ...base, type: "subscription_renewal", amount: 99_000 },
+        // A renewal at zero, as a subscription ending writes it.
+        {
+          ...base,
+          type: "subscription_renewal",
+          amount: 0,
+          subscriptionBalanceAfter: 0,
+        },
+      ]);
+    });
+    await seedTopups(userId, 1);
+    await openPage(page, email);
+
+    await expect(paymentRows(page)).toHaveCount(2);
+    await expect(
+      paymentRows(page).filter({ hasText: "Пополнение" })
+    ).toHaveCount(1);
+    await expect(paymentRows(page).filter({ hasText: "Подписка" })).toHaveCount(
+      1
+    );
   });
 
   test("an ended subscription reads as none", async ({ page }) => {

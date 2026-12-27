@@ -18,7 +18,7 @@ import { buildDevelopersFaqJsonLd } from "../developers-json-ld";
 
 const KNOWN_PUBLIC_PATHS = new Set([
   "/register",
-  "/api-keys",
+  "/account/api-keys",
   "/developers/docs",
   "/developers/docs#docs-models-title",
 ]);

@@ -1,0 +1,483 @@
+.keyMask {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  text-transform: uppercase;
+}
+
+.badgeOk {
+  background: var(--success-soft);
+  color: var(--success-ink);
+}
+
+.badgeBad {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.badgeMuted {
+  background: var(--paper-2);
+  color: var(--ink-3);
+}
+
+/* ---- connection card ---- */
+
+.kv {
+  align-items: center;
+  border-bottom: 1px dashed var(--rule);
+  display: flex;
+  font-size: 13px;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 10px 0;
+}
+
+.kvKey {
+  color: var(--ink-3);
+  flex-shrink: 0;
+}
+
+.kvValue {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.inlineCode {
+  overflow-wrap: anywhere;
+  background: var(--paper-2);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 1px 6px;
+}
+
+.copy {
+  align-items: center;
+  color: var(--ink-2);
+  display: inline-flex;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  gap: 6px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.copy:hover {
+  color: var(--ink);
+}
+
+/* An icon beside its label inside one element: an svg is a block by default. */
+.iconLabel {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+
+.copy svg {
+  height: 13px;
+  width: 13px;
+}
+
+.orb {
+  align-items: center;
+  background: var(--citrus-soft);
+  border-radius: 50%;
+  color: var(--ink);
+  display: flex;
+  height: 56px;
+  justify-content: center;
+  width: 56px;
+}
+
+.orb svg {
+  height: 24px;
+  width: 24px;
+}
+
+.srOnly {
+  border: 0;
+  clip: rect(0 0 0 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* ---- dialog fields ---- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldset {
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.textInput {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 15px;
+  padding: 11px 14px;
+  transition: border-color var(--d-fast) var(--ease-canon);
+  width: 100%;
+}
+
+.textInput:focus-visible {
+  border-color: var(--ink);
+  outline: none;
+}
+
+.textInputError {
+  border-color: var(--danger);
+}
+
+.checkField {
+  align-items: flex-start;
+  cursor: pointer;
+  display: grid;
+  gap: 2px 10px;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.checkField input {
+  grid-row: 1 / span 2;
+  height: 16px;
+  margin-top: 2px;
+  width: 16px;
+}
+
+.hint {
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.segmented {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.segment {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  color: var(--ink);
+  font-feature-settings: "tnum";
+  font-size: 13px;
+  padding: 10px 4px;
+  text-align: center;
+  transition: all var(--d-fast) var(--ease-canon);
+}
+
+.segment:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.segment:hover {
+  border-color: var(--rule-strong);
+}
+
+.segmentOn,
+.segmentOn:hover {
+  background: var(--card-bg);
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.select {
+  appearance: auto;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 15px;
+  padding: 11px 14px;
+  width: 100%;
+}
+
+.twoColumns {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.expiryReadout {
+  align-items: center;
+  border: 1px dashed var(--rule);
+  border-radius: 10px;
+  color: var(--ink-3);
+  display: flex;
+  font-size: 14px;
+  min-height: 46px;
+  padding: 0 14px;
+}
+
+.formError {
+  background: var(--danger-soft);
+  border-radius: var(--radius-md);
+  color: var(--danger-ink);
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 10px 12px;
+}
+
+.dialogActions {
+  display: flex;
+  gap: 8px;
+}
+
+.dialogActions > * {
+  flex: 1;
+}
+
+/* ---- created dialog ---- */
+
+.secretBox {
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+
+.secret {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.warning {
+  align-items: flex-start;
+  background: var(--warn-soft);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  display: flex;
+  font-size: 12.5px;
+  gap: 10px;
+  line-height: 1.5;
+  padding: 10px 12px;
+}
+
+.warning svg {
+  color: var(--warn);
+  flex-shrink: 0;
+  height: 14px;
+  margin-top: 2px;
+  width: 14px;
+}
+
+.fieldRow {
+  align-items: center;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  display: flex;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  gap: 10px;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding: 9px 12px;
+}
+
+/* A long address wraps and leaves the copy button inside the row. */
+.fieldRow > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.how summary {
+  color: var(--ink-2);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.howSteps {
+  color: var(--ink-2);
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  gap: 6px;
+  line-height: 1.5;
+  margin: 10px 0 0;
+  padding-left: 20px;
+}
+
+.howSteps code {
+  background: var(--paper-2);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 1px 5px;
+}
+
+.confirmBox {
+  background: var(--warn-soft);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+.confirmBox h3 {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.confirmBox p {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ---- details dialog ---- */
+
+.statusLine {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.miniStats {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.miniStat {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+}
+
+.miniStat b {
+  font-feature-settings: "tnum";
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.bar {
+  background: var(--paper-2);
+  border-radius: 999px;
+  height: 6px;
+  overflow: hidden;
+}
+
+.bar > i {
+  background: var(--ink);
+  display: block;
+  height: 100%;
+}
+
+.barDanger > i {
+  background: var(--danger);
+}
+
+.barCaption {
+  color: var(--ink-3);
+  display: flex;
+  font-size: 12px;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.divider {
+  border-top: 1px solid var(--rule);
+}
+
+.revokeStrip {
+  align-items: center;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 12px 14px;
+}
+
+.revokeStrip b {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.revokeStrip span {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.note {
+  background: var(--paper-2);
+  border-radius: var(--radius-md);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 10px 12px;
+}
+
+@media (max-width: 720px) {
+  .segmented {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .twoColumns {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dialogOrb {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.orbOk {
+  background: var(--success-soft);
+  color: var(--success-ink);
+}

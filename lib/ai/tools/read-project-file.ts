@@ -13,7 +13,7 @@ import { reserveLookup, type SearchGate } from "./search-gate";
 /** The tool output of a refused read: nothing was read or charged. */
 export const FILE_READ_REFUSAL = {
   error:
-    "The file was not read: the user's balance does not cover more reading. Nothing was charged for it. Answer with what you already have and tell the user, in the language of their request, that the balance can be topped up at /subscription.",
+    "The file was not read: the user's balance does not cover more reading. Nothing was charged for it. Answer with what you already have and tell the user, in the language of their request, that the balance can be topped up at /account.",
   refusalReason: "balance",
 } as const;
 

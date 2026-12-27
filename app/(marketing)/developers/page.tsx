@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { formatMoneyOrDash } from "@/app/subscription/_lib/format-money";
 import { DevelopersClients } from "@/components/developers/developers-clients";
 import { DevelopersCode } from "@/components/developers/developers-code";
 import { DevelopersCta } from "@/components/developers/developers-cta";
@@ -20,6 +19,7 @@ import {
   buildCurlSnippet,
   buildSdkSnippet,
 } from "@/lib/api-docs/code-snippets";
+import { formatMoneyOrDash } from "@/lib/billing/format-money";
 import { getAllPublishedPosts } from "@/lib/blog/posts";
 import { DEVELOPERS_BLOG_CATEGORY } from "@/lib/blog/schema";
 import { IS_DEVELOPERS_SECTION_ENABLED } from "@/lib/marketing/developers-config";
