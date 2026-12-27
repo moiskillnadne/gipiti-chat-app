@@ -1267,7 +1267,7 @@ describe("reserving the budget", () => {
 
     // Assert
     expect((await response.json()).error.message).toContain(
-      "https://gipiti.ru/subscription"
+      "https://gipiti.ru/account"
     );
   });
 
@@ -1853,7 +1853,7 @@ describe("a key with errors as answer on", () => {
     ["revoked", "logout_all", "api_key_revoked", "выйти на всех устройствах"],
     ["revoked", "password_reset", "api_key_revoked", "после сброса пароля"],
     ["revoked", "user", "api_key_revoked", "вручную"],
-    ["expired", null, "api_key_expired", "https://gipiti.ru/api-keys"],
+    ["expired", null, "api_key_expired", "https://gipiti.ru/account/api-keys"],
     ["disabled", null, "api_disabled", "https://gipiti.ru"],
     [
       "email_not_verified",

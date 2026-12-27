@@ -396,7 +396,7 @@ export function Chat({
             <AlertDialogAction
               onClick={() => {
                 track("paywall_cta_clicked", { surface: "quota_dialog" });
-                window.location.href = "/subscription";
+                window.location.href = "/account";
               }}
             >
               {t("quota.upgradeButton")}

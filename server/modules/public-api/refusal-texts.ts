@@ -11,8 +11,8 @@ import { API_KEY_REVOCATION_REASONS } from "@/server/modules/api-keys/policy";
 export type BilingualText = { ru: string; en: string };
 
 const SITE_URL = "https://gipiti.ru";
-export const TOP_UP_URL = `${SITE_URL}/subscription`;
-export const API_KEYS_URL = `${SITE_URL}/api-keys`;
+export const TOP_UP_URL = `${SITE_URL}/account`;
+export const API_KEYS_URL = `${SITE_URL}/account/api-keys`;
 export const VERIFY_EMAIL_URL = `${SITE_URL}/subscription/verify-email`;
 
 /** The text of an error body: "Russian / English". */

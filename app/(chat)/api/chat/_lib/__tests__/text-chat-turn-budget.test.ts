@@ -143,7 +143,7 @@ const STEP_COST_USD = "0.1";
 const ANTHROPIC_MODEL = "sonnet-5.6";
 /** A model whose tools are removed, not forbidden, on the last step. */
 const TOOL_DROPPING_MODEL = "gemini-3.8-flash";
-const CUT_NOTICE_PATTERN = /Ответ обрезан.*\(\/subscription\)/;
+const CUT_NOTICE_PATTERN = /Ответ обрезан.*\(\/account\)/;
 
 const STEP_USAGE = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },

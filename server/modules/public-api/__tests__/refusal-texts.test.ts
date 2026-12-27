@@ -38,7 +38,7 @@ describe("refusal texts", () => {
     expect(text.en).toContain(
       `needs at least ${required}, available ${available}`
     );
-    expect(text.ru).toContain("https://gipiti.ru/subscription");
+    expect(text.ru).toContain("https://gipiti.ru/account");
   });
 
   it("names only the available amount when the need is not known", () => {
@@ -96,7 +96,7 @@ describe("refusal texts", () => {
     expect(text.ru).not.toContain("нужно ещё");
     expect(text.ru).toContain("1-го числа по московскому времени");
     expect(text.en).toContain("Moscow time");
-    expect(text.ru).toContain("https://gipiti.ru/api-keys");
+    expect(text.ru).toContain("https://gipiti.ru/account/api-keys");
   });
 
   it("says what the request needs more when that is known", () => {
@@ -128,7 +128,7 @@ describe("refusal texts", () => {
     expect(text.ru).toContain(russian);
     expect(text.en).toContain(english);
     expect(text.ru).toContain(
-      "Создайте новый ключ: https://gipiti.ru/api-keys"
+      "Создайте новый ключ: https://gipiti.ru/account/api-keys"
     );
   });
 

@@ -43,7 +43,7 @@ export const sendApiKeyCreatedEmail = async ({
       keyName,
       displayKey,
       timestamp: createdAt,
-      keysUrl: `${emailConfig.appUrl}/api-keys`,
+      keysUrl: `${emailConfig.appUrl}/account/api-keys`,
       resetUrl: `${emailConfig.appUrl}/forgot-password`,
     };
 

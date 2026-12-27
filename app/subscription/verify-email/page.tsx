@@ -19,7 +19,7 @@ export default async function VerifyEmailPage() {
 
   // Nothing to confirm once the address is verified (or missing entirely).
   if (session.user.emailVerified || userEmail === null) {
-    return redirect("/subscription");
+    return redirect("/account");
   }
 
   const me = await withLoginRedirect(() => createServerCaller().me.get());

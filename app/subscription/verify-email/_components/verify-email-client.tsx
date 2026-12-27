@@ -191,7 +191,7 @@ export function VerifyEmailClient({
   };
 
   const goToBalance = (): void => {
-    router.push("/subscription");
+    router.push("/account");
     router.refresh();
   };
 
@@ -201,7 +201,7 @@ export function VerifyEmailClient({
   return (
     <div className={styles.page}>
       <nav className={styles.topnav}>
-        <Link className={styles.back} href="/subscription">
+        <Link className={styles.back} href="/account">
           <ArrowLeftIcon aria-label={t("back")} />
           {t("back")}
         </Link>
