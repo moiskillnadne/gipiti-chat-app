@@ -6,6 +6,10 @@ export type IntegrationFailureCode =
   | "not_connected"
   | "no_permission"
   | "timeout"
+  /** A read the service makes only once the user has approved it there. */
+  | "needs_approval"
+  /** Refused with a 4xx: it was not carried out. */
+  | "rejected"
   | "unavailable";
 
 /** A failure with a code; the service's own text is never in it. */
@@ -19,6 +23,10 @@ export class IntegrationError extends Error {
   }
 }
 
+/** `MissingRequiredClientCapability`: the call needs a question answered. */
+const MISSING_CAPABILITY_RPC_CODE = -32_021;
+const HTTP_BAD_REQUEST = 400;
+const HTTP_SERVER_ERROR = 500;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const MAX_CAUSE_DEPTH = 5;
@@ -45,6 +53,19 @@ const statusOf = (error: unknown): number | undefined =>
     MCPClientError.isInstance(link) ? link.statusCode : undefined
   );
 
+const rpcCodeOf = (error: unknown): number | undefined =>
+  findInCauses(error, (link) =>
+    MCPClientError.isInstance(link) ? link.code : undefined
+  );
+
+/** The numbers of a failure, safe to log: no message and no body. */
+export const failureNumbersOf = (
+  error: unknown
+): { rpcCode?: number; statusCode?: number } => ({
+  rpcCode: rpcCodeOf(error),
+  statusCode: statusOf(error),
+});
+
 export const isUnauthorized = (error: unknown): boolean =>
   statusOf(error) === HTTP_UNAUTHORIZED;
 
@@ -53,11 +74,21 @@ export const toIntegrationError = (error: unknown): IntegrationError => {
     return error;
   }
   const status = statusOf(error);
+  if (rpcCodeOf(error) === MISSING_CAPABILITY_RPC_CODE) {
+    return new IntegrationError("needs_approval", { cause: error });
+  }
   if (status === HTTP_UNAUTHORIZED) {
     return new IntegrationError("needs_reauth", { cause: error });
   }
   if (status === HTTP_FORBIDDEN) {
     return new IntegrationError("no_permission", { cause: error });
+  }
+  if (
+    status !== undefined &&
+    status >= HTTP_BAD_REQUEST &&
+    status < HTTP_SERVER_ERROR
+  ) {
+    return new IntegrationError("rejected", { cause: error });
   }
   const isTimeout = findInCauses(error, (link) =>
     link instanceof Error && link.name === "TimeoutError" ? true : undefined

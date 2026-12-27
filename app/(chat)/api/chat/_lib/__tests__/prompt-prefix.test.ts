@@ -14,6 +14,10 @@ vi.mock("@/server/modules/memory/queries/answer-memories", () => ({
   listAnswerFacts: (userId: string, memoryIds: string[]) =>
     memoryStore.listFacts(userId, memoryIds),
 }));
+const listActionsOfUser = vi.hoisted(() => vi.fn());
+vi.mock("@/server/modules/integrations/queries/actions", () => ({
+  listActionsOfUser,
+}));
 const memoryStore = await vi.hoisted(async () => {
   const { createFakeStore } = await import(
     "@/server/modules/memory/__tests__/fake-memory-store"
@@ -35,6 +39,7 @@ import {
 } from "@/lib/ai/prompts";
 import { createImageUsageAccumulator } from "@/lib/ai/tools/generate-image";
 import { PPTX_MIME_TYPE } from "@/lib/attachments/presentation-types";
+import { applyActionOutcomes } from "@/server/modules/integrations/apply-action-outcomes";
 import { loadAnswerMemory } from "@/server/modules/memory/load-answer-memory";
 import {
   buildFilesBlock,
@@ -370,5 +375,63 @@ describe("prompt prefix of chats with memory", () => {
       JSON.stringify(before.contextMessage)
     );
     expect(JSON.stringify(fresh.contextMessage)).toContain("chat A");
+  });
+});
+
+describe("prompt prefix of a chat with an answered confirmation card", () => {
+  const proposing: ChatMessage = {
+    id: "a1",
+    role: "assistant",
+    parts: [
+      {
+        type: "tool-callIntegrationTool",
+        toolCallId: "call-1",
+        state: "output-available",
+        input: { service: "linear", tool: "CreateIssue" },
+        output: { status: "awaiting_confirmation", actionId: "action-1" },
+      },
+      { type: "text", text: "It waits for your confirmation." },
+    ],
+  };
+  const sentAt = (message: ChatMessage, time: string): ChatMessage => ({
+    ...message,
+    metadata: { createdAt: time },
+  });
+  const request = async (uiMessages: ChatMessage[]) =>
+    await buildFirstRequest(await applyActionOutcomes(uiMessages, "user-1"));
+
+  it("keeps turn N a prefix of turn N+1", async () => {
+    listActionsOfUser.mockResolvedValue([
+      {
+        id: "action-1",
+        provider: "linear",
+        toolName: "CreateIssue",
+        status: "succeeded",
+        resultSummary: "Created ENG-1",
+        decidedAt: new Date("2026-01-01T10:01:00Z"),
+        expiresAt: new Date("2026-01-02T10:00:00Z"),
+      },
+    ]);
+    const first = sentAt(userMessage("u1", "Create"), "2026-01-01T10:00:00Z");
+    const second = userMessage("u2", "Move it");
+
+    const turnOne = await request([first, proposing, second]);
+    const turnTwo = await request([
+      first,
+      proposing,
+      sentAt(second, "2026-01-01T10:02:00Z"),
+      assistantMessage("a2", "Moved."),
+      userMessage("u3", "Comment"),
+    ]);
+
+    expect(JSON.stringify(turnOne.messages)).toContain("approved and done");
+    expect(JSON.stringify(turnTwo.messages).split("GIPITI, not").length).toBe(
+      2
+    );
+    turnOne.messages.forEach((message, index) => {
+      expect(JSON.stringify(turnTwo.messages[index])).toBe(
+        JSON.stringify(message)
+      );
+    });
   });
 });

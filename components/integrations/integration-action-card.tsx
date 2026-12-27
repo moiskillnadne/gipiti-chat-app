@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { ActionArguments } from "./action-arguments";
 import { IntegrationIcon } from "./integration-icon";
+import { ServiceQuestion } from "./service-question";
 
 const RUNNING_POLL_MS = 3000;
 
@@ -46,7 +47,8 @@ export const IntegrationActionCard = ({
   const t = useTranslations("integrations.action");
   const tPage = useTranslations("integrations");
   const tErrors = useTranslations("errors");
-  const [decision, setDecision] = useState<"approve" | "deny" | null>(null);
+  // What was pressed: "approve", "deny" or the value of a service's choice.
+  const [decision, setDecision] = useState<string | null>(null);
   const { data, error, mutate } = useSWR<IntegrationActionDto>(
     getIntegrationActionKey(actionId),
     () => api.me.integrations.actions.get({ actionId }),
@@ -57,12 +59,16 @@ export const IntegrationActionCard = ({
     }
   );
 
-  const decide = async (next: "approve" | "deny"): Promise<void> => {
-    setDecision(next);
+  const decide = async (
+    next: "approve" | "deny",
+    answer?: { choice: string; promptId: string }
+  ): Promise<void> => {
+    setDecision(answer?.choice ?? next);
     try {
       const decided = await api.me.integrations.actions.decide({
         actionId,
         decision: next,
+        ...answer,
       });
       await mutate(decided, { revalidate: false });
     } catch (failure) {
@@ -97,6 +103,7 @@ export const IntegrationActionCard = ({
     );
   }
 
+  const prompt = data.state === "pending" ? data.servicePrompt : undefined;
   const stateKey = Object.hasOwn(STATE_KEYS, data.state)
     ? STATE_KEYS[data.state as keyof typeof STATE_KEYS]
     : null;
@@ -122,26 +129,55 @@ export const IntegrationActionCard = ({
       <div className="px-4 py-3">
         <ActionArguments labels={data.targetLabels} values={data.arguments} />
       </div>
+      {prompt ? (
+        <ServiceQuestion
+          description={prompt.description}
+          message={prompt.message}
+          serviceName={data.serviceName}
+          title={prompt.title}
+        />
+      ) : null}
       <footer className="border-rule border-t px-4 py-3">
         {data.state === "pending" && !isReadonly ? (
           <div className="flex flex-wrap gap-2" key="pending">
-            <Button
-              disabled={decision !== null}
-              onClick={() => decide("approve")}
-              size="sm"
-              type="button"
-            >
-              {t(decision === "approve" ? "approving" : "approve")}
-            </Button>
+            {prompt ? (
+              prompt.choices.map(({ value, label }) => (
+                <Button
+                  className="h-auto min-h-9 whitespace-normal text-left"
+                  disabled={decision !== null}
+                  key={value}
+                  onClick={() =>
+                    decide("approve", { choice: value, promptId: prompt.id })
+                  }
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {decision === value ? t("approving") : label}
+                </Button>
+              ))
+            ) : (
+              <Button
+                disabled={decision !== null}
+                onClick={() => decide("approve")}
+                size="sm"
+                type="button"
+              >
+                {t(decision === "approve" ? "approving" : "approve")}
+              </Button>
+            )}
             <Button
               disabled={decision !== null}
               onClick={() => decide("deny")}
               size="sm"
               type="button"
-              variant="outline"
+              variant={prompt ? "ghost" : "outline"}
             >
               {t("deny")}
             </Button>
+            {prompt?.choices.some(({ isLasting }) => isLasting) ? (
+              <p className="w-full text-[12px] text-ink-3">{t("lasting")}</p>
+            ) : null}
           </div>
         ) : (
           <output
@@ -156,7 +192,11 @@ export const IntegrationActionCard = ({
             )}
             key="decided"
           >
-            {t(stateKey ?? "waiting")}
+            {t(
+              data.failureReason === "unsupported_prompt"
+                ? "unsupportedPrompt"
+                : (stateKey ?? "waiting")
+            )}
           </output>
         )}
       </footer>

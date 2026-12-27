@@ -7418,6 +7418,10 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "failureReason": {
+                      "description": "`unsupported_prompt`: the service asked for something that cannot be shown.",
+                      "type": "string"
+                    },
                     "id": {
                       "format": "uuid",
                       "type": "string"
@@ -7428,6 +7432,70 @@
                     },
                     "serviceName": {
                       "type": "string"
+                    },
+                    "servicePrompt": {
+                      "description": "While `pending`: the service asked this before making the change, and waits for one of its choices.",
+                      "properties": {
+                        "choices": {
+                          "description": "Approvals only. Declining is the `deny` decision.",
+                          "items": {
+                            "properties": {
+                              "isLasting": {
+                                "description": "The service remembers it and will not ask again.",
+                                "type": "boolean"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "value",
+                              "label",
+                              "isLasting"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "The service's own words. Show as plain text.",
+                          "type": "string"
+                        },
+                        "title": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "message",
+                        "title",
+                        "description",
+                        "choices"
+                      ],
+                      "type": "object"
                     },
                     "state": {
                       "description": "`unknown`: it was sent, and the service did not say how it ended.",
@@ -7544,7 +7612,7 @@
     },
     "/me/integration-actions/{actionId}/decision": {
       "post": {
-        "description": "`approve` makes the change now, once, with exactly the arguments shown. Repeating a decision, or deciding an expired action, changes nothing and answers with the action as it is.",
+        "description": "`approve` makes the change now, once, with exactly the arguments shown. Repeating a decision, or deciding an expired action, changes nothing and answers with the action as it is. A service may ask its own question instead of making the change: the action stays `pending` with a `servicePrompt`, and is approved with `choice` and `promptId`. A `choice` that is not one of them is a 400.",
         "operationId": "me.integrations.actions.decide",
         "parameters": [
           {
@@ -7563,11 +7631,21 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "choice": {
+                    "description": "With `approve`, while the action has a `servicePrompt`: the `value` of the picked choice.",
+                    "maxLength": 64,
+                    "type": "string"
+                  },
                   "decision": {
                     "enum": [
                       "approve",
                       "deny"
                     ],
+                    "type": "string"
+                  },
+                  "promptId": {
+                    "description": "The `id` of the `servicePrompt` the choice was made for. When the question has changed since, nothing is sent.",
+                    "maxLength": 64,
                     "type": "string"
                   }
                 },
@@ -7602,6 +7680,10 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "failureReason": {
+                      "description": "`unsupported_prompt`: the service asked for something that cannot be shown.",
+                      "type": "string"
+                    },
                     "id": {
                       "format": "uuid",
                       "type": "string"
@@ -7612,6 +7694,70 @@
                     },
                     "serviceName": {
                       "type": "string"
+                    },
+                    "servicePrompt": {
+                      "description": "While `pending`: the service asked this before making the change, and waits for one of its choices.",
+                      "properties": {
+                        "choices": {
+                          "description": "Approvals only. Declining is the `deny` decision.",
+                          "items": {
+                            "properties": {
+                              "isLasting": {
+                                "description": "The service remembers it and will not ask again.",
+                                "type": "boolean"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "value",
+                              "label",
+                              "isLasting"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "The service's own words. Show as plain text.",
+                          "type": "string"
+                        },
+                        "title": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "message",
+                        "title",
+                        "description",
+                        "choices"
+                      ],
+                      "type": "object"
                     },
                     "state": {
                       "description": "`unknown`: it was sent, and the service did not say how it ended.",
@@ -7646,6 +7792,39 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
           },
           "401": {
             "content": {

@@ -22,6 +22,7 @@ import {
 import type { QuizAnswers } from "@/lib/quiz/types";
 import type { AppUsage } from "@/lib/usage";
 import type { IntegrationProviderId } from "@/server/modules/integrations/catalog";
+import type { ServicePrompt } from "@/server/modules/integrations/service-prompt";
 import type { FactKind } from "@/server/modules/memory/memory-fact";
 
 // ============================================================================
@@ -1184,6 +1185,9 @@ export const integrationAction = pgTable(
     // What the ids in the arguments name, as the service itself answered when
     // the action was proposed. For the card only; never sent.
     targetLabels: jsonb("target_labels").$type<Record<string, string>>(),
+    // The question the service asked when the approved change was sent
+    // (`service-prompt.ts`): the action waits for the user's choice.
+    servicePrompt: jsonb("service_prompt").$type<ServicePrompt>(),
     status: varchar("status", { length: 16 })
       .$type<
         "pending" | "running" | "succeeded" | "failed" | "denied" | "unknown"
@@ -1194,6 +1198,8 @@ export const integrationAction = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
     expiresAt: timestamp("expires_at").notNull(),
     decidedAt: timestamp("decided_at"),
+    // When a sent change ended: what the model is told is dated by it.
+    finishedAt: timestamp("finished_at"),
   },
   (table) => ({
     userIdx: index("integration_action_user_idx").on(table.userId),
