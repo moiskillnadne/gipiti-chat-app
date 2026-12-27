@@ -131,15 +131,25 @@ test.describe("Account integrations, what the server says anew", () => {
 
   test("enables the buttons after a payment", async ({ page }) => {
     await openAs(page, { hasSubscription: false });
+    let listReads = 0;
+    page.on("response", (response) => {
+      if (response.url().endsWith("/api/v1/me/integrations")) {
+        listReads += 1;
+      }
+    });
     await page.goto(PAGE_PATH);
     const connect = row(page, "linear").getByRole("button", {
       name: "Подключить: Linear",
     });
     await expect(connect).toBeDisabled();
-    // The list is now kept by the tab, as after any visit of some length.
-    const revalidated = page.waitForResponse("**/api/v1/me/integrations");
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await revalidated;
+    // The list is now kept by the tab, as after any visit of some length. A
+    // focus before the page is hydrated reads nothing, so it is repeated.
+    await expect
+      .poll(async () => {
+        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        return listReads;
+      })
+      .toBeGreaterThan(0);
 
     const userId = await readUserId(email);
     await seedSubscription(userId, planCode);
