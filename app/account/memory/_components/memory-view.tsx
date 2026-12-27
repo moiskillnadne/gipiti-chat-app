@@ -4,7 +4,10 @@ import { SectionHeader } from "@/app/account/_components/section-header";
 import { getApiErrorCode } from "@/client/shared/api/errors";
 import { useMemoryData } from "@/components/memory/hooks/use-memory-data";
 import { MemoryPanel } from "@/components/memory/memory-panel";
-import { buildMemoryList } from "@/components/memory/model/list-rows";
+import {
+  buildMemoryList,
+  hasOwnMemory,
+} from "@/components/memory/model/list-rows";
 import { MEMORY_PROJECTS_HREF } from "@/components/memory/model/scope";
 import { UndoToast } from "@/components/memory/undo-toast";
 import { LoadError } from "@/components/projects/list/load-states";
@@ -81,7 +84,7 @@ export function MemoryView({ projectId, initial, now }: MemoryViewProps) {
           memory={memory}
           now={new Date(now)}
           onChanged={refreshColumn}
-          projectCount={list.rows.length}
+          projectCount={list.rows.filter(hasOwnMemory).length}
           projectId={projectId}
           projects={targets}
         />

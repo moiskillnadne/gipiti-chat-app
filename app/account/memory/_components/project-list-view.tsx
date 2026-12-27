@@ -6,7 +6,10 @@ import Link from "next/link";
 import { SectionHeader } from "@/app/account/_components/section-header";
 import { SettingsGroup } from "@/app/account/_components/settings-group";
 import { useMemoryData } from "@/components/memory/hooks/use-memory-data";
-import { buildMemoryList } from "@/components/memory/model/list-rows";
+import {
+  buildMemoryList,
+  hasOwnMemory,
+} from "@/components/memory/model/list-rows";
 import { getMemoryHref } from "@/components/memory/model/scope";
 import { ProjectTile } from "@/components/projects/project-tile";
 import { useTranslations } from "@/lib/i18n/translate";
@@ -17,11 +20,11 @@ import type { MemoryPageData } from "../_lib/load-memory-page-data";
 export function ProjectListView({ initial }: { initial: MemoryPageData }) {
   const t = useTranslations("memory");
   const data = useMemoryData(null, initial);
-  const { rows } = buildMemoryList(
+  const rows = buildMemoryList(
     data.memories.data ?? initial.memories,
     data.projects.data ?? initial.projects,
     null
-  );
+  ).rows.filter(hasOwnMemory);
   const describe = (factCount: number, isEnabled: boolean): string => {
     const facts =
       factCount > 0 ? t("factCount", { count: factCount }) : t("empty");

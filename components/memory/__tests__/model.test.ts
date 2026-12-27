@@ -15,7 +15,7 @@ import {
   isSavableFactText,
   normalizeFactText,
 } from "../model/fact-text";
-import { buildMemoryList } from "../model/list-rows";
+import { buildMemoryList, hasOwnMemory } from "../model/list-rows";
 import {
   getMemoryHref,
   MEMORY_PROJECTS_HREF,
@@ -151,5 +151,17 @@ describe("the list of memories", () => {
     expect(list.rows).toEqual([
       { project: projects[0], isEnabled: false, factCount: 1 },
     ]);
+  });
+});
+
+describe("a project with a memory of its own", () => {
+  const project = { id: "p1", name: "One" } as ProjectDto;
+
+  it.each([
+    [0, true, false],
+    [1, true, true],
+    [0, false, true],
+  ])("%i facts, enabled %s: %s", (factCount, isEnabled, expected) => {
+    expect(hasOwnMemory({ project, factCount, isEnabled })).toBe(expected);
   });
 });
