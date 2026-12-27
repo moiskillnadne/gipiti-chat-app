@@ -9,6 +9,8 @@ export const INTEGRATION_CALLBACK_PATH = "/api/integrations/callback";
 
 /** One MCP request, connecting included. Below the 45 s a stop waits for tools. */
 export const MCP_CALL_TIMEOUT_MS = 30_000;
+/** How long a proposed change waits for the names of what it changes. */
+export const TARGET_LABELS_TIMEOUT_MS = 5000;
 /** A request to an authorization server. */
 export const OAUTH_REQUEST_TIMEOUT_MS = 10_000;
 /** How long the user has to finish the consent screen. */
@@ -23,6 +25,11 @@ export const TOOL_LIST_TTL_MS = 24 * 60 * 60 * 1000;
 export const ACTION_TTL_MS = 24 * 60 * 60 * 1000;
 /** A confirmed action still running after this was cut off by the platform. */
 export const ACTION_RUN_LIMIT_MS = 2 * 60 * 1000;
+
+/** Descriptions and schemas one lookup returns, the first tool aside. */
+export const MAX_FOUND_CHARS = 24_000;
+/** What the names of the other tools add to a lookup's result. */
+export const FOUND_NAMES_CHARS = 4500;
 
 /** Calls to services in one answer, and the text one of them may return. */
 export const MAX_INTEGRATION_CALLS_PER_TURN = 15;

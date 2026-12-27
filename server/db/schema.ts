@@ -1117,6 +1117,8 @@ export const integrationConnection = pgTable(
     refreshLeaseUntil: timestamp("refresh_lease_until"),
     tools: jsonb("tools").$type<IntegrationTool[]>().notNull().default([]),
     toolsReadAt: timestamp("tools_read_at"),
+    // The rules the list was made with (`TOOL_RULES_VERSION`).
+    toolsRulesVersion: integer("tools_rules_version").notNull().default(0),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -1179,6 +1181,9 @@ export const integrationAction = pgTable(
     toolArguments: jsonb("tool_arguments")
       .$type<Record<string, unknown>>()
       .notNull(),
+    // What the ids in the arguments name, as the service itself answered when
+    // the action was proposed. For the card only; never sent.
+    targetLabels: jsonb("target_labels").$type<Record<string, string>>(),
     status: varchar("status", { length: 16 })
       .$type<
         "pending" | "running" | "succeeded" | "failed" | "denied" | "unknown"

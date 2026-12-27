@@ -11,6 +11,7 @@ export const insertAction = async (
     | "provider"
     | "toolName"
     | "toolArguments"
+    | "targetLabels"
     | "expiresAt"
   >
 ): Promise<string> => {

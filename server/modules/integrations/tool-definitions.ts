@@ -1,9 +1,18 @@
 import type { IntegrationTool } from "@/server/db/schema";
 import type { IntegrationProvider } from "@/server/modules/integrations/catalog";
 
+/**
+ * Stored with every list of tools. Raise it when a rule of this file changes:
+ * a list made by other rules is then read again.
+ */
+export const TOOL_RULES_VERSION = 1;
+
 const MAX_TOOL_NAME_CHARS = 128;
-const MAX_DESCRIPTION_CHARS = 1500;
-const MAX_SCHEMA_CHARS = 8000;
+const MAX_DESCRIPTION_CHARS = 6000;
+/** Linear's tools that change issues and projects take 10 to 20 thousand. */
+const MAX_SCHEMA_CHARS = 40_000;
+/** A vendor's public tool name, cut for the log. */
+const MAX_LOGGED_NAME_CHARS = 64;
 const MAX_TOOLS_PER_CONNECTION = 300;
 
 /**
@@ -11,7 +20,7 @@ const MAX_TOOLS_PER_CONNECTION = 300;
  * breaks and tabs) and format characters, which include text direction marks
  * and the "tag" block used to hide instructions.
  */
-const INVISIBLE_PATTERN = /\p{Cf}|(?![\n\t])\p{Cc}/gu;
+export const INVISIBLE_PATTERN = /\p{Cf}|(?![\n\t])\p{Cc}/gu;
 
 /** Names of the calls that only read, when the server does not say. */
 const READ_NAME_PATTERN =
@@ -47,6 +56,73 @@ const cleanDeep = (value: unknown): unknown => {
   return value;
 };
 
+/** Keywords whose value maps names (not keywords) to schemas. */
+const SCHEMA_MAP_KEYWORDS = new Set([
+  "properties",
+  "patternProperties",
+  "dependentSchemas",
+  "$defs",
+  "definitions",
+]);
+
+/** Keywords whose value is data: it is kept as it is. */
+const DATA_KEYWORDS = new Set([
+  "const",
+  "default",
+  "enum",
+  "examples",
+  "required",
+]);
+
+/** A keyword that says nothing the model needs; the service validates anyway. */
+const isNoise = (
+  keyword: string,
+  value: unknown,
+  schema: Record<string, unknown>
+): boolean =>
+  keyword === "$schema" ||
+  (keyword === "pattern" &&
+    typeof value === "string" &&
+    typeof schema.format === "string") ||
+  (keyword === "maximum" && value === Number.MAX_SAFE_INTEGER) ||
+  (keyword === "minimum" && value === Number.MIN_SAFE_INTEGER);
+
+/**
+ * Makes a JSON schema smaller without losing its meaning. Only keywords are
+ * dropped: a property that is itself named `pattern` or `maximum` stays.
+ */
+const compactSchema = (schema: unknown): unknown => {
+  if (Array.isArray(schema)) {
+    return schema.map(compactSchema);
+  }
+  if (!isRecord(schema)) {
+    return schema;
+  }
+
+  return Object.fromEntries(
+    Object.entries(schema)
+      .filter(([keyword, value]) => !isNoise(keyword, value, schema))
+      .map(([keyword, value]) => {
+        if (DATA_KEYWORDS.has(keyword)) {
+          return [keyword, value];
+        }
+        if (SCHEMA_MAP_KEYWORDS.has(keyword) && isRecord(value)) {
+          return [
+            keyword,
+            Object.fromEntries(
+              Object.entries(value).map(([name, entry]) => [
+                name,
+                compactSchema(entry),
+              ])
+            ),
+          ];
+        }
+
+        return [keyword, compactSchema(value)];
+      })
+  );
+};
+
 /**
  * Whether a call changes something and so waits for the user. The hint is the
  * vendor's own (every server here is official). Without one, only a name that
@@ -58,7 +134,9 @@ const isWriteTool = ({ name, annotations }: RawToolDefinition): boolean =>
     : !annotations.readOnlyHint;
 
 const toIntegrationTool = (raw: RawToolDefinition): IntegrationTool | null => {
-  const inputSchema = cleanDeep(raw.inputSchema ?? { type: "object" });
+  const inputSchema = compactSchema(
+    cleanDeep(raw.inputSchema ?? { type: "object" })
+  );
   if (
     raw.name.length > MAX_TOOL_NAME_CHARS ||
     !isRecord(inputSchema) ||
@@ -94,7 +172,10 @@ export const toIntegrationTools = (
     } else {
       console.warn("[integrations] tool left out", {
         provider: provider.id,
-        toolNameLength: definition.name.length,
+        toolName: String(cleanDeep(definition.name)).slice(
+          0,
+          MAX_LOGGED_NAME_CHARS
+        ),
       });
     }
   }

@@ -27,6 +27,7 @@ export const toIntegrationActionDto = (
   serviceName: getIntegrationProvider(action.provider).name,
   toolName: action.toolName,
   arguments: action.toolArguments,
+  ...(action.targetLabels ? { targetLabels: action.targetLabels } : {}),
   state: resolveActionState(action),
   createdAt: action.createdAt.toISOString(),
   expiresAt: action.expiresAt.toISOString(),

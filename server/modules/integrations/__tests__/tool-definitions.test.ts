@@ -88,15 +88,69 @@ describe("toIntegrationTools", () => {
     ]);
   });
 
-  it("leaves out a tool with a huge schema and keeps the others", () => {
-    vi.spyOn(console, "warn").mockReturnValue(undefined);
+  it("leaves out a tool with a huge schema, names it and keeps the others", () => {
+    const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+    const longName = `get_${"a".repeat(100)}`;
 
     const tools = toIntegrationTools(linear, [
-      { name: "get_big", inputSchema: { description: "x".repeat(9000) } },
-      { name: "get_small" },
+      { name: longName, inputSchema: { description: "x".repeat(41_000) } },
+      { name: "get_large", inputSchema: { description: "x".repeat(30_000) } },
     ]);
 
-    expect(tools.map(({ name }) => name)).toEqual(["get_small"]);
+    expect(tools.map(({ name }) => name)).toEqual(["get_large"]);
+    expect(warn).toHaveBeenCalledWith("[integrations] tool left out", {
+      provider: "linear",
+      toolName: longName.slice(0, 64),
+    });
+  });
+
+  it("keeps a description of 5000 characters whole", () => {
+    const [tool] = toIntegrationTools(linear, [
+      { name: "get_it", description: "x".repeat(5000) },
+    ]);
+
+    expect(tool?.description).toHaveLength(5000);
+  });
+
+  it("makes a schema smaller without dropping a property or data", () => {
+    const uuid = { type: "string", format: "uuid", pattern: "^[0-9a-f]+$" };
+
+    const [tool] = toIntegrationTools(linear, [
+      {
+        name: "get_it",
+        inputSchema: {
+          $schema: "https://json-schema.org/draft/2020-12/schema",
+          type: "object",
+          properties: {
+            id: uuid,
+            pattern: { type: "string", pattern: "^a" },
+            maximum: {
+              type: "integer",
+              minimum: Number.MIN_SAFE_INTEGER,
+              maximum: Number.MAX_SAFE_INTEGER,
+            },
+            $schema: { type: "string" },
+            limit: { type: "integer", minimum: 1, maximum: 50 },
+            any: { anyOf: [uuid], default: { $schema: "data" } },
+          },
+        },
+      },
+    ]);
+
+    expect(tool?.inputSchema).toEqual({
+      type: "object",
+      properties: {
+        id: { type: "string", format: "uuid" },
+        pattern: { type: "string", pattern: "^a" },
+        maximum: { type: "integer" },
+        $schema: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 50 },
+        any: {
+          anyOf: [{ type: "string", format: "uuid" }],
+          default: { $schema: "data" },
+        },
+      },
+    });
   });
 });
 

@@ -96,6 +96,10 @@ export const integrationActionSchema = z.object({
   arguments: z.record(z.string(), z.unknown()).meta({
     description: "Exactly what is sent to the service on approval.",
   }),
+  targetLabels: z.record(z.string(), z.string()).optional().meta({
+    description:
+      "Names of what ids in `arguments` point at, by id, as the service answered. For display only; absent when unknown.",
+  }),
   state: openEnum(KNOWN_INTEGRATION_ACTION_STATES).meta({
     description:
       "`unknown`: it was sent, and the service did not say how it ended.",
