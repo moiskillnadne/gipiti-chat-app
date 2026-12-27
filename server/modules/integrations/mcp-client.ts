@@ -147,6 +147,18 @@ const isRefusedInputRequest = (error: unknown): boolean => {
   );
 };
 
+/** For the log: the library's reason, never the text of the question. */
+const describeRefusal = (error: unknown): string => {
+  const message = error instanceof Error ? error.message : "";
+  if (message.startsWith("Unsupported input request")) {
+    return "unsupported_request";
+  }
+
+  return message.startsWith("Input-required results are not supported")
+    ? "older_protocol"
+    : "invalid_schema";
+};
+
 /**
  * A change the user approved, to a server that may ask before making it. The
  * question is answered only with the user's own choice, once, and only if it is
@@ -203,6 +215,10 @@ export const callMcpToolAsUser = (
           return { kind: "asks", prompt: asked };
         }
         if (isRefusedInputRequest(error)) {
+          console.warn("[integrations] question refused by the client", {
+            reason: describeRefusal(error),
+          });
+
           return { kind: "asks", prompt: { kind: "unsupported" } };
         }
         throw error;
