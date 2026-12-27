@@ -484,6 +484,13 @@
       "when": 1795438858193,
       "tag": "0068_integrations",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798362773034,
+      "tag": "0069_integration_target_labels",
+      "breakpoints": true
     }
   ]
 }

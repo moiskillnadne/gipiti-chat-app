@@ -1,7 +1,5 @@
 import type { IntegrationTool } from "@/server/db/schema";
 
-const NAME_MATCH_SCORE = 5;
-const DESCRIPTION_MATCH_SCORE = 1;
 const MIN_WORD_CHARS = 3;
 const CAMEL_BOUNDARY_PATTERN = /([a-z0-9])([A-Z])/g;
 const WORD_SPLIT_PATTERN = /[^\p{L}\p{N}]+/u;
@@ -17,25 +15,41 @@ const toWords = (text: string): string[] =>
 const isSameWord = (left: string, right: string): boolean =>
   left.startsWith(right) || right.startsWith(left);
 
-const scoreOf = (tool: IntegrationTool, queryWords: string[]): number => {
-  const nameWords = toWords(tool.name);
-  const descriptionWords = toWords(tool.description);
-
-  return queryWords.reduce((score, word) => {
-    const isInName = nameWords.some((other) => isSameWord(other, word));
-    const isInDescription = descriptionWords.some((other) =>
-      isSameWord(other, word)
-    );
-
-    return (
-      score +
-      (isInName ? NAME_MATCH_SCORE : 0) +
-      (isInDescription ? DESCRIPTION_MATCH_SCORE : 0)
-    );
-  }, 0);
+type Match = {
+  isExactName: boolean;
+  /** Words of the query the tool's name has. */
+  inName: number;
+  /** Words of the name the query did not ask for, when any of it matched. */
+  extraInName: number;
+  inDescription: number;
 };
 
-/** Tools by how well they match the query; equal ones keep the server's order. */
+const matchOf = (
+  tool: IntegrationTool,
+  query: string,
+  queryWords: string[]
+): Match => {
+  const nameWords = toWords(tool.name);
+  const descriptionWords = toWords(tool.description);
+  const countIn = (words: string[]): number =>
+    queryWords.filter((word) => words.some((other) => isSameWord(other, word)))
+      .length;
+  const inName = countIn(nameWords);
+
+  return {
+    isExactName: tool.name.toLowerCase() === query.trim().toLowerCase(),
+    inName,
+    extraInName: inName > 0 ? Math.max(0, nameWords.length - inName) : 0,
+    inDescription: countIn(descriptionWords),
+  };
+};
+
+/**
+ * Tools by how well they match the query. A tool asked for by its exact name
+ * comes first. Then the more words its name matches, and the less the name has
+ * besides them ("UpdateIssue" before "UpdateIssueLabel"), then the words of the
+ * description; equal ones keep the server's order.
+ */
 export const rankTools = (
   tools: readonly IntegrationTool[],
   query: string
@@ -43,7 +57,18 @@ export const rankTools = (
   const queryWords = [...new Set(toWords(query))];
 
   return tools
-    .map((tool, index) => ({ tool, index, score: scoreOf(tool, queryWords) }))
-    .sort((left, right) => right.score - left.score || left.index - right.index)
+    .map((tool, index) => ({
+      tool,
+      index,
+      match: matchOf(tool, query, queryWords),
+    }))
+    .sort(
+      (left, right) =>
+        Number(right.match.isExactName) - Number(left.match.isExactName) ||
+        right.match.inName - left.match.inName ||
+        left.match.extraInName - right.match.extraInName ||
+        right.match.inDescription - left.match.inDescription ||
+        left.index - right.index
+    )
     .map(({ tool }) => tool);
 };

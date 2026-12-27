@@ -9,6 +9,8 @@ export const INTEGRATION_CALLBACK_PATH = "/api/integrations/callback";
 
 /** One MCP request, connecting included. Below the 45 s a stop waits for tools. */
 export const MCP_CALL_TIMEOUT_MS = 30_000;
+/** How long a proposed change waits for the names of what it changes. */
+export const TARGET_LABELS_TIMEOUT_MS = 5000;
 /** A request to an authorization server. */
 export const OAUTH_REQUEST_TIMEOUT_MS = 10_000;
 /** How long the user has to finish the consent screen. */

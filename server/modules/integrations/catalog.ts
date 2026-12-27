@@ -1,3 +1,8 @@
+import {
+  describeLinearTargets,
+  type TargetDescriber,
+} from "@/server/modules/integrations/describe-targets";
+
 /**
  * The services a user can connect. Each one is an official remote MCP server
  * run by its vendor, so there is no user-typed address anywhere in this module.
@@ -38,6 +43,8 @@ export type IntegrationProvider = {
    * a call would always fail.
    */
   isToolHidden?: (toolName: string) => boolean;
+  /** Names what a proposed change points at, when its arguments only have ids. */
+  describeTargets?: TargetDescriber;
 };
 
 /** Labels, spam, trash and filters need `gmail.modify`, which we do not ask for. */
@@ -86,6 +93,7 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
         trustedHost: "linear.app",
         scopes: ["read", "write"],
       },
+      describeTargets: describeLinearTargets,
     },
   };
 

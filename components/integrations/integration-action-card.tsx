@@ -120,7 +120,7 @@ export const IntegrationActionCard = ({
         </span>
       </header>
       <div className="px-4 py-3">
-        <ActionArguments values={data.arguments} />
+        <ActionArguments labels={data.targetLabels} values={data.arguments} />
       </div>
       <footer className="border-rule border-t px-4 py-3">
         {data.state === "pending" && !isReadonly ? (

@@ -3195,7 +3195,34 @@
         "attendees": "Участники",
         "priority": "Приоритет",
         "assignee": "Исполнитель",
-        "dueDate": "Срок"
+        "dueDate": "Срок",
+        "issue": "Задача",
+        "issues": "Задачи",
+        "state": "Статус",
+        "project": "Проект",
+        "team": "Команда",
+        "labels": "Метки",
+        "parent": "Родительская задача",
+        "target": "Куда",
+        "estimate": "Оценка",
+        "event": "Событие",
+        "calendar": "Календарь",
+        "timeZone": "Часовой пояс",
+        "allDay": "Весь день",
+        "recurrence": "Повторение",
+        "meet": "Ссылка Google Meet",
+        "thread": "Цепочка писем",
+        "message": "Письмо",
+        "draft": "Черновик"
+      },
+      "values": {
+        "empty": "пусто"
+      },
+      "entityTypes": {
+        "Issue": "Задача",
+        "Project": "Проект",
+        "Document": "Документ",
+        "Comment": "Комментарий"
       }
     }
   }

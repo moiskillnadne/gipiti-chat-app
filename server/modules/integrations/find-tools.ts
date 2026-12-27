@@ -18,7 +18,7 @@ import { runOnConnection } from "@/server/modules/integrations/run-on-connection
 import { toIntegrationTools } from "@/server/modules/integrations/tool-definitions";
 
 const MAX_FOUND_TOOLS = 6;
-const MAX_FOUND_CHARS = 14_000;
+const MAX_FOUND_CHARS = 24_000;
 
 const isListStale = ({ toolsReadAt }: IntegrationConnection): boolean =>
   toolsReadAt === null || toolsReadAt.getTime() < Date.now() - TOOL_LIST_TTL_MS;
@@ -62,6 +62,27 @@ export type FoundTools = {
   otherTools: string[];
 };
 
+/**
+ * The first tool always goes in, however large. A later one that does not fit
+ * is skipped, so that smaller ones after it still go.
+ */
+export const selectFoundTools = (
+  ranked: readonly IntegrationTool[]
+): IntegrationTool[] => {
+  const selected: IntegrationTool[] = [];
+  let chars = 0;
+  for (const tool of ranked.slice(0, MAX_FOUND_TOOLS)) {
+    const size =
+      JSON.stringify(tool.inputSchema).length + tool.description.length;
+    if (selected.length === 0 || chars + size <= MAX_FOUND_CHARS) {
+      selected.push(tool);
+      chars += size;
+    }
+  }
+
+  return selected;
+};
+
 /** The tools of one service that fit the query, with what they take. */
 export const findTools = async ({
   userId,
@@ -83,19 +104,17 @@ export const findTools = async ({
   }
 
   const ranked = rankTools(await loadTools(connection, abortSignal), query);
-  const tools: FoundTools["tools"] = [];
-  let chars = 0;
-  for (const tool of ranked.slice(0, MAX_FOUND_TOOLS)) {
-    const { name, description, inputSchema, isWrite } = tool;
-    chars += JSON.stringify(inputSchema).length + description.length;
-    if (tools.length > 0 && chars > MAX_FOUND_CHARS) {
-      break;
-    }
-    tools.push({ name, description, inputSchema, needsConfirmation: isWrite });
-  }
+  const selected = selectFoundTools(ranked);
 
   return {
-    tools,
-    otherTools: ranked.slice(tools.length).map(({ name }) => name),
+    tools: selected.map(({ name, description, inputSchema, isWrite }) => ({
+      name,
+      description,
+      inputSchema,
+      needsConfirmation: isWrite,
+    })),
+    otherTools: ranked
+      .filter((tool) => !selected.includes(tool))
+      .map(({ name }) => name),
   };
 };

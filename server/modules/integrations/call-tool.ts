@@ -1,5 +1,15 @@
-import type { IntegrationProviderId } from "@/server/modules/integrations/catalog";
-import { ACTION_TTL_MS } from "@/server/modules/integrations/integration-config";
+import type {
+  IntegrationConnection,
+  IntegrationTool,
+} from "@/server/db/schema";
+import {
+  getIntegrationProvider,
+  type IntegrationProviderId,
+} from "@/server/modules/integrations/catalog";
+import {
+  ACTION_TTL_MS,
+  TARGET_LABELS_TIMEOUT_MS,
+} from "@/server/modules/integrations/integration-config";
 import { IntegrationError } from "@/server/modules/integrations/integration-error";
 import { callMcpTool } from "@/server/modules/integrations/mcp-client";
 import { insertAction } from "@/server/modules/integrations/queries/actions";
@@ -17,6 +27,59 @@ export type CallToolResult =
   | { kind: "awaiting_confirmation"; actionId: string }
   | { kind: "unknown_tool" }
   | { kind: "missing_arguments"; names: string[] };
+
+/**
+ * What the ids in a change name, asked of the service. Best effort: a failure
+ * or a slow answer leaves the action without labels.
+ */
+const readTargetLabels = async ({
+  connection,
+  tool,
+  toolArguments,
+  abortSignal,
+}: {
+  connection: IntegrationConnection;
+  tool: IntegrationTool;
+  toolArguments: Record<string, unknown>;
+  abortSignal?: AbortSignal;
+}): Promise<Record<string, string> | null> => {
+  const { describeTargets } = getIntegrationProvider(connection.provider);
+  if (!describeTargets) {
+    return null;
+  }
+  const timeout = AbortSignal.timeout(TARGET_LABELS_TIMEOUT_MS);
+  const signal = abortSignal
+    ? AbortSignal.any([abortSignal, timeout])
+    : timeout;
+  // The signal does not reach a token refresh, so the wait is bounded too.
+  const expired = new Promise<never>((_resolve, reject) => {
+    timeout.addEventListener("abort", () => reject(timeout.reason));
+  });
+  try {
+    const labels = await Promise.race([
+      describeTargets({
+        toolName: tool.name,
+        toolArguments,
+        tools: connection.tools,
+        read: (name, readArguments) =>
+          runOnConnection(connection, signal, (target) =>
+            callMcpTool(target, name, readArguments)
+          ),
+      }),
+      expired,
+    ]);
+
+    return Object.keys(labels).length > 0 ? labels : null;
+  } catch (error) {
+    console.warn("[integrations] targets were not described", {
+      provider: connection.provider,
+      connectionId: connection.id,
+      errorName: error instanceof Error ? error.name : "unknown",
+    });
+
+    return null;
+  }
+};
 
 /**
  * One call the model asked for. A read runs now. A write is only stored, with
@@ -56,6 +119,12 @@ export const callIntegrationTool = async ({
   }
 
   if (tool.isWrite) {
+    const targetLabels = await readTargetLabels({
+      connection,
+      tool,
+      toolArguments,
+      abortSignal,
+    });
     const actionId = await insertAction({
       userId,
       chatId,
@@ -63,6 +132,7 @@ export const callIntegrationTool = async ({
       provider,
       toolName,
       toolArguments,
+      targetLabels,
       expiresAt: new Date(Date.now() + ACTION_TTL_MS),
     });
 

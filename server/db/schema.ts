@@ -1179,6 +1179,9 @@ export const integrationAction = pgTable(
     toolArguments: jsonb("tool_arguments")
       .$type<Record<string, unknown>>()
       .notNull(),
+    // What the ids in the arguments name, as the service itself answered when
+    // the action was proposed. For the card only; never sent.
+    targetLabels: jsonb("target_labels").$type<Record<string, string>>(),
     status: varchar("status", { length: 16 })
       .$type<
         "pending" | "running" | "succeeded" | "failed" | "denied" | "unknown"
