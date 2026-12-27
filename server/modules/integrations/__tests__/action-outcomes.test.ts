@@ -41,6 +41,7 @@ const action = (
   toolName: "UpdateIssue",
   toolArguments: {},
   targetLabels: null,
+  servicePrompt: null,
   status: "succeeded",
   resultSummary: "Their answer",
   createdAt: at(1),

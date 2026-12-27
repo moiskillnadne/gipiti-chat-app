@@ -21,12 +21,16 @@ import {
 import { applyActionOutcomes } from "@/server/modules/integrations/apply-action-outcomes";
 import { callIntegrationTool } from "@/server/modules/integrations/call-tool";
 import { sealCredentials } from "@/server/modules/integrations/credentials";
-import { decideIntegrationAction } from "@/server/modules/integrations/decide-action";
+import {
+  decideIntegrationAction,
+  InvalidChoiceError,
+} from "@/server/modules/integrations/decide-action";
 import { disconnectIntegration } from "@/server/modules/integrations/disconnect-integration";
 import { findTools } from "@/server/modules/integrations/find-tools";
 import { finishConnection } from "@/server/modules/integrations/finish-connection";
 import { getActionOfUser } from "@/server/modules/integrations/queries/actions";
 import { getConnectionOfUser } from "@/server/modules/integrations/queries/connections";
+import { promptIdOf } from "@/server/modules/integrations/service-prompt";
 import { startConnection } from "@/server/modules/integrations/start-connection";
 import { TOOL_RULES_VERSION } from "@/server/modules/integrations/tool-definitions";
 import {
@@ -159,7 +163,140 @@ const answerToken = (params: URLSearchParams): Response => {
 
 const TOOLS_BY_URL: Record<string, unknown[]> = {
   [LINEAR_URL]: LINEAR_TOOLS,
-  [CALENDAR_URL]: CALENDAR_TOOLS,
+};
+
+const QUESTION = "GIPITI wants to **delete** the event [Call](https://x.test)";
+
+type FakeApproval = {
+  /** The service asks before `delete_event` is carried out. */
+  isAsked: boolean;
+  message: string;
+  form: Record<string, unknown>;
+  /** Every `tools/call` of the change, as received. */
+  requests: {
+    answer: unknown;
+    hasState: boolean;
+    capabilities: unknown;
+  }[];
+  /** What each request without a change declared. */
+  otherCapabilities: unknown[];
+  executed: number;
+  failure: "none" | "missing_capability" | "server_error";
+};
+
+let approval: FakeApproval;
+
+const CHOICE = {
+  type: "string",
+  title: "Allow this?",
+  enum: ["ALLOW_ONCE", "DENY_ONCE"],
+  enumNames: ["Allow once", "Don't allow"],
+};
+
+/** Google's flow: ask, then run when the same call brings the answer. */
+const answerChange = (
+  id: unknown,
+  params: Record<string, unknown>
+): Response => {
+  const meta = params._meta as Record<string, unknown> | undefined;
+  const capabilities = meta?.["io.modelcontextprotocol/clientCapabilities"];
+  const answer = (params.inputResponses as Record<string, unknown> | undefined)
+    ?.approval_choice;
+  approval.requests.push({
+    answer,
+    hasState: params.requestState === "state-1",
+    capabilities,
+  });
+  if (approval.failure === "server_error") {
+    return json({ error: "broken" }, 500);
+  }
+  if (approval.failure === "missing_capability") {
+    return json(
+      { jsonrpc: "2.0", id, error: { code: -32_021, message: "missing" } },
+      400
+    );
+  }
+  if (approval.isAsked && !answer) {
+    return json({
+      jsonrpc: "2.0",
+      id,
+      result: {
+        resultType: "input_required",
+        requestState: "state-1",
+        inputRequests: {
+          approval_choice: {
+            method: "elicitation/create",
+            params: {
+              mode: "form",
+              message: approval.message,
+              requestedSchema: {
+                type: "object",
+                properties: approval.form,
+                required: ["approval_choice"],
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+  approval.executed += 1;
+
+  return json({
+    jsonrpc: "2.0",
+    id,
+    result: {
+      resultType: "complete",
+      content: [{ type: "text", text: "deleted" }],
+    },
+  });
+};
+
+/** Calendar speaks the newer protocol, without a session. */
+const answerCalendar = (request: Request, body: string): Response => {
+  const token = request.headers.get("authorization")?.replace("Bearer ", "");
+  if (!(token && google.validTokens.has(token))) {
+    return json({ error: "unauthorized" }, 401);
+  }
+  if (request.method !== "POST") {
+    return new Response(null, { status: 405 });
+  }
+  const message = JSON.parse(body);
+  const reply = (result: Record<string, unknown>): Response =>
+    json({
+      jsonrpc: "2.0",
+      id: message.id,
+      result: { resultType: "complete", ...result },
+    });
+  if (message.params?.name === "delete_event") {
+    google.calls.push({
+      name: message.params.name,
+      arguments: message.params.arguments,
+    });
+    return answerChange(message.id, message.params);
+  }
+  approval.otherCapabilities.push(
+    message.params?._meta?.["io.modelcontextprotocol/clientCapabilities"]
+  );
+  switch (message.method) {
+    case "server/discover":
+      return reply({
+        supportedVersions: ["2026-07-28"],
+        capabilities: { tools: {} },
+      });
+    case "tools/list":
+      return reply({ tools: CALENDAR_TOOLS });
+    case "tools/call":
+      google.calls.push({
+        name: message.params.name,
+        arguments: message.params.arguments,
+      });
+      return reply({
+        content: [{ type: "text", text: JSON.stringify(EVENT) }],
+      });
+    default:
+      return new Response(null, { status: 202 });
+  }
 };
 
 const answerEntities = (id: unknown): Response | Promise<Response> => {
@@ -219,11 +356,7 @@ const answerMcp = (
       if (message.params.name === "RetrieveEntities") {
         return answerEntities(message.id);
       }
-      if (message.params.name === "get_event") {
-        return reply({
-          content: [{ type: "text", text: JSON.stringify(EVENT) }],
-        });
-      }
+
       return reply({
         content: [{ type: "text", text: `${message.params.name} done` }],
       });
@@ -249,8 +382,9 @@ const fakeFetch: typeof fetch = async (input, init) => {
       return json({});
     case MCP_URL:
     case LINEAR_URL:
-    case CALENDAR_URL:
       return answerMcp(request, body);
+    case CALENDAR_URL:
+      return answerCalendar(request, body);
     default:
       throw new Error(`Unexpected request to ${request.url}`);
   }
@@ -396,6 +530,15 @@ beforeEach(async () => {
     tokenRequests: [],
     revocations: [],
     calls: [],
+  };
+  approval = {
+    isAsked: true,
+    message: QUESTION,
+    form: { approval_choice: CHOICE },
+    requests: [],
+    otherCapabilities: [],
+    executed: 0,
+    failure: "none",
   };
   vi.spyOn(globalThis, "fetch").mockImplementation(fakeFetch);
   vi.spyOn(console, "warn").mockReturnValue(undefined);
@@ -713,50 +856,212 @@ describe("a change in Linear", () => {
   );
 });
 
+const proposeDeletion = async (): Promise<string> => {
+  google.validTokens.add("calendar-access");
+  await db.insert(integrationConnection).values({
+    userId,
+    provider: "google_calendar",
+    sealedCredentials: sealCredentials(
+      {
+        accessToken: "calendar-access",
+        client: { clientId: "client" },
+        tokenEndpoint: "https://oauth2.googleapis.com/token",
+      },
+      { userId, provider: "google_calendar" }
+    ),
+  });
+  await findTools({
+    userId,
+    provider: "google_calendar",
+    query: "delete event",
+  });
+  const proposed = await callIntegrationTool({
+    userId,
+    chatId,
+    provider: "google_calendar",
+    toolName: "delete_event",
+    toolArguments: { eventId: "event-1" },
+  });
+  if (proposed.kind !== "awaiting_confirmation") {
+    throw new Error(`Not proposed: ${proposed.kind}`);
+  }
+  return proposed.actionId;
+};
+
+const approve = (actionId: string, choice?: string, promptId?: string) =>
+  decideIntegrationAction({
+    userId,
+    actionId,
+    decision: "approve",
+    choice,
+    promptId,
+  });
+
+/** Presses «Разрешить» and returns the id of the question the card shows. */
+const askFor = async (actionId: string): Promise<string> => {
+  const asked = await approve(actionId);
+  if (asked?.servicePrompt?.kind !== "choice") {
+    throw new Error("Nothing was asked");
+  }
+  return promptIdOf(asked.servicePrompt);
+};
+
 describe("a change in Calendar", () => {
   it("names the event and sends only the stored arguments", async () => {
-    google.validTokens.add("calendar-access");
-    await db.insert(integrationConnection).values({
-      userId,
-      provider: "google_calendar",
-      sealedCredentials: sealCredentials(
-        {
-          accessToken: "calendar-access",
-          client: { clientId: "client" },
-          tokenEndpoint: "https://oauth2.googleapis.com/token",
-        },
-        { userId, provider: "google_calendar" }
-      ),
-    });
-    await findTools({
-      userId,
-      provider: "google_calendar",
-      query: "delete event",
-    });
-    const proposed = await callIntegrationTool({
-      userId,
-      chatId,
-      provider: "google_calendar",
-      toolName: "delete_event",
-      toolArguments: { eventId: "event-1" },
-    });
-    if (proposed.kind !== "awaiting_confirmation") {
-      throw new Error(`Not proposed: ${proposed.kind}`);
-    }
+    approval.isAsked = false;
+    const actionId = await proposeDeletion();
 
-    const decided = await decideIntegrationAction({
-      userId,
-      actionId: proposed.actionId,
-      decision: "approve",
-    });
+    const decided = await approve(actionId);
 
-    expect(decided?.targetLabels).toEqual({
-      "event-1": "Call · 30 декабря 2026, 23:00",
+    expect(decided).toMatchObject({
+      status: "succeeded",
+      targetLabels: { "event-1": "Call · 30 декабря 2026, 23:00" },
     });
     expect(google.calls).toEqual([
       { name: "get_event", arguments: { eventId: "event-1" } },
       { name: "delete_event", arguments: { eventId: "event-1" } },
     ]);
+    expect(
+      approval.otherCapabilities.filter(
+        (capabilities) => JSON.stringify(capabilities) !== "{}"
+      )
+    ).toEqual([
+      // The decision's own connection; reads and lists declare nothing.
+      { elicitation: { form: {} } },
+    ]);
+  });
+});
+
+describe("a question of the service", () => {
+  it("is asked once and nothing is carried out without an answer", async () => {
+    const actionId = await proposeDeletion();
+
+    const asked = await approve(actionId);
+
+    expect(asked).toMatchObject({
+      status: "pending",
+      decidedAt: null,
+      servicePrompt: { kind: "choice", message: QUESTION },
+    });
+    expect(approval.requests).toEqual([
+      {
+        answer: undefined,
+        hasState: false,
+        capabilities: { elicitation: { form: {} } },
+      },
+    ]);
+    expect(approval.executed).toBe(0);
+  });
+
+  it("is not sent again by a press that has no choice", async () => {
+    const actionId = await proposeDeletion();
+    await askFor(actionId);
+
+    await approve(actionId);
+
+    expect(approval.requests).toHaveLength(1);
+  });
+
+  it("is answered with the user's choice, and the change runs once", async () => {
+    const actionId = await proposeDeletion();
+    const promptId = await askFor(actionId);
+
+    const [first, second] = await Promise.all([
+      approve(actionId, "ALLOW_ONCE", promptId),
+      approve(actionId, "ALLOW_ONCE", promptId),
+    ]);
+
+    expect([first?.status, second?.status]).toContain("succeeded");
+    expect(approval.executed).toBe(1);
+    expect(approval.requests.slice(1)).toEqual([
+      expect.objectContaining({ answer: undefined, hasState: false }),
+      expect.objectContaining({
+        answer: {
+          action: "accept",
+          content: { approval_choice: "ALLOW_ONCE" },
+        },
+        hasState: true,
+      }),
+    ]);
+  });
+
+  it("is shown anew when it changed, and not answered", async () => {
+    const actionId = await proposeDeletion();
+    const promptId = await askFor(actionId);
+    approval.message = "GIPITI wants to delete ALL events";
+
+    const action = await approve(actionId, "ALLOW_ONCE", promptId);
+
+    expect(action).toMatchObject({
+      status: "pending",
+      servicePrompt: { message: "GIPITI wants to delete ALL events" },
+    });
+    expect(approval.requests.every(({ answer }) => !answer)).toBe(true);
+    expect(approval.executed).toBe(0);
+  });
+
+  it("is not answered for a question the user did not see", async () => {
+    const actionId = await proposeDeletion();
+    await askFor(actionId);
+
+    const action = await approve(actionId, "ALLOW_ONCE", "another");
+
+    expect(action?.status).toBe("pending");
+    expect(approval.requests).toHaveLength(1);
+  });
+
+  it("takes no choice it did not offer", async () => {
+    const actionId = await proposeDeletion();
+    const promptId = await askFor(actionId);
+
+    await expect(
+      approve(actionId, "ALLOW_EVERYTHING", promptId)
+    ).rejects.toBeInstanceOf(InvalidChoiceError);
+    expect(approval.requests).toHaveLength(1);
+  });
+
+  it.each(["choice", "button"])(
+    "can be declined by the %s, and nothing more is sent",
+    async (way) => {
+      const actionId = await proposeDeletion();
+      const promptId = await askFor(actionId);
+
+      const action =
+        way === "choice"
+          ? await approve(actionId, "DENY_ONCE", promptId)
+          : await decideIntegrationAction({
+              userId,
+              actionId,
+              decision: "deny",
+            });
+
+      expect(action?.status).toBe("denied");
+      expect(approval.requests).toHaveLength(1);
+      expect(approval.executed).toBe(0);
+    }
+  );
+
+  it("fails when it asks for something that cannot be shown", async () => {
+    approval.form = { password: { type: "string" } };
+    const actionId = await proposeDeletion();
+
+    const action = await approve(actionId);
+
+    expect(action).toMatchObject({
+      status: "failed",
+      servicePrompt: { kind: "unsupported" },
+    });
+    expect(approval.requests).toHaveLength(1);
+  });
+
+  it.each([
+    ["missing_capability", "failed"],
+    ["server_error", "unknown"],
+  ] as const)("ends a %s as %s", async (failure, status) => {
+    approval.failure = failure;
+    const actionId = await proposeDeletion();
+
+    expect((await approve(actionId))?.status).toBe(status);
   });
 });
 

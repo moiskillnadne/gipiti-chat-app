@@ -1,6 +1,7 @@
 import { and, eq, gt, inArray } from "drizzle-orm";
 import { db } from "@/server/db/connection";
 import { type IntegrationAction, integrationAction } from "@/server/db/schema";
+import type { ServicePrompt } from "@/server/modules/integrations/service-prompt";
 
 export const insertAction = async (
   values: Pick<
@@ -90,12 +91,33 @@ export const decideAction = async ({
 
 export const finishAction = async (
   actionId: string,
-  status: "succeeded" | "failed" | "unknown",
-  resultSummary: string | null
+  status: "succeeded" | "failed" | "denied" | "unknown",
+  resultSummary: string | null,
+  servicePrompt?: ServicePrompt
 ): Promise<void> => {
   await db
     .update(integrationAction)
-    .set({ status, resultSummary })
+    .set({ status, resultSummary, servicePrompt })
+    .where(
+      and(
+        eq(integrationAction.id, actionId),
+        eq(integrationAction.status, "running")
+      )
+    );
+};
+
+/**
+ * A claimed action goes back to waiting, with the question the service asked.
+ * The wait starts anew, so the question does not expire as it is shown.
+ */
+export const askUser = async (
+  actionId: string,
+  servicePrompt: ServicePrompt,
+  expiresAt: Date
+): Promise<void> => {
+  await db
+    .update(integrationAction)
+    .set({ status: "pending", decidedAt: null, servicePrompt, expiresAt })
     .where(
       and(
         eq(integrationAction.id, actionId),

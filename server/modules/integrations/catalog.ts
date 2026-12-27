@@ -46,6 +46,11 @@ export type IntegrationProvider = {
   isToolHidden?: (toolName: string) => boolean;
   /** Names what a proposed change points at, when its arguments only have ids. */
   describeTargets?: TargetDescriber;
+  /**
+   * The server may ask the user before it makes a change (MCP form
+   * elicitation). It refuses a client that cannot show the question.
+   */
+  asksForApproval?: boolean;
 };
 
 /** Labels, spam, trash and filters need `gmail.modify`, which we do not ask for. */
@@ -67,6 +72,7 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
         ],
       },
       isToolHidden: (toolName) => GMAIL_MODIFY_TOOL_PATTERN.test(toolName),
+      asksForApproval: true,
     },
     google_calendar: {
       id: "google_calendar",
@@ -82,6 +88,7 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
         ],
       },
       describeTargets: describeCalendarTargets,
+      asksForApproval: true,
     },
     linear: {
       id: "linear",

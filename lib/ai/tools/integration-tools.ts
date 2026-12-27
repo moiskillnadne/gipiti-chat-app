@@ -58,6 +58,9 @@ const FAILURE_TEXTS: Record<IntegrationFailureCode, string> = {
   no_permission:
     "The service refused: the user's account or the access given to GIPITI does not allow this.",
   timeout: "The service did not answer in time.",
+  needs_approval:
+    "Not done: this needs the user's own approval in the service. Tell them to do it there.",
+  rejected: "The service refused the request.",
   unavailable: "The service could not be reached or refused the request.",
 };
 

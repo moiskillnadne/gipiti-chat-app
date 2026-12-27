@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract";
 
 import { callerAccess } from "@/server/api/_kit/caller-access";
 import {
+  badRequestError,
   forbiddenError,
   notFoundError,
   tooManyRequestsError,
@@ -84,6 +85,7 @@ export const meIntegrationsContract = {
     decide: oc
       .errors({
         ...unauthorizedError,
+        ...badRequestError,
         ...integrationForbiddenWithReason,
         ...notFoundError,
       })
@@ -93,7 +95,7 @@ export const meIntegrationsContract = {
         spec: callerAccess("required"),
         summary: "Approve or decline a proposed change",
         description:
-          "`approve` makes the change now, once, with exactly the arguments shown. Repeating a decision, or deciding an expired action, changes nothing and answers with the action as it is.",
+          "`approve` makes the change now, once, with exactly the arguments shown. Repeating a decision, or deciding an expired action, changes nothing and answers with the action as it is. A service may ask its own question instead of making the change: the action stays `pending` with a `servicePrompt`, and is approved with `choice` and `promptId`. A `choice` that is not one of them is a 400.",
         tags: TAGS,
       })
       .input(integrationDecisionInputSchema)
