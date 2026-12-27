@@ -94,7 +94,7 @@ describe("callIntegrationTool", () => {
     const output = await buildCall()(INPUT, {});
 
     expect(output).toMatchObject({ code: "needs_reauth" });
-    expect(output.error).toContain("/integrations");
+    expect(output.error).toContain("/account/integrations");
   });
 
   it("stops at the limit, for parallel calls too", async () => {

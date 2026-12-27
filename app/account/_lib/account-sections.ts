@@ -3,13 +3,18 @@ import {
   KeyRound,
   LifeBuoy,
   type LucideIcon,
+  Plug,
   ReceiptText,
   RefreshCw,
   UserRound,
 } from "lucide-react";
 
 import type { ApiCardData } from "@/app/subscription/_lib/load-api-card-data";
-import type { MemoryListDto, SubscriptionDto } from "@/client/shared/api/types";
+import type {
+  IntegrationListDto,
+  MemoryListDto,
+  SubscriptionDto,
+} from "@/client/shared/api/types";
 import type { TranslateFn } from "@/lib/i18n/translate";
 import { formatRuDayMonth, pluralRu } from "@/lib/utils/format-billing";
 
@@ -26,6 +31,11 @@ export type MemoryRowData = {
   memories: MemoryListDto | null;
 };
 
+export type IntegrationsRowData = {
+  /** Null when the list could not be read. */
+  integrations: IntegrationListDto | null;
+};
+
 export type AccountSectionContext = {
   subscription: SubscriptionDto | null;
   /** Null when API keys are not on for this user. */
@@ -33,13 +43,22 @@ export type AccountSectionContext = {
   spending: SectionValue | null;
   /** Null when memory is not on for this user. */
   memory: MemoryRowData | null;
+  /** Null when integrations are not on for this user. */
+  integrations: IntegrationsRowData | null;
   now: Date;
   /** Scoped to the `account` namespace. */
   t: TranslateFn;
 };
 
 type AccountSection = {
-  id: "subscription" | "spending" | "memory" | "apiKeys" | "security" | "help";
+  id:
+    | "subscription"
+    | "spending"
+    | "memory"
+    | "integrations"
+    | "apiKeys"
+    | "security"
+    | "help";
   /** The folder under `/account` whose row is highlighted; null for none. */
   segment: string | null;
   icon: LucideIcon;
@@ -138,6 +157,42 @@ const memoryValue = ({
   };
 };
 
+const CONNECTED_FORMS = [
+  "values.integrationsOne",
+  "values.integrationsFew",
+  "values.integrationsMany",
+] as const;
+
+/** A service that lost its access comes before how many still work. */
+const integrationsValue = ({
+  integrations,
+  t,
+}: AccountSectionContext): SectionValue | null => {
+  const list = integrations?.integrations;
+  if (!list) {
+    return null;
+  }
+
+  if (list.items.some(({ status }) => status === "needs_reauth")) {
+    return { text: t("values.integrationsReauth"), tone: "danger" };
+  }
+
+  const count = list.items.filter(
+    ({ status }) => status !== "not_connected"
+  ).length;
+  if (count > 0) {
+    return { text: t(pluralRu(count, CONNECTED_FORMS), { count }) };
+  }
+
+  return {
+    text: t(
+      list.access.state === "purchase_required"
+        ? "values.integrationsAfterPayment"
+        : "values.integrationsNone"
+    ),
+  };
+};
+
 /**
  * The sections of the account. A new section is added here and nowhere else.
  */
@@ -168,6 +223,15 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
     href: () => "/account/memory",
     isAvailable: ({ memory }) => memory !== null,
     value: memoryValue,
+  },
+  {
+    id: "integrations",
+    segment: "integrations",
+    icon: Plug,
+    group: 2,
+    href: () => "/account/integrations",
+    isAvailable: ({ integrations }) => integrations !== null,
+    value: integrationsValue,
   },
   {
     id: "apiKeys",

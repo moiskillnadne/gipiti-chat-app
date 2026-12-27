@@ -7,7 +7,7 @@ import { getAppOrigin } from "@/server/modules/integrations/integration-config";
 // The code exchange, the first connection and the list of tools.
 export const maxDuration = 60;
 
-const PAGE_PATH = "/integrations";
+const PAGE_PATH = "/account/integrations";
 
 /** The address had a one-time code in it: it must not be kept or passed on. */
 const redirectWithoutTrace = (path: string): NextResponse => {

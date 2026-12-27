@@ -10,6 +10,10 @@ const LINK_CLASS =
 const PRIMARY_CLASS = "border-ink bg-ink text-paper hover:bg-ink-2";
 const OUTLINE_CLASS = "border-rule-strong bg-card text-ink hover:border-ink";
 
+/** The look of a button or a link that acts, in the account. */
+export const buildActionClass = (isPrimary: boolean): string =>
+  cn(LINK_CLASS, isPrimary ? PRIMARY_CLASS : OUTLINE_CLASS);
+
 export function ActionLink({
   href,
   label,
@@ -22,14 +26,7 @@ export function ActionLink({
   className?: string;
 }) {
   return (
-    <Link
-      className={cn(
-        LINK_CLASS,
-        isPrimary ? PRIMARY_CLASS : OUTLINE_CLASS,
-        className
-      )}
-      href={href}
-    >
+    <Link className={cn(buildActionClass(isPrimary), className)} href={href}>
       {label}
     </Link>
   );
@@ -46,7 +43,7 @@ export function TopUpAction({
   label: string;
   isPrimary?: boolean;
 }) {
-  const t = useTranslations("account.apiKeys");
+  const t = useTranslations("account");
 
   return (
     <>

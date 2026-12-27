@@ -6,7 +6,7 @@ import {
 } from "@/app/api-keys/_lib/paths";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
-import { ActionLink, TopUpAction } from "./access-links";
+import { ActionLink, TopUpAction } from "../../_components/access-links";
 
 function GateStep({
   number,

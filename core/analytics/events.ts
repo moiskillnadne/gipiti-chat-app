@@ -25,6 +25,7 @@ export const analyticsEventSchemas = {
       "subscription",
       "spending",
       "memory",
+      "integrations",
       "api_keys",
       "security",
       "help",

@@ -28,6 +28,7 @@ const EVENT_SECTIONS: Record<
   subscription: "subscription",
   spending: "spending",
   memory: "memory",
+  integrations: "integrations",
   apiKeys: "api_keys",
   security: "security",
   help: "help",

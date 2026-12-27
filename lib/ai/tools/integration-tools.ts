@@ -48,9 +48,9 @@ const BALANCE_REFUSAL = {
 
 const FAILURE_TEXTS: Record<IntegrationFailureCode, string> = {
   needs_reauth:
-    "The access to this service has ended. Tell the user to connect it again on the page /integrations. Do not try again in this answer.",
+    "The access to this service has ended. Tell the user to connect it again on the page /account/integrations. Do not try again in this answer.",
   not_connected:
-    "This service is not connected. The user can connect it on the page /integrations.",
+    "This service is not connected. The user can connect it on the page /account/integrations.",
   no_permission:
     "The service refused: the user's account or the access given to GIPITI does not allow this.",
   timeout: "The service did not answer in time.",

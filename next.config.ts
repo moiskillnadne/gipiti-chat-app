@@ -49,6 +49,11 @@ const nextConfig: NextConfig = {
         destination: "/account/memory",
         permanent: false,
       },
+      {
+        source: "/integrations",
+        destination: "/account/integrations",
+        permanent: false,
+      },
       // Sonar Pro and Sonar Reasoning Pro are hidden (the gateway now serves
       // them as plain Sonar), so their landings were removed.
       {
