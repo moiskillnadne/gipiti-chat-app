@@ -50,6 +50,8 @@ export const OFFER_SECTIONS: OfferSection[] = [
   { id: "property", parts: clauses(2) },
   { id: "termination", parts: clauses(4) },
   { id: "disputes", parts: clauses(2) },
+  { id: "topupTerm", parts: clauses(5) },
+  { id: "memory", parts: clauses(7) },
   { id: "final", parts: clauses(3) },
 ];
 

@@ -96,6 +96,7 @@ export default async function PrivacyPage() {
                 <li>{t("sections.dataCollected.d3")}</li>
                 <li>{t("sections.dataCollected.d4")}</li>
                 <li>{t("sections.dataCollected.d5")}</li>
+                <li>{t("sections.dataCollected.d6")}</li>
               </ul>
             </div>
           </section>
@@ -113,7 +114,9 @@ export default async function PrivacyPage() {
                 <li>{t("sections.purpose.p3")}</li>
                 <li>{t("sections.purpose.p4")}</li>
                 <li>{t("sections.purpose.p5")}</li>
+                <li>{t("sections.purpose.p6")}</li>
               </ul>
+              <p>{t("sections.purpose.memoryNote")}</p>
             </div>
           </section>
 
@@ -142,6 +145,7 @@ export default async function PrivacyPage() {
               <ul className="list-disc space-y-1 pl-5">
                 <li>{t("sections.thirdParty.t1")}</li>
                 <li>{t("sections.thirdParty.t2")}</li>
+                <li>{t("sections.thirdParty.t4")}</li>
                 <li>{t("sections.thirdParty.t3")}</li>
               </ul>
               <p>{t("sections.thirdParty.p2")}</p>
@@ -162,6 +166,7 @@ export default async function PrivacyPage() {
                 <li>{t("sections.userRights.r4")}</li>
                 <li>{t("sections.userRights.r5")}</li>
               </ul>
+              <p>{t("sections.userRights.memory")}</p>
               <p>{t("sections.userRights.contact")}</p>
             </div>
           </section>
@@ -200,6 +205,7 @@ export default async function PrivacyPage() {
             </h2>
             <div className="space-y-3 text-muted-foreground text-sm leading-relaxed">
               <p>{t("sections.retention.p1")}</p>
+              <p>{t("sections.retention.p3")}</p>
               <p>{t("sections.retention.p2")}</p>
             </div>
           </section>

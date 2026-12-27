@@ -6,6 +6,7 @@ import {
   SUBSCRIPTION_CANCELLATION_ACCESS_RU,
   SUBSCRIPTION_CANCELLATION_BALANCE_RU,
   SUBSCRIPTION_PRICE_RUB,
+  TOPUP_STORAGE_RU,
 } from "@/lib/marketing/landing-content";
 import {
   catalogSections,
@@ -68,7 +69,7 @@ const buildGettingStartedBody = (): string =>
     "",
     `- Подписка стоит ${SUBSCRIPTION_PRICE_RUB} ₽ в месяц и каждый месяц зачисляет ${SUBSCRIPTION_PRICE_RUB} ₽ на баланс.`,
     "- Баланс списывается за фактические запросы и ответы моделей, а не за количество сообщений.",
-    "- Пополненный баланс и бонусы не сгорают.",
+    `- ${TOPUP_STORAGE_RU}`,
     "- Принимаются карты Visa, MasterCard и МИР; расчёты в рублях.",
     `- Подписку можно отменить в личном кабинете: после этого она ${SUBSCRIPTION_CANCELLATION_ACCESS_RU}. ${SUBSCRIPTION_CANCELLATION_BALANCE_RU}`,
     "",
