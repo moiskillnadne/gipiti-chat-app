@@ -21,7 +21,8 @@ describe("collectLinearReferences", () => {
       target: { type: "Document", id: "d1" },
       assignee: { id: "u1" },
       parent: { id: "i3" },
-      team: { key: "ENG" },
+      state: { id: "s1" },
+      team: { id: "t1" },
     });
 
     expect(references).toEqual([
@@ -31,13 +32,15 @@ describe("collectLinearReferences", () => {
       { type: "Document", id: "d1" },
       { type: "User", id: "u1" },
       { type: "Issue", id: "i3" },
+      { type: "WorkflowState", id: "s1" },
+      { type: "Team", id: "t1" },
     ]);
   });
 
   it("skips an unknown target type, a parent of another thing and broken ids", () => {
     expect(
       collectLinearReferences("UpdateProject", {
-        target: { type: "Cycle", id: "c1" },
+        target: { type: "Comment", id: "c1" },
         parent: { id: "x1" },
         issue: { id: 5 },
         project: "p1",
@@ -61,41 +64,57 @@ describe("readLinearLabels", () => {
   const references = [
     { type: "Issue", id: "i1" },
     { type: "Issue", id: "ENG-2" },
-    { type: "User", id: "u1" },
+    { type: "User", id: "5a1238cd-0000" },
     { type: "Project", id: "p1" },
+    { type: "WorkflowState", id: "s1" },
+    { type: "Team", id: "t1" },
   ];
 
   it("labels only what was asked, on one clean line", () => {
-    const answer = JSON.stringify({
-      entities: [
-        {
-          id: "i1",
-          type: "Issue",
-          identifier: "ENG-1",
-          title: "Fix\n\u202Ethe\u200B thing",
-          entityName: "Issue",
-        },
-        { id: "i2", type: "Issue", identifier: "ENG-2", title: "Second" },
-        { id: "u1", type: "User", name: "Ann" },
-        { id: "p1", type: "Issue", name: "Wrong type" },
-        { id: "other", type: "User", name: "Not asked" },
-        "not an entity",
-      ],
-    });
+    const entities = [
+      {
+        id: "i1",
+        type: "Issue",
+        identifier: "ENG-1",
+        title: "Fix\n\u202Ethe\u200B thing",
+      },
+      { id: "i2", type: "Issue", identifier: "ENG-2", title: "Second" },
+      { id: "5a1238cd-0000", type: "User", name: "Ann" },
+      { id: "p1", type: "Issue", name: "Wrong type" },
+      // Its own `type` is not the kind of the entity.
+      {
+        id: "s1",
+        entityName: "WorkflowState",
+        type: "unstarted",
+        name: "Todo",
+      },
+      { id: "t1", type: "Team", name: "Core" },
+      { id: "other", type: "User", name: "Not asked" },
+      "not an entity",
+    ];
 
-    expect(readLinearLabels(answer, references)).toEqual({
+    expect(readLinearLabels(entities, references)).toEqual({
       i1: "ENG-1 · Fix the thing",
       "ENG-2": "ENG-2 · Second",
-      u1: "Ann",
+      "5a1238cd-0000": "Ann (5a1238cd…)",
+      s1: "Todo",
+      t1: "Core",
     });
   });
 
-  it("bounds a long title", () => {
-    const answer = JSON.stringify({
-      entities: [{ id: "u1", type: "User", name: "x".repeat(500) }],
-    });
+  it("ignores a name without a letter or a digit", () => {
+    const entities = [
+      { id: "s1", type: "WorkflowState", name: " \u2014 " },
+      { id: "i1", type: "Issue", identifier: "ENG-1", title: "..." },
+    ];
 
-    expect(readLinearLabels(answer, references).u1).toHaveLength(161);
+    expect(readLinearLabels(entities, references)).toEqual({});
+  });
+
+  it("bounds a long name", () => {
+    const entities = [{ id: "t1", type: "Team", name: "x".repeat(500) }];
+
+    expect(readLinearLabels(entities, references).t1).toHaveLength(161);
   });
 });
 
@@ -134,5 +153,23 @@ describe("describeLinearTargets", () => {
     expect(read).toHaveBeenCalledWith("RetrieveEntities", {
       entities: [{ type: "Issue", id: "i1" }],
     });
+  });
+
+  it("reads the block with the entities, whatever stands beside it", async () => {
+    const entities = [
+      { id: "i1", type: "Issue", identifier: "ENG-1", title: "First" },
+    ];
+    const read = vi.fn().mockResolvedValue({
+      content: [
+        { type: "text", text: "Note: one entity was read." },
+        { type: "text", text: '{"other":1}' },
+        { type: "text", text: JSON.stringify({ entities }) },
+        { type: "text", text: "Another note." },
+      ],
+    });
+
+    expect(
+      await describeLinearTargets({ ...input, tools: [readTool], read })
+    ).toEqual({ i1: "ENG-1 · First" });
   });
 });

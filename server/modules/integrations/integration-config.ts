@@ -26,6 +26,11 @@ export const ACTION_TTL_MS = 24 * 60 * 60 * 1000;
 /** A confirmed action still running after this was cut off by the platform. */
 export const ACTION_RUN_LIMIT_MS = 2 * 60 * 1000;
 
+/** Descriptions and schemas one lookup returns, the first tool aside. */
+export const MAX_FOUND_CHARS = 24_000;
+/** What the names of the other tools add to a lookup's result. */
+export const FOUND_NAMES_CHARS = 4500;
+
 /** Calls to services in one answer, and the text one of them may return. */
 export const MAX_INTEGRATION_CALLS_PER_TURN = 15;
 export const MAX_RESULT_CHARS = 16_000;

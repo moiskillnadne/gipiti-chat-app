@@ -1,6 +1,12 @@
 import type { IntegrationTool } from "@/server/db/schema";
 import type { IntegrationProvider } from "@/server/modules/integrations/catalog";
 
+/**
+ * Stored with every list of tools. Raise it when a rule of this file changes:
+ * a list made by other rules is then read again.
+ */
+export const TOOL_RULES_VERSION = 1;
+
 const MAX_TOOL_NAME_CHARS = 128;
 const MAX_DESCRIPTION_CHARS = 6000;
 /** Linear's tools that change issues and projects take 10 to 20 thousand. */

@@ -25,6 +25,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isScalar = (value: unknown): value is string | number =>
   typeof value === "string" || typeof value === "number";
 
+const isBlank = (value: unknown): boolean =>
+  typeof value === "string" && value.trim() === "";
+
 const labelOf = (id: string, labels: Record<string, string>): string | null =>
   Object.hasOwn(labels, id) ? (labels[id] ?? null) : null;
 
@@ -36,6 +39,10 @@ const shortenObject = (
 ): string | null => {
   const keys = Object.keys(value);
   const { id, type } = value;
+  // A blank would read as nothing at all: such an object is printed in full.
+  if (Object.values(value).some(isBlank)) {
+    return null;
+  }
   if (keys.length === 1) {
     const [key = ""] = keys;
     if (key === "id" && typeof id === "string") {
@@ -64,14 +71,14 @@ export const formatArgumentValue = (
   texts: ArgumentTexts
 ): string => {
   if (typeof value === "string") {
-    return value;
+    return isBlank(value) ? texts.empty : value;
   }
   if (value === null) {
     return texts.empty;
   }
   if (Array.isArray(value)) {
     if (value.every(isScalar)) {
-      return value.join(", ");
+      return value.every(isBlank) ? texts.empty : value.join(", ");
     }
     const lines = value.map((item) =>
       isRecord(item) ? shortenObject(item, labels, texts) : null

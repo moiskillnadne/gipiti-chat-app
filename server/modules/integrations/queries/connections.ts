@@ -6,6 +6,7 @@ import {
   integrationConnection,
 } from "@/server/db/schema";
 import type { IntegrationProviderId } from "@/server/modules/integrations/catalog";
+import { TOOL_RULES_VERSION } from "@/server/modules/integrations/tool-definitions";
 
 /** What a list needs; the sealed tokens stay in the database. */
 export type ConnectionSummary = Pick<
@@ -76,7 +77,9 @@ export const replaceConnection = (
           eq(integrationConnection.provider, values.provider)
         )
       );
-    await tx.insert(integrationConnection).values(values);
+    await tx
+      .insert(integrationConnection)
+      .values({ ...values, toolsRulesVersion: TOOL_RULES_VERSION });
   });
 
 export const deleteConnection = async (
@@ -120,7 +123,12 @@ export const saveTools = async (
   const now = new Date();
   await db
     .update(integrationConnection)
-    .set({ tools, toolsReadAt: now, updatedAt: now })
+    .set({
+      tools,
+      toolsReadAt: now,
+      toolsRulesVersion: TOOL_RULES_VERSION,
+      updatedAt: now,
+    })
     .where(eq(integrationConnection.id, connectionId));
 };
 

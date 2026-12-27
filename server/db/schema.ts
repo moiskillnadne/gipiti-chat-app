@@ -1117,6 +1117,8 @@ export const integrationConnection = pgTable(
     refreshLeaseUntil: timestamp("refresh_lease_until"),
     tools: jsonb("tools").$type<IntegrationTool[]>().notNull().default([]),
     toolsReadAt: timestamp("tools_read_at"),
+    // The rules the list was made with (`TOOL_RULES_VERSION`).
+    toolsRulesVersion: integer("tools_rules_version").notNull().default(0),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

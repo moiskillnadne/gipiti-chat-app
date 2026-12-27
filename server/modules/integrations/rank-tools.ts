@@ -11,9 +11,72 @@ const toWords = (text: string): string[] =>
     .split(WORD_SPLIT_PATTERN)
     .filter((word) => word.length >= MIN_WORD_CHARS);
 
+/** Words of a query that say nothing about which tool is meant. */
+const STOP_WORDS: ReadonlySet<string> = new Set([
+  "about",
+  "and",
+  "any",
+  "for",
+  "from",
+  "into",
+  "its",
+  "one",
+  "our",
+  "please",
+  "some",
+  "that",
+  "the",
+  "this",
+  "with",
+]);
+
+const UPDATE = ["update"];
+const CREATE = ["create", "post"];
+const FIND = ["search", "list", "get"];
+const LETTER = ["message", "thread"];
+
+/** Everyday words, and the words the vendors' tools use for them. */
+const SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["change", UPDATE],
+  ["move", UPDATE],
+  ["set", UPDATE],
+  ["assign", UPDATE],
+  ["mark", UPDATE],
+  ["edit", UPDATE],
+  ["rename", UPDATE],
+  ["close", UPDATE],
+  ["reschedule", UPDATE],
+  ["add", CREATE],
+  ["new", CREATE],
+  ["make", CREATE],
+  ["find", FIND],
+  ["look", FIND],
+  ["remove", ["delete"]],
+  ["answer", ["reply"]],
+  ["task", ["issue"]],
+  ["ticket", ["issue"]],
+  ["mail", LETTER],
+  ["email", LETTER],
+]);
+
+const SUFFIXES = ["s", "es", "d", "ed", "ing"];
+
+/** Whether `long` is a form of `short`: not any word that begins with it. */
+const isFormOf = (long: string, short: string): boolean =>
+  SUFFIXES.some((suffix) => long === `${short}${suffix}`) ||
+  (short.endsWith("y") && long === `${short.slice(0, -1)}ies`) ||
+  (short.endsWith("e") && long === `${short.slice(0, -1)}ing`);
+
 /** "issues" finds "issue", and "event" finds "events". */
 const isSameWord = (left: string, right: string): boolean =>
-  left.startsWith(right) || right.startsWith(left);
+  left === right || isFormOf(left, right) || isFormOf(right, left);
+
+/** A word of the query with its synonyms: any of them counts as the word. */
+const withSynonyms = (word: string): string[] => {
+  const entry = [...SYNONYMS].find(([key]) => isSameWord(word, key));
+
+  return [word, ...(entry?.[1] ?? [])];
+};
 
 type Match = {
   isExactName: boolean;
@@ -27,19 +90,27 @@ type Match = {
 const matchOf = (
   tool: IntegrationTool,
   query: string,
-  queryWords: string[]
+  queryWords: string[][]
 ): Match => {
   const nameWords = toWords(tool.name);
   const descriptionWords = toWords(tool.description);
+  const isAmong = (word: string, others: readonly string[]): boolean =>
+    others.some((other) => isSameWord(other, word));
   const countIn = (words: string[]): number =>
-    queryWords.filter((word) => words.some((other) => isSameWord(other, word)))
+    queryWords.filter((forms) => forms.some((form) => isAmong(form, words)))
       .length;
+  const askedFor = queryWords.flat();
   const inName = countIn(nameWords);
 
   return {
     isExactName: tool.name.toLowerCase() === query.trim().toLowerCase(),
     inName,
-    extraInName: inName > 0 ? Math.max(0, nameWords.length - inName) : 0,
+    // A word the name repeats is matched once: its second use is extra.
+    extraInName:
+      inName > 0
+        ? nameWords.length -
+          new Set(nameWords.filter((word) => isAmong(word, askedFor))).size
+        : 0,
     inDescription: countIn(descriptionWords),
   };
 };
@@ -54,7 +125,9 @@ export const rankTools = (
   tools: readonly IntegrationTool[],
   query: string
 ): IntegrationTool[] => {
-  const queryWords = [...new Set(toWords(query))];
+  const queryWords = [...new Set(toWords(query))]
+    .filter((word) => !STOP_WORDS.has(word))
+    .map(withSynonyms);
 
   return tools
     .map((tool, index) => ({

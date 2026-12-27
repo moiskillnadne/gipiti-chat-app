@@ -15,7 +15,17 @@ const MAX_ID_CHARS = 64;
 const MAX_LABEL_CHARS = 160;
 const MAX_ANSWER_CHARS = 1_000_000;
 const WHITESPACE_PATTERN = /\s+/g;
-const TARGET_TYPES = ["Issue", "Project", "Document", "Comment"];
+/** `RetrieveEntities` does not read comments. */
+const TARGET_TYPES = ["Issue", "Project", "Document"];
+const PARENT_ISSUE_TOOLS = new Set([
+  "CreateIssue",
+  "UpdateIssue",
+  "BulkUpdateIssue",
+]);
+/** States and teams: their name alone says which one is meant. */
+const NAMED_TYPES = new Set(["WorkflowState", "Team"]);
+const SHORT_ID_CHARS = 8;
+const LETTER_OR_DIGIT_PATTERN = /[\p{L}\p{N}]/u;
 
 export type EntityReference = { type: string; id: string };
 
@@ -40,7 +50,9 @@ const answerSchema = z.object({ entities: z.array(z.unknown()) });
 
 const entitySchema = z.object({
   id: z.string(),
-  type: z.string(),
+  // Some entities have a `type` of their own; `entityName` is then the kind.
+  entityName: z.string().nullish(),
+  type: z.unknown(),
   identifier: z.string().nullish(),
   title: z.string().nullish(),
   name: z.string().nullish(),
@@ -62,7 +74,8 @@ export const collectLinearReferences = (
   toolName: string,
   toolArguments: Record<string, unknown>
 ): EntityReference[] => {
-  const { issue, issues, project, target, assignee, parent } = toolArguments;
+  const { issue, issues, project, target, assignee, parent, state, team } =
+    toolArguments;
   const targetType =
     isRecord(target) && typeof target.type === "string" ? target.type : "";
   const candidates: [type: string, value: unknown][] = [
@@ -76,8 +89,10 @@ export const collectLinearReferences = (
       ? [[targetType, target] as [string, unknown]]
       : []),
     ["User", assignee],
-    // Only an issue's parent is known to be an issue.
-    ["Issue", toolName.includes("Issue") ? parent : undefined],
+    // Only for these is the parent known to be an issue.
+    ["Issue", PARENT_ISSUE_TOOLS.has(toolName) ? parent : undefined],
+    ["WorkflowState", state],
+    ["Team", team],
   ];
 
   const references = new Map<string, EntityReference>();
@@ -91,18 +106,38 @@ export const collectLinearReferences = (
   return [...references.values()].slice(0, MAX_REFERENCES);
 };
 
-/** The whole text: cutting it, as for the model, would break the JSON. */
-const textOf = (answer: CallToolResult): string => {
+const parseEntities = (text: string): unknown[] | null => {
+  if (text.length > MAX_ANSWER_CHARS) {
+    return null;
+  }
+  try {
+    return answerSchema.safeParse(JSON.parse(text)).data?.entities ?? null;
+  } catch {
+    // A note beside the data, not the data.
+    return null;
+  }
+};
+
+/**
+ * The entities of the first text block that has them. The whole text is read:
+ * cutting it, as for the model, would break the JSON.
+ */
+const entitiesOf = (answer: CallToolResult): unknown[] => {
   if ("isError" in answer && answer.isError === true) {
-    return "";
+    return [];
   }
   const content: unknown = "content" in answer ? answer.content : undefined;
+  for (const item of Array.isArray(content) ? content : []) {
+    const entities =
+      isRecord(item) && typeof item.text === "string"
+        ? parseEntities(item.text)
+        : null;
+    if (entities) {
+      return entities;
+    }
+  }
 
-  return (Array.isArray(content) ? content : [])
-    .map((item: unknown) =>
-      isRecord(item) && typeof item.text === "string" ? item.text : ""
-    )
-    .join("");
+  return [];
 };
 
 /** One line without invisible characters, bounded. */
@@ -117,26 +152,33 @@ const cleanLabel = (text: string): string => {
     : line;
 };
 
-const labelOf = ({
-  identifier,
-  title,
-  name,
-}: z.infer<typeof entitySchema>): string =>
-  cleanLabel(
-    identifier && title
-      ? `${identifier} · ${title}`
-      : (name ?? title ?? identifier ?? "")
-  );
+const shortenId = (id: string): string =>
+  id.length > SHORT_ID_CHARS ? `${id.slice(0, SHORT_ID_CHARS)}…` : id;
+
+/**
+ * "ENG-12 · Title" for an issue. A name that is not unique (a user, a project)
+ * gets the start of the id beside it, so the user can tell namesakes apart.
+ */
+const labelOf = (
+  { identifier, title, name }: z.infer<typeof entitySchema>,
+  { type, id }: EntityReference
+): string => {
+  const own = cleanLabel(title ?? name ?? "");
+  if (!LETTER_OR_DIGIT_PATTERN.test(own)) {
+    return "";
+  }
+  if (identifier && title) {
+    return cleanLabel(`${identifier} · ${title}`);
+  }
+
+  return NAMED_TYPES.has(type) ? own : `${own} (${shortenId(id)})`;
+};
 
 /** Only the ids that were asked about get a label. */
 export const readLinearLabels = (
-  answerText: string,
+  entities: readonly unknown[],
   references: readonly EntityReference[]
 ): Record<string, string> => {
-  if (answerText.length > MAX_ANSWER_CHARS) {
-    return {};
-  }
-  const { entities } = answerSchema.parse(JSON.parse(answerText));
   const found = entities.flatMap((entity) => {
     const parsed = entitySchema.safeParse(entity);
 
@@ -144,14 +186,15 @@ export const readLinearLabels = (
   });
 
   return Object.fromEntries(
-    references.flatMap(({ type, id }) => {
+    references.flatMap((reference) => {
+      const { type, id } = reference;
       // A change may name an issue by its identifier instead of its id.
       const entity = found.find(
         (candidate) =>
-          candidate.type === type &&
+          (candidate.entityName ?? candidate.type) === type &&
           (candidate.id === id || candidate.identifier === id)
       );
-      const label = entity ? labelOf(entity) : "";
+      const label = entity ? labelOf(entity, reference) : "";
 
       return label ? [[id, label]] : [];
     })
@@ -172,7 +215,6 @@ export const describeLinearTargets: TargetDescriber = async ({
     return {};
   }
   const answer = await read(READ_TOOL_NAME, { entities: references });
-  const text = textOf(answer);
 
-  return text ? readLinearLabels(text, references) : {};
+  return readLinearLabels(entitiesOf(answer), references);
 };

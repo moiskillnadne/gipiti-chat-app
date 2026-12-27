@@ -34,6 +34,9 @@ describe("formatArgumentValue", () => {
     ["a list of names", [{ name: "bug" }, { name: "ui" }], "bug\nui"],
     ["plain values", ["a", 2], "a, 2"],
     ["a cleared field", null, "пусто"],
+    ["a blank string", "  ", "пусто"],
+    ["an empty list", [], "пусто"],
+    ["a list of blanks", [""], "пусто"],
   ])("shortens %s", (_case, value, expected) => {
     expect(format(value)).toBe(expected);
   });
@@ -42,6 +45,9 @@ describe("formatArgumentValue", () => {
     ["a flag, whose name carries the meaning", { remove: true }],
     ["an unknown single field", { add: "bug" }],
     ["a mixed object", { name: "Todo", color: "red" }],
+    ["a blank only value", { name: "" }],
+    ["a blank id", { id: " " }],
+    ["a target with a blank id", { type: "Issue", id: "" }],
     ["a mixed list", [{ name: "bug" }, { add: "x" }]],
   ])("prints %s in full", (_case, value) => {
     expect(format(value)).toBe(JSON.stringify(value, null, 2));

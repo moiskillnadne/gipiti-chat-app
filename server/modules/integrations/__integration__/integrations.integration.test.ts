@@ -28,6 +28,7 @@ import { finishConnection } from "@/server/modules/integrations/finish-connectio
 import { getActionOfUser } from "@/server/modules/integrations/queries/actions";
 import { getConnectionOfUser } from "@/server/modules/integrations/queries/connections";
 import { startConnection } from "@/server/modules/integrations/start-connection";
+import { TOOL_RULES_VERSION } from "@/server/modules/integrations/tool-definitions";
 import {
   closeDatabaseConnection,
   resetMoneyTables,
@@ -105,7 +106,7 @@ type FakeGoogle = {
   grantedScopes: string;
   refreshAnswer: "ok" | "invalid_grant";
   mcpBehaviour: "ok" | "lost_after_send";
-  labelRead: "ok" | "fails" | "hangs";
+  labelRead: "ok" | "fails" | "hangs" | "unauthorized";
   tokenRequests: URLSearchParams[];
   revocations: URLSearchParams[];
   calls: { name: string; arguments: unknown }[];
@@ -136,6 +137,9 @@ const answerToken = (params: URLSearchParams): Response => {
 };
 
 const answerEntities = (id: unknown): Response | Promise<Response> => {
+  if (google.labelRead === "unauthorized") {
+    return json({ error: "unauthorized" }, 401);
+  }
   if (google.labelRead === "hangs") {
     return new Promise<never>(() => {
       // Never answers.
@@ -673,6 +677,35 @@ describe("a change in Linear", () => {
     },
     15_000
   );
+});
+
+describe("an ended access", () => {
+  it("is told when the names are read, and nothing is stored", async () => {
+    google.labelRead = "unauthorized";
+
+    await expect(proposeIssueChange()).rejects.toMatchObject({
+      code: "needs_reauth",
+    });
+    expect(await db.select().from(integrationAction)).toHaveLength(0);
+  });
+});
+
+describe("a list of tools made by older rules", () => {
+  it("is read again, though it is fresh", async () => {
+    const connection = await connectGmail(userId);
+    expect(connection.toolsRulesVersion).toBe(TOOL_RULES_VERSION);
+    await db
+      .update(integrationConnection)
+      .set({ tools: [], toolsRulesVersion: 0 })
+      .where(eq(integrationConnection.id, connection.id));
+
+    const found = await findTools({ userId, provider: "gmail", query: "send" });
+
+    expect(found.tools[0]?.name).toBe("send_message");
+    expect(await getConnectionOfUser(userId, "gmail")).toMatchObject({
+      toolsRulesVersion: TOOL_RULES_VERSION,
+    });
+  });
 });
 
 describe("disconnecting", () => {

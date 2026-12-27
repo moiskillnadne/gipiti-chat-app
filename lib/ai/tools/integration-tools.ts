@@ -4,6 +4,8 @@ import { EXTRACT_CHARS_PER_TOKEN } from "@/lib/billing/constants";
 import { callIntegrationTool } from "@/server/modules/integrations/call-tool";
 import { findTools } from "@/server/modules/integrations/find-tools";
 import {
+  FOUND_NAMES_CHARS,
+  MAX_FOUND_CHARS,
   MAX_INTEGRATION_CALLS_PER_TURN,
   MAX_RESULT_CHARS,
 } from "@/server/modules/integrations/integration-config";
@@ -35,7 +37,9 @@ export type IntegrationToolsInput = {
   onPrivateData?: () => void;
 };
 
-const FIND_RESULT_TOKENS = 6000;
+const FIND_RESULT_TOKENS = Math.ceil(
+  (MAX_FOUND_CHARS + FOUND_NAMES_CHARS) / EXTRACT_CHARS_PER_TOKEN
+);
 
 const CALL_LIMIT = {
   error: `Not done: at most ${MAX_INTEGRATION_CALLS_PER_TURN} calls to services are allowed in one answer. Answer with what you already have.`,
@@ -123,7 +127,7 @@ Returns the best matching tools with their input schemas, and the names of the o
           .min(1)
           .max(200)
           .describe(
-            'What you want to do, in English, e.g. "search emails" or "create event"'
+            'What you want to do, in English, beginning with search, list, get, create, update or delete, e.g. "search emails" or "update issue"'
           ),
       }),
       execute: async ({ service: provider, query }, { abortSignal }) => {

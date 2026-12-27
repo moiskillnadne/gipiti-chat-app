@@ -95,3 +95,89 @@ describe("rankTools with the vendors' names", () => {
     expect(rankTools(GOOGLE, query)[0]?.name).toBe(expected);
   });
 });
+
+/** Descriptions close to the vendors', which name many of the query's words. */
+const DESCRIPTIONS: Readonly<Record<string, string>> = {
+  UpdateIssue:
+    "Update an issue's title, description, properties, or relationships, or snooze it in triage.",
+  BulkUpdateIssue:
+    "Apply the same update to multiple issues at once, such as changing their state, assigning or closing them, or marking them done.",
+  UpdateIssueLabel: "Update an issue label: change its name or color.",
+  UpdateIssueView: "Update a saved view of issues.",
+  CreateIssue: "Create a new issue in a team, and set its state or assignee.",
+  CreateIssueLabel: "Create a new label for issues.",
+  ListIssues: "List issues, to find those of a state, assignee or project.",
+  PostComment: "Post a comment on an issue, document or project.",
+  SearchEntities: "Search for issues, projects, documents and users.",
+  search_threads: "Lists email threads that match a search query.",
+  get_thread: "Gets one email thread with its messages.",
+  send_message: "Sends an email message.",
+  reply: "Replies to an email message in its thread.",
+  forward: "Forwards an email message to other recipients.",
+  list_labels: "Lists the labels of the mailbox.",
+  create_draft: "Creates a new email draft.",
+  create_event: "Creates a new calendar event.",
+  update_event: "Updates an existing event, for example its time.",
+  delete_event: "Deletes an event from the calendar.",
+  list_events: "Lists calendar events.",
+};
+
+const describedAs = (names: string[]) =>
+  names.map((name) => tool(name, DESCRIPTIONS[name] ?? ""));
+
+const ALL_LINEAR = describedAs([
+  ...LINEAR.map(({ name }) => name),
+  "SearchEntities",
+]);
+
+const ALL_GOOGLE = describedAs([
+  ...GOOGLE.map(({ name }) => name),
+  "reply",
+  "forward",
+  "list_labels",
+]);
+
+describe("rankTools with everyday words", () => {
+  it.each([
+    ["change issue state", "UpdateIssue"],
+    ["move issue to Todo", "UpdateIssue"],
+    ["mark task done", "UpdateIssue"],
+    ["assign issue", "UpdateIssue"],
+    ["close issue", "UpdateIssue"],
+    ["update issue status", "UpdateIssue"],
+    ["create task", "CreateIssue"],
+    ["add comment", "PostComment"],
+    ["remove the issue", "DeleteIssue"],
+  ])("Linear: %j gives %s", (query, expected) => {
+    expect(rankTools(ALL_LINEAR, query)[0]?.name).toBe(expected);
+  });
+
+  it("Linear: finding an issue offers a search", () => {
+    const names = rankTools(ALL_LINEAR, "find issue")
+      .slice(0, 3)
+      .map(({ name }) => name);
+
+    expect(
+      names.some((name) => ["SearchEntities", "ListIssues"].includes(name))
+    ).toBe(true);
+  });
+
+  it.each([
+    ["reply to email", "reply"],
+    ["answer the mail", "reply"],
+    ["search for emails", "search_threads"],
+    ["reschedule event", "update_event"],
+    ["create event", "create_event"],
+  ])("Google: %j gives %s", (query, expected) => {
+    expect(rankTools(ALL_GOOGLE, query)[0]?.name).toBe(expected);
+  });
+
+  it.each([
+    ["for", "forward"],
+    ["mark", "markdown"],
+  ])("does not read %j as the start of %j", (word, name) => {
+    const tools = [tool("other"), tool(name)];
+
+    expect(rankTools(tools, word)[0]?.name).toBe("other");
+  });
+});

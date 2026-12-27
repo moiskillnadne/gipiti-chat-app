@@ -6,7 +6,10 @@ import {
   getIntegrationProvider,
   type IntegrationProviderId,
 } from "@/server/modules/integrations/catalog";
-import { TOOL_LIST_TTL_MS } from "@/server/modules/integrations/integration-config";
+import {
+  MAX_FOUND_CHARS,
+  TOOL_LIST_TTL_MS,
+} from "@/server/modules/integrations/integration-config";
 import { IntegrationError } from "@/server/modules/integrations/integration-error";
 import { listMcpTools } from "@/server/modules/integrations/mcp-client";
 import {
@@ -15,13 +18,20 @@ import {
 } from "@/server/modules/integrations/queries/connections";
 import { rankTools } from "@/server/modules/integrations/rank-tools";
 import { runOnConnection } from "@/server/modules/integrations/run-on-connection";
-import { toIntegrationTools } from "@/server/modules/integrations/tool-definitions";
+import {
+  TOOL_RULES_VERSION,
+  toIntegrationTools,
+} from "@/server/modules/integrations/tool-definitions";
 
 const MAX_FOUND_TOOLS = 6;
-const MAX_FOUND_CHARS = 24_000;
 
-const isListStale = ({ toolsReadAt }: IntegrationConnection): boolean =>
-  toolsReadAt === null || toolsReadAt.getTime() < Date.now() - TOOL_LIST_TTL_MS;
+const isListStale = ({
+  toolsReadAt,
+  toolsRulesVersion,
+}: IntegrationConnection): boolean =>
+  toolsRulesVersion !== TOOL_RULES_VERSION ||
+  toolsReadAt === null ||
+  toolsReadAt.getTime() < Date.now() - TOOL_LIST_TTL_MS;
 
 /** The connection's tools, read again once a day: vendors change them. */
 const loadTools = async (

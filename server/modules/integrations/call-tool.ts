@@ -30,7 +30,8 @@ export type CallToolResult =
 
 /**
  * What the ids in a change name, asked of the service. Best effort: a failure
- * or a slow answer leaves the action without labels.
+ * or a slow answer leaves the action without labels. Only an ended access is
+ * passed on: the change could not be made with it either.
  */
 const readTargetLabels = async ({
   connection,
@@ -71,6 +72,9 @@ const readTargetLabels = async ({
 
     return Object.keys(labels).length > 0 ? labels : null;
   } catch (error) {
+    if (error instanceof IntegrationError && error.code === "needs_reauth") {
+      throw error;
+    }
     console.warn("[integrations] targets were not described", {
       provider: connection.provider,
       connectionId: connection.id,
