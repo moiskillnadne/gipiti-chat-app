@@ -2977,7 +2977,7 @@
       "integrationsOne": "{count} подключён",
       "integrationsFew": "{count} подключены",
       "integrationsMany": "{count} подключено",
-      "integrationsReauth": "нужно подключить снова",
+      "integrationsReauth": "доступ закончился",
       "integrationsAfterPayment": "после первой оплаты",
       "integrationsNone": "не подключены",
       "noKeys": "нет ключей",
@@ -3158,6 +3158,7 @@
     },
     "purchaseRequired": "Интеграции доступны после первой оплаты: подписки или пополнения баланса.",
     "topUp": "Перейти к балансу",
+    "subscribe": "Оформить подписку",
     "loadError": {
       "title": "Не удалось загрузить интеграции",
       "retry": "Повторить"

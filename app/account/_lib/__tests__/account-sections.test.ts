@@ -289,7 +289,7 @@ describe("buildAccountSectionGroups", () => {
     expect(row?.value).toEqual({ text });
   });
 
-  it("asks to reconnect before counting what still works", () => {
+  it("says that access ended before counting what still works", () => {
     // Arrange
     const integrations = integrationsWith(["connected", "needs_reauth"]);
 
@@ -298,7 +298,7 @@ describe("buildAccountSectionGroups", () => {
 
     // Assert
     expect(row?.value).toEqual({
-      text: "нужно подключить снова",
+      text: "доступ закончился",
       tone: "danger",
     });
   });

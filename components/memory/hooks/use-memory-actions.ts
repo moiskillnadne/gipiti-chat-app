@@ -35,12 +35,15 @@ export const useMemoryActions = (
   const { mutate } = useSWRConfig();
   const describeError = useDescribeMemoryError();
 
-  const refresh = async (): Promise<void> => {
+  const refresh = async (hasWritten = true): Promise<void> => {
     await Promise.all([
       mutate(getMemoryKey(projectId)),
       mutate(MEMORIES_SWR_KEY),
     ]);
-    onChanged();
+    // Not after a failed write: offline, a server refresh reloads the page.
+    if (hasWritten) {
+      onChanged();
+    }
   };
 
   /**
@@ -77,7 +80,7 @@ export const useMemoryActions = (
         if (outcome.status === "failed") {
           showError(outcome.error);
         }
-        await refresh();
+        await refresh(outcome.status !== "failed");
       },
     });
   };
@@ -144,7 +147,7 @@ export const useMemoryActions = (
         throw error;
       }
       if (getApiErrorReason(error) === "fact_not_found") {
-        refresh();
+        refresh(false);
         return "gone";
       }
       // The chosen project is gone: the editor stays, with the list fresh.
@@ -197,6 +200,7 @@ export const useMemoryActions = (
   const setEnabled = async (isEnabled: boolean): Promise<void> => {
     const show = (value: boolean): void =>
       writeCache((current) => ({ ...current, isEnabled: value }));
+    let hasWritten = true;
     show(isEnabled);
     try {
       await api.memory.update({
@@ -204,10 +208,11 @@ export const useMemoryActions = (
         body: { isEnabled },
       });
     } catch (error) {
+      hasWritten = false;
       show(!isEnabled);
       showError(error);
     }
-    await refresh();
+    await refresh(hasWritten);
   };
 
   return { forget, add, addAgain, save, clear, setEnabled };

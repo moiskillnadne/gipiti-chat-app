@@ -44,7 +44,11 @@ export default async function AccountApiKeysDocsPage() {
   return (
     <div className="flex flex-col gap-4">
       <SectionHeader
-        back={{ href: "/account/api-keys", label: t("docsBack") }}
+        back={{
+          href: "/account/api-keys",
+          label: t("docsBack"),
+          parent: t("title"),
+        }}
         title={t("docsTitle")}
       />
       <p className="text-ink-2 text-sm leading-[1.5]">{tHeader("lede")}</p>

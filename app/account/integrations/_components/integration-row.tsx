@@ -37,6 +37,11 @@ export function IntegrationRow({
   const { provider, name, status, accountLabel } = integration;
   const isConnected = status !== "not_connected";
   const mustReconnect = status === "needs_reauth";
+  const connectLabel = isBusy
+    ? t("opening")
+    : t(mustReconnect ? "reconnect" : "connect");
+  // Every row has the same words: the name of each button says which service.
+  const nameAction = (action: string): string => `${action}: ${name}`;
   const description = Object.hasOwn(DESCRIPTION_KEYS, provider)
     ? t(DESCRIPTION_KEYS[provider as keyof typeof DESCRIPTION_KEYS])
     : null;
@@ -76,16 +81,18 @@ export function IntegrationRow({
       <div className="flex shrink-0 flex-wrap gap-2 pl-9 sm:pl-0">
         {!isConnected || mustReconnect ? (
           <button
+            aria-label={nameAction(connectLabel)}
             className={cn(buildActionClass(true), BUSY_CLASS)}
             disabled={!canConnect || isAnyBusy}
             onClick={onConnect}
             type="button"
           >
-            {isBusy ? t("opening") : t(mustReconnect ? "reconnect" : "connect")}
+            {connectLabel}
           </button>
         ) : null}
         {isConnected ? (
           <button
+            aria-label={nameAction(t("disconnect"))}
             className={cn(buildActionClass(false), BUSY_CLASS)}
             disabled={isAnyBusy}
             onClick={(event: MouseEvent<HTMLButtonElement>) =>

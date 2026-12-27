@@ -30,8 +30,11 @@ export default async function AccountIntegrationsPage({
     notFound();
   }
 
-  const [list, params, t] = await Promise.all([
-    withLoginRedirect(() => createServerCaller().me.integrations.list()),
+  const api = createServerCaller();
+  const [[list, me], params, t] = await Promise.all([
+    withLoginRedirect(() =>
+      Promise.all([api.me.integrations.list(), api.me.get()])
+    ),
     searchParams,
     getTranslations("integrations"),
   ]);
@@ -41,6 +44,7 @@ export default async function AccountIntegrationsPage({
       <SectionHeader title={t("title")} />
       <p className="px-1 text-[15px] text-ink-3 leading-normal">{t("lede")}</p>
       <IntegrationsView
+        canTopUp={me.topup !== null}
         initialData={list}
         notice={readConnectionNotice(params)}
       />

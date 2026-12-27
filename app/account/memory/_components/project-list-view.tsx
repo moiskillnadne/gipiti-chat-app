@@ -35,7 +35,11 @@ export function ProjectListView({ initial }: { initial: MemoryPageData }) {
   return (
     <div className="flex min-w-0 flex-col gap-6 [contain:inline-size]">
       <SectionHeader
-        back={{ href: getMemoryHref(null), label: t("backToMemory") }}
+        back={{
+          href: getMemoryHref(null),
+          label: t("backToMemory"),
+          parent: t("title"),
+        }}
         title={t("projectsTitle")}
       />
       {rows.length === 0 ? (

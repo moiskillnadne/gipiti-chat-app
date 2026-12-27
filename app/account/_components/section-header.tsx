@@ -17,14 +17,17 @@ export function SectionHeader({
 }: {
   title: string;
   headingLevel?: "h1" | "h2";
-  /** For a page under a section: the way back is to that section. */
-  back?: { href: string; label: string };
+  /**
+   * For a page under a section: the way back is to that section. A phone has an
+   * arrow named `label`, a desktop a link that reads `parent`.
+   */
+  back?: { href: string; label: string; parent: string };
   /** The section's own button, at the right of the title. */
   action?: ReactNode;
 }) {
   const t = useTranslations("account");
 
-  return (
+  const header = (
     <header
       className={cn(
         "grid grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2",
@@ -39,7 +42,7 @@ export function SectionHeader({
         <ChevronLeft aria-hidden className="size-5" />
       </Link>
       <Heading
-        className="min-w-0 text-center font-medium text-[17px] [overflow-wrap:anywhere] lg:text-left lg:font-light lg:text-[30px] lg:tracking-[-0.02em]"
+        className="line-clamp-2 min-w-0 text-center font-medium text-[17px] [overflow-wrap:anywhere] lg:line-clamp-none lg:text-left lg:font-light lg:text-[30px] lg:tracking-[-0.02em]"
         id={SECTION_TITLE_ID}
         tabIndex={-1}
       >
@@ -47,5 +50,22 @@ export function SectionHeader({
       </Heading>
       {action}
     </header>
+  );
+
+  if (!back) {
+    return header;
+  }
+
+  return (
+    <div className="flex flex-col lg:gap-1">
+      <Link
+        className="hidden min-h-11 items-center gap-2 self-start rounded-[10px] px-1 text-[15px] text-ink-2 hover:text-ink lg:inline-flex"
+        href={back.href}
+      >
+        <ChevronLeft aria-hidden className="size-[18px]" />
+        <span>{back.parent}</span>
+      </Link>
+      {header}
+    </div>
   );
 }

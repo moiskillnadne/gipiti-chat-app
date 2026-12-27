@@ -3,8 +3,12 @@
 import { useEffect } from "react";
 import useSWR from "swr";
 
-import { TopUpAction } from "@/app/account/_components/access-links";
+import {
+  ActionLink,
+  TopUpAction,
+} from "@/app/account/_components/access-links";
 import { ConfirmDialog } from "@/app/account/_components/confirm-dialog";
+import { MANAGE_SUBSCRIPTION_PATH } from "@/app/api-keys/_lib/paths";
 import { api } from "@/client/shared/api/orpc-client";
 import { INTEGRATIONS_SWR_KEY } from "@/client/shared/api/swr-keys";
 import type { IntegrationListDto } from "@/client/shared/api/types";
@@ -21,14 +25,17 @@ const CARD_CLASS = "rounded-[16px] border border-rule bg-card";
 type IntegrationsViewProps = {
   initialData: IntegrationListDto;
   notice: ConnectionNotice | null;
+  /** Whether the account's column has a top-up button. */
+  canTopUp: boolean;
 };
 
 export function IntegrationsView({
   initialData,
   notice,
+  canTopUp,
 }: IntegrationsViewProps) {
   const t = useTranslations("integrations");
-  const { data = initialData } = useSWR<IntegrationListDto>(
+  const { data = initialData, mutate } = useSWR<IntegrationListDto>(
     INTEGRATIONS_SWR_KEY,
     () => api.me.integrations.list(),
     { fallbackData: initialData, revalidateIfStale: false }
@@ -36,6 +43,15 @@ export function IntegrationsView({
   const { busyProvider, connect, disconnect } = useIntegrationActions();
   const dialog = useDisconnectDialog(disconnect);
   const canConnect = data.access.state === "available";
+
+  // The server payload may be older than the list kept here (the browser's Back
+  // restores it), so it is never written over that list: the API is asked.
+  // `initialData` changes on each server render, a top-up in the column too.
+  useEffect(() => {
+    if (initialData) {
+      mutate();
+    }
+  }, [initialData, mutate]);
 
   // A reload must not say "connected" again.
   useEffect(() => {
@@ -73,7 +89,15 @@ export function IntegrationsView({
           <p className="text-ink-2 text-sm leading-[1.5]">
             {t("purchaseRequired")}
           </p>
-          <TopUpAction isPrimary label={t("topUp")} />
+          {canTopUp ? (
+            <TopUpAction isPrimary label={t("topUp")} />
+          ) : (
+            <ActionLink
+              href={MANAGE_SUBSCRIPTION_PATH}
+              isPrimary
+              label={t("subscribe")}
+            />
+          )}
         </div>
       )}
 

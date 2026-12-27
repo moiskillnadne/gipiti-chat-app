@@ -50,13 +50,18 @@ export function MemoryView({ projectId, initial, now }: MemoryViewProps) {
   const name = project?.name ?? t("account");
   useSendOnLeave();
 
-  // Size containment: a long name must wrap, not widen the page.
+  // Size containment: a long name must wrap, not widen the page. The bottom
+  // space keeps the undo toast off the last button.
   return (
-    <div className="flex min-w-0 flex-col gap-6 [contain:inline-size]">
+    <div className="flex min-w-0 flex-col gap-6 pb-16 [contain:inline-size]">
       <SectionHeader
         back={
           projectId
-            ? { href: MEMORY_PROJECTS_HREF, label: t("backToList") }
+            ? {
+                href: MEMORY_PROJECTS_HREF,
+                label: t("backToList"),
+                parent: t("projectsTitle"),
+              }
             : undefined
         }
         title={projectId ? name : t("title")}
