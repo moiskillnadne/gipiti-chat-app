@@ -15,11 +15,17 @@ export type IntegrationFailureCode =
 /** A failure with a code; the service's own text is never in it. */
 export class IntegrationError extends Error {
   readonly code: IntegrationFailureCode;
+  /** The `access ended` line tells of this failure: it needs no second one. */
+  readonly isAccessEndLogged: boolean;
 
-  constructor(code: IntegrationFailureCode, options?: ErrorOptions) {
+  constructor(
+    code: IntegrationFailureCode,
+    options?: ErrorOptions & { isAccessEndLogged?: boolean }
+  ) {
     super(`Integration call failed: ${code}`, options);
     this.name = "IntegrationError";
     this.code = code;
+    this.isAccessEndLogged = options?.isAccessEndLogged ?? false;
   }
 }
 

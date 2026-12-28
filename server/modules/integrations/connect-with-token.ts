@@ -10,6 +10,7 @@ import {
   failureNumbersOf,
   toIntegrationError,
 } from "@/server/modules/integrations/integration-error";
+import { isServiceFailure } from "@/server/modules/integrations/is-service-failure";
 import { listMcpTools } from "@/server/modules/integrations/mcp-client";
 import { replaceConnection } from "@/server/modules/integrations/queries/connections";
 import { readPastedToken } from "@/server/modules/integrations/read-pasted-token";
@@ -17,6 +18,7 @@ import {
   type RawToolDefinition,
   toIntegrationTools,
 } from "@/server/modules/integrations/tool-definitions";
+import { watchServiceFailure } from "@/server/modules/integrations/watch-service-health";
 
 export type ConnectWithTokenResult =
   | { kind: "connected" }
@@ -66,9 +68,14 @@ export const connectWithToken = async (
       errorName: error instanceof Error ? error.name : "unknown",
     });
 
-    return {
-      kind: REFUSED_CODES.has(code) ? "invalid_token" : "service_unavailable",
-    };
+    if (REFUSED_CODES.has(code)) {
+      return { kind: "invalid_token" };
+    }
+    if (isServiceFailure(error)) {
+      watchServiceFailure(providerId, userId, code);
+    }
+
+    return { kind: "service_unavailable" };
   }
 
   const tools = toIntegrationTools(provider, definitions);
@@ -76,6 +83,7 @@ export const connectWithToken = async (
     console.warn("[integrations] a token gave no tools", {
       provider: providerId,
     });
+    watchServiceFailure(providerId, userId, "unavailable");
 
     return { kind: "service_unavailable" };
   }

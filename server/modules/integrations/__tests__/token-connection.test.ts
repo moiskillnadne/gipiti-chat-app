@@ -33,7 +33,9 @@ const CONNECTION = {
   sealedCredentials: "sealed",
   accessTokenExpiresAt: null,
   tokenVersion: 0,
+  tools: [{ name: "search" }],
 } as IntegrationConnection;
+const RUN = { operation: "call", toolName: "search" } as const;
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -56,7 +58,7 @@ describe("a connection by a pasted token", () => {
     );
 
     await expect(
-      runOnConnection(CONNECTION, undefined, run)
+      runOnConnection(CONNECTION, RUN, undefined, run)
     ).rejects.toMatchObject({ code: "needs_reauth" });
 
     expect(run).toHaveBeenCalledTimes(1);

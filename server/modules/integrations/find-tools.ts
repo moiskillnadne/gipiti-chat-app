@@ -44,7 +44,12 @@ const loadTools = async (
   try {
     const tools = toIntegrationTools(
       getIntegrationProvider(connection.provider),
-      await runOnConnection(connection, abortSignal, listMcpTools)
+      await runOnConnection(
+        connection,
+        { operation: "list" },
+        abortSignal,
+        listMcpTools
+      )
     );
     await saveTools(connection.id, tools);
 

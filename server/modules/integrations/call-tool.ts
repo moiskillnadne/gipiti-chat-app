@@ -6,6 +6,7 @@ import {
   getIntegrationProvider,
   type IntegrationProviderId,
 } from "@/server/modules/integrations/catalog";
+import { logToolAnsweredError } from "@/server/modules/integrations/failure-log";
 import {
   ACTION_TTL_MS,
   TARGET_LABELS_TIMEOUT_MS,
@@ -63,8 +64,11 @@ const readTargetLabels = async ({
         toolArguments,
         tools: connection.tools,
         read: (name, readArguments) =>
-          runOnConnection(connection, signal, (target) =>
-            callMcpTool(target, name, readArguments)
+          runOnConnection(
+            connection,
+            { operation: "labels", toolName: name },
+            signal,
+            (target) => callMcpTool(target, name, readArguments)
           ),
       }),
       expired,
@@ -143,9 +147,16 @@ export const callIntegrationTool = async ({
     return { kind: "awaiting_confirmation", actionId };
   }
 
-  const answer = await runOnConnection(connection, abortSignal, (target) =>
-    callMcpTool(target, toolName, toolArguments)
+  const answer = await runOnConnection(
+    connection,
+    { operation: "call", toolName },
+    abortSignal,
+    (target) => callMcpTool(target, toolName, toolArguments)
   );
+  const result = toResultText(answer);
+  if (result.isError) {
+    logToolAnsweredError(connection, toolName);
+  }
 
-  return { kind: "result", result: toResultText(answer) };
+  return { kind: "result", result };
 };

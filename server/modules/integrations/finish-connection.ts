@@ -7,6 +7,7 @@ import {
 } from "@/server/modules/integrations/catalog";
 import { sealCredentials } from "@/server/modules/integrations/credentials";
 import { toIntegrationError } from "@/server/modules/integrations/integration-error";
+import { isServiceFailure } from "@/server/modules/integrations/is-service-failure";
 import { listMcpTools } from "@/server/modules/integrations/mcp-client";
 import {
   exchangeCode,
@@ -19,6 +20,7 @@ import { openOAuthFlow } from "@/server/modules/integrations/oauth-flow-secret";
 import { replaceConnection } from "@/server/modules/integrations/queries/connections";
 import { consumeOAuthState } from "@/server/modules/integrations/queries/oauth-states";
 import { toIntegrationTools } from "@/server/modules/integrations/tool-definitions";
+import { watchServiceFailure } from "@/server/modules/integrations/watch-service-health";
 
 export type FinishConnectionFailure =
   /** The link is old, was used, or belongs to another account. */
@@ -123,6 +125,9 @@ export const finishConnection = async (
 
   if (error || !code) {
     const isDeclined = error === "access_denied" || !error;
+    if (!isDeclined) {
+      watchServiceFailure(providerId, userId, "unavailable");
+    }
 
     return fail(
       isDeclined ? "declined" : "service_unavailable",
@@ -173,8 +178,12 @@ export const finishConnection = async (
     return { kind: "connected", provider: providerId };
   } catch (failure) {
     const oauthFailure = failure instanceof OAuthRequestError ? failure : null;
+    const failureCode = oauthFailure?.code ?? toIntegrationError(failure).code;
+    if (isServiceFailure(failure)) {
+      watchServiceFailure(providerId, userId, failureCode);
+    }
     return fail("service_unavailable", "exception", {
-      code: oauthFailure?.code ?? toIntegrationError(failure).code,
+      code: failureCode,
       step: oauthFailure?.step,
       status: oauthFailure?.status,
       oauthError: oauthFailure?.oauthError,

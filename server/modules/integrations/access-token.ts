@@ -9,6 +9,8 @@ import {
   openCredentials,
   sealCredentials,
 } from "@/server/modules/integrations/credentials";
+import { endAccess } from "@/server/modules/integrations/end-access";
+import { logTokenNotRenewed } from "@/server/modules/integrations/failure-log";
 import {
   TOKEN_REFRESH_LEASE_MS,
   TOKEN_REFRESH_MARGIN_MS,
@@ -21,7 +23,6 @@ import {
 import {
   commitRefreshedTokens,
   getConnectionOfUser,
-  markNeedsReauth,
   releaseRefreshLease,
   takeRefreshLease,
 } from "@/server/modules/integrations/queries/connections";
@@ -86,6 +87,19 @@ const isAccessEnded = (error: unknown, { auth }: OAuthProvider): boolean => {
   );
 };
 
+const reportNotRenewed = (
+  connection: IntegrationConnection,
+  error: unknown
+): void => {
+  const failure = error instanceof OAuthRequestError ? error : null;
+  const isClientRefused = CLIENT_REFUSED_ERRORS.has(failure?.oauthError ?? "");
+  logTokenNotRenewed(connection, isClientRefused ? "error" : "warn", {
+    code: failure?.code ?? "unknown",
+    status: failure?.status,
+    oauthError: failure?.oauthError,
+  });
+};
+
 const requestNewTokens = async (
   connection: IntegrationConnection,
   provider: OAuthProvider,
@@ -122,9 +136,20 @@ const requestNewTokens = async (
     return tokens.accessToken;
   } catch (error) {
     if (isAccessEnded(error, provider)) {
-      await markNeedsReauth(connection.id, tokenVersion);
-      throw new IntegrationError("needs_reauth", { cause: error });
+      // `isAccessEnded` is true for this class only.
+      const failure = error as OAuthRequestError;
+      const isAccessEndLogged = await endAccess(
+        connection,
+        tokenVersion,
+        failure.code === "grant_rejected" ? "grant_rejected" : "client_refused",
+        failure
+      );
+      throw new IntegrationError("needs_reauth", {
+        cause: error,
+        isAccessEndLogged,
+      });
     }
+    reportNotRenewed(connection, error);
     await releaseRefreshLease(connection.id);
     throw new IntegrationError("unavailable", { cause: error });
   }
@@ -146,8 +171,12 @@ export const refreshAccessToken = async (
       credentials.refreshToken
     )
   ) {
-    await markNeedsReauth(connection.id, connection.tokenVersion);
-    throw new IntegrationError("needs_reauth");
+    const isAccessEndLogged = await endAccess(
+      connection,
+      connection.tokenVersion,
+      "no_refresh_token"
+    );
+    throw new IntegrationError("needs_reauth", { isAccessEndLogged });
   }
   const { refreshToken } = credentials;
   const isLeaseTaken = await takeRefreshLease({

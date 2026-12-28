@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db } from "@/server/db/connection";
 import {
   type IntegrationConnection,
@@ -96,12 +96,15 @@ export const deleteConnection = async (
     );
 };
 
-/** Only over the token version that was refused, so a fresh token survives. */
+/**
+ * Only over the token version that was refused, so a fresh token survives.
+ * True for the caller that changed the status, not for those after it.
+ */
 export const markNeedsReauth = async (
   connectionId: string,
   tokenVersion: number
-): Promise<void> => {
-  await db
+): Promise<boolean> => {
+  const rows = await db
     .update(integrationConnection)
     .set({
       status: "needs_reauth",
@@ -111,9 +114,13 @@ export const markNeedsReauth = async (
     .where(
       and(
         eq(integrationConnection.id, connectionId),
-        eq(integrationConnection.tokenVersion, tokenVersion)
+        eq(integrationConnection.tokenVersion, tokenVersion),
+        ne(integrationConnection.status, "needs_reauth")
       )
-    );
+    )
+    .returning({ id: integrationConnection.id });
+
+  return rows.length > 0;
 };
 
 export const saveTools = async (

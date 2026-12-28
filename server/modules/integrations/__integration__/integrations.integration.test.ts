@@ -37,7 +37,10 @@ import {
   decideAction,
   getActionOfUser,
 } from "@/server/modules/integrations/queries/actions";
-import { getConnectionOfUser } from "@/server/modules/integrations/queries/connections";
+import {
+  getConnectionOfUser,
+  markNeedsReauth,
+} from "@/server/modules/integrations/queries/connections";
 import { promptIdOf } from "@/server/modules/integrations/service-prompt";
 import { startConnection } from "@/server/modules/integrations/start-connection";
 import { TOOL_RULES_VERSION } from "@/server/modules/integrations/tool-definitions";
@@ -1174,6 +1177,26 @@ describe("an ended access", () => {
       code: "needs_reauth",
     });
     expect(await db.select().from(integrationAction)).toHaveLength(0);
+  });
+});
+
+describe("marking a connection as needing the user", () => {
+  const statusOf = async (): Promise<string | undefined> =>
+    (await getConnectionOfUser(userId, "gmail"))?.status;
+
+  it("says true to the call that changed it and false after", async () => {
+    const { id, tokenVersion } = await connectGmail(userId);
+
+    expect(await markNeedsReauth(id, tokenVersion)).toBe(true);
+    expect(await statusOf()).toBe("needs_reauth");
+    expect(await markNeedsReauth(id, tokenVersion)).toBe(false);
+  });
+
+  it("changes nothing over an older token version", async () => {
+    const { id, tokenVersion } = await connectGmail(userId);
+
+    expect(await markNeedsReauth(id, tokenVersion - 1)).toBe(false);
+    expect(await statusOf()).toBe("active");
   });
 });
 

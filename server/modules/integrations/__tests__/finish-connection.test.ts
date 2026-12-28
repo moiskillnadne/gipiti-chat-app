@@ -9,6 +9,11 @@ const mocks = vi.hoisted(() => ({
   replaceConnection: vi.fn(),
   openFlow: vi.fn(),
   listTools: vi.fn(),
+  watchServiceFailure: vi.fn(),
+}));
+
+vi.mock("@/server/modules/integrations/watch-service-health", () => ({
+  watchServiceFailure: mocks.watchServiceFailure,
 }));
 
 vi.mock("@/server/modules/integrations/oauth-flow-secret", () => ({
@@ -298,5 +303,69 @@ describe("finishConnection logs every failure once", () => {
         },
       ],
     ]);
+  });
+});
+
+describe("finishConnection counts the service's failures", () => {
+  const finishWith = (error: string | null, code: string | null) =>
+    finishConnection(
+      "user-1",
+      { state: "abc", code, error, issuer: null },
+      new Set(["kaiten"])
+    );
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.spyOn(console, "warn").mockReturnValue(undefined);
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    mocks.consumeState.mockResolvedValue({
+      provider: "kaiten",
+      sealedPayload: "sealed",
+    });
+    mocks.openFlow.mockReturnValue({ client: {}, server: {} });
+  });
+
+  it.each([
+    ["a decline", "access_denied", null],
+    ["no code", null, null],
+  ])("but not %s", async (_case, error, code) => {
+    await finishWith(error, code);
+
+    expect(mocks.watchServiceFailure).not.toHaveBeenCalled();
+  });
+
+  it("an error of the service", async () => {
+    await finishWith("server_error", null);
+
+    expect(mocks.watchServiceFailure).toHaveBeenCalledExactlyOnceWith(
+      "kaiten",
+      "user-1",
+      "unavailable"
+    );
+  });
+
+  it("a failed code exchange", async () => {
+    mocks.exchangeCode.mockRejectedValue(
+      new OAuthRequestError("server_unavailable", "answered 500")
+    );
+
+    await finishWith(null, "code-1");
+
+    expect(mocks.watchServiceFailure).toHaveBeenCalledExactlyOnceWith(
+      "kaiten",
+      "user-1",
+      "server_unavailable"
+    );
+  });
+
+  it.each([
+    ["a refused code", new OAuthRequestError("grant_rejected", "answered 400")],
+    ["a fault of ours", new Error("database")],
+  ])("but not %s", async (_case, failure) => {
+    mocks.exchangeCode.mockRejectedValue(failure);
+
+    await finishWith(null, "code-1");
+
+    expect(mocks.watchServiceFailure).not.toHaveBeenCalled();
   });
 });

@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { startConnection } from "@/server/modules/integrations/start-connection";
 
+const mocks = vi.hoisted(() => ({ watchServiceFailure: vi.fn() }));
+
+vi.mock("@/server/modules/integrations/watch-service-health", () => ({
+  watchServiceFailure: mocks.watchServiceFailure,
+}));
 vi.mock("@/server/modules/integrations/queries/oauth-states", () => ({
   insertOAuthState: vi.fn(),
 }));
@@ -60,5 +65,10 @@ describe("startConnection refused by the service", () => {
       }
     );
     expect(JSON.stringify(log.mock.calls)).not.toMatch(SECRET_PATTERN);
+    expect(mocks.watchServiceFailure).toHaveBeenCalledExactlyOnceWith(
+      "linear",
+      "user-1",
+      "server_unavailable"
+    );
   });
 });
