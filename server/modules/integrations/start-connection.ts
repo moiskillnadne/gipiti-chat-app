@@ -47,6 +47,9 @@ export const startConnection = async (
       console.error("[integrations] could not start a connection", {
         provider: providerId,
         code: error.code,
+        step: error.step,
+        status: error.status,
+        oauthError: error.oauthError,
       });
       return { kind: "service_unavailable" };
     }

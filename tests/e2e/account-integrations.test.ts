@@ -58,19 +58,28 @@ const seedConnections = async (
 const setFlags = async (
   page: Page,
   isEnabled: boolean,
-  { isGoogleEnabled = isEnabled }: { isGoogleEnabled?: boolean } = {}
+  {
+    isGoogleEnabled = isEnabled,
+    isYougileEnabled = false,
+  }: { isGoogleEnabled?: boolean; isYougileEnabled?: boolean } = {}
 ): Promise<void> => {
   const value = await encryptOverrides(
     {
       isGmailIntegrationEnabled: isGoogleEnabled,
       isGoogleCalendarIntegrationEnabled: isGoogleEnabled,
       isLinearIntegrationEnabled: isEnabled,
+      isYougileIntegrationEnabled: isYougileEnabled,
+      isKaitenIntegrationEnabled: false,
+      isPlanfixIntegrationEnabled: false,
     },
     process.env.FLAGS_SECRET
   );
   await page
     .context()
-    .addCookies([{ name: FLAG_COOKIE_NAME, value, url: page.url() }]);
+    // The root path: the API must get the same flags as the page.
+    .addCookies([
+      { name: FLAG_COOKIE_NAME, value, url: new URL("/", page.url()).href },
+    ]);
 };
 
 const content = (page: Page): Locator => page.getByTestId("account-content");
@@ -406,6 +415,20 @@ for (const screen of SCREENS) {
       await expect(row(page, "gmail")).toHaveCount(0);
       await expect(row(page, "google_calendar")).toHaveCount(0);
       await expect(columnRow(page)).toContainText("1 подключён");
+    });
+
+    test("lists a new service only while its flag is on", async ({ page }) => {
+      await openAs(page, {});
+      await page.goto(PAGE_PATH);
+      await expect(row(page, "linear")).toBeVisible();
+      await expect(row(page, "yougile")).toHaveCount(0);
+
+      await setFlags(page, true, { isYougileEnabled: true });
+      await page.reload();
+
+      await expect(row(page, "yougile")).toContainText("YouGile");
+      await expect(row(page, "kaiten")).toHaveCount(0);
+      await expect(row(page, "planfix")).toHaveCount(0);
     });
 
     test("is not there while every flag is off", async ({ page }) => {

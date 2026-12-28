@@ -86,6 +86,9 @@ const SERVICE_NAMES = {
   gmail: "Gmail",
   google_calendar: "Google Calendar",
   linear: "Linear",
+  yougile: "YouGile",
+  kaiten: "Kaiten",
+  planfix: "Планфикс",
 } as const;
 
 const isToolPart = (part: AnyPart): boolean =>

@@ -12,6 +12,9 @@ describe("INTEGRATION_FLAGS", () => {
     ["gmail", "isGmailIntegrationEnabled"],
     ["google_calendar", "isGoogleCalendarIntegrationEnabled"],
     ["linear", "isLinearIntegrationEnabled"],
+    ["yougile", "isYougileIntegrationEnabled"],
+    ["kaiten", "isKaitenIntegrationEnabled"],
+    ["planfix", "isPlanfixIntegrationEnabled"],
   ] as const)(
     "switches %s by the Vercel key %s, off by default",
     (provider, key) => {

@@ -86,6 +86,9 @@ export const INTEGRATION_FLAGS = {
     "Google Calendar"
   ),
   linear: defineIntegrationFlag("isLinearIntegrationEnabled", "Linear"),
+  yougile: defineIntegrationFlag("isYougileIntegrationEnabled", "YouGile"),
+  kaiten: defineIntegrationFlag("isKaitenIntegrationEnabled", "Kaiten"),
+  planfix: defineIntegrationFlag("isPlanfixIntegrationEnabled", "Planfix"),
 } satisfies Record<
   IntegrationProviderId,
   ReturnType<typeof defineIntegrationFlag>

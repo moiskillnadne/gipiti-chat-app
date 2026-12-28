@@ -58,6 +58,26 @@ const waitForOtherRefresh = async (
   throw new IntegrationError("unavailable");
 };
 
+/**
+ * The access cannot be renewed: connecting again is the way out. A client we
+ * registered ourselves may expire or be deleted, and connecting registers a new
+ * one. For Google `invalid_client` means our own configuration is wrong.
+ */
+const isAccessEnded = (
+  error: unknown,
+  { provider }: IntegrationConnection
+): boolean => {
+  if (!(error instanceof OAuthRequestError)) {
+    return false;
+  }
+
+  return (
+    error.code === "grant_rejected" ||
+    (error.oauthError === "invalid_client" &&
+      getIntegrationProvider(provider).oauth.kind === "discovered")
+  );
+};
+
 const requestNewTokens = async (
   connection: IntegrationConnection,
   credentials: IntegrationCredentials,
@@ -95,7 +115,7 @@ const requestNewTokens = async (
 
     return tokens.accessToken;
   } catch (error) {
-    if (error instanceof OAuthRequestError && error.code === "grant_rejected") {
+    if (isAccessEnded(error, connection)) {
       await markNeedsReauth(connection.id, tokenVersion);
       throw new IntegrationError("needs_reauth", { cause: error });
     }

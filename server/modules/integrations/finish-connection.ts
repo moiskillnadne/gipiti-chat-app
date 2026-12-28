@@ -119,12 +119,13 @@ export const finishConnection = async (
 
     return { kind: "connected", provider: providerId };
   } catch (failure) {
+    const oauthFailure = failure instanceof OAuthRequestError ? failure : null;
     console.error("[integrations] could not finish a connection", {
       provider: providerId,
-      code:
-        failure instanceof OAuthRequestError
-          ? failure.code
-          : toIntegrationError(failure).code,
+      code: oauthFailure?.code ?? toIntegrationError(failure).code,
+      step: oauthFailure?.step,
+      status: oauthFailure?.status,
+      oauthError: oauthFailure?.oauthError,
       errorName: failure instanceof Error ? failure.name : "unknown",
     });
 
