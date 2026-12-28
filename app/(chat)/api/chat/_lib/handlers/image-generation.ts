@@ -8,6 +8,7 @@ import { ChatSDKError } from "@/lib/errors";
 import { generateUUID } from "@/lib/utils";
 import { IMAGE_DESCRIPTION } from "@/server/modules/billing/usage-debit-kind";
 import { isFreeUserById } from "@/server/modules/subscription/is-free-user";
+import { alertMediaWithoutCost } from "../alert-media-without-cost";
 import { chargeUsageSafe } from "../charge";
 import type { ChatTurnContext, StreamWriter } from "../context";
 import { resolveImageProvider } from "../image/providers";
@@ -157,6 +158,12 @@ export async function runImageGeneration(
     console.warn(
       `Gateway returned no image cost for model "${ctx.model}"; skipping charge`
     );
+    alertMediaWithoutCost({
+      mediaType: "image",
+      modelId: ctx.model,
+      userId: ctx.userId,
+      chatId: ctx.chatId,
+    });
   }
 
   await chargeUsageSafe(

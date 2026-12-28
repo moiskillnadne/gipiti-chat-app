@@ -1,3 +1,4 @@
+import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 import { cancelQuietly } from "@/server/modules/public-api/cancel-quietly";
 import {
   buildPublicApiErrorResponse,
@@ -13,6 +14,8 @@ import { extractUsage } from "@/server/modules/public-api/extract-cost";
 const PASS_THROUGH_STATUSES: ReadonlySet<number> = new Set([
   400, 404, 413, 422,
 ]);
+/** The gateway refused our account itself: every user is affected. */
+const ACCOUNT_STATUSES: ReadonlySet<number> = new Set([401, 402, 403]);
 const MAX_ERROR_BODY_BYTES = 256 * 1024;
 const UPSTREAM_BUSY_RETRY_SECONDS = 5;
 
@@ -81,6 +84,16 @@ export const refuseForUpstream = async ({
     apiKeyId,
     modelId,
   });
+  if (ACCOUNT_STATUSES.has(upstream.status)) {
+    scheduleOpsAlert({
+      key: "gateway-account-refused",
+      dedupeId: String(upstream.status),
+      title: `AI Gateway отклонил наш запрос (${upstream.status})`,
+      message:
+        "Обычно это кончившиеся деньги на счёте Vercel AI Gateway или неверный ключ: тогда не отвечает ни одна модель. Проверьте баланс и ключ в Vercel.",
+      details: { status: upstream.status, apiKeyId, modelId },
+    });
+  }
 
   return upstream.status === 429
     ? buildPublicApiErrorResponse("service_unavailable", {

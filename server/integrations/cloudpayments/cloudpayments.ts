@@ -1,4 +1,5 @@
 import { fetchWithDeadline } from "@/server/http/fetch-with-deadline";
+import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 
 import {
   CLOUDPAYMENTS_API_URL,
@@ -71,6 +72,18 @@ async function cloudPaymentsWrite<T>(
       subscriptionId: body.Id,
       accountId: body.AccountId,
       error,
+    });
+    scheduleOpsAlert({
+      key: "cloudpayments-write-unknown",
+      dedupeId: `${endpoint}:${body.Id ?? body.AccountId ?? ""}`,
+      title: "CloudPayments не ответил на изменение подписки",
+      message:
+        "Неизвестно, применилось ли изменение: от этого зависят будущие списания с карты. Найдите подписку в кабинете CloudPayments и сверьте её состояние с нашим.",
+      details: {
+        operation: endpoint,
+        recurrentId: typeof body.Id === "string" ? body.Id : undefined,
+        userId: typeof body.AccountId === "string" ? body.AccountId : undefined,
+      },
     });
     throw error;
   }

@@ -2,9 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { extractUrl } from "@/lib/ai/tools/extract-url";
 import { webSearch } from "@/lib/ai/tools/web-search";
+import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 import { chargeUsage } from "@/server/modules/billing/balance";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/server/modules/alerts/send-ops-alert", () => ({
+  scheduleOpsAlert: vi.fn(),
+}));
 vi.mock("@/server/modules/billing/balance", () => ({ chargeUsage: vi.fn() }));
 
 type Execute = (
@@ -62,6 +66,25 @@ describe.each(lookups)("%s when the provider fails", (_name, lookup, input) => {
       error: expect.stringContaining("failed"),
     });
     expect(chargeUsage).not.toHaveBeenCalled();
+  });
+
+  it("keeps the result when the charge fails, and reports the loss", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({ query: "news", results: [], response_time: 1 })
+    );
+    vi.mocked(chargeUsage).mockRejectedValue(new Error("connection lost"));
+
+    const output = await run(lookup, input);
+
+    expect(output).not.toHaveProperty("error");
+    expect(output).toHaveProperty("results");
+    expect(chargeUsage).toHaveBeenCalledOnce();
+    expect(scheduleOpsAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: "chat-charge-failed",
+        details: expect.objectContaining({ userId: "user-1", chatId: "c" }),
+      })
+    );
   });
 
   it("never gives the model the error's own text", async () => {

@@ -209,6 +209,24 @@ describe("GET /api/cron/reset-quotas", () => {
     // Assert
     expect(assignFreePlanMock).toHaveBeenCalledTimes(2);
     expect(assignFreePlanMock).toHaveBeenLastCalledWith("user_second");
-    expect(body).toMatchObject({ expired: 2 });
+    expect(body).toMatchObject({ expired: 2, failedCount: 1 });
+  });
+
+  it.each([
+    [
+      "the plan has no price",
+      () => priceForCurrencyMock.mockResolvedValue(null),
+    ],
+    [
+      "the pool reset fails",
+      () => resetSubscriptionPoolMock.mockRejectedValue(new Error("db")),
+    ],
+  ])("counts a renewal as failed when %s", async (_name, arrange) => {
+    dbState.dueRows = [buildRow({ userId: "user_tester", isTester: true })];
+    arrange();
+
+    const body = await (await callCron()).json();
+
+    expect(body).toMatchObject({ renewed: 1, failedCount: 1 });
   });
 });

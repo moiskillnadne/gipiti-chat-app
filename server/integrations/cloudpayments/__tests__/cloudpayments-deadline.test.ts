@@ -7,6 +7,11 @@ import {
   createSubscription,
   getSubscription,
 } from "@/server/integrations/cloudpayments/cloudpayments";
+import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
+
+vi.mock("@/server/modules/alerts/send-ops-alert", () => ({
+  scheduleOpsAlert: vi.fn(),
+}));
 
 vi.mock("@/server/integrations/cloudpayments/cloudpayments-config", () => ({
   CLOUDPAYMENTS_API_URL: "https://provider.test",
@@ -57,6 +62,15 @@ describe("CloudPayments calls that get no answer", () => {
       expect.objectContaining({
         operation: "/subscriptions/cancel",
         subscriptionId: "sc_1",
+      })
+    );
+    expect(scheduleOpsAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: "cloudpayments-write-unknown",
+        details: expect.objectContaining({
+          operation: "/subscriptions/cancel",
+          recurrentId: "sc_1",
+        }),
       })
     );
   });

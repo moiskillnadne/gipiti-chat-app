@@ -11,6 +11,7 @@ import type { CloudPaymentsRefundWebhook } from "@/server/integrations/cloudpaym
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { applyPaymentRefund } from "@/server/modules/billing/refund";
 import { toLogSafePayload } from "@/server/webhooks/cloudpayments/log-safe-payload";
+import { alertPaymentProblem } from "@/server/webhooks/cloudpayments/payment-alerts";
 
 import { toNumber, toTransactionId } from "./utils";
 
@@ -41,6 +42,11 @@ export async function handleRefundWebhook(
       `${LOG_PREFIX} Malformed refund payload, manual reconciliation required:`,
       JSON.stringify(toLogSafePayload(payload))
     );
+    alertPaymentProblem({
+      problem: "refund_malformed",
+      title: "Возврат не разобран, баланс не уменьшен",
+      transactionId: refundTransactionId,
+    });
     return Response.json({ code: 0 });
   }
 
@@ -60,6 +66,12 @@ export async function handleRefundWebhook(
       console.error(
         `${LOG_PREFIX} No payment intent for payment ${paymentTransactionId} (refund ${refundTransactionId}). Manual reconciliation required.`
       );
+      alertPaymentProblem({
+        problem: "refund_without_payment",
+        title: "Возврат по неизвестному платежу, баланс не уменьшен",
+        transactionId: refundTransactionId,
+        details: { paymentTransactionId },
+      });
       return Response.json({ code: 0 });
     }
 
@@ -67,6 +79,13 @@ export async function handleRefundWebhook(
       console.error(
         `${LOG_PREFIX} AccountId ${payload.AccountId} does not match intent owner ${intent.userId} for payment ${paymentTransactionId}. Manual reconciliation required.`
       );
+      alertPaymentProblem({
+        problem: "refund_account_mismatch",
+        title: "Возврат с чужим аккаунтом, баланс не уменьшен",
+        transactionId: refundTransactionId,
+        userId: intent.userId,
+        details: { paymentTransactionId },
+      });
       return Response.json({ code: 0 });
     }
 
@@ -84,6 +103,13 @@ export async function handleRefundWebhook(
       console.error(
         `${LOG_PREFIX} Payment currency ${intent.currencyCode} differs from balance currency ${result.balanceCurrencyCode} for user ${intent.userId}. Manual reconciliation required.`
       );
+      alertPaymentProblem({
+        problem: "refund_currency_mismatch",
+        title: "Возврат в другой валюте, баланс не уменьшен",
+        transactionId: refundTransactionId,
+        userId: intent.userId,
+        details: { paymentTransactionId },
+      });
       return Response.json({ code: 0 });
     }
 
@@ -128,6 +154,12 @@ async function closeRefundedSubscription(intent: PaymentIntent): Promise<void> {
     console.error(
       `${LOG_PREFIX} Payment intent ${intent.id} has no subscription reference; cancel the subscription of user ${intent.userId} manually.`
     );
+    alertPaymentProblem({
+      problem: "refund_subscription_unknown",
+      title: "Деньги за подписку возвращены, а подписка не отключена",
+      userId: intent.userId,
+      details: { paymentIntentId: intent.id },
+    });
     return;
   }
 
@@ -192,5 +224,11 @@ async function cancelRecurrent(externalSubscriptionId: string): Promise<void> {
     console.error(
       `${LOG_PREFIX} CloudPayments refused to cancel recurrent ${externalSubscriptionId}: ${response.Message}. Cancel it manually in the back office.`
     );
+    alertPaymentProblem({
+      problem: "recurrent_not_cancelled",
+      title:
+        "Автосписание не отменилось после возврата: отмените его в CloudPayments",
+      recurrentId: externalSubscriptionId,
+    });
   }
 }

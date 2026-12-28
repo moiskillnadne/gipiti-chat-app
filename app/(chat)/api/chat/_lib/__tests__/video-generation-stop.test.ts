@@ -8,11 +8,13 @@ const {
   uploadGeneratedVideoMock,
   saveDocumentMock,
   chargeUsageSafeMock,
+  alertMediaWithoutCostMock,
 } = vi.hoisted(() => ({
   generateVideoMock: vi.fn(),
   uploadGeneratedVideoMock: vi.fn(),
   saveDocumentMock: vi.fn(),
   chargeUsageSafeMock: vi.fn(),
+  alertMediaWithoutCostMock: vi.fn(),
 }));
 
 vi.mock("ai", () => ({ experimental_generateVideo: generateVideoMock }));
@@ -32,6 +34,9 @@ vi.mock("@/lib/ai/models", () => ({
 }));
 vi.mock("@/lib/db/query/document/save-document", () => ({
   saveDocument: saveDocumentMock,
+}));
+vi.mock("@/app/(chat)/api/chat/_lib/alert-media-without-cost", () => ({
+  alertMediaWithoutCost: alertMediaWithoutCostMock,
 }));
 vi.mock("@/app/(chat)/api/chat/_lib/charge", () => ({
   chargeUsageSafe: chargeUsageSafeMock,
@@ -132,6 +137,22 @@ describe("runVideoGeneration stop handling", () => {
     expect(console.info).toHaveBeenCalledWith(
       "[media-stop]",
       expect.objectContaining({ mediaType: "video", chatId: "chat-1" })
+    );
+  });
+
+  it("reports a delivered video that came without a cost", async () => {
+    generateVideoMock.mockResolvedValue({
+      video: { uint8Array: new Uint8Array([1]), mediaType: "video/mp4" },
+      providerMetadata: {},
+      responses: [],
+    });
+    const { writer, write } = buildWriter();
+
+    await runVideoGeneration(buildContext(), writer);
+
+    expect(mediaStatuses(write).at(-1)).toBe("done");
+    expect(alertMediaWithoutCostMock).toHaveBeenCalledWith(
+      expect.objectContaining({ mediaType: "video", modelId: "video-model" })
     );
   });
 

@@ -27,6 +27,11 @@ import {
 import { toLogSafeError } from "@/server/webhooks/cloudpayments/log-safe-error";
 import { toLogSafePayload } from "@/server/webhooks/cloudpayments/log-safe-payload";
 import { toLogSafeUserSubscription } from "@/server/webhooks/cloudpayments/log-safe-rows";
+import { alertPaymentProblem } from "@/server/webhooks/cloudpayments/payment-alerts";
+import {
+  alertSecondTopupPayment,
+  alertSecondTopupPaymentById,
+} from "@/server/webhooks/cloudpayments/second-topup-payment";
 
 import {
   findTopupIntent,
@@ -224,6 +229,12 @@ export async function handlePayWebhook(
       console.error(
         `[CloudPayments:Pay] CRITICAL tester-only plan ${planName} paid by non-tester ${AccountId} (transaction ${transactionId}). Subscription not activated. Manual reconciliation required.`
       );
+      alertPaymentProblem({
+        problem: "tester_plan",
+        title: "Оплачен тестовый тариф, подписка не включена",
+        transactionId,
+        userId: AccountId,
+      });
       return Response.json({ code: 0 });
     }
 
@@ -345,6 +356,12 @@ export async function handlePayWebhook(
         "[CloudPayments:Pay] Failed to reset subscription pool:",
         balanceError
       );
+      alertPaymentProblem({
+        problem: "pool_not_credited",
+        title: "Подписка оплачена, а баланс не начислен",
+        transactionId,
+        userId: AccountId,
+      });
       // Continue processing - balance reset failure shouldn't block subscription
     }
 
@@ -487,6 +504,7 @@ async function handlePayTopup({
     }
 
     if (intent.status === "succeeded") {
+      alertSecondTopupPayment(intent, transactionId);
       console.log(
         `[CloudPayments:Pay][Topup] Intent ${intent.sessionId} already succeeded. Skipping.`
       );
@@ -514,6 +532,13 @@ async function handlePayTopup({
       console.error(
         `[CloudPayments:Pay][Topup] CRITICAL amount mismatch for intent ${intent.sessionId}. Expected ${intent.amount}, charged ${amountMinor}. Manual reconciliation required.`
       );
+      alertPaymentProblem({
+        problem: "topup_amount_mismatch",
+        title: "Сумма пополнения не совпала, деньги не зачислены",
+        transactionId,
+        userId: intent.userId,
+        details: { expectedMinor: intent.amount, chargedMinor: amountMinor },
+      });
       await db
         .update(paymentIntent)
         .set({
@@ -530,6 +555,7 @@ async function handlePayTopup({
     });
 
     if (result === null) {
+      await alertSecondTopupPaymentById(intent.id, transactionId);
       console.log(
         `[CloudPayments:Pay][Topup] Intent ${intent.sessionId} was credited by a concurrent delivery. Skipping.`
       );

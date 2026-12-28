@@ -5,6 +5,8 @@ import {
 import { isRolledBackByServer } from "@/server/db/server-rejected-error";
 import { isUniqueViolationOf } from "@/server/db/unique-violation";
 import type { GatewayHttpClient } from "@/server/integrations/ai-gateway/gateway-http";
+import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safely";
+import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 import { chargeUsage } from "@/server/modules/billing/balance";
 import { GENERATION_REFERENCE_TYPE } from "@/server/modules/billing/usage-debit-kind";
 import type { RequestHolds } from "@/server/modules/public-api/request-holds";
@@ -288,6 +290,14 @@ export const settleApiRequest = async ({
           modelId,
           generationId,
         });
+        scheduleOpsAlert({
+          key: "api-zero-cost",
+          dedupeId: modelId,
+          title: "Публичный API: платная модель отработала за $0",
+          message:
+            "Шлюз сообщил нулевую стоимость, с пользователя ничего не списано, а нам модель могла стоить денег. Сверьте запрос с отчётом Vercel AI Gateway.",
+          details: { apiKeyId, userId, modelId, generationId },
+        });
       }
 
       return { usdCharged: 0, chargedMinor: null, isEstimateCharged };
@@ -358,6 +368,22 @@ export const settleApiRequest = async ({
         error instanceof Error
           ? `${error.name}: ${error.message}`
           : "unknown error",
+    });
+    scheduleOpsAlert({
+      key: "api-charge-failed",
+      dedupeId: generationId ?? crypto.randomUUID(),
+      title: "Публичный API: не списались деньги за запрос",
+      message:
+        "Ответ отдан, а списание не записано. Проверьте в таблице Transaction, нет ли строки с этим generationId, и только потом списывайте вручную или простите.",
+      details: {
+        apiKeyId,
+        userId,
+        modelId,
+        generationId,
+        usdCost: usdToCharge,
+        isEstimate: isEstimateCharged,
+        ...describeErrorSafely(error),
+      },
     });
 
     return { usdCharged: 0, chargedMinor: null, isEstimateCharged };

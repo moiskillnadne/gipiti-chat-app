@@ -1,6 +1,6 @@
 import { and, eq, isNull, lte } from "drizzle-orm";
 import type { BillingPeriod } from "@/lib/subscription/subscription-tiers";
-import { isAuthorizedCronRequest } from "@/server/cron/is-authorized-cron-request";
+import { withCron } from "@/server/cron/with-cron";
 import { db } from "@/server/db/connection";
 import {
   subscription,
@@ -91,12 +91,13 @@ async function renewSubscription(
 
 /**
  * End a subscription whose period is not backed by a payment and move the user
- * to the free state (empty subscription pool, top-up pool untouched).
+ * to the free state (empty subscription pool, top-up pool untouched). Returns
+ * whether the free plan was assigned.
  */
 async function expireSubscription(
   sub: UserSubscription,
   now: Date
-): Promise<void> {
+): Promise<boolean> {
   await db
     .update(userSubscription)
     .set({ status: "expired", updatedAt: now })
@@ -108,20 +109,17 @@ async function expireSubscription(
     console.log(
       `[Cron:ResetQuotas] Expired subscription ${sub.id}, assigned free plan to user ${sub.userId}`
     );
+    return true;
   } catch (error) {
     console.error(
       `[Cron:ResetQuotas] Failed to assign free plan to user ${sub.userId} after expiring subscription ${sub.id}:`,
       error
     );
+    return false;
   }
 }
 
-export async function GET(request: Request) {
-  // Verify cron secret
-  if (!isAuthorizedCronRequest(request)) {
-    return new Response("Unauthorized", { status: 401 });
-  }
-
+async function resetQuotas() {
   const now = new Date();
 
   console.log("[Cron:ResetQuotas] Starting non-recurring subscription renewal");
@@ -158,6 +156,7 @@ export async function GET(request: Request) {
   let renewed = 0;
   let expired = 0;
   let balancesReset = 0;
+  let failedCount = 0;
 
   for (const dueSubscription of dueSubscriptions) {
     const { sub, isTester } = dueSubscription;
@@ -176,15 +175,21 @@ export async function GET(request: Request) {
         renewed++;
         if (isPoolReset) {
           balancesReset++;
+        } else {
+          failedCount++;
         }
       } else if (action === "expire") {
         console.log(
           `[Cron:ResetQuotas] Expiring subscription ${sub.id} for user ${sub.userId}`
         );
-        await expireSubscription(sub, now);
+        const isFreePlanAssigned = await expireSubscription(sub, now);
         expired++;
+        if (!isFreePlanAssigned) {
+          failedCount++;
+        }
       }
     } catch (error) {
+      failedCount++;
       console.error(
         `[Cron:ResetQuotas] Failed to process subscription ${sub.id} (action: ${action}) for user ${sub.userId}:`,
         error
@@ -196,11 +201,14 @@ export async function GET(request: Request) {
     `[Cron:ResetQuotas] Completed: ${renewed} subscriptions renewed, ${expired} expired, ${balancesReset} balances reset`
   );
 
-  return Response.json({
+  return {
     renewed,
     expired,
     balancesReset,
+    failedCount,
     timestamp: now.toISOString(),
     message: `Renewed ${renewed} subscriptions, expired ${expired}, reset ${balancesReset} balances.`,
-  });
+  };
 }
+
+export const GET = withCron({ name: "reset-quotas", run: resetQuotas });

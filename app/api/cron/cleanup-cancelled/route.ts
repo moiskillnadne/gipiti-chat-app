@@ -1,15 +1,11 @@
 import { and, eq, lte } from "drizzle-orm";
-import { isAuthorizedCronRequest } from "@/server/cron/is-authorized-cron-request";
+import { withCron } from "@/server/cron/with-cron";
 import { db } from "@/server/db/connection";
 import { userSubscription } from "@/server/db/schema";
 import { getActiveUserSubscription } from "@/server/modules/subscription/queries/get-active-user-subscription";
 import { assignFreePlan } from "@/server/modules/subscription/subscription-init";
 
-export async function GET(request: Request) {
-  if (!isAuthorizedCronRequest(request)) {
-    return new Response("Unauthorized", { status: 401 });
-  }
-
+async function cleanupCancelled() {
   const now = new Date();
 
   console.log(
@@ -32,6 +28,7 @@ export async function GET(request: Request) {
   );
 
   let cleaned = 0;
+  let failedCount = 0;
 
   for (const sub of expiredCancelled) {
     console.log(
@@ -64,6 +61,7 @@ export async function GET(request: Request) {
         `[Cron:CleanupCancelled] Assigned free plan to user ${sub.userId}`
       );
     } catch (error) {
+      failedCount++;
       console.error(
         `[Cron:CleanupCancelled] Failed to assign free plan to user ${sub.userId}:`,
         error
@@ -77,9 +75,15 @@ export async function GET(request: Request) {
     `[Cron:CleanupCancelled] Cleanup completed: ${cleaned} users downgraded to free plan after cancellation period ended`
   );
 
-  return Response.json({
+  return {
     cleaned,
+    failedCount,
     timestamp: now.toISOString(),
     message: `Downgraded ${cleaned} expired cancelled subscriptions to free plan.`,
-  });
+  };
 }
+
+export const GET = withCron({
+  name: "cleanup-cancelled",
+  run: cleanupCancelled,
+});

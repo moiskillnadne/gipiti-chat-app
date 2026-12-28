@@ -9,11 +9,13 @@ const {
   uploadGeneratedImageMock,
   saveDocumentMock,
   chargeUsageSafeMock,
+  alertMediaWithoutCostMock,
 } = vi.hoisted(() => ({
   resolveImageProviderMock: vi.fn(),
   uploadGeneratedImageMock: vi.fn(),
   saveDocumentMock: vi.fn(),
   chargeUsageSafeMock: vi.fn(),
+  alertMediaWithoutCostMock: vi.fn(),
 }));
 
 vi.mock("@/app/(chat)/api/chat/_lib/image/providers", () => ({
@@ -31,6 +33,9 @@ vi.mock("@/lib/db/query/document/save-document", () => ({
 }));
 vi.mock("@/server/modules/subscription/is-free-user", () => ({
   isFreeUserById: vi.fn().mockResolvedValue(false),
+}));
+vi.mock("@/app/(chat)/api/chat/_lib/alert-media-without-cost", () => ({
+  alertMediaWithoutCost: alertMediaWithoutCostMock,
 }));
 vi.mock("@/app/(chat)/api/chat/_lib/charge", () => ({
   chargeUsageSafe: chargeUsageSafeMock,
@@ -190,6 +195,23 @@ describe("runImageGeneration stop handling", () => {
     expect(mediaStatuses(write)).toEqual(["generating", "error"]);
     expect(ctx.turnOutcome).toBe("completed");
     expect(chargeUsageSafeMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["without a cost", 0, 1],
+    ["with a cost", 0.04, 0],
+  ])("reports a delivered image %s", async (_name, costUsd, alerts) => {
+    resolveImageProviderMock.mockReturnValue(
+      vi.fn().mockResolvedValue({
+        base64: "aGVsbG8=",
+        mediaType: "image/png",
+        costUsd,
+      })
+    );
+
+    await runImageGeneration(buildContext(), buildWriter().writer);
+
+    expect(alertMediaWithoutCostMock).toHaveBeenCalledTimes(alerts);
   });
 
   it("writes an error card when the provider returns no image", async () => {

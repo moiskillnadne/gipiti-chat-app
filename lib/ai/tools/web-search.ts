@@ -10,7 +10,7 @@ import {
   formatSearchResultsForLLM,
   searchWithTavily,
 } from "@/lib/search/tavily-client";
-import { chargeUsage } from "@/server/modules/billing/balance";
+import { chargeUsageSafe } from "@/server/modules/billing/charge-usage-safe";
 import { toLookupModelOutput } from "./lookup-model-output";
 import {
   reserveLookup,
@@ -100,14 +100,18 @@ Formatting results in your reply:
           options?.abortSignal
         );
 
-        // Charge the search's provider cost to the user's balance.
-        await chargeUsage({
-          userId: session.user.id,
-          usdCost: SEARCH_COST_USD.basic,
-          chatId,
-          modelId: "tavily-search",
-          description: "Web search",
-        });
+        // Charge the search's provider cost to the user's balance. A failed
+        // charge is reported and never takes the result away.
+        await chargeUsageSafe(
+          {
+            userId: session.user.id,
+            usdCost: SEARCH_COST_USD.basic,
+            chatId,
+            modelId: "tavily-search",
+            description: "Web search",
+          },
+          "web search"
+        );
 
         isSuccessful = true;
         return {

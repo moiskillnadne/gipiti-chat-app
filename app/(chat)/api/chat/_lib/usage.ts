@@ -5,6 +5,7 @@ import { getUsage } from "tokenlens/helpers";
 import type { ImageGenerationUsageAccumulator } from "@/lib/ai/tools/generate-image";
 import { readLookupModelText } from "@/lib/ai/tools/lookup-model-output";
 import type { AppUsage } from "@/lib/usage";
+import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 
 const CATALOG_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 // The turn's charge waits for the catalog. It is ~2.4 MB and only a fallback
@@ -357,6 +358,16 @@ export function mergeUsage({
       "[ALARM-USAGE]No gateway cost and no TokenLens price, text billed $0",
       { modelId, hasCatalog: catalog !== undefined }
     );
+    if (mergedInputTokens + mergedOutputTokens > 0) {
+      scheduleOpsAlert({
+        key: "chat-unpriced-turn",
+        dedupeId: modelId,
+        title: "Ответ в чате не имеет цены и не списан",
+        message:
+          "Ни шлюз, ни справочник цен не дали стоимость, пользователь получил ответ бесплатно. Проверьте эту модель.",
+        details: { modelId, hasCatalog: catalog !== undefined },
+      });
+    }
   }
 
   return {
