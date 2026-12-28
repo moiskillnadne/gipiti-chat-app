@@ -371,7 +371,7 @@ export const settleApiRequest = async ({
     });
     scheduleOpsAlert({
       key: "api-charge-failed",
-      dedupeId: generationId ?? `${apiKeyId}:${usdToCharge}`,
+      dedupeId: generationId ?? crypto.randomUUID(),
       title: "Публичный API: не списались деньги за запрос",
       message:
         "Ответ отдан, а списание не записано. Проверьте в таблице Transaction, нет ли строки с этим generationId, и только потом списывайте вручную или простите.",

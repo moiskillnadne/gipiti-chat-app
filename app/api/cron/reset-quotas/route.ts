@@ -91,12 +91,13 @@ async function renewSubscription(
 
 /**
  * End a subscription whose period is not backed by a payment and move the user
- * to the free state (empty subscription pool, top-up pool untouched).
+ * to the free state (empty subscription pool, top-up pool untouched). Returns
+ * whether the free plan was assigned.
  */
 async function expireSubscription(
   sub: UserSubscription,
   now: Date
-): Promise<void> {
+): Promise<boolean> {
   await db
     .update(userSubscription)
     .set({ status: "expired", updatedAt: now })
@@ -108,11 +109,13 @@ async function expireSubscription(
     console.log(
       `[Cron:ResetQuotas] Expired subscription ${sub.id}, assigned free plan to user ${sub.userId}`
     );
+    return true;
   } catch (error) {
     console.error(
       `[Cron:ResetQuotas] Failed to assign free plan to user ${sub.userId} after expiring subscription ${sub.id}:`,
       error
     );
+    return false;
   }
 }
 
@@ -153,6 +156,7 @@ async function resetQuotas() {
   let renewed = 0;
   let expired = 0;
   let balancesReset = 0;
+  let failedCount = 0;
 
   for (const dueSubscription of dueSubscriptions) {
     const { sub, isTester } = dueSubscription;
@@ -171,15 +175,21 @@ async function resetQuotas() {
         renewed++;
         if (isPoolReset) {
           balancesReset++;
+        } else {
+          failedCount++;
         }
       } else if (action === "expire") {
         console.log(
           `[Cron:ResetQuotas] Expiring subscription ${sub.id} for user ${sub.userId}`
         );
-        await expireSubscription(sub, now);
+        const isFreePlanAssigned = await expireSubscription(sub, now);
         expired++;
+        if (!isFreePlanAssigned) {
+          failedCount++;
+        }
       }
     } catch (error) {
+      failedCount++;
       console.error(
         `[Cron:ResetQuotas] Failed to process subscription ${sub.id} (action: ${action}) for user ${sub.userId}:`,
         error
@@ -195,6 +205,7 @@ async function resetQuotas() {
     renewed,
     expired,
     balancesReset,
+    failedCount,
     timestamp: now.toISOString(),
     message: `Renewed ${renewed} subscriptions, expired ${expired}, reset ${balancesReset} balances.`,
   };

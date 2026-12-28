@@ -36,7 +36,7 @@ export const formatOpsAlert = (
     alert.message ? redact(alert.message) : "",
     lines.join("\n"),
     isLastThisHour
-      ? "Это последнее сообщение такого вида в этот час, остальные смотрите в логах Vercel по [ops-alert]."
+      ? "Это последнее сообщение такого вида за этот час: следующие случаи не отправляются, поэтому список может быть неполным. Полный список в логах Vercel по [ops-alert]."
       : "",
   ];
 

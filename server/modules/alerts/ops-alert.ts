@@ -14,4 +14,6 @@ export type OpsAlert = {
   details: OpsAlertDetails;
   /** Tells two cases of one kind apart; without it the kind is sent once an hour. */
   dedupeId?: string;
+  /** How long the same case stays quiet after a sent message; an hour if absent. */
+  dedupeSeconds?: number;
 };

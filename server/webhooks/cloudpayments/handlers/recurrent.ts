@@ -9,7 +9,7 @@ import {
   calculatePeriodEnd,
 } from "@/server/modules/subscription/billing-periods";
 import { alertPaymentProblem } from "@/server/webhooks/cloudpayments/payment-alerts";
-import { toNumber, toTransactionId } from "./utils";
+import { toNumber } from "./utils";
 
 /**
  * A `recurrent` Active webhook arriving within this long after the last
@@ -138,9 +138,8 @@ export async function handleRecurrentWebhook(
         alertPaymentProblem({
           problem: "renewal_without_price",
           title: "Подписка продлена, а баланс не начислен: нет цены",
-          transactionId: toTransactionId(payload.TransactionId),
+          recurrentId: Id,
           userId: AccountId,
-          details: { recurrentId: Id },
         });
       } else {
         await resetSubscriptionPool({
@@ -166,9 +165,8 @@ export async function handleRecurrentWebhook(
       alertPaymentProblem({
         problem: "renewal_not_credited",
         title: "Подписка продлена, а баланс не начислен",
-        transactionId: toTransactionId(payload.TransactionId),
+        recurrentId: Id,
         userId: AccountId,
-        details: { recurrentId: Id },
       });
       // Continue - balance reset failure shouldn't cause webhook to fail
     }

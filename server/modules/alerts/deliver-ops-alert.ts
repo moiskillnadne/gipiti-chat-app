@@ -1,6 +1,22 @@
 import { withTimeLimit } from "./with-time-limit";
 
-const SEND_TIME_LIMIT_MS = 3000;
+const TELEGRAM_TIME_LIMIT_MS = 3000;
+/** Longer: the e-mail is the last resort and nobody waits for it. */
+const EMAIL_TIME_LIMIT_MS = 8000;
+
+/**
+ * The URL holds the bot token and both tracers record URLs: `opentelemetry`
+ * switches off the span of `@vercel/otel`, `next.internal` the one of Next.
+ */
+type UntracedRequestInit = RequestInit & {
+  opentelemetry: { ignore: boolean };
+  next: { internal: boolean };
+};
+
+const UNTRACED: Pick<UntracedRequestInit, "opentelemetry" | "next"> = {
+  opentelemetry: { ignore: true },
+  next: { internal: true },
+};
 
 export type OpsAlertChannel = "telegram" | "email";
 
@@ -17,15 +33,17 @@ const sendToTelegram = async (text: string): Promise<boolean> => {
   }
 
   try {
+    const request: UntracedRequestInit = {
+      ...UNTRACED,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      // No parse mode: the text is sent as it is, nothing needs escaping.
+      body: JSON.stringify({ chat_id: chatId, text }),
+      signal: AbortSignal.timeout(TELEGRAM_TIME_LIMIT_MS),
+    };
     const response = await fetch(
       `https://api.telegram.org/bot${token}/sendMessage`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        // No parse mode: the text is sent as it is, nothing needs escaping.
-        body: JSON.stringify({ chat_id: chatId, text }),
-        signal: AbortSignal.timeout(SEND_TIME_LIMIT_MS),
-      }
+      request
     );
     if (!response.ok) {
       logFailure("telegram", `http_${response.status}`);
@@ -51,7 +69,7 @@ const sendByEmail = async (subject: string, text: string): Promise<boolean> => {
         subject,
         text,
       }),
-      SEND_TIME_LIMIT_MS
+      EMAIL_TIME_LIMIT_MS
     );
     if (error) {
       logFailure("email", error.name);

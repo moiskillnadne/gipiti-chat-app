@@ -28,6 +28,7 @@ async function cleanupCancelled() {
   );
 
   let cleaned = 0;
+  let failedCount = 0;
 
   for (const sub of expiredCancelled) {
     console.log(
@@ -60,6 +61,7 @@ async function cleanupCancelled() {
         `[Cron:CleanupCancelled] Assigned free plan to user ${sub.userId}`
       );
     } catch (error) {
+      failedCount++;
       console.error(
         `[Cron:CleanupCancelled] Failed to assign free plan to user ${sub.userId}:`,
         error
@@ -75,6 +77,7 @@ async function cleanupCancelled() {
 
   return {
     cleaned,
+    failedCount,
     timestamp: now.toISOString(),
     message: `Downgraded ${cleaned} expired cancelled subscriptions to free plan.`,
   };

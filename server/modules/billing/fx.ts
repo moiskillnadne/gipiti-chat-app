@@ -18,6 +18,9 @@ const FX_SOURCE = "open.er-api.com";
 /** Covers both the headers and the body of the rates answer. */
 export const FX_TIMEOUT_MS = 10_000;
 
+/** A refused or missing rate repeats every hour: one message a day is enough. */
+const RATE_ALERT_DEDUPE_SECONDS = 24 * 60 * 60;
+
 /** The currency balances are kept in: its rate is watched for going stale. */
 const WATCHED_CURRENCY = "RUB";
 
@@ -133,6 +136,7 @@ const checkRate = async (
     scheduleOpsAlert({
       key: "fx-rate-jump",
       dedupeId: `${code}:${decision}`,
+      dedupeSeconds: RATE_ALERT_DEDUPE_SECONDS,
       title: isStored
         ? `Курс ${code} резко изменился и принят`
         : `Курс ${code} резко изменился и отклонён`,
@@ -158,6 +162,20 @@ export type RefreshFxRatesResult = {
   failed: boolean;
   /** A short code of why, when `failed`. */
   failureReason?: string;
+  /** Currencies whose new rate was refused as too large a jump. */
+  rejected?: string[];
+};
+
+const alertMissingRate = (code: string): void => {
+  scheduleOpsAlert({
+    key: "fx-rate-missing",
+    dedupeId: code,
+    dedupeSeconds: RATE_ALERT_DEDUPE_SECONDS,
+    title: `В ответе источника нет курса ${code}`,
+    message:
+      "Списания в этой валюте идут по прошлому курсу. Проверьте источник курса open.er-api.com или выключите валюту.",
+    details: { currency: code },
+  });
 };
 
 const toFailureReason = (error: unknown): string => {
@@ -186,9 +204,14 @@ export async function refreshFxRates(
     const rates = await fetchRates();
 
     const rows: (typeof fxRate.$inferInsert)[] = [];
+    const rejected: string[] = [];
     let failureReason: string | undefined;
     for (const { code } of activeCurrencies) {
-      if (code === "USD" || rates[code] == null) {
+      if (code === "USD") {
+        continue;
+      }
+      if (rates[code] == null) {
+        alertMissingRate(code);
         continue;
       }
       // One bad currency must not stop the others from being stored.
@@ -201,6 +224,8 @@ export async function refreshFxRates(
             rate: checked.rate.toString(),
             source: FX_SOURCE,
           });
+        } else {
+          rejected.push(code);
         }
       } catch (error) {
         failureReason = toFailureReason(error);
@@ -212,9 +237,12 @@ export async function refreshFxRates(
       await db.insert(fxRate).values(rows);
     }
 
-    return failureReason
-      ? { updated: rows.length, failed: true, failureReason }
-      : { updated: rows.length, failed: false };
+    return {
+      updated: rows.length,
+      failed: failureReason !== undefined,
+      ...(failureReason ? { failureReason } : {}),
+      ...(rejected.length > 0 ? { rejected } : {}),
+    };
   } catch (error) {
     const failureReason = toFailureReason(error);
     console.error("[fx] refresh failed", { reason: failureReason });
@@ -224,11 +252,17 @@ export async function refreshFxRates(
 
 /**
  * Raises an alert when the ruble rate has not been refreshed for too long,
- * whatever the refresh itself reported. Never throws.
+ * whatever the refresh itself reported. Silent when this run refused the new
+ * rate, because that has its own message. Never throws.
  */
 export async function alertIfFxRateStale(
-  now: Date = new Date()
+  now: Date = new Date(),
+  rejected: string[] = []
 ): Promise<void> {
+  if (rejected.includes(WATCHED_CURRENCY)) {
+    return;
+  }
+
   try {
     const stored = await getLatestStoredRate(WATCHED_CURRENCY);
     const ageMs = stored ? now.getTime() - stored.fetchedAt.getTime() : null;

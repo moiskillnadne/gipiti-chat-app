@@ -75,10 +75,23 @@ describe("refreshFxRates", () => {
 
     const result = await refreshFxRates(NOW);
 
-    expect(result).toEqual({ updated: 0, failed: false });
+    expect(result).toEqual({ updated: 0, failed: false, rejected: ["RUB"] });
     expect(state.inserted).toEqual([]);
     expect(scheduleOpsAlert).toHaveBeenCalledWith(
-      expect.objectContaining({ key: "fx-rate-jump" })
+      expect.objectContaining({
+        key: "fx-rate-jump",
+        dedupeSeconds: 86_400,
+      })
+    );
+  });
+
+  it("alerts when an active currency is missing from the answer", async () => {
+    answer({ result: "success", rates: {} });
+
+    await refreshFxRates(NOW);
+
+    expect(scheduleOpsAlert).toHaveBeenCalledWith(
+      expect.objectContaining({ key: "fx-rate-missing", dedupeId: "RUB" })
     );
   });
 
@@ -132,6 +145,14 @@ describe("alertIfFxRateStale", () => {
     state.stored = [{ rate: "80", fetchedAt: hoursAgo(6) }];
 
     await alertIfFxRateStale(NOW);
+
+    expect(scheduleOpsAlert).not.toHaveBeenCalled();
+  });
+
+  it("leaves a rate refused by this run to the jump message", async () => {
+    state.stored = [{ rate: "80", fetchedAt: hoursAgo(7) }];
+
+    await alertIfFxRateStale(NOW, ["RUB"]);
 
     expect(scheduleOpsAlert).not.toHaveBeenCalled();
   });

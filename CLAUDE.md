@@ -94,6 +94,7 @@ change lives elsewhere (a screen, a route, a hook).
 | Developers section (marketing) | `app/(marketing)/developers/CLAUDE.md` |
 | Agent discovery, markdown views | `lib/agent-discovery/CLAUDE.md` |
 | Cron jobs | `app/api/cron/CLAUDE.md` |
+| Alerts to the owner (money and cron failures) | `server/modules/alerts/CLAUDE.md`, `docs/ops/alerts.md` |
 | Moving files, what moved, legacy routes | `docs/moving-files.md` |
 
 Recipes for adding a model, a tool, or changing the DB schema: `repo-recipes` skill (`.claude/skills/repo-recipes/SKILL.md`).
@@ -129,6 +130,8 @@ Recipes for adding a model, a tool, or changing the DB schema: `repo-recipes` sk
 See `.env.example` (`AUTH_SECRET`, `AI_GATEWAY_API_KEY`, `AI_GATEWAY_STT_API_KEY` (a Gateway API key for voice dictation, required in production where chat uses OIDC), `BLOB_READ_WRITE_TOKEN`, `BLOB_UPLOAD_FRONT_URL` (optional, the upload front on our proxy, `https://gipiti.ru/_blob-upload` in production), `POSTGRES_URL`, `REDIS_URL`, Resend vars, `NEXT_PUBLIC_APP_URL`, `FLAGS`/`FLAGS_SECRET`, `TAVILY_API_KEY`, `PROMPTS_SHEET_*`, `BLOG_PREVIEW_KEY`). `API_TOKEN_SECRET` (at least 32 characters; optional `API_TOKEN_SECRET_PREVIOUS` while rotating) signs API access tokens: outside production a built-in development value is used when it is unset, in production the token endpoints and bearer requests answer 500 without it while the website keeps working. `TRUSTED_PROXY_SECRET` (at least 32 characters; the same value is in the nginx proxy's config) lets the app read the visitor's address that the proxy passes on; unset, visitors from Russia share the proxy's address as their rate-limit key. `AI_GATEWAY_PUBLIC_API_KEY` (optional) is a Gateway key reserved for the public API, so its spend shows apart in the gateway's dashboard; the public API tries it before `AI_GATEWAY_API_KEY` and then the Vercel OIDC token, and answers 503 `service_unavailable` when none of the three exists. `PUBLIC_API_BASE_URL` (optional) is the base URL shown on the keys page and the docs (`https://api.gipiti.ru/v1`); unset, it is `NEXT_PUBLIC_APP_URL` plus `/api/public/v1`. Also needed but missing from the example: `CLOUDPAYMENTS_PUBLIC_ID`, `CLOUDPAYMENTS_API_SECRET`, `CRON_SECRET`. Redis (`server/integrations/redis/client.ts`) accepts either `REDIS_URL` (+`REDIS_TOKEN`) or Upstash `KV_REST_API_URL` + `KV_REST_API_TOKEN`; without it resumable streams are disabled.
 
 Optional fronts on our proxy for visitors in Russia: `BLOB_UPLOAD_FRONT_URL`, `BLOB_READ_FRONT_URL`, `VOICE_GATEWAY_FRONT_URL`.
+
+`OPS_ALERT_TELEGRAM_BOT_TOKEN` and `OPS_ALERT_TELEGRAM_CHAT_ID` (both optional, production only) send the owner's alerts to Telegram; without them they go by e-mail.
 
 ## Common Gotchas
 

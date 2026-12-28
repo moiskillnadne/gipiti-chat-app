@@ -73,7 +73,8 @@ export async function chargeUsageSafe(
   const isRolledBack = isRolledBackByServer(failure.error);
   scheduleOpsAlert({
     key: "chat-charge-failed",
-    dedupeId: `${args.userId}:${args.chatId ?? ""}:${args.usdCost}`,
+    // Every lost charge is its own case, even at the same price in one chat.
+    dedupeId: crypto.randomUUID(),
     title: "Не списались деньги за ответ в чате",
     message: isRolledBack
       ? "Пользователь получил результат, а деньги не списаны. Спишите вручную в базе или простите."

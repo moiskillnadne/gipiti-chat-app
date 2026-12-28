@@ -14,6 +14,7 @@ import { ChatSDKError } from "@/lib/errors";
 import type { AppUsage } from "@/lib/usage";
 import { generateUUID } from "@/lib/utils";
 import { VIDEO_DESCRIPTION } from "@/server/modules/billing/usage-debit-kind";
+import { alertMediaWithoutCost } from "../alert-media-without-cost";
 import { chargeUsageSafe } from "../charge";
 import type { ChatTurnContext, StreamWriter } from "../context";
 import {
@@ -282,6 +283,12 @@ export async function runVideoGeneration(
     console.warn(
       `Gateway returned no video cost for model "${ctx.model}"; skipping charge`
     );
+    alertMediaWithoutCost({
+      mediaType: "video",
+      modelId: ctx.model,
+      userId: ctx.userId,
+      chatId: ctx.chatId,
+    });
   }
 
   // Nothing caps an Omni clip (no output cap, no system prompt), and a

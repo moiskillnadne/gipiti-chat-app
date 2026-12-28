@@ -41,6 +41,7 @@ export const alertPaymentProblem = ({
   problem,
   title,
   transactionId,
+  recurrentId,
   userId,
   details,
 }: {
@@ -49,19 +50,24 @@ export const alertPaymentProblem = ({
   /** Russian, one line. */
   title: string;
   transactionId?: string | null;
+  /** The CloudPayments subscription: a recurrent notification has no other id. */
+  recurrentId?: string;
   userId?: string;
   details?: OpsAlertDetails;
 }): void => {
+  const safeUserId = toUserId(userId);
+
   scheduleOpsAlert({
     key: "payment-needs-reconciliation",
-    dedupeId: `${problem}:${transactionId ?? userId ?? ""}`,
+    dedupeId: `${problem}:${transactionId ?? recurrentId ?? safeUserId ?? ""}`,
     title,
     message:
-      "Речь о деньгах: нужно разобраться вручную. Найдите платёж в кабинете CloudPayments по номеру операции и сверьте баланс и подписку пользователя.",
+      "Речь о деньгах: нужно разобраться вручную. Найдите платёж в кабинете CloudPayments по номеру операции или подписки и сверьте баланс и подписку пользователя.",
     details: {
       problem,
       transactionId,
-      userId: toUserId(userId),
+      recurrentId,
+      userId: safeUserId,
       ...details,
     },
   });

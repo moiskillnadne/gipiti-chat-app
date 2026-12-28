@@ -112,4 +112,16 @@ describe("chargeUsageSafe", () => {
       expect.objectContaining({ usdCost: 0.25 })
     );
   });
+
+  it("makes two lost charges of one price in one chat two alerts", async () => {
+    vi.mocked(chargeUsage).mockRejectedValue(new Error("connection lost"));
+
+    await run();
+    await run();
+
+    const [first, second] = vi
+      .mocked(scheduleOpsAlert)
+      .mock.calls.map(([alert]) => alert.dedupeId);
+    expect(first).not.toBe(second);
+  });
 });

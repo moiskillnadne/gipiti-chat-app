@@ -37,6 +37,15 @@ const load = async () => {
 const createFakeRedis = () => {
   const values = new Map<string, number>();
   return {
+    values,
+    del: vi.fn((key: string) => {
+      values.delete(key);
+      return Promise.resolve(1);
+    }),
+    decr: vi.fn((key: string) => {
+      values.set(key, (values.get(key) ?? 0) - 1);
+      return Promise.resolve(values.get(key));
+    }),
     set: vi.fn((key: string) => {
       if (values.has(key)) {
         return Promise.resolve(null);
@@ -158,7 +167,7 @@ describe("sendOpsAlert", () => {
     }
 
     expect(mocks.send).toHaveBeenCalledTimes(10);
-    expect(mocks.send.mock.calls[9][0].text).toContain("последнее сообщение");
+    expect(mocks.send.mock.calls[9][0].text).toContain("может быть неполным");
   });
 
   it("still dedupes in memory when Redis is down", async () => {
@@ -186,10 +195,79 @@ describe("sendOpsAlert", () => {
     const { sendOpsAlert } = await load();
 
     const sending = sendOpsAlert(ALERT);
-    await vi.advanceTimersByTimeAsync(8000);
+    await vi.advanceTimersByTimeAsync(20_000);
 
     await expect(sending).resolves.toBe("failed");
     vi.useRealTimers();
+  });
+
+  it("tries a failed delivery once more", async () => {
+    mocks.send
+      .mockRejectedValueOnce(new Error("blip"))
+      .mockResolvedValue({ error: null });
+    const { sendOpsAlert } = await load();
+
+    await expect(sendOpsAlert(ALERT)).resolves.toBe("email");
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["with Redis", () => createFakeRedis()],
+    ["without Redis", () => null],
+  ])("gives the claim back after a lost message %s", async (_name, build) => {
+    mocks.redis.current = build();
+    mocks.send.mockRejectedValue(new Error("resend down"));
+    const { sendOpsAlert } = await load();
+
+    await expect(sendOpsAlert(ALERT)).resolves.toBe("failed");
+    mocks.send.mockResolvedValue({ error: null });
+
+    await expect(sendOpsAlert(ALERT)).resolves.toBe("email");
+    expect(console.error).toHaveBeenCalledWith(
+      "[ops-alert] not delivered",
+      expect.objectContaining({ key: "test-kind", userId: "user-1" })
+    );
+  });
+
+  it("sets the counter's expiry every time, only when it has none", async () => {
+    const redis = createFakeRedis();
+    mocks.redis.current = redis;
+    const { sendOpsAlert } = await load();
+
+    await sendOpsAlert(ALERT);
+    await sendOpsAlert({ ...ALERT, dedupeId: "case-2" });
+
+    expect(redis.expire.mock.calls).toEqual([
+      ["ops-alert:count:test-kind", 3600, "NX"],
+      ["ops-alert:count:test-kind", 3600, "NX"],
+    ]);
+  });
+
+  it("keeps a case quiet for as long as it asks", async () => {
+    const redis = createFakeRedis();
+    mocks.redis.current = redis;
+    const { sendOpsAlert } = await load();
+
+    await sendOpsAlert({ ...ALERT, dedupeSeconds: 86_400 });
+
+    expect(redis.set).toHaveBeenCalledWith(
+      "ops-alert:seen:test-kind:case-1",
+      1,
+      { nx: true, ex: 86_400 }
+    );
+  });
+
+  it("keeps the Telegram call, whose URL holds the token, out of tracing", async () => {
+    vi.stubEnv("OPS_ALERT_TELEGRAM_BOT_TOKEN", "bot-token");
+    vi.stubEnv("OPS_ALERT_TELEGRAM_CHAT_ID", "42");
+    const { sendOpsAlert } = await load();
+
+    await sendOpsAlert(ALERT);
+
+    expect(mocks.fetch.mock.calls[0][1]).toMatchObject({
+      opentelemetry: { ignore: true },
+      next: { internal: true },
+    });
   });
 
   it("hides an e-mail address that reached a value", async () => {

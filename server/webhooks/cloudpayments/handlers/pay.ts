@@ -28,6 +28,10 @@ import { toLogSafeError } from "@/server/webhooks/cloudpayments/log-safe-error";
 import { toLogSafePayload } from "@/server/webhooks/cloudpayments/log-safe-payload";
 import { toLogSafeUserSubscription } from "@/server/webhooks/cloudpayments/log-safe-rows";
 import { alertPaymentProblem } from "@/server/webhooks/cloudpayments/payment-alerts";
+import {
+  alertSecondTopupPayment,
+  alertSecondTopupPaymentById,
+} from "@/server/webhooks/cloudpayments/second-topup-payment";
 
 import {
   findTopupIntent,
@@ -500,6 +504,7 @@ async function handlePayTopup({
     }
 
     if (intent.status === "succeeded") {
+      alertSecondTopupPayment(intent, transactionId);
       console.log(
         `[CloudPayments:Pay][Topup] Intent ${intent.sessionId} already succeeded. Skipping.`
       );
@@ -550,6 +555,7 @@ async function handlePayTopup({
     });
 
     if (result === null) {
+      await alertSecondTopupPaymentById(intent.id, transactionId);
       console.log(
         `[CloudPayments:Pay][Topup] Intent ${intent.sessionId} was credited by a concurrent delivery. Skipping.`
       );

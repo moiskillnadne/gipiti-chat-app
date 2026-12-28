@@ -11,7 +11,7 @@ import {
  */
 const refreshRates = async (): Promise<object> => {
   const result = await refreshFxRates();
-  await alertIfFxRateStale();
+  await alertIfFxRateStale(new Date(), result.rejected);
 
   if (result.failed) {
     throw new CronFailureError(result.failureReason ?? "unknown", {

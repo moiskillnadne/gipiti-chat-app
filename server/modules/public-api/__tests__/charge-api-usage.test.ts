@@ -4,6 +4,7 @@ import {
   API_DEBT_LIMIT_MAJOR_UNITS,
   API_USAGE_MARKUP,
 } from "@/lib/billing/constants";
+import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 import { chargeUsage } from "@/server/modules/billing/balance";
 import {
   DEFAULT_LOOKUP_SCHEDULE,
@@ -11,6 +12,9 @@ import {
 } from "@/server/modules/public-api/charge-api-usage";
 import { mayTakeApiDebt } from "@/server/modules/subscription/may-take-api-debt";
 
+vi.mock("@/server/modules/alerts/send-ops-alert", () => ({
+  scheduleOpsAlert: vi.fn(),
+}));
 vi.mock("@/server/modules/billing/balance", () => ({ chargeUsage: vi.fn() }));
 vi.mock("@/server/db/connection", () => ({ db: {} }));
 vi.mock("@/server/modules/subscription/may-take-api-debt", () => ({
@@ -54,6 +58,26 @@ describe("settleApiRequest", () => {
     return Promise.resolve();
   });
   const lookupGeneration = vi.fn();
+
+  it("makes each lost charge without a generation id its own alert", async () => {
+    chargeUsageMock.mockRejectedValue(new Error("connection lost"));
+    vi.mocked(scheduleOpsAlert).mockClear();
+    const input = {
+      ...BASE,
+      generationId: null,
+      costUsd: 0.1,
+      gateway: { lookupGeneration },
+      holds: { release },
+    };
+
+    await settleApiRequest(input);
+    await settleApiRequest(input);
+
+    const [first, second] = vi
+      .mocked(scheduleOpsAlert)
+      .mock.calls.map(([alert]) => alert.dedupeId);
+    expect(first).not.toBe(second);
+  });
 
   beforeEach(() => {
     events.length = 0;
