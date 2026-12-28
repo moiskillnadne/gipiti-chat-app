@@ -5,10 +5,42 @@ on:
   pull_request:
     branches: [main, master]
 
+# A new push to a pull request cancels its previous run; runs on main are never cancelled.
+concurrency:
+  group: playwright-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  test:
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.detect.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Look for changes outside the documentation
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash scripts/ci/detect-code-changes.sh
+
+  shard:
+    name: Shard ${{ matrix.shard }}
+    needs: changes
+    # Runs unless the change is documentation only, also when the detection itself failed.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     timeout-minutes: 45
     runs-on: ubuntu-24.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # The number of shards is the length of this list.
+        shard: [1, 2, 3, 4]
 
     services:
       postgres:
@@ -70,23 +102,95 @@ jobs:
       - name: Run database migrations
         run: pnpm db:migrate
 
+      - name: Read the Playwright version
+        id: playwright-version
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      # Keyed by the Playwright version, which decides the browser build: a change of any
+      # other dependency no longer downloads the browser again.
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}
 
       - name: Install Playwright Browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium
 
+      # `list` prints each test with its duration, `blob` is what the `report` job merges.
+      # Not `pnpm test`: pnpm takes `--reporter` for itself and the script never sees it.
       - name: Run Playwright tests
-        run: pnpm test
+        env:
+          PLAYWRIGHT: "True"
+        run: >-
+          pnpm exec playwright test
+          --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          --reporter=list,blob
 
       - uses: actions/upload-artifact@v4
-        if: always() && !cancelled()
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: blob-report/
+          retention-days: 7
+          # "Re-run failed jobs" uploads under the same name again.
+          overwrite: true
+
+  report:
+    name: Merge test reports
+    needs: shard
+    if: ${{ !cancelled() && needs.shard.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download the shard reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: blob-report-*
+          path: all-blob-reports
+          merge-multiple: true
+      - name: Merge into one HTML report
+        run: pnpm exec playwright merge-reports --reporter=html ./all-blob-reports
+      - uses: actions/upload-artifact@v4
         with:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+          overwrite: true
+
+  # The one check branch protection requires. It must run always: GitHub counts a skipped
+  # required check as passed.
+  browser-tests:
+    name: browser-tests
+    needs: [changes, shard]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check the shards
+        env:
+          HAS_CODE_CHANGES: ${{ needs.changes.outputs.code }}
+          SHARDS_RESULT: ${{ needs.shard.result }}
+        run: |
+          echo "code changes: ${HAS_CODE_CHANGES:-unknown}, shards: ${SHARDS_RESULT}"
+          if [ "$SHARDS_RESULT" = "success" ]; then
+            exit 0
+          fi
+          if [ "$SHARDS_RESULT" = "skipped" ] && [ "$HAS_CODE_CHANGES" = "false" ]; then
+            echo "Only documentation changed, no browser tests to run."
+            exit 0
+          fi
+          echo "::error::The browser tests did not pass."
+          exit 1
