@@ -12,6 +12,9 @@ vi.mock("@/server/modules/alerts/send-ops-alert", () => ({
   scheduleOpsAlert: vi.fn(),
 }));
 vi.mock("@/server/db/connection", () => ({ db: {} }));
+vi.mock("@/server/webhooks/cloudpayments/referral-hook", () => ({
+  reconcileReferralAfterWebhook: vi.fn(),
+}));
 vi.mock("@/server/integrations/cloudpayments/cloudpayments-config", () => ({
   getCloudPaymentsConfig: () => ({ apiSecret: "secret" }),
 }));

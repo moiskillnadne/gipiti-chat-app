@@ -512,6 +512,20 @@
       "when": 1798454717000,
       "tag": "0072_integration_request",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798454777000,
+      "tag": "0073_referral_transaction_types",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798454837000,
+      "tag": "0074_referral",
+      "breakpoints": true
     }
   ]
 }

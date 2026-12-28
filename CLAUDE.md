@@ -77,6 +77,7 @@ change lives elsewhere (a screen, a route, a hook).
 | Chat turn (`POST /api/chat`), chat model lock, image fitting | `app/(chat)/api/chat/CLAUDE.md`, `server/modules/chat/CLAUDE.md` |
 | Models, providers, gateway catalog, model picker | `lib/ai/CLAUDE.md`, `server/integrations/ai-gateway/CLAUDE.md` |
 | Balance, charges, bonuses, subscription, turn budget | `server/modules/billing/CLAUDE.md`, `server/modules/subscription/CLAUDE.md` |
+| Referral program | `server/modules/referrals/CLAUDE.md` |
 | CloudPayments webhooks | `server/webhooks/cloudpayments/CLAUDE.md` |
 | Payment intents | `server/modules/payments/CLAUDE.md` |
 | Sign-in, sign-up, sessions, rate limits, client IP | `server/modules/auth/CLAUDE.md` |

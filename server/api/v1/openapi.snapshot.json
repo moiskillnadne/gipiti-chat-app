@@ -6917,7 +6917,7 @@
                             "description": "What a debt repayment moved from the subscription pool to the API debt; its `amount` is zero. Null for other rows."
                           },
                           "type": {
-                            "description": "One of: welcome, email_bonus, quiz_bonus, subscription_renewal, subscription_purchase, topup_purchase, usage_debit, refund, adjustment, debt_repayment. Clients must accept other values.",
+                            "description": "One of: welcome, email_bonus, quiz_bonus, subscription_renewal, subscription_purchase, topup_purchase, usage_debit, refund, adjustment, debt_repayment, referral_friend_bonus, referral_bonus. Clients must accept other values.",
                             "type": "string"
                           }
                         },

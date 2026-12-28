@@ -2342,6 +2342,9 @@
         "adjustment": "Корректировка",
         "subscription_end": "Подписка закончилась",
         "debt_repayment": "Погашение долга по API",
+        "referral_friend_bonus": "Бонус по приглашению",
+        "referral_friend_bonus_cancelled": "Бонус по приглашению отменён",
+        "referral_bonus": "Бонус за приглашение",
         "other": "Операция"
       },
       "kinds": {

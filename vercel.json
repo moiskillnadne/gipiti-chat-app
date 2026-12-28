@@ -17,6 +17,10 @@
       "schedule": "15 * * * *"
     },
     {
+      "path": "/api/cron/referral-rewards",
+      "schedule": "30 * * * *"
+    },
+    {
       "path": "/api/cron/memory",
       "schedule": "0/10 * * * *"
     },

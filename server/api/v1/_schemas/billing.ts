@@ -21,6 +21,8 @@ export const KNOWN_TRANSACTION_TYPES = [
   "refund",
   "adjustment",
   "debt_repayment",
+  "referral_friend_bonus",
+  "referral_bonus",
 ] as const;
 
 export const KNOWN_BALANCE_POOLS = ["subscription", "topup"] as const;

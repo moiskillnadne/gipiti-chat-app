@@ -360,7 +360,9 @@ export async function creditBalance(
       | "email_bonus"
       | "topup_purchase"
       | "refund"
-      | "adjustment";
+      | "adjustment"
+      | "referral_friend_bonus"
+      | "referral_bonus";
     referenceType?: string;
     referenceId?: string;
     description?: string;

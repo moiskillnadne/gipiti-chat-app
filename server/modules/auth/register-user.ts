@@ -2,11 +2,14 @@ import type { UtmData } from "@/lib/utm/constants";
 import { isSignupEnabled } from "@/server/flags";
 import { TRUSTED_PROXY_IPS, toRateLimitIpKey } from "@/server/http/client-ip";
 import { checkRegisterRateLimit } from "@/server/http/rate-limit";
+import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safely";
+import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 import { type Account, toAccount } from "@/server/modules/auth/account";
 import { isDisposableEmail } from "@/server/modules/auth/disposable-email-domains";
 import { isAcceptablePassword } from "@/server/modules/auth/password-policy";
 import type { RegistrationGeo } from "@/server/modules/auth/registration-geo";
 import type { SignupSignals } from "@/server/modules/auth/signup-bonus-policy";
+import { recordReferral } from "@/server/modules/referrals/record-referral";
 import {
   createUser,
   createUserWithDeferredWelcomeGrant,
@@ -33,6 +36,8 @@ export type RegisterUserInput = {
    * platform at all, as opposed to none, defers the grant.
    */
   signupPlatform?: SignupPlatform;
+  /** The code of the referral link the visitor came through (website only). */
+  referralCode?: string | null;
 };
 
 export type RegisterUserResult =
@@ -73,6 +78,31 @@ const buildSignupSignals = (
 };
 
 /**
+ * The account already exists, so a failure here only loses the referral. No
+ * retry can find it again (the code is stored nowhere else), so the owner is
+ * told.
+ */
+const recordReferralSafely = async (
+  friendUserId: string,
+  referralCode: string
+): Promise<void> => {
+  try {
+    await recordReferral({ friendUserId, referralCode });
+  } catch (error) {
+    const failure = describeErrorSafely(error);
+    console.error("[referral] could not record", { friendUserId, ...failure });
+    scheduleOpsAlert({
+      key: "referral-record-failed",
+      dedupeId: friendUserId,
+      title: "Приглашение не записано при регистрации",
+      message:
+        "Аккаунт создан, а связь с пригласившим не сохранилась, и сама она не восстановится: ни друг, ни пригласивший бонус не получат. Если пригласивший напишет в поддержку, начислите вручную.",
+      details: { userId: friendUserId, ...failure },
+    });
+  }
+};
+
+/**
  * Creates an account. The checks run in this order: the sign-up flag, the
  * password rule, the per-address limit, the throwaway-mailbox list, an
  * existing account.
@@ -88,6 +118,7 @@ export const registerUser = async ({
   geo,
   deviceId = null,
   signupPlatform,
+  referralCode = null,
 }: RegisterUserInput): Promise<RegisterUserResult> => {
   // Sign-up can be switched off remotely.
   if (!(await isSignupEnabled())) {
@@ -129,6 +160,10 @@ export const registerUser = async ({
             signupPlatform,
             signals,
           });
+
+    if (referralCode !== null) {
+      await recordReferralSafely(user.id, referralCode);
+    }
 
     return { status: "registered", account: toAccount(user) };
   } catch (error) {
