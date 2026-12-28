@@ -18,7 +18,7 @@ import {
   PUBLIC_API_KEY_LIMIT,
 } from "@/lib/api-docs/public-api-limits";
 import { API_TURN_SLOT_LIMIT } from "@/lib/billing/constants";
-import { getTranslations } from "@/lib/i18n/translate";
+import { getTranslations } from "@/lib/i18n/server-translate";
 import { SectionHeader } from "../../_components/section-header";
 import { requireAccountAccess } from "../../_lib/require-account-access";
 

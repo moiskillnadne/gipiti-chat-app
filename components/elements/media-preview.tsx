@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useBlobReadUrl } from "@/contexts/blob-read-context";
+import { useImageLoading } from "@/contexts/image-loading-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { parseAspectRatio } from "@/lib/media/aspect-ratio";
 import { cn } from "@/lib/utils";
@@ -364,6 +365,7 @@ const DoneCard = ({
 }) => {
   const t = useTranslations("chat.media");
   const toReadUrl = useBlobReadUrl();
+  const imageLoading = useImageLoading();
   return (
     <div className={cn(CARD_FRAME, shape.isPortrait && CARD_FRAME_PORTRAIT)}>
       <div className={MEDIA_AREA} style={shape.mediaStyle}>
@@ -381,6 +383,8 @@ const DoneCard = ({
               <img
                 alt={prompt ?? ""}
                 className="size-full object-cover"
+                decoding="async"
+                loading={imageLoading}
                 src={toReadUrl(url)}
               />
             </button>

@@ -2,7 +2,11 @@ import { createORPCClient } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { OpenAPILink } from "@orpc/openapi-client/fetch";
 
-import { V1_PREFIX, v1Contract } from "@/client/shared/api/contract";
+import {
+  V1_PREFIX,
+  type v1Contract,
+  v1Routes,
+} from "@/client/shared/api/contract";
 
 export type ApiClient = ContractRouterClient<typeof v1Contract>;
 
@@ -32,7 +36,7 @@ const resolveBaseUrl = (): string => {
  *   a page opened before a deploy must tolerate fields added later.
  */
 export const api: ApiClient = createORPCClient<ApiClient>(
-  new OpenAPILink(v1Contract, {
+  new OpenAPILink(v1Routes, {
     url: resolveBaseUrl,
     // The link binds `globalThis.fetch` when it is built. Looking it up on each
     // call keeps later replacements of `fetch` (a polyfill, a test stub) working.

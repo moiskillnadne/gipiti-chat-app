@@ -7,7 +7,7 @@ import {
 } from "@/lib/api-docs/code-snippets";
 import { deriveCursorBaseUrl } from "@/lib/api-docs/cursor-base-url";
 import { ERROR_ROWS } from "@/lib/api-docs/error-rows";
-import messages from "@/messages/ru.json" with { type: "json" };
+import messages from "@/messages/ru.server.json" with { type: "json" };
 import { PUBLIC_API_ERRORS } from "@/server/modules/public-api/errors";
 import { groupModelsByProvider } from "../group-models-by-provider";
 

@@ -1,5 +1,6 @@
 /**
- * Regenerate the committed OpenAPI document of `/api/v1`:
+ * Regenerate the committed OpenAPI document of `/api/v1` and the routing part
+ * of the contract that the browser ships (`client/shared/api/`):
  *
  *   pnpm api:spec
  *
@@ -19,6 +20,10 @@ import {
   V1_VERSION,
   v1Contract,
 } from "@/server/api/v1/contract";
+import {
+  CLIENT_CONTRACT_PATH,
+  serializeClientContract,
+} from "./lib/build-client-contract";
 
 const SNAPSHOT_PATH = "server/api/v1/openapi.snapshot.json";
 
@@ -32,6 +37,8 @@ const run = async (): Promise<void> => {
 
   writeFileSync(SNAPSHOT_PATH, serializeOpenApiDocument(document));
   console.log(`Wrote ${SNAPSHOT_PATH}`);
+  writeFileSync(CLIENT_CONTRACT_PATH, serializeClientContract());
+  console.log(`Wrote ${CLIENT_CONTRACT_PATH}`);
 };
 
 run().catch((error: unknown) => {

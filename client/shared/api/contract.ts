@@ -1,8 +1,19 @@
 /**
  * The one file in `client/` that may import `server/` (rule
- * `CLIENT_CONTRACT_BRIDGE` in `tests/architecture/rules.ts`). The v1 contract
- * holds shapes only (`zod` and `@orpc/contract`), so no server code reaches the
- * browser through it.
+ * `CLIENT_CONTRACT_BRIDGE` in `tests/architecture/rules.ts`), and only for its
+ * types. The contract's schemas stay on the server: the browser gets the
+ * method and path of each procedure from `contract.generated.json`, written by
+ * `pnpm api:spec`.
  */
-// biome-ignore lint/performance/noBarrelFile: this file exists to be the one bridge
-export { V1_PREFIX, v1Contract } from "@/server/api/v1/contract";
+import type { v1Contract } from "@/server/api/v1/contract";
+import generated from "./contract.generated.json" with { type: "json" };
+
+export type { v1Contract } from "@/server/api/v1/contract";
+
+export const V1_PREFIX: string = generated.prefix;
+
+/**
+ * The contract without its schemas. Typed as the whole contract so the client
+ * keeps its types; only what the link reads is there at run time.
+ */
+export const v1Routes = generated.router as unknown as typeof v1Contract;

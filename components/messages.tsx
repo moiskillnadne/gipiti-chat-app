@@ -1,5 +1,4 @@
 import type { UseChatHelpers } from "@ai-sdk/react";
-import equal from "fast-deep-equal";
 import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { ArrowDownIcon } from "lucide-react";
 import { memo, useEffect } from "react";
@@ -7,7 +6,9 @@ import type { VoteDto } from "@/client/shared/api/types";
 import { ExternalImagesProvider } from "@/contexts/external-images-context";
 import { useModel } from "@/contexts/model-context";
 import { useMessages } from "@/hooks/use-messages";
+import { useStableCallback } from "@/hooks/use-stable-callback";
 import { resolveScrollBehavior } from "@/lib/dom/scroll-behavior";
+import { whenIdle } from "@/lib/dom/when-idle";
 import { hasIntegrationData } from "@/lib/messages/integration-data";
 import type { ChatMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -15,6 +16,7 @@ import { ChatErrorRow, type InlineChatError } from "./chat-error-row";
 import type { ReconnectSource } from "./chat-reconnect";
 import { ChatReconnectNotice } from "./chat-reconnect-notice";
 import { Conversation, ConversationContent } from "./elements/conversation";
+import { preloadResponse } from "./elements/response-loader";
 import { Greeting } from "./greeting";
 import { PreviewMessage, ThinkingMessage } from "./message";
 
@@ -41,15 +43,18 @@ function PureMessages({
   votes,
   messages,
   setMessages,
-  regenerate,
+  regenerate: latestRegenerate,
   isReadonly,
-  onStop,
+  onStop: latestOnStop,
   inlineError,
   isRetrying,
   onRetry,
   reconnectSource,
 }: MessagesProps) {
   const isReconnecting = reconnectSource !== null;
+  // Both are rebuilt while an answer streams; the messages get one identity.
+  const regenerate = useStableCallback(latestRegenerate);
+  const onStop = useStableCallback(latestOnStop);
   const { currentModelId } = useModel();
   const {
     containerRef: messagesContainerRef,
@@ -69,6 +74,9 @@ function PureMessages({
   );
 
   const shouldReduceMotion = useReducedMotion();
+
+  // The first answer must not wait for the renderer.
+  useEffect(() => whenIdle(preloadResponse), []);
 
   useEffect(() => {
     if (status === "submitted") {
@@ -128,6 +136,7 @@ function PureMessages({
                     isBusy={isReconnecting}
                     isLastAssistantMessage={index === lastAssistantMessageIndex}
                     isLoading={isLoading}
+                    isNewestMessage={index === messages.length - 1}
                     isReadonly={isReadonly}
                     key={message.id}
                     message={message}
@@ -191,21 +200,4 @@ function PureMessages({
   );
 }
 
-export const Messages = memo(PureMessages, (prevProps, nextProps) => {
-  if (prevProps.status !== nextProps.status) {
-    return false;
-  }
-  if (prevProps.messages.length !== nextProps.messages.length) {
-    return false;
-  }
-  if (!equal(prevProps.messages, nextProps.messages)) {
-    return false;
-  }
-  if (!equal(prevProps.votes, nextProps.votes)) {
-    return false;
-  }
-  if (prevProps.regenerate !== nextProps.regenerate) {
-    return false;
-  }
-  return false;
-});
+export const Messages = memo(PureMessages);

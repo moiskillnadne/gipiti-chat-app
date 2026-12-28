@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { Chat } from "@/components/chat";
+import { WithResponseRenderer } from "@/components/elements/with-response-renderer";
 import { ChatProjectProvider } from "@/contexts/chat-project-context";
 import { ModelProvider } from "@/contexts/model-context";
 import {
@@ -90,13 +91,15 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
         initialProjectId={chat.projectId}
         isStored
       >
-        <Chat
-          autoResume={true}
-          id={chat.id}
-          initialLastContext={chat.lastContext ?? undefined}
-          initialMessages={uiMessages}
-          isReadonly={session?.user?.id !== chat.userId}
-        />
+        <WithResponseRenderer>
+          <Chat
+            autoResume={true}
+            id={chat.id}
+            initialLastContext={chat.lastContext ?? undefined}
+            initialMessages={uiMessages}
+            isReadonly={session?.user?.id !== chat.userId}
+          />
+        </WithResponseRenderer>
       </ChatProjectProvider>
     </ModelProvider>
   );

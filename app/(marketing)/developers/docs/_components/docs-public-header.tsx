@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { getTranslations } from "@/lib/i18n/translate";
+import { getTranslations } from "@/lib/i18n/server-translate";
 import { DEVELOPERS_PATH } from "@/lib/marketing/developers-config";
 import { API_KEYS_PAGE_PATH } from "@/lib/marketing/developers-content";
 

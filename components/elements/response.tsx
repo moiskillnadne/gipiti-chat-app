@@ -18,7 +18,7 @@ import {
   NO_DIAGRAM_REHYPE_PLUGINS,
 } from "./message-markup-plugins";
 
-type ResponseProps = Omit<
+export type ResponseProps = Omit<
   ComponentProps<typeof Streamdown>,
   "rehypePlugins" | "remarkPlugins"
 >;
@@ -162,6 +162,9 @@ const MarkdownImage = ({
     <img
       alt={alt ?? ""}
       className={imageClassName}
+      // Not lazy: the size is unknown, and a picture that loads late makes
+      // every scroll to the bottom stop short.
+      decoding="async"
       src={toReadUrl(src)}
       {...props}
     />
