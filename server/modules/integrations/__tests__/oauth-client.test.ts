@@ -241,3 +241,121 @@ describe("exchangeCode", () => {
     expect(String(failure)).not.toMatch(SECRET_PATTERN);
   });
 });
+
+describe("null in an answer", () => {
+  const flow = {
+    codeVerifier: "verifier",
+    client: { clientId: "id" },
+    server: {
+      issuer: "https://mcp.linear.app",
+      authorizationEndpoint: "https://mcp.linear.app/authorize",
+      tokenEndpoint: "https://mcp.linear.app/token",
+    },
+  };
+
+  it("is an absent revocation endpoint in the metadata", async () => {
+    fetchMock
+      .mockResolvedValueOnce(answer({ ...METADATA, revocation_endpoint: null }))
+      .mockResolvedValueOnce(answer({ client_id: "registered" }, 201));
+
+    const started = await beginOAuthFlow(getIntegrationProvider("linear"));
+
+    expect(started.flow.server.revocationEndpoint).toBeUndefined();
+  });
+
+  it("is an absent secret in the registration", async () => {
+    fetchMock
+      .mockResolvedValueOnce(answer(METADATA))
+      .mockResolvedValueOnce(
+        answer({ client_id: "registered", client_secret: null }, 201)
+      );
+
+    const started = await beginOAuthFlow(getIntegrationProvider("linear"));
+
+    expect(started.flow.client).toEqual({ clientId: "registered" });
+  });
+
+  it("is an absent value in the tokens", async () => {
+    fetchMock.mockResolvedValueOnce(
+      answer({
+        access_token: "access",
+        refresh_token: null,
+        expires_in: null,
+        scope: null,
+        id_token: null,
+      })
+    );
+
+    const tokens = await exchangeCode(
+      getIntegrationProvider("linear"),
+      flow,
+      "code"
+    );
+
+    expect(tokens).toEqual({
+      accessToken: "access",
+      refreshToken: undefined,
+      expiresAt: null,
+      grantedScopes: null,
+      accountLabel: null,
+    });
+  });
+
+  it.each([0, -1, "0"])(
+    "states no expiry with expires_in %j",
+    async (value) => {
+      fetchMock.mockResolvedValueOnce(
+        answer({ access_token: "access", expires_in: value })
+      );
+
+      const tokens = await exchangeCode(
+        getIntegrationProvider("linear"),
+        flow,
+        "code"
+      );
+
+      expect(tokens.expiresAt).toBeNull();
+    }
+  );
+});
+
+describe("what a failure keeps of the answer", () => {
+  it("names the step, the status and the short error identifier", async () => {
+    fetchMock.mockResolvedValueOnce(answer(METADATA)).mockResolvedValueOnce(
+      answer(
+        {
+          error: "invalid_redirect_uri",
+          error_description: "secret description",
+        },
+        400
+      )
+    );
+
+    const failure = await beginOAuthFlow(
+      getIntegrationProvider("linear")
+    ).catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({
+      step: "registration",
+      status: 400,
+      oauthError: "invalid_redirect_uri",
+    });
+    expect(JSON.stringify(failure)).not.toContain("secret description");
+    expect(String(failure)).not.toContain("secret description");
+  });
+
+  it.each(["Secret-Token-123", "a secret sentence", "x".repeat(65)])(
+    "drops an error value that is no identifier: %s",
+    async (value) => {
+      fetchMock.mockResolvedValueOnce(answer({ error: value }, 500));
+
+      const failure = await beginOAuthFlow(
+        getIntegrationProvider("linear")
+      ).catch((error: unknown) => error);
+
+      expect(failure).toMatchObject({ step: "metadata", status: 500 });
+      expect((failure as OAuthRequestError).oauthError).toBeUndefined();
+      expect(JSON.stringify(failure)).not.toContain(value);
+    }
+  );
+});
