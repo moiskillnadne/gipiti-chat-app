@@ -87,6 +87,13 @@ vi.mock("@/server/db/connection", () => ({
 
 import { GET } from "../route";
 
+const NO_DELETIONS = {
+  deletedCount: 0,
+  keptCount: 0,
+  failedCount: 0,
+  givenUpCount: 0,
+  isStoreDown: false,
+};
 const CRON_SECRET = "test-cron-secret";
 const CRON_URL = "https://example.test/api/cron/cleanup-payment-intents";
 
@@ -121,9 +128,37 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
       .mockResolvedValue({ deleted: 6, skipped: 1 });
     deleteVoiceSessionsMock.mockReset().mockResolvedValue(7);
     envState.isProductionDeployment = true;
-    deleteQueuedBlobsMock
-      .mockReset()
-      .mockResolvedValue({ deletedCount: 0, keptCount: 0, failedCount: 0 });
+    deleteQueuedBlobsMock.mockReset().mockResolvedValue(NO_DELETIONS);
+  });
+
+  it.each([
+    ["an ordinary retry", { failedCount: 1 }, undefined],
+    ["rows given up", { failedCount: 3, givenUpCount: 2 }, 2],
+    [
+      "a store that refuses everything",
+      { failedCount: 3, isStoreDown: true },
+      3,
+    ],
+  ])("counts %s of the queued files", async (_case, change, expected) => {
+    // Arrange
+    deleteQueuedBlobsMock.mockResolvedValue({ ...NO_DELETIONS, ...change });
+
+    // Act
+    const response = await callCron(`Bearer ${CRON_SECRET}`);
+
+    // Assert
+    expect((await response.json()).failedCount).toBe(expected);
+  });
+
+  it("counts a queue step that threw as one failure", async () => {
+    // Arrange
+    deleteQueuedBlobsMock.mockRejectedValue(new Error("database down"));
+
+    // Act
+    const response = await callCron(`Bearer ${CRON_SECRET}`);
+
+    // Assert
+    expect(await response.json()).toMatchObject({ failedCount: 1 });
   });
 
   it("leaves the queued files alone outside production", async () => {

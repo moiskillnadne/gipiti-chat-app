@@ -44,8 +44,12 @@ export type DeleteQueuedBlobsResult = {
   deletedCount: number;
   /** Rows dropped with nothing deleted: still referred to, or not the user's. */
   keptCount: number;
-  /** Rows whose files the store refused to delete in this run. */
+  /** Rows whose files were not deleted in this run and are kept. */
   failedCount: number;
+  /** Failed rows that had their last attempt and will not be tried again. */
+  givenUpCount: number;
+  /** The store refused everything it was asked to delete. */
+  isStoreDown: boolean;
 };
 
 type ClassifiedDeletion = ClaimedBlobDeletion & { ownership: BlobOwnership };
@@ -84,11 +88,14 @@ const classify = async (
   }));
 };
 
-/** Keeps the rows for a later run, each with a delay that doubles. */
+/**
+ * Keeps the rows for a later run, each with a delay that doubles. Returns how
+ * many of them had their last attempt.
+ */
 const postponeFailed = async (
   rows: ClaimedBlobDeletion[],
   { error, run }: { error: unknown; run: Run }
-): Promise<void> => {
+): Promise<number> => {
   const lastError = (error instanceof Error ? error.name : "unknown").slice(
     0,
     64
@@ -110,6 +117,8 @@ const postponeFailed = async (
     `${LOG_PREFIX} ${rows.length} files were not deleted, ${givenUpCount} given up:`,
     error
   );
+
+  return givenUpCount;
 };
 
 /** Back to the queue untried, for the next run. */
@@ -124,7 +133,11 @@ const release = async (
   });
 };
 
-type Selection = { deletable: ClassifiedDeletion[]; failedCount: number };
+type Selection = {
+  deletable: ClassifiedDeletion[];
+  failedCount: number;
+  givenUpCount: number;
+};
 
 /**
  * The rows whose files may go: owned by the user (or by nobody known) and
@@ -140,7 +153,11 @@ const selectDeletable = async (
     rows.filter(({ ownership }) => ownership !== "foreign"),
     ({ ownership, userId }) => (ownership === "proven" ? userId : null)
   );
-  const selection: Selection = { deletable: [], failedCount: 0 };
+  const selection: Selection = {
+    deletable: [],
+    failedCount: 0,
+    givenUpCount: 0,
+  };
   for (const [userId, scopeRows] of scopes) {
     try {
       const candidates = scopeRows
@@ -164,7 +181,10 @@ const selectDeletable = async (
           .map(({ row }) => row)
       );
     } catch (error) {
-      await postponeFailed(scopeRows, { error, run });
+      selection.givenUpCount += await postponeFailed(scopeRows, {
+        error,
+        run,
+      });
       selection.failedCount += scopeRows.length;
     }
   }
@@ -195,7 +215,16 @@ const removeDeleted = async (
 type Deletion = {
   deletedCount: number;
   failedCount: number;
-  isStoreDown: boolean;
+  givenUpCount: number;
+  /** Too many failures in a row: the run ends. */
+  shouldStop: boolean;
+};
+
+const NOTHING: Deletion = {
+  deletedCount: 0,
+  failedCount: 0,
+  givenUpCount: 0,
+  shouldStop: false,
 };
 
 /**
@@ -206,18 +235,17 @@ const deleteOneByOne = async (
   rows: ClassifiedDeletion[],
   run: Run
 ): Promise<Deletion> => {
-  const result = { deletedCount: 0, failedCount: 0, isStoreDown: false };
+  const result = { ...NOTHING };
   let failuresInARow = 0;
   for (const [index, row] of rows.entries()) {
     if (failuresInARow >= MAX_FAILURES_IN_A_ROW || isOutOfTime(run)) {
       await release(rows.slice(index), run);
-      result.isStoreDown = failuresInARow >= MAX_FAILURES_IN_A_ROW;
       break;
     }
     try {
       await deleteBlobsByUrls(listDeletionTargets(row.url));
     } catch (error) {
-      await postponeFailed([row], { error, run });
+      result.givenUpCount += await postponeFailed([row], { error, run });
       result.failedCount += 1;
       failuresInARow += 1;
       continue;
@@ -227,7 +255,10 @@ const deleteOneByOne = async (
     failuresInARow = 0;
   }
 
-  return result;
+  return {
+    ...result,
+    shouldStop: failuresInARow >= MAX_FAILURES_IN_A_ROW,
+  };
 };
 
 const deleteRows = async (
@@ -235,7 +266,7 @@ const deleteRows = async (
   run: Run
 ): Promise<Deletion> => {
   if (rows.length === 0) {
-    return { deletedCount: 0, failedCount: 0, isStoreDown: false };
+    return NOTHING;
   }
   try {
     await deleteBlobsByUrls(
@@ -247,7 +278,7 @@ const deleteRows = async (
   }
   await removeDeleted(rows, run);
 
-  return { deletedCount: rows.length, failedCount: 0, isStoreDown: false };
+  return { ...NOTHING, deletedCount: rows.length };
 };
 
 /**
@@ -258,7 +289,16 @@ const deleteRows = async (
 export const deleteQueuedBlobs = async (
   now: Date
 ): Promise<DeleteQueuedBlobsResult> => {
-  const result = { deletedCount: 0, keptCount: 0, failedCount: 0 };
+  const result: DeleteQueuedBlobsResult = {
+    deletedCount: 0,
+    keptCount: 0,
+    failedCount: 0,
+    givenUpCount: 0,
+    isStoreDown: false,
+  };
+  /** Rows the store refused, apart from those a reference search failed on. */
+  let refusedCount = 0;
+  let hasStopped = false;
   const storeHost = resolveOwnBlobHost();
   if (!storeHost) {
     console.warn(`${LOG_PREFIX} no Blob store is configured`);
@@ -270,7 +310,7 @@ export const deleteQueuedBlobs = async (
     leaseUntil: new Date(now.getTime() + CLAIM_LEASE_MS),
     startedAt: Date.now(),
   };
-  while (!isOutOfTime(run)) {
+  while (!(hasStopped || isOutOfTime(run))) {
     const claimed = await claimBlobDeletions({
       now,
       leaseUntil: run.leaseUntil,
@@ -289,7 +329,8 @@ export const deleteQueuedBlobs = async (
     const overflowIds = new Set(overflow.map(({ id }) => id));
     const handled = classified.filter(({ id }) => !overflowIds.has(id));
 
-    const { deletable, failedCount } = await selectDeletable(handled, run);
+    const selection = await selectDeletable(handled, run);
+    const { deletable, failedCount } = selection;
     const deletableIds = new Set(deletable.map(({ id }) => id));
     const keptIds = handled
       .filter(({ id }) => !deletableIds.has(id))
@@ -300,10 +341,15 @@ export const deleteQueuedBlobs = async (
     result.keptCount += keptIds.length - failedCount;
     result.deletedCount += deletion.deletedCount;
     result.failedCount += failedCount + deletion.failedCount;
-    if (deletion.isStoreDown) {
-      break;
-    }
+    result.givenUpCount += selection.givenUpCount + deletion.givenUpCount;
+    refusedCount += deletion.failedCount;
+    hasStopped = deletion.shouldStop;
   }
+
+  // One refusal is an ordinary retry. Two with nothing deleted, or enough in
+  // a row to stop, is the store refusing everything.
+  result.isStoreDown =
+    hasStopped || (result.deletedCount === 0 && refusedCount >= 2);
 
   return result;
 };

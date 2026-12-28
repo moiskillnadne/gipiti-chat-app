@@ -180,7 +180,11 @@ describe("deleting a chat", () => {
 
       // Assert
       expect(early.deletedCount).toBe(0);
-      expect(due).toEqual({ deletedCount: 1, keptCount: 0, failedCount: 0 });
+      expect(due).toMatchObject({
+        deletedCount: 1,
+        keptCount: 0,
+        failedCount: 0,
+      });
       expect(exists(url)).toBe(false);
       expect(await queuedUrls(userId)).toEqual([]);
     }
@@ -246,7 +250,11 @@ describe("deleting a chat", () => {
     const result = await deleteQueuedBlobs(later());
 
     // Assert
-    expect(result).toEqual({ deletedCount: 0, keptCount: 1, failedCount: 0 });
+    expect(result).toMatchObject({
+      deletedCount: 0,
+      keptCount: 1,
+      failedCount: 0,
+    });
     expect(exists(url)).toBe(true);
     expect(await queuedUrls(userId)).toEqual([]);
   });
@@ -478,7 +486,12 @@ describe("a URL that could poison the queue", () => {
 
     const result = await deleteQueuedBlobs(later());
 
-    expect(result).toEqual({ deletedCount: 2, keptCount: 0, failedCount: 1 });
+    expect(result).toMatchObject({
+      deletedCount: 2,
+      failedCount: 1,
+      givenUpCount: 0,
+      isStoreDown: false,
+    });
     expect(urls.filter(exists)).toHaveLength(1);
   });
 
@@ -647,7 +660,7 @@ describe("a store failure", () => {
     const tooSoon = await deleteQueuedBlobs(later(2.5));
     const retried = await deleteQueuedBlobs(later(4));
 
-    expect(failed.failedCount).toBe(1);
+    expect(failed).toMatchObject({ failedCount: 1, isStoreDown: false });
     expect(tooSoon.deletedCount).toBe(0);
     expect(retried.deletedCount).toBe(1);
     expect(exists(url)).toBe(false);
@@ -660,12 +673,30 @@ describe("a store failure", () => {
     // The batch, then the single delete.
     store.failNextCalls(2);
 
-    await deleteQueuedBlobs(later(2));
+    const last = await deleteQueuedBlobs(later(2));
     const afterwards = await deleteQueuedBlobs(later(24 * 30));
 
+    expect(last.givenUpCount).toBe(1);
     expect(afterwards.deletedCount).toBe(0);
     expect(exists(url)).toBe(true);
     expect(await queuedUrls(userId)).toEqual([url]);
+  });
+});
+
+describe("a store that refuses everything", () => {
+  it("is reported as down", async () => {
+    const userId = await newUser();
+    const chatId = await seedChat(userId);
+    await seedMessage(chatId, [
+      filePart(newUpload(userId)),
+      filePart(newUpload(userId)),
+    ]);
+    await deleteChatForUser({ userId, chatId });
+    store.failNextCalls(100);
+
+    const result = await deleteQueuedBlobs(later());
+
+    expect(result).toMatchObject({ failedCount: 2, isStoreDown: true });
   });
 });
 

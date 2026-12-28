@@ -134,6 +134,20 @@ const cleanupStaleUploadsSafely = async (
 };
 
 /**
+ * What of the queue is worth an alert: not an ordinary retry, only rows given
+ * up, a store that refuses everything, or a step that threw.
+ */
+const countAlertableDeletions = (
+  result: DeleteQueuedBlobsResult | null
+): number => {
+  if (!result) {
+    return isProductionDeployment ? 1 : 0;
+  }
+
+  return result.isStoreDown ? result.failedCount : result.givenUpCount;
+};
+
+/**
  * Deletes the queued files of deleted chats and projects; reported alike. On
  * production only: a preview has a copy of production's rows and may hold the
  * same store token, so its queue names files production still shows.
@@ -193,11 +207,10 @@ const cleanupPaymentIntents = async (): Promise<object> => {
   const staleUploads = await cleanupStaleUploadsSafely(now);
   const deletedVoiceSessions = await deleteOldVoiceSessionsSafely(now);
   const queuedBlobs = await deleteQueuedBlobsSafely(now);
-  const failedCount = [
-    deletedAuthRecords,
-    staleUploads,
-    deletedVoiceSessions,
-  ].filter((result) => result === null).length;
+  const failedCount =
+    [deletedAuthRecords, staleUploads, deletedVoiceSessions].filter(
+      (result) => result === null
+    ).length + countAlertableDeletions(queuedBlobs);
 
   console.log(
     `${LOG_PREFIX} Marked ${expired} overdue pending intents as expired, deleted ${deleted} unpaid expired or failed intents older than ${UNPAID_INTENT_RETENTION_DAYS} days`
