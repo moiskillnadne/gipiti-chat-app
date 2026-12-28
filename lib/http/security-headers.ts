@@ -6,15 +6,32 @@
  * redirects) and no `X-Frame-Options`, which would stop Webvisor.
  */
 
-/** Yandex Metrika's Webvisor replays a visit inside a frame; Vercel's toolbar. */
+/**
+ * Yandex Metrika's Webvisor replays a visit inside a frame. Its addresses, as
+ * listed in Metrika's help on installing the counter with a CSP.
+ */
+const YANDEX_HOSTS = [
+  ...["by", "com", "com.tr", "kz", "ru"].flatMap((zone) => [
+    `analytics.yandex.${zone}`,
+    `metr.yandex.${zone}`,
+    `metrica.yandex.${zone}`,
+    `metrika.yandex.${zone}`,
+  ]),
+  "metrika.yandex.uz",
+  "metrica.yandex",
+  "metrika.yandex",
+  "metrica.ya.ru",
+  "metrika.ya.ru",
+];
+
 const FRAME_ANCESTORS = [
   "'self'",
-  "https://metrika.yandex.ru",
+  ...YANDEX_HOSTS.map((host) => `https://${host}`),
   "https://*.metrika.yandex.ru",
-  "https://metrika.yandex.com",
   "https://*.metrika.yandex.com",
   "https://webvisor.com",
   "https://*.webvisor.com",
+  // Vercel's toolbar.
   "https://vercel.com",
   "https://vercel.live",
 ];
@@ -46,5 +63,11 @@ export const SECURITY_HEADER_RULES: HeaderRule[] = [
     headers: [
       { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY },
     ],
+  },
+  // The address of this one holds a one-time code. A later rule wins, and the
+  // one above would otherwise replace what the route itself sets.
+  {
+    source: "/api/integrations/callback",
+    headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
   },
 ];

@@ -8,12 +8,21 @@ const readHeader = (key: string): string | undefined =>
   headers.find((header) => header.key === key)?.value;
 
 describe("SECURITY_HEADER_RULES", () => {
-  it("should set each header once", () => {
-    expect(headers.map((header) => header.key)).toEqual([
-      "X-Content-Type-Options",
-      "Referrer-Policy",
-      "Content-Security-Policy",
-    ]);
+  it("should keep the integration callback's address to itself", () => {
+    expect(SECURITY_HEADER_RULES.at(-1)).toEqual({
+      source: "/api/integrations/callback",
+      headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+    });
+  });
+
+  it.each([
+    "https://metrika.yandex.ru",
+    "https://metrika.yandex.com",
+    "https://metrica.yandex.com",
+    "https://metrica.yandex.ru",
+    "https://metrika.ya.ru",
+  ])("should let %s frame a page", (host) => {
+    expect(readHeader("Content-Security-Policy")?.split(" ")).toContain(host);
   });
 
   it("should stop sniffing and trim the referrer", () => {

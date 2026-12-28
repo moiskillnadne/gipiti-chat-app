@@ -9,6 +9,7 @@ import {
 } from "@/contexts/external-images-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
+import { hideReasoning } from "./hide-reasoning";
 import { useMediaLightbox } from "./media-lightbox-provider";
 import {
   ARTICLE_REHYPE_PLUGINS,
@@ -187,8 +188,22 @@ const MarkdownImage = ({
   );
 };
 
+/**
+ * A diagram is drawn inside a sandboxed frame, so that the styles it declares
+ * stay in it.
+ */
+const MERMAID_CONFIG: ResponseProps["mermaidConfig"] = {
+  securityLevel: "sandbox",
+};
+
 export const Response = memo(
-  ({ className, components, isVideoAllowed, ...props }: ResponseProps) => {
+  ({
+    children,
+    className,
+    components,
+    isVideoAllowed,
+    ...props
+  }: ResponseProps) => {
     const areExternalImagesBlocked = useAreExternalImagesBlocked();
     let rehypePlugins = isVideoAllowed
       ? ARTICLE_REHYPE_PLUGINS
@@ -214,9 +229,12 @@ export const Response = memo(
         }
         defaultOrigin="https://app"
         {...props}
+        mermaidConfig={MERMAID_CONFIG}
         rehypePlugins={rehypePlugins}
         remarkPlugins={MESSAGE_REMARK_PLUGINS}
-      />
+      >
+        {typeof children === "string" ? hideReasoning(children) : children}
+      </Streamdown>
     );
   },
   (prevProps, nextProps) => prevProps.children === nextProps.children

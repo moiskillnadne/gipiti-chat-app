@@ -127,6 +127,7 @@
       "pptxgenjs@4.0.1": "patches/pptxgenjs@4.0.1.patch"
     },
     "overrides": {
+      "streamdown>mermaid": "^11.16.1",
       "@vercel/blob>undici": "^6.29.1",
       "browserslist@4": "^4.28.7",
       "cross-spawn@7": "^7.1.1",

@@ -1,0 +1,106 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, type Page, test } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { chat, message, user } from "@/server/db/schema";
+import {
+  PLAN_CODE_PREFIX,
+  removeAccount,
+  seedAccount,
+  signIn,
+  withDatabase,
+} from "./helpers/billing-seed";
+
+const POPUPS_TOKEN = /allow-popups/;
+const SCRIPTS_TOKEN = /allow-scripts/;
+
+let email = "";
+let planCode = "";
+
+test.beforeEach(() => {
+  const runToken = randomUUID().slice(0, 8);
+  email = `e2e-billing-render-${runToken}@example.com`;
+  planCode = `${PLAN_CODE_PREFIX}${runToken}`;
+});
+
+test.afterEach(async () => {
+  await removeAccount(email, planCode);
+});
+
+/** Signs in and opens a chat whose one answer is `text`. */
+const openAnswer = async (page: Page, text: string): Promise<void> => {
+  await seedAccount({ email, subscriptionPoolMinor: 0, topupPoolMinor: 100 });
+  const chatId = await withDatabase(async (db) => {
+    const [account] = await db
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.email, email));
+    const [created] = await db
+      .insert(chat)
+      .values({ createdAt: new Date(), title: "render", userId: account.id })
+      .returning({ id: chat.id });
+    await db.insert(message).values({
+      chatId: created.id,
+      role: "assistant",
+      parts: [{ type: "text", text }],
+      attachments: [],
+      createdAt: new Date(),
+    });
+    return created.id;
+  });
+  await signIn(page, email);
+  await page.goto(`/chat/${chatId}`);
+};
+
+const answer = (page: Page) => page.getByTestId("message-content").last();
+
+test.describe("Message rendering", () => {
+  test("draws a diagram inside a sandboxed frame", async ({ page }) => {
+    await openAnswer(page, "```mermaid\ngraph TD; A[Начало]-->B[Конец]\n```");
+
+    const frame = page.locator('[aria-label="Mermaid chart"] iframe');
+    await expect(frame).toBeVisible();
+    await expect(frame).toHaveAttribute("sandbox", POPUPS_TOKEN);
+    await expect(frame).not.toHaveAttribute("sandbox", SCRIPTS_TOKEN);
+    await expect(
+      frame.contentFrame().getByText("Начало", { exact: true })
+    ).toBeVisible();
+  });
+
+  test("keeps a formula inside its own box", async ({ page }) => {
+    const box = "\\phantom{\\rule{20em}{10em}}";
+    await openAnswer(
+      page,
+      [
+        "первая строка",
+        "вторая строка",
+        `[$$x\\smash{\\raisebox{6em}{${box}}}$$](https://example.com)`,
+        `[$$y \\\\[-12em] ${box}$$](https://example.com)`,
+      ].join("\n\n")
+    );
+    await expect(answer(page).locator(".katex").first()).toBeVisible();
+
+    const isCovered = await page
+      .getByText("первая строка")
+      .evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const found = document.elementFromPoint(
+          rect.left + 5,
+          rect.top + rect.height / 2
+        );
+        return found !== element;
+      });
+
+    expect(isCovered).toBe(false);
+  });
+
+  test("hides reasoning written as text", async ({ page }) => {
+    await openAnswer(
+      page,
+      "<think>\nпервая мысль\n\nвторая мысль\n</think>\n\nготовый ответ"
+    );
+
+    await expect(answer(page)).toContainText("готовый ответ");
+    await expect(answer(page)).not.toContainText("мысль");
+  });
+});
