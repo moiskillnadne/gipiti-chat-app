@@ -66,7 +66,6 @@ export async function BalanceSection({
             topupMinorUnits
           )}
           minorUnits={topupMinorUnits}
-          state={state}
         />
       )}
     </section>

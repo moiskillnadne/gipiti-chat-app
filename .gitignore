@@ -61,3 +61,6 @@ gipiti.drawio.png
 !.claude/settings.json
 !.claude/commands/
 !.claude/agents/
+
+# TypeScript incremental cache
+*.tsbuildinfo

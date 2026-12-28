@@ -5,7 +5,6 @@ import { AnalyticsIdentityLoader } from "@/app/_components/analytics-identity-lo
 import { MemoryFlagLoader } from "@/app/_components/memory-flag-loader";
 import { SidebarAccountLink } from "@/app/account/_components/sidebar-account-link";
 import { AppSidebar } from "@/components/app-sidebar";
-import { DataStreamProvider } from "@/components/data-stream-provider";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { BlobReadProvider } from "@/contexts/blob-read-context";
 import { ChatMovesProvider } from "@/contexts/chat-moves-context";
@@ -47,30 +46,28 @@ export default async function Layout({
       </Suspense>
       <BlobReadProvider front={blobReadFront}>
         <OwnFileHostProvider host={resolveOwnBlobHost() ?? null}>
-          <DataStreamProvider>
-            <ProjectProvider>
-              <ChatMovesProvider>
-                <WebSearchProvider initialEnabled={initialWebSearchEnabled}>
-                  <SidebarProvider defaultOpen={!isCollapsed}>
-                    <AppSidebar
-                      memoryFlag={
-                        <Suspense fallback={null}>
-                          <MemoryFlagLoader />
-                        </Suspense>
-                      }
-                      user={session?.user}
-                      userNav={
-                        session?.user ? (
-                          <SidebarAccountLink user={session.user} />
-                        ) : null
-                      }
-                    />
-                    <SidebarInset>{children}</SidebarInset>
-                  </SidebarProvider>
-                </WebSearchProvider>
-              </ChatMovesProvider>
-            </ProjectProvider>
-          </DataStreamProvider>
+          <ProjectProvider>
+            <ChatMovesProvider>
+              <WebSearchProvider initialEnabled={initialWebSearchEnabled}>
+                <SidebarProvider defaultOpen={!isCollapsed}>
+                  <AppSidebar
+                    memoryFlag={
+                      <Suspense fallback={null}>
+                        <MemoryFlagLoader />
+                      </Suspense>
+                    }
+                    user={session?.user}
+                    userNav={
+                      session?.user ? (
+                        <SidebarAccountLink user={session.user} />
+                      ) : null
+                    }
+                  />
+                  <SidebarInset>{children}</SidebarInset>
+                </SidebarProvider>
+              </WebSearchProvider>
+            </ChatMovesProvider>
+          </ProjectProvider>
         </OwnFileHostProvider>
       </BlobReadProvider>
     </SessionProvider>

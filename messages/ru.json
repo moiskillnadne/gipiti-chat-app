@@ -14,15 +14,8 @@
       "continue": "Продолжить"
     },
     "notifications": {
-      "saveSuccess": "Успешно сохранено",
       "saveError": "Не удалось сохранить",
-      "deleteSuccess": "Успешно удалено",
-      "deleteError": "Не удалось удалить",
-      "updateSuccess": "Успешно обновлено",
-      "updateError": "Не удалось обновить",
-      "createSuccess": "Успешно создано",
-      "genericError": "Произошла ошибка. Пожалуйста, попробуйте снова.",
-      "verificationSent": "Код подтверждения отправлен на вашу почту"
+      "deleteError": "Не удалось удалить"
     },
     "navigation": {
       "home": "Главная",
@@ -30,7 +23,6 @@
       "logout": "Выйти",
       "profile": "Профиль",
       "chats": "Чаты",
-      "loadingAuthStatus": "Загрузка статуса авторизации",
       "account": "Аккаунт",
       "checkingAuthStatus": "Проверка статуса авторизации, попробуйте снова!",
       "signOut": "Выйти",
@@ -41,28 +33,21 @@
       "openAccount": "Открыть личный кабинет:",
       "balance": "Баланс"
     },
-    "language": {
-      "switchLanguage": "Сменить язык",
-      "currentLanguage": "Язык"
-    },
     "toasts": {
       "waitForResponse": "Пожалуйста, дождитесь завершения ответа модели!",
       "noTextToCopy": "Нет текста для копирования!",
       "copiedToClipboard": "Скопировано в буфер обмена!",
-      "messageEditFailed": "Не удалось сохранить сообщение. Попробуйте ещё раз.",
-      "sharedChatNotSupported": "Просмотр файлов в общих чатах в настоящее время не поддерживается."
+      "messageEditFailed": "Не удалось сохранить сообщение. Попробуйте ещё раз."
     },
     "accessibility": {
       "scrollToBottom": "Прокрутить вниз",
-      "resizeConsole": "Изменить размер консоли",
       "showSidebar": "Показать боковую панель",
       "hideSidebar": "Скрыть боковую панель",
       "previous": "Предыдущий",
       "next": "Следующий",
       "newChat": "Новый чат",
       "loading": "Загрузка",
-      "submitForm": "Отправить форму",
-      "enterUrl": "Введите URL..."
+      "submitForm": "Отправить форму"
     }
   },
   "accountNav": {
@@ -83,8 +68,7 @@
       "noAccount": "Нет аккаунта?",
       "signUpLink": "Зарегистрируйтесь",
       "signUpLinkSuffix": "бесплатно.",
-      "forgotPasswordLink": "Забыли пароль?",
-      "rememberMe": "Запомнить меня"
+      "forgotPasswordLink": "Забыли пароль?"
     },
     "forgotPassword": {
       "title": "Сбросить пароль",
@@ -119,7 +103,6 @@
       "password": "Пароль",
       "passwordPlaceholder": "Создайте пароль",
       "confirmPassword": "Подтвердите пароль",
-      "confirmPasswordPlaceholder": "Подтвердите ваш пароль",
       "signUpButton": "Создать аккаунт",
       "hasAccount": "Уже есть аккаунт?",
       "signInLink": "Войти"
@@ -128,23 +111,16 @@
       "title": "Подтвердите Email",
       "subtitle": "Введите 6-значный код, отправленный на вашу почту",
       "sentTo": "Код отправлен на",
-      "verifyButton": "Подтвердить Email",
       "noCode": "Не получили код?",
       "resend": "Отправить повторно",
       "cooldown": "Повторная отправка через {seconds}с",
       "success": "Email успешно подтверждён! Перенаправление на вход...",
-      "alreadyVerified": "Email уже подтверждён! Перенаправление...",
-      "codeSent": "Код подтверждения отправлен!",
       "rateLimited": "Пожалуйста, подождите перед повторным запросом",
-      "noEmail": "Email адрес не указан",
-      "backToRegister": "Вернуться к регистрации",
       "backToLogin": "Вернуться ко входу"
     },
     "validation": {
-      "emailRequired": "Email обязателен",
       "emailInvalid": "Пожалуйста, введите действительный email адрес",
       "passwordRequired": "Пароль обязателен",
-      "passwordMinLength": "Пароль должен содержать минимум 8 символов",
       "passwordMismatch": "Пароли не совпадают",
       "confirmPasswordRequired": "Пожалуйста, подтвердите ваш пароль",
       "minLength": "Минимум 8 символов",
@@ -161,9 +137,6 @@
       "hidePassword": "Скрыть пароль"
     },
     "errors": {
-      "genericError": "Произошла ошибка. Пожалуйста, попробуйте снова.",
-      "invalidCode": "Неверный код подтверждения",
-      "expiredCode": "Код подтверждения истёк",
       "emailNotVerified": "Пожалуйста, подтвердите email перед входом"
     },
     "formErrors": {
@@ -195,8 +168,7 @@
       "required": "Для доступа к чату требуется подписка",
       "monthly": {
         "period": "/месяц",
-        "description": "Идеально для знакомства с сервисом",
-        "subscribeButton": "Начать"
+        "description": "Идеально для знакомства с сервисом"
       },
       "plansPage": {
         "heroTitleLine1": "Один тариф.",
@@ -255,9 +227,6 @@
           "imageGeneration": "Генерация изображений",
           "videoGeneration": "Генерация видео",
           "imageModels": "GPT Image 1.5, Gemini 3 Pro Image (Nano banana pro)",
-          "videoModels": "Veo 3.1, Veo 3.1 Fast, Grok Imagine Video",
-          "fileAnalysis": "Анализ документов",
-          "fileTypes": "до 10МБ - PDF, JPG, PNG",
           "modelsList": "ChatGPT 5.2, Gemini 3.1 Pro, Opus 4.6, Grok 4.1, GPT-Image-1.5, Gemini 3 Pro Image"
         },
         "periods": {
@@ -266,8 +235,7 @@
         "values": {
           "monthly": {
             "tokens": "3М",
-            "searches": "250",
-            "videoGenerations": "5"
+            "searches": "250"
           }
         }
       },
@@ -296,7 +264,6 @@
           }
         }
       },
-      "subscribeButton": "Подписаться",
       "subscribing": "Обработка...",
       "success": "Подписка активирована!",
       "error": "Не удалось активировать подписку. Попробуйте снова.",
@@ -304,7 +271,6 @@
         "declined": "Банк отклонил платёж. Попробуйте другую карту или повторите позже.",
         "amountMismatch": "Сумма платежа не совпала с тарифом, поэтому подписка не оформлена. Если деньги списаны, напишите в поддержку."
       },
-      "comingSoon": "Интеграция оплаты скоро будет доступна! Спасибо за терпение.",
       "processing": "Обработка платежа...",
       "verifying": "Проверка платежа...",
       "activating": "Активация подписки...",
@@ -314,7 +280,6 @@
         "zeroNote": "Сообщения, поиск и генерация недоступны.",
         "debtNote": "Долг по API: {amount}. Спишется при следующей оплате подписки или пополнении баланса.",
         "topup": {
-          "button": "Пополнить баланс",
           "title": "Пополнить баланс",
           "closeAria": "Закрыть",
           "customAmountLabel": "Или своя сумма",
@@ -494,17 +459,10 @@
     },
     "input": {
       "placeholder": "Отправить сообщение...",
-      "placeholderMultimodal": "Спросите что угодно или прикрепите файлы...",
       "send": "Отправить",
       "stop": "Остановить генерацию",
       "recording": "Запись...",
       "tools": "Инструменты",
-      "toolsThinking": "Размышление",
-      "toolsStyle": "Стиль",
-      "toolsProject": "Проект",
-      "toolsImageQuality": "Качество изображения",
-      "toolsImageAspect": "Соотношение сторон",
-      "toolsImageStyle": "Стиль изображения",
       "think": "Размышление",
       "thinkAuto": "Авто",
       "thinkQuick": "Быстро",
@@ -570,19 +528,12 @@
         "withoutProject": "Без проекта",
         "openProject": "Открыть проект"
       },
-      "searchStyles": "Поиск стилей...",
       "searchProjects": "Поиск проектов...",
-      "newStyle": "Новый стиль",
       "newProject": "Новый проект",
-      "manageStyles": "Управление",
       "manageProjects": "Управление",
-      "yourStylesCount": "Ваши стили · {count}",
       "stylePickerLabel": "Стиль",
-      "stylePickerEmpty": "По умолчанию",
-      "removeStyle": "Убрать стиль",
       "removeAttachment": "Удалить",
       "uploading": "Загрузка…",
-      "noStylesShort": "У вас ещё нет стилей",
       "noProjectsShort": "У вас ещё нет проектов",
       "projectsLoading": "Загружаем проекты…",
       "projectsNotFound": "Ничего не найдено",
@@ -694,7 +645,6 @@
       "older": "Старые",
       "noChats": "Пока нет чатов",
       "deleteChat": "Удалить чат",
-      "renameChat": "Переименовать чат",
       "confirmDelete": "Вы уверены, что хотите удалить этот чат?",
       "deleteAllChats": "Удалить все чаты",
       "deletingAllChats": "Удаление всех чатов...",
@@ -721,9 +671,7 @@
     },
     "models": {
       "selectModel": "Выбрать модель",
-      "currentModel": "Текущая модель",
-      "imageGenerationModel": "Модель генерации изображений",
-      "videoGenerationModel": "Модель генерации видео"
+      "currentModel": "Текущая модель"
     },
     "projectMove": {
       "notFound": "Чат или проект уже удалён",
@@ -781,8 +729,6 @@
     },
     "errors": {
       "quotaExceededAssistant": "К сожалению, я не могу ответить, так как на вашем балансе недостаточно средств. Пожалуйста, [пополните баланс](/account), чтобы продолжить.",
-      "imageQuotaExceededAssistant": "К сожалению, я не могу сгенерировать изображение, так как на вашем балансе недостаточно средств. Пожалуйста, [пополните баланс](/account), чтобы продолжить.",
-      "videoQuotaExceededAssistant": "К сожалению, я не могу сгенерировать видео, так как на вашем балансе недостаточно средств. Пожалуйста, [пополните баланс](/account), чтобы продолжить.",
       "answerCutByBalanceAssistant": "Ответ обрезан: на балансе не хватает средств, чтобы дописать его. Пожалуйста, [пополните баланс](/account), чтобы продолжить.",
       "tooManyTurnsInFlight": "Дождитесь, пока завершится предыдущий запрос, и отправьте сообщение снова.",
       "tooManyRequests": "Слишком много запросов. Подождите минуту и попробуйте снова.",
@@ -820,9 +766,7 @@
       "description": "Выберите предпочитаемую тему",
       "light": "Светлая",
       "dark": "Темная",
-      "system": "Системная",
-      "toggleDark": "Включить тёмную тему",
-      "toggleLight": "Включить светлую тему"
+      "system": "Системная"
     },
     "account": {
       "title": "Аккаунт",

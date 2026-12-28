@@ -12,7 +12,6 @@ import {
   isProjectChatsKey,
 } from "@/client/shared/api/swr-keys";
 import { decideReconnect, describeTurnEnd } from "@/components/chat-reconnect";
-import { useDataStream } from "@/components/data-stream-provider";
 import type { UseChatReconnectResult } from "@/components/use-chat-reconnect";
 import { useModel } from "@/contexts/model-context";
 import { findLastAssistantModelId } from "@/lib/chat/chat-model";
@@ -56,7 +55,7 @@ type UseChatStreamEvents = {
 /**
  * What `useChat` does with its stream parts (`onData`) and with a request
  * that ended (`onFinish`). Turn-state and keep-alive parts go to the
- * reconnect and never reach the layout's `dataStream`; a request that was a
+ * reconnect and nothing else reads them; a request that was a
  * reconnect attempt is handed to it, and only a turn that really ended gets
  * the end-of-turn work (history and balance refresh).
  */
@@ -70,7 +69,6 @@ export const useChatStreamEvents = ({
   rememberTurn,
 }: UseChatStreamEventsParams): UseChatStreamEvents => {
   const { mutate } = useSWRConfig();
-  const { setDataStream } = useDataStream();
   const { adoptServerModel } = useModel();
 
   /** The turn is over (or a loop that held it ended): refresh what depends on it, once. */
@@ -140,7 +138,6 @@ export const useChatStreamEvents = ({
       }
       hasStreamStartedRef.current = true;
       clearPending();
-      setDataStream((ds) => (ds ? [...ds, dataPart] : []));
       if (dataPart.type === "data-turnId") {
         rememberTurn(dataPart.data);
       }
@@ -156,7 +153,6 @@ export const useChatStreamEvents = ({
       hasStreamStartedRef,
       reconnectRef,
       rememberTurn,
-      setDataStream,
     ]
   );
 
