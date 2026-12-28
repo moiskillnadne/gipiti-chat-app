@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
+import { BLOG_CATEGORIES, type BlogCategory } from "@/lib/blog/categories";
 import { formatRussianDate } from "@/lib/blog/format";
-import { BLOG_CATEGORIES, type BlogCategory } from "@/lib/blog/schema";
 import type { BlogPostMeta } from "@/lib/blog/types";
-import type { TranslateFn } from "@/lib/i18n/translate";
-import { useTranslations } from "@/lib/i18n/translate";
-import { BlogCta } from "./blog-cta";
+import {
+  createTranslator,
+  type MessageDictionary,
+  type TranslateFn,
+} from "@/lib/i18n/format";
 import { BlogImage } from "./blog-image";
 import { PostCard } from "./post-card";
 
@@ -19,6 +21,9 @@ const MIN_POSTS_FOR_FILTERS = 6;
 
 type BlogIndexProps = {
   posts: BlogPostMeta[];
+  /** The `blog` messages only: the whole dictionary is too big for this page. */
+  messages: MessageDictionary;
+  cta: ReactNode;
 };
 
 const BlogHero = ({ t }: { t: TranslateFn }) => (
@@ -53,7 +58,7 @@ const FeaturedCard = ({
             alt={frontmatter.title}
             isPriority
             shape="fmedia"
-            sizes="(max-width: 900px) 100vw, 50vw"
+            sizes="(max-width: 900px) 100vw, (max-width: 1216px) 52vw, 600px"
             src={frontmatter.coverImage}
           />
         </div>
@@ -76,8 +81,8 @@ const FeaturedCard = ({
   );
 };
 
-export const BlogIndex = ({ posts }: BlogIndexProps) => {
-  const t = useTranslations("blog");
+export const BlogIndex = ({ posts, messages, cta }: BlogIndexProps) => {
+  const t = useMemo(() => createTranslator(messages), [messages]);
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("all");
 
   const featured = posts.at(0);
@@ -174,7 +179,7 @@ export const BlogIndex = ({ posts }: BlogIndexProps) => {
         <p className="blog-empty">{t("categoryEmpty")}</p>
       ) : null}
 
-      <BlogCta />
+      {cta}
     </>
   );
 };

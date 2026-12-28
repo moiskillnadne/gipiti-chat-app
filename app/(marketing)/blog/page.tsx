@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { BlogCta } from "@/components/blog/blog-cta";
 import { BlogIndex } from "@/components/blog/blog-index";
 import { LandingFooter } from "@/components/landing/landing-footer";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { IS_BLOG_INDEX_ENABLED } from "@/lib/blog/config";
 import { buildBlogIndexJsonLd } from "@/lib/blog/json-ld";
 import { getAllPublishedPosts } from "@/lib/blog/posts";
+import { type Messages, messages } from "@/lib/i18n/dictionary";
 import { toJsonLdString } from "@/lib/marketing/json-ld";
 import { DEFAULT_OG_IMAGE } from "@/lib/seo/open-graph";
 
@@ -52,7 +54,11 @@ export default async function BlogIndexPage() {
       />
       <LandingNav />
       <main>
-        <BlogIndex posts={posts} />
+        <BlogIndex
+          cta={<BlogCta />}
+          messages={(messages as Messages).blog}
+          posts={posts}
+        />
       </main>
       <LandingFooter />
     </>

@@ -15,13 +15,14 @@ import {
 import { ImportExport } from "./import-export";
 import { MarkdownEditor } from "./markdown-editor";
 import { MetadataForm } from "./metadata-form";
+import { PreviewArticleContent } from "./preview-article-content";
 import { ValidationPanel } from "./validation-panel";
 
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
 /**
  * Client-only author tool. Writes article + metadata, renders the live preview
- * through the same `ArticleView`/`ArticleContent` pipeline as production, shows
+ * through the same `ArticleView` and renderer as production, shows
  * validation errors live, and exports/imports the finished `.md` file. Touches
  * no server data.
  */
@@ -103,12 +104,13 @@ export const BlogPreviewTool = () => {
 
         <section className="preview-pane">
           <ArticleView
-            content={draft.body}
             frontmatter={previewFrontmatter}
             readingLabel={t("article.readingFull")}
             readingTimeMinutes={readingTimeMinutes}
             updatedLabel={t("article.updated")}
-          />
+          >
+            <PreviewArticleContent content={draft.body} />
+          </ArticleView>
         </section>
       </div>
     </div>

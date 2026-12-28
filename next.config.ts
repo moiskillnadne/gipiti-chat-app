@@ -158,7 +158,11 @@ const nextConfig: NextConfig = {
     // revalidation — ship them with the relevant functions.
     "/sitemap.xml": ["./content/blog/**/*.md"],
     "/blog": ["./content/blog/**/*.md"],
-    "/blog/[slug]": ["./content/blog/**/*.md"],
+    "/blog/[slug]": [
+      "./content/blog/**/*.md",
+      // Read for the size of a body image.
+      "./public/images/blog/**/*",
+    ],
   },
   experimental: {
     serverActions: {

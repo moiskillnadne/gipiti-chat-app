@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArticleContent } from "@/components/blog/article-content";
 import { ArticleView } from "@/components/blog/article-view";
 import { BlogCta } from "@/components/blog/blog-cta";
 import { RelatedPosts } from "@/components/blog/related-posts";
@@ -117,12 +118,13 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
       <LandingNav />
       <main>
         <ArticleView
-          content={post.content}
           frontmatter={frontmatter}
           readingLabel={t("article.readingFull")}
           readingTimeMinutes={post.readingTimeMinutes}
           updatedLabel={t("article.updated")}
-        />
+        >
+          <ArticleContent content={post.content} />
+        </ArticleView>
         <RelatedPosts
           heading={t("article.related")}
           posts={relatedPosts}

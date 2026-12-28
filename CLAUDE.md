@@ -93,6 +93,7 @@ change lives elsewhere (a screen, a route, a hook).
 | Gmail, Calendar, Linear | `server/modules/integrations/CLAUDE.md` |
 | Analytics | `core/analytics/CLAUDE.md`, `client/shared/analytics/CLAUDE.md`, `components/analytics/CLAUDE.md` |
 | Developers section (marketing) | `app/(marketing)/developers/CLAUDE.md` |
+| Blog, article renderer | `components/blog/CLAUDE.md` |
 | Agent discovery, markdown views | `lib/agent-discovery/CLAUDE.md` |
 | Cron jobs | `app/api/cron/CLAUDE.md` |
 | Alerts to the owner (money and cron failures) | `server/modules/alerts/CLAUDE.md`, `docs/ops/alerts.md` |

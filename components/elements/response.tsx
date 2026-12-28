@@ -13,7 +13,6 @@ import { fitDiagramFrames } from "./diagram-frames";
 import { hideReasoning } from "./hide-reasoning";
 import { useMediaLightbox } from "./media-lightbox-provider";
 import {
-  ARTICLE_REHYPE_PLUGINS,
   MESSAGE_REHYPE_PLUGINS,
   MESSAGE_REMARK_PLUGINS,
   NO_DIAGRAM_REHYPE_PLUGINS,
@@ -22,10 +21,7 @@ import {
 type ResponseProps = Omit<
   ComponentProps<typeof Streamdown>,
   "rehypePlugins" | "remarkPlugins"
-> & {
-  /** Lets the text use `<video>`; only the blog does. */
-  isVideoAllowed?: boolean;
-};
+>;
 
 /**
  * Minimal shape of the hast node react-markdown passes to custom components.
@@ -198,21 +194,11 @@ const MERMAID_CONFIG: ResponseProps["mermaidConfig"] = {
 };
 
 export const Response = memo(
-  ({
-    children,
-    className,
-    components,
-    isVideoAllowed,
-    ...props
-  }: ResponseProps) => {
+  ({ children, className, components, ...props }: ResponseProps) => {
     const areExternalImagesBlocked = useAreExternalImagesBlocked();
-    let rehypePlugins = isVideoAllowed
-      ? ARTICLE_REHYPE_PLUGINS
+    const rehypePlugins = areExternalImagesBlocked
+      ? NO_DIAGRAM_REHYPE_PLUGINS
       : MESSAGE_REHYPE_PLUGINS;
-
-    if (areExternalImagesBlocked) {
-      rehypePlugins = NO_DIAGRAM_REHYPE_PLUGINS;
-    }
 
     const text =
       typeof children === "string" ? hideReasoning(children) : children;

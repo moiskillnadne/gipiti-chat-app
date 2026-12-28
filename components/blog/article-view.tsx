@@ -1,11 +1,12 @@
+import type { ReactNode } from "react";
 import { formatRussianDate } from "@/lib/blog/format";
 import type { BlogFrontmatter } from "@/lib/blog/schema";
-import { ArticleContent } from "./article-content";
 import { BlogImage } from "./blog-image";
 
 type ArticleViewProps = {
   frontmatter: BlogFrontmatter;
-  content: string;
+  /** The rendered article body (server on the page, browser in the preview). */
+  children: ReactNode;
   readingTimeMinutes: number;
   /** e.g. "мин чтения" */
   readingLabel: string;
@@ -20,7 +21,7 @@ type ArticleViewProps = {
  */
 export const ArticleView = ({
   frontmatter,
-  content,
+  children,
   readingTimeMinutes,
   readingLabel,
   updatedLabel,
@@ -63,15 +64,13 @@ export const ArticleView = ({
             alt={frontmatter.title}
             isPriority
             shape="cmedia"
-            sizes="(max-width: 1000px) 100vw, 1000px"
+            sizes="(max-width: 1000px) calc(100vw - 48px), 952px"
             src={frontmatter.coverImage}
           />
         </div>
       ) : null}
 
-      <div className="article-column">
-        <ArticleContent content={content} />
-      </div>
+      <div className="article-column">{children}</div>
 
       {frontmatter.tags.length > 0 ? (
         <div className="article-tags">
