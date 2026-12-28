@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbo",
-    "build": "tsx server/db/migrate && next build",
+    "build": "pnpm api:check && tsx server/db/migrate && next build",
     "build:debug": "next build --debug",
     "start": "next start",
     "typecheck": "tsc --noEmit",
@@ -25,6 +25,7 @@
     "check:fast": "tsx scripts/check.ts --skip-build",
     "check:characterization-diff": "tsx scripts/check-characterization-diff.ts",
     "api:spec": "tsx scripts/api-spec.ts",
+    "api:check": "tsx scripts/check-client-contract.ts",
     "models:list": "tsx scripts/fetch-gateway-models.ts",
     "prompts:sync": "tsx scripts/sync-prompts.ts",
     "memory:eval": "tsx scripts/memory-eval.ts"

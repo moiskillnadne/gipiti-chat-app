@@ -27,6 +27,9 @@ import { getVoiceFailureStage } from "./voice-run-telemetry";
  */
 export const FALLBACK_SAMPLE_RATE_HZ = 24_000;
 
+/** The recording limit while there is no session to name one. */
+export const FALLBACK_MAX_RECORDING_SECONDS = 180;
+
 /** The server's smallest recording. */
 const MIN_RECORDING_SECONDS = 0.3;
 /** The server takes 5 s over the reservation; stay inside it. */

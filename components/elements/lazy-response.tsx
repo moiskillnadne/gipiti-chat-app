@@ -8,7 +8,7 @@ import type { ResponseProps } from "./response";
 import {
   getLoadedResponse,
   loadResponse,
-  retryLoadResponse,
+  subscribeResponse,
 } from "./response-loader";
 
 /**
@@ -24,7 +24,7 @@ export const PlainResponse = ({ children, className }: ResponseProps) => (
   </div>
 );
 
-/** What a failed download leaves: the text, until a retry brings the renderer. */
+/** What a failed download leaves: the text, until the renderer is here. */
 const RetryingResponse = (props: ResponseProps) => {
   const [Renderer, setRenderer] = useState<ComponentType<ResponseProps> | null>(
     getLoadedResponse
@@ -34,7 +34,7 @@ const RetryingResponse = (props: ResponseProps) => {
     if (Renderer) {
       return;
     }
-    return retryLoadResponse((loaded) => setRenderer(() => loaded));
+    return subscribeResponse((loaded) => setRenderer(() => loaded));
   }, [Renderer]);
 
   return Renderer ? <Renderer {...props} /> : <PlainResponse {...props} />;

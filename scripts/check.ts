@@ -161,6 +161,12 @@ const main = async (): Promise<void> => {
     { name: "typecheck", command: "pnpm", args: ["--silent", "typecheck"] },
     { name: "lint + format", command: "pnpm", args: ["--silent", "lint"] },
     { name: "unit tests", command: "pnpm", args: ["--silent", "test:unit"] },
+    // `pnpm build` runs it too, so a stale file cannot be deployed.
+    {
+      name: "client contract",
+      command: "pnpm",
+      args: ["--silent", "api:check"],
+    },
   ];
 
   process.stdout.write(`▶ ${staticSteps.map(({ name }) => name).join(", ")}\n`);

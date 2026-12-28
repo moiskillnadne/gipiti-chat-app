@@ -10,12 +10,12 @@ import { useVoiceRunEffects } from "./use-voice-run-effects";
 import { isVoiceDictationSupported } from "./use-voice-support";
 import { logVoiceError, VoiceDictationError } from "./voice-dictation-error";
 import type { VoiceDictation, VoicePhase } from "./voice-dictation-types";
+import { FALLBACK_MAX_RECORDING_SECONDS } from "./voice-fallback";
 import {
   beginVoiceRunFinalization,
   cancelVoiceRun,
   createCurrentRunGuard,
   createVoiceRun,
-  FALLBACK_MAX_RECORDING_SECONDS,
   isVoiceResultComplete,
   releaseVoiceRun,
   reportVoiceRunFinish,
@@ -23,7 +23,7 @@ import {
   type VoiceRun,
   type VoiceStopReason,
 } from "./voice-run";
-import { loadAndExecuteVoiceRun } from "./voice-run-loader";
+import { executeVoiceRun } from "./voice-run-executor";
 import {
   createEmptyRunSnapshot,
   logVoiceRun,
@@ -175,7 +175,7 @@ export const useVoiceDictation = ({
 
     const ifCurrent = createCurrentRunGuard(() => activeRunRef.current, run);
 
-    loadAndExecuteVoiceRun(run, {
+    executeVoiceRun(run, {
       onLevel: ifCurrent(pushLevel),
       onCaptureEnded: ifCurrent(() =>
         requestStop(run, {

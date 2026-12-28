@@ -12,9 +12,6 @@ import type { VoiceTranscript } from "./voice-transcript";
 /** After the audio ends the final text takes ~0.2 s; wait this long at most. */
 const FINALIZE_TIMEOUT_MS = 2000;
 
-/** The recording limit while there is no session to name one. */
-export const FALLBACK_MAX_RECORDING_SECONDS = 180;
-
 /** The longest duration `finish` accepts. */
 const MAX_REPORTED_DURATION_MS = 600_000;
 

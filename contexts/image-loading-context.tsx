@@ -3,8 +3,9 @@
 import { createContext, useContext } from "react";
 
 /**
- * How the pictures of a message load. Only the newest message's pictures load
- * at once, so opening a long chat does not download every picture in it.
+ * How the pictures with reserved space (generated media, attachments) load.
+ * Only the newest message's load at once, so opening a long chat does not
+ * download every one. A picture of unknown size (in Markdown) is never lazy.
  * Outside a provider pictures load at once.
  */
 const ImageLoadingContext = createContext<"eager" | "lazy">("eager");

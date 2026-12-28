@@ -22,7 +22,7 @@ Non-obvious ones:
 pnpm check                       # full 360° check: typecheck + lint/format + unit tests + build (~45s)
 pnpm check:fast                  # same without the build (~12s)
 pnpm typecheck                   # tsc --noEmit
-pnpm build                       # NOTE: runs DB migrations first (tsx server/db/migrate), then next build
+pnpm build                       # NOTE: checks the client contract, runs DB migrations, then next build
 pnpm test:unit                   # Vitest; picks up **/__tests__/**/*.test.ts and tests/characterization/
 pnpm test:integration            # Vitest against a real local Postgres (TEST_POSTGRES_URL); **/__integration__/**/*.test.ts
 pnpm check:characterization-diff # fails if an existing characterization test changed beyond its import paths
