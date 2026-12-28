@@ -8,7 +8,6 @@ import { TEST_URLS, TIMEOUTS } from "../fixtures";
 import { LoginPage } from "../pages/auth";
 
 const CHAT_URL_REGEX = /\/chat/;
-const CREATE_ACCOUNT_REGEX = /создать аккаунт/i;
 const CHAT_API_URL = "**/api/chat";
 const INPUT_TEST_ID = "multimodal-input";
 const ANALYTICS_STORAGE_KEY = "__gipitiAnalyticsE2e";
@@ -115,7 +114,9 @@ test.describe("Funnel analytics", () => {
     await registerPage.waitForPageLoad();
     await registerPage.fillEmail(REGISTERED_EMAIL);
     await registerPage.fillPassword(REGISTERED_PASSWORD);
-    await page.getByRole("button", { name: CREATE_ACCOUNT_REGEX }).click();
+    // Not a click: the list of password requirements opens at this moment and
+    // moves the button from under the pointer.
+    await page.locator("#password-display").press("Enter");
     await page.waitForURL(CHAT_URL_REGEX, { timeout: TIMEOUTS.formSubmission });
 
     const input = page.getByTestId(INPUT_TEST_ID);
