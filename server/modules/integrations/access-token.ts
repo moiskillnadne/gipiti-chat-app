@@ -24,6 +24,11 @@ import {
 
 const REFRESH_WAIT_STEP_MS = 500;
 const REFRESH_WAIT_STEPS = 12;
+/** The server no longer accepts the client we hold. */
+const CLIENT_REFUSED_ERRORS: ReadonlySet<string> = new Set([
+  "invalid_client",
+  "unauthorized_client",
+]);
 
 const isExpiring = (
   { accessTokenExpiresAt }: IntegrationConnection,
@@ -61,7 +66,9 @@ const waitForOtherRefresh = async (
 /**
  * The access cannot be renewed: connecting again is the way out. A client we
  * registered ourselves may expire or be deleted, and connecting registers a new
- * one. For Google `invalid_client` means our own configuration is wrong.
+ * one. `unauthorized_client` is as final (RFC 6749), and some servers answer an
+ * expired client secret with it. For Google both mean our own configuration is
+ * wrong.
  */
 const isAccessEnded = (
   error: unknown,
@@ -73,7 +80,7 @@ const isAccessEnded = (
 
   return (
     error.code === "grant_rejected" ||
-    (error.oauthError === "invalid_client" &&
+    (CLIENT_REFUSED_ERRORS.has(error.oauthError ?? "") &&
       getIntegrationProvider(provider).oauth.kind === "discovered")
   );
 };
