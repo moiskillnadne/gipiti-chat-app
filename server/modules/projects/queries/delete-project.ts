@@ -1,7 +1,6 @@
-import { and, eq } from "drizzle-orm";
 import { ChatSDKError } from "@/lib/errors";
 import { db } from "@/server/db/connection";
-import { project } from "@/server/db/schema";
+import { deleteProjectOwnedByUser } from "@/server/modules/projects/queries/delete-project-owned-by-user";
 
 export async function deleteProject({
   id,
@@ -11,9 +10,10 @@ export async function deleteProject({
   userId: string;
 }): Promise<void> {
   try {
-    await db
-      .delete(project)
-      .where(and(eq(project.id, id), eq(project.userId, userId)));
+    await db.transaction(
+      async (tx) =>
+        await deleteProjectOwnedByUser({ projectId: id, userId }, tx)
+    );
   } catch (_error) {
     throw new ChatSDKError("bad_request:database", "Failed to delete project");
   }

@@ -498,6 +498,13 @@
       "when": 1798366057849,
       "tag": "0070_integration_service_prompt",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1798443850581,
+      "tag": "0071_blob_deletion",
+      "breakpoints": true
     }
   ]
 }

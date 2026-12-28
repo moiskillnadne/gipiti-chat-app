@@ -11,6 +11,10 @@ import {
   type CleanupStaleUploadsResult,
   cleanupStaleUploads,
 } from "@/server/modules/uploads/cleanup-stale-uploads";
+import {
+  type DeleteQueuedBlobsResult,
+  deleteQueuedBlobs,
+} from "@/server/modules/uploads/delete-queued-blobs";
 import { deleteVoiceSessionsCreatedBefore } from "@/server/modules/voice/queries/delete-old-voice-sessions";
 import { VOICE_SESSION_RETENTION_DAYS } from "@/server/modules/voice/voice-config";
 
@@ -128,6 +132,24 @@ const cleanupStaleUploadsSafely = async (
   }
 };
 
+/** Deletes the queued files of deleted chats and projects; reported alike. */
+const deleteQueuedBlobsSafely = async (
+  now: Date
+): Promise<DeleteQueuedBlobsResult | null> => {
+  try {
+    const result = await deleteQueuedBlobs(now);
+
+    console.log(
+      `${LOG_PREFIX} Deleted ${result.deletedCount} queued files, kept ${result.keptCount}, failed ${result.failedCount}`
+    );
+
+    return result;
+  } catch (error) {
+    console.error(`${LOG_PREFIX} Queued file deletion failed:`, error);
+    return null;
+  }
+};
+
 const MS_PER_DAY = 86_400_000;
 
 /**
@@ -160,6 +182,7 @@ const cleanupPaymentIntents = async (): Promise<object> => {
   const deletedAuthRecords = await deleteDeadAuthRecordsSafely(now);
   const staleUploads = await cleanupStaleUploadsSafely(now);
   const deletedVoiceSessions = await deleteOldVoiceSessionsSafely(now);
+  const queuedBlobs = await deleteQueuedBlobsSafely(now);
   const failedCount = [
     deletedAuthRecords,
     staleUploads,
@@ -178,6 +201,8 @@ const cleanupPaymentIntents = async (): Promise<object> => {
     deletedUploads: staleUploads?.deleted ?? null,
     skippedUploads: staleUploads?.skipped ?? null,
     deletedVoiceSessions,
+    deletedFiles: queuedBlobs?.deletedCount ?? null,
+    failedFileDeletions: queuedBlobs?.failedCount ?? null,
     ...(failedCount > 0 ? { failedCount } : {}),
     timestamp: now.toISOString(),
     message: `Marked ${expired} payment intents as expired. Deleted ${deleted} old payment intents.`,
@@ -203,6 +228,9 @@ const cleanupPaymentIntents = async (): Promise<object> => {
  *
  * Fourth: voice dictation sessions older than 30 days are deleted. Reported
  * the same way.
+ *
+ * Fifth: the files of deleted chats, messages, projects and project files are
+ * taken from the `BlobDeletion` queue (`deleteQueuedBlobs`).
  */
 export const GET = withCron({
   name: "cleanup-payment-intents",

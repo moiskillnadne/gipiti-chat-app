@@ -25,3 +25,10 @@ export const STALE_REJECTED_UPLOAD_AGE_MS = 24 * 60 * MILLISECONDS_PER_MINUTE;
  * `complete` found no blob for no longer waits.
  */
 export const MAX_PENDING_UPLOADS_PER_USER = 20;
+
+/**
+ * How long a file of a deleted message or project waits in the deletion queue
+ * before it is looked at: long enough for an edited message to be sent again
+ * with the same attachment.
+ */
+export const BLOB_DELETION_DELAY_MS = 60 * 60 * 1000;

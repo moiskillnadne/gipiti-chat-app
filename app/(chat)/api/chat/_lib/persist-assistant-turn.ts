@@ -8,6 +8,7 @@ import type { ChatMessage, TurnStopReason } from "@/lib/types";
 import { getMessageCreatedAt } from "@/server/modules/chat/queries/get-message-created-at";
 import { saveMessages } from "@/server/modules/chat/queries/save-messages";
 import { updateChatLastContextById } from "@/server/modules/chat/queries/update-chat-last-context-by-id";
+import { queueUnsavedMessageBlobs } from "@/server/modules/uploads/queue-unsaved-message-blobs";
 import type { ChatTurnContext } from "./context";
 import { MEDIA_FILE_TYPES, type MediaGenerationPart } from "./media-part";
 import type { ChatMode } from "./resolve-mode";
@@ -156,6 +157,11 @@ export async function persistAssistantTurn(
     const { isSuperseded, storedCreatedAt } = await findSupersededState(ctx);
     if (isSuperseded) {
       logDroppedAnswer(ctx, aborted, storedCreatedAt);
+      await queueUnsavedMessageBlobs({
+        userId: ctx.userId,
+        chatId: ctx.chatId,
+        values: [messages, ctx.finalMediaPart],
+      });
       return;
     }
   }
@@ -183,17 +189,27 @@ export async function persistAssistantTurn(
     return message;
   });
 
-  await saveMessages({
-    messages: validatedMessages.map((message) => ({
-      id: message.id,
-      role: message.role,
-      parts: message.parts,
-      createdAt: finishedAt,
-      attachments: [],
+  const rows = validatedMessages.map((message) => ({
+    id: message.id,
+    role: message.role,
+    parts: message.parts,
+    createdAt: finishedAt,
+    attachments: [],
+    chatId: ctx.chatId,
+    modelId: message.role === "assistant" ? ctx.model : null,
+  }));
+  try {
+    await saveMessages({ messages: rows });
+  } catch (error) {
+    // The chat may have been deleted while the turn ran.
+    await queueUnsavedMessageBlobs({
+      userId: ctx.userId,
       chatId: ctx.chatId,
-      modelId: message.role === "assistant" ? ctx.model : null,
-    })),
-  });
+      values: rows,
+      onlyIfChatIsGone: true,
+    });
+    throw error;
+  }
 
   if (ctx.lastUsage.value) {
     try {

@@ -31,6 +31,13 @@ vi.mock("@/server/modules/uploads/cleanup-stale-uploads", () => ({
   cleanupStaleUploads: cleanupStaleUploadsMock,
 }));
 
+// The deletion queue has its own integration test.
+vi.mock("@/server/modules/uploads/delete-queued-blobs", () => ({
+  deleteQueuedBlobs: vi.fn(() =>
+    Promise.resolve({ deletedCount: 0, keptCount: 0, failedCount: 0 })
+  ),
+}));
+
 // Deleting old voice sessions has its own integration test.
 const { deleteVoiceSessionsMock } = vi.hoisted(() => ({
   deleteVoiceSessionsMock: vi.fn(),
@@ -160,6 +167,8 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
       deletedUploads: 6,
       skippedUploads: 1,
       deletedVoiceSessions: 7,
+      deletedFiles: 0,
+      failedFileDeletions: 0,
       timestamp: expect.any(String),
       message:
         "Marked 3 payment intents as expired. Deleted 2 old payment intents.",

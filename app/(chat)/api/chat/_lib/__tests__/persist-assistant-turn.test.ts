@@ -12,6 +12,9 @@ const {
   updateChatLastContextByIdMock: vi.fn(),
 }));
 
+vi.mock("@/server/modules/uploads/queue-unsaved-message-blobs", () => ({
+  queueUnsavedMessageBlobs: vi.fn(),
+}));
 vi.mock("@/server/modules/chat/queries/save-messages", () => ({
   saveMessages: saveMessagesMock,
 }));

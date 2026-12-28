@@ -1,4 +1,3 @@
-import { del } from "@vercel/blob";
 import { ChatSDKError } from "@/lib/errors";
 import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
@@ -26,12 +25,6 @@ export async function DELETE(
     file.projectId !== projectId
   ) {
     return new ChatSDKError("not_found:api", "File not found").toResponse();
-  }
-
-  try {
-    await del(file.blobUrl);
-  } catch {
-    // Best-effort blob cleanup; still remove DB row.
   }
 
   await deleteProjectFileRecord({ id: fileId, userId: session.user.id });

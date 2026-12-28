@@ -2,10 +2,12 @@ import { and, eq, gte, inArray, sql } from "drizzle-orm";
 
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { message, vote } from "@/server/db/schema";
+import { queueBlobsOfMessages } from "@/server/modules/uploads/queries/blob-deletions";
 
 /**
  * Deletes a message of a chat and every later message of that chat (the same
- * time or later, so the message itself goes too), with their votes. Does
+ * time or later, so the message itself goes too), with their votes, and queues
+ * the files they name for deletion. Does
  * nothing when the message does not exist or belongs to another chat. Does
  * not check who owns the chat; the service does that first.
  *
@@ -31,6 +33,10 @@ export const deleteMessagesFrom = async (
       and(eq(message.chatId, chatId), gte(message.createdAt, sql`(${cutOff})`))
     );
 
+  await queueBlobsOfMessages(
+    and(eq(message.chatId, chatId), inArray(message.id, messageIdsToDelete)),
+    executor
+  );
   await executor
     .delete(vote)
     .where(
