@@ -12,7 +12,7 @@ export const getIntegrationAccess = async ({
   isEnabled,
 }: {
   userId: string;
-  /** The `isIntegrationsEnabled` flag for this user. */
+  /** Whether the flag of the service (or of any service) is on for them. */
   isEnabled: boolean;
 }): Promise<IntegrationAccess> => {
   if (!isEnabled) {

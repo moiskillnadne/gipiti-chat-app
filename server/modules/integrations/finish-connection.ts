@@ -52,11 +52,13 @@ const hasMissingScopes = (
 /**
  * The user is back from the consent screen: exchange the code, check that the
  * server answers with these tokens, and store the connection. `userId` is the
- * signed-in user, who must be the one that started.
+ * signed-in user, who must be the one that started. A service switched off
+ * since then is not connected.
  */
 export const finishConnection = async (
   userId: string,
-  { state, code, error, issuer }: CallbackParams
+  { state, code, error, issuer }: CallbackParams,
+  enabledProviders: ReadonlySet<IntegrationProviderId>
 ): Promise<FinishConnectionResult> => {
   const stateHash = state ? hashState(state) : null;
   const stored = stateHash ? await consumeOAuthState(stateHash, userId) : null;
@@ -74,6 +76,10 @@ export const finishConnection = async (
     return fail(
       error === "access_denied" || !error ? "declined" : "service_unavailable"
     );
+  }
+
+  if (!enabledProviders.has(providerId)) {
+    return fail("service_unavailable");
   }
 
   const provider = getIntegrationProvider(providerId);

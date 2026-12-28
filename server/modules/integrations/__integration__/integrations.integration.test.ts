@@ -20,6 +20,7 @@ import {
 } from "@/server/db/schema";
 import { applyActionOutcomes } from "@/server/modules/integrations/apply-action-outcomes";
 import { callIntegrationTool } from "@/server/modules/integrations/call-tool";
+import { INTEGRATION_PROVIDER_IDS } from "@/server/modules/integrations/catalog";
 import { sealCredentials } from "@/server/modules/integrations/credentials";
 import {
   decideIntegrationAction,
@@ -44,6 +45,7 @@ import {
 // The whole path against a real database and the real MCP client. Google is
 // replaced at `fetch`: its token endpoint and a small Gmail MCP server.
 
+const ENABLED_PROVIDERS = new Set(INTEGRATION_PROVIDER_IDS);
 const TOKEN_PATTERN = /refresh-1|access-1/;
 const MCP_URL = "https://gmailmcp.googleapis.com/mcp/v1";
 const LINEAR_URL = "https://mcp.linear.app/mcp";
@@ -439,7 +441,8 @@ const callback = (state: string) => ({
 const connectGmail = async (ownerId: string) => {
   const result = await finishConnection(
     ownerId,
-    callback(await openConsent(ownerId))
+    callback(await openConsent(ownerId)),
+    ENABLED_PROVIDERS
   );
   const connection = await getConnectionOfUser(ownerId, "gmail");
   if (result.kind !== "connected" || !connection) {
@@ -585,15 +588,21 @@ describe("connecting a service", () => {
     const otherUserId = await seedUser();
     const state = await openConsent(userId);
 
-    expect(await finishConnection(otherUserId, callback(state))).toMatchObject({
+    expect(
+      await finishConnection(otherUserId, callback(state), ENABLED_PROVIDERS)
+    ).toMatchObject({
       reason: "expired",
     });
     expect(await getConnectionOfUser(otherUserId, "gmail")).toBeNull();
 
-    expect(await finishConnection(userId, callback(state))).toMatchObject({
+    expect(
+      await finishConnection(userId, callback(state), ENABLED_PROVIDERS)
+    ).toMatchObject({
       kind: "connected",
     });
-    expect(await finishConnection(userId, callback(state))).toMatchObject({
+    expect(
+      await finishConnection(userId, callback(state), ENABLED_PROVIDERS)
+    ).toMatchObject({
       reason: "expired",
     });
   });
@@ -604,7 +613,9 @@ describe("connecting a service", () => {
       .update(integrationOAuthState)
       .set({ expiresAt: new Date(Date.now() - 1) });
 
-    expect(await finishConnection(userId, callback(state))).toMatchObject({
+    expect(
+      await finishConnection(userId, callback(state), ENABLED_PROVIDERS)
+    ).toMatchObject({
       reason: "expired",
     });
     expect(google.tokenRequests).toHaveLength(0);
@@ -615,7 +626,8 @@ describe("connecting a service", () => {
 
     const result = await finishConnection(
       userId,
-      callback(await openConsent(userId))
+      callback(await openConsent(userId)),
+      ENABLED_PROVIDERS
     );
 
     expect(result).toMatchObject({ reason: "missing_permissions" });

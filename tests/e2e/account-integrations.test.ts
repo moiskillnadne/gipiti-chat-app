@@ -53,10 +53,15 @@ const seedConnections = async (
 
 const setFlags = async (
   page: Page,
-  isIntegrationsEnabled: boolean
+  isEnabled: boolean,
+  { isGoogleEnabled = isEnabled }: { isGoogleEnabled?: boolean } = {}
 ): Promise<void> => {
   const value = await encryptOverrides(
-    { isIntegrationsEnabled },
+    {
+      isGmailIntegrationEnabled: isGoogleEnabled,
+      isGoogleCalendarIntegrationEnabled: isGoogleEnabled,
+      isLinearIntegrationEnabled: isEnabled,
+    },
     process.env.FLAGS_SECRET
   );
   await page
@@ -304,7 +309,21 @@ for (const screen of SCREENS) {
       ).toHaveCount(1);
     });
 
-    test("is not there while the flag is off", async ({ page }) => {
+    test("shows only the services that are switched on", async ({ page }) => {
+      await openAs(page, {
+        connections: [{ provider: "gmail" }, { provider: "linear" }],
+      });
+      await setFlags(page, true, { isGoogleEnabled: false });
+
+      await page.goto(PAGE_PATH);
+
+      await expect(row(page, "linear")).toBeVisible();
+      await expect(row(page, "gmail")).toHaveCount(0);
+      await expect(row(page, "google_calendar")).toHaveCount(0);
+      await expect(columnRow(page)).toContainText("1 подключён");
+    });
+
+    test("is not there while every flag is off", async ({ page }) => {
       await openAs(page, {});
       await setFlags(page, false);
 

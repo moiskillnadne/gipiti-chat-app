@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { isIntegrationsEnabledForUser } from "@/server/http/is-integrations-enabled";
+import { readEnabledIntegrations } from "@/server/http/read-enabled-integrations";
 import { auth } from "@/server/modules/auth/next-auth";
 import { finishConnection } from "@/server/modules/integrations/finish-connection";
 import { getAppOrigin } from "@/server/modules/integrations/integration-config";
@@ -27,17 +27,22 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!session?.user?.id) {
     return redirectWithoutTrace("/login");
   }
-  if (!(await isIntegrationsEnabledForUser(session.user.id))) {
+  const enabledProviders = await readEnabledIntegrations(session.user.id);
+  if (enabledProviders.size === 0) {
     return redirectWithoutTrace("/chat");
   }
 
   const params = request.nextUrl.searchParams;
-  const result = await finishConnection(session.user.id, {
-    state: params.get("state"),
-    code: params.get("code"),
-    error: params.get("error"),
-    issuer: params.get("iss"),
-  });
+  const result = await finishConnection(
+    session.user.id,
+    {
+      state: params.get("state"),
+      code: params.get("code"),
+      error: params.get("error"),
+      issuer: params.get("iss"),
+    },
+    enabledProviders
+  );
 
   return redirectWithoutTrace(
     result.kind === "connected"

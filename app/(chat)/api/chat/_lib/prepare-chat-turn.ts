@@ -16,7 +16,7 @@ import { ChatSDKError } from "@/lib/errors";
 import { isInterruptedMessage } from "@/lib/messages/interrupted";
 import type { ChatMessage } from "@/lib/types";
 import { generateUUID } from "@/lib/utils";
-import { isIntegrationsEnabledForUser } from "@/server/http/is-integrations-enabled";
+import { readEnabledIntegrations } from "@/server/http/read-enabled-integrations";
 import { scheduleMessageMemoryPass } from "@/server/http/schedule-memory-pass";
 import { checkTurnBalance } from "@/server/modules/billing/turn-balance";
 import { createStreamId } from "@/server/modules/chat/queries/create-stream-id";
@@ -261,8 +261,8 @@ export async function prepareChatTurn(
   // Read while the turn's own writes run; never rejects.
   const turnIntegrations =
     !toolsDisabled && resolveChatMode(model) === "text"
-      ? isIntegrationsEnabledForUser(userId).then((isEnabled) =>
-          listTurnIntegrations({ userId, isEnabled })
+      ? readEnabledIntegrations(userId).then((enabledProviders) =>
+          listTurnIntegrations({ userId, enabledProviders })
         )
       : undefined;
 

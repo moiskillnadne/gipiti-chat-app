@@ -1,15 +1,23 @@
-import { isIntegrationsEnabled } from "@/server/flags";
+import { INTEGRATION_FLAGS } from "@/server/flags";
 
-/** Whether integrations are on for the visitor. Unreadable counts as off. */
+/**
+ * Whether any service is on for the visitor. An unreadable flag counts as off.
+ */
 export const checkIntegrationsFlag = async (): Promise<boolean> => {
-  try {
-    return await isIntegrationsEnabled();
-  } catch (error) {
-    console.error(
-      "[integrations] Could not evaluate the isIntegrationsEnabled flag",
-      error
-    );
+  const results = await Promise.all(
+    Object.values(INTEGRATION_FLAGS).map(async (integrationFlag) => {
+      try {
+        return await integrationFlag();
+      } catch (error) {
+        console.error(
+          `[integrations] Could not evaluate the ${integrationFlag.key} flag`,
+          error
+        );
 
-    return false;
-  }
+        return false;
+      }
+    })
+  );
+
+  return results.includes(true);
 };

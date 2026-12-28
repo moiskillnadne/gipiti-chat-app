@@ -15,15 +15,17 @@ export type IntegrationView = {
 };
 
 /**
- * Every service of the catalog with the user's connection. A service this
- * deployment cannot connect is left out, unless it is already connected.
+ * The enabled services of the catalog with the user's connection. A service
+ * this deployment cannot connect is left out, unless it is already connected.
  */
 export const listIntegrations = async (
-  userId: string
+  userId: string,
+  enabledProviders: ReadonlySet<IntegrationProviderId>
 ): Promise<IntegrationView[]> => {
   const connections = await listConnectionsOfUser(userId);
 
   return listIntegrationProviders()
+    .filter(({ id }) => enabledProviders.has(id))
     .map((provider) => ({
       provider: provider.id,
       name: provider.name,

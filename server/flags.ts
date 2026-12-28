@@ -4,6 +4,7 @@ import { dedupe, flag } from "flags/next";
 import { getToken } from "next-auth/jwt";
 import { isDevelopmentEnvironment } from "@/server/env";
 import { getAuthSecret } from "@/server/modules/auth/secret";
+import type { IntegrationProviderId } from "@/server/modules/integrations/catalog";
 
 export const isSignupEnabled = flag<boolean>({
   key: "isSignupEnabled",
@@ -63,16 +64,29 @@ export const isTopupAltPaymentsEnabled = flag<boolean, UserEntities>({
   adapter: vercelAdapter(),
 });
 
-export const isIntegrationsEnabled = flag<boolean, UserEntities>({
-  key: "isIntegrationsEnabled",
-  description:
-    "Controls whether Gmail, Google Calendar and Linear can be connected",
-  // Fail closed: allowlist the owner first, then roll out.
-  defaultValue: false,
-  options: [
-    { value: false, label: "Off" },
-    { value: true, label: "On" },
-  ],
-  identify: identifyUser,
-  adapter: vercelAdapter(),
-});
+const defineIntegrationFlag = (key: string, serviceName: string) =>
+  flag<boolean, UserEntities>({
+    key,
+    description: `Controls whether ${serviceName} can be connected and used`,
+    // Fail closed: allowlist the owner first, then roll out.
+    defaultValue: false,
+    options: [
+      { value: false, label: "Off" },
+      { value: true, label: "On" },
+    ],
+    identify: identifyUser,
+    adapter: vercelAdapter(),
+  });
+
+/** One switch per service: a provider without a flag does not typecheck. */
+export const INTEGRATION_FLAGS = {
+  gmail: defineIntegrationFlag("isGmailIntegrationEnabled", "Gmail"),
+  google_calendar: defineIntegrationFlag(
+    "isGoogleCalendarIntegrationEnabled",
+    "Google Calendar"
+  ),
+  linear: defineIntegrationFlag("isLinearIntegrationEnabled", "Linear"),
+} satisfies Record<
+  IntegrationProviderId,
+  ReturnType<typeof defineIntegrationFlag>
+>;

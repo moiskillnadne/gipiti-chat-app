@@ -23,9 +23,38 @@
 
 Ничего настраивать не нужно: приложение само регистрируется на сервере Linear.
 
-## 4. Флаг
+## 4. Флаги
 
-Создать `isIntegrationsEnabled` в Vercel Flags (boolean, по умолчанию off) и включить для своего `user.id`.
+У каждого сервиса свой флаг в Vercel Flags (boolean, по умолчанию off):
+
+| Флаг | Сервис |
+|---|---|
+| `isGmailIntegrationEnabled` | Gmail |
+| `isGoogleCalendarIntegrationEnabled` | Google Calendar |
+| `isLinearIntegrationEnabled` | Linear |
+
+Переключается в Vercel Dashboard → Flags, без деплоя:
+
+- для всех: в нужном окружении отдавать значение `true` по умолчанию;
+- для одного пользователя: значение по умолчанию `false` и правило (targeting) `user.id` равен его id → `true`.
+
+Gmail и Calendar остаются только у владельца, пока Google не проверит приложение (раздел 2).
+
+Что значит «выключено»: сервиса нет в списке и у модели в чате, подключить его и подтвердить действие нельзя (отклонить можно). Подключение не удаляется: включили снова, и оно работает. Отключить сервис через API можно и при выключенном флаге. Если выключено всё, раздела «Интеграции» нет. Флаг, который не прочитался, считается выключенным, остальные работают. Правило «только для платящих» от флагов не зависит.
+
+### Как добавить новый сервис
+
+1. `server/modules/integrations/catalog.ts`: id и описание сервиса (адрес MCP-сервера, OAuth, scopes).
+2. `server/flags.ts`: флаг в `INTEGRATION_FLAGS` (без него не пройдёт проверка типов).
+3. Остальные места:
+   - `KNOWN_INTEGRATION_PROVIDERS` в `server/api/v1/_schemas/integration.ts`, затем `pnpm api:spec` (пропуск ловит тест);
+   - текст сервиса в `integrations.services` в `messages/ru.json` (пропуск ловит тест);
+   - `DESCRIPTION_KEYS` в `app/account/integrations/_components/integration-row.tsx`: ни одна проверка не ловит, без него строка останется без описания;
+   - `ICONS` в `components/integrations/integration-icon.tsx`: ни одна проверка не ловит, без него будет общий значок;
+   - переменные окружения в `server/modules/integrations/integration-config.ts` (и `.env.example`), если сервису они нужны.
+
+   Описание и значок проверить глазами на `/account/integrations`.
+4. Создать флаг в Vercel.
 
 ## 5. Проверка
 

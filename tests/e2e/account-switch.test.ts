@@ -31,12 +31,14 @@ const MOVED_PAGES = [
 
 const QUERY = "?from=chat&tag=a&tag=b";
 
-const setFlags = async (
-  page: Page,
-  isIntegrationsEnabled = false
-): Promise<void> => {
+const setFlags = async (page: Page, isEnabled = false): Promise<void> => {
   const value = await encryptOverrides(
-    { isApiKeysEnabled: true, isIntegrationsEnabled },
+    {
+      isApiKeysEnabled: true,
+      isGmailIntegrationEnabled: isEnabled,
+      isGoogleCalendarIntegrationEnabled: isEnabled,
+      isLinearIntegrationEnabled: isEnabled,
+    },
     process.env.FLAGS_SECRET
   );
   await page
