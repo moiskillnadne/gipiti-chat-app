@@ -3,6 +3,7 @@ import {
   NEW_USER_BONUS_SHORT_RU,
   NEW_USER_BONUS_TERMS_RU,
 } from "@/lib/marketing/landing-content";
+import { DEFAULT_OG_IMAGE } from "@/lib/seo/open-graph";
 import { canonicalUrl } from "@/lib/seo/site";
 
 export const metadata: Metadata = {
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
     title: "Регистрация в GIPITI",
     description: `Создайте аккаунт для доступа к AI-чату: ${NEW_USER_BONUS_TERMS_RU}`,
     type: "website",
+    images: [DEFAULT_OG_IMAGE],
   },
 };
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DEFAULT_OG_IMAGE } from "@/lib/seo/open-graph";
 import { canonicalUrl } from "@/lib/seo/site";
 
 export const metadata: Metadata = {
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
     title: "Вход в GIPITI",
     description: "Войдите в свой аккаунт GIPITI для доступа к AI-чату",
     type: "website",
+    images: [DEFAULT_OG_IMAGE],
   },
 };
 
