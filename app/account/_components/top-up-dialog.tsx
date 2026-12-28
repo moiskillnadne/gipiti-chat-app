@@ -44,6 +44,7 @@ import {
 } from "./top-up-stages";
 import { TopupUnconfirmed } from "./top-up-unconfirmed";
 import { useTopupAmount } from "./use-topup-amount";
+import { useTopupBonus } from "./use-topup-bonus";
 
 const DEFAULT_AMOUNT_MAJOR = 1000;
 const MAX_POLL_ATTEMPTS = 60;
@@ -57,6 +58,8 @@ type TopUpDialogProps = {
   onOpenChange: (open: boolean) => void;
   /** The top-up widget also offers SBP, T-Pay and SberPay. */
   hasAlternativePaymentMethods: boolean;
+  /** The next payment still earns the invited friend's bonus. */
+  hasFirstPaymentBonus: boolean;
   /** A payment found after a bank app: the dialog opens on its success screen. */
   recoveredTopup?: RecoveredTopup | null;
 };
@@ -81,6 +84,7 @@ export function TopUpDialog({
   minorUnits,
   onOpenChange,
   hasAlternativePaymentMethods,
+  hasFirstPaymentBonus,
   recoveredTopup = null,
 }: TopUpDialogProps) {
   const router = useRouter();
@@ -98,6 +102,10 @@ export function TopUpDialog({
     recoveredTopup && flowStage.name === "amount"
       ? { name: "success", ...recoveredTopup }
       : flowStage;
+  const bonus = useTopupBonus({
+    isOffered: hasFirstPaymentBonus,
+    isPaid: stage.name === "success",
+  });
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -138,7 +146,8 @@ export function TopUpDialog({
     setSubmitError(null);
     setStage({ name: "amount", isSubmitting: false });
     amount.set(DEFAULT_AMOUNT_MAJOR);
-  }, [stopPolling, amount]);
+    bonus.forget();
+  }, [stopPolling, amount, bonus]);
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
@@ -241,6 +250,7 @@ export function TopUpDialog({
       amountMinor: majorToMinorUnits(amount.value, minorUnits),
     });
     setSubmitError(null);
+    bonus.promise(amount.value);
     setStage({ name: "amount", isSubmitting: true });
     const flowToken = flowGuardRef.current.begin();
 
@@ -354,6 +364,7 @@ export function TopUpDialog({
     }
   }, [
     amount,
+    bonus,
     minorUnits,
     hasAlternativePaymentMethods,
     t,
@@ -427,6 +438,7 @@ export function TopUpDialog({
           {stage.name === "amount" && (
             <TopupAmountStage
               amount={amount}
+              bonusMinor={amount.isValid ? bonus.quoteMinor(amount.value) : 0}
               isSubmitting={stage.isSubmitting}
               minAmountMajor={minAmountMajor}
               onClose={closeDialog}
@@ -446,6 +458,7 @@ export function TopUpDialog({
             <TopupSuccess
               amountMajor={stage.amountMajor}
               balanceTotalMinor={stage.balanceTotalMinor}
+              bonusMinor={bonus.promisedMinor}
               onDone={closeDialog}
             />
           )}

@@ -189,6 +189,32 @@
   margin-top: 2px;
 }
 
+/* The invited friend's bonus, in place of the pool note. */
+.bonus {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--success-soft);
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.bonusRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bonus b {
+  font-weight: 500;
+}
+
+.bonusRow .bonusAmount {
+  color: var(--success-ink);
+}
+
 .ctaWrap {
   display: flex;
   flex-direction: column;

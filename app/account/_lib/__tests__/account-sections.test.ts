@@ -32,6 +32,7 @@ const rowsFor = (context: Partial<AccountSectionContext>) =>
     spending: null,
     memory: { memories: null },
     integrations: null,
+    isInviteEnabled: false,
     now: new Date("2026-12-26T09:00:00.000Z"),
     t,
     ...context,
@@ -67,6 +68,24 @@ describe("buildAccountSectionGroups", () => {
       ["memory", "apiKeys"],
       ["security", "help"],
     ]);
+  });
+
+  it("puts the invite row after spending when the program is on", () => {
+    // Act
+    const groups = rowsFor({ isInviteEnabled: true });
+    const row = rowOf({ isInviteEnabled: true }, "invite");
+
+    // Assert
+    expect(groups[0]?.map(({ id }) => id)).toEqual([
+      "subscription",
+      "spending",
+      "invite",
+    ]);
+    expect(row).toMatchObject({
+      href: "/account/invite",
+      segment: "invite",
+      value: { text: "по 15%" },
+    });
   });
 
   it("leads to the API keys page of the account", () => {

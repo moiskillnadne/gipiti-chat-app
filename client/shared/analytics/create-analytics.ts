@@ -3,6 +3,7 @@ import type {
   AnalyticsEventProps,
 } from "@/core/analytics/events";
 import type { AnalyticsFlags } from "@/core/analytics/flags";
+import { maskInviteCode } from "./mask-invite-code";
 import type {
   AnalyticsContext,
   AnalyticsEnvironment,
@@ -107,7 +108,8 @@ export const createAnalytics = (deps: AnalyticsDeps): Analytics => {
     }
   };
 
-  const trackPageView = (path: string): void => {
+  const trackPageView = (rawPath: string): void => {
+    const path = maskInviteCode(rawPath);
     if (path === previousPath) {
       return;
     }

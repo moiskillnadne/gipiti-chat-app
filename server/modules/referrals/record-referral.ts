@@ -1,9 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
-import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import { db } from "@/server/db/connection";
-import { balance, referral, user } from "@/server/db/schema";
+import { referral, user } from "@/server/db/schema";
 
+import { findEligibleReferrer } from "./queries/find-eligible-referrer";
 import { decideReferralBlock } from "./referral-policy";
 
 /**
@@ -18,18 +18,7 @@ export const recordReferral = async ({
   friendUserId: string;
   referralCode: string;
 }): Promise<void> => {
-  const [referrer] = await db
-    .select({ id: user.id, deviceId: user.signupDeviceId })
-    .from(user)
-    .innerJoin(balance, eq(balance.userId, user.id))
-    .where(
-      and(
-        eq(user.referralCode, referralCode),
-        eq(user.emailVerified, true),
-        eq(balance.currencyCode, DEFAULT_CURRENCY_CODE)
-      )
-    )
-    .limit(1);
+  const referrer = await findEligibleReferrer(referralCode);
 
   if (!referrer || referrer.id === friendUserId) {
     return;

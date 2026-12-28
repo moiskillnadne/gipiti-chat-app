@@ -13,6 +13,8 @@ type TopUpButtonProps = {
   minorUnits: number;
   /** The top-up widget also offers SBP, T-Pay and SberPay. */
   hasAlternativePaymentMethods: boolean;
+  /** The next payment still earns the invited friend's bonus. */
+  hasFirstPaymentBonus: boolean;
   className: string;
   label: string;
 };
@@ -24,6 +26,7 @@ export function TopUpButton({
   minAmountMajor,
   minorUnits,
   hasAlternativePaymentMethods,
+  hasFirstPaymentBonus,
   className,
   label,
 }: TopUpButtonProps) {
@@ -67,6 +70,7 @@ export function TopUpButton({
       </button>
       <TopUpDialog
         hasAlternativePaymentMethods={hasAlternativePaymentMethods}
+        hasFirstPaymentBonus={hasFirstPaymentBonus}
         isOpen={isOpen}
         minAmountMajor={minAmountMajor}
         minorUnits={minorUnits}

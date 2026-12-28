@@ -11,12 +11,16 @@ export default async function ManageSubscriptionPage() {
     redirect("/login");
   }
 
-  const { offer, minorUnits } = await loadPurchasePageData();
+  const { offer, minorUnits, bonusMinor } = await loadPurchasePageData();
 
   return (
     <>
       <AccountPageTopNav currentLabelKey="subscription" />
-      <ManageSubscriptionPageClient minorUnits={minorUnits} offer={offer} />
+      <ManageSubscriptionPageClient
+        bonusMinor={bonusMinor}
+        minorUnits={minorUnits}
+        offer={offer}
+      />
     </>
   );
 }

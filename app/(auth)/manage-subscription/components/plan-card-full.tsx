@@ -1,3 +1,8 @@
+import {
+  ReferralBonusBreakdown,
+  type ReferralBonusBreakdownProps,
+  ReferralBonusNote,
+} from "@/components/billing/referral-bonus-breakdown";
 import { Button } from "@/components/ui/button";
 import { ArrowIcon, CheckIcon } from "./plan-icons";
 
@@ -17,6 +22,7 @@ type PlanCardFullProps = {
   loadingLabel: string;
   features: PlanFeature[];
   isLoading: boolean;
+  referralBonus: ReferralBonusBreakdownProps | null;
   onSubscribe: () => void;
 };
 
@@ -31,6 +37,7 @@ export function PlanCardFull({
   loadingLabel,
   features,
   isLoading,
+  referralBonus,
   onSubscribe,
 }: PlanCardFullProps) {
   return (
@@ -63,6 +70,12 @@ export function PlanCardFull({
         {description}
       </p>
 
+      {referralBonus && (
+        <div className="mb-5">
+          <ReferralBonusBreakdown {...referralBonus} />
+        </div>
+      )}
+
       <Button
         className="group w-full rounded-md text-[15px]"
         disabled={isLoading}
@@ -80,6 +93,12 @@ export function PlanCardFull({
           </>
         )}
       </Button>
+
+      {referralBonus && (
+        <div className="mt-3">
+          <ReferralBonusNote />
+        </div>
+      )}
 
       <div className="mt-[26px] mb-[18px] flex items-center gap-[14px]">
         <span className="h-px flex-1 bg-rule" />

@@ -8,15 +8,14 @@ import {
   XIcon,
 } from "@/components/billing/icons";
 import {
+  RUB_MINOR_UNITS,
   TOPUP_MAX_MAJOR_UNITS,
   TOPUP_PRESETS_MAJOR_UNITS,
 } from "@/lib/billing/constants";
-import { formatCurrency } from "@/lib/billing/money";
+import { formatCurrency, majorToMinorUnits } from "@/lib/billing/money";
 import { useTranslations } from "@/lib/i18n/translate";
 import styles from "./top-up.module.css";
 import { formatRubMajor, type TopupAmount } from "./use-topup-amount";
-
-const RUB_MINOR_UNITS = 2;
 
 type TopupHeadProps = {
   onClose: () => void;
@@ -40,10 +39,40 @@ function TopupHead({ onClose }: TopupHeadProps) {
   );
 }
 
+/** The bonus and what will arrive, while the amount is being chosen. */
+function BonusBox({
+  amountMajor,
+  bonusMinor,
+}: {
+  amountMajor: number;
+  bonusMinor: number;
+}) {
+  const t = useTranslations("referralBonus");
+  const totalMinor =
+    majorToMinorUnits(amountMajor, RUB_MINOR_UNITS) + bonusMinor;
+
+  return (
+    <div className={styles.bonus}>
+      <div className={styles.bonusRow}>
+        <b>{t("bonus")}</b>
+        <b className={styles.bonusAmount}>
+          +{formatCurrency(bonusMinor, "RUB", RUB_MINOR_UNITS)}
+        </b>
+      </div>
+      <div className={styles.bonusRow}>
+        <span>{t("total")}</span>
+        <span>{formatCurrency(totalMinor, "RUB", RUB_MINOR_UNITS)}</span>
+      </div>
+    </div>
+  );
+}
+
 export type TopupAmountStageProps = {
   amount: TopupAmount;
   minAmountMajor: number;
   isSubmitting: boolean;
+  /** The invited friend's bonus for this amount; 0 shows none. */
+  bonusMinor: number;
   submitError: string | null;
   onSubmit: () => void;
   onClose: () => void;
@@ -53,11 +82,13 @@ export function TopupAmountStage({
   amount,
   minAmountMajor,
   isSubmitting,
+  bonusMinor,
   submitError,
   onSubmit,
   onClose,
 }: TopupAmountStageProps) {
   const t = useTranslations("auth.subscription.balance.topup");
+  const tBonus = useTranslations("referralBonus");
 
   const errorMessage =
     amount.error === "min"
@@ -110,9 +141,16 @@ export function TopupAmountStage({
         {submitError && <div className={styles.errMsg}>{submitError}</div>}
       </div>
 
-      <div className={styles.note}>
-        <InfinityIcon />
-        <span>{t("poolNote")}</span>
+      {/* Mounted before the bonus is, so that its arrival is announced. */}
+      <div aria-live="polite">
+        {bonusMinor > 0 ? (
+          <BonusBox amountMajor={amount.value} bonusMinor={bonusMinor} />
+        ) : (
+          <div className={styles.note}>
+            <InfinityIcon />
+            <span>{t("poolNote")}</span>
+          </div>
+        )}
       </div>
 
       <div className={styles.ctaWrap}>
@@ -126,7 +164,9 @@ export function TopupAmountStage({
             ? t("cta", { amount: formatRubMajor(amount.value) })
             : t("ctaEmpty")}
         </button>
-        <div className={styles.fine}>{t("finePrint")}</div>
+        <div className={styles.fine}>
+          {bonusMinor > 0 ? tBonus("topupFinePrint") : t("finePrint")}
+        </div>
       </div>
     </>
   );
@@ -166,15 +206,19 @@ export function TopupProcessing({
 export type TopupSuccessProps = {
   amountMajor: number;
   balanceTotalMinor: number;
+  /** The bonus promised for this payment; 0 adds no line. */
+  bonusMinor: number;
   onDone: () => void;
 };
 
 export function TopupSuccess({
   amountMajor,
   balanceTotalMinor,
+  bonusMinor,
   onDone,
 }: TopupSuccessProps) {
   const t = useTranslations("auth.subscription.balance.topup");
+  const tBonus = useTranslations("referralBonus");
 
   return (
     <div className={styles.result}>
@@ -187,6 +231,14 @@ export function TopupSuccess({
         {t("success.body")}{" "}
         <b>{formatCurrency(balanceTotalMinor, "RUB", RUB_MINOR_UNITS)}</b>.
       </p>
+      {bonusMinor > 0 && (
+        // Not added to the total above: it may or may not hold it already.
+        <p className={styles.resultText}>
+          {tBonus("topupSuccess", {
+            amount: `+${formatCurrency(bonusMinor, "RUB", RUB_MINOR_UNITS)}`,
+          })}
+        </p>
+      )}
       <button
         className={`${dash.btn} ${dash.btnPrimary} ${dash.btnFull}`}
         onClick={onDone}

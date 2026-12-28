@@ -1,3 +1,5 @@
+import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
+import { buildReferralTerms } from "@/server/api/v1/_mappers/referral";
 import type { Me } from "@/server/api/v1/_schemas/me";
 import type { User } from "@/server/db/schema";
 import type { BalanceSummary } from "@/server/modules/billing/balance";
@@ -8,6 +10,8 @@ type MeInput = {
   hasActiveSubscription: boolean;
   balance: BalanceSummary | null;
   topupBounds: TopupBounds | null;
+  /** The account came through a link and has not paid yet. */
+  hasFirstPaymentBonus: boolean;
 };
 
 export const toBalanceDto = (
@@ -27,6 +31,7 @@ export const toMeDto = ({
   hasActiveSubscription,
   balance,
   topupBounds,
+  hasFirstPaymentBonus,
 }: MeInput): Me => ({
   id: user.id,
   email: user.email,
@@ -47,5 +52,10 @@ export const toMeDto = ({
       }
     : null,
   signupBonuses: user.signupBonusWithheldReason ? "withheld" : "available",
+  // Only a ruble balance is paid the bonus.
+  firstPaymentBonus:
+    hasFirstPaymentBonus && balance?.currencyCode === DEFAULT_CURRENCY_CODE
+      ? buildReferralTerms()
+      : null,
   features: { topup: topupBounds !== null },
 });

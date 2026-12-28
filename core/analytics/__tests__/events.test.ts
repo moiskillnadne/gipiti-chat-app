@@ -9,6 +9,9 @@ const SNAKE_CASE_PATTERN = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/;
 const validSamples = {
   account_section_opened: { section: "spending" },
   integration_requested: {},
+  referral_link_copied: {},
+  referral_link_shared: { channel: "telegram" },
+  referral_landing_viewed: {},
   signup_cta_clicked: { placement: "hero" },
   signup_completed: {},
   signup_failed: { reason: "user_exists" },
@@ -55,6 +58,7 @@ describe("analytics event catalogue", () => {
     const sections = [
       "subscription",
       "spending",
+      "invite",
       "memory",
       "api_keys",
       "security",

@@ -23,4 +23,15 @@ constants `REFERRAL_*` in `lib/billing/constants.ts`, the calculation in `lib/bi
   running over is logged, not alerted. The cron sends beside its payouts, stops taking rows after
   240 s (`remainingCount`) and starts no email after 280 s. A letter is not retried: a failed or
   skipped one is only logged, and one cut off with the function after the commit is lost.
-- `User.referral_code` is filled by the database default and is not part of any API response.
+- `User.referral_code` is filled by the database default. The API shows it only inside the owner's
+  link (`GET /me/referral`).
+- Who may invite is one query, `queries/find-eligible-referrer.ts`, shared by sign-up and by the
+  link page.
+- `isReferralProgramEnabled` (default off) hides the program: the account section, `GET /me/referral`
+  and the link page, which asks the **inviter's** flag. Recording a referral, the friend's
+  `firstPaymentBonus` of `GET /me` and every promised bonus ignore it.
+- Nothing shown to an inviter may identify a friend (no id, email, name or payment amount), and the
+  link page never says who invited. Days go out without a time of day. Our code hands `/i/<code>` to
+  analytics and client logs as `/i` (`maskInviteCode`); a failed lookup logs no query values.
+- `queries/rank-referrer-rows.ts` says which held rows the monthly limit leaves no place; the
+  inviter's list and totals read it, and it must keep the order the payout counts in.

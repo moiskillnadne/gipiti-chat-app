@@ -1,3 +1,4 @@
+import { checkReferralFlag } from "@/app/account/_lib/check-referral-flag";
 import { checkTopupAltPaymentsFlag } from "@/app/account/_lib/check-topup-alt-payments-flag";
 import {
   type ApiCardData,
@@ -33,6 +34,7 @@ export type AccountHomeData = BalanceSummary & {
   spending: SectionValue | null;
   memory: MemoryRowData;
   integrations: IntegrationsRowData | null;
+  isInviteEnabled: boolean;
   hasAlternativePaymentMethods: boolean;
 };
 
@@ -67,6 +69,7 @@ export const loadAccountHome = async (
     hasAlternativePaymentMethods,
     memory,
     integrations,
+    isInviteEnabled,
   ] = await Promise.all([
     loadBalanceSummary(),
     loadIsQuizCompleted(userId),
@@ -75,6 +78,7 @@ export const loadAccountHome = async (
     checkTopupAltPaymentsFlag(),
     loadMemoryRow(),
     loadIntegrationsRow(),
+    checkReferralFlag(),
   ]);
   const { balance, topup } = summary;
   const currencyCode = balance?.total.currencyCode ?? DEFAULT_CURRENCY_CODE;
@@ -93,6 +97,7 @@ export const loadAccountHome = async (
     spending,
     memory,
     integrations,
+    isInviteEnabled,
     hasAlternativePaymentMethods,
   };
 };

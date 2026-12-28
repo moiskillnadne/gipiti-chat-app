@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { maskInviteCode } from "@/client/shared/analytics/mask-invite-code";
 import { getClientDiagnostics, truncateStack } from "@/lib/client-diagnostics";
 import { clientLog } from "@/lib/client-logger";
 
@@ -8,10 +9,10 @@ export function ErrorLogger() {
   useEffect(() => {
     const handleError = (event: ErrorEvent) => {
       clientLog.error(`${event.message}`, {
-        src: event.filename,
+        src: maskInviteCode(event.filename),
         line: event.lineno,
         col: event.colno,
-        pathname: window.location.pathname,
+        pathname: maskInviteCode(window.location.pathname),
         stack:
           event.error instanceof Error
             ? truncateStack(event.error.stack)
@@ -26,7 +27,7 @@ export function ErrorLogger() {
           event.reason instanceof Error
             ? event.reason.message
             : String(event.reason),
-        pathname: window.location.pathname,
+        pathname: maskInviteCode(window.location.pathname),
         ...getClientDiagnostics(),
       });
     };

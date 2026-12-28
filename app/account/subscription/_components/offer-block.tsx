@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { loadPurchasePageData } from "@/app/(auth)/manage-subscription/_lib/load-purchase-page-data";
 import { getOfferPeriodTextKeys } from "@/app/(auth)/manage-subscription/_lib/offer-period";
+import {
+  ReferralBonusBreakdown,
+  ReferralBonusNote,
+} from "@/components/billing/referral-bonus-breakdown";
 import { getTranslations } from "@/lib/i18n/translate";
 import { formatExactMoney } from "../../_lib/format-exact-money";
 import {
@@ -14,7 +18,11 @@ const PURCHASE_HREF = "/manage-subscription";
 export async function OfferBlock({ currencyCode }: { currencyCode: string }) {
   const t = await getTranslations("account.subscription.offer");
   const tPlans = await getTranslations("auth.subscription.plansPage");
-  const { offer: planOffer, minorUnits } = await loadPurchasePageData();
+  const {
+    offer: planOffer,
+    minorUnits,
+    bonusMinor,
+  } = await loadPurchasePageData();
   const offer = pickBuyableOffer(planOffer, currencyCode);
 
   if (!offer) {
@@ -55,12 +63,21 @@ export async function OfferBlock({ currencyCode }: { currencyCode: string }) {
           {t("price", { price: amount, period: tPlans(periodKeys.per) })}
         </p>
       </div>
+      {bonusMinor > 0 && (
+        <ReferralBonusBreakdown
+          bonusMinor={bonusMinor}
+          currencyCode={offer.price.currencyCode}
+          minorUnits={minorUnits}
+          priceMinor={offer.price.amountMinor}
+        />
+      )}
       <Link
         className="flex h-12 items-center justify-center rounded-[12px] bg-ink font-medium text-[15px] text-paper hover:bg-ink-2"
         href={PURCHASE_HREF}
       >
         {t("action")}
       </Link>
+      {bonusMinor > 0 && <ReferralBonusNote />}
     </section>
   );
 }

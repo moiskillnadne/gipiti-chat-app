@@ -665,6 +665,18 @@
             }
           }
         }
+      },
+      "referral": {
+        "get": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "GET",
+              "path": "/me/referral"
+            }
+          }
+        }
       }
     },
     "auth": {

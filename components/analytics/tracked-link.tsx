@@ -22,6 +22,7 @@ export type SignupPlacement =
   | "model_landing_cta"
   | "developers_hero"
   | "developers_cta"
+  | "referral_landing"
   | "blog_cta";
 
 type TrackedLinkProps = ComponentProps<typeof Link> & {

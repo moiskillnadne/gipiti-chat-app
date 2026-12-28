@@ -6,6 +6,7 @@ const SIZES = {
     tail: "text-[32px] lg:text-[28px]",
   },
   section: { whole: "text-[56px]", tail: "text-[25px]" },
+  tile: { whole: "text-[40px]", tail: "text-[20px]" },
 } as const;
 
 /** A big amount: Fraunces digits, the kopecks and the sign set smaller. */

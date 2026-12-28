@@ -21,6 +21,8 @@ type ManageSubscriptionPageClientProps = {
   /** The plan to offer, from `GET /plans`; null when none can be bought. */
   offer: PlanOffer | null;
   minorUnits: number;
+  /** The invited friend's bonus for the plan; 0 when none is due. */
+  bonusMinor: number;
 };
 
 /** "999" for 99900 minor units, "999,50" for 99950. */
@@ -62,6 +64,7 @@ function ManageSubscriptionFallback() {
 function ManageSubscriptionContent({
   offer,
   minorUnits,
+  bonusMinor,
 }: ManageSubscriptionPageClientProps) {
   const t = useTranslations("auth.subscription");
   const tPlans = useTranslations("auth.subscription.plansPage");
@@ -135,6 +138,16 @@ function ManageSubscriptionContent({
             onSubscribe={() => subscribe(offer.code)}
             period={tPlans(periodKeys.per)}
             priceAmount={formatPriceAmount(offer.price.amountMinor, minorUnits)}
+            referralBonus={
+              bonusMinor > 0
+                ? {
+                    priceMinor: offer.price.amountMinor,
+                    bonusMinor,
+                    currencyCode: offer.price.currencyCode,
+                    minorUnits,
+                  }
+                : null
+            }
             whatsIncludedLabel={tPlans("whatsIncluded")}
           />
         ) : (

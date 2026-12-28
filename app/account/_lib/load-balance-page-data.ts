@@ -12,6 +12,8 @@ export type BalanceSummary = {
   topup: TopupBoundsDto;
   /** The new-user bonuses are not credited to this account. */
   isSignupBonusWithheld: boolean;
+  /** The next payment still earns the invited friend's bonus. */
+  hasFirstPaymentBonus: boolean;
 };
 
 /**
@@ -34,6 +36,7 @@ export const loadBalanceSummary = (): Promise<BalanceSummary> => {
       subscription: subscription.subscription,
       topup: me.topup,
       isSignupBonusWithheld: me.signupBonuses === "withheld",
+      hasFirstPaymentBonus: Boolean(me.firstPaymentBonus),
     };
   });
 };

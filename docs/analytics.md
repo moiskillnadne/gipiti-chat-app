@@ -34,9 +34,12 @@ sinks. Call sites never name a tool.
 
 | Event | Props | Where it fires |
 |---|---|---|
-| `account_section_opened` | `section` (`subscription` / `spending` / `memory` / `integrations` / `api_keys` / `security` / `help`) | a press on a row of the account's section list (`app/account/_components/section-nav.tsx`) |
+| `account_section_opened` | `section` (`subscription` / `spending` / `invite` / `memory` / `integrations` / `api_keys` / `security` / `help`) | a press on a row of the account's section list (`app/account/_components/section-nav.tsx`) |
 | `integration_requested` | none, never the typed name | `useIntegrationRequest` (`app/account/integrations/_components/use-integration-request.ts`), after `POST /me/integration-requests` succeeded |
-| `signup_cta_clicked` | `placement` | `TrackedLink` (`components/analytics/tracked-link.tsx`) on every `/register` link of `components/landing/*` and `components/models/*`; `onClick` of the `<a>` in `components/blog/blog-cta.tsx`. Placements: `landing_nav`, `landing_mobile_menu`, `landing_hero`, `landing_pricing`, `landing_cta`, `landing_benefits`, `landing_features`, `landing_footer`, `models_hero`, `models_type_hero`, `models_cta`, `model_landing_hero`, `model_landing_cta`, `developers_hero`, `developers_cta`, `blog_cta` |
+| `signup_cta_clicked` | `placement` | `TrackedLink` (`components/analytics/tracked-link.tsx`) on every `/register` link of `components/landing/*` and `components/models/*`; `onClick` of the `<a>` in `components/blog/blog-cta.tsx`. Placements: `landing_nav`, `landing_mobile_menu`, `landing_hero`, `landing_pricing`, `landing_cta`, `landing_benefits`, `landing_features`, `landing_footer`, `models_hero`, `models_type_hero`, `models_cta`, `model_landing_hero`, `model_landing_cta`, `developers_hero`, `developers_cta`, `blog_cta`, `referral_landing` |
+| `referral_link_copied` | none, never the link | `InviteLinkCard` (`app/account/invite/_components/invite-link-card.tsx`), once the link reached the clipboard |
+| `referral_link_shared` | `channel` (`system` / `telegram` / `vk` / `email`) | `share-actions.tsx` beside it: `system` after `navigator.share` resolved, the others on the press of the link |
+| `referral_landing_viewed` | none, never the code | `app/i/[code]/_components/landing-viewed.tsx`, once per view of the invitation |
 | `signup_completed` | none | `register-page-client.tsx`, effect on the action result (`status: "success"`) |
 | `signup_failed` | `reason` | same effect, any other status except `idle` / `in_progress` (`user_exists`, `rate_limited`, `disposable_email`, `invalid_data`, `failed`) |
 | `login_completed` | none | `login-page-client.tsx`, the success effect |
@@ -78,6 +81,7 @@ storage error means "fire anyway".
 One "JavaScript event" goal per event name, identifier = the name: `account_section_opened`, `integration_requested`,
 `signup_cta_clicked`,
 `signup_completed`, `signup_failed`, `login_completed`, `email_verified`,
+`referral_link_copied`, `referral_link_shared`, `referral_landing_viewed`,
 `project_created`, `chat_moved_to_project`, `project_chat_started`, `project_file_added`, `memory_fact_added`, `memory_fact_edited`,
 `memory_fact_forgotten`, `memory_cleared`, `memory_switched`, `message_sent`, `paywall_shown`, `paywall_cta_clicked`, `checkout_started`,
 `checkout_widget_opened`, `checkout_abandoned`, `payment_failed`,
@@ -114,6 +118,15 @@ reads nothing on the server, so marketing pages stay static.
 to the previous one is ignored, and `/chat` to `/chat/<id>` (a new chat getting
 its id on the first message, `history.replaceState`) is not a page view
 (`client/shared/analytics/page-identity.ts`); every other change is.
+
+The path of an invite link carries a code that names the inviter, so
+`/i/<code>` is reported as `/i` (`client/shared/analytics/mask-invite-code.ts`):
+in page views and events, in the address and referrer that Metrika's `init`
+sends for the first page, in Vercel Analytics and Speed Insights (`beforeSend`,
+`components/analytics/vercel-analytics.tsx`) and in client error reports. On
+«Пригласить друга» the link and the share buttons carry `ym-hide-content`, and
+the buttons `ym-disable-tracklink`. What Webvisor records of a page's address
+on its own is not covered.
 
 ## Yandex Metrika
 

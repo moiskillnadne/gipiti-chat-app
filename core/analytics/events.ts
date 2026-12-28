@@ -25,6 +25,7 @@ export const analyticsEventSchemas = {
     section: z.enum([
       "subscription",
       "spending",
+      "invite",
       "memory",
       "integrations",
       "api_keys",
@@ -33,6 +34,11 @@ export const analyticsEventSchemas = {
     ]),
   }),
   integration_requested: z.strictObject({}),
+  referral_link_copied: z.strictObject({}),
+  referral_link_shared: z.strictObject({
+    channel: z.enum(["system", "telegram", "vk", "email"]),
+  }),
+  referral_landing_viewed: z.strictObject({}),
   signup_cta_clicked: z.strictObject({ placement: identifier }),
   signup_completed: z.strictObject({}),
   signup_failed: z.strictObject({ reason: identifier }),

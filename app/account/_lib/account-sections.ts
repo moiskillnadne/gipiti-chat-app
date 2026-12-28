@@ -6,6 +6,7 @@ import {
   Plug,
   ReceiptText,
   RefreshCw,
+  UserPlus,
   UserRound,
 } from "lucide-react";
 
@@ -15,6 +16,7 @@ import type {
   MemoryListDto,
   SubscriptionDto,
 } from "@/client/shared/api/types";
+import { REFERRAL_BONUS_PERCENT } from "@/lib/billing/constants";
 import type { TranslateFn } from "@/lib/i18n/translate";
 import { formatRuDayMonth, pluralRu } from "@/lib/utils/format-billing";
 
@@ -44,6 +46,8 @@ export type AccountSectionContext = {
   memory: MemoryRowData;
   /** Null when integrations are not on for this user. */
   integrations: IntegrationsRowData | null;
+  /** The invite program is on for this user. */
+  isInviteEnabled: boolean;
   now: Date;
   /** Scoped to the `account` namespace. */
   t: TranslateFn;
@@ -53,6 +57,7 @@ type AccountSection = {
   id:
     | "subscription"
     | "spending"
+    | "invite"
     | "memory"
     | "integrations"
     | "apiKeys"
@@ -213,6 +218,17 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
     href: () => "/account/spending",
     isAvailable: () => true,
     value: ({ spending }) => spending,
+  },
+  {
+    id: "invite",
+    segment: "invite",
+    icon: UserPlus,
+    group: 1,
+    href: () => "/account/invite",
+    isAvailable: ({ isInviteEnabled }) => isInviteEnabled,
+    value: ({ t }) => ({
+      text: t("values.invite", { percent: REFERRAL_BONUS_PERCENT }),
+    }),
   },
   {
     id: "memory",

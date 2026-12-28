@@ -60,6 +60,9 @@ vi.mock("@/server/modules/billing/subscriptions", () => ({
   listActiveSubscriptionsWithPrices: vi.fn(),
 }));
 vi.mock("@/server/modules/billing/balance", () => ({ getBalance: vi.fn() }));
+vi.mock("@/server/modules/referrals/has-first-payment-bonus", () => ({
+  hasFirstPaymentBonus: vi.fn().mockResolvedValue(false),
+}));
 vi.mock("@/server/modules/users/queries/get-by-id", () => ({
   getUserById: vi.fn(),
 }));
@@ -603,6 +606,7 @@ describe("GET /me", () => {
         max: { amountMinor: 5_000_000, currencyCode: "RUB" },
       },
       signupBonuses: "available",
+      firstPaymentBonus: null,
       features: { topup: true },
     });
     expect(getActiveUserSubscription).toHaveBeenCalledWith({

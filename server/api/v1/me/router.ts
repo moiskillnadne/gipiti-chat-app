@@ -6,6 +6,7 @@ import { meFavoritePromptsRouter } from "@/server/api/v1/me/favorite-prompts/rou
 import { meIntegrationsRouter } from "@/server/api/v1/me/integrations/router";
 import { loadMe } from "@/server/api/v1/me/load-me";
 import { meQuizzesRouter } from "@/server/api/v1/me/quizzes/router";
+import { meReferralRouter } from "@/server/api/v1/me/referral/router";
 import { meSubscriptionRouter } from "@/server/api/v1/me/subscription/router";
 
 export const meRouter = {
@@ -26,4 +27,5 @@ export const meRouter = {
   subscription: meSubscriptionRouter,
   apiKeys: meApiKeysRouter,
   integrations: meIntegrationsRouter,
+  referral: meReferralRouter,
 };
