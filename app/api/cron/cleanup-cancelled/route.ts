@@ -1,9 +1,6 @@
-import { and, eq, lte } from "drizzle-orm";
 import { withCron } from "@/server/cron/with-cron";
-import { db } from "@/server/db/connection";
-import { userSubscription } from "@/server/db/schema";
-import { getActiveUserSubscription } from "@/server/modules/subscription/queries/get-active-user-subscription";
-import { assignFreePlan } from "@/server/modules/subscription/subscription-init";
+import { closeCancelledSubscriptions } from "@/server/modules/subscription/close-cancelled-subscriptions";
+import { closeSupersededSubscriptions } from "@/server/modules/subscription/close-superseded-subscriptions";
 
 async function cleanupCancelled() {
   const now = new Date();
@@ -12,67 +9,13 @@ async function cleanupCancelled() {
     "[Cron:CleanupCancelled] Checking for expired cancelled subscriptions"
   );
 
-  const expiredCancelled = await db
-    .select()
-    .from(userSubscription)
-    .where(
-      and(
-        eq(userSubscription.cancelAtPeriodEnd, true),
-        lte(userSubscription.currentPeriodEnd, now),
-        eq(userSubscription.status, "active")
-      )
-    );
+  const cancelled = await closeCancelledSubscriptions(now);
+  const superseded = await closeSupersededSubscriptions();
+  const { cleaned } = cancelled;
+  const failedCount = cancelled.failedCount + superseded.failedCount;
 
   console.log(
-    `[Cron:CleanupCancelled] Found ${expiredCancelled.length} cancelled subscriptions past period end`
-  );
-
-  let cleaned = 0;
-  let failedCount = 0;
-
-  for (const sub of expiredCancelled) {
-    console.log(
-      `[Cron:CleanupCancelled] Processing user ${sub.userId}, subscription ${sub.id}`
-    );
-
-    // Mark this subscription as cancelled
-    await db
-      .update(userSubscription)
-      .set({ status: "cancelled", cancelledAt: now })
-      .where(eq(userSubscription.id, sub.id));
-
-    // Check if user has another active subscription before downgrading
-    const activeSub = await getActiveUserSubscription({
-      userId: sub.userId,
-    });
-
-    if (activeSub) {
-      console.log(
-        `[Cron:CleanupCancelled] User ${sub.userId} has active subscription ${activeSub.id}, skipping free plan assignment`
-      );
-      cleaned++;
-      continue;
-    }
-
-    // No other active subscription — downgrade to free plan
-    try {
-      await assignFreePlan(sub.userId);
-      console.log(
-        `[Cron:CleanupCancelled] Assigned free plan to user ${sub.userId}`
-      );
-    } catch (error) {
-      failedCount++;
-      console.error(
-        `[Cron:CleanupCancelled] Failed to assign free plan to user ${sub.userId}:`,
-        error
-      );
-    }
-
-    cleaned++;
-  }
-
-  console.log(
-    `[Cron:CleanupCancelled] Cleanup completed: ${cleaned} users downgraded to free plan after cancellation period ended`
+    `[Cron:CleanupCancelled] Cleanup completed: ${cleaned} users downgraded to free plan after cancellation period ended, ${superseded.closed} replaced subscriptions closed, ${failedCount} failed`
   );
 
   return {

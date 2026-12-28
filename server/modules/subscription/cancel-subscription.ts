@@ -1,16 +1,13 @@
 import { and, desc, eq, inArray, lte, or } from "drizzle-orm";
-import { db } from "@/server/db/connection";
+import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { type UserSubscription, userSubscription } from "@/server/db/schema";
-import {
-  cancelSubscription as cancelProviderSubscription,
-  getSubscription,
-} from "@/server/integrations/cloudpayments/cloudpayments";
 import type { CloudPaymentsSubscriptionStatus } from "@/server/integrations/cloudpayments/cloudpayments-types";
+import { lockSubscriptionOfUser } from "@/server/modules/subscription/queries/lock-subscription-of-user";
+import {
+  type ProviderResult,
+  stopProviderCharges,
+} from "@/server/modules/subscription/stop-provider-charges";
 import { assignFreePlan } from "@/server/modules/subscription/subscription-init";
-
-/** Provider statuses after which the card is never charged again. */
-const NO_MORE_CHARGES_STATUSES: ReadonlySet<CloudPaymentsSubscriptionStatus> =
-  new Set(["Cancelled", "Rejected", "Expired"]);
 
 const LOG_PREFIX = "[Subscription:Cancel]";
 
@@ -28,14 +25,6 @@ export type CancelSubscriptionResult =
   | { kind: "provider_not_confirmed" }
   | { kind: "provider_error" }
   | { kind: "failed" };
-
-type ProviderResult =
-  | { kind: "stopped"; providerStatus: CloudPaymentsSubscriptionStatus }
-  | {
-      kind: "provider_refused" | "provider_not_confirmed";
-      providerStatus?: CloudPaymentsSubscriptionStatus;
-    }
-  | { kind: "provider_error"; error: unknown };
 
 type StopAllResult =
   | { kind: "stopped"; providerStatuses: CloudPaymentsSubscriptionStatus[] }
@@ -69,38 +58,6 @@ const findCancellableSubscriptions = async (
   }
 
   return { main, others: rows.filter((row) => row.id !== main.id) };
-};
-
-/**
- * Cancel at the provider, then read the status: the status decides, because a
- * recurrent the provider already ended refuses the cancel call.
- */
-const stopProviderCharges = async (
-  externalSubscriptionId: string
-): Promise<ProviderResult> => {
-  try {
-    const cancelResponse = await cancelProviderSubscription(
-      externalSubscriptionId
-    );
-    const statusResponse = await getSubscription(externalSubscriptionId);
-    const providerStatus = statusResponse.Success
-      ? statusResponse.Model.Status
-      : undefined;
-
-    if (providerStatus && NO_MORE_CHARGES_STATUSES.has(providerStatus)) {
-      return { kind: "stopped", providerStatus };
-    }
-
-    return {
-      kind: cancelResponse.Success
-        ? "provider_not_confirmed"
-        : "provider_refused",
-      providerStatus,
-    };
-  } catch (error) {
-    // Nobody knows whether the provider will keep charging.
-    return { kind: "provider_error", error };
-  }
 };
 
 /**
@@ -191,9 +148,10 @@ const closeLeftoverSubscriptions = async (
  */
 const closeEndedSubscription = async (
   subscriptionRowId: string,
-  now: Date
+  now: Date,
+  executor: DatabaseExecutor
 ): Promise<UserSubscription | null> => {
-  const [closed] = await db
+  const [closed] = await executor
     .update(userSubscription)
     .set({
       status: "cancelled",
@@ -238,16 +196,25 @@ const scheduleCancellation = async (
     );
 };
 
-const downgradeToFreePlan = async (userId: string): Promise<void> => {
-  try {
-    await assignFreePlan(userId);
-  } catch (error) {
-    console.error(`${LOG_PREFIX} failed to assign the free plan`, {
-      userId,
-      error,
-    });
-  }
-};
+/**
+ * Close the ended row and move the user to the free state in one transaction:
+ * if the downgrade fails the row stays `past_due`, the cancel is reported as
+ * failed and can be repeated. False when the period was extended meanwhile.
+ */
+const closeAndDowngrade = async (
+  row: UserSubscription,
+  now: Date
+): Promise<boolean> =>
+  await db.transaction(async (tx) => {
+    await lockSubscriptionOfUser({ userId: row.userId }, tx);
+
+    if (!(await closeEndedSubscription(row.id, now, tx))) {
+      return false;
+    }
+
+    await assignFreePlan(row.userId, tx);
+    return true;
+  });
 
 const applyCancellation = async (
   row: UserSubscription,
@@ -264,8 +231,7 @@ const applyCancellation = async (
 
   const isPeriodOver = row.currentPeriodEnd.getTime() <= now.getTime();
 
-  if (isPeriodOver && (await closeEndedSubscription(row.id, now))) {
-    await downgradeToFreePlan(row.userId);
+  if (isPeriodOver && (await closeAndDowngrade(row, now))) {
     return "closed";
   }
 

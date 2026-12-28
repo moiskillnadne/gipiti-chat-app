@@ -29,15 +29,21 @@ const { selectResults, insertValues, updateSet, dbMock } = vi.hoisted(() => {
     limit: async () => queuedSelectResults.shift() ?? [],
   };
 
+  const mock = {
+    select: vi.fn(() => selectChain),
+    insert: vi.fn(() => ({ values: insertValuesMock })),
+    update: vi.fn(() => ({ set: updateSetMock })),
+    execute: vi.fn(),
+    transaction: <Result>(
+      work: (executor: unknown) => Promise<Result>
+    ): Promise<Result> => work(mock),
+  };
+
   return {
     selectResults: queuedSelectResults,
     insertValues: insertValuesMock,
     updateSet: updateSetMock,
-    dbMock: {
-      select: vi.fn(() => selectChain),
-      insert: vi.fn(() => ({ values: insertValuesMock })),
-      update: vi.fn(() => ({ set: updateSetMock })),
-    },
+    dbMock: mock,
   };
 });
 
@@ -169,7 +175,8 @@ describe("pay webhook: tester-only plans", () => {
       })
     );
     expect(resetSubscriptionPool).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: ACCOUNT_ID, amount: PLAN_PRICE_MINOR })
+      expect.objectContaining({ userId: ACCOUNT_ID, amount: PLAN_PRICE_MINOR }),
+      expect.anything()
     );
     expect(updateSet).toHaveBeenCalled();
   });

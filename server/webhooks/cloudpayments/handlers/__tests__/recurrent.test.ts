@@ -4,13 +4,13 @@ import type { CloudPaymentsRecurrentWebhook } from "@/server/integrations/cloudp
 import { resetSubscriptionPool } from "@/server/modules/billing/balance";
 import { priceForCurrency } from "@/server/modules/billing/subscriptions";
 
-import {
-  handleRecurrentWebhook,
-  RECURRENT_RESET_DEDUP_WINDOW_MS,
-} from "../recurrent";
+import { RECURRENT_RESET_DEDUP_WINDOW_MS } from "@/server/modules/subscription/charge-dates";
+
+import { handleRecurrentWebhook } from "../recurrent";
 
 // Every `db.select()...limit()` resolves the next queued row set, in the
-// order the handler asks: the user's subscription, then the catalog entry.
+// order the handler asks: the user's subscription, a newer active one, then
+// the catalog entry.
 const { selectResults, updateSet, dbMock } = vi.hoisted(() => {
   const queued: unknown[][] = [];
   const updateSetMock = vi.fn(() => ({
@@ -22,14 +22,16 @@ const { selectResults, updateSet, dbMock } = vi.hoisted(() => {
     limit: async () => queued.shift() ?? [],
   };
 
-  return {
-    selectResults: queued,
-    updateSet: updateSetMock,
-    dbMock: {
-      select: vi.fn(() => selectChain),
-      update: vi.fn(() => ({ set: updateSetMock })),
-    },
+  const mock = {
+    select: vi.fn(() => selectChain),
+    update: vi.fn(() => ({ set: updateSetMock })),
+    execute: vi.fn(),
+    transaction: <Result>(
+      work: (executor: unknown) => Promise<Result>
+    ): Promise<Result> => work(mock),
   };
+
+  return { selectResults: queued, updateSet: updateSetMock, dbMock: mock };
 });
 
 vi.mock("@/server/db/connection", () => ({ db: dbMock }));
@@ -50,6 +52,10 @@ const payload = {
   Status: "Active",
 } as unknown as CloudPaymentsRecurrentWebhook;
 
+const PERIOD_MOVED = expect.objectContaining({
+  currentPeriodEnd: expect.any(Date),
+});
+
 const arrange = ({
   lastPaymentAgoMs,
   periodEndInMs = DAY_MS,
@@ -69,6 +75,8 @@ const arrange = ({
         currentPeriodEnd: new Date(now + periodEndInMs),
       },
     ],
+    // No newer active subscription.
+    [],
     [
       {
         id: "plan-1",
@@ -99,7 +107,7 @@ describe("handleRecurrentWebhook, Active status", () => {
     // Assert
     expect(await response.json()).toEqual({ code: 0 });
     expect(resetSubscriptionPool).not.toHaveBeenCalled();
-    expect(updateSet).toHaveBeenCalledOnce();
+    expect(updateSet).not.toHaveBeenCalledWith(PERIOD_MOVED);
     expect(console.log).toHaveBeenCalledWith(
       "[CloudPayments:Recurrent] pool already reset by pay, skipped",
       expect.anything()
@@ -115,7 +123,7 @@ describe("handleRecurrentWebhook, Active status", () => {
 
     // Assert
     expect(resetSubscriptionPool).toHaveBeenCalledOnce();
-    expect(updateSet).toHaveBeenCalledOnce();
+    expect(updateSet).toHaveBeenCalledWith(PERIOD_MOVED);
   });
 
   it("resets the pool when there was no payment before", async () => {
@@ -127,6 +135,35 @@ describe("handleRecurrentWebhook, Active status", () => {
 
     // Assert
     expect(resetSubscriptionPool).toHaveBeenCalledOnce();
+  });
+
+  it("recognises a charge `pay` applied hours ago by its date", async () => {
+    // Arrange: paid three hours ago, the notification names that charge.
+    const chargedAt = new Date(Date.now() - 3 * HOUR_MS);
+    arrange({ lastPaymentAgoMs: 3 * HOUR_MS });
+
+    // Act
+    await handleRecurrentWebhook({
+      ...payload,
+      LastTransactionDate: chargedAt.toISOString().slice(0, 19),
+    });
+
+    // Assert
+    expect(resetSubscriptionPool).not.toHaveBeenCalled();
+    expect(updateSet).not.toHaveBeenCalledWith(PERIOD_MOVED);
+  });
+
+  it("answers 13 when the database fails, so the notification is repeated", async () => {
+    // Arrange
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    arrange({ lastPaymentAgoMs: null });
+    vi.mocked(resetSubscriptionPool).mockRejectedValue(new Error("db down"));
+
+    // Act
+    const response = await handleRecurrentWebhook(payload);
+
+    // Assert
+    expect(await response.json()).toEqual({ code: 13 });
   });
 
   it("resets the pool when the stored period is already over", async () => {

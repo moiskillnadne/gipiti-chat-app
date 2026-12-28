@@ -58,22 +58,20 @@ export async function handleFailWebhook(
   }
 
   if (AccountId) {
-    const subscriptions = await db
-      .select()
-      .from(userSubscription)
-      .where(
-        and(
-          eq(userSubscription.userId, AccountId),
-          eq(userSubscription.status, "active")
-        )
-      )
-      .limit(1);
-
-    if (subscriptions.length > 0) {
+    // Only the row of the recurrent that failed: a declined attempt to buy, or
+    // the retry of a replaced plan, must not touch the current one. A closed
+    // row stays closed.
+    if (SubscriptionId) {
       await db
         .update(userSubscription)
-        .set({ status: "past_due" })
-        .where(eq(userSubscription.id, subscriptions[0].id));
+        .set({ status: "past_due", updatedAt: new Date() })
+        .where(
+          and(
+            eq(userSubscription.userId, AccountId),
+            eq(userSubscription.externalSubscriptionId, SubscriptionId),
+            eq(userSubscription.status, "active")
+          )
+        );
     }
 
     if (sessionId) {
@@ -96,7 +94,13 @@ export async function handleFailWebhook(
             failureReason: `${Reason} (code: ${ReasonCode})`,
             updatedAt: new Date(),
           })
-          .where(eq(paymentIntent.id, intents[0].id));
+          .where(
+            and(
+              eq(paymentIntent.id, intents[0].id),
+              // A failed renewal echoes the session of the paid purchase.
+              ne(paymentIntent.status, "succeeded")
+            )
+          );
 
         console.log(
           `[CloudPayments:Fail] Updated payment intent ${sessionId} to failed`

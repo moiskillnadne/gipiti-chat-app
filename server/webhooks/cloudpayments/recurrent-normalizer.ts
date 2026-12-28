@@ -79,6 +79,7 @@ export const normalizeRecurrentPayload = (
     Reason: toStringOrUndefined(payload.Reason),
     ReasonCode: toNumber(payload.ReasonCode) ?? undefined,
     Id: subscriptionId,
+    LastTransactionDate: toStringOrUndefined(payload.LastTransactionDate),
     SuccessfulTransactionsNumber:
       toNumber(payload.SuccessfulTransactionsNumber) ?? 0,
     FailedTransactionsNumber: toNumber(payload.FailedTransactionsNumber) ?? 0,

@@ -575,6 +575,8 @@ export const paymentIntent = pgTable(
     metadata: jsonb("metadata").$type<{
       subscriptionCode?: string;
       billingPeriod?: string;
+      /** A charge recorded but not put on the balance: a refund debits nothing. */
+      isNotCredited?: boolean;
       clientIp?: string;
       userAgent?: string;
     }>(),

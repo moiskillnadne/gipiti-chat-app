@@ -128,7 +128,12 @@ export async function applyPaymentRefund({
     const pool = poolForPayment(intent.kind);
     const { debitAmount, isFullyRefunded } = planRefundDebit({
       refundAmount,
-      poolBalance: pool === "topup" ? row.topupAmount : row.subscriptionAmount,
+      // A charge that was never put on the balance takes nothing back off it.
+      poolBalance: intent.metadata?.isNotCredited
+        ? 0
+        : pool === "topup"
+          ? row.topupAmount
+          : row.subscriptionAmount,
       paymentAmount: intent.amount,
       previouslyRefundedAmount: refundedSoFar,
     });
