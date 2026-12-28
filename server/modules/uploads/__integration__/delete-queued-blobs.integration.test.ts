@@ -16,9 +16,11 @@ import {
   blobDeletion,
   chat,
   document,
+  integrationAction,
   memory,
   memoryFact,
   message,
+  project,
   projectFile,
   upload,
 } from "@/server/db/schema";
@@ -45,6 +47,7 @@ import {
   findDeletionWarnings,
   findOrphanBlobs,
 } from "@/server/modules/uploads/find-orphan-blobs";
+import { queueBlobDeletions } from "@/server/modules/uploads/queries/blob-deletions";
 import { buildReferencedNeedlesQuery } from "@/server/modules/uploads/queries/blob-references";
 import { queueUnsavedMessageBlobs } from "@/server/modules/uploads/queue-unsaved-message-blobs";
 import { closeDatabaseConnection } from "@/tests/integration/helpers";
@@ -535,6 +538,156 @@ describe("a memory fact", () => {
   });
 });
 
+/** What "copy image address" gives for a thumbnail. */
+const optimizerLink = (url: string): string =>
+  `https://gipiti.ru/_next/image?url=${encodeURIComponent(url)}&w=128&q=75`;
+
+describe("a percent-encoded link", () => {
+  it.each([
+    ["an upload", (userId: string) => newUpload(userId)],
+    ["an old upload", () => seedBlob(suffixed("photo"))],
+    [
+      "an old upload with an odd extension",
+      () => seedBlob(`${suffixed("a")}.c++`),
+    ],
+  ])("keeps %s", async (_case, make) => {
+    const userId = await newUser();
+    const url = make(userId);
+    const doomed = await seedChatWith(userId, url);
+    const other = await seedChat(userId);
+    await seedMessage(other, [{ type: "text", text: optimizerLink(url) }]);
+
+    await deleteChatForUser({ userId, chatId: doomed });
+    await deleteQueuedBlobs(later());
+
+    expect(exists(url)).toBe(true);
+  });
+
+  it("is a reference for the orphan script too", async () => {
+    const userId = await newUser();
+    const uploaded = newUpload(userId);
+    const old = seedBlob(suffixed("my%20photo"));
+    const chatId = await seedChat(userId);
+    await seedMessage(chatId, [
+      { type: "text", text: optimizerLink(uploaded) },
+      { type: "text", text: optimizerLink(old) },
+    ]);
+
+    const report = await findOrphanBlobs({
+      database: db,
+      storeHost: STORE_HOST,
+      now: later(24 * 8),
+      listPage: async () => ({
+        blobs: [uploaded, old].map((url) => ({
+          url,
+          size: 1,
+          uploadedAt: new Date(),
+        })),
+      }),
+    });
+
+    expect(report.orphans).toEqual([]);
+  });
+});
+
+describe("other places that hold a link", () => {
+  it("keeps a file named in a project description", async () => {
+    const userId = await newUser();
+    const url = newUpload(userId);
+    const chatId = await seedChatWith(userId, url);
+    const projectId = await seedProject({ userId });
+    await db
+      .update(project)
+      .set({ description: url })
+      .where(eq(project.id, projectId));
+
+    await deleteChatForUser({ userId, chatId });
+    await deleteQueuedBlobs(later());
+
+    expect(exists(url)).toBe(true);
+  });
+
+  it.each(["resultSummary", "targetLabels", "servicePrompt"] as const)(
+    "keeps a file named in the %s of an integration action",
+    async (column) => {
+      const userId = await newUser();
+      const url = newUpload(userId);
+      const chatId = await seedChatWith(userId, url);
+      const keptChatId = await seedChat(userId);
+      const values = {
+        resultSummary: url,
+        targetLabels: { id: url },
+        servicePrompt: { message: url } as never,
+      };
+      await db.insert(integrationAction).values({
+        userId,
+        chatId: keptChatId,
+        provider: "linear",
+        toolName: "t",
+        toolArguments: {},
+        expiresAt: new Date(),
+        [column]: values[column],
+      });
+
+      await deleteChatForUser({ userId, chatId });
+      await deleteQueuedBlobs(later());
+
+      expect(exists(url)).toBe(true);
+    }
+  );
+});
+
+describe("a file queued again while the run is busy", () => {
+  const queueDue = async () => {
+    const userId = await newUser();
+    const url = newUpload(userId);
+    await deleteChatForUser({
+      userId,
+      chatId: await seedChatWith(userId, url),
+    });
+
+    return { userId, url };
+  };
+
+  /** What a retry does: the row gets another week. */
+  const retry = (userId: string, url: string) =>
+    queueBlobDeletions([{ userId, url }], db, 7 * 24 * HOUR_MS);
+
+  it("is kept when queued again during the reference search", async () => {
+    const { userId, url } = await queueDue();
+    // Holds the run between its claim and its check of the references.
+    const connection = await db.$client.reserve();
+    await connection`BEGIN`;
+    await connection`LOCK TABLE "Document" IN ACCESS EXCLUSIVE MODE`;
+
+    const run = deleteQueuedBlobs(later());
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await retry(userId, url);
+    await connection`COMMIT`;
+    connection.release();
+    const result = await run;
+
+    expect(result.deletedCount).toBe(0);
+    expect(exists(url)).toBe(true);
+    expect(await queuedUrls(userId)).toEqual([url]);
+  });
+
+  it("is kept when queued again before its turn in the one-by-one path", async () => {
+    const { userId, url } = await queueDue();
+    store.setDelayMs(500);
+    store.failNextCalls(1);
+
+    const run = deleteQueuedBlobs(later());
+    await vi.waitFor(() => expect(store.inFlightRequests()).toBeGreaterThan(0));
+    await retry(userId, url);
+    const result = await run;
+
+    expect(result.deletedCount).toBe(0);
+    expect(exists(url)).toBe(true);
+    expect(await queuedUrls(userId)).toEqual([url]);
+  });
+});
+
 describe("findDeletionWarnings", () => {
   const report = {
     scannedCount: 1000,
@@ -749,9 +902,11 @@ describe("findOrphanBlobs", () => {
     const input = { database: db, storeHost: STORE_HOST, listPage };
 
     const young = await findOrphanBlobs({ ...input, now: new Date() });
-    const old = await findOrphanBlobs({ ...input, now: later(48) });
+    const sixDays = await findOrphanBlobs({ ...input, now: later(24 * 6) });
+    const old = await findOrphanBlobs({ ...input, now: later(24 * 8) });
 
     expect(young.orphans).toEqual([]);
+    expect(sixDays.orphans).toEqual([]);
     expect(old.orphans.map(({ url }) => url)).toEqual([orphan]);
     expect(old.orphanBytes).toBe(7);
   });

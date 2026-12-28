@@ -7,6 +7,7 @@ import {
   decodePathname,
   extractOwnBlobUrls,
   findRawUrls,
+  MAX_BLOB_URL_LENGTH,
   pathnameOfBlobUrl,
   toCanonicalBlobUrl,
   toReferenceKey,
@@ -20,12 +21,20 @@ const MAX_ORPHAN_SHARE = 0.3;
 const MIN_MATCHED_FILES = 100;
 /** Most of what the database refers to must be in its own store. */
 const MIN_FOUND_SHARE = 0.5;
-/** A younger file may be an attachment that is still being written about. */
-export const ORPHAN_MIN_AGE_MS = 24 * 60 * 60 * 1000;
+/**
+ * A younger file may be an attachment not yet sent, or one a retry in an open
+ * tab will send again.
+ */
+export const ORPHAN_MIN_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/** How many shorter readings of a URL's tail are kept, one character apart. */
+const MAX_TAIL_READINGS = 16;
 const READ_FRONT_PREFIX = "/_blob-read/";
 const QUERY_OR_FRAGMENT = /[?#]/;
 /** What may follow a URL in a sentence or in markdown. */
 const TAIL_CHARACTER = /[.,;:!?*_~)\]]/;
+const ENCODED_PERCENT = /%25/g;
+const ENCODED_COLON = /%3A/gi;
+const ENCODED_SLASH = /%2F/gi;
 
 /** The `pathname` of `list()` lacks the random suffix, so only `url` is read. */
 export type StoreBlob = {
@@ -37,16 +46,34 @@ export type StoreBlob = {
 export type StorePage = { blobs: StoreBlob[]; cursor?: string };
 
 /**
- * Every way the end of a raw URL can be read. Keeping one file too many is
- * cheap, deleting one that is referred to is not.
+ * The ways the end of a raw URL can be read: as written, shorter by each of
+ * its last tail characters, and with the whole tail cut off. Keeping one file
+ * too many is cheap, deleting one that is referred to is not.
  */
 const readingsOfUrl = (rawUrl: string): string[] => {
-  const isTrimmable = TAIL_CHARACTER.test(rawUrl.slice(-1));
+  let end = rawUrl.length;
+  while (end > 0 && TAIL_CHARACTER.test(rawUrl[end - 1])) {
+    end -= 1;
+  }
+  const shortest = Math.max(end, rawUrl.length - MAX_TAIL_READINGS);
+  const readings = [rawUrl.slice(0, end)];
+  for (let length = rawUrl.length; length > shortest; length -= 1) {
+    readings.push(rawUrl.slice(0, length));
+  }
 
-  return isTrimmable
-    ? [rawUrl, ...readingsOfUrl(rawUrl.slice(0, -1))]
-    : [rawUrl];
+  return readings.filter(({ length }) => length <= MAX_BLOB_URL_LENGTH);
 };
+
+/**
+ * The text of a link carried inside a query, such as `/_next/image?url=…`,
+ * with its scheme and slashes back. An `&` there ends the carried link.
+ */
+const decodeCarriedLinks = (text: string): string =>
+  text
+    .replaceAll("&", " ")
+    .replace(ENCODED_PERCENT, "%")
+    .replace(ENCODED_COLON, ":")
+    .replace(ENCODED_SLASH, "/");
 
 const toKey = (pathname: string): string =>
   toReferenceKey(decodePathname(pathname));
@@ -59,9 +86,14 @@ export const collectReferenceKeys = (
   values: unknown,
   storeHost: string
 ): string[] => {
-  const ownKeys = extractOwnBlobUrls(values, storeHost).map(toKeyOfUrl);
+  const written = collectStrings(values);
+  const texts = [
+    ...written,
+    ...written.filter((text) => text.includes("%")).map(decodeCarriedLinks),
+  ];
+  const ownKeys = extractOwnBlobUrls(texts, storeHost).map(toKeyOfUrl);
   const prefixes = [`https://${storeHost}/`, READ_FRONT_PREFIX];
-  const looseKeys = collectStrings(values).flatMap((text) =>
+  const looseKeys = texts.flatMap((text) =>
     prefixes.flatMap((prefix) =>
       findRawUrls(text, prefix)
         .map((raw) => raw.slice(prefix.length).split(QUERY_OR_FRAGMENT, 1)[0])

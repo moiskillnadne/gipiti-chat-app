@@ -5,8 +5,8 @@ export const MAX_BLOB_URL_LENGTH = 2000;
 const URL_END = /[\s\p{Cc}"'<>\\`{}|^]/u;
 const CONTROL_CHARACTER = /\p{Cc}/u;
 /** What the store appends to a name: `name-<random>.ext`. */
-const RANDOM_SUFFIX = /-([A-Za-z0-9]{20,})(?:\.[A-Za-z0-9]+)?$/;
-const TRAILING_PUNCTUATION = /[.,;:!?*_~\]]$/;
+const RANDOM_SUFFIX = /-([A-Za-z0-9]{20,})(?:\.[^/]*)?$/;
+const TRAILING_PUNCTUATION = /[.,;:!?*_~]/;
 const QUERY_OR_FRAGMENT = /[?#]/;
 const UPLOAD_FOLDER_PATTERN = /^u\/[^/]+\/[^/]+\//;
 
@@ -16,16 +16,25 @@ const countOf = (text: string, character: string): number =>
 
 /**
  * Drops what belongs to the sentence or the markdown around a URL: trailing
- * punctuation and a `)` or `]` that was never opened inside it.
+ * punctuation and a `)` or `]` that was never opened inside it. One pass from
+ * the end with running counts, so a long tail costs no more than its length.
  */
-const trimUrlTail = (url: string): string => {
-  const isStrayBracket =
-    (url.endsWith(")") && countOf(url, ")") > countOf(url, "(")) ||
-    (url.endsWith("]") && countOf(url, "]") > countOf(url, "["));
-  const isPunctuation =
-    !url.endsWith("]") && TRAILING_PUNCTUATION.test(url.slice(-1));
+export const trimUrlTail = (url: string): string => {
+  let strayRound = countOf(url, ")") - countOf(url, "(");
+  let straySquare = countOf(url, "]") - countOf(url, "[");
+  let end = url.length;
+  for (; end > 0; end -= 1) {
+    const last = url[end - 1];
+    if (last === ")" && strayRound > 0) {
+      strayRound -= 1;
+    } else if (last === "]" && straySquare > 0) {
+      straySquare -= 1;
+    } else if (!TRAILING_PUNCTUATION.test(last)) {
+      break;
+    }
+  }
 
-  return isStrayBracket || isPunctuation ? trimUrlTail(url.slice(0, -1)) : url;
+  return url.slice(0, end);
 };
 
 /** Every string inside a JSON value, at any depth. */
@@ -66,7 +75,9 @@ export const extractOwnBlobUrls = (
   const prefix = `https://${storeHost}/`;
   const urls = collectStrings(values)
     .flatMap((text) => findRawUrls(text, prefix))
-    .map((url) => trimUrlTail(withoutQuery(url)))
+    .map(withoutQuery)
+    .filter((url) => url.length <= MAX_BLOB_URL_LENGTH)
+    .map(trimUrlTail)
     .filter((url) => url.length > prefix.length);
 
   return [...new Set(urls)];
@@ -117,8 +128,8 @@ export const toCanonicalBlobUrl = (url: string): string | null => {
 
 /**
  * The strings whose presence anywhere means the file is still referred to:
- * the upload's folder, else the random suffix of the name, which every
- * spelling of a link keeps. A file with neither is searched by its pathname
+ * the upload's id, else the random suffix of the name. Both survive every
+ * spelling of a link, a percent-encoded one (`/_next/image?url=…`) too. A file with neither is searched by its pathname
  * when its owner is proven; with no proven owner there is no safe needle, and
  * the empty list means the file is kept.
  */
@@ -128,7 +139,8 @@ export const toReferenceNeedles = (
 ): string[] => {
   const key = toReferenceKey(pathnameOfBlobUrl(url));
   if (key.endsWith("/")) {
-    return [key];
+    // `u/<user>/<upload>/`: the upload id.
+    return [key.split("/")[2]];
   }
   const suffix = RANDOM_SUFFIX.exec(key)?.[1];
   if (suffix) {

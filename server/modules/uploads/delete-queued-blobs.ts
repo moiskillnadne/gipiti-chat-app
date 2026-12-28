@@ -14,6 +14,7 @@ import {
   type ClaimedBlobDeletion,
   claimBlobDeletions,
   postponeBlobDeletion,
+  readStillClaimedIds,
   releaseBlobDeletions,
   removeBlobDeletions,
 } from "@/server/modules/uploads/queries/blob-deletions";
@@ -212,6 +213,19 @@ const removeDeleted = async (
   });
 };
 
+/** Without the rows that were queued again while this run was busy. */
+const onlyStillClaimed = async (
+  rows: ClassifiedDeletion[],
+  { leaseUntil }: Run
+): Promise<ClassifiedDeletion[]> => {
+  const claimed = await readStillClaimedIds({
+    ids: rows.map(({ id }) => id),
+    leaseUntil,
+  });
+
+  return rows.filter(({ id }) => claimed.has(id));
+};
+
 type Deletion = {
   deletedCount: number;
   failedCount: number;
@@ -242,6 +256,9 @@ const deleteOneByOne = async (
       await release(rows.slice(index), run);
       break;
     }
+    if ((await onlyStillClaimed([row], run)).length === 0) {
+      continue;
+    }
     try {
       await deleteBlobsByUrls(listDeletionTargets(row.url));
     } catch (error) {
@@ -262,9 +279,11 @@ const deleteOneByOne = async (
 };
 
 const deleteRows = async (
-  rows: ClassifiedDeletion[],
+  candidates: ClassifiedDeletion[],
   run: Run
 ): Promise<Deletion> => {
+  const rows =
+    candidates.length > 0 ? await onlyStillClaimed(candidates, run) : [];
   if (rows.length === 0) {
     return NOTHING;
   }

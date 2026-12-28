@@ -52,7 +52,7 @@ const printReport = ({
   console.log(`Files in the store: ${scannedCount}`);
   console.log(`Files the database refers to: ${referencedCount}`);
   console.log(
-    `Orphans older than a day: ${orphans.length}, ${(orphanBytes / BYTES_IN_MEGABYTE).toFixed(1)} MB`
+    `Orphans older than 7 days: ${orphans.length}, ${(orphanBytes / BYTES_IN_MEGABYTE).toFixed(1)} MB`
   );
 };
 

@@ -124,13 +124,24 @@ describe("toReferenceNeedles", () => {
     }
   );
 
-  it("is the folder for anything stored for one upload", () => {
+  it("is the upload id for anything stored for one upload", () => {
     expect(
       toReferenceNeedles(url("u/a/b/normalized/notes.txt"), {
         isOwnerProven: true,
       })
-    ).toEqual(["u/a/b/"]);
+    ).toEqual(["b"]);
   });
+
+  it.each([".c++", ".pdf%20(1)", ""])(
+    "takes the suffix whatever follows it: %s",
+    (extension) => {
+      expect(
+        toReferenceNeedles(url(`a-${SUFFIX}${extension}`), {
+          isOwnerProven: false,
+        })
+      ).toEqual([SUFFIX]);
+    }
+  );
 
   it("is empty for a file of nobody known with no suffix", () => {
     expect(
@@ -142,5 +153,21 @@ describe("toReferenceNeedles", () => {
     expect(
       toReferenceNeedles(url("my%20file.txt"), { isOwnerProven: true })
     ).toEqual(["my%20file.txt", "my file.txt"]);
+  });
+});
+
+describe("a long tail", () => {
+  it("is trimmed in one pass, keeping the brackets of the name", () => {
+    const text = `(${url("a%20(1).png")}${").]".repeat(500)}`;
+
+    expect(extractOwnBlobUrls(text, HOST)).toEqual([url("a%20(1).png")]);
+  });
+
+  it("is dropped unread above the length limit", () => {
+    const text = `${url("a")}${")".repeat(200_000)}`;
+    const startedAt = Date.now();
+
+    expect(extractOwnBlobUrls(text, HOST)).toEqual([]);
+    expect(Date.now() - startedAt).toBeLessThan(2000);
   });
 });

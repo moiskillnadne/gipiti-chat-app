@@ -49,10 +49,14 @@ export const buildReferenceSources = (userId: string | null): SQL[] => {
       WHERE ${ownedBy(chat.userId)}`,
     sql`SELECT ${projectFile.id} AS key, ${projectFile.blobUrl} AS body
       FROM ${projectFile}`,
-    sql`SELECT ${project.id} AS key, ${project.contextEntries}::text AS body
+    sql`SELECT ${project.id} AS key,
+        concat_ws(' ', ${project.contextEntries}::text, ${project.description}) AS body
       FROM ${project} WHERE ${ownedBy(project.userId)}`,
     sql`SELECT ${integrationAction.id} AS key,
-        ${integrationAction.toolArguments}::text AS body
+        concat_ws(' ', ${integrationAction.toolArguments}::text,
+          ${integrationAction.resultSummary},
+          ${integrationAction.targetLabels}::text,
+          ${integrationAction.servicePrompt}::text) AS body
       FROM ${integrationAction} WHERE ${ownedBy(integrationAction.userId)}`,
     sql`SELECT ${memoryFact.id} AS key, ${memoryFact.text}::text AS body
       FROM ${memory}

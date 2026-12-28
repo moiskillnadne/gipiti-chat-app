@@ -237,3 +237,22 @@ export const releaseBlobDeletions = async ({
     .set({ notBefore, attempts: sql`${blobDeletion.attempts} - 1` })
     .where(isStillClaimed(ids, leaseUntil));
 };
+
+/**
+ * The claimed rows nobody has queued again since. Read right before the store
+ * call: a retry during the reference search gives the file another week.
+ */
+export const readStillClaimedIds = async ({
+  ids,
+  leaseUntil,
+}: {
+  ids: string[];
+  leaseUntil: Date;
+}): Promise<Set<string>> => {
+  const rows = await db
+    .select({ id: blobDeletion.id })
+    .from(blobDeletion)
+    .where(isStillClaimed(ids, leaseUntil));
+
+  return new Set(rows.map(({ id }) => id));
+};
