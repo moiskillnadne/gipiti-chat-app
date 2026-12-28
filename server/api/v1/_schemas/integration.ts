@@ -8,6 +8,9 @@ export const KNOWN_INTEGRATION_PROVIDERS = [
   "gmail",
   "google_calendar",
   "linear",
+  "yougile",
+  "kaiten",
+  "planfix",
 ] as const;
 
 export const KNOWN_INTEGRATION_ACCESS_STATES = [

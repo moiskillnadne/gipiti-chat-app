@@ -91,6 +91,101 @@ describe("beginOAuthFlow", () => {
   });
 });
 
+describe.each([
+  {
+    id: "yougile",
+    metadataUrl:
+      "https://ru.yougile.com/.well-known/oauth-authorization-server",
+    metadata: {
+      issuer: "https://ru.yougile.com",
+      authorization_endpoint: "https://ru.yougile.com/oauth/authorize",
+      token_endpoint: "https://ru.yougile.com/oauth/token",
+      registration_endpoint: "https://ru.yougile.com/oauth/register",
+    },
+    scope: "read-write",
+    resource: "https://ru.yougile.com/data/ai/mcp",
+    foreignEndpoint: "https://yougile.com.evil.example/token",
+  },
+  {
+    id: "kaiten",
+    metadataUrl:
+      "https://mcp.kaiten.ru/.well-known/oauth-authorization-server/auth",
+    metadata: {
+      issuer: "https://mcp.kaiten.ru/auth",
+      authorization_endpoint: "https://mcp.kaiten.ru/auth/authorize",
+      token_endpoint: "https://mcp.kaiten.ru/auth/token",
+      registration_endpoint: "https://mcp.kaiten.ru/auth/register",
+    },
+    scope: "mcp:read mcp:write",
+    resource: "https://mcp.kaiten.ru/mcp",
+    foreignEndpoint: "https://evilkaiten.ru/token",
+  },
+  {
+    id: "planfix",
+    metadataUrl:
+      "https://auth.planfix.ru/.well-known/oauth-authorization-server",
+    metadata: {
+      issuer: "https://auth.planfix.ru",
+      authorization_endpoint: "https://auth.planfix.ru/oauth2/authorize",
+      token_endpoint: "https://auth.planfix.ru/oauth2/token",
+      registration_endpoint: "https://auth.planfix.ru/oauth2/register",
+    },
+    scope: [
+      "contact_readonly contact_add contact_update",
+      "task_readonly task_add task_update",
+      "project_readonly project_add project_update",
+      "user_readonly comment_readonly comment_add comment_update",
+      "datatag_readonly file_readonly directory_readonly report_readonly",
+      "object_readonly planner_readonly userinfo",
+    ].join(" "),
+    resource: "https://mcp.planfix.ru/mcp",
+    foreignEndpoint: "http://auth.planfix.ru/oauth2/token",
+  },
+] as const)(
+  "beginOAuthFlow for $id",
+  ({ id, metadataUrl, metadata, scope, resource, foreignEndpoint }) => {
+    it("registers our client and asks consent with PKCE for its server", async () => {
+      fetchMock
+        .mockResolvedValueOnce(answer(metadata))
+        .mockResolvedValueOnce(answer({ client_id: "registered" }, 201));
+
+      const { authorizationUrl, state, flow } = await beginOAuthFlow(
+        getIntegrationProvider(id)
+      );
+
+      const url = new URL(authorizationUrl);
+      expect(`${url.origin}${url.pathname}`).toBe(
+        metadata.authorization_endpoint
+      );
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        response_type: "code",
+        client_id: "registered",
+        redirect_uri: "https://gipiti.test/api/integrations/callback",
+        scope,
+        state,
+        resource,
+        code_challenge_method: "S256",
+        code_challenge: createHash("sha256")
+          .update(flow.codeVerifier)
+          .digest("base64url"),
+      });
+      expect(fetchMock.mock.calls[0]?.[0]).toBe(metadataUrl);
+      expect(fetchMock.mock.calls[1]?.[0]).toBe(metadata.registration_endpoint);
+    });
+
+    it("refuses metadata that names a foreign endpoint", async () => {
+      fetchMock.mockResolvedValueOnce(
+        answer({ ...metadata, token_endpoint: foreignEndpoint })
+      );
+
+      await expect(
+        beginOAuthFlow(getIntegrationProvider(id))
+      ).rejects.toMatchObject({ code: "invalid_answer" });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  }
+);
+
 describe("exchangeCode", () => {
   const flow = {
     codeVerifier: "verifier",

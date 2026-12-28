@@ -1,9 +1,20 @@
-import { CalendarDays, Mail, Plug, SquareKanban } from "lucide-react";
+import {
+  CalendarDays,
+  ClipboardList,
+  Columns3,
+  Mail,
+  MessagesSquare,
+  Plug,
+  SquareKanban,
+} from "lucide-react";
 
 const ICONS = {
   gmail: Mail,
   google_calendar: CalendarDays,
   linear: SquareKanban,
+  yougile: MessagesSquare,
+  kaiten: Columns3,
+  planfix: ClipboardList,
 } as const;
 
 type IntegrationIconProps = {

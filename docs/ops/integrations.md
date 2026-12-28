@@ -1,4 +1,4 @@
-# Интеграции: как включить Gmail, Google Calendar и Linear
+# Интеграции: как включить сервисы
 
 Без этих шагов страница `/account/integrations` скрыта, а чат работает как раньше.
 
@@ -23,6 +23,15 @@
 
 Ничего настраивать не нужно: приложение само регистрируется на сервере Linear.
 
+## YouGile, Kaiten и Планфикс
+
+Настраивать нечего: приложение само регистрируется на сервере сервиса, как у Linear. Переменные окружения не нужны.
+
+- YouGile: компания пользователя может ограничить, кто подключает AI-ассистентов.
+- Планфикс: приложение с саморегистрацией одобряет только администратор аккаунта, тариф нужен платный ([справка](https://planfix.com/ru/help/MCP)). Права на удаление и настройки системы не запрашиваются.
+
+Настоящие списки инструментов этих сервисов ещё не проверены (для этого нужен вход), поэтому карточка подтверждения показывает id вместо названий, и ни один инструмент не скрыт. После первого подключения проверить список и при необходимости добавить `describeTargets` и `isToolHidden`.
+
 ## 4. Флаги
 
 У каждого сервиса свой флаг в Vercel Flags (boolean, по умолчанию off):
@@ -32,6 +41,9 @@
 | `isGmailIntegrationEnabled` | Gmail |
 | `isGoogleCalendarIntegrationEnabled` | Google Calendar |
 | `isLinearIntegrationEnabled` | Linear |
+| `isYougileIntegrationEnabled` | YouGile |
+| `isKaitenIntegrationEnabled` | Kaiten |
+| `isPlanfixIntegrationEnabled` | Планфикс |
 
 Переключается в Vercel Dashboard → Flags, без деплоя:
 
@@ -49,8 +61,9 @@ Gmail и Calendar остаются только у владельца, пока 
 3. Остальные места:
    - `KNOWN_INTEGRATION_PROVIDERS` в `server/api/v1/_schemas/integration.ts`, затем `pnpm api:spec` (пропуск ловит тест);
    - текст сервиса в `integrations.services` в `messages/ru.json` (пропуск ловит тест);
-   - `DESCRIPTION_KEYS` в `app/account/integrations/_components/integration-row.tsx`: ни одна проверка не ловит, без него строка останется без описания;
-   - `ICONS` в `components/integrations/integration-icon.tsx`: ни одна проверка не ловит, без него будет общий значок;
+   - `DESCRIPTION_KEYS` в `app/account/integrations/_components/integration-row.tsx`: без него строка останется без описания (пропуск ловит тест);
+   - `ICONS` в `components/integrations/integration-icon.tsx`: без него будет общий значок (пропуск ловит тест);
+   - `SERVICE_NAMES` в `components/tool-run-renderer.tsx`: без него в ходе ответа вместо названия виден id (пропуск ловит тест);
    - переменные окружения в `server/modules/integrations/integration-config.ts` (и `.env.example`), если сервису они нужны.
 
    Описание и значок проверить глазами на `/account/integrations`.

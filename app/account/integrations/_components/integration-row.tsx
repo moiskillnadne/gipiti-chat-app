@@ -12,6 +12,9 @@ const DESCRIPTION_KEYS = {
   gmail: "services.gmail",
   google_calendar: "services.google_calendar",
   linear: "services.linear",
+  yougile: "services.yougile",
+  kaiten: "services.kaiten",
+  planfix: "services.planfix",
 } as const;
 
 const BUSY_CLASS = "disabled:cursor-not-allowed disabled:opacity-50";

@@ -7427,7 +7427,7 @@
                       "type": "string"
                     },
                     "provider": {
-                      "description": "One of: gmail, google_calendar, linear. Clients must accept other values.",
+                      "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix. Clients must accept other values.",
                       "type": "string"
                     },
                     "serviceName": {
@@ -7689,7 +7689,7 @@
                       "type": "string"
                     },
                     "provider": {
-                      "description": "One of: gmail, google_calendar, linear. Clients must accept other values.",
+                      "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix. Clients must accept other values.",
                       "type": "string"
                     },
                     "serviceName": {
@@ -8175,7 +8175,7 @@
                             "type": "string"
                           },
                           "provider": {
-                            "description": "One of: gmail, google_calendar, linear. Clients must accept other values.",
+                            "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix. Clients must accept other values.",
                             "type": "string"
                           },
                           "status": {

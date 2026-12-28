@@ -19,9 +19,8 @@ import { reserveLookup, type SearchGate } from "./search-gate";
 /**
  * How the model works with the services the user connected.
  *
- * Their tools are not put into the request: Gmail, Calendar and Linear have
- * well over a hundred together, every definition is sent and paid for on every
- * step, and any change in the set would drop the prompt cache. Two small tools
+ * Their tools are not put into the request: together the services have well
+ * over a hundred, every definition is sent and paid for on every step, and any change in the set would drop the prompt cache. Two small tools
  * stand for all of them: one looks up what a service can do, the other does it.
  * The model decides on its own when a service is needed.
  */
