@@ -13,6 +13,7 @@ export const KNOWN_INTEGRATION_PROVIDERS = [
   "planfix",
   "bitrix24",
   "mpstats",
+  "yandex_disk",
 ] as const;
 
 export const KNOWN_INTEGRATION_ACCESS_STATES = [

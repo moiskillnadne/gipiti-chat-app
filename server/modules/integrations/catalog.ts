@@ -22,6 +22,7 @@ export const INTEGRATION_PROVIDER_IDS = [
   "planfix",
   "bitrix24",
   "mpstats",
+  "yandex_disk",
 ] as const;
 
 export type IntegrationProviderId = (typeof INTEGRATION_PROVIDER_IDS)[number];
@@ -232,6 +233,20 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
         kind: "token",
         scheme: "Bearer",
         tokenPageUrl: "https://mpstats.io/",
+      },
+    },
+    yandex_disk: {
+      id: "yandex_disk",
+      name: "Яндекс Диск",
+      modelHint:
+        "the user's Yandex Disk: find files and folders, give links, create and move folders, share. It does not read what is inside a file",
+      serverUrl: "https://mcp.360.yandex.net/v1/disk/mcp",
+      auth: {
+        kind: "token",
+        scheme: "OAuth",
+        // The page and its client id are Yandex's own, from its public guide.
+        tokenPageUrl:
+          "https://oauth.yandex.ru/authorize?response_type=token&client_id=da1cbaa895264f08a7f883ba39427032",
       },
     },
   };

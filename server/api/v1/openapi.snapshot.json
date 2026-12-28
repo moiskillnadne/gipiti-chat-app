@@ -7427,7 +7427,7 @@
                       "type": "string"
                     },
                     "provider": {
-                      "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24, mpstats. Clients must accept other values.",
+                      "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24, mpstats, yandex_disk. Clients must accept other values.",
                       "type": "string"
                     },
                     "serviceName": {
@@ -7689,7 +7689,7 @@
                       "type": "string"
                     },
                     "provider": {
-                      "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24, mpstats. Clients must accept other values.",
+                      "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24, mpstats, yandex_disk. Clients must accept other values.",
                       "type": "string"
                     },
                     "serviceName": {
@@ -8183,7 +8183,7 @@
                             "type": "string"
                           },
                           "provider": {
-                            "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24, mpstats. Clients must accept other values.",
+                            "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24, mpstats, yandex_disk. Clients must accept other values.",
                             "type": "string"
                           },
                           "status": {
@@ -8710,7 +8710,7 @@
                       "type": "string"
                     },
                     "provider": {
-                      "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24, mpstats. Clients must accept other values.",
+                      "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24, mpstats, yandex_disk. Clients must accept other values.",
                       "type": "string"
                     },
                     "status": {

@@ -5,6 +5,7 @@ import { readAccessAfterDisconnect } from "@/server/modules/integrations/access-
 describe("readAccessAfterDisconnect", () => {
   it.each([
     ["mpstats", "kept"],
+    ["yandex_disk", "kept"],
     ["kaiten", "kept"],
     ["bitrix24", "kept"],
     ["linear", "ended"],

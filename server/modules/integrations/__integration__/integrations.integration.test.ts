@@ -51,10 +51,12 @@ import {
 
 const ENABLED_PROVIDERS = new Set(INTEGRATION_PROVIDER_IDS);
 const TOKEN_PATTERN = /refresh-1|access-1/;
+const SCHEME_PATTERN = /^(?:Bearer|OAuth) /;
 const MCP_URL = "https://gmailmcp.googleapis.com/mcp/v1";
 const LINEAR_URL = "https://mcp.linear.app/mcp";
 const CALENDAR_URL = "https://calendarmcp.googleapis.com/mcp/v1";
 const MPSTATS_URL = "https://mcp.mpstats.io/mcp";
+const YANDEX_DISK_URL = "https://mcp.360.yandex.net/v1/disk/mcp";
 const SCOPES =
   "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose openid";
 
@@ -129,6 +131,12 @@ const CALENDAR_TOOLS = [
   },
 ];
 
+/** Dotted, and without `readOnlyHint`: the names alone decide. */
+const DISK_TOOLS = ["disk.search_items", "disk.create_folder"].map((name) => ({
+  name,
+  inputSchema: { type: "object" },
+}));
+
 const EVENT = {
   id: "event-1",
   summary: "Call",
@@ -144,6 +152,8 @@ type FakeGoogle = {
   labelRead: "ok" | "fails" | "hangs" | "unauthorized";
   tokenRequests: URLSearchParams[];
   revocations: URLSearchParams[];
+  /** The `Authorization` header of every request to an MCP server. */
+  authorizations: (string | null)[];
   calls: { name: string; arguments: unknown }[];
 };
 
@@ -173,6 +183,7 @@ const answerToken = (params: URLSearchParams): Response => {
 
 const TOOLS_BY_URL: Record<string, unknown[]> = {
   [LINEAR_URL]: LINEAR_TOOLS,
+  [YANDEX_DISK_URL]: DISK_TOOLS,
 };
 
 const QUESTION = "GIPITI wants to **delete** the event [Call](https://x.test)";
@@ -336,7 +347,9 @@ const answerMcp = (
   request: Request,
   body: string
 ): Response | Promise<Response> => {
-  const token = request.headers.get("authorization")?.replace("Bearer ", "");
+  const authorization = request.headers.get("authorization");
+  google.authorizations.push(authorization);
+  const token = authorization?.replace(SCHEME_PATTERN, "");
   if (!(token && google.validTokens.has(token))) {
     return json({ error: "unauthorized" }, 401);
   }
@@ -399,6 +412,7 @@ const fakeFetch: typeof fetch = async (input, init) => {
     case MCP_URL:
     case LINEAR_URL:
     case MPSTATS_URL:
+    case YANDEX_DISK_URL:
       return answerMcp(request, body);
     case CALENDAR_URL:
       return answerCalendar(request, body);
@@ -547,6 +561,7 @@ beforeEach(async () => {
     labelRead: "ok",
     tokenRequests: [],
     revocations: [],
+    authorizations: [],
     calls: [],
   };
   approval = {
@@ -1279,5 +1294,37 @@ describe("a service connected by a pasted token", () => {
     await disconnectIntegration(ownerId, "mpstats");
     expect(await getConnectionOfUser(ownerId, "mpstats")).toBeNull();
     expect(google.revocations).toHaveLength(0);
+  });
+});
+
+describe("Yandex Disk, whose tool names are dotted", () => {
+  const TOKEN = "y0_pasted-token";
+
+  it("reads at once and waits for the card before a change", async () => {
+    // Arrange
+    const ownerId = await seedUser();
+    const ownerChatId = await seedChat(ownerId);
+    google.validTokens.add(TOKEN);
+    const callDisk = (toolName: string) =>
+      callIntegrationTool({
+        userId: ownerId,
+        chatId: ownerChatId,
+        provider: "yandex_disk",
+        toolName,
+        toolArguments: {},
+      });
+
+    // Act
+    await expect(
+      connectWithToken(ownerId, "yandex_disk", `OAuth ${TOKEN}`)
+    ).resolves.toEqual({ kind: "connected" });
+    const read = await callDisk("disk.search_items");
+    const change = await callDisk("disk.create_folder");
+
+    // Assert
+    expect(read).toMatchObject({ kind: "result" });
+    expect(change).toMatchObject({ kind: "awaiting_confirmation" });
+    expect(google.calls.map(({ name }) => name)).toEqual(["disk.search_items"]);
+    expect(new Set(google.authorizations)).toEqual(new Set([`OAuth ${TOKEN}`]));
   });
 });

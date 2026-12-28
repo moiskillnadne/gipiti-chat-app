@@ -17,6 +17,7 @@ describe("INTEGRATION_FLAGS", () => {
     ["planfix", "isPlanfixIntegrationEnabled"],
     ["bitrix24", "isBitrix24IntegrationEnabled"],
     ["mpstats", "isMpstatsIntegrationEnabled"],
+    ["yandex_disk", "isYandexDiskIntegrationEnabled"],
   ] as const)(
     "switches %s by the Vercel key %s, off by default",
     (provider, key) => {

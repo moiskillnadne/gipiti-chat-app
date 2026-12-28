@@ -67,6 +67,19 @@ const NOUN_SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map([
   ["ticket", ["issue"]],
   ["mail", LETTER],
   ["email", LETTER],
+  ["file", ["item"]],
+  ["folder", ["item"]],
+  ["link", ["url"]],
+]);
+
+/**
+ * Words a query means without saying them: a file is downloaded by a link, and
+ * shared by a public one. Only the word as written counts: "shared disks" asks
+ * for no link.
+ */
+const IMPLIED_WORDS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["download", ["url"]],
+  ["share", ["public", "link"]],
 ]);
 
 const SUFFIXES = ["s", "es", "d", "ed", "ing"];
@@ -141,7 +154,9 @@ export const rankTools = (
   tools: readonly IntegrationTool[],
   query: string
 ): IntegrationTool[] => {
-  const queryWords = [...new Set(toWords(query))]
+  const words = toWords(query);
+  const implied = words.flatMap((word) => IMPLIED_WORDS.get(word) ?? []);
+  const queryWords = [...new Set([...words, ...implied])]
     .filter((word) => !STOP_WORDS.has(word))
     .map(withSynonyms);
 

@@ -141,6 +141,15 @@ describe.each(TOKEN_PROVIDER_IDS)("token integration %s", (provider) => {
   });
 });
 
+describe("the link to the page of a token", () => {
+  it.each([
+    ["yandex_disk", messages.integrations.token.getToken],
+    ["mpstats", "Открыть MPStats"],
+  ] as const)("of %s reads %j", (provider, text) => {
+    expect(renderTokenDialog(provider)).toContain(`>${text}</a>`);
+  });
+});
+
 describe("the icons of the services", () => {
   it("are all different", () => {
     const icons = INTEGRATION_PROVIDER_IDS.map(renderIcon);

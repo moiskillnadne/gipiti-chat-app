@@ -207,3 +207,52 @@ describe("rankTools with everyday words", () => {
     expect(rankTools(tools, word)[0]?.name).toBe("other");
   });
 });
+
+/** Yandex Disk's names, the reads first as its guide lists them. */
+const DISK = [
+  "disk.search_items",
+  "disk.list_recent_items",
+  "disk.list_shared_disks",
+  "disk.list_trash_items",
+  "disk.get_item",
+  "disk.get_download_url",
+  "disk.get_public_item_permissions",
+  "disk.search_photos",
+  "disk.create_folder",
+  "disk.create_file",
+  "disk.copy_item",
+  "disk.move_item",
+  "disk.update_public_item_permissions",
+  "disk.delete_item",
+  "disk.create_public_link",
+].map((name) => tool(name));
+
+describe("rankTools with dotted names", () => {
+  it.each([
+    ["search files", "disk.search_items"],
+    ["find photos", "disk.search_photos"],
+    ["create folder", "disk.create_folder"],
+    ["share file link", "disk.create_public_link"],
+    ["share folder", "disk.create_public_link"],
+    ["move file", "disk.move_item"],
+    ["move folder", "disk.move_item"],
+    ["copy file", "disk.copy_item"],
+    ["delete file", "disk.delete_item"],
+    ["recent files", "disk.list_recent_items"],
+    ["shared disks", "disk.list_shared_disks"],
+    ["download file", "disk.get_download_url"],
+    ["get download link", "disk.get_download_url"],
+    ["disk.get_item", "disk.get_item"],
+    ["DISK.CREATE_FILE", "disk.create_file"],
+  ])("Disk: %j gives %s", (query, expected) => {
+    expect(rankTools([...DISK].reverse(), query)[0]?.name).toBe(expected);
+  });
+
+  it("Disk: finding my files offers the search", () => {
+    const names = rankTools(DISK, "find my files")
+      .slice(0, 6)
+      .map(({ name }) => name);
+
+    expect(names).toContain("disk.search_items");
+  });
+});

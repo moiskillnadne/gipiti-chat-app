@@ -5,7 +5,7 @@ import type { IntegrationProvider } from "@/server/modules/integrations/catalog"
  * Stored with every list of tools. Raise it when a rule of this file changes:
  * a list made by other rules is then read again.
  */
-export const TOOL_RULES_VERSION = 1;
+export const TOOL_RULES_VERSION = 2;
 
 const MAX_TOOL_NAME_CHARS = 128;
 const MAX_DESCRIPTION_CHARS = 6000;
@@ -123,6 +123,10 @@ const compactSchema = (schema: unknown): unknown => {
   );
 };
 
+/** "disk.search_items" is judged by "search_items": the rest is a namespace. */
+const actionOf = (toolName: string): string =>
+  toolName.slice(toolName.lastIndexOf(".") + 1);
+
 /**
  * Whether a call changes something and so waits for the user. The hint is the
  * vendor's own (every server here is official). Without one, only a name that
@@ -130,7 +134,7 @@ const compactSchema = (schema: unknown): unknown => {
  */
 const isWriteTool = ({ name, annotations }: RawToolDefinition): boolean =>
   annotations?.readOnlyHint === undefined
-    ? !READ_NAME_PATTERN.test(name)
+    ? !READ_NAME_PATTERN.test(actionOf(name))
     : !annotations.readOnlyHint;
 
 const toIntegrationTool = (raw: RawToolDefinition): IntegrationTool | null => {
