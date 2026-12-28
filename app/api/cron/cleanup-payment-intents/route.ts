@@ -3,6 +3,7 @@ import { and, eq, isNull, lte, or } from "drizzle-orm";
 import { withCron } from "@/server/cron/with-cron";
 import { db } from "@/server/db/connection";
 import { paymentIntent } from "@/server/db/schema";
+import { isProductionDeployment } from "@/server/env";
 import {
   type DeletedAuthRecords,
   deleteDeadAuthRecords,
@@ -11,6 +12,10 @@ import {
   type CleanupStaleUploadsResult,
   cleanupStaleUploads,
 } from "@/server/modules/uploads/cleanup-stale-uploads";
+import {
+  type DeleteQueuedBlobsResult,
+  deleteQueuedBlobs,
+} from "@/server/modules/uploads/delete-queued-blobs";
 import { deleteVoiceSessionsCreatedBefore } from "@/server/modules/voice/queries/delete-old-voice-sessions";
 import { VOICE_SESSION_RETENTION_DAYS } from "@/server/modules/voice/voice-config";
 
@@ -128,6 +133,47 @@ const cleanupStaleUploadsSafely = async (
   }
 };
 
+/**
+ * What of the queue is worth an alert: not an ordinary retry, only rows given
+ * up, a store that refuses everything, or a step that threw.
+ */
+const countAlertableDeletions = (
+  result: DeleteQueuedBlobsResult | null
+): number => {
+  if (!result) {
+    return isProductionDeployment ? 1 : 0;
+  }
+
+  return result.isStoreDown ? result.failedCount : result.givenUpCount;
+};
+
+/**
+ * Deletes the queued files of deleted chats and projects; reported alike. On
+ * production only: a preview has a copy of production's rows and may hold the
+ * same store token, so its queue names files production still shows.
+ */
+const deleteQueuedBlobsSafely = async (
+  now: Date
+): Promise<DeleteQueuedBlobsResult | null> => {
+  if (!isProductionDeployment) {
+    console.log(`${LOG_PREFIX} Not production: queued files are left alone`);
+    return null;
+  }
+
+  try {
+    const result = await deleteQueuedBlobs(now);
+
+    console.log(
+      `${LOG_PREFIX} Deleted ${result.deletedCount} queued files, kept ${result.keptCount}, failed ${result.failedCount}`
+    );
+
+    return result;
+  } catch (error) {
+    console.error(`${LOG_PREFIX} Queued file deletion failed:`, error);
+    return null;
+  }
+};
+
 const MS_PER_DAY = 86_400_000;
 
 /**
@@ -160,11 +206,11 @@ const cleanupPaymentIntents = async (): Promise<object> => {
   const deletedAuthRecords = await deleteDeadAuthRecordsSafely(now);
   const staleUploads = await cleanupStaleUploadsSafely(now);
   const deletedVoiceSessions = await deleteOldVoiceSessionsSafely(now);
-  const failedCount = [
-    deletedAuthRecords,
-    staleUploads,
-    deletedVoiceSessions,
-  ].filter((result) => result === null).length;
+  const queuedBlobs = await deleteQueuedBlobsSafely(now);
+  const failedCount =
+    [deletedAuthRecords, staleUploads, deletedVoiceSessions].filter(
+      (result) => result === null
+    ).length + countAlertableDeletions(queuedBlobs);
 
   console.log(
     `${LOG_PREFIX} Marked ${expired} overdue pending intents as expired, deleted ${deleted} unpaid expired or failed intents older than ${UNPAID_INTENT_RETENTION_DAYS} days`
@@ -178,6 +224,8 @@ const cleanupPaymentIntents = async (): Promise<object> => {
     deletedUploads: staleUploads?.deleted ?? null,
     skippedUploads: staleUploads?.skipped ?? null,
     deletedVoiceSessions,
+    deletedFiles: queuedBlobs?.deletedCount ?? null,
+    failedFileDeletions: queuedBlobs?.failedCount ?? null,
     ...(failedCount > 0 ? { failedCount } : {}),
     timestamp: now.toISOString(),
     message: `Marked ${expired} payment intents as expired. Deleted ${deleted} old payment intents.`,
@@ -203,6 +251,9 @@ const cleanupPaymentIntents = async (): Promise<object> => {
  *
  * Fourth: voice dictation sessions older than 30 days are deleted. Reported
  * the same way.
+ *
+ * Fifth: the files of deleted chats, messages, projects and project files are
+ * taken from the `BlobDeletion` queue (`deleteQueuedBlobs`).
  */
 export const GET = withCron({
   name: "cleanup-payment-intents",

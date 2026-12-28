@@ -1,3 +1,4 @@
+import { db } from "@/server/db/connection";
 import { deleteProjectOwnedByUser } from "@/server/modules/projects/queries/delete-project-owned-by-user";
 
 export type DeleteProjectResult =
@@ -8,8 +9,8 @@ export type DeleteProjectResult =
 /**
  * Deletes a project of the user. The same statement, through the foreign keys,
  * deletes its `ProjectFile` rows (cascade) and keeps its chats with no project
- * (`Chat.project_id` set to null). The files in the blob store stay (known, out
- * of scope). The user may be left with no default project, which is allowed.
+ * (`Chat.project_id` set to null). The files in the blob store are queued and
+ * deleted by the hourly cron. The user may be left with no default project, which is allowed.
  */
 export const deleteProjectForUser = async ({
   userId,
@@ -18,6 +19,8 @@ export const deleteProjectForUser = async ({
   userId: string;
   projectId: string;
 }): Promise<DeleteProjectResult> =>
-  (await deleteProjectOwnedByUser({ projectId, userId }))
+  (await db.transaction(
+    async (tx) => await deleteProjectOwnedByUser({ projectId, userId }, tx)
+  ))
     ? { status: "deleted" }
     : { status: "project_not_found" };

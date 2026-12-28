@@ -119,9 +119,3 @@ export const deleteBlobsByUrls = (urls: string[]): Promise<void> =>
       await callStore((options) => del(chunk, options));
     }
   });
-
-/** Deletes one blob by URL. A blob that is already gone is not an error. */
-export const deleteBlobByUrl = (url: string): Promise<void> =>
-  wrap("delete", async () => {
-    await callStore((options) => del(url, options));
-  });

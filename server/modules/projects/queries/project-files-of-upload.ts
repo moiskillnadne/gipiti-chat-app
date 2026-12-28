@@ -9,6 +9,10 @@ import {
   upload,
 } from "@/server/db/schema";
 import { readTextStatus } from "@/server/modules/projects/queries/project-file-texts";
+import {
+  queueBlobDeletions,
+  queueWithoutBlocking,
+} from "@/server/modules/uploads/queries/blob-deletions";
 
 /** A file and, when an attempt to read it was made, what came of it. */
 export type ProjectFileWithReading = ProjectFile & {
@@ -102,11 +106,20 @@ export const getProjectFileOfProject = async (
   return row ?? null;
 };
 
-/** Deletes the file row, and the upload row it came from (a replay then finds none). */
+/**
+ * Deletes the file row, and the upload row it came from (a replay then finds
+ * none), and queues the blob for deletion.
+ */
 export const deleteProjectFileWithUpload = async (
   file: ProjectFile,
   executor: DatabaseExecutor
 ): Promise<void> => {
+  await queueWithoutBlocking(executor, (savepoint) =>
+    queueBlobDeletions(
+      [{ userId: file.userId, url: file.blobUrl, isProjectFile: true }],
+      savepoint
+    )
+  );
   await executor.delete(projectFile).where(eq(projectFile.id, file.id));
   if (file.uploadId) {
     await executor.delete(upload).where(eq(upload.id, file.uploadId));

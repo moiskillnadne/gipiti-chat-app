@@ -1,21 +1,36 @@
 import { asc, eq, inArray } from "drizzle-orm";
 
 import { type DatabaseExecutor, db } from "@/server/db/connection";
-import { chat, message, stream, vote } from "@/server/db/schema";
+import { type Chat, chat, message, stream, vote } from "@/server/db/schema";
+import { queueBlobsOfMessages } from "@/server/modules/uploads/queries/blob-deletions";
 
 /**
  * Deletes a chat and what hangs on it: votes, messages, streams, then the
- * chat. Does not check who owns it; the service does that first. Run it in a
- * transaction (pass it as `executor`): half a chat must never be left behind.
+ * chat, and returns the deleted row. The files its messages name go to the
+ * deletion queue. Does not check who owns it; the service does that first. Run
+ * it in a transaction (pass it as `executor`): half a chat must never be left behind.
  */
 export const deleteChatRows = async (
   { chatId }: { chatId: string },
   executor: DatabaseExecutor = db
-): Promise<void> => {
+): Promise<Chat | undefined> => {
+  // No message can be added while the chat row is locked.
+  await executor
+    .select({ id: chat.id })
+    .from(chat)
+    .where(eq(chat.id, chatId))
+    .for("update");
+  await queueBlobsOfMessages(eq(message.chatId, chatId), executor);
+
   await executor.delete(vote).where(eq(vote.chatId, chatId));
   await executor.delete(message).where(eq(message.chatId, chatId));
   await executor.delete(stream).where(eq(stream.chatId, chatId));
-  await executor.delete(chat).where(eq(chat.id, chatId));
+  const [deleted] = await executor
+    .delete(chat)
+    .where(eq(chat.id, chatId))
+    .returning();
+
+  return deleted;
 };
 
 /**
@@ -54,6 +69,7 @@ export const deleteChatRowsOfUser = async (
     .from(chat)
     .where(eq(chat.userId, userId));
 
+  await queueBlobsOfMessages(eq(chat.userId, userId), executor);
   await executor.delete(vote).where(inArray(vote.chatId, userChatIds));
   await executor.delete(message).where(inArray(message.chatId, userChatIds));
   await executor.delete(stream).where(inArray(stream.chatId, userChatIds));

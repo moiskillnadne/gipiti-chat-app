@@ -890,6 +890,37 @@ export const voiceSession = pgTable(
 
 export type VoiceSession = InferSelectModel<typeof voiceSession>;
 
+/**
+ * A file of our Blob store whose message, project or project file was deleted
+ * and that the hourly cron may delete once nothing refers to it (see
+ * server/modules/uploads/delete-queued-blobs.ts). No foreign key to `User`: a
+ * file must still be deleted after its account.
+ */
+export const blobDeletion = pgTable(
+  "BlobDeletion",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    userId: uuid("user_id").notNull(),
+    url: text("url").notNull(),
+    // The URL came from a `ProjectFile` row of the user: proof of ownership
+    // that is gone once the row is.
+    isProjectFile: boolean("is_project_file").notNull().default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    notBefore: timestamp("not_before").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: varchar("last_error", { length: 64 }),
+  },
+  (table) => ({
+    userUrlIdx: uniqueIndex("blob_deletion_user_url_idx").on(
+      table.userId,
+      table.url
+    ),
+    notBeforeIdx: index("blob_deletion_not_before_idx").on(table.notBefore),
+  })
+);
+
+export type BlobDeletion = InferSelectModel<typeof blobDeletion>;
+
 export const apiKey = pgTable(
   "ApiKey",
   {
