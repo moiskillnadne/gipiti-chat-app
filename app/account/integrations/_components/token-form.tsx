@@ -17,6 +17,8 @@ type TokenFormProps = {
   isPending: boolean;
   isRefused: boolean;
   inputRef: RefObject<HTMLInputElement>;
+  /** A key of `integrations.token`, for a service with its own note. */
+  noteKey?: string;
   onChange: (token: string) => void;
   onSubmit: () => void;
 };
@@ -27,6 +29,7 @@ export function TokenForm({
   isPending,
   isRefused,
   inputRef,
+  noteKey = "note",
   onChange,
   onSubmit,
 }: TokenFormProps) {
@@ -82,7 +85,7 @@ export function TokenForm({
           ) : null}
         </div>
         <p className="text-[13px] text-ink-3 leading-[1.45]">
-          {t("note", { name: serviceName })}
+          {t(noteKey, { name: serviceName })}
         </p>
         <AlertDialogFooter>
           <AlertDialogCancel

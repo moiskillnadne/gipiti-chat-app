@@ -1,8 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
-import { selectFoundTools } from "@/server/modules/integrations/find-tools";
+import {
+  findTools,
+  selectFoundTools,
+} from "@/server/modules/integrations/find-tools";
 
-vi.mock("@/server/modules/integrations/queries/connections", () => ({}));
-vi.mock("@/server/modules/integrations/run-on-connection", () => ({}));
+const mocks = vi.hoisted(() => ({
+  getConnectionOfUser: vi.fn(),
+  saveTools: vi.fn(),
+  runOnConnection: vi.fn(),
+}));
+
+vi.mock("@/server/modules/integrations/queries/connections", () => ({
+  getConnectionOfUser: mocks.getConnectionOfUser,
+  saveTools: mocks.saveTools,
+}));
+vi.mock("@/server/modules/integrations/run-on-connection", () => ({
+  runOnConnection: mocks.runOnConnection,
+}));
 
 const tool = (name: string, schemaChars: number) => ({
   name,
@@ -37,5 +51,31 @@ describe("selectFoundTools", () => {
     );
 
     expect(selectFoundTools(ranked)).toHaveLength(6);
+  });
+});
+
+describe("findTools", () => {
+  it("reads again a list made by the first version of the rules", async () => {
+    // Arrange: fresh by its age, stored as a change by the old rules.
+    mocks.getConnectionOfUser.mockResolvedValue({
+      id: "connection-1",
+      provider: "yandex_disk",
+      status: "active",
+      tools: [{ ...tool("disk.search_items", 1), isWrite: true }],
+      toolsReadAt: new Date(),
+      toolsRulesVersion: 1,
+    });
+    mocks.runOnConnection.mockResolvedValue([{ name: "disk.search_items" }]);
+
+    // Act
+    const found = await findTools({
+      userId: "user-1",
+      provider: "yandex_disk",
+      query: "search files",
+    });
+
+    // Assert
+    expect(found.tools[0]?.needsConfirmation).toBe(false);
+    expect(mocks.saveTools).toHaveBeenCalledOnce();
   });
 });

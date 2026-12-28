@@ -150,6 +150,20 @@ describe("the link to the page of a token", () => {
   });
 });
 
+describe("where the token of a service is revoked", () => {
+  it("is Yandex ID for Yandex Disk", () => {
+    expect(renderTokenDialog("yandex_disk")).toContain(
+      "Отозвать его можно в Яндекс ID, раздел «Доступы к данным»."
+    );
+  });
+
+  it("is the service itself for MPStats", () => {
+    expect(renderTokenDialog("mpstats")).toContain(
+      "Отозвать его можно в самом сервисе."
+    );
+  });
+});
+
 describe("the icons of the services", () => {
   it("are all different", () => {
     const icons = INTEGRATION_PROVIDER_IDS.map(renderIcon);

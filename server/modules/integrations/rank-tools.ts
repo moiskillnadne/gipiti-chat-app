@@ -67,20 +67,20 @@ const NOUN_SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map([
   ["ticket", ["issue"]],
   ["mail", LETTER],
   ["email", LETTER],
-  ["file", ["item"]],
-  ["folder", ["item"]],
-  ["link", ["url"]],
 ]);
 
-/**
- * Words a query means without saying them: a file is downloaded by a link, and
- * shared by a public one. Only the word as written counts: "shared disks" asks
- * for no link.
- */
-const IMPLIED_WORDS: ReadonlyMap<string, readonly string[]> = new Map([
-  ["download", ["url"]],
-  ["share", ["public", "link"]],
-]);
+/** What one service's tools call things, on top of the words above. */
+export type SearchWords = {
+  /** Other names of a thing, anywhere in a query. */
+  synonyms: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Words a query means without saying them. Only the word as written counts:
+   * "shared disks" asks for no link.
+   */
+  implied: Readonly<Record<string, readonly string[]>>;
+};
+
+const NO_SEARCH_WORDS: SearchWords = { synonyms: {}, implied: {} };
 
 const SUFFIXES = ["s", "es", "d", "ed", "ing"];
 
@@ -101,9 +101,13 @@ const synonymsIn = (
   [...synonyms].find(([key]) => isSameWord(word, key))?.[1] ?? [];
 
 /** A word of the query with its synonyms: any of them counts as the word. */
-const withSynonyms = (word: string, position: number): string[] => [
+const withSynonyms = (
+  word: string,
+  position: number,
+  nouns: ReadonlyMap<string, readonly string[]>
+): string[] => [
   word,
-  ...synonymsIn(NOUN_SYNONYMS, word),
+  ...synonymsIn(nouns, word),
   ...(position === 0 ? synonymsIn(VERB_SYNONYMS, word) : []),
 ];
 
@@ -152,13 +156,17 @@ const matchOf = (
  */
 export const rankTools = (
   tools: readonly IntegrationTool[],
-  query: string
+  query: string,
+  { synonyms, implied }: SearchWords = NO_SEARCH_WORDS
 ): IntegrationTool[] => {
+  const nouns = new Map([...NOUN_SYNONYMS, ...Object.entries(synonyms)]);
   const words = toWords(query);
-  const implied = words.flatMap((word) => IMPLIED_WORDS.get(word) ?? []);
-  const queryWords = [...new Set([...words, ...implied])]
+  const unsaid = words.flatMap((word) =>
+    Object.hasOwn(implied, word) ? implied[word] : []
+  );
+  const queryWords = [...new Set([...words, ...unsaid])]
     .filter((word) => !STOP_WORDS.has(word))
-    .map(withSynonyms);
+    .map((word, position) => withSynonyms(word, position, nouns));
 
   return tools
     .map((tool, index) => ({

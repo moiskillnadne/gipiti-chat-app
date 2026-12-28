@@ -4,6 +4,7 @@ import {
   type TargetDescriber,
 } from "@/server/modules/integrations/describe-targets";
 import type { McpTarget } from "@/server/modules/integrations/mcp-client";
+import type { SearchWords } from "@/server/modules/integrations/rank-tools";
 
 /**
  * The services a user can connect. Each one is an official remote MCP server
@@ -76,6 +77,13 @@ export type IntegrationProvider = {
    * elicitation). It refuses a client that cannot show the question.
    */
   asksForApproval?: boolean;
+  /**
+   * What the server puts before every tool name. A name is judged as reading
+   * or changing by what follows it.
+   */
+  toolNamespace?: string;
+  /** Words of a query that the service's tool names say otherwise. */
+  searchWords?: SearchWords;
 };
 
 /** A service connected on its consent screen. */
@@ -239,8 +247,18 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
       id: "yandex_disk",
       name: "Яндекс Диск",
       modelHint:
-        "the user's Yandex Disk: find files and folders, give links, create and move folders, share. It does not read what is inside a file",
+        "the user's Yandex Disk: find files and folders, give links, create and move folders, share. It does not read what is inside a file. A download link is temporary, opens the file for anyone who has it, and is for the user to open: never ask for it back. To have a file read, the user attaches it to the chat",
       serverUrl: "https://mcp.360.yandex.net/v1/disk/mcp",
+      toolNamespace: "disk.",
+      // Its tools call files and folders "items", and a link to one a "url".
+      searchWords: {
+        synonyms: { file: ["item"], folder: ["item"], link: ["url"] },
+        implied: {
+          download: ["url"],
+          share: ["public", "link"],
+          rename: ["move"],
+        },
+      },
       auth: {
         kind: "token",
         scheme: "OAuth",

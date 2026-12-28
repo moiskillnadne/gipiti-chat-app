@@ -22,6 +22,11 @@ const LINK_KEYS = {
   yandex_disk: "token.getToken",
 } as const;
 
+/** For a token that is revoked somewhere else than in the service. */
+const NOTE_KEYS = {
+  yandex_disk: "notes.yandex_disk",
+} as const;
+
 /** Where to take the token of a service, and the field to paste it into. */
 export function TokenDialog({ dialog }: { dialog: TokenDialogState }) {
   const t = useTranslations("integrations");
@@ -36,6 +41,9 @@ export function TokenDialog({ dialog }: { dialog: TokenDialogState }) {
   const linkKey = Object.hasOwn(LINK_KEYS, provider)
     ? LINK_KEYS[provider as keyof typeof LINK_KEYS]
     : "token.open";
+  const noteKey = Object.hasOwn(NOTE_KEYS, provider)
+    ? NOTE_KEYS[provider as keyof typeof NOTE_KEYS]
+    : undefined;
 
   return (
     <AlertDialog
@@ -77,6 +85,7 @@ export function TokenDialog({ dialog }: { dialog: TokenDialogState }) {
           inputRef={dialog.inputRef}
           isPending={dialog.isPending}
           isRefused={dialog.isRefused}
+          noteKey={noteKey}
           onChange={dialog.setToken}
           onSubmit={dialog.submit}
           serviceName={name}

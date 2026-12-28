@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import {
+  getIntegrationProvider,
+  INTEGRATION_PROVIDER_IDS,
+} from "@/server/modules/integrations/catalog";
 import { rankTools } from "@/server/modules/integrations/rank-tools";
 
 const tool = (name: string, description = "") => ({
@@ -227,6 +231,11 @@ const DISK = [
   "disk.create_public_link",
 ].map((name) => tool(name));
 
+const DISK_WORDS = getIntegrationProvider("yandex_disk").searchWords;
+
+const rankDisk = (tools: typeof DISK, query: string) =>
+  rankTools(tools, query, DISK_WORDS);
+
 describe("rankTools with dotted names", () => {
   it.each([
     ["search files", "disk.search_items"],
@@ -245,14 +254,45 @@ describe("rankTools with dotted names", () => {
     ["disk.get_item", "disk.get_item"],
     ["DISK.CREATE_FILE", "disk.create_file"],
   ])("Disk: %j gives %s", (query, expected) => {
-    expect(rankTools([...DISK].reverse(), query)[0]?.name).toBe(expected);
+    expect(rankDisk([...DISK].reverse(), query)[0]?.name).toBe(expected);
   });
 
   it("Disk: finding my files offers the search", () => {
-    const names = rankTools(DISK, "find my files")
+    const names = rankDisk(DISK, "find my files")
       .slice(0, 6)
       .map(({ name }) => name);
 
     expect(names).toContain("disk.search_items");
   });
+});
+
+describe("the words of one service", () => {
+  it("Disk: renaming a file offers the move first", () => {
+    expect(rankDisk([...DISK].reverse(), "rename file")[0]?.name).toBe(
+      "disk.move_item"
+    );
+  });
+
+  it("are Yandex Disk's alone", () => {
+    const withWords = INTEGRATION_PROVIDER_IDS.filter(
+      (id) => getIntegrationProvider(id).searchWords
+    );
+
+    expect(withWords).toEqual(["yandex_disk"]);
+  });
+
+  it.each(["file", "folder", "link", "download", "share", "rename"])(
+    "do not change another service's ranking for %j",
+    (query) => {
+      const tools = ["other", "get_item", "get_url", "public_link", "move"].map(
+        (name) => tool(name)
+      );
+      const named = tools.filter(({ name }) => name.split("_").includes(query));
+
+      expect(rankTools(tools, query)).toEqual([
+        ...named,
+        ...tools.filter((entry) => !named.includes(entry)),
+      ]);
+    }
+  );
 });

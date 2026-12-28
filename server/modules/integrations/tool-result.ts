@@ -21,6 +21,12 @@ const toLine = (item: unknown): string => {
   if (item.type === "text" && typeof item.text === "string") {
     return item.text;
   }
+  // A link is named in words for the model; nothing is fetched.
+  if (item.type === "resource_link" && typeof item.uri === "string") {
+    return typeof item.name === "string"
+      ? `${item.name}: ${item.uri}`
+      : item.uri;
+  }
   const { resource } = item;
   if (isRecord(resource) && typeof resource.text === "string") {
     return resource.text;
