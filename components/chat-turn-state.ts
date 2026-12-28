@@ -23,6 +23,38 @@ export type ProbeResult =
 export const isRefusedStatus = (status: number): boolean =>
   status >= 400 && status < 500 && status !== 408 && status !== 429;
 
+/** The answers regenerates of one question have taken off the screen. */
+export type RemovedAnswers = {
+  questionId: string | null;
+  answerIds: string[];
+};
+
+export const NO_REMOVED_ANSWERS: RemovedAnswers = {
+  questionId: null,
+  answerIds: [],
+};
+
+/**
+ * A regenerate of the same question adds to what is noted: a retry finds the
+ * screen already cut, and the old answer is still stored. Another question, or
+ * a new send (no question), starts over.
+ */
+export const noteRemoved = (
+  previous: RemovedAnswers,
+  questionId: string | null,
+  answerIds: readonly string[]
+): RemovedAnswers => {
+  const isSameQuestion =
+    questionId !== null && previous.questionId === questionId;
+
+  return {
+    questionId,
+    answerIds: isSameQuestion
+      ? [...new Set([...previous.answerIds, ...answerIds])]
+      : [...answerIds],
+  };
+};
+
 /**
  * A `finished` whose answers are all among the ones this client removed
  * itself (a regenerate keeps the old answer stored until the new one is saved)

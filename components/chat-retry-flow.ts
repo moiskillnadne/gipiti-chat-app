@@ -26,9 +26,10 @@ export type RetryFlowDeps = {
 };
 
 /**
- * The order of a retry: delete the stored tail (unless it is kept), check the
- * chat is still in the failed state, trim the list, send again. A failed delete
- * (other than "nothing there") stops it before anything changes.
+ * The order of a retry: delete the stored tail, check the chat is still in the
+ * failed state, trim the list, send again. After a failed regenerate nothing is
+ * deleted or trimmed here. A failed delete (other than "nothing there") stops
+ * it before anything changes.
  */
 export const runRetryFlow = async ({
   deleteFromId,
@@ -60,7 +61,11 @@ export const runRetryFlow = async ({
     return "stale";
   }
 
-  keepMessagesThrough(deleteFromId);
+  // With the stored tail kept, the list is left too: the regenerate cuts it
+  // itself, and notes the answers it takes off.
+  if (!shouldKeepStoredTail) {
+    keepMessagesThrough(deleteFromId);
+  }
   start();
   return "started";
 };

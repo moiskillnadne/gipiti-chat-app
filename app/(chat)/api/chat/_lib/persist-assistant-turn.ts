@@ -239,7 +239,7 @@ export async function persistAssistantTurn(
   const replacedIds = shouldReplaceAnswers({
     turnOutcome: ctx.turnOutcome,
     stopReason,
-    isBalanceCapped: ctx.turnBudget?.wasLastStepBalanceCapped() ?? false,
+    isCutByBalance: ctx.isAnswerCutByBalance ?? false,
     messages: shouldValidate ? messages : validatedMessages,
   })
     ? (ctx.replacedAnswerIds ?? [])

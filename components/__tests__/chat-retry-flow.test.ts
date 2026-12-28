@@ -43,7 +43,7 @@ describe("runRetryFlow", () => {
     const { deps, calls } = buildDeps({ shouldKeepStoredTail: true });
 
     expect(await runRetryFlow(deps)).toBe("started");
-    expect(calls).toEqual(["trim", "start"]);
+    expect(calls).toEqual(["start"]);
   });
 
   it("goes on when the delete answers 404", async () => {

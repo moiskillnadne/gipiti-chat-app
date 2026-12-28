@@ -7,7 +7,7 @@ type RegenerateLiveParams = {
   setMessages: UseChatHelpers<ChatMessage>["setMessages"];
   regenerate: UseChatHelpers<ChatMessage>["regenerate"];
   options: Parameters<UseChatHelpers<ChatMessage>["regenerate"]>[0];
-  noteRemovedAnswers: (answerIds: string[]) => void;
+  noteRemovedAnswers: (answerIds: string[], questionId?: string) => void;
   /** This question has answers that the request is going to replace. */
   onReplace: (questionId: string) => void;
 };
@@ -32,10 +32,12 @@ export const regenerateLiveTail = ({
   });
 
   const { kept, tail } = splitTurnTail(liveMessages);
-  noteRemovedAnswers(tail.map((answer) => answer.id));
-
   const [firstAnswer] = tail;
   const question = kept.at(-1);
+  noteRemovedAnswers(
+    tail.map((answer) => answer.id),
+    question?.id
+  );
   if (!(firstAnswer && question)) {
     return regenerate(options);
   }

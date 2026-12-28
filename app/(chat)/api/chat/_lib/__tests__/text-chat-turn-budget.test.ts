@@ -37,6 +37,28 @@ vi.mock(
   "@/server/modules/projects/file-text/read-project-file-content",
   () => ({ readProjectFileContent: vi.fn() })
 );
+const { saveMessagesMock, saveReplacingAnswersMock, QUESTION_AT } = vi.hoisted(
+  () => ({
+    saveMessagesMock: vi.fn(),
+    saveReplacingAnswersMock: vi.fn(),
+    QUESTION_AT: new Date("2027-01-01T10:00:00Z"),
+  })
+);
+vi.mock("@/server/modules/chat/queries/save-messages", () => ({
+  saveMessages: saveMessagesMock,
+}));
+vi.mock("@/server/modules/chat/queries/save-replacing-answers", () => ({
+  saveReplacingAnswers: saveReplacingAnswersMock,
+}));
+vi.mock("@/server/modules/chat/queries/get-message-created-at", () => ({
+  getMessageCreatedAt: async () => QUESTION_AT,
+}));
+vi.mock("@/server/modules/chat/queries/update-chat-last-context-by-id", () => ({
+  updateChatLastContextById: vi.fn(),
+}));
+vi.mock("@/server/modules/uploads/queue-unsaved-message-blobs", () => ({
+  queueUnsavedMessageBlobs: vi.fn(),
+}));
 vi.mock("@/app/(chat)/api/chat/_lib/charge", () => ({
   chargeUsageSafe: vi.fn(),
 }));
@@ -137,6 +159,7 @@ vi.mock("tokenlens/fetch", async () => {
 });
 
 import { runTextChat } from "../handlers/text-chat";
+import { persistAssistantTurn } from "../persist-assistant-turn";
 
 const STEP_LIMIT = 4;
 const STEP_COST_USD = "0.1";
@@ -327,7 +350,7 @@ const runTurn = async ({
   const texts = (messages[0]?.parts ?? []).flatMap((part) =>
     part.type === "text" ? [part.text] : []
   );
-  return { calls, texts };
+  return { calls, texts, ctx, messages: messages as ChatMessage[] };
 };
 
 const requestOf = ({
@@ -476,6 +499,31 @@ describe("a text turn under a turn budget", () => {
 
     expect(calls[0].maxOutputTokens).toBeDefined();
     expect(texts).toEqual(["Final answer."]);
+  });
+
+  it.each([
+    ["replaces the old answer after a complete one", "stop", 1],
+    ["keeps the old answer after one the balance cut", "length", 0],
+  ] as const)("%s, under a sent cap", async (_name, finish, replacements) => {
+    // Arrange
+    saveReplacingAnswersMock.mockReset();
+    const { calls, ctx, messages } = await runTurn({
+      turnBudget: buildBudget(10_000),
+      stepLimit: 1,
+      behaviour: { answerFinish: finish },
+    });
+    ctx.userMessageCreatedAt = QUESTION_AT;
+    ctx.replacedAnswerIds = ["old-answer"];
+
+    // Act
+    await persistAssistantTurn(ctx, messages, "text", {
+      aborted: false,
+      finishedAt: new Date(),
+    });
+
+    // Assert
+    expect(calls[0].maxOutputTokens).toBeDefined();
+    expect(saveReplacingAnswersMock).toHaveBeenCalledTimes(replacements);
   });
 
   describe("releases its claim", () => {

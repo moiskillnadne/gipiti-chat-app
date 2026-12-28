@@ -501,13 +501,13 @@ describe("persistAssistantTurn", () => {
       }
     );
 
-    it("keeps the old answer when the balance capped the new one", async () => {
+    it("keeps the old answer when the balance cut the new one", async () => {
       const regenerate = {
         ...ctx,
         replacedAnswerIds: ["old-1"],
         turnOutcome: "completed" as const,
-        turnBudget: { wasLastStepBalanceCapped: () => true },
-      } as unknown as ChatTurnContext;
+        isAnswerCutByBalance: true,
+      };
 
       await persistAssistantTurn(regenerate, answer, "text", {
         aborted: false,

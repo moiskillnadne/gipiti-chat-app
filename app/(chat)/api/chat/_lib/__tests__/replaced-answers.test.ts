@@ -13,12 +13,12 @@ const replaces = (
   turnOutcome: TurnOutcome | undefined,
   messages: ChatMessage[],
   stopReason: TurnStopReason | undefined = "user",
-  isBalanceCapped = false
+  isCutByBalance = false
 ): boolean =>
   shouldReplaceAnswers({
     turnOutcome,
     stopReason,
-    isBalanceCapped,
+    isCutByBalance,
     messages,
   });
 
@@ -94,13 +94,13 @@ describe("shouldReplaceAnswers", () => {
     ["the time limit", "aborted", "time_limit", false],
     ["an unknown outcome", undefined, "user", false],
     ["a skipped turn", "skipped", "user", false],
-    ["a balance that capped the answer", "completed", "user", true],
+    ["an answer the balance cut", "completed", "user", true],
   ] as const)(
     "keeps the old answer after %s",
-    (_name, outcome, stopReason, isBalanceCapped) => {
+    (_name, outcome, stopReason, isCutByBalance) => {
       const partial = answer({ type: "text", text: "half" });
 
-      expect(replaces(outcome, partial, stopReason, isBalanceCapped)).toBe(
+      expect(replaces(outcome, partial, stopReason, isCutByBalance)).toBe(
         false
       );
     }

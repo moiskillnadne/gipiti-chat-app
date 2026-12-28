@@ -22,7 +22,7 @@ import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
 import { hasIntegrationData } from "@/lib/messages/integration-data";
 import type { AppUsage } from "@/lib/usage";
 import { isGeminiSignatureDebugEnabled } from "@/server/env";
-import { appendBalanceCutNotice } from "../balance-cut-notice";
+import { appendBalanceCutNotice, isCutByBalance } from "../balance-cut-notice";
 import { chargeUsageSafe } from "../charge";
 import { buildChatTools } from "../chat-tools";
 import type { ChatTurnContext, StreamWriter } from "../context";
@@ -538,6 +538,10 @@ async function streamTextTurn(
       // (`finalStep.usage`).
       // Stop path vs. normal charge is decided (and kept exclusive) by the
       // lifecycle.
+      ctx.isAnswerCutByBalance = isCutByBalance(
+        finalStep.finishReason,
+        ctx.turnBudget?.wasLastStepBalanceCapped() ?? false
+      );
       if (!lifecycle.beginFinish(turnUsage)) {
         return;
       }

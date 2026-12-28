@@ -5,6 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@/lib/types";
 
 import { regenerateLiveTail } from "../chat-regenerate";
+import {
+  discardStaleAnswers,
+  NO_REMOVED_ANSWERS,
+  noteRemoved,
+} from "../chat-turn-state";
 
 const build = (id: string): ChatMessage => ({
   id,
@@ -25,7 +30,12 @@ const setup = (ids: string[]) => {
     reconnectToStream: () => Promise.resolve(null),
   };
   const chat = new Chat<ChatMessage>({ messages: ids.map(build), transport });
-  const noteRemovedAnswers = vi.fn<(answerIds: string[]) => void>();
+  let removed = NO_REMOVED_ANSWERS;
+  const noteRemovedAnswers = vi.fn(
+    (answerIds: string[], questionId?: string) => {
+      removed = noteRemoved(removed, questionId ?? null, answerIds);
+    }
+  );
   const onReplace = vi.fn<(questionId: string) => void>();
   const setMessages = (
     next: ChatMessage[] | ((messages: ChatMessage[]) => ChatMessage[])
@@ -41,7 +51,14 @@ const setup = (ids: string[]) => {
       onReplace,
     });
 
-  return { sent, setMessages, regenerate, noteRemovedAnswers, onReplace };
+  return {
+    sent,
+    setMessages,
+    regenerate,
+    noteRemovedAnswers,
+    onReplace,
+    getRemovedIds: () => removed.answerIds,
+  };
 };
 
 describe("regenerateLiveTail", () => {
@@ -51,7 +68,7 @@ describe("regenerateLiveTail", () => {
     await chat.regenerate();
 
     expect(chat.sent).toEqual([["u1"]]);
-    expect(chat.noteRemovedAnswers).toHaveBeenCalledWith(["a1", "a1b"]);
+    expect(chat.noteRemovedAnswers).toHaveBeenCalledWith(["a1", "a1b"], "u1");
     expect(chat.onReplace).toHaveBeenCalledWith("u1");
   });
 
@@ -62,7 +79,7 @@ describe("regenerateLiveTail", () => {
     await chat.regenerate();
 
     expect(chat.sent).toEqual([["u1"]]);
-    expect(chat.noteRemovedAnswers).toHaveBeenCalledWith([]);
+    expect(chat.noteRemovedAnswers).toHaveBeenCalledWith([], "u1");
     expect(chat.onReplace).not.toHaveBeenCalled();
   });
 
@@ -82,5 +99,44 @@ describe("regenerateLiveTail", () => {
     await chat.regenerate("a1");
 
     expect(chat.sent).toEqual([["u1"]]);
+  });
+});
+
+describe("a retry after a failed regenerate", () => {
+  const finishedWith = (id: string) => ({
+    kind: "state" as const,
+    state: "finished" as const,
+    appended: [build(id)],
+  });
+
+  it("still takes the old answer for pending", async () => {
+    const chat = setup(["u1", "a1"]);
+    await chat.regenerate();
+
+    await chat.regenerate();
+
+    expect(
+      discardStaleAnswers(finishedWith("a1"), chat.getRemovedIds())
+    ).toMatchObject({ state: "pending" });
+  });
+
+  it("adds the partial answer of the failed try", async () => {
+    const chat = setup(["u1", "a1"]);
+    await chat.regenerate();
+    chat.setMessages((messages) => [...messages, build("a-partial")]);
+
+    await chat.regenerate();
+
+    expect(chat.getRemovedIds()).toEqual(["a1", "a-partial"]);
+  });
+
+  it("does not pass the noted answers on to another question", async () => {
+    const chat = setup(["u1", "a1"]);
+    await chat.regenerate();
+    chat.setMessages([build("u1"), build("u2"), build("a2")]);
+
+    await chat.regenerate();
+
+    expect(chat.getRemovedIds()).toEqual(["a2"]);
   });
 });

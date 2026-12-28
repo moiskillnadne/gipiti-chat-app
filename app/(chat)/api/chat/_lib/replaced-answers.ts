@@ -37,8 +37,8 @@ const isAnswerContent = (part: Part): boolean => {
 type FinishedTurn = {
   turnOutcome: TurnOutcome | undefined;
   stopReason: TurnStopReason | undefined;
-  /** The low balance capped the answer: its text may be only our notice. */
-  isBalanceCapped: boolean;
+  /** The low balance cut the answer: its text may be only our notice. */
+  isCutByBalance: boolean;
   messages: readonly ChatMessage[];
 };
 
@@ -50,7 +50,7 @@ type FinishedTurn = {
 export const shouldReplaceAnswers = ({
   turnOutcome,
   stopReason,
-  isBalanceCapped,
+  isCutByBalance,
   messages,
 }: FinishedTurn): boolean => {
   const isWanted =
@@ -59,7 +59,7 @@ export const shouldReplaceAnswers = ({
 
   return (
     isWanted &&
-    !isBalanceCapped &&
+    !isCutByBalance &&
     messages.some(
       (message) =>
         message.role === "assistant" && message.parts.some(isAnswerContent)
