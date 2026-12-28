@@ -7940,7 +7940,7 @@
     },
     "/me/integrations": {
       "get": {
-        "description": "Gmail, Google Calendar and Linear, each with the caller's connection. In a chat the model uses the connected ones on its own.",
+        "description": "The services switched on for the caller, each with the caller's connection. In a chat the model uses the connected ones on its own.",
         "operationId": "me.integrations.list",
         "responses": {
           "200": {

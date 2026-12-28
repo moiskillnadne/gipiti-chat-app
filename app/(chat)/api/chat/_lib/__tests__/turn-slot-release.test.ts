@@ -30,8 +30,8 @@ const {
   saveDocumentMock: vi.fn(),
 }));
 
-vi.mock("@/server/http/is-integrations-enabled", () => ({
-  isIntegrationsEnabledForUser: async () => false,
+vi.mock("@/server/http/read-enabled-integrations", () => ({
+  readEnabledIntegrations: async () => new Set(),
 }));
 vi.mock("@/server/modules/integrations/queries/connections", () => ({
   listConnectionsOfUser: vi.fn(),

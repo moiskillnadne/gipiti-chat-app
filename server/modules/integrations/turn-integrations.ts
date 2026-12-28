@@ -13,27 +13,30 @@ export type TurnIntegration = {
 };
 
 /**
- * The services connected by the user, for the tools of a chat turn. One whose
- * access has run out is still listed: the tool set must not change inside a
- * chat, and the call itself tells the user to connect it again.
+ * The services connected by the user and enabled for them, for the tools of a
+ * chat turn. One whose access has run out is still listed: the tool set must
+ * not change inside a chat, and the call itself tells the user to connect it
+ * again.
  *
  * Never rejects: a turn without its integrations is better than no answer.
  */
 export const listTurnIntegrations = async ({
   userId,
-  isEnabled,
+  enabledProviders,
 }: {
   userId: string;
-  isEnabled: boolean;
+  enabledProviders: ReadonlySet<IntegrationProviderId>;
 }): Promise<TurnIntegration[]> => {
-  if (!isEnabled) {
+  if (enabledProviders.size === 0) {
     return [];
   }
   try {
-    const connections = await listConnectionsOfUser(userId);
+    const connections = (await listConnectionsOfUser(userId)).filter(
+      ({ provider }) => enabledProviders.has(provider)
+    );
     if (
       connections.length === 0 ||
-      (await getIntegrationAccess({ userId, isEnabled })) !== "available"
+      (await getIntegrationAccess({ userId, isEnabled: true })) !== "available"
     ) {
       return [];
     }

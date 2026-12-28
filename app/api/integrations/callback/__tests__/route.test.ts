@@ -5,13 +5,13 @@ import { GET } from "@/app/api/integrations/callback/route";
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
-  isEnabled: vi.fn(),
+  readEnabled: vi.fn(),
   finishConnection: vi.fn(),
 }));
 
 vi.mock("@/server/modules/auth/next-auth", () => ({ auth: mocks.auth }));
-vi.mock("@/server/http/is-integrations-enabled", () => ({
-  isIntegrationsEnabledForUser: mocks.isEnabled,
+vi.mock("@/server/http/read-enabled-integrations", () => ({
+  readEnabledIntegrations: mocks.readEnabled,
 }));
 vi.mock("@/server/modules/integrations/finish-connection", () => ({
   finishConnection: mocks.finishConnection,
@@ -30,7 +30,7 @@ describe("GET /api/integrations/callback", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.auth.mockResolvedValue({ user: { id: "user-1" } });
-    mocks.isEnabled.mockResolvedValue(true);
+    mocks.readEnabled.mockResolvedValue(new Set(["linear"]));
   });
 
   it("returns a connected service to the account section", async () => {
@@ -50,6 +50,11 @@ describe("GET /api/integrations/callback", () => {
     );
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(mocks.finishConnection).toHaveBeenCalledWith(
+      "user-1",
+      { state: "abc", code: "one-time", error: null, issuer: null },
+      new Set(["linear"])
+    );
   });
 
   it("returns a failure there with a code of ours", async () => {
@@ -80,9 +85,9 @@ describe("GET /api/integrations/callback", () => {
     expect(mocks.finishConnection).not.toHaveBeenCalled();
   });
 
-  it("finishes nothing while the flag is off", async () => {
+  it("finishes nothing while every service is off", async () => {
     // Arrange
-    mocks.isEnabled.mockResolvedValue(false);
+    mocks.readEnabled.mockResolvedValue(new Set());
 
     // Act
     const response = await callBack();

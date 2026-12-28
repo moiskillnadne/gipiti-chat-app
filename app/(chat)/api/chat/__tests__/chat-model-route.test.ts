@@ -82,8 +82,8 @@ const {
 }));
 
 // Safety net: nothing below may reach a real database.
-vi.mock("@/server/http/is-integrations-enabled", () => ({
-  isIntegrationsEnabledForUser: async () => false,
+vi.mock("@/server/http/read-enabled-integrations", () => ({
+  readEnabledIntegrations: async () => new Set(),
 }));
 vi.mock("@/app/(chat)/api/chat/_lib/load-turn-memory", () => ({
   loadTurnMemory: vi.fn(async () => null),

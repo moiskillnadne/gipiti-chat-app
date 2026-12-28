@@ -30,7 +30,7 @@ export const meIntegrationsContract = {
       spec: callerAccess("required"),
       summary: "The services the caller can connect",
       description:
-        "Gmail, Google Calendar and Linear, each with the caller's connection. In a chat the model uses the connected ones on its own.",
+        "The services switched on for the caller, each with the caller's connection. In a chat the model uses the connected ones on its own.",
       tags: TAGS,
     })
     .output(integrationListSchema),

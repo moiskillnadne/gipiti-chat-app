@@ -3,17 +3,28 @@ import { readAnalyticsFlags } from "@/server/analytics-flags";
 
 const flagMocks = vi.hoisted(() => ({
   isApiKeysEnabled: vi.fn(),
-  isIntegrationsEnabled: vi.fn(),
   isTopupAltPaymentsEnabled: vi.fn(),
+  gmail: vi.fn(),
+  linear: vi.fn(),
 }));
 
-vi.mock("@/server/flags", () => flagMocks);
+vi.mock("@/server/flags", () => ({
+  isApiKeysEnabled: flagMocks.isApiKeysEnabled,
+  isTopupAltPaymentsEnabled: flagMocks.isTopupAltPaymentsEnabled,
+  INTEGRATION_FLAGS: {
+    gmail: Object.assign(flagMocks.gmail, { key: "isGmailIntegrationEnabled" }),
+    linear: Object.assign(flagMocks.linear, {
+      key: "isLinearIntegrationEnabled",
+    }),
+  },
+}));
 
 describe("readAnalyticsFlags", () => {
   beforeEach(() => {
     vi.spyOn(console, "error").mockReturnValue(undefined);
     flagMocks.isApiKeysEnabled.mockResolvedValue(true);
-    flagMocks.isIntegrationsEnabled.mockResolvedValue(false);
+    flagMocks.gmail.mockResolvedValue(false);
+    flagMocks.linear.mockResolvedValue(true);
     flagMocks.isTopupAltPaymentsEnabled.mockResolvedValue(false);
   });
 
@@ -22,7 +33,8 @@ describe("readAnalyticsFlags", () => {
 
     expect(flags).toEqual({
       isApiKeysEnabled: true,
-      isIntegrationsEnabled: false,
+      isGmailIntegrationEnabled: false,
+      isLinearIntegrationEnabled: true,
       isTopupAltPaymentsEnabled: false,
     });
   });
@@ -34,7 +46,8 @@ describe("readAnalyticsFlags", () => {
 
     expect(flags).toEqual({
       isApiKeysEnabled: true,
-      isIntegrationsEnabled: false,
+      isGmailIntegrationEnabled: false,
+      isLinearIntegrationEnabled: true,
     });
     expect(console.error).toHaveBeenCalledWith(
       "[analytics] Could not evaluate the isTopupAltPaymentsEnabled flag",

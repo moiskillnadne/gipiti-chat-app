@@ -4,8 +4,8 @@ import {
   toIntegrationDto,
 } from "@/server/api/v1/_mappers/integration";
 import { v1 } from "@/server/api/v1/implementer";
-import { isIntegrationsEnabledForUser } from "@/server/http/is-integrations-enabled";
 import { checkIntegrationConnectRateLimit } from "@/server/http/rate-limit";
+import { readEnabledIntegrations } from "@/server/http/read-enabled-integrations";
 import { isUuid } from "@/server/modules/api-keys/is-uuid";
 import { isIntegrationProviderId } from "@/server/modules/integrations/catalog";
 import {
@@ -18,11 +18,16 @@ import { listIntegrations } from "@/server/modules/integrations/list-integration
 import { getActionOfUser } from "@/server/modules/integrations/queries/actions";
 import { startConnection } from "@/server/modules/integrations/start-connection";
 
-const readAccess = async (userId: string) =>
-  await getIntegrationAccess({
+/** The enabled services, and what the account may do with them. */
+const readAccess = async (userId: string) => {
+  const enabledProviders = await readEnabledIntegrations(userId);
+  const access = await getIntegrationAccess({
     userId,
-    isEnabled: await isIntegrationsEnabledForUser(userId),
+    isEnabled: enabledProviders.size > 0,
   });
+
+  return { enabledProviders, access };
+};
 
 const FORBIDDEN_REASONS = {
   disabled: "integrations_unavailable",
@@ -34,8 +39,11 @@ export const meIntegrationsRouter = {
     .use(requireAuth)
     .handler(async ({ context }) => {
       const { userId } = context.principal;
-      const state = await readAccess(userId);
-      const items = state === "disabled" ? [] : await listIntegrations(userId);
+      const { enabledProviders, access: state } = await readAccess(userId);
+      const items =
+        state === "disabled"
+          ? []
+          : await listIntegrations(userId, enabledProviders);
 
       return { items: items.map(toIntegrationDto), access: { state } };
     }),
@@ -44,11 +52,16 @@ export const meIntegrationsRouter = {
     .use(requireAuth)
     .handler(async ({ input, context, errors }) => {
       const { userId } = context.principal;
-      const access = await readAccess(userId);
+      const { enabledProviders, access } = await readAccess(userId);
       if (access !== "available") {
         throw errors.FORBIDDEN({ data: { reason: FORBIDDEN_REASONS[access] } });
       }
-      if (!isIntegrationProviderId(input.provider)) {
+      if (
+        !(
+          isIntegrationProviderId(input.provider) &&
+          enabledProviders.has(input.provider)
+        )
+      ) {
         throw errors.NOT_FOUND();
       }
       const limit = await checkIntegrationConnectRateLimit(userId);
@@ -101,7 +114,18 @@ export const meIntegrationsRouter = {
         const { userId } = context.principal;
         // Declining needs no rights; making a change needs all of them.
         if (input.decision === "approve") {
-          const access = await readAccess(userId);
+          const proposed = isUuid(input.actionId)
+            ? await getActionOfUser(userId, input.actionId)
+            : null;
+          if (!proposed) {
+            throw errors.NOT_FOUND();
+          }
+          const enabledProviders = await readEnabledIntegrations(userId);
+          const access = await getIntegrationAccess({
+            userId,
+            // The switch of the action's own service.
+            isEnabled: enabledProviders.has(proposed.provider),
+          });
           if (access !== "available") {
             throw errors.FORBIDDEN({
               data: { reason: FORBIDDEN_REASONS[access] },
