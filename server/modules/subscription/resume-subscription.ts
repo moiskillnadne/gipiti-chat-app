@@ -12,6 +12,7 @@ import type {
   CloudPaymentsSubscription,
   CreateSubscriptionParams,
 } from "@/server/integrations/cloudpayments/cloudpayments-types";
+import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import {
   getActiveStatusSubscription,
@@ -172,6 +173,18 @@ async function createRecurrent(
       rowId: row.id,
       startDate: params.startDate,
       error,
+    });
+    scheduleOpsAlert({
+      key: "resume-recurrent-unknown",
+      dedupeId: row.id,
+      title: "Неизвестно, создалось ли автосписание при возобновлении",
+      message:
+        "Речь о деньгах: у CloudPayments может быть автосписание, о котором у нас нет записи. Найдите подписки этого пользователя в кабинете CloudPayments и отмените лишнюю.",
+      details: {
+        userId: params.accountId,
+        rowId: row.id,
+        startDate: params.startDate,
+      },
     });
     return { outcome: "cp_failed" };
   }

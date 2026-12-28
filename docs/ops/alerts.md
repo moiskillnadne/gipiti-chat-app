@@ -30,12 +30,14 @@ key and details.
 | `fx-rate-missing` | The source's answer lacks an active currency |
 | `fx-rate-stale` | The RUB rate is older than 6 hours (not sent by a run that refused the new rate) |
 | `charge-without-fx-rate` | A charge was skipped because no rate is stored |
-| `chat-charge-failed` | A chat, image or video charge was lost |
+| `chat-charge-failed` | A chat, image, video, web search or page reading charge was lost |
 | `chat-unpriced-turn` | A chat answer had tokens but no price |
 | `chat-media-without-cost` | An image or video was delivered and the gateway gave no cost |
 | `api-charge-failed` | A public API charge was lost |
 | `api-zero-cost` | A priced model was reported as $0 on the public API |
 | `api-budget-unavailable` | Redis fails, the public API refuses paid requests |
+| `cloudpayments-write-unknown` | A change at CloudPayments (create, cancel) got no answer |
+| `resume-recurrent-unknown` | A resumed subscription's recurrent may exist at CloudPayments without our record |
 | `gateway-account-refused` | AI Gateway answered 401, 402 or 403 to a public API request |
 
 Refused `check` notifications, `fail` notifications, invalid signatures and ordinary user errors

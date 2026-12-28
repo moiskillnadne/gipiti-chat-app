@@ -9,7 +9,7 @@ import {
   extractUrlWithTavily,
   formatExtractedContentForLLM,
 } from "@/lib/search/tavily-client";
-import { chargeUsage } from "@/server/modules/billing/balance";
+import { chargeUsageSafe } from "@/server/modules/billing/charge-usage-safe";
 import { isOutboundUrlAllowed } from "../outbound-url-policy";
 import { toLookupModelOutput } from "./lookup-model-output";
 import { reserveLookup, SEARCH_REFUSAL, type SearchGate } from "./search-gate";
@@ -83,14 +83,18 @@ Do NOT use this tool for:
           options?.abortSignal
         );
 
-        // Charge the URL extraction's provider cost to the user's balance.
-        await chargeUsage({
-          userId: session.user.id,
-          usdCost: SEARCH_COST_USD.basic,
-          chatId,
-          modelId: "tavily-extract",
-          description: "URL extraction",
-        });
+        // Charge the URL extraction's provider cost to the user's balance. A
+        // failed charge is reported and never takes the result away.
+        await chargeUsageSafe(
+          {
+            userId: session.user.id,
+            usdCost: SEARCH_COST_USD.basic,
+            chatId,
+            modelId: "tavily-extract",
+            description: "URL extraction",
+          },
+          "URL extraction"
+        );
 
         isSuccessful = true;
         return {

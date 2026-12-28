@@ -6,10 +6,14 @@ import {
   findSubscriptions,
   getSubscription,
 } from "@/server/integrations/cloudpayments/cloudpayments";
+import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 import { resumeSubscription } from "@/server/modules/subscription/resume-subscription";
 
 const updates = vi.hoisted((): Record<string, unknown>[] => []);
 
+vi.mock("@/server/modules/alerts/send-ops-alert", () => ({
+  scheduleOpsAlert: vi.fn(),
+}));
 vi.mock("@/server/db/connection", () => ({
   db: {
     select: () => ({
@@ -194,6 +198,12 @@ describe("resumeSubscription after a provider that did not answer", () => {
         userId: "user-1",
         rowId: "row-1",
         startDate: "2099-01-01T00:00:00",
+      })
+    );
+    expect(scheduleOpsAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: "resume-recurrent-unknown",
+        dedupeId: "row-1",
       })
     );
   });
