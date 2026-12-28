@@ -182,3 +182,66 @@ describe("proxy without a session", () => {
     expect(isSessionVersionCurrent).not.toHaveBeenCalled();
   });
 });
+
+describe("proxy on an invite link", () => {
+  beforeEach(() => {
+    vi.mocked(getToken).mockResolvedValue(null);
+  });
+
+  const referralCookieOf = (response: Response): string | undefined =>
+    response.headers
+      .getSetCookie()
+      .find((cookie) => cookie.startsWith("gipiti_ref="));
+
+  it("remembers the code for thirty days, out of reach of scripts", async () => {
+    // Act
+    const response = await proxy(requestTo("/i/0123456789"));
+
+    // Assert
+    const cookie = referralCookieOf(response);
+    expect(cookie).toContain("gipiti_ref=0123456789");
+    expect(cookie).toContain("Max-Age=2592000");
+    expect(cookie).toContain("Path=/");
+    expect(cookie).toContain("HttpOnly");
+    expect(cookie?.toLowerCase()).toContain("samesite=lax");
+    expect(cookie).toContain("Secure");
+    expect(redirectTargetOf(response)).toBeNull();
+    expect(getToken).not.toHaveBeenCalled();
+  });
+
+  it("lets the last link followed win", async () => {
+    // Act
+    const response = await proxy(
+      requestTo("/i/abcdef0123", "gipiti_ref=0123456789")
+    );
+
+    // Assert
+    expect(referralCookieOf(response)).toContain("gipiti_ref=abcdef0123");
+  });
+
+  it.each([
+    "/i/short",
+    "/i/ABCDEF0123",
+    "/i/0123456789a",
+    "/i/0123456789/more",
+  ])("sets nothing for %s", async (path) => {
+    // Act
+    const response = await proxy(requestTo(path));
+
+    // Assert
+    expect(referralCookieOf(response)).toBeUndefined();
+  });
+
+  it("sets nothing for a request other than GET", async () => {
+    // Arrange
+    const request = new NextRequest(`${ORIGIN}/i/0123456789`, {
+      method: "HEAD",
+    });
+
+    // Act
+    const response = await proxy(request);
+
+    // Assert
+    expect(referralCookieOf(response)).toBeUndefined();
+  });
+});

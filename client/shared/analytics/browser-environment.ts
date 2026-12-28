@@ -1,4 +1,5 @@
 import { UTM_COOKIE_NAME } from "@/lib/utm/constants";
+import { maskInviteCode } from "./mask-invite-code";
 import type { AnalyticsEnvironment, AnalyticsUtm } from "./types";
 
 const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
@@ -57,7 +58,7 @@ export const readBrowserEnvironment = (): AnalyticsEnvironment => {
   }
 
   return {
-    path: window.location.pathname,
+    path: maskInviteCode(window.location.pathname),
     buildId: process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? null,
     viewport: readViewport(),
     utm: parseUtmCookie(document.cookie),

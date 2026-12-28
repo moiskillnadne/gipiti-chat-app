@@ -64,6 +64,19 @@ export const isTopupAltPaymentsEnabled = flag<boolean, UserEntities>({
   adapter: vercelAdapter(),
 });
 
+export const isReferralProgramEnabled = flag<boolean, UserEntities>({
+  key: "isReferralProgramEnabled",
+  description: "Controls whether a user can invite friends for a bonus",
+  // Fail closed: allowlist the owner first, then roll out.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
 const defineIntegrationFlag = (key: string, serviceName: string) =>
   flag<boolean, UserEntities>({
     key,

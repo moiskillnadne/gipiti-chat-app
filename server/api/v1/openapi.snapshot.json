@@ -896,6 +896,69 @@
                           ],
                           "type": "object"
                         },
+                        "firstPaymentBonus": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "max": {
+                                  "description": "The most each side gets.",
+                                  "properties": {
+                                    "amountMinor": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "currencyCode": {
+                                      "maxLength": 3,
+                                      "minLength": 3,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currencyCode"
+                                  ],
+                                  "type": "object"
+                                },
+                                "minPayment": {
+                                  "description": "The smallest first payment that earns a bonus.",
+                                  "properties": {
+                                    "amountMinor": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "currencyCode": {
+                                      "maxLength": 3,
+                                      "minLength": 3,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currencyCode"
+                                  ],
+                                  "type": "object"
+                                },
+                                "percent": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "percent",
+                                "max",
+                                "minPayment"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set while the next payment can still earn the invited friend's bonus: the account came through an invite link and has no qualifying payment yet. Absent in older servers: treat as null."
+                        },
                         "hasActiveSubscription": {
                           "description": "A login-time style flag: true when a subscription has status `active` and its period end is still in the future. It can differ from `state` of `GET /me/subscription` between the period end and the renewal. Use `state` to decide what to show; a top-up does not depend on it.",
                           "type": "boolean"
@@ -2072,6 +2135,69 @@
                             "topup"
                           ],
                           "type": "object"
+                        },
+                        "firstPaymentBonus": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "max": {
+                                  "description": "The most each side gets.",
+                                  "properties": {
+                                    "amountMinor": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "currencyCode": {
+                                      "maxLength": 3,
+                                      "minLength": 3,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currencyCode"
+                                  ],
+                                  "type": "object"
+                                },
+                                "minPayment": {
+                                  "description": "The smallest first payment that earns a bonus.",
+                                  "properties": {
+                                    "amountMinor": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "currencyCode": {
+                                      "maxLength": 3,
+                                      "minLength": 3,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currencyCode"
+                                  ],
+                                  "type": "object"
+                                },
+                                "percent": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "percent",
+                                "max",
+                                "minPayment"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set while the next payment can still earn the invited friend's bonus: the account came through an invite link and has no qualifying payment yet. Absent in older servers: treat as null."
                         },
                         "hasActiveSubscription": {
                           "description": "A login-time style flag: true when a subscription has status `active` and its period end is still in the future. It can differ from `state` of `GET /me/subscription` between the period end and the renewal. Use `state` to decide what to show; a top-up does not depend on it.",
@@ -4315,6 +4441,69 @@
                         "topup"
                       ],
                       "type": "object"
+                    },
+                    "firstPaymentBonus": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "max": {
+                              "description": "The most each side gets.",
+                              "properties": {
+                                "amountMinor": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "currencyCode": {
+                                  "maxLength": 3,
+                                  "minLength": 3,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "amountMinor",
+                                "currencyCode"
+                              ],
+                              "type": "object"
+                            },
+                            "minPayment": {
+                              "description": "The smallest first payment that earns a bonus.",
+                              "properties": {
+                                "amountMinor": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "currencyCode": {
+                                  "maxLength": 3,
+                                  "minLength": 3,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "amountMinor",
+                                "currencyCode"
+                              ],
+                              "type": "object"
+                            },
+                            "percent": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "percent",
+                            "max",
+                            "minPayment"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Set while the next payment can still earn the invited friend's bonus: the account came through an invite link and has no qualifying payment yet. Absent in older servers: treat as null."
                     },
                     "hasActiveSubscription": {
                       "description": "A login-time style flag: true when a subscription has status `active` and its period end is still in the future. It can differ from `state` of `GET /me/subscription` between the period end and the renewal. Use `state` to decide what to show; a top-up does not depend on it.",
@@ -9303,6 +9492,298 @@
         "tags": [
           "me",
           "quizzes"
+        ]
+      }
+    },
+    "/me/referral": {
+      "get": {
+        "description": "403 `referral_unavailable` when the feature is off for the account. Bonuses already promised are paid either way.",
+        "operationId": "me.referral.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "access": {
+                      "properties": {
+                        "state": {
+                          "description": "One of: available, email_not_verified, unavailable. Clients must accept other values.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "state"
+                      ],
+                      "type": "object"
+                    },
+                    "earned": {
+                      "properties": {
+                        "amountMinor": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "currencyCode": {
+                          "maxLength": 3,
+                          "minLength": 3,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currencyCode"
+                      ],
+                      "type": "object"
+                    },
+                    "friends": {
+                      "description": "The newest 100 invited accounts. Nothing identifies a friend.",
+                      "items": {
+                        "properties": {
+                          "bonus": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "amountMinor": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "currencyCode": {
+                                    "maxLength": 3,
+                                    "minLength": 3,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "amountMinor",
+                                  "currencyCode"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "What the caller got (`paid`) or is to get (`awaiting_payout`), else null."
+                          },
+                          "joinedAt": {
+                            "description": "The day the account was made, `YYYY-MM-DD` by Moscow time. No time of day on purpose.",
+                            "type": "string"
+                          },
+                          "payoutAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The day a held bonus is due, `YYYY-MM-DD` by Moscow time, only for `awaiting_payout`."
+                          },
+                          "status": {
+                            "description": "One of: registered, awaiting_payout, paid, refunded, limit, not_counted. Clients must accept other values.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "joinedAt",
+                          "status",
+                          "bonus",
+                          "payoutAt"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "link": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Null unless the state is `available`."
+                    },
+                    "pending": {
+                      "properties": {
+                        "amountMinor": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "currencyCode": {
+                          "maxLength": 3,
+                          "minLength": 3,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currencyCode"
+                      ],
+                      "type": "object"
+                    },
+                    "terms": {
+                      "properties": {
+                        "holdDays": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "max": {
+                          "description": "The most each side gets.",
+                          "properties": {
+                            "amountMinor": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "currencyCode": {
+                              "maxLength": 3,
+                              "minLength": 3,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "amountMinor",
+                            "currencyCode"
+                          ],
+                          "type": "object"
+                        },
+                        "minPayment": {
+                          "description": "The smallest first payment that earns a bonus.",
+                          "properties": {
+                            "amountMinor": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            "currencyCode": {
+                              "maxLength": 3,
+                              "minLength": 3,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "amountMinor",
+                            "currencyCode"
+                          ],
+                          "type": "object"
+                        },
+                        "monthlyFriendLimit": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "percent": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "percent",
+                        "max",
+                        "minPayment",
+                        "holdDays",
+                        "monthlyFriendLimit"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "access",
+                    "link",
+                    "terms",
+                    "earned",
+                    "pending",
+                    "friends"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: FORBIDDEN. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "403"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The caller's invite link and who came through it",
+        "tags": [
+          "me"
         ]
       }
     },

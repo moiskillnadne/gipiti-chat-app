@@ -3,9 +3,10 @@
 "use client";
 
 import Script from "next/script";
+import { INVITE_CODE_IN_URL } from "@/client/shared/analytics/mask-invite-code";
 import { YANDEX_METRIKA_COUNTER_ID } from "@/client/shared/analytics/yandex-metrika-config";
 
-const INIT_OPTIONS = `{ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true}`;
+const INIT_OPTIONS = `{ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer.replace(${INVITE_CODE_IN_URL}, "/i"), url: location.href.replace(${INVITE_CODE_IN_URL}, "/i"), accurateTrackBounce:true, trackLinks:true}`;
 
 // The queue stub and `init` run before hydration (`beforeInteractive`, which
 // Next honours from a component rendered by the root layout), so `ym` exists

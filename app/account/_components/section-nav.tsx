@@ -27,6 +27,7 @@ const EVENT_SECTIONS: Record<
 > = {
   subscription: "subscription",
   spending: "spending",
+  invite: "invite",
   memory: "memory",
   integrations: "integrations",
   apiKeys: "api_keys",

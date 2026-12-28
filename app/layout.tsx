@@ -1,10 +1,12 @@
-import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
 import { VercelToolbar } from "@vercel/toolbar/next";
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Geist_Mono, Rubik } from "next/font/google";
 import { Toaster } from "sonner";
 import { AnalyticsPageViews } from "@/components/analytics/analytics-page-views";
+import {
+  MaskedAnalytics,
+  MaskedSpeedInsights,
+} from "@/components/analytics/vercel-analytics";
 import { DomMutationGuard } from "@/components/dom-mutation-guard";
 import { ErrorLogger } from "@/components/error-logger";
 import { ReducedMotionConfig } from "@/components/reduced-motion-config";
@@ -126,10 +128,10 @@ export default function RootLayout({
         <ErrorLogger />
         <UtmCapture />
         <AnalyticsPageViews />
-        <SpeedInsights />
+        <MaskedSpeedInsights />
         <Toaster position="top-center" />
         <ReducedMotionConfig>{children}</ReducedMotionConfig>
-        <Analytics />
+        <MaskedAnalytics />
         {isProductionDeployment && <YandexMetrika />}
         {shouldInjectToolbar && <VercelToolbar />}
       </body>

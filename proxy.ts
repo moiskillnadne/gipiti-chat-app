@@ -6,6 +6,11 @@ import {
   DEVICE_COOKIE_NAME,
   parseDeviceId,
 } from "./lib/auth/device-cookie";
+import {
+  parseReferralLinkPath,
+  REFERRAL_COOKIE_MAX_AGE_SECONDS,
+  REFERRAL_COOKIE_NAME,
+} from "./lib/auth/referral-cookie";
 import { isDevelopmentEnvironment } from "./server/env";
 import { isSignupEnabled } from "./server/flags";
 import { sessionCookieNamesAmong } from "./server/http/session-cookie";
@@ -36,7 +41,7 @@ const PROTECTED_ROUTE_PATTERNS = [
   /^\/prompts$/,
   /^\/subscription\/verify-email$/,
   /^\/manage-subscription$/,
-  /^\/account(?:\/(?:subscription|spending(?:\/operations)?|api-keys(?:\/docs)?|security|memory|integrations))?$/,
+  /^\/account(?:\/(?:subscription|spending(?:\/operations)?|api-keys(?:\/docs)?|security|memory|integrations|invite))?$/,
 ];
 
 const isProtectedRoute = (pathname: string): boolean =>
@@ -115,6 +120,33 @@ const withDeviceCookie = (
   return response;
 };
 
+/**
+ * Remembers who invited a visitor who followed `/i/<code>`; the sign-up reads
+ * it. The last link followed wins. Whether the code invites anybody is for the
+ * page to say, so nothing is looked up here.
+ */
+const withReferralCookie = (
+  request: NextRequest,
+  response: NextResponse
+): NextResponse => {
+  const referralCode = parseReferralLinkPath(request.nextUrl.pathname);
+  if (request.method !== "GET" || referralCode === null) {
+    return response;
+  }
+
+  response.cookies.set({
+    name: REFERRAL_COOKIE_NAME,
+    value: referralCode,
+    maxAge: REFERRAL_COOKIE_MAX_AGE_SECONDS,
+    path: "/",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: !isDevelopmentEnvironment,
+  });
+
+  return response;
+};
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -130,6 +162,10 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(
       new URL(`/api/agent-markdown${suffix}`, request.url)
     );
+  }
+
+  if (pathname.startsWith("/i/")) {
+    return withReferralCookie(request, NextResponse.next());
   }
 
   if (pathname.startsWith("/register")) {

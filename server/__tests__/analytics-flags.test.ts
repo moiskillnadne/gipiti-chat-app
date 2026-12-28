@@ -3,6 +3,7 @@ import { readAnalyticsFlags } from "@/server/analytics-flags";
 
 const flagMocks = vi.hoisted(() => ({
   isApiKeysEnabled: vi.fn(),
+  isReferralProgramEnabled: vi.fn(),
   isTopupAltPaymentsEnabled: vi.fn(),
   gmail: vi.fn(),
   linear: vi.fn(),
@@ -10,6 +11,7 @@ const flagMocks = vi.hoisted(() => ({
 
 vi.mock("@/server/flags", () => ({
   isApiKeysEnabled: flagMocks.isApiKeysEnabled,
+  isReferralProgramEnabled: flagMocks.isReferralProgramEnabled,
   isTopupAltPaymentsEnabled: flagMocks.isTopupAltPaymentsEnabled,
   INTEGRATION_FLAGS: {
     gmail: Object.assign(flagMocks.gmail, { key: "isGmailIntegrationEnabled" }),
@@ -23,6 +25,7 @@ describe("readAnalyticsFlags", () => {
   beforeEach(() => {
     vi.spyOn(console, "error").mockReturnValue(undefined);
     flagMocks.isApiKeysEnabled.mockResolvedValue(true);
+    flagMocks.isReferralProgramEnabled.mockResolvedValue(false);
     flagMocks.gmail.mockResolvedValue(false);
     flagMocks.linear.mockResolvedValue(true);
     flagMocks.isTopupAltPaymentsEnabled.mockResolvedValue(false);
@@ -35,6 +38,7 @@ describe("readAnalyticsFlags", () => {
       isApiKeysEnabled: true,
       isGmailIntegrationEnabled: false,
       isLinearIntegrationEnabled: true,
+      isReferralProgramEnabled: false,
       isTopupAltPaymentsEnabled: false,
     });
   });
@@ -48,6 +52,7 @@ describe("readAnalyticsFlags", () => {
       isApiKeysEnabled: true,
       isGmailIntegrationEnabled: false,
       isLinearIntegrationEnabled: true,
+      isReferralProgramEnabled: false,
     });
     expect(console.error).toHaveBeenCalledWith(
       "[analytics] Could not evaluate the isTopupAltPaymentsEnabled flag",

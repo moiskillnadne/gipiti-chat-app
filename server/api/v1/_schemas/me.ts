@@ -2,6 +2,7 @@ import { z } from "zod/v4";
 
 import { openEnum } from "@/server/api/_kit/open-enum";
 import { moneySchema } from "@/server/api/v1/_schemas/money";
+import { referralTermsSchema } from "@/server/api/v1/_schemas/referral";
 
 export const balanceSchema = z.object({
   subscription: moneySchema.meta({
@@ -33,6 +34,10 @@ export const meSchema = z.object({
   signupBonuses: openEnum(["available", "withheld"]).optional().meta({
     description:
       "Whether the new-user bonuses (welcome, email confirmation, quiz) are credited to this account: `available`, or `withheld` when the sign-up repeated a mailbox, device or address that already received them. The reason is not exposed. Absent in older servers: treat as `available`.",
+  }),
+  firstPaymentBonus: referralTermsSchema.nullable().optional().meta({
+    description:
+      "Set while the next payment can still earn the invited friend's bonus: the account came through an invite link and has no qualifying payment yet. Absent in older servers: treat as null.",
   }),
   features: z.object({
     topup: z.boolean().meta({

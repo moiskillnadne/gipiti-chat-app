@@ -3,6 +3,7 @@
 import { HomeIcon, RotateCcwIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
+import { maskInviteCode } from "@/client/shared/analytics/mask-invite-code";
 
 import { Button } from "@/components/ui/button";
 import { getClientDiagnostics, truncateStack } from "@/lib/client-diagnostics";
@@ -26,7 +27,7 @@ export function RouteErrorFallback({ error, reset }: RouteErrorFallbackProps) {
     clientLog.error("Route error boundary triggered", {
       digest: error.digest,
       message: error.message,
-      pathname: window.location.pathname,
+      pathname: maskInviteCode(window.location.pathname),
       stack: truncateStack(error.stack),
       ...getClientDiagnostics(),
     });

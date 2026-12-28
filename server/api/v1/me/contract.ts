@@ -8,6 +8,7 @@ import { meBillingContract } from "@/server/api/v1/me/billing/contract";
 import { meFavoritePromptsContract } from "@/server/api/v1/me/favorite-prompts/contract";
 import { meIntegrationsContract } from "@/server/api/v1/me/integrations/contract";
 import { meQuizzesContract } from "@/server/api/v1/me/quizzes/contract";
+import { meReferralContract } from "@/server/api/v1/me/referral/contract";
 import { meSubscriptionContract } from "@/server/api/v1/me/subscription/contract";
 
 export const meContract = {
@@ -28,4 +29,5 @@ export const meContract = {
   subscription: meSubscriptionContract,
   apiKeys: meApiKeysContract,
   integrations: meIntegrationsContract,
+  referral: meReferralContract,
 };

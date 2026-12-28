@@ -2,6 +2,7 @@ import type { AnalyticsFlags } from "@/core/analytics/flags";
 import {
   INTEGRATION_FLAGS,
   isApiKeysEnabled,
+  isReferralProgramEnabled,
   isTopupAltPaymentsEnabled,
 } from "@/server/flags";
 
@@ -12,6 +13,7 @@ import {
  */
 const USER_TARGETED_FLAGS: Readonly<Record<string, () => Promise<boolean>>> = {
   isApiKeysEnabled,
+  isReferralProgramEnabled,
   isTopupAltPaymentsEnabled,
   ...Object.fromEntries(
     Object.values(INTEGRATION_FLAGS).map((integrationFlag) => [

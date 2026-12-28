@@ -26,12 +26,20 @@ export async function BalanceSection({
   isLow: boolean;
   data: Pick<
     AccountHomeData,
-    "topup" | "topupMinorUnits" | "hasAlternativePaymentMethods"
+    | "topup"
+    | "topupMinorUnits"
+    | "hasAlternativePaymentMethods"
+    | "hasFirstPaymentBonus"
   >;
 }) {
   const t = await getTranslations("account");
   const tLow = await getTranslations("auth.subscription.balance.banner.low");
-  const { topup, topupMinorUnits, hasAlternativePaymentMethods } = data;
+  const {
+    topup,
+    topupMinorUnits,
+    hasAlternativePaymentMethods,
+    hasFirstPaymentBonus,
+  } = data;
 
   return (
     <section className="flex flex-col gap-5 px-1">
@@ -60,6 +68,7 @@ export async function BalanceSection({
             state === "past_due" ? OUTLINE_CLASS : PRIMARY_CLASS
           )}
           hasAlternativePaymentMethods={hasAlternativePaymentMethods}
+          hasFirstPaymentBonus={hasFirstPaymentBonus}
           label={t("topUp")}
           minAmountMajor={minorToMajorUnits(
             topup.min.amountMinor,

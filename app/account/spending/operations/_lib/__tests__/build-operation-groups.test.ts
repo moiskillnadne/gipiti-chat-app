@@ -73,9 +73,9 @@ describe("toOperationRow", () => {
   });
 
   it.each([
-    [15_000, "Бонус по приглашению"],
-    [-15_000, "Бонус по приглашению отменён"],
-  ])("names a friend bonus of %i kopecks", (amountMinor, title) => {
+    [15_000, "Бонус по приглашению", "за первую оплату, 12:05"],
+    [-15_000, "Бонус списан из-за возврата", "12:05"],
+  ])("words a friend bonus of %i kopecks", (amountMinor, title, details) => {
     // Act
     const row = toOperationRow(
       transaction({
@@ -89,7 +89,27 @@ describe("toOperationRow", () => {
     );
 
     // Assert
-    expect(row).toMatchObject({ title, details: "12:05" });
+    expect(row).toMatchObject({ title, details });
+  });
+
+  it("names the inviter's bonus with its time only", () => {
+    // Act
+    const row = toOperationRow(
+      transaction({
+        type: "referral_bonus",
+        amount: { amountMinor: 15_000, currencyCode: "RUB" },
+        modelId: null,
+        chatTitle: null,
+        description: "Referral bonus",
+      }),
+      context
+    );
+
+    // Assert
+    expect(row).toMatchObject({
+      title: "Бонус за приглашение",
+      details: "12:05",
+    });
   });
 
   it("keeps what a person wrote", () => {

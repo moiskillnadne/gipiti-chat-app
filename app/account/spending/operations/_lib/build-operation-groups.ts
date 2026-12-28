@@ -145,6 +145,10 @@ const describeOther = (
   );
   const shownMinor = amount.amountMinor;
 
+  if (type === "referral_friend_bonus" && !isBonusCancelled) {
+    // No percent: a capped bonus is less than the share.
+    return { title, details: [t("firstPayment")], shownMinor };
+  }
   if (refundedAmount) {
     const toCard = formatAmount(refundedAmount, context);
 

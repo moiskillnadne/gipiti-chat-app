@@ -67,6 +67,12 @@ export type SubscriptionDto = NonNullable<
 /** The top-up bounds of the signed-in user (null for a currency that cannot top up). */
 export type TopupBoundsDto = ApiOutputs["me"]["get"]["topup"];
 
+/** The caller's invite link, its totals and who came through it. */
+export type ReferralSummaryDto = ApiOutputs["me"]["referral"]["get"];
+
+/** One invited account; nothing identifies the person. */
+export type ReferralFriendDto = ReferralSummaryDto["friends"][number];
+
 /** A project as it arrives on the wire. */
 export type ProjectDto = ApiOutputs["projects"]["get"];
 
