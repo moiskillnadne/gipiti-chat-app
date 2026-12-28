@@ -47,7 +47,8 @@ export const resolveAllowedUrl = (
     );
   });
 
-  if (!isAllowed) {
+  // `/..//host` stays on this origin, but its path alone reads as `//host`.
+  if (!isAllowed || parsedUrl.pathname.startsWith("//")) {
     return null;
   }
 

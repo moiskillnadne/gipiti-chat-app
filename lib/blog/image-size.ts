@@ -19,13 +19,15 @@ export const readImageSize = async (
     return null;
   }
 
-  const file = path.join(BODY_IMAGES_DIR, src.slice(BODY_IMAGES_PREFIX.length));
-
-  if (!file.startsWith(`${BODY_IMAGES_DIR}${path.sep}`)) {
-    return null;
-  }
-
   try {
+    // The address is percent-encoded, the file name on the disk is not.
+    const name = decodeURIComponent(src.slice(BODY_IMAGES_PREFIX.length));
+    const file = path.join(BODY_IMAGES_DIR, name);
+
+    if (!file.startsWith(`${BODY_IMAGES_DIR}${path.sep}`)) {
+      return null;
+    }
+
     const { width, height } = await sharp(file).metadata();
 
     return width && height ? { width, height } : null;

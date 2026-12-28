@@ -47,6 +47,8 @@ describe("renderArticle: what an external author cannot do", () => {
   it.each([
     "https://evil.example/pixel.png",
     "//evil.example/pixel.png",
+    "/..//evil.example/pixel.png",
+    "/%2e%2e//evil.example/pixel.png",
     "data:image/png;base64,AAAA",
   ])("drops the remote image %s", async (src) => {
     // Act
@@ -62,6 +64,7 @@ describe("renderArticle: what an external author cannot do", () => {
     "data:text/html,x",
     "http://example.com/",
     "//evil.example/",
+    "/.//evil.example/",
   ])("does not link to %s", async (href) => {
     // Act
     const html = await render(`[text](${href})`);
@@ -71,16 +74,17 @@ describe("renderArticle: what an external author cannot do", () => {
     expect(html).toContain("[blocked]");
   });
 
-  it.each(["https://evil.example/clip.mp4", "//evil.example/clip.mp4"])(
-    "drops the remote video %s",
-    async (src) => {
-      // Act
-      const html = await render(`<video src="${src}"></video>`);
+  it.each([
+    "https://evil.example/clip.mp4",
+    "//evil.example/clip.mp4",
+    "/..//evil.example/clip.mp4",
+  ])("drops the remote video %s", async (src) => {
+    // Act
+    const html = await render(`<video src="${src}"></video>`);
 
-      // Assert
-      expect(html).not.toContain("evil.example");
-    }
-  );
+    // Assert
+    expect(html).not.toContain("evil.example");
+  });
 });
 
 describe("renderArticle: what an article shows", () => {
