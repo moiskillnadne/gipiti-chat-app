@@ -32,10 +32,17 @@ vi.mock("@/server/modules/uploads/cleanup-stale-uploads", () => ({
 }));
 
 // The deletion queue has its own integration test.
+const { deleteQueuedBlobsMock, envState } = vi.hoisted(() => ({
+  deleteQueuedBlobsMock: vi.fn(),
+  envState: { isProductionDeployment: true },
+}));
 vi.mock("@/server/modules/uploads/delete-queued-blobs", () => ({
-  deleteQueuedBlobs: vi.fn(() =>
-    Promise.resolve({ deletedCount: 0, keptCount: 0, failedCount: 0 })
-  ),
+  deleteQueuedBlobs: deleteQueuedBlobsMock,
+}));
+vi.mock("@/server/env", () => ({
+  get isProductionDeployment() {
+    return envState.isProductionDeployment;
+  },
 }));
 
 // Deleting old voice sessions has its own integration test.
@@ -113,6 +120,25 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
       .mockReset()
       .mockResolvedValue({ deleted: 6, skipped: 1 });
     deleteVoiceSessionsMock.mockReset().mockResolvedValue(7);
+    envState.isProductionDeployment = true;
+    deleteQueuedBlobsMock
+      .mockReset()
+      .mockResolvedValue({ deletedCount: 0, keptCount: 0, failedCount: 0 });
+  });
+
+  it("leaves the queued files alone outside production", async () => {
+    // Arrange
+    envState.isProductionDeployment = false;
+
+    // Act
+    const response = await callCron(`Bearer ${CRON_SECRET}`);
+
+    // Assert
+    expect(deleteQueuedBlobsMock).not.toHaveBeenCalled();
+    expect(await response.json()).toMatchObject({
+      deletedFiles: null,
+      failedFileDeletions: null,
+    });
   });
 
   it("returns 401 without the cron secret and touches nothing", async () => {

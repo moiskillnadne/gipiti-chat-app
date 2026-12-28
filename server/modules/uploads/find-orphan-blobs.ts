@@ -1,24 +1,25 @@
-import { gt, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 
 import type { DatabaseExecutor } from "@/server/db/connection";
-import {
-  blobDeletion,
-  integrationAction,
-  memoryFact,
-  message,
-  project,
-  projectFile,
-} from "@/server/db/schema";
+import { blobDeletion } from "@/server/db/schema";
 import {
   collectStrings,
   decodePathname,
   extractOwnBlobUrls,
   findRawUrls,
   pathnameOfBlobUrl,
+  toCanonicalBlobUrl,
   toReferenceKey,
 } from "@/server/modules/uploads/blob-urls";
+import { buildReferenceSources } from "@/server/modules/uploads/queries/blob-references";
 
-const MESSAGE_PAGE_SIZE = 2000;
+const SOURCE_PAGE_SIZE = 2000;
+/** A larger share of the store looks like a mistake, not like leftovers. */
+const MAX_ORPHAN_SHARE = 0.3;
+/** Fewer files of this store than this in the database: a strange pair. */
+const MIN_MATCHED_FILES = 100;
+/** Most of what the database refers to must be in its own store. */
+const MIN_FOUND_SHARE = 0.5;
 /** A younger file may be an attachment that is still being written about. */
 export const ORPHAN_MIN_AGE_MS = 24 * 60 * 60 * 1000;
 const READ_FRONT_PREFIX = "/_blob-read/";
@@ -26,9 +27,9 @@ const QUERY_OR_FRAGMENT = /[?#]/;
 /** What may follow a URL in a sentence or in markdown. */
 const TAIL_CHARACTER = /[.,;:!?*_~)\]]/;
 
+/** The `pathname` of `list()` lacks the random suffix, so only `url` is read. */
 export type StoreBlob = {
   url: string;
-  pathname: string;
   size: number;
   uploadedAt: Date;
 };
@@ -50,30 +51,32 @@ const readingsOfUrl = (rawUrl: string): string[] => {
 const toKey = (pathname: string): string =>
   toReferenceKey(decodePathname(pathname));
 
+const toKeyOfUrl = (url: string): string =>
+  toKey(pathnameOfBlobUrl(toCanonicalBlobUrl(url) ?? url));
+
 /** The keys of the files these values refer to, by store URL or read front. */
 export const collectReferenceKeys = (
   values: unknown,
   storeHost: string
 ): string[] => {
-  const ownPathnames = extractOwnBlobUrls(values, storeHost).map(
-    pathnameOfBlobUrl
-  );
+  const ownKeys = extractOwnBlobUrls(values, storeHost).map(toKeyOfUrl);
   const prefixes = [`https://${storeHost}/`, READ_FRONT_PREFIX];
-  const looseReadings = collectStrings(values).flatMap((text) =>
+  const looseKeys = collectStrings(values).flatMap((text) =>
     prefixes.flatMap((prefix) =>
       findRawUrls(text, prefix)
         .map((raw) => raw.slice(prefix.length).split(QUERY_OR_FRAGMENT, 1)[0])
         .flatMap(readingsOfUrl)
+        .map(toKey)
     )
   );
 
-  return [...ownPathnames, ...looseReadings].map(toKey);
+  return [...ownKeys, ...looseKeys];
 };
 
 /**
- * The files something in this database refers to. `Document` and `Upload`
- * rows do not count: they describe a file and outlive the chat that showed it.
- * A queued file counts, the cron takes care of it.
+ * The files something in this database refers to: the sources the cron reads
+ * (`buildReferenceSources`), page by page, and the queue, which the cron takes
+ * care of.
  */
 export const readReferencedKeys = async (
   database: DatabaseExecutor,
@@ -86,44 +89,22 @@ export const readReferencedKeys = async (
     }
   };
 
-  let lastId = "00000000-0000-0000-0000-000000000000";
-  for (;;) {
-    const rows = await database
-      .select({
-        id: message.id,
-        parts: message.parts,
-        attachments: message.attachments,
-      })
-      .from(message)
-      .where(gt(message.id, lastId))
-      .orderBy(message.id)
-      .limit(MESSAGE_PAGE_SIZE);
-    if (rows.length === 0) {
-      break;
+  for (const source of buildReferenceSources(null)) {
+    let lastKey = "00000000-0000-0000-0000-000000000000";
+    for (;;) {
+      const rows = [
+        ...(await database.execute<{ key: string; body: string }>(
+          sql`SELECT key, body FROM (${source}) AS source
+            WHERE key > ${lastKey} ORDER BY key LIMIT ${SOURCE_PAGE_SIZE}`
+        )),
+      ];
+      if (rows.length === 0) {
+        break;
+      }
+      add(rows.map(({ body }) => body));
+      lastKey = rows.at(-1)?.key ?? lastKey;
     }
-    add(rows.map(({ parts, attachments }) => [parts, attachments]));
-    lastId = rows.at(-1)?.id ?? lastId;
   }
-
-  const files = await database
-    .select({ url: projectFile.blobUrl, pathname: projectFile.pathname })
-    .from(projectFile);
-  add(files.map(({ url }) => url));
-  for (const { pathname } of files) {
-    keys.add(toKey(pathname));
-  }
-  add(await database.select({ text: project.contextEntries }).from(project));
-  add(
-    await database
-      .select({ text: integrationAction.toolArguments })
-      .from(integrationAction)
-  );
-  add(
-    await database
-      .select({ text: memoryFact.text })
-      .from(memoryFact)
-      .where(sql`strpos(${memoryFact.text}, 'http') > 0`)
-  );
   add(await database.select({ url: blobDeletion.url }).from(blobDeletion));
 
   return keys;
@@ -131,10 +112,42 @@ export const readReferencedKeys = async (
 
 export type OrphanReport = {
   scannedCount: number;
+  scannedBytes: number;
   orphans: StoreBlob[];
   orphanBytes: number;
-  /** How many files the database refers to; 0 is a sign of the wrong database. */
+  /** How many files the database refers to. */
   referencedCount: number;
+  /** How many of the listed files are among them. */
+  matchedCount: number;
+};
+
+/**
+ * Why deleting these orphans looks like a mistake: a wrong or partial database
+ * makes a whole store look orphaned. Empty when nothing is suspicious.
+ */
+export const findDeletionWarnings = ({
+  scannedCount,
+  scannedBytes,
+  orphans,
+  orphanBytes,
+  referencedCount,
+  matchedCount,
+}: OrphanReport): string[] => {
+  const warnings: string[] = [];
+  if (
+    orphans.length > scannedCount * MAX_ORPHAN_SHARE ||
+    orphanBytes > scannedBytes * MAX_ORPHAN_SHARE
+  ) {
+    warnings.push("More than 30% of the store would be deleted");
+  }
+  if (matchedCount < MIN_MATCHED_FILES) {
+    warnings.push(`The database refers to only ${matchedCount} of these files`);
+  }
+  if (matchedCount < referencedCount * MIN_FOUND_SHARE) {
+    warnings.push("Most files the database refers to are not in this store");
+  }
+
+  return warnings;
 };
 
 /** Lists the store page by page and keeps the files nothing refers to. */
@@ -160,16 +173,20 @@ export const findOrphanBlobs = async ({
   } while (cursor);
 
   const referenced = await readReferencedKeys(database, storeHost);
-  const orphans = blobs.filter(
-    ({ pathname, uploadedAt }) =>
-      now.getTime() - uploadedAt.getTime() >= ORPHAN_MIN_AGE_MS &&
-      !referenced.has(toKey(pathname))
+  const unmatched = blobs.filter(({ url }) => !referenced.has(toKeyOfUrl(url)));
+  const orphans = unmatched.filter(
+    ({ uploadedAt }) =>
+      now.getTime() - uploadedAt.getTime() >= ORPHAN_MIN_AGE_MS
   );
+  const totalSize = (files: StoreBlob[]): number =>
+    files.reduce((total, { size }) => total + size, 0);
 
   return {
     scannedCount: blobs.length,
+    scannedBytes: totalSize(blobs),
     orphans,
-    orphanBytes: orphans.reduce((total, { size }) => total + size, 0),
+    orphanBytes: totalSize(orphans),
     referencedCount: referenced.size,
+    matchedCount: blobs.length - unmatched.length,
   };
 };

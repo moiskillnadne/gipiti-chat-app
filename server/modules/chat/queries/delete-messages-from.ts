@@ -3,6 +3,7 @@ import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { message, vote } from "@/server/db/schema";
 import { queueBlobsOfMessages } from "@/server/modules/uploads/queries/blob-deletions";
+import { REPLACED_MESSAGE_BLOB_DELAY_MS } from "@/server/modules/uploads/upload-windows";
 
 /**
  * Deletes a message of a chat and every later message of that chat (the same
@@ -35,7 +36,8 @@ export const deleteMessagesFrom = async (
 
   await queueBlobsOfMessages(
     and(eq(message.chatId, chatId), inArray(message.id, messageIdsToDelete)),
-    executor
+    executor,
+    REPLACED_MESSAGE_BLOB_DELAY_MS
   );
   await executor
     .delete(vote)

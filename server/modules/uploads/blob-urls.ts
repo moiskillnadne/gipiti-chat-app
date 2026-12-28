@@ -1,5 +1,11 @@
-/** A URL ends at whitespace, a quote, an angle bracket or other markup. */
-const URL_END = /[\s"'<>\\`{}|^]/;
+/** A longer URL is not ours, and would not fit the queue's unique index. */
+export const MAX_BLOB_URL_LENGTH = 2000;
+
+/** A URL ends at whitespace, a control character, a quote or other markup. */
+const URL_END = /[\s\p{Cc}"'<>\\`{}|^]/u;
+const CONTROL_CHARACTER = /\p{Cc}/u;
+/** What the store appends to a name: `name-<random>.ext`. */
+const RANDOM_SUFFIX = /-([A-Za-z0-9]{20,})(?:\.[A-Za-z0-9]+)?$/;
 const TRAILING_PUNCTUATION = /[.,;:!?*_~\]]$/;
 const QUERY_OR_FRAGMENT = /[?#]/;
 const UPLOAD_FOLDER_PATTERN = /^u\/[^/]+\/[^/]+\//;
@@ -86,12 +92,48 @@ export const toReferenceKey = (pathname: string): string =>
   UPLOAD_FOLDER_PATTERN.exec(pathname)?.[0] ?? pathname;
 
 /**
- * The strings whose presence anywhere means the file is still referred to: a
- * pathname, not a URL, so that a link through our read front or with a query
- * counts too, in the written and the decoded form.
+ * One spelling of a blob URL, however its escapes were written (`%d0` for
+ * `%D0`, an escaped letter): decoded and encoded again. Null for what must
+ * never be queued: not a URL, a malformed escape, a control character, or too
+ * long.
  */
-export const toReferenceNeedles = (url: string): string[] => {
-  const key = toReferenceKey(pathnameOfBlobUrl(url));
+export const toCanonicalBlobUrl = (url: string): string | null => {
+  try {
+    const parsed = new URL(url);
+    const pathname = decodeURIComponent(parsed.pathname);
+    if (CONTROL_CHARACTER.test(pathname)) {
+      return null;
+    }
+    const encoded = encodeURI(pathname)
+      .replaceAll("#", "%23")
+      .replaceAll("?", "%3F");
+    const canonical = new URL(`${parsed.origin}${encoded}`).href;
 
-  return [...new Set([key, decodePathname(key)])];
+    return canonical.length > MAX_BLOB_URL_LENGTH ? null : canonical;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The strings whose presence anywhere means the file is still referred to:
+ * the upload's folder, else the random suffix of the name, which every
+ * spelling of a link keeps. A file with neither is searched by its pathname
+ * when its owner is proven; with no proven owner there is no safe needle, and
+ * the empty list means the file is kept.
+ */
+export const toReferenceNeedles = (
+  url: string,
+  { isOwnerProven }: { isOwnerProven: boolean }
+): string[] => {
+  const key = toReferenceKey(pathnameOfBlobUrl(url));
+  if (key.endsWith("/")) {
+    return [key];
+  }
+  const suffix = RANDOM_SUFFIX.exec(key)?.[1];
+  if (suffix) {
+    return [suffix];
+  }
+
+  return isOwnerProven ? [...new Set([key, decodePathname(key)])] : [];
 };

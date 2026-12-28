@@ -5,7 +5,9 @@
  *   BLOB_READ_WRITE_TOKEN=... POSTGRES_URL=... pnpm exec tsx scripts/find-orphan-blobs.ts
  *
  * Read-only unless `--delete` is passed, and then it asks for the number of
- * files before it deletes. Both variables must be those of ONE environment,
+ * files before it deletes. When the result looks like a mistake (more than 30%
+ * of the store, or a database that knows few of its files) it also wants
+ * `--delete-despite-warnings=<that number>`. Both variables must be those of ONE environment,
  * and no other environment may write to the same store: its files would look
  * like orphans.
  */
@@ -18,6 +20,7 @@ import postgres from "postgres";
 import { toBlobStoreHost } from "@/lib/blob/blob-front-routing";
 import { document, upload } from "@/server/db/schema";
 import {
+  findDeletionWarnings,
   findOrphanBlobs,
   type OrphanReport,
   type StorePage,
@@ -25,14 +28,14 @@ import {
 
 const DELETE_CHUNK_SIZE = 100;
 const BYTES_IN_MEGABYTE = 1024 * 1024;
+const OVERRIDE_FLAG = "--delete-despite-warnings=";
 
 const listPage = async (cursor?: string): Promise<StorePage> => {
   const page = await list({ cursor, limit: 1000 });
 
   return {
-    blobs: page.blobs.map(({ url, pathname, size, uploadedAt }) => ({
+    blobs: page.blobs.map(({ url, size, uploadedAt }) => ({
       url,
-      pathname,
       size,
       uploadedAt: new Date(uploadedAt),
     })),
@@ -86,8 +89,14 @@ const main = async (): Promise<void> => {
     if (!process.argv.includes("--delete") || report.orphans.length === 0) {
       return;
     }
-    if (report.referencedCount === 0) {
-      throw new Error("The database refers to no file: refusing to delete");
+    const warnings = findDeletionWarnings(report);
+    const isOverridden = process.argv.includes(
+      `${OVERRIDE_FLAG}${report.orphans.length}`
+    );
+    if (warnings.length > 0 && !isOverridden) {
+      throw new Error(
+        `Refusing to delete: ${warnings.join("; ")}. If this is right, add ${OVERRIDE_FLAG}${report.orphans.length}`
+      );
     }
     if (!(await confirmCount(report.orphans.length))) {
       console.log("Nothing was deleted");

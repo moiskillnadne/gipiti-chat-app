@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ProjectFile, Upload } from "@/server/db/schema";
-import { deleteBlobByUrl } from "@/server/integrations/blob/store";
 import { attachUploadToProject } from "@/server/modules/projects/attach-upload-to-project";
 import { deleteProjectFileForUser } from "@/server/modules/projects/delete-project-file-for-user";
 import { listProjectFiles } from "@/server/modules/projects/list-project-files";
@@ -27,9 +26,6 @@ vi.mock("@/server/db/connection", () => ({
       work(transactionHandle)
     ),
   },
-}));
-vi.mock("@/server/integrations/blob/store", () => ({
-  deleteBlobByUrl: vi.fn(),
 }));
 vi.mock("@/server/modules/projects/queries/project-file-texts", () => ({
   getProjectFilesWithTextStatus: vi.fn(),
@@ -334,7 +330,7 @@ describe("deleteProjectFileForUser", () => {
       fileId: FILE_ID,
     });
 
-  it("deletes the row and its upload, then the blob", async () => {
+  it("deletes the row and its upload, leaving the blob to the queued deletion", async () => {
     // Arrange
     vi.mocked(getProjectFileOfProject).mockResolvedValue(makeFile());
 
@@ -347,7 +343,6 @@ describe("deleteProjectFileForUser", () => {
       makeFile(),
       transactionHandle
     );
-    expect(deleteBlobByUrl).toHaveBeenCalledWith(BLOB_URL);
   });
 
   it("is not found for a file of another user or project, and deletes nothing", async () => {
@@ -360,19 +355,5 @@ describe("deleteProjectFileForUser", () => {
     // Assert
     expect(result).toEqual({ status: "file_not_found" });
     expect(deleteProjectFileWithUpload).not.toHaveBeenCalled();
-    expect(deleteBlobByUrl).not.toHaveBeenCalled();
-  });
-
-  it("still deletes the file when the blob cannot be deleted, as the legacy route does", async () => {
-    // Arrange
-    vi.mocked(getProjectFileOfProject).mockResolvedValue(makeFile());
-    vi.mocked(deleteBlobByUrl).mockRejectedValue(new Error("store down"));
-
-    // Act
-    const result = await remove();
-
-    // Assert
-    expect(result).toEqual({ status: "deleted" });
-    expect(console.error).toHaveBeenCalled();
   });
 });

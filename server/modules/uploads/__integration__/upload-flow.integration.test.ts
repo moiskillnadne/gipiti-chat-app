@@ -24,6 +24,7 @@ import { attachUploadToProject } from "@/server/modules/projects/attach-upload-t
 import { deleteProjectFileForUser } from "@/server/modules/projects/delete-project-file-for-user";
 import { cleanupStaleUploads } from "@/server/modules/uploads/cleanup-stale-uploads";
 import { completeUpload } from "@/server/modules/uploads/complete-upload";
+import { deleteQueuedBlobs } from "@/server/modules/uploads/delete-queued-blobs";
 import { initiateUpload } from "@/server/modules/uploads/initiate-upload";
 import { closeDatabaseConnection } from "@/tests/integration/helpers";
 
@@ -815,7 +816,7 @@ describe("project files from uploads", () => {
     expect(result).toEqual({ status: "upload_unavailable" });
   });
 
-  it("deletes the file, its upload row and its blob, so the upload cannot be attached again", async () => {
+  it("deletes the file and its upload row, queues the blob, and the upload cannot be attached again", async () => {
     // Arrange
     const userId = await newUser();
     const projectId = await seedProject({ userId });
@@ -841,6 +842,7 @@ describe("project files from uploads", () => {
     expect(deleted).toEqual({ status: "deleted" });
     expect(replay).toEqual({ status: "upload_unavailable" });
     expect(await readUpload(uploadId)).toBeUndefined();
+    await deleteQueuedBlobs(new Date(Date.now() + MILLISECONDS_PER_DAY));
     expect(store.pathnames()).toEqual([]);
   });
 });

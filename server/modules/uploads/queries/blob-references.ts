@@ -5,6 +5,8 @@ import {
   chat,
   document,
   integrationAction,
+  memory,
+  memoryFact,
   message,
   project,
   projectFile,
@@ -30,26 +32,33 @@ export const getDocumentOwners = async (
 };
 
 /**
- * Everything alive that can hold a link to a file, as one column of text.
- * With a `userId` only that user's rows; without, everybody's.
+ * THE list of places that keep a file alive, each as `key` (a uuid, for
+ * paging) and `body` (text that may hold a link). The cron and the orphan
+ * script both read it: a new table or column with blob URLs is added here.
+ * With a `userId` only that user's rows; `ProjectFile` is always everybody's.
+ * `Document` and `Upload` rows are not listed: they only describe a file.
  */
-const referringTexts = (userId: string | null): SQL => {
-  const ownedBy = (column: SQL | typeof chat.userId): SQL =>
+export const buildReferenceSources = (userId: string | null): SQL[] => {
+  const ownedBy = (column: unknown): SQL =>
     userId ? sql`${column} = ${userId}` : sql`true`;
 
-  return sql`
-    SELECT ${message.parts}::text || ${message.attachments}::text AS body
+  return [
+    sql`SELECT ${message.id} AS key,
+        ${message.parts}::text || ${message.attachments}::text AS body
       FROM ${chat} INNER JOIN ${message} ON ${message.chatId} = ${chat.id}
-      WHERE ${ownedBy(chat.userId)}
-    UNION ALL
-    SELECT ${projectFile.blobUrl} || ' ' || ${projectFile.pathname} FROM ${projectFile}
-    UNION ALL
-    SELECT ${project.contextEntries}::text FROM ${project}
-      WHERE ${ownedBy(sql`${project.userId}`)}
-    UNION ALL
-    SELECT ${integrationAction.toolArguments}::text FROM ${integrationAction}
-      WHERE ${ownedBy(sql`${integrationAction.userId}`)}
-  `;
+      WHERE ${ownedBy(chat.userId)}`,
+    sql`SELECT ${projectFile.id} AS key, ${projectFile.blobUrl} AS body
+      FROM ${projectFile}`,
+    sql`SELECT ${project.id} AS key, ${project.contextEntries}::text AS body
+      FROM ${project} WHERE ${ownedBy(project.userId)}`,
+    sql`SELECT ${integrationAction.id} AS key,
+        ${integrationAction.toolArguments}::text AS body
+      FROM ${integrationAction} WHERE ${ownedBy(integrationAction.userId)}`,
+    sql`SELECT ${memoryFact.id} AS key, ${memoryFact.text}::text AS body
+      FROM ${memory}
+      INNER JOIN ${memoryFact} ON ${memoryFact.memoryId} = ${memory.id}
+      WHERE ${ownedBy(memory.userId)}`,
+  ];
 };
 
 /** The statement behind `findReferencedNeedles`, apart so a test can EXPLAIN it. */
@@ -61,7 +70,7 @@ export const buildReferencedNeedlesQuery = ({
   userId: string | null;
 }): SQL => sql`
   SELECT DISTINCT needle.value AS needle
-  FROM (${referringTexts(userId)}) AS source,
+  FROM (${sql.join(buildReferenceSources(userId), sql` UNION ALL `)}) AS source,
     unnest(ARRAY[${sql.join(
       needles.map((needle) => sql`${needle}`),
       sql`, `

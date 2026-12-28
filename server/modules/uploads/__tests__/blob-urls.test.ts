@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   extractOwnBlobUrls,
+  MAX_BLOB_URL_LENGTH,
+  toCanonicalBlobUrl,
   toReferenceNeedles,
 } from "@/server/modules/uploads/blob-urls";
 
@@ -70,17 +72,75 @@ describe("extractOwnBlobUrls", () => {
   });
 });
 
-describe("toReferenceNeedles", () => {
-  it("is the folder for anything stored for one upload", () => {
-    expect(toReferenceNeedles(url("u/a/b/normalized/notes.txt"))).toEqual([
-      "u/a/b/",
+describe("extractOwnBlobUrls with control characters", () => {
+  it("ends a URL at a NUL and other control characters", () => {
+    const text = `${url("a.png")}\u0000tail ${url("b.png")}\u0007x`;
+
+    expect(extractOwnBlobUrls(text, HOST)).toEqual([
+      url("a.png"),
+      url("b.png"),
     ]);
   });
+});
 
-  it("is the written and the decoded pathname otherwise", () => {
-    expect(toReferenceNeedles(url("my%20file-Ab3.txt"))).toEqual([
-      "my%20file-Ab3.txt",
-      "my file-Ab3.txt",
-    ]);
+describe("toCanonicalBlobUrl", () => {
+  it.each([
+    ["lower-case escapes", "%d0%b0.png"],
+    ["upper-case escapes", "%D0%B0.png"],
+  ])("spells %s one way", (_case, pathname) => {
+    expect(toCanonicalBlobUrl(url(pathname))).toBe(url("%D0%B0.png"));
+  });
+
+  it("reads an escaped letter as the letter", () => {
+    expect(toCanonicalBlobUrl(url("%61-%62.png"))).toBe(url("a-b.png"));
+  });
+
+  it("resolves an escaped slash before anyone judges the owner", () => {
+    expect(toCanonicalBlobUrl(url("u%2Fyou/up/a.png"))).toBe(
+      url("u/you/up/a.png")
+    );
+  });
+
+  it.each([
+    ["a malformed escape", url("a%zz.png")],
+    ["a half of a character", url("a%D0.png")],
+    ["an escaped NUL", url("a%00.png")],
+    ["a URL that is too long", url("a".repeat(MAX_BLOB_URL_LENGTH))],
+    ["something that is no URL", "not a url"],
+  ])("refuses %s", (_case, value) => {
+    expect(toCanonicalBlobUrl(value)).toBeNull();
+  });
+});
+
+describe("toReferenceNeedles", () => {
+  const SUFFIX = "Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7aBc";
+
+  it.each([true, false])(
+    "is the random suffix of a name (owner proven: %s)",
+    (isOwnerProven) => {
+      expect(
+        toReferenceNeedles(url(`my%20file-${SUFFIX}.txt`), { isOwnerProven })
+      ).toEqual([SUFFIX]);
+    }
+  );
+
+  it("is the folder for anything stored for one upload", () => {
+    expect(
+      toReferenceNeedles(url("u/a/b/normalized/notes.txt"), {
+        isOwnerProven: true,
+      })
+    ).toEqual(["u/a/b/"]);
+  });
+
+  it("is empty for a file of nobody known with no suffix", () => {
+    expect(
+      toReferenceNeedles(url("my-report.txt"), { isOwnerProven: false })
+    ).toEqual([]);
+  });
+
+  it("is the pathname for a proven file with no suffix", () => {
+    expect(
+      toReferenceNeedles(url("my%20file.txt"), { isOwnerProven: true })
+    ).toEqual(["my%20file.txt", "my file.txt"]);
   });
 });

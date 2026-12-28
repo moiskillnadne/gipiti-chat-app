@@ -3,6 +3,7 @@ import { and, eq, isNull, lte, or } from "drizzle-orm";
 import { withCron } from "@/server/cron/with-cron";
 import { db } from "@/server/db/connection";
 import { paymentIntent } from "@/server/db/schema";
+import { isProductionDeployment } from "@/server/env";
 import {
   type DeletedAuthRecords,
   deleteDeadAuthRecords,
@@ -132,10 +133,19 @@ const cleanupStaleUploadsSafely = async (
   }
 };
 
-/** Deletes the queued files of deleted chats and projects; reported alike. */
+/**
+ * Deletes the queued files of deleted chats and projects; reported alike. On
+ * production only: a preview has a copy of production's rows and may hold the
+ * same store token, so its queue names files production still shows.
+ */
 const deleteQueuedBlobsSafely = async (
   now: Date
 ): Promise<DeleteQueuedBlobsResult | null> => {
+  if (!isProductionDeployment) {
+    console.log(`${LOG_PREFIX} Not production: queued files are left alone`);
+    return null;
+  }
+
   try {
     const result = await deleteQueuedBlobs(now);
 

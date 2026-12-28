@@ -3,6 +3,7 @@ import { ChatSDKError } from "@/lib/errors";
 import { db } from "@/server/db/connection";
 import { chat, message, vote } from "@/server/db/schema";
 import { queueBlobsOfMessages } from "@/server/modules/uploads/queries/blob-deletions";
+import { REPLACED_MESSAGE_BLOB_DELAY_MS } from "@/server/modules/uploads/upload-windows";
 
 export async function deleteMessagesByChatIdAfterTimestamp({
   chatId,
@@ -37,7 +38,7 @@ export async function deleteMessagesByChatIdAfterTimestamp({
         eq(message.chatId, chatId),
         inArray(message.id, messageIds)
       );
-      await queueBlobsOfMessages(isDeleted, tx);
+      await queueBlobsOfMessages(isDeleted, tx, REPLACED_MESSAGE_BLOB_DELAY_MS);
       await tx
         .delete(vote)
         .where(

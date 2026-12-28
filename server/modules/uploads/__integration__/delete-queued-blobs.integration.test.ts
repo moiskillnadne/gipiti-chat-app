@@ -16,6 +16,8 @@ import {
   blobDeletion,
   chat,
   document,
+  memory,
+  memoryFact,
   message,
   projectFile,
   upload,
@@ -37,8 +39,12 @@ import { deleteProjectFileRecord } from "@/server/modules/projects/queries/delet
 import {
   deleteQueuedBlobs,
   MAX_DELETION_ATTEMPTS,
+  UNOWNED_PER_BATCH,
 } from "@/server/modules/uploads/delete-queued-blobs";
-import { findOrphanBlobs } from "@/server/modules/uploads/find-orphan-blobs";
+import {
+  findDeletionWarnings,
+  findOrphanBlobs,
+} from "@/server/modules/uploads/find-orphan-blobs";
 import { buildReferencedNeedlesQuery } from "@/server/modules/uploads/queries/blob-references";
 import { queueUnsavedMessageBlobs } from "@/server/modules/uploads/queue-unsaved-message-blobs";
 import { closeDatabaseConnection } from "@/tests/integration/helpers";
@@ -52,6 +58,7 @@ import {
 
 const HOUR_MS = 60 * 60 * 1000;
 const STORE_HOST = new URL(PUBLIC_BLOB_HOST).host;
+const PERCENT_ESCAPE = /%[0-9A-F]{2}/g;
 
 let store: FakeBlobStore;
 const createdUserIds: string[] = [];
@@ -64,6 +71,10 @@ const seedBlob = (pathname: string): string => {
 
   return urlOf(pathname);
 };
+
+/** A name as the store makes it: with a random suffix. */
+const suffixed = (name: string): string =>
+  `${name}-${randomUUID().replaceAll("-", "")}.png`;
 
 const newUser = async (): Promise<string> => {
   const userId = await seedUser();
@@ -287,12 +298,12 @@ describe("a forged address", () => {
   });
 
   it.each([
-    ["a generated file", "generated-", true],
-    ["an old upload", "old-photo-", false],
+    ["a generated file", "generated", true],
+    ["an old upload", "old-photo", false],
   ])("never deletes %s another user still shows", async (_, prefix, hasDoc) => {
     const owner = await newUser();
     const attacker = await newUser();
-    const url = seedBlob(`${prefix}${randomUUID()}.png`);
+    const url = seedBlob(suffixed(prefix));
     await seedChatWith(owner, url);
     if (hasDoc) {
       await db.insert(document).values({
@@ -313,7 +324,7 @@ describe("a forged address", () => {
 
   it("deletes an old upload nobody else refers to", async () => {
     const userId = await newUser();
-    const url = seedBlob(`old-${randomUUID()}.png`);
+    const url = seedBlob(suffixed("old"));
     const chatId = await seedChatWith(userId, url);
 
     await deleteChatForUser({ userId, chatId });
@@ -348,12 +359,189 @@ describe("editing a message", () => {
 
     // Act
     await drop(userId, chatId, messageId);
+    await deleteQueuedBlobs(later());
+    const isThereAfterHours = exists(dropped);
     await seedMessage(chatId, [filePart(kept)]);
+    await deleteQueuedBlobs(later(24 * 8));
+
+    // Assert: a retry hours later still finds its file.
+    expect(isThereAfterHours).toBe(true);
+    expect(exists(kept)).toBe(true);
+    expect(exists(dropped)).toBe(false);
+  });
+});
+
+describe("a respelled address", () => {
+  const respell = (url: string): string =>
+    url.replace(PERCENT_ESCAPE, (code) => code.toLowerCase());
+
+  it.each([
+    ["lower-case escapes", respell],
+    ["an escaped letter", (url: string) => url.replace("/old", "/%6Fld")],
+    [
+      "an escaped letter of the suffix",
+      (url: string) => url.replace("-a", "-%61"),
+    ],
+  ])("does not hide a live reference: %s", async (_case, spell) => {
+    // Arrange: the owner's old upload, and an attacker's respelled copy.
+    const owner = await newUser();
+    const attacker = await newUser();
+    const url = seedBlob(
+      `old%20%D0%B0-a${randomUUID().replaceAll("-", "")}.png`
+    );
+    await seedChatWith(owner, url);
+    const chatId = await seedChatWith(attacker, spell(url));
+
+    // Act
+    await deleteChatForUser({ userId: attacker, chatId });
     await deleteQueuedBlobs(later());
 
     // Assert
-    expect(exists(kept)).toBe(true);
-    expect(exists(dropped)).toBe(false);
+    expect(exists(url)).toBe(true);
+    expect(store.deletedUrls).toEqual([]);
+  });
+
+  it("keeps an old file that has no random suffix", async () => {
+    const userId = await newUser();
+    const url = seedBlob("report.png");
+    const chatId = await seedChatWith(userId, url);
+
+    await deleteChatForUser({ userId, chatId });
+    const result = await deleteQueuedBlobs(later());
+
+    expect(result.keptCount).toBe(1);
+    expect(exists(url)).toBe(true);
+  });
+});
+
+describe("a URL that could poison the queue", () => {
+  it.each([
+    ["a malformed escape", `${PUBLIC_BLOB_HOST}/a%zz.png`],
+    ["an escaped NUL", `${PUBLIC_BLOB_HOST}/a%00.png`],
+    ["a very long name", `${PUBLIC_BLOB_HOST}/${"a".repeat(5000)}.png`],
+  ])("is not queued, and the chat is deleted: %s", async (_case, bad) => {
+    const userId = await newUser();
+    const good = newUpload(userId);
+    const chatId = await seedChat(userId);
+    await seedMessage(chatId, [filePart(good), filePart(bad)]);
+
+    const deleted = await deleteChatForUser({ userId, chatId });
+
+    expect(deleted).toEqual({ status: "deleted" });
+    expect(await queuedUrls(userId)).toEqual([good]);
+  });
+
+  it("queues the URL before a NUL character", async () => {
+    const userId = await newUser();
+    const url = newUpload(userId);
+    const chatId = await seedChat(userId);
+    await seedMessage(chatId, [{ type: "text", text: `${url}\u0000tail` }]);
+
+    await deleteChatForUser({ userId, chatId });
+
+    expect(await queuedUrls(userId)).toEqual([url]);
+  });
+
+  it("never blocks the deletion when the queue refuses the rows", async () => {
+    // Arrange
+    const userId = await newUser();
+    const chatId = await seedChatWith(userId, newUpload(userId));
+    await db.execute(sql`
+      CREATE OR REPLACE FUNCTION refuse_blob_deletion() RETURNS trigger AS
+      $$ BEGIN RAISE EXCEPTION 'refused for the test'; END $$ LANGUAGE plpgsql`);
+    await db.execute(sql`
+      CREATE TRIGGER refuse_blob_deletion BEFORE INSERT ON "BlobDeletion"
+      FOR EACH ROW EXECUTE FUNCTION refuse_blob_deletion()`);
+
+    try {
+      // Act
+      const deleted = await deleteChatForUser({ userId, chatId });
+
+      // Assert
+      expect(deleted).toEqual({ status: "deleted" });
+      expect(await db.select().from(chat).where(eq(chat.id, chatId))).toEqual(
+        []
+      );
+    } finally {
+      await db.execute(sql`DROP FUNCTION refuse_blob_deletion CASCADE`);
+    }
+  });
+
+  it("does not spoil the batch when the store refuses one URL", async () => {
+    const userId = await newUser();
+    const chatId = await seedChat(userId);
+    const urls = Array.from({ length: 3 }, () => newUpload(userId));
+    await seedMessage(chatId, urls.map(filePart));
+    await deleteChatForUser({ userId, chatId });
+    // The batch and then the first single delete fail.
+    store.failNextCalls(2);
+
+    const result = await deleteQueuedBlobs(later());
+
+    expect(result).toEqual({ deletedCount: 2, keptCount: 0, failedCount: 1 });
+    expect(urls.filter(exists)).toHaveLength(1);
+  });
+
+  it("does not let many unowned files hold up the rest", async () => {
+    const userId = await newUser();
+    const chatId = await seedChat(userId);
+    const unowned = Array.from({ length: UNOWNED_PER_BATCH + 5 }, () =>
+      seedBlob(suffixed("old"))
+    );
+    await seedMessage(chatId, unowned.map(filePart));
+    await deleteChatForUser({ userId, chatId });
+
+    const first = await deleteQueuedBlobs(later(2));
+    const second = await deleteQueuedBlobs(later(4));
+
+    expect(first.deletedCount).toBe(UNOWNED_PER_BATCH);
+    expect(second.deletedCount).toBe(5);
+  });
+});
+
+describe("a memory fact", () => {
+  it("keeps the file it links to", async () => {
+    const userId = await newUser();
+    const url = newUpload(userId);
+    const chatId = await seedChatWith(userId, url);
+    const [account] = await db
+      .insert(memory)
+      .values({ userId })
+      .returning({ id: memory.id });
+    await db.insert(memoryFact).values({
+      memoryId: account.id,
+      text: url.slice(0, 240),
+      kind: "fact",
+      origin: "user",
+    });
+
+    await deleteChatForUser({ userId, chatId });
+    await deleteQueuedBlobs(later());
+
+    expect(exists(url)).toBe(true);
+  });
+});
+
+describe("findDeletionWarnings", () => {
+  const report = {
+    scannedCount: 1000,
+    scannedBytes: 1000,
+    orphans: [],
+    orphanBytes: 0,
+    referencedCount: 900,
+    matchedCount: 900,
+  };
+
+  it("is silent for a small share and a database that knows the store", () => {
+    expect(findDeletionWarnings(report)).toEqual([]);
+  });
+
+  it.each([
+    ["too many bytes", { orphanBytes: 301 }],
+    ["few known files", { matchedCount: 10, referencedCount: 10 }],
+    ["references of another store", { referencedCount: 5000 }],
+  ])("warns about %s", (_case, change) => {
+    expect(findDeletionWarnings({ ...report, ...change })).not.toEqual([]);
   });
 });
 
@@ -452,7 +640,8 @@ describe("a store failure", () => {
 
   it("keeps the row and tries again after a delay", async () => {
     const { userId, url } = await queueOne();
-    store.failNextCalls(1);
+    // The batch, then the single delete.
+    store.failNextCalls(2);
 
     const failed = await deleteQueuedBlobs(later(2));
     const tooSoon = await deleteQueuedBlobs(later(2.5));
@@ -468,7 +657,8 @@ describe("a store failure", () => {
   it("gives up after the last attempt and keeps the row", async () => {
     const { userId, url } = await queueOne();
     await db.update(blobDeletion).set({ attempts: MAX_DELETION_ATTEMPTS - 1 });
-    store.failNextCalls(1);
+    // The batch, then the single delete.
+    store.failNextCalls(2);
 
     await deleteQueuedBlobs(later(2));
     const afterwards = await deleteQueuedBlobs(later(24 * 30));
@@ -504,7 +694,7 @@ describe("findOrphanBlobs", () => {
     const userId = await newUser();
     const inMessage = newUpload(userId);
     await seedChatWith(userId, inMessage);
-    const viaFront = seedBlob(`front-${randomUUID()}.png`);
+    const viaFront = seedBlob(suffixed("front"));
     const chatId = await seedChat(userId);
     await seedMessage(chatId, [
       {
@@ -512,11 +702,15 @@ describe("findOrphanBlobs", () => {
         text: `https://gipiti.ru/_blob-read/${viaFront.slice(PUBLIC_BLOB_HOST.length + 1)}`,
       },
     ]);
-    const orphan = seedBlob(`orphan-${randomUUID()}.png`);
+    const orphan = seedBlob(suffixed("orphan"));
+    // A file stored with a suffix: `list()` gives its `url` with it and its
+    // `pathname` without, so only the `url` may be read.
+    const generated = seedBlob(suffixed("generated"));
+    await seedChatWith(userId, generated);
     const listPage = async () => ({
-      blobs: [inMessage, viaFront, orphan].map((url) => ({
+      blobs: [inMessage, viaFront, orphan, generated].map((url) => ({
         url,
-        pathname: url.slice(PUBLIC_BLOB_HOST.length + 1),
+        pathname: "generated.png",
         size: 7,
         uploadedAt: new Date(),
       })),

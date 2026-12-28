@@ -3,7 +3,10 @@ import { and, asc, eq, inArray, lt, lte, type SQL, sql } from "drizzle-orm";
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { blobDeletion, chat, message } from "@/server/db/schema";
 import { resolveOwnBlobHost } from "@/server/integrations/blob/blob-config";
-import { extractOwnBlobUrls } from "@/server/modules/uploads/blob-urls";
+import {
+  extractOwnBlobUrls,
+  toCanonicalBlobUrl,
+} from "@/server/modules/uploads/blob-urls";
 import { BLOB_DELETION_DELAY_MS } from "@/server/modules/uploads/upload-windows";
 
 const INSERT_CHUNK_SIZE = 500;
@@ -15,17 +18,24 @@ export type BlobDeletionEntry = {
 };
 
 /**
- * Puts files into the deletion queue, to be looked at an hour from now.
- * Queuing a file again starts it over. Sorted, so that two transactions
- * queuing the same files lock them in one order.
+ * Puts files into the deletion queue, to be looked at after `delayMs`. A URL
+ * is stored in its canonical spelling, and one that has none is left out.
+ * Queuing a file again starts it over, never bringing it closer. Sorted, so
+ * that two transactions queuing the same files lock them in one order.
  */
 export const queueBlobDeletions = async (
   entries: BlobDeletionEntry[],
-  executor: DatabaseExecutor = db
+  executor: DatabaseExecutor = db,
+  delayMs = BLOB_DELETION_DELAY_MS
 ): Promise<void> => {
-  const unique = new Map(
-    entries.map((entry) => [`${entry.userId} ${entry.url}`, entry])
-  );
+  const unique = new Map<string, BlobDeletionEntry>();
+  for (const entry of entries) {
+    const url = toCanonicalBlobUrl(entry.url);
+    if (url) {
+      unique.set(`${entry.userId} ${url}`, { ...entry, url });
+    }
+  }
+  const notBefore = new Date(Date.now() + delayMs);
   const rows = [...unique.keys()].sort().map((key) => {
     const {
       userId,
@@ -33,12 +43,7 @@ export const queueBlobDeletions = async (
       isProjectFile = false,
     } = unique.get(key) as BlobDeletionEntry;
 
-    return {
-      userId,
-      url,
-      isProjectFile,
-      notBefore: new Date(Date.now() + BLOB_DELETION_DELAY_MS),
-    };
+    return { userId, url, isProjectFile, notBefore };
   });
 
   for (let start = 0; start < rows.length; start += INSERT_CHUNK_SIZE) {
@@ -48,7 +53,7 @@ export const queueBlobDeletions = async (
       .onConflictDoUpdate({
         target: [blobDeletion.userId, blobDeletion.url],
         set: {
-          notBefore: sql`excluded.not_before`,
+          notBefore: sql`GREATEST("BlobDeletion".not_before, excluded.not_before)`,
           isProjectFile: sql`"BlobDeletion".is_project_file OR excluded.is_project_file`,
           attempts: 0,
           lastError: null,
@@ -58,42 +63,66 @@ export const queueBlobDeletions = async (
 };
 
 /**
+ * Runs the queueing in a savepoint of the deleting transaction. A failure is
+ * logged and rolls back the queueing alone: a file left behind can be found
+ * later, a chat the user cannot delete cannot.
+ */
+export const queueWithoutBlocking = async (
+  executor: DatabaseExecutor,
+  queue: (savepoint: DatabaseExecutor) => Promise<void>
+): Promise<void> => {
+  try {
+    await executor.transaction(queue);
+  } catch (error) {
+    console.error(
+      "[blob-deletion] files of deleted rows were not queued:",
+      error
+    );
+  }
+};
+
+/**
  * Queues the files of our store named by the messages that match `condition`.
  * Call it in the transaction that deletes those messages, before the delete.
+ * Never fails the delete.
  */
 export const queueBlobsOfMessages = async (
   condition: SQL | undefined,
-  executor: DatabaseExecutor
+  executor: DatabaseExecutor,
+  delayMs?: number
 ): Promise<void> => {
   const storeHost = resolveOwnBlobHost();
   if (!storeHost) {
     return;
   }
 
-  const rows = await executor
-    .select({
-      userId: chat.userId,
-      parts: message.parts,
-      attachments: message.attachments,
-    })
-    .from(message)
-    .innerJoin(chat, eq(chat.id, message.chatId))
-    .where(
-      and(
-        condition,
-        sql`strpos(${message.parts}::text || ${message.attachments}::text, ${storeHost}) > 0`
-      )
-    );
+  await queueWithoutBlocking(executor, async (savepoint) => {
+    const rows = await savepoint
+      .select({
+        userId: chat.userId,
+        parts: message.parts,
+        attachments: message.attachments,
+      })
+      .from(message)
+      .innerJoin(chat, eq(chat.id, message.chatId))
+      .where(
+        and(
+          condition,
+          sql`strpos(${message.parts}::text || ${message.attachments}::text, ${storeHost}) > 0`
+        )
+      );
 
-  await queueBlobDeletions(
-    rows.flatMap(({ userId, parts, attachments }) =>
-      extractOwnBlobUrls([parts, attachments], storeHost).map((url) => ({
-        userId,
-        url,
-      }))
-    ),
-    executor
-  );
+    await queueBlobDeletions(
+      rows.flatMap(({ userId, parts, attachments }) =>
+        extractOwnBlobUrls([parts, attachments], storeHost).map((url) => ({
+          userId,
+          url,
+        }))
+      ),
+      savepoint,
+      delayMs
+    );
+  });
 };
 
 export type ClaimedBlobDeletion = {
@@ -169,17 +198,42 @@ export const removeBlobDeletions = async (
     );
 };
 
+/** A claimed row that was not handled, unless it was queued again since. */
+const isStillClaimed = (ids: string[], leaseUntil: Date) =>
+  and(inArray(blobDeletion.id, ids), eq(blobDeletion.notBefore, leaseUntil));
+
 export const postponeBlobDeletion = async ({
   id,
+  leaseUntil,
   notBefore,
   lastError,
 }: {
   id: string;
+  leaseUntil: Date;
   notBefore: Date;
   lastError: string;
 }): Promise<void> => {
   await db
     .update(blobDeletion)
     .set({ notBefore, lastError })
-    .where(eq(blobDeletion.id, id));
+    .where(isStillClaimed([id], leaseUntil));
+};
+
+/** Gives claimed rows back untried: the claim does not count as an attempt. */
+export const releaseBlobDeletions = async ({
+  ids,
+  leaseUntil,
+  notBefore,
+}: {
+  ids: string[];
+  leaseUntil: Date;
+  notBefore: Date;
+}): Promise<void> => {
+  if (ids.length === 0) {
+    return;
+  }
+  await db
+    .update(blobDeletion)
+    .set({ notBefore, attempts: sql`${blobDeletion.attempts} - 1` })
+    .where(isStillClaimed(ids, leaseUntil));
 };

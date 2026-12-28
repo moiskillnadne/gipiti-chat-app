@@ -2,7 +2,10 @@ import { and, eq } from "drizzle-orm";
 
 import type { DatabaseExecutor } from "@/server/db/connection";
 import { project, projectFile } from "@/server/db/schema";
-import { queueBlobDeletions } from "@/server/modules/uploads/queries/blob-deletions";
+import {
+  queueBlobDeletions,
+  queueWithoutBlocking,
+} from "@/server/modules/uploads/queries/blob-deletions";
 
 /**
  * Queues the files of a project of this user for deletion. Call it in the
@@ -18,15 +21,20 @@ export const queueProjectBlobs = async (
     .from(project)
     .where(and(eq(project.id, projectId), eq(project.userId, userId)))
     .for("update");
-  const files = await executor
-    .select({ url: projectFile.blobUrl })
-    .from(projectFile)
-    .where(
-      and(eq(projectFile.projectId, projectId), eq(projectFile.userId, userId))
-    );
+  await queueWithoutBlocking(executor, async (savepoint) => {
+    const files = await savepoint
+      .select({ url: projectFile.blobUrl })
+      .from(projectFile)
+      .where(
+        and(
+          eq(projectFile.projectId, projectId),
+          eq(projectFile.userId, userId)
+        )
+      );
 
-  await queueBlobDeletions(
-    files.map(({ url }) => ({ userId, url, isProjectFile: true })),
-    executor
-  );
+    await queueBlobDeletions(
+      files.map(({ url }) => ({ userId, url, isProjectFile: true })),
+      savepoint
+    );
+  });
 };

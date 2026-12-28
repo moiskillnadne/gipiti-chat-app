@@ -27,8 +27,13 @@ export const STALE_REJECTED_UPLOAD_AGE_MS = 24 * 60 * MILLISECONDS_PER_MINUTE;
 export const MAX_PENDING_UPLOADS_PER_USER = 20;
 
 /**
- * How long a file of a deleted message or project waits in the deletion queue
- * before it is looked at: long enough for an edited message to be sent again
- * with the same attachment.
+ * How long a file of a deleted chat, project or project file waits in the
+ * deletion queue before it is looked at.
  */
 export const BLOB_DELETION_DELAY_MS = 60 * 60 * 1000;
+
+/**
+ * The wait for a file of the messages an edit or a retry removed: an open tab
+ * can send them again, with the same file, days later.
+ */
+export const REPLACED_MESSAGE_BLOB_DELAY_MS = 7 * 24 * 60 * 60 * 1000;
