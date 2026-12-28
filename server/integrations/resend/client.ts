@@ -18,7 +18,23 @@ if (!appUrl) {
   );
 }
 
-export const resend = new Resend(resendApiKey);
+/** A send takes a second or two; registration and password reset wait for it. */
+export const RESEND_TIMEOUT_MS = 15_000;
+
+/**
+ * The SDK has no time limit of its own. Every call goes through
+ * `fetchRequest`, which turns an abort into its usual `{ error }` answer.
+ */
+class DeadlineResend extends Resend {
+  override fetchRequest<T>(path: string, options: RequestInit = {}) {
+    return super.fetchRequest<T>(path, {
+      ...options,
+      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
+    });
+  }
+}
+
+export const resend = new DeadlineResend(resendApiKey);
 
 // Webhook secret for verifying incoming webhooks (optional - only needed for receiving emails)
 export const resendWebhookSecret = process.env.RESEND_WEBHOOK_SECRET;

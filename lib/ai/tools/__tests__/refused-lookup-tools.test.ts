@@ -51,7 +51,7 @@ describe("a lookup the gate refuses", () => {
     expect(output.error).toContain("/account");
     expect(gate.reserveSearch).toHaveBeenCalledExactlyOnceWith({
       feeUsd: 0.005,
-      resultTokens: 5000,
+      resultTokens: 2500,
     });
     expect(searchWithTavily).not.toHaveBeenCalled();
     expect(chargeUsage).not.toHaveBeenCalled();
@@ -68,7 +68,7 @@ describe("a lookup the gate refuses", () => {
     expect(output).toMatchObject({ refusalReason: "balance", results: [] });
     expect(gate.reserveSearch).toHaveBeenCalledExactlyOnceWith({
       feeUsd: 0.005,
-      resultTokens: 4000,
+      resultTokens: 2000,
     });
     expect(extractUrlWithTavily).not.toHaveBeenCalled();
     expect(chargeUsage).not.toHaveBeenCalled();
@@ -101,7 +101,7 @@ describe("a lookup the gate allows", () => {
 
     expect(gate.reserveSearch).toHaveBeenCalledExactlyOnceWith({
       feeUsd: 0.005,
-      resultTokens: 10_000,
+      resultTokens: 5000,
     });
   });
 

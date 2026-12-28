@@ -3,9 +3,15 @@ import type { ModelCatalog } from "tokenlens/core";
 import { fetchModels } from "tokenlens/fetch";
 import { getUsage } from "tokenlens/helpers";
 import type { ImageGenerationUsageAccumulator } from "@/lib/ai/tools/generate-image";
+import { readLookupModelText } from "@/lib/ai/tools/lookup-model-output";
 import type { AppUsage } from "@/lib/usage";
 
 const CATALOG_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+// The turn's charge waits for the catalog. It is ~2.4 MB and only a fallback
+// price list, so a slow models.dev is given up on.
+export const CATALOG_FETCH_TIMEOUT_MS = 10_000;
+// After a failure no turn waits for models.dev again for this long.
+export const CATALOG_RETRY_AFTER_MS = 5 * 60 * 1000;
 
 // Module-scoped in-memory cache shared across requests on the same instance.
 // The catalog (~2.4MB from models.dev) exceeds the 2MB per-entry limit of the
@@ -14,6 +20,7 @@ const CATALOG_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 // breaks the onEnd charging flow. An in-memory cache sidesteps that limit.
 let cachedCatalog: ModelCatalog | undefined;
 let catalogFetchedAt = 0;
+let catalogFailedAt = 0;
 let inflightCatalogFetch: Promise<ModelCatalog | undefined> | undefined;
 
 /**
@@ -23,11 +30,14 @@ let inflightCatalogFetch: Promise<ModelCatalog | undefined> | undefined;
  */
 async function fetchAndCacheCatalog(): Promise<ModelCatalog | undefined> {
   try {
-    const catalog = await fetchModels();
+    const catalog = await fetchModels({
+      signal: AbortSignal.timeout(CATALOG_FETCH_TIMEOUT_MS),
+    });
     cachedCatalog = catalog;
     catalogFetchedAt = Date.now();
     return catalog;
   } catch (err) {
+    catalogFailedAt = Date.now();
     console.warn(
       "TokenLens: catalog fetch failed, using cached or default catalog",
       err
@@ -49,7 +59,9 @@ export async function getTokenlensCatalog(): Promise<ModelCatalog | undefined> {
     cachedCatalog !== undefined &&
     Date.now() - catalogFetchedAt < CATALOG_TTL_MS;
 
-  if (isFresh) {
+  const isBackingOff = Date.now() - catalogFailedAt < CATALOG_RETRY_AFTER_MS;
+
+  if (isFresh || isBackingOff) {
     return cachedCatalog;
   }
 
@@ -593,7 +605,11 @@ function estimateToolResultTokens(step: AbortedTurnStep): number {
   let tokens = 0;
   for (const result of step.toolResults ?? []) {
     try {
-      tokens += estimateTokens(JSON.stringify(result.output) ?? "");
+      tokens += estimateTokens(
+        readLookupModelText(result.output) ??
+          JSON.stringify(result.output) ??
+          ""
+      );
     } catch {
       // Unserializable output: skip, this is only an estimate.
     }

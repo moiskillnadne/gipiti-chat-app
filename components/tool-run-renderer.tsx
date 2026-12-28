@@ -54,8 +54,10 @@ type StepDescriptor = {
     | "thought"
     | "searched"
     | "searching"
+    | "searchFailed"
     | "extracted"
     | "extracting"
+    | "extractFailed"
     | "readFile"
     | "readingFile"
     | "fileNotRead"
@@ -240,12 +242,13 @@ const buildStep = ({
 
   const refusalReason = getLookupRefusalReason(part);
   const isRefused = refusalReason !== null;
-  const errorNote = (error: unknown): React.ReactNode =>
-    refusalReason ? (
-      <span className="ml-2 text-ink-3">{refusedTexts[refusalReason]}</span>
-    ) : (
-      <span className="text-danger-ink">{String(error)}</span>
-    );
+  const refusedNote = refusalReason && (
+    <span className="ml-2 text-ink-3">{refusedTexts[refusalReason]}</span>
+  );
+  // A failed call's error is written for the model, so it is not shown.
+  const hasFailed =
+    state === "output-error" ||
+    (state === "output-available" && Boolean(toolPart.output?.error));
 
   switch (part.type) {
     case "tool-webSearch": {
@@ -255,7 +258,8 @@ const buildStep = ({
           ? sourcesFromWebSearch(toolPart.output)
           : [];
       const ranVerbKey = isActive ? "searching" : "searched";
-      const verbKey = isRefused ? "skipped" : ranVerbKey;
+      const failedVerbKey = hasFailed ? "searchFailed" : ranVerbKey;
+      const verbKey = isRefused ? "skipped" : failedVerbKey;
       return {
         key,
         kind: "searched",
@@ -265,9 +269,7 @@ const buildStep = ({
         body: (
           <>
             {query && <StepQuery>{query}</StepQuery>}
-            {state === "output-available" &&
-              toolPart.output?.error &&
-              errorNote(toolPart.output.error)}
+            {refusedNote}
             <StepSources chips={sources} />
           </>
         ),
@@ -285,17 +287,16 @@ const buildStep = ({
               return { url, domain, faviconUrl: faviconUrl(domain) };
             });
       const ranVerbKey = isActive ? "extracting" : "extracted";
+      const failedVerbKey = hasFailed ? "extractFailed" : ranVerbKey;
       return {
         key,
         kind: "extracted",
         isActive,
         hasSources: sources.length,
-        verbKey: isRefused ? "skipped" : ranVerbKey,
+        verbKey: isRefused ? "skipped" : failedVerbKey,
         body: (
           <>
-            {state === "output-available" &&
-              toolPart.output?.error &&
-              errorNote(toolPart.output.error)}
+            {refusedNote}
             <StepSources chips={sources} />
           </>
         ),
@@ -305,10 +306,6 @@ const buildStep = ({
       // The call may name the file by its number; the result has the name.
       const fileName: string =
         toolPart.output?.fileName ?? String(toolPart.input?.file ?? "");
-      // A failed read's error is written for the model, so it is not shown.
-      const hasFailed =
-        state === "output-error" ||
-        (state === "output-available" && Boolean(toolPart.output?.error));
       const ranVerbKey = isActive ? "readingFile" : "readFile";
       return {
         key,
@@ -319,7 +316,7 @@ const buildStep = ({
         body: (
           <>
             {fileName && <StepQuery>{fileName}</StepQuery>}
-            {isRefused && errorNote(toolPart.output.error)}
+            {refusedNote}
           </>
         ),
       };
@@ -333,10 +330,6 @@ const buildStep = ({
       const toolName = toolPart.input?.tool
         ? formatToolName(String(toolPart.input.tool))
         : "";
-      // A failed call's error is written for the model, so it is not shown.
-      const hasFailed =
-        state === "output-error" ||
-        (state === "output-available" && Boolean(toolPart.output?.error));
       const ranVerbKey = isActive ? "lookingAtService" : "lookedAtService";
       return {
         key,

@@ -53,6 +53,7 @@ describe("generateCsvTool", () => {
     expect(Buffer.from(body).toString("utf8")).toBe(`${UTF8_BOM}${content}`);
     expect(options).toEqual({
       access: "public",
+      abortSignal: expect.any(AbortSignal),
       contentType: "text/csv; charset=utf-8",
     });
     expect(saveDocumentMock).toHaveBeenCalledWith(

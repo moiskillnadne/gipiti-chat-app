@@ -98,6 +98,7 @@ describe("generatePptxTool", () => {
     const [filename, , options] = putMock.mock.calls[0];
     expect(filename).toMatch(PPTX_FILENAME);
     expect(options).toEqual({
+      abortSignal: expect.any(AbortSignal),
       access: "public",
       contentType:
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",

@@ -178,22 +178,19 @@ async function closeRefundedSubscription(intent: PaymentIntent): Promise<void> {
 }
 
 /**
- * Cancel the CloudPayments recurrent. Failure must not block the DB update, so
- * it is logged loudly for a manual cancel in the back office instead.
+ * Cancel the CloudPayments recurrent. A refusal must not block the DB update, so
+ * it is logged loudly for a manual cancel in the back office instead. A call
+ * that got no answer (a time limit, a lost connection, a provider error) is
+ * thrown: nobody knows whether the card will be charged again. The handler then
+ * answers 13 and the notification comes again, so the cancel is retried while
+ * the row is still active.
  */
 async function cancelRecurrent(externalSubscriptionId: string): Promise<void> {
-  try {
-    const response = await cancelSubscription(externalSubscriptionId);
+  const response = await cancelSubscription(externalSubscriptionId);
 
-    if (!response.Success) {
-      console.error(
-        `${LOG_PREFIX} CloudPayments refused to cancel recurrent ${externalSubscriptionId}: ${response.Message}. Cancel it manually in the back office.`
-      );
-    }
-  } catch (error) {
+  if (!response.Success) {
     console.error(
-      `${LOG_PREFIX} Failed to cancel recurrent ${externalSubscriptionId}. Cancel it manually in the back office:`,
-      error
+      `${LOG_PREFIX} CloudPayments refused to cancel recurrent ${externalSubscriptionId}: ${response.Message}. Cancel it manually in the back office.`
     );
   }
 }

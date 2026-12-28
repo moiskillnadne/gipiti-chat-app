@@ -248,4 +248,6 @@ export type CreateSubscriptionParams = {
   period: number;
   maxPeriods?: number;
   customerReceipt?: CloudPaymentsReceipt;
+  /** Sent as `X-Request-ID`: a repeat within an hour creates nothing new. */
+  requestId?: string;
 };

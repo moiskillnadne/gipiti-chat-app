@@ -2,6 +2,21 @@ import { put } from "@vercel/blob";
 import { applyImageWatermark } from "@/lib/ai/watermark";
 import { generateUUID } from "@/lib/utils";
 
+// The blob SDK retries for minutes on its own, so every write has a limit.
+const UPLOAD_TIMEOUT_MS = 60_000;
+// A video is large: it gets more time for every megabyte, within a ceiling
+// that leaves the turn time to finish.
+const VIDEO_TIMEOUT_PER_MEGABYTE_MS = 2000;
+const MAX_VIDEO_UPLOAD_TIMEOUT_MS = 300_000;
+const BYTES_PER_MEGABYTE = 1024 * 1024;
+
+export const videoUploadTimeoutMs = (sizeBytes: number): number =>
+  Math.min(
+    UPLOAD_TIMEOUT_MS +
+      Math.ceil(sizeBytes / BYTES_PER_MEGABYTE) * VIDEO_TIMEOUT_PER_MEGABYTE_MS,
+    MAX_VIDEO_UPLOAD_TIMEOUT_MS
+  );
+
 type UploadGeneratedImageOptions = {
   /** When true, composite the app logo watermark before uploading (free users). */
   watermark?: boolean;
@@ -24,7 +39,10 @@ export async function uploadGeneratedImage(
   const extension = mediaType.split("/").at(1) ?? "png";
   const filename = `generated-${generateUUID()}.${extension}`;
 
-  const { url } = await put(filename, buffer, { access: "public" });
+  const { url } = await put(filename, buffer, {
+    access: "public",
+    abortSignal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+  });
   return url;
 }
 
@@ -47,6 +65,7 @@ export async function uploadGeneratedVideo(
   const { url } = await put(filename, buffer, {
     access: "public",
     contentType: "video/mp4",
+    abortSignal: AbortSignal.timeout(videoUploadTimeoutMs(buffer.byteLength)),
   });
   return url;
 }
@@ -61,6 +80,7 @@ export async function uploadGeneratedPdf(pdfData: Buffer): Promise<string> {
   const { url } = await put(filename, pdfData, {
     access: "public",
     contentType: "application/pdf",
+    abortSignal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   return url;
 }
@@ -76,6 +96,7 @@ export async function uploadGeneratedDocx(docxData: Buffer): Promise<string> {
     access: "public",
     contentType:
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    abortSignal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   return url;
 }
@@ -91,6 +112,7 @@ export async function uploadGeneratedPptx(pptxData: Buffer): Promise<string> {
     access: "public",
     contentType:
       "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    abortSignal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   return url;
 }
@@ -122,6 +144,7 @@ export async function uploadGeneratedTextFile(
   const { url } = await put(filename, Buffer.from(body, "utf8"), {
     access: "public",
     contentType: `${contentType}; charset=utf-8`,
+    abortSignal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   return url;
 }

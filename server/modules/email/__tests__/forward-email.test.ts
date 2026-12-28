@@ -23,6 +23,7 @@ describe("forwardEmail", () => {
 
     // Act
     const result = await forwardEmail({
+      receivedEmailId: "email-1",
       originalFrom: "Jane <jane@sender.test>",
       originalTo: ["support@mail.example.test"],
       subject: "Hello",
@@ -36,7 +37,8 @@ describe("forwardEmail", () => {
         from: "noreply@mail.example.test",
         to: "support@example.test",
         replyTo: "Jane <jane@sender.test>",
-      })
+      }),
+      { idempotencyKey: "forward-email/email-1" }
     );
   });
 });

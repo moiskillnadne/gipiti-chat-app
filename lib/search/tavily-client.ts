@@ -1,3 +1,5 @@
+import { fetchWithDeadline } from "@/server/http/fetch-with-deadline";
+
 import {
   SearchProviderError,
   type TavilyApiResponse,
@@ -12,6 +14,46 @@ import {
 
 const TAVILY_API_URL = "https://api.tavily.com/search";
 const TAVILY_EXTRACT_API_URL = "https://api.tavily.com/extract";
+
+// Both stay under the time a stop waits for a running tool (45 s).
+// A basic search answers in a few seconds.
+export const TAVILY_SEARCH_TIMEOUT_MS = 20_000;
+// Reading up to three pages takes longer than a search.
+export const TAVILY_EXTRACT_TIMEOUT_MS = 30_000;
+
+export const EXTRACT_TITLE_MAX_CHARS = 200;
+
+const postToTavily = async <T>({
+  url,
+  body,
+  timeoutMs,
+  signal,
+}: {
+  url: string;
+  body: Record<string, unknown>;
+  timeoutMs: number;
+  signal?: AbortSignal;
+}): Promise<T> =>
+  await fetchWithDeadline({
+    url,
+    operation: `Tavily ${new URL(url).pathname}`,
+    timeoutMs,
+    signal,
+    init: {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    },
+    read: async (response) => {
+      if (!response.ok) {
+        throw new SearchProviderError(response.status, "Tavily");
+      }
+
+      return (await response.json()) as T;
+    },
+  });
 
 function sanitizeSearchQuery(query: string): string {
   return query
@@ -44,7 +86,8 @@ function transformTavilyResponse(
 }
 
 export async function searchWithTavily(
-  params: TavilySearchParams
+  params: TavilySearchParams,
+  signal?: AbortSignal
 ): Promise<WebSearchResponse> {
   const apiKey = process.env.TAVILY_API_KEY;
 
@@ -69,21 +112,14 @@ export async function searchWithTavily(
     include_images: params.includeImages || false,
   };
 
-  const response = await fetch(TAVILY_API_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(requestBody),
+  const data = await postToTavily<TavilyApiResponse>({
+    url: TAVILY_API_URL,
+    body: requestBody,
+    timeoutMs: TAVILY_SEARCH_TIMEOUT_MS,
+    signal,
   });
 
   const responseTime = Date.now() - startTime;
-
-  if (!response.ok) {
-    throw new SearchProviderError(response.status, "Tavily");
-  }
-
-  const data: TavilyApiResponse = await response.json();
 
   return transformTavilyResponse(data, responseTime, false);
 }
@@ -109,7 +145,8 @@ export function formatSearchResultsForLLM(response: WebSearchResponse): string {
 }
 
 export async function extractUrlWithTavily(
-  params: UrlExtractParams
+  params: UrlExtractParams,
+  signal?: AbortSignal
 ): Promise<UrlExtractResponse> {
   const apiKey = process.env.TAVILY_API_KEY;
 
@@ -128,21 +165,14 @@ export async function extractUrlWithTavily(
     urls: params.urls,
   };
 
-  const response = await fetch(TAVILY_EXTRACT_API_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(requestBody),
+  const data = await postToTavily<TavilyExtractApiResponse>({
+    url: TAVILY_EXTRACT_API_URL,
+    body: requestBody,
+    timeoutMs: TAVILY_EXTRACT_TIMEOUT_MS,
+    signal,
   });
 
   const responseTime = Date.now() - startTime;
-
-  if (!response.ok) {
-    throw new SearchProviderError(response.status, "Tavily");
-  }
-
-  const data: TavilyExtractApiResponse = await response.json();
 
   const results: UrlExtractResult[] = [];
   let successCount = 0;
@@ -155,7 +185,10 @@ export async function extractUrlWithTavily(
       : content;
 
     const lines = truncatedContent.split("\n");
-    const title = lines[0]?.trim() || extractDomainFromUrl(result.url);
+    // A page of one line would otherwise be its own title, sent twice.
+    const title =
+      lines[0]?.trim().slice(0, EXTRACT_TITLE_MAX_CHARS) ||
+      extractDomainFromUrl(result.url);
 
     results.push({
       url: result.url,
