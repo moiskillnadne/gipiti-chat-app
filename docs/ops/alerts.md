@@ -21,6 +21,8 @@ key and details.
 
 ## What is sent
 
+Besides the weekly heartbeat (below):
+
 | `key` | When |
 | --- | --- |
 | `payment-webhook-failed` | CloudPayments `pay`, `recurrent` or `refund` was answered with a non-zero code or threw |
@@ -68,16 +70,17 @@ recalculated; each `usage_debit` row of `Transaction` keeps its `fx_rate`.
    `OPS_ALERT_TELEGRAM_BOT_TOKEN` and `OPS_ALERT_TELEGRAM_CHAT_ID`.
 4. Redeploy (variables reach only new deployments), then send a test.
 
-## Testing
+## Testing and the weekly heartbeat
 
-Any cron route with `?test=1` sends a test alert instead of running its job:
+The cron `ops-heartbeat` (Mondays 06:00 UTC) sends «Оповещения работают» with the stored RUB rate
+and its age, through the same channel as the alerts. It is not deduplicated or capped. A Monday
+without that message means the channel is dead. To send it now:
 
 ```bash
-curl -H "Authorization: Bearer $CRON_SECRET" \
-  "https://gipiti.ru/api/cron/refresh-fx-rates?test=1"
+vercel crons run /api/cron/ops-heartbeat
 ```
 
-The answer's `outcome` is `telegram`, `email`, `logged_only` (not production), `suppressed` (the
-hourly cap) or `failed` (nothing delivered, see the logs for `[ops-alert] delivery failed`).
-If the firewall answers with a challenge page instead, run the request from a browser-like
-environment or add a bypass rule for the path.
+The answer's `outcome` is `telegram`, `email` or `logged_only` (not production). When nothing could
+be delivered (tried twice) the run answers 500, so Vercel shows it as failed, and the logs have
+`[ops-alert] delivery failed`. An answer of `email` while Telegram is set up means Telegram does
+not work.

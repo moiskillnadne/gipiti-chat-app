@@ -82,8 +82,11 @@ const sendByEmail = async (subject: string, text: string): Promise<boolean> => {
   }
 };
 
+/** How long to wait before the one retry of a delivery. */
+const DELIVERY_RETRY_DELAY_MS = 1000;
+
 /** Telegram when it is set up, otherwise (or when it fails) e-mail to the owner. */
-export const deliverOpsAlert = async ({
+const deliverOpsAlert = async ({
   subject,
   text,
 }: {
@@ -95,4 +98,18 @@ export const deliverOpsAlert = async ({
   }
 
   return (await sendByEmail(subject, text)) ? "email" : null;
+};
+
+/** A delivery tried twice; null when nothing could be sent. */
+export const deliverOpsAlertWithRetry = async (content: {
+  subject: string;
+  text: string;
+}): Promise<OpsAlertChannel | null> => {
+  const channel = await deliverOpsAlert(content);
+  if (channel) {
+    return channel;
+  }
+  await new Promise((resolve) => setTimeout(resolve, DELIVERY_RETRY_DELAY_MS));
+
+  return await deliverOpsAlert(content);
 };
