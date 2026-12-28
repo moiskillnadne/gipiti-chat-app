@@ -16,11 +16,13 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set([
   "refund",
   "adjustment",
   "debt_repayment",
+  "referral_friend_bonus",
+  "referral_bonus",
 ]);
 
 /** The descriptions the server and its scripts write for themselves. */
 const INTERNAL_DESCRIPTION =
-  /^(One-time balance top-up|Email verification bonus|Welcome grant|Onboarding quiz bonus|API debt repaid from the subscription pool|CloudPayments refund|Manual balance credit|Free plan assignment)/;
+  /^(One-time balance top-up|Email verification bonus|Welcome grant|Onboarding quiz bonus|API debt repaid from the subscription pool|Referral friend bonus|Referral bonus|CloudPayments refund|Manual balance credit|Free plan assignment)/;
 
 const KIND_BY_DESCRIPTION: Record<string, string> = {
   "Chat completion": "text",
@@ -134,7 +136,13 @@ const describeOther = (
     return describePoolReset(transaction, context);
   }
 
-  const title = t(`types.${KNOWN_TYPES.has(type) ? type : "other"}`);
+  // A negative friend bonus is the bonus taken back after a refund.
+  const isBonusCancelled =
+    type === "referral_friend_bonus" && amount.amountMinor < 0;
+  const knownType = KNOWN_TYPES.has(type) ? type : "other";
+  const title = t(
+    `types.${isBonusCancelled ? "referral_friend_bonus_cancelled" : knownType}`
+  );
   const shownMinor = amount.amountMinor;
 
   if (refundedAmount) {

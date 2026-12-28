@@ -4,10 +4,12 @@ import type { User } from "@/server/db/schema";
 import { isSignupEnabled } from "@/server/flags";
 import { TRUSTED_PROXY_IPS } from "@/server/http/client-ip";
 import { checkRegisterRateLimit } from "@/server/http/rate-limit";
+import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 import {
   type RegisterUserInput,
   registerUser,
 } from "@/server/modules/auth/register-user";
+import { recordReferral } from "@/server/modules/referrals/record-referral";
 import {
   createUser,
   createUserWithDeferredWelcomeGrant,
@@ -15,6 +17,12 @@ import {
 } from "@/server/modules/users/queries/create-user";
 import { getUserByEmail } from "@/server/modules/users/queries/get-by-email";
 
+vi.mock("@/server/modules/alerts/send-ops-alert", () => ({
+  scheduleOpsAlert: vi.fn(),
+}));
+vi.mock("@/server/modules/referrals/record-referral", () => ({
+  recordReferral: vi.fn(),
+}));
 vi.mock("@/server/flags", () => ({ isSignupEnabled: vi.fn() }));
 vi.mock("@/server/http/rate-limit", () => ({
   checkRegisterRateLimit: vi.fn(),
@@ -277,5 +285,72 @@ describe("registerUser", () => {
 
     // Act and assert
     await expect(registerUser(input)).rejects.toBe(failure);
+  });
+});
+
+describe("registerUser with a referral code", () => {
+  const referralCode = "0a1b2c3d4e";
+
+  it("records the referral of the account it created", async () => {
+    // Act
+    await registerUser({ ...input, referralCode });
+
+    // Assert
+    expect(recordReferral).toHaveBeenCalledWith({
+      friendUserId: createdUser.id,
+      referralCode,
+    });
+  });
+
+  it("records nothing without a code", async () => {
+    // Act
+    await registerUser(input);
+
+    // Assert
+    expect(recordReferral).not.toHaveBeenCalled();
+  });
+
+  it("records nothing when no account was created", async () => {
+    // Arrange
+    vi.mocked(getUserByEmail).mockResolvedValue(createdUser);
+
+    // Act
+    await registerUser({ ...input, referralCode });
+
+    // Assert
+    expect(recordReferral).not.toHaveBeenCalled();
+  });
+
+  it("tells the owner about a lost referral, without the code", async () => {
+    // Arrange
+    vi.mocked(recordReferral).mockRejectedValue(new Error("database is down"));
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+
+    // Act
+    await registerUser({ ...input, referralCode });
+
+    // Assert
+    expect(scheduleOpsAlert).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        key: "referral-record-failed",
+        dedupeId: createdUser.id,
+        details: { userId: createdUser.id, errorName: "Error" },
+      })
+    );
+    const [alert] = vi.mocked(scheduleOpsAlert).mock.calls[0];
+    expect(JSON.stringify(alert)).not.toContain(referralCode);
+    expect(JSON.stringify(alert)).not.toContain(EMAIL);
+  });
+
+  it("still registers when recording the referral fails", async () => {
+    // Arrange
+    vi.mocked(recordReferral).mockRejectedValue(new Error("database is down"));
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+
+    // Act
+    const result = await registerUser({ ...input, referralCode });
+
+    // Assert
+    expect(result).toEqual({ status: "registered", account: createdAccount });
   });
 });

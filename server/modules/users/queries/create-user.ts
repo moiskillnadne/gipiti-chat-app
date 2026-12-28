@@ -7,7 +7,10 @@ import { ChatSDKError } from "@/lib/errors";
 import type { UtmData } from "@/lib/utm/constants";
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { type User, user } from "@/server/db/schema";
-import { isUniqueViolation } from "@/server/db/unique-violation";
+import {
+  isUniqueViolation,
+  isUniqueViolationOf,
+} from "@/server/db/unique-violation";
 import { generateHashedPassword } from "@/server/db/utils";
 import { canonicalizeEmail } from "@/server/modules/auth/canonical-email";
 import { normalizeEmail } from "@/server/modules/auth/normalize-email";
@@ -104,7 +107,12 @@ const insertUser = async (
   } catch (error) {
     // Never fall through to the generic failure: the caller must tell an
     // address that already has an account apart from a database failure.
-    if (isUniqueViolation(error)) {
+    // A collision of the generated referral code is the one unique violation
+    // that says nothing about the address.
+    if (
+      isUniqueViolation(error) &&
+      !isUniqueViolationOf(error, "user_referral_code_unique_idx")
+    ) {
       throw new DuplicateEmailError(email);
     }
 

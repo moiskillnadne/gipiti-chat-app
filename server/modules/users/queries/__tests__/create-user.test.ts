@@ -353,6 +353,29 @@ describe("createUser", () => {
     expect(state.insertedTransactions).toHaveLength(0);
   });
 
+  it("does not call a referral-code collision a taken email", async () => {
+    // Arrange
+    state.userInsertError = new Error("Failed query", {
+      cause: Object.assign(new Error("duplicate key value"), {
+        code: UNIQUE_VIOLATION,
+        constraint_name: "user_referral_code_unique_idx",
+      }),
+    });
+
+    // Act
+    const attempt = createUser(
+      EMAIL,
+      PASSWORD,
+      undefined,
+      undefined,
+      NO_SIGNALS
+    );
+
+    // Assert
+    await expect(attempt).rejects.toBeInstanceOf(ChatSDKError);
+    await expect(attempt).rejects.not.toBeInstanceOf(DuplicateEmailError);
+  });
+
   it("reports any other insert failure as a database error", async () => {
     // Arrange
     state.userInsertError = new Error("connection reset");

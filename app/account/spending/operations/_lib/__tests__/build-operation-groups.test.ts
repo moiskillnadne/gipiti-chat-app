@@ -72,6 +72,26 @@ describe("toOperationRow", () => {
     });
   });
 
+  it.each([
+    [15_000, "Бонус по приглашению"],
+    [-15_000, "Бонус по приглашению отменён"],
+  ])("names a friend bonus of %i kopecks", (amountMinor, title) => {
+    // Act
+    const row = toOperationRow(
+      transaction({
+        type: "referral_friend_bonus",
+        amount: { amountMinor, currencyCode: "RUB" },
+        modelId: null,
+        chatTitle: null,
+        description: "Referral friend bonus",
+      }),
+      context
+    );
+
+    // Assert
+    expect(row).toMatchObject({ title, details: "12:05" });
+  });
+
   it("keeps what a person wrote", () => {
     // Act
     const row = toOperationRow(

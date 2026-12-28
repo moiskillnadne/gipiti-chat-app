@@ -17,6 +17,7 @@ import {
   watchMoneyWebhook,
 } from "@/server/webhooks/cloudpayments/payment-alerts";
 import { normalizeRecurrentPayload } from "@/server/webhooks/cloudpayments/recurrent-normalizer";
+import { reconcileReferralAfterWebhook } from "@/server/webhooks/cloudpayments/referral-hook";
 import { isValidWebhookSignature } from "@/server/webhooks/cloudpayments/signature";
 
 // CloudPayments has a 30s timeout for webhooks.
@@ -101,10 +102,13 @@ export async function POST(request: Request): Promise<Response> {
   switch (webhookType) {
     case "check":
       return await handleCheckWebhook(payload as CloudPaymentsCheckWebhook);
-    case "pay":
-      return watchMoneyWebhook("pay", payload, () =>
+    case "pay": {
+      const response = await watchMoneyWebhook("pay", payload, () =>
         handlePayWebhook(payload as CloudPaymentsPayWebhook)
       );
+      await reconcileReferralAfterWebhook("pay", payload, response);
+      return response;
+    }
     case "fail":
       return handleFailWebhook(payload as CloudPaymentsFailWebhook);
     case "recurrent":
@@ -120,10 +124,13 @@ export async function POST(request: Request): Promise<Response> {
       });
     case "cancel":
       return handleCancelWebhook(payload as CloudPaymentsCancelWebhook);
-    case "refund":
-      return watchMoneyWebhook("refund", payload, () =>
+    case "refund": {
+      const response = await watchMoneyWebhook("refund", payload, () =>
         handleRefundWebhook(payload as CloudPaymentsRefundWebhook)
       );
+      await reconcileReferralAfterWebhook("refund", payload, response);
+      return response;
+    }
     default:
       return Response.json({ code: 0 });
   }

@@ -3,6 +3,10 @@
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { DEVICE_COOKIE_NAME, parseDeviceId } from "@/lib/auth/device-cookie";
+import {
+  parseReferralCode,
+  REFERRAL_COOKIE_NAME,
+} from "@/lib/auth/referral-cookie";
 import { UTM_COOKIE_NAME } from "@/lib/utm/constants";
 import { isSignupEnabled } from "@/server/flags";
 import { getClientIp } from "@/server/http/client-ip";
@@ -150,6 +154,10 @@ export const register = async (
     const geoHeaders = await getRegistrationGeoFromHeaders(headers);
     const language = sanitizeLanguage(formData.get("language"));
 
+    const referralCode = parseReferralCode(
+      cookieStore.get(REFERRAL_COOKIE_NAME)?.value
+    );
+
     const result = await registerUser({
       email,
       password,
@@ -157,6 +165,7 @@ export const register = async (
       utm: utmData ?? undefined,
       geo: { ...geoHeaders, language },
       deviceId: parseDeviceId(cookieStore.get(DEVICE_COOKIE_NAME)?.value),
+      referralCode,
     });
 
     switch (result.status) {
@@ -180,6 +189,11 @@ export const register = async (
     // Clear UTM cookie after attribution
     if (utmCookie) {
       cookieStore.delete(UTM_COOKIE_NAME);
+    }
+
+    // The link has done its work; the next account made here is not its friend.
+    if (referralCode) {
+      cookieStore.delete(REFERRAL_COOKIE_NAME);
     }
 
     // Auto sign-in the user (middleware will redirect to verify-email)

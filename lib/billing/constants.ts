@@ -102,6 +102,16 @@ export const API_KEYS_MIN_PAID_MAJOR_UNITS = 500;
 // up in the currency table.
 export const RUB_MINOR_UNITS = 2;
 
+// The referral program. A friend's first payment of at least the minimum pays
+// this share of it to the friend and to the inviter, rounded up to a whole
+// ruble and capped. RUB only, major units. The inviter is paid after the hold,
+// for at most this many friends who paid in one Moscow calendar month.
+export const REFERRAL_BONUS_PERCENT = 15;
+export const REFERRAL_BONUS_MAX_MAJOR_UNITS = 500;
+export const REFERRAL_MIN_PAYMENT_MAJOR_UNITS = 500;
+export const REFERRAL_HOLD_DAYS = 7;
+export const REFERRAL_MONTHLY_FRIEND_LIMIT = 20;
+
 // Images the in-chat `generateImage` tool may make in one text turn.
 export const MAX_GENERATED_IMAGES_PER_TURN = 4;
 
