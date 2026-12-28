@@ -109,6 +109,15 @@ describe("connectWithToken", () => {
     expect(readLogs()).not.toContain(TOKEN);
   });
 
+  it("stores nothing when the service lists no tool", async () => {
+    vi.mocked(listMcpTools).mockResolvedValue([]);
+
+    const result = await connectWithToken("user-1", "mpstats", TOKEN);
+
+    expect(result).toEqual({ kind: "service_unavailable" });
+    expect(replaceConnection).not.toHaveBeenCalled();
+  });
+
   it("does not take a token for a service with a consent screen", async () => {
     const result = await connectWithToken("user-1", "linear", TOKEN);
 

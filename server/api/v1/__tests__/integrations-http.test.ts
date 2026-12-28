@@ -392,7 +392,7 @@ describe("POST /me/integrations/{provider}/token", () => {
       connectedAt: "2026-03-04T05:06:07.123Z",
       connectMethod: "token",
       tokenPageUrl: "https://mpstats.io/",
-      isAccessKeptAfterDisconnect: true,
+      accessAfterDisconnect: "kept",
     });
   });
 

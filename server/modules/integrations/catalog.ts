@@ -256,27 +256,6 @@ export const isTokenProvider = (
   provider: IntegrationProvider
 ): provider is TokenProvider => provider.auth.kind === "token";
 
-/**
- * Whether deleting our copy of the tokens leaves the access alive at the
- * service, for the user to end there.
- */
-export const isAccessKeptAfterDisconnect = ({
-  auth,
-}: IntegrationProvider): boolean => {
-  switch (auth.kind) {
-    case "google":
-      return false;
-    case "discovered":
-      return !auth.hasRevocation;
-    case "token":
-      return true;
-    default: {
-      const unhandled: never = auth;
-      throw new Error(`Unhandled auth: ${JSON.stringify(unhandled)}`);
-    }
-  }
-};
-
 /** How every request to a service's MCP server is addressed and authorised. */
 export const toMcpTarget = (
   { serverUrl, auth }: IntegrationProvider,

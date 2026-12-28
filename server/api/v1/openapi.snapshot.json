@@ -8148,6 +8148,10 @@
                     "items": {
                       "items": {
                         "properties": {
+                          "accessAfterDisconnect": {
+                            "description": "What disconnecting leaves at the service. `ended`: we revoke the access. `kept`: only our copy is deleted, the user revokes it at the service. `kept_until_other_disconnected`: it ends when the other service of the same vendor is disconnected too.",
+                            "type": "string"
+                          },
                           "accountLabel": {
                             "anyOf": [
                               {
@@ -8173,10 +8177,6 @@
                                 "type": "null"
                               }
                             ]
-                          },
-                          "isAccessKeptAfterDisconnect": {
-                            "description": "Disconnecting deletes only our copy: the access stays until the user revokes it at the service.",
-                            "type": "boolean"
                           },
                           "name": {
                             "description": "The product's name.",
@@ -8211,7 +8211,7 @@
                           "connectedAt",
                           "connectMethod",
                           "tokenPageUrl",
-                          "isAccessKeptAfterDisconnect"
+                          "accessAfterDisconnect"
                         ],
                         "type": "object"
                       },
@@ -8675,6 +8675,10 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "accessAfterDisconnect": {
+                      "description": "What disconnecting leaves at the service. `ended`: we revoke the access. `kept`: only our copy is deleted, the user revokes it at the service. `kept_until_other_disconnected`: it ends when the other service of the same vendor is disconnected too.",
+                      "type": "string"
+                    },
                     "accountLabel": {
                       "anyOf": [
                         {
@@ -8700,10 +8704,6 @@
                           "type": "null"
                         }
                       ]
-                    },
-                    "isAccessKeptAfterDisconnect": {
-                      "description": "Disconnecting deletes only our copy: the access stays until the user revokes it at the service.",
-                      "type": "boolean"
                     },
                     "name": {
                       "description": "The product's name.",
@@ -8738,7 +8738,7 @@
                     "connectedAt",
                     "connectMethod",
                     "tokenPageUrl",
-                    "isAccessKeptAfterDisconnect"
+                    "accessAfterDisconnect"
                   ],
                   "type": "object"
                 }

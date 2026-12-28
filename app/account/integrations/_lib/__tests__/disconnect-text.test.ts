@@ -3,10 +3,6 @@ import { describe, expect, it } from "vitest";
 import { buildDisconnectText } from "@/app/account/integrations/_lib/disconnect-text";
 import type { IntegrationDto } from "@/client/shared/api/types";
 import { getTranslations } from "@/lib/i18n/translate";
-import {
-  getIntegrationProvider,
-  isAccessKeptAfterDisconnect,
-} from "@/server/modules/integrations/catalog";
 
 const t = await getTranslations("integrations");
 
@@ -18,7 +14,7 @@ const LEAVING: IntegrationDto = {
   connectedAt: null,
   connectMethod: "token",
   tokenPageUrl: "https://mpstats.io/",
-  isAccessKeptAfterDisconnect: true,
+  accessAfterDisconnect: "kept",
 };
 
 describe("buildDisconnectText", () => {
@@ -28,27 +24,28 @@ describe("buildDisconnectText", () => {
     );
   });
 
-  it("says nothing of it where the access is ended", () => {
+  it("says when the access ends while the other Google service stays", () => {
     const text = buildDisconnectText(t, {
       ...LEAVING,
-      isAccessKeptAfterDisconnect: false,
+      provider: "gmail",
+      name: "Gmail",
+      accessAfterDisconnect: "kept_until_other_disconnected",
     });
 
+    expect(text).toContain(
+      "Доступ в Google закончится, когда вы отключите и второй сервис Google."
+    );
     expect(text).not.toContain("Сам доступ");
   });
 
-  it.each([
-    ["mpstats", true],
-    ["kaiten", true],
-    ["bitrix24", true],
-    ["linear", false],
-    ["yougile", false],
-    ["planfix", false],
-    ["gmail", false],
-    ["google_calendar", false],
-  ] as const)("knows that %s keeps the access: %s", (id, isKept) => {
-    expect(isAccessKeptAfterDisconnect(getIntegrationProvider(id))).toBe(
-      isKept
+  it("says nothing of it where the access is ended", () => {
+    const text = buildDisconnectText(t, {
+      ...LEAVING,
+      accessAfterDisconnect: "ended",
+    });
+
+    expect(text).toBe(
+      "Модель больше не сможет обращаться к сервису. То, что уже есть в чатах, останется."
     );
   });
 });

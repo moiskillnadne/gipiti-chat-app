@@ -50,20 +50,29 @@ export function TokenForm({
           <label className="font-medium text-sm" htmlFor={fieldId}>
             {t("label")}
           </label>
+          {/*
+            Not `type="password"`: a browser would fill the account's password
+            here, or offer to save the token over it. Masked by CSS instead.
+          */}
           <Input
             aria-describedby={isRefused ? errorId : undefined}
             aria-invalid={isRefused}
             autoCapitalize="off"
             autoComplete="off"
             autoCorrect="off"
-            className="ym-disable-keys text-base sm:text-sm"
+            className="ym-disable-keys text-base [-webkit-text-security:disc] sm:text-sm"
+            data-1p-ignore
+            data-bwignore
+            data-form-type="other"
+            data-lpignore="true"
             id={fieldId}
+            name="integration-access-code"
             onChange={(event) => onChange(event.target.value)}
             // Not `disabled`: the focus stays in the field.
             readOnly={isPending}
             ref={inputRef}
             spellCheck={false}
-            type="password"
+            type="text"
             value={token}
           />
           {isRefused ? (

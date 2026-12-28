@@ -11,7 +11,8 @@ vi.mock("@/components/ui/alert-dialog", () => ({
 
 const HIDDEN_FORM_PATTERN = /^<div class="ym-hide-content"><form/;
 const UNRECORDED_INPUT_PATTERN = /<input[^>]*class="[^"]*ym-disable-keys/;
-const PASSWORD_INPUT_PATTERN = /<input[^>]*type="password"/;
+const INPUT_PATTERN = /<input[^>]*>/g;
+const MASKED_CLASS = "[-webkit-text-security:disc]";
 const DESCRIBED_BY_PATTERN = /aria-describedby="([^"]+)"/;
 
 const render = (isRefused: boolean): string =>
@@ -35,12 +36,31 @@ describe("what Webvisor may record of a pasted token", () => {
     expect(markup.endsWith("</form></div>")).toBe(true);
   });
 
-  it("records no keystrokes and hides what is typed", () => {
+  it("records no keystrokes", () => {
+    expect(render(false)).toMatch(UNRECORDED_INPUT_PATTERN);
+  });
+
+  it("is one masked field that is not a password field", () => {
+    const fields = render(false).match(INPUT_PATTERN);
+
+    expect(fields).toHaveLength(1);
+    expect(fields?.[0]).toContain('type="text"');
+    expect(fields?.[0]).toContain(MASKED_CLASS);
+    expect(fields?.[0]).toContain('name="integration-access-code"');
+  });
+
+  it("is ignored by browsers' and password managers' filling", () => {
     const markup = render(false);
 
-    expect(markup).toMatch(UNRECORDED_INPUT_PATTERN);
-    expect(markup).toMatch(PASSWORD_INPUT_PATTERN);
-    expect(markup).toContain('autoComplete="off"');
+    for (const attribute of [
+      'autoComplete="off"',
+      'data-1p-ignore="true"',
+      'data-lpignore="true"',
+      'data-bwignore="true"',
+      'data-form-type="other"',
+    ]) {
+      expect(markup).toContain(attribute);
+    }
   });
 
   it("links the refusal to the field", () => {

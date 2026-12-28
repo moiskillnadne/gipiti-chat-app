@@ -34,6 +34,7 @@ const METADATA = {
   authorization_endpoint: "https://mcp.linear.app/authorize",
   token_endpoint: "https://mcp.linear.app/token",
   registration_endpoint: "https://mcp.linear.app/register",
+  revocation_endpoint: "https://mcp.linear.app/revoke",
   token_endpoint_auth_methods_supported: AUTH_METHODS.linear,
 };
 
@@ -132,6 +133,7 @@ describe.each([
       authorization_endpoint: "https://ru.yougile.com/oauth/authorize",
       token_endpoint: "https://ru.yougile.com/oauth/token",
       registration_endpoint: "https://ru.yougile.com/oauth/register",
+      revocation_endpoint: "https://ru.yougile.com/oauth/revoke",
       token_endpoint_auth_methods_supported: AUTH_METHODS.yougile,
     },
     scope: "read-write",
@@ -168,6 +170,7 @@ describe.each([
       authorization_endpoint: "https://auth.planfix.ru/oauth2/authorize",
       token_endpoint: "https://auth.planfix.ru/oauth2/token",
       registration_endpoint: "https://auth.planfix.ru/oauth2/register",
+      revocation_endpoint: "https://auth.planfix.ru/oauth2/revoke",
       token_endpoint_auth_methods_supported: AUTH_METHODS.planfix,
     },
     scope: [
@@ -247,6 +250,15 @@ describe.each([
       expect(getOAuthProvider(id).serverUrl).toBe(serverUrl);
     });
 
+    it("says in the catalog whether its access can be revoked", () => {
+      const { auth } = getOAuthProvider(id);
+
+      expect(auth).toHaveProperty(
+        "hasRevocation",
+        "revocation_endpoint" in metadata
+      );
+    });
+
     it("refuses metadata that names a foreign endpoint", async () => {
       fetchMock.mockResolvedValueOnce(
         answer({ ...metadata, token_endpoint: foreignEndpoint })
@@ -259,6 +271,17 @@ describe.each([
     });
   }
 );
+
+describe("Linear's revocation", () => {
+  it("is in the catalog as its metadata has it", () => {
+    const { auth } = getOAuthProvider("linear");
+
+    expect(auth).toHaveProperty(
+      "hasRevocation",
+      "revocation_endpoint" in METADATA
+    );
+  });
+});
 
 describe("exchangeCode", () => {
   const flow = {

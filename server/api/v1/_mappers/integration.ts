@@ -6,7 +6,6 @@ import type { IntegrationAction } from "@/server/db/schema";
 import { resolveActionState } from "@/server/modules/integrations/action-view";
 import {
   getIntegrationProvider,
-  isAccessKeptAfterDisconnect,
   isTokenProvider,
 } from "@/server/modules/integrations/catalog";
 import type { IntegrationView } from "@/server/modules/integrations/list-integrations";
@@ -19,6 +18,7 @@ export const toIntegrationDto = ({
   provider,
   name,
   connection,
+  accessAfterDisconnect,
 }: IntegrationView): IntegrationDto => {
   const entry = getIntegrationProvider(provider);
   const tokenAuth = isTokenProvider(entry) ? entry.auth : null;
@@ -31,7 +31,7 @@ export const toIntegrationDto = ({
     connectedAt: connection?.createdAt.toISOString() ?? null,
     connectMethod: tokenAuth ? "token" : "consent",
     tokenPageUrl: tokenAuth?.tokenPageUrl ?? null,
-    isAccessKeptAfterDisconnect: isAccessKeptAfterDisconnect(entry),
+    accessAfterDisconnect,
   };
 };
 

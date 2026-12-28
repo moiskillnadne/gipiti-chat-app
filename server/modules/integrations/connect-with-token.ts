@@ -33,8 +33,8 @@ const REFUSED_CODES: ReadonlySet<string> = new Set([
 
 /**
  * Connects a service with a token the user pasted. Reading the tools with it
- * is the check: nothing is stored unless the service answered, so a connection
- * that works survives a bad token.
+ * is the check: nothing is stored unless the service listed some, so a
+ * connection that works survives a bad token.
  *
  * The token is a secret: it goes to the service and, sealed, to the database.
  * No log line or error made here carries it.
@@ -71,6 +71,14 @@ export const connectWithToken = async (
     };
   }
 
+  const tools = toIntegrationTools(provider, definitions);
+  if (tools.length === 0) {
+    console.warn("[integrations] a token gave no tools", {
+      provider: providerId,
+    });
+
+    return { kind: "service_unavailable" };
+  }
   await replaceConnection({
     userId,
     provider: providerId,
@@ -80,7 +88,7 @@ export const connectWithToken = async (
       { userId, provider: providerId }
     ),
     accessTokenExpiresAt: null,
-    tools: toIntegrationTools(provider, definitions),
+    tools,
     toolsReadAt: new Date(),
   });
 

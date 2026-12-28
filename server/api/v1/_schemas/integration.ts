@@ -46,6 +46,12 @@ export const KNOWN_INTEGRATION_FORBIDDEN_REASONS = [
 
 export const KNOWN_INTEGRATION_CONNECT_METHODS = ["consent", "token"] as const;
 
+export const KNOWN_ACCESS_AFTER_DISCONNECT = [
+  "ended",
+  "kept",
+  "kept_until_other_disconnected",
+] as const;
+
 /** `data.reason` of a 400 from `POST /me/integrations/{provider}/token`. */
 export const KNOWN_INTEGRATION_TOKEN_REFUSALS = ["invalid_token"] as const;
 
@@ -75,9 +81,9 @@ export const integrationSchema = z.object({
   tokenPageUrl: z.url().nullable().meta({
     description: "With `token`: where the user takes the token.",
   }),
-  isAccessKeptAfterDisconnect: z.boolean().meta({
+  accessAfterDisconnect: openEnum(KNOWN_ACCESS_AFTER_DISCONNECT).meta({
     description:
-      "Disconnecting deletes only our copy: the access stays until the user revokes it at the service.",
+      "What disconnecting leaves at the service. `ended`: we revoke the access. `kept`: only our copy is deleted, the user revokes it at the service. `kept_until_other_disconnected`: it ends when the other service of the same vendor is disconnected too.",
   }),
 });
 

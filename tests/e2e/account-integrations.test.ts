@@ -480,7 +480,7 @@ for (const screen of SCREENS) {
       await field.fill("wrong-token");
       await clickInDialog(dialog, "Подключить");
 
-      await expect(dialog).toContainText("Токен не подошёл.");
+      await expect(dialog).toContainText("Сервис не принял токен.");
       await expect(field).toHaveValue("wrong-token");
       await expect(field).toHaveAttribute("aria-invalid", "true");
       await expect(field).toBeFocused();
@@ -508,7 +508,7 @@ for (const screen of SCREENS) {
             connectedAt: new Date().toISOString(),
             connectMethod: "token",
             tokenPageUrl: "https://mpstats.io/",
-            isAccessKeptAfterDisconnect: true,
+            accessAfterDisconnect: "kept",
           }),
         })
       );
