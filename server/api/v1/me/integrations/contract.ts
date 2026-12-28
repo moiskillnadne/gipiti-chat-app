@@ -17,8 +17,13 @@ import {
   integrationListSchema,
   integrationProviderInputSchema,
   integrationRequestInputSchema,
+  integrationSchema,
+  integrationTokenInputSchema,
 } from "@/server/api/v1/_schemas/integration";
-import { integrationForbiddenWithReason } from "@/server/api/v1/_schemas/integration-errors";
+import {
+  integrationForbiddenWithReason,
+  integrationTokenRefused,
+} from "@/server/api/v1/_schemas/integration-errors";
 
 const TAGS = ["me", "integrations"];
 
@@ -55,6 +60,27 @@ export const meIntegrationsContract = {
     })
     .input(integrationProviderInputSchema)
     .output(integrationAuthorizationSchema),
+
+  connectWithToken: oc
+    .errors({
+      ...unauthorizedError,
+      ...integrationTokenRefused,
+      ...integrationForbiddenWithReason,
+      ...notFoundError,
+      ...tooManyRequestsError,
+      ...upstreamError,
+    })
+    .route({
+      method: "POST",
+      path: "/me/integrations/{provider}/token",
+      spec: callerAccess("required"),
+      summary: "Connect a service with a token",
+      description:
+        "For a service whose `connectMethod` is `token`. The token is tried at the service and stored only if it is taken; a service that is already connected is connected anew, and keeps the old connection when the new token is refused. 400 `invalid_token` for a token that is malformed or refused, 404 for a service that is not offered here or is not connected by a token, 502 when the service does not answer.",
+      tags: TAGS,
+    })
+    .input(integrationTokenInputSchema)
+    .output(integrationSchema),
 
   disconnect: oc
     .errors({ ...unauthorizedError, ...forbiddenError, ...notFoundError })

@@ -12,6 +12,8 @@ export const KNOWN_INTEGRATION_PROVIDERS = [
   "kaiten",
   "planfix",
   "bitrix24",
+  "mpstats",
+  "yandex_disk",
 ] as const;
 
 export const KNOWN_INTEGRATION_ACCESS_STATES = [
@@ -43,6 +45,21 @@ export const KNOWN_INTEGRATION_FORBIDDEN_REASONS = [
   "cross_site_request",
 ] as const;
 
+export const KNOWN_INTEGRATION_CONNECT_METHODS = ["consent", "token"] as const;
+
+export const KNOWN_ACCESS_AFTER_DISCONNECT = [
+  "ended",
+  "kept",
+  "kept_until_other_disconnected",
+] as const;
+
+/** `data.reason` of a 400 from `POST /me/integrations/{provider}/token`. */
+export const KNOWN_INTEGRATION_TOKEN_REFUSALS = ["invalid_token"] as const;
+
+export const integrationTokenRefusedDataSchema = z.object({
+  reason: openEnum(KNOWN_INTEGRATION_TOKEN_REFUSALS),
+});
+
 export const integrationForbiddenDataSchema = z.object({
   reason: openEnum(KNOWN_INTEGRATION_FORBIDDEN_REASONS),
 });
@@ -58,6 +75,17 @@ export const integrationSchema = z.object({
     description: "The connected account (an email), when the service tells it.",
   }),
   connectedAt: isoDate.nullable(),
+  connectMethod: openEnum(KNOWN_INTEGRATION_CONNECT_METHODS).meta({
+    description:
+      "`consent`: `POST .../authorization`, then the service's own screen. `token`: the user pastes a token, `POST .../token`.",
+  }),
+  tokenPageUrl: z.url().nullable().meta({
+    description: "With `token`: where the user takes the token.",
+  }),
+  accessAfterDisconnect: openEnum(KNOWN_ACCESS_AFTER_DISCONNECT).meta({
+    description:
+      "What disconnecting leaves at the service. `ended`: we revoke the access. `kept`: only our copy is deleted, the user revokes it at the service. `kept_until_other_disconnected`: it ends when the other service of the same vendor is disconnected too.",
+  }),
 });
 
 export type IntegrationDto = z.infer<typeof integrationSchema>;
@@ -75,6 +103,15 @@ export const integrationListSchema = z.object({
 export const integrationProviderInputSchema = z.object({
   provider: z.string().min(1).max(64),
 });
+
+export const integrationTokenInputSchema =
+  integrationProviderInputSchema.extend({
+    // The service trims and judges the token; this only bounds what it is given.
+    token: z.string().max(10_000).meta({
+      description:
+        "A token made in the service, with or without the word `Bearer` or `OAuth`: up to 4096 visible ASCII characters.",
+    }),
+  });
 
 export const integrationRequestInputSchema = z.object({
   // The service trims and measures the name; this only bounds what it is given.

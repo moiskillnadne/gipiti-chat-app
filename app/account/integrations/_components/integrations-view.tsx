@@ -15,10 +15,13 @@ import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 
 import type { ConnectionNotice } from "../_lib/connection-notice";
+import { buildDisconnectText } from "../_lib/disconnect-text";
 import { IntegrationRequestRow } from "./integration-request-row";
 import { IntegrationRow } from "./integration-row";
+import { TokenDialog } from "./token-dialog";
 import { useDisconnectDialog } from "./use-disconnect-dialog";
 import { useIntegrationActions } from "./use-integration-actions";
+import { useTokenDialog } from "./use-token-dialog";
 
 // Says what an account can buy: a balance not in roubles cannot buy the plan.
 const SUBSCRIPTION_HREF = "/account/subscription";
@@ -42,8 +45,10 @@ export function IntegrationsView({
     () => api.me.integrations.list(),
     { fallbackData: initialData, revalidateIfStale: false }
   );
-  const { busyProvider, connect, disconnect } = useIntegrationActions();
+  const { busyProvider, connect, disconnect, showError } =
+    useIntegrationActions();
   const dialog = useDisconnectDialog(disconnect);
+  const tokenDialog = useTokenDialog(showError);
   const canConnect = data.access.state === "available";
 
   // The server payload may be older than the list kept here (the browser's Back
@@ -116,7 +121,11 @@ export function IntegrationsView({
               isAnyBusy={busyProvider !== null}
               isBusy={busyProvider === integration.provider}
               key={integration.provider}
-              onConnect={() => connect(integration.provider)}
+              onConnect={(opener) =>
+                integration.connectMethod === "token"
+                  ? tokenDialog.open(integration, opener)
+                  : connect(integration.provider)
+              }
               onDisconnect={(opener) => dialog.open(integration, opener)}
             />
           ))
@@ -131,7 +140,7 @@ export function IntegrationsView({
       {/* A failure is told by the toast of the actions; the dialog stays. */}
       <ConfirmDialog
         actionLabel={t("disconnect")}
-        description={t("disconnectText")}
+        description={buildDisconnectText(t, dialog.leaving)}
         isDanger
         isOpen={dialog.isOpen}
         isPending={busyProvider !== null}
@@ -140,6 +149,7 @@ export function IntegrationsView({
         onOpenChange={dialog.setIsOpen}
         title={t("disconnectTitle", { name: dialog.leaving?.name ?? "" })}
       />
+      <TokenDialog dialog={tokenDialog} />
     </div>
   );
 }

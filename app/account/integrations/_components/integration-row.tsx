@@ -16,6 +16,8 @@ const DESCRIPTION_KEYS = {
   kaiten: "services.kaiten",
   planfix: "services.planfix",
   bitrix24: "services.bitrix24",
+  mpstats: "services.mpstats",
+  yandex_disk: "services.yandex_disk",
 } as const;
 
 const BUSY_CLASS = "disabled:cursor-not-allowed disabled:opacity-50";
@@ -25,7 +27,7 @@ type IntegrationRowProps = {
   canConnect: boolean;
   isBusy: boolean;
   isAnyBusy: boolean;
-  onConnect: () => void;
+  onConnect: (opener: HTMLButtonElement) => void;
   onDisconnect: (opener: HTMLButtonElement) => void;
 };
 
@@ -88,7 +90,9 @@ export function IntegrationRow({
             aria-label={nameAction(connectLabel)}
             className={cn(buildActionClass(true), BUSY_CLASS)}
             disabled={!canConnect || isAnyBusy}
-            onClick={onConnect}
+            onClick={(event: MouseEvent<HTMLButtonElement>) =>
+              onConnect(event.currentTarget)
+            }
             type="button"
           >
             {connectLabel}

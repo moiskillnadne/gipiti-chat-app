@@ -61,7 +61,12 @@ const setFlags = async (
   {
     isGoogleEnabled = isEnabled,
     isYougileEnabled = false,
-  }: { isGoogleEnabled?: boolean; isYougileEnabled?: boolean } = {}
+    isMpstatsEnabled = false,
+  }: {
+    isGoogleEnabled?: boolean;
+    isYougileEnabled?: boolean;
+    isMpstatsEnabled?: boolean;
+  } = {}
 ): Promise<void> => {
   const value = await encryptOverrides(
     {
@@ -72,6 +77,8 @@ const setFlags = async (
       isKaitenIntegrationEnabled: false,
       isPlanfixIntegrationEnabled: false,
       isBitrix24IntegrationEnabled: false,
+      isMpstatsIntegrationEnabled: isMpstatsEnabled,
+      isYandexDiskIntegrationEnabled: false,
     },
     process.env.FLAGS_SECRET
   );
@@ -170,6 +177,23 @@ const openAs = async (
   }
   await signIn(page, email);
   await setFlags(page, true);
+};
+
+const TOKEN_ROUTE = "**/api/v1/me/integrations/mpstats/token";
+
+/** The click is repeated until the page is hydrated. */
+const openTokenDialog = async (
+  page: Page
+): Promise<{ dialog: Locator; field: Locator }> => {
+  const dialog = page.getByRole("alertdialog", { name: "Подключить MPStats" });
+  await expect(async () => {
+    await row(page, "mpstats")
+      .getByRole("button", { name: "Подключить: MPStats" })
+      .click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+
+  return { dialog, field: dialog.getByLabel("Токен", { exact: true }) };
 };
 
 test.describe("Account integrations, what the server says anew", () => {
@@ -431,6 +455,76 @@ for (const screen of SCREENS) {
       await expect(row(page, "kaiten")).toHaveCount(0);
       await expect(row(page, "planfix")).toHaveCount(0);
       await expect(row(page, "bitrix24")).toHaveCount(0);
+    });
+
+    test("keeps a refused token in the dialog and says why", async ({
+      page,
+    }) => {
+      await openAs(page, {});
+      await setFlags(page, true, { isMpstatsEnabled: true });
+      await page.goto(PAGE_PATH);
+      await page.route(TOKEN_ROUTE, (route) =>
+        route.fulfill({
+          status: 400,
+          contentType: "application/json",
+          body: JSON.stringify({
+            defined: true,
+            code: "BAD_REQUEST",
+            status: 400,
+            message: "The request is not valid.",
+            data: { reason: "invalid_token" },
+          }),
+        })
+      );
+      const { dialog, field } = await openTokenDialog(page);
+
+      await field.fill("wrong-token");
+      await clickInDialog(dialog, "Подключить");
+
+      await expect(dialog).toContainText("Сервис не принял токен.");
+      await expect(field).toHaveValue("wrong-token");
+      await expect(field).toHaveAttribute("aria-invalid", "true");
+      await expect(field).toBeFocused();
+
+      // A cancelled dialog forgets the token.
+      await clickInDialog(dialog, "Отмена");
+      await expect(dialog).toBeHidden();
+      const again = await openTokenDialog(page);
+      await expect(again.field).toHaveValue("");
+    });
+
+    test("closes the dialog once the token is taken", async ({ page }) => {
+      await openAs(page, {});
+      await setFlags(page, true, { isMpstatsEnabled: true });
+      await page.goto(PAGE_PATH);
+      await page.route(TOKEN_ROUTE, (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            provider: "mpstats",
+            name: "MPStats",
+            status: "active",
+            accountLabel: null,
+            connectedAt: new Date().toISOString(),
+            connectMethod: "token",
+            tokenPageUrl: "https://mpstats.io/",
+            accessAfterDisconnect: "kept",
+          }),
+        })
+      );
+      const { dialog, field } = await openTokenDialog(page);
+      await expect(
+        dialog.getByRole("link", { name: "Открыть MPStats" })
+      ).toHaveAttribute("href", "https://mpstats.io/");
+
+      await field.fill("good-token");
+      await field.press("Enter");
+
+      await expect(dialog).toBeHidden();
+      await expect(
+        page.locator("[data-sonner-toast]", { hasText: "MPStats подключён" })
+      ).toBeVisible();
     });
 
     test("is not there while every flag is off", async ({ page }) => {

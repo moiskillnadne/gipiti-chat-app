@@ -1,8 +1,10 @@
 import {
   Building2,
   CalendarDays,
+  ChartColumn,
   ClipboardList,
   Columns3,
+  HardDrive,
   Mail,
   MessagesSquare,
   Plug,
@@ -17,6 +19,8 @@ const ICONS = {
   kaiten: Columns3,
   planfix: ClipboardList,
   bitrix24: Building2,
+  mpstats: ChartColumn,
+  yandex_disk: HardDrive,
 } as const;
 
 type IntegrationIconProps = {

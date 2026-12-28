@@ -113,7 +113,11 @@ export const findTools = async ({
     throw new IntegrationError("needs_reauth");
   }
 
-  const ranked = rankTools(await loadTools(connection, abortSignal), query);
+  const ranked = rankTools(
+    await loadTools(connection, abortSignal),
+    query,
+    getIntegrationProvider(provider).searchWords
+  );
   const selected = selectFoundTools(ranked);
 
   return {

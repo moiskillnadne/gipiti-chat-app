@@ -1,6 +1,7 @@
 import {
   getIntegrationProvider,
   type IntegrationProviderId,
+  isOAuthProvider,
 } from "@/server/modules/integrations/catalog";
 import {
   isProviderConfigured,
@@ -24,14 +25,14 @@ export const startConnection = async (
   userId: string,
   providerId: IntegrationProviderId
 ): Promise<StartConnectionResult> => {
-  if (!isProviderConfigured(providerId)) {
+  const provider = getIntegrationProvider(providerId);
+  // A service connected by a token has no consent screen.
+  if (!(isProviderConfigured(providerId) && isOAuthProvider(provider))) {
     return { kind: "not_configured" };
   }
 
   try {
-    const { authorizationUrl, state, flow } = await beginOAuthFlow(
-      getIntegrationProvider(providerId)
-    );
+    const { authorizationUrl, state, flow } = await beginOAuthFlow(provider);
     const stateHash = hashState(state);
     await insertOAuthState({
       stateHash,

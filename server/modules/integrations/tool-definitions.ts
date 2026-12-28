@@ -5,7 +5,7 @@ import type { IntegrationProvider } from "@/server/modules/integrations/catalog"
  * Stored with every list of tools. Raise it when a rule of this file changes:
  * a list made by other rules is then read again.
  */
-export const TOOL_RULES_VERSION = 1;
+export const TOOL_RULES_VERSION = 2;
 
 const MAX_TOOL_NAME_CHARS = 128;
 const MAX_DESCRIPTION_CHARS = 6000;
@@ -22,9 +22,21 @@ const MAX_TOOLS_PER_CONNECTION = 300;
  */
 export const INVISIBLE_PATTERN = /\p{Cf}|(?![\n\t])\p{Cc}/gu;
 
-/** Names of the calls that only read, when the server does not say. */
+/**
+ * Names of the calls that only read, when the server does not say: the first
+ * word of the name, whole ("listen" is not "list").
+ */
 const READ_NAME_PATTERN =
-  /^(?:get|list|search|find|read|query|retrieve|describe|suggest_time)/i;
+  /^(?:get|list|search|find|read|query|retrieve|describe|suggest time)(?: |$)/;
+
+/** A word that makes a call a change, wherever it stands in the name. */
+const CHANGE_WORDS: ReadonlySet<string> = new Set(
+  "add apply archive assign cancel clear create delete destroy edit grant insert invite mark merge move patch publish purge remove rename replace restore revoke save send set share unarchive unpublish untrash update upload upsert write".split(
+    " "
+  )
+);
+const CAMEL_BOUNDARY_PATTERN = /([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])/g;
+const NAME_SPLIT_PATTERN = /[^a-z0-9]+/;
 
 /** A definition as `tools/list` returns it, reduced to what is used. */
 export type RawToolDefinition = {
@@ -123,17 +135,43 @@ const compactSchema = (schema: unknown): unknown => {
   );
 };
 
+/** Whether a name says, and says only, that the call reads. */
+const isReadName = (name: string): boolean => {
+  const words = name
+    .replace(CAMEL_BOUNDARY_PATTERN, "$1$3 $2$4")
+    .toLowerCase()
+    .split(NAME_SPLIT_PATTERN);
+
+  return (
+    READ_NAME_PATTERN.test(words.join(" ")) &&
+    !words.some((word) => CHANGE_WORDS.has(word))
+  );
+};
+
 /**
  * Whether a call changes something and so waits for the user. The hint is the
  * vendor's own (every server here is official). Without one, only a name that
  * plainly reads is let through: anything unknown asks.
  */
-const isWriteTool = ({ name, annotations }: RawToolDefinition): boolean =>
-  annotations?.readOnlyHint === undefined
-    ? !READ_NAME_PATTERN.test(name)
-    : !annotations.readOnlyHint;
+const isWriteTool = (
+  { name, annotations }: RawToolDefinition,
+  namespace: string | undefined
+): boolean => {
+  if (annotations?.readOnlyHint !== undefined) {
+    return !annotations.readOnlyHint;
+  }
 
-const toIntegrationTool = (raw: RawToolDefinition): IntegrationTool | null => {
+  return !isReadName(
+    namespace && name.startsWith(namespace)
+      ? name.slice(namespace.length)
+      : name
+  );
+};
+
+const toIntegrationTool = (
+  raw: RawToolDefinition,
+  namespace: string | undefined
+): IntegrationTool | null => {
   const inputSchema = compactSchema(
     cleanDeep(raw.inputSchema ?? { type: "object" })
   );
@@ -152,7 +190,7 @@ const toIntegrationTool = (raw: RawToolDefinition): IntegrationTool | null => {
       MAX_DESCRIPTION_CHARS
     ),
     inputSchema,
-    isWrite: isWriteTool(raw),
+    isWrite: isWriteTool(raw, namespace),
   };
 };
 
@@ -166,7 +204,7 @@ export const toIntegrationTools = (
     if (provider.isToolHidden?.(definition.name)) {
       continue;
     }
-    const tool = toIntegrationTool(definition);
+    const tool = toIntegrationTool(definition, provider.toolNamespace);
     if (tool) {
       tools.push(tool);
     } else {

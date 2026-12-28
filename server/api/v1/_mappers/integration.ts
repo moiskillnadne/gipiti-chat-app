@@ -4,7 +4,10 @@ import type {
 } from "@/server/api/v1/_schemas/integration";
 import type { IntegrationAction } from "@/server/db/schema";
 import { resolveActionState } from "@/server/modules/integrations/action-view";
-import { getIntegrationProvider } from "@/server/modules/integrations/catalog";
+import {
+  getIntegrationProvider,
+  isTokenProvider,
+} from "@/server/modules/integrations/catalog";
 import type { IntegrationView } from "@/server/modules/integrations/list-integrations";
 import {
   isLastingChoice,
@@ -15,13 +18,22 @@ export const toIntegrationDto = ({
   provider,
   name,
   connection,
-}: IntegrationView): IntegrationDto => ({
-  provider,
-  name,
-  status: connection?.status ?? "not_connected",
-  accountLabel: connection?.accountLabel ?? null,
-  connectedAt: connection?.createdAt.toISOString() ?? null,
-});
+  accessAfterDisconnect,
+}: IntegrationView): IntegrationDto => {
+  const entry = getIntegrationProvider(provider);
+  const tokenAuth = isTokenProvider(entry) ? entry.auth : null;
+
+  return {
+    provider,
+    name,
+    status: connection?.status ?? "not_connected",
+    accountLabel: connection?.accountLabel ?? null,
+    connectedAt: connection?.createdAt.toISOString() ?? null,
+    connectMethod: tokenAuth ? "token" : "consent",
+    tokenPageUrl: tokenAuth?.tokenPageUrl ?? null,
+    accessAfterDisconnect,
+  };
+};
 
 /** The question while it waits, or why a failed action failed. */
 const promptFields = (

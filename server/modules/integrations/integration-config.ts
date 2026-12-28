@@ -59,7 +59,16 @@ export const isProviderConfigured = (
   if (!isSealingConfigured()) {
     return false;
   }
-  const { oauth } = getIntegrationProvider(providerId);
-
-  return oauth.kind === "google" ? getGoogleClient() !== null : true;
+  const { auth } = getIntegrationProvider(providerId);
+  switch (auth.kind) {
+    case "google":
+      return getGoogleClient() !== null;
+    case "discovered":
+    case "token":
+      return true;
+    default: {
+      const unhandled: never = auth;
+      throw new Error(`Unhandled auth: ${JSON.stringify(unhandled)}`);
+    }
+  }
 };
