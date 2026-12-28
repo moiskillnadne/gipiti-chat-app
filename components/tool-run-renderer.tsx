@@ -284,7 +284,11 @@ const buildStep = ({
           ? sourcesFromExtractUrl(toolPart.output)
           : urls.map((url) => {
               const domain = extractDomain(url);
-              return { url, domain, faviconUrl: faviconUrl(domain) };
+              return {
+                url,
+                domain,
+                faviconUrl: isRefused ? undefined : faviconUrl(domain),
+              };
             });
       const ranVerbKey = isActive ? "extracting" : "extracted";
       const failedVerbKey = hasFailed ? "extractFailed" : ranVerbKey;

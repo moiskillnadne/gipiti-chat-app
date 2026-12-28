@@ -14,6 +14,7 @@ import {
   sweepStaleLeftovers,
   withDatabase,
 } from "./helpers/billing-seed";
+import { clickInDialog } from "./helpers/dialog";
 
 const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 const PAGE_PATH = "/account/integrations";
@@ -204,12 +205,12 @@ for (const screen of SCREENS) {
       const dialog = page.getByRole("alertdialog", {
         name: "Отключить Gmail?",
       });
-      await dialog.getByRole("button", { name: "Отмена" }).click();
+      await clickInDialog(dialog, "Отмена");
       await expect(dialog).toBeHidden();
       await expect(opener).toBeFocused();
 
       await opener.click();
-      await dialog.getByRole("button", { name: "Отключить" }).click();
+      await clickInDialog(dialog, "Отключить");
 
       await expect(dialog).toBeHidden();
       await expect(row(page, "gmail")).not.toContainText("Подключено");
@@ -233,7 +234,7 @@ for (const screen of SCREENS) {
         .getByRole("button", { name: "Отключить" })
         .click();
       const dialog = page.getByRole("alertdialog");
-      await dialog.getByRole("button", { name: "Отключить" }).click();
+      await clickInDialog(dialog, "Отключить");
 
       await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
       await expect(dialog).toBeVisible();

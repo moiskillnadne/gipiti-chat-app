@@ -187,14 +187,39 @@ describe("Response where pictures from other sites are hidden", () => {
   it.each([
     ["a fence", "```mermaid\ngraph TD; A-->B\n```"],
     [
+      "a fence with a no-break space after the name",
+      "```mermaid\u00a0\ngraph TD; A-->B\n```",
+    ],
+    [
+      "a fence with more after a no-break space",
+      "```mermaid\u00a0x\ngraph TD; A-->B\n```",
+    ],
+    [
       "HTML",
       '<pre><code class="language-mermaid">graph TD;\nA-->B</code></pre>',
+    ],
+    [
+      "HTML with a no-break space in the class",
+      '<pre><code class="language-mermaid\u00a0x">graph TD;\nA-->B</code></pre>',
+    ],
+    [
+      "HTML with the name after a no-break space",
+      '<pre><code class="language-\u00a0language-mermaid">graph TD;\nA-->B</code></pre>',
     ],
   ])("should show a diagram written as %s as its source", (_name, text) => {
     const markup = renderBlocked(text);
 
     expect(markup).not.toContain("mermaid-block");
     expect(markup).toContain('data-language="text"');
+  });
+});
+
+describe("Response and reasoning written as text", () => {
+  it("should hide reasoning with a blank line inside", () => {
+    const markup = render("<think>\nfirst\n\nsecond\n</think>\n\nanswer");
+
+    expect(markup).not.toContain("second");
+    expect(markup).toContain("answer");
   });
 });
 

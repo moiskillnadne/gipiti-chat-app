@@ -9,6 +9,8 @@ import {
 } from "@/contexts/external-images-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
+import { fitDiagramFrames } from "./diagram-frames";
+import { hideReasoning } from "./hide-reasoning";
 import { useMediaLightbox } from "./media-lightbox-provider";
 import {
   ARTICLE_REHYPE_PLUGINS,
@@ -187,8 +189,22 @@ const MarkdownImage = ({
   );
 };
 
+/**
+ * A diagram is drawn inside a sandboxed frame, so that the styles it declares
+ * stay in it.
+ */
+const MERMAID_CONFIG: ResponseProps["mermaidConfig"] = {
+  securityLevel: "sandbox",
+};
+
 export const Response = memo(
-  ({ className, components, isVideoAllowed, ...props }: ResponseProps) => {
+  ({
+    children,
+    className,
+    components,
+    isVideoAllowed,
+    ...props
+  }: ResponseProps) => {
     const areExternalImagesBlocked = useAreExternalImagesBlocked();
     let rehypePlugins = isVideoAllowed
       ? ARTICLE_REHYPE_PLUGINS
@@ -197,6 +213,10 @@ export const Response = memo(
     if (areExternalImagesBlocked) {
       rehypePlugins = NO_DIAGRAM_REHYPE_PLUGINS;
     }
+
+    const text =
+      typeof children === "string" ? hideReasoning(children) : children;
+    const hasDiagram = typeof text === "string" && text.includes("mermaid");
 
     return (
       <Streamdown
@@ -214,9 +234,14 @@ export const Response = memo(
         }
         defaultOrigin="https://app"
         {...props}
+        mermaidConfig={MERMAID_CONFIG}
+        // Streamdown hands it on to its root element.
+        {...(hasDiagram && { ref: fitDiagramFrames })}
         rehypePlugins={rehypePlugins}
         remarkPlugins={MESSAGE_REMARK_PLUGINS}
-      />
+      >
+        {text}
+      </Streamdown>
     );
   },
   (prevProps, nextProps) => prevProps.children === nextProps.children

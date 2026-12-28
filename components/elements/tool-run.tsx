@@ -3,6 +3,7 @@
 import { ChevronDownIcon } from "lucide-react";
 import Image from "next/image";
 import type { ComponentProps, ReactNode } from "react";
+import { useAreExternalImagesBlocked } from "@/contexts/external-images-context";
 import { cn } from "@/lib/utils";
 
 /**
@@ -130,27 +131,35 @@ export const EarlierStepsToggle = ({
 export type SourceChipData = {
   url: string;
   domain: string;
-  faviconUrl: string;
+  /** Absent when the address must not be asked for an icon. */
+  faviconUrl?: string;
 };
 
-export const SourceChip = ({ chip }: { chip: SourceChipData }) => (
-  <a
-    className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-card px-2 py-[2px] text-[10px] text-ink-2 transition-colors duration-fast ease-canon hover:border-rule-strong hover:text-ink"
-    href={chip.url}
-    rel="noopener noreferrer"
-    target="_blank"
-  >
-    <Image
-      alt=""
-      className="size-2.5 rounded-sm"
-      height={10}
-      src={chip.faviconUrl}
-      unoptimized
-      width={10}
-    />
-    <span className="max-w-[140px] truncate">{chip.domain}</span>
-  </a>
-);
+export const SourceChip = ({ chip }: { chip: SourceChipData }) => {
+  // The icon is asked from another site, with the domain in the request.
+  const areExternalImagesBlocked = useAreExternalImagesBlocked();
+
+  return (
+    <a
+      className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-card px-2 py-[2px] text-[10px] text-ink-2 transition-colors duration-fast ease-canon hover:border-rule-strong hover:text-ink"
+      href={chip.url}
+      rel="noopener noreferrer"
+      target="_blank"
+    >
+      {chip.faviconUrl && !areExternalImagesBlocked && (
+        <Image
+          alt=""
+          className="size-2.5 rounded-sm"
+          height={10}
+          src={chip.faviconUrl}
+          unoptimized
+          width={10}
+        />
+      )}
+      <span className="max-w-[140px] truncate">{chip.domain}</span>
+    </a>
+  );
+};
 
 const SearchedGlyph = () => (
   <svg

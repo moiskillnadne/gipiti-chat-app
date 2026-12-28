@@ -36,6 +36,8 @@ const KATEX_MAX_SIZE_EM = 50;
 
 const FOOTNOTE_ID_PREFIX = "user-content-";
 
+const STREAMDOWN_LANGUAGE = /language-([^\s]+)/;
+
 const visitTree = (
   node: TreeNode,
   change: (target: TreeNode) => void
@@ -95,9 +97,12 @@ const rehypeShowDiagramSource = () => (tree: TreeNode) =>
     const className = node.properties?.className;
 
     if (node.properties && Array.isArray(className)) {
-      node.properties.className = className.map((value) =>
-        value === "language-mermaid" ? "language-text" : value
-      );
+      // Read the language exactly as Streamdown does.
+      const language = STREAMDOWN_LANGUAGE.exec(className.join(" "))?.[1];
+
+      if (language === "mermaid") {
+        node.properties.className = ["language-text"];
+      }
     }
   });
 

@@ -339,6 +339,17 @@
   text-decoration-color: var(--paper);
 }
 
+/* A formula stays inside its own box: `\smash`, `\rlap` and a negative line
+   break would otherwise draw (and take clicks) over the text around it. */
+.katex .base,
+.katex .tag {
+  clip-path: inset(-0.5em);
+}
+
+.katex .newline[style*="margin-top:-"] {
+  margin-top: 0 !important;
+}
+
 /* ============================================================
    UTILITY CLASSES
    ============================================================ */
