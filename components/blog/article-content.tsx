@@ -1,7 +1,6 @@
 "use client";
 
 import type { ComponentProps, ReactNode } from "react";
-import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import type { BundledTheme } from "shiki";
 import { Response } from "@/components/elements/response";
 
@@ -13,40 +12,12 @@ type ArticleImageProps = ComponentProps<"img">;
 type ArticleVideoProps = ComponentProps<"video">;
 
 /**
- * The blog renders Markdown from an external author. Streamdown bundles
- * `rehype-raw` (raw HTML passthrough) and only hardens URLs — it does NOT strip
- * dangerous tags — so a `<script>`/`<iframe>`/`onerror` in the body would
- * otherwise execute. `rehype-sanitize` runs after `rehype-raw` (Streamdown
- * appends user rehype plugins last) and removes them. The tightened link/image
- * prefixes add URL-level protection (no `data:`/`javascript:`).
+ * The blog renders Markdown from an external author. `Response` cleans the HTML
+ * of every text; the tightened link/image prefixes add URL-level protection
+ * (no `data:`/`javascript:`).
  */
 const ALLOWED_IMAGE_PREFIXES = ["/", "https://gipiti.ru/"];
 const ALLOWED_LINK_PREFIXES = ["/", "https://", "mailto:"];
-
-/**
- * Extend the default (GitHub) sanitize schema to permit a locally-hosted
- * `<video>` used for usage demos — only the `src`/`poster` attributes pass, and
- * both are re-validated against the local prefixes in `ArticleVideo` (fail
- * closed). Playback behaviour (muted/loop/autoplay) is hard-coded in the
- * component, never taken from the Markdown, so an author cannot inject audio or
- * arbitrary media attributes.
- */
-const SANITIZE_SCHEMA = {
-  ...defaultSchema,
-  tagNames: [...(defaultSchema.tagNames ?? []), "video"],
-  attributes: {
-    ...defaultSchema.attributes,
-    video: ["src", "poster"],
-  },
-  protocols: {
-    ...defaultSchema.protocols,
-    poster: ["http", "https"],
-  },
-};
-
-const REHYPE_PLUGINS: ComponentProps<typeof Response>["rehypePlugins"] = [
-  [rehypeSanitize, SANITIZE_SCHEMA],
-];
 
 const isAllowedImageSrc = (src: string): boolean =>
   ALLOWED_IMAGE_PREFIXES.some((prefix) => src.startsWith(prefix));
@@ -80,7 +51,7 @@ const ArticleImage = ({ src, alt, title }: ArticleImageProps): ReactNode => {
  * Renders a usage-demo `<video>` as a muted, looping, autoplaying clip (a
  * lightweight GIF replacement). `src` and `poster` are re-validated against the
  * allowed local prefixes here (fail closed), so an author cannot point the tag
- * at a remote/tracking URL even though the sanitize schema permits the tag.
+ * at a remote/tracking URL even though the HTML schema permits the tag.
  */
 const ArticleVideo = ({ src, poster }: ArticleVideoProps): ReactNode => {
   if (typeof src !== "string" || !isAllowedImageSrc(src)) {
@@ -177,8 +148,8 @@ export const ArticleContent = ({ content }: ArticleContentProps) => (
       allowedLinkPrefixes={ALLOWED_LINK_PREFIXES}
       components={ARTICLE_COMPONENTS}
       defaultOrigin="https://gipiti.ru"
+      isVideoAllowed
       parseIncompleteMarkdown={false}
-      rehypePlugins={REHYPE_PLUGINS}
       shikiTheme={SHIKI_THEME}
     >
       {content}

@@ -290,25 +290,11 @@ export function Chat({
 
   const { showChatAddress } = useChatSession();
   const searchParams = useSearchParams();
-  const query = searchParams.get("query");
-  // `prefill` fills the composer without sending (used by the prompt library
-  // "Use in new chat" flow); `query` auto-sends.
-  const prefill = searchParams.get("prefill");
+  // Fills the composer; the user presses send. The prompt library writes
+  // `prefill`; `query` is the name of older links.
+  const prefill = searchParams.get("prefill") ?? searchParams.get("query");
 
-  const [hasAppendedQuery, setHasAppendedQuery] = useState(false);
   const [hasPrefilled, setHasPrefilled] = useState(false);
-
-  useEffect(() => {
-    if (query && !hasAppendedQuery) {
-      sendTrackedMessage({
-        role: "user" as const,
-        parts: [{ type: "text", text: query }],
-      });
-
-      setHasAppendedQuery(true);
-      showChatAddress(id);
-    }
-  }, [query, sendTrackedMessage, hasAppendedQuery, id, showChatAddress]);
 
   useEffect(() => {
     if (prefill && !hasPrefilled) {
