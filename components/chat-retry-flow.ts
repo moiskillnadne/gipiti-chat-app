@@ -26,9 +26,9 @@ export type RetryFlowDeps = {
 };
 
 /**
- * The order of a retry: delete the stored tail (unless it is kept), check the chat is still in
- * the failed state, trim the list, send again. A failed delete (other than
- * "nothing there") stops it before anything changes.
+ * The order of a retry: delete the stored tail (unless it is kept), check the
+ * chat is still in the failed state, trim the list, send again. A failed delete
+ * (other than "nothing there") stops it before anything changes.
  */
 export const runRetryFlow = async ({
   deleteFromId,
