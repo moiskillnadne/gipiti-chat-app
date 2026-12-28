@@ -2,6 +2,9 @@ import { withCron } from "@/server/cron/with-cron";
 import { closeCancelledSubscriptions } from "@/server/modules/subscription/close-cancelled-subscriptions";
 import { closeSupersededSubscriptions } from "@/server/modules/subscription/close-superseded-subscriptions";
 
+/** The provider calls stop at `SUPERSEDED_TIME_BUDGET_MS`, well before this. */
+export const maxDuration = 300;
+
 async function cleanupCancelled() {
   const now = new Date();
 

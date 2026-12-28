@@ -398,10 +398,79 @@ describe("subscription lifecycle against a real database", () => {
 
     // Assert
     expect(checkCode).toBe(13);
-    expect(firstRun).toEqual({ closed: 0, failedCount: 1 });
-    expect(secondRun).toEqual({ closed: 1, failedCount: 0 });
+    expect(firstRun).toMatchObject({ closed: 0, failedCount: 1 });
+    expect(secondRun).toMatchObject({ closed: 1, failedCount: 0 });
     expect(cancelled).toEqual([externalId, oldExternalId]);
     expect((await readSubscriptionRow(old.id)).status).toBe("cancelled");
+  });
+
+  describe("a full refund of a plan that is no longer active", () => {
+    it.each(["past_due", "cancelled"] as const)(
+      "stops the replaced recurrents when the refunded plan is %s",
+      async (status) => {
+        // Arrange: the new plan was paid, then stopped being active.
+        const userId = await seedUserWithBalance();
+        const old = await seedSubscriptionRow({
+          userId,
+          planId: plan.id,
+          status: "past_due",
+          boughtDaysAgo: 31,
+        });
+        const externalId = `sc_${randomUUID()}`;
+        const cancelled = stubProvider();
+        await deliver(
+          "pay",
+          payPayload({ userId, plan, externalId, transactionId: 14 })
+        );
+        await db
+          .update(userSubscription)
+          .set({ status })
+          .where(eq(userSubscription.externalSubscriptionId, externalId));
+
+        // Act
+        const code = await deliver("refund", refundPayload(userId, 14));
+        await closeSupersededSubscriptions();
+
+        // Assert
+        expect(code).toBe(0);
+        expect((await readSubscriptionRow(old.id)).status).toBe("cancelled");
+        expect(cancelled).toContain(old.externalSubscriptionId);
+        const statuses = (await readUserSubscriptions(userId)).map(
+          (row) => row.status
+        );
+        expect(statuses).toEqual(["cancelled", "cancelled"]);
+      }
+    );
+
+    it("leaves a newer plan in retry alone when an older one is refunded", async () => {
+      // Arrange
+      const userId = await seedUserWithBalance();
+      const externalId = `sc_${randomUUID()}`;
+      stubProvider();
+      await deliver(
+        "pay",
+        payPayload({
+          userId,
+          plan,
+          externalId,
+          transactionId: 15,
+          chargedAt: new Date(Date.now() - DAY_MS),
+        })
+      );
+      await db.update(userSubscription).set({ status: "cancelled" });
+      const newer = await seedSubscriptionRow({
+        userId,
+        planId: plan.id,
+        status: "past_due",
+        boughtDaysAgo: 0,
+      });
+
+      // Act
+      await deliver("refund", refundPayload(userId, 15));
+
+      // Assert
+      expect(await readSubscriptionRow(newer.id)).toEqual(newer);
+    });
   });
 
   describe("two purchases charged in the same second", () => {
@@ -437,7 +506,7 @@ describe("subscription lifecycle against a real database", () => {
       const run = await closeSupersededSubscriptions();
 
       // Assert
-      expect(run).toEqual({ closed: 1, failedCount: 0 });
+      expect(run).toMatchObject({ closed: 1, failedCount: 0 });
       expect(cancelled).toEqual([first]);
       const statuses = (await readUserSubscriptions(userId)).map(
         (row) => `${row.externalSubscriptionId}:${row.status}`

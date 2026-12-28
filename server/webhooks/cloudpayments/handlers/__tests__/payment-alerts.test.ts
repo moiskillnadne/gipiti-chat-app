@@ -6,6 +6,8 @@ import { creditTopupForIntent } from "@/server/modules/billing/balance";
 import { priceForCurrency } from "@/server/modules/billing/subscriptions";
 import { handlePayWebhook } from "@/server/webhooks/cloudpayments/handlers/pay";
 import { handleRecurrentWebhook } from "@/server/webhooks/cloudpayments/handlers/recurrent";
+import { handleRefundWebhook } from "@/server/webhooks/cloudpayments/handlers/refund";
+import { watchMoneyWebhook } from "@/server/webhooks/cloudpayments/payment-alerts";
 
 // Every `db.select()...limit()` call resolves the next queued row set.
 const { selectResults, dbMock } = vi.hoisted(() => {
@@ -16,13 +18,16 @@ const { selectResults, dbMock } = vi.hoisted(() => {
     limit: async () => queuedSelectResults.shift() ?? [],
   };
 
-  return {
-    selectResults: queuedSelectResults,
-    dbMock: {
-      select: () => selectChain,
-      update: () => ({ set: () => ({ where: () => Promise.resolve() }) }),
-    },
+  const mock = {
+    select: () => selectChain,
+    update: () => ({ set: () => ({ where: () => Promise.resolve() }) }),
+    execute: () => Promise.resolve(),
+    transaction: <Result>(
+      work: (executor: unknown) => Promise<Result>
+    ): Promise<Result> => work(mock),
   };
+
+  return { selectResults: queuedSelectResults, dbMock: mock };
 });
 
 vi.mock("@/server/db/connection", () => ({ db: dbMock }));
@@ -122,16 +127,7 @@ describe("a second payment of one top-up", () => {
   });
 });
 
-describe("a renewal that could not be credited", () => {
-  const renew = (recurrentId: string, accountId: string): Promise<Response> =>
-    handleRecurrentWebhook({
-      Id: recurrentId,
-      AccountId: accountId,
-      Status: "Active",
-      Amount: 100,
-      TransactionId: 0,
-    } as CloudPaymentsRecurrentWebhook);
-
+describe("a renewal that cannot be credited", () => {
   beforeEach(() => {
     selectResults.length = 0;
     vi.mocked(scheduleOpsAlert).mockReset();
@@ -139,25 +135,78 @@ describe("a renewal that could not be credited", () => {
     vi.spyOn(console, "error").mockReturnValue(undefined);
   });
 
-  it("is a separate case for each subscription, without an e-mail", async () => {
+  it("is refused, so that the route alerts and the provider repeats it", async () => {
     const row = {
       id: "row-1",
+      userId: USER_ID,
       subscriptionId: "plan-1",
       currencyCode: "RUB",
+      status: "active",
+      createdAt: new Date(0),
       lastPaymentDate: null,
       currentPeriodEnd: new Date(0),
     };
     const catalog = { billingPeriod: "monthly", billingPeriodCount: 1 };
-    selectResults.push([row], [catalog], [row], [catalog]);
+    // The row, no newer active one, the catalogue entry.
+    selectResults.push([row], [], [catalog]);
 
-    await renew("sc_1", "someone@example.test");
-    await renew("sc_2", USER_ID);
+    const response = await handleRecurrentWebhook({
+      Id: "sc_1",
+      AccountId: USER_ID,
+      Status: "Active",
+      Amount: 100,
+      TransactionId: 0,
+      SuccessfulTransactionsNumber: 1,
+    } as CloudPaymentsRecurrentWebhook);
 
-    expect(alerts().map((alert) => alert.dedupeId)).toEqual([
-      "renewal_without_price:sc_1",
-      "renewal_without_price:sc_2",
+    expect(await response.json()).toEqual({ code: 13 });
+    expect(scheduleOpsAlert).not.toHaveBeenCalled();
+  });
+});
+
+describe("a refund of a payment that is not recorded yet", () => {
+  const refund = (refundedAt: Date): Promise<Response> => {
+    const payload = {
+      TransactionId: 5,
+      PaymentTransactionId: 4,
+      Amount: 100,
+      DateTime: refundedAt.toISOString().slice(0, 19).replace("T", " "),
+    };
+
+    return watchMoneyWebhook("refund", payload, () =>
+      handleRefundWebhook(payload)
+    );
+  };
+
+  beforeEach(() => {
+    selectResults.length = 0;
+    vi.mocked(scheduleOpsAlert).mockReset();
+    vi.spyOn(console, "log").mockReturnValue(undefined);
+    vi.spyOn(console, "warn").mockReturnValue(undefined);
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+  });
+
+  it("alerts once a day while it asks for the refund again", async () => {
+    const response = await refund(new Date());
+
+    expect(await response.json()).toEqual({ code: 13 });
+    expect(alerts()).toEqual([
+      expect.objectContaining({
+        key: "payment-webhook-failed",
+        dedupeSeconds: 86_400,
+      }),
     ]);
-    expect(alerts()[0].details.recurrentId).toBe("sc_1");
-    expect(JSON.stringify(alerts())).not.toContain("example.test");
+  });
+
+  it("asks for a person once it is a day old", async () => {
+    const response = await refund(new Date(Date.now() - 2 * 86_400_000));
+
+    expect(await response.json()).toEqual({ code: 0 });
+    expect(alerts()).toEqual([
+      expect.objectContaining({
+        key: "payment-needs-reconciliation",
+        dedupeId: "refund_without_payment:5",
+      }),
+    ]);
   });
 });

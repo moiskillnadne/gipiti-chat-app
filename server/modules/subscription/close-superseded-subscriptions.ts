@@ -1,17 +1,37 @@
-import { and, eq, exists, gte, isNotNull, lte, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  gte,
+  isNotNull,
+  lte,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/server/db/connection";
 import { type UserSubscription, userSubscription } from "@/server/db/schema";
+import { CLOUDPAYMENTS_TIMEOUT_MS } from "@/server/integrations/cloudpayments/cloudpayments";
 import { lockSubscriptionOfUser } from "@/server/modules/subscription/queries/lock-subscription-of-user";
 import { stopProviderCharges } from "@/server/modules/subscription/stop-provider-charges";
 import { assignFreePlan } from "@/server/modules/subscription/subscription-init";
 
 const LOG_PREFIX = "[Cron:CleanupCancelled]";
 
+/** For all the provider calls of one run; well inside the route's `maxDuration`. */
+export const SUPERSEDED_TIME_BUDGET_MS = 200_000;
+
+/** A row costs at most two provider calls: the cancel and the status. */
+const ROW_WORST_CASE_MS = 2 * CLOUDPAYMENTS_TIMEOUT_MS;
+
 export type CloseSupersededResult = {
   closed: number;
   /** Rows left as they were; the next run picks them up again. */
   failedCount: number;
+  /** Rows not tried because the time budget ran out. */
+  deferredCount: number;
 };
 
 /**
@@ -51,7 +71,9 @@ const findSupersededRows = async (): Promise<UserSubscription[]> => {
           )
         )
       )
-    );
+    )
+    // Least recently tried first, so failing rows cannot starve the others.
+    .orderBy(asc(userSubscription.updatedAt));
 };
 
 /**
@@ -101,28 +123,55 @@ const closeRow = async (row: UserSubscription): Promise<void> => {
   });
 };
 
-/** Finish replacing the plans a new purchase left behind. */
-export const closeSupersededSubscriptions =
-  async (): Promise<CloseSupersededResult> => {
-    const rows = await findSupersededRows();
-    let closed = 0;
-    let failedCount = 0;
+/** Keeps the row for the next run, behind the rows not tried yet. */
+const markTried = async (row: UserSubscription): Promise<void> => {
+  await db
+    .update(userSubscription)
+    .set({ updatedAt: new Date() })
+    .where(eq(userSubscription.id, row.id));
+};
 
-    for (const row of rows) {
-      try {
-        await closeRow(row);
-        closed++;
-        console.log(
-          `${LOG_PREFIX} Closed replaced subscription ${row.id} of user ${row.userId}`
-        );
-      } catch (error) {
-        failedCount++;
-        console.error(
-          `${LOG_PREFIX} Failed to close replaced subscription ${row.id} of user ${row.userId}:`,
-          error
-        );
-      }
+/**
+ * Finish replacing the plans a new purchase left behind. The provider may hang,
+ * so the run stops while a whole row still fits in its time budget.
+ */
+export const closeSupersededSubscriptions = async ({
+  timeBudgetMs = SUPERSEDED_TIME_BUDGET_MS,
+}: {
+  timeBudgetMs?: number;
+} = {}): Promise<CloseSupersededResult> => {
+  const deadline = Date.now() + timeBudgetMs;
+  const rows = await findSupersededRows();
+  let closed = 0;
+  let failedCount = 0;
+
+  for (const row of rows) {
+    if (Date.now() + ROW_WORST_CASE_MS > deadline) {
+      break;
     }
 
-    return { closed, failedCount };
-  };
+    try {
+      await closeRow(row);
+      closed++;
+      console.log(
+        `${LOG_PREFIX} Closed replaced subscription ${row.id} of user ${row.userId}`
+      );
+    } catch (error) {
+      failedCount++;
+      console.error(
+        `${LOG_PREFIX} Failed to close replaced subscription ${row.id} of user ${row.userId}:`,
+        error
+      );
+      await markTried(row);
+    }
+  }
+
+  const deferredCount = rows.length - closed - failedCount;
+  if (deferredCount > 0) {
+    console.warn(
+      `${LOG_PREFIX} Out of time: ${deferredCount} replaced subscriptions left for the next run`
+    );
+  }
+
+  return { closed, failedCount, deferredCount };
+};

@@ -41,7 +41,10 @@ export type EndedPeriodsResult = {
   renewed: number;
   expired: number;
   balancesReset: number;
-  /** Rows left as they were; the next run picks them up again. */
+  /**
+   * Rows left as they were, which the next run picks up again, and renewals
+   * of a plan with no price.
+   */
   failedCount: number;
 };
 
@@ -210,7 +213,12 @@ export const processEndedPeriods = async (
         result.expired++;
       } else if (outcome !== "skipped") {
         result.renewed++;
-        result.balancesReset += outcome === "renewed" ? 1 : 0;
+        if (outcome === "renewed") {
+          result.balancesReset++;
+        } else {
+          // The period moved and the pool did not: a person has to look.
+          result.failedCount++;
+        }
       }
     } catch (error) {
       result.failedCount++;

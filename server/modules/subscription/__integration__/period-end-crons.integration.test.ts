@@ -158,9 +158,9 @@ describe("period-end crons against a real database", () => {
     const secondRun = await closeSupersededSubscriptions();
 
     // Assert
-    expect(firstRun).toEqual({ closed: 0, failedCount: 1 });
+    expect(firstRun).toMatchObject({ closed: 0, failedCount: 1 });
     expect(oldAfterFailure.status).toBe("past_due");
-    expect(secondRun).toEqual({ closed: 1, failedCount: 0 });
+    expect(secondRun).toMatchObject({ closed: 1, failedCount: 0 });
     expect(cancelled).toEqual([externalId]);
     expect((await readSubscriptionRow(old.id)).status).toBe("cancelled");
     expect(await readSubscriptionRow(current.id)).toEqual(current);
@@ -177,8 +177,28 @@ describe("period-end crons against a real database", () => {
     const result = await closeSupersededSubscriptions();
 
     // Assert
-    expect(result).toEqual({ closed: 0, failedCount: 0 });
+    expect(result).toMatchObject({ closed: 0, failedCount: 0 });
     expect(cancelled).toEqual([]);
+  });
+
+  it("leaves the rows it has no time for to the next run", async () => {
+    // Arrange
+    const userId = await seedSubscriber();
+    const old = await seedSubscriptionRow({
+      userId,
+      planId: plan.id,
+      status: "past_due",
+    });
+    await seedSubscriptionRow({ userId, planId: plan.id, boughtDaysAgo: 0 });
+    const cancelled = stubProvider();
+
+    // Act
+    const result = await closeSupersededSubscriptions({ timeBudgetMs: 1000 });
+
+    // Assert
+    expect(result).toEqual({ closed: 0, failedCount: 0, deferredCount: 1 });
+    expect(cancelled).toEqual([]);
+    expect((await readSubscriptionRow(old.id)).status).toBe("past_due");
   });
 
   it("a user's cancel stops the replaced recurrent and the new one", async () => {

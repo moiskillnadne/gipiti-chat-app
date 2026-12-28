@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { majorToMinorUnits } from "@/lib/billing/money";
 import { db } from "@/server/db/connection";
 import {
@@ -14,7 +14,10 @@ import { parseProviderDate } from "@/server/modules/subscription/charge-dates";
 import { lockSubscriptionOfUser } from "@/server/modules/subscription/queries/lock-subscription-of-user";
 import { retireReplacedSubscriptions } from "@/server/modules/subscription/queries/retire-replaced-subscriptions";
 import { toLogSafePayload } from "@/server/webhooks/cloudpayments/log-safe-payload";
-import { alertPaymentProblem } from "@/server/webhooks/cloudpayments/payment-alerts";
+import {
+  alertOncePerDay,
+  alertPaymentProblem,
+} from "@/server/webhooks/cloudpayments/payment-alerts";
 
 import { toNumber, toTransactionId } from "./utils";
 
@@ -125,7 +128,13 @@ export async function handleRefundWebhook(
     }
 
     // Runs on duplicates too, so a retry finishes a close that failed midway.
-    if (intent.kind === "subscription" && result.isFullyRefunded) {
+    // A charge that was never credited takes no plan back with it.
+    const isPlanTakenBack =
+      intent.kind === "subscription" &&
+      result.isFullyRefunded &&
+      !intent.metadata?.isNotCredited;
+
+    if (isPlanTakenBack) {
       await closeRefundedSubscription(intent);
     }
 
@@ -165,7 +174,7 @@ function answerUnknownPayment({
     console.warn(
       `${LOG_PREFIX} No payment intent yet for ${details}. Asking for the refund again.`
     );
-    return Response.json({ code: 13 });
+    return alertOncePerDay(Response.json({ code: 13 }));
   }
 
   console.error(
@@ -184,7 +193,9 @@ function answerUnknownPayment({
 /**
  * Stop the subscription a fully refunded payment belongs to: cancel the
  * CloudPayments recurrent (so it is never charged again) and end access now
- * rather than at period end. No-op when it is no longer active.
+ * rather than at period end. The plans it had replaced, whose recurrents are
+ * not stopped yet, are handed to the cron, also when its own row is already
+ * closed.
  */
 async function closeRefundedSubscription(intent: PaymentIntent): Promise<void> {
   const subscriptionMatch = intent.externalSubscriptionId
@@ -206,39 +217,52 @@ async function closeRefundedSubscription(intent: PaymentIntent): Promise<void> {
     return;
   }
 
-  const [activeSubscription] = await db
+  const [refunded] = await db
     .select()
     .from(userSubscription)
-    .where(
-      and(
-        eq(userSubscription.userId, intent.userId),
-        eq(userSubscription.status, "active"),
-        subscriptionMatch
-      )
+    .where(and(eq(userSubscription.userId, intent.userId), subscriptionMatch))
+    .orderBy(
+      desc(eq(userSubscription.status, "active")),
+      desc(userSubscription.createdAt)
     )
     .limit(1);
 
-  if (!activeSubscription) {
+  // Matched by the plan alone, only the `active` row is surely the paid one.
+  const isUnsure =
+    !intent.externalSubscriptionId && refunded?.status !== "active";
+
+  if (!refunded || isUnsure) {
     console.log(
-      `${LOG_PREFIX} No active subscription to close for user ${intent.userId}`
+      `${LOG_PREFIX} No subscription to close for user ${intent.userId}`
     );
     return;
   }
 
-  if (activeSubscription.externalSubscriptionId) {
-    await cancelRecurrent(activeSubscription.externalSubscriptionId);
+  const isLive = refunded.status === "active" || refunded.status === "past_due";
+
+  if (isLive && refunded.externalSubscriptionId) {
+    await cancelRecurrent(refunded.externalSubscriptionId);
   }
 
   const now = new Date();
 
-  // One transaction: a retry that finds nothing `active` marks nothing.
+  // One transaction, so a retry finds either both done or neither.
   await db.transaction(async (tx) => {
     await lockSubscriptionOfUser({ userId: intent.userId }, tx);
 
     await retireReplacedSubscriptions(
-      { userId: intent.userId, exceptRowId: activeSubscription.id, now },
+      {
+        userId: intent.userId,
+        exceptRowId: refunded.id,
+        boughtUntil: refunded.createdAt,
+        now,
+      },
       tx
     );
+
+    if (!isLive) {
+      return;
+    }
 
     await tx
       .update(userSubscription)
@@ -251,14 +275,14 @@ async function closeRefundedSubscription(intent: PaymentIntent): Promise<void> {
       })
       .where(
         and(
-          eq(userSubscription.id, activeSubscription.id),
-          eq(userSubscription.status, "active")
+          eq(userSubscription.id, refunded.id),
+          inArray(userSubscription.status, ["active", "past_due"])
         )
       );
   });
 
   console.log(
-    `${LOG_PREFIX} Subscription ${activeSubscription.id} of user ${intent.userId} cancelled after full refund`
+    `${LOG_PREFIX} Subscription ${refunded.id} of user ${intent.userId} closed after full refund`
   );
 }
 

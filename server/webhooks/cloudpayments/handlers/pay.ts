@@ -266,6 +266,13 @@ export async function handlePayWebhook(
       console.error(
         `[CloudPayments:Pay] CRITICAL charge of a replaced plan ${planName} (transaction ${transactionId}, user ${AccountId}). Nothing credited. Refund it manually.`
       );
+      alertPaymentProblem({
+        problem: "replaced_plan_charged",
+        title: "Списание по старой подписке не зачислено: верните деньги",
+        transactionId,
+        recurrentId: SubscriptionId,
+        userId: AccountId,
+      });
     }
 
     if (SubscriptionId && shouldStopRecurrent) {
@@ -311,6 +318,13 @@ const stopUnwantedRecurrent = async (
     console.error(
       `[CloudPayments:Pay] CRITICAL could not stop the recurrent ${externalSubscriptionId} of a closed or cancelled subscription (user ${userId}): ${provider.kind}. Cancel it in the back office.`
     );
+    alertPaymentProblem({
+      problem: "recurrent_not_cancelled",
+      title:
+        "Автосписание закрытой подписки не отключилось: отмените его в CloudPayments",
+      recurrentId: externalSubscriptionId,
+      userId,
+    });
   }
 };
 

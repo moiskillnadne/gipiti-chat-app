@@ -11,8 +11,8 @@ of them, including the ones not sent.
 A message goes to Telegram when both variables below are set. Otherwise, or when Telegram fails,
 it is an e-mail to `emailConfig.forwardTo` (the support mailbox).
 
-At most one message per problem and case in an hour (a refused or missing exchange rate: in a
-day), and at most 10 per kind of problem (`key`) in an hour. The tenth says that the list may be
+At most one message per problem and case in an hour (a refused or missing exchange rate, and a
+refund that is asked for again because its payment is not recorded yet: in a day), and at most 10 per kind of problem (`key`) in an hour. The tenth says that the list may be
 incomplete. The counters are in Redis; without Redis each server instance counts on its own.
 
 A delivery that fails is tried once more after a second. If that fails too, the claim is given
@@ -25,8 +25,8 @@ Besides the weekly heartbeat (below):
 
 | `key` | When |
 | --- | --- |
-| `payment-webhook-failed` | CloudPayments `pay`, `recurrent` or `refund` was answered with a non-zero code or threw |
-| `payment-needs-reconciliation` | The notification was accepted but money needs a person: balance not credited, amount mismatch, refund not applied, recurrent not cancelled |
+| `payment-webhook-failed` | CloudPayments `pay`, `recurrent` or `refund` was answered with a non-zero code or threw. Nothing was written; the provider repeats the notification. Includes a renewal of a plan with no price, and a refund under a day old whose payment is not recorded yet |
+| `payment-needs-reconciliation` | The notification was accepted but money needs a person: a charge of a replaced plan (not credited, refund it), a test plan paid by a non-tester, amount mismatch, a top-up paid twice, a refund not applied (also one whose payment is still unknown after a day), recurrent not cancelled |
 | `cron-failed` | A route under `app/api/cron/` threw, or reported `failedCount` above zero |
 | `fx-rate-jump` | A fetched rate differs by more than 20% from the last one (rejected, or taken when the last one is over 24 h old) |
 | `fx-rate-missing` | The source's answer lacks an active currency |
