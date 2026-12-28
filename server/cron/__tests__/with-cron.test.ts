@@ -1,22 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CronFailureError, withCron } from "@/server/cron/with-cron";
-import {
-  scheduleOpsAlert,
-  sendOpsAlert,
-} from "@/server/modules/alerts/send-ops-alert";
+import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 
 vi.mock("@/server/modules/alerts/send-ops-alert", () => ({
   scheduleOpsAlert: vi.fn(),
-  sendOpsAlert: vi.fn(),
 }));
 
 const call = (
   handler: (request: Request) => Promise<Response>,
-  { secret = "cron-secret", query = "" } = {}
+  { secret = "cron-secret" } = {}
 ): Promise<Response> =>
   handler(
-    new Request(`https://example.test/api/cron/job${query}`, {
+    new Request("https://example.test/api/cron/job", {
       headers: { authorization: `Bearer ${secret}` },
     })
   );
@@ -25,7 +21,6 @@ describe("withCron", () => {
   beforeEach(() => {
     vi.stubEnv("CRON_SECRET", "cron-secret");
     vi.mocked(scheduleOpsAlert).mockReset();
-    vi.mocked(sendOpsAlert).mockReset().mockResolvedValue("email");
     vi.spyOn(console, "log").mockReturnValue(undefined);
     vi.spyOn(console, "error").mockReturnValue(undefined);
   });
@@ -98,17 +93,5 @@ describe("withCron", () => {
         details: expect.objectContaining({ reason: "timeout" }),
       })
     );
-  });
-
-  it("sends a test alert instead of running the job for ?test=1", async () => {
-    const run = vi.fn();
-
-    const response = await call(withCron({ name: "job", run }), {
-      query: "?test=1",
-    });
-
-    expect(await response.json()).toEqual({ outcome: "email" });
-    expect(sendOpsAlert).toHaveBeenCalledOnce();
-    expect(run).not.toHaveBeenCalled();
   });
 });

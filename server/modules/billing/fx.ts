@@ -75,7 +75,8 @@ export async function getCurrencyPricing(
   return { minorUnits, fxRate: rate };
 }
 
-const getLatestStoredRate = async (
+/** The newest stored rate of a currency with the time it was fetched. */
+export const getLatestStoredRate = async (
   quoteCurrency: string
 ): Promise<StoredRate | null> => {
   const [row] = await db

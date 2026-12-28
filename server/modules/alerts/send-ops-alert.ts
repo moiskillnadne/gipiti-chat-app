@@ -1,13 +1,13 @@
 import { waitUntil } from "@vercel/functions";
 
 import { isProductionDeployment } from "@/server/env";
-import { deliverOpsAlert, type OpsAlertChannel } from "./deliver-ops-alert";
+import {
+  deliverOpsAlertWithRetry,
+  type OpsAlertChannel,
+} from "./deliver-ops-alert";
 import { formatOpsAlert, toSafeDetails } from "./format-ops-alert";
 import type { OpsAlert } from "./ops-alert";
 import { takeAlertSlot } from "./ops-alert-limiter";
-
-/** How long to wait before the one retry of a delivery. */
-export const DELIVERY_RETRY_DELAY_MS = 1000;
 
 export type OpsAlertOutcome =
   | OpsAlertChannel
@@ -43,14 +43,7 @@ export const sendOpsAlert = async (
       return "suppressed";
     }
 
-    const content = formatOpsAlert(alert, slot);
-    let channel = await deliverOpsAlert(content);
-    if (!channel) {
-      await new Promise((resolve) =>
-        setTimeout(resolve, DELIVERY_RETRY_DELAY_MS)
-      );
-      channel = await deliverOpsAlert(content);
-    }
+    const channel = await deliverOpsAlertWithRetry(formatOpsAlert(alert, slot));
     if (channel) {
       return channel;
     }
