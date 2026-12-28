@@ -1,11 +1,18 @@
+import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { minorToMajorUnits } from "@/lib/billing/money";
 import { db } from "@/server/db/connection";
 import { subscription, userSubscription } from "@/server/db/schema";
+import { OutboundTimeoutError } from "@/server/http/fetch-with-deadline";
 import {
   createSubscription,
+  findSubscriptions,
   getSubscription,
 } from "@/server/integrations/cloudpayments/cloudpayments";
+import type {
+  CloudPaymentsSubscription,
+  CreateSubscriptionParams,
+} from "@/server/integrations/cloudpayments/cloudpayments-types";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import {
   getActiveStatusSubscription,
@@ -41,12 +48,62 @@ async function clearCancellationFlags(rowId: string): Promise<void> {
     .where(eq(userSubscription.id, rowId));
 }
 
+/** Point the row at its recurrent and drop the cancellation flags. */
+async function attachRecurrent(
+  rowId: string,
+  externalSubscriptionId: string
+): Promise<void> {
+  await db
+    .update(userSubscription)
+    .set({
+      externalSubscriptionId,
+      cancelAtPeriodEnd: false,
+      cancelledAt: null,
+      updatedAt: new Date(),
+    })
+    .where(eq(userSubscription.id, rowId));
+}
+
+/**
+ * A recurrent an earlier resume created without us hearing the answer: active,
+ * with the same first charge date and price.
+ */
+async function findCreatedRecurrent({
+  accountId,
+  startDate,
+  amount,
+  currency,
+}: CreateSubscriptionParams): Promise<CloudPaymentsSubscription | undefined> {
+  const response = await findSubscriptions(accountId);
+  const recurrents = response.Success ? (response.Model ?? []) : [];
+
+  return recurrents.find(
+    (recurrent) =>
+      recurrent.Status === "Active" &&
+      recurrent.StartDateIso?.slice(0, startDate.length) === startDate &&
+      recurrent.Amount === amount &&
+      recurrent.Currency === currency
+  );
+}
+
+/** The same for every attempt to make the same recurrent, and only for those. */
+const createRequestId = (
+  row: { id: string; externalSubscriptionId: string | null },
+  params: CreateSubscriptionParams
+): string =>
+  createHash("sha256")
+    .update(JSON.stringify([row.id, row.externalSubscriptionId, params]))
+    .digest("hex");
+
 /**
  * Re-enables auto-renewal for a soft-cancelled subscription. CloudPayments
  * subscriptions cannot be reactivated after cancellation, so a new recurring
  * subscription is created from the stored card token with its first charge
  * at the current period boundary. The renewal then flows through the regular
  * `pay`/`recurrent` webhooks, which resolve the row by the new external id.
+ *
+ * A second try is safe after a create whose answer was lost: the recurrent it
+ * made is looked up first, and the create carries an idempotency id.
  */
 export async function resumeSubscription(
   userId: string
@@ -73,7 +130,17 @@ export async function resumeSubscription(
         await clearCancellationFlags(row.id);
         return { outcome: "flags_cleared" };
       }
-    } catch {
+    } catch (error) {
+      // A silent provider says nothing about the recurrent: it may still be
+      // active, and a second one would charge the card twice.
+      if (error instanceof OutboundTimeoutError) {
+        console.error("Resume subscription: provider did not answer", {
+          userId,
+          externalSubscriptionId: row.externalSubscriptionId,
+          error,
+        });
+        return { outcome: "cp_failed" };
+      }
       // CP lookup failed — fall through to creating a fresh subscription.
     }
   }
@@ -111,18 +178,33 @@ export async function resumeSubscription(
   // CloudPayments expects a UTC datetime without timezone suffix.
   const startDate = row.currentPeriodEnd.toISOString().slice(0, 19);
 
+  const params: CreateSubscriptionParams = {
+    token: row.cardToken,
+    accountId: userId,
+    description: `Подписка ${catalog.displayName ?? catalog.code}`,
+    email: userRecord.email,
+    amount: minorToMajorUnits(priceMinor, minorUnits),
+    currency: row.currencyCode,
+    requireConfirmation: false,
+    startDate,
+    interval,
+    period,
+  };
+
   try {
+    const created = await findCreatedRecurrent(params);
+    if (created) {
+      await attachRecurrent(row.id, created.Id);
+      console.log("Subscription resumed with an existing recurrent:", {
+        userId,
+        externalSubscriptionId: created.Id,
+      });
+      return { outcome: "resumed" };
+    }
+
     const response = await createSubscription({
-      token: row.cardToken,
-      accountId: userId,
-      description: `Подписка ${catalog.displayName ?? catalog.code}`,
-      email: userRecord.email,
-      amount: minorToMajorUnits(priceMinor, minorUnits),
-      currency: row.currencyCode,
-      requireConfirmation: false,
-      startDate,
-      interval,
-      period,
+      ...params,
+      requestId: createRequestId(row, params),
     });
 
     if (!(response.Success && response.Model?.Id)) {
@@ -140,15 +222,7 @@ export async function resumeSubscription(
       startDateIso: response.Model.StartDateIso,
     });
 
-    await db
-      .update(userSubscription)
-      .set({
-        externalSubscriptionId: response.Model.Id,
-        cancelAtPeriodEnd: false,
-        cancelledAt: null,
-        updatedAt: new Date(),
-      })
-      .where(eq(userSubscription.id, row.id));
+    await attachRecurrent(row.id, response.Model.Id);
 
     return { outcome: "resumed" };
   } catch (error) {

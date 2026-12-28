@@ -1,3 +1,5 @@
+import { fetchWithDeadline } from "@/server/http/fetch-with-deadline";
+
 import {
   CLOUDPAYMENTS_API_URL,
   getCloudPaymentsConfig,
@@ -7,6 +9,12 @@ import type {
   CloudPaymentsSubscription,
   CreateSubscriptionParams,
 } from "./cloudpayments-types";
+
+/**
+ * The provider answers in a second or two. Short enough that two calls in a
+ * row fit inside the webhook route's `maxDuration` (25 s).
+ */
+export const CLOUDPAYMENTS_TIMEOUT_MS = 10_000;
 
 function getAuthHeader(): string {
   const config = getCloudPaymentsConfig();
@@ -18,28 +26,60 @@ function getAuthHeader(): string {
 
 async function cloudPaymentsRequest<T>(
   endpoint: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  requestId?: string
 ): Promise<CloudPaymentsApiResponse<T>> {
-  const response = await fetch(`${CLOUDPAYMENTS_API_URL}${endpoint}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: getAuthHeader(),
+  return await fetchWithDeadline({
+    url: `${CLOUDPAYMENTS_API_URL}${endpoint}`,
+    operation: `CloudPayments ${endpoint}`,
+    timeoutMs: CLOUDPAYMENTS_TIMEOUT_MS,
+    init: {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: getAuthHeader(),
+        // Idempotency: the provider keeps the answer of an id for an hour.
+        ...(requestId ? { "X-Request-ID": requestId } : {}),
+      },
+      body: JSON.stringify(body),
     },
-    body: JSON.stringify(body),
+    read: async (response) => {
+      if (!response.ok) {
+        throw new Error(`CloudPayments API error: ${response.status}`);
+      }
+
+      return await response.json();
+    },
   });
+}
 
-  if (!response.ok) {
-    throw new Error(`CloudPayments API error: ${response.status}`);
+/**
+ * A call that changes something at the provider. When it fails without an
+ * answer (a time limit, a lost connection), nobody knows whether the change
+ * was applied: it is logged as unknown and thrown, never read as success.
+ */
+async function cloudPaymentsWrite<T>(
+  endpoint: string,
+  body: Record<string, unknown>,
+  requestId?: string
+): Promise<CloudPaymentsApiResponse<T>> {
+  try {
+    return await cloudPaymentsRequest<T>(endpoint, body, requestId);
+  } catch (error) {
+    console.error("[CloudPayments] write outcome unknown", {
+      operation: endpoint,
+      subscriptionId: body.Id,
+      accountId: body.AccountId,
+      error,
+    });
+    throw error;
   }
-
-  return response.json();
 }
 
 export async function createSubscription(
   params: CreateSubscriptionParams
 ): Promise<CloudPaymentsApiResponse<CloudPaymentsSubscription>> {
-  return await cloudPaymentsRequest<CloudPaymentsSubscription>(
+  return await cloudPaymentsWrite<CloudPaymentsSubscription>(
     "/subscriptions/create",
     {
       Token: params.token,
@@ -54,7 +94,8 @@ export async function createSubscription(
       Period: params.period,
       MaxPeriods: params.maxPeriods,
       CustomerReceipt: params.customerReceipt,
-    }
+    },
+    params.requestId
   );
 }
 
@@ -91,7 +132,7 @@ export async function updateSubscription(
     maxPeriods?: number;
   }
 ): Promise<CloudPaymentsApiResponse<CloudPaymentsSubscription>> {
-  return await cloudPaymentsRequest<CloudPaymentsSubscription>(
+  return await cloudPaymentsWrite<CloudPaymentsSubscription>(
     "/subscriptions/update",
     {
       Id: subscriptionId,
@@ -110,7 +151,7 @@ export async function updateSubscription(
 export async function cancelSubscription(
   subscriptionId: string
 ): Promise<CloudPaymentsApiResponse<null>> {
-  return await cloudPaymentsRequest<null>("/subscriptions/cancel", {
+  return await cloudPaymentsWrite<null>("/subscriptions/cancel", {
     Id: subscriptionId,
   });
 }
@@ -131,7 +172,7 @@ export async function chargeByToken(params: {
     Status: string;
   }>
 > {
-  return await cloudPaymentsRequest("/payments/tokens/charge", {
+  return await cloudPaymentsWrite("/payments/tokens/charge", {
     Amount: params.amount,
     Currency: params.currency,
     AccountId: params.accountId,
@@ -145,7 +186,7 @@ export async function chargeByToken(params: {
 export async function voidPayment(params: {
   transactionId: number;
 }): Promise<CloudPaymentsApiResponse<null>> {
-  return await cloudPaymentsRequest<null>("/payments/void", {
+  return await cloudPaymentsWrite<null>("/payments/void", {
     TransactionId: params.transactionId,
   });
 }

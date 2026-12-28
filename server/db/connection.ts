@@ -12,8 +12,17 @@ import {
 } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
+/**
+ * Seconds to open a connection (the driver's default is 30), below the
+ * shortest route limit that reads the database. No `statement_timeout`: Neon's
+ * pooled endpoint (PgBouncer, transaction mode) refuses startup parameters.
+ */
+const CONNECT_TIMEOUT_SECONDS = 10;
+
 // biome-ignore lint: Forbidden non-null assertion.
-const client = postgres(process.env.POSTGRES_URL!);
+const client = postgres(process.env.POSTGRES_URL!, {
+  connect_timeout: CONNECT_TIMEOUT_SECONDS,
+});
 export const db = drizzle(client);
 
 /**

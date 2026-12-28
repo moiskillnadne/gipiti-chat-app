@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { fetchWithDeadline } from "@/server/http/fetch-with-deadline";
 import {
   emailConfig,
   resend,
@@ -70,30 +71,35 @@ function verifyWebhook(
   }
 }
 
+const ATTACHMENT_TIMEOUT_MS = 20_000;
+
 async function fetchAttachmentContent(
   emailId: string,
   attachmentId: string
 ): Promise<string | null> {
   try {
-    const response = await fetch(
-      `https://api.resend.com/emails/${emailId}/attachments/${attachmentId}`,
-      {
+    return await fetchWithDeadline({
+      url: `https://api.resend.com/emails/${emailId}/attachments/${attachmentId}`,
+      operation: "Resend attachment",
+      timeoutMs: ATTACHMENT_TIMEOUT_MS,
+      init: {
         headers: {
           Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
         },
-      }
-    );
+      },
+      read: async (response) => {
+        if (!response.ok) {
+          console.error(
+            `[ResendWebhook] Failed to fetch attachment ${attachmentId}:`,
+            response.status
+          );
+          return null;
+        }
 
-    if (!response.ok) {
-      console.error(
-        `[ResendWebhook] Failed to fetch attachment ${attachmentId}:`,
-        response.status
-      );
-      return null;
-    }
-
-    const arrayBuffer = await response.arrayBuffer();
-    return Buffer.from(arrayBuffer).toString("base64");
+        const arrayBuffer = await response.arrayBuffer();
+        return Buffer.from(arrayBuffer).toString("base64");
+      },
+    });
   } catch (error) {
     console.error(
       `[ResendWebhook] Error fetching attachment ${attachmentId}:`,
