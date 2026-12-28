@@ -67,6 +67,32 @@ test.describe("Message rendering", () => {
     ).toBeVisible();
   });
 
+  test("keeps the diagram's proportions on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openAnswer(
+      page,
+      "```mermaid\nsequenceDiagram\n  A->>B: Вопрос\n  B-->>C: Запрос\n```"
+    );
+    const frame = page.locator('[aria-label="Mermaid chart"] iframe');
+    await expect(frame).toBeVisible();
+
+    const measured = await frame.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const [width, height] = (element as HTMLElement).style.aspectRatio
+        .split("/")
+        .map(Number);
+      return {
+        height: rect.height,
+        expected: (rect.width * height) / width,
+        unscaledWidth: width,
+        width: rect.width,
+      };
+    });
+
+    expect(measured.width).toBeLessThan(measured.unscaledWidth);
+    expect(Math.abs(measured.height - measured.expected)).toBeLessThan(1);
+  });
+
   test("keeps a formula inside its own box", async ({ page }) => {
     const box = "\\phantom{\\rule{20em}{10em}}";
     await openAnswer(

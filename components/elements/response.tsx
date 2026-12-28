@@ -9,6 +9,7 @@ import {
 } from "@/contexts/external-images-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
+import { fitDiagramFrames } from "./diagram-frames";
 import { hideReasoning } from "./hide-reasoning";
 import { useMediaLightbox } from "./media-lightbox-provider";
 import {
@@ -213,6 +214,10 @@ export const Response = memo(
       rehypePlugins = NO_DIAGRAM_REHYPE_PLUGINS;
     }
 
+    const text =
+      typeof children === "string" ? hideReasoning(children) : children;
+    const hasDiagram = typeof text === "string" && text.includes("mermaid");
+
     return (
       <Streamdown
         className={cn(
@@ -230,10 +235,12 @@ export const Response = memo(
         defaultOrigin="https://app"
         {...props}
         mermaidConfig={MERMAID_CONFIG}
+        // Streamdown hands it on to its root element.
+        {...(hasDiagram && { ref: fitDiagramFrames })}
         rehypePlugins={rehypePlugins}
         remarkPlugins={MESSAGE_REMARK_PLUGINS}
       >
-        {typeof children === "string" ? hideReasoning(children) : children}
+        {text}
       </Streamdown>
     );
   },
