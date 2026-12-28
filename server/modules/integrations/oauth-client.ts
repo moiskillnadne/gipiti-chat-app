@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod/v4";
-import type { IntegrationProvider } from "@/server/modules/integrations/catalog";
+import type { OAuthProvider } from "@/server/modules/integrations/catalog";
 import {
   getGoogleClient,
   getRedirectUri,
@@ -307,10 +307,10 @@ const registerClient = async ({
 };
 
 const resolveClient = async (
-  provider: IntegrationProvider
+  provider: OAuthProvider
 ): Promise<{ server: AuthorizationServer; client: OAuthClient }> => {
-  const { oauth } = provider;
-  if (oauth.kind === "google") {
+  const { auth } = provider;
+  if (auth.kind === "google") {
     const client = getGoogleClient();
     if (!client) {
       throw new OAuthRequestError(
@@ -321,36 +321,36 @@ const resolveClient = async (
     return { server: GOOGLE_SERVER, client };
   }
   const { server, registrationEndpoint, supportedAuthMethods } =
-    await discoverServer(oauth);
+    await discoverServer(auth);
 
   return {
     server,
     client: await registerClient({
       registrationEndpoint,
       supportedAuthMethods,
-      scopes: oauth.scopes,
+      scopes: auth.scopes,
     }),
   };
 };
 
 /** RFC 8707: which server the token is for. Google does not take it. */
 const resourceParam = ({
-  oauth,
+  auth,
   serverUrl,
-}: IntegrationProvider): Record<string, string> =>
-  oauth.kind === "google" ? {} : { resource: oauth.resource ?? serverUrl };
+}: OAuthProvider): Record<string, string> =>
+  auth.kind === "google" ? {} : { resource: auth.resource ?? serverUrl };
 
 /** Everything needed to send the user to the service's consent screen. */
 export const beginOAuthFlow = async (
-  provider: IntegrationProvider
+  provider: OAuthProvider
 ): Promise<{ authorizationUrl: string; state: string; flow: OAuthFlow }> => {
   const { server, client } = await resolveClient(provider);
   const state = randomToken();
   const codeVerifier = randomToken();
-  const isGoogle = provider.oauth.kind === "google";
+  const isGoogle = provider.auth.kind === "google";
   const scopes = isGoogle
-    ? [...provider.oauth.scopes, ...GOOGLE_IDENTITY_SCOPES]
-    : provider.oauth.scopes;
+    ? [...provider.auth.scopes, ...GOOGLE_IDENTITY_SCOPES]
+    : provider.auth.scopes;
 
   const url = new URL(server.authorizationEndpoint);
   const params: Record<string, string> = {
@@ -441,7 +441,7 @@ const requestTokens = async (
 };
 
 export const exchangeCode = (
-  provider: IntegrationProvider,
+  provider: OAuthProvider,
   flow: OAuthFlow,
   code: string
 ): Promise<TokenSet> =>
@@ -454,7 +454,7 @@ export const exchangeCode = (
   });
 
 export const refreshTokens = (
-  provider: IntegrationProvider,
+  provider: OAuthProvider,
   {
     tokenEndpoint,
     client,

@@ -19,7 +19,7 @@ const mayRevoke = async ({
   userId,
   provider,
 }: IntegrationConnection): Promise<boolean> => {
-  if (getIntegrationProvider(provider).oauth.kind !== "google") {
+  if (getIntegrationProvider(provider).auth.kind !== "google") {
     return true;
   }
   const connections = await listConnectionsOfUser(userId);
@@ -27,7 +27,7 @@ const mayRevoke = async ({
   return !connections.some(
     (other) =>
       other.provider !== provider &&
-      getIntegrationProvider(other.provider).oauth.kind === "google"
+      getIntegrationProvider(other.provider).auth.kind === "google"
   );
 };
 
@@ -38,8 +38,16 @@ const revokeAccess = async (
     if (!(await mayRevoke(connection))) {
       return;
     }
+    const credentials = openCredentials(
+      connection.sealedCredentials,
+      connection
+    );
+    // A pasted token is the user's own: only our copy of it is deleted.
+    if (credentials.kind === "token") {
+      return;
+    }
     const { client, revocationEndpoint, refreshToken, accessToken } =
-      openCredentials(connection.sealedCredentials, connection);
+      credentials;
     if (revocationEndpoint) {
       await revokeToken({
         revocationEndpoint,

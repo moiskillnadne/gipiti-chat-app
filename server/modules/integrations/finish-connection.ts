@@ -1,7 +1,9 @@
 import {
   getIntegrationProvider,
-  type IntegrationProvider,
   type IntegrationProviderId,
+  isOAuthProvider,
+  type OAuthProvider,
+  toMcpTarget,
 } from "@/server/modules/integrations/catalog";
 import { sealCredentials } from "@/server/modules/integrations/credentials";
 import { toIntegrationError } from "@/server/modules/integrations/integration-error";
@@ -42,12 +44,12 @@ export type CallbackParams = {
 
 /** Google lets the user untick a scope; Linear names other scopes than asked. */
 const hasMissingScopes = (
-  { oauth }: IntegrationProvider,
+  { auth }: OAuthProvider,
   { grantedScopes }: TokenSet
 ): boolean =>
-  oauth.kind === "google" &&
+  auth.kind === "google" &&
   grantedScopes !== null &&
-  oauth.scopes.some((scope) => !grantedScopes.includes(scope));
+  auth.scopes.some((scope) => !grantedScopes.includes(scope));
 
 /**
  * The user is back from the consent screen: exchange the code, check that the
@@ -78,11 +80,11 @@ export const finishConnection = async (
     );
   }
 
-  if (!enabledProviders.has(providerId)) {
+  const provider = getIntegrationProvider(providerId);
+  if (!(enabledProviders.has(providerId) && isOAuthProvider(provider))) {
     return fail("service_unavailable");
   }
 
-  const provider = getIntegrationProvider(providerId);
   const flow = openOAuthFlow(sealedPayload, stateHash);
   // RFC 9207: an answer of another authorization server is not ours.
   if (issuer !== null && issuer !== flow.server.issuer) {
@@ -94,10 +96,9 @@ export const finishConnection = async (
     if (hasMissingScopes(provider, tokens)) {
       return fail("missing_permissions");
     }
-    const definitions = await listMcpTools({
-      serverUrl: provider.serverUrl,
-      accessToken: tokens.accessToken,
-    });
+    const definitions = await listMcpTools(
+      toMcpTarget(provider, tokens.accessToken)
+    );
     await replaceConnection({
       userId,
       provider: providerId,

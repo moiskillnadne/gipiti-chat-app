@@ -133,8 +133,9 @@ its id on the first message, `history.replaceState`) is not a page view
 - Webvisor records page text by default. `ym-hide-content` hides an element with
   all its children: it is on the memory fact row, both fact editors, the add
   form and the form for a missing service on «Интеграции» (with its thank-you,
-  which repeats the typed name); the text fields of these forms also carry
-  `ym-disable-keys` (no keystrokes).
+  which repeats the typed name) and the form for an access token of a service
+  there; the text fields of these forms also carry `ym-disable-keys` (no
+  keystrokes).
 - `setUserID` sends the internal user UUID to Metrika, which ties Webvisor
   recordings and goals to that id.
 

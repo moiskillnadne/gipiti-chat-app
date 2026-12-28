@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getIntegrationProvider } from "@/server/modules/integrations/catalog";
+import {
+  getIntegrationProvider,
+  type IntegrationProviderId,
+  isOAuthProvider,
+  type OAuthProvider,
+} from "@/server/modules/integrations/catalog";
 import {
   beginOAuthFlow,
   exchangeCode,
@@ -32,6 +37,14 @@ const METADATA = {
   token_endpoint_auth_methods_supported: AUTH_METHODS.linear,
 };
 
+const getOAuthProvider = (id: IntegrationProviderId): OAuthProvider => {
+  const provider = getIntegrationProvider(id);
+  if (!isOAuthProvider(provider)) {
+    throw new Error(`${id} has no consent screen`);
+  }
+  return provider;
+};
+
 const answer = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status });
 
@@ -52,7 +65,7 @@ afterEach(() => {
 describe("beginOAuthFlow", () => {
   it("sends a Google user to a consent that gives a refresh token", async () => {
     const { authorizationUrl, state, flow } = await beginOAuthFlow(
-      getIntegrationProvider("gmail")
+      getOAuthProvider("gmail")
     );
 
     const url = new URL(authorizationUrl);
@@ -79,7 +92,7 @@ describe("beginOAuthFlow", () => {
       .mockResolvedValueOnce(answer({ client_id: "registered" }, 201));
 
     const { authorizationUrl } = await beginOAuthFlow(
-      getIntegrationProvider("linear")
+      getOAuthProvider("linear")
     );
 
     const url = new URL(authorizationUrl);
@@ -103,7 +116,7 @@ describe("beginOAuthFlow", () => {
     );
 
     await expect(
-      beginOAuthFlow(getIntegrationProvider("linear"))
+      beginOAuthFlow(getOAuthProvider("linear"))
     ).rejects.toMatchObject({ code: "invalid_answer" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -202,7 +215,7 @@ describe.each([
         .mockResolvedValueOnce(answer(registration, 201));
 
       const { authorizationUrl, state, flow } = await beginOAuthFlow(
-        getIntegrationProvider(id)
+        getOAuthProvider(id)
       );
 
       const url = new URL(authorizationUrl);
@@ -231,7 +244,7 @@ describe.each([
         token_endpoint_auth_method: authMethod,
         scope,
       });
-      expect(getIntegrationProvider(id).serverUrl).toBe(serverUrl);
+      expect(getOAuthProvider(id).serverUrl).toBe(serverUrl);
     });
 
     it("refuses metadata that names a foreign endpoint", async () => {
@@ -239,9 +252,9 @@ describe.each([
         answer({ ...metadata, token_endpoint: foreignEndpoint })
       );
 
-      await expect(
-        beginOAuthFlow(getIntegrationProvider(id))
-      ).rejects.toMatchObject({ code: "invalid_answer" });
+      await expect(beginOAuthFlow(getOAuthProvider(id))).rejects.toMatchObject({
+        code: "invalid_answer",
+      });
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
   }
@@ -272,11 +285,7 @@ describe("exchangeCode", () => {
       })
     );
 
-    const tokens = await exchangeCode(
-      getIntegrationProvider("gmail"),
-      flow,
-      "code"
-    );
+    const tokens = await exchangeCode(getOAuthProvider("gmail"), flow, "code");
 
     expect(tokens).toMatchObject({
       accessToken: "access",
@@ -292,7 +301,7 @@ describe("exchangeCode", () => {
     );
 
     const failure = await exchangeCode(
-      getIntegrationProvider("gmail"),
+      getOAuthProvider("gmail"),
       flow,
       "code-123"
     ).catch((error: unknown) => error);
@@ -319,7 +328,7 @@ describe("null in an answer", () => {
       .mockResolvedValueOnce(answer({ ...METADATA, revocation_endpoint: null }))
       .mockResolvedValueOnce(answer({ client_id: "registered" }, 201));
 
-    const started = await beginOAuthFlow(getIntegrationProvider("linear"));
+    const started = await beginOAuthFlow(getOAuthProvider("linear"));
 
     expect(started.flow.server.revocationEndpoint).toBeUndefined();
   });
@@ -331,7 +340,7 @@ describe("null in an answer", () => {
         answer({ client_id: "registered", client_secret: null }, 201)
       );
 
-    const started = await beginOAuthFlow(getIntegrationProvider("linear"));
+    const started = await beginOAuthFlow(getOAuthProvider("linear"));
 
     expect(started.flow.client).toEqual({ clientId: "registered" });
   });
@@ -347,11 +356,7 @@ describe("null in an answer", () => {
       })
     );
 
-    const tokens = await exchangeCode(
-      getIntegrationProvider("linear"),
-      flow,
-      "code"
-    );
+    const tokens = await exchangeCode(getOAuthProvider("linear"), flow, "code");
 
     expect(tokens).toEqual({
       accessToken: "access",
@@ -370,7 +375,7 @@ describe("null in an answer", () => {
       );
 
       const tokens = await exchangeCode(
-        getIntegrationProvider("linear"),
+        getOAuthProvider("linear"),
         flow,
         "code"
       );
@@ -392,9 +397,9 @@ describe("what a failure keeps of the answer", () => {
       )
     );
 
-    const failure = await beginOAuthFlow(
-      getIntegrationProvider("linear")
-    ).catch((error: unknown) => error);
+    const failure = await beginOAuthFlow(getOAuthProvider("linear")).catch(
+      (error: unknown) => error
+    );
 
     expect(failure).toMatchObject({
       step: "registration",
@@ -410,9 +415,9 @@ describe("what a failure keeps of the answer", () => {
     async (value) => {
       fetchMock.mockResolvedValueOnce(answer({ error: value }, 500));
 
-      const failure = await beginOAuthFlow(
-        getIntegrationProvider("linear")
-      ).catch((error: unknown) => error);
+      const failure = await beginOAuthFlow(getOAuthProvider("linear")).catch(
+        (error: unknown) => error
+      );
 
       expect(failure).toMatchObject({ step: "metadata", status: 500 });
       expect((failure as OAuthRequestError).oauthError).toBeUndefined();
@@ -451,7 +456,7 @@ describe("the authentication method of the registration", () => {
       )
       .mockResolvedValueOnce(answer(registration, 201));
 
-    return await beginOAuthFlow(getIntegrationProvider("linear"));
+    return await beginOAuthFlow(getOAuthProvider("linear"));
   };
 
   it.each([
@@ -505,7 +510,7 @@ describe("the authentication method of the registration", () => {
 });
 
 describe("Bitrix24", () => {
-  const provider = getIntegrationProvider("bitrix24");
+  const provider = getOAuthProvider("bitrix24");
 
   it("asks consent for the resource the server names itself by", async () => {
     fetchMock
@@ -579,11 +584,11 @@ describe.each([
   {
     id: "planfix",
     origin: "https://auth.planfix.ru",
-    scope: getIntegrationProvider("planfix").oauth.scopes.join(" "),
+    scope: getOAuthProvider("planfix").auth.scopes.join(" "),
     resource: "https://mcp.planfix.ru/mcp",
   },
 ] as const)("the requests of $id", ({ id, origin, scope, resource }) => {
-  const provider = getIntegrationProvider(id);
+  const provider = getOAuthProvider(id);
   const metadata = {
     issuer: origin,
     authorization_endpoint: `${origin}/authorize`,
@@ -648,7 +653,7 @@ describe.each([
 });
 
 describe("the requests to Google", () => {
-  const provider = getIntegrationProvider("gmail");
+  const provider = getOAuthProvider("gmail");
   const client = { clientId: "google-client", clientSecret: "google-secret" };
   const tokenEndpoint = "https://oauth2.googleapis.com/token";
 

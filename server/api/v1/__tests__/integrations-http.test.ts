@@ -3,14 +3,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createHandler } from "@/server/api/_kit/create-handler";
 import { v1Router } from "@/server/api/v1/router";
-import { checkIntegrationRequestRateLimit } from "@/server/http/rate-limit";
+import {
+  checkIntegrationConnectRateLimit,
+  checkIntegrationRequestRateLimit,
+} from "@/server/http/rate-limit";
 import { readEnabledIntegrations } from "@/server/http/read-enabled-integrations";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 import { resolveBearerSession } from "@/server/modules/auth/sessions";
+import { sumNetCardPaymentsMinor } from "@/server/modules/billing/queries/sum-net-card-payments";
 import type { IntegrationProviderId } from "@/server/modules/integrations/catalog";
+import { connectWithToken } from "@/server/modules/integrations/connect-with-token";
 import { decideIntegrationAction } from "@/server/modules/integrations/decide-action";
 import { disconnectIntegration } from "@/server/modules/integrations/disconnect-integration";
 import { getActionOfUser } from "@/server/modules/integrations/queries/actions";
+import { listConnectionsOfUser } from "@/server/modules/integrations/queries/connections";
 import { addIntegrationRequest } from "@/server/modules/integrations/queries/requests";
 import { startConnection } from "@/server/modules/integrations/start-connection";
 import { isFreeUserById } from "@/server/modules/subscription/is-free-user";
@@ -59,6 +65,9 @@ vi.mock("@/server/http/rate-limit", async (importOriginal) => ({
   checkIntegrationConnectRateLimit: vi.fn(async () => ({ success: true })),
   checkIntegrationRequestRateLimit: vi.fn(async () => ({ success: true })),
 }));
+vi.mock("@/server/modules/billing/queries/sum-net-card-payments", () => ({
+  sumNetCardPaymentsMinor: vi.fn(async () => 0),
+}));
 vi.mock("@/server/modules/subscription/is-free-user", () => ({
   isFreeUserById: vi.fn(async () => false),
 }));
@@ -80,6 +89,9 @@ vi.mock("@/server/modules/integrations/decide-action", () => ({
 }));
 vi.mock("@/server/modules/integrations/disconnect-integration", () => ({
   disconnectIntegration: vi.fn(),
+}));
+vi.mock("@/server/modules/integrations/connect-with-token", () => ({
+  connectWithToken: vi.fn(),
 }));
 vi.mock("@/server/modules/integrations/start-connection", () => ({
   startConnection: vi.fn(),
@@ -318,5 +330,147 @@ describe("POST /me/integration-requests", () => {
 
     expect(response.status).toBe(429);
     expect(addIntegrationRequest).not.toHaveBeenCalled();
+  });
+});
+
+const TOKEN = "secret-token-123";
+
+const connectByToken = (
+  provider = "mpstats",
+  token: unknown = TOKEN
+): Promise<Response> =>
+  call("POST", `/me/integrations/${provider}/token`, { token });
+
+describe("POST /me/integrations/{provider}/token", () => {
+  const logs = (["log", "info", "warn", "error", "debug"] as const).map(
+    (method) => vi.spyOn(console, method)
+  );
+
+  /** The body of an answer and everything written to the log while at it. */
+  const readEverything = async (response: Response) => {
+    const text = await response.text();
+    const written = `${text}${inspect(
+      logs.flatMap((log) => log.mock.calls),
+      { depth: 10 }
+    )}`;
+
+    return { body: JSON.parse(text), written };
+  };
+
+  beforeEach(() => {
+    for (const log of logs) {
+      log.mockImplementation(() => null);
+    }
+    enable("mpstats", "linear");
+    // A queued answer of an earlier test would outlive `clearAllMocks`.
+    vi.mocked(isFreeUserById).mockReset().mockResolvedValue(false);
+    vi.mocked(connectWithToken).mockResolvedValue({ kind: "connected" });
+  });
+
+  it("answers with the connected service", async () => {
+    vi.mocked(listConnectionsOfUser).mockResolvedValueOnce([
+      {
+        id: "connection",
+        provider: "mpstats",
+        status: "active",
+        accountLabel: null,
+        createdAt: new Date("2026-03-04T05:06:07.123Z"),
+      },
+    ]);
+
+    const response = await connectByToken();
+
+    expect(response.status).toBe(200);
+    expect(connectWithToken).toHaveBeenCalledWith(USER_ID, "mpstats", TOKEN);
+    const { body, written } = await readEverything(response);
+    expect(written).not.toContain(TOKEN);
+    expect(body).toEqual({
+      provider: "mpstats",
+      name: "MPStats",
+      status: "active",
+      accountLabel: null,
+      connectedAt: "2026-03-04T05:06:07.123Z",
+      connectMethod: "token",
+      tokenPageUrl: "https://mpstats.io/",
+      isAccessKeptAfterDisconnect: true,
+    });
+  });
+
+  it.each([
+    ["invalid_token", 400],
+    ["not_configured", 404],
+    ["service_unavailable", 502],
+  ] as const)("answers %s with %i", async (kind, status) => {
+    vi.mocked(connectWithToken).mockResolvedValue({ kind });
+
+    const response = await connectByToken();
+
+    expect(response.status).toBe(status);
+    const { body, written } = await readEverything(response);
+    expect(written).not.toContain(TOKEN);
+    if (kind === "invalid_token") {
+      expect(body.data).toEqual({ reason: "invalid_token" });
+    }
+  });
+
+  it("answers 403 to an account that has not paid", async () => {
+    vi.mocked(isFreeUserById).mockResolvedValueOnce(true);
+    vi.mocked(sumNetCardPaymentsMinor).mockResolvedValueOnce(0);
+
+    const response = await connectByToken();
+
+    expect(response.status).toBe(403);
+    const { body, written } = await readEverything(response);
+    expect(written).not.toContain(TOKEN);
+    expect(body.data).toEqual({
+      reason: "purchase_required",
+    });
+    expect(connectWithToken).not.toHaveBeenCalled();
+  });
+
+  it.each(["linear", "gmail", "unknown"])(
+    "answers 404 for %s, which takes no token or is off",
+    async (provider) => {
+      const response = await connectByToken(provider);
+
+      expect(response.status).toBe(404);
+      expect((await readEverything(response)).written).not.toContain(TOKEN);
+      expect(connectWithToken).not.toHaveBeenCalled();
+      expect(checkIntegrationConnectRateLimit).not.toHaveBeenCalled();
+    }
+  );
+
+  it("answers 429 past the connect limit", async () => {
+    vi.mocked(checkIntegrationConnectRateLimit).mockResolvedValueOnce({
+      success: false,
+    });
+
+    const response = await connectByToken();
+
+    expect(response.status).toBe(429);
+    expect((await readEverything(response)).written).not.toContain(TOKEN);
+    expect(connectWithToken).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a token that is too long", `${TOKEN}${"a".repeat(10_000)}`],
+    ["a token that is not a string", [TOKEN]],
+  ])("does not repeat %s in its 400", async (_case, token) => {
+    const response = await connectByToken("mpstats", token);
+
+    expect(response.status).toBe(400);
+    expect((await readEverything(response)).written).not.toContain(TOKEN);
+    expect(connectWithToken).not.toHaveBeenCalled();
+  });
+
+  it("answers 500 to a failed write and repeats no token", async () => {
+    vi.mocked(connectWithToken).mockRejectedValue(
+      new Error("Failed query: insert, params: v1.sealed")
+    );
+
+    const response = await connectByToken();
+
+    expect(response.status).toBe(500);
+    expect((await readEverything(response)).written).not.toContain(TOKEN);
   });
 });

@@ -3,6 +3,7 @@ import {
   describeLinearTargets,
   type TargetDescriber,
 } from "@/server/modules/integrations/describe-targets";
+import type { McpTarget } from "@/server/modules/integrations/mcp-client";
 
 /**
  * The services a user can connect. Each one is an official remote MCP server
@@ -20,6 +21,7 @@ export const INTEGRATION_PROVIDER_IDS = [
   "kaiten",
   "planfix",
   "bitrix24",
+  "mpstats",
 ] as const;
 
 export type IntegrationProviderId = (typeof INTEGRATION_PROVIDER_IDS)[number];
@@ -38,7 +40,20 @@ type DiscoveredOAuthConfig = {
    * name itself by its MCP address. Without it `serverUrl` is sent.
    */
   resource?: string;
+  /** Whether the server has an address to revoke our access at. */
+  hasRevocation: boolean;
 };
+
+/** The user makes a token in the service and pastes it: no consent screen. */
+type TokenAuthConfig = {
+  kind: "token";
+  /** The word before the token in the `Authorization` header. */
+  scheme: AuthorizationScheme;
+  /** Where the user is sent to take the token. */
+  tokenPageUrl: string;
+};
+
+export type AuthorizationScheme = "Bearer" | "OAuth";
 
 export type IntegrationProvider = {
   id: IntegrationProviderId;
@@ -47,7 +62,7 @@ export type IntegrationProvider = {
   /** What the service is for, for the model. */
   modelHint: string;
   serverUrl: string;
-  oauth: GoogleOAuthConfig | DiscoveredOAuthConfig;
+  auth: GoogleOAuthConfig | DiscoveredOAuthConfig | TokenAuthConfig;
   /**
    * Tools never offered, because the access we ask for does not cover them:
    * a call would always fail.
@@ -61,6 +76,13 @@ export type IntegrationProvider = {
    */
   asksForApproval?: boolean;
 };
+
+/** A service connected on its consent screen. */
+export type OAuthProvider = IntegrationProvider & {
+  auth: GoogleOAuthConfig | DiscoveredOAuthConfig;
+};
+
+export type TokenProvider = IntegrationProvider & { auth: TokenAuthConfig };
 
 /** Labels, spam, trash and filters need `gmail.modify`, which we do not ask for. */
 const GMAIL_MODIFY_TOOL_PATTERN =
@@ -100,7 +122,7 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
       name: "Gmail",
       modelHint: "the user's email: search, read, draft, send",
       serverUrl: "https://gmailmcp.googleapis.com/mcp/v1",
-      oauth: {
+      auth: {
         kind: "google",
         scopes: [
           "https://www.googleapis.com/auth/gmail.readonly",
@@ -115,7 +137,7 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
       name: "Google Calendar",
       modelHint: "the user's calendar: events, free time, invitations",
       serverUrl: "https://calendarmcp.googleapis.com/mcp/v1",
-      oauth: {
+      auth: {
         kind: "google",
         scopes: [
           "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
@@ -131,11 +153,12 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
       name: "Linear",
       modelHint: "the user's Linear workspace: issues, projects, comments",
       serverUrl: "https://mcp.linear.app/mcp",
-      oauth: {
+      auth: {
         kind: "discovered",
         metadataUrl:
           "https://mcp.linear.app/.well-known/oauth-authorization-server",
         trustedHost: "linear.app",
+        hasRevocation: true,
         scopes: ["read", "write"],
       },
       describeTargets: describeLinearTargets,
@@ -145,11 +168,12 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
       name: "YouGile",
       modelHint: "the user's YouGile company: tasks, boards, chats",
       serverUrl: "https://ru.yougile.com/data/ai/mcp",
-      oauth: {
+      auth: {
         kind: "discovered",
         metadataUrl:
           "https://ru.yougile.com/.well-known/oauth-authorization-server",
         trustedHost: "yougile.com",
+        hasRevocation: true,
         scopes: ["read-write"],
       },
     },
@@ -158,11 +182,12 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
       name: "Kaiten",
       modelHint: "the user's Kaiten workspace: boards and cards",
       serverUrl: "https://mcp.kaiten.ru/mcp",
-      oauth: {
+      auth: {
         kind: "discovered",
         metadataUrl:
           "https://mcp.kaiten.ru/.well-known/oauth-authorization-server/auth",
         trustedHost: "kaiten.ru",
+        hasRevocation: false,
         scopes: ["mcp:read", "mcp:write"],
       },
     },
@@ -172,11 +197,12 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
       modelHint:
         "the user's Planfix account: tasks, projects, contacts, comments",
       serverUrl: "https://mcp.planfix.ru/mcp",
-      oauth: {
+      auth: {
         kind: "discovered",
         metadataUrl:
           "https://auth.planfix.ru/.well-known/oauth-authorization-server",
         trustedHost: "planfix.ru",
+        hasRevocation: true,
         scopes: PLANFIX_SCOPES,
       },
     },
@@ -186,13 +212,26 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
       modelHint:
         "the user's Bitrix24 account: CRM, tasks, company structure, mail",
       serverUrl: "https://mcp.bitrix24.tech/mcp/",
-      oauth: {
+      auth: {
         kind: "discovered",
         metadataUrl:
           "https://mcp.bitrix24.tech/.well-known/oauth-authorization-server",
         trustedHost: "bitrix24.tech",
+        hasRevocation: false,
         scopes: ["auth", "profile"],
         resource: "https://mcp.bitrix24.tech",
+      },
+    },
+    mpstats: {
+      id: "mpstats",
+      name: "MPStats",
+      modelHint:
+        "the user's MPStats: analytics of goods, niches, brands and competitors on Wildberries and Ozon",
+      serverUrl: "https://mcp.mpstats.io/mcp",
+      auth: {
+        kind: "token",
+        scheme: "Bearer",
+        tokenPageUrl: "https://mpstats.io/",
       },
     },
   };
@@ -208,3 +247,45 @@ export const isIntegrationProviderId = (
   value: string
 ): value is IntegrationProviderId =>
   (INTEGRATION_PROVIDER_IDS as readonly string[]).includes(value);
+
+export const isOAuthProvider = (
+  provider: IntegrationProvider
+): provider is OAuthProvider => provider.auth.kind !== "token";
+
+export const isTokenProvider = (
+  provider: IntegrationProvider
+): provider is TokenProvider => provider.auth.kind === "token";
+
+/**
+ * Whether deleting our copy of the tokens leaves the access alive at the
+ * service, for the user to end there.
+ */
+export const isAccessKeptAfterDisconnect = ({
+  auth,
+}: IntegrationProvider): boolean => {
+  switch (auth.kind) {
+    case "google":
+      return false;
+    case "discovered":
+      return !auth.hasRevocation;
+    case "token":
+      return true;
+    default: {
+      const unhandled: never = auth;
+      throw new Error(`Unhandled auth: ${JSON.stringify(unhandled)}`);
+    }
+  }
+};
+
+/** How every request to a service's MCP server is addressed and authorised. */
+export const toMcpTarget = (
+  { serverUrl, auth }: IntegrationProvider,
+  accessToken: string,
+  abortSignal?: AbortSignal
+): McpTarget => ({
+  serverUrl,
+  // OAuth tokens are always sent as bearer tokens (RFC 6750).
+  scheme: auth.kind === "token" ? auth.scheme : "Bearer",
+  accessToken,
+  abortSignal,
+});
