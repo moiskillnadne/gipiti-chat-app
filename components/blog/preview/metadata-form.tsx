@@ -1,6 +1,6 @@
 "use client";
 
-import { BLOG_CATEGORIES, type BlogCategory } from "@/lib/blog/schema";
+import { BLOG_CATEGORIES, type BlogCategory } from "@/lib/blog/categories";
 import type { TranslateFn } from "@/lib/i18n/translate";
 import type { PreviewDraft } from "./draft";
 

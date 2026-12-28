@@ -1,3 +1,4 @@
+import type { Root, RootContent } from "hast";
 import { defaultSchema, type Options } from "rehype-sanitize";
 
 /**
@@ -43,7 +44,7 @@ export const MESSAGE_HTML_SCHEMA: Options = {
   strip: STRIPPED_TAG_NAMES,
 };
 
-/** The blog also shows its own usage demos; `ArticleVideo` checks the URLs. */
+/** The blog also shows its own usage demos; its renderer checks the URLs. */
 export const ARTICLE_HTML_SCHEMA: Options = {
   ...MESSAGE_HTML_SCHEMA,
   tagNames: [...(MESSAGE_HTML_SCHEMA.tagNames ?? []), "video"],
@@ -56,3 +57,26 @@ export const ARTICLE_HTML_SCHEMA: Options = {
     poster: ["http", "https"],
   },
 };
+
+const FOOTNOTE_ID_PREFIX = "user-content-";
+
+const unprefixIds = (node: Root | RootContent): void => {
+  if (node.type === "element") {
+    const { id } = node.properties;
+
+    if (typeof id === "string" && id.startsWith(FOOTNOTE_ID_PREFIX)) {
+      node.properties.id = id.slice(FOOTNOTE_ID_PREFIX.length);
+    }
+  }
+
+  if ("children" in node) {
+    node.children.forEach(unprefixIds);
+  }
+};
+
+/**
+ * Footnote ids arrive with the prefix the sanitizer adds to every id. Taking
+ * it off before the cleaning keeps one prefix, so footnote links still find
+ * them.
+ */
+export const rehypeUnprefixIds = () => unprefixIds;

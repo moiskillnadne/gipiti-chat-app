@@ -1,12 +1,9 @@
 import type { ComponentProps } from "react";
 import rehypeKatex from "rehype-katex";
-import rehypeSanitize, { type Options } from "rehype-sanitize";
+import rehypeSanitize from "rehype-sanitize";
 import type { Streamdown } from "streamdown";
 
-import {
-  ARTICLE_HTML_SCHEMA,
-  MESSAGE_HTML_SCHEMA,
-} from "./message-html-schema";
+import { MESSAGE_HTML_SCHEMA, rehypeUnprefixIds } from "./message-html-schema";
 
 /**
  * Streamdown runs `rehype-raw`, then KaTeX, then the caller's plugins. The
@@ -33,8 +30,6 @@ const DISPLAY_MATH_MARKER = "language-message-math-display";
 
 /** Wider than any formula needs; stops one from covering the page. */
 const KATEX_MAX_SIZE_EM = 50;
-
-const FOOTNOTE_ID_PREFIX = "user-content-";
 
 const STREAMDOWN_LANGUAGE = /language-([^\s]+)/;
 
@@ -106,27 +101,10 @@ const rehypeShowDiagramSource = () => (tree: TreeNode) =>
     }
   });
 
-/**
- * Footnote ids arrive with the prefix the sanitizer adds to every id. Taking
- * it off first keeps one prefix, so the footnote links still find them.
- */
-const rehypeUnprefixIds = () => (tree: TreeNode) =>
-  visitTree(tree, (node) => {
-    const properties = node.properties as { id?: unknown } | undefined;
-
-    if (
-      typeof properties?.id === "string" &&
-      properties.id.startsWith(FOOTNOTE_ID_PREFIX)
-    ) {
-      properties.id = properties.id.slice(FOOTNOTE_ID_PREFIX.length);
-    }
-  });
-
-const createRehypePlugins = (
-  schema: Options
-): StreamdownProps["rehypePlugins"] => [
+// Constants: a streaming answer renders many times a second.
+export const MESSAGE_REHYPE_PLUGINS: StreamdownProps["rehypePlugins"] = [
   rehypeUnprefixIds,
-  [rehypeSanitize, schema],
+  [rehypeSanitize, MESSAGE_HTML_SCHEMA],
   rehypeRestoreMath,
   [
     rehypeKatex,
@@ -136,10 +114,6 @@ const createRehypePlugins = (
     },
   ],
 ];
-
-// Constants: a streaming answer renders many times a second.
-export const MESSAGE_REHYPE_PLUGINS = createRehypePlugins(MESSAGE_HTML_SCHEMA);
-export const ARTICLE_REHYPE_PLUGINS = createRehypePlugins(ARTICLE_HTML_SCHEMA);
 export const NO_DIAGRAM_REHYPE_PLUGINS: StreamdownProps["rehypePlugins"] = [
   ...(MESSAGE_REHYPE_PLUGINS ?? []),
   rehypeShowDiagramSource,

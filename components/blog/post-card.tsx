@@ -17,7 +17,7 @@ export const PostCard = ({ post, readingLabel }: PostCardProps) => {
       <BlogImage
         alt={frontmatter.title}
         shape="thumb"
-        sizes="(max-width: 680px) 100vw, (max-width: 1000px) 50vw, 33vw"
+        sizes="(max-width: 680px) 100vw, (max-width: 1000px) 50vw, (max-width: 1216px) 33vw, 374px"
         src={frontmatter.coverImage}
       />
       <div className="pc-body">

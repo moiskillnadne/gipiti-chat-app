@@ -1,8 +1,7 @@
 "use client";
 
-import { motion, useMotionValueEvent, useScroll } from "framer-motion";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { TrackedLink } from "@/components/analytics/tracked-link";
 
 import { isLandingSectionLink } from "@/lib/marketing/landing-links";
@@ -14,26 +13,31 @@ import {
 
 import { LandingMobileMenu } from "./landing-mobile-menu";
 
+// How far the page is scrolled before the header gets its backdrop.
+const SCROLLED_AFTER_PX = 50;
+
 export const LandingNav = () => {
   const [isScrolled, setIsScrolled] = useState(false);
-  const { scrollY } = useScroll();
 
-  useMotionValueEvent(scrollY, "change", (latest) => {
-    setIsScrolled(latest > 50);
-  });
+  useEffect(() => {
+    const handleScroll = () => {
+      setIsScrolled(window.scrollY > SCROLLED_AFTER_PX);
+    };
+
+    // A reload or an anchor link opens the page already scrolled.
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   return (
-    <motion.header
-      animate={{
-        backgroundColor: isScrolled
-          ? "rgba(9, 9, 11, 0.9)"
-          : "rgba(9, 9, 11, 0)",
-        borderBottomColor: isScrolled
-          ? "rgba(39, 39, 42, 0.5)"
-          : "rgba(39, 39, 42, 0)",
-      }}
-      className="fixed top-0 z-50 w-full border-b backdrop-blur-xl"
-      transition={{ duration: 0.3 }}
+    <header
+      className={`fixed top-0 z-50 w-full border-b backdrop-blur-xl transition-[background-color,border-color] duration-300 ease-in-out motion-reduce:transition-none ${
+        isScrolled
+          ? "border-zinc-800/50 bg-zinc-950/90"
+          : "border-zinc-800/0 bg-zinc-950/0"
+      }`}
     >
       <nav className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4">
         <Link
@@ -77,6 +81,6 @@ export const LandingNav = () => {
           <LandingMobileMenu />
         </div>
       </nav>
-    </motion.header>
+    </header>
   );
 };

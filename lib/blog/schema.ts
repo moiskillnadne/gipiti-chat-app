@@ -1,12 +1,6 @@
 import { z } from "zod";
 
-/**
- * Article categories shown as filter chips on the blog index. Stored verbatim in
- * frontmatter and validated as an enum, so an unknown category fails the build.
- */
-export const BLOG_CATEGORIES = ["Гайды", "Анонсы", "Разработчикам"] as const;
-
-export type BlogCategory = (typeof BLOG_CATEGORIES)[number];
+import { BLOG_CATEGORIES, type BlogCategory } from "./categories";
 
 /** Guides for the public API; they get the developers CTA and the `/developers` hub lists them. */
 export const DEVELOPERS_BLOG_CATEGORY = "Разработчикам" satisfies BlogCategory;

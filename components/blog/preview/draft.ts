@@ -1,8 +1,5 @@
-import {
-  BLOG_CATEGORIES,
-  type BlogCategory,
-  type BlogFrontmatter,
-} from "@/lib/blog/schema";
+import { BLOG_CATEGORIES, type BlogCategory } from "@/lib/blog/categories";
+import type { BlogFrontmatter } from "@/lib/blog/schema";
 
 /**
  * The author preview form state. All fields are strings (form inputs) except the

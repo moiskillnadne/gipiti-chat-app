@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { BlogCategory } from "../categories";
 import { pickRelatedPosts } from "../related-posts";
-import type { BlogCategory } from "../schema";
 import type { BlogPostMeta } from "../types";
 
 const makePost = (

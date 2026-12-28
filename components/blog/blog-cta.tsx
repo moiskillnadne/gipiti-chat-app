@@ -1,9 +1,6 @@
-"use client";
-
-import { track } from "@/client/shared/analytics/analytics";
-import type { SignupPlacement } from "@/components/analytics/tracked-link";
 import { useTranslations } from "@/lib/i18n/translate";
 import { NEW_USER_BONUS_TERMS_RU } from "@/lib/marketing/landing-content";
+import { BlogSignupLink } from "./blog-signup-link";
 
 type BlogCtaProps = {
   /** `developers` points to the API hub; the default is the chat sign-up. */
@@ -11,12 +8,6 @@ type BlogCtaProps = {
 };
 
 const DEVELOPERS_HREF = "/developers";
-
-const BLOG_PLACEMENT: SignupPlacement = "blog_cta";
-
-const trackSignupClick = (): void => {
-  track("signup_cta_clicked", { placement: BLOG_PLACEMENT });
-};
 
 /** Shared call-to-action shown on the blog index and articles. */
 export const BlogCta = ({ variant = "chat" }: BlogCtaProps) => {
@@ -41,9 +32,7 @@ export const BlogCta = ({ variant = "chat" }: BlogCtaProps) => {
       <div className="blog-cta-inner">
         <h2>{t("cta.title")}</h2>
         <p>{t("cta.text", { bonusOffer: NEW_USER_BONUS_TERMS_RU })}</p>
-        <a className="blog-btn" href="/register" onClick={trackSignupClick}>
-          {t("cta.button")}
-        </a>
+        <BlogSignupLink label={t("cta.button")} />
       </div>
     </section>
   );

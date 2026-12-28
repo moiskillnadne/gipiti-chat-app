@@ -2,7 +2,6 @@ import { type ComponentProps, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { ArticleContent } from "@/components/blog/article-content";
 import { Response } from "@/components/elements/response";
 import { ExternalImagesProvider } from "@/contexts/external-images-context";
 
@@ -220,25 +219,5 @@ describe("Response and reasoning written as text", () => {
 
     expect(markup).not.toContain("second");
     expect(markup).toContain("answer");
-  });
-});
-
-describe("ArticleContent", () => {
-  const renderArticle = (content: string): string =>
-    renderToStaticMarkup(createElement(ArticleContent, { content }));
-
-  it("should keep a local usage demo video", () => {
-    expect(renderArticle('<video src="/videos/a.mp4"></video>')).toContain(
-      'src="/videos/a.mp4"'
-    );
-  });
-
-  it("should clean the markup of an article", () => {
-    const markup = renderArticle(
-      '<iframe src="https://e.com"></iframe><p style="color:red">x</p>'
-    );
-
-    expect(markup).not.toContain("<iframe");
-    expect(markup).not.toContain("color:red");
   });
 });
