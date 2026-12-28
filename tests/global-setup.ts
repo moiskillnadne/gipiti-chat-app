@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 // Import schema types directly (schema doesn't have server-only)
-import { user } from "@/server/db/schema";
+import { currency, user } from "@/server/db/schema";
 import { TEST_URLS, TEST_USER } from "./fixtures";
 import { LoginPage } from "./pages/auth";
 
@@ -26,8 +26,33 @@ const DEFAULT_BASE_URL = `http://localhost:${process.env.PORT || 3000}`;
  * dev server so the first test does not pay for route compilation.
  */
 async function globalSetup(config: FullConfig): Promise<void> {
+  await seedCurrency();
   await seedTestUser();
   await warmUpAuthenticatedRoutes(resolveBaseUrl(config));
+}
+
+/**
+ * A sign-up creates a RUB balance, and a fresh database has no currency row.
+ * Seeded here because a CI shard runs only part of the suite, so no test may
+ * count on another spec having added it.
+ */
+async function seedCurrency(): Promise<void> {
+  const connectionString = process.env.POSTGRES_URL;
+
+  if (!connectionString) {
+    throw new Error("Database connection string is required for tests");
+  }
+
+  const client = postgres(connectionString);
+
+  try {
+    await drizzle(client)
+      .insert(currency)
+      .values({ code: "RUB", name: "Russian ruble", symbol: "₽" })
+      .onConflictDoNothing();
+  } finally {
+    await client.end();
+  }
 }
 
 async function seedTestUser(): Promise<void> {
