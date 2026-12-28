@@ -13,4 +13,13 @@ describe("the text shown while the renderer is not here", () => {
     expect(html).toContain("&lt;img");
     expect(html).not.toContain("<img");
   });
+
+  it("keeps the reasoning of a message out, as the renderer does", () => {
+    const html = renderToStaticMarkup(
+      createElement(PlainResponse, null, "<think>secret</think>\n\nAnswer")
+    );
+
+    expect(html).toContain("Answer");
+    expect(html).not.toContain("secret");
+  });
 });

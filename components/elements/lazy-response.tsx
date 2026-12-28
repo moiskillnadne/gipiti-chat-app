@@ -3,6 +3,7 @@
 import { type ComponentType, lazy, Suspense, useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
+import { hideReasoning } from "./hide-reasoning";
 import type { ResponseProps } from "./response";
 import {
   getLoadedResponse,
@@ -11,15 +12,15 @@ import {
 } from "./response-loader";
 
 /**
- * The message as written, while the renderer is not here. React text, so no
- * markup of the message is ever interpreted.
+ * The message as written, without its reasoning, while the renderer is not
+ * here. React text, so no markup of the message is ever interpreted.
  */
 export const PlainResponse = ({ children, className }: ResponseProps) => (
   <div
     className={cn("size-full whitespace-pre-wrap break-words", className)}
     data-testid="plain-response"
   >
-    {children}
+    {typeof children === "string" ? hideReasoning(children) : children}
   </div>
 );
 

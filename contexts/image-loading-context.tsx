@@ -5,7 +5,7 @@ import { createContext, useContext } from "react";
 /**
  * How the pictures of a message load. Only the newest message's pictures load
  * at once, so opening a long chat does not download every picture in it.
- * Outside a provider (the blog) pictures load as the browser defaults.
+ * Outside a provider pictures load at once.
  */
 const ImageLoadingContext = createContext<"eager" | "lazy">("eager");
 
