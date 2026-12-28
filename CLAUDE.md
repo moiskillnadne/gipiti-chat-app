@@ -39,6 +39,8 @@ npx tsx scripts/add-tokens.ts <userId> <amountMajor> [description]  # credit a u
 
 CI (`.github/workflows/`) runs typecheck, lint, unit tests with coverage, the characterization diff guard, integration tests, the API breaking-change check (`api-breaking`), and Playwright.
 
+Playwright runs in six shards (`playwright.yml`); the one check to require is `browser-tests`. A documentation-only change (`scripts/ci/detect-code-changes.sh`; `content/blog/` is not documentation) skips the shards, and on a PR also the integration tests. A shard runs only part of the suite, so a spec seeds every row it needs, or `tests/global-setup.ts` does. In a workflow call `pnpm exec playwright test`, not `pnpm test --reporter=...`: pnpm takes `--reporter` for itself.
+
 ### Test layers
 
 - **Unit** (`**/__tests__/`): everything external mocked with `vi.mock`. Always mock by `@/` path, never by a relative one: a relative mock silently stops applying when a file moves.
