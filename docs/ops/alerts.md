@@ -1,6 +1,7 @@
 # Alerts about money and crons
 
-`server/modules/alerts/` tells the owner when something with money or a cron breaks.
+`server/modules/alerts/` tells the owner when something with money or a cron breaks, or a connected
+service fails for many.
 
 ## Where it goes
 
@@ -41,6 +42,8 @@ Besides the weekly heartbeat (below):
 | `cloudpayments-write-unknown` | A change at CloudPayments (create, cancel) got no answer |
 | `resume-recurrent-unknown` | A resumed subscription's recurrent may exist at CloudPayments without our record |
 | `gateway-account-refused` | AI Gateway answered 401, 402 or 403 to a public API request |
+| `integration-service-unavailable` | 5 failures of one connected service in 30 minutes: a timeout, HTTP 5xx, no usable answer, a refused Google client. One user's failures within a minute count once. Once in 6 hours per service |
+| `integration-access-lost` | 3 different connections of one service in an hour ended their access or got a 403. Once in 6 hours per service |
 
 Refused `check` notifications, `fail` notifications, invalid signatures and ordinary user errors
 send nothing. A cron that Vercel kills for running too long, or never starts, sends nothing.

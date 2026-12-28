@@ -7,6 +7,7 @@ import {
   isProviderConfigured,
   OAUTH_STATE_TTL_MS,
 } from "@/server/modules/integrations/integration-config";
+import { isServiceFailure } from "@/server/modules/integrations/is-service-failure";
 import {
   beginOAuthFlow,
   hashState,
@@ -14,6 +15,7 @@ import {
 } from "@/server/modules/integrations/oauth-client";
 import { sealOAuthFlow } from "@/server/modules/integrations/oauth-flow-secret";
 import { insertOAuthState } from "@/server/modules/integrations/queries/oauth-states";
+import { watchServiceFailure } from "@/server/modules/integrations/watch-service-health";
 
 export type StartConnectionResult =
   | { kind: "started"; authorizationUrl: string }
@@ -52,6 +54,9 @@ export const startConnection = async (
         status: error.status,
         oauthError: error.oauthError,
       });
+      if (isServiceFailure(error)) {
+        watchServiceFailure(providerId, userId, error.code);
+      }
       return { kind: "service_unavailable" };
     }
     throw error;

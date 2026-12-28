@@ -159,4 +159,40 @@ ORDER BY people DESC, last_asked DESC;
 
 Каждый результат `failed` после возврата с экрана согласия оставляет одну строку `[integrations] could not finish a connection`: `reason` (что увидел пользователь) и `cause` (почему: `no_state`, `unknown_state`, `service_error`, `no_code`, `switched_off`, `issuer_mismatch`, `missing_scopes`, `exception`). Отказ пользователя, снятая им галочка и старая ссылка пишутся как предупреждение, остальное как ошибка. Ошибка базы или расшифровки до этой строки не доходит: это 500 без неё. `state`, `code`, `error_description` и issuer в лог не попадают.
 
-В логах: `[integrations]`; у `call failed` есть числа `rpcCode` и `statusCode`. Токены, аргументы и ответы сервисов туда не пишутся.
+В логах: `[integrations]`. Токены, аргументы и ответы сервисов туда не пишутся.
+
+## Как следить за сбоями
+
+Искать в логах Vercel по `[integrations]`.
+
+| Строка | Что значит |
+|---|---|
+| `call failed` | Запрос к сервису не прошёл: `toolName` (или `tools/list`), `operation` (`labels` это чтение названий для карточки), `code`, числа `rpcCode` и `statusCode`. Не пишется, если пользователь нажал «стоп» или уже есть `access ended` |
+| `access ended` | Доступ пользователя закончился, нужно подключить снова. `cause`: `grant_rejected` (доступ отозван или истёк), `client_refused` (сервис не принял наше приложение), `no_refresh_token` (токен нечем обновить, например вставленный), `refused_after_refresh` (отказ и с новым токеном). Пишется один раз |
+| `token not renewed` | Токен не обновился, но доступ не закончен. Уровень error с `invalid_client` у Google значит, что неверна наша настройка |
+| `tool answered with an error` | Сервис ответил ошибкой на чтение |
+| `change not made` | Разрешённое изменение не выполнено (`status: failed`) или неизвестно, выполнено ли (`unknown`). `code`, `answered_error` значит, что сервис ответил ошибкой |
+| `could not start a connection`, `could not finish a connection`, `could not connect with a token` | Сервис не удалось подключить |
+
+Одно неудавшееся изменение оставляет `call failed` и `change not made` (и ещё `token not renewed`, если причина в токене); их связывает `connectionId`. Параллельные запросы могут оставить каждый свой `call failed` рядом с одной строкой `access ended`.
+
+Если сервис ломается у многих, владельцу придёт сообщение (`docs/ops/alerts.md`). Считаются только сбои на production и только те, где виноват сервис: не ответил, ответил 5xx или непонятно. Наши ошибки и отказы на неверный запрос не считаются.
+
+Подключения по сервисам и состоянию:
+
+```sql
+SELECT provider, status, count(*) AS connections
+FROM "IntegrationConnection"
+GROUP BY provider, status
+ORDER BY provider, status;
+```
+
+Изменения за 7 дней:
+
+```sql
+SELECT provider, status, count(*) AS actions
+FROM "IntegrationAction"
+WHERE created_at > now() - interval '7 days'
+GROUP BY provider, status
+ORDER BY provider, status;
+```

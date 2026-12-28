@@ -1,5 +1,6 @@
 import type { IntegrationAction } from "@/server/db/schema";
 import { getIntegrationProvider } from "@/server/modules/integrations/catalog";
+import { logChangeNotMade } from "@/server/modules/integrations/failure-log";
 import {
   ACTION_TTL_MS,
   MAX_ACTION_SUMMARY_CHARS,
@@ -49,22 +50,26 @@ const sendChange = async (
   }
   const { asksForApproval } = getIntegrationProvider(action.provider);
 
-  return await runOnConnection(connection, undefined, async (target) =>
-    asksForApproval
-      ? await callMcpToolAsUser(
-          target,
-          action.toolName,
-          action.toolArguments,
-          answer
-        )
-      : {
-          kind: "result",
-          result: await callMcpTool(
+  return await runOnConnection(
+    connection,
+    { operation: "call", toolName: action.toolName },
+    undefined,
+    async (target) =>
+      asksForApproval
+        ? await callMcpToolAsUser(
             target,
             action.toolName,
-            action.toolArguments
-          ),
-        }
+            action.toolArguments,
+            answer
+          )
+        : {
+            kind: "result",
+            result: await callMcpTool(
+              target,
+              action.toolName,
+              action.toolArguments
+            ),
+          }
   );
 };
 
@@ -77,9 +82,17 @@ const runAction = async (
     const outcome = await sendChange(action, answer);
     if (outcome.kind === "asks") {
       const { prompt } = outcome;
-      await (prompt.kind === "choice"
-        ? askUser(action.id, prompt, new Date(Date.now() + ACTION_TTL_MS))
-        : finishAction(action.id, "failed", null, prompt));
+      if (prompt.kind === "choice") {
+        await askUser(action.id, prompt, new Date(Date.now() + ACTION_TTL_MS));
+
+        return;
+      }
+      await finishAction(action.id, "failed", null, prompt);
+      logChangeNotMade({
+        ...action,
+        status: "failed",
+        code: "unsupported_question",
+      });
 
       return;
     }
@@ -89,11 +102,20 @@ const runAction = async (
       isError ? "failed" : "succeeded",
       cutText(text, MAX_ACTION_SUMMARY_CHARS)
     );
+    if (isError) {
+      logChangeNotMade({
+        ...action,
+        status: "failed",
+        code: "answered_error",
+      });
+    }
   } catch (error) {
     const { code } = toIntegrationError(error);
     // After a timeout or a lost connection the change may have been made.
     const isUnknown = code === "timeout" || code === "unavailable";
-    await finishAction(action.id, isUnknown ? "unknown" : "failed", null);
+    const status = isUnknown ? "unknown" : "failed";
+    logChangeNotMade({ ...action, status, code });
+    await finishAction(action.id, status, null);
   }
 };
 
