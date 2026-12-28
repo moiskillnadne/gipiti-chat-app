@@ -162,7 +162,7 @@ export async function isFormLoading(page: Page): Promise<boolean> {
 /**
  * No answer is running: there is no stop button, and at the right end of the
  * composer stands the send button, or the microphone when nothing is typed and
- * dictation is on for the visitor (a flag, so it differs between environments).
+ * the browser supports dictation.
  */
 export const expectIdleComposer = async (page: Page): Promise<void> => {
   await expect(page.getByTestId("stop-button")).toHaveCount(0);

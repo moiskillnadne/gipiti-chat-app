@@ -14,6 +14,7 @@ import { GET as runCleanupCron } from "@/app/api/cron/cleanup-payment-intents/ro
 import { db } from "@/server/db/connection";
 import { projectFile, upload } from "@/server/db/schema";
 import type { ClientUploadRequest } from "@/server/integrations/blob/client-upload";
+import { STORE_HEAD_TIMEOUT_MS } from "@/server/integrations/blob/store";
 import {
   deleteUsers,
   seedProject,
@@ -37,6 +38,7 @@ const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 const CRON_SECRET = "integration-cron-secret";
 const MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
+const CSV_BYTES = Buffer.from("a,b\n1,2\n", "utf8");
 // "Привет" in Windows-1251, as Russian-locale Excel writes it.
 const CP1251_BYTES = Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]);
 const PREVET_UTF8 = Buffer.from("Привет", "utf8");
@@ -266,6 +268,35 @@ describe("starting, sending and completing an upload", () => {
       .where(eq(upload.userId, userId));
     expect(rows.map(({ status }) => status)).toEqual(["ready"]);
   });
+
+  it("answers store_unavailable at the time limit and stays retryable when the store stalls", async () => {
+    // Arrange: the SDK's own retries are on, as in production.
+    vi.stubEnv("VERCEL_BLOB_RETRIES", undefined);
+    const userId = await newUser();
+    const started = await startUpload({ userId });
+    await sendAsClient(started.request, CSV_BYTES);
+    store.setDelayMs(STORE_HEAD_TIMEOUT_MS + 2000);
+    const startedAt = Date.now();
+
+    // Act
+    const stalled = await completeUpload({
+      userId,
+      uploadId: started.uploadId,
+    });
+    const stalledMs = Date.now() - startedAt;
+    const rowAfterStall = await readUpload(started.uploadId);
+    store.setDelayMs(0);
+    const retried = await completeUpload({
+      userId,
+      uploadId: started.uploadId,
+    });
+
+    // Assert
+    expect(stalled).toEqual({ status: "store_unavailable" });
+    expect(stalledMs).toBeLessThan(STORE_HEAD_TIMEOUT_MS + 1500);
+    expect(rowAfterStall.status).toBe("pending");
+    expect(retried.status).toBe("ready");
+  }, 20_000);
 
   it("holds no database transaction open at any moment of a call that heads, downloads and writes", async () => {
     // Arrange: a Windows-1251 file, so head, download and put all happen.

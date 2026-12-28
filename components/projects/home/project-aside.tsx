@@ -55,7 +55,7 @@ function Card({
 
 type ProjectAsideProps = {
   project: ProjectDto;
-  /** Null while memory is off for the user. */
+  /** Null when the memory could not be read. */
   memoryCount: number | null;
   fileList: ProjectFileList;
   pending: PendingUpload[];

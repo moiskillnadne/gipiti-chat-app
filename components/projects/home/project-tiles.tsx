@@ -53,7 +53,7 @@ function Tile({
 type ProjectTilesProps = {
   project: ProjectDto;
   fileCount: number;
-  /** Null while memory is off for the user. */
+  /** Null when the memory could not be read. */
   memoryCount: number | null;
   onOpenInstructions: (button: HTMLElement) => void;
   onOpenFiles: (button: HTMLElement) => void;

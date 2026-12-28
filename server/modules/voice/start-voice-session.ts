@@ -142,9 +142,10 @@ const resolveGatewayBaseUrl = ({
  * streams audio with. The audio never passes through this server; it only
  * authorises and accounts. Free for the user: no balance check, no charge.
  *
- * Order: start rate limit, verified email (read from the database), the reservation (committed), then the token OUTSIDE the
- * transaction (a gateway call must not hold a lock); if minting fails the row
- * is deleted so the failed start costs nothing. Refusals are results.
+ * Order: start rate limit, verified email (read from the database), the
+ * reservation (committed), then the token OUTSIDE the transaction (a gateway
+ * call must not hold a lock); if minting fails the row is deleted so the failed
+ * start costs nothing. Refusals are results.
  */
 export const startVoiceSession = async ({
   userId,

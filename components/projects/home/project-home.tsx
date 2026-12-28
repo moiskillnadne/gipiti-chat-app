@@ -36,7 +36,7 @@ import { ProjectTitle } from "./project-title";
 type ProjectHomeProps = {
   initialProject: ProjectDto;
   initialFiles: ProjectFileDto[];
-  /** Null while memory is off for the user. */
+  /** Null when the memory could not be read. */
   initialMemory: MemoryDto | null;
 };
 

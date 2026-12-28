@@ -49,7 +49,8 @@ const BUILD_ENV_PLACEHOLDERS: Record<string, string> = {
 
 /**
  * Tracked files the steps rewrite as a side effect: `next build` flips the
- * routes import in `next-env.d.ts` (dev ↔ build). Restored afterwards so a check never dirties the tree.
+ * routes import in `next-env.d.ts` (dev ↔ build). Restored afterwards so a
+ * check never dirties the tree.
  */
 const GENERATED_TRACKED_FILES = ["next-env.d.ts"];
 

@@ -5,10 +5,9 @@ import type { MemoryDto } from "@/client/shared/api/types";
 import { createServerCaller } from "@/server/api/_kit/server-caller";
 
 /**
- * The project's memory for its tile. The API answers for the flag itself, so
- * this runs beside the other reads. Null without the feature, for a project
- * that is not the caller's and when it cannot be read: the page is not about
- * memory and renders without the tile.
+ * The project's memory for its tile; it runs beside the other reads. Null for
+ * a project that is not the caller's and when the memory cannot be read: the
+ * page is not about memory and renders without the tile.
  */
 export const loadProjectMemory = async (
   projectId: string

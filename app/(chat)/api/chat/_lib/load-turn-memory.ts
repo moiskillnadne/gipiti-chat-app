@@ -40,10 +40,10 @@ const readTurnMemory = async ({
 };
 
 /**
- * The memory of one turn, or null: only a text turn has one. `projectId` resolves to the project the chat belongs to, once it
- * is accepted as the caller's; a project picked for one turn is not one. Null
- * after `TURN_MEMORY_DEADLINE_MS`, and what arrives later is ignored. Never
- * rejects.
+ * The memory of one turn, or null: only a text turn has one. `projectId`
+ * resolves to the project the chat belongs to, once it is accepted as the
+ * caller's; a project picked for one turn is not one. Null after
+ * `TURN_MEMORY_DEADLINE_MS`, and what arrives later is ignored. Never rejects.
  */
 export const loadTurnMemory = async (
   request: TurnMemoryRequest
