@@ -23,13 +23,18 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type SeededPlan = { id: string; code: string };
 
-/** A monthly plan with a RUB price. */
-export const seedPricedPlan = async (): Promise<SeededPlan> => {
-  const code = `scenario_${randomUUID()}`;
-  const [plan] = await db
+/** A monthly plan with a RUB price; a given `code` may already exist. */
+export const seedPricedPlan = async (
+  code = `scenario_${randomUUID()}`
+): Promise<SeededPlan> => {
+  await db
     .insert(subscription)
     .values({ code, billingPeriod: "monthly" })
-    .returning({ id: subscription.id });
+    .onConflictDoNothing();
+  const [plan] = await db
+    .select({ id: subscription.id })
+    .from(subscription)
+    .where(eq(subscription.code, code));
   await db.insert(subscriptionPrice).values({
     subscriptionId: plan.id,
     currencyCode: "RUB",

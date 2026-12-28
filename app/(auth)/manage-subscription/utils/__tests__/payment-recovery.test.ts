@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   decideRecovery,
+  decideStoredStatus,
   getPaymentFailureTextKey,
-  isAwaitingPayment,
   readPaymentStatus,
 } from "@/app/(auth)/manage-subscription/utils/payment-recovery";
 import {
@@ -175,14 +175,16 @@ describe("getPaymentFailureTextKey", () => {
   });
 });
 
-describe("isAwaitingPayment", () => {
+describe("decideStoredStatus", () => {
   it.each([
-    ["pending", true],
-    ["failed", true],
-    ["succeeded", false],
-    ["expired", false],
-  ])("for %s is %s", (status, expected) => {
+    ["pending", "mount", "wait"],
+    ["pending", "visibility", "wait"],
+    ["failed", "mount", "report_declined"],
+    ["failed", "visibility", "wait"],
+    ["succeeded", "mount", "follow"],
+    ["expired", "visibility", "follow"],
+  ] as const)("for %s on %s is %s", (status, trigger, expected) => {
     // Act and Assert
-    expect(isAwaitingPayment(status)).toBe(expected);
+    expect(decideStoredStatus(status, trigger)).toBe(expected);
   });
 });

@@ -217,6 +217,7 @@ async function isRetiredRecurrent(
     })
     .from(userSubscription)
     .where(eq(userSubscription.externalSubscriptionId, externalSubscriptionId))
+    .orderBy(desc(eq(userSubscription.status, "active")))
     .limit(1);
 
   if (!row) {

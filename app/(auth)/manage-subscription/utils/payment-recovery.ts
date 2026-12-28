@@ -68,13 +68,32 @@ const KNOWN_STATUSES: ReadonlySet<string> = new Set<PaymentStatus>([
 export const readPaymentStatus = (status: string): PaymentStatus | null =>
   KNOWN_STATUSES.has(status) ? (status as PaymentStatus) : null;
 
+/** When recovery looks: once after the page mounts, or as the tab returns. */
+export type RecoveryTrigger = "mount" | "visibility";
+
+/** What recovery does with the status of the stored payment. */
+export type StoredStatusAction =
+  /** Shows nothing and keeps the entry until it expires. */
+  | "wait"
+  /** Says the payment was declined and keeps the entry. */
+  | "report_declined"
+  | "follow";
+
 /**
- * Whether a stored payment is still waiting: recovery then shows nothing and
- * keeps the entry until it expires. `failed` waits too: another attempt in the
- * same widget, or in a bank app, may still succeed.
+ * `failed` is not final: another attempt in the same widget, or in a bank app,
+ * may still succeed, so the tab coming back stays silent. After a reload the
+ * widget is gone, and the person is told what happened to the card.
  */
-export const isAwaitingPayment = (status: string): boolean =>
-  status === "pending" || status === "failed";
+export const decideStoredStatus = (
+  status: string,
+  trigger: RecoveryTrigger
+): StoredStatusAction => {
+  if (status === "failed") {
+    return trigger === "mount" ? "report_declined" : "wait";
+  }
+
+  return status === "pending" ? "wait" : "follow";
+};
 
 /** Keys of `auth.subscription` for why a payment failed. */
 export type PaymentFailureTextKey =

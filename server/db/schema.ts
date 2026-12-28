@@ -577,6 +577,8 @@ export const paymentIntent = pgTable(
       billingPeriod?: string;
       /** A charge recorded but not put on the balance: a refund debits nothing. */
       isNotCredited?: boolean;
+      /** The pool reset `recurrent` made for this payment before `pay` did. */
+      poolResetId?: string;
       clientIp?: string;
       userAgent?: string;
     }>(),

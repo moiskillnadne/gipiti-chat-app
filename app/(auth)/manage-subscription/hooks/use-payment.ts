@@ -27,8 +27,9 @@ import { toast } from "../../../../components/toast";
 import { followPayment } from "../utils/follow-payment";
 import {
   decideRecovery,
+  decideStoredStatus,
   getPaymentFailureTextKey,
-  isAwaitingPayment,
+  type RecoveryTrigger,
   readPaymentStatus,
 } from "../utils/payment-recovery";
 import {
@@ -202,6 +203,11 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
   // Store the latest function to avoid useEffect re-triggers
   const followIntentRef = useRef(followIntent);
   followIntentRef.current = followIntent;
+  const failPaymentRef = useRef((_failureCode: string | null): void => {
+    // Replaced on every render below.
+  });
+  failPaymentRef.current = (failureCode) =>
+    failPayment(t(getPaymentFailureTextKey(failureCode)));
 
   // Follow a payment started earlier: when the page opens (reload, redirect
   // back from a bank) and whenever the tab becomes visible again.
@@ -212,7 +218,7 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
     const abortController = new AbortController();
     const { signal } = abortController;
 
-    const recover = async () => {
+    const recover = async (trigger: RecoveryTrigger) => {
       if (isRecoveringRef.current || isPollingRef.current) {
         return;
       }
@@ -236,10 +242,13 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
 
         try {
           const data = await fetchPaymentIntentStatus(intentId, signal);
-          // Still waiting for the payment: show nothing and keep the entry.
-          // It dies by its own expiry, and a payment finished in a bank app
-          // is picked up the next time the tab comes back.
-          if (isAwaitingPayment(data.status)) {
+          // Unless it is followed, the entry stays: it dies by its own expiry,
+          // and a payment finished in a bank app is picked up later.
+          const action = decideStoredStatus(data.status, trigger);
+          if (action === "report_declined") {
+            failPaymentRef.current(data.failureCode);
+          }
+          if (action !== "follow") {
             return;
           }
         } catch (error) {
@@ -263,8 +272,8 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
       }
     };
 
-    const recoverAndLog = () => {
-      recover().catch((error: unknown) => {
+    const recoverAndLog = (trigger: RecoveryTrigger) => {
+      recover(trigger).catch((error: unknown) => {
         clientLog.error("[Payment] Recovery failed", {
           message: error instanceof Error ? error.message : "unknown",
         });
@@ -272,11 +281,11 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
     };
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        recoverAndLog();
+        recoverAndLog("visibility");
       }
     };
 
-    recoverAndLog();
+    recoverAndLog("mount");
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     // Cleanup: abort ongoing polling on unmount

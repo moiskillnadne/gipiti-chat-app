@@ -549,14 +549,28 @@ describe("subscription lifecycle against a real database", () => {
       ]);
     });
 
-    it("is acknowledged and logged once it is a day old", async () => {
+    it("is still asked for again after a day and a half", async () => {
       // Arrange
       const userId = await seedUserWithBalance();
 
       // Act
       const code = await deliver(
         "refund",
-        refundPayload(userId, 13, new Date(Date.now() - DAY_MS - HOUR_MS))
+        refundPayload(userId, 16, new Date(Date.now() - 36 * HOUR_MS))
+      );
+
+      // Assert
+      expect(code).toBe(13);
+    });
+
+    it("is acknowledged and logged once the retries of pay are over", async () => {
+      // Arrange
+      const userId = await seedUserWithBalance();
+
+      // Act
+      const code = await deliver(
+        "refund",
+        refundPayload(userId, 13, new Date(Date.now() - 2 * DAY_MS))
       );
 
       // Assert

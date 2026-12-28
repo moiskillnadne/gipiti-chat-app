@@ -17,7 +17,9 @@ import { handlePayWebhook } from "../pay";
 // the order the handler issues its queries.
 const { selectResults, insertValues, updateSet, dbMock } = vi.hoisted(() => {
   const queuedSelectResults: unknown[][] = [];
-  const insertValuesMock = vi.fn().mockResolvedValue(undefined);
+  const insertValuesMock = vi.fn(() => ({
+    onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
+  }));
   const updateSetMock = vi.fn(() => ({
     where: vi.fn().mockResolvedValue(undefined),
   }));
@@ -153,9 +155,12 @@ describe("pay webhook: tester-only plans", () => {
     // Act
     const response = await handlePayWebhook(webhookPayload(TESTER_PLAN_CODE));
 
-    // Assert: acknowledged so CloudPayments stops retrying, nothing written.
+    // Assert: acknowledged so CloudPayments stops retrying, the charge kept
+    // as not credited and nothing else written.
     expect(await responseCode(response)).toBe(CLOUDPAYMENTS_ACCEPTED);
-    expect(dbMock.insert).not.toHaveBeenCalled();
+    expect(insertValues).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ metadata: { isNotCredited: true } })
+    );
     expect(dbMock.update).not.toHaveBeenCalled();
     expect(resetSubscriptionPool).not.toHaveBeenCalled();
   });

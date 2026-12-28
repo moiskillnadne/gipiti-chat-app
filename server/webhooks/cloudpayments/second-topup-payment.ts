@@ -10,17 +10,18 @@ type CreditedIntent = Pick<PaymentIntent, "userId" | "externalTransactionId">;
 /**
  * Alerts when a top-up intent that was already credited is paid again with
  * another transaction: the person paid twice and was credited once. A repeated
- * notification of the credited transaction stays quiet.
+ * notification of the credited transaction stays quiet. True when the intent
+ * is known to hold another transaction, so this one is a charge of its own.
  */
 export const alertSecondTopupPayment = (
   intent: CreditedIntent,
   transactionId: string | null
-): void => {
+): boolean => {
   if (
     transactionId === null ||
     intent.externalTransactionId === transactionId
   ) {
-    return;
+    return false;
   }
 
   alertPaymentProblem({
@@ -30,6 +31,8 @@ export const alertSecondTopupPayment = (
     userId: intent.userId,
     details: { creditedTransactionId: intent.externalTransactionId },
   });
+
+  return intent.externalTransactionId !== null;
 };
 
 /**
@@ -40,7 +43,7 @@ export const alertSecondTopupPayment = (
 export const alertSecondTopupPaymentById = async (
   intentId: string,
   transactionId: string | null
-): Promise<void> => {
+): Promise<boolean> => {
   try {
     const [intent] = await db
       .select({
@@ -51,9 +54,7 @@ export const alertSecondTopupPaymentById = async (
       .where(eq(paymentIntent.id, intentId))
       .limit(1);
 
-    if (intent) {
-      alertSecondTopupPayment(intent, transactionId);
-    }
+    return intent ? alertSecondTopupPayment(intent, transactionId) : false;
   } catch (error) {
     console.error(
       "[CloudPayments:Pay][Topup] Could not check a second payment",
@@ -62,5 +63,6 @@ export const alertSecondTopupPaymentById = async (
         ...describeErrorSafely(error),
       }
     );
+    return false;
   }
 };

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import {
   subscription,
@@ -37,6 +37,7 @@ const findSubscription = async (
     .select()
     .from(userSubscription)
     .where(eq(userSubscription.externalSubscriptionId, externalId))
+    .orderBy(desc(eq(userSubscription.status, "active")))
     .limit(1);
 
   if (byExternal) {

@@ -1,7 +1,8 @@
-import { eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import {
   paymentIntent,
+  transaction,
   type UserSubscription,
   userSubscription,
 } from "@/server/db/schema";
@@ -67,6 +68,7 @@ const findRow = async (
     .select()
     .from(userSubscription)
     .where(eq(userSubscription.externalSubscriptionId, externalSubscriptionId))
+    .orderBy(desc(eq(userSubscription.status, "active")))
     .limit(1);
 
   return row ?? null;
@@ -87,6 +89,46 @@ const periodFrom = (
     plan.billingPeriodCount
   ),
 });
+
+/**
+ * A `recurrent` applies a charge within its retries of it, and the next charge
+ * is at least a day away.
+ */
+const SAME_CHARGE_MS = 23 * 60 * 60 * 1000;
+
+/**
+ * The pool reset `recurrent` made for this charge, so that a refund of the
+ * payment can tell the pool came from it (its ledger row names the recurrent,
+ * not the transaction).
+ */
+const findRecurrentResetId = async (
+  charge: SubscriptionCharge,
+  executor: DatabaseExecutor
+): Promise<string | undefined> => {
+  const { externalSubscriptionId, chargedAt } = charge;
+  if (!(externalSubscriptionId && chargedAt)) {
+    return;
+  }
+
+  const [reset] = await executor
+    .select({ id: transaction.id, createdAt: transaction.createdAt })
+    .from(transaction)
+    .where(
+      and(
+        eq(transaction.userId, charge.userId),
+        eq(transaction.type, "subscription_renewal"),
+        eq(transaction.referenceId, externalSubscriptionId)
+      )
+    )
+    .orderBy(desc(transaction.createdAt))
+    .limit(1);
+
+  const isForThisCharge =
+    reset !== undefined &&
+    reset.createdAt.getTime() - chargedAt.getTime() < SAME_CHARGE_MS;
+
+  return isForThisCharge ? reset.id : undefined;
+};
 
 /** Extend the row of this recurrent and make it the only `active` one. */
 const extendRow = async (
@@ -282,6 +324,10 @@ export const applySubscriptionCharge = async (
         payment: charge,
         transactionIntent: transactionIntent ?? null,
         isCredited: result.outcome !== "superseded",
+        poolResetId:
+          result.outcome === "already_applied"
+            ? await findRecurrentResetId(charge, tx)
+            : undefined,
         now,
       },
       tx

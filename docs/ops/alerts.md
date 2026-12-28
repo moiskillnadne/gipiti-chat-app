@@ -25,8 +25,8 @@ Besides the weekly heartbeat (below):
 
 | `key` | When |
 | --- | --- |
-| `payment-webhook-failed` | CloudPayments `pay`, `recurrent` or `refund` was answered with a non-zero code or threw. Nothing was written; the provider repeats the notification. Includes a renewal of a plan with no price, and a refund under a day old whose payment is not recorded yet |
-| `payment-needs-reconciliation` | The notification was accepted but money needs a person: a charge of a replaced plan (not credited, refund it), a test plan paid by a non-tester, amount mismatch, a top-up paid twice, a refund not applied (also one whose payment is still unknown after a day), recurrent not cancelled |
+| `payment-webhook-failed` | CloudPayments `pay`, `recurrent` or `refund` was answered with a non-zero code or threw. Nothing was written; the provider repeats the notification. Includes a renewal of a plan with no price, and a refund under 47 hours old whose payment is not recorded yet |
+| `payment-needs-reconciliation` | The notification was accepted but money needs a person: a charge of a replaced plan (not credited, refund it), a test plan paid by a non-tester, amount mismatch, a top-up paid twice, a refund not applied (also one whose payment is still unknown after 47 hours: it was most likely never credited, so debit only if you see the credit), a refund of an older subscription payment (the newer pool is left alone), recurrent not cancelled |
 | `cron-failed` | A route under `app/api/cron/` threw, or reported `failedCount` above zero |
 | `fx-rate-jump` | A fetched rate differs by more than 20% from the last one (rejected, or taken when the last one is over 24 h old) |
 | `fx-rate-missing` | The source's answer lacks an active currency |

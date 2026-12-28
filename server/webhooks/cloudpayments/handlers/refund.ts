@@ -1,9 +1,10 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, lte, type SQL } from "drizzle-orm";
 import { majorToMinorUnits } from "@/lib/billing/money";
 import { db } from "@/server/db/connection";
 import {
   type PaymentIntent,
   paymentIntent,
+  type UserSubscription,
   userSubscription,
 } from "@/server/db/schema";
 import { cancelSubscription } from "@/server/integrations/cloudpayments/cloudpayments";
@@ -23,8 +24,11 @@ import { toNumber, toTransactionId } from "./utils";
 
 const LOG_PREFIX = "[CloudPayments:Refund]";
 
-/** How long after a refund its payment's `pay` notification may still arrive. */
-const UNKNOWN_PAYMENT_RETRY_MS = 24 * 60 * 60 * 1000;
+/**
+ * How long after a refund its payment's `pay` notification may still arrive:
+ * the provider repeats it for about 48 hours.
+ */
+const UNKNOWN_PAYMENT_RETRY_MS = 47 * 60 * 60 * 1000;
 
 /**
  * Handle a Refund notification: take the refunded money back off the balance
@@ -127,6 +131,20 @@ export async function handleRefundWebhook(
       );
     }
 
+    if (result.status === "applied" && result.isPoolReplaced) {
+      console.warn(
+        `${LOG_PREFIX} The pool was filled again after payment ${paymentTransactionId}; nothing debited`
+      );
+      alertPaymentProblem({
+        problem: "refund_of_older_payment",
+        title:
+          "Возврат старого платежа: баланс нового периода не тронут, проверьте вручную",
+        transactionId: refundTransactionId,
+        userId: intent.userId,
+        details: { paymentTransactionId },
+      });
+    }
+
     // Runs on duplicates too, so a retry finishes a close that failed midway.
     // A charge that was never credited takes no plan back with it.
     const isPlanTakenBack =
@@ -183,11 +201,56 @@ function answerUnknownPayment({
   alertPaymentProblem({
     problem: "refund_without_payment",
     title:
-      "Возврат по неизвестному платежу: проверьте платёж и спишите баланс вручную",
+      "Возврат платежа, которого у нас нет. Скорее всего, он не был зачислен: списывайте баланс, только если видите зачисление",
     transactionId: refundTransactionId,
     details: { paymentTransactionId },
   });
   return Response.json({ code: 0 });
+}
+
+/**
+ * The row the refunded payment paid for. A resume puts a new recurrent on the
+ * same row, so when no row holds the payment's recurrent any more it is the
+ * live row of the same plan that was bought before the payment was recorded.
+ */
+async function findRefundedRow(
+  intent: PaymentIntent,
+  subscriptionMatch: SQL
+): Promise<UserSubscription | null> {
+  const findRow = async (
+    condition: SQL | undefined
+  ): Promise<UserSubscription | null> => {
+    const [row] = await db
+      .select()
+      .from(userSubscription)
+      .where(and(eq(userSubscription.userId, intent.userId), condition))
+      .orderBy(
+        desc(eq(userSubscription.status, "active")),
+        desc(userSubscription.createdAt)
+      )
+      .limit(1);
+
+    return row ?? null;
+  };
+
+  const matched = await findRow(subscriptionMatch);
+
+  if (!intent.externalSubscriptionId) {
+    // Matched by the plan alone, only the `active` row is surely the paid one.
+    return matched?.status === "active" ? matched : null;
+  }
+
+  if (matched || !intent.subscriptionId) {
+    return matched;
+  }
+
+  return await findRow(
+    and(
+      eq(userSubscription.subscriptionId, intent.subscriptionId),
+      inArray(userSubscription.status, ["active", "past_due"]),
+      lte(userSubscription.createdAt, intent.updatedAt)
+    )
+  );
 }
 
 /**
@@ -217,21 +280,9 @@ async function closeRefundedSubscription(intent: PaymentIntent): Promise<void> {
     return;
   }
 
-  const [refunded] = await db
-    .select()
-    .from(userSubscription)
-    .where(and(eq(userSubscription.userId, intent.userId), subscriptionMatch))
-    .orderBy(
-      desc(eq(userSubscription.status, "active")),
-      desc(userSubscription.createdAt)
-    )
-    .limit(1);
+  const refunded = await findRefundedRow(intent, subscriptionMatch);
 
-  // Matched by the plan alone, only the `active` row is surely the paid one.
-  const isUnsure =
-    !intent.externalSubscriptionId && refunded?.status !== "active";
-
-  if (!refunded || isUnsure) {
+  if (!refunded) {
     console.log(
       `${LOG_PREFIX} No subscription to close for user ${intent.userId}`
     );

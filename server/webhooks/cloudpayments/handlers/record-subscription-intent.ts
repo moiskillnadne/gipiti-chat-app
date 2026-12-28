@@ -19,15 +19,24 @@ export type SubscriptionPayment = {
 type RecordOptions = {
   /** False for a charge that was not put on the balance. */
   isCredited: boolean;
+  /** The pool reset another notification made for this charge. */
+  poolResetId?: string;
   now: Date;
 };
+
+const buildMarks = ({ isCredited, poolResetId }: RecordOptions) => ({
+  ...(isCredited ? {} : { isNotCredited: true }),
+  ...(poolResetId ? { poolResetId } : {}),
+});
 
 const markSucceeded = async (
   intent: PaymentIntent,
   payment: SubscriptionPayment,
-  { isCredited, now }: RecordOptions,
+  options: RecordOptions,
   executor: DatabaseExecutor
 ): Promise<void> => {
+  const marks = buildMarks(options);
+
   await executor
     .update(paymentIntent)
     .set({
@@ -40,10 +49,10 @@ const markSucceeded = async (
         payment.externalSubscriptionId ?? intent.externalSubscriptionId,
       externalTransactionId:
         payment.transactionId ?? intent.externalTransactionId,
-      ...(isCredited
-        ? {}
-        : { metadata: { ...intent.metadata, isNotCredited: true } }),
-      updatedAt: now,
+      ...(Object.keys(marks).length > 0
+        ? { metadata: { ...intent.metadata, ...marks } }
+        : {}),
+      updatedAt: options.now,
     })
     .where(eq(paymentIntent.id, intent.id));
 };
@@ -106,7 +115,7 @@ const upsertBySession = async (
     metadata: {
       subscriptionCode: plan.code,
       billingPeriod: `${plan.billingPeriodCount} ${plan.billingPeriod}`,
-      ...(options.isCredited ? {} : { isNotCredited: true }),
+      ...buildMarks(options),
     },
   });
 };

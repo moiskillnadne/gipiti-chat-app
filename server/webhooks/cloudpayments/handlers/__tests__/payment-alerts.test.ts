@@ -15,12 +15,16 @@ const { selectResults, dbMock } = vi.hoisted(() => {
   const selectChain = {
     from: () => selectChain,
     where: () => selectChain,
+    orderBy: () => selectChain,
     limit: async () => queuedSelectResults.shift() ?? [],
   };
 
   const mock = {
     select: () => selectChain,
     update: () => ({ set: () => ({ where: () => Promise.resolve() }) }),
+    insert: () => ({
+      values: () => ({ onConflictDoNothing: () => Promise.resolve() }),
+    }),
     execute: () => Promise.resolve(),
     transaction: <Result>(
       work: (executor: unknown) => Promise<Result>

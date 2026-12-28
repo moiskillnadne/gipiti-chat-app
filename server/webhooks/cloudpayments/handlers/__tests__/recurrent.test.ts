@@ -19,6 +19,7 @@ const { selectResults, updateSet, dbMock } = vi.hoisted(() => {
   const selectChain = {
     from: () => selectChain,
     where: () => selectChain,
+    orderBy: () => selectChain,
     limit: async () => queued.shift() ?? [],
   };
 

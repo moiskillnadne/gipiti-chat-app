@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { majorToMinorUnits } from "@/lib/billing/money";
 import { db } from "@/server/db/connection";
 import {
@@ -35,6 +35,7 @@ import {
   applySubscriptionCharge,
   isUnwanted,
 } from "./apply-subscription-charge";
+import { recordUncreditedPayment } from "./record-uncredited-payment";
 import {
   findTopupIntent,
   parseWebhookData,
@@ -224,6 +225,13 @@ export async function handlePayWebhook(
         isTester: users[0].isTester,
       })
     ) {
+      await recordUncreditedPayment({
+        userId: AccountId,
+        kind: "subscription",
+        subscriptionId: sub.id,
+        amountMinor,
+        transactionId,
+      });
       console.error(
         `[CloudPayments:Pay] CRITICAL tester-only plan ${planName} paid by non-tester ${AccountId} (transaction ${transactionId}). Subscription not activated. Manual reconciliation required.`
       );
@@ -298,6 +306,7 @@ const findByExternalId = async (
     .select()
     .from(userSubscription)
     .where(eq(userSubscription.externalSubscriptionId, externalSubscriptionId))
+    .orderBy(desc(eq(userSubscription.status, "active")))
     .limit(1);
 
   return row ?? null;
@@ -366,8 +375,23 @@ async function handlePayTopup({
       }
     }
 
+    // Kept for its refund; only a charge in RUB with a readable amount can be.
+    const recordSecondPayment = async (): Promise<void> => {
+      if (normalizedCurrency !== "RUB" || amountValue === null) {
+        return;
+      }
+      await recordUncreditedPayment({
+        userId: intent.userId,
+        kind: "topup",
+        amountMinor: majorToMinorUnits(amountValue, RUB_MINOR_UNITS),
+        transactionId,
+      });
+    };
+
     if (intent.status === "succeeded") {
-      alertSecondTopupPayment(intent, transactionId);
+      if (alertSecondTopupPayment(intent, transactionId)) {
+        await recordSecondPayment();
+      }
       console.log(
         `[CloudPayments:Pay][Topup] Intent ${intent.sessionId} already succeeded. Skipping.`
       );
@@ -392,6 +416,12 @@ async function handlePayTopup({
       // Should be unreachable — the check webhook rejects mismatches before
       // money moves. Never credit an unvalidated amount; acknowledge with
       // code 0 to stop retry storms and reconcile manually from logs.
+      await recordUncreditedPayment({
+        userId: intent.userId,
+        kind: "topup",
+        amountMinor,
+        transactionId,
+      });
       console.error(
         `[CloudPayments:Pay][Topup] CRITICAL amount mismatch for intent ${intent.sessionId}. Expected ${intent.amount}, charged ${amountMinor}. Manual reconciliation required.`
       );
@@ -418,7 +448,9 @@ async function handlePayTopup({
     });
 
     if (result === null) {
-      await alertSecondTopupPaymentById(intent.id, transactionId);
+      if (await alertSecondTopupPaymentById(intent.id, transactionId)) {
+        await recordSecondPayment();
+      }
       console.log(
         `[CloudPayments:Pay][Topup] Intent ${intent.sessionId} was credited by a concurrent delivery. Skipping.`
       );
