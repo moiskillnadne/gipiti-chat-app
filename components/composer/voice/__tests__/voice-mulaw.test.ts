@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  FALLBACK_MAX_RECORDING_SECONDS,
-  FALLBACK_SAMPLE_RATE_HZ,
-} from "@/components/composer/voice/voice-fallback";
+import { FALLBACK_SAMPLE_RATE_HZ } from "@/components/composer/voice/voice-fallback";
 import { encodePcm16ToMuLaw } from "@/components/composer/voice/voice-mulaw";
+import { FALLBACK_MAX_RECORDING_SECONDS } from "@/components/composer/voice/voice-run";
 import { muLawToWav } from "@/server/modules/voice/voice-audio";
 import {
   MAX_RECORDING_SECONDS,

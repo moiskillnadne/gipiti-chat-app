@@ -3,6 +3,7 @@
 import type { FileUIPart } from "ai";
 import Image from "next/image";
 import { useBlobReadUrl } from "@/contexts/blob-read-context";
+import { useImageLoading } from "@/contexts/image-loading-context";
 import {
   formatFileSize,
   getAttachmentDisplayName,
@@ -32,12 +33,14 @@ const ImageAttachment = ({
 }) => {
   const t = useTranslations("chat.media");
   const lightbox = useMediaLightbox();
+  const imageLoading = useImageLoading();
 
   const thumbnail = (
     <Image
       alt={displayName}
       className="size-full object-cover"
       height={IMAGE_THUMBNAIL_SIZE}
+      loading={imageLoading}
       src={url}
       width={IMAGE_THUMBNAIL_SIZE}
     />

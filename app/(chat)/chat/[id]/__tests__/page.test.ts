@@ -34,19 +34,31 @@ vi.mock("@/server/modules/chat/to-ui-messages", () => ({
   convertToUIMessages: () => [],
 }));
 
+import { Chat } from "@/components/chat";
+
 import Page from "../page";
+
+type ChildElement = {
+  type: unknown;
+  props: { children: ChildElement };
+};
 
 type ProviderElement = {
   key: string | null;
   props: {
     boundModelId: string | null;
-    /** The chat's project provider, around `Chat`. */
-    children: { props: { children: { props: unknown } } };
+    /** The providers and wrappers around `Chat`. */
+    children: ChildElement;
   };
 };
 
-const chatPropsOf = (element: ProviderElement): unknown =>
-  element.props.children.props.children.props;
+const chatPropsOf = (element: ProviderElement): unknown => {
+  let node = element.props.children;
+  while (node.type !== Chat) {
+    node = node.props.children;
+  }
+  return node.props;
+};
 
 const renderPage = (id: string) => Page({ params: Promise.resolve({ id }) });
 

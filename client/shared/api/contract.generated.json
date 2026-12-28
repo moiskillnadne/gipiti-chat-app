@@ -1,0 +1,779 @@
+{
+  "prefix": "/api/v1",
+  "router": {
+    "config": {
+      "get": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "GET",
+            "path": "/config"
+          }
+        }
+      }
+    },
+    "models": {
+      "list": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "GET",
+            "path": "/models"
+          }
+        }
+      }
+    },
+    "apiModels": {
+      "list": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "GET",
+            "path": "/api-models"
+          }
+        }
+      }
+    },
+    "plans": {
+      "list": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "GET",
+            "path": "/plans"
+          }
+        }
+      }
+    },
+    "prompts": {
+      "list": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "GET",
+            "path": "/prompts"
+          }
+        }
+      }
+    },
+    "chats": {
+      "list": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "GET",
+            "path": "/chats"
+          }
+        }
+      },
+      "get": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "GET",
+            "path": "/chats/{chatId}"
+          }
+        }
+      },
+      "update": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "PATCH",
+            "path": "/chats/{chatId}"
+          }
+        }
+      },
+      "remove": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "DELETE",
+            "path": "/chats/{chatId}"
+          }
+        }
+      },
+      "removeAll": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "DELETE",
+            "path": "/chats",
+            "inputStructure": "detailed"
+          }
+        }
+      },
+      "votes": {
+        "list": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "GET",
+              "path": "/chats/{chatId}/votes"
+            }
+          }
+        },
+        "set": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "PUT",
+              "path": "/chats/{chatId}/messages/{messageId}/vote"
+            }
+          }
+        }
+      },
+      "messages": {
+        "removeFrom": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "DELETE",
+              "path": "/chats/{chatId}/messages",
+              "inputStructure": "detailed"
+            }
+          }
+        }
+      }
+    },
+    "projects": {
+      "list": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "GET",
+            "path": "/projects"
+          }
+        }
+      },
+      "create": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "POST",
+            "path": "/projects"
+          }
+        }
+      },
+      "get": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "GET",
+            "path": "/projects/{projectId}"
+          }
+        }
+      },
+      "update": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "PATCH",
+            "path": "/projects/{projectId}"
+          }
+        }
+      },
+      "remove": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "DELETE",
+            "path": "/projects/{projectId}"
+          }
+        }
+      },
+      "chats": {
+        "list": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "GET",
+              "path": "/projects/{projectId}/chats"
+            }
+          }
+        }
+      },
+      "files": {
+        "list": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "GET",
+              "path": "/projects/{projectId}/files"
+            }
+          }
+        },
+        "attach": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/projects/{projectId}/files"
+            }
+          }
+        },
+        "remove": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "DELETE",
+              "path": "/projects/{projectId}/files/{fileId}"
+            }
+          }
+        }
+      }
+    },
+    "memory": {
+      "list": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "GET",
+            "path": "/memories"
+          }
+        }
+      },
+      "get": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "GET",
+            "path": "/memory"
+          }
+        }
+      },
+      "update": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "PATCH",
+            "path": "/memory",
+            "inputStructure": "detailed"
+          }
+        }
+      },
+      "clearFacts": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "DELETE",
+            "path": "/memory/facts",
+            "inputStructure": "detailed"
+          }
+        }
+      },
+      "facts": {
+        "create": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/memory/facts"
+            }
+          }
+        },
+        "update": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "PATCH",
+              "path": "/memory/facts/{factId}"
+            }
+          }
+        },
+        "remove": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "DELETE",
+              "path": "/memory/facts/{factId}"
+            }
+          }
+        }
+      }
+    },
+    "uploads": {
+      "start": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "POST",
+            "path": "/uploads"
+          }
+        }
+      },
+      "complete": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "POST",
+            "path": "/uploads/{uploadId}/complete"
+          }
+        }
+      }
+    },
+    "voiceSessions": {
+      "start": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "POST",
+            "path": "/voice-sessions"
+          }
+        }
+      },
+      "finish": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "POST",
+            "path": "/voice-sessions/{sessionId}/finish"
+          }
+        }
+      },
+      "transcribe": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "POST",
+            "path": "/voice-sessions/{sessionId}/transcription",
+            "inputStructure": "detailed"
+          }
+        }
+      }
+    },
+    "paymentIntents": {
+      "create": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "POST",
+            "path": "/payment-intents",
+            "inputStructure": "detailed"
+          }
+        }
+      },
+      "get": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "GET",
+            "path": "/payment-intents/{intentId}"
+          }
+        }
+      }
+    },
+    "me": {
+      "get": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "GET",
+            "path": "/me"
+          }
+        }
+      },
+      "favoritePrompts": {
+        "list": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "GET",
+              "path": "/me/favorite-prompts"
+            }
+          }
+        },
+        "add": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "PUT",
+              "path": "/me/favorite-prompts/{promptId}"
+            }
+          }
+        },
+        "remove": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "DELETE",
+              "path": "/me/favorite-prompts/{promptId}"
+            }
+          }
+        }
+      },
+      "quizzes": {
+        "get": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "GET",
+              "path": "/me/quizzes/{quizKey}"
+            }
+          }
+        },
+        "submit": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "PUT",
+              "path": "/me/quizzes/{quizKey}"
+            }
+          }
+        }
+      },
+      "billing": {
+        "balance": {
+          "get": {
+            "~orpc": {
+              "errorMap": {},
+              "meta": {},
+              "route": {
+                "method": "GET",
+                "path": "/me/billing/balance"
+              }
+            }
+          }
+        },
+        "transactions": {
+          "list": {
+            "~orpc": {
+              "errorMap": {},
+              "meta": {},
+              "route": {
+                "method": "GET",
+                "path": "/me/billing/transactions"
+              }
+            }
+          }
+        },
+        "spendHistory": {
+          "get": {
+            "~orpc": {
+              "errorMap": {},
+              "meta": {},
+              "route": {
+                "method": "GET",
+                "path": "/me/billing/spend-history"
+              }
+            }
+          }
+        },
+        "spending": {
+          "get": {
+            "~orpc": {
+              "errorMap": {},
+              "meta": {},
+              "route": {
+                "method": "GET",
+                "path": "/me/billing/spending"
+              }
+            }
+          },
+          "days": {
+            "get": {
+              "~orpc": {
+                "errorMap": {},
+                "meta": {},
+                "route": {
+                  "method": "GET",
+                  "path": "/me/billing/spending/days"
+                }
+              }
+            }
+          }
+        },
+        "payments": {
+          "list": {
+            "~orpc": {
+              "errorMap": {},
+              "meta": {},
+              "route": {
+                "method": "GET",
+                "path": "/me/billing/payments"
+              }
+            }
+          }
+        }
+      },
+      "subscription": {
+        "get": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "GET",
+              "path": "/me/subscription"
+            }
+          }
+        }
+      },
+      "apiKeys": {
+        "list": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "GET",
+              "path": "/me/api-keys"
+            }
+          }
+        },
+        "create": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/me/api-keys"
+            }
+          }
+        },
+        "update": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "PATCH",
+              "path": "/me/api-keys/{keyId}"
+            }
+          }
+        },
+        "revoke": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "DELETE",
+              "path": "/me/api-keys/{keyId}"
+            }
+          }
+        }
+      },
+      "integrations": {
+        "list": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "GET",
+              "path": "/me/integrations"
+            }
+          }
+        },
+        "authorize": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/me/integrations/{provider}/authorization"
+            }
+          }
+        },
+        "disconnect": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "DELETE",
+              "path": "/me/integrations/{provider}"
+            }
+          }
+        },
+        "actions": {
+          "get": {
+            "~orpc": {
+              "errorMap": {},
+              "meta": {},
+              "route": {
+                "method": "GET",
+                "path": "/me/integration-actions/{actionId}"
+              }
+            }
+          },
+          "decide": {
+            "~orpc": {
+              "errorMap": {},
+              "meta": {},
+              "route": {
+                "method": "POST",
+                "path": "/me/integration-actions/{actionId}/decision"
+              }
+            }
+          }
+        }
+      }
+    },
+    "auth": {
+      "register": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "POST",
+            "path": "/auth/register"
+          }
+        }
+      },
+      "login": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "POST",
+            "path": "/auth/login"
+          }
+        }
+      },
+      "refresh": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "POST",
+            "path": "/auth/refresh"
+          }
+        }
+      },
+      "logout": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "POST",
+            "path": "/auth/logout"
+          }
+        }
+      },
+      "logoutAll": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "POST",
+            "path": "/auth/logout-all"
+          }
+        }
+      },
+      "sessions": {
+        "list": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "GET",
+              "path": "/auth/sessions"
+            }
+          }
+        },
+        "revoke": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "DELETE",
+              "path": "/auth/sessions/{sessionId}"
+            }
+          }
+        }
+      },
+      "emailVerification": {
+        "send": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/auth/email-verification/send"
+            }
+          }
+        },
+        "verify": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/auth/email-verification/verify"
+            }
+          }
+        }
+      },
+      "password": {
+        "forgot": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/auth/password/forgot"
+            }
+          }
+        },
+        "reset": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/auth/password/reset"
+            }
+          }
+        },
+        "change": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/auth/password/change"
+            }
+          }
+        }
+      }
+    }
+  }
+}

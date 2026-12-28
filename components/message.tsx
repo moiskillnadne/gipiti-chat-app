@@ -1,11 +1,11 @@
 "use client";
 import type { UseChatHelpers } from "@ai-sdk/react";
-import equal from "fast-deep-equal";
 import { motion } from "framer-motion";
 import { ChevronDownIcon } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import type { VoteDto } from "@/client/shared/api/types";
 import { useBlobReadUrl } from "@/contexts/blob-read-context";
+import { ImageLoadingProvider } from "@/contexts/image-loading-context";
 import { useMediaDownload } from "@/hooks/use-media-download";
 import { getModelById } from "@/lib/ai/models";
 import { downloadFromUrl } from "@/lib/download";
@@ -26,9 +26,9 @@ import {
   type DocumentFormat,
   DocumentPreview,
 } from "./elements/document-preview";
+import { LazyResponse } from "./elements/lazy-response";
 import { MediaPreview, type MediaPreviewState } from "./elements/media-preview";
 import { MessageContent } from "./elements/message";
-import { Response } from "./elements/response";
 import {
   Source,
   Sources,
@@ -138,6 +138,7 @@ const PurePreviewMessage = ({
   isBusy,
   requiresScrollPadding,
   isLastAssistantMessage,
+  isNewestMessage,
   streamStartedAtMs,
   onStop,
 }: {
@@ -152,6 +153,7 @@ const PurePreviewMessage = ({
   isBusy: boolean;
   requiresScrollPadding: boolean;
   isLastAssistantMessage: boolean;
+  isNewestMessage: boolean;
   streamStartedAtMs: number | null;
   onStop: () => void;
 }) => {
@@ -208,346 +210,329 @@ const PurePreviewMessage = ({
   );
 
   return (
-    <motion.div
-      animate={{ opacity: 1 }}
-      className="group/message w-full"
-      data-role={message.role}
-      data-testid={`message-${message.role}`}
-      initial={{ opacity: 0 }}
-    >
-      <div
-        className={cn("flex w-full items-start gap-2 md:gap-3", {
-          "justify-end": message.role === "user" && mode !== "edit",
-          "justify-start": message.role === "assistant",
-        })}
+    <ImageLoadingProvider value={isNewestMessage ? "eager" : "lazy"}>
+      <motion.div
+        animate={{ opacity: 1 }}
+        className="group/message w-full"
+        data-role={message.role}
+        data-testid={`message-${message.role}`}
+        initial={{ opacity: 0 }}
       >
-        {message.role === "assistant" && (
-          <AssistantIcon
-            isLoading={isLoading}
-            modelId={getModelIdFromMessage(message)}
-          />
-        )}
-
         <div
-          className={cn("flex min-w-0 flex-col", {
-            "gap-2 md:gap-4":
-              message.role === "assistant" ||
-              message.parts?.some((p) => p.type === "text" && p.text?.trim()),
-            "min-h-96": message.role === "assistant" && requiresScrollPadding,
-            "w-full":
-              (message.role === "assistant" &&
-                message.parts?.some(
-                  (p) =>
-                    (p.type === "text" && p.text?.trim()) ||
-                    p.type === "data-mediaGeneration" ||
-                    p.type === "data-imageGenerationFinish" ||
-                    p.type === "data-videoGenerationFinish" ||
-                    p.type === "tool-generateImage" ||
-                    getProposedActionId(p) !== null ||
-                    (isDocumentToolPart(p) && !isHiddenDocumentResult(p))
-                )) ||
-              mode === "edit",
-            "max-w-[calc(100%-2.5rem)] sm:max-w-[min(fit-content,80%)]":
-              message.role === "user" && mode !== "edit",
+          className={cn("flex w-full items-start gap-2 md:gap-3", {
+            "justify-end": message.role === "user" && mode !== "edit",
+            "justify-start": message.role === "assistant",
           })}
         >
-          {message.role === "user" && (
-            <MessageAttachments parts={attachmentsFromMessage} />
-          )}
-
-          {groupedParts.map((part, index) => {
-            const key = `message-${message.id}-part-${index}`;
-
-            if (part.type === "run-group") {
-              return (
-                <ToolRunRenderer
-                  group={part}
-                  isLastAssistantMessage={isLastAssistantMessage}
-                  isMessageLoading={isLoading}
-                  key={part.key}
-                  streamStartedAtMs={streamStartedAtMs}
-                />
-              );
-            }
-
-            const proposedActionId = getProposedActionId(part);
-            if (proposedActionId) {
-              return (
-                <IntegrationActionCard
-                  actionId={proposedActionId}
-                  isReadonly={isReadonly}
-                  key={key}
-                />
-              );
-            }
-
-            // Tool-generated media renders as a standalone card outside the
-            // tool-run box (kept out of the run-group by groupToolRuns).
-            if (part.type === "tool-generateImage") {
-              const imageUrl =
-                part.state === "output-available"
-                  ? part.output?.imageUrl
-                  : undefined;
-              const refusalReason =
-                part.state === "output-available"
-                  ? part.output?.refusalReason
-                  : undefined;
-
-              return (
-                <MediaPreview
-                  errorMessage={getImageRefusalMessage(refusalReason, tMedia)}
-                  key={key}
-                  mediaType="image"
-                  onDownload={
-                    imageUrl
-                      ? () => downloadMedia(imageUrl, "image")
-                      : undefined
-                  }
-                  prompt={part.input?.prompt}
-                  state={mediaStateFromToolPart(part.state, Boolean(imageUrl))}
-                  url={imageUrl}
-                />
-              );
-            }
-
-            // Tool-generated documents share one card; only the output URL
-            // field and the download extension differ per format.
-            if (isDocumentToolPart(part)) {
-              if (isHiddenDocumentResult(part)) {
-                return null;
-              }
-              const format = DOCUMENT_FORMAT_BY_TOOL_TYPE[part.type];
-              const documentUrl = documentUrlFromToolPart(part);
-              const documentTitle = part.input?.title;
-
-              return (
-                <DocumentPreview
-                  format={format}
-                  key={key}
-                  onDownload={
-                    documentUrl
-                      ? () =>
-                          downloadDocument(documentUrl, format, documentTitle)
-                      : undefined
-                  }
-                  state={mediaStateFromToolPart(
-                    part.state,
-                    Boolean(documentUrl)
-                  )}
-                  title={documentTitle}
-                  url={documentUrl}
-                />
-              );
-            }
-
-            if (part.type === "data-mediaGeneration") {
-              const {
-                documentId,
-                mediaType,
-                status,
-                prompt,
-                modelId,
-                url,
-                durationSeconds,
-                errorMessage,
-                aspectRatio,
-              } = part.data;
-
-              return (
-                <MediaPreview
-                  aspectRatio={aspectRatio}
-                  durationSeconds={durationSeconds}
-                  errorMessage={errorMessage}
-                  key={documentId}
-                  mediaType={mediaType}
-                  modelLabel={resolveModelLabel(modelId)}
-                  onDownload={
-                    url ? () => downloadMedia(url, mediaType) : undefined
-                  }
-                  onRegenerate={
-                    isReadonly || isBusy ? undefined : () => regenerate()
-                  }
-                  onStop={
-                    !isReadonly && isLoading && status === "generating"
-                      ? onStop
-                      : undefined
-                  }
-                  prompt={prompt}
-                  state={status}
-                  url={url}
-                />
-              );
-            }
-
-            // Back-compat: historical messages persisted before the unified
-            // mediaGeneration part still carry these finish parts.
-            if (part.type === "data-imageGenerationFinish") {
-              const { imageUrl, userPrompt, responseId } = part.data;
-
-              return (
-                <MediaPreview
-                  key={responseId}
-                  mediaType="image"
-                  onDownload={
-                    imageUrl
-                      ? () => downloadMedia(imageUrl, "image")
-                      : undefined
-                  }
-                  onRegenerate={
-                    isReadonly || isBusy ? undefined : () => regenerate()
-                  }
-                  prompt={userPrompt}
-                  state="done"
-                  url={imageUrl}
-                />
-              );
-            }
-
-            if (part.type === "data-videoGenerationFinish") {
-              const { videoUrl, userPrompt, responseId, durationSeconds } =
-                part.data;
-
-              return (
-                <MediaPreview
-                  durationSeconds={durationSeconds}
-                  key={responseId}
-                  mediaType="video"
-                  onDownload={
-                    videoUrl
-                      ? () => downloadMedia(videoUrl, "video")
-                      : undefined
-                  }
-                  onRegenerate={
-                    isReadonly || isBusy ? undefined : () => regenerate()
-                  }
-                  prompt={userPrompt}
-                  state="done"
-                  url={videoUrl}
-                />
-              );
-            }
-
-            if (part.type === "text") {
-              if (mode === "view") {
-                return (
-                  <div key={key}>
-                    <MessageContent
-                      className={cn({
-                        "w-fit break-words rounded-lg rounded-br-xs bg-ink px-4 py-2.5 text-left text-paper shadow-sm":
-                          message.role === "user",
-                        "overflow-visible bg-transparent px-0 py-0 text-left":
-                          message.role === "assistant",
-                      })}
-                      data-testid="message-content"
-                    >
-                      <Response>{sanitizeText(part.text)}</Response>
-                    </MessageContent>
-                  </div>
-                );
-              }
-
-              if (mode === "edit") {
-                return (
-                  <div
-                    className="flex w-full flex-row items-start gap-3"
-                    key={key}
-                  >
-                    <div className="size-8" />
-                    <div className="min-w-0 flex-1">
-                      <MessageEditor
-                        chatId={chatId}
-                        key={message.id}
-                        message={message}
-                        regenerate={regenerate}
-                        setMessages={setMessages}
-                        setMode={setMode}
-                      />
-                    </div>
-                  </div>
-                );
-              }
-            }
-
-            return null;
-          })}
-
-          {message.role === "assistant" && sourceParts.length > 0 && (
-            <Sources className="mb-0">
-              <SourcesTrigger count={sourceParts.length}>
-                <p className="font-medium">
-                  {t("sourcesUsed", { count: sourceParts.length })}
-                </p>
-                <ChevronDownIcon className="size-4" />
-              </SourcesTrigger>
-              <SourcesContent>
-                {sourceParts.map((part) => (
-                  <Source
-                    href={part.url}
-                    key={part.sourceId}
-                    title={part.title ?? part.url}
-                  />
-                ))}
-              </SourcesContent>
-            </Sources>
-          )}
-
-          {message.role === "assistant" && isInterruptedMessage(message) && (
-            <p
-              className="text-muted-foreground text-xs"
-              data-testid="message-interrupted"
-            >
-              {t(INTERRUPTED_LABEL_KEYS[getInterruptedReason(message)])}
-            </p>
-          )}
-
-          {!isReadonly && (
-            <MessageActions
-              chatId={chatId}
-              isLastAssistantMessage={isLastAssistantMessage}
+          {message.role === "assistant" && (
+            <AssistantIcon
               isLoading={isLoading}
-              key={`action-${message.id}`}
-              message={message}
-              regenerate={isBusy ? undefined : regenerate}
-              setMode={isBusy ? undefined : setMode}
-              vote={vote}
+              modelId={getModelIdFromMessage(message)}
             />
           )}
+
+          <div
+            className={cn("flex min-w-0 flex-col", {
+              "gap-2 md:gap-4":
+                message.role === "assistant" ||
+                message.parts?.some((p) => p.type === "text" && p.text?.trim()),
+              "min-h-96": message.role === "assistant" && requiresScrollPadding,
+              "w-full":
+                (message.role === "assistant" &&
+                  message.parts?.some(
+                    (p) =>
+                      (p.type === "text" && p.text?.trim()) ||
+                      p.type === "data-mediaGeneration" ||
+                      p.type === "data-imageGenerationFinish" ||
+                      p.type === "data-videoGenerationFinish" ||
+                      p.type === "tool-generateImage" ||
+                      getProposedActionId(p) !== null ||
+                      (isDocumentToolPart(p) && !isHiddenDocumentResult(p))
+                  )) ||
+                mode === "edit",
+              "max-w-[calc(100%-2.5rem)] sm:max-w-[min(fit-content,80%)]":
+                message.role === "user" && mode !== "edit",
+            })}
+          >
+            {message.role === "user" && (
+              <MessageAttachments parts={attachmentsFromMessage} />
+            )}
+
+            {groupedParts.map((part, index) => {
+              const key = `message-${message.id}-part-${index}`;
+
+              if (part.type === "run-group") {
+                return (
+                  <ToolRunRenderer
+                    group={part}
+                    isLastAssistantMessage={isLastAssistantMessage}
+                    isMessageLoading={isLoading}
+                    key={part.key}
+                    streamStartedAtMs={streamStartedAtMs}
+                  />
+                );
+              }
+
+              const proposedActionId = getProposedActionId(part);
+              if (proposedActionId) {
+                return (
+                  <IntegrationActionCard
+                    actionId={proposedActionId}
+                    isReadonly={isReadonly}
+                    key={key}
+                  />
+                );
+              }
+
+              // Tool-generated media renders as a standalone card outside the
+              // tool-run box (kept out of the run-group by groupToolRuns).
+              if (part.type === "tool-generateImage") {
+                const imageUrl =
+                  part.state === "output-available"
+                    ? part.output?.imageUrl
+                    : undefined;
+                const refusalReason =
+                  part.state === "output-available"
+                    ? part.output?.refusalReason
+                    : undefined;
+
+                return (
+                  <MediaPreview
+                    errorMessage={getImageRefusalMessage(refusalReason, tMedia)}
+                    key={key}
+                    mediaType="image"
+                    onDownload={
+                      imageUrl
+                        ? () => downloadMedia(imageUrl, "image")
+                        : undefined
+                    }
+                    prompt={part.input?.prompt}
+                    state={mediaStateFromToolPart(
+                      part.state,
+                      Boolean(imageUrl)
+                    )}
+                    url={imageUrl}
+                  />
+                );
+              }
+
+              // Tool-generated documents share one card; only the output URL
+              // field and the download extension differ per format.
+              if (isDocumentToolPart(part)) {
+                if (isHiddenDocumentResult(part)) {
+                  return null;
+                }
+                const format = DOCUMENT_FORMAT_BY_TOOL_TYPE[part.type];
+                const documentUrl = documentUrlFromToolPart(part);
+                const documentTitle = part.input?.title;
+
+                return (
+                  <DocumentPreview
+                    format={format}
+                    key={key}
+                    onDownload={
+                      documentUrl
+                        ? () =>
+                            downloadDocument(documentUrl, format, documentTitle)
+                        : undefined
+                    }
+                    state={mediaStateFromToolPart(
+                      part.state,
+                      Boolean(documentUrl)
+                    )}
+                    title={documentTitle}
+                    url={documentUrl}
+                  />
+                );
+              }
+
+              if (part.type === "data-mediaGeneration") {
+                const {
+                  documentId,
+                  mediaType,
+                  status,
+                  prompt,
+                  modelId,
+                  url,
+                  durationSeconds,
+                  errorMessage,
+                  aspectRatio,
+                } = part.data;
+
+                return (
+                  <MediaPreview
+                    aspectRatio={aspectRatio}
+                    durationSeconds={durationSeconds}
+                    errorMessage={errorMessage}
+                    key={documentId}
+                    mediaType={mediaType}
+                    modelLabel={resolveModelLabel(modelId)}
+                    onDownload={
+                      url ? () => downloadMedia(url, mediaType) : undefined
+                    }
+                    onRegenerate={
+                      isReadonly || isBusy ? undefined : () => regenerate()
+                    }
+                    onStop={
+                      !isReadonly && isLoading && status === "generating"
+                        ? onStop
+                        : undefined
+                    }
+                    prompt={prompt}
+                    state={status}
+                    url={url}
+                  />
+                );
+              }
+
+              // Back-compat: historical messages persisted before the unified
+              // mediaGeneration part still carry these finish parts.
+              if (part.type === "data-imageGenerationFinish") {
+                const { imageUrl, userPrompt, responseId } = part.data;
+
+                return (
+                  <MediaPreview
+                    key={responseId}
+                    mediaType="image"
+                    onDownload={
+                      imageUrl
+                        ? () => downloadMedia(imageUrl, "image")
+                        : undefined
+                    }
+                    onRegenerate={
+                      isReadonly || isBusy ? undefined : () => regenerate()
+                    }
+                    prompt={userPrompt}
+                    state="done"
+                    url={imageUrl}
+                  />
+                );
+              }
+
+              if (part.type === "data-videoGenerationFinish") {
+                const { videoUrl, userPrompt, responseId, durationSeconds } =
+                  part.data;
+
+                return (
+                  <MediaPreview
+                    durationSeconds={durationSeconds}
+                    key={responseId}
+                    mediaType="video"
+                    onDownload={
+                      videoUrl
+                        ? () => downloadMedia(videoUrl, "video")
+                        : undefined
+                    }
+                    onRegenerate={
+                      isReadonly || isBusy ? undefined : () => regenerate()
+                    }
+                    prompt={userPrompt}
+                    state="done"
+                    url={videoUrl}
+                  />
+                );
+              }
+
+              if (part.type === "text") {
+                if (mode === "view") {
+                  return (
+                    <div key={key}>
+                      <MessageContent
+                        className={cn({
+                          "w-fit break-words rounded-lg rounded-br-xs bg-ink px-4 py-2.5 text-left text-paper shadow-sm":
+                            message.role === "user",
+                          "overflow-visible bg-transparent px-0 py-0 text-left":
+                            message.role === "assistant",
+                        })}
+                        data-testid="message-content"
+                      >
+                        <LazyResponse>{sanitizeText(part.text)}</LazyResponse>
+                      </MessageContent>
+                    </div>
+                  );
+                }
+
+                if (mode === "edit") {
+                  return (
+                    <div
+                      className="flex w-full flex-row items-start gap-3"
+                      key={key}
+                    >
+                      <div className="size-8" />
+                      <div className="min-w-0 flex-1">
+                        <MessageEditor
+                          chatId={chatId}
+                          key={message.id}
+                          message={message}
+                          regenerate={regenerate}
+                          setMessages={setMessages}
+                          setMode={setMode}
+                        />
+                      </div>
+                    </div>
+                  );
+                }
+              }
+
+              return null;
+            })}
+
+            {message.role === "assistant" && sourceParts.length > 0 && (
+              <Sources className="mb-0">
+                <SourcesTrigger count={sourceParts.length}>
+                  <p className="font-medium">
+                    {t("sourcesUsed", { count: sourceParts.length })}
+                  </p>
+                  <ChevronDownIcon className="size-4" />
+                </SourcesTrigger>
+                <SourcesContent>
+                  {sourceParts.map((part) => (
+                    <Source
+                      href={part.url}
+                      key={part.sourceId}
+                      title={part.title ?? part.url}
+                    />
+                  ))}
+                </SourcesContent>
+              </Sources>
+            )}
+
+            {message.role === "assistant" && isInterruptedMessage(message) && (
+              <p
+                className="text-muted-foreground text-xs"
+                data-testid="message-interrupted"
+              >
+                {t(INTERRUPTED_LABEL_KEYS[getInterruptedReason(message)])}
+              </p>
+            )}
+
+            {!isReadonly && (
+              <MessageActions
+                chatId={chatId}
+                isLastAssistantMessage={isLastAssistantMessage}
+                isLoading={isLoading}
+                key={`action-${message.id}`}
+                message={message}
+                regenerate={isBusy ? undefined : regenerate}
+                setMode={isBusy ? undefined : setMode}
+                vote={vote}
+              />
+            )}
+          </div>
         </div>
-      </div>
-    </motion.div>
+      </motion.div>
+    </ImageLoadingProvider>
   );
 };
 
-export const PreviewMessage = memo(
-  PurePreviewMessage,
-  (prevProps, nextProps) => {
-    if (prevProps.isLoading !== nextProps.isLoading) {
-      return false;
-    }
-    if (prevProps.isBusy !== nextProps.isBusy) {
-      return false;
-    }
-    if (prevProps.message.id !== nextProps.message.id) {
-      return false;
-    }
-    if (prevProps.requiresScrollPadding !== nextProps.requiresScrollPadding) {
-      return false;
-    }
-    if (!equal(prevProps.message.parts, nextProps.message.parts)) {
-      return false;
-    }
-    if (!equal(prevProps.message.metadata, nextProps.message.metadata)) {
-      return false;
-    }
-    if (!equal(prevProps.vote, nextProps.vote)) {
-      return false;
-    }
-    if (prevProps.isLastAssistantMessage !== nextProps.isLastAssistantMessage) {
-      return false;
-    }
-    return false;
-  }
-);
+/**
+ * Re-renders only when a prop changes, by identity: the list passes stable
+ * handlers, and `useChat` gives a message a new object on every change (the
+ * streamed one is mutated in place before its first copy, so comparing its
+ * contents would skip that update). Shared state comes through contexts, which
+ * reach past the memo.
+ */
+export const PreviewMessage = memo(PurePreviewMessage);
 
 type ThinkingMessageProps = {
   modelId?: string;

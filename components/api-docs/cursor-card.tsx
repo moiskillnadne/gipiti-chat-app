@@ -1,5 +1,5 @@
 import dash from "@/components/billing/dashboard.module.css";
-import { getTranslations } from "@/lib/i18n/translate";
+import { getTranslations } from "@/lib/i18n/server-translate";
 import styles from "./docs.module.css";
 import { RichLine } from "./rich-line";
 import { UrlField } from "./url-field";

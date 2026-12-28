@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { messages } from "@/lib/i18n/dictionary";
+import { serverMessages as messages } from "@/lib/i18n/server-dictionary";
 import { SUBSCRIPTION_PRICE_RUB } from "@/lib/marketing/landing-content";
 import { getSubscriptionSeedByCode } from "@/lib/subscription/subscription-tiers";
 

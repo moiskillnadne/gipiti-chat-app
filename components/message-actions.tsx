@@ -1,5 +1,4 @@
 import type { UseChatHelpers } from "@ai-sdk/react";
-import equal from "fast-deep-equal";
 import { RefreshCw } from "lucide-react";
 import { memo } from "react";
 import { toast } from "sonner";
@@ -124,26 +123,4 @@ export function PureMessageActions({
   );
 }
 
-export const MessageActions = memo(
-  PureMessageActions,
-  (prevProps, nextProps) => {
-    if (!equal(prevProps.vote, nextProps.vote)) {
-      return false;
-    }
-    if (prevProps.isLoading !== nextProps.isLoading) {
-      return false;
-    }
-    if (prevProps.isLastAssistantMessage !== nextProps.isLastAssistantMessage) {
-      return false;
-    }
-    // Edit and regenerate are taken away while a turn is being recovered.
-    if (
-      Boolean(prevProps.setMode) !== Boolean(nextProps.setMode) ||
-      Boolean(prevProps.regenerate) !== Boolean(nextProps.regenerate)
-    ) {
-      return false;
-    }
-
-    return true;
-  }
-);
+export const MessageActions = memo(PureMessageActions);

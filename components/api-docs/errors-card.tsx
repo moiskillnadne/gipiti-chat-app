@@ -5,7 +5,7 @@ import {
   RUB_MINOR_UNITS,
 } from "@/lib/billing/constants";
 import { formatCurrency, majorToMinorUnits } from "@/lib/billing/money";
-import { getTranslations } from "@/lib/i18n/translate";
+import { getTranslations } from "@/lib/i18n/server-translate";
 import styles from "./docs.module.css";
 import { RichLine } from "./rich-line";
 

@@ -11,6 +11,7 @@ import {
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { PromptInputTextarea } from "../elements/prompt-input";
+import { preloadResponse } from "../elements/response-loader";
 import type { ComposerMotion } from "./composer-motion";
 import { VoiceLiveText } from "./voice/voice-live-text";
 import type { VoiceTextSegments } from "./voice/voice-text-merge";
@@ -86,6 +87,7 @@ export function ComposerTextarea({
           typedValueRef.current = event.target.value;
           onChange(event);
         }}
+        onFocus={preloadResponse}
         placeholder={tInput("placeholder")}
         readOnly={isReadOnly}
         ref={textareaRef}

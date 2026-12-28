@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { messages } from "@/lib/i18n/dictionary";
+import { serverMessages as messages } from "@/lib/i18n/server-dictionary";
 
 import { OFFER_SECTIONS } from "../offer-sections";
 

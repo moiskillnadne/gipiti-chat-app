@@ -1,4 +1,4 @@
-import { getTranslations } from "@/lib/i18n/translate";
+import { getTranslations } from "@/lib/i18n/server-translate";
 import { CopyValue } from "./copy-value";
 import styles from "./docs.module.css";
 

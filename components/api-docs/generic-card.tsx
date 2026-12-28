@@ -4,7 +4,7 @@ import {
   buildCurlSnippet,
   buildSdkSnippet,
 } from "@/lib/api-docs/code-snippets";
-import { getTranslations } from "@/lib/i18n/translate";
+import { getTranslations } from "@/lib/i18n/server-translate";
 import { DocsCodeBlock } from "./docs-code-block";
 import { RichLine } from "./rich-line";
 import { UrlField } from "./url-field";

@@ -16,7 +16,7 @@ import {
 } from "@/lib/messages/tool-step-activity";
 import type { ChatMessage } from "@/lib/types";
 import { extractDomain, faviconUrl } from "@/lib/url";
-import { Response } from "./elements/response";
+import { LazyResponse } from "./elements/lazy-response";
 import {
   EarlierStepsToggle,
   RECENT_STEPS_COUNT,
@@ -559,7 +559,9 @@ export const ToolRunRenderer = ({
                 body={step.body}
                 expandedContent={
                   step.fullText ? (
-                    <Response className="grid gap-2">{step.fullText}</Response>
+                    <LazyResponse className="grid gap-2">
+                      {step.fullText}
+                    </LazyResponse>
                   ) : undefined
                 }
                 isActive={step.isActive}
@@ -589,7 +591,9 @@ export const ToolRunRenderer = ({
               body={step.body}
               expandedContent={
                 step.fullText ? (
-                  <Response className="grid gap-2">{step.fullText}</Response>
+                  <LazyResponse className="grid gap-2">
+                    {step.fullText}
+                  </LazyResponse>
                 ) : undefined
               }
               isActive={step.isActive}

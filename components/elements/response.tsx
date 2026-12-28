@@ -7,6 +7,7 @@ import {
   useAreExternalImagesBlocked,
   useIsImageShown,
 } from "@/contexts/external-images-context";
+import { useImageLoading } from "@/contexts/image-loading-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { fitDiagramFrames } from "./diagram-frames";
@@ -18,7 +19,7 @@ import {
   NO_DIAGRAM_REHYPE_PLUGINS,
 } from "./message-markup-plugins";
 
-type ResponseProps = Omit<
+export type ResponseProps = Omit<
   ComponentProps<typeof Streamdown>,
   "rehypePlugins" | "remarkPlugins"
 >;
@@ -144,6 +145,7 @@ const MarkdownImage = ({
   const lightbox = useMediaLightbox();
   const toReadUrl = useBlobReadUrl();
   const isImageShown = useIsImageShown();
+  const imageLoading = useImageLoading();
   const imageClassName = cn("max-w-full rounded-lg", className);
 
   if (typeof src !== "string" || !src) {
@@ -162,6 +164,8 @@ const MarkdownImage = ({
     <img
       alt={alt ?? ""}
       className={imageClassName}
+      decoding="async"
+      loading={imageLoading}
       src={toReadUrl(src)}
       {...props}
     />

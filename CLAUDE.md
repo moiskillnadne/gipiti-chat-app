@@ -26,7 +26,7 @@ pnpm build                       # NOTE: runs DB migrations first (tsx server/db
 pnpm test:unit                   # Vitest; picks up **/__tests__/**/*.test.ts and tests/characterization/
 pnpm test:integration            # Vitest against a real local Postgres (TEST_POSTGRES_URL); **/__integration__/**/*.test.ts
 pnpm check:characterization-diff # fails if an existing characterization test changed beyond its import paths
-pnpm api:spec                    # regenerate server/api/v1/openapi.snapshot.json from the v1 contract
+pnpm api:spec                    # regenerate the v1 OpenAPI snapshot and the client's contract.generated.json
 pnpm vitest run lib/ai/__tests__/model-registry.test.ts   # single unit test file
 pnpm test                        # Playwright E2E (starts `pnpm dev` via webServer)
 pnpm test:ru-smoke               # Playwright smoke against the deployed site through a Russian mobile proxy (docs/ru-mobile-proxy-smoke.md)
@@ -125,6 +125,7 @@ Recipes for adding a model, a tool, or changing the DB schema: `repo-recipes` sk
 ### i18n
 - No next-intl — a small in-house shim in `lib/i18n/translate.ts` exposes `useTranslations(ns)` / `await getTranslations(ns)` with the same shape.
 - Russian only: strings in `messages/ru.json`; the `errors` namespace lives in `messages/ru.errors.json` (loaded separately by root error boundaries).
+- The browser gets those two files only. The legal documents and the API docs texts are in `messages/ru.server.json`, read by server components through `lib/i18n/server-translate.ts`; `lib/i18n/__tests__/shipped-messages.test.ts` fails when such a text is asked for through `translate.ts` or reaches a client component's imports.
 - Never hardcode UI strings.
 
 ## Environment Variables

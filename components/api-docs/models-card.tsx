@@ -2,7 +2,7 @@ import type { ApiModelDto } from "@/client/shared/api/types";
 import dash from "@/components/billing/dashboard.module.css";
 import { groupModelsByProvider } from "@/lib/api-docs/group-models-by-provider";
 import { formatMoneyOrDash } from "@/lib/billing/format-money";
-import { getTranslations } from "@/lib/i18n/translate";
+import { getTranslations } from "@/lib/i18n/server-translate";
 import { CopyIdButton } from "./copy-id-button";
 import styles from "./docs.module.css";
 

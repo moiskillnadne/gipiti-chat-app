@@ -7,6 +7,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -69,19 +70,21 @@ export const MediaLightboxProvider = ({
   // Kept after close so the fade-out animation still has slides to render.
   const [gallery, setGallery] = useState<LightboxGallery | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  // Read when a picture is opened, so the context value stays the same while
+  // an answer streams and messages with media do not re-render with it.
+  const galleryItemsRef = useRef(galleryItems);
+  galleryItemsRef.current = galleryItems;
 
-  const openMedia = useCallback(
-    (url: string, adHocSlide?: AdHocMediaSlide) => {
-      const galleryIndex = galleryItems.findIndex((item) => item.url === url);
-      setGallery(
-        galleryIndex === -1
-          ? { items: [toAdHocItem(url, adHocSlide)], index: 0 }
-          : { items: galleryItems, index: galleryIndex }
-      );
-      setIsOpen(true);
-    },
-    [galleryItems]
-  );
+  const openMedia = useCallback((url: string, adHocSlide?: AdHocMediaSlide) => {
+    const items = galleryItemsRef.current;
+    const galleryIndex = items.findIndex((item) => item.url === url);
+    setGallery(
+      galleryIndex === -1
+        ? { items: [toAdHocItem(url, adHocSlide)], index: 0 }
+        : { items, index: galleryIndex }
+    );
+    setIsOpen(true);
+  }, []);
 
   const contextValue = useMemo(() => ({ openMedia }), [openMedia]);
 

@@ -9,7 +9,7 @@ import {
   RUB_MINOR_UNITS,
 } from "@/lib/billing/constants";
 import { formatCurrency, majorToMinorUnits } from "@/lib/billing/money";
-import { getTranslations } from "@/lib/i18n/translate";
+import { getTranslations } from "@/lib/i18n/server-translate";
 import {
   DEVELOPERS_DOCS_PATH,
   DEVELOPERS_PATH,

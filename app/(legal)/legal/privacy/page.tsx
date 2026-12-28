@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getTranslations } from "@/lib/i18n/translate";
+import { getTranslations } from "@/lib/i18n/server-translate";
 import { canonicalUrl } from "@/lib/seo/site";
 
 export async function generateMetadata(): Promise<Metadata> {
