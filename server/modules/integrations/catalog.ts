@@ -16,6 +16,10 @@ export const INTEGRATION_PROVIDER_IDS = [
   "gmail",
   "google_calendar",
   "linear",
+  "yougile",
+  "kaiten",
+  "planfix",
+  "bitrix24",
 ] as const;
 
 export type IntegrationProviderId = (typeof INTEGRATION_PROVIDER_IDS)[number];
@@ -29,6 +33,11 @@ type DiscoveredOAuthConfig = {
   /** Every endpoint of the metadata must be on this host or below it. */
   trustedHost: string;
   scopes: readonly string[];
+  /**
+   * The resource the tokens are asked for (RFC 8707), when the server does not
+   * name itself by its MCP address. Without it `serverUrl` is sent.
+   */
+  resource?: string;
 };
 
 export type IntegrationProvider = {
@@ -56,6 +65,33 @@ export type IntegrationProvider = {
 /** Labels, spam, trash and filters need `gmail.modify`, which we do not ask for. */
 const GMAIL_MODIFY_TOOL_PATTERN =
   /^(?:(?:apply|unlabel|label|mark|unmark|trash|untrash)_|create_label$|update_label$|delete_label$|update_message_labels$|create_filter$|delete_filter$|list_filters$)/;
+
+/**
+ * Read, add and update only. Deliberately no `*_delete`, no `system_settings`
+ * and no `planner_manage`: nothing here removes data or reconfigures the account.
+ */
+const PLANFIX_SCOPES = [
+  "contact_readonly",
+  "contact_add",
+  "contact_update",
+  "task_readonly",
+  "task_add",
+  "task_update",
+  "project_readonly",
+  "project_add",
+  "project_update",
+  "user_readonly",
+  "comment_readonly",
+  "comment_add",
+  "comment_update",
+  "datatag_readonly",
+  "file_readonly",
+  "directory_readonly",
+  "report_readonly",
+  "object_readonly",
+  "planner_readonly",
+  "userinfo",
+] as const;
 
 const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
   {
@@ -103,6 +139,61 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
         scopes: ["read", "write"],
       },
       describeTargets: describeLinearTargets,
+    },
+    yougile: {
+      id: "yougile",
+      name: "YouGile",
+      modelHint: "the user's YouGile company: tasks, boards, chats",
+      serverUrl: "https://ru.yougile.com/data/ai/mcp",
+      oauth: {
+        kind: "discovered",
+        metadataUrl:
+          "https://ru.yougile.com/.well-known/oauth-authorization-server",
+        trustedHost: "yougile.com",
+        scopes: ["read-write"],
+      },
+    },
+    kaiten: {
+      id: "kaiten",
+      name: "Kaiten",
+      modelHint: "the user's Kaiten workspace: boards and cards",
+      serverUrl: "https://mcp.kaiten.ru/mcp",
+      oauth: {
+        kind: "discovered",
+        metadataUrl:
+          "https://mcp.kaiten.ru/.well-known/oauth-authorization-server/auth",
+        trustedHost: "kaiten.ru",
+        scopes: ["mcp:read", "mcp:write"],
+      },
+    },
+    planfix: {
+      id: "planfix",
+      name: "Планфикс",
+      modelHint:
+        "the user's Planfix account: tasks, projects, contacts, comments",
+      serverUrl: "https://mcp.planfix.ru/mcp",
+      oauth: {
+        kind: "discovered",
+        metadataUrl:
+          "https://auth.planfix.ru/.well-known/oauth-authorization-server",
+        trustedHost: "planfix.ru",
+        scopes: PLANFIX_SCOPES,
+      },
+    },
+    bitrix24: {
+      id: "bitrix24",
+      name: "Битрикс24",
+      modelHint:
+        "the user's Bitrix24 account: CRM, tasks, company structure, mail",
+      serverUrl: "https://mcp.bitrix24.tech/mcp/",
+      oauth: {
+        kind: "discovered",
+        metadataUrl:
+          "https://mcp.bitrix24.tech/.well-known/oauth-authorization-server",
+        trustedHost: "bitrix24.tech",
+        scopes: ["auth", "profile"],
+        resource: "https://mcp.bitrix24.tech",
+      },
     },
   };
 

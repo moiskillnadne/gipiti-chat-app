@@ -24,6 +24,11 @@ import {
 
 const REFRESH_WAIT_STEP_MS = 500;
 const REFRESH_WAIT_STEPS = 12;
+/** The server no longer accepts the client we hold. */
+const CLIENT_REFUSED_ERRORS: ReadonlySet<string> = new Set([
+  "invalid_client",
+  "unauthorized_client",
+]);
 
 const isExpiring = (
   { accessTokenExpiresAt }: IntegrationConnection,
@@ -56,6 +61,28 @@ const waitForOtherRefresh = async (
     }
   }
   throw new IntegrationError("unavailable");
+};
+
+/**
+ * The access cannot be renewed: connecting again is the way out. A client we
+ * registered ourselves may expire or be deleted, and connecting registers a new
+ * one. `unauthorized_client` is as final (RFC 6749), and some servers answer an
+ * expired client secret with it. For Google both mean our own configuration is
+ * wrong.
+ */
+const isAccessEnded = (
+  error: unknown,
+  { provider }: IntegrationConnection
+): boolean => {
+  if (!(error instanceof OAuthRequestError)) {
+    return false;
+  }
+
+  return (
+    error.code === "grant_rejected" ||
+    (CLIENT_REFUSED_ERRORS.has(error.oauthError ?? "") &&
+      getIntegrationProvider(provider).oauth.kind === "discovered")
+  );
 };
 
 const requestNewTokens = async (
@@ -95,7 +122,7 @@ const requestNewTokens = async (
 
     return tokens.accessToken;
   } catch (error) {
-    if (error instanceof OAuthRequestError && error.code === "grant_rejected") {
+    if (isAccessEnded(error, connection)) {
       await markNeedsReauth(connection.id, tokenVersion);
       throw new IntegrationError("needs_reauth", { cause: error });
     }

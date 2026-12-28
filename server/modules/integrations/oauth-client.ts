@@ -10,12 +10,15 @@ import {
 /**
  * The OAuth 2.1 requests of an integration: the authorization code flow with
  * PKCE, refresh and revocation. Nothing here reads or writes our database, and
- * no error carries a token, a code or what the server answered.
+ * no error carries a token, a code or the server's words: of an answer only its
+ * HTTP status and a short `error` identifier are kept.
  */
 
 const CLIENT_NAME = "GIPITI";
 const RANDOM_BYTES = 32;
 const SCOPE_SEPARATOR_PATTERN = /[\s,]+/;
+/** An `error` value of RFC 6749 or 7591; anything else may be free text. */
+const OAUTH_ERROR_PATTERN = /^[a-z_]{1,64}$/;
 
 const GOOGLE_SERVER: AuthorizationServer = {
   issuer: "https://accounts.google.com",
@@ -57,13 +60,32 @@ export type OAuthFailureCode =
   | "invalid_answer"
   | "not_configured";
 
+export type OAuthStep = "metadata" | "registration" | "token";
+
+/** What of a failed request is safe to log. */
+type OAuthFailureDetails = {
+  step?: OAuthStep;
+  status?: number;
+  oauthError?: string;
+};
+
 export class OAuthRequestError extends Error {
   readonly code: OAuthFailureCode;
+  readonly step?: OAuthStep;
+  readonly status?: number;
+  readonly oauthError?: string;
 
-  constructor(code: OAuthFailureCode, message: string) {
+  constructor(
+    code: OAuthFailureCode,
+    message: string,
+    { step, status, oauthError }: OAuthFailureDetails = {}
+  ) {
     super(message);
     this.name = "OAuthRequestError";
     this.code = code;
+    this.step = step;
+    this.status = status;
+    this.oauthError = oauthError;
   }
 }
 
@@ -72,20 +94,22 @@ const metadataSchema = z.object({
   authorization_endpoint: z.string(),
   token_endpoint: z.string(),
   registration_endpoint: z.string(),
-  revocation_endpoint: z.string().optional(),
+  revocation_endpoint: z.string().nullish(),
+  token_endpoint_auth_methods_supported: z.array(z.string()).nullish(),
 });
 
 const registrationSchema = z.object({
   client_id: z.string().min(1),
-  client_secret: z.string().min(1).optional(),
+  client_secret: z.string().min(1).nullish(),
 });
 
 const tokenSchema = z.object({
   access_token: z.string().min(1),
-  refresh_token: z.string().min(1).optional(),
-  expires_in: z.coerce.number().positive().optional(),
-  scope: z.string().optional(),
-  id_token: z.string().optional(),
+  refresh_token: z.string().min(1).nullish(),
+  // Null, zero or less means that no expiry is stated.
+  expires_in: z.coerce.number().nullish(),
+  scope: z.string().nullish(),
+  id_token: z.string().nullish(),
 });
 
 const errorSchema = z.object({ error: z.string() });
@@ -104,7 +128,11 @@ const readJson = async (response: Response): Promise<unknown> => {
   }
 };
 
-const request = async (url: string, init?: RequestInit): Promise<Response> => {
+const request = async (
+  url: string,
+  init?: RequestInit,
+  step?: OAuthStep
+): Promise<Response> => {
   try {
     return await fetch(url, {
       ...init,
@@ -116,30 +144,36 @@ const request = async (url: string, init?: RequestInit): Promise<Response> => {
     // The cause may name the request, which carries secrets.
     throw new OAuthRequestError(
       "server_unavailable",
-      "The authorization server could not be reached"
+      "The authorization server could not be reached",
+      { step }
     );
   }
 };
 
 const requireAnswer = async <T>(
   response: Response,
-  schema: z.ZodType<T>
+  schema: z.ZodType<T>,
+  step: OAuthStep
 ): Promise<T> => {
   const body = await readJson(response);
   if (!response.ok) {
     const failure = errorSchema.safeParse(body);
-    const isGrantRejected =
-      failure.success && failure.data.error === "invalid_grant";
+    const oauthError =
+      failure.success && OAUTH_ERROR_PATTERN.test(failure.data.error)
+        ? failure.data.error
+        : undefined;
     throw new OAuthRequestError(
-      isGrantRejected ? "grant_rejected" : "server_unavailable",
-      `The authorization server answered ${response.status}`
+      oauthError === "invalid_grant" ? "grant_rejected" : "server_unavailable",
+      `The authorization server answered ${response.status}`,
+      { step, status: response.status, oauthError }
     );
   }
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
     throw new OAuthRequestError(
       "invalid_answer",
-      "The authorization server sent an unexpected answer"
+      "The authorization server sent an unexpected answer",
+      { step, status: response.status }
     );
   }
 
@@ -170,10 +204,15 @@ const discoverServer = async ({
 }: {
   metadataUrl: string;
   trustedHost: string;
-}): Promise<{ server: AuthorizationServer; registrationEndpoint: string }> => {
+}): Promise<{
+  server: AuthorizationServer;
+  registrationEndpoint: string;
+  supportedAuthMethods: readonly string[] | null;
+}> => {
   const metadata = await requireAnswer(
-    await request(metadataUrl),
-    metadataSchema
+    await request(metadataUrl, undefined, "metadata"),
+    metadataSchema,
+    "metadata"
   );
   const endpoints = [
     metadata.issuer,
@@ -185,7 +224,8 @@ const discoverServer = async ({
   if (!endpoints.every((value) => isTrustedEndpoint(value, trustedHost))) {
     throw new OAuthRequestError(
       "invalid_answer",
-      "The authorization server names an endpoint outside its own domain"
+      "The authorization server names an endpoint outside its own domain",
+      { step: "metadata" }
     );
   }
 
@@ -194,31 +234,71 @@ const discoverServer = async ({
       issuer: metadata.issuer,
       authorizationEndpoint: metadata.authorization_endpoint,
       tokenEndpoint: metadata.token_endpoint,
-      revocationEndpoint: metadata.revocation_endpoint,
+      revocationEndpoint: metadata.revocation_endpoint ?? undefined,
     },
     registrationEndpoint: metadata.registration_endpoint,
+    supportedAuthMethods:
+      metadata.token_endpoint_auth_methods_supported ?? null,
   };
 };
 
-const registerClient = async (
-  registrationEndpoint: string,
-  scopes: readonly string[]
-): Promise<OAuthClient> => {
-  const answer = await requireAnswer(
-    await request(registrationEndpoint, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        client_name: CLIENT_NAME,
-        redirect_uris: [getRedirectUri()],
-        grant_types: ["authorization_code", "refresh_token"],
-        response_types: ["code"],
-        token_endpoint_auth_method: "none",
-        scope: scopes.join(" "),
-      }),
-    }),
-    registrationSchema
+/**
+ * How our client proves itself at the token endpoint: without a secret, unless
+ * the server says it does not take that.
+ */
+const chooseAuthMethod = (
+  supportedAuthMethods: readonly string[] | null
+): "none" | "client_secret_post" => {
+  if (!supportedAuthMethods || supportedAuthMethods.includes("none")) {
+    return "none";
+  }
+  if (supportedAuthMethods.includes("client_secret_post")) {
+    return "client_secret_post";
+  }
+  throw new OAuthRequestError(
+    "invalid_answer",
+    "The authorization server takes no authentication method of ours",
+    { step: "registration" }
   );
+};
+
+const registerClient = async ({
+  registrationEndpoint,
+  supportedAuthMethods,
+  scopes,
+}: {
+  registrationEndpoint: string;
+  supportedAuthMethods: readonly string[] | null;
+  scopes: readonly string[];
+}): Promise<OAuthClient> => {
+  const authMethod = chooseAuthMethod(supportedAuthMethods);
+  const answer = await requireAnswer(
+    await request(
+      registrationEndpoint,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          client_name: CLIENT_NAME,
+          redirect_uris: [getRedirectUri()],
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+          token_endpoint_auth_method: authMethod,
+          scope: scopes.join(" "),
+        }),
+      },
+      "registration"
+    ),
+    registrationSchema,
+    "registration"
+  );
+  if (authMethod === "client_secret_post" && !answer.client_secret) {
+    throw new OAuthRequestError(
+      "invalid_answer",
+      "The authorization server registered our client without a secret",
+      { step: "registration" }
+    );
+  }
 
   return {
     clientId: answer.client_id,
@@ -240,13 +320,25 @@ const resolveClient = async (
     }
     return { server: GOOGLE_SERVER, client };
   }
-  const { server, registrationEndpoint } = await discoverServer(oauth);
+  const { server, registrationEndpoint, supportedAuthMethods } =
+    await discoverServer(oauth);
 
   return {
     server,
-    client: await registerClient(registrationEndpoint, oauth.scopes),
+    client: await registerClient({
+      registrationEndpoint,
+      supportedAuthMethods,
+      scopes: oauth.scopes,
+    }),
   };
 };
+
+/** RFC 8707: which server the token is for. Google does not take it. */
+const resourceParam = ({
+  oauth,
+  serverUrl,
+}: IntegrationProvider): Record<string, string> =>
+  oauth.kind === "google" ? {} : { resource: oauth.resource ?? serverUrl };
 
 /** Everything needed to send the user to the service's consent screen. */
 export const beginOAuthFlow = async (
@@ -275,7 +367,7 @@ export const beginOAuthFlow = async (
       ? // `offline` gives a refresh token, and only together with a consent
         // screen on every connect.
         { access_type: "offline", prompt: "consent select_account" }
-      : { resource: provider.serverUrl }),
+      : resourceParam(provider)),
   };
   for (const [name, value] of Object.entries(params)) {
     url.searchParams.set(name, value);
@@ -316,35 +408,37 @@ const requestTokens = async (
 ): Promise<TokenSet> => {
   const requestedAt = Date.now();
   const answer = await requireAnswer(
-    await request(tokenEndpoint, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        ...params,
-        client_id: client.clientId,
-        ...(client.clientSecret ? { client_secret: client.clientSecret } : {}),
-      }),
-    }),
-    tokenSchema
+    await request(
+      tokenEndpoint,
+      {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          ...params,
+          client_id: client.clientId,
+          ...(client.clientSecret
+            ? { client_secret: client.clientSecret }
+            : {}),
+        }),
+      },
+      "token"
+    ),
+    tokenSchema,
+    "token"
   );
 
   return {
     accessToken: answer.access_token,
-    refreshToken: answer.refresh_token,
-    expiresAt: answer.expires_in
-      ? new Date(requestedAt + answer.expires_in * 1000)
-      : null,
+    refreshToken: answer.refresh_token ?? undefined,
+    expiresAt:
+      answer.expires_in && answer.expires_in > 0
+        ? new Date(requestedAt + answer.expires_in * 1000)
+        : null,
     grantedScopes:
       answer.scope?.split(SCOPE_SEPARATOR_PATTERN).filter(Boolean) ?? null,
-    accountLabel: readEmail(answer.id_token),
+    accountLabel: readEmail(answer.id_token ?? undefined),
   };
 };
-
-/** RFC 8707: which server the token is for. Google does not take it. */
-const resourceParam = (
-  provider: IntegrationProvider
-): Record<string, string> =>
-  provider.oauth.kind === "google" ? {} : { resource: provider.serverUrl };
 
 export const exchangeCode = (
   provider: IntegrationProvider,
