@@ -72,6 +72,7 @@ import { numberProjectFiles } from "@/server/modules/projects/file-text/number-p
 import { buildChatTools } from "../chat-tools";
 import { buildModelMessages } from "../model-messages";
 import { sanitizeHistory } from "../prepare-chat-turn";
+import { buildTurnHistory } from "../turn-history";
 
 // The provider's prompt cache matches a prefix: tools, then system, then
 // messages. These tests pin that the request of turn N+1 starts with the
@@ -222,6 +223,25 @@ describe("prompt prefix stability between two turns of one chat", () => {
         JSON.stringify(message)
       );
     });
+  });
+
+  it("sends for a regenerate the request of the first try", async () => {
+    const question = userMessage("u2", "And then?");
+    const stored = [userMessage("u1", "Hi"), assistantMessage("a1", "Hello")];
+    const firstTry = await buildFirstRequest(
+      buildTurnHistory(stored, question, false)
+    );
+    const again = await buildFirstRequest(
+      buildTurnHistory(
+        [...stored, question, assistantMessage("a2", "Old answer")],
+        question,
+        true
+      )
+    );
+
+    expect(JSON.stringify(again.messages)).toBe(
+      JSON.stringify(firstTry.messages)
+    );
   });
 
   it("keeps the text of an attached presentation in the prefix", async () => {

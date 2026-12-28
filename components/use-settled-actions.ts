@@ -1,9 +1,9 @@
 "use client";
 
 import type { UseChatHelpers } from "@ai-sdk/react";
-import { type RefObject, useCallback } from "react";
+import { type RefObject, useCallback, useRef } from "react";
 
-import { splitTurnTail } from "@/components/chat-reconnect-messages";
+import { regenerateLiveTail } from "@/components/chat-regenerate";
 import type { OutgoingMessage } from "@/components/chat-send-recovery";
 import type { UseChatReconnectResult } from "@/components/use-chat-reconnect";
 import { useDelayedBalanceReread } from "@/hooks/use-delayed-balance-reread";
@@ -17,7 +17,7 @@ type Reconnect = Pick<
 type SettledActionsParams = {
   reconnect: Reconnect;
   regenerate: UseChatHelpers<ChatMessage>["regenerate"];
-  messages: ChatMessage[];
+  setMessages: UseChatHelpers<ChatMessage>["setMessages"];
   handleStop: () => void;
   hasTurnId: () => boolean;
 };
@@ -30,30 +30,45 @@ type SettledActionsParams = {
 export const useSettledActions = ({
   reconnect,
   regenerate,
-  messages,
+  setMessages,
   handleStop,
   hasTurnId,
 }: SettledActionsParams): {
   regenerateSettled: UseChatHelpers<ChatMessage>["regenerate"];
   handleStopTurn: () => void;
+  /** The last request for this question was to replace its answers. */
+  isReplacingAnswers: (questionId: string) => boolean;
 } => {
   const { cancelAndSettle, noteRemovedAnswers, stopReconnect } = reconnect;
 
   const rereadBalanceLater = useDelayedBalanceReread();
+
+  // Kept until another question is regenerated: a retry after a failed
+  // regenerate sends the same question and has nothing left on screen.
+  const replacedQuestionIdRef = useRef<string | null>(null);
+  const isReplacingAnswers = useCallback(
+    (questionId: string) => replacedQuestionIdRef.current === questionId,
+    []
+  );
 
   const regenerateSettled = useCallback<
     UseChatHelpers<ChatMessage>["regenerate"]
   >(
     async (options) => {
       await cancelAndSettle();
-      // The old answer stays stored until the new turn starts: if this request
-      // gets no response, a `finished` of only these answers is not the new one.
-      noteRemovedAnswers(
-        splitTurnTail(messages).tail.map((answer) => answer.id)
-      );
-      return regenerate(options);
+      // The server removes the old answer only when the new one is saved: until
+      // then, a `finished` of only the removed answers is not the new one.
+      return regenerateLiveTail({
+        setMessages,
+        regenerate,
+        options,
+        noteRemovedAnswers,
+        onReplace: (questionId) => {
+          replacedQuestionIdRef.current = questionId;
+        },
+      });
     },
-    [cancelAndSettle, noteRemovedAnswers, messages, regenerate]
+    [cancelAndSettle, noteRemovedAnswers, setMessages, regenerate]
   );
 
   const handleStopTurn = useCallback(() => {
@@ -65,7 +80,7 @@ export const useSettledActions = ({
     rereadBalanceLater();
   }, [stopReconnect, hasTurnId, handleStop, rereadBalanceLater]);
 
-  return { regenerateSettled, handleStopTurn };
+  return { regenerateSettled, handleStopTurn, isReplacingAnswers };
 };
 
 type SettledSendParams = {

@@ -187,10 +187,12 @@ for (const { label, isPhone, size } of VIEWPORTS) {
 
     const openArchive = async (page: Page): Promise<void> => {
       if (isPhone) {
+        // Not clicks: the "archived" toast can cover the button, and a pointer
+        // resting on a toast keeps it open.
         await content(page)
           .getByRole("button", { name: "Сортировка и архив" })
-          .click();
-        await page.getByRole("menuitem", { name: "Архив" }).click();
+          .press("Enter");
+        await page.getByRole("menuitem", { name: "Архив" }).press("Enter");
       } else {
         await content(page).getByRole("link", { name: "Архив" }).click();
       }
@@ -263,6 +265,11 @@ for (const { label, isPhone, size } of VIEWPORTS) {
       await page.getByRole("menuitem", { name: "В архив" }).click();
       // The only project left the list, so the empty screen keeps a way in.
       await expect(content(page).getByText("Объясните один раз")).toBeVisible();
+      // The row had the focus: the page hands it to the heading, which would
+      // close a menu opened before that.
+      await expect(
+        content(page).getByRole("heading", { name: "Проекты", level: 1 })
+      ).toBeFocused();
       await openArchive(page);
       await content(page)
         .getByRole("button", { name: `Вернуть проект «${RENAMED}»` })

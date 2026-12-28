@@ -19,6 +19,8 @@ type UseChatRetryParams = {
   status: UseChatHelpers<ChatMessage>["status"];
   setMessages: UseChatHelpers<ChatMessage>["setMessages"];
   regenerate: UseChatHelpers<ChatMessage>["regenerate"];
+  /** The failed request was a regenerate: its old answer is still stored. */
+  isReplacingAnswers: (questionId: string) => boolean;
   /** The retry is about to start a new request: drop the error row. */
   onRetryStart: () => void;
   /** Focus goes back to the composer: the row (and its button) is gone. */
@@ -31,11 +33,13 @@ type UseChatRetryResult = {
 };
 
 /**
- * «Повторить» under a failed turn. As the message editor does, it deletes
- * the last user message and everything after it on the server, keeps the user
- * message in the list and sends it again (the server stores it anew). The
- * failed answer is not looked up by id: client and server agree on it only
- * when the stream got as far as its `start` chunk.
+ * «Повторить» under a failed turn. After a failed first try it does as the
+ * message editor does: deletes the last user message and everything after it
+ * on the server, keeps the user message in the list and sends it again (the
+ * server stores it anew). The failed answer is not looked up by id: client and
+ * server agree on it only when the stream got as far as its `start` chunk.
+ * After a failed regenerate it only sends again: the old answer is still
+ * stored, and the server replaces it once there is a new one.
  */
 export const useChatRetry = ({
   chatId,
@@ -43,6 +47,7 @@ export const useChatRetry = ({
   status,
   setMessages,
   regenerate,
+  isReplacingAnswers,
   onRetryStart,
   focusComposer,
 }: UseChatRetryParams): UseChatRetryResult => {
@@ -68,8 +73,11 @@ export const useChatRetry = ({
     setIsRetrying(true);
 
     try {
+      const questionId = getRetryDeleteFromId(stateRef.current.messages);
       await runRetryFlow({
-        deleteFromId: getRetryDeleteFromId(stateRef.current.messages),
+        deleteFromId: questionId,
+        shouldKeepStoredTail:
+          questionId !== null && isReplacingAnswers(questionId),
         before: getSnapshot(),
         getNow: getSnapshot,
         // Known remainder: the server saves a failed turn's partial answer a
@@ -109,6 +117,7 @@ export const useChatRetry = ({
     chatId,
     focusComposer,
     getSnapshot,
+    isReplacingAnswers,
     onRetryStart,
     regenerate,
     setMessages,

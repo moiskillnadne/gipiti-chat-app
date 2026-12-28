@@ -39,6 +39,7 @@ import type { TurnModel } from "./resolve-turn-model";
 import { stripThoughtSignature } from "./thought-signature";
 import type { TurnAbort } from "./turn-abort";
 import { createTurnBudget } from "./turn-budget";
+import { buildTurnHistory, findReplacedAnswerIds } from "./turn-history";
 import { createTurnSettlement } from "./turn-lifecycle";
 import { CHAT_TURN_MAX_DURATION_SECONDS } from "./turn-limit";
 import { acceptTurnProject, pickTurnProject } from "./turn-project";
@@ -353,6 +354,13 @@ export async function prepareChatTurn(
     });
   }
 
+  // A regenerate (the message was stored before this request) replaces the
+  // answer it had, so that one is neither history nor an edit base.
+  const isResend = isStoredUserMessage(
+    userMessageCreatedAt,
+    newMessageCreatedAt
+  );
+
   const secondsSincePreviousTurn = getSecondsSincePreviousMessage(
     messagesFromDb,
     message.id,
@@ -360,7 +368,9 @@ export async function prepareChatTurn(
   );
 
   const uiMessages = await applyActionOutcomes(
-    sanitizeHistory([...convertToUIMessages(messagesFromDb), message]),
+    sanitizeHistory(
+      buildTurnHistory(convertToUIMessages(messagesFromDb), message, isResend)
+    ),
     userId
   );
 
@@ -411,14 +421,20 @@ export async function prepareChatTurn(
     message,
     userMessageCreatedAt,
     secondsSincePreviousTurn,
-    isResend: isStoredUserMessage(userMessageCreatedAt, newMessageCreatedAt),
+    isResend,
+    replacedAnswerIds: findReplacedAnswerIds(
+      messagesFromDb,
+      message.id,
+      isResend
+    ),
     turnId: body.turnId ?? message.id,
     uiMessages,
     model,
     thinkingSetting,
     imageGenSetting,
     videoGenSetting,
-    previousGenerationId: body.previousGenerationId,
+    // The browser's last generation is the picture being replaced.
+    previousGenerationId: isResend ? undefined : body.previousGenerationId,
     webSearchEnabled,
     stepLimit,
     requestHints,

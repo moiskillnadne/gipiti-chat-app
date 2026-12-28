@@ -4,6 +4,8 @@ import { useCallback, useRef } from "react";
 import type { ReconnectSource } from "@/components/chat-reconnect";
 import {
   discardStaleAnswers,
+  NO_REMOVED_ANSWERS,
+  noteRemoved,
   type ProbeResult,
   probeTurn,
 } from "@/components/chat-turn-state";
@@ -24,7 +26,7 @@ type UseReconnectProbeResult = {
   /** The last answer that was passed on. */
   getLastResult: () => ProbeResult;
   /** Answers a regenerate removed: a `finished` of only those is not new. */
-  setRemovedAnswers: (answerIds: string[]) => void;
+  addRemovedAnswers: (answerIds: string[], questionId?: string) => void;
 };
 
 /** The probe half of the reconnect: one raw GET at a time, never through `useChat`. */
@@ -37,7 +39,7 @@ export const useReconnectProbe = ({
 }: UseReconnectProbeParams): UseReconnectProbeResult => {
   const controllerRef = useRef<AbortController | null>(null);
   const lastResultRef = useRef<ProbeResult>({ kind: "failed" });
-  const removedAnswerIdsRef = useRef<string[]>([]);
+  const removedRef = useRef(NO_REMOVED_ANSWERS);
   const latestRef = useRef({ chatId, getSource, onResult });
   latestRef.current = { chatId, getSource, onResult };
 
@@ -60,7 +62,7 @@ export const useReconnectProbe = ({
         }
         const judged =
           latestRef.current.getSource() === "send_check"
-            ? discardStaleAnswers(result, removedAnswerIdsRef.current)
+            ? discardStaleAnswers(result, removedRef.current.answerIds)
             : result;
         lastResultRef.current = judged;
         latestRef.current.onResult(judged);
@@ -79,8 +81,12 @@ export const useReconnectProbe = ({
     run,
     abort,
     getLastResult: () => lastResultRef.current,
-    setRemovedAnswers: (answerIds) => {
-      removedAnswerIdsRef.current = answerIds;
+    addRemovedAnswers: (answerIds, questionId) => {
+      removedRef.current = noteRemoved(
+        removedRef.current,
+        questionId ?? null,
+        answerIds
+      );
     },
   };
 };

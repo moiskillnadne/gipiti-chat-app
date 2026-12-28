@@ -21,6 +21,7 @@ import {
 import type { ChatMessage, TurnStopReason } from "@/lib/types";
 import { cn, sanitizeText } from "@/lib/utils";
 import { AssistantIcon } from "./assistant-icon";
+import { canRetryAnswer } from "./chat-retry";
 import {
   DOCUMENT_FORMAT_LABELS,
   type DocumentFormat,
@@ -192,6 +193,8 @@ const PurePreviewMessage = ({
       toast({ type: "error", description: t("downloadFileError") });
     }
   };
+
+  const canRetry = canRetryAnswer(message, isLastAssistantMessage);
 
   const attachmentsFromMessage = message.parts.filter(
     (part) => part.type === "file"
@@ -371,7 +374,9 @@ const PurePreviewMessage = ({
                       url ? () => downloadMedia(url, mediaType) : undefined
                     }
                     onRegenerate={
-                      isReadonly || isBusy ? undefined : () => regenerate()
+                      isReadonly || isBusy || !canRetry
+                        ? undefined
+                        : () => regenerate()
                     }
                     onStop={
                       !isReadonly && isLoading && status === "generating"
@@ -400,7 +405,9 @@ const PurePreviewMessage = ({
                         : undefined
                     }
                     onRegenerate={
-                      isReadonly || isBusy ? undefined : () => regenerate()
+                      isReadonly || isBusy || !canRetry
+                        ? undefined
+                        : () => regenerate()
                     }
                     prompt={userPrompt}
                     state="done"
@@ -424,7 +431,9 @@ const PurePreviewMessage = ({
                         : undefined
                     }
                     onRegenerate={
-                      isReadonly || isBusy ? undefined : () => regenerate()
+                      isReadonly || isBusy || !canRetry
+                        ? undefined
+                        : () => regenerate()
                     }
                     prompt={userPrompt}
                     state="done"
@@ -513,7 +522,7 @@ const PurePreviewMessage = ({
                 isLoading={isLoading}
                 key={`action-${message.id}`}
                 message={message}
-                regenerate={isBusy ? undefined : regenerate}
+                regenerate={isBusy || !canRetry ? undefined : regenerate}
                 setMode={isBusy ? undefined : setMode}
                 vote={vote}
               />

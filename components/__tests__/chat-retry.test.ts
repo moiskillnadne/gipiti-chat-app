@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  canRetryAnswer,
   getRetryDeleteFromId,
   isRetryStillValid,
   keepMessagesThrough,
@@ -74,5 +75,27 @@ describe("isRetryStillValid", () => {
     expect(isRetryStillValid(before, { ...before, lastMessageId: "u3" })).toBe(
       false
     );
+  });
+});
+
+describe("canRetryAnswer", () => {
+  const text = { parts: [{ type: "text" as const, text: "hi" }] };
+  const card = {
+    parts: [
+      {
+        type: "tool-callIntegrationTool",
+        state: "output-available",
+        output: { actionId: "action-1" },
+      },
+    ],
+  } as unknown as typeof text;
+
+  it("offers a retry on the last answer only", () => {
+    expect(canRetryAnswer(text, true)).toBe(true);
+    expect(canRetryAnswer(text, false)).toBe(false);
+  });
+
+  it("offers none on an answer with a confirmation card", () => {
+    expect(canRetryAnswer(card, true)).toBe(false);
   });
 });

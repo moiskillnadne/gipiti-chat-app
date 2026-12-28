@@ -47,6 +47,11 @@ export type ChatTurnContext = {
    * deletes the message and re-sends it as a new one, so it is not a re-send.
    */
   isResend?: boolean;
+  /**
+   * The answers a re-sent message had when the turn started: the only ones this
+   * turn may remove, once its own answer is saved.
+   */
+  replacedAnswerIds?: string[];
   /** Identifies this turn for the stop signal: body `turnId`, else `message.id`. */
   turnId: string;
   uiMessages: ChatMessage[];
@@ -72,6 +77,8 @@ export type ChatTurnContext = {
   imageUsageAccumulator: ImageGenerationUsageAccumulator;
   /** Text turns: keeps the cost near the balance. Absent: no limit. */
   turnBudget?: TurnBudget;
+  /** The balance cut the answer short; set by the text handler's `onEnd`. */
+  isAnswerCutByBalance?: boolean;
   /**
    * Mutable sink for the merged usage record. Only the text handler sets it;
    * the stream's onEnd reads it to persist the chat's last context (image

@@ -5,12 +5,15 @@ import {
   finalizeMediaGenerationParts,
 } from "@/lib/messages/interrupted";
 import type { ChatMessage, TurnStopReason } from "@/lib/types";
+import type { DBMessage } from "@/server/db/schema";
 import { getMessageCreatedAt } from "@/server/modules/chat/queries/get-message-created-at";
 import { saveMessages } from "@/server/modules/chat/queries/save-messages";
+import { saveReplacingAnswers } from "@/server/modules/chat/queries/save-replacing-answers";
 import { updateChatLastContextById } from "@/server/modules/chat/queries/update-chat-last-context-by-id";
 import { queueUnsavedMessageBlobs } from "@/server/modules/uploads/queue-unsaved-message-blobs";
 import type { ChatTurnContext } from "./context";
 import { MEDIA_FILE_TYPES, type MediaGenerationPart } from "./media-part";
+import { shouldReplaceAnswers } from "./replaced-answers";
 import type { ChatMode } from "./resolve-mode";
 import { isTurnSuperseded } from "./turn-superseded";
 
@@ -128,6 +131,37 @@ function withFinalMediaPart(
 }
 
 /**
+ * Saves the turn's rows, removing the answers they replace. If that fails, they
+ * are saved beside the old ones: two answers are better than losing one the
+ * user paid for.
+ */
+async function saveAnswer(
+  ctx: ChatTurnContext,
+  rows: DBMessage[],
+  replacedIds: string[]
+): Promise<void> {
+  if (replacedIds.length > 0) {
+    try {
+      await saveReplacingAnswers({
+        chatId: ctx.chatId,
+        questionId: ctx.message.id,
+        messages: rows,
+        replacedIds,
+      });
+      return;
+    } catch {
+      // Ids only: a database error carries the text of the messages.
+      console.error("[chat-turn] the old answer was not replaced", {
+        chatId: ctx.chatId,
+        turnId: ctx.turnId,
+        replacedIds,
+      });
+    }
+  }
+  await saveMessages({ messages: rows });
+}
+
+/**
  * Stream-level onEnd: persist the assistant's messages and the chat's last
  * usage context. Text turns get text-part validation (a reasoning-only message
  * gets a synthesized fallback); image/video turns carry no message text since
@@ -135,7 +169,9 @@ function withFinalMediaPart(
  * interrupted instead: the partial text stays as-is, and no fallback text is
  * invented for it. A media turn takes its card from the handler's last write
  * (`ctx.finalMediaPart`) and never persists one that is still `generating`: it
- * becomes `stopped` if the turn was stopped, else `error`.
+ * becomes `stopped` if the turn was stopped, else `error`. The answer of a
+ * regenerate replaces the old one in the same transaction, when
+ * `shouldReplaceAnswers` allows it.
  */
 export async function persistAssistantTurn(
   ctx: ChatTurnContext,
@@ -198,8 +234,18 @@ export async function persistAssistantTurn(
     chatId: ctx.chatId,
     modelId: message.role === "assistant" ? ctx.model : null,
   }));
+  // A text answer is judged before the fallback text is added, a media answer
+  // with its final card.
+  const replacedIds = shouldReplaceAnswers({
+    turnOutcome: ctx.turnOutcome,
+    stopReason,
+    isCutByBalance: ctx.isAnswerCutByBalance ?? false,
+    messages: shouldValidate ? messages : validatedMessages,
+  })
+    ? (ctx.replacedAnswerIds ?? [])
+    : [];
   try {
-    await saveMessages({ messages: rows });
+    await saveAnswer(ctx, rows, replacedIds);
   } catch (error) {
     // The chat may have been deleted while the turn ran.
     await queueUnsavedMessageBlobs({

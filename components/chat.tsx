@@ -240,13 +240,14 @@ export function Chat({
     [reconnect.bridge]
   );
 
-  const { regenerateSettled, handleStopTurn } = useSettledActions({
-    reconnect,
-    regenerate,
-    messages,
-    handleStop,
-    hasTurnId,
-  });
+  const { regenerateSettled, handleStopTurn, isReplacingAnswers } =
+    useSettledActions({
+      reconnect,
+      regenerate,
+      setMessages,
+      handleStop,
+      hasTurnId,
+    });
 
   // The error row goes away as soon as the next request starts.
   useEffect(() => {
@@ -263,6 +264,7 @@ export function Chat({
     status,
     setMessages,
     regenerate: regenerateSettled,
+    isReplacingAnswers,
     onRetryStart: clearInlineError,
     focusComposer,
   });

@@ -39,6 +39,13 @@ describe("runRetryFlow", () => {
     expect(deps.keepMessagesThrough).toHaveBeenCalledWith("u1");
   });
 
+  it("deletes nothing after a failed regenerate, and sends again", async () => {
+    const { deps, calls } = buildDeps({ shouldKeepStoredTail: true });
+
+    expect(await runRetryFlow(deps)).toBe("started");
+    expect(calls).toEqual(["start"]);
+  });
+
   it("goes on when the delete answers 404", async () => {
     const { deps, calls } = buildDeps({
       deleteStoredTail: () => Promise.reject("not_found"),

@@ -12,6 +12,8 @@ export type RetryOutcome =
 export type RetryFlowDeps = {
   /** Last user message of the failed turn; null when there is none. */
   deleteFromId: string | null;
+  /** A failed regenerate: what is stored stays. */
+  shouldKeepStoredTail?: boolean;
   before: RetryStateSnapshot;
   getNow: () => RetryStateSnapshot;
   deleteStoredTail: (messageId: string) => Promise<void>;
@@ -24,12 +26,14 @@ export type RetryFlowDeps = {
 };
 
 /**
- * The order of a retry: delete the stored tail, check the chat is still in
- * the failed state, trim the list, send again. A failed delete (other than
- * "nothing there") stops it before anything changes.
+ * The order of a retry: delete the stored tail, check the chat is still in the
+ * failed state, trim the list, send again. After a failed regenerate nothing is
+ * deleted or trimmed here. A failed delete (other than "nothing there") stops
+ * it before anything changes.
  */
 export const runRetryFlow = async ({
   deleteFromId,
+  shouldKeepStoredTail = false,
   before,
   getNow,
   deleteStoredTail,
@@ -42,12 +46,14 @@ export const runRetryFlow = async ({
     return "nothing_to_retry";
   }
 
-  try {
-    await deleteStoredTail(deleteFromId);
-  } catch (error) {
-    if (!isNothingToDelete(error)) {
-      onDeleteFailed(error);
-      return "delete_failed";
+  if (!shouldKeepStoredTail) {
+    try {
+      await deleteStoredTail(deleteFromId);
+    } catch (error) {
+      if (!isNothingToDelete(error)) {
+        onDeleteFailed(error);
+        return "delete_failed";
+      }
     }
   }
 
@@ -55,7 +61,11 @@ export const runRetryFlow = async ({
     return "stale";
   }
 
-  keepMessagesThrough(deleteFromId);
+  // With the stored tail kept, the list is left too: the regenerate cuts it
+  // itself, and notes the answers it takes off.
+  if (!shouldKeepStoredTail) {
+    keepMessagesThrough(deleteFromId);
+  }
   start();
   return "started";
 };

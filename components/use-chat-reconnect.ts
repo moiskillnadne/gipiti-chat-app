@@ -82,7 +82,7 @@ export type UseChatReconnectResult = {
    */
   stopReconnect: (isTurnKnown: boolean) => void;
   /** The assistant answers a regenerate removed: not the answer to wait for. */
-  noteRemovedAnswers: (answerIds: string[]) => void;
+  noteRemovedAnswers: (answerIds: string[], questionId?: string) => void;
 };
 
 /**
@@ -254,9 +254,12 @@ export const useChatReconnect = (
     [dispatch]
   );
 
-  const noteRemovedAnswers = useCallback((answerIds: string[]) => {
-    probeRef.current.setRemovedAnswers(answerIds);
-  }, []);
+  const noteRemovedAnswers = useCallback(
+    (answerIds: string[], questionId?: string) => {
+      probeRef.current.addRemovedAnswers(answerIds, questionId);
+    },
+    []
+  );
 
   const cancelAndSettle = useCallback(async (): Promise<void> => {
     dispatch({ type: "cancel" });

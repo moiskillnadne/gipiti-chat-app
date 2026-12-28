@@ -13,6 +13,9 @@ vi.mock("@/server/modules/uploads/queue-unsaved-message-blobs", () => ({
 vi.mock("@/server/modules/chat/queries/save-messages", () => ({
   saveMessages: saveMessagesMock,
 }));
+vi.mock("@/server/modules/chat/queries/save-replacing-answers", () => ({
+  saveReplacingAnswers: vi.fn(),
+}));
 vi.mock("@/server/modules/chat/queries/get-message-created-at", () => ({
   getMessageCreatedAt: getMessageCreatedAtMock,
 }));
