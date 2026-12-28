@@ -3,12 +3,27 @@
 import { type ComponentProps, memo, type ReactNode } from "react";
 import { Streamdown } from "streamdown";
 import { useBlobReadUrl } from "@/contexts/blob-read-context";
-import { useIsImageShown } from "@/contexts/external-images-context";
+import {
+  useAreExternalImagesBlocked,
+  useIsImageShown,
+} from "@/contexts/external-images-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { useMediaLightbox } from "./media-lightbox-provider";
+import {
+  ARTICLE_REHYPE_PLUGINS,
+  MESSAGE_REHYPE_PLUGINS,
+  MESSAGE_REMARK_PLUGINS,
+  NO_DIAGRAM_REHYPE_PLUGINS,
+} from "./message-markup-plugins";
 
-type ResponseProps = ComponentProps<typeof Streamdown>;
+type ResponseProps = Omit<
+  ComponentProps<typeof Streamdown>,
+  "rehypePlugins" | "remarkPlugins"
+> & {
+  /** Lets the text use `<video>`; only the blog does. */
+  isVideoAllowed?: boolean;
+};
 
 /**
  * Minimal shape of the hast node react-markdown passes to custom components.
@@ -23,6 +38,10 @@ type MarkdownHastNode = {
 
 type MarkdownParagraphProps = ComponentProps<"p"> & {
   node?: MarkdownHastNode;
+};
+
+type MarkdownLinkProps = ComponentProps<"a"> & {
+  node?: { properties?: { href?: unknown } };
 };
 
 type MarkdownImageProps = ComponentProps<"img"> & {
@@ -77,6 +96,38 @@ const MarkdownParagraph = ({
   }
 
   return <p {...props}>{children}</p>;
+};
+
+/**
+ * A link as Streamdown draws it, except that a link inside the message (a
+ * footnote) stays on the page: the URL hardening would turn `#note` into an
+ * address on `defaultOrigin`.
+ */
+const MarkdownLink = ({
+  node,
+  href,
+  className,
+  children,
+  ...props
+}: MarkdownLinkProps): ReactNode => {
+  const written = node?.properties?.href;
+  const isInPage = typeof written === "string" && written.startsWith("#");
+
+  return (
+    <a
+      className={cn(
+        "wrap-anywhere font-medium text-primary underline",
+        className
+      )}
+      data-streamdown="link"
+      {...props}
+      href={isInPage ? written : href}
+      rel={isInPage ? undefined : "noopener noreferrer"}
+      target={isInPage ? undefined : "_blank"}
+    >
+      {children}
+    </a>
+  );
 };
 
 /**
@@ -137,24 +188,37 @@ const MarkdownImage = ({
 };
 
 export const Response = memo(
-  ({ className, components, ...props }: ResponseProps) => (
-    <Streamdown
-      className={cn(
-        "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_code]:whitespace-pre-wrap [&_code]:break-words [&_pre]:max-w-full [&_pre]:overflow-x-auto",
-        className
-      )}
-      components={
-        {
-          ...(components as Record<string, unknown>),
-          think: () => null,
-          p: MarkdownParagraph,
-          img: MarkdownImage,
-        } as ResponseProps["components"]
-      }
-      defaultOrigin="https://app"
-      {...props}
-    />
-  ),
+  ({ className, components, isVideoAllowed, ...props }: ResponseProps) => {
+    const areExternalImagesBlocked = useAreExternalImagesBlocked();
+    let rehypePlugins = isVideoAllowed
+      ? ARTICLE_REHYPE_PLUGINS
+      : MESSAGE_REHYPE_PLUGINS;
+
+    if (areExternalImagesBlocked) {
+      rehypePlugins = NO_DIAGRAM_REHYPE_PLUGINS;
+    }
+
+    return (
+      <Streamdown
+        className={cn(
+          "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_code]:whitespace-pre-wrap [&_code]:break-words [&_pre]:max-w-full [&_pre]:overflow-x-auto",
+          className
+        )}
+        components={
+          {
+            a: MarkdownLink,
+            ...(components as Record<string, unknown>),
+            p: MarkdownParagraph,
+            img: MarkdownImage,
+          } as ResponseProps["components"]
+        }
+        defaultOrigin="https://app"
+        {...props}
+        rehypePlugins={rehypePlugins}
+        remarkPlugins={MESSAGE_REMARK_PLUGINS}
+      />
+    );
+  },
   (prevProps, nextProps) => prevProps.children === nextProps.children
 );
 

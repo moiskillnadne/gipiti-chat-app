@@ -1,6 +1,7 @@
 import createWithVercelToolbar from "@vercel/toolbar/plugins/next";
 import type { NextConfig } from "next";
 import { blobFrontRewrites } from "./lib/blob/blob-front-routing";
+import { SECURITY_HEADER_RULES } from "./lib/http/security-headers";
 import {
   publicApiHostRedirects,
   publicApiHostRewrites,
@@ -108,6 +109,7 @@ const nextConfig: NextConfig = {
   },
   headers() {
     return Promise.resolve([
+      ...SECURITY_HEADER_RULES,
       {
         source: HTML_PAGE_SOURCE,
         headers: [{ key: "Link", value: AGENT_DISCOVERY_LINK_HEADER }],

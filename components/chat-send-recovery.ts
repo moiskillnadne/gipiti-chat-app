@@ -6,7 +6,7 @@ export type OutgoingMessage = Omit<ChatMessage, "id"> & { id?: string };
 
 type MessagePart = OutgoingMessage["parts"][number];
 
-/** A send that came from the composer (or `?query=`) and has no server answer yet. */
+/** A send that came from the composer and has no server answer yet. */
 export type PendingSubmission = {
   messageId: string;
   text: string;

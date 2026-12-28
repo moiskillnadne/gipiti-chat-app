@@ -119,6 +119,30 @@ test.describe("Chat input", () => {
     expect(pageErrors).toEqual([]);
   });
 
+  for (const name of ["query", "prefill"]) {
+    test(`fills the composer from ?${name}= and sends nothing`, async ({
+      page,
+    }) => {
+      const sentTurns: string[] = [];
+      page.on("request", (request) => {
+        if (
+          request.method() === "POST" &&
+          new URL(request.url()).pathname === "/api/chat"
+        ) {
+          sentTurns.push(request.url());
+        }
+      });
+
+      await page.goto(`/chat?${name}=${encodeURIComponent("текст из ссылки")}`);
+
+      await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(
+        "текст из ссылки"
+      );
+      await page.waitForTimeout(SERVER_ROUND_TRIP_MS);
+      expect(sentTurns).toEqual([]);
+    });
+  }
+
   test("restores the unsent draft after a reload", async ({ page }) => {
     const chatId = await createTestUserChat("Draft after reload");
     const draft = "черновик, который нельзя потерять";

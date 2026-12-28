@@ -50,6 +50,10 @@ const isFileOn = (host: string | null, value: string): boolean => {
   }
 };
 
+/** Whether pictures from other sites are hidden here. */
+export const useAreExternalImagesBlocked = (): boolean =>
+  useContext(BlockExternalImagesContext);
+
 /** Tells whether the picture may be drawn here. */
 export const useIsImageShown = (): ((src: string) => boolean) => {
   const areBlocked = useContext(BlockExternalImagesContext);

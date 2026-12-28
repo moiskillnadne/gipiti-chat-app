@@ -5,6 +5,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "node",
+    // Streamdown imports a stylesheet, which only Vite can load.
+    server: { deps: { inline: ["streamdown"] } },
     include: [
       "**/__tests__/**/*.test.ts",
       "tests/characterization/**/*.test.ts",
