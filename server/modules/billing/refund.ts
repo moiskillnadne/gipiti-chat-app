@@ -62,7 +62,7 @@ export function poolForPayment(kind: PaymentIntent["kind"]): BalancePool {
 
 /**
  * Whether the latest purchase or renewal of the pool is the one this payment
- * paid for.
+ * paid for. With no such row in the ledger the pool counts as the payment's.
  */
 const isPoolFromPayment = async (
   intent: PaymentIntent,
@@ -84,10 +84,14 @@ const isPoolFromPayment = async (
     .orderBy(desc(transaction.createdAt))
     .limit(1);
 
+  // Nothing says that a later payment filled the pool.
+  if (!latestReset) {
+    return true;
+  }
+
   return (
-    latestReset !== undefined &&
-    (latestReset.referenceId === paymentTransactionId ||
-      latestReset.id === intent.metadata?.poolResetId)
+    latestReset.referenceId === paymentTransactionId ||
+    latestReset.id === intent.metadata?.poolResetId
   );
 };
 
