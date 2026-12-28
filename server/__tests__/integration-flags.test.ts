@@ -15,6 +15,7 @@ describe("INTEGRATION_FLAGS", () => {
     ["yougile", "isYougileIntegrationEnabled"],
     ["kaiten", "isKaitenIntegrationEnabled"],
     ["planfix", "isPlanfixIntegrationEnabled"],
+    ["bitrix24", "isBitrix24IntegrationEnabled"],
   ] as const)(
     "switches %s by the Vercel key %s, off by default",
     (provider, key) => {

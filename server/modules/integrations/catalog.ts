@@ -19,6 +19,7 @@ export const INTEGRATION_PROVIDER_IDS = [
   "yougile",
   "kaiten",
   "planfix",
+  "bitrix24",
 ] as const;
 
 export type IntegrationProviderId = (typeof INTEGRATION_PROVIDER_IDS)[number];
@@ -32,6 +33,11 @@ type DiscoveredOAuthConfig = {
   /** Every endpoint of the metadata must be on this host or below it. */
   trustedHost: string;
   scopes: readonly string[];
+  /**
+   * The resource the tokens are asked for (RFC 8707), when the server does not
+   * name itself by its MCP address. Without it `serverUrl` is sent.
+   */
+  resource?: string;
 };
 
 export type IntegrationProvider = {
@@ -172,6 +178,21 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
           "https://auth.planfix.ru/.well-known/oauth-authorization-server",
         trustedHost: "planfix.ru",
         scopes: PLANFIX_SCOPES,
+      },
+    },
+    bitrix24: {
+      id: "bitrix24",
+      name: "Битрикс24",
+      modelHint:
+        "the user's Bitrix24 account: CRM, tasks, company structure, mail",
+      serverUrl: "https://mcp.bitrix24.tech/mcp/",
+      oauth: {
+        kind: "discovered",
+        metadataUrl:
+          "https://mcp.bitrix24.tech/.well-known/oauth-authorization-server",
+        trustedHost: "bitrix24.tech",
+        scopes: ["auth", "profile"],
+        resource: "https://mcp.bitrix24.tech",
       },
     },
   };

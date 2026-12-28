@@ -89,6 +89,7 @@ const SERVICE_NAMES = {
   yougile: "YouGile",
   kaiten: "Kaiten",
   planfix: "Планфикс",
+  bitrix24: "Битрикс24",
 } as const;
 
 const isToolPart = (part: AnyPart): boolean =>

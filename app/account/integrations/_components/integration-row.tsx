@@ -15,6 +15,7 @@ const DESCRIPTION_KEYS = {
   yougile: "services.yougile",
   kaiten: "services.kaiten",
   planfix: "services.planfix",
+  bitrix24: "services.bitrix24",
 } as const;
 
 const BUSY_CLASS = "disabled:cursor-not-allowed disabled:opacity-50";

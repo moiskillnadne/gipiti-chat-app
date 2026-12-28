@@ -89,6 +89,7 @@ export const INTEGRATION_FLAGS = {
   yougile: defineIntegrationFlag("isYougileIntegrationEnabled", "YouGile"),
   kaiten: defineIntegrationFlag("isKaitenIntegrationEnabled", "Kaiten"),
   planfix: defineIntegrationFlag("isPlanfixIntegrationEnabled", "Planfix"),
+  bitrix24: defineIntegrationFlag("isBitrix24IntegrationEnabled", "Bitrix24"),
 } satisfies Record<
   IntegrationProviderId,
   ReturnType<typeof defineIntegrationFlag>

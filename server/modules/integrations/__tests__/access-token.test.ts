@@ -32,36 +32,39 @@ const connectionOf = (
 
 const fetchMock = vi.fn<typeof fetch>();
 
-describe("a refresh answered with invalid_client", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    fetchMock.mockResolvedValue(
-      new Response(JSON.stringify({ error: "invalid_client" }), { status: 401 })
+describe.each(["invalid_client", "unauthorized_client"])(
+  "a refresh answered with %s",
+  (oauthError) => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+      fetchMock.mockResolvedValue(
+        new Response(JSON.stringify({ error: oauthError }), { status: 401 })
+      );
+      vi.stubGlobal("fetch", fetchMock);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it.each(["linear", "yougile", "kaiten", "planfix", "bitrix24"] as const)(
+      "asks to connect %s again, as our registered client is refused",
+      async (provider) => {
+        await expect(
+          refreshAccessToken(connectionOf(provider))
+        ).rejects.toMatchObject({ code: "needs_reauth" });
+        expect(mocks.markNeedsReauth).toHaveBeenCalledWith("connection-1", 3);
+      }
     );
-    vi.stubGlobal("fetch", fetchMock);
-  });
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
 
-  it.each(["linear", "yougile", "kaiten", "planfix"] as const)(
-    "asks to connect %s again, as our registered client is gone",
-    async (provider) => {
-      await expect(
-        refreshAccessToken(connectionOf(provider))
-      ).rejects.toMatchObject({ code: "needs_reauth" });
-      expect(mocks.markNeedsReauth).toHaveBeenCalledWith("connection-1", 3);
-    }
-  );
-
-  it.each(["gmail", "google_calendar"] as const)(
-    "keeps %s connected, as our configuration is what is wrong",
-    async (provider) => {
-      await expect(
-        refreshAccessToken(connectionOf(provider))
-      ).rejects.toMatchObject({ code: "unavailable" });
-      expect(mocks.markNeedsReauth).not.toHaveBeenCalled();
-      expect(mocks.releaseRefreshLease).toHaveBeenCalledWith("connection-1");
-    }
-  );
-});
+    it.each(["gmail", "google_calendar"] as const)(
+      "keeps %s connected, as our configuration is what is wrong",
+      async (provider) => {
+        await expect(
+          refreshAccessToken(connectionOf(provider))
+        ).rejects.toMatchObject({ code: "unavailable" });
+        expect(mocks.markNeedsReauth).not.toHaveBeenCalled();
+        expect(mocks.releaseRefreshLease).toHaveBeenCalledWith("connection-1");
+      }
+    );
+  }
+);
