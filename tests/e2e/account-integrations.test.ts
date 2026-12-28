@@ -71,6 +71,7 @@ const setFlags = async (
       isYougileIntegrationEnabled: isYougileEnabled,
       isKaitenIntegrationEnabled: false,
       isPlanfixIntegrationEnabled: false,
+      isBitrix24IntegrationEnabled: false,
     },
     process.env.FLAGS_SECRET
   );
@@ -429,6 +430,7 @@ for (const screen of SCREENS) {
       await expect(row(page, "yougile")).toContainText("YouGile");
       await expect(row(page, "kaiten")).toHaveCount(0);
       await expect(row(page, "planfix")).toHaveCount(0);
+      await expect(row(page, "bitrix24")).toHaveCount(0);
     });
 
     test("is not there while every flag is off", async ({ page }) => {

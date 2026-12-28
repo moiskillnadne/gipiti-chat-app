@@ -1,4 +1,5 @@
 import {
+  Building2,
   CalendarDays,
   ClipboardList,
   Columns3,
@@ -15,6 +16,7 @@ const ICONS = {
   yougile: MessagesSquare,
   kaiten: Columns3,
   planfix: ClipboardList,
+  bitrix24: Building2,
 } as const;
 
 type IntegrationIconProps = {

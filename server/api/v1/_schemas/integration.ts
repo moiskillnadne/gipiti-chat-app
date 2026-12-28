@@ -11,6 +11,7 @@ export const KNOWN_INTEGRATION_PROVIDERS = [
   "yougile",
   "kaiten",
   "planfix",
+  "bitrix24",
 ] as const;
 
 export const KNOWN_INTEGRATION_ACCESS_STATES = [

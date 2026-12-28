@@ -95,6 +95,7 @@ const metadataSchema = z.object({
   token_endpoint: z.string(),
   registration_endpoint: z.string(),
   revocation_endpoint: z.string().nullish(),
+  token_endpoint_auth_methods_supported: z.array(z.string()).nullish(),
 });
 
 const registrationSchema = z.object({
@@ -203,7 +204,11 @@ const discoverServer = async ({
 }: {
   metadataUrl: string;
   trustedHost: string;
-}): Promise<{ server: AuthorizationServer; registrationEndpoint: string }> => {
+}): Promise<{
+  server: AuthorizationServer;
+  registrationEndpoint: string;
+  supportedAuthMethods: readonly string[] | null;
+}> => {
   const metadata = await requireAnswer(
     await request(metadataUrl, undefined, "metadata"),
     metadataSchema,
@@ -232,13 +237,41 @@ const discoverServer = async ({
       revocationEndpoint: metadata.revocation_endpoint ?? undefined,
     },
     registrationEndpoint: metadata.registration_endpoint,
+    supportedAuthMethods:
+      metadata.token_endpoint_auth_methods_supported ?? null,
   };
 };
 
-const registerClient = async (
-  registrationEndpoint: string,
-  scopes: readonly string[]
-): Promise<OAuthClient> => {
+/**
+ * How our client proves itself at the token endpoint: without a secret, unless
+ * the server says it does not take that.
+ */
+const chooseAuthMethod = (
+  supportedAuthMethods: readonly string[] | null
+): "none" | "client_secret_post" => {
+  if (!supportedAuthMethods || supportedAuthMethods.includes("none")) {
+    return "none";
+  }
+  if (supportedAuthMethods.includes("client_secret_post")) {
+    return "client_secret_post";
+  }
+  throw new OAuthRequestError(
+    "invalid_answer",
+    "The authorization server takes no authentication method of ours",
+    { step: "registration" }
+  );
+};
+
+const registerClient = async ({
+  registrationEndpoint,
+  supportedAuthMethods,
+  scopes,
+}: {
+  registrationEndpoint: string;
+  supportedAuthMethods: readonly string[] | null;
+  scopes: readonly string[];
+}): Promise<OAuthClient> => {
+  const authMethod = chooseAuthMethod(supportedAuthMethods);
   const answer = await requireAnswer(
     await request(
       registrationEndpoint,
@@ -250,7 +283,7 @@ const registerClient = async (
           redirect_uris: [getRedirectUri()],
           grant_types: ["authorization_code", "refresh_token"],
           response_types: ["code"],
-          token_endpoint_auth_method: "none",
+          token_endpoint_auth_method: authMethod,
           scope: scopes.join(" "),
         }),
       },
@@ -259,6 +292,13 @@ const registerClient = async (
     registrationSchema,
     "registration"
   );
+  if (authMethod === "client_secret_post" && !answer.client_secret) {
+    throw new OAuthRequestError(
+      "invalid_answer",
+      "The authorization server registered our client without a secret",
+      { step: "registration" }
+    );
+  }
 
   return {
     clientId: answer.client_id,
@@ -280,13 +320,25 @@ const resolveClient = async (
     }
     return { server: GOOGLE_SERVER, client };
   }
-  const { server, registrationEndpoint } = await discoverServer(oauth);
+  const { server, registrationEndpoint, supportedAuthMethods } =
+    await discoverServer(oauth);
 
   return {
     server,
-    client: await registerClient(registrationEndpoint, oauth.scopes),
+    client: await registerClient({
+      registrationEndpoint,
+      supportedAuthMethods,
+      scopes: oauth.scopes,
+    }),
   };
 };
+
+/** RFC 8707: which server the token is for. Google does not take it. */
+const resourceParam = ({
+  oauth,
+  serverUrl,
+}: IntegrationProvider): Record<string, string> =>
+  oauth.kind === "google" ? {} : { resource: oauth.resource ?? serverUrl };
 
 /** Everything needed to send the user to the service's consent screen. */
 export const beginOAuthFlow = async (
@@ -315,7 +367,7 @@ export const beginOAuthFlow = async (
       ? // `offline` gives a refresh token, and only together with a consent
         // screen on every connect.
         { access_type: "offline", prompt: "consent select_account" }
-      : { resource: provider.serverUrl }),
+      : resourceParam(provider)),
   };
   for (const [name, value] of Object.entries(params)) {
     url.searchParams.set(name, value);
@@ -387,12 +439,6 @@ const requestTokens = async (
     accountLabel: readEmail(answer.id_token ?? undefined),
   };
 };
-
-/** RFC 8707: which server the token is for. Google does not take it. */
-const resourceParam = (
-  provider: IntegrationProvider
-): Record<string, string> =>
-  provider.oauth.kind === "google" ? {} : { resource: provider.serverUrl };
 
 export const exchangeCode = (
   provider: IntegrationProvider,

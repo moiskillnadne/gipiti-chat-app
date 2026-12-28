@@ -5,6 +5,7 @@ import {
   beginOAuthFlow,
   exchangeCode,
   OAuthRequestError,
+  refreshTokens,
 } from "@/server/modules/integrations/oauth-client";
 
 const SECRET_PATTERN = /code-123|secret|verifier/;
@@ -358,4 +359,236 @@ describe("what a failure keeps of the answer", () => {
       expect(JSON.stringify(failure)).not.toContain(value);
     }
   );
+});
+
+const BITRIX24_METADATA = {
+  issuer: "https://mcp.bitrix24.tech",
+  authorization_endpoint: "https://mcp.bitrix24.tech/oauth/authorize",
+  token_endpoint: "https://mcp.bitrix24.tech/oauth/token",
+  registration_endpoint: "https://mcp.bitrix24.tech/oauth/register",
+  token_endpoint_auth_methods_supported: ["client_secret_post"],
+};
+const BITRIX24_FLOW = {
+  codeVerifier: "verifier",
+  client: { clientId: "registered", clientSecret: "issued-secret" },
+  server: {
+    issuer: BITRIX24_METADATA.issuer,
+    authorizationEndpoint: BITRIX24_METADATA.authorization_endpoint,
+    tokenEndpoint: BITRIX24_METADATA.token_endpoint,
+  },
+};
+
+const sentBody = (call: number): string =>
+  String(fetchMock.mock.calls[call]?.[1]?.body);
+
+const sentForm = (call: number): Record<string, string> =>
+  Object.fromEntries(new URLSearchParams(sentBody(call)));
+
+describe("the authentication method of the registration", () => {
+  const register = async (
+    methods: string[] | null | undefined,
+    registration: Record<string, string>
+  ) => {
+    fetchMock
+      .mockResolvedValueOnce(
+        answer({
+          ...METADATA,
+          token_endpoint_auth_methods_supported: methods,
+        })
+      )
+      .mockResolvedValueOnce(answer(registration, 201));
+
+    return await beginOAuthFlow(getIntegrationProvider("linear"));
+  };
+
+  it.each([
+    ["absent", undefined],
+    ["null", null],
+    ["listed with none", ["client_secret_post", "none"]],
+  ])("asks for none when the methods are %s", async (_, methods) => {
+    await register(methods, { client_id: "registered" });
+
+    expect(JSON.parse(sentBody(1)).token_endpoint_auth_method).toBe("none");
+  });
+
+  it("asks for client_secret_post when none is not taken", async () => {
+    const { flow } = await register(
+      ["client_secret_basic", "client_secret_post"],
+      { client_id: "registered", client_secret: "issued-secret" }
+    );
+
+    expect(JSON.parse(sentBody(1)).token_endpoint_auth_method).toBe(
+      "client_secret_post"
+    );
+    expect(flow.client).toEqual({
+      clientId: "registered",
+      clientSecret: "issued-secret",
+    });
+  });
+
+  it.each([[["client_secret_basic"]], [[]]])(
+    "registers nothing when the server offers only %j",
+    async (methods) => {
+      const failure = register(methods, { client_id: "registered" });
+
+      await expect(failure).rejects.toMatchObject({
+        code: "invalid_answer",
+        step: "registration",
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("refuses a registration without the secret it asked for", async () => {
+    const failure = register(["client_secret_post"], {
+      client_id: "registered",
+    });
+
+    await expect(failure).rejects.toMatchObject({
+      code: "invalid_answer",
+      step: "registration",
+    });
+  });
+});
+
+describe("Bitrix24", () => {
+  const provider = getIntegrationProvider("bitrix24");
+
+  it("asks consent for the resource the server names itself by", async () => {
+    fetchMock
+      .mockResolvedValueOnce(answer(BITRIX24_METADATA))
+      .mockResolvedValueOnce(
+        answer({ client_id: "registered", client_secret: "issued-secret" }, 201)
+      );
+
+    const { authorizationUrl } = await beginOAuthFlow(provider);
+
+    const url = new URL(authorizationUrl);
+    expect(url.searchParams.get("resource")).toBe("https://mcp.bitrix24.tech");
+    expect(url.searchParams.get("scope")).toBe("auth profile");
+    expect(authorizationUrl).not.toContain("issued-secret");
+  });
+
+  it("sends the secret and the resource with the code", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ access_token: "access" }));
+
+    await exchangeCode(provider, BITRIX24_FLOW, "code");
+
+    expect(sentForm(0)).toEqual({
+      grant_type: "authorization_code",
+      code: "code",
+      code_verifier: "verifier",
+      redirect_uri: "https://gipiti.test/api/integrations/callback",
+      resource: "https://mcp.bitrix24.tech",
+      client_id: "registered",
+      client_secret: "issued-secret",
+    });
+  });
+
+  it("sends the secret and the resource with a refresh", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ access_token: "access" }));
+
+    await refreshTokens(provider, {
+      tokenEndpoint: BITRIX24_METADATA.token_endpoint,
+      client: BITRIX24_FLOW.client,
+      refreshToken: "refresh",
+    });
+
+    expect(sentForm(0)).toEqual({
+      grant_type: "refresh_token",
+      refresh_token: "refresh",
+      resource: "https://mcp.bitrix24.tech",
+      client_id: "registered",
+      client_secret: "issued-secret",
+    });
+  });
+});
+
+describe.each([
+  {
+    id: "linear",
+    origin: "https://mcp.linear.app",
+    scope: "read write",
+    resource: "https://mcp.linear.app/mcp",
+  },
+  {
+    id: "yougile",
+    origin: "https://ru.yougile.com",
+    scope: "read-write",
+    resource: "https://ru.yougile.com/data/ai/mcp",
+  },
+  {
+    id: "kaiten",
+    origin: "https://mcp.kaiten.ru",
+    scope: "mcp:read mcp:write",
+    resource: "https://mcp.kaiten.ru/mcp",
+  },
+  {
+    id: "planfix",
+    origin: "https://auth.planfix.ru",
+    scope: getIntegrationProvider("planfix").oauth.scopes.join(" "),
+    resource: "https://mcp.planfix.ru/mcp",
+  },
+] as const)("the requests of $id", ({ id, origin, scope, resource }) => {
+  const provider = getIntegrationProvider(id);
+  const metadata = {
+    issuer: origin,
+    authorization_endpoint: `${origin}/authorize`,
+    token_endpoint: `${origin}/token`,
+    registration_endpoint: `${origin}/register`,
+  };
+  const flow = {
+    codeVerifier: "verifier",
+    client: { clientId: "registered" },
+    server: {
+      issuer: origin,
+      authorizationEndpoint: metadata.authorization_endpoint,
+      tokenEndpoint: metadata.token_endpoint,
+    },
+  };
+
+  it("register a client without a secret", async () => {
+    fetchMock
+      .mockResolvedValueOnce(answer(metadata))
+      .mockResolvedValueOnce(answer({ client_id: "registered" }, 201));
+
+    await beginOAuthFlow(provider);
+
+    expect(JSON.parse(sentBody(1))).toEqual({
+      client_name: "GIPITI",
+      redirect_uris: ["https://gipiti.test/api/integrations/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+      scope,
+    });
+  });
+
+  it("name the MCP address as the resource of the code and a refresh", async () => {
+    fetchMock
+      .mockResolvedValueOnce(answer({ access_token: "access" }))
+      .mockResolvedValueOnce(answer({ access_token: "access" }));
+
+    await exchangeCode(provider, flow, "code");
+    await refreshTokens(provider, {
+      tokenEndpoint: metadata.token_endpoint,
+      client: flow.client,
+      refreshToken: "refresh",
+    });
+
+    expect(sentForm(0)).toEqual({
+      grant_type: "authorization_code",
+      code: "code",
+      code_verifier: "verifier",
+      redirect_uri: "https://gipiti.test/api/integrations/callback",
+      resource,
+      client_id: "registered",
+    });
+    expect(sentForm(1)).toEqual({
+      grant_type: "refresh_token",
+      refresh_token: "refresh",
+      resource,
+      client_id: "registered",
+    });
+  });
 });
