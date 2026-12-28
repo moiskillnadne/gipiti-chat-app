@@ -153,6 +153,19 @@ const save = (page: Page): Promise<void> =>
 
 let seeded: Seeded;
 
+/** Deletes the course fact behind the screen's back. */
+const deleteCourseFact = (): Promise<void> =>
+  withDatabase(async (db) => {
+    // Only this account's fact: other tests run beside with the same texts.
+    const [own] = await db
+      .select({ id: memory.id })
+      .from(memory)
+      .where(eq(memory.userId, seeded.userId));
+    await db
+      .delete(memoryFact)
+      .where(and(eq(memoryFact.memoryId, own.id), eq(memoryFact.text, COURSE)));
+  });
+
 test.beforeEach(async () => {
   seeded = await seedAccount();
 });
@@ -478,7 +491,11 @@ test.describe("Memory screen, what can go wrong", () => {
 
   test.beforeEach(async ({ page }) => {
     await signIn(page, seeded.email);
+    // The screen reads the memory again on mount. A test that deletes rows
+    // behind its back must not race that read.
+    const mountRead = page.waitForResponse(MEMORY_PATH_REGEX);
     await page.goto("/account/memory");
+    await mountRead;
     await expect(factButton(page, COURSE)).toBeVisible();
   });
 
@@ -600,20 +617,35 @@ test.describe("Memory screen, what can go wrong", () => {
   test("keeps the typed text of a fact that is gone", async ({ page }) => {
     await factButton(page, COURSE).click();
     await editor(page).fill(EDITED);
-    // Only this account's fact: other tests run beside with the same texts.
-    await withDatabase(async (db) => {
-      const [own] = await db
-        .select({ id: memory.id })
-        .from(memory)
-        .where(eq(memory.userId, seeded.userId));
-      await db
-        .delete(memoryFact)
-        .where(
-          and(eq(memoryFact.memoryId, own.id), eq(memoryFact.text, COURSE))
-        );
-    });
+    await deleteCourseFact();
 
     await save(page);
+
+    await expect(
+      page.getByText("Этого факта уже нет в памяти", { exact: false })
+    ).toBeVisible();
+    await expect(editor(page)).toHaveValue(EDITED);
+    await save(page);
+    await expect(factButton(page, EDITED)).toBeVisible();
+    await expect(editor(page)).toBeHidden();
+    expect(await readFacts(seeded.userId)).toEqual([SHORT_ANSWERS, EDITED]);
+  });
+
+  test("keeps the typed text when the memory is read again without the fact", async ({
+    page,
+  }) => {
+    await factButton(page, COURSE).click();
+    await editor(page).fill(EDITED);
+    await deleteCourseFact();
+
+    // The switch writes and then reads the memory again, with the editor open.
+    const readAgain = page.waitForResponse(
+      (response) =>
+        response.request().method() === "GET" &&
+        MEMORY_PATH_REGEX.test(response.url())
+    );
+    await content(page).getByRole("switch").click();
+    await readAgain;
 
     await expect(
       page.getByText("Этого факта уже нет в памяти", { exact: false })
