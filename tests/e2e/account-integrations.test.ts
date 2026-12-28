@@ -3,7 +3,11 @@ import { randomUUID } from "node:crypto";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { encryptOverrides } from "flags";
-import { integrationConnection, user } from "@/server/db/schema";
+import {
+  integrationConnection,
+  integrationRequest,
+  user,
+} from "@/server/db/schema";
 import {
   PLAN_CODE_PREFIX,
   removeAccount,
@@ -103,6 +107,32 @@ const readUserId = (address: string): Promise<string> =>
       .where(eq(user.email, address));
     return account.id;
   });
+
+const requestRow = (page: Page): Locator =>
+  content(page).getByTestId("integration-request");
+
+const readRequestedNames = async (): Promise<string[]> => {
+  const userId = await readUserId(email);
+
+  return withDatabase(async (db) => {
+    const rows = await db
+      .select({ name: integrationRequest.serviceName })
+      .from(integrationRequest)
+      .where(eq(integrationRequest.userId, userId));
+    return rows.map(({ name }) => name);
+  });
+};
+
+/** Types into the request form; repeated until the page is hydrated. */
+const typeServiceName = async (page: Page, name: string): Promise<void> => {
+  const form = requestRow(page);
+  await expect(async () => {
+    await form.getByLabel("Название сервиса").fill(name);
+    await expect(form.getByRole("button", { name: "Отправить" })).toBeEnabled({
+      timeout: 1000,
+    });
+  }).toPass();
+};
 
 const openAs = async (
   page: Page,
@@ -307,6 +337,60 @@ for (const screen of SCREENS) {
           includeHidden: true,
         })
       ).toHaveCount(1);
+    });
+
+    test("records a missing service and takes another", async ({ page }) => {
+      await openAs(page, {});
+      await page.goto(PAGE_PATH);
+      const form = requestRow(page);
+      const input = form.getByLabel("Название сервиса");
+      await expect(
+        form.getByRole("button", { name: "Отправить" })
+      ).toBeDisabled();
+
+      await typeServiceName(page, "amoCRM");
+      await input.press("Enter");
+
+      await expect(form.getByRole("status")).toHaveText(
+        "Спасибо, записали: amoCRM"
+      );
+      const again = form.getByRole("button", { name: "Предложить ещё" });
+      await expect(again).toBeFocused();
+      expect(await readRequestedNames()).toEqual(["amoCRM"]);
+
+      await again.click();
+
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue("");
+    });
+
+    test("takes a request before the first payment", async ({ page }) => {
+      await openAs(page, { hasSubscription: false });
+      await page.goto(PAGE_PATH);
+      await typeServiceName(page, "МойСклад");
+
+      await requestRow(page).getByRole("button", { name: "Отправить" }).click();
+
+      await expect(requestRow(page).getByRole("status")).toHaveText(
+        "Спасибо, записали: МойСклад"
+      );
+      expect(await readRequestedNames()).toEqual(["МойСклад"]);
+    });
+
+    test("keeps the text when the request fails", async ({ page }) => {
+      await openAs(page, {});
+      await page.goto(PAGE_PATH);
+      await page.route("**/api/v1/me/integration-requests", (route) =>
+        route.fulfill({ status: 500, body: "" })
+      );
+      await typeServiceName(page, "amoCRM");
+
+      await requestRow(page).getByRole("button", { name: "Отправить" }).click();
+
+      await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
+      await expect(requestRow(page).getByLabel("Название сервиса")).toHaveValue(
+        "amoCRM"
+      );
     });
 
     test("shows only the services that are switched on", async ({ page }) => {

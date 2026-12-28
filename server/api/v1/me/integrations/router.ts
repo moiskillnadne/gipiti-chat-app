@@ -4,7 +4,10 @@ import {
   toIntegrationDto,
 } from "@/server/api/v1/_mappers/integration";
 import { v1 } from "@/server/api/v1/implementer";
-import { checkIntegrationConnectRateLimit } from "@/server/http/rate-limit";
+import {
+  checkIntegrationConnectRateLimit,
+  checkIntegrationRequestRateLimit,
+} from "@/server/http/rate-limit";
 import { readEnabledIntegrations } from "@/server/http/read-enabled-integrations";
 import { isUuid } from "@/server/modules/api-keys/is-uuid";
 import { isIntegrationProviderId } from "@/server/modules/integrations/catalog";
@@ -16,6 +19,7 @@ import { disconnectIntegration } from "@/server/modules/integrations/disconnect-
 import { getIntegrationAccess } from "@/server/modules/integrations/get-integration-access";
 import { listIntegrations } from "@/server/modules/integrations/list-integrations";
 import { getActionOfUser } from "@/server/modules/integrations/queries/actions";
+import { requestIntegration } from "@/server/modules/integrations/request-integration";
 import { startConnection } from "@/server/modules/integrations/start-connection";
 
 /** The enabled services, and what the account may do with them. */
@@ -92,6 +96,31 @@ export const meIntegrationsRouter = {
         throw errors.NOT_FOUND();
       }
       await disconnectIntegration(context.principal.userId, input.provider);
+    }),
+
+  // No payment needed: what an account that has not paid misses counts too.
+  request: v1.me.integrations.request
+    .use(requireAuth)
+    .handler(async ({ input, context, errors }) => {
+      const { userId } = context.principal;
+      const enabledProviders = await readEnabledIntegrations(userId);
+      if (enabledProviders.size === 0) {
+        throw errors.FORBIDDEN({
+          data: { reason: FORBIDDEN_REASONS.disabled },
+        });
+      }
+      const { kind } = await requestIntegration({
+        userId,
+        serviceName: input.serviceName,
+        isWithinLimit: async () =>
+          (await checkIntegrationRequestRateLimit(userId)).success,
+      });
+      if (kind === "invalid_name") {
+        throw errors.BAD_REQUEST();
+      }
+      if (kind === "rate_limited") {
+        throw errors.TOO_MANY_REQUESTS();
+      }
     }),
 
   actions: {

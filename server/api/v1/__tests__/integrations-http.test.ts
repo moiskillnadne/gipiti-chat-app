@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createHandler } from "@/server/api/_kit/create-handler";
 import { v1Router } from "@/server/api/v1/router";
+import { checkIntegrationRequestRateLimit } from "@/server/http/rate-limit";
 import { readEnabledIntegrations } from "@/server/http/read-enabled-integrations";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 import { resolveBearerSession } from "@/server/modules/auth/sessions";
@@ -9,7 +10,9 @@ import type { IntegrationProviderId } from "@/server/modules/integrations/catalo
 import { decideIntegrationAction } from "@/server/modules/integrations/decide-action";
 import { disconnectIntegration } from "@/server/modules/integrations/disconnect-integration";
 import { getActionOfUser } from "@/server/modules/integrations/queries/actions";
+import { addIntegrationRequest } from "@/server/modules/integrations/queries/requests";
 import { startConnection } from "@/server/modules/integrations/start-connection";
+import { isFreeUserById } from "@/server/modules/subscription/is-free-user";
 
 // The handler, the router, the list and access services, the schemas and the
 // mappers are real. The flags, the database and the services are replaced.
@@ -53,6 +56,7 @@ vi.mock("@/server/http/read-enabled-integrations", () => ({
 vi.mock("@/server/http/rate-limit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/http/rate-limit")>()),
   checkIntegrationConnectRateLimit: vi.fn(async () => ({ success: true })),
+  checkIntegrationRequestRateLimit: vi.fn(async () => ({ success: true })),
 }));
 vi.mock("@/server/modules/subscription/is-free-user", () => ({
   isFreeUserById: vi.fn(async () => false),
@@ -65,6 +69,9 @@ vi.mock("@/server/modules/integrations/queries/connections", () => ({
 }));
 vi.mock("@/server/modules/integrations/queries/actions", () => ({
   getActionOfUser: vi.fn(),
+}));
+vi.mock("@/server/modules/integrations/queries/requests", () => ({
+  addIntegrationRequest: vi.fn(),
 }));
 vi.mock("@/server/modules/integrations/decide-action", () => ({
   decideIntegrationAction: vi.fn(),
@@ -129,6 +136,9 @@ const authorize = (provider: string): Promise<Response> =>
 
 const decide = (decision: "approve" | "deny"): Promise<Response> =>
   call("POST", `/me/integration-actions/${ACTION_ID}/decision`, { decision });
+
+const requestService = (serviceName: string): Promise<Response> =>
+  call("POST", "/me/integration-requests", { serviceName });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -244,5 +254,53 @@ describe("DELETE /me/integrations/{provider}", () => {
 
     expect(response.status).toBe(204);
     expect(disconnectIntegration).toHaveBeenCalledWith(USER_ID, "gmail");
+  });
+});
+
+describe("POST /me/integration-requests", () => {
+  it("records the cleaned name and answers 204", async () => {
+    const response = await requestService("  amo \n CRM ");
+
+    expect(response.status).toBe(204);
+    expect(addIntegrationRequest).toHaveBeenCalledWith(USER_ID, "amo CRM");
+  });
+
+  it("takes a request of an account that has not paid", async () => {
+    vi.mocked(isFreeUserById).mockResolvedValueOnce(true);
+
+    const response = await requestService("amoCRM");
+
+    expect(response.status).toBe(204);
+    expect(addIntegrationRequest).toHaveBeenCalled();
+  });
+
+  it("answers 400 for a name with no letter or digit", async () => {
+    const response = await requestService(" ?! ");
+
+    expect(response.status).toBe(400);
+    expect(addIntegrationRequest).not.toHaveBeenCalled();
+  });
+
+  it("answers 403 when nothing is enabled", async () => {
+    enable();
+
+    const response = await requestService("amoCRM");
+
+    expect(response.status).toBe(403);
+    expect((await response.json()).data).toEqual({
+      reason: "integrations_unavailable",
+    });
+    expect(addIntegrationRequest).not.toHaveBeenCalled();
+  });
+
+  it("answers 429 past the daily limit", async () => {
+    vi.mocked(checkIntegrationRequestRateLimit).mockResolvedValueOnce({
+      success: false,
+    });
+
+    const response = await requestService("amoCRM");
+
+    expect(response.status).toBe(429);
+    expect(addIntegrationRequest).not.toHaveBeenCalled();
   });
 });

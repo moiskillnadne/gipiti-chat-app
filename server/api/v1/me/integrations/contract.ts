@@ -16,6 +16,7 @@ import {
   integrationDecisionInputSchema,
   integrationListSchema,
   integrationProviderInputSchema,
+  integrationRequestInputSchema,
 } from "@/server/api/v1/_schemas/integration";
 import { integrationForbiddenWithReason } from "@/server/api/v1/_schemas/integration-errors";
 
@@ -68,6 +69,25 @@ export const meIntegrationsContract = {
       tags: TAGS,
     })
     .input(integrationProviderInputSchema),
+
+  request: oc
+    .errors({
+      ...unauthorizedError,
+      ...badRequestError,
+      ...integrationForbiddenWithReason,
+      ...tooManyRequestsError,
+    })
+    .route({
+      method: "POST",
+      path: "/me/integration-requests",
+      spec: callerAccess("required"),
+      successStatus: 204,
+      summary: "Ask for a service that is missing",
+      description:
+        "Records which service the caller misses. Needs no payment. The same name again, in any letter case, is a 204 and adds nothing. 400 for a name with no letter or digit or a too long one, 429 after 10 requests in a day.",
+      tags: TAGS,
+    })
+    .input(integrationRequestInputSchema),
 
   actions: {
     get: oc
