@@ -1,4 +1,6 @@
 import { getUpstashClient } from "@/server/integrations/redis/client";
+import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safely";
+import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 
 /**
  * Money held for requests that are in flight through API keys. A hold is the
@@ -297,6 +299,17 @@ export const createApiBudgetHoldStore = ({
         userId: input.userId,
         apiKeyId: input.apiKeyId,
         error,
+      });
+      scheduleOpsAlert({
+        key: "api-budget-unavailable",
+        title: "Публичный API не работает: недоступен Redis",
+        message:
+          "Все платные запросы через API-ключи отклоняются (503), пока Redis не отвечает. Деньги не теряются. Проверьте состояние Upstash.",
+        details: {
+          userId: input.userId,
+          apiKeyId: input.apiKeyId,
+          ...describeErrorSafely(error),
+        },
       });
       return { kind: "unavailable" };
     }

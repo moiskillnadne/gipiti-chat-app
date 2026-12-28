@@ -8,7 +8,8 @@ import {
   calculateNextBillingDate,
   calculatePeriodEnd,
 } from "@/server/modules/subscription/billing-periods";
-import { toNumber } from "./utils";
+import { alertPaymentProblem } from "@/server/webhooks/cloudpayments/payment-alerts";
+import { toNumber, toTransactionId } from "./utils";
 
 /**
  * A `recurrent` Active webhook arriving within this long after the last
@@ -134,6 +135,13 @@ export async function handleRecurrentWebhook(
         console.error(
           `[CloudPayments:Recurrent] No ${userSub.currencyCode} price for subscription ${userSub.subscriptionId}`
         );
+        alertPaymentProblem({
+          problem: "renewal_without_price",
+          title: "Подписка продлена, а баланс не начислен: нет цены",
+          transactionId: toTransactionId(payload.TransactionId),
+          userId: AccountId,
+          details: { recurrentId: Id },
+        });
       } else {
         await resetSubscriptionPool({
           userId: AccountId,
@@ -155,6 +163,13 @@ export async function handleRecurrentWebhook(
         "[CloudPayments:Recurrent] Failed to reset subscription pool:",
         balanceError
       );
+      alertPaymentProblem({
+        problem: "renewal_not_credited",
+        title: "Подписка продлена, а баланс не начислен",
+        transactionId: toTransactionId(payload.TransactionId),
+        userId: AccountId,
+        details: { recurrentId: Id },
+      });
       // Continue - balance reset failure shouldn't cause webhook to fail
     }
 

@@ -1,6 +1,6 @@
 import { and, eq, isNull, lte } from "drizzle-orm";
 import type { BillingPeriod } from "@/lib/subscription/subscription-tiers";
-import { isAuthorizedCronRequest } from "@/server/cron/is-authorized-cron-request";
+import { withCron } from "@/server/cron/with-cron";
 import { db } from "@/server/db/connection";
 import {
   subscription,
@@ -116,12 +116,7 @@ async function expireSubscription(
   }
 }
 
-export async function GET(request: Request) {
-  // Verify cron secret
-  if (!isAuthorizedCronRequest(request)) {
-    return new Response("Unauthorized", { status: 401 });
-  }
-
+async function resetQuotas() {
   const now = new Date();
 
   console.log("[Cron:ResetQuotas] Starting non-recurring subscription renewal");
@@ -196,11 +191,13 @@ export async function GET(request: Request) {
     `[Cron:ResetQuotas] Completed: ${renewed} subscriptions renewed, ${expired} expired, ${balancesReset} balances reset`
   );
 
-  return Response.json({
+  return {
     renewed,
     expired,
     balancesReset,
     timestamp: now.toISOString(),
     message: `Renewed ${renewed} subscriptions, expired ${expired}, reset ${balancesReset} balances.`,
-  });
+  };
 }
+
+export const GET = withCron({ name: "reset-quotas", run: resetQuotas });

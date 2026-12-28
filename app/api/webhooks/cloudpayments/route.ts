@@ -12,6 +12,10 @@ import { handleFailWebhook } from "@/server/webhooks/cloudpayments/handlers/fail
 import { handlePayWebhook } from "@/server/webhooks/cloudpayments/handlers/pay";
 import { handleRecurrentWebhook } from "@/server/webhooks/cloudpayments/handlers/recurrent";
 import { handleRefundWebhook } from "@/server/webhooks/cloudpayments/handlers/refund";
+import {
+  type MoneyWebhookType,
+  watchMoneyWebhook,
+} from "@/server/webhooks/cloudpayments/payment-alerts";
 import { normalizeRecurrentPayload } from "@/server/webhooks/cloudpayments/recurrent-normalizer";
 import { isValidWebhookSignature } from "@/server/webhooks/cloudpayments/signature";
 
@@ -36,6 +40,9 @@ function getWebhookType(request: Request): WebhookType | null {
   }
   return null;
 }
+
+const isMoneyWebhook = (type: WebhookType): type is MoneyWebhookType =>
+  type === "pay" || type === "recurrent" || type === "refund";
 
 export async function POST(request: Request): Promise<Response> {
   const webhookType = getWebhookType(request);
@@ -84,30 +91,39 @@ export async function POST(request: Request): Promise<Response> {
       error instanceof Error ? error.name : typeof error,
       `(body length: ${rawBody.length})`
     );
-    return Response.json({ code: 13 });
+    const refuse = (): Response => Response.json({ code: 13 });
+    // Signed, so it is from CloudPayments: an unreadable payment is a loss.
+    return isMoneyWebhook(webhookType)
+      ? watchMoneyWebhook(webhookType, null, refuse)
+      : refuse();
   }
 
   switch (webhookType) {
     case "check":
       return await handleCheckWebhook(payload as CloudPaymentsCheckWebhook);
     case "pay":
-      return handlePayWebhook(payload as CloudPaymentsPayWebhook);
+      return watchMoneyWebhook("pay", payload, () =>
+        handlePayWebhook(payload as CloudPaymentsPayWebhook)
+      );
     case "fail":
       return handleFailWebhook(payload as CloudPaymentsFailWebhook);
-    case "recurrent": {
-      // Ensure required fields are present and types are normalized before handing off to the recurrent handler.
-      const normalized = normalizeRecurrentPayload(payload);
+    case "recurrent":
+      return watchMoneyWebhook("recurrent", payload, () => {
+        // Ensure required fields are present and types are normalized before handing off to the recurrent handler.
+        const normalized = normalizeRecurrentPayload(payload);
 
-      if (!normalized) {
-        return Response.json({ code: 13 }, { status: 400 });
-      }
+        if (!normalized) {
+          return Response.json({ code: 13 }, { status: 400 });
+        }
 
-      return handleRecurrentWebhook(normalized);
-    }
+        return handleRecurrentWebhook(normalized);
+      });
     case "cancel":
       return handleCancelWebhook(payload as CloudPaymentsCancelWebhook);
     case "refund":
-      return handleRefundWebhook(payload as CloudPaymentsRefundWebhook);
+      return watchMoneyWebhook("refund", payload, () =>
+        handleRefundWebhook(payload as CloudPaymentsRefundWebhook)
+      );
     default:
       return Response.json({ code: 0 });
   }

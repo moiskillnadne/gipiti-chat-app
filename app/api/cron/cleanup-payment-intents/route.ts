@@ -1,6 +1,6 @@
 import { and, eq, isNull, lte, or } from "drizzle-orm";
 
-import { isAuthorizedCronRequest } from "@/server/cron/is-authorized-cron-request";
+import { withCron } from "@/server/cron/with-cron";
 import { db } from "@/server/db/connection";
 import { paymentIntent } from "@/server/db/schema";
 import {
@@ -152,6 +152,38 @@ const deleteOldVoiceSessionsSafely = async (
   }
 };
 
+const cleanupPaymentIntents = async (): Promise<object> => {
+  const now = new Date();
+
+  const expired = await expireOverduePendingIntents(now);
+  const deleted = await deleteStaleUnpaidIntents(now);
+  const deletedAuthRecords = await deleteDeadAuthRecordsSafely(now);
+  const staleUploads = await cleanupStaleUploadsSafely(now);
+  const deletedVoiceSessions = await deleteOldVoiceSessionsSafely(now);
+  const failedCount = [
+    deletedAuthRecords,
+    staleUploads,
+    deletedVoiceSessions,
+  ].filter((result) => result === null).length;
+
+  console.log(
+    `${LOG_PREFIX} Marked ${expired} overdue pending intents as expired, deleted ${deleted} unpaid expired or failed intents older than ${UNPAID_INTENT_RETENTION_DAYS} days`
+  );
+
+  return {
+    expired,
+    deleted,
+    deletedAuthSessions: deletedAuthRecords?.sessions ?? null,
+    deletedRefreshTokens: deletedAuthRecords?.refreshTokens ?? null,
+    deletedUploads: staleUploads?.deleted ?? null,
+    skippedUploads: staleUploads?.skipped ?? null,
+    deletedVoiceSessions,
+    ...(failedCount > 0 ? { failedCount } : {}),
+    timestamp: now.toISOString(),
+    message: `Marked ${expired} payment intents as expired. Deleted ${deleted} old payment intents.`,
+  };
+};
+
 /**
  * Payment-intent housekeeping, scheduled hourly in `vercel.json`: expires
  * pending intents past their deadline, then deletes failed and expired ones
@@ -172,41 +204,8 @@ const deleteOldVoiceSessionsSafely = async (
  * Fourth: voice dictation sessions older than 30 days are deleted. Reported
  * the same way.
  */
-export async function GET(request: Request): Promise<Response> {
-  if (!isAuthorizedCronRequest(request)) {
-    return new Response("Unauthorized", { status: 401 });
-  }
-
-  const now = new Date();
-
-  try {
-    const expired = await expireOverduePendingIntents(now);
-    const deleted = await deleteStaleUnpaidIntents(now);
-    const deletedAuthRecords = await deleteDeadAuthRecordsSafely(now);
-    const staleUploads = await cleanupStaleUploadsSafely(now);
-    const deletedVoiceSessions = await deleteOldVoiceSessionsSafely(now);
-
-    console.log(
-      `${LOG_PREFIX} Marked ${expired} overdue pending intents as expired, deleted ${deleted} unpaid expired or failed intents older than ${UNPAID_INTENT_RETENTION_DAYS} days`
-    );
-
-    return Response.json({
-      expired,
-      deleted,
-      deletedAuthSessions: deletedAuthRecords?.sessions ?? null,
-      deletedRefreshTokens: deletedAuthRecords?.refreshTokens ?? null,
-      deletedUploads: staleUploads?.deleted ?? null,
-      skippedUploads: staleUploads?.skipped ?? null,
-      deletedVoiceSessions,
-      timestamp: now.toISOString(),
-      message: `Marked ${expired} payment intents as expired. Deleted ${deleted} old payment intents.`,
-    });
-  } catch (error) {
-    console.error(`${LOG_PREFIX} Payment intent cleanup failed:`, error);
-
-    return Response.json(
-      { error: "Payment intent cleanup failed" },
-      { status: 500 }
-    );
-  }
-}
+export const GET = withCron({
+  name: "cleanup-payment-intents",
+  failureMessage: "Payment intent cleanup failed",
+  run: cleanupPaymentIntents,
+});

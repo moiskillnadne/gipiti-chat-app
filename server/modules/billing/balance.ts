@@ -14,6 +14,7 @@ import {
   transaction,
   user,
 } from "@/server/db/schema";
+import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 import { getMinorUnits } from "./currencies";
 import { assertEmailVerified } from "./email-verification";
 import { getCurrencyPricing } from "./fx";
@@ -198,6 +199,22 @@ export async function chargeUsage({
     if (rate == null) {
       // No FX rate cached yet — cannot price this request. Fail open (don't
       // charge) rather than block the user; the FX cron should populate rates.
+      scheduleOpsAlert({
+        key: "charge-without-fx-rate",
+        dedupeId: row.currencyCode,
+        title: "Запрос не списан: нет курса валюты",
+        message:
+          "Пользователь получил ответ бесплатно, потому что курса нет в базе. Проверьте крон refresh-fx-rates. Списать вручную можно по данным ниже и по логам.",
+        details: {
+          userId,
+          chatId,
+          messageId,
+          apiKeyId,
+          modelId,
+          usdCost,
+          currency: row.currencyCode,
+        },
+      });
       return null;
     }
 

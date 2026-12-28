@@ -1,0 +1,58 @@
+# Alerts about money and crons
+
+`server/modules/alerts/` tells the owner when something with money or a cron breaks.
+
+## Where it goes
+
+Only the Vercel **production** deployment sends messages. Everywhere else there is just the log
+line. Every alert writes `console.error("[ops-alert]", { key, ... })`, so the Vercel logs have all
+of them, including the ones not sent.
+
+A message goes to Telegram when both variables below are set. Otherwise, or when Telegram fails,
+it is an e-mail to `emailConfig.forwardTo` (the support mailbox).
+
+At most one message per problem and case in an hour, and at most 10 per kind of problem (`key`)
+in an hour. The counters are in Redis; without Redis each server instance counts on its own.
+
+## What is sent
+
+| `key` | When |
+| --- | --- |
+| `payment-webhook-failed` | CloudPayments `pay`, `recurrent` or `refund` was answered with a non-zero code or threw |
+| `payment-needs-reconciliation` | The notification was accepted but money needs a person: balance not credited, amount mismatch, refund not applied, recurrent not cancelled |
+| `cron-failed` | A route under `app/api/cron/` threw, or reported `failedCount` above zero |
+| `fx-rate-jump` | A fetched rate differs by more than 20% from the last one (rejected, or taken when the last one is over 24 h old) |
+| `fx-rate-stale` | The RUB rate is older than 6 hours |
+| `charge-without-fx-rate` | A charge was skipped because no rate is stored |
+| `chat-charge-failed` | A chat, image or video charge was lost |
+| `chat-unpriced-turn` | A chat answer had tokens but no price |
+| `api-charge-failed` | A public API charge was lost |
+| `api-zero-cost` | A priced model was reported as $0 on the public API |
+| `api-budget-unavailable` | Redis fails, the public API refuses paid requests |
+| `gateway-account-refused` | AI Gateway answered 401, 402 or 403 to a public API request |
+
+Refused `check` notifications, `fail` notifications, invalid signatures and ordinary user errors
+send nothing. A cron that Vercel kills for running too long, or never starts, sends nothing.
+
+## Switching to Telegram
+
+1. Create a bot with `@BotFather` and copy its token.
+2. Send the bot any message, then read the chat id from
+   `https://api.telegram.org/bot<token>/getUpdates`.
+3. In Vercel: project, Settings, Environment Variables, **Production** only:
+   `OPS_ALERT_TELEGRAM_BOT_TOKEN` and `OPS_ALERT_TELEGRAM_CHAT_ID`.
+4. Redeploy (variables reach only new deployments), then send a test.
+
+## Testing
+
+Any cron route with `?test=1` sends a test alert instead of running its job:
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" \
+  "https://gipiti.ru/api/cron/refresh-fx-rates?test=1"
+```
+
+The answer's `outcome` is `telegram`, `email`, `logged_only` (not production), `suppressed` (the
+hourly cap) or `failed` (nothing delivered, see the logs for `[ops-alert] delivery failed`).
+If the firewall answers with a challenge page instead, run the request from a browser-like
+environment or add a bypass rule for the path.
