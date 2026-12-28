@@ -76,7 +76,10 @@ const setFlags = async (
   );
   await page
     .context()
-    .addCookies([{ name: FLAG_COOKIE_NAME, value, url: page.url() }]);
+    // The root path: the API must get the same flags as the page.
+    .addCookies([
+      { name: FLAG_COOKIE_NAME, value, url: new URL("/", page.url()).href },
+    ]);
 };
 
 const content = (page: Page): Locator => page.getByTestId("account-content");
