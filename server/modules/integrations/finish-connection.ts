@@ -13,6 +13,7 @@ import {
   hashState,
   OAuthRequestError,
   type TokenSet,
+  toOAuthError,
 } from "@/server/modules/integrations/oauth-client";
 import { openOAuthFlow } from "@/server/modules/integrations/oauth-flow-secret";
 import { replaceConnection } from "@/server/modules/integrations/queries/connections";
@@ -34,6 +35,36 @@ export type FinishConnectionResult =
       provider: IntegrationProviderId | null;
       reason: FinishConnectionFailure;
     };
+
+/** The branch that ended a connection, for the log. */
+type FailureCause =
+  | "no_state"
+  | "unknown_state"
+  | "service_error"
+  | "no_code"
+  | "switched_off"
+  | "issuer_mismatch"
+  | "missing_scopes"
+  | "exception";
+
+type LogLevel = "warn" | "error";
+
+/**
+ * Every `failed` result leaves this one line (a thrown database or decryption
+ * error is a 500 without it). A warning is for what the user did (declined,
+ * unticked a permission, followed an old link); anything else is an error.
+ * Nothing of the callback's address goes in but a standard `error` value.
+ */
+const logFailure = (
+  level: LogLevel,
+  details: {
+    provider: IntegrationProviderId | null;
+    reason: FinishConnectionFailure;
+    cause: FailureCause;
+  } & Record<string, unknown>
+): void => {
+  console[level]("[integrations] could not finish a connection", details);
+};
 
 export type CallbackParams = {
   state: string | null;
@@ -65,36 +96,57 @@ export const finishConnection = async (
   const stateHash = state ? hashState(state) : null;
   const stored = stateHash ? await consumeOAuthState(stateHash, userId) : null;
   if (!(stateHash && stored)) {
+    logFailure("warn", {
+      provider: null,
+      reason: "expired",
+      cause: stateHash ? "unknown_state" : "no_state",
+    });
+
     return { kind: "failed", provider: null, reason: "expired" };
   }
   const { provider: providerId, sealedPayload } = stored;
-  const fail = (reason: FinishConnectionFailure): FinishConnectionResult => ({
-    kind: "failed",
-    provider: providerId,
-    reason,
-  });
+  const fail = (
+    reason: FinishConnectionFailure,
+    cause: FailureCause,
+    details: Record<string, unknown> = {},
+    level: LogLevel = "error"
+  ): FinishConnectionResult => {
+    logFailure(level, {
+      provider: providerId,
+      reason,
+      cause,
+      ...details,
+    });
+
+    return { kind: "failed", provider: providerId, reason };
+  };
 
   if (error || !code) {
+    const isDeclined = error === "access_denied" || !error;
+
     return fail(
-      error === "access_denied" || !error ? "declined" : "service_unavailable"
+      isDeclined ? "declined" : "service_unavailable",
+      error ? "service_error" : "no_code",
+      { oauthError: error ? toOAuthError(error) : undefined },
+      isDeclined ? "warn" : "error"
     );
   }
 
   const provider = getIntegrationProvider(providerId);
   if (!(enabledProviders.has(providerId) && isOAuthProvider(provider))) {
-    return fail("service_unavailable");
+    return fail("service_unavailable", "switched_off");
   }
 
   const flow = openOAuthFlow(sealedPayload, stateHash);
   // RFC 9207: an answer of another authorization server is not ours.
   if (issuer !== null && issuer !== flow.server.issuer) {
-    return fail("expired");
+    return fail("expired", "issuer_mismatch");
   }
 
   try {
     const tokens = await exchangeCode(provider, flow, code);
     if (hasMissingScopes(provider, tokens)) {
-      return fail("missing_permissions");
+      return fail("missing_permissions", "missing_scopes", {}, "warn");
     }
     const definitions = await listMcpTools(
       toMcpTarget(provider, tokens.accessToken)
@@ -121,15 +173,12 @@ export const finishConnection = async (
     return { kind: "connected", provider: providerId };
   } catch (failure) {
     const oauthFailure = failure instanceof OAuthRequestError ? failure : null;
-    console.error("[integrations] could not finish a connection", {
-      provider: providerId,
+    return fail("service_unavailable", "exception", {
       code: oauthFailure?.code ?? toIntegrationError(failure).code,
       step: oauthFailure?.step,
       status: oauthFailure?.status,
       oauthError: oauthFailure?.oauthError,
       errorName: failure instanceof Error ? failure.name : "unknown",
     });
-
-    return fail("service_unavailable");
   }
 };

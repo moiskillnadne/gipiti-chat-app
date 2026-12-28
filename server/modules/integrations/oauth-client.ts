@@ -20,6 +20,10 @@ const SCOPE_SEPARATOR_PATTERN = /[\s,]+/;
 /** An `error` value of RFC 6749 or 7591; anything else may be free text. */
 const OAUTH_ERROR_PATTERN = /^[a-z_]{1,64}$/;
 
+/** An `error` value safe to log: anything that may be free text is dropped. */
+export const toOAuthError = (value: string): string | undefined =>
+  OAUTH_ERROR_PATTERN.test(value) ? value : undefined;
+
 const GOOGLE_SERVER: AuthorizationServer = {
   issuer: "https://accounts.google.com",
   authorizationEndpoint: "https://accounts.google.com/o/oauth2/v2/auth",
@@ -158,10 +162,9 @@ const requireAnswer = async <T>(
   const body = await readJson(response);
   if (!response.ok) {
     const failure = errorSchema.safeParse(body);
-    const oauthError =
-      failure.success && OAUTH_ERROR_PATTERN.test(failure.data.error)
-        ? failure.data.error
-        : undefined;
+    const oauthError = failure.success
+      ? toOAuthError(failure.data.error)
+      : undefined;
     throw new OAuthRequestError(
       oauthError === "invalid_grant" ? "grant_rejected" : "server_unavailable",
       `The authorization server answered ${response.status}`,

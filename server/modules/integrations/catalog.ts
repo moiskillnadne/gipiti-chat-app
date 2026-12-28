@@ -3,6 +3,7 @@ import {
   describeLinearTargets,
   type TargetDescriber,
 } from "@/server/modules/integrations/describe-targets";
+import { describeYougileTargets } from "@/server/modules/integrations/describe-yougile-targets";
 import type { McpTarget } from "@/server/modules/integrations/mcp-client";
 import type { SearchWords } from "@/server/modules/integrations/rank-tools";
 
@@ -66,8 +67,9 @@ export type IntegrationProvider = {
   serverUrl: string;
   auth: GoogleOAuthConfig | DiscoveredOAuthConfig | TokenAuthConfig;
   /**
-   * Tools never offered, because the access we ask for does not cover them:
-   * a call would always fail.
+   * Tools never offered: the access we ask for does not cover them, so a call
+   * would always fail, or the call leads nowhere because a step of it is one we
+   * never take.
    */
   isToolHidden?: (toolName: string) => boolean;
   /** Names what a proposed change points at, when its arguments only have ids. */
@@ -185,6 +187,30 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
         hasRevocation: true,
         scopes: ["read-write"],
       },
+      describeTargets: describeYougileTargets,
+      // Its descriptions are Russian, so only the words of its names match.
+      searchWords: {
+        synonyms: { board: ["tree"], column: ["tree"], details: ["data"] },
+        implied: {
+          list: ["search"],
+          find: ["search"],
+          project: ["tree"],
+          projects: ["tree"],
+          create: ["manage"],
+          update: ["manage"],
+          move: ["manage"],
+          mark: ["manage"],
+          rename: ["manage", "structure"],
+          assign: ["set", "assigned"],
+          comment: ["send", "chat", "message"],
+          delete: ["change", "object", "lifecycle"],
+          remove: ["change", "object", "lifecycle"],
+          archive: ["change", "object", "lifecycle"],
+          restore: ["change", "object", "lifecycle"],
+          employee: ["list", "users"],
+          employees: ["list", "users"],
+        },
+      },
     },
     kaiten: {
       id: "kaiten",
@@ -250,6 +276,8 @@ const PROVIDERS: Readonly<Record<IntegrationProviderId, IntegrationProvider>> =
         "the user's Yandex Disk: find files and folders, give links, create and move folders, share. It does not read what is inside a file. A download link is temporary, opens the file for anyone who has it, and is for the user to open: never ask for it back. To have a file read, the user attaches it to the chat",
       serverUrl: "https://mcp.360.yandex.net/v1/disk/mcp",
       toolNamespace: "disk.",
+      // It only returns an address to upload a file to, and we never upload.
+      isToolHidden: (toolName) => toolName === "disk.create_file",
       // Its tools call files and folders "items", and a link to one a "url".
       searchWords: {
         synonyms: { file: ["item"], folder: ["item"], link: ["url"] },

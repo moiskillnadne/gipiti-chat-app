@@ -121,6 +121,8 @@ describe("finishConnection with an issuer that has a path", () => {
       "[integrations] could not finish a connection",
       {
         provider: "kaiten",
+        reason: "service_unavailable",
+        cause: "exception",
         code: "server_unavailable",
         step: "token",
         status: 401,
@@ -129,5 +131,172 @@ describe("finishConnection with an issuer that has a path", () => {
       }
     );
     log.mockRestore();
+  });
+});
+
+describe("finishConnection logs every failure once", () => {
+  const issuer = "https://mcp.kaiten.ru/auth";
+  const callback = {
+    state: "secret-state",
+    code: "secret-code",
+    error: null,
+    issuer: null,
+  };
+  const LINE = "[integrations] could not finish a connection";
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.consumeState.mockResolvedValue({
+      provider: "kaiten",
+      sealedPayload: "sealed",
+    });
+    mocks.openFlow.mockReturnValue({
+      client: { clientId: "id" },
+      server: { issuer, tokenEndpoint: `${issuer}/token` },
+    });
+  });
+
+  const finishLogged = async (
+    params: Partial<Record<keyof typeof callback, string | null>>,
+    enabled: "gmail" | "kaiten" | "linear" = "kaiten"
+  ) => {
+    const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+    const error = vi.spyOn(console, "error").mockReturnValue(undefined);
+    await finishConnection(
+      "user-1",
+      { ...callback, ...params },
+      new Set([enabled])
+    );
+    const lines = { warn: [...warn.mock.calls], error: [...error.mock.calls] };
+    warn.mockRestore();
+    error.mockRestore();
+
+    return lines;
+  };
+
+  it.each([
+    ["a callback without a state", { state: null }, "no_state"],
+    [
+      "the user's refusal",
+      { code: null, error: "access_denied" },
+      "service_error",
+    ],
+    ["no code and no error", { code: null }, "no_code"],
+  ])("warns about %s", async (_case, params, cause) => {
+    const lines = await finishLogged(params);
+
+    expect(lines.error).toEqual([]);
+    expect(lines.warn).toEqual([[LINE, expect.objectContaining({ cause })]]);
+  });
+
+  it("warns about a state that is unknown or was used", async () => {
+    mocks.consumeState.mockResolvedValue(null);
+
+    const lines = await finishLogged({});
+
+    expect(lines.warn).toEqual([
+      [LINE, { provider: null, reason: "expired", cause: "unknown_state" }],
+    ]);
+  });
+
+  it.each([
+    ["the service's error", { error: "invalid_scope" }, "service_error"],
+    ["another issuer", { issuer: "https://elsewhere.test" }, "issuer_mismatch"],
+  ])("reports %s as an error", async (_case, params, cause) => {
+    const lines = await finishLogged(params);
+
+    expect(lines.warn).toEqual([]);
+    expect(lines.error).toEqual([[LINE, expect.objectContaining({ cause })]]);
+  });
+
+  it("reports a switched-off service", async () => {
+    const lines = await finishLogged({}, "linear");
+
+    expect(lines.error).toEqual([
+      [LINE, expect.objectContaining({ cause: "switched_off" })],
+    ]);
+  });
+
+  it("warns about unticked permissions", async () => {
+    mocks.consumeState.mockResolvedValue({
+      provider: "gmail",
+      sealedPayload: "sealed",
+    });
+    mocks.exchangeCode.mockResolvedValue({ grantedScopes: [] });
+
+    const lines = await finishLogged({}, "gmail");
+
+    expect(lines.error).toEqual([]);
+    expect(lines.warn).toEqual([
+      [
+        LINE,
+        {
+          provider: "gmail",
+          reason: "missing_permissions",
+          cause: "missing_scopes",
+        },
+      ],
+    ]);
+  });
+
+  it("logs nothing of a free-text error", async () => {
+    const lines = await finishLogged({
+      error: "Some free text <secret-code>",
+    });
+
+    expect(lines.warn).toEqual([]);
+    expect(lines.error).toStrictEqual([
+      [
+        LINE,
+        {
+          provider: "kaiten",
+          reason: "service_unavailable",
+          cause: "service_error",
+          oauthError: undefined,
+        },
+      ],
+    ]);
+  });
+
+  it("does not log a foreign issuer", async () => {
+    const lines = await finishLogged({
+      issuer: "https://secret-issuer.test",
+    });
+
+    expect(lines.warn).toEqual([]);
+    expect(lines.error).toStrictEqual([
+      [
+        LINE,
+        { provider: "kaiten", reason: "expired", cause: "issuer_mismatch" },
+      ],
+    ]);
+  });
+
+  it("logs nothing of a failed exchange's message", async () => {
+    mocks.exchangeCode.mockRejectedValue(
+      new OAuthRequestError("server_unavailable", "secret-code refused", {
+        step: "token",
+        status: 500,
+      })
+    );
+
+    const lines = await finishLogged({});
+
+    expect(lines.warn).toEqual([]);
+    expect(lines.error).toStrictEqual([
+      [
+        LINE,
+        {
+          provider: "kaiten",
+          reason: "service_unavailable",
+          cause: "exception",
+          code: "server_unavailable",
+          step: "token",
+          status: 500,
+          oauthError: undefined,
+          errorName: "OAuthRequestError",
+        },
+      ],
+    ]);
   });
 });

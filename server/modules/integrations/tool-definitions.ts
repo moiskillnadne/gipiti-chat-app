@@ -4,8 +4,10 @@ import type { IntegrationProvider } from "@/server/modules/integrations/catalog"
 /**
  * Stored with every list of tools. Raise it when a rule of this file changes:
  * a list made by other rules is then read again.
+ *
+ * 3: Yandex Disk's `create_file` is hidden, so stored lists must lose it now.
  */
-export const TOOL_RULES_VERSION = 2;
+export const TOOL_RULES_VERSION = 3;
 
 const MAX_TOOL_NAME_CHARS = 128;
 const MAX_DESCRIPTION_CHARS = 6000;

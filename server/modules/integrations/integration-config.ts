@@ -11,6 +11,8 @@ export const INTEGRATION_CALLBACK_PATH = "/api/integrations/callback";
 export const MCP_CALL_TIMEOUT_MS = 30_000;
 /** How long a proposed change waits for the names of what it changes. */
 export const TARGET_LABELS_TIMEOUT_MS = 5000;
+/** One of several reads for those names: a hung one must not cost the rest. */
+export const TARGET_LABELS_READ_TIMEOUT_MS = TARGET_LABELS_TIMEOUT_MS - 1000;
 /** A request to an authorization server. */
 export const OAUTH_REQUEST_TIMEOUT_MS = 10_000;
 /** How long the user has to finish the consent screen. */

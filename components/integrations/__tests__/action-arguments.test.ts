@@ -2,7 +2,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ActionArguments } from "@/components/integrations/action-arguments";
-import { formatArgumentValue } from "@/components/integrations/format-argument-value";
+import {
+  formatArgument,
+  formatArgumentValue,
+} from "@/components/integrations/format-argument-value";
 
 const TEXTS = { empty: "пусто", entityTypes: { Issue: "Задача" } };
 const LABELS = { "id-1": "ENG-12 · Fix the thing" };
@@ -124,5 +127,34 @@ describe("ActionArguments", () => {
     ]) {
       expect(html).toContain(`>${label}</dt>`);
     }
+  });
+});
+
+describe("formatArgument with id arguments", () => {
+  const labels = {
+    "task-1": "DEV-1 · Title",
+    "column-1": "Done · Sprint",
+    "u1,u2": "Anna, Boris",
+  };
+
+  it.each([
+    ["a plain id", "id", "task-1", "DEV-1 · Title"],
+    ["a labelled list", "users", "u1,u2", "Anna, Boris"],
+    ["a list left as written", "users", "u1,u3", "u1,u3"],
+    ["other text equal to an id", "title", "task-1", "task-1"],
+  ])("shows %s", (_case, name, value, expected) => {
+    expect(formatArgument(name, value, labels, TEXTS)).toBe(expected);
+  });
+
+  it("names a column id beside it inside a task", () => {
+    const text = formatArgument(
+      "tasks",
+      [{ id: "task-1", columnId: "column-1", title: null }],
+      labels,
+      TEXTS
+    );
+
+    expect(text).toContain('"column-1 (Done · Sprint)"');
+    expect(text).toContain('"task-1 (DEV-1 · Title)"');
   });
 });

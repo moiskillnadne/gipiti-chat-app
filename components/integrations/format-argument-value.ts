@@ -19,6 +19,9 @@ const SELF_EXPLAINING_KEYS = new Set([
   "email",
 ]);
 
+/** Keys of a nested object whose string is an id. */
+const NESTED_ID_KEYS = new Set(["id", "columnId"]);
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -98,7 +101,7 @@ export const formatArgumentValue = (
     value,
     (key, entry: unknown) => {
       const label =
-        key === "id" && typeof entry === "string"
+        NESTED_ID_KEYS.has(key) && typeof entry === "string"
           ? labelOf(entry, labels)
           : null;
 
@@ -112,7 +115,18 @@ export const formatArgumentValue = (
  * Arguments whose plain string is an id. Only these take a name: any other text
  * that happens to equal an id is shown as it is.
  */
-const ID_ARGUMENTS = new Set(["eventId"]);
+const ID_ARGUMENTS = new Set([
+  "eventId",
+  // YouGile's; `users` and `subtasks` are lists, labelled only as a whole.
+  "id",
+  "users",
+  "subtasks",
+  "parentTaskId",
+  "parentId",
+  "beforeId",
+  "projectId",
+  "chatId",
+]);
 
 export const formatArgument = (
   name: string,
