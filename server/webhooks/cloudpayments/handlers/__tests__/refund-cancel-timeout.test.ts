@@ -65,10 +65,12 @@ describe("a full refund of a subscription payment", () => {
     });
   });
 
-  it("asks for the notification again when the cancel gets no answer", async () => {
-    vi.mocked(cancelSubscription).mockRejectedValue(
-      new OutboundTimeoutError("CloudPayments", 1)
-    );
+  it.each([
+    ["the time limit passes", new OutboundTimeoutError("CloudPayments", 1)],
+    ["the connection is lost", new TypeError("fetch failed")],
+    ["the provider fails", new Error("CloudPayments API error: 502")],
+  ])("asks for the notification again when %s", async (_case, error) => {
+    vi.mocked(cancelSubscription).mockRejectedValue(error);
 
     const response = await refund();
 

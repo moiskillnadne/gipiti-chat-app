@@ -51,6 +51,7 @@ Playwright runs in six shards (`playwright.yml`); the one check to require is `b
 
 - Code under `server/modules/` may not import `next` (`next/headers`, `next/server`, …), `@orpc/*` or `server/api/` (`tests/architecture`). `next-auth` is allowed.
 - `server/` may not import `app/`. `client/shared/api/contract.ts` is the only file in `client/` that may import `server/`.
+- A `fetch` to another service on a user's path goes through `fetchWithDeadline` (`server/http/fetch-with-deadline.ts`): it limits headers and body, and tells a timeout from the caller's own stop.
 - API contract files (`server/api/v1/**/contract.ts`) import only `zod`, `@orpc/contract` and other contract files.
 - Server code is moving to `server/` in steps. A move PR is `git mv` plus a scripted rewrite, with no logic edits. Read `docs/moving-files.md` before moving files; it also lists what moved where and what stays in `lib/`.
 - Legacy routes and server actions stay alive for tabs opened before a deploy and call `recordLegacyHit` (rules in `docs/moving-files.md`).
