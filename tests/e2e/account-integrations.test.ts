@@ -78,6 +78,7 @@ const setFlags = async (
       isPlanfixIntegrationEnabled: false,
       isBitrix24IntegrationEnabled: false,
       isMpstatsIntegrationEnabled: isMpstatsEnabled,
+      isYandexDiskIntegrationEnabled: false,
     },
     process.env.FLAGS_SECRET
   );

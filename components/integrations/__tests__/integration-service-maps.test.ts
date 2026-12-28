@@ -141,6 +141,29 @@ describe.each(TOKEN_PROVIDER_IDS)("token integration %s", (provider) => {
   });
 });
 
+describe("the link to the page of a token", () => {
+  it.each([
+    ["yandex_disk", messages.integrations.token.getToken],
+    ["mpstats", "Открыть MPStats"],
+  ] as const)("of %s reads %j", (provider, text) => {
+    expect(renderTokenDialog(provider)).toContain(`>${text}</a>`);
+  });
+});
+
+describe("where the token of a service is revoked", () => {
+  it("is Yandex ID for Yandex Disk", () => {
+    expect(renderTokenDialog("yandex_disk")).toContain(
+      "Отозвать его можно в Яндекс ID, раздел «Доступы к данным»."
+    );
+  });
+
+  it("is the service itself for MPStats", () => {
+    expect(renderTokenDialog("mpstats")).toContain(
+      "Отозвать его можно в самом сервисе."
+    );
+  });
+});
+
 describe("the icons of the services", () => {
   it("are all different", () => {
     const icons = INTEGRATION_PROVIDER_IDS.map(renderIcon);

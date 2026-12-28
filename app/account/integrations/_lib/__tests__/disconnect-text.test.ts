@@ -49,3 +49,18 @@ describe("buildDisconnectText", () => {
     );
   });
 });
+
+describe("buildDisconnectText for Yandex Disk", () => {
+  it("sends the user to Yandex ID, not to the service", () => {
+    const text = buildDisconnectText(t, {
+      ...LEAVING,
+      provider: "yandex_disk",
+      name: "Яндекс Диск",
+    });
+
+    expect(text).toContain(
+      "Сам доступ останется действовать, пока вы не отзовёте его в Яндекс ID."
+    );
+    expect(text).not.toContain("в Яндекс Диск");
+  });
+});

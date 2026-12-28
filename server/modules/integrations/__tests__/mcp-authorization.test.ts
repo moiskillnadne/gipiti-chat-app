@@ -34,19 +34,8 @@ describe("how a service is authorised", () => {
     }
   );
 
-  it("sends the scheme the service asks for", async () => {
-    const provider = getIntegrationProvider("mpstats");
-    const target = toMcpTarget(
-      {
-        ...provider,
-        auth: {
-          kind: "token",
-          scheme: "OAuth",
-          tokenPageUrl: "https://x.test",
-        },
-      },
-      "abc"
-    );
+  it("sends Yandex Disk its token after the word OAuth", async () => {
+    const target = toMcpTarget(getIntegrationProvider("yandex_disk"), "abc");
 
     expect(await readSentAuthorization(target)).toBe("OAuth abc");
   });

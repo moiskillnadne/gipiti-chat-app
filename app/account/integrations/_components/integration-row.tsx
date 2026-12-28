@@ -17,6 +17,7 @@ const DESCRIPTION_KEYS = {
   planfix: "services.planfix",
   bitrix24: "services.bitrix24",
   mpstats: "services.mpstats",
+  yandex_disk: "services.yandex_disk",
 } as const;
 
 const BUSY_CLASS = "disabled:cursor-not-allowed disabled:opacity-50";
