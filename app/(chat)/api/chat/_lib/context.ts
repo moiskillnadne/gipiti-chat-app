@@ -47,6 +47,11 @@ export type ChatTurnContext = {
    * deletes the message and re-sends it as a new one, so it is not a re-send.
    */
   isResend?: boolean;
+  /**
+   * The answers a re-sent message had when the turn started: the only ones this
+   * turn may remove, once its own answer is saved.
+   */
+  replacedAnswerIds?: string[];
   /** Identifies this turn for the stop signal: body `turnId`, else `message.id`. */
   turnId: string;
   uiMessages: ChatMessage[];

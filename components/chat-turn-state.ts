@@ -25,8 +25,8 @@ export const isRefusedStatus = (status: number): boolean =>
 
 /**
  * A `finished` whose answers are all among the ones this client removed
- * itself (a regenerate does not delete the old answer) is not the new answer:
- * it counts as `pending`.
+ * itself (a regenerate keeps the old answer stored until the new one is saved)
+ * is not the new answer: it counts as `pending`.
  */
 export const discardStaleAnswers = (
   result: ProbeResult,

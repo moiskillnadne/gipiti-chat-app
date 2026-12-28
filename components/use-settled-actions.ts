@@ -46,8 +46,8 @@ export const useSettledActions = ({
   >(
     async (options) => {
       await cancelAndSettle();
-      // The old answer stays stored until the new turn starts: if this request
-      // gets no response, a `finished` of only these answers is not the new one.
+      // The server removes the old answer only when the new one is saved: until
+      // then, a `finished` of only these answers is not the new one.
       noteRemovedAnswers(
         splitTurnTail(messages).tail.map((answer) => answer.id)
       );

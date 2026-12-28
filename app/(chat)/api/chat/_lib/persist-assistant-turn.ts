@@ -7,10 +7,12 @@ import {
 import type { ChatMessage, TurnStopReason } from "@/lib/types";
 import { getMessageCreatedAt } from "@/server/modules/chat/queries/get-message-created-at";
 import { saveMessages } from "@/server/modules/chat/queries/save-messages";
+import { saveReplacingAnswers } from "@/server/modules/chat/queries/save-replacing-answers";
 import { updateChatLastContextById } from "@/server/modules/chat/queries/update-chat-last-context-by-id";
 import { queueUnsavedMessageBlobs } from "@/server/modules/uploads/queue-unsaved-message-blobs";
 import type { ChatTurnContext } from "./context";
 import { MEDIA_FILE_TYPES, type MediaGenerationPart } from "./media-part";
+import { shouldReplaceAnswers } from "./replaced-answers";
 import type { ChatMode } from "./resolve-mode";
 import { isTurnSuperseded } from "./turn-superseded";
 
@@ -135,7 +137,9 @@ function withFinalMediaPart(
  * interrupted instead: the partial text stays as-is, and no fallback text is
  * invented for it. A media turn takes its card from the handler's last write
  * (`ctx.finalMediaPart`) and never persists one that is still `generating`: it
- * becomes `stopped` if the turn was stopped, else `error`.
+ * becomes `stopped` if the turn was stopped, else `error`. The answer of a
+ * regenerate replaces the old one in the same transaction, unless the turn
+ * failed or made nothing (`shouldReplaceAnswers`).
  */
 export async function persistAssistantTurn(
   ctx: ChatTurnContext,
@@ -198,8 +202,24 @@ export async function persistAssistantTurn(
     chatId: ctx.chatId,
     modelId: message.role === "assistant" ? ctx.model : null,
   }));
+  // A text answer is judged before the fallback text is added, a media answer
+  // with its final card.
+  const replacedIds = shouldReplaceAnswers(
+    ctx.turnOutcome,
+    shouldValidate ? messages : validatedMessages
+  )
+    ? (ctx.replacedAnswerIds ?? [])
+    : [];
   try {
-    await saveMessages({ messages: rows });
+    if (replacedIds.length > 0) {
+      await saveReplacingAnswers({
+        chatId: ctx.chatId,
+        messages: rows,
+        replacedIds,
+      });
+    } else {
+      await saveMessages({ messages: rows });
+    }
   } catch (error) {
     // The chat may have been deleted while the turn ran.
     await queueUnsavedMessageBlobs({

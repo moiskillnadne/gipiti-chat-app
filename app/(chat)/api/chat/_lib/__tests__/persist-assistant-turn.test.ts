@@ -6,7 +6,9 @@ const {
   saveMessagesMock,
   getMessageCreatedAtMock,
   updateChatLastContextByIdMock,
+  saveReplacingAnswersMock,
 } = vi.hoisted(() => ({
+  saveReplacingAnswersMock: vi.fn(),
   saveMessagesMock: vi.fn(),
   getMessageCreatedAtMock: vi.fn(),
   updateChatLastContextByIdMock: vi.fn(),
@@ -17,6 +19,9 @@ vi.mock("@/server/modules/uploads/queue-unsaved-message-blobs", () => ({
 }));
 vi.mock("@/server/modules/chat/queries/save-messages", () => ({
   saveMessages: saveMessagesMock,
+}));
+vi.mock("@/server/modules/chat/queries/save-replacing-answers", () => ({
+  saveReplacingAnswers: saveReplacingAnswersMock,
 }));
 vi.mock("@/server/modules/chat/queries/get-message-created-at", () => ({
   getMessageCreatedAt: getMessageCreatedAtMock,
@@ -417,6 +422,36 @@ describe("persistAssistantTurn", () => {
         finishedAt: FINISHED_AT,
       });
 
+      expect(saveMessagesMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("replaces the old answers of a regenerate that made a new one", async () => {
+      const regenerate = { ...ctx, replacedAnswerIds: ["old-1"] };
+
+      await persistAssistantTurn(regenerate, answer, "text", {
+        aborted: false,
+        finishedAt: FINISHED_AT,
+      });
+
+      expect(saveReplacingAnswersMock).toHaveBeenCalledWith(
+        expect.objectContaining({ chatId: "chat-1", replacedIds: ["old-1"] })
+      );
+      expect(saveMessagesMock).not.toHaveBeenCalled();
+    });
+
+    it("keeps the old answers of a failed regenerate", async () => {
+      const failed = {
+        ...ctx,
+        replacedAnswerIds: ["old-1"],
+        turnOutcome: "errored" as const,
+      };
+
+      await persistAssistantTurn(failed, answer, "text", {
+        aborted: false,
+        finishedAt: FINISHED_AT,
+      });
+
+      expect(saveReplacingAnswersMock).not.toHaveBeenCalled();
       expect(saveMessagesMock).toHaveBeenCalledTimes(1);
     });
 

@@ -1,7 +1,7 @@
 import { and, inArray, isNotNull, sql } from "drizzle-orm";
 
 import { ChatSDKError } from "@/lib/errors";
-import { db } from "@/server/db/connection";
+import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { chat, type DBMessage, message } from "@/server/db/schema";
 
 /** The newest `createdAt` among the messages of each chat. */
@@ -21,7 +21,9 @@ const newestMessageTimes = (messages: DBMessage[]): Map<string, Date> => {
  * one statement; a chat without a project is not written. The messages are
  * already stored, so a failure is only logged.
  */
-const touchProjectChats = async (messages: DBMessage[]): Promise<void> => {
+export const touchProjectChats = async (
+  messages: DBMessage[]
+): Promise<void> => {
   const newest = newestMessageTimes(messages);
   const chatIds = [...newest.keys()];
   const savedTimes = sql.join(
@@ -48,11 +50,19 @@ const touchProjectChats = async (messages: DBMessage[]): Promise<void> => {
   }
 };
 
-export async function saveMessages({ messages }: { messages: DBMessage[] }) {
+/** The insert alone, for a transaction: call `touchProjectChats` after it. */
+export const insertMessages = async (
+  messages: DBMessage[],
+  executor: DatabaseExecutor = db
+): Promise<void> => {
   try {
-    await db.insert(message).values(messages).onConflictDoNothing();
+    await executor.insert(message).values(messages).onConflictDoNothing();
   } catch (_error) {
     throw new ChatSDKError("bad_request:database", "Failed to save messages");
   }
+};
+
+export async function saveMessages({ messages }: { messages: DBMessage[] }) {
+  await insertMessages(messages);
   await touchProjectChats(messages);
 }
