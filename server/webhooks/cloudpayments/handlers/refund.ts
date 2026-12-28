@@ -6,6 +6,7 @@ import {
   paymentIntent,
   userSubscription,
 } from "@/server/db/schema";
+import { OutboundTimeoutError } from "@/server/http/fetch-with-deadline";
 import { cancelSubscription } from "@/server/integrations/cloudpayments/cloudpayments";
 import type { CloudPaymentsRefundWebhook } from "@/server/integrations/cloudpayments/cloudpayments-types";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
@@ -178,8 +179,11 @@ async function closeRefundedSubscription(intent: PaymentIntent): Promise<void> {
 }
 
 /**
- * Cancel the CloudPayments recurrent. Failure must not block the DB update, so
- * it is logged loudly for a manual cancel in the back office instead.
+ * Cancel the CloudPayments recurrent. A refusal or a failure must not block the
+ * DB update, so it is logged loudly for a manual cancel in the back office
+ * instead. A call that got no answer in time is thrown: the handler then answers
+ * 13 and the notification comes again, so the cancel is retried while the row is
+ * still active.
  */
 async function cancelRecurrent(externalSubscriptionId: string): Promise<void> {
   try {
@@ -191,6 +195,9 @@ async function cancelRecurrent(externalSubscriptionId: string): Promise<void> {
       );
     }
   } catch (error) {
+    if (error instanceof OutboundTimeoutError) {
+      throw error;
+    }
     console.error(
       `${LOG_PREFIX} Failed to cancel recurrent ${externalSubscriptionId}. Cancel it manually in the back office:`,
       error

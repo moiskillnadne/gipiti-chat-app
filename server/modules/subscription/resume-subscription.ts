@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 import { minorToMajorUnits } from "@/lib/billing/money";
 import { db } from "@/server/db/connection";
 import { subscription, userSubscription } from "@/server/db/schema";
-import { OutboundTimeoutError } from "@/server/http/fetch-with-deadline";
 import {
   createSubscription,
   findSubscriptions,
@@ -64,26 +63,137 @@ async function attachRecurrent(
     .where(eq(userSubscription.id, rowId));
 }
 
-/**
- * A recurrent an earlier resume created without us hearing the answer: active,
- * with the same first charge date and price.
- */
-async function findCreatedRecurrent({
-  accountId,
-  startDate,
-  amount,
-  currency,
-}: CreateSubscriptionParams): Promise<CloudPaymentsSubscription | undefined> {
-  const response = await findSubscriptions(accountId);
-  const recurrents = response.Success ? (response.Model ?? []) : [];
+/** How far the provider's first charge date may be from the one we asked for. */
+const START_DATE_TOLERANCE_MS = 24 * 60 * 60 * 1000;
+const TIME_ZONE_PATTERN = /(Z|[+-]\d{2}:?\d{2})$/;
 
-  return recurrents.find(
+/** The provider's dates are UTC and may come without a time zone suffix. */
+const parseProviderDate = (value: string): number =>
+  Date.parse(TIME_ZONE_PATTERN.test(value) ? value : `${value}Z`);
+
+/**
+ * The account's recurrents, or null when the provider did not tell: no answer,
+ * a refusal, or something that is not a list. Null is not "there are none".
+ */
+async function listRecurrents(
+  accountId: string
+): Promise<CloudPaymentsSubscription[] | null> {
+  try {
+    const response = await findSubscriptions(accountId);
+    return response.Success && Array.isArray(response.Model)
+      ? response.Model
+      : null;
+  } catch (error) {
+    console.error("Resume subscription: recurrents not listed", {
+      userId: accountId,
+      error,
+    });
+    return null;
+  }
+}
+
+/**
+ * A recurrent an earlier create made without us hearing the answer: active,
+ * never charged, with the same price and about the same first charge date.
+ */
+const findCreatedRecurrent = (
+  recurrents: readonly CloudPaymentsSubscription[],
+  { startDate, amount, currency }: CreateSubscriptionParams
+): CloudPaymentsSubscription | undefined =>
+  recurrents.find(
     (recurrent) =>
       recurrent.Status === "Active" &&
-      recurrent.StartDateIso?.slice(0, startDate.length) === startDate &&
+      recurrent.SuccessfulTransactionsNumber === 0 &&
       recurrent.Amount === amount &&
-      recurrent.Currency === currency
+      recurrent.Currency === currency &&
+      Math.abs(
+        parseProviderDate(recurrent.StartDateIso) - parseProviderDate(startDate)
+      ) <= START_DATE_TOLERANCE_MS
   );
+
+/**
+ * Whether the row's own recurrent still charges: `active`, `ended`, or
+ * `unknown` when the provider did not tell.
+ */
+async function readRecurrentState(
+  externalSubscriptionId: string
+): Promise<"active" | "ended" | "unknown"> {
+  try {
+    const current = await getSubscription(externalSubscriptionId);
+    if (!current.Success) {
+      return "unknown";
+    }
+    return current.Model.Status === "Active" ? "active" : "ended";
+  } catch (error) {
+    console.error("Resume subscription: provider did not answer", {
+      externalSubscriptionId,
+      error,
+    });
+    return "unknown";
+  }
+}
+
+/** The recurrent is there after all: keep it and drop the cancellation flags. */
+async function adoptRecurrent(
+  rowId: string,
+  externalSubscriptionId: string
+): Promise<ResumeResult> {
+  await attachRecurrent(rowId, externalSubscriptionId);
+  console.log("Subscription resumed with an existing recurrent:", {
+    rowId,
+    externalSubscriptionId,
+  });
+  return { outcome: "resumed" };
+}
+
+/**
+ * Create the recurrent. A call that fails without an answer may still have
+ * created it, so it is looked for once more before the resume is failed.
+ */
+async function createRecurrent(
+  row: { id: string; externalSubscriptionId: string | null },
+  params: CreateSubscriptionParams
+): Promise<ResumeResult> {
+  let response: Awaited<ReturnType<typeof createSubscription>>;
+  try {
+    response = await createSubscription({
+      ...params,
+      requestId: createRequestId(row, params),
+    });
+  } catch (error) {
+    const recurrents = await listRecurrents(params.accountId);
+    const created = recurrents && findCreatedRecurrent(recurrents, params);
+    if (created) {
+      return await adoptRecurrent(row.id, created.Id);
+    }
+    // One fixed text, for an alert.
+    console.error("resume: recurrent state unknown", {
+      userId: params.accountId,
+      rowId: row.id,
+      startDate: params.startDate,
+      error,
+    });
+    return { outcome: "cp_failed" };
+  }
+
+  if (!(response.Success && response.Model?.Id)) {
+    console.error(
+      "CloudPayments subscription create failed on resume:",
+      response.Message
+    );
+    return { outcome: "cp_failed" };
+  }
+
+  console.log("Subscription resumed via new CloudPayments subscription:", {
+    userId: params.accountId,
+    externalSubscriptionId: response.Model.Id,
+    requestedStartDate: params.startDate,
+    startDateIso: response.Model.StartDateIso,
+  });
+
+  await attachRecurrent(row.id, response.Model.Id);
+
+  return { outcome: "resumed" };
 }
 
 /** The same for every attempt to make the same recurrent, and only for those. */
@@ -123,25 +233,23 @@ export async function resumeSubscription(
 
   // If CloudPayments never actually cancelled (e.g. the cancel flag came from
   // a webhook race), clearing our flags is enough — keep the existing CP id.
-  if (row.externalSubscriptionId) {
-    try {
-      const current = await getSubscription(row.externalSubscriptionId);
-      if (current.Success && current.Model.Status === "Active") {
-        await clearCancellationFlags(row.id);
-        return { outcome: "flags_cleared" };
-      }
-    } catch (error) {
-      // A silent provider says nothing about the recurrent: it may still be
-      // active, and a second one would charge the card twice.
-      if (error instanceof OutboundTimeoutError) {
-        console.error("Resume subscription: provider did not answer", {
-          userId,
-          externalSubscriptionId: row.externalSubscriptionId,
-          error,
-        });
-        return { outcome: "cp_failed" };
-      }
-      // CP lookup failed — fall through to creating a fresh subscription.
+  const { externalSubscriptionId } = row;
+  if (externalSubscriptionId) {
+    const state = await readRecurrentState(externalSubscriptionId);
+    const isListedActive =
+      state === "unknown" &&
+      (await listRecurrents(userId))?.some(
+        (recurrent) =>
+          recurrent.Id === externalSubscriptionId &&
+          recurrent.Status === "Active"
+      );
+    if (state === "active" || isListedActive) {
+      await clearCancellationFlags(row.id);
+      return { outcome: "flags_cleared" };
+    }
+    // It may still charge the card: a second one would charge it twice.
+    if (state === "unknown") {
+      return { outcome: "cp_failed" };
     }
   }
 
@@ -192,39 +300,15 @@ export async function resumeSubscription(
   };
 
   try {
-    const created = await findCreatedRecurrent(params);
-    if (created) {
-      await attachRecurrent(row.id, created.Id);
-      console.log("Subscription resumed with an existing recurrent:", {
-        userId,
-        externalSubscriptionId: created.Id,
-      });
-      return { outcome: "resumed" };
-    }
-
-    const response = await createSubscription({
-      ...params,
-      requestId: createRequestId(row, params),
-    });
-
-    if (!(response.Success && response.Model?.Id)) {
-      console.error(
-        "CloudPayments subscription create failed on resume:",
-        response.Message
-      );
+    const recurrents = await listRecurrents(userId);
+    if (!recurrents) {
       return { outcome: "cp_failed" };
     }
+    const created = findCreatedRecurrent(recurrents, params);
 
-    console.log("Subscription resumed via new CloudPayments subscription:", {
-      userId,
-      externalSubscriptionId: response.Model.Id,
-      requestedStartDate: startDate,
-      startDateIso: response.Model.StartDateIso,
-    });
-
-    await attachRecurrent(row.id, response.Model.Id);
-
-    return { outcome: "resumed" };
+    return created
+      ? await adoptRecurrent(row.id, created.Id)
+      : await createRecurrent(row, params);
   } catch (error) {
     console.error("Failed to resume subscription:", error);
     return { outcome: "cp_failed" };

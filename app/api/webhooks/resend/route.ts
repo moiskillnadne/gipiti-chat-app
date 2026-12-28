@@ -179,6 +179,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     }
 
     const result = await forwardEmail({
+      receivedEmailId: emailEvent.data.email_id,
       originalFrom: emailEvent.data.from,
       originalTo: emailEvent.data.to,
       subject: emailEvent.data.subject,

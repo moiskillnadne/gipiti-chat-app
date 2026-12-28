@@ -7,6 +7,8 @@ type Attachment = {
 };
 
 type ForwardEmailParams = {
+  /** Resend's id of the received email: one forward per email. */
+  receivedEmailId: string;
   originalFrom: string;
   originalTo: string[];
   subject: string;
@@ -16,6 +18,7 @@ type ForwardEmailParams = {
 };
 
 export async function forwardEmail({
+  receivedEmailId,
   originalFrom,
   originalTo,
   subject,
@@ -52,15 +55,20 @@ ${html}`
       contentType: att.content_type,
     }));
 
-    const response = await resend.emails.send({
-      from: emailConfig.from,
-      to: emailConfig.forwardTo,
-      replyTo: originalFrom,
-      subject: formattedSubject,
-      html: formattedHtml,
-      text: formattedText,
-      attachments: resendAttachments,
-    });
+    // A send that timed out may have been accepted: the webhook's retry must
+    // not send it again.
+    const response = await resend.emails.send(
+      {
+        from: emailConfig.from,
+        to: emailConfig.forwardTo,
+        replyTo: originalFrom,
+        subject: formattedSubject,
+        html: formattedHtml,
+        text: formattedText,
+        attachments: resendAttachments,
+      },
+      { idempotencyKey: `forward-email/${receivedEmailId}` }
+    );
 
     if (response.error) {
       console.error("[ForwardEmail] Failed to forward email:", response.error);

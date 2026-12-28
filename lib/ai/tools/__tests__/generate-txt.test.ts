@@ -51,6 +51,7 @@ describe("generateTxtTool", () => {
     expect(Buffer.from(body).toString("utf8")).toBe(content);
     expect(options).toEqual({
       access: "public",
+      abortSignal: expect.any(AbortSignal),
       contentType: "text/plain; charset=utf-8",
     });
     expect(saveDocumentMock).toHaveBeenCalledWith(

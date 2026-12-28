@@ -21,6 +21,8 @@ export const TAVILY_SEARCH_TIMEOUT_MS = 20_000;
 // Reading up to three pages takes longer than a search.
 export const TAVILY_EXTRACT_TIMEOUT_MS = 30_000;
 
+export const EXTRACT_TITLE_MAX_CHARS = 200;
+
 const postToTavily = async <T>({
   url,
   body,
@@ -183,7 +185,10 @@ export async function extractUrlWithTavily(
       : content;
 
     const lines = truncatedContent.split("\n");
-    const title = lines[0]?.trim() || extractDomainFromUrl(result.url);
+    // A page of one line would otherwise be its own title, sent twice.
+    const title =
+      lines[0]?.trim().slice(0, EXTRACT_TITLE_MAX_CHARS) ||
+      extractDomainFromUrl(result.url);
 
     results.push({
       url: result.url,
