@@ -15,6 +15,7 @@ import {
 import {
   isChargeApplied,
   parseProviderDate,
+  reportsCharge,
 } from "@/server/modules/subscription/charge-dates";
 import { closeOtherSubscriptions } from "@/server/modules/subscription/queries/close-other-subscriptions";
 import { hasNewerActiveSubscription } from "@/server/modules/subscription/queries/has-newer-active-subscription";
@@ -76,6 +77,14 @@ const hasOtherActiveSubscription = async (
   return others.length > 0;
 };
 
+/** A renewal that cannot be applied yet: the notification must come again. */
+class RenewalDataMissingError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RenewalDataMissingError";
+  }
+}
+
 /** A successful charge: a new period and a full pool, once per charge. */
 const applyRenewal = async (
   row: UserSubscription,
@@ -83,8 +92,21 @@ const applyRenewal = async (
   now: Date,
   executor: DatabaseExecutor
 ): Promise<void> => {
-  const { Amount, Id, LastTransactionDate } = payload;
+  const { Amount, Id, LastTransactionDate, SuccessfulTransactionsNumber } =
+    payload;
   const chargedAt = parseProviderDate(LastTransactionDate, now);
+
+  if (
+    !reportsCharge({
+      successfulCount: SuccessfulTransactionsNumber,
+      chargedAt,
+    })
+  ) {
+    console.log(
+      `[CloudPayments:Recurrent] No charge reported for subscription ${row.id}; nothing to renew`
+    );
+    return;
+  }
 
   // Read before this handler's own update moves `lastPaymentDate`.
   const isApplied = isChargeApplied(row, chargedAt, now);
@@ -109,10 +131,9 @@ const applyRenewal = async (
     .limit(1);
 
   if (!catalog) {
-    console.error(
-      `[CloudPayments:Recurrent] Catalog subscription ${row.subscriptionId} not found`
+    throw new RenewalDataMissingError(
+      `Catalog subscription ${row.subscriptionId} not found`
     );
-    return;
   }
 
   // First: only one `active` row can exist.
@@ -174,10 +195,10 @@ const applyRenewal = async (
   );
 
   if (price == null) {
-    console.error(
-      `[CloudPayments:Recurrent] No ${row.currencyCode} price for subscription ${row.subscriptionId}`
+    // Rolls the period back with it: never a new period with an old pool.
+    throw new RenewalDataMissingError(
+      `No ${row.currencyCode} price for subscription ${row.subscriptionId}`
     );
-    return;
   }
 
   await resetSubscriptionPool(

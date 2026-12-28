@@ -41,12 +41,19 @@ export type ChargeOutcome =
 
 export type ChargeResult = {
   outcome: ChargeOutcome;
-  /** The row the charge belongs to was closed: its recurrent must be stopped. */
-  isRowClosed: boolean;
+  /**
+   * The row was closed, or the user had cancelled it: its recurrent is still
+   * alive and must be stopped.
+   */
+  shouldStopRecurrent: boolean;
 };
 
 const isClosed = (row: UserSubscription): boolean =>
   row.status === "cancelled" || row.status === "expired";
+
+/** Whether the row's recurrent should no longer exist. */
+export const isUnwanted = (row: UserSubscription | null): boolean =>
+  row !== null && (isClosed(row) || row.cancelAtPeriodEnd);
 
 const findRow = async (
   externalSubscriptionId: string | null,
@@ -113,8 +120,11 @@ const extendRow = async (
       nextBillingDate: nextBilling,
       status: "active",
       // A row we closed gets what was paid for, and ends with that period.
-      cancelAtPeriodEnd: wasClosed,
-      cancelledAt: wasClosed ? (row.cancelledAt ?? now) : null,
+      // Otherwise the flags stay as they are: a late or repeated `pay` must
+      // not undo a cancel the user made meanwhile.
+      ...(wasClosed
+        ? { cancelAtPeriodEnd: true, cancelledAt: row.cancelledAt ?? now }
+        : {}),
       cardToken: charge.cardToken ?? row.cardToken,
       cardMask: charge.cardMask ?? row.cardMask,
       lastPaymentDate: charge.chargedAt ?? now,
@@ -192,7 +202,7 @@ const applyToSubscription = async (
       })
       .where(eq(userSubscription.id, row.id));
 
-    return { outcome: "already_applied", isRowClosed: isClosed(row) };
+    return { outcome: "already_applied", shouldStopRecurrent: isUnwanted(row) };
   }
 
   const isSuperseded = await hasNewerActiveSubscription(
@@ -211,7 +221,7 @@ const applyToSubscription = async (
       await insertRow(charge, "past_due", now, executor);
     }
 
-    return { outcome: "superseded", isRowClosed: !!row && isClosed(row) };
+    return { outcome: "superseded", shouldStopRecurrent: isUnwanted(row) };
   }
 
   if (row) {
@@ -230,8 +240,10 @@ const applyToSubscription = async (
 
   await creditPool(charge, executor);
 
-  const isRowClosed = !!row && isClosed(row);
-  return { outcome: isRowClosed ? "reopened" : "applied", isRowClosed };
+  return {
+    outcome: row && isClosed(row) ? "reopened" : "applied",
+    shouldStopRecurrent: isUnwanted(row),
+  };
 };
 
 /**
@@ -259,7 +271,8 @@ export const applySubscriptionCharge = async (
             .limit(1);
 
     if (transactionIntent?.status === "succeeded") {
-      return { outcome: "duplicate", isRowClosed: false };
+      const row = await findRow(charge.externalSubscriptionId, tx);
+      return { outcome: "duplicate", shouldStopRecurrent: isUnwanted(row) };
     }
 
     const result = await applyToSubscription(charge, now, tx);

@@ -42,6 +42,21 @@ export const parseProviderDate = (value: unknown, now: Date): Date | null => {
 };
 
 /**
+ * Whether a `recurrent` Active carries evidence of a charge. The provider also
+ * sends one when a recurrent is only created (at a purchase or a resume), with
+ * a count of 0 and no date. With no count at all, only a date counts: `pay`
+ * credits every charge anyway, so doing nothing loses no money.
+ */
+export const reportsCharge = ({
+  successfulCount,
+  chargedAt,
+}: {
+  successfulCount: number | undefined;
+  chargedAt: Date | null;
+}): boolean =>
+  successfulCount === undefined ? chargedAt !== null : successfulCount > 0;
+
+/**
  * Whether the charge made at `chargedAt` (null: unknown) is already in the row:
  * this charge or a later one set its `lastPaymentDate`.
  */

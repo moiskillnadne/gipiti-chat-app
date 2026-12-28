@@ -68,6 +68,14 @@ const KNOWN_STATUSES: ReadonlySet<string> = new Set<PaymentStatus>([
 export const readPaymentStatus = (status: string): PaymentStatus | null =>
   KNOWN_STATUSES.has(status) ? (status as PaymentStatus) : null;
 
+/**
+ * Whether a stored payment is still waiting: recovery then shows nothing and
+ * keeps the entry until it expires. `failed` waits too: another attempt in the
+ * same widget, or in a bank app, may still succeed.
+ */
+export const isAwaitingPayment = (status: string): boolean =>
+  status === "pending" || status === "failed";
+
 /** Keys of `auth.subscription` for why a payment failed. */
 export type PaymentFailureTextKey =
   | "failure.declined"

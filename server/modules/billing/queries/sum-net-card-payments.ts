@@ -47,6 +47,7 @@ export const buildNetCardPaymentsQuery = (
       refundedMinor: sql<string>`coalesce(sum(
         CASE
           WHEN ${transaction.type} = 'refund'
+            AND ${transaction.metadata} ->> 'isNotCredited' IS NULL
           THEN (${transaction.metadata} ->> 'refundedAmount')::bigint
           ELSE 0
         END
@@ -64,7 +65,8 @@ export const buildNetCardPaymentsQuery = (
 /**
  * What the account has paid in total over its lifetime, in RUB minor units:
  * real card charges (subscription purchases and renewals, top-ups) minus
- * refunds, floored at 0. Bonuses, adjustments, the zero renewal written when
+ * refunds, floored at 0 (a refund of a charge that was never put on the
+ * balance, `metadata.isNotCredited`, is left out). Bonuses, adjustments, the zero renewal written when
  * a subscription ends and a tester's card-less renewal never count. Other
  * currencies are ignored.
  */

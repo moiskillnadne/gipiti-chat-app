@@ -173,6 +173,8 @@ export async function applyPaymentRefund({
           refundOf: paymentTransactionId,
           paymentIntentId: intent.id,
           refundedAmount: refundAmount,
+          // The charge never counted as paid, so neither does its refund.
+          ...(intent.metadata?.isNotCredited ? { isNotCredited: true } : {}),
         },
       })
       .returning({ id: transaction.id });

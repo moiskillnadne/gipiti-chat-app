@@ -1,8 +1,10 @@
-import { and, eq, exists, gt, isNotNull, sql } from "drizzle-orm";
+import { and, eq, exists, gte, isNotNull, lte, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/server/db/connection";
 import { type UserSubscription, userSubscription } from "@/server/db/schema";
+import { lockSubscriptionOfUser } from "@/server/modules/subscription/queries/lock-subscription-of-user";
 import { stopProviderCharges } from "@/server/modules/subscription/stop-provider-charges";
+import { assignFreePlan } from "@/server/modules/subscription/subscription-init";
 
 const LOG_PREFIX = "[Cron:CleanupCancelled]";
 
@@ -13,8 +15,10 @@ export type CloseSupersededResult = {
 };
 
 /**
- * `past_due` rows with a recurrent of their own whose user has bought a newer
- * plan that is `active`.
+ * `past_due` rows with a recurrent of their own that will not be renewed: the
+ * user has bought a newer plan that is `active`, or the row is flagged for
+ * cancel and its period is over (`retireReplacedSubscriptions` after a full
+ * refund).
  */
 const findSupersededRows = async (): Promise<UserSubscription[]> => {
   const newer = alias(userSubscription, "newer");
@@ -26,18 +30,25 @@ const findSupersededRows = async (): Promise<UserSubscription[]> => {
       and(
         eq(userSubscription.status, "past_due"),
         isNotNull(userSubscription.externalSubscriptionId),
-        exists(
-          db
-            .select({ id: newer.id })
-            .from(newer)
-            .where(
-              and(
-                eq(newer.userId, userSubscription.userId),
-                eq(newer.status, "active"),
-                gt(newer.createdAt, userSubscription.createdAt),
-                sql`${newer.externalSubscriptionId} IS DISTINCT FROM ${userSubscription.externalSubscriptionId}`
+        or(
+          and(
+            eq(userSubscription.cancelAtPeriodEnd, true),
+            lte(userSubscription.currentPeriodEnd, new Date())
+          ),
+          exists(
+            db
+              .select({ id: newer.id })
+              .from(newer)
+              .where(
+                and(
+                  eq(newer.userId, userSubscription.userId),
+                  eq(newer.status, "active"),
+                  ne(newer.id, userSubscription.id),
+                  gte(newer.createdAt, userSubscription.createdAt),
+                  sql`${newer.externalSubscriptionId} IS DISTINCT FROM ${userSubscription.externalSubscriptionId}`
+                )
               )
-            )
+          )
         )
       )
     );
@@ -62,21 +73,32 @@ const closeRow = async (row: UserSubscription): Promise<void> => {
 
   const now = new Date();
 
-  // Our own Cancelled webhook may have closed the row meanwhile.
-  await db
-    .update(userSubscription)
-    .set({
-      status: "cancelled",
-      cancelAtPeriodEnd: true,
-      cancelledAt: now,
-      updatedAt: now,
-    })
-    .where(
-      and(
-        eq(userSubscription.id, row.id),
-        eq(userSubscription.status, "past_due")
+  await db.transaction(async (tx) => {
+    await lockSubscriptionOfUser({ userId: row.userId }, tx);
+
+    // Our own Cancelled webhook may have closed the row meanwhile.
+    const closed = await tx
+      .update(userSubscription)
+      .set({
+        status: "cancelled",
+        cancelAtPeriodEnd: true,
+        cancelledAt: now,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(userSubscription.id, row.id),
+          eq(userSubscription.status, "past_due")
+        )
       )
-    );
+      .returning({ id: userSubscription.id });
+
+    // No-ops while the newer plan is active; after a refund of that plan the
+    // user is left with no subscription.
+    if (closed.length > 0) {
+      await assignFreePlan(row.userId, tx);
+    }
+  });
 };
 
 /** Finish replacing the plans a new purchase left behind. */

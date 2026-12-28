@@ -133,16 +133,20 @@ export const recurrentPayload = ({
   externalId,
   status = "Active",
   chargedAt,
+  successfulCount = 1,
 }: {
   userId: string;
   externalId: string;
   status?: string;
   chargedAt?: Date;
+  /** 0 in the notification of a recurrent that was only created. */
+  successfulCount?: number;
 }): Record<string, unknown> => ({
   Id: externalId,
   AccountId: userId,
   Amount: PLAN_PRICE_MINOR / 100,
   Status: status,
+  SuccessfulTransactionsNumber: successfulCount,
   ...(chargedAt ? { LastTransactionDate: providerDate(chargedAt) } : {}),
 });
 

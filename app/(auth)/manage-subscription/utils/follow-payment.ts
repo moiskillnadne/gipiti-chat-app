@@ -62,7 +62,10 @@ export const abortablePause = (
 /**
  * Asks for a payment's state until it ends, the deadline passes or the
  * caller aborts. It reads no storage and touches no UI: the caller maps the
- * outcome. A status it does not know keeps the loop going; a 429 waits as
+ * outcome. `failed` is not final while the intent has not expired (another
+ * card in the same widget may still succeed), so it keeps the loop going and
+ * is the outcome only once the intent is over. A status it does not know keeps
+ * the loop going; a 429 waits as
  * long as the server asks, but never past the deadline; a failed read is
  * reported through `onError` and retried.
  */
@@ -79,13 +82,15 @@ export const followPayment = async ({
   pause = abortablePause,
 }: FollowPaymentInput): Promise<FollowOutcome> => {
   const deadline = now() + deadlineMs;
+  // The last answer, when it was `failed`.
+  let declined: FollowOutcome | null = null;
 
   while (now() < deadline) {
     if (signal?.aborted) {
       return { kind: "aborted" };
     }
     if (isPaymentSessionExpired(expiresAt, new Date(now()))) {
-      return { kind: "expired" };
+      return declined ?? { kind: "expired" };
     }
 
     let waitMs = pollIntervalMs;
@@ -95,9 +100,10 @@ export const followPayment = async ({
       if (answer.status === "succeeded") {
         return { kind: "succeeded" };
       }
-      if (answer.status === "failed") {
-        return { kind: "failed", failureCode: answer.failureCode };
-      }
+      declined =
+        answer.status === "failed"
+          ? { kind: "failed", failureCode: answer.failureCode }
+          : null;
       if (answer.status === "expired") {
         return { kind: "expired" };
       }

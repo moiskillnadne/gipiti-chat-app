@@ -50,6 +50,7 @@ const payload = {
   AccountId: "user-1",
   Amount: 999,
   Status: "Active",
+  SuccessfulTransactionsNumber: 1,
 } as unknown as CloudPaymentsRecurrentWebhook;
 
 const PERIOD_MOVED = expect.objectContaining({

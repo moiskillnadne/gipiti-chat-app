@@ -678,6 +678,8 @@ export const transaction = pgTable(
       paymentIntentId?: string;
       refundOf?: string;
       refundedAmount?: number;
+      /** `refund` of a charge that was never put on the balance. */
+      isNotCredited?: boolean;
       previousSubscriptionAmount?: number;
       previousTopupAmount?: number;
       requestedAmount?: number;

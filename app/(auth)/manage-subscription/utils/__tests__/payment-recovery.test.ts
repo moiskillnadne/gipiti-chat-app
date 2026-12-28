@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   decideRecovery,
   getPaymentFailureTextKey,
+  isAwaitingPayment,
   readPaymentStatus,
 } from "@/app/(auth)/manage-subscription/utils/payment-recovery";
 import {
@@ -171,5 +172,17 @@ describe("getPaymentFailureTextKey", () => {
   ])("maps %s to %s", (code, expectedKey) => {
     // Act and Assert
     expect(getPaymentFailureTextKey(code)).toBe(expectedKey);
+  });
+});
+
+describe("isAwaitingPayment", () => {
+  it.each([
+    ["pending", true],
+    ["failed", true],
+    ["succeeded", false],
+    ["expired", false],
+  ])("for %s is %s", (status, expected) => {
+    // Act and Assert
+    expect(isAwaitingPayment(status)).toBe(expected);
   });
 });

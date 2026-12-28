@@ -66,7 +66,7 @@ export async function handleCheckWebhook(
 
   if (SubscriptionId && (await isRetiredRecurrent(SubscriptionId))) {
     console.error(
-      `[CloudPayments:Check] Declined a charge of the closed or replaced subscription ${SubscriptionId}, user ${AccountId}`
+      `[CloudPayments:Check] Declined a charge of the closed, cancelled or replaced subscription ${SubscriptionId}, user ${AccountId}`
     );
     return Response.json({ code: 13 });
   }
@@ -201,8 +201,8 @@ export async function handleCheckWebhook(
 }
 
 /**
- * Whether the recurrent belongs to a subscription we closed, or to a plan the
- * user has replaced: its card must not be charged any more.
+ * Whether the recurrent belongs to a subscription we closed, one the user has
+ * cancelled, or a plan the user has replaced: its card must not be charged any more.
  */
 async function isRetiredRecurrent(
   externalSubscriptionId: string
@@ -210,7 +210,9 @@ async function isRetiredRecurrent(
   const [row] = await db
     .select({
       userId: userSubscription.userId,
+      id: userSubscription.id,
       status: userSubscription.status,
+      cancelAtPeriodEnd: userSubscription.cancelAtPeriodEnd,
       createdAt: userSubscription.createdAt,
     })
     .from(userSubscription)
@@ -220,7 +222,11 @@ async function isRetiredRecurrent(
   if (!row) {
     return false;
   }
-  if (row.status === "cancelled" || row.status === "expired") {
+  if (
+    row.status === "cancelled" ||
+    row.status === "expired" ||
+    row.cancelAtPeriodEnd
+  ) {
     return true;
   }
 
@@ -229,6 +235,7 @@ async function isRetiredRecurrent(
     (await hasNewerActiveSubscription({
       userId: row.userId,
       boughtAt: row.createdAt,
+      exceptRowId: row.id,
     }))
   );
 }

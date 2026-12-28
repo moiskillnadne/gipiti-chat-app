@@ -10,12 +10,18 @@ import { cancelSubscription } from "@/server/integrations/cloudpayments/cloudpay
 import type { CloudPaymentsRefundWebhook } from "@/server/integrations/cloudpayments/cloudpayments-types";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { applyPaymentRefund } from "@/server/modules/billing/refund";
+import { parseProviderDate } from "@/server/modules/subscription/charge-dates";
+import { lockSubscriptionOfUser } from "@/server/modules/subscription/queries/lock-subscription-of-user";
+import { retireReplacedSubscriptions } from "@/server/modules/subscription/queries/retire-replaced-subscriptions";
 import { toLogSafePayload } from "@/server/webhooks/cloudpayments/log-safe-payload";
 import { alertPaymentProblem } from "@/server/webhooks/cloudpayments/payment-alerts";
 
 import { toNumber, toTransactionId } from "./utils";
 
 const LOG_PREFIX = "[CloudPayments:Refund]";
+
+/** How long after a refund its payment's `pay` notification may still arrive. */
+const UNKNOWN_PAYMENT_RETRY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Handle a Refund notification: take the refunded money back off the balance
@@ -63,16 +69,11 @@ export async function handleRefundWebhook(
       .limit(1);
 
     if (!intent) {
-      console.error(
-        `${LOG_PREFIX} No payment intent for payment ${paymentTransactionId} (refund ${refundTransactionId}). Manual reconciliation required.`
-      );
-      alertPaymentProblem({
-        problem: "refund_without_payment",
-        title: "Возврат по неизвестному платежу, баланс не уменьшен",
-        transactionId: refundTransactionId,
-        details: { paymentTransactionId },
+      return answerUnknownPayment({
+        paymentTransactionId,
+        refundTransactionId,
+        refundDate: payload.DateTime,
       });
-      return Response.json({ code: 0 });
     }
 
     if (payload.AccountId && payload.AccountId !== intent.userId) {
@@ -139,6 +140,48 @@ export async function handleRefundWebhook(
 }
 
 /**
+ * A refund of a payment that is not recorded. Its `pay` may have been answered
+ * with 13 and still be on the way: acknowledging now would let that retry
+ * credit returned money, so a recent refund is asked for again. An old one is
+ * acknowledged for a person to check.
+ */
+function answerUnknownPayment({
+  paymentTransactionId,
+  refundTransactionId,
+  refundDate,
+}: {
+  paymentTransactionId: string;
+  refundTransactionId: string;
+  refundDate: string | undefined;
+}): Response {
+  const now = new Date();
+  const refundedAt = parseProviderDate(refundDate, now);
+  const details = `payment ${paymentTransactionId} (refund ${refundTransactionId})`;
+
+  if (
+    refundedAt &&
+    now.getTime() - refundedAt.getTime() < UNKNOWN_PAYMENT_RETRY_MS
+  ) {
+    console.warn(
+      `${LOG_PREFIX} No payment intent yet for ${details}. Asking for the refund again.`
+    );
+    return Response.json({ code: 13 });
+  }
+
+  console.error(
+    `${LOG_PREFIX} CRITICAL no payment intent for ${details}. Manual reconciliation required.`
+  );
+  alertPaymentProblem({
+    problem: "refund_without_payment",
+    title:
+      "Возврат по неизвестному платежу: проверьте платёж и спишите баланс вручную",
+    transactionId: refundTransactionId,
+    details: { paymentTransactionId },
+  });
+  return Response.json({ code: 0 });
+}
+
+/**
  * Stop the subscription a fully refunded payment belongs to: cancel the
  * CloudPayments recurrent (so it is never charged again) and end access now
  * rather than at period end. No-op when it is no longer active.
@@ -188,21 +231,31 @@ async function closeRefundedSubscription(intent: PaymentIntent): Promise<void> {
 
   const now = new Date();
 
-  await db
-    .update(userSubscription)
-    .set({
-      status: "cancelled",
-      cancelAtPeriodEnd: true,
-      cancelledAt: now,
-      currentPeriodEnd: now,
-      updatedAt: now,
-    })
-    .where(
-      and(
-        eq(userSubscription.id, activeSubscription.id),
-        eq(userSubscription.status, "active")
-      )
+  // One transaction: a retry that finds nothing `active` marks nothing.
+  await db.transaction(async (tx) => {
+    await lockSubscriptionOfUser({ userId: intent.userId }, tx);
+
+    await retireReplacedSubscriptions(
+      { userId: intent.userId, exceptRowId: activeSubscription.id, now },
+      tx
     );
+
+    await tx
+      .update(userSubscription)
+      .set({
+        status: "cancelled",
+        cancelAtPeriodEnd: true,
+        cancelledAt: now,
+        currentPeriodEnd: now,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(userSubscription.id, activeSubscription.id),
+          eq(userSubscription.status, "active")
+        )
+      );
+  });
 
   console.log(
     `${LOG_PREFIX} Subscription ${activeSubscription.id} of user ${intent.userId} cancelled after full refund`

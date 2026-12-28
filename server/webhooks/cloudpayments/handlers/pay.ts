@@ -31,7 +31,10 @@ import {
   alertSecondTopupPaymentById,
 } from "@/server/webhooks/cloudpayments/second-topup-payment";
 
-import { applySubscriptionCharge } from "./apply-subscription-charge";
+import {
+  applySubscriptionCharge,
+  isUnwanted,
+} from "./apply-subscription-charge";
 import {
   findTopupIntent,
   parseWebhookData,
@@ -193,6 +196,11 @@ export async function handlePayWebhook(
       console.log(
         `[CloudPayments:Pay] Transaction ${transactionId} was already marked succeeded. Skipping.`
       );
+      // The first delivery may have failed to stop it, or the user cancelled
+      // since.
+      if (SubscriptionId && isUnwanted(existingSubscription)) {
+        await stopUnwantedRecurrent(SubscriptionId, AccountId);
+      }
       return Response.json({ code: 0 });
     }
 
@@ -233,7 +241,7 @@ export async function handlePayWebhook(
       : null;
     const now = new Date();
 
-    const { outcome, isRowClosed } = await applySubscriptionCharge(
+    const { outcome, shouldStopRecurrent } = await applySubscriptionCharge(
       {
         userId: AccountId,
         plan: sub,
@@ -260,8 +268,8 @@ export async function handlePayWebhook(
       );
     }
 
-    if (SubscriptionId && isRowClosed) {
-      await stopClosedRecurrent(SubscriptionId, AccountId);
+    if (SubscriptionId && shouldStopRecurrent) {
+      await stopUnwantedRecurrent(SubscriptionId, AccountId);
     }
 
     return Response.json({ code: 0 });
@@ -289,10 +297,11 @@ const findByExternalId = async (
 };
 
 /**
- * A closed subscription was charged, so its recurrent is still alive. Stop it;
- * a failure is logged for a person and does not fail the notification.
+ * A closed or cancelled subscription was charged, so its recurrent is still
+ * alive. Stop it; a failure is logged for a person and does not fail the
+ * notification.
  */
-const stopClosedRecurrent = async (
+const stopUnwantedRecurrent = async (
   externalSubscriptionId: string,
   userId: string
 ): Promise<void> => {
@@ -300,7 +309,7 @@ const stopClosedRecurrent = async (
 
   if (provider.kind !== "stopped") {
     console.error(
-      `[CloudPayments:Pay] CRITICAL could not stop the recurrent ${externalSubscriptionId} of a closed subscription (user ${userId}): ${provider.kind}. Cancel it in the back office.`
+      `[CloudPayments:Pay] CRITICAL could not stop the recurrent ${externalSubscriptionId} of a closed or cancelled subscription (user ${userId}): ${provider.kind}. Cancel it in the back office.`
     );
   }
 };

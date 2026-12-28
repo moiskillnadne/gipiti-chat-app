@@ -172,14 +172,30 @@ const closeEndedSubscription = async (
 };
 
 /**
+ * Run a local write of the cancel under the user's lock, so that it does not
+ * interleave with a `pay` or `recurrent` that is changing the same row. Never
+ * held while the provider is called.
+ */
+const writeUnderLock = async (
+  userId: string,
+  write: (executor: DatabaseExecutor) => Promise<unknown>
+): Promise<void> => {
+  await db.transaction(async (tx) => {
+    await lockSubscriptionOfUser({ userId }, tx);
+    await write(tx);
+  });
+};
+
+/**
  * The same state the `recurrent` Cancelled webhook writes. The row must leave
  * `past_due`: the `cleanup-cancelled` cron reads only `active` rows.
  */
 const scheduleCancellation = async (
   row: UserSubscription,
-  now: Date
+  now: Date,
+  executor: DatabaseExecutor
 ): Promise<void> => {
-  await db
+  await executor
     .update(userSubscription)
     .set({
       status: "active",
@@ -221,10 +237,12 @@ const applyCancellation = async (
   now: Date
 ): Promise<CancelOutcome> => {
   if (row.status !== "past_due") {
-    await db
-      .update(userSubscription)
-      .set({ cancelAtPeriodEnd: true, cancelledAt: now })
-      .where(eq(userSubscription.id, row.id));
+    await writeUnderLock(row.userId, (executor) =>
+      executor
+        .update(userSubscription)
+        .set({ cancelAtPeriodEnd: true, cancelledAt: now })
+        .where(eq(userSubscription.id, row.id))
+    );
 
     return "scheduled";
   }
@@ -235,7 +253,9 @@ const applyCancellation = async (
     return "closed";
   }
 
-  await scheduleCancellation(row, now);
+  await writeUnderLock(row.userId, (executor) =>
+    scheduleCancellation(row, now, executor)
+  );
   return "scheduled";
 };
 
