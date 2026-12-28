@@ -88,7 +88,7 @@ export default async function InvitePage({
           </Link>
         </div>
         <p className="text-center text-ink-3 text-sm">
-          <Link className={TEXT_LINK_CLASS} href="/legal/offer">
+          <Link className={TEXT_LINK_CLASS} href="/legal/offer#referral">
             {t("rules")}
           </Link>
         </p>
