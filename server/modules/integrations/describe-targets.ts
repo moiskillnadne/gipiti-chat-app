@@ -175,7 +175,7 @@ export const cleanLabel = (text: string): string => {
     : line;
 };
 
-const shortenId = (id: string): string =>
+export const shortenId = (id: string): string =>
   id.length > SHORT_ID_CHARS ? `${id.slice(0, SHORT_ID_CHARS)}…` : id;
 
 /**

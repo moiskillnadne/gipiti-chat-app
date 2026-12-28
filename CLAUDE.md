@@ -91,7 +91,7 @@ change lives elsewhere (a screen, a route, a hook).
 | Projects | `server/modules/projects/CLAUDE.md`, `components/projects/CLAUDE.md` |
 | Voice dictation (server) | `server/modules/voice/CLAUDE.md` |
 | Memory | `server/modules/memory/CLAUDE.md`, `components/memory/CLAUDE.md` |
-| Gmail, Calendar, Linear | `server/modules/integrations/CLAUDE.md` |
+| Integrations (all services) | `server/modules/integrations/CLAUDE.md` |
 | Analytics | `core/analytics/CLAUDE.md`, `client/shared/analytics/CLAUDE.md`, `components/analytics/CLAUDE.md` |
 | Developers section (marketing) | `app/(marketing)/developers/CLAUDE.md` |
 | Blog, article renderer | `components/blog/CLAUDE.md` |

@@ -273,12 +273,12 @@ describe("the words of one service", () => {
     );
   });
 
-  it("are Yandex Disk's alone", () => {
+  it("are Yandex Disk's and YouGile's alone", () => {
     const withWords = INTEGRATION_PROVIDER_IDS.filter(
       (id) => getIntegrationProvider(id).searchWords
     );
 
-    expect(withWords).toEqual(["yandex_disk"]);
+    expect(withWords).toEqual(["yougile", "yandex_disk"]);
   });
 
   it.each(["file", "folder", "link", "download", "share", "rename"])(
@@ -295,4 +295,99 @@ describe("the words of one service", () => {
       ]);
     }
   );
+});
+
+/** YouGile's names in the server's order: the reads, then the changes. */
+const YOUGILE = [
+  "crm_directory_get",
+  "crm_directory_list",
+  "crm_get_deal",
+  "crm_list_activities",
+  "crm_list_funnels",
+  "crm_search_deals",
+  "get_current_ui_state",
+  "get_event_history",
+  "get_group_chat_messages",
+  "get_personal_chat_messages",
+  "get_project_tree",
+  "get_summary_tasks",
+  "get_task_data",
+  "get_task_history",
+  "get_task_subtasks",
+  "grep_company_entities",
+  "kb_get_page",
+  "kb_list_pages",
+  "list_departments",
+  "list_group_chats",
+  "list_stickers",
+  "list_summaries",
+  "list_users",
+  "open_task",
+  "query_tasks",
+  "read_attachment",
+  "search_tasks",
+  "add_task_without_board",
+  "change_object_lifecycle",
+  "change_task_subtasks",
+  "create_board",
+  "create_column",
+  "create_new_subtask",
+  "create_project",
+  "create_sticker",
+  "crm_activity",
+  "crm_directory_write",
+  "crm_write_deal",
+  "duplicate_object",
+  "kb_write_page",
+  "manage_tasks",
+  "send_chat_message",
+  "set_assigned",
+  "set_checklist",
+  "set_deadline",
+  "set_sticker",
+  "update_structure",
+].map((name) => tool(name));
+
+const rankYougile = (query: string): string[] =>
+  rankTools(YOUGILE, query, getIntegrationProvider("yougile").searchWords)
+    .slice(0, 6)
+    .map(({ name }) => name);
+
+describe("rankTools with YouGile's names", () => {
+  it.each([
+    [
+      "list tasks in inbox column of a board",
+      ["search_tasks", "get_project_tree"],
+    ],
+    [
+      "list my tasks, projects and boards",
+      ["search_tasks", "get_project_tree"],
+    ],
+    ["my tasks", ["search_tasks"]],
+    ["assign task to user", ["set_assigned", "list_users"]],
+    ["find deals", ["crm_search_deals"]],
+  ])("offers for %j the tools %j", (query, expected) => {
+    expect(rankYougile(query)).toEqual(expect.arrayContaining(expected));
+  });
+
+  it.each([
+    ["list projects", "get_project_tree"],
+    ["list boards and columns", "get_project_tree"],
+    ["create task", "manage_tasks"],
+    ["move task to another column", "manage_tasks"],
+    ["mark task as done", "manage_tasks"],
+    ["update task", "manage_tasks"],
+    ["delete task", "change_object_lifecycle"],
+    ["archive project", "change_object_lifecycle"],
+    ["assign task to user", "set_assigned"],
+    ["add comment to task", "send_chat_message"],
+    ["send message", "send_chat_message"],
+    ["task details", "get_task_data"],
+    ["rename board", "update_structure"],
+    ["create board", "create_board"],
+    ["set deadline", "set_deadline"],
+    ["find employees", "list_users"],
+  ])("puts first for %j the tool %s", (query, expected) => {
+    expect(rankYougile(query)[0]).toBe(expected);
+  });
 });

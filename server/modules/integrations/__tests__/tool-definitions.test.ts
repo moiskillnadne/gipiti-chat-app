@@ -44,7 +44,7 @@ describe("toIntegrationTools", () => {
     ["disk.get_public_item_permissions", false],
     ["disk.search_photos", false],
     ["disk.create_folder", true],
-    ["disk.create_file", true],
+    ["disk.create_shortcut", true],
     ["disk.copy_item", true],
     ["disk.move_item", true],
     ["disk.update_public_item_permissions", true],
@@ -64,6 +64,15 @@ describe("toIntegrationTools", () => {
       expect(tool?.isWrite).toBe(isWrite);
     }
   );
+
+  it("leaves out Yandex Disk's upload address, which we never use", () => {
+    const tools = toIntegrationTools(getIntegrationProvider("yandex_disk"), [
+      { name: "disk.create_file" },
+      { name: "disk.create_folder" },
+    ]);
+
+    expect(tools.map(({ name }) => name)).toEqual(["disk.create_folder"]);
+  });
 
   it.each([
     ["get_event", false],
