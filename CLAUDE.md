@@ -83,6 +83,7 @@ change lives elsewhere (a screen, a route, a hook).
 | Public API and API keys | `server/modules/public-api/CLAUDE.md`, `server/modules/api-keys/CLAUDE.md`, `app/api/public/CLAUDE.md` |
 | API v1 (`server/api/`) | `server/api/CLAUDE.md` |
 | Web API client and the screens on v1 (billing, payments, projects, uploads, voice, API keys, memory) | `client/shared/api/CLAUDE.md` |
+| Message rendering, `?query=`, security headers | `components/elements/CLAUDE.md` |
 | Client state, composer, project choice | `contexts/CLAUDE.md`, `components/composer/CLAUDE.md` |
 | Account area | `app/account/CLAUDE.md` |
 | Uploads, files | `server/modules/uploads/CLAUDE.md` |
