@@ -457,10 +457,7 @@ test.describe("Reconnecting to a turn", () => {
     await recordTurn(page, { post: fulfillWithCutStream, get: neverAnswer });
     await sendMessage(page, "вопрос");
     await expect(page.getByTestId(NOTICE_TEST_ID)).toBeVisible();
-    // Dictation is behind a flag: without it (as in CI) there is no microphone
-    // to start, and the test has nothing to check.
     const mic = page.getByTestId("voice-button");
-    test.skip((await mic.count()) === 0, "isVoiceInputEnabled is off");
 
     const hasClickedMic = await page.evaluate(clickStopThenMicAtOnce);
 

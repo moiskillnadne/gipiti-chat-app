@@ -1,6 +1,7 @@
-import { put } from "@vercel/blob";
+import { type PutBlobResult, type PutCommandOptions, put } from "@vercel/blob";
 import { applyImageWatermark } from "@/lib/ai/watermark";
 import { generateUUID } from "@/lib/utils";
+import { withBlobTimeLimit } from "@/server/integrations/blob/blob-time-limit";
 
 // The blob SDK retries for minutes on its own, so every write has a limit.
 const UPLOAD_TIMEOUT_MS = 60_000;
@@ -15,6 +16,16 @@ export const videoUploadTimeoutMs = (sizeBytes: number): number =>
     UPLOAD_TIMEOUT_MS +
       Math.ceil(sizeBytes / BYTES_PER_MEGABYTE) * VIDEO_TIMEOUT_PER_MEGABYTE_MS,
     MAX_VIDEO_UPLOAD_TIMEOUT_MS
+  );
+
+const putWithTimeLimit = (
+  filename: string,
+  body: Buffer,
+  options: PutCommandOptions,
+  timeoutMs = UPLOAD_TIMEOUT_MS
+): Promise<PutBlobResult> =>
+  withBlobTimeLimit(timeoutMs, (abortSignal) =>
+    put(filename, body, { ...options, abortSignal })
   );
 
 type UploadGeneratedImageOptions = {
@@ -39,9 +50,8 @@ export async function uploadGeneratedImage(
   const extension = mediaType.split("/").at(1) ?? "png";
   const filename = `generated-${generateUUID()}.${extension}`;
 
-  const { url } = await put(filename, buffer, {
+  const { url } = await putWithTimeLimit(filename, buffer, {
     access: "public",
-    abortSignal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   return url;
 }
@@ -62,11 +72,15 @@ export async function uploadGeneratedVideo(
   const buffer = Buffer.from(videoData);
   const filename = `generated-video-${generateUUID()}.mp4`;
 
-  const { url } = await put(filename, buffer, {
-    access: "public",
-    contentType: "video/mp4",
-    abortSignal: AbortSignal.timeout(videoUploadTimeoutMs(buffer.byteLength)),
-  });
+  const { url } = await putWithTimeLimit(
+    filename,
+    buffer,
+    {
+      access: "public",
+      contentType: "video/mp4",
+    },
+    videoUploadTimeoutMs(buffer.byteLength)
+  );
   return url;
 }
 
@@ -77,10 +91,9 @@ export async function uploadGeneratedVideo(
 export async function uploadGeneratedPdf(pdfData: Buffer): Promise<string> {
   const filename = `generated-${generateUUID()}.pdf`;
 
-  const { url } = await put(filename, pdfData, {
+  const { url } = await putWithTimeLimit(filename, pdfData, {
     access: "public",
     contentType: "application/pdf",
-    abortSignal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   return url;
 }
@@ -92,11 +105,10 @@ export async function uploadGeneratedPdf(pdfData: Buffer): Promise<string> {
 export async function uploadGeneratedDocx(docxData: Buffer): Promise<string> {
   const filename = `generated-${generateUUID()}.docx`;
 
-  const { url } = await put(filename, docxData, {
+  const { url } = await putWithTimeLimit(filename, docxData, {
     access: "public",
     contentType:
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    abortSignal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   return url;
 }
@@ -108,11 +120,10 @@ export async function uploadGeneratedDocx(docxData: Buffer): Promise<string> {
 export async function uploadGeneratedPptx(pptxData: Buffer): Promise<string> {
   const filename = `generated-${generateUUID()}.pptx`;
 
-  const { url } = await put(filename, pptxData, {
+  const { url } = await putWithTimeLimit(filename, pptxData, {
     access: "public",
     contentType:
       "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    abortSignal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   return url;
 }
@@ -141,10 +152,9 @@ export async function uploadGeneratedTextFile(
   const filename = `generated-${generateUUID()}.${extension}`;
   const body = withBom ? `\uFEFF${text}` : text;
 
-  const { url } = await put(filename, Buffer.from(body, "utf8"), {
+  const { url } = await putWithTimeLimit(filename, Buffer.from(body, "utf8"), {
     access: "public",
     contentType: `${contentType}; charset=utf-8`,
-    abortSignal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   return url;
 }

@@ -6,7 +6,6 @@ export type PassOutcome =
   | ApplyStatus
   /** Too little new text: only the mark moved, no model was called. */
   | "skipped"
-  | "flag_off"
   | "limited"
   | "limiter_unavailable"
   | "deadline"

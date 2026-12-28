@@ -15,21 +15,15 @@ import {
 import { upsertDueChat } from "@/server/modules/memory/queries/chat-memory-states";
 import { ensureMemory } from "@/server/modules/memory/queries/memories";
 
-export type ScheduleDeps = {
-  isEnabledForUser: (userId: string) => Promise<boolean>;
-};
-
-const scheduleChat = async (
-  {
-    scope,
-    chatId,
-    readFrom,
-  }: { scope: MemoryScope; chatId: string; readFrom: Date | null },
-  { isEnabledForUser }: ScheduleDeps
-): Promise<void> => {
-  if (!(await isEnabledForUser(scope.userId))) {
-    return;
-  }
+const scheduleChat = async ({
+  scope,
+  chatId,
+  readFrom,
+}: {
+  scope: MemoryScope;
+  chatId: string;
+  readFrom: Date | null;
+}): Promise<void> => {
   const memory = await ensureMemory(scope);
   if (!memory.isEnabled) {
     return;
@@ -43,23 +37,20 @@ const scheduleChat = async (
 };
 
 /** After a user message of a text turn: read the chat after a pause. */
-export const scheduleMessagePass = async (
-  {
-    userId,
-    chatId,
-    projectId,
-    messageAt,
-  }: {
-    userId: string;
-    chatId: string;
-    /** The project the chat is bound to. */
-    projectId: string | null;
-    messageAt: Date;
-  },
-  deps: ScheduleDeps
-): Promise<void> => {
+export const scheduleMessagePass = async ({
+  userId,
+  chatId,
+  projectId,
+  messageAt,
+}: {
+  userId: string;
+  chatId: string;
+  /** The project the chat is bound to. */
+  projectId: string | null;
+  messageAt: Date;
+}): Promise<void> => {
   const scope = memoryOfChat({ userId, projectId });
-  await scheduleChat({ scope, chatId, readFrom: messageAt }, deps);
+  await scheduleChat({ scope, chatId, readFrom: messageAt });
 };
 
 /**
@@ -68,10 +59,13 @@ export const scheduleMessagePass = async (
  * out of one has nothing to read yet: what was written inside stays there, and
  * its next message schedules it. An image or video chat is not read.
  */
-export const scheduleMovedChatPass = async (
-  { userId, chatId }: { userId: string; chatId: string },
-  deps: ScheduleDeps
-): Promise<void> => {
+export const scheduleMovedChatPass = async ({
+  userId,
+  chatId,
+}: {
+  userId: string;
+  chatId: string;
+}): Promise<void> => {
   const [row] = await db
     .select({
       userId: chat.userId,
@@ -89,5 +83,5 @@ export const scheduleMovedChatPass = async (
   if (isImageGenerationModel(modelId) || isVideoGenerationModel(modelId)) {
     return;
   }
-  await scheduleChat({ scope, chatId, readFrom: null }, deps);
+  await scheduleChat({ scope, chatId, readFrom: null });
 };

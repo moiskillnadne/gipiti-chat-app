@@ -33,9 +33,14 @@ from time to time. The new road is **browser → nginx → a function on
 
 **Rollout state: live since 2026-12-25** (nginx and the `voice` probe). The
 previous block, which forwarded straight to the gateway, and the previous probe
-script are in `/root/backup-20261225-voice-front/` on the server. The flag
-`isVoiceInputEnabled` has been on in production for everyone since 2026-12-25
-(20:12 UTC).
+script are in `/root/backup-20261225-voice-front/` on the server. Dictation has
+been on for everyone since 2026-12-25 (20:12 UTC) and the code no longer reads
+its flag. To turn it off, roll back the deployment **and** set
+`isVoiceInputEnabled` to off in Vercel (the older version reads the flag, which
+is still on). Without a rollback, removing both speech keys
+(`AI_GATEWAY_STT_API_KEY` and `AI_GATEWAY_API_KEY`) makes the start answer 403
+`voice_unavailable`; the microphone button stays. Archive the flag only when a
+rollback past that release is no longer expected.
 
 When the socket cannot be used at all, the client records on and, after the
 stop, sends the whole recording to
@@ -174,7 +179,6 @@ stay.
   changed between the two requests) gets the app's 404 and fails to connect; the
   client retries once with a new session, then falls back.
 - The gateway sees a Vercel function's address, not the visitor's or the VPS's.
-- Dictation stays behind the `isVoiceInputEnabled` flag.
 
 ## What to watch
 

@@ -9,7 +9,6 @@ import {
 import { genSaltSync, hashSync } from "bcrypt-ts";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { encryptOverrides } from "flags";
 import postgres from "postgres";
 // Import schema types directly (schema doesn't have server-only)
 import { chat, message, project, user } from "@/server/db/schema";
@@ -28,7 +27,6 @@ const NOTHING_SENT_WAIT_MS = 1500;
 const PHOTO_ACCEPT_START = /^image\/jpeg/;
 const PDF_ACCEPT = /application\/pdf/;
 const STORE_URL = "https://abc.public.blob.vercel-storage.com/u/note.txt";
-const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 /** The resting field: one row of 44 px buttons. */
 const RESTING_HEIGHT_PX = { min: 56, max: 64 };
 
@@ -704,16 +702,6 @@ test.describe("Composer", () => {
             // Left pending.
           });
       });
-      await page.context().addCookies([
-        {
-          name: FLAG_COOKIE_NAME,
-          value: await encryptOverrides(
-            { isVoiceInputEnabled: true },
-            process.env.FLAGS_SECRET
-          ),
-          url: page.url(),
-        },
-      ]);
       await page.reload();
       await hideDevBadge(page);
       await expectExpanded(page, false);

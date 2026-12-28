@@ -28,8 +28,6 @@ import {
 } from "./seed-memory-data";
 
 const createdUserIds: string[] = [];
-const deps = { isEnabledForUser: async () => true };
-
 const scene = async (): Promise<Scene> => {
   const seeded = await seedScene();
   createdUserIds.push(seeded.userId);
@@ -49,8 +47,8 @@ describe("scheduling memory passes", () => {
     const firstAt = minutesAgo(10);
     const input = { ...seeded, chatId };
 
-    await scheduleMessagePass({ ...input, messageAt: firstAt }, deps);
-    await scheduleMessagePass({ ...input, messageAt: new Date() }, deps);
+    await scheduleMessagePass({ ...input, messageAt: firstAt });
+    await scheduleMessagePass({ ...input, messageAt: new Date() });
 
     const state = await readState(chatId, seeded.memoryId);
     expect(state?.readFrom).toEqual(firstAt);
@@ -66,7 +64,7 @@ describe("scheduling memory passes", () => {
       projectId: seeded.projectId,
     });
 
-    await scheduleMovedChatPass({ userId: seeded.userId, chatId }, deps);
+    await scheduleMovedChatPass({ userId: seeded.userId, chatId });
 
     const state = await readState(chatId, seeded.memoryId);
     expect(state).toMatchObject({ readFrom: null, processedThrough: null });
@@ -80,7 +78,7 @@ describe("scheduling memory passes", () => {
           WHERE "chat_id" = ${seeded.chatId}`
     );
 
-    await scheduleMovedChatPass(seeded, deps);
+    await scheduleMovedChatPass(seeded);
 
     expect(await readState(seeded.chatId, seeded.memoryId)).toMatchObject({
       processedThrough: seeded.messageAt,
@@ -95,7 +93,7 @@ describe("scheduling memory passes", () => {
       .set({ modelId: "flux-2-max" })
       .where(eq(chat.id, chatId));
 
-    await scheduleMovedChatPass({ userId: seeded.userId, chatId }, deps);
+    await scheduleMovedChatPass({ userId: seeded.userId, chatId });
 
     expect(await readState(chatId, seeded.memoryId)).toBeUndefined();
   });
@@ -104,7 +102,7 @@ describe("scheduling memory passes", () => {
     const seeded = await scene();
 
     await setMemoryEnabled(seeded, false);
-    await scheduleMessagePass({ ...seeded, messageAt: new Date() }, deps);
+    await scheduleMessagePass({ ...seeded, messageAt: new Date() });
 
     expect((await readState(seeded.chatId, seeded.memoryId))?.dueAt).toBeNull();
   });

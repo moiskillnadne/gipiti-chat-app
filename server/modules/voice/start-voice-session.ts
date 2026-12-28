@@ -25,8 +25,6 @@ import {
 
 export type StartVoiceSessionInput = {
   userId: string;
-  /** The `isVoiceInputEnabled` flag, evaluated for this user. */
-  isVoiceInputEnabled: boolean;
   /**
    * The request reached us through our proxy in Russia, so the browser should
    * stream through its gateway front (when `VOICE_GATEWAY_FRONT_URL` is set)
@@ -57,7 +55,7 @@ export type StartVoiceSessionResult =
       gatewayBaseUrl: string | null;
     }
   | { status: "rate_limited"; retryAfterSeconds: number }
-  /** The flag is off, or no gateway API key is configured. */
+  /** No gateway API key is configured. */
   | { status: "voice_unavailable" }
   | { status: "email_not_verified" }
   /** The day's session count or seconds are used up (or too few are left). */
@@ -144,14 +142,13 @@ const resolveGatewayBaseUrl = ({
  * streams audio with. The audio never passes through this server; it only
  * authorises and accounts. Free for the user: no balance check, no charge.
  *
- * Order: start rate limit, feature flag, verified email (read from the
- * database), the reservation (committed), then the token OUTSIDE the
- * transaction (a gateway call must not hold a lock); if minting fails the row
- * is deleted so the failed start costs nothing. Refusals are results.
+ * Order: start rate limit, verified email (read from the database), the
+ * reservation (committed), then the token OUTSIDE the transaction (a gateway
+ * call must not hold a lock); if minting fails the row is deleted so the failed
+ * start costs nothing. Refusals are results.
  */
 export const startVoiceSession = async ({
   userId,
-  isVoiceInputEnabled,
   isBehindProxy,
   now = new Date(),
 }: StartVoiceSessionInput): Promise<StartVoiceSessionResult> => {
@@ -161,10 +158,6 @@ export const startVoiceSession = async ({
       status: "rate_limited",
       retryAfterSeconds: getRateLimitResetSeconds(limit.reset),
     };
-  }
-
-  if (!isVoiceInputEnabled) {
-    return { status: "voice_unavailable" };
   }
 
   if (!(await isUserEmailVerified(userId))) {

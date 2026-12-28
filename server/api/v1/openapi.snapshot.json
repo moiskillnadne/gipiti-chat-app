@@ -9002,7 +9002,7 @@
     },
     "/memories": {
       "get": {
-        "description": "The account memory and one entry per project that is not archived, in the order of `GET /projects`. 403 `memory_unavailable` while the feature is off for the account.",
+        "description": "The account memory and one entry per project that is not archived, in the order of `GET /projects`.",
         "operationId": "memory.list",
         "responses": {
           "200": {
@@ -9145,7 +9145,7 @@
     },
     "/memory": {
       "get": {
-        "description": "The facts in the order they were first written. 403 `memory_unavailable` while the feature is off for the account. 404 when there is no such project or fact, which is also the answer for one of another account.",
+        "description": "The facts in the order they were first written. 404 when there is no such project or fact, which is also the answer for one of another account.",
         "operationId": "memory.get",
         "parameters": [
           {
@@ -9362,7 +9362,7 @@
         ]
       },
       "patch": {
-        "description": "The stored facts stay either way. Turned on again, nothing written while it was off is read. 403 `memory_unavailable` while the feature is off for the account. 404 when there is no such project or fact, which is also the answer for one of another account.",
+        "description": "The stored facts stay either way. Turned on again, nothing written while it was off is read. 404 when there is no such project or fact, which is also the answer for one of another account.",
         "operationId": "memory.update",
         "parameters": [
           {
@@ -9599,7 +9599,7 @@
     },
     "/memory/facts": {
       "delete": {
-        "description": "Deletes every fact of the memory; what was written in chats before this is not read into it again. Needs `confirm=true`: without it, 400. 403 `memory_unavailable` while the feature is off for the account. 404 when there is no such project or fact, which is also the answer for one of another account.",
+        "description": "Deletes every fact of the memory; what was written in chats before this is not read into it again. Needs `confirm=true`: without it, 400. 404 when there is no such project or fact, which is also the answer for one of another account.",
         "operationId": "memory.clearFacts",
         "parameters": [
           {
@@ -9756,7 +9756,7 @@
         ]
       },
       "post": {
-        "description": "The body takes no other fields and the request no query (400). 400 `invalid_text` when the text is empty or longer than 240 characters after normalising. 409 `fact_exists` when the memory already holds the same text (letter case, spacing, quote marks and `ё` aside), 409 `memory_full` (with `data.limit`) when it has no room. 403 `memory_unavailable` while the feature is off for the account. 404 when there is no such project or fact, which is also the answer for one of another account.",
+        "description": "The body takes no other fields and the request no query (400). 400 `invalid_text` when the text is empty or longer than 240 characters after normalising. 409 `fact_exists` when the memory already holds the same text (letter case, spacing, quote marks and `ё` aside), 409 `memory_full` (with `data.limit`) when it has no room. 404 when there is no such project or fact, which is also the answer for one of another account.",
         "operationId": "memory.facts.create",
         "requestBody": {
           "content": {
@@ -10038,7 +10038,7 @@
     },
     "/memory/facts/{factId}": {
       "delete": {
-        "description": "A repeat answers 404, which a client treats as done. 403 `memory_unavailable` while the feature is off for the account. 404 when there is no such project or fact, which is also the answer for one of another account.",
+        "description": "A repeat answers 404, which a client treats as done. 404 when there is no such project or fact, which is also the answer for one of another account.",
         "operationId": "memory.facts.remove",
         "parameters": [
           {
@@ -10178,7 +10178,7 @@
         ]
       },
       "patch": {
-        "description": "404 says what is gone in `data.reason`: `fact_not_found` or `project_not_found` (the one to move to). A real change makes the fact the user's own (`origin: user`, no source chat), and chats never change it again; a request that changes nothing writes nothing. 400 `invalid_text` when the text is empty or longer than 240 characters after normalising. 409 `fact_exists` when the memory already holds the same text (letter case, spacing, quote marks and `ё` aside), 409 `memory_full` (with `data.limit`) when it has no room. 403 `memory_unavailable` while the feature is off for the account. 404 when there is no such project or fact, which is also the answer for one of another account.",
+        "description": "404 says what is gone in `data.reason`: `fact_not_found` or `project_not_found` (the one to move to). A real change makes the fact the user's own (`origin: user`, no source chat), and chats never change it again; a request that changes nothing writes nothing. 400 `invalid_text` when the text is empty or longer than 240 characters after normalising. 409 `fact_exists` when the memory already holds the same text (letter case, spacing, quote marks and `ё` aside), 409 `memory_full` (with `data.limit`) when it has no room. 404 when there is no such project or fact, which is also the answer for one of another account.",
         "operationId": "memory.facts.update",
         "parameters": [
           {
@@ -14266,7 +14266,7 @@
     },
     "/voice-sessions": {
       "post": {
-        "description": "Reserves up to 3 minutes from the account's daily allowance (60 minutes and 40 recordings per UTC day) and answers with a single-use `token` for the gateway's streaming transcription WebSocket. The audio goes straight to the gateway, never through this API. Free: nothing is charged. Call `POST /voice-sessions/{sessionId}/finish` when the recording ends.\n\n403 `email_not_verified`, 403 `voice_unavailable` (the feature is off for this account, or the server has no gateway API key for it), 429 `rate_limited` (30 starts in 10 minutes, `data.retryAfterSeconds`), 429 `daily_limit_reached` (`data.resetAt`, `data.limitSeconds`; also when fewer than 10 seconds are left), 502 when the gateway could not issue a token (nothing is reserved, try again). Needs an access token or a browser session.",
+        "description": "Reserves up to 3 minutes from the account's daily allowance (60 minutes and 40 recordings per UTC day) and answers with a single-use `token` for the gateway's streaming transcription WebSocket. The audio goes straight to the gateway, never through this API. Free: nothing is charged. Call `POST /voice-sessions/{sessionId}/finish` when the recording ends.\n\n403 `email_not_verified`, 403 `voice_unavailable` (the server has no gateway API key for it), 429 `rate_limited` (30 starts in 10 minutes, `data.retryAfterSeconds`), 429 `daily_limit_reached` (`data.resetAt`, `data.limitSeconds`; also when fewer than 10 seconds are left), 502 when the gateway could not issue a token (nothing is reserved, try again). Needs an access token or a browser session.",
         "operationId": "voiceSessions.start",
         "responses": {
           "201": {

@@ -68,7 +68,6 @@ const stubGatewayFailure = (): void => {
 const startFor = (userId: string) =>
   startVoiceSession({
     userId,
-    isVoiceInputEnabled: true,
     isBehindProxy: false,
   });
 
@@ -341,24 +340,16 @@ describe("voice sessions against a real database", () => {
     expect(await rowsOf(userId)).toHaveLength(0);
   });
 
-  it("refuses an unverified email and a disabled flag without writing", async () => {
+  it("refuses an unverified email without writing", async () => {
     // Arrange
     const unverifiedId = await seedUser(false);
-    const verifiedId = await seedVerifiedUser();
 
     // Act
     const unverifiedResult = await startFor(unverifiedId);
-    const disabledResult = await startVoiceSession({
-      userId: verifiedId,
-      isVoiceInputEnabled: false,
-      isBehindProxy: false,
-    });
 
     // Assert
     expect(unverifiedResult).toEqual({ status: "email_not_verified" });
-    expect(disabledResult).toEqual({ status: "voice_unavailable" });
     expect(await rowsOf(unverifiedId)).toHaveLength(0);
-    expect(await rowsOf(verifiedId)).toHaveLength(0);
   });
 
   it("is cleaned up by the hourly cron after 30 days and not before", async () => {

@@ -39,8 +39,6 @@ import {
   seedMessageText,
 } from "./seed-memory-data";
 
-const scheduleDeps = { isEnabledForUser: async () => true };
-
 const silence = (): void => {
   // The log lines are not the subject here.
 };
@@ -62,10 +60,7 @@ const accountScene = async (): Promise<Scene> => {
   const messageAt = minutesAgo(60);
   const messageId = await seedMessageText(chatId, OUTSIDE, messageAt);
   const { id: memoryId } = await ensureMemory({ userId, projectId: null });
-  await scheduleMessagePass(
-    { userId, chatId, projectId: null, messageAt },
-    scheduleDeps
-  );
+  await scheduleMessagePass({ userId, chatId, projectId: null, messageAt });
   await makeDue(chatId);
 
   return { userId, projectId, memoryId, chatId, messageId, messageAt };
@@ -84,17 +79,14 @@ const move = async (
   projectId: string | null
 ): Promise<void> => {
   await moveChat({ userId, chatId, projectId });
-  await scheduleMovedChatPass({ userId, chatId }, scheduleDeps);
+  await scheduleMovedChatPass({ userId, chatId });
 };
 
 /** The chat goes on after leaving, and the account memory reads it. */
 const writeAfterAndPass = async (seeded: Scene): Promise<void> => {
   const messageAt = soon();
   await seedMessageText(seeded.chatId, AFTER, messageAt);
-  await scheduleMessagePass(
-    { ...seeded, projectId: null, messageAt },
-    scheduleDeps
-  );
+  await scheduleMessagePass({ ...seeded, projectId: null, messageAt });
   await makeDue(seeded.chatId);
   await pass(seeded, undefined, modelAnswer([]));
 };

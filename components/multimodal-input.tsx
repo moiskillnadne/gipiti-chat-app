@@ -44,8 +44,6 @@ type MultimodalInputProps = {
   focusRef?: { current: (() => void) | null };
   /** Published for the model selector: a file is still uploading. */
   uploadsPendingRef?: { current: boolean };
-  /** The `isVoiceInputEnabled` flag, read on the server: no microphone button without it. */
-  isVoiceInputEnabled?: boolean;
   /** What picking a model does: the chat decides. */
   onSelectModel: (modelId: string) => void;
   // Kept for backward compatibility with chat.tsx; usage UI is hidden in this redesign.
@@ -64,7 +62,6 @@ function PureMultimodalInput({
   className,
   focusRef,
   uploadsPendingRef,
-  isVoiceInputEnabled = false,
   onSelectModel,
 }: MultimodalInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -223,7 +220,7 @@ function PureMultimodalInput({
           hasPendingUploads={hasPendingUploads}
           hasText={hasText}
           isAnimated={isDraftSettled}
-          isDictationAvailable={isVoiceInputEnabled && voice.isSupported}
+          isDictationAvailable={voice.isSupported}
           isReturning={hasDictatedRef.current}
           isStreaming={isStreaming}
           motion={composerMotion.child}

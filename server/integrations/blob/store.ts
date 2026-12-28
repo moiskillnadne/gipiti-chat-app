@@ -5,6 +5,7 @@ import {
   readReadWriteToken,
 } from "@/server/integrations/blob/blob-config";
 import { BlobStoreError } from "@/server/integrations/blob/blob-store-error";
+import { withBlobTimeLimit } from "@/server/integrations/blob/blob-time-limit";
 
 /**
  * Every call is bounded as a whole, retries included: the SDK retries a
@@ -23,10 +24,18 @@ export type StoredBlob = {
   contentType: string;
 };
 
-const callOptions = (timeoutMs = STORE_CALL_TIMEOUT_MS) => ({
-  token: readReadWriteToken(),
-  abortSignal: AbortSignal.timeout(timeoutMs),
-});
+type CallOptions = { token: string; abortSignal: AbortSignal };
+
+const callStore = <T>(
+  run: (options: CallOptions) => Promise<T>,
+  timeoutMs = STORE_CALL_TIMEOUT_MS
+): Promise<T> => {
+  const token = readReadWriteToken();
+
+  return withBlobTimeLimit(timeoutMs, (abortSignal) =>
+    run({ token, abortSignal })
+  );
+};
 
 const wrap = async <T>(action: string, run: () => Promise<T>): Promise<T> => {
   try {
@@ -52,7 +61,10 @@ export const headBlobByPathname = (
     const url = buildPublicBlobUrl(pathname);
 
     try {
-      const details = await head(url, callOptions(STORE_HEAD_TIMEOUT_MS));
+      const details = await callStore(
+        (options) => head(url, options),
+        STORE_HEAD_TIMEOUT_MS
+      );
 
       return {
         url,
@@ -79,12 +91,16 @@ export const putBlob = ({
   contentType: string;
 }): Promise<{ url: string }> =>
   wrap("put", async () => {
-    const written = await put(pathname, body, {
-      access: "public",
-      contentType,
-      addRandomSuffix: false,
-      ...callOptions(STORE_WRITE_TIMEOUT_MS),
-    });
+    const written = await callStore(
+      (options) =>
+        put(pathname, body, {
+          access: "public",
+          contentType,
+          addRandomSuffix: false,
+          ...options,
+        }),
+      STORE_WRITE_TIMEOUT_MS
+    );
 
     return { url: written.url };
   });
@@ -99,15 +115,13 @@ export const DELETE_URLS_CHUNK_SIZE = 100;
 export const deleteBlobsByUrls = (urls: string[]): Promise<void> =>
   wrap("delete", async () => {
     for (let start = 0; start < urls.length; start += DELETE_URLS_CHUNK_SIZE) {
-      await del(
-        urls.slice(start, start + DELETE_URLS_CHUNK_SIZE),
-        callOptions()
-      );
+      const chunk = urls.slice(start, start + DELETE_URLS_CHUNK_SIZE);
+      await callStore((options) => del(chunk, options));
     }
   });
 
 /** Deletes one blob by URL. A blob that is already gone is not an error. */
 export const deleteBlobByUrl = (url: string): Promise<void> =>
   wrap("delete", async () => {
-    await del(url, callOptions());
+    await callStore((options) => del(url, options));
   });

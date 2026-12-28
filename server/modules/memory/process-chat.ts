@@ -42,7 +42,6 @@ const WASTED_OUTCOMES: ReadonlySet<PassReport["outcome"]> = new Set([
 ]);
 
 export type PassDeps = {
-  isEnabledForUser: (userId: string) => Promise<boolean>;
   /** Counts one model pass of the user against the daily limit. */
   checkPassLimit: (userId: string) => Promise<MemoryPassLimit>;
   extract: (input: ExtractMemoryInput) => Promise<ExtractMemoryResult>;

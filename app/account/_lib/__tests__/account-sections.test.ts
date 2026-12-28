@@ -30,7 +30,7 @@ const rowsFor = (context: Partial<AccountSectionContext>) =>
     subscription: null,
     apiKeys: null,
     spending: null,
-    memory: null,
+    memory: { memories: null },
     integrations: null,
     now: new Date("2026-12-26T09:00:00.000Z"),
     t,
@@ -50,6 +50,7 @@ describe("buildAccountSectionGroups", () => {
     // Assert
     expect(ids).toEqual([
       ["subscription", "spending"],
+      ["memory"],
       ["security", "help"],
     ]);
   });
@@ -63,7 +64,7 @@ describe("buildAccountSectionGroups", () => {
     // Assert
     expect(ids).toEqual([
       ["subscription", "spending"],
-      ["apiKeys"],
+      ["memory", "apiKeys"],
       ["security", "help"],
     ]);
   });
@@ -179,14 +180,6 @@ describe("buildAccountSectionGroups", () => {
         factCount,
       })),
     },
-  });
-
-  it("has no memory row while memory is off for the user", () => {
-    // Act
-    const row = rowOf({ memory: null }, "memory");
-
-    // Assert
-    expect(row).toBeUndefined();
   });
 
   it("puts memory above API keys and leads to its section", () => {

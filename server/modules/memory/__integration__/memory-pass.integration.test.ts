@@ -17,7 +17,6 @@ import {
   claimMemories,
   releaseMemory,
 } from "@/server/modules/memory/claim-memories";
-import { upsertDueChat } from "@/server/modules/memory/queries/chat-memory-states";
 import {
   deleteUsers,
   seedProject,
@@ -34,7 +33,6 @@ import {
   readMemory,
   readState,
   type Scene,
-  seedChatOfProject,
   seedFact,
   seedMessageText,
 } from "./seed-memory-data";
@@ -246,40 +244,6 @@ describe("a memory pass", () => {
     expect((await readFacts(seeded.memoryId)).map(({ text }) => text)).toEqual([
       "Mine",
     ]);
-  });
-
-  it("puts off only what is due now while the flag is off", async () => {
-    const seeded = await scene();
-    deps.isEnabledForUser.mockResolvedValueOnce(false);
-
-    await pass(seeded);
-
-    expect(deps.extract).not.toHaveBeenCalled();
-    const due = (await readState(seeded.chatId, seeded.memoryId))?.dueAt;
-    expect(due?.getTime()).toBeGreaterThan(Date.now() + 5.9 * 3_600_000);
-    expect((await readMemory(seeded.memoryId))?.leaseToken).toBeNull();
-  });
-
-  it("leaves a later due time alone while the flag is off", async () => {
-    const seeded = await scene();
-    const laterChatId = await seedChatOfProject(
-      seeded.userId,
-      seeded.projectId
-    );
-    const laterDue = new Date(Date.now() + 20 * 60_000);
-    await upsertDueChat({
-      chatId: laterChatId,
-      memoryId: seeded.memoryId,
-      readFrom: null,
-      dueAt: laterDue,
-    });
-    deps.isEnabledForUser.mockResolvedValueOnce(false);
-
-    await pass(seeded);
-
-    expect((await readState(laterChatId, seeded.memoryId))?.dueAt).toEqual(
-      laterDue
-    );
   });
 
   it("clears what is due for a memory switched off", async () => {

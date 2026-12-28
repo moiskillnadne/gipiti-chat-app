@@ -43,7 +43,6 @@ vi.mock("@/server/modules/projects/queries/get-project-by-id", () => ({
 }));
 
 const deps = {
-  isEnabledForUser: vi.fn(),
   checkPassLimit: vi.fn<PassDeps["checkPassLimit"]>(),
   extract: vi.fn<PassDeps["extract"]>(),
 };

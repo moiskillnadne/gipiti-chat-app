@@ -56,15 +56,12 @@ export function Chat({
   isReadonly,
   autoResume,
   initialLastContext,
-  isVoiceInputEnabled = false,
 }: {
   id: string;
   initialMessages: ChatMessage[];
   isReadonly: boolean;
   autoResume: boolean;
   initialLastContext?: AppUsage;
-  /** The `isVoiceInputEnabled` flag, read by the page on the server. */
-  isVoiceInputEnabled?: boolean;
 }) {
   const t = useTranslations("chat");
   const tCommon = useTranslations("common");
@@ -351,7 +348,6 @@ export function Chat({
                 chatId={id}
                 focusRef={composerFocusRef}
                 input={input}
-                isVoiceInputEnabled={isVoiceInputEnabled}
                 onSelectModel={onSelectModel}
                 sendMessage={sendTrackedMessage}
                 setAttachments={setAttachments}

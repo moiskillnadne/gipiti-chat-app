@@ -3,7 +3,6 @@ import {
   releaseMemory,
 } from "@/server/modules/memory/claim-memories";
 import { describeError, logPass } from "@/server/modules/memory/log-pass";
-import { FLAG_OFF_DELAY_MS } from "@/server/modules/memory/memory-config";
 import { scopeNameOf } from "@/server/modules/memory/memory-of-chat";
 import {
   type DueChat,
@@ -13,7 +12,6 @@ import {
 import {
   clearDueChats,
   listDueChats,
-  postponeDueChats,
 } from "@/server/modules/memory/queries/chat-memory-states";
 import { getMemoryById } from "@/server/modules/memory/queries/memories";
 
@@ -36,31 +34,16 @@ export const processMemory = async (
 ): Promise<void> => {
   const startedAt = Date.now();
   try {
-    const report = (outcome: "flag_off" | "disabled"): void => {
+    const memory = await getMemoryById(claim.id);
+    if (!memory?.isEnabled) {
+      await clearDueChats(claim.id, new Date());
       logPass({
         scope: scopeNameOf(claim),
         memoryId: claim.id,
         chatId: null,
-        outcome,
+        outcome: "disabled",
         durationMs: Date.now() - startedAt,
       });
-    };
-    // The flags SDK answers its default when it fails, so "off" may only mean
-    // unreadable: nothing is thrown away.
-    if (!(await deps.isEnabledForUser(claim.userId))) {
-      const now = new Date();
-      await postponeDueChats(
-        claim.id,
-        now,
-        new Date(now.getTime() + FLAG_OFF_DELAY_MS)
-      );
-      report("flag_off");
-      return;
-    }
-    const memory = await getMemoryById(claim.id);
-    if (!memory?.isEnabled) {
-      await clearDueChats(claim.id, new Date());
-      report("disabled");
       return;
     }
 

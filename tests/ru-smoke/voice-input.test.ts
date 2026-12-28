@@ -48,17 +48,7 @@ test.describe("voice dictation (browser -> AI Gateway socket, via our front or d
 
     await openNewChat(page);
     const voiceButton = page.getByTestId("voice-button");
-    const isVoiceAvailable = await voiceButton
-      .waitFor({ state: "visible", timeout: VOICE_BUTTON_WAIT_MS })
-      .then(() => true)
-      .catch(() => false);
-    if (!isVoiceAvailable) {
-      testInfo.annotations.push({
-        type: "voice-disabled",
-        description: "isVoiceInputEnabled is off for this account",
-      });
-    }
-    test.skip(!isVoiceAvailable, "isVoiceInputEnabled is off for this account");
+    await expect(voiceButton).toBeVisible({ timeout: VOICE_BUTTON_WAIT_MS });
 
     const recordingBar = page.getByTestId("voice-recording-bar");
     const liveText = page.getByTestId("voice-live-text");

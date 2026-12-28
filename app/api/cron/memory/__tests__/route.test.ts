@@ -3,9 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/cron/memory/route";
 import { runMemoryPasses } from "@/server/modules/memory/run-memory-passes";
 
-vi.mock("@/server/http/is-memory-enabled", () => ({
-  isMemoryEnabledForUser: vi.fn(),
-}));
 vi.mock("@/server/http/rate-limit", () => ({
   checkMemoryPassRateLimit: vi.fn(),
 }));

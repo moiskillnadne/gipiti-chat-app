@@ -21,7 +21,6 @@ export const scene = async (): Promise<Scene> => {
 };
 
 export const deps = {
-  isEnabledForUser: vi.fn(async () => true),
   checkPassLimit: vi.fn<PassDeps["checkPassLimit"]>(),
   extract: vi.fn<PassDeps["extract"]>(),
 };

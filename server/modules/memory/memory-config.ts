@@ -37,8 +37,6 @@ export const RETRY_DELAYS_MS = [10, 20, 40, 80].map(
 export const PASSES_PER_USER_PER_DAY = 30;
 /** Retry when the daily limit cannot be checked: nobody waits for a pass. */
 export const LIMITER_RETRY_MS = 60 * 60_000;
-/** Due chats of a user with the flag off, or unreadable, wait this long. */
-export const FLAG_OFF_DELAY_MS = 6 * 60 * 60_000;
 
 /** One extraction: a slow model may not hold up the other passes. */
 export const MODEL_CALL_TIMEOUT_MS = 60_000;

@@ -63,39 +63,11 @@ export const isTopupAltPaymentsEnabled = flag<boolean, UserEntities>({
   adapter: vercelAdapter(),
 });
 
-export const isVoiceInputEnabled = flag<boolean, UserEntities>({
-  key: "isVoiceInputEnabled",
-  description:
-    "Controls whether live voice dictation is available in the composer",
-  // Fail closed: allowlist the owner first, then roll out.
-  defaultValue: false,
-  options: [
-    { value: false, label: "Off" },
-    { value: true, label: "On" },
-  ],
-  identify: identifyUser,
-  adapter: vercelAdapter(),
-});
-
 export const isIntegrationsEnabled = flag<boolean, UserEntities>({
   key: "isIntegrationsEnabled",
   description:
     "Controls whether Gmail, Google Calendar and Linear can be connected",
   // Fail closed: allowlist the owner first, then roll out.
-  defaultValue: false,
-  options: [
-    { value: false, label: "Off" },
-    { value: true, label: "On" },
-  ],
-  identify: identifyUser,
-  adapter: vercelAdapter(),
-});
-
-export const isMemoryEnabled = flag<boolean, UserEntities>({
-  key: "isMemoryEnabled",
-  description:
-    "Controls whether GIPITI reads ordinary and project chats into memory",
-  // Fail closed: nothing is read until the owner allowlists a user.
   defaultValue: false,
   options: [
     { value: false, label: "Off" },

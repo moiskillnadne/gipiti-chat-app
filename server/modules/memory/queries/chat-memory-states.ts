@@ -92,12 +92,3 @@ export const clearDueChats = async (
     .set({ dueAt: null })
     .where(isDueBy(memoryId, now));
 };
-
-/** What is due now waits until `dueAt`; nothing counts as a failure. */
-export const postponeDueChats = async (
-  memoryId: string,
-  now: Date,
-  dueAt: Date
-): Promise<void> => {
-  await db.update(chatMemoryState).set({ dueAt }).where(isDueBy(memoryId, now));
-};
