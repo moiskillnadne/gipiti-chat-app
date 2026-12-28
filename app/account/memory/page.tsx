@@ -8,7 +8,6 @@ import { isValidUUID } from "@/lib/utils";
 import { requireAccountAccess } from "../_lib/require-account-access";
 import { MemoryView } from "./_components/memory-view";
 import { ProjectListView } from "./_components/project-list-view";
-import { checkMemoryFlag } from "./_lib/check-memory-flag";
 import { loadMemoryPageData } from "./_lib/load-memory-page-data";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -28,10 +27,6 @@ export default async function AccountMemoryPage({
   searchParams,
 }: AccountMemoryPageProps) {
   await requireAccountAccess();
-  if (!(await checkMemoryFlag())) {
-    notFound();
-  }
-
   const selection = readMemorySelection(await searchParams);
   if (
     !selection ||

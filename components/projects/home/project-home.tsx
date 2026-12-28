@@ -38,7 +38,6 @@ type ProjectHomeProps = {
   initialFiles: ProjectFileDto[];
   /** Null while memory is off for the user. */
   initialMemory: MemoryDto | null;
-  isVoiceInputEnabled: boolean;
 };
 
 /** The project page: its chats, instructions and files. */
@@ -46,7 +45,6 @@ export function ProjectHome({
   initialProject,
   initialFiles,
   initialMemory,
-  isVoiceInputEnabled,
 }: ProjectHomeProps) {
   const router = useRouter();
   const project = useLiveProject(initialProject);
@@ -109,11 +107,7 @@ export function ProjectHome({
               <div className="max-md:-mx-2 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:order-last max-md:mt-auto max-md:bg-paper max-md:pt-2 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 <MediaModelNotice />
                 {chatId ? (
-                  <ProjectComposer
-                    chatId={chatId}
-                    isVoiceInputEnabled={isVoiceInputEnabled}
-                    project={project}
-                  />
+                  <ProjectComposer chatId={chatId} project={project} />
                 ) : (
                   <div className="h-[104px]" />
                 )}

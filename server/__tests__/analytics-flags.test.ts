@@ -4,9 +4,7 @@ import { readAnalyticsFlags } from "@/server/analytics-flags";
 const flagMocks = vi.hoisted(() => ({
   isApiKeysEnabled: vi.fn(),
   isIntegrationsEnabled: vi.fn(),
-  isMemoryEnabled: vi.fn(),
   isTopupAltPaymentsEnabled: vi.fn(),
-  isVoiceInputEnabled: vi.fn(),
 }));
 
 vi.mock("@/server/flags", () => flagMocks);
@@ -16,9 +14,7 @@ describe("readAnalyticsFlags", () => {
     vi.spyOn(console, "error").mockReturnValue(undefined);
     flagMocks.isApiKeysEnabled.mockResolvedValue(true);
     flagMocks.isIntegrationsEnabled.mockResolvedValue(false);
-    flagMocks.isMemoryEnabled.mockResolvedValue(true);
     flagMocks.isTopupAltPaymentsEnabled.mockResolvedValue(false);
-    flagMocks.isVoiceInputEnabled.mockResolvedValue(true);
   });
 
   it("returns every user-targeted flag by name", async () => {
@@ -27,9 +23,7 @@ describe("readAnalyticsFlags", () => {
     expect(flags).toEqual({
       isApiKeysEnabled: true,
       isIntegrationsEnabled: false,
-      isMemoryEnabled: true,
       isTopupAltPaymentsEnabled: false,
-      isVoiceInputEnabled: true,
     });
   });
 
@@ -41,8 +35,6 @@ describe("readAnalyticsFlags", () => {
     expect(flags).toEqual({
       isApiKeysEnabled: true,
       isIntegrationsEnabled: false,
-      isMemoryEnabled: true,
-      isVoiceInputEnabled: true,
     });
     expect(console.error).toHaveBeenCalledWith(
       "[analytics] Could not evaluate the isTopupAltPaymentsEnabled flag",

@@ -1,5 +1,4 @@
 import { withCron } from "@/server/cron/with-cron";
-import { isMemoryEnabledForUser } from "@/server/http/is-memory-enabled";
 import { checkMemoryPassRateLimit } from "@/server/http/rate-limit";
 import { extractMemory } from "@/server/modules/memory/extract-memory";
 import { describeError } from "@/server/modules/memory/log-pass";
@@ -15,7 +14,6 @@ export const GET = withCron({
   describeFailure: describeError,
   run: () =>
     runMemoryPasses({
-      isEnabledForUser: isMemoryEnabledForUser,
       checkPassLimit: checkMemoryPassRateLimit,
       extract: extractMemory,
     }),

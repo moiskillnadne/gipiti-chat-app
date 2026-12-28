@@ -1,7 +1,6 @@
 import { requireAuth } from "@/server/api/_kit/middleware";
 import { MAX_VOICE_AUDIO_BYTES } from "@/server/api/v1/_schemas/voice-session";
 import { v1 } from "@/server/api/v1/implementer";
-import { isVoiceInputEnabled } from "@/server/flags";
 import { isFromTrustedProxy } from "@/server/http/client-ip";
 import { finishVoiceSession } from "@/server/modules/voice/finish-voice-session";
 import { startVoiceSession } from "@/server/modules/voice/start-voice-session";
@@ -21,10 +20,6 @@ export const voiceSessionsRouter = {
       const country = readCountry(context.request);
       const result = await startVoiceSession({
         userId,
-        // Evaluated for this user explicitly: a bearer caller has no cookie.
-        isVoiceInputEnabled: await isVoiceInputEnabled.run({
-          identify: { user: { id: userId } },
-        }),
         isBehindProxy: isFromTrustedProxy(context.request.headers),
       });
 

@@ -11,10 +11,7 @@ type ComparedProps = {
 };
 
 /**
- * What re-renders the composer. `isVoiceInputEnabled` is not compared: the
- * server component reads the flag once per page render, so it is the same for
- * the life of the composer (a flag change arrives with a navigation that
- * remounts it).
+ * What re-renders the composer.
  */
 export const areComposerPropsEqual = (
   prevProps: ComparedProps,

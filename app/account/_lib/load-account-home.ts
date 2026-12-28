@@ -31,7 +31,7 @@ export type AccountHomeData = BalanceSummary & {
   isQuizCompleted: boolean;
   apiKeys: ApiCardData | null;
   spending: SectionValue | null;
-  memory: MemoryRowData | null;
+  memory: MemoryRowData;
   integrations: IntegrationsRowData | null;
   hasAlternativePaymentMethods: boolean;
 };

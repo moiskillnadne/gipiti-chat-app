@@ -1,7 +1,6 @@
 import { requireAuth } from "@/server/api/_kit/middleware";
 import { toMemoryDto, toMemoryFactDto } from "@/server/api/v1/_mappers/memory";
 import { v1 } from "@/server/api/v1/implementer";
-import { isMemoryEnabledForUser } from "@/server/http/is-memory-enabled";
 import { addFact } from "@/server/modules/memory/add-fact";
 import { clearMemory } from "@/server/modules/memory/clear-memory";
 import { deleteFact } from "@/server/modules/memory/delete-fact";
@@ -10,28 +9,19 @@ import { listMemories } from "@/server/modules/memory/list-memories";
 import { setMemoryEnabledForUser } from "@/server/modules/memory/set-memory-enabled-for-user";
 import { updateFact } from "@/server/modules/memory/update-fact";
 
-const UNAVAILABLE = { data: { reason: "memory_unavailable" } };
-
 /** Postgres writes a uuid in lower case; a client may send it in upper case. */
 const toProjectId = (projectId: string | null | undefined): string | null =>
   projectId?.toLowerCase() ?? null;
 
 export const memoryRouter = {
-  list: v1.memory.list.use(requireAuth).handler(async ({ context, errors }) => {
-    const { userId } = context.principal;
-    if (!(await isMemoryEnabledForUser(userId))) {
-      throw errors.FORBIDDEN(UNAVAILABLE);
-    }
-    return listMemories(userId);
-  }),
+  list: v1.memory.list
+    .use(requireAuth)
+    .handler(({ context }) => listMemories(context.principal.userId)),
 
   get: v1.memory.get
     .use(requireAuth)
     .handler(async ({ input, context, errors }) => {
       const { userId } = context.principal;
-      if (!(await isMemoryEnabledForUser(userId))) {
-        throw errors.FORBIDDEN(UNAVAILABLE);
-      }
       const result = await getMemory({
         userId,
         projectId: toProjectId(input.projectId),
@@ -46,9 +36,6 @@ export const memoryRouter = {
     .use(requireAuth)
     .handler(async ({ input, context, errors }) => {
       const { userId } = context.principal;
-      if (!(await isMemoryEnabledForUser(userId))) {
-        throw errors.FORBIDDEN(UNAVAILABLE);
-      }
       const result = await setMemoryEnabledForUser(
         { userId, projectId: toProjectId(input.query?.projectId) },
         input.body.isEnabled
@@ -63,9 +50,6 @@ export const memoryRouter = {
     .use(requireAuth)
     .handler(async ({ input, context, errors }) => {
       const { userId } = context.principal;
-      if (!(await isMemoryEnabledForUser(userId))) {
-        throw errors.FORBIDDEN(UNAVAILABLE);
-      }
       const result = await clearMemory({
         userId,
         projectId: toProjectId(input.query.projectId),
@@ -80,9 +64,6 @@ export const memoryRouter = {
       .use(requireAuth)
       .handler(async ({ input, context, errors }) => {
         const { userId } = context.principal;
-        if (!(await isMemoryEnabledForUser(userId))) {
-          throw errors.FORBIDDEN(UNAVAILABLE);
-        }
         // The body says where the fact goes; a query would be ignored.
         if (new URL(context.request.url).search !== "") {
           throw errors.BAD_REQUEST({ data: { reason: "unexpected_query" } });
@@ -116,9 +97,6 @@ export const memoryRouter = {
       .use(requireAuth)
       .handler(async ({ input, context, errors }) => {
         const { userId } = context.principal;
-        if (!(await isMemoryEnabledForUser(userId))) {
-          throw errors.FORBIDDEN(UNAVAILABLE);
-        }
         const result = await updateFact({
           userId,
           ...input,
@@ -152,9 +130,6 @@ export const memoryRouter = {
       .use(requireAuth)
       .handler(async ({ input, context, errors }) => {
         const { userId } = context.principal;
-        if (!(await isMemoryEnabledForUser(userId))) {
-          throw errors.FORBIDDEN(UNAVAILABLE);
-        }
         const result = await deleteFact({ userId, factId: input.factId });
         if (result.status === "fact_not_found") {
           throw errors.NOT_FOUND();

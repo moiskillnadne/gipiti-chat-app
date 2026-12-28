@@ -41,8 +41,7 @@ export type AccountSectionContext = {
   /** Null when API keys are not on for this user. */
   apiKeys: ApiCardData | null;
   spending: SectionValue | null;
-  /** Null when memory is not on for this user. */
-  memory: MemoryRowData | null;
+  memory: MemoryRowData;
   /** Null when integrations are not on for this user. */
   integrations: IntegrationsRowData | null;
   now: Date;
@@ -136,7 +135,7 @@ const memoryValue = ({
   memory,
   t,
 }: AccountSectionContext): SectionValue | null => {
-  const memories = memory?.memories;
+  const { memories } = memory;
   if (!memories) {
     return null;
   }
@@ -221,7 +220,7 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
     icon: Brain,
     group: 2,
     href: () => "/account/memory",
-    isAvailable: ({ memory }) => memory !== null,
+    isAvailable: () => true,
     value: memoryValue,
   },
   {

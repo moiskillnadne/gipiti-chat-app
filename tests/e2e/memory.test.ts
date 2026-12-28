@@ -4,14 +4,12 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { genSaltSync, hashSync } from "bcrypt-ts";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { encryptOverrides } from "flags";
 import postgres from "postgres";
 import { chat, memory, memoryFact, project, user } from "@/server/db/schema";
 import { TIMEOUTS } from "../fixtures";
 import { LoginPage } from "../pages/auth";
 
 const CHAT_URL_REGEX = /\/chat/;
-const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 const SEED_PASSWORD = "TestPassword123!";
 const PROJECT_NAME = "E2E курсовая";
 const PROJECT_LINK_REGEX = /E2E курсовая/;
@@ -111,23 +109,14 @@ const readFacts = (
       .map((row) => row.text);
   });
 
-const signIn = async (
-  page: Page,
-  email: string,
-  { isMemoryEnabled }: { isMemoryEnabled: boolean }
-): Promise<void> => {
+const signIn = async (page: Page, email: string): Promise<void> => {
   const loginPage = new LoginPage(page);
   await loginPage.goto();
   await loginPage.login(email, SEED_PASSWORD);
   await page.waitForURL(CHAT_URL_REGEX, { timeout: TIMEOUTS.formSubmission });
-  const override = await encryptOverrides(
-    { isMemoryEnabled },
-    process.env.FLAGS_SECRET
-  );
-  await page.context().addCookies([
-    { name: FLAG_COOKIE_NAME, value: override, url: page.url() },
-    { name: "sidebar_state", value: "true", url: page.url() },
-  ]);
+  await page
+    .context()
+    .addCookies([{ name: "sidebar_state", value: "true", url: page.url() }]);
 };
 
 /** The section itself, without the account's column or the sidebar. */
@@ -188,7 +177,7 @@ for (const screen of SCREENS) {
     }) => {
       const { email, userId, projectId } = seeded;
       await seedProjectFact(seeded);
-      await signIn(page, email, { isMemoryEnabled: true });
+      await signIn(page, email);
       await page.goto("/account/memory");
 
       // The account memory opens at once.
@@ -310,7 +299,7 @@ for (const screen of SCREENS) {
       page,
     }) => {
       const { email } = seeded;
-      await signIn(page, email, { isMemoryEnabled: true });
+      await signIn(page, email);
       await page.goto("/account/memory");
       await expect(factButton(page, COURSE)).toBeVisible();
       await expect(
@@ -328,7 +317,7 @@ for (const screen of SCREENS) {
     }) => {
       const { email, userId, projectId } = seeded;
       await seedProjectFact(seeded);
-      await signIn(page, email, { isMemoryEnabled: true });
+      await signIn(page, email);
       await page.goto(`/account/memory?project=${projectId}`);
       const deletes: string[] = [];
       page.on("request", (request) => {
@@ -352,7 +341,7 @@ for (const screen of SCREENS) {
 
     test("keeps a long word inside the page", async ({ page }) => {
       const { email } = seeded;
-      await signIn(page, email, { isMemoryEnabled: true });
+      await signIn(page, email);
       await page.goto("/account/memory");
 
       await addFact(page, "Ы".repeat(200));
@@ -371,7 +360,7 @@ for (const screen of SCREENS) {
 
     test("a closed page still forgets", async ({ page }) => {
       const { email, userId } = seeded;
-      await signIn(page, email, { isMemoryEnabled: true });
+      await signIn(page, email);
       await page.goto("/account/memory");
 
       await forget(page, COURSE);
@@ -384,7 +373,7 @@ for (const screen of SCREENS) {
       page,
     }) => {
       const { email, projectId } = seeded;
-      await signIn(page, email, { isMemoryEnabled: true });
+      await signIn(page, email);
       await page.goto(`/projects/${projectId}`);
 
       await page.getByTestId(isPhone ? "memory-tile" : "memory-card").click();
@@ -416,7 +405,7 @@ for (const screen of SCREENS) {
           lastMessageAt: new Date(),
         })
       );
-      await signIn(page, email, { isMemoryEnabled: true });
+      await signIn(page, email);
       await page.goto("/chat");
       // The desktop sidebar starts open here.
       if (isPhone) {
@@ -438,7 +427,7 @@ for (const screen of SCREENS) {
       page,
     }) => {
       const { email } = seeded;
-      await signIn(page, email, { isMemoryEnabled: true });
+      await signIn(page, email);
       await page.goto("/account/memory");
       const forgetButton = content(page).getByRole("button", {
         name: `Забыть: ${COURSE}`,
@@ -472,21 +461,6 @@ for (const screen of SCREENS) {
       await save(page);
       await expect(factButton(page, EDITED)).toBeFocused();
     });
-
-    test("is not there while the flag is off", async ({ page }) => {
-      const { email, projectId } = seeded;
-      await signIn(page, email, { isMemoryEnabled: false });
-
-      const response = await page.goto("/account/memory");
-      expect(response?.status()).toBe(404);
-
-      await page.goto(`/projects/${projectId}`);
-      await expect(page.getByTestId("files-tile")).toBeAttached();
-      await expect(page.getByTestId("memory-tile")).toHaveCount(0);
-      await expect(
-        page.getByRole("link", { name: "Память", exact: true })
-      ).toHaveCount(0);
-    });
   });
 }
 
@@ -503,7 +477,7 @@ test.describe("Memory screen, what can go wrong", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test.beforeEach(async ({ page }) => {
-    await signIn(page, seeded.email, { isMemoryEnabled: true });
+    await signIn(page, seeded.email);
     await page.goto("/account/memory");
     await expect(factButton(page, COURSE)).toBeVisible();
   });

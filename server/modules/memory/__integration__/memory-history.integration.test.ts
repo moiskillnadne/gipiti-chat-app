@@ -34,8 +34,6 @@ import {
   seedMessageText,
 } from "./seed-memory-data";
 
-const scheduleDeps = { isEnabledForUser: async () => true };
-
 const silence = (): void => {
   // The log lines are not the subject here.
 };
@@ -88,7 +86,7 @@ describe("what a pass reads", () => {
     const messageAt = new Date(Date.now() + 5);
     const after = "Written after: the thesis is defended in the month of June";
     await say(seeded, after, messageAt);
-    await scheduleMessagePass({ ...seeded, messageAt }, scheduleDeps);
+    await scheduleMessagePass({ ...seeded, messageAt });
     await makeDue(seeded.chatId);
 
     await pass(seeded, undefined, modelAnswer([]));
@@ -104,10 +102,10 @@ describe("what a pass reads", () => {
     const otherProjectId = await seedProject({ userId });
 
     await moveChat({ userId, chatId, projectId: otherProjectId });
-    await scheduleMovedChatPass({ userId, chatId }, scheduleDeps);
+    await scheduleMovedChatPass({ userId, chatId });
     await say(seeded, ELSEWHERE);
     await moveChat({ userId, chatId, projectId });
-    await scheduleMovedChatPass({ userId, chatId }, scheduleDeps);
+    await scheduleMovedChatPass({ userId, chatId });
     await say(seeded, BACK, new Date(Date.now() + 5));
     await db.execute(
       sql`UPDATE "ChatMemoryState" SET "due_at" = NULL

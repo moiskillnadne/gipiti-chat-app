@@ -19,17 +19,15 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useNewChat } from "@/components/use-new-chat";
-import { MemoryFlagProvider } from "@/contexts/memory-flag-context";
 import { useTranslations } from "@/lib/i18n/translate";
 
 type AppSidebarProps = {
   user: User | undefined;
-  /** Both come from the server: the footer link and the memory flag's loader. */
+  /** The footer link, rendered on the server. */
   userNav: ReactNode;
-  memoryFlag?: ReactNode;
 };
 
-export function AppSidebar({ user, userNav, memoryFlag }: AppSidebarProps) {
+export function AppSidebar({ user, userNav }: AppSidebarProps) {
   const t = useTranslations("chat.sidebar");
   const tProjects = useTranslations("projects");
   const tPrompts = useTranslations("promptLibrary");
@@ -38,69 +36,66 @@ export function AppSidebar({ user, userNav, memoryFlag }: AppSidebarProps) {
   const openNewChat = useNewChat();
 
   return (
-    <MemoryFlagProvider>
-      {user ? memoryFlag : null}
-      <Sidebar className="group-data-[side=left]:border-r-0">
-        <SidebarHeader className="px-3 pt-4 pb-2">
-          <div className="flex items-center justify-between">
-            <Link
-              className="flex items-center"
-              href="/"
+    <Sidebar className="group-data-[side=left]:border-r-0">
+      <SidebarHeader className="px-3 pt-4 pb-2">
+        <div className="flex items-center justify-between">
+          <Link
+            className="flex items-center"
+            href="/"
+            onClick={() => {
+              setOpenMobile(false);
+            }}
+          >
+            <span className="cursor-pointer rounded-sm px-2 py-0.5 font-medium text-ink text-lg tracking-tight hover:bg-paper-3">
+              GIPITI
+            </span>
+          </Link>
+        </div>
+      </SidebarHeader>
+
+      <div className="px-3 pb-2">
+        <SidebarMenuButton
+          className="mb-3 h-10 gap-2.5 rounded-md border border-rule bg-card px-3 font-medium text-[14px] shadow-sm hover:border-rule-strong hover:bg-card"
+          onClick={openNewChat}
+        >
+          <PlusIcon size={16} />
+          <span>{t("newChat")}</span>
+        </SidebarMenuButton>
+
+        <SidebarMenu className="gap-px">
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              className="h-9 gap-2.5 rounded-sm px-3 text-[13px] text-ink-2 hover:bg-paper-3 hover:text-ink"
               onClick={() => {
                 setOpenMobile(false);
+                router.push("/projects");
               }}
             >
-              <span className="cursor-pointer rounded-sm px-2 py-0.5 font-medium text-ink text-lg tracking-tight hover:bg-paper-3">
-                GIPITI
-              </span>
-            </Link>
-          </div>
-        </SidebarHeader>
+              <FolderIcon size={14} />
+              <span>{tProjects("title")}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              className="h-9 gap-2.5 rounded-sm px-3 text-[13px] text-ink-2 hover:bg-paper-3 hover:text-ink"
+              onClick={() => {
+                setOpenMobile(false);
+                router.push("/prompts");
+              }}
+            >
+              <Library className="size-3.5" />
+              <span>{tPrompts("managePrompts")}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </div>
 
-        <div className="px-3 pb-2">
-          <SidebarMenuButton
-            className="mb-3 h-10 gap-2.5 rounded-md border border-rule bg-card px-3 font-medium text-[14px] shadow-sm hover:border-rule-strong hover:bg-card"
-            onClick={openNewChat}
-          >
-            <PlusIcon size={16} />
-            <span>{t("newChat")}</span>
-          </SidebarMenuButton>
+      <SidebarContent className="px-3">
+        {user ? <SidebarProjects /> : null}
+        <SidebarHistory user={user} />
+      </SidebarContent>
 
-          <SidebarMenu className="gap-px">
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                className="h-9 gap-2.5 rounded-sm px-3 text-[13px] text-ink-2 hover:bg-paper-3 hover:text-ink"
-                onClick={() => {
-                  setOpenMobile(false);
-                  router.push("/projects");
-                }}
-              >
-                <FolderIcon size={14} />
-                <span>{tProjects("title")}</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                className="h-9 gap-2.5 rounded-sm px-3 text-[13px] text-ink-2 hover:bg-paper-3 hover:text-ink"
-                onClick={() => {
-                  setOpenMobile(false);
-                  router.push("/prompts");
-                }}
-              >
-                <Library className="size-3.5" />
-                <span>{tPrompts("managePrompts")}</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </div>
-
-        <SidebarContent className="px-3">
-          {user ? <SidebarProjects /> : null}
-          <SidebarHistory user={user} />
-        </SidebarContent>
-
-        <SidebarFooter className="p-0">{user ? userNav : null}</SidebarFooter>
-      </Sidebar>
-    </MemoryFlagProvider>
+      <SidebarFooter className="p-0">{user ? userNav : null}</SidebarFooter>
+    </Sidebar>
   );
 }

@@ -26,7 +26,7 @@ import {
 const MEMORY_TAGS = ["memory"];
 
 const NOTE =
-  "403 `memory_unavailable` while the feature is off for the account. 404 when there is no such project or fact, which is also the answer for one of another account.";
+  "404 when there is no such project or fact, which is also the answer for one of another account.";
 
 const WRITE_NOTE =
   "400 `invalid_text` when the text is empty or longer than 240 characters after normalising. 409 `fact_exists` when the memory already holds the same text (letter case, spacing, quote marks and `ё` aside), 409 `memory_full` (with `data.limit`) when it has no room.";
@@ -40,7 +40,7 @@ export const memoryContract = {
       spec: callerAccess("required"),
       summary: "The user's memories with their sizes",
       description:
-        "The account memory and one entry per project that is not archived, in the order of `GET /projects`. 403 `memory_unavailable` while the feature is off for the account.",
+        "The account memory and one entry per project that is not archived, in the order of `GET /projects`.",
       tags: MEMORY_TAGS,
     })
     .output(memoryListSchema),

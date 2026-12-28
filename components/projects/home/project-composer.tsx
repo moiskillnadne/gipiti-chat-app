@@ -18,7 +18,6 @@ import { ProjectComposerScope } from "./project-composer-scope";
 type ProjectComposerProps = {
   project: ProjectDto;
   chatId: string;
-  isVoiceInputEnabled: boolean;
 };
 
 const ignoreStop = (): void => {
@@ -26,11 +25,7 @@ const ignoreStop = (): void => {
 };
 
 /** The chat composer, whose send opens a new chat of the project. */
-export function ProjectComposer({
-  project,
-  chatId,
-  isVoiceInputEnabled,
-}: ProjectComposerProps) {
+export function ProjectComposer({ project, chatId }: ProjectComposerProps) {
   const t = useTranslations("projects.home");
   const tChat = useTranslations("chat");
   const router = useRouter();
@@ -88,7 +83,6 @@ export function ProjectComposer({
             attachments={attachments}
             chatId={chatId}
             input={input}
-            isVoiceInputEnabled={isVoiceInputEnabled}
             onSelectModel={onSelectModel}
             sendMessage={send}
             setAttachments={setAttachments}

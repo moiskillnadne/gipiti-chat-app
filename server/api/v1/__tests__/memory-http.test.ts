@@ -13,18 +13,13 @@ import { setMemoryEnabledForUser } from "@/server/modules/memory/set-memory-enab
 import { updateFact } from "@/server/modules/memory/update-fact";
 
 // The handler, the router, the middlewares, the schemas and the mappers are
-// real. The memory services, the flag and what reaches outside the process are
-// replaced.
-const isFlagOn = vi.hoisted(() => vi.fn());
+// real. The memory services and what reaches outside the process are replaced.
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/db/connection", () => ({ db: {} }));
 vi.mock("@/server/flags", () => ({ isSignupEnabled: vi.fn() }));
 vi.mock("@/server/modules/email/send-api-key-created", () => ({
   sendApiKeyCreatedEmail: vi.fn(),
-}));
-vi.mock("@/server/http/is-memory-enabled", () => ({
-  isMemoryEnabledForUser: isFlagOn,
 }));
 vi.mock("@/server/modules/auth/cookie-session", () => ({
   getCookieSessionUserId: vi.fn(),
@@ -123,7 +118,6 @@ const call = (
 
 beforeEach(() => {
   vi.clearAllMocks();
-  isFlagOn.mockResolvedValue(true);
   vi.mocked(getCookieSessionUserId).mockResolvedValue(null);
   vi.mocked(resolveBearerSession).mockImplementation(async (token) =>
     token === ACCESS_TOKEN ? { userId: USER_ID, sessionId: "session" } : null
@@ -155,16 +149,6 @@ const ENDPOINTS: Endpoint[] = [
   ["clear", "DELETE", "/memory/facts?confirm=true"],
 ];
 
-const SERVICES = [
-  listMemories,
-  getMemory,
-  setMemoryEnabledForUser,
-  addFact,
-  updateFact,
-  deleteFact,
-  clearMemory,
-];
-
 describe("every memory endpoint", () => {
   it.each(ENDPOINTS)(
     "%s answers 401 to an anonymous caller",
@@ -172,25 +156,6 @@ describe("every memory endpoint", () => {
       const response = await call(method, path, { headers: {}, body });
 
       expect(response.status).toBe(401);
-    }
-  );
-
-  it.each(ENDPOINTS)(
-    "%s answers 403 memory_unavailable with the flag off",
-    async (_name, method, path, body) => {
-      isFlagOn.mockResolvedValue(false);
-
-      const response = await call(method, path, { body });
-
-      expect(response.status).toBe(403);
-      expect(await response.json()).toMatchObject({
-        code: "FORBIDDEN",
-        data: { reason: "memory_unavailable" },
-      });
-      expect(isFlagOn).toHaveBeenCalledWith(USER_ID);
-      for (const service of SERVICES) {
-        expect(service).not.toHaveBeenCalled();
-      }
     }
   );
 

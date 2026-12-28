@@ -80,7 +80,6 @@ beforeEach(() => {
 const start = ({ isBehindProxy = false }: { isBehindProxy?: boolean } = {}) =>
   startVoiceSession({
     userId: USER_ID,
-    isVoiceInputEnabled: true,
     isBehindProxy,
     now: NOW,
   });
@@ -202,20 +201,6 @@ describe("startVoiceSession", () => {
     // Assert
     expect(result).toEqual({ status: "rate_limited", retryAfterSeconds: 42 });
     expect(getRateLimitResetSeconds).toHaveBeenCalledWith(1);
-    expect(isUserEmailVerified).not.toHaveBeenCalled();
-  });
-
-  it("refuses when the flag is off, before reading the database", async () => {
-    // Act
-    const result = await startVoiceSession({
-      userId: USER_ID,
-      isVoiceInputEnabled: false,
-      isBehindProxy: false,
-      now: NOW,
-    });
-
-    // Assert
-    expect(result).toEqual({ status: "voice_unavailable" });
     expect(isUserEmailVerified).not.toHaveBeenCalled();
   });
 

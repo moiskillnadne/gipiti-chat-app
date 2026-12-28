@@ -33,11 +33,10 @@ const QUERY = "?from=chat&tag=a&tag=b";
 
 const setFlags = async (
   page: Page,
-  isMemoryEnabled = false,
   isIntegrationsEnabled = false
 ): Promise<void> => {
   const value = await encryptOverrides(
-    { isApiKeysEnabled: true, isMemoryEnabled, isIntegrationsEnabled },
+    { isApiKeysEnabled: true, isIntegrationsEnabled },
     process.env.FLAGS_SECRET
   );
   await page
@@ -294,7 +293,7 @@ test.describe("The account area: old addresses and the sidebar", () => {
   }) => {
     await seed();
     await signIn(page, email);
-    await setFlags(page, true, true);
+    await setFlags(page, true);
     await page.goto("/chat");
     await openSidebar(page);
 
@@ -315,7 +314,7 @@ test.describe("The account area: old addresses and the sidebar", () => {
   }) => {
     await seed();
     await signIn(page, email);
-    await setFlags(page, true, true);
+    await setFlags(page, true);
 
     for (const path of ["/memory", "/integrations"]) {
       await page.goto(`${path}?from=chat`);
@@ -347,7 +346,7 @@ test.describe("The account area: old addresses and the sidebar", () => {
     expect(`${target.pathname}${target.search}`).toBe(`/account${path}`);
 
     await signIn(page, email);
-    await setFlags(page, true);
+    await setFlags(page);
     await page.goto(path);
 
     const address = new URL(page.url());
@@ -373,7 +372,7 @@ test.describe("The account area: old addresses and the sidebar", () => {
       );
     });
     await signIn(page, email);
-    await setFlags(page, true);
+    await setFlags(page);
     await page.goto("/account");
 
     const row = page.getByRole("navigation").getByRole("link", {

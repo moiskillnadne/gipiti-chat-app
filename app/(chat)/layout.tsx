@@ -2,7 +2,6 @@ import { cookies, headers } from "next/headers";
 import { SessionProvider } from "next-auth/react";
 import { Suspense } from "react";
 import { AnalyticsIdentityLoader } from "@/app/_components/analytics-identity-loader";
-import { MemoryFlagLoader } from "@/app/_components/memory-flag-loader";
 import { SidebarAccountLink } from "@/app/account/_components/sidebar-account-link";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -51,11 +50,6 @@ export default async function Layout({
               <WebSearchProvider initialEnabled={initialWebSearchEnabled}>
                 <SidebarProvider defaultOpen={!isCollapsed}>
                   <AppSidebar
-                    memoryFlag={
-                      <Suspense fallback={null}>
-                        <MemoryFlagLoader />
-                      </Suspense>
-                    }
                     user={session?.user}
                     userNav={
                       session?.user ? (

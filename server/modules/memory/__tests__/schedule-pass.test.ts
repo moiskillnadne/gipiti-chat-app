@@ -13,20 +13,20 @@ vi.mock("@/server/modules/memory/queries/memories", () => ({
   ensureMemory: vi.fn(),
 }));
 
-const isEnabledForUser = vi.fn<(userId: string) => Promise<boolean>>();
 const messageAt = new Date("2026-12-26T12:00:00Z");
 
 const schedule = (projectId: string | null) =>
-  scheduleMessagePass(
-    { userId: "user-1", chatId: "chat-1", projectId, messageAt },
-    { isEnabledForUser }
-  );
+  scheduleMessagePass({
+    userId: "user-1",
+    chatId: "chat-1",
+    projectId,
+    messageAt,
+  });
 
 describe("scheduling a memory pass", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers({ now: messageAt });
-    isEnabledForUser.mockResolvedValue(true);
     vi.mocked(ensureMemory).mockResolvedValue({
       id: "memory-1",
       isEnabled: true,
@@ -63,15 +63,6 @@ describe("scheduling a memory pass", () => {
       projectId: null,
     });
     expect(upsertDueChat).toHaveBeenCalledOnce();
-  });
-
-  it("makes no rows while the flag is off", async () => {
-    isEnabledForUser.mockResolvedValue(false);
-
-    await schedule("project-1");
-
-    expect(ensureMemory).not.toHaveBeenCalled();
-    expect(upsertDueChat).not.toHaveBeenCalled();
   });
 
   it("schedules nothing while the memory is off", async () => {
