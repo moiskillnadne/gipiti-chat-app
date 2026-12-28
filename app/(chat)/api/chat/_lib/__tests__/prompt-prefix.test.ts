@@ -1,10 +1,32 @@
-import { asSchema, type Tool } from "ai";
+import { asSchema, generateText, stepCountIs, type Tool } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
 import type { Session } from "next-auth";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatMessage } from "@/lib/types";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/server/modules/billing/balance", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  chargeUsage: vi.fn(),
+}));
+vi.mock("@/lib/search/tavily-client", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  searchWithTavily: vi.fn(async () => ({
+    query: "news",
+    responseTime: 10,
+    cached: false,
+    results: [
+      {
+        title: "Заголовок",
+        url: "https://example.test/a",
+        content: "Текст статьи",
+        score: 0.9,
+        publishedDate: "2026-01-01",
+      },
+    ],
+  })),
+}));
 vi.mock("@/server/integrations/redis/client", () => ({
   getUpstashClient: () => memoryStore.redis,
 }));
@@ -375,6 +397,102 @@ describe("prompt prefix of chats with memory", () => {
       JSON.stringify(before.contextMessage)
     );
     expect(JSON.stringify(fresh.contextMessage)).toContain("chat A");
+  });
+});
+
+describe("prompt prefix of a chat with a web search", () => {
+  const answerWith = (content: unknown[], finishReason: string) =>
+    ({
+      content,
+      finishReason: { unified: finishReason, raw: finishReason },
+      usage: {
+        inputTokens: { total: 1 },
+        outputTokens: { total: 1 },
+      },
+      warnings: [],
+    }) as never;
+
+  const searchCall = {
+    type: "tool-call",
+    toolCallId: "call-1",
+    toolName: "webSearch",
+    input: JSON.stringify({ query: "news", maxResults: 5 }),
+  };
+
+  /** Run one turn; returns the prompt of each step as the provider got it. */
+  const runTurn = async (
+    uiMessages: ChatMessage[],
+    answers: ReturnType<typeof answerWith>[]
+  ) => {
+    let step = 0;
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => answers[step++],
+    });
+    const request = await buildFirstRequest(uiMessages);
+    const result = await generateText({
+      model,
+      system: request.system,
+      messages: request.messages,
+      tools: buildTools(),
+      stopWhen: stepCountIs(answers.length),
+    });
+    return {
+      prompts: model.doGenerateCalls.map((call) => call.prompt),
+      toolOutputs: result.steps.flatMap((s) =>
+        s.toolResults.map((toolResult) => toolResult.output)
+      ),
+    };
+  };
+
+  const toolMessageOf = (prompt: { role: string }[]): string =>
+    JSON.stringify(
+      (
+        prompt.find((message) => message.role === "tool") as unknown as {
+          content: { output: unknown }[];
+        }
+      ).content[0].output
+    );
+
+  it("replays a stored search as the live step sent it", async () => {
+    // Arrange: turn 1 searches, then answers.
+    const done = answerWith([{ type: "text", text: "Готово" }], "stop");
+    const turnOne = await runTurn(
+      [userMessage("u1", "Новости")],
+      [answerWith([searchCall], "tool-calls"), done]
+    );
+    const stored: ChatMessage = {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        { type: "step-start" },
+        {
+          type: "tool-webSearch",
+          toolCallId: "call-1",
+          state: "output-available",
+          input: { query: "news", maxResults: 5 },
+          // As the database gives it back.
+          output: JSON.parse(JSON.stringify(turnOne.toolOutputs[0])),
+        },
+        { type: "step-start" },
+        { type: "text", text: "Готово" },
+      ],
+    };
+
+    // Act
+    const turnTwo = await runTurn(
+      [userMessage("u1", "Новости"), stored, userMessage("u2", "Ещё")],
+      [done]
+    );
+
+    // Assert
+    const liveStep = turnOne.prompts[1];
+    const replay = turnTwo.prompts[0];
+    expect(toolMessageOf(replay)).toBe(toolMessageOf(liveStep));
+    expect(toolMessageOf(replay)).toContain('"type":"text"');
+    expect(toolMessageOf(replay)).not.toContain("score");
+    expect(
+      JSON.parse(JSON.stringify(replay.slice(0, liveStep.length)))
+    ).toEqual(JSON.parse(JSON.stringify(liveStep)));
   });
 });
 

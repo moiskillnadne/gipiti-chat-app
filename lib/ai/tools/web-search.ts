@@ -11,12 +11,15 @@ import {
   searchWithTavily,
 } from "@/lib/search/tavily-client";
 import { chargeUsage } from "@/server/modules/billing/balance";
+import { toLookupModelOutput } from "./lookup-model-output";
 import {
   reserveLookup,
   SEARCH_DISABLED,
   SEARCH_REFUSAL,
   type SearchGate,
 } from "./search-gate";
+
+const SEARCH_FAILED = "The search failed. Nothing was charged for it.";
 
 export const webSearch = ({
   session,
@@ -72,7 +75,9 @@ Formatting results in your reply:
         .default(5)
         .describe("Maximum number of results to return"),
     }),
-    execute: async ({ query, maxResults = 5 }) => {
+    // The result holds the text twice; the model gets the formatted copy.
+    toModelOutput: toLookupModelOutput,
+    execute: async ({ query, maxResults = 5 }, options) => {
       if (!isEnabled) {
         return SEARCH_DISABLED;
       }
@@ -90,11 +95,10 @@ Formatting results in your reply:
 
       try {
         // All searches run at basic depth
-        const searchResult = await searchWithTavily({
-          query,
-          searchDepth: "basic",
-          maxResults,
-        });
+        const searchResult = await searchWithTavily(
+          { query, searchDepth: "basic", maxResults },
+          options?.abortSignal
+        );
 
         // Charge the search's provider cost to the user's balance.
         await chargeUsage({
@@ -114,13 +118,13 @@ Formatting results in your reply:
           formattedResults: formatSearchResultsForLLM(searchResult),
         };
       } catch (error) {
+        // A stopped turn is not a failed search.
+        if (options?.abortSignal?.aborted) {
+          throw error;
+        }
         console.error("Web search error:", error);
-        return {
-          error:
-            error instanceof Error
-              ? error.message
-              : "An error occurred while searching",
-        };
+        // Never the error's own text: it may be a database's or a library's.
+        return { error: SEARCH_FAILED };
       } finally {
         reservation.settle(isSuccessful);
       }

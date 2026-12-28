@@ -3,7 +3,6 @@ import type { Session } from "next-auth";
 import { z } from "zod";
 import {
   EXTRACT_CHARS_PER_TOKEN,
-  EXTRACT_CONTENT_COPIES,
   SEARCH_COST_USD,
 } from "@/lib/billing/constants";
 import {
@@ -12,6 +11,7 @@ import {
 } from "@/lib/search/tavily-client";
 import { chargeUsage } from "@/server/modules/billing/balance";
 import { isOutboundUrlAllowed } from "../outbound-url-policy";
+import { toLookupModelOutput } from "./lookup-model-output";
 import { reserveLookup, SEARCH_REFUSAL, type SearchGate } from "./search-gate";
 
 /** The tool output when the chat holds private data; see `outbound-url-policy.ts`. */
@@ -20,6 +20,8 @@ const URL_REFUSAL = {
     "Not opened: this chat has data from the user's connected services, so only links the user typed can be opened. Nothing was requested or charged. If the page is needed, ask the user to send the link themselves.",
   results: [],
 };
+
+const EXTRACT_FAILED = "Reading the pages failed. Nothing was charged for it.";
 
 export const extractUrl = ({
   session,
@@ -58,15 +60,16 @@ Do NOT use this tool for:
         .default(5000)
         .describe("Maximum content length per URL in characters"),
     }),
-    execute: async ({ urls, maxContentLength = 5000 }) => {
+    // The result holds the text twice; the model gets the formatted copy.
+    toModelOutput: toLookupModelOutput,
+    execute: async ({ urls, maxContentLength = 5000 }, options) => {
       if (!urls.every(isOutboundUrlAllowed)) {
         return URL_REFUSAL;
       }
       const reservation = await reserveLookup(gate, {
         feeUsd: SEARCH_COST_USD.basic,
         resultTokens: Math.ceil(
-          (EXTRACT_CONTENT_COPIES * urls.length * maxContentLength) /
-            EXTRACT_CHARS_PER_TOKEN
+          (urls.length * maxContentLength) / EXTRACT_CHARS_PER_TOKEN
         ),
       });
       if (!reservation.isAllowed) {
@@ -75,10 +78,10 @@ Do NOT use this tool for:
       let isSuccessful = false;
 
       try {
-        const extractResult = await extractUrlWithTavily({
-          urls,
-          maxContentLength,
-        });
+        const extractResult = await extractUrlWithTavily(
+          { urls, maxContentLength },
+          options?.abortSignal
+        );
 
         // Charge the URL extraction's provider cost to the user's balance.
         await chargeUsage({
@@ -98,14 +101,13 @@ Do NOT use this tool for:
           formattedContent: formatExtractedContentForLLM(extractResult),
         };
       } catch (error) {
+        // A stopped turn is not a failed extraction.
+        if (options?.abortSignal?.aborted) {
+          throw error;
+        }
         console.error("URL extraction error:", error);
-        return {
-          error:
-            error instanceof Error
-              ? error.message
-              : "An error occurred while extracting URLs",
-          results: [],
-        };
+        // Never the error's own text: it may be a database's or a library's.
+        return { error: EXTRACT_FAILED, results: [] };
       } finally {
         reservation.settle(isSuccessful);
       }

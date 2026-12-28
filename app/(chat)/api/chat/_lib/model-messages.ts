@@ -9,6 +9,7 @@ import {
   type RequestHints,
 } from "@/lib/ai/prompts";
 import { attachTextContentForModel } from "@/lib/ai/text-attachments";
+import { LOOKUP_REPLAY_TOOLS } from "@/lib/ai/tools/lookup-model-output";
 import type { ChatMessage } from "@/lib/types";
 import { sanitizeFilePartsForModel } from "@/server/modules/chat/drop-unparsable-file-parts";
 import { fitImagesForModel } from "@/server/modules/chat/fit-images-for-model";
@@ -71,6 +72,8 @@ export async function buildModelMessages({
     sanitizeFilePartsForModel(messagesForModel, chatId),
     {
       ignoreIncompleteToolCalls: true,
+      // Search results are sent as the live step sent them.
+      tools: LOOKUP_REPLAY_TOOLS,
     }
   );
   // An image over an Anthropic route's limits is shrunk for this request only.
