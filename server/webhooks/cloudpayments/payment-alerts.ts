@@ -73,10 +73,25 @@ export const alertPaymentProblem = ({
   });
 };
 
+const DAY_SECONDS = 24 * 60 * 60;
+
+/** Answers that ask for a repeat on purpose, for up to a day. */
+const askedAgainForADay = new WeakSet<Response>();
+
+/**
+ * For a non-zero answer a handler expects to give to every repeat for a day:
+ * the first one alerts, the repeats of that day stay quiet.
+ */
+export const alertOncePerDay = (response: Response): Response => {
+  askedAgainForADay.add(response);
+  return response;
+};
+
 const alertNotRecorded = (
   type: MoneyWebhookType,
   payload: unknown,
-  failure: OpsAlertDetails
+  failure: OpsAlertDetails,
+  dedupeSeconds?: number
 ): void => {
   const ids = readIds(payload);
 
@@ -87,6 +102,7 @@ const alertNotRecorded = (
     message:
       "Деньги у платёжной системы прошли, а у нас могли не записаться. CloudPayments повторит уведомление сам. Найдите платёж в кабинете CloudPayments по номеру операции и проверьте баланс и подписку пользователя.",
     details: { type, ...ids, ...failure },
+    dedupeSeconds,
   });
 };
 
@@ -113,7 +129,12 @@ export const watchMoneyWebhook = async (
     const response = await handle();
     const code = await readAnswerCode(response);
     if (code !== null && code !== 0) {
-      alertNotRecorded(type, payload, { answerCode: code });
+      alertNotRecorded(
+        type,
+        payload,
+        { answerCode: code },
+        askedAgainForADay.has(response) ? DAY_SECONDS : undefined
+      );
     }
     return response;
   } catch (error) {

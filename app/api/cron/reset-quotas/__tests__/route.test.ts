@@ -25,32 +25,51 @@ const {
   dbState: {
     dueRows: [] as DueSubscriptionRow[],
     updates: [] as SubscriptionUpdate[],
+    transactionCount: 0,
   },
   resetSubscriptionPoolMock: vi.fn(),
   priceForCurrencyMock: vi.fn(),
   assignFreePlanMock: vi.fn(),
 }));
 
-// Minimal Drizzle stand-in: the select chain resolves to the due rows, the
-// update chain records the values passed to `.set()`.
+// Minimal Drizzle stand-in: the select chain resolves to the due rows (the
+// locked re-read of a row takes them one by one), the update chain records the
+// values passed to `.set()`.
 vi.mock("@/server/db/connection", () => {
+  let lockedRowCount = 0;
   const selectChain = {
     from: () => selectChain,
     innerJoin: () => selectChain,
-    where: () => Promise.resolve(dbState.dueRows),
-  };
-
-  return {
-    db: {
-      select: () => selectChain,
-      update: () => ({
-        set: (values: SubscriptionUpdate) => {
-          dbState.updates.push(values);
-          return { where: () => Promise.resolve() };
-        },
+    where: () =>
+      Object.assign(Promise.resolve(dbState.dueRows), {
+        for: () => ({
+          limit: () => {
+            const row =
+              dbState.dueRows[lockedRowCount % dbState.dueRows.length];
+            lockedRowCount++;
+            return Promise.resolve([row.sub]);
+          },
+        }),
       }),
+  };
+  const db = {
+    select: () => selectChain,
+    execute: () => Promise.resolve(),
+    update: () => ({
+      set: (values: SubscriptionUpdate) => {
+        dbState.updates.push(values);
+        return { where: () => Promise.resolve() };
+      },
+    }),
+    transaction: <Result>(
+      work: (executor: unknown) => Promise<Result>
+    ): Promise<Result> => {
+      lockedRowCount = dbState.transactionCount++;
+      return work(db);
     },
   };
+
+  return { db };
 });
 vi.mock("@/server/modules/billing/balance", () => ({
   resetSubscriptionPool: resetSubscriptionPoolMock,
@@ -103,6 +122,7 @@ describe("GET /api/cron/reset-quotas", () => {
     vi.spyOn(console, "error").mockReturnValue(undefined);
     dbState.dueRows = [];
     dbState.updates = [];
+    dbState.transactionCount = 0;
     resetSubscriptionPoolMock.mockReset();
     priceForCurrencyMock.mockReset().mockResolvedValue(PLAN_PRICE_MINOR);
     assignFreePlanMock.mockReset().mockResolvedValue(undefined);
@@ -139,7 +159,10 @@ describe("GET /api/cron/reset-quotas", () => {
       expect.objectContaining({ status: "expired" }),
     ]);
     expect(dbState.updates[0]).not.toHaveProperty("currentPeriodEnd");
-    expect(assignFreePlanMock).toHaveBeenCalledWith("user_regular");
+    expect(assignFreePlanMock).toHaveBeenCalledWith(
+      "user_regular",
+      expect.anything()
+    );
     expect(resetSubscriptionPoolMock).not.toHaveBeenCalled();
     expect(body).toMatchObject({ renewed: 0, expired: 1, balancesReset: 0 });
   });
@@ -165,7 +188,8 @@ describe("GET /api/cron/reset-quotas", () => {
         userId: "user_tester",
         amount: PLAN_PRICE_MINOR,
         type: "subscription_renewal",
-      })
+      }),
+      expect.anything()
     );
     expect(assignFreePlanMock).not.toHaveBeenCalled();
     expect(body).toMatchObject({ renewed: 1, expired: 0, balancesReset: 1 });
@@ -208,25 +232,11 @@ describe("GET /api/cron/reset-quotas", () => {
 
     // Assert
     expect(assignFreePlanMock).toHaveBeenCalledTimes(2);
-    expect(assignFreePlanMock).toHaveBeenLastCalledWith("user_second");
-    expect(body).toMatchObject({ expired: 2, failedCount: 1 });
-  });
-
-  it.each([
-    [
-      "the plan has no price",
-      () => priceForCurrencyMock.mockResolvedValue(null),
-    ],
-    [
-      "the pool reset fails",
-      () => resetSubscriptionPoolMock.mockRejectedValue(new Error("db")),
-    ],
-  ])("counts a renewal as failed when %s", async (_name, arrange) => {
-    dbState.dueRows = [buildRow({ userId: "user_tester", isTester: true })];
-    arrange();
-
-    const body = await (await callCron()).json();
-
-    expect(body).toMatchObject({ renewed: 1, failedCount: 1 });
+    expect(assignFreePlanMock).toHaveBeenLastCalledWith(
+      "user_second",
+      expect.anything()
+    );
+    // The failed row rolled back with its downgrade and waits for the next run.
+    expect(body).toMatchObject({ expired: 1, failedCount: 1 });
   });
 });

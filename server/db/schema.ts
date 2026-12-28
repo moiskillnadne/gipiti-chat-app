@@ -575,6 +575,10 @@ export const paymentIntent = pgTable(
     metadata: jsonb("metadata").$type<{
       subscriptionCode?: string;
       billingPeriod?: string;
+      /** A charge recorded but not put on the balance: a refund debits nothing. */
+      isNotCredited?: boolean;
+      /** The pool reset `recurrent` made for this payment before `pay` did. */
+      poolResetId?: string;
       clientIp?: string;
       userAgent?: string;
     }>(),
@@ -676,6 +680,8 @@ export const transaction = pgTable(
       paymentIntentId?: string;
       refundOf?: string;
       refundedAmount?: number;
+      /** `refund` of a charge that was never put on the balance. */
+      isNotCredited?: boolean;
       previousSubscriptionAmount?: number;
       previousTopupAmount?: number;
       requestedAmount?: number;

@@ -144,8 +144,11 @@ export type CloudPaymentsPayWebhook = CloudPaymentsWebhookPayload;
 export type CloudPaymentsFailWebhook = CloudPaymentsWebhookPayload;
 export type CloudPaymentsRecurrentWebhook = CloudPaymentsWebhookPayload & {
   Id: string;
-  SuccessfulTransactionsNumber: number;
+  /** 0 in the notification sent when a recurrent is only created. */
+  SuccessfulTransactionsNumber?: number;
   FailedTransactionsNumber: number;
+  /** `yyyy-MM-dd HH:mm:ss` in UTC: the last successful charge. */
+  LastTransactionDate?: string;
   StatusCode: number;
   Status: "Active" | "Cancelled" | "PastDue" | "Rejected" | "Expired";
 };

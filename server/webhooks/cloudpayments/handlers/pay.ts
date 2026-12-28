@@ -1,4 +1,4 @@
-import { and, eq, ne } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { majorToMinorUnits } from "@/lib/billing/money";
 import { db } from "@/server/db/connection";
 import {
@@ -6,6 +6,7 @@ import {
   paymentIntent,
   type Subscription,
   subscription,
+  type UserSubscription,
   user,
   userSubscription,
 } from "@/server/db/schema";
@@ -13,17 +14,14 @@ import type { CloudPaymentsPayWebhook } from "@/server/integrations/cloudpayment
 import {
   creditTopupForIntent,
   ensureBalance,
-  resetSubscriptionPool,
 } from "@/server/modules/billing/balance";
 import {
   getSubscriptionByCode,
   priceForCurrency,
 } from "@/server/modules/billing/subscriptions";
 import { isSubscriptionPurchaseAllowed } from "@/server/modules/billing/tester-plans";
-import {
-  calculateNextBillingDate,
-  calculatePeriodEnd,
-} from "@/server/modules/subscription/billing-periods";
+import { parseProviderDate } from "@/server/modules/subscription/charge-dates";
+import { stopProviderCharges } from "@/server/modules/subscription/stop-provider-charges";
 import { toLogSafeError } from "@/server/webhooks/cloudpayments/log-safe-error";
 import { toLogSafePayload } from "@/server/webhooks/cloudpayments/log-safe-payload";
 import { toLogSafeUserSubscription } from "@/server/webhooks/cloudpayments/log-safe-rows";
@@ -33,6 +31,11 @@ import {
   alertSecondTopupPaymentById,
 } from "@/server/webhooks/cloudpayments/second-topup-payment";
 
+import {
+  applySubscriptionCharge,
+  isUnwanted,
+} from "./apply-subscription-charge";
+import { recordUncreditedPayment } from "./record-uncredited-payment";
 import {
   findTopupIntent,
   parseWebhookData,
@@ -56,6 +59,7 @@ export async function handlePayWebhook(
     CardLastFour,
     CardType,
     TransactionId,
+    DateTime,
   } = payload;
 
   // Never the raw payload: it carries the recurrent card token, the payer's
@@ -102,19 +106,9 @@ export async function handlePayWebhook(
     });
   }
 
-  let existingSubscription: typeof userSubscription.$inferSelect | null = null;
-
-  if (SubscriptionId) {
-    const existing = await db
-      .select()
-      .from(userSubscription)
-      .where(eq(userSubscription.externalSubscriptionId, SubscriptionId))
-      .limit(1);
-
-    if (existing.length > 0) {
-      existingSubscription = existing[0];
-    }
-  }
+  const existingSubscription = SubscriptionId
+    ? await findByExternalId(SubscriptionId)
+    : null;
 
   console.log(
     "[CloudPayments:Pay] User Subscription by External Subscription ID: ",
@@ -203,6 +197,11 @@ export async function handlePayWebhook(
       console.log(
         `[CloudPayments:Pay] Transaction ${transactionId} was already marked succeeded. Skipping.`
       );
+      // The first delivery may have failed to stop it, or the user cancelled
+      // since.
+      if (SubscriptionId && isUnwanted(existingSubscription)) {
+        await stopUnwantedRecurrent(SubscriptionId, AccountId);
+      }
       return Response.json({ code: 0 });
     }
 
@@ -226,6 +225,13 @@ export async function handlePayWebhook(
         isTester: users[0].isTester,
       })
     ) {
+      await recordUncreditedPayment({
+        userId: AccountId,
+        kind: "subscription",
+        subscriptionId: sub.id,
+        amountMinor,
+        transactionId,
+      });
       console.error(
         `[CloudPayments:Pay] CRITICAL tester-only plan ${planName} paid by non-tester ${AccountId} (transaction ${transactionId}). Subscription not activated. Manual reconciliation required.`
       );
@@ -241,216 +247,44 @@ export async function handlePayWebhook(
     const cardMask = CardLastFour
       ? `${CardType ?? "Card"} ****${CardLastFour}`
       : null;
-
     const now = new Date();
 
-    if (existingSubscription) {
-      // If the user already has an active subscription, update it in place.
-      const periodStart =
-        existingSubscription.currentPeriodEnd > now
-          ? existingSubscription.currentPeriodEnd
-          : now;
-
-      const periodEnd = calculatePeriodEnd(
-        periodStart,
-        sub.billingPeriod,
-        sub.billingPeriodCount
-      );
-
-      const nextBilling = calculateNextBillingDate(
-        periodStart,
-        sub.billingPeriod,
-        sub.billingPeriodCount
-      );
-
-      await db
-        .update(userSubscription)
-        .set({
-          subscriptionId: sub.id,
-          currencyCode: balanceSummary.currencyCode,
-          currentPeriodStart: periodStart,
-          currentPeriodEnd: periodEnd,
-          nextBillingDate: nextBilling,
-          status: "active",
-          cancelAtPeriodEnd: false,
-          cancelledAt: null,
-          cardToken: Token ?? existingSubscription.cardToken,
-          cardMask: cardMask ?? existingSubscription.cardMask,
-          lastPaymentDate: now,
-          lastPaymentAmount: amountMinor,
-          updatedAt: now,
-        })
-        .where(eq(userSubscription.id, existingSubscription.id));
-
-      // Cancel any other active subscriptions for this user (orphaned subs)
-      await db
-        .update(userSubscription)
-        .set({ status: "cancelled", cancelledAt: now })
-        .where(
-          and(
-            eq(userSubscription.userId, AccountId),
-            eq(userSubscription.status, "active"),
-            ne(userSubscription.id, existingSubscription.id)
-          )
-        );
-    } else {
-      // No active subscription — cancel any leftover active rows and insert a new one.
-      await db
-        .update(userSubscription)
-        .set({
-          status: "cancelled",
-          cancelledAt: now,
-        })
-        .where(
-          and(
-            eq(userSubscription.userId, AccountId),
-            eq(userSubscription.status, "active")
-          )
-        );
-
-      const periodEnd = calculatePeriodEnd(
-        now,
-        sub.billingPeriod,
-        sub.billingPeriodCount
-      );
-
-      const nextBilling = calculateNextBillingDate(
-        now,
-        sub.billingPeriod,
-        sub.billingPeriodCount
-      );
-
-      await db.insert(userSubscription).values({
+    const { outcome, shouldStopRecurrent } = await applySubscriptionCharge(
+      {
         userId: AccountId,
-        subscriptionId: sub.id,
+        plan: sub,
         currencyCode: balanceSummary.currencyCode,
-        currentPeriodStart: now,
-        currentPeriodEnd: periodEnd,
-        nextBillingDate: nextBilling,
-        status: "active",
+        // Equal to the catalog price, checked above.
+        amountMinor,
+        transactionId,
+        sessionId,
         externalSubscriptionId: SubscriptionId ?? null,
         cardToken: Token ?? null,
         cardMask,
-        lastPaymentDate: now,
-        lastPaymentAmount: amountMinor,
-        cancelAtPeriodEnd: false,
-        cancelledAt: null,
-      });
-    }
+        chargedAt: parseProviderDate(DateTime, now),
+      },
+      now
+    );
 
-    // Reset the subscription balance pool to the plan price on successful payment.
-    try {
-      await resetSubscriptionPool({
-        userId: AccountId,
-        amount: price,
-        currencyCode: balanceSummary.currencyCode,
-        type: "subscription_purchase",
-        referenceId: transactionId ?? undefined,
-        metadata: { subscriptionCode: planName, subscriptionId: sub.id },
-      });
-      console.log(
-        `[CloudPayments:Pay] Subscription pool reset to ${price} for user ${AccountId}`
-      );
-    } catch (balanceError) {
+    console.log(
+      `[CloudPayments:Pay] Transaction ${transactionId} of user ${AccountId}: ${outcome}`
+    );
+
+    if (outcome === "superseded") {
       console.error(
-        "[CloudPayments:Pay] Failed to reset subscription pool:",
-        balanceError
+        `[CloudPayments:Pay] CRITICAL charge of a replaced plan ${planName} (transaction ${transactionId}, user ${AccountId}). Nothing credited. Refund it manually.`
       );
       alertPaymentProblem({
-        problem: "pool_not_credited",
-        title: "Подписка оплачена, а баланс не начислен",
+        problem: "replaced_plan_charged",
+        title: "Списание по старой подписке не зачислено: верните деньги",
         transactionId,
+        recurrentId: SubscriptionId,
         userId: AccountId,
       });
-      // Continue processing - balance reset failure shouldn't block subscription
     }
 
-    const upsertPaymentIntent = async (session: string): Promise<void> => {
-      const intents = await db
-        .select()
-        .from(paymentIntent)
-        .where(
-          and(
-            eq(paymentIntent.sessionId, session),
-            eq(paymentIntent.userId, AccountId)
-          )
-        )
-        .limit(1);
-
-      // Recurrent charges echo the original widget Data (same sessionId). Reuse
-      // the session intent only for its own payment, otherwise a renewal would
-      // overwrite the purchase's transaction id and its refund could not be
-      // matched any more.
-      const isSessionIntentForThisPayment =
-        intents.length > 0 &&
-        (intents[0].externalTransactionId === null ||
-          transactionId === null ||
-          intents[0].externalTransactionId === transactionId);
-
-      if (intents.length > 0 && !isSessionIntentForThisPayment) {
-        await upsertPaymentIntent(`cp_txn_${transactionId}`);
-        return;
-      }
-
-      if (intents.length > 0) {
-        await db
-          .update(paymentIntent)
-          .set({
-            status: "succeeded",
-            kind: "subscription",
-            subscriptionId: sub.id,
-            currencyCode: balanceSummary.currencyCode,
-            amount: amountMinor,
-            externalSubscriptionId:
-              SubscriptionId ?? intents[0].externalSubscriptionId,
-            externalTransactionId:
-              transactionId ?? intents[0].externalTransactionId,
-            updatedAt: now,
-          })
-          .where(eq(paymentIntent.id, intents[0].id));
-
-        return;
-      }
-
-      await db.insert(paymentIntent).values({
-        sessionId: session,
-        userId: AccountId,
-        kind: "subscription",
-        subscriptionId: sub.id,
-        currencyCode: balanceSummary.currencyCode,
-        amount: amountMinor,
-        status: "succeeded",
-        externalSubscriptionId: SubscriptionId ?? null,
-        externalTransactionId: transactionId,
-        expiresAt: now,
-        metadata: {
-          subscriptionCode: planName,
-          billingPeriod: `${sub.billingPeriodCount} ${sub.billingPeriod}`,
-        },
-      });
-    };
-
-    if (existingTransactionIntent.length > 0) {
-      await db
-        .update(paymentIntent)
-        .set({
-          status: "succeeded",
-          kind: "subscription",
-          subscriptionId: sub.id,
-          currencyCode: balanceSummary.currencyCode,
-          amount: amountMinor,
-          externalSubscriptionId:
-            SubscriptionId ??
-            existingTransactionIntent[0].externalSubscriptionId,
-          externalTransactionId:
-            transactionId ?? existingTransactionIntent[0].externalTransactionId,
-          updatedAt: now,
-        })
-        .where(eq(paymentIntent.id, existingTransactionIntent[0].id));
-    } else if (sessionId) {
-      await upsertPaymentIntent(sessionId);
-    } else if (transactionId) {
-      await upsertPaymentIntent(`cp_txn_${transactionId}`);
+    if (SubscriptionId && shouldStopRecurrent) {
+      await stopUnwantedRecurrent(SubscriptionId, AccountId);
     }
 
     return Response.json({ code: 0 });
@@ -464,6 +298,44 @@ export async function handlePayWebhook(
     return Response.json({ code: 13 });
   }
 }
+
+const findByExternalId = async (
+  externalSubscriptionId: string
+): Promise<UserSubscription | null> => {
+  const [row] = await db
+    .select()
+    .from(userSubscription)
+    .where(eq(userSubscription.externalSubscriptionId, externalSubscriptionId))
+    .orderBy(desc(eq(userSubscription.status, "active")))
+    .limit(1);
+
+  return row ?? null;
+};
+
+/**
+ * A closed or cancelled subscription was charged, so its recurrent is still
+ * alive. Stop it; a failure is logged for a person and does not fail the
+ * notification.
+ */
+const stopUnwantedRecurrent = async (
+  externalSubscriptionId: string,
+  userId: string
+): Promise<void> => {
+  const provider = await stopProviderCharges(externalSubscriptionId);
+
+  if (provider.kind !== "stopped") {
+    console.error(
+      `[CloudPayments:Pay] CRITICAL could not stop the recurrent ${externalSubscriptionId} of a closed or cancelled subscription (user ${userId}): ${provider.kind}. Cancel it in the back office.`
+    );
+    alertPaymentProblem({
+      problem: "recurrent_not_cancelled",
+      title:
+        "Автосписание закрытой подписки не отключилось: отмените его в CloudPayments",
+      recurrentId: externalSubscriptionId,
+      userId,
+    });
+  }
+};
 
 async function handlePayTopup({
   intent,
@@ -503,8 +375,23 @@ async function handlePayTopup({
       }
     }
 
+    // Kept for its refund; only a charge in RUB with a readable amount can be.
+    const recordSecondPayment = async (): Promise<void> => {
+      if (normalizedCurrency !== "RUB" || amountValue === null) {
+        return;
+      }
+      await recordUncreditedPayment({
+        userId: intent.userId,
+        kind: "topup",
+        amountMinor: majorToMinorUnits(amountValue, RUB_MINOR_UNITS),
+        transactionId,
+      });
+    };
+
     if (intent.status === "succeeded") {
-      alertSecondTopupPayment(intent, transactionId);
+      if (alertSecondTopupPayment(intent, transactionId)) {
+        await recordSecondPayment();
+      }
       console.log(
         `[CloudPayments:Pay][Topup] Intent ${intent.sessionId} already succeeded. Skipping.`
       );
@@ -529,6 +416,12 @@ async function handlePayTopup({
       // Should be unreachable — the check webhook rejects mismatches before
       // money moves. Never credit an unvalidated amount; acknowledge with
       // code 0 to stop retry storms and reconcile manually from logs.
+      await recordUncreditedPayment({
+        userId: intent.userId,
+        kind: "topup",
+        amountMinor,
+        transactionId,
+      });
       console.error(
         `[CloudPayments:Pay][Topup] CRITICAL amount mismatch for intent ${intent.sessionId}. Expected ${intent.amount}, charged ${amountMinor}. Manual reconciliation required.`
       );
@@ -555,7 +448,9 @@ async function handlePayTopup({
     });
 
     if (result === null) {
-      await alertSecondTopupPaymentById(intent.id, transactionId);
+      if (await alertSecondTopupPaymentById(intent.id, transactionId)) {
+        await recordSecondPayment();
+      }
       console.log(
         `[CloudPayments:Pay][Topup] Intent ${intent.sessionId} was credited by a concurrent delivery. Skipping.`
       );

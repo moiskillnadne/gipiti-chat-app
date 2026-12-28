@@ -60,6 +60,7 @@ const recurrentPayload = (
     AccountId: userId,
     Amount: PLAN_PRICE_MINOR / 100,
     Status: "Active",
+    SuccessfulTransactionsNumber: 1,
   }) as unknown as CloudPaymentsRecurrentWebhook;
 
 describe("two Active webhooks for one charge while the account is in debt", () => {

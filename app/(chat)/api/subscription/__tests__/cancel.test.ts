@@ -35,7 +35,16 @@ vi.mock("@/server/db/connection", () => {
     },
   });
 
-  return { db: { select, update } };
+  const db = {
+    select,
+    update,
+    execute: () => Promise.resolve(),
+    transaction: <Result>(
+      work: (executor: unknown) => Promise<Result>
+    ): Promise<Result> => work(db),
+  };
+
+  return { db };
 });
 vi.mock("@/server/modules/subscription/subscription-init", () => ({
   assignFreePlan: mocks.assignFreePlan,
@@ -303,7 +312,10 @@ describe("DELETE /api/subscription", () => {
     expect(mocks.updateSet).toHaveBeenCalledWith(
       expect.objectContaining({ status: "cancelled", cancelAtPeriodEnd: true })
     );
-    expect(mocks.assignFreePlan).toHaveBeenCalledWith(USER_ID);
+    expect(mocks.assignFreePlan).toHaveBeenCalledWith(
+      USER_ID,
+      expect.anything()
+    );
   });
 
   it("schedules a past-due subscription whose paid period is still running", async () => {
@@ -365,20 +377,20 @@ describe("DELETE /api/subscription", () => {
     expect(mocks.assignFreePlan).not.toHaveBeenCalled();
   });
 
-  it("still answers 200 and logs when assigning the free plan fails", async () => {
+  it("answers 500 when assigning the free plan fails, so the cancel can be repeated", async () => {
     // Arrange
     givenPastDueSubscription(-2);
     const failure = new Error("balance locked");
-    mocks.assignFreePlan.mockRejectedValue(failure);
+    mocks.assignFreePlan.mockRejectedValueOnce(failure);
 
     // Act
     const response = await DELETE(cancelRequest());
 
-    // Assert
-    expect(response.status).toBe(200);
+    // Assert: the closing update and the downgrade are one transaction.
+    expect(response.status).toBe(500);
     expect(console.error).toHaveBeenCalledWith(
-      "[Subscription:Cancel] failed to assign the free plan",
-      { userId: USER_ID, error: failure }
+      "[Subscription:Cancel] refused",
+      expect.objectContaining({ userId: USER_ID, error: failure })
     );
   });
 

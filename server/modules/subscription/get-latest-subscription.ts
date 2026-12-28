@@ -12,9 +12,12 @@ export type LatestSubscription = {
 };
 
 /**
- * The user's most recent subscription row (by period end) joined with its
- * catalog entry, or null when the user never subscribed. Shared between the
- * subscription dashboard and the top-up gating check.
+ * The user's current subscription row joined with its catalog entry, or null
+ * when the user never subscribed: the `active` row if there is one, else the
+ * most recent by period end. A replaced plan waits as `past_due` until its
+ * recurrent is stopped and may end later than the new one, so the period end
+ * alone would show it. Shared between the subscription dashboard and the
+ * top-up gating check.
  */
 export async function getLatestSubscription(
   userId: string
@@ -32,7 +35,10 @@ export async function getLatestSubscription(
       eq(userSubscription.subscriptionId, subscription.id)
     )
     .where(eq(userSubscription.userId, userId))
-    .orderBy(desc(userSubscription.currentPeriodEnd))
+    .orderBy(
+      desc(eq(userSubscription.status, "active")),
+      desc(userSubscription.currentPeriodEnd)
+    )
     .limit(1);
 
   if (!row) {

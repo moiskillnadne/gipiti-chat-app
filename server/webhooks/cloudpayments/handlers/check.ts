@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import {
   DEFAULT_CURRENCY_CODE,
   TOPUP_MAX_MAJOR_UNITS,
@@ -14,6 +14,7 @@ import {
   priceForCurrency,
 } from "@/server/modules/billing/subscriptions";
 import { isSubscriptionPurchaseAllowed } from "@/server/modules/billing/tester-plans";
+import { hasNewerActiveSubscription } from "@/server/modules/subscription/queries/has-newer-active-subscription";
 import { toLogSafePlan } from "@/server/webhooks/cloudpayments/log-safe-rows";
 
 import {
@@ -61,6 +62,13 @@ export async function handleCheckWebhook(
 
   if (data?.kind === "topup" || topupIntent !== null) {
     return checkTopup(payload, topupIntent, users[0].isTester);
+  }
+
+  if (SubscriptionId && (await isRetiredRecurrent(SubscriptionId))) {
+    console.error(
+      `[CloudPayments:Check] Declined a charge of the closed, cancelled or replaced subscription ${SubscriptionId}, user ${AccountId}`
+    );
+    return Response.json({ code: 13 });
   }
 
   let planName: string | null = null;
@@ -118,6 +126,8 @@ export async function handleCheckWebhook(
             inArray(userSubscription.status, [...RECOVERABLE_STATUSES])
           )
         )
+        // A replaced plan waits as `past_due` beside the current one.
+        .orderBy(desc(eq(userSubscription.status, "active")))
         .limit(1);
 
       if (subscriptionsByUser.length > 0) {
@@ -190,6 +200,47 @@ export async function handleCheckWebhook(
   return Response.json({ code: 0 });
 }
 
+/**
+ * Whether the recurrent belongs to a subscription we closed, one the user has
+ * cancelled, or a plan the user has replaced: its card must not be charged any more.
+ */
+async function isRetiredRecurrent(
+  externalSubscriptionId: string
+): Promise<boolean> {
+  const [row] = await db
+    .select({
+      userId: userSubscription.userId,
+      id: userSubscription.id,
+      status: userSubscription.status,
+      cancelAtPeriodEnd: userSubscription.cancelAtPeriodEnd,
+      createdAt: userSubscription.createdAt,
+    })
+    .from(userSubscription)
+    .where(eq(userSubscription.externalSubscriptionId, externalSubscriptionId))
+    .orderBy(desc(eq(userSubscription.status, "active")))
+    .limit(1);
+
+  if (!row) {
+    return false;
+  }
+  if (
+    row.status === "cancelled" ||
+    row.status === "expired" ||
+    row.cancelAtPeriodEnd
+  ) {
+    return true;
+  }
+
+  return (
+    row.status === "past_due" &&
+    (await hasNewerActiveSubscription({
+      userId: row.userId,
+      boughtAt: row.createdAt,
+      exceptRowId: row.id,
+    }))
+  );
+}
+
 type TopupIntentRow = Awaited<ReturnType<typeof findTopupIntent>>;
 
 function checkTopup(
@@ -206,9 +257,11 @@ function checkTopup(
     return Response.json({ code: 13 });
   }
 
-  if (intent.status !== "pending") {
+  // `failed` is payable too: the widget offers another attempt after a
+  // declined card, and `creditTopupForIntent` credits the intent once.
+  if (intent.status !== "pending" && intent.status !== "failed") {
     console.error(
-      `[CloudPayments:Check][Topup] Intent ${intent.sessionId} is not pending (status: ${intent.status})`
+      `[CloudPayments:Check][Topup] Intent ${intent.sessionId} is not payable (status: ${intent.status})`
     );
     return Response.json({ code: 13 });
   }

@@ -1,5 +1,5 @@
 import { and, asc, eq } from "drizzle-orm";
-import { db } from "@/server/db/connection";
+import { type DatabaseExecutor, db } from "@/server/db/connection";
 import {
   type Subscription,
   subscription,
@@ -26,13 +26,14 @@ export async function getSubscriptionByCode(
 /**
  * Active price (minor units) for a subscription in a given currency. This is
  * both what the user pays and what is credited to the subscription pool on
- * renewal (1:1).
+ * renewal (1:1). Inside a transaction, pass it as `executor`.
  */
 export async function priceForCurrency(
   subscriptionId: string,
-  currencyCode: string
+  currencyCode: string,
+  executor: DatabaseExecutor = db
 ): Promise<number | null> {
-  const [row] = await db
+  const [row] = await executor
     .select({ price: subscriptionPrice.price })
     .from(subscriptionPrice)
     .where(
@@ -48,12 +49,14 @@ export async function priceForCurrency(
 }
 
 /**
- * The user's single active subscription, or null for free users.
+ * The user's single active subscription, or null for free users. Inside a
+ * transaction, pass it as `executor`.
  */
 export async function getActiveStatusSubscription(
-  userId: string
+  userId: string,
+  executor: DatabaseExecutor = db
 ): Promise<UserSubscription | null> {
-  const [row] = await db
+  const [row] = await executor
     .select()
     .from(userSubscription)
     .where(

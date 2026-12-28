@@ -86,7 +86,30 @@ describe("followPayment", () => {
     expect(outcome).toEqual({ kind: "succeeded" });
   });
 
-  it("ends as failed with the failure code", async () => {
+  it("keeps following after failed, so a second card can still succeed", async () => {
+    // Arrange
+    const time = createFakeTime();
+    const fetchStatus = vi
+      .fn()
+      .mockResolvedValueOnce(answer("failed", "declined"))
+      .mockResolvedValueOnce(answer("succeeded"));
+
+    // Act
+    const outcome = await followPayment({
+      fetchStatus,
+      intentId: "intent",
+      expiresAt: FAR_FUTURE,
+      deadlineMs: DEADLINE_MS,
+      pollIntervalMs: INTERVAL_MS,
+      now: time.now,
+      pause: time.pause,
+    });
+
+    // Assert
+    expect(outcome).toEqual({ kind: "succeeded" });
+  });
+
+  it("does not call a failed payment final while the intent has not expired", async () => {
     // Arrange
     const time = createFakeTime();
     const fetchStatus = vi.fn().mockResolvedValue(answer("failed", "declined"));
@@ -96,6 +119,26 @@ describe("followPayment", () => {
       fetchStatus,
       intentId: "intent",
       expiresAt: FAR_FUTURE,
+      deadlineMs: DEADLINE_MS,
+      pollIntervalMs: INTERVAL_MS,
+      now: time.now,
+      pause: time.pause,
+    });
+
+    // Assert
+    expect(outcome).toEqual({ kind: "timed_out" });
+  });
+
+  it("ends as failed with the failure code once the intent expires", async () => {
+    // Arrange
+    const time = createFakeTime();
+    const fetchStatus = vi.fn().mockResolvedValue(answer("failed", "declined"));
+
+    // Act
+    const outcome = await followPayment({
+      fetchStatus,
+      intentId: "intent",
+      expiresAt: new Date(START + INTERVAL_MS).toISOString(),
       deadlineMs: DEADLINE_MS,
       pollIntervalMs: INTERVAL_MS,
       now: time.now,

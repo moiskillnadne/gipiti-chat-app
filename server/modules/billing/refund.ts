@@ -1,6 +1,6 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
-import { db } from "@/server/db/connection";
+import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { balance, type PaymentIntent, transaction } from "@/server/db/schema";
 
 import { type BalancePool, ensureBalance } from "./balance";
@@ -23,6 +23,11 @@ export type ApplyRefundResult =
       pool: BalancePool;
       debitAmount: number;
       isFullyRefunded: boolean;
+      /**
+       * The subscription pool was filled again since this payment, so nothing
+       * was taken off it: a person decides.
+       */
+      isPoolReplaced?: true;
       subscriptionBalanceAfter: number;
       topupBalanceAfter: number;
       transactionId: string;
@@ -56,12 +61,50 @@ export function poolForPayment(kind: PaymentIntent["kind"]): BalancePool {
 }
 
 /**
+ * Whether the latest purchase or renewal of the pool is the one this payment
+ * paid for. With no such row in the ledger the pool counts as the payment's.
+ */
+const isPoolFromPayment = async (
+  intent: PaymentIntent,
+  paymentTransactionId: string,
+  executor: DatabaseExecutor
+): Promise<boolean> => {
+  const [latestReset] = await executor
+    .select({ id: transaction.id, referenceId: transaction.referenceId })
+    .from(transaction)
+    .where(
+      and(
+        eq(transaction.userId, intent.userId),
+        inArray(transaction.type, [
+          "subscription_purchase",
+          "subscription_renewal",
+        ])
+      )
+    )
+    .orderBy(desc(transaction.createdAt))
+    .limit(1);
+
+  // Nothing says that a later payment filled the pool.
+  if (!latestReset) {
+    return true;
+  }
+
+  return (
+    latestReset.referenceId === paymentTransactionId ||
+    latestReset.id === intent.metadata?.poolResetId
+  );
+};
+
+/**
  * Take a CloudPayments refund back off the user's balance and record a
  * `refund` transaction, atomically.
  *
  * Idempotent per refund transaction: the balance row is locked first, so
  * concurrent or retried deliveries serialize and the second one finds the
  * existing `refund` row and returns `duplicate`.
+ *
+ * A refund of an older subscription payment leaves the pool alone: the pool
+ * now holds what a later payment bought.
  */
 export async function applyPaymentRefund({
   intent,
@@ -126,9 +169,19 @@ export async function applyPaymentRefund({
     }
 
     const pool = poolForPayment(intent.kind);
+    const isPoolReplaced =
+      pool === "subscription" &&
+      !intent.metadata?.isNotCredited &&
+      !(await isPoolFromPayment(intent, paymentTransactionId, tx));
+    // A charge that was never put on the balance takes nothing back off it.
+    const isNothingToDebit = intent.metadata?.isNotCredited || isPoolReplaced;
     const { debitAmount, isFullyRefunded } = planRefundDebit({
       refundAmount,
-      poolBalance: pool === "topup" ? row.topupAmount : row.subscriptionAmount,
+      poolBalance: isNothingToDebit
+        ? 0
+        : pool === "topup"
+          ? row.topupAmount
+          : row.subscriptionAmount,
       paymentAmount: intent.amount,
       previouslyRefundedAmount: refundedSoFar,
     });
@@ -168,6 +221,8 @@ export async function applyPaymentRefund({
           refundOf: paymentTransactionId,
           paymentIntentId: intent.id,
           refundedAmount: refundAmount,
+          // The charge never counted as paid, so neither does its refund.
+          ...(intent.metadata?.isNotCredited ? { isNotCredited: true } : {}),
         },
       })
       .returning({ id: transaction.id });
@@ -177,6 +232,7 @@ export async function applyPaymentRefund({
       pool,
       debitAmount,
       isFullyRefunded,
+      ...(isPoolReplaced ? { isPoolReplaced } : {}),
       subscriptionBalanceAfter,
       topupBalanceAfter,
       transactionId: refundRow.id,

@@ -9,11 +9,12 @@ const state = vi.hoisted(() => ({
   update: vi.fn(),
 }));
 
-vi.mock("@/server/db/connection", () => ({
-  db: {
+vi.mock("@/server/db/connection", () => {
+  const limit = async () => state.rows.shift() ?? [];
+  const db = {
     select: () => ({
       from: () => ({
-        where: () => ({ limit: async () => state.rows.shift() ?? [] }),
+        where: () => ({ limit, orderBy: () => ({ limit }) }),
       }),
     }),
     update: () => ({
@@ -21,8 +22,18 @@ vi.mock("@/server/db/connection", () => ({
         where: async () => state.update(values),
       }),
     }),
-  },
-}));
+    execute: async () => [],
+    transaction: <Result>(
+      work: (executor: unknown) => Promise<Result>
+    ): Promise<Result> => work(db),
+  };
+
+  return { db };
+});
+vi.mock(
+  "@/server/modules/subscription/queries/retire-replaced-subscriptions",
+  () => ({ retireReplacedSubscriptions: vi.fn() })
+);
 vi.mock("@/server/integrations/cloudpayments/cloudpayments", () => ({
   cancelSubscription: vi.fn(),
 }));
@@ -55,7 +66,7 @@ describe("a full refund of a subscription payment", () => {
           externalSubscriptionId: "sc_1",
         },
       ],
-      [{ id: "row-1", externalSubscriptionId: "sc_1" }],
+      [{ id: "row-1", status: "active", externalSubscriptionId: "sc_1" }],
     ];
     vi.spyOn(console, "log").mockImplementation(() => {
       // Quiet.

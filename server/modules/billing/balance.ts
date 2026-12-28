@@ -824,29 +824,35 @@ export async function grantQuizBonus(
  * `debt_repayment` row (amount 0, the total does not change). Otherwise the
  * top-up pool is untouched. The result describes the renewal row;
  * `repaidAmount` is what the repayment moved (0 for none).
+ *
+ * Inside a transaction, pass it as `executor`: the reset then commits or rolls
+ * back with the caller's other writes (the subscription row it belongs to).
  */
-export async function resetSubscriptionPool({
-  userId,
-  amount,
-  currencyCode,
-  type = "subscription_renewal",
-  referenceId,
-  metadata,
-}: {
-  userId: string;
-  amount: number;
-  currencyCode?: string;
-  type?: "subscription_renewal" | "subscription_purchase";
-  referenceId?: string;
-  metadata?: TransactionMetadata;
-}): Promise<BalanceChangeResult & { repaidAmount: number }> {
+export async function resetSubscriptionPool(
+  {
+    userId,
+    amount,
+    currencyCode,
+    type = "subscription_renewal",
+    referenceId,
+    metadata,
+  }: {
+    userId: string;
+    amount: number;
+    currencyCode?: string;
+    type?: "subscription_renewal" | "subscription_purchase";
+    referenceId?: string;
+    metadata?: TransactionMetadata;
+  },
+  executor: DatabaseExecutor = db
+): Promise<BalanceChangeResult & { repaidAmount: number }> {
   if (amount < 0) {
     throw new Error("Subscription pool amount cannot be negative");
   }
 
-  await ensureBalance(userId, currencyCode);
+  await ensureBalance(userId, currencyCode, executor);
 
-  return await db.transaction(async (tx) => {
+  return await executor.transaction(async (tx) => {
     const [row] = await tx
       .select()
       .from(balance)

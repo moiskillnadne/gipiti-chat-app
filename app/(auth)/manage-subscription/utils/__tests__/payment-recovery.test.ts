@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   decideRecovery,
+  decideStoredStatus,
   getPaymentFailureTextKey,
   readPaymentStatus,
 } from "@/app/(auth)/manage-subscription/utils/payment-recovery";
@@ -171,5 +172,19 @@ describe("getPaymentFailureTextKey", () => {
   ])("maps %s to %s", (code, expectedKey) => {
     // Act and Assert
     expect(getPaymentFailureTextKey(code)).toBe(expectedKey);
+  });
+});
+
+describe("decideStoredStatus", () => {
+  it.each([
+    ["pending", "mount", "wait"],
+    ["pending", "visibility", "wait"],
+    ["failed", "mount", "report_declined"],
+    ["failed", "visibility", "wait"],
+    ["succeeded", "mount", "follow"],
+    ["expired", "visibility", "follow"],
+  ] as const)("for %s on %s is %s", (status, trigger, expected) => {
+    // Act and Assert
+    expect(decideStoredStatus(status, trigger)).toBe(expected);
   });
 });

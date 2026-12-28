@@ -34,15 +34,22 @@ const { selectResults, insertValues, updateSet, dbMock } = vi.hoisted(() => {
     limit: async () => queuedSelectResults.shift() ?? [],
   };
 
+  const mock = {
+    select: vi.fn(() => selectChain),
+    insert: vi.fn(() => ({ values: insertValuesMock })),
+    update: vi.fn(() => ({ set: updateSetMock })),
+    // The subscription `pay` runs in one transaction under an advisory lock.
+    execute: vi.fn(),
+    transaction: <Result>(
+      work: (executor: unknown) => Promise<Result>
+    ): Promise<Result> => work(mock),
+  };
+
   return {
     selectResults: queuedSelectResults,
     insertValues: insertValuesMock,
     updateSet: updateSetMock,
-    dbMock: {
-      select: vi.fn(() => selectChain),
-      insert: vi.fn(() => ({ values: insertValuesMock })),
-      update: vi.fn(() => ({ set: updateSetMock })),
-    },
+    dbMock: mock,
   };
 });
 
@@ -406,7 +413,8 @@ describe("CloudPayments webhook: pay for a subscription", () => {
         userId: ACCOUNT_ID,
         amount: PLAN_PRICE_MINOR,
         referenceId: String(PAYMENT_TRANSACTION_ID),
-      })
+      }),
+      expect.anything()
     );
     expect(insertValues).toHaveBeenCalledWith(
       expect.objectContaining({
