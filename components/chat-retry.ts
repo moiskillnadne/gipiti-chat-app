@@ -1,12 +1,26 @@
+import { getProposedActionId } from "@/lib/messages/integration-data";
+import type { ChatMessage } from "@/lib/types";
+
 type RetryMessageRef = { id: string; role: string };
 
 /**
- * Where the stored tail of a failed turn starts: the last user message, as in
- * the message editor. The server builds the history from the stored messages
- * plus the incoming one, so a user message that stays stored would be in it
- * twice, and a failed answer is only found by an id the client and server
- * agree on, which they do not when the stream failed before its `start` chunk.
- * Null when the chat has no user message.
+ * Whether an answer offers «Попробовать снова». Only the last one: the request
+ * always redoes the last question. Not one with a confirmation card: the model
+ * would forget a change that was approved and done, and propose it again.
+ */
+export const canRetryAnswer = (
+  message: Pick<ChatMessage, "parts">,
+  isLastAssistantMessage: boolean
+): boolean =>
+  isLastAssistantMessage &&
+  !message.parts.some((part) => getProposedActionId(part) !== null);
+
+/**
+ * Where the stored tail of a failed first try starts: the last user message, as
+ * in the message editor. Deleting from it also removes a failed answer whose id
+ * the client does not know (the stream failed before its `start` chunk). A
+ * failed regenerate deletes nothing: its old answer is still stored. Null when
+ * the chat has no user message.
  */
 export const getRetryDeleteFromId = (
   messages: readonly RetryMessageRef[]

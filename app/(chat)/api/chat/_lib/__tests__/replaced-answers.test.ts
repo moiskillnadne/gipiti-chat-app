@@ -1,12 +1,26 @@
 import { describe, expect, it } from "vitest";
 
-import type { ChatMessage } from "@/lib/types";
+import type { ChatMessage, TurnStopReason } from "@/lib/types";
 
 import { shouldReplaceAnswers } from "../replaced-answers";
+import type { TurnOutcome } from "../turn-lifecycle";
 
 const answer = (...parts: unknown[]): ChatMessage[] => [
   { id: "a", role: "assistant", parts } as ChatMessage,
 ];
+
+const replaces = (
+  turnOutcome: TurnOutcome | undefined,
+  messages: ChatMessage[],
+  stopReason: TurnStopReason | undefined = "user",
+  isBalanceCapped = false
+): boolean =>
+  shouldReplaceAnswers({
+    turnOutcome,
+    stopReason,
+    isBalanceCapped,
+    messages,
+  });
 
 const mediaCard = (status: string) => ({
   type: "data-mediaGeneration",
@@ -35,7 +49,7 @@ describe("shouldReplaceAnswers", () => {
       },
     ],
   ])("replaces with an answer that has %s", (_name, part) => {
-    expect(shouldReplaceAnswers("completed", answer(part))).toBe(true);
+    expect(replaces("completed", answer(part))).toBe(true);
   });
 
   it.each([
@@ -60,18 +74,35 @@ describe("shouldReplaceAnswers", () => {
       [{ type: "tool-webSearch", state: "output-available", output: {} }],
     ],
   ])("keeps the old answer when the new one has %s", (_name, parts) => {
-    expect(shouldReplaceAnswers("aborted", answer(...parts))).toBe(false);
+    expect(replaces("aborted", answer(...parts))).toBe(false);
   });
 
   it("keeps the old answer when the turn failed, even with some text", () => {
     const partial = answer({ type: "text", text: "half" });
 
-    expect(shouldReplaceAnswers("errored", partial)).toBe(false);
+    expect(replaces("errored", partial)).toBe(false);
   });
 
   it("replaces for a stopped turn with text", () => {
     const partial = answer({ type: "text", text: "half" });
 
-    expect(shouldReplaceAnswers("aborted", partial)).toBe(true);
+    expect(replaces("aborted", partial)).toBe(true);
   });
+
+  it.each([
+    ["a stalled model", "aborted", "stalled", false],
+    ["the time limit", "aborted", "time_limit", false],
+    ["an unknown outcome", undefined, "user", false],
+    ["a skipped turn", "skipped", "user", false],
+    ["a balance that capped the answer", "completed", "user", true],
+  ] as const)(
+    "keeps the old answer after %s",
+    (_name, outcome, stopReason, isBalanceCapped) => {
+      const partial = answer({ type: "text", text: "half" });
+
+      expect(replaces(outcome, partial, stopReason, isBalanceCapped)).toBe(
+        false
+      );
+    }
+  );
 });

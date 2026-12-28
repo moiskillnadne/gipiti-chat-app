@@ -17,6 +17,7 @@ import { blobDeletion, message } from "@/server/db/schema";
 import {
   deleteUsers,
   readVotedMessageIds,
+  refuseDeletesOf,
   seedChat,
   seedMessage,
   seedUser,
@@ -197,6 +198,56 @@ describe("a regenerate against a real database", () => {
     const lateId = await finish(earlier, { text: "late" });
 
     expect(await readAnswerIds(chat.chatId)).toEqual([newerId, lateId]);
+  });
+
+  it("removes nothing once a newer question is in the chat", async () => {
+    const chat = await seedAnsweredChat();
+    const ctx = await startRegenerate(chat);
+    await seedMessage({
+      chatId: chat.chatId,
+      createdAt: "2026-06-01 10:01:00",
+    });
+
+    const newId = await finish(ctx, { text: "new" });
+
+    expect(await readAnswerIds(chat.chatId)).toEqual([chat.answerId, newId]);
+    expect(await readVotedMessageIds(chat.chatId)).toEqual([chat.answerId]);
+    expect(await readQueuedUrls(chat.userId)).toEqual([]);
+  });
+
+  it("keeps both answers of the old bug", async () => {
+    const chat = await seedAnsweredChat();
+    const doubleId = await seedMessage({
+      chatId: chat.chatId,
+      createdAt: "2026-06-01 10:00:09",
+      role: "assistant",
+    });
+
+    const newId = await finish(await startRegenerate(chat), { text: "new" });
+
+    expect(await readAnswerIds(chat.chatId)).toEqual([
+      chat.answerId,
+      doubleId,
+      newId,
+    ]);
+  });
+
+  it("still saves the new answer when the old one cannot be removed", async () => {
+    const chat = await seedAnsweredChat();
+    const allowDeletes = await refuseDeletesOf({
+      table: "Message_v2",
+      column: "role",
+      value: "assistant",
+    });
+
+    try {
+      const newId = await finish(await startRegenerate(chat), { text: "new" });
+
+      expect(await readAnswerIds(chat.chatId)).toEqual([chat.answerId, newId]);
+      expect(await readVotedMessageIds(chat.chatId)).toEqual([chat.answerId]);
+    } finally {
+      await allowDeletes();
+    }
   });
 
   it("leaves one answer after two regenerates in a row", async () => {

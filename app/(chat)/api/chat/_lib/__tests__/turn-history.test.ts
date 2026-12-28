@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { ChatMessage } from "@/lib/types";
 
-import { buildTurnHistory, findReplacedAnswerIds } from "../turn-history";
+import {
+  buildTurnHistory,
+  DOUBLE_ANSWERS_KEPT_BEFORE,
+  findReplacedAnswerIds,
+} from "../turn-history";
 
 const build = (id: string): ChatMessage => ({
   id,
@@ -13,15 +17,24 @@ const build = (id: string): ChatMessage => ({
 const idsOf = (messages: ChatMessage[]): string[] =>
   messages.map(({ id }) => id);
 
+const HOUR_MS = 60 * 60 * 1000;
+const beforeFix = new Date(DOUBLE_ANSWERS_KEPT_BEFORE.getTime() - HOUR_MS);
+const afterFix = new Date(DOUBLE_ANSWERS_KEPT_BEFORE.getTime() + HOUR_MS);
+
+const stored = (id: string, createdAt = afterFix) => ({
+  ...build(id),
+  createdAt,
+});
+
 const turn = (
   storedIds: string[],
   messageId: string,
   isResend: boolean
 ): { history: string[]; replaced: string[] } => {
-  const stored = storedIds.map(build);
+  const rows = storedIds.map((id) => stored(id));
   return {
-    history: idsOf(buildTurnHistory(stored, build(messageId), isResend)),
-    replaced: findReplacedAnswerIds(stored, messageId, isResend),
+    history: idsOf(buildTurnHistory(rows, build(messageId), isResend)),
+    replaced: findReplacedAnswerIds(rows, messageId, isResend),
   };
 };
 
@@ -55,17 +68,10 @@ describe("the history of a turn", () => {
     });
   });
 
-  it("replaces all the answers that follow a regenerated question", () => {
-    expect(turn(["u1", "a1", "a1b"], "u1", true)).toEqual({
-      history: ["u1"],
-      replaced: ["a1", "a1b"],
-    });
-  });
-
-  it("drops later turns when a re-send is not the last user message", () => {
+  it("removes nothing when a later question follows the re-sent one", () => {
     expect(turn(["u1", "a1", "u2", "a2"], "u1", true)).toEqual({
       history: ["u1"],
-      replaced: ["a1"],
+      replaced: [],
     });
   });
 
@@ -74,5 +80,52 @@ describe("the history of a turn", () => {
       history: ["u1"],
       replaced: [],
     });
+  });
+});
+
+describe("the answers a regenerate may remove", () => {
+  const replaced = (...answers: ReturnType<typeof stored>[]): string[] =>
+    findReplacedAnswerIds([stored("u1", beforeFix), ...answers], "u1", true);
+
+  it("replaces a single answer from before the fix", () => {
+    expect(replaced(stored("a1", beforeFix))).toEqual(["a1"]);
+  });
+
+  it("keeps the doubled answers from before the fix", () => {
+    expect(replaced(stored("a1", beforeFix), stored("a1b", beforeFix))).toEqual(
+      []
+    );
+  });
+
+  it("replaces only the newer answers beside old doubles", () => {
+    expect(
+      replaced(
+        stored("a1", beforeFix),
+        stored("a1b", beforeFix),
+        stored("a1c", afterFix)
+      )
+    ).toEqual(["a1c"]);
+  });
+
+  it("replaces the leftovers of a failed regenerate made after the fix", () => {
+    expect(replaced(stored("a1", beforeFix), stored("a1b"))).toEqual([
+      "a1",
+      "a1b",
+    ]);
+  });
+
+  it("keeps an answer with a confirmation card", () => {
+    const card = {
+      ...stored("a1"),
+      parts: [
+        {
+          type: "tool-callIntegrationTool",
+          state: "output-available",
+          output: { actionId: "action-1" },
+        },
+      ] as ChatMessage["parts"],
+    };
+
+    expect(replaced(card, stored("a1b"))).toEqual(["a1b"]);
   });
 });

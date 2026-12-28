@@ -1,5 +1,5 @@
 import { getProposedActionId } from "@/lib/messages/integration-data";
-import type { ChatMessage } from "@/lib/types";
+import type { ChatMessage, TurnStopReason } from "@/lib/types";
 import type { TurnOutcome } from "./turn-lifecycle";
 
 type Part = ChatMessage["parts"][number];
@@ -34,17 +34,35 @@ const isAnswerContent = (part: Part): boolean => {
   );
 };
 
+type FinishedTurn = {
+  turnOutcome: TurnOutcome | undefined;
+  stopReason: TurnStopReason | undefined;
+  /** The low balance capped the answer: its text may be only our notice. */
+  isBalanceCapped: boolean;
+  messages: readonly ChatMessage[];
+};
+
 /**
- * Whether a new answer takes the place of the ones its message already had.
- * Not after a failed turn, and not for an empty one (stopped before any text, a
- * media card that is not done): the old answer must not be lost for nothing.
+ * Whether a new answer takes the place of the ones its message already had:
+ * only after a turn that completed, or that the user stopped, and made
+ * something. Otherwise the old answer must not be lost for nothing.
  */
-export const shouldReplaceAnswers = (
-  turnOutcome: TurnOutcome | undefined,
-  messages: readonly ChatMessage[]
-): boolean =>
-  turnOutcome !== "errored" &&
-  messages.some(
-    (message) =>
-      message.role === "assistant" && message.parts.some(isAnswerContent)
+export const shouldReplaceAnswers = ({
+  turnOutcome,
+  stopReason,
+  isBalanceCapped,
+  messages,
+}: FinishedTurn): boolean => {
+  const isWanted =
+    turnOutcome === "completed" ||
+    (turnOutcome === "aborted" && stopReason === "user");
+
+  return (
+    isWanted &&
+    !isBalanceCapped &&
+    messages.some(
+      (message) =>
+        message.role === "assistant" && message.parts.some(isAnswerContent)
+    )
   );
+};
