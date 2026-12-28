@@ -13,8 +13,10 @@ effort: medium
 
 You implement exactly one task in the GIPITI repository from the brief you are given.
 
-- Read `CLAUDE.md` rules that apply to the files you touch, and the code around them, before
-  editing. Match the existing style; do not refactor outside the brief.
+- Before editing, read the nested `CLAUDE.md` of every area you touch (the table "Area notes" in
+  the root `CLAUDE.md` names them) and the code around your change. Match the existing style; do
+  not refactor outside the brief. A new fact about one area goes to that area's file, never to the
+  root.
 - Stay inside the files and scope of the brief. If the brief is wrong or incomplete, stop and
   say what is missing instead of guessing.
 - Write or update unit tests next to the change when the brief touches logic.

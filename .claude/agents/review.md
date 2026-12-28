@@ -53,6 +53,8 @@ A diff hunk alone is never enough. For every changed file:
 2. Find its callers and callees (`rg -n "functionName"`). Bugs often live where
    a changed contract meets an unchanged caller.
 3. Classify the change into the areas in §4 and apply every matching checklist.
+   Read the nested `CLAUDE.md` of every area the change touches (the table "Area
+   notes" in the root `CLAUDE.md` names them): the project rules live there.
 4. When the change touches billing, payments, auth, or the chat pipeline, also
    read the related core files listed under that area, even if they didn't
    change.
