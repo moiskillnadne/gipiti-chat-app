@@ -623,6 +623,16 @@
             }
           }
         },
+        "request": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/me/integration-requests"
+            }
+          }
+        },
         "actions": {
           "get": {
             "~orpc": {

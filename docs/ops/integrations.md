@@ -56,6 +56,21 @@ Gmail и Calendar остаются только у владельца, пока 
    Описание и значок проверить глазами на `/account/integrations`.
 4. Создать флаг в Vercel.
 
+## Каких сервисов не хватает
+
+В разделе «Интеграции» пользователь может написать, какого сервиса ему не хватает (`POST /me/integration-requests`, не больше 10 раз в сутки). Ответы лежат в таблице `IntegrationRequest`: одна строка на пользователя и название без учёта регистра, удаляются вместе с аккаунтом. В аналитику и логи название не попадает.
+
+```sql
+SELECT lower(service_name) AS service,
+       count(DISTINCT user_id) AS people,
+       max(created_at)::date AS last_asked
+FROM "IntegrationRequest"
+GROUP BY lower(service_name)
+ORDER BY people DESC, last_asked DESC;
+```
+
+Разные написания («amoCRM» и «амо срм») считаются разными сервисами.
+
 ## 5. Проверка
 
 1. `/account/integrations` → подключить Linear, спросить в новом чате «какие задачи на мне?».

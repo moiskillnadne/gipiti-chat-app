@@ -35,6 +35,7 @@ sinks. Call sites never name a tool.
 | Event | Props | Where it fires |
 |---|---|---|
 | `account_section_opened` | `section` (`subscription` / `spending` / `memory` / `integrations` / `api_keys` / `security` / `help`) | a press on a row of the account's section list (`app/account/_components/section-nav.tsx`) |
+| `integration_requested` | none, never the typed name | `useIntegrationRequest` (`app/account/integrations/_components/use-integration-request.ts`), after `POST /me/integration-requests` succeeded |
 | `signup_cta_clicked` | `placement` | `TrackedLink` (`components/analytics/tracked-link.tsx`) on every `/register` link of `components/landing/*` and `components/models/*`; `onClick` of the `<a>` in `components/blog/blog-cta.tsx`. Placements: `landing_nav`, `landing_mobile_menu`, `landing_hero`, `landing_pricing`, `landing_cta`, `landing_benefits`, `landing_features`, `landing_footer`, `models_hero`, `models_type_hero`, `models_cta`, `model_landing_hero`, `model_landing_cta`, `developers_hero`, `developers_cta`, `blog_cta` |
 | `signup_completed` | none | `register-page-client.tsx`, effect on the action result (`status: "success"`) |
 | `signup_failed` | `reason` | same effect, any other status except `idle` / `in_progress` (`user_exists`, `rate_limited`, `disposable_email`, `invalid_data`, `failed`) |
@@ -74,7 +75,8 @@ storage error means "fire anyway".
 
 ## Metrika goals to create
 
-One "JavaScript event" goal per event name, identifier = the name: `account_section_opened`, `signup_cta_clicked`,
+One "JavaScript event" goal per event name, identifier = the name: `account_section_opened`, `integration_requested`,
+`signup_cta_clicked`,
 `signup_completed`, `signup_failed`, `login_completed`, `email_verified`,
 `project_created`, `chat_moved_to_project`, `project_chat_started`, `project_file_added`, `memory_fact_added`, `memory_fact_edited`,
 `memory_fact_forgotten`, `memory_cleared`, `memory_switched`, `message_sent`, `paywall_shown`, `paywall_cta_clicked`, `checkout_started`,
@@ -129,8 +131,10 @@ its id on the first message, `history.replaceState`) is not a page view
   `init` before hydration, so calls from the first effects are queued too;
   `tag.js` loads after `load` and takes over the queue.
 - Webvisor records page text by default. `ym-hide-content` hides an element with
-  all its children: it is on the memory fact row, both fact editors and the add
-  form, whose text fields also carry `ym-disable-keys` (no keystrokes).
+  all its children: it is on the memory fact row, both fact editors, the add
+  form and the form for a missing service on «Интеграции» (with its thank-you,
+  which repeats the typed name); the text fields of these forms also carry
+  `ym-disable-keys` (no keystrokes).
 - `setUserID` sends the internal user UUID to Metrika, which ties Webvisor
   recordings and goals to that id.
 

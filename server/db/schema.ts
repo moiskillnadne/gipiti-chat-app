@@ -1249,6 +1249,26 @@ export const integrationAction = pgTable(
 
 export type IntegrationAction = InferSelectModel<typeof integrationAction>;
 
+/** A service a user wrote that they miss among the integrations. */
+export const integrationRequest = pgTable(
+  "IntegrationRequest",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    serviceName: varchar("service_name", { length: 120 }).notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    // One row for a user and a service, whatever the letter case.
+    userServiceIdx: uniqueIndex("integration_request_user_service_idx").on(
+      table.userId,
+      sql`lower(${table.serviceName})`
+    ),
+  })
+);
+
 // ============================================================================
 // PROMPT LIBRARY
 // ============================================================================

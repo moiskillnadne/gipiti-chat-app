@@ -8,6 +8,7 @@ const SNAKE_CASE_PATTERN = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/;
 
 const validSamples = {
   account_section_opened: { section: "spending" },
+  integration_requested: {},
   signup_cta_clicked: { placement: "hero" },
   signup_completed: {},
   signup_failed: { reason: "user_exists" },

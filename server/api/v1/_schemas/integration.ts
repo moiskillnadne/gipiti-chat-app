@@ -72,6 +72,14 @@ export const integrationProviderInputSchema = z.object({
   provider: z.string().min(1).max(64),
 });
 
+export const integrationRequestInputSchema = z.object({
+  // The service trims and measures the name; this only bounds what it is given.
+  serviceName: z.string().max(1000).meta({
+    description:
+      "One line, up to 120 characters once spaces are collapsed, with at least one letter or digit.",
+  }),
+});
+
 export const integrationAuthorizationSchema = z.object({
   authorizationUrl: z.url().meta({
     description:

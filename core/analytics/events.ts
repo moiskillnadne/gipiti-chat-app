@@ -32,6 +32,7 @@ export const analyticsEventSchemas = {
       "help",
     ]),
   }),
+  integration_requested: z.strictObject({}),
   signup_cta_clicked: z.strictObject({ placement: identifier }),
   signup_completed: z.strictObject({}),
   signup_failed: z.strictObject({ reason: identifier }),

@@ -15,6 +15,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 
 import type { ConnectionNotice } from "../_lib/connection-notice";
+import { IntegrationRequestRow } from "./integration-request-row";
 import { IntegrationRow } from "./integration-row";
 import { useDisconnectDialog } from "./use-disconnect-dialog";
 import { useIntegrationActions } from "./use-integration-actions";
@@ -102,11 +103,13 @@ export function IntegrationsView({
         </div>
       )}
 
-      {data.items.length === 0 ? (
-        <p className={cn(CARD_CLASS, "p-4 text-ink-3 text-sm")}>{t("empty")}</p>
-      ) : (
-        <ul className={cn(CARD_CLASS, "overflow-hidden")}>
-          {data.items.map((integration) => (
+      <ul className={cn(CARD_CLASS, "overflow-hidden")}>
+        {data.items.length === 0 ? (
+          <li className="border-rule border-b p-4 text-ink-3 text-sm">
+            {t("empty")}
+          </li>
+        ) : (
+          data.items.map((integration) => (
             <IntegrationRow
               canConnect={canConnect}
               integration={integration}
@@ -116,9 +119,10 @@ export function IntegrationsView({
               onConnect={() => connect(integration.provider)}
               onDisconnect={(opener) => dialog.open(integration, opener)}
             />
-          ))}
-        </ul>
-      )}
+          ))
+        )}
+        <IntegrationRequestRow />
+      </ul>
 
       <p className="px-4 text-[13px] text-ink-3 leading-[1.45]">
         {t("footnote")}
