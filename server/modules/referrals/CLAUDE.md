@@ -3,8 +3,12 @@
 A friend who signs up through a link gets a bonus for their first payment at once, and the inviter gets
 the same after a hold. Rules and numbers: `docs/plans/2026-12-28-referalnaya-programma-privedi-druga.md`,
 constants `REFERRAL_*` in `lib/billing/constants.ts`, the calculation in `lib/billing/referral-bonus.ts`
-(importable by client code).
+(importable by client code). The same rules are promised in section 17 of the offer: changing one needs a
+new edition, published 7 days ahead.
 
+- The offer keeps the old terms for payments already made, but the amounts are computed from the constants
+  at settlement: a lower percent would also take part of a friend's bonus back. Before changing a
+  `REFERRAL_*` amount, store the terms in the row or choose them by `paid_at`.
 - `recordReferral` writes the one `Referral` row of an invited account at sign-up. A blocked row
   (`blocked_reason`) is never paid. A failure there cannot be retried (the code is stored nowhere
   else), so `registerUser` alerts the owner. Logs never name both accounts on one line.

@@ -27,7 +27,7 @@ export default async function OfferPage() {
 
         <div className="space-y-8">
           {OFFER_SECTIONS.map(({ id, parts }) => (
-            <section key={id}>
+            <section className="scroll-mt-6" id={id} key={id}>
               <h2 className="mb-4 border-border border-b pb-2 font-semibold text-lg">
                 {t(`sections.${id}.title`)}
               </h2>

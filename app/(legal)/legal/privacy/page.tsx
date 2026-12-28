@@ -97,6 +97,7 @@ export default async function PrivacyPage() {
                 <li>{t("sections.dataCollected.d4")}</li>
                 <li>{t("sections.dataCollected.d5")}</li>
                 <li>{t("sections.dataCollected.d6")}</li>
+                <li>{t("sections.dataCollected.d7")}</li>
               </ul>
             </div>
           </section>
@@ -115,6 +116,7 @@ export default async function PrivacyPage() {
                 <li>{t("sections.purpose.p4")}</li>
                 <li>{t("sections.purpose.p5")}</li>
                 <li>{t("sections.purpose.p6")}</li>
+                <li>{t("sections.purpose.p7")}</li>
               </ul>
               <p>{t("sections.purpose.memoryNote")}</p>
             </div>
@@ -149,6 +151,7 @@ export default async function PrivacyPage() {
                 <li>{t("sections.thirdParty.t3")}</li>
               </ul>
               <p>{t("sections.thirdParty.p2")}</p>
+              <p>{t("sections.thirdParty.referral")}</p>
             </div>
           </section>
 
@@ -194,6 +197,8 @@ export default async function PrivacyPage() {
             </h2>
             <div className="space-y-3 text-muted-foreground text-sm leading-relaxed">
               <p>{t("sections.cookies.p1")}</p>
+              <p>{t("sections.cookies.referral")}</p>
+              <p>{t("sections.cookies.device")}</p>
               <p>{t("sections.cookies.p2")}</p>
             </div>
           </section>
