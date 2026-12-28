@@ -1,6 +1,7 @@
 import {
   Building2,
   CalendarDays,
+  ChartColumn,
   ClipboardList,
   Columns3,
   Mail,
@@ -17,6 +18,7 @@ const ICONS = {
   kaiten: Columns3,
   planfix: ClipboardList,
   bitrix24: Building2,
+  mpstats: ChartColumn,
 } as const;
 
 type IntegrationIconProps = {

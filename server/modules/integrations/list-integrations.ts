@@ -1,4 +1,8 @@
 import {
+  type AccessAfterDisconnect,
+  readAccessAfterDisconnect,
+} from "@/server/modules/integrations/access-after-disconnect";
+import {
   type IntegrationProviderId,
   listIntegrationProviders,
 } from "@/server/modules/integrations/catalog";
@@ -12,6 +16,7 @@ export type IntegrationView = {
   provider: IntegrationProviderId;
   name: string;
   connection: ConnectionSummary | null;
+  accessAfterDisconnect: AccessAfterDisconnect;
 };
 
 /**
@@ -23,6 +28,7 @@ export const listIntegrations = async (
   enabledProviders: ReadonlySet<IntegrationProviderId>
 ): Promise<IntegrationView[]> => {
   const connections = await listConnectionsOfUser(userId);
+  const connectedIds = connections.map((row) => row.provider);
 
   return listIntegrationProviders()
     .filter(({ id }) => enabledProviders.has(id))
@@ -31,6 +37,10 @@ export const listIntegrations = async (
       name: provider.name,
       connection:
         connections.find((row) => row.provider === provider.id) ?? null,
+      accessAfterDisconnect: readAccessAfterDisconnect(
+        provider.id,
+        connectedIds
+      ),
     }))
     .filter(
       ({ provider, connection }) =>

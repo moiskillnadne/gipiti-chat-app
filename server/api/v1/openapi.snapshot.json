@@ -7427,7 +7427,7 @@
                       "type": "string"
                     },
                     "provider": {
-                      "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24. Clients must accept other values.",
+                      "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24, mpstats. Clients must accept other values.",
                       "type": "string"
                     },
                     "serviceName": {
@@ -7689,7 +7689,7 @@
                       "type": "string"
                     },
                     "provider": {
-                      "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24. Clients must accept other values.",
+                      "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24, mpstats. Clients must accept other values.",
                       "type": "string"
                     },
                     "serviceName": {
@@ -8148,6 +8148,10 @@
                     "items": {
                       "items": {
                         "properties": {
+                          "accessAfterDisconnect": {
+                            "description": "What disconnecting leaves at the service. `ended`: we revoke the access. `kept`: only our copy is deleted, the user revokes it at the service. `kept_until_other_disconnected`: it ends when the other service of the same vendor is disconnected too.",
+                            "type": "string"
+                          },
                           "accountLabel": {
                             "anyOf": [
                               {
@@ -8158,6 +8162,10 @@
                               }
                             ],
                             "description": "The connected account (an email), when the service tells it."
+                          },
+                          "connectMethod": {
+                            "description": "`consent`: `POST .../authorization`, then the service's own screen. `token`: the user pastes a token, `POST .../token`.",
+                            "type": "string"
                           },
                           "connectedAt": {
                             "anyOf": [
@@ -8175,12 +8183,24 @@
                             "type": "string"
                           },
                           "provider": {
-                            "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24. Clients must accept other values.",
+                            "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24, mpstats. Clients must accept other values.",
                             "type": "string"
                           },
                           "status": {
                             "description": "`needs_reauth`: the access has ended, the user has to connect the service again.",
                             "type": "string"
+                          },
+                          "tokenPageUrl": {
+                            "anyOf": [
+                              {
+                                "format": "uri",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "With `token`: where the user takes the token."
                           }
                         },
                         "required": [
@@ -8188,7 +8208,10 @@
                           "name",
                           "status",
                           "accountLabel",
-                          "connectedAt"
+                          "connectedAt",
+                          "connectMethod",
+                          "tokenPageUrl",
+                          "accessAfterDisconnect"
                         ],
                         "type": "object"
                       },
@@ -8604,6 +8627,330 @@
           }
         ],
         "summary": "Start connecting a service",
+        "tags": [
+          "me",
+          "integrations"
+        ]
+      }
+    },
+    "/me/integrations/{provider}/token": {
+      "post": {
+        "description": "For a service whose `connectMethod` is `token`. The token is tried at the service and stored only if it is taken; a service that is already connected is connected anew, and keeps the old connection when the new token is refused. 400 `invalid_token` for a token that is malformed or refused, 404 for a service that is not offered here or is not connected by a token, 502 when the service does not answer.",
+        "operationId": "me.integrations.connectWithToken",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "token": {
+                    "description": "A token made in the service, with or without the word `Bearer` or `OAuth`: up to 4096 visible ASCII characters.",
+                    "maxLength": 10000,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "accessAfterDisconnect": {
+                      "description": "What disconnecting leaves at the service. `ended`: we revoke the access. `kept`: only our copy is deleted, the user revokes it at the service. `kept_until_other_disconnected`: it ends when the other service of the same vendor is disconnected too.",
+                      "type": "string"
+                    },
+                    "accountLabel": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The connected account (an email), when the service tells it."
+                    },
+                    "connectMethod": {
+                      "description": "`consent`: `POST .../authorization`, then the service's own screen. `token`: the user pastes a token, `POST .../token`.",
+                      "type": "string"
+                    },
+                    "connectedAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "description": "The product's name.",
+                      "type": "string"
+                    },
+                    "provider": {
+                      "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24, mpstats. Clients must accept other values.",
+                      "type": "string"
+                    },
+                    "status": {
+                      "description": "`needs_reauth`: the access has ended, the user has to connect the service again.",
+                      "type": "string"
+                    },
+                    "tokenPageUrl": {
+                      "anyOf": [
+                        {
+                          "format": "uri",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "With `token`: where the user takes the token."
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "name",
+                    "status",
+                    "accountLabel",
+                    "connectedAt",
+                    "connectMethod",
+                    "tokenPageUrl",
+                    "accessAfterDisconnect"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: FORBIDDEN. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "403"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: NOT_FOUND. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "404"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: TOO_MANY_REQUESTS. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "429"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UPSTREAM_ERROR. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "502"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Connect a service with a token",
         "tags": [
           "me",
           "integrations"

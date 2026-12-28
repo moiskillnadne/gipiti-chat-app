@@ -613,6 +613,16 @@
             }
           }
         },
+        "connectWithToken": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/me/integrations/{provider}/token"
+            }
+          }
+        },
         "disconnect": {
           "~orpc": {
             "errorMap": {},

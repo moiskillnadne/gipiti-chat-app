@@ -17,6 +17,8 @@ export type IntegrationActions = {
   connect: (provider: string) => Promise<void>;
   /** Resolves to true when the service is disconnected. */
   disconnect: (provider: string) => Promise<boolean>;
+  /** Tells the user why a request failed. */
+  showError: (error: unknown) => void;
 };
 
 export const useIntegrationActions = (): IntegrationActions => {
@@ -66,5 +68,5 @@ export const useIntegrationActions = (): IntegrationActions => {
     }
   };
 
-  return { busyProvider, connect, disconnect };
+  return { busyProvider, connect, disconnect, showError };
 };

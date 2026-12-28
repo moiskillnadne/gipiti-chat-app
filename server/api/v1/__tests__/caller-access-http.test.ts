@@ -133,6 +133,7 @@ const VALID_BODY_BY_OPERATION: Record<string, unknown> = {
   "PATCH /me/api-keys/{keyId}": { name: "Renamed" },
   "POST /me/integration-actions/{actionId}/decision": { decision: "deny" },
   "POST /me/integration-requests": { serviceName: "amoCRM" },
+  "POST /me/integrations/{provider}/token": { token: "token" },
   "POST /voice-sessions/{sessionId}/finish": { durationMs: 1000 },
   "POST /payment-intents": { kind: "topup", amountMinor: 75_000 },
 };

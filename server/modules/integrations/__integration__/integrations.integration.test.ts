@@ -21,7 +21,11 @@ import {
 import { applyActionOutcomes } from "@/server/modules/integrations/apply-action-outcomes";
 import { callIntegrationTool } from "@/server/modules/integrations/call-tool";
 import { INTEGRATION_PROVIDER_IDS } from "@/server/modules/integrations/catalog";
-import { sealCredentials } from "@/server/modules/integrations/credentials";
+import { connectWithToken } from "@/server/modules/integrations/connect-with-token";
+import {
+  openCredentials,
+  sealCredentials,
+} from "@/server/modules/integrations/credentials";
 import {
   decideIntegrationAction,
   InvalidChoiceError,
@@ -50,6 +54,7 @@ const TOKEN_PATTERN = /refresh-1|access-1/;
 const MCP_URL = "https://gmailmcp.googleapis.com/mcp/v1";
 const LINEAR_URL = "https://mcp.linear.app/mcp";
 const CALENDAR_URL = "https://calendarmcp.googleapis.com/mcp/v1";
+const MPSTATS_URL = "https://mcp.mpstats.io/mcp";
 const SCOPES =
   "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose openid";
 
@@ -393,6 +398,7 @@ const fakeFetch: typeof fetch = async (input, init) => {
       return json({});
     case MCP_URL:
     case LINEAR_URL:
+    case MPSTATS_URL:
       return answerMcp(request, body);
     case CALENDAR_URL:
       return answerCalendar(request, body);
@@ -1196,5 +1202,82 @@ describe("disconnecting", () => {
 
     expect(google.revocations).toHaveLength(0);
     expect(await getConnectionOfUser(userId, "gmail")).toBeNull();
+  });
+});
+
+describe("a service connected by a pasted token", () => {
+  const TOKEN = "pasted-token-1";
+  const NEXT_TOKEN = "pasted-token-2";
+
+  const searchMpstats = (ownerId: string, ownerChatId: string) =>
+    callIntegrationTool({
+      userId: ownerId,
+      chatId: ownerChatId,
+      provider: "mpstats",
+      toolName: "search_threads",
+      toolArguments: { query: "goods" },
+    });
+
+  it("connects, is used, ends on a 401, connects anew and is removed", async () => {
+    // Arrange
+    const ownerId = await seedUser();
+    const ownerChatId = await seedChat(ownerId);
+    google.validTokens.add(TOKEN);
+
+    // Act: connect
+    await expect(
+      connectWithToken(ownerId, "mpstats", `Bearer ${TOKEN}`)
+    ).resolves.toEqual({ kind: "connected" });
+
+    // Assert: sealed, never expiring, with the tools read
+    const connected = await getConnectionOfUser(ownerId, "mpstats");
+    expect(connected).toMatchObject({
+      status: "active",
+      accountLabel: null,
+      accessTokenExpiresAt: null,
+    });
+    expect(connected?.sealedCredentials).not.toContain(TOKEN);
+    expect(
+      openCredentials(connected?.sealedCredentials ?? "", {
+        userId: ownerId,
+        provider: "mpstats",
+      })
+    ).toEqual({ kind: "token", accessToken: TOKEN });
+    await expect(searchMpstats(ownerId, ownerChatId)).resolves.toMatchObject({
+      kind: "result",
+    });
+
+    // A token the service does not take changes nothing.
+    await expect(
+      connectWithToken(ownerId, "mpstats", "wrong-token")
+    ).resolves.toEqual({ kind: "invalid_token" });
+    expect((await getConnectionOfUser(ownerId, "mpstats"))?.id).toBe(
+      connected?.id
+    );
+
+    // The user revoked the token in the service.
+    google.validTokens.delete(TOKEN);
+    await expect(searchMpstats(ownerId, ownerChatId)).rejects.toMatchObject({
+      code: "needs_reauth",
+    });
+    expect((await getConnectionOfUser(ownerId, "mpstats"))?.status).toBe(
+      "needs_reauth"
+    );
+    expect(google.tokenRequests).toHaveLength(0);
+
+    google.validTokens.add(NEXT_TOKEN);
+    await expect(
+      connectWithToken(ownerId, "mpstats", NEXT_TOKEN)
+    ).resolves.toEqual({ kind: "connected" });
+    expect((await getConnectionOfUser(ownerId, "mpstats"))?.status).toBe(
+      "active"
+    );
+    await expect(searchMpstats(ownerId, ownerChatId)).resolves.toMatchObject({
+      kind: "result",
+    });
+
+    await disconnectIntegration(ownerId, "mpstats");
+    expect(await getConnectionOfUser(ownerId, "mpstats")).toBeNull();
+    expect(google.revocations).toHaveLength(0);
   });
 });

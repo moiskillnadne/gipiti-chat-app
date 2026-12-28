@@ -3,6 +3,7 @@ import {
   createMCPClient,
   ElicitationRequestSchema,
 } from "@ai-sdk/mcp";
+import type { AuthorizationScheme } from "@/server/modules/integrations/catalog";
 import { MCP_CALL_TIMEOUT_MS } from "@/server/modules/integrations/integration-config";
 import {
   CHOICE_FIELD,
@@ -20,6 +21,7 @@ type McpClient = Awaited<ReturnType<typeof createMCPClient>>;
 
 export type McpTarget = {
   serverUrl: string;
+  scheme: AuthorizationScheme;
   accessToken: string;
   abortSignal?: AbortSignal;
 };
@@ -34,7 +36,7 @@ export type McpTarget = {
  * `instructions` are never read.
  */
 const withClient = async <T>(
-  { serverUrl, accessToken, abortSignal }: McpTarget,
+  { serverUrl, scheme, accessToken, abortSignal }: McpTarget,
   work: (client: McpClient, signal: AbortSignal) => Promise<T>,
   capabilities?: Parameters<typeof createMCPClient>[0]["capabilities"]
 ): Promise<T> => {
@@ -50,7 +52,7 @@ const withClient = async <T>(
     transport: {
       type: "http",
       url: serverUrl,
-      headers: { Authorization: `Bearer ${accessToken}` },
+      headers: { Authorization: `${scheme} ${accessToken}` },
       redirect: "error",
     },
     onUncaughtError: (error) => {

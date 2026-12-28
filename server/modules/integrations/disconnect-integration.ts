@@ -1,4 +1,5 @@
 import type { IntegrationConnection } from "@/server/db/schema";
+import { readAccessAfterDisconnect } from "@/server/modules/integrations/access-after-disconnect";
 import {
   getIntegrationProvider,
   type IntegrationProviderId,
@@ -11,24 +12,21 @@ import {
   listConnectionsOfUser,
 } from "@/server/modules/integrations/queries/connections";
 
-/**
- * Google ends the access of the whole app when one of its tokens is revoked,
- * so while the other Google service stays connected the token is only deleted.
- */
+/** Whether revoking now would not end another connected service's access. */
 const mayRevoke = async ({
   userId,
   provider,
 }: IntegrationConnection): Promise<boolean> => {
-  if (getIntegrationProvider(provider).oauth.kind !== "google") {
+  if (getIntegrationProvider(provider).auth.kind !== "google") {
     return true;
   }
   const connections = await listConnectionsOfUser(userId);
-
-  return !connections.some(
-    (other) =>
-      other.provider !== provider &&
-      getIntegrationProvider(other.provider).oauth.kind === "google"
+  const access = readAccessAfterDisconnect(
+    provider,
+    connections.map((connection) => connection.provider)
   );
+
+  return access === "ended";
 };
 
 const revokeAccess = async (
@@ -38,8 +36,16 @@ const revokeAccess = async (
     if (!(await mayRevoke(connection))) {
       return;
     }
+    const credentials = openCredentials(
+      connection.sealedCredentials,
+      connection
+    );
+    // A pasted token is the user's own: only our copy of it is deleted.
+    if (credentials.kind === "token") {
+      return;
+    }
     const { client, revocationEndpoint, refreshToken, accessToken } =
-      openCredentials(connection.sealedCredentials, connection);
+      credentials;
     if (revocationEndpoint) {
       await revokeToken({
         revocationEndpoint,

@@ -90,6 +90,7 @@ export const INTEGRATION_FLAGS = {
   kaiten: defineIntegrationFlag("isKaitenIntegrationEnabled", "Kaiten"),
   planfix: defineIntegrationFlag("isPlanfixIntegrationEnabled", "Planfix"),
   bitrix24: defineIntegrationFlag("isBitrix24IntegrationEnabled", "Bitrix24"),
+  mpstats: defineIntegrationFlag("isMpstatsIntegrationEnabled", "MPStats"),
 } satisfies Record<
   IntegrationProviderId,
   ReturnType<typeof defineIntegrationFlag>

@@ -3,7 +3,10 @@ import {
   getAccessToken,
   refreshAccessToken,
 } from "@/server/modules/integrations/access-token";
-import { getIntegrationProvider } from "@/server/modules/integrations/catalog";
+import {
+  getIntegrationProvider,
+  toMcpTarget,
+} from "@/server/modules/integrations/catalog";
 import {
   failureNumbersOf,
   IntegrationError,
@@ -25,9 +28,9 @@ export const runOnConnection = async <T>(
   abortSignal: AbortSignal | undefined,
   run: (target: McpTarget) => Promise<T>
 ): Promise<T> => {
-  const { serverUrl } = getIntegrationProvider(connection.provider);
+  const provider = getIntegrationProvider(connection.provider);
   const runWith = (accessToken: string): Promise<T> =>
-    run({ serverUrl, accessToken, abortSignal });
+    run(toMcpTarget(provider, accessToken, abortSignal));
 
   try {
     try {

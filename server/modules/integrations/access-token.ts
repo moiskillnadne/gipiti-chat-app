@@ -1,7 +1,11 @@
 import type { IntegrationConnection } from "@/server/db/schema";
-import { getIntegrationProvider } from "@/server/modules/integrations/catalog";
 import {
-  type IntegrationCredentials,
+  getIntegrationProvider,
+  isOAuthProvider,
+  type OAuthProvider,
+} from "@/server/modules/integrations/catalog";
+import {
+  type OAuthCredentials,
   openCredentials,
   sealCredentials,
 } from "@/server/modules/integrations/credentials";
@@ -70,10 +74,7 @@ const waitForOtherRefresh = async (
  * expired client secret with it. For Google both mean our own configuration is
  * wrong.
  */
-const isAccessEnded = (
-  error: unknown,
-  { provider }: IntegrationConnection
-): boolean => {
+const isAccessEnded = (error: unknown, { auth }: OAuthProvider): boolean => {
   if (!(error instanceof OAuthRequestError)) {
     return false;
   }
@@ -81,25 +82,23 @@ const isAccessEnded = (
   return (
     error.code === "grant_rejected" ||
     (CLIENT_REFUSED_ERRORS.has(error.oauthError ?? "") &&
-      getIntegrationProvider(provider).oauth.kind === "discovered")
+      auth.kind === "discovered")
   );
 };
 
 const requestNewTokens = async (
   connection: IntegrationConnection,
-  credentials: IntegrationCredentials,
+  provider: OAuthProvider,
+  credentials: OAuthCredentials,
   refreshToken: string
 ): Promise<string> => {
   const { tokenVersion } = connection;
   try {
-    const tokens = await refreshTokens(
-      getIntegrationProvider(connection.provider),
-      {
-        tokenEndpoint: credentials.tokenEndpoint,
-        client: credentials.client,
-        refreshToken,
-      }
-    );
+    const tokens = await refreshTokens(provider, {
+      tokenEndpoint: credentials.tokenEndpoint,
+      client: credentials.client,
+      refreshToken,
+    });
     const isCommitted = await commitRefreshedTokens({
       connectionId: connection.id,
       tokenVersion,
@@ -122,7 +121,7 @@ const requestNewTokens = async (
 
     return tokens.accessToken;
   } catch (error) {
-    if (isAccessEnded(error, connection)) {
+    if (isAccessEnded(error, provider)) {
       await markNeedsReauth(connection.id, tokenVersion);
       throw new IntegrationError("needs_reauth", { cause: error });
     }
@@ -131,16 +130,26 @@ const requestNewTokens = async (
   }
 };
 
-/** Renews the access token, whatever its expiry says. */
+/**
+ * Renews the access token, whatever its expiry says. What cannot be renewed, a
+ * pasted token among it, ends the access.
+ */
 export const refreshAccessToken = async (
   connection: IntegrationConnection
 ): Promise<string> => {
   const credentials = openCredentials(connection.sealedCredentials, connection);
-  const { refreshToken } = credentials;
-  if (!refreshToken) {
+  const provider = getIntegrationProvider(connection.provider);
+  if (
+    !(
+      credentials.kind !== "token" &&
+      isOAuthProvider(provider) &&
+      credentials.refreshToken
+    )
+  ) {
     await markNeedsReauth(connection.id, connection.tokenVersion);
     throw new IntegrationError("needs_reauth");
   }
+  const { refreshToken } = credentials;
   const isLeaseTaken = await takeRefreshLease({
     connectionId: connection.id,
     tokenVersion: connection.tokenVersion,
@@ -148,7 +157,7 @@ export const refreshAccessToken = async (
   });
 
   return isLeaseTaken
-    ? await requestNewTokens(connection, credentials, refreshToken)
+    ? await requestNewTokens(connection, provider, credentials, refreshToken)
     : await waitForOtherRefresh(connection);
 };
 

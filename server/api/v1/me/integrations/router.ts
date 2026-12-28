@@ -10,7 +10,12 @@ import {
 } from "@/server/http/rate-limit";
 import { readEnabledIntegrations } from "@/server/http/read-enabled-integrations";
 import { isUuid } from "@/server/modules/api-keys/is-uuid";
-import { isIntegrationProviderId } from "@/server/modules/integrations/catalog";
+import {
+  getIntegrationProvider,
+  isIntegrationProviderId,
+  isTokenProvider,
+} from "@/server/modules/integrations/catalog";
+import { connectWithToken } from "@/server/modules/integrations/connect-with-token";
 import {
   decideIntegrationAction,
   InvalidChoiceError,
@@ -86,6 +91,58 @@ export const meIntegrationsRouter = {
           throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);
         }
       }
+    }),
+
+  connectWithToken: v1.me.integrations.connectWithToken
+    .use(requireAuth)
+    .handler(async ({ input, context, errors }) => {
+      const { userId } = context.principal;
+      const { enabledProviders, access } = await readAccess(userId);
+      if (access !== "available") {
+        throw errors.FORBIDDEN({ data: { reason: FORBIDDEN_REASONS[access] } });
+      }
+      if (
+        !(
+          isIntegrationProviderId(input.provider) &&
+          enabledProviders.has(input.provider) &&
+          isTokenProvider(getIntegrationProvider(input.provider))
+        )
+      ) {
+        throw errors.NOT_FOUND();
+      }
+      const limit = await checkIntegrationConnectRateLimit(userId);
+      if (!limit.success) {
+        throw errors.TOO_MANY_REQUESTS();
+      }
+
+      const { kind } = await connectWithToken(
+        userId,
+        input.provider,
+        input.token
+      );
+      switch (kind) {
+        case "connected":
+          break;
+        case "invalid_token":
+          throw errors.BAD_REQUEST({ data: { reason: "invalid_token" } });
+        case "not_configured":
+          throw errors.NOT_FOUND();
+        case "service_unavailable":
+          throw errors.UPSTREAM_ERROR();
+        default: {
+          const unhandled: never = kind;
+          throw new Error(`Unhandled result: ${unhandled}`);
+        }
+      }
+      const items = await listIntegrations(userId, enabledProviders);
+      const connected = items.find(
+        ({ provider }) => provider === input.provider
+      );
+      if (!connected) {
+        throw new Error("A connected service is not listed");
+      }
+
+      return toIntegrationDto(connected);
     }),
 
   // Allowed while the feature is off: an access must always be endable.

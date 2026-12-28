@@ -6,6 +6,22 @@ import { useRef, useState } from "react";
 import { SECTION_TITLE_ID } from "@/app/account/_components/section-header";
 import type { IntegrationDto } from "@/client/shared/api/types";
 
+/**
+ * For a dialog's `onCloseAutoFocus`: back to the button that opened it, or to
+ * the section's title when what was done has removed that button.
+ */
+export const restoreDialogFocus = (
+  event: Event,
+  opener: HTMLButtonElement | null
+): void => {
+  event.preventDefault();
+  if (opener?.isConnected) {
+    opener.focus();
+    return;
+  }
+  document.getElementById(SECTION_TITLE_ID)?.focus();
+};
+
 export type DisconnectDialog = {
   /** Kept while the dialog closes, so that its text stays. */
   leaving: IntegrationDto | null;
@@ -40,14 +56,8 @@ export const useDisconnectDialog = (
         router.refresh();
       }
     },
-    // A finished disconnect has removed the button that opened the dialog.
     restoreFocus: (event: Event): void => {
-      event.preventDefault();
-      if (openerRef.current?.isConnected) {
-        openerRef.current.focus();
-        return;
-      }
-      document.getElementById(SECTION_TITLE_ID)?.focus();
+      restoreDialogFocus(event, openerRef.current);
     },
   };
 };
