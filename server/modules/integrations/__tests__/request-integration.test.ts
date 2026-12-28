@@ -1,7 +1,9 @@
+import { inspect } from "node:util";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addIntegrationRequest } from "@/server/modules/integrations/queries/requests";
 import {
+  IntegrationRequestWriteError,
   normalizeServiceName,
   requestIntegration,
 } from "@/server/modules/integrations/request-integration";
@@ -27,6 +29,7 @@ describe("normalizeServiceName", () => {
     ],
     ["invisible characters", "amo\u200BCRM\u202E\u0000", "amoCRM"],
     ["digits only", "1", "1"],
+    ["a letter typed with its mark apart", "Мои\u0306 Склад", "Мо\u0439 Склад"],
   ])("cleans %s", (_case, raw, expected) => {
     expect(normalizeServiceName(raw)).toBe(expected);
   });
@@ -72,6 +75,25 @@ describe("requestIntegration", () => {
     expect(result).toEqual({ kind: "invalid_name" });
     expect(isWithinLimit).not.toHaveBeenCalled();
     expect(addIntegrationRequest).not.toHaveBeenCalled();
+  });
+
+  it("throws a failed write without the typed name", async () => {
+    const failure = new Error("Failed query: insert, params: Secret CRM", {
+      cause: Object.assign(new Error("Secret CRM"), { code: "57014" }),
+    });
+    vi.mocked(addIntegrationRequest).mockRejectedValueOnce(failure);
+
+    const thrown = await requestIntegration({
+      userId: USER_ID,
+      serviceName: "Secret CRM",
+      isWithinLimit: async () => true,
+    }).catch((error: unknown) => error);
+
+    expect(thrown).toBeInstanceOf(IntegrationRequestWriteError);
+    // `inspect` prints the message, the stack, a cause and own properties.
+    expect(inspect(thrown, { depth: 5 })).not.toContain("Secret CRM");
+    expect((thrown as Error).message).toContain("57014");
+    expect((thrown as Error).cause).toBeUndefined();
   });
 
   it("stores nothing past the limit", async () => {

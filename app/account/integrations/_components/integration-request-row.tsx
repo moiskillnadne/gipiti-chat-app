@@ -45,7 +45,8 @@ export function IntegrationRequestRow() {
         </div>
       </div>
       {/* In line with the text above, past the icon. */}
-      <div className="flex min-w-0 flex-col pl-9">
+      {/* The typed name: Webvisor must not record it. */}
+      <div className="ym-hide-content flex min-w-0 flex-col pl-9">
         {/* Always here: a live region that appears with its text stays silent. */}
         <output
           className={cn(
@@ -63,7 +64,7 @@ export function IntegrationRequestRow() {
             {/* 16px: a smaller field makes iOS zoom in. */}
             <Input
               autoComplete="off"
-              className="h-11 min-w-0 rounded-[12px] text-base sm:flex-1"
+              className="ym-disable-keys h-11 min-w-0 rounded-[12px] text-base sm:flex-1"
               enterKeyHint="send"
               id={inputId}
               maxLength={120}

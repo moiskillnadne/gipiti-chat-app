@@ -388,9 +388,10 @@ for (const screen of SCREENS) {
       await requestRow(page).getByRole("button", { name: "Отправить" }).click();
 
       await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
-      await expect(requestRow(page).getByLabel("Название сервиса")).toHaveValue(
-        "amoCRM"
-      );
+      const input = requestRow(page).getByLabel("Название сервиса");
+      await expect(input).toHaveValue("amoCRM");
+      // The button had the focus and was disabled for the request.
+      await expect(input).toBeFocused();
     });
 
     test("shows only the services that are switched on", async ({ page }) => {

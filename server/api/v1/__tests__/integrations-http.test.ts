@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createHandler } from "@/server/api/_kit/create-handler";
@@ -291,6 +292,21 @@ describe("POST /me/integration-requests", () => {
       reason: "integrations_unavailable",
     });
     expect(addIntegrationRequest).not.toHaveBeenCalled();
+  });
+
+  it("answers 500 to a failed write and logs no typed name", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => null);
+    vi.mocked(addIntegrationRequest).mockRejectedValueOnce(
+      new Error("Failed query: insert, params: Secret CRM")
+    );
+
+    const response = await requestService("Secret CRM");
+
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toContain("Secret CRM");
+    expect(log).toHaveBeenCalled();
+    expect(inspect(log.mock.calls, { depth: 8 })).not.toContain("Secret CRM");
+    log.mockRestore();
   });
 
   it("answers 429 past the daily limit", async () => {

@@ -131,8 +131,10 @@ its id on the first message, `history.replaceState`) is not a page view
   `init` before hydration, so calls from the first effects are queued too;
   `tag.js` loads after `load` and takes over the queue.
 - Webvisor records page text by default. `ym-hide-content` hides an element with
-  all its children: it is on the memory fact row, both fact editors and the add
-  form, whose text fields also carry `ym-disable-keys` (no keystrokes).
+  all its children: it is on the memory fact row, both fact editors, the add
+  form and the form for a missing service on «Интеграции» (with its thank-you,
+  which repeats the typed name); the text fields of these forms also carry
+  `ym-disable-keys` (no keystrokes).
 - `setUserID` sends the internal user UUID to Metrika, which ties Webvisor
   recordings and goals to that id.
 

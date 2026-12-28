@@ -1,3 +1,4 @@
+import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safely";
 import { addIntegrationRequest } from "@/server/modules/integrations/queries/requests";
 import { INVISIBLE_PATTERN } from "@/server/modules/integrations/tool-definitions";
 
@@ -14,6 +15,8 @@ const LETTER_OR_DIGIT_PATTERN = /[\p{L}\p{N}]/u;
  */
 export const normalizeServiceName = (rawName: string): string | null => {
   const name = rawName
+    // A letter and its mark as one character: «й» typed in two parts.
+    .normalize("NFC")
     .replace(LINE_BREAK_PATTERN, " ")
     .replace(INVISIBLE_PATTERN, "")
     .replace(/\s+/g, " ")
@@ -25,6 +28,20 @@ export const normalizeServiceName = (rawName: string): string | null => {
 
   return isAccepted ? name : null;
 };
+
+/**
+ * A request that could not be stored. It carries nothing of the original
+ * error: a failed query's message lists its values, the typed name among them.
+ */
+export class IntegrationRequestWriteError extends Error {
+  constructor(failure: unknown) {
+    const { errorName, sqlState } = describeErrorSafely(failure);
+    super(
+      `Could not store an integration request: ${errorName}, SQLSTATE ${sqlState ?? "none"}`
+    );
+    this.name = "IntegrationRequestWriteError";
+  }
+}
 
 export type RequestIntegrationResult = {
   kind: "recorded" | "invalid_name" | "rate_limited";
@@ -48,7 +65,11 @@ export const requestIntegration = async ({
   if (!(await isWithinLimit())) {
     return { kind: "rate_limited" };
   }
-  await addIntegrationRequest(userId, name);
+  try {
+    await addIntegrationRequest(userId, name);
+  } catch (error) {
+    throw new IntegrationRequestWriteError(error);
+  }
 
   return { kind: "recorded" };
 };

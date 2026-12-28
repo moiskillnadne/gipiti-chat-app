@@ -78,6 +78,10 @@ export const useIntegrationRequest = (): IntegrationRequestForm => {
       }
     } catch (error) {
       showError(error);
+      // The disabled button dropped the focus; the text waits in the field.
+      if (holdsFocus(inputRef.current)) {
+        inputRef.current?.focus();
+      }
     } finally {
       setIsPending(false);
     }
