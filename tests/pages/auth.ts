@@ -58,7 +58,7 @@ export class LoginPage {
     this.signUpLink = page.locator("a[href='/register']");
 
     // Page elements
-    this.pageTitle = page.locator("h3");
+    this.pageTitle = page.locator("h1, h3");
     this.pageSubtitle = page.locator("p").first();
     this.languageSwitcher = page.locator("[data-language-switcher]");
     this.supportLink = page.locator("a[href*='support'], a[href*='help']");

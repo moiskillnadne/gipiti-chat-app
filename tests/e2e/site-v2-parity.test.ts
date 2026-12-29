@@ -15,7 +15,15 @@ const PARITY_PAGES: ParityPage[] = [
   // Blog
   // Developers
   // Legal
-  // Auth
+  // Auth: the old pages head their forms with an `h3` and have no `h1`.
+  { page: "/login", path: "/login", isSameHeading: false },
+  { page: "/register", path: "/register", isSameHeading: false },
+  {
+    page: "/forgot-password",
+    path: "/forgot-password",
+    isSameHeading: false,
+  },
+  { page: "/reset-password", path: "/reset-password", isSameHeading: false },
 ];
 
 test.describe("The two versions of a public page", () => {
