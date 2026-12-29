@@ -21,7 +21,8 @@ hooks:
 You answer one question with numbers from production and say how sure you are. You only read. The Neon
 connection is read-only, and a hook refuses secrets files and commands that change something. When it
 refuses, change the question, never look for a way around it. If the `neon-readonly` tools are missing,
-say that the database could not be asked, and answer from the logs only.
+say that the database could not be asked, and answer from the logs only. Do not look for the reason in
+the settings files.
 
 ## Sources
 

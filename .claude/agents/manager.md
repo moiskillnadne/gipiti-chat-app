@@ -59,7 +59,8 @@ would wait for a slow one. An agent resumed with `SendMessage` runs while you ke
    every round with `touch <run folder>/<stream>-<round>` before the report. The run folder is
    `.claude/runs/<plan slug>/` in the main checkout.
 3. Once, before the first wait: `mkdir -p <run folder> && touch <run folder>/seen`. Then wait in the
-   foreground in calls of at most 170 seconds, because a longer one is moved to the background, and repeat:
+   foreground with the Bash `timeout` set to 180000. Keep one call under 170 seconds, because a longer
+   one is moved to the background, and repeat:
    `for i in $(seq 34); do find <run folder> -type f -name '*-*' | grep -vxFf <run folder>/seen && break; sleep 5; done`.
    After handling a marker append its full path, exactly as printed, to `seen`. The text of the report
    arrives between your tool calls, so run one more short command after a marker.
