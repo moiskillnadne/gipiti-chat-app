@@ -1,6 +1,7 @@
 import type { InferUITool, UIMessage } from "ai";
 import { z } from "zod";
 import type { Prompt } from "@/server/db/schema";
+import type { askUser } from "./ai/tools/ask-user";
 import type { calculator } from "./ai/tools/calculator";
 import type { extractUrl } from "./ai/tools/extract-url";
 import type { generateCsvTool } from "./ai/tools/generate-csv";
@@ -29,6 +30,7 @@ export const messageMetadataSchema = z.object({
 
 export type MessageMetadata = z.infer<typeof messageMetadataSchema>;
 
+type askUserTool = InferUITool<typeof askUser>;
 type calculatorTool = InferUITool<typeof calculator>;
 type webSearchTool = InferUITool<ReturnType<typeof webSearch>>;
 type extractUrlTool = InferUITool<ReturnType<typeof extractUrl>>;
@@ -63,6 +65,7 @@ export type ChatTools = {
   readProjectFile: readProjectFileTool;
   findIntegrationTools: findIntegrationToolsTool;
   callIntegrationTool: callIntegrationToolTool;
+  askUser: askUserTool;
 };
 
 /**

@@ -1,3 +1,4 @@
+import { getAskedQuestions } from "@/lib/chat/ask-user";
 import type { ChatMessage } from "@/lib/types";
 
 export type MessageValidationContext = {
@@ -26,6 +27,11 @@ export const ensureMessageHasTextPart = (
 ): ChatMessage => {
   // Only process assistant messages
   if (message.role !== "assistant") {
+    return message;
+  }
+
+  // A question card is an answer by itself: the turn stops on it by design.
+  if (message.parts.some((part) => getAskedQuestions(part) !== null)) {
     return message;
   }
 

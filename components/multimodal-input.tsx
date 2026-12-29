@@ -12,11 +12,14 @@ import {
   useState,
 } from "react";
 import type { OutgoingMessage } from "@/components/chat-send-recovery";
+import { QuestionCard } from "@/components/questions/question-card";
+import type { ComposerQuestions } from "@/components/questions/questions-types";
 import { useModel } from "@/contexts/model-context";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { supportsAttachments, supportsPdfInput } from "@/lib/ai/models";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
+import { cn } from "@/lib/utils";
 import { areComposerPropsEqual } from "./composer/are-composer-props-equal";
 import { ComposerAttachmentRow } from "./composer/composer-attachment-row";
 import { ComposerFrame } from "./composer/composer-frame";
@@ -26,6 +29,10 @@ import { ComposerToolbar } from "./composer/composer-toolbar";
 import { useComposerDraft } from "./composer/use-composer-draft";
 import { useComposerExpansion } from "./composer/use-composer-expansion";
 import { useComposerFiles } from "./composer/use-composer-files";
+import {
+  getQuestionsBlock,
+  useComposerQuestions,
+} from "./composer/use-composer-questions";
 import { useComposerSubmit } from "./composer/use-composer-submit";
 import { useVoiceComposer } from "./composer/voice/use-voice-composer";
 import { VoiceRecordingBar } from "./composer/voice/voice-recording-bar";
@@ -48,6 +55,8 @@ type MultimodalInputProps = {
   onSelectModel: (modelId: string) => void;
   // Kept for backward compatibility with chat.tsx; usage UI is hidden in this redesign.
   usage?: AppUsage;
+  /** Questions whose card takes the composer's place; null while closed. */
+  questions?: ComposerQuestions | null;
 };
 
 function PureMultimodalInput({
@@ -63,6 +72,7 @@ function PureMultimodalInput({
   focusRef,
   uploadsPendingRef,
   onSelectModel,
+  questions = null,
 }: MultimodalInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -155,9 +165,23 @@ function PureMultimodalInput({
   const hasDictatedRef = useRef(false);
   hasDictatedRef.current ||= voice.isActive;
 
-  return (
+  const { shownQuestions, submitAnswers, dismissQuestions } =
+    useComposerQuestions({
+      chatId,
+      questions,
+      block: getQuestionsBlock({
+        isWorking: voice.isActive || hasPendingUploads,
+        // Until the draft is back nobody knows whether it keeps the card away.
+        isBriefly: !isDraftSettled || isAddMenuOpen || isModelMenuOpen,
+      }),
+      textareaRef,
+      sendMessage,
+    });
+
+  // Hidden, not unmounted, under a card: the draft, files and hooks stay.
+  const frame = (
     <ComposerFrame
-      className={className}
+      className={cn(className, shownQuestions && "hidden")}
       expansion={expansion}
       fileInputRef={fileInputRef}
       files={files}
@@ -234,6 +258,21 @@ function PureMultimodalInput({
         />
       )}
     </ComposerFrame>
+  );
+
+  return (
+    <>
+      {shownQuestions && (
+        <QuestionCard
+          composerRef={containerRef}
+          key={shownQuestions.messageId}
+          onDismiss={dismissQuestions}
+          onSubmit={submitAnswers}
+          questions={shownQuestions}
+        />
+      )}
+      {frame}
+    </>
   );
 }
 

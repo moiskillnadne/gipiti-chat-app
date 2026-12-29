@@ -3,6 +3,7 @@ import { createFlagsDiscoveryEndpoint } from "flags/next";
 import {
   INTEGRATION_FLAGS,
   isApiKeysEnabled,
+  isChatQuestionsEnabled,
   isReferralProgramEnabled,
   isSignupEnabled,
   isTopupAltPaymentsEnabled,
@@ -11,6 +12,7 @@ import {
 export const GET = createFlagsDiscoveryEndpoint(async () =>
   getProviderData({
     isApiKeysEnabled,
+    isChatQuestionsEnabled,
     isReferralProgramEnabled,
     isSignupEnabled,
     isTopupAltPaymentsEnabled,

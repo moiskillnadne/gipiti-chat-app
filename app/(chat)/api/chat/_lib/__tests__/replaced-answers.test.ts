@@ -48,6 +48,19 @@ describe("shouldReplaceAnswers", () => {
         output: { actionId: "1" },
       },
     ],
+    [
+      "a question card",
+      {
+        type: "tool-askUser",
+        state: "output-available",
+        input: {
+          questions: [
+            { question: "Q", options: [{ label: "a" }, { label: "b" }] },
+          ],
+        },
+        output: { status: "shown" },
+      },
+    ],
   ])("replaces with an answer that has %s", (_name, part) => {
     expect(replaces("completed", answer(part))).toBe(true);
   });

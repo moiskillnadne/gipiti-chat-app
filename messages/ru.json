@@ -452,6 +452,25 @@
     }
   },
   "chat": {
+    "questions": {
+      "title": "Уточняющие вопросы",
+      "pager": "{current} из {total}",
+      "previous": "Предыдущий вопрос",
+      "next": "Следующий вопрос",
+      "close": "Закрыть вопросы",
+      "multipleHint": "Можно выбрать несколько",
+      "own": "Свой вариант",
+      "ownField": "Свой вариант, текст",
+      "answerField": "Ваш ответ",
+      "skip": "Пропустить",
+      "forward": "Далее",
+      "send": "Отправить",
+      "skipped": "Пропущено",
+      "preparing": "Готовлю вопросы…",
+      "waiting": "{count, plural, one {# вопрос ждёт} few {# вопроса ждут} many {# вопросов ждут} other {# вопроса ждут}} ответа",
+      "answer": "Ответить",
+      "count": "{count, plural, one {# вопрос} few {# вопроса} many {# вопросов} other {# вопроса}}"
+    },
     "modelSwitchUploadPending": "Дождитесь загрузки файла, затем выберите модель",
     "greeting": {
       "helloThere": "Привет!",

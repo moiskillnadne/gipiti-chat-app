@@ -5,6 +5,7 @@ import {
   withOutboundUrlGuard,
 } from "@/lib/ai/outbound-url-policy";
 import type { TemplateFile } from "@/lib/ai/resolve-latest-template";
+import { askUser } from "@/lib/ai/tools/ask-user";
 import { calculator } from "@/lib/ai/tools/calculator";
 import { extractUrl } from "@/lib/ai/tools/extract-url";
 import { generateCsv } from "@/lib/ai/tools/generate-csv";
@@ -39,7 +40,9 @@ export function buildChatTools(
     | "webSearchEnabled"
     | "fileProjectId"
   > &
-    Partial<Pick<ChatTurnContext, "integrations" | "uiMessages">>,
+    Partial<
+      Pick<ChatTurnContext, "integrations" | "uiMessages" | "canAskQuestions">
+    >,
   latestImageUrl: string | undefined,
   latestTemplate?: TemplateFile
 ): ToolSet | undefined {
@@ -102,6 +105,8 @@ export function buildChatTools(
         chatId: ctx.chatId,
         template: latestTemplate,
       }),
+      // Behind a flag; without it the set is the same as before the tool.
+      ...(ctx.canAskQuestions ? { askUser } : {}),
       // After the common tools, and only in chats of a project.
       ...(ctx.fileProjectId
         ? {
