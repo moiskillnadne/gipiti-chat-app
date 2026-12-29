@@ -14,96 +14,13 @@ import { PainPointsSection } from "@/components/landing/pain-points-section";
 import { PricingSection } from "@/components/landing/pricing-section";
 import { TrustBar } from "@/components/landing/trust-bar";
 import {
-  homeFaqItems,
-  NEW_USER_BONUS_SHORT_RU,
-} from "@/lib/marketing/landing-content";
-import {
-  catalogModelCountFloor,
-  catalogProviderCount,
-} from "@/lib/marketing/models-catalog";
+  siteJsonLd,
+  softwareApplicationJsonLd,
+} from "@/lib/marketing/home-json-ld";
+import { homeMetadata } from "@/lib/marketing/home-metadata";
+import { homeFaqItems } from "@/lib/marketing/landing-content";
 
-// Derived from the catalog so the homepage count cannot drift between releases.
-const MODEL_REACH = [
-  `${catalogModelCountFloor}+ AI-моделям`,
-  `от ${catalogProviderCount} провайдеров`,
-].join(" ");
-
-export const metadata: Metadata = {
-  title: {
-    absolute: "GIPITI (Джипити) — AI-чат с ChatGPT, Gemini, Claude и Grok",
-  },
-  description: `GIPITI (Джипити) — AI-чат на русском: ChatGPT, Gemini, Claude, Grok и ещё ${catalogModelCountFloor}+ моделей. Работает в России, оплата в рублях.`,
-  alternates: {
-    canonical: "https://gipiti.ru",
-  },
-};
-
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  name: "GIPITI",
-  alternateName: ["Гипити", "гипити", "Джипити", "джипити"],
-  applicationCategory: "BusinessApplication",
-  operatingSystem: "Web",
-  description: `AI-чат платформа с доступом к ${MODEL_REACH}`,
-  url: "https://gipiti.ru",
-  inLanguage: "ru",
-  offers: {
-    "@type": "Offer",
-    price: "999",
-    priceCurrency: "RUB",
-    availability: "https://schema.org/InStock",
-  },
-  featureList: [
-    "Доступ к GPT-6",
-    "Доступ к Gemini 3.1 Pro",
-    "Доступ к Claude Opus 5.6",
-    "Доступ к Grok 4.7",
-    "Доступ к Flux и Recraft",
-    "Генерация изображений",
-    "Генерация видео",
-    "Генерация кода",
-    "Анализ документов",
-    "Поиск в интернете",
-    NEW_USER_BONUS_SHORT_RU,
-  ],
-};
-
-// WebSite + Organization graph. The `alternateName` aliases tell search engines
-// that the Cyrillic spellings «Джипити» (how GIPITI is read aloud) and «Гипити»
-// are the same brand as the Latin "GIPITI".
-// TODO: add real social profile URLs to Organization.sameAs (VK, Telegram, etc.)
-// once available — co-occurrence there reinforces the brand-alias association.
-const siteJsonLd = {
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "WebSite",
-      "@id": "https://gipiti.ru/#website",
-      name: "GIPITI",
-      alternateName: [
-        "Гипити",
-        "гипити",
-        "ГИПИТИ",
-        "Джипити",
-        "джипити",
-        "Gipiti",
-        "GIPITI чат",
-      ],
-      url: "https://gipiti.ru",
-      inLanguage: "ru",
-      publisher: { "@id": "https://gipiti.ru/#organization" },
-    },
-    {
-      "@type": "Organization",
-      "@id": "https://gipiti.ru/#organization",
-      name: "GIPITI",
-      alternateName: ["Гипити", "гипити", "Джипити", "джипити"],
-      url: "https://gipiti.ru",
-      logo: "https://gipiti.ru/icon.png",
-    },
-  ],
-};
+export const metadata: Metadata = homeMetadata;
 
 // Built from the same source as the rendered accordion (`FaqSection`). Google
 // requires FAQPage structured data to match the visible answers, so this must
@@ -127,7 +44,9 @@ export default function LandingPage() {
     <>
       <Script
         // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD for SEO
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(softwareApplicationJsonLd),
+        }}
         id="json-ld"
         type="application/ld+json"
       />
