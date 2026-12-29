@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { SiteExperiment } from "@/components/experiments/site-experiment";
 import { WebMcpTools } from "@/components/landing/webmcp-tools";
 import { NEW_USER_BONUS_SHORT_RU } from "@/lib/marketing/landing-content";
 
@@ -25,6 +26,7 @@ export default function MarketingLayout({
         }
       </style>
       <WebMcpTools />
+      <SiteExperiment variant="old" />
       {children}
     </>
   );

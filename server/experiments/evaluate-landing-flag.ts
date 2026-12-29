@@ -1,7 +1,7 @@
-import type { LandingFlagOutcome } from "@/lib/experiments/landing-experiment";
+import type { SiteFlagOutcome } from "@/lib/experiments/site-experiment";
 import { isNewLandingEnabled } from "@/server/flags";
 
-/** The home page must not wait longer than this for the flag. */
+/** A public page must not wait longer than this for the flag. */
 export const LANDING_FLAG_TIMEOUT_MS = 1000;
 
 let hasLoggedFailure = false;
@@ -21,13 +21,13 @@ const rejectAfter = (
 };
 
 /**
- * Which half of the home page test this browser is in. Never throws: an error
+ * Which half of the public site test this browser is in. Never throws: an error
  * or a slow answer is `failed`, which the caller must tell from `old` so that
  * the exposure is left out of the test. Logged once per server instance.
  */
 export const evaluateLandingFlag = async (
   visitorId: string
-): Promise<LandingFlagOutcome> => {
+): Promise<SiteFlagOutcome> => {
   const { timeout, cancel } = rejectAfter(LANDING_FLAG_TIMEOUT_MS);
 
   try {

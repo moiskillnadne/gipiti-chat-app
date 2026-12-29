@@ -1,5 +1,5 @@
 /**
- * The main metric of the home page test, run from its document
+ * The main metric of the public site test, run from its document
  * (`docs/experiments/landing-v2.md`) on rows that meet each of its rules.
  */
 import { randomUUID } from "node:crypto";
@@ -12,12 +12,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db/connection";
 import { analyticsEvent, user } from "@/server/db/schema";
 import { createUser } from "@/server/modules/users/queries/create-user";
+import { seedCurrency } from "@/tests/integration/helpers";
 
 const DOCUMENT = resolve(
   __dirname,
   "../../../../docs/experiments/landing-v2.md"
 );
-const QUERY_BLOCK = /```sql\n(-- landing_v2 main metric[\s\S]*?)\n```/;
+const QUERY_BLOCK = /```sql\n(-- site_v2 main metric[\s\S]*?)\n```/;
 const T0 = "2026-01-10 00:00:00";
 const END = "2026-02-10 00:00:00";
 
@@ -26,6 +27,7 @@ type Exposure = {
   day: string;
   isForced?: boolean;
   isFallback?: boolean;
+  path?: string;
 };
 
 type AccountSeed = {
@@ -40,19 +42,17 @@ const toDate = (day: string): Date => new Date(`${day}T12:00:00.000Z`);
 const seedVisitor = async (...exposures: Exposure[]): Promise<string> => {
   const anonymousId = randomUUID();
   await db.insert(analyticsEvent).values(
-    exposures.map(({ variant, day, isForced = false, isFallback = false }) => ({
-      id: randomUUID(),
-      name: "experiment_viewed",
-      anonymousId,
-      props: {
-        experiment: "landing_v2",
-        variant,
-        isForced,
-        isFallback,
-      },
-      context: {},
-      createdAt: toDate(day),
-    }))
+    exposures.map(
+      ({ variant, day, isForced = false, isFallback = false, path = "/" }) => ({
+        id: randomUUID(),
+        name: "experiment_viewed",
+        anonymousId,
+        path,
+        props: { experiment: "site_v2", variant, isForced, isFallback },
+        context: {},
+        createdAt: toDate(day),
+      })
+    )
   );
 
   return anonymousId;
@@ -98,9 +98,11 @@ const fresh = (day: string): Exposure => ({ variant: "new", day });
 beforeEach(async () => {
   await db.execute(sql`TRUNCATE TABLE "AnalyticsEvent"`);
   await db.execute(sql`TRUNCATE TABLE ${user} CASCADE`);
+  // A new account gets a balance, which needs its currency.
+  await seedCurrency();
 });
 
-describe("the main metric of the home page test", () => {
+describe("the main metric of the public site test", () => {
   it("counts who the rules say, in each half", async () => {
     // Arrange: plain visitors, one of each half converting.
     const oldConverted = await seedVisitor(old("2026-01-12"));
@@ -164,7 +166,18 @@ describe("the main metric of the home page test", () => {
 
     // Assert
     const exposed = { old_exposed: 5, new_exposed: 7 };
-    expect(rows).toEqual([
+    const byEntry = rows.filter((row) =>
+      String(row.analysis).startsWith("entry_")
+    );
+    expect(byEntry).toEqual([
+      expect.objectContaining({
+        analysis: "entry_home",
+        old_visitors: 2,
+        new_visitors: 4,
+      }),
+    ]);
+    const overall = rows.filter((row) => !byEntry.includes(row));
+    expect(overall).toEqual([
       expect.objectContaining({
         analysis: "main",
         old_visitors: 2,
@@ -183,9 +196,35 @@ describe("the main metric of the home page test", () => {
         ...exposed,
       }),
     ]);
-    const [main] = rows;
+    const [main] = overall;
     expect(main?.ratio_low).toBeLessThan(0.5);
     expect(main?.ratio_high).toBeGreaterThan(0.5);
     expect(main?.sample_ratio_z).toBeCloseTo(2 / Math.sqrt(12));
+  });
+
+  it("splits the result by the page a visitor was first seen on", async () => {
+    // Arrange: the entry is the first counted page, not a later one.
+    await seedVisitor(
+      { ...fresh("2026-01-12"), path: "/blog/some-post" },
+      { ...fresh("2026-01-14"), path: "/" }
+    );
+    await seedVisitor({ ...old("2026-01-12"), path: "/models/gpt-6" });
+    await seedVisitor({ ...old("2026-01-12"), path: "/register" });
+    await seedVisitor({ ...fresh("2026-01-12"), path: "/legal/offer" });
+
+    // Act
+    const rows = await runQuery();
+
+    // Assert
+    expect(
+      rows.map((row) => [row.analysis, row.old_visitors, row.new_visitors])
+    ).toEqual([
+      ["entry_auth", 1, 0],
+      ["entry_blog", 0, 1],
+      ["entry_legal", 0, 1],
+      ["entry_models", 1, 0],
+      ["main", 2, 2],
+      ["with_existing_accounts", 2, 2],
+    ]);
   });
 });

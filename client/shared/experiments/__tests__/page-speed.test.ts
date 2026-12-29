@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { trackOnPath } from "@/client/shared/analytics/analytics";
-import { createSpeedReport } from "@/client/shared/experiments/landing-speed";
+import { createSpeedReport } from "@/client/shared/experiments/page-speed";
 import { analyticsEventSchemas } from "@/core/analytics/events";
 
 vi.mock("@/client/shared/analytics/analytics", () => ({
@@ -14,7 +14,7 @@ beforeEach(() => {
 describe("createSpeedReport", () => {
   it("sends the latest values once, in the catalogue's shape", () => {
     // Arrange
-    const report = createSpeedReport();
+    const report = createSpeedReport(() => "/");
     report.record({ name: "LCP", value: 900.4 });
     report.record({ name: "LCP", value: 1400.6 });
     report.record({ name: "CLS", value: 0.012_345 });
@@ -34,7 +34,7 @@ describe("createSpeedReport", () => {
 
   it("sends nothing before the largest paint is known", () => {
     // Arrange
-    const report = createSpeedReport();
+    const report = createSpeedReport(() => "/");
     report.record({ name: "CLS", value: 0 });
 
     // Act
@@ -46,7 +46,7 @@ describe("createSpeedReport", () => {
 
   it("measures again after a restore from the back/forward cache", () => {
     // Arrange
-    const report = createSpeedReport();
+    const report = createSpeedReport(() => "/");
     report.record({ name: "LCP", value: 100 });
     report.send();
 

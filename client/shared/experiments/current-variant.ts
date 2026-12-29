@@ -1,10 +1,10 @@
-import type { LandingVariant } from "@/lib/experiments/landing-experiment";
+import type { SiteVariant } from "@/lib/experiments/site-experiment";
 
-/** The tab's home page variant, for reports outside the analytics tracker. */
-let currentVariant: LandingVariant | null = null;
+/** The tab's variant of the public site, for reports outside the analytics tracker. */
+let currentVariant: SiteVariant | null = null;
 
-export const rememberVariant = (variant: LandingVariant): void => {
+export const rememberVariant = (variant: SiteVariant): void => {
   currentVariant = variant;
 };
 
-export const getCurrentVariant = (): LandingVariant | null => currentVariant;
+export const getCurrentVariant = (): SiteVariant | null => currentVariant;

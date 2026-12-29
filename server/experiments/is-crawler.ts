@@ -7,7 +7,7 @@ const CRAWLER_PATTERN =
   /\+https?:\/\/|google-inspectiontool|googleother|google-read-aloud|vkshare|whatsapp|chatgpt-user|claude-user|perplexity-user/i;
 
 /**
- * A search robot, link previewer or script. It always gets the old home page
+ * A search robot, link previewer or script. It always gets the old pages
  * while the test runs, so that search engines index one version of it.
  */
 export const isCrawler = (userAgent: string | null): boolean =>

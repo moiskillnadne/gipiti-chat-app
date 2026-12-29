@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { loadUsdRubRate } from "@/app/(landing)/landing-v2/_lib/load-usd-rub-rate";
+import { loadUsdRubRate } from "@/app/(site-v2)/site-v2/_lib/load-usd-rub-rate";
 
 const getLatestFxRateMock = vi.hoisted(() => vi.fn());
 

@@ -1,8 +1,9 @@
 import type { ReactElement, ReactNode } from "react";
 
+import { SiteExperiment } from "@/components/experiments/site-experiment";
 import { WebMcpTools } from "@/components/landing/webmcp-tools";
 
-export default function LandingV2Layout({
+export default function SiteV2Layout({
   children,
 }: {
   children: ReactNode;
@@ -18,7 +19,11 @@ export default function LandingV2Layout({
         }
       </style>
       <WebMcpTools />
-      {children}
+      <SiteExperiment variant="new" />
+      {/* Marks the new version for the e2e tests; it takes no box. */}
+      <div className="contents" data-site="v2">
+        {children}
+      </div>
     </>
   );
 }

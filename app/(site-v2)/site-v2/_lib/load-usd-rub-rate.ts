@@ -21,7 +21,7 @@ export const loadUsdRubRate = async (): Promise<number | null> => {
     return await getLatestFxRate("RUB");
   } catch (error) {
     unstable_rethrow(error);
-    console.error("[landing-v2] Could not read the exchange rate", error);
+    console.error("[site-v2] Could not read the exchange rate", error);
 
     const isRevalidating =
       process.env.NODE_ENV === "production" &&

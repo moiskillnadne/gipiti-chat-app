@@ -1,20 +1,26 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import {
+  needsSiteFlag,
+  resolveSiteVariant,
+  type SiteRequest,
+} from "@/lib/experiments/resolve-site-variant";
 import {
   isForcedExposure,
   readFallbackReason,
-} from "@/lib/experiments/landing-experiment";
-import {
-  type LandingRequest,
-  needsLandingFlag,
-  resolveLandingVariant,
-} from "@/lib/experiments/resolve-landing-variant";
+} from "@/lib/experiments/site-experiment";
 
-const request = (overrides: Partial<LandingRequest> = {}): LandingRequest => ({
+// Which pages are ready changes as sections land; the rules do not.
+vi.mock("@/lib/experiments/ready-site-pages", () => ({
+  READY_SITE_PAGES: ["/", "/models/[slug]", "/login"],
+}));
+
+const request = (overrides: Partial<SiteRequest> = {}): SiteRequest => ({
   path: "/",
   landingQuery: null,
   previewCookie: undefined,
   hasSession: false,
   isPageLoad: true,
+  postedFrom: undefined,
   ...overrides,
 });
 
@@ -26,7 +32,7 @@ const nothing = {
   fallbackMark: null,
 };
 
-describe("resolveLandingVariant", () => {
+describe("resolveSiteVariant", () => {
   it.each([
     ["answers new", "new", "new", "clear"],
     ["answers old", "old", "old", "clear"],
@@ -36,7 +42,7 @@ describe("resolveLandingVariant", () => {
     "splits by the flag that %s",
     (_label, flagResult, variant, fallbackMark) => {
       // Act
-      const decision = resolveLandingVariant({ ...request(), flagResult });
+      const decision = resolveSiteVariant({ ...request(), flagResult });
 
       // Assert
       expect(decision).toEqual({ ...nothing, variant, fallbackMark });
@@ -47,7 +53,7 @@ describe("resolveLandingVariant", () => {
     "starts a preview of the %s page and redirects",
     (value) => {
       // Act
-      const decision = resolveLandingVariant({
+      const decision = resolveSiteVariant({
         ...request({ landingQuery: value, hasSession: true }),
         flagResult: null,
       });
@@ -63,7 +69,7 @@ describe("resolveLandingVariant", () => {
 
   it("ends a preview with `auto`", () => {
     // Act
-    const decision = resolveLandingVariant({
+    const decision = resolveSiteVariant({
       ...request({ landingQuery: "auto", previewCookie: "new" }),
       flagResult: null,
     });
@@ -83,7 +89,7 @@ describe("resolveLandingVariant", () => {
     "serves the previewed %s page over the flag and the session",
     (previewCookie, flagResult, hasSession) => {
       // Act
-      const decision = resolveLandingVariant({
+      const decision = resolveSiteVariant({
         ...request({ previewCookie, hasSession }),
         flagResult,
       });
@@ -99,7 +105,7 @@ describe("resolveLandingVariant", () => {
 
   it("sends a signed-in preview to the chat unless the page is loaded", () => {
     // Act
-    const decision = resolveLandingVariant({
+    const decision = resolveSiteVariant({
       ...request({
         previewCookie: "new",
         hasSession: true,
@@ -114,7 +120,7 @@ describe("resolveLandingVariant", () => {
 
   it("keeps an anonymous preview on a client-side navigation", () => {
     // Act
-    const decision = resolveLandingVariant({
+    const decision = resolveSiteVariant({
       ...request({ previewCookie: "new", isPageLoad: false }),
       flagResult: null,
     });
@@ -125,7 +131,7 @@ describe("resolveLandingVariant", () => {
 
   it("sends a signed-in visitor to the chat", () => {
     // Act
-    const decision = resolveLandingVariant({
+    const decision = resolveSiteVariant({
       ...request({ hasSession: true }),
       flagResult: "new",
     });
@@ -136,7 +142,7 @@ describe("resolveLandingVariant", () => {
 
   it("ignores a query value and a cookie it does not know", () => {
     // Act
-    const decision = resolveLandingVariant({
+    const decision = resolveSiteVariant({
       ...request({ landingQuery: "v3", previewCookie: "yes" }),
       flagResult: "new",
     });
@@ -149,21 +155,77 @@ describe("resolveLandingVariant", () => {
     });
   });
 
-  it("redirects the new page's own address to `/`", () => {
+  it.each([
+    ["/site-v2", "/"],
+    ["/site-v2/models/gpt-6", "/models/gpt-6"],
+    ["/site-v2/not-a-page", "/not-a-page"],
+  ])("redirects %s to its public address", (path, redirect) => {
     // Act
-    const decision = resolveLandingVariant({
-      ...request({ path: "/landing-v2" }),
+    const decision = resolveSiteVariant({
+      ...request({ path }),
       flagResult: null,
     });
 
     // Assert
-    expect(decision).toEqual({ ...nothing, redirect: "/" });
+    expect(decision).toEqual({ ...nothing, redirect });
   });
 
-  it("decides nothing for another path", () => {
+  it.each(["/models/gpt-6", "/login"])("splits %s as it does `/`", (path) => {
     // Act
-    const decision = resolveLandingVariant({
-      ...request({ path: "/models", landingQuery: "new" }),
+    const decision = resolveSiteVariant({
+      ...request({ path }),
+      flagResult: "new",
+    });
+
+    // Assert
+    expect(decision).toEqual({
+      ...nothing,
+      variant: "new",
+      fallbackMark: "clear",
+    });
+  });
+
+  it("previews a page with a signed-in cookie on a client navigation", () => {
+    // Act
+    const decision = resolveSiteVariant({
+      ...request({
+        path: "/models/gpt-6",
+        previewCookie: "new",
+        hasSession: true,
+        isPageLoad: false,
+      }),
+      flagResult: null,
+    });
+
+    // Assert
+    expect(decision).toEqual({ ...nothing, variant: "new", isForced: true });
+  });
+
+  it("starts a preview on a page that is not ready, and stays on it", () => {
+    // Act
+    const decision = resolveSiteVariant({
+      ...request({ path: "/blog", landingQuery: "new" }),
+      flagResult: null,
+    });
+
+    // Assert
+    expect(decision).toEqual({
+      ...nothing,
+      cookie: { action: "set", value: "new" },
+      redirect: "/blog",
+    });
+  });
+
+  it.each([
+    ["a page that is not ready", "/blog"],
+    ["the blog preview", "/blog/preview"],
+    ["the purchase page", "/manage-subscription"],
+    ["an invite link", "/i/abc"],
+    ["an unknown address", "/nothing/here"],
+  ])("decides nothing for %s", (_label, path) => {
+    // Act
+    const decision = resolveSiteVariant({
+      ...request({ path, previewCookie: "new" }),
       flagResult: "new",
     });
 
@@ -172,15 +234,46 @@ describe("resolveLandingVariant", () => {
   });
 });
 
-describe("needsLandingFlag", () => {
+describe("a posted form", () => {
+  it.each([
+    ["new", "old"],
+    ["old", "new"],
+  ] as const)(
+    "is answered by the %s page it came from, whatever else says",
+    (postedFrom, other) => {
+      // Arrange
+      const posted = request({
+        path: "/login",
+        postedFrom,
+        previewCookie: other,
+      });
+
+      // Act
+      const decision = resolveSiteVariant({ ...posted, flagResult: "failed" });
+
+      // Assert
+      expect(decision).toEqual({ ...nothing, variant: postedFrom });
+      expect(needsSiteFlag({ ...posted, previewCookie: undefined })).toBe(
+        false
+      );
+    }
+  );
+
+  it("is split as a page is, when nothing remembers it", () => {
+    expect(needsSiteFlag(request({ path: "/login" }))).toBe(true);
+  });
+});
+
+describe("needsSiteFlag", () => {
   it.each([
     ["an anonymous visitor of `/`", {}, true],
-    ["a signed-in visitor", { hasSession: true }, false],
+    ["a signed-in visitor of `/`", { hasSession: true }, false],
+    ["a signed-in visitor of a page", { path: "/login" }, true],
     ["a preview cookie", { previewCookie: "old" }, false],
     ["a preview command", { landingQuery: "auto" }, false],
-    ["another path", { path: "/landing-v2" }, false],
+    ["a page that is not ready", { path: "/blog" }, false],
   ])("answers for %s", (_label, overrides, expected) => {
-    expect(needsLandingFlag(request(overrides))).toBe(expected);
+    expect(needsSiteFlag(request(overrides))).toBe(expected);
   });
 });
 

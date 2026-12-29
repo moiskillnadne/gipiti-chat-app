@@ -4,22 +4,23 @@ import { onCLS, onINP, onLCP } from "next/dist/compiled/web-vitals";
 import { useEffect } from "react";
 
 import { track } from "@/client/shared/analytics/analytics";
-import { createSpeedReport } from "@/client/shared/experiments/landing-speed";
-import { LANDING_PATH } from "@/lib/experiments/landing-experiment";
+import { createSpeedReport } from "@/client/shared/experiments/page-speed";
+import { toPublicPath } from "@/lib/experiments/site-pages";
 
 const MAX_ERRORS_PER_VIEW = 3;
 
 // One per document: the vitals are the document's, and their observers cannot
 // be taken off again.
-const speed = createSpeedReport();
+let loadedPath = "/";
+const speed = createSpeedReport(() => loadedPath);
 let isObserving = false;
 
-/** A home page reached by a client navigation has no load of its own. */
+/** A page reached by a client navigation has no load of its own. */
 const wasDocumentLoadedHere = (): boolean => {
   const [navigation] = performance.getEntriesByType("navigation");
 
   return navigation
-    ? new URL(navigation.name).pathname === LANDING_PATH
+    ? new URL(navigation.name).pathname === window.location.pathname
     : false;
 };
 
@@ -28,6 +29,7 @@ const observeSpeed = (): void => {
     return;
   }
   isObserving = true;
+  loadedPath = toPublicPath(window.location.pathname);
   // Every change, so that leaving for another page still has the latest values.
   for (const observe of [onLCP, onCLS, onINP]) {
     observe(speed.record, { reportAllChanges: true });
@@ -35,11 +37,11 @@ const observeSpeed = (): void => {
 };
 
 /**
- * The guards of the home page test, mounted by both pages: how fast the page
- * was (`page_speed_measured`) and whether it broke (`page_error_occurred`,
- * without the message).
+ * The guards of the test: how fast a page was (`page_speed_measured`) and
+ * whether it broke (`page_error_occurred`, without the message).
+ * `SiteExperiment` mounts it once per page view.
  */
-export function LandingGuards(): null {
+export function Guards(): null {
   useEffect(() => {
     observeSpeed();
     let errorCount = 0;
@@ -76,7 +78,7 @@ export function LandingGuards(): null {
       window.removeEventListener("pagehide", speed.send);
       window.removeEventListener("pageshow", handlePageShow);
       document.removeEventListener("visibilitychange", handleVisibility);
-      // Leaving the home page within the tab.
+      // Leaving the page within the tab.
       speed.send();
     };
   }, []);

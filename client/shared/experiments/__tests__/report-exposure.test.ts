@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setExperiment, track } from "@/client/shared/analytics/analytics";
 import {
-  readLandingExposureMarks,
-  reportLandingExposure,
-} from "@/client/shared/experiments/report-landing-exposure";
+  readExposureMarks,
+  reportExposure,
+} from "@/client/shared/experiments/report-exposure";
 
 vi.mock("@/client/shared/analytics/analytics", () => ({
   setExperiment: vi.fn(),
@@ -20,18 +20,18 @@ afterEach(() => {
 
 const NO_MARKS = { isForced: false, fallbackReason: null };
 
-describe("reportLandingExposure", () => {
+describe("reportExposure", () => {
   it("sets the variant, then records the exposure", () => {
     // Arrange
     vi.stubGlobal("document", { cookie: "", prerendering: false });
 
     // Act
-    reportLandingExposure("new", NO_MARKS);
+    reportExposure("new", NO_MARKS);
 
     // Assert
-    expect(setExperiment).toHaveBeenCalledWith("landing_v2", "new");
+    expect(setExperiment).toHaveBeenCalledWith("site_v2", "new");
     expect(track).toHaveBeenCalledWith("experiment_viewed", {
-      experiment: "landing_v2",
+      experiment: "site_v2",
       variant: "new",
       isForced: false,
       isFallback: false,
@@ -46,7 +46,7 @@ describe("reportLandingExposure", () => {
     vi.stubGlobal("document", { cookie: "", prerendering: false });
 
     // Act
-    reportLandingExposure("old", {
+    reportExposure("old", {
       isForced: false,
       fallbackReason: "not_asked",
     });
@@ -72,14 +72,14 @@ describe("reportLandingExposure", () => {
     vi.stubGlobal("document", documentStub);
 
     // Act
-    reportLandingExposure("old", NO_MARKS);
+    reportExposure("old", NO_MARKS);
 
     // Assert
     expect(track).not.toHaveBeenCalled();
   });
 });
 
-describe("readLandingExposureMarks", () => {
+describe("readExposureMarks", () => {
   const FALLBACK = "gipiti_landing_fallback=flag_failed";
   const FORCED = "gipiti_landing_forced=1";
 
@@ -109,7 +109,7 @@ describe("readLandingExposureMarks", () => {
     vi.stubGlobal("document", { cookie });
 
     // Act
-    const marks = readLandingExposureMarks(variant);
+    const marks = readExposureMarks(variant);
 
     // Assert
     expect(marks).toEqual(expected);

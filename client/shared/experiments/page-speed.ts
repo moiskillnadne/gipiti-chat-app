@@ -1,5 +1,4 @@
 import { trackOnPath } from "@/client/shared/analytics/analytics";
-import { LANDING_PATH } from "@/lib/experiments/landing-experiment";
 
 export type SpeedMetric = { name: string; value: number };
 
@@ -13,8 +12,11 @@ type SpeedReport = {
   reset: () => void;
 };
 
-/** Collects the web vitals of one view of a home page. */
-export const createSpeedReport = (): SpeedReport => {
+/**
+ * Collects the web vitals of one view of a public page. `getPath` names the
+ * page that was loaded: the vitals are the document's.
+ */
+export const createSpeedReport = (getPath: () => string): SpeedReport => {
   let values = new Map<string, number>();
   let isSent = false;
 
@@ -31,7 +33,7 @@ export const createSpeedReport = (): SpeedReport => {
       const inp = values.get("INP");
       const cls = values.get("CLS");
       // By path: the visitor may already be on the next page.
-      trackOnPath(LANDING_PATH, "page_speed_measured", {
+      trackOnPath(getPath(), "page_speed_measured", {
         lcpMs: Math.round(lcp),
         ...(inp === undefined ? {} : { inpMs: Math.round(inp) }),
         ...(cls === undefined
