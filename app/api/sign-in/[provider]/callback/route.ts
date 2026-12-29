@@ -1,6 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import {
+  buildLinkedPath,
+  buildLinkFailurePath,
   buildLoginResultPath,
   type SignInResultCode,
 } from "@/lib/auth/external-sign-in-paths";
@@ -22,6 +24,7 @@ import {
   type CallbackResult,
   finishCallback,
 } from "@/server/modules/auth/external/finish-callback";
+import { readSessionClaims } from "@/server/modules/auth/external/link-session";
 import { openExternalSession } from "@/server/modules/auth/external/open-session";
 import { parseProviderId } from "@/server/modules/auth/external/parse-provider-id";
 import type { ExternalProviderId } from "@/server/modules/auth/external/provider-id";
@@ -68,12 +71,32 @@ const refuse = (
     isNewAccount: false,
   });
 
+/** A `__Host-` cookie is only deleted with the attributes it was set with. */
+const withoutBrowserCookie = (response: NextResponse): NextResponse => {
+  response.cookies.set(BROWSER_COOKIE_NAME, "", {
+    ...BROWSER_COOKIE_OPTIONS,
+    maxAge: 0,
+  });
+
+  return response;
+};
+
 const answer = async (
   result: CallbackResult,
   provider: ExternalProviderId
 ): Promise<NextResponse> => {
   if (result.status === "failed") {
     return refuse(result.code, provider);
+  }
+  if (result.status === "linked") {
+    return withoutBrowserCookie(
+      redirectWithoutTrace(buildLinkedPath(provider))
+    );
+  }
+  if (result.status === "link_failed") {
+    return withoutBrowserCookie(
+      redirectWithoutTrace(buildLinkFailurePath(result.code, provider))
+    );
   }
   if (result.status === "code_needed") {
     const response = redirectWithoutTrace(result.page);
@@ -97,11 +120,7 @@ const answer = async (
     redirectWithoutTrace(getSafeRedirectPath(result.returnTo, getAppOrigin())),
     { outcome: "success", method: provider, isNewAccount }
   );
-  // A `__Host-` cookie is only deleted with the attributes it was set with.
-  response.cookies.set(BROWSER_COOKIE_NAME, "", {
-    ...BROWSER_COOKIE_OPTIONS,
-    maxAge: 0,
-  });
+  withoutBrowserCookie(response);
   if (isNewAccount) {
     // The attribution and the invite have done their work.
     response.cookies.delete(UTM_COOKIE_NAME);
@@ -133,6 +152,7 @@ export async function GET(
       deviceId: query.get("device_id"),
       error: query.get("error"),
       browserSecret: request.cookies.get(BROWSER_COOKIE_NAME)?.value,
+      session: await readSessionClaims(request.headers),
       context: await readRegistrationContext({
         headers: request.headers,
         getCookie: (name) => request.cookies.get(name)?.value,

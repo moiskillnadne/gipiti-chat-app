@@ -11,6 +11,10 @@ const mocks = vi.hoisted(() => ({
   saveServiceProfile: vi.fn(),
   fetchProfile: vi.fn(),
   resolveReturn: vi.fn(),
+  linkService: vi.fn(),
+}));
+vi.mock("@/server/modules/auth/external/link-service", () => ({
+  linkService: mocks.linkService,
 }));
 
 vi.mock("@/server/modules/auth/external/configuration", () => ({
@@ -43,6 +47,7 @@ const input: CallbackInput = {
   deviceId: "device",
   error: null,
   browserSecret: BROWSER,
+  session: null,
   context: {
     ip: null,
     geo: { country: null, region: null, city: null, language: null },
@@ -140,5 +145,55 @@ describe("finishCallback", () => {
 
     expect(result).toMatchObject({ status: "failed", code: "unavailable" });
     expect(mocks.spendState).not.toHaveBeenCalled();
+  });
+});
+
+describe("finishCallback for a link from the account", () => {
+  const session = { userId: "user-1", tokenVersion: 2 };
+
+  beforeEach(() => {
+    mocks.spendState.mockResolvedValue({
+      id: "attempt-1",
+      purpose: "link",
+      userId: "user-1",
+      accountTokenVersion: 2,
+      sealedVerifier: "sealed",
+    });
+    mocks.linkService.mockResolvedValue({ status: "linked" });
+  });
+
+  it("links for the session that started it", async () => {
+    const result = await finishCallback({ ...input, session });
+
+    expect(result).toMatchObject({ status: "linked", browserSecret: null });
+    expect(mocks.linkService).toHaveBeenCalledWith(
+      expect.objectContaining({ email: "ivan@mail.ru" })
+    );
+    expect(mocks.resolveReturn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["nobody", null],
+    ["another account", { userId: "user-2", tokenVersion: 2 }],
+    ["an older session", { userId: "user-1", tokenVersion: 1 }],
+  ])("reads no profile for %s", async (_case, other) => {
+    const result = await finishCallback({ ...input, session: other });
+
+    expect(result).toMatchObject({
+      status: "link_failed",
+      code: "unavailable",
+    });
+    expect(mocks.fetchProfile).not.toHaveBeenCalled();
+  });
+
+  it("says it was cancelled on the account page", async () => {
+    const result = await finishCallback({
+      ...input,
+      session,
+      code: null,
+      error: "access_denied",
+    });
+
+    expect(result).toMatchObject({ status: "link_failed", code: "cancelled" });
   });
 });

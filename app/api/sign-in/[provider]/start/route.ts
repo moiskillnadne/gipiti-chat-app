@@ -5,16 +5,25 @@ import {
   DEVICE_COOKIE_NAME,
   parseDeviceId,
 } from "@/lib/auth/device-cookie";
-import { buildLoginResultPath } from "@/lib/auth/external-sign-in-paths";
+import {
+  ACCOUNT_SECURITY_PATH,
+  buildLinkFailurePath,
+  buildLoginResultPath,
+} from "@/lib/auth/external-sign-in-paths";
 import { isDevelopmentEnvironment } from "@/server/env";
 import { getClientIp } from "@/server/http/client-ip";
 import {
   BROWSER_COOKIE_NAME,
   BROWSER_COOKIE_OPTIONS,
 } from "@/server/modules/auth/external/browser-cookie";
+import {
+  readSessionClaims,
+  type SessionClaims,
+} from "@/server/modules/auth/external/link-session";
 import { parseProviderId } from "@/server/modules/auth/external/parse-provider-id";
 import { logSignInFailure } from "@/server/modules/auth/external/sign-in-log";
 import { startSignIn } from "@/server/modules/auth/external/start-sign-in";
+import { isSessionVersionCurrent } from "@/server/modules/auth/token-version";
 import { getAppOrigin } from "@/server/modules/integrations/integration-config";
 
 const redirectWithoutTrace = (target: string): NextResponse => {
@@ -50,6 +59,21 @@ const withDeviceCookie = (
   return response;
 };
 
+/** The session asking to link a service, while it still counts. */
+const readLinkingSession = async (
+  headers: Headers
+): Promise<SessionClaims | null> => {
+  const claims = await readSessionClaims(headers);
+  const isCurrent =
+    claims !== null &&
+    (await isSessionVersionCurrent({
+      id: claims.userId,
+      ver: claims.tokenVersion,
+    }));
+
+  return isCurrent ? claims : null;
+};
+
 /** Sends the visitor to the service's consent screen. */
 export async function GET(
   request: NextRequest,
@@ -64,22 +88,26 @@ export async function GET(
     return redirectWithoutTrace("/login");
   }
   const query = request.nextUrl.searchParams;
-  // Linking from the account is not served yet.
-  if (query.get("purpose") === "link") {
-    return redirectWithoutTrace(
-      `/account/security?failed=unavailable&via=${provider}`
-    );
-  }
+  const isLinking = query.get("purpose") === "link";
 
   try {
+    const linkTo = isLinking ? await readLinkingSession(request.headers) : null;
+    if (isLinking && !linkTo) {
+      return redirectWithoutTrace(
+        `/login?callbackUrl=${encodeURIComponent(ACCOUNT_SECURITY_PATH)}`
+      );
+    }
     const result = await startSignIn({
       provider,
       returnTo: query.get("return_to"),
       ip: getClientIp(request.headers),
+      linkTo,
     });
     if (result.status !== "started") {
       return redirectWithoutTrace(
-        buildLoginResultPath(result.status, provider)
+        isLinking
+          ? buildLinkFailurePath("unavailable", provider)
+          : buildLoginResultPath(result.status, provider)
       );
     }
 
@@ -90,10 +118,14 @@ export async function GET(
       BROWSER_COOKIE_OPTIONS
     );
 
-    return withDeviceCookie(request, response);
+    return isLinking ? response : withDeviceCookie(request, response);
   } catch (error) {
     logSignInFailure("start", provider, error);
 
-    return redirectWithoutTrace(buildLoginResultPath("unavailable", provider));
+    return redirectWithoutTrace(
+      isLinking
+        ? buildLinkFailurePath("unavailable", provider)
+        : buildLoginResultPath("unavailable", provider)
+    );
   }
 }

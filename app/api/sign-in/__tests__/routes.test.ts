@@ -8,6 +8,14 @@ const mocks = vi.hoisted(() => ({
   startSignIn: vi.fn(),
   finishCallback: vi.fn(),
   openExternalSession: vi.fn(),
+  readSessionClaims: vi.fn(),
+  isSessionVersionCurrent: vi.fn(),
+}));
+vi.mock("@/server/modules/auth/external/link-session", () => ({
+  readSessionClaims: mocks.readSessionClaims,
+}));
+vi.mock("@/server/modules/auth/token-version", () => ({
+  isSessionVersionCurrent: mocks.isSessionVersionCurrent,
 }));
 
 vi.mock("@/server/modules/auth/external/start-sign-in", () => ({
@@ -75,13 +83,38 @@ describe("start", () => {
     expect(cookies).toContain("gipiti_did=");
   });
 
-  it("sets no device cookie for linking", async () => {
+  it("links for a live session, with no device cookie", async () => {
+    const claims = { userId: "user-1", tokenVersion: 0 };
+    mocks.readSessionClaims.mockResolvedValue(claims);
+    mocks.isSessionVersionCurrent.mockResolvedValue(true);
+
     const response = await start(
       get("/api/sign-in/yandex/start?purpose=link"),
       context
     );
 
-    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(mocks.startSignIn).toHaveBeenCalledWith(
+      expect.objectContaining({ linkTo: claims })
+    );
+    expect(response.headers.getSetCookie().join()).not.toContain("gipiti_did");
+  });
+
+  it.each([
+    ["no session", null],
+    ["a session that stopped counting", { userId: "user-1", tokenVersion: 0 }],
+  ])("starts no link with %s", async (_case, claims) => {
+    mocks.readSessionClaims.mockResolvedValue(claims);
+    mocks.isSessionVersionCurrent.mockResolvedValue(false);
+
+    const response = await start(
+      get("/api/sign-in/yandex/start?purpose=link"),
+      context
+    );
+
+    expect(response.headers.get("location")).toBe(
+      "https://gipiti.ru/login?callbackUrl=%2Faccount%2Fsecurity"
+    );
+    expect(mocks.startSignIn).not.toHaveBeenCalled();
   });
 
   it("answers our own code when the service is not offered", async () => {
@@ -152,5 +185,28 @@ describe("callback", () => {
     expect(response.headers.get("location")).toBe(
       "https://gipiti.ru/login?signin=cancelled&via=yandex"
     );
+  });
+});
+
+describe("callback of a link", () => {
+  it.each([
+    [{ status: "linked" }, "linked=yandex"],
+    [{ status: "link_failed", code: "taken" }, "failed=taken&via=yandex"],
+  ])("goes back to the account with %o", async (result, query) => {
+    mocks.finishCallback.mockResolvedValue({
+      ...result,
+      returnTo: null,
+      browserSecret: null,
+    });
+
+    const response = await callback(
+      get("/api/sign-in/yandex/callback"),
+      context
+    );
+
+    expect(response.headers.get("location")).toBe(
+      `https://gipiti.ru/account/security?${query}`
+    );
+    expect(mocks.openExternalSession).not.toHaveBeenCalled();
   });
 });

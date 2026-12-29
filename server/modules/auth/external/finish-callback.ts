@@ -1,9 +1,18 @@
-import type { SignInResultCode } from "@/lib/auth/external-sign-in-paths";
+import type {
+  LinkFailureCode,
+  SignInResultCode,
+} from "@/lib/auth/external-sign-in-paths";
+import type { SignInAttempt } from "@/server/db/schema";
 import {
   getServiceCredentials,
   getSignInRedirectUri,
   isExternalSignInAvailable,
 } from "@/server/modules/auth/external/configuration";
+import { linkService } from "@/server/modules/auth/external/link-service";
+import {
+  isSessionOfAttempt,
+  type SessionClaims,
+} from "@/server/modules/auth/external/link-session";
 import type { ExternalProviderId } from "@/server/modules/auth/external/provider-id";
 import {
   saveServiceProfile,
@@ -38,9 +47,16 @@ export type CallbackInput = {
   /** The browser cookie's value. */
   browserSecret: string | undefined;
   context: RegistrationContext;
+  /** The web session of the request; only linking reads it. */
+  session: SessionClaims | null;
 };
 
-export type CallbackResult = ReturnResolution & {
+/** How a return ends for an attempt that links a service to an account. */
+export type LinkResolution =
+  | { status: "linked" }
+  | { status: "link_failed"; code: LinkFailureCode };
+
+export type CallbackResult = (ReturnResolution | LinkResolution) & {
   /** Where the visitor wanted to go. */
   returnTo: string | null;
   /** The new cookie value, set when the code step goes on. */
@@ -53,6 +69,19 @@ const failed = (code: SignInResultCode): CallbackResult => ({
   returnTo: null,
   browserSecret: null,
 });
+
+const settled = (resolution: LinkResolution): CallbackResult => ({
+  ...resolution,
+  returnTo: null,
+  browserSecret: null,
+});
+
+/** A refusal as the page the attempt came from can say it. */
+const refused = (
+  { purpose }: SignInAttempt,
+  code: "cancelled" | "unavailable"
+): CallbackResult =>
+  purpose === "link" ? settled({ status: "link_failed", code }) : failed(code);
 
 const isTooLong = (value: string | null, limit: number): boolean =>
   value !== null && value.length > limit;
@@ -69,6 +98,7 @@ export const finishCallback = async ({
   error,
   browserSecret,
   context,
+  session,
 }: CallbackInput): Promise<CallbackResult> => {
   if (!(await isExternalSignInAvailable(provider))) {
     return failed("unavailable");
@@ -86,15 +116,19 @@ export const finishCallback = async ({
     newBrowserHash: hashToken(newBrowserSecret),
     now: new Date(),
   });
-  if (attempt?.purpose !== "sign_in") {
+  if (!attempt || attempt.purpose === "set_password") {
     return failed("expired");
   }
 
   if (error && !DECLINED_ERRORS.has(error)) {
-    return failed("unavailable");
+    return refused(attempt, "unavailable");
   }
   if (error || !code) {
-    return failed("cancelled");
+    return refused(attempt, "cancelled");
+  }
+  // Whoever is signed in now must be who asked for the link.
+  if (attempt.purpose === "link" && !isSessionOfAttempt(session, attempt)) {
+    return refused(attempt, "unavailable");
   }
 
   const credentials = getServiceCredentials(provider);
@@ -103,7 +137,7 @@ export const finishCallback = async ({
     isTooLong(code, MAX_CODE_LENGTH) ||
     isTooLong(deviceId, MAX_DEVICE_ID_LENGTH)
   ) {
-    return failed("unavailable");
+    return refused(attempt, "unavailable");
   }
 
   let profile: { providerUserId: string; providerEmail: string | null };
@@ -123,13 +157,20 @@ export const finishCallback = async ({
   } catch (failure) {
     logSignInFailure("profile", provider, failure);
 
-    return failed("unavailable");
+    return refused(attempt, "unavailable");
+  }
+
+  const key = { provider, providerUserId: profile.providerUserId };
+  if (attempt.purpose === "link") {
+    return settled(
+      await linkService({ attempt, key, email: profile.providerEmail })
+    );
   }
 
   await saveServiceProfile(attempt.id, profile);
   const resolution = await resolveReturn({
     attempt: { ...attempt, ...profile },
-    key: { provider, providerUserId: profile.providerUserId },
+    key,
     context,
   });
 

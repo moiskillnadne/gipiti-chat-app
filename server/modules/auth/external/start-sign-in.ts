@@ -12,6 +12,7 @@ import {
   getSignInRedirectUri,
   isExternalSignInAvailable,
 } from "@/server/modules/auth/external/configuration";
+import type { SessionClaims } from "@/server/modules/auth/external/link-session";
 import type { ExternalProviderId } from "@/server/modules/auth/external/provider-id";
 import { insertSignInAttempt } from "@/server/modules/auth/external/queries/sign-in-attempts";
 import {
@@ -44,10 +45,13 @@ export const startSignIn = async ({
   provider,
   returnTo,
   ip,
+  linkTo = null,
 }: {
   provider: ExternalProviderId;
   returnTo: string | null;
   ip: string | null;
+  /** The signed-in session that asked to link the service to its account. */
+  linkTo?: SessionClaims | null;
 }): Promise<StartSignInResult> => {
   const credentials = (await isExternalSignInAvailable(provider))
     ? getServiceCredentials(provider)
@@ -65,7 +69,11 @@ export const startSignIn = async ({
   const browserSecret = createSecret();
 
   await insertSignInAttempt({
-    purpose: "sign_in",
+    purpose: linkTo ? "link" : "sign_in",
+    ...(linkTo && {
+      userId: linkTo.userId,
+      accountTokenVersion: linkTo.tokenVersion,
+    }),
     provider,
     stateHash,
     browserHash: hashToken(browserSecret),
