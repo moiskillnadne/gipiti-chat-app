@@ -207,6 +207,9 @@ export const getIntegrationActionKey = (
   actionId,
 ];
 
+/** The ways to sign in to the caller's account. */
+export const SIGN_IN_METHODS_SWR_KEY = ["v1", "me", "sign-in-methods"] as const;
+
 /** The caller's API keys with the access state and the summary (one request). */
 export const API_KEYS_SWR_KEY = ["v1", "me", "api-keys"] as const;
 
