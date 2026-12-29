@@ -328,15 +328,17 @@ describe("the new-user bonus decision against a real database", () => {
     const signals = { ipKey: "203.0.113.8", deviceId: null };
     const first = await signUp(uniqueEmail(), signals);
     const second = await signUp(uniqueEmail(), signals);
+    // Two withheld accounts: counting them would reach the limit by themselves.
+    await signUp(uniqueEmail(), signals);
     await signUp(uniqueEmail(), signals);
 
-    // Act: the two paid accounts age out; the withheld third does not count
+    // Act: the two paid accounts age out; the two withheld ones do not count
     await backdate(first.id, SIGNUP_BONUS_ADDRESS_WINDOW_MS + 1000);
     await backdate(second.id, SIGNUP_BONUS_ADDRESS_WINDOW_MS + 1000);
-    const fourth = await signUp(uniqueEmail(), signals);
+    const fifth = await signUp(uniqueEmail(), signals);
 
     // Assert
-    expect(await readBonusState(fourth.id)).toEqual(PAID);
+    expect(await readBonusState(fifth.id)).toEqual(PAID);
   });
 
   it("shares one key between two IPv6 addresses of the same /64", async () => {
