@@ -39,7 +39,7 @@ export const PriceSection = ({
 }): ReactElement => (
   <section
     className={`${shared.wrap} ${shared.section}`}
-    data-section="price"
+    data-section="pricing"
     id="pricing"
   >
     <h2 className={shared.heading}>{landingV2Price.title}</h2>

@@ -88,7 +88,7 @@ export const AppWindow = (): ReactElement => {
   }, [taskIndex]);
 
   return (
-    <div className={styles.window}>
+    <div className={styles.window} data-section="app_window">
       <aside
         aria-label={landingV2Window.sidebarLabel}
         className={styles.sidebar}

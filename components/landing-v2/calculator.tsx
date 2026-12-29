@@ -1,7 +1,8 @@
 "use client";
 
-import { type CSSProperties, type ReactElement, useState } from "react";
+import { type CSSProperties, type ReactElement, useRef, useState } from "react";
 
+import { track } from "@/client/shared/analytics/analytics";
 import { landingV2Price } from "@/lib/marketing/landing-v2-content";
 import {
   type CalculatorItem,
@@ -26,7 +27,14 @@ export const Calculator = ({
   const remaining = getRemainingRub(budgetRub, items, counts);
   const texts = landingV2Price.calculator;
 
+  // Once per page view: the first slider move says the calculator was used.
+  const hasReportedUse = useRef(false);
+
   const setCount = (index: number, count: number): void => {
+    if (!hasReportedUse.current) {
+      hasReportedUse.current = true;
+      track("landing_calculator_used", {});
+    }
     setCounts((current) =>
       current.map((value, position) => (position === index ? count : value))
     );

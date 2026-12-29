@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-
 import { pickableChatModels } from "@/lib/ai/pickable-models";
+import { homeFaqItems } from "@/lib/marketing/landing-content";
 import { buildFaqJsonLd } from "../home-json-ld";
 import {
   landingV2Developers,
@@ -75,7 +75,9 @@ describe("landing v2 content", () => {
         question: entry.name,
         answer: entry.acceptedAnswer.text,
       }))
-    ).toEqual(landingV2Faq.items);
+    ).toEqual(
+      landingV2Faq.items.map(({ question, answer }) => ({ question, answer }))
+    );
   });
 
   it("offers SBP for top-ups only", () => {
@@ -86,5 +88,28 @@ describe("landing v2 content", () => {
     expect(answers).toEqual([
       expect.stringContaining("СБП доступна только для пополнения"),
     ]);
+  });
+});
+
+const EVENT_ID_PATTERN = /^[a-z][a-z0-9_]*$/;
+
+describe("the ids of the home page's analytics events", () => {
+  const isId = (id: string): boolean => EVENT_ID_PATTERN.test(id);
+  const repeatIds = [
+    landingV2TasksSection.contract.repeat.id,
+    landingV2TasksSection.picture.repeat.id,
+    landingV2TasksSection.clip.repeat.id,
+    landingV2TasksSection.letter.repeat.id,
+    landingV2TasksSection.search.repeat.id,
+  ];
+
+  it.each([
+    ["tasks and examples", [...landingV2Tasks.map((t) => t.id), ...repeatIds]],
+    ["the new page's questions", landingV2Faq.items.map((item) => item.id)],
+    ["the old page's questions", homeFaqItems.map((item) => item.id)],
+  ])("are unique and fit the catalogue for %s", (_label, ids) => {
+    // Act / Assert
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.every(isId)).toBe(true);
   });
 });

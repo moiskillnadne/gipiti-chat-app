@@ -6,7 +6,8 @@ import { user } from "@/server/db/schema";
 import { TEST_URLS, TEST_USER, TIMEOUTS } from "../fixtures";
 import { LoginPage } from "../pages/auth";
 
-const LANDING_URL = "/landing-v2";
+// The page's own address redirects to `/`; a preview serves it there.
+const LANDING_URL = "/?landing=new";
 const CHAT_URL_REGEX = /\/chat/;
 const DEFAULT_PROMPT_REGEX = /туман над водой$/;
 const FILE_PROMPT_REGEX = /нет ли здесь лишнего$/;

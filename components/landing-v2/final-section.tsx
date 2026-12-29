@@ -7,7 +7,7 @@ import styles from "./sections.module.css";
 import shared from "./shared.module.css";
 
 export const FinalSection = (): ReactElement => (
-  <section className={styles.final} data-section="final">
+  <section className={styles.final} data-section="cta">
     <h2 className={shared.heading}>{landingV2Final.title}</h2>
     <p className={shared.lead}>{landingV2Final.lead}</p>
     <TrackedLink

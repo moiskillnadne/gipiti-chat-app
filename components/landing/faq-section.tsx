@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 
+import { track } from "@/client/shared/analytics/analytics";
 import type { HomeFaqItem } from "@/lib/marketing/landing-content";
 import { homeFaqItems } from "@/lib/marketing/landing-content";
 
@@ -58,6 +59,9 @@ export const FaqSection = () => {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
   const handleToggle = (index: number) => {
+    if (openIndex !== index) {
+      track("faq_opened", { page: "home", question: homeFaqItems[index].id });
+    }
     setOpenIndex(openIndex === index ? null : index);
   };
 

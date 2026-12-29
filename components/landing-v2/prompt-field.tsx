@@ -12,8 +12,14 @@ import { usePrompt } from "./prompt-context";
 import shared from "./shared.module.css";
 
 export const PromptField = (): ReactElement => {
-  const { modelName, fieldRef, handleFocus, handleInput, keepForSignUp } =
-    usePrompt();
+  const {
+    modelName,
+    fieldRef,
+    handleFocus,
+    handleInput,
+    keepForSignUp,
+    submit,
+  } = usePrompt();
 
   return (
     // ym-hide-content: Webvisor must not record what the visitor types
@@ -49,7 +55,7 @@ export const PromptField = (): ReactElement => {
         <TrackedLink
           className={`${shared.button} ${shared.accent} ${styles.submit}`}
           href="/register"
-          onClick={keepForSignUp}
+          onClick={submit}
           placement="landing_hero"
           prefetch={false}
         >

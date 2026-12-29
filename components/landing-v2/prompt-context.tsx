@@ -13,6 +13,8 @@ import {
   useState,
 } from "react";
 
+import { track } from "@/client/shared/analytics/analytics";
+import { reportPromptSubmitted } from "@/client/shared/analytics/landing-events";
 import {
   decideDraftModelId,
   dropLandingDraft,
@@ -40,6 +42,8 @@ type PromptContextValue = {
   handleInput: () => void;
   /** Keeps what the field shows for the chat, on the way to sign-up. */
   keepForSignUp: () => void;
+  /** The field's own button: `keepForSignUp` and the analytics event. */
+  submit: () => void;
   selectTask: (index: number) => void;
   /** Puts an example's prompt into the field at the top and shows the field. */
   repeat: (example: LandingRepeat) => void;
@@ -112,6 +116,15 @@ export const PromptProvider = ({
     saveLandingDraft({ text, modelId: decideModelId(text) });
   }, [read, decideModelId]);
 
+  const submit = useCallback((): void => {
+    keepForSignUp();
+    reportPromptSubmitted({
+      text: read(),
+      task: exampleRef.current.id,
+      exampleTexts: landingV2ExamplePrompts,
+    });
+  }, [keepForSignUp, read]);
+
   const choose = useCallback((next: LandingRepeat): void => {
     exampleRef.current = next;
     isChosenRef.current = true;
@@ -142,6 +155,9 @@ export const PromptProvider = ({
 
   const selectTask = useCallback(
     (index: number): void => {
+      track("landing_example_used", {
+        example: `tab_${landingV2Tasks[index].id}`,
+      });
       const text = fieldRef.current?.value ?? "";
       const hasOwnText = !isTyping() && text.trim() !== "" && !isExample(text);
       setTaskIndex(index);
@@ -158,6 +174,7 @@ export const PromptProvider = ({
 
   const repeat = useCallback(
     (next: LandingRepeat): void => {
+      track("landing_example_used", { example: next.id });
       choose(next);
       const field = fieldRef.current;
       field?.scrollIntoView({ block: "center" });
@@ -179,6 +196,7 @@ export const PromptProvider = ({
       handleFocus: finish,
       handleInput,
       keepForSignUp,
+      submit,
       selectTask,
       repeat,
     }),
@@ -189,6 +207,7 @@ export const PromptProvider = ({
       finish,
       handleInput,
       keepForSignUp,
+      submit,
       selectTask,
       repeat,
     ]

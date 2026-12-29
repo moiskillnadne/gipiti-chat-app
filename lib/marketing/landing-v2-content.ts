@@ -126,6 +126,8 @@ export const landingV2Window = {
 
 /** A button that puts `prompt` into the field at the top of the page. */
 export type LandingRepeat = {
+  /** The `task` and `example` props of the page's analytics events. */
+  id: string;
   prompt: string;
   modelId: string;
   modelName: string;
@@ -292,6 +294,7 @@ export const landingV2TasksSection = {
     title: "Разобрать договор",
     text: "Прикрепите PDF и спросите, на чём можно потерять деньги. Ответ со ссылками на пункты.",
     repeat: {
+      id: "contract",
       prompt:
         "Прочитай договор и выпиши пункты, на которых я могу потерять деньги",
       modelId: "sonnet-5.6",
@@ -302,6 +305,7 @@ export const landingV2TasksSection = {
     title: "Сделать картинку для объявления",
     text: "«Постер крафтового лимонада, жёлтый фон, заголовок “Свежее лето”». Русский текст сразу на картинке.",
     repeat: {
+      id: "picture",
       prompt:
         "Постер крафтового лимонада, жёлтый фон, крупный заголовок «Свежее лето»",
       modelId: "nano-banana-3",
@@ -312,6 +316,7 @@ export const landingV2TasksSection = {
     title: "Снять ролик из фото товара",
     text: "«Камера медленно объезжает флакон, блики скользят по стеклу». Пять секунд со звуком, без студии.",
     repeat: {
+      id: "clip",
       prompt: "Камера медленно объезжает флакон, блики скользят по стеклу",
       modelId: "kling-4.5",
       modelName: "Kling 4.5",
@@ -321,6 +326,7 @@ export const landingV2TasksSection = {
     title: "Написать трудное письмо",
     text: "Попросите короче, мягче или официальнее, пока не станет как надо.",
     repeat: {
+      id: "letter",
       prompt:
         "Напиши соседям сверху, что их ремонт мешает спать ребёнку. Вежливо, но твёрдо",
       modelId: "gpt-6.2-sol",
@@ -331,6 +337,7 @@ export const landingV2TasksSection = {
     title: "Найти свежее в интернете",
     text: "Чат сам открывает страницы и показывает, откуда взял ответ.",
     repeat: {
+      id: "search",
       prompt: "Что нужно для загранпаспорта на 10 лет?",
       modelId: "gpt-6.2-sol",
       modelName: "GPT-6.2 Sol",
@@ -548,25 +555,30 @@ export const landingV2Faq: { title: string; items: HomeFaqItem[] } = {
   title: "Частые вопросы",
   items: [
     {
+      id: "real_models",
       question: "Это настоящий ChatGPT?",
       answer:
         "Модели те же, от OpenAI. Сам чат наш: мы передаём ваш запрос модели и возвращаем ответ. Так же устроены Claude, Gemini и остальные.",
     },
     {
+      id: "payment",
       question: "Чем можно платить?",
       answer:
         "Подписку и пополнения можно оплатить картой МИР, Visa или Mastercard. СБП доступна только для пополнения баланса.",
     },
     {
+      id: "empty_balance",
       question: "Что будет, когда закончится баланс?",
       answer: `Чат попросит пополнить его, сам он ничего не спишет. Пополнить можно от ${formatRub(TOPUP_MIN_MAJOR_UNITS)}, эти деньги хранятся 180 дней. Бонусы не сгорают.`,
     },
     {
+      id: "price_differs",
       question: "Почему цена запроса разная?",
       answer:
         "Модели стоят по-разному, а длинный файл дороже короткого вопроса. Каждое списание видно в личном кабинете.",
     },
     {
+      id: "cancel_subscription",
       question: "Как отменить подписку?",
       answer:
         "В личном кабинете, в любой момент. Она действует до конца оплаченного месяца, потом остаток подписки сгорит, а пополнения и бонусы останутся.",
