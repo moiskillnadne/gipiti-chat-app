@@ -323,10 +323,10 @@ for (const { name, viewport } of WIDTHS) {
       await openSecurity(page, email);
       await connectYandex(userId);
       await reloadMethods(page);
-      // The password goes away behind the back of the open page.
-      await dropPassword(userId);
-
       await page.getByRole("button", { name: "Отключить: Яндекс ID" }).click();
+      // The password goes away behind the back of the open page. Under the
+      // open dialog, so that a late read cannot disable the button first.
+      await dropPassword(userId);
       await page
         .getByRole(name === "phone" ? "dialog" : "alertdialog")
         .getByRole("button", { name: "Отключить" })
