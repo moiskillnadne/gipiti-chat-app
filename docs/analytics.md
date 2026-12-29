@@ -61,9 +61,10 @@ sinks. Call sites never name a tool.
 | `referral_link_copied` | none, never the link | `InviteLinkCard` (`app/account/invite/_components/invite-link-card.tsx`), once the link reached the clipboard |
 | `referral_link_shared` | `channel` (`system` / `telegram` / `vk` / `email`) | `share-actions.tsx` beside it: `system` after `navigator.share` resolved, the others on the press of the link |
 | `referral_landing_viewed` | none, never the code | `app/i/[code]/_components/landing-viewed.tsx`, once per view of the invitation |
-| `signup_completed` | none | `register-page-client.tsx`, effect on the action result (`status: "success"`) |
-| `signup_failed` | `reason` | same effect, any other status except `idle` / `in_progress` (`user_exists`, `rate_limited`, `disposable_email`, `invalid_data`, `failed`) |
-| `login_completed` | none | `login-page-client.tsx`, the success effect |
+| `sign_in_provider_clicked` | `provider` (`yandex` / `vk`) | the sign-in buttons of the login and register pages (screens not built yet) |
+| `signup_completed` | `method` (`email` / `yandex` / `vk`, optional) | `register-page-client.tsx`, effect on the action result (`status: "success"`) |
+| `signup_failed` | `reason`, `method` (optional) | same effect, any other status except `idle` / `in_progress` (`user_exists`, `rate_limited`, `disposable_email`, `invalid_data`, `failed`) |
+| `login_completed` | `method` (optional) | `login-page-client.tsx`, the success effect |
 | `email_verified` | none | `verify-email-client.tsx`, `verifyState.status === "success"` (not `already_verified`) |
 | `message_sent` | `modelId`, `mode` (`text` / `image` / `video`), `isFirstInChat`, `hasAttachments` | `useSettledSend` (`components/use-settled-actions.ts`) via `onMessageSend` from `components/chat.tsx`; props from `buildMessageSentProps` |
 | `questions_shown` | `questionCount` | the question card (`components/questions/question-card.tsx`) on screen; once per message and tab (`trackOnce`) |
@@ -104,7 +105,7 @@ storage error means "fire anyway".
 
 One "JavaScript event" goal per event name except `page_viewed` and `page_engaged`, identifier = the name: `section_viewed`, `signup_started`, `experiment_viewed`, `landing_prompt_submitted`, `landing_example_used`, `landing_calculator_used`, `faq_opened`, `account_section_opened`, `integration_requested`,
 `signup_cta_clicked`,
-`signup_completed`, `signup_failed`, `login_completed`, `email_verified`,
+`sign_in_provider_clicked`, `signup_completed`, `signup_failed`, `login_completed`, `email_verified`,
 `referral_link_copied`, `referral_link_shared`, `referral_landing_viewed`,
 `project_created`, `chat_moved_to_project`, `project_chat_started`, `project_file_added`, `memory_fact_added`, `memory_fact_edited`,
 `memory_fact_forgotten`, `memory_cleared`, `memory_switched`, `message_sent`, `questions_shown`, `questions_answered`, `questions_dismissed`, `paywall_shown`, `paywall_cta_clicked`, `checkout_started`,

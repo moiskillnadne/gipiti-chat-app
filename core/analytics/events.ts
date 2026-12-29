@@ -19,6 +19,8 @@ const identifier = z
 const checkoutKind = z.enum(["subscription", "topup"]);
 const paywallSurface = z.enum(["quota_dialog", "spend_banner"]);
 const memoryScope = z.enum(["account", "project"]);
+const signInProvider = z.enum(["yandex", "vk"]);
+const signInMethod = z.enum(["email", ...signInProvider.options]);
 
 export const analyticsEventSchemas = {
   page_viewed: z.strictObject({ viewId: z.uuid().optional() }),
@@ -80,9 +82,13 @@ export const analyticsEventSchemas = {
   }),
   referral_landing_viewed: z.strictObject({}),
   signup_cta_clicked: z.strictObject({ placement: identifier }),
-  signup_completed: z.strictObject({}),
-  signup_failed: z.strictObject({ reason: identifier }),
-  login_completed: z.strictObject({}),
+  sign_in_provider_clicked: z.strictObject({ provider: signInProvider }),
+  signup_completed: z.strictObject({ method: signInMethod.optional() }),
+  signup_failed: z.strictObject({
+    reason: identifier,
+    method: signInMethod.optional(),
+  }),
+  login_completed: z.strictObject({ method: signInMethod.optional() }),
   email_verified: z.strictObject({}),
   project_created: z.strictObject({
     template: z.enum(["empty", "coursework", "blog", "legal"]),

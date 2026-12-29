@@ -27,6 +27,7 @@ const validSamples = {
   landing_calculator_used: {},
   faq_opened: { page: "home", question: "payment" },
   signup_started: {},
+  sign_in_provider_clicked: { provider: "yandex" },
   account_section_opened: { section: "spending" },
   integration_requested: {},
   referral_link_copied: {},
