@@ -51,7 +51,12 @@ export const resetPassword = async ({
 
   // The notice is a courtesy: the password is already changed, and the
   // sender reports a failure instead of throwing.
-  await sendPasswordChangedEmail({ email: foundUser.email });
+  await sendPasswordChangedEmail({
+    email: foundUser.email,
+    ...(updatedUser?.hasDisconnectedServices && {
+      hasDisconnectedServices: true,
+    }),
+  });
 
   return { status: "password_reset" };
 };

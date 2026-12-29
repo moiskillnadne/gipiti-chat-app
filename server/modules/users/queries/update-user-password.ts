@@ -31,7 +31,8 @@ export const PASSWORD_CHANGED_REVOCATION_REASON = "password_changed";
  * so that the cache learns the new number at once.
  *
  * @returns the updated row; empty when no account has this id, or its token
- * version is not `expectedTokenVersion`
+ * version is not `expectedTokenVersion`. It carries
+ * `hasDisconnectedServices` when a sign-in service was disconnected.
  */
 export async function updateUserPassword({
   userId,
@@ -55,7 +56,7 @@ export async function updateUserPassword({
    * must not put the earlier holder's password back.
    */
   expectedTokenVersion?: number;
-}): Promise<User[]> {
+}): Promise<(User & { hasDisconnectedServices?: true })[]> {
   try {
     return await db.transaction(async (tx) => {
       const now = new Date();
@@ -104,7 +105,16 @@ export async function updateUserPassword({
           },
           tx
         );
-        await tx.delete(userIdentity).where(eq(userIdentity.userId, userId));
+        const disconnected = await tx
+          .delete(userIdentity)
+          .where(eq(userIdentity.userId, userId))
+          .returning({ id: userIdentity.id });
+        if (disconnected.length > 0) {
+          return updatedUsers.map((updated) => ({
+            ...updated,
+            hasDisconnectedServices: true as const,
+          }));
+        }
       }
 
       return updatedUsers;

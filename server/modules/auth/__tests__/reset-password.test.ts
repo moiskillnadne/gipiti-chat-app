@@ -63,6 +63,22 @@ describe("resetPassword", () => {
     expect(sendPasswordChangedEmail).toHaveBeenCalledWith({ email: EMAIL });
   });
 
+  it("has the letter say so when sign-in services were disconnected", async () => {
+    // Arrange
+    vi.mocked(updateUserPassword).mockResolvedValue([
+      { id: USER_ID, tokenVersion: 1, hasDisconnectedServices: true } as never,
+    ]);
+
+    // Act
+    await resetPassword({ token: TOKEN, password: NEW_PASSWORD });
+
+    // Assert
+    expect(sendPasswordChangedEmail).toHaveBeenCalledWith({
+      email: EMAIL,
+      hasDisconnectedServices: true,
+    });
+  });
+
   it("tells the cache the account's new token version, which ends its sessions", async () => {
     // Act
     await resetPassword({ token: TOKEN, password: NEW_PASSWORD });
