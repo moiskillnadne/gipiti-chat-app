@@ -85,14 +85,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
   },
   {
     id: "cookies",
-    blocks: paragraphs(
-      "p1",
-      "analytics",
-      "visits",
-      "referral",
-      "device",
-      "p2"
-    ),
+    blocks: paragraphs("p1", "analytics", "visits", "referral", "device", "p2"),
   },
   { id: "retention", blocks: paragraphs("p1", "p3", "p4", "p2") },
   { id: "changes", blocks: paragraphs("p1", "p2") },

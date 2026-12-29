@@ -43,14 +43,19 @@ export const REQUISITES_SECTIONS: RequisitesSection[] = [
   },
 ];
 
+const HREF_PREFIXES: Record<RequisitesLink, string> = {
+  email: "mailto:",
+  phone: "tel:",
+  website: "",
+};
+
 /** The attributes of a row's link; the site opens in a new tab. */
 export const requisitesLinkProps = (
   link: RequisitesLink,
   value: string
-): { href: string; rel?: string; target?: string } => {
-  if (link === "website") {
-    return { href: value, rel: "noopener noreferrer", target: "_blank" };
-  }
-
-  return { href: `${link === "email" ? "mailto" : "tel"}:${value}` };
-};
+): { href: string; rel?: string; target?: string } => ({
+  href: `${HREF_PREFIXES[link]}${value}`,
+  ...(link === "website"
+    ? { rel: "noopener noreferrer", target: "_blank" }
+    : {}),
+});

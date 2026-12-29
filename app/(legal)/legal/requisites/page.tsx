@@ -36,7 +36,16 @@ export default async function RequisitesPage() {
                       {link ? (
                         <a
                           className="text-blue-600 hover:underline"
-                          {...requisitesLinkProps(link, t(`values.${field}`))}
+                          href={
+                            requisitesLinkProps(link, t(`values.${field}`)).href
+                          }
+                          rel={
+                            requisitesLinkProps(link, t(`values.${field}`)).rel
+                          }
+                          target={
+                            requisitesLinkProps(link, t(`values.${field}`))
+                              .target
+                          }
                         >
                           {t(`values.${field}`)}
                         </a>

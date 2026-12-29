@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "@/lib/i18n/server-translate";
-import { isSubheading, OFFER_SECTIONS } from "./_lib/offer-sections";
 import { buildLegalMetadata } from "../_lib/legal-metadata";
+import { isSubheading, OFFER_SECTIONS } from "./_lib/offer-sections";
 
 export const generateMetadata = (): Promise<Metadata> =>
   buildLegalMetadata("offer");

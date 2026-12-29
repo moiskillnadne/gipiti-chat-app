@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { ReactElement } from "react";
 import { getTranslations, type TranslateFn } from "@/lib/i18n/server-translate";
 import { buildLegalMetadata } from "../_lib/legal-metadata";
-import { type PrivacyBlock, PRIVACY_SECTIONS } from "./_lib/privacy-sections";
+import { PRIVACY_SECTIONS, type PrivacyBlock } from "./_lib/privacy-sections";
 
 export const generateMetadata = (): Promise<Metadata> =>
   buildLegalMetadata("privacy");
