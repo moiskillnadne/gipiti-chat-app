@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import tu from "@/app/account/_components/top-up.module.css";
 import type { ApiKeyFormError } from "@/client/shared/api/api-key-error-message";
+import { DOMAIN_API_ERROR_MESSAGE_KEYS } from "@/client/shared/api/domain-error-keys";
 import type { CreatedApiKeyDto } from "@/client/shared/api/types";
 import styles from "@/components/api-docs/api-keys.module.css";
 import dash from "@/components/billing/dashboard.module.css";
+import { ACCOUNT_SECURITY_PATH } from "@/lib/auth/external-sign-in-paths";
 import { useTranslations } from "@/lib/i18n/translate";
 import { type ExpiryChoice, NEW_KEY_EXPIRY_CHOICES } from "../_lib/expiry";
 import { buildCreateRequest, type KeyFormErrors } from "../_lib/key-form";
@@ -35,6 +38,8 @@ export function CreateKeyDialog({
   onClose,
 }: CreateKeyDialogProps) {
   const t = useTranslations("apiKeys.create");
+  const tSecurity = useTranslations("account.security");
+  const tKeys = useTranslations("apiKeys");
   const [name, setName] = useState("");
   const [limit, setLimit] = useState<LimitChoice>(DEFAULT_LIMIT_CHOICE);
   const [expiry, setExpiry] = useState<ExpiryChoice>("never");
@@ -49,6 +54,10 @@ export function CreateKeyDialog({
     minorUnits,
     currencyCode,
   });
+
+  const isPasswordNotSet =
+    serverError?.message.key ===
+    DOMAIN_API_ERROR_MESSAGE_KEYS.apiKeyPasswordNotSet;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -122,7 +131,15 @@ export function CreateKeyDialog({
 
         {texts.form && (
           <p className={styles.formError} role="alert">
-            {texts.form}
+            {isPasswordNotSet ? tKeys("passwordNotSet") : texts.form}
+            {isPasswordNotSet && (
+              <Link
+                className="flex min-h-11 items-center font-medium underline"
+                href={ACCOUNT_SECURITY_PATH}
+              >
+                {tSecurity("title")}
+              </Link>
+            )}
           </p>
         )}
 
