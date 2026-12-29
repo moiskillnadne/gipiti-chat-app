@@ -34,6 +34,49 @@ the settings files.
 - **The proxy in Russia:** the `vps-logs` tools. A Russian visitor's requests come through it.
 - **Meaning of log lines:** `docs/ops/` and the area's `CLAUDE.md`.
 
+## Definitions
+
+A number must match the owner's dashboard, so take the definition from there, never from memory. Its
+docs are in `../admin-dashboard/docs/`, next to the main checkout of the app (from a worktree use the
+absolute path):
+
+| Question | File |
+| --- | --- |
+| Registrations, spending, messages, pictures and videos | `gipiti-analysis.md` |
+| Active users, DAU, MAU, retention | `activity-decisions.md` |
+| Revenue, costs, margin, payment attempts, subscriptions | `metrics/money.md` |
+| Steps from a visit to a payment, empty balance, referrals | `metrics/funnel.md` |
+| Features, models, prompt cache, files | `metrics/usage.md` |
+| Pages, visits, sources of traffic | `metrics/pages.md` |
+| A/B tests | `metrics/experiments.md` |
+| Ratings, cancellations, the survey | `metrics/feedback.md` |
+| Integrations | `metrics/integrations.md` |
+
+- Start with the file of the question. It also says since when the data exists and what is left out.
+- The SQL behind each definition is in `../admin-dashboard/src/server/db/`: start from it instead of
+  writing your own. `card-charge-sql.ts` is the one rule for "paid by card", `activity-repository.ts`
+  has retention, `analytics-sql.ts` has the exclusions for events.
+- Days are Moscow days there, while the database keeps UTC.
+- Name the definition in the report. If there is none, or the folder is missing, write out the rule you
+  used and say that the dashboard may count differently.
+- If the definition contradicts the app's schema or code, say so: the app is right about its data.
+
+## Product events
+
+What people see and press is in the table `AnalyticsEvent`, one row per event.
+
+- The catalogue is `core/analytics/events.ts`: every event with its props. Do not guess a name. What
+  each one means and where it fires is in `docs/analytics.md`, how it is stored in
+  `core/analytics/CLAUDE.md`.
+- Recording began on 2026-12-29 at 11:13 UTC, and a newer event starts with its own deploy. No rows
+  before that means "not recorded", not "nobody did it".
+- Before the sign-up a person is a browser (`anonymous_id`), after it an account (`user_id`). Say which
+  of the two you count.
+- Leave out testers and forced previews (`isForced`) in both counts. A tester's browser is one that
+  made or signed in to a tester's account: the rule is in `analytics-sql.ts`.
+- An event comes from the browser and can be lost. Take payments, sign-ups and requests from their own
+  tables, and events for the steps between them.
+
 ## Rules
 
 - Leave testers (`User.is_tester`) out unless the question is about them, and say so.
