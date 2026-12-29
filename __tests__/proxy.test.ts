@@ -712,6 +712,17 @@ describe("proxy and the home page test", () => {
     expect(setCookiesOf(response, "gipiti_did")).not.toBe("");
   });
 
+  it("keeps a preview link when the sign-up is closed", async () => {
+    // Arrange
+    vi.mocked(isSignupEnabled).mockResolvedValueOnce(false);
+
+    // Act
+    const response = await proxy(visit("/register?landing=new"));
+
+    // Assert
+    expect(locationOf(response)).toBe("/login?landing=new");
+  });
+
   it("closes the sign-up whatever the version", async () => {
     // Arrange
     vi.mocked(isSignupEnabled).mockResolvedValueOnce(false);

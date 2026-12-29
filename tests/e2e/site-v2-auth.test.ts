@@ -255,10 +255,8 @@ for (const variant of ["old", "new"] as const) {
           { name: "vercel-flag-overrides", value, url: "http://localhost" },
         ]);
 
-      // The preview is set on `/login`: the redirect from `/register` comes
-      // before `?landing` is read.
-      await open(page, "/login", variant);
-      await page.goto("/register");
+      // The preview link itself: the redirect carries it to `/login`.
+      await page.goto(`/register?landing=${variant}`);
 
       await expect(page).toHaveURL(SIGN_IN_ADDRESS);
       await expect(page.locator('[data-site="v2"]')).toHaveCount(

@@ -439,7 +439,13 @@ const routeRequest = async (
         await answerSitePage(request, visitor, false)
       );
     }
-    return NextResponse.redirect(new URL("/login", request.url));
+    // A preview link to a closed sign-up still starts the preview, on `/login`.
+    const loginUrl = new URL("/login", request.url);
+    const preview = request.nextUrl.searchParams.get(SITE_QUERY_PARAMETER);
+    if (preview !== null) {
+      loginUrl.searchParams.set(SITE_QUERY_PARAMETER, preview);
+    }
+    return NextResponse.redirect(loginUrl);
   }
 
   // Machine metadata endpoints (Flags Explorer discovery, Vercel Toolbar
