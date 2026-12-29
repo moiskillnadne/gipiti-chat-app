@@ -3,6 +3,7 @@ import z from "zod/v4";
 import { isFreeUserById } from "@/server/modules/subscription/is-free-user";
 import { saveDocument } from "../../db/query/document/save-document";
 import { generateUUID } from "../../utils";
+import { GATEWAY_MODEL_IDS } from "../gateway-model-ids";
 import { buildImageUrlPart } from "../image-file-part";
 import { uploadGeneratedImage } from "../media-upload";
 import { CHAT_TURN_MAX_RETRIES } from "../sdk-retries";
@@ -99,7 +100,7 @@ type GenerateImageProps = {
   gate?: ImageGenerationGate;
 };
 
-const IMAGE_MODEL_ID = "google/gemini-3-pro-image";
+const IMAGE_MODEL_ID = GATEWAY_MODEL_IDS["nano-banana-3"];
 
 export const generateImageTool = ({
   userId,

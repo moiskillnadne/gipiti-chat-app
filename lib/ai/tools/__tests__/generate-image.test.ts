@@ -31,7 +31,7 @@ import {
 // `streamText`.
 
 const ANY_URL_PATTERN = /.*/;
-const IMAGE_MODEL_ID = "google/gemini-3-pro-image";
+const IMAGE_MODEL_ID = "google/gemini-nano-banana-3";
 const FILE_BASE64 = "aGVsbG8gaW1hZ2U=";
 const FILE_BYTES = new Uint8Array(Buffer.from(FILE_BASE64, "base64"));
 const REASONING_BASE64 = "cmVhc29uaW5nIGltYWdl";

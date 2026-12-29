@@ -44,7 +44,7 @@ describe("the image tool of a chat turn", () => {
     // Arrange
     const imageModel = new MockLanguageModelV4();
     globalThis.AI_SDK_DEFAULT_PROVIDER = customProvider({
-      languageModels: { "google/gemini-3-pro-image": imageModel },
+      languageModels: { "google/gemini-nano-banana-3": imageModel },
     });
     const reserveImage = vi.fn(async () => ({
       isAllowed: false as const,
