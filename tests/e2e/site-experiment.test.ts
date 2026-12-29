@@ -49,7 +49,7 @@ const isNewPage = async (page: Page): Promise<boolean> => {
   return (heading ?? "").includes(NEW_HEADING);
 };
 
-test.describe("Home page experiment", () => {
+test.describe("Public site experiment", () => {
   test.afterAll(async () => {
     const connectionString = process.env.POSTGRES_URL;
     if (!connectionString) {
@@ -90,8 +90,10 @@ test.describe("Home page experiment", () => {
     );
 
     const log = await readAnalyticsLog(page);
+    // Once for the one view of the home page, whichever layout mounts it.
+    expect(trackedAs(log, "experiment_viewed")).toHaveLength(1);
     expect(trackedAs(log, "experiment_viewed")[0]?.props).toEqual({
-      experiment: "landing_v2",
+      experiment: "site_v2",
       variant: "new",
       isForced: true,
       isFallback: false,
@@ -109,12 +111,12 @@ test.describe("Home page experiment", () => {
       question: "payment",
     });
     expect(trackedAs(log, "signup_completed")[0]?.context?.experiments).toEqual(
-      { landing_v2: "new" }
+      { site_v2: "new" }
     );
     // Sent when the visitor left the home page for sign-up.
     const [speed] = trackedAs(log, "page_speed_measured");
     expect(speed?.props).toMatchObject({ lcpMs: expect.any(Number) });
-    expect(speed?.context?.experiments).toEqual({ landing_v2: "new" });
+    expect(speed?.context?.experiments).toEqual({ site_v2: "new" });
     expect(JSON.stringify(log)).not.toContain(OWN_PROMPT);
   });
 
@@ -133,8 +135,10 @@ test.describe("Home page experiment", () => {
     await register(page, newEmail("old"));
 
     const log = await readAnalyticsLog(page);
+    // Once for the one view of the home page, whichever layout mounts it.
+    expect(trackedAs(log, "experiment_viewed")).toHaveLength(1);
     expect(trackedAs(log, "experiment_viewed")[0]?.props).toEqual({
-      experiment: "landing_v2",
+      experiment: "site_v2",
       variant: "old",
       isForced: true,
       isFallback: false,
@@ -144,15 +148,17 @@ test.describe("Home page experiment", () => {
       question: "payment",
     });
     const [speed] = trackedAs(log, "page_speed_measured");
-    expect(speed?.context?.experiments).toEqual({ landing_v2: "old" });
+    expect(speed?.context?.experiments).toEqual({ site_v2: "old" });
     await expect(page.getByTestId("multimodal-input")).toHaveValue("");
   });
 
-  test("redirects the new page's own address and ends a preview", async ({
+  test("redirects the new pages' own addresses and ends a preview", async ({
     page,
     context,
   }) => {
-    await page.goto("/landing-v2?utm_source=e2e");
+    await page.goto("/site-v2/legal/offer?utm_source=e2e");
+    await expect(page).toHaveURL("/legal/offer?utm_source=e2e");
+    await page.goto("/site-v2?utm_source=e2e");
     await expect(page).toHaveURL("/?utm_source=e2e");
     // A headless browser counts as a crawler: the old page without a preview.
     expect(await isNewPage(page)).toBe(false);
