@@ -3,6 +3,7 @@
 import { FileText, Loader2, X } from "lucide-react";
 import Image from "next/image";
 
+import { NameTooltip } from "@/components/ui/name-tooltip";
 import { useBlobReadUrl } from "@/contexts/blob-read-context";
 import { formatFileSize } from "@/lib/attachments/attachment-display";
 import type { Attachment } from "@/lib/types";
@@ -43,12 +44,11 @@ function RemoveButton({
 function CardText({ name, detail }: { name?: string; detail?: string }) {
   return (
     <span className="flex min-w-0 flex-col gap-px">
-      <span
-        className="truncate font-medium text-[13px] text-ink leading-[1.3]"
-        title={name}
-      >
-        {name}
-      </span>
+      <NameTooltip name={name}>
+        <span className="truncate font-medium text-[13px] text-ink leading-[1.3]">
+          {name}
+        </span>
+      </NameTooltip>
       {detail ? (
         <span className="truncate text-[12px] text-ink-3 leading-[1.3]">
           {detail}
@@ -80,7 +80,7 @@ export function AttachmentItem({
   const isImage = Boolean(contentType?.startsWith("image")) && Boolean(url);
   const picture = isImage ? (
     <Image
-      alt={name ?? "image"}
+      alt=""
       className="size-full object-cover"
       height={76}
       src={toReadUrl(url)}
@@ -102,7 +102,10 @@ export function AttachmentItem({
         </button>
       ) : null}
       {isImage && !onOpen ? (
-        <span className={PHOTO_CLASS}>{picture}</span>
+        <span className={`${PHOTO_CLASS} relative`}>
+          {picture}
+          <span className="sr-only">{name}</span>
+        </span>
       ) : null}
       {isImage ? null : (
         <div className={CARD_CLASS}>

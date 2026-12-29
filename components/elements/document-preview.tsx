@@ -2,6 +2,7 @@
 
 import { DownloadIcon, FileText, Maximize2Icon } from "lucide-react";
 import type { ReactNode } from "react";
+import { NameTooltip } from "@/components/ui/name-tooltip";
 import { useBlobReadUrl } from "@/contexts/blob-read-context";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
@@ -177,19 +178,21 @@ export const DocumentCard = ({
   );
 
   return (
-    <div className={cn(CARD, className)} title={title}>
-      {readHref ? (
-        <a
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-md"
-          href={readHref}
-          rel="noopener noreferrer"
-          target="_blank"
-        >
-          {body}
-        </a>
-      ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-3">{body}</div>
-      )}
+    <div className={cn(CARD, className)}>
+      <NameTooltip name={title}>
+        {readHref ? (
+          <a
+            className="flex min-w-0 flex-1 items-center gap-3 rounded-md"
+            href={readHref}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            {body}
+          </a>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-3">{body}</div>
+        )}
+      </NameTooltip>
       <div className="flex shrink-0 items-center gap-1.5">
         {readHref && (
           <a

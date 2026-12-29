@@ -124,7 +124,7 @@ export function EditProjectDialog({
         <label className="block">
           <span className={FIELD_LABEL_CLASS}>{t("descriptionLabel")}</span>
           <textarea
-            className={`${FIELD_CLASS} resize-none py-3 text-base`}
+            className={`ym-disable-keys ${FIELD_CLASS} resize-none py-3 text-base`}
             maxLength={MAX_DESCRIPTION_LENGTH}
             onChange={(event) => setDescription(event.target.value)}
             placeholder={t("descriptionPlaceholder")}

@@ -123,7 +123,7 @@ export function InstructionsDialog({
           aria-describedby={descriptionId}
           aria-invalid={isTooLong}
           aria-label={t("instructions")}
-          className={`${FIELD_CLASS} min-h-[30dvh] resize-y py-3 text-base leading-relaxed`}
+          className={`ym-disable-keys ${FIELD_CLASS} min-h-[30dvh] resize-y py-3 text-base leading-relaxed`}
           onChange={(event) => setText(event.target.value)}
           placeholder={t("instructionsPlaceholder")}
           ref={textRef}

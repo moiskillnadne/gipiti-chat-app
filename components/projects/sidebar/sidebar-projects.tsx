@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -39,6 +39,7 @@ export function SidebarProjects() {
   const { setOpenMobile } = useSidebar();
   const { projects } = useProject();
   const { openChat } = useChatMoves();
+  const idPrefix = useId();
   const { rows, hasMore, hasPinned } = buildSidebarProjects(
     projects,
     openChat?.projectId ?? null
@@ -72,15 +73,17 @@ export function SidebarProjects() {
                     size="dot"
                     swatch={project.swatch}
                   />
-                  <span className="min-w-0">{project.name}</span>
+                  <span className="min-w-0" id={`${idPrefix}${project.id}`}>
+                    {project.name}
+                  </span>
                 </Link>
               </SidebarMenuButton>
               {project.id === openChat?.projectId ? (
                 <SidebarProjectChats
                   activeChatId={openChat.chatId}
+                  labelId={`${idPrefix}${project.id}`}
                   onNavigate={close}
                   projectId={project.id}
-                  projectName={project.name}
                 />
               ) : null}
             </SidebarMenuItem>

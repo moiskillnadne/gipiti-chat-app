@@ -1,6 +1,8 @@
 import type { GoogleGenerativeAIProviderOptions } from "@ai-sdk/google";
 import type { SharedV2ProviderOptions } from "@ai-sdk/provider";
 
+import { NO_PROMPT_TRAINING_OPTIONS } from "@/lib/ai/no-prompt-training";
+
 export const DEFAULT_CHAT_MODEL: string = "sonnet-5.5";
 
 export type ChatModelCapabilities = {
@@ -2827,7 +2829,7 @@ export const getProviderOptions = (
   thinkingSetting?: ThinkingSetting
 ): SharedV2ProviderOptions => {
   const base: SharedV2ProviderOptions = {
-    gateway: { caching: "auto" },
+    gateway: { caching: "auto", ...NO_PROMPT_TRAINING_OPTIONS },
   };
 
   const model = getModelById(modelId);

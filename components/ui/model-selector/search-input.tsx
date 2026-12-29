@@ -52,7 +52,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
           aria-label={t("searchLabel")}
           autoComplete="off"
           className={cn(
-            "min-w-0 flex-1 border-none bg-transparent text-ink outline-none placeholder:text-ink-3",
+            "ym-disable-keys min-w-0 flex-1 border-none bg-transparent text-ink outline-none placeholder:text-ink-3",
             isPhone ? "text-[16px]" : "text-[14px]"
           )}
           onChange={(event) => onChange(event.target.value)}

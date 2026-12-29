@@ -22,8 +22,8 @@ export const downloadFromUrl = async (
   const link = document.createElement("a");
   link.href = objectUrl;
   link.download = preferredFilename ?? url.split("/").pop() ?? fallbackFilename;
-  document.body.appendChild(link);
+  // Never put into the page: Yandex Webvisor records an added node with all its
+  // attributes, even a removed one, and `download` may hold the user's file name.
   link.click();
-  document.body.removeChild(link);
   URL.revokeObjectURL(objectUrl);
 };

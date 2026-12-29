@@ -36,7 +36,7 @@ export function SearchField({
       <Search aria-hidden="true" className="size-4 shrink-0" />
       <input
         aria-label={t("searchLabel")}
-        className="h-full min-w-0 flex-1 border-0 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3 [&::-webkit-search-cancel-button]:appearance-none"
+        className="ym-disable-keys h-full min-w-0 flex-1 border-0 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3 [&::-webkit-search-cancel-button]:appearance-none"
         maxLength={MAX_QUERY_LENGTH}
         onChange={(event) => onQueryChange(event.target.value)}
         onKeyDown={(event) => {
