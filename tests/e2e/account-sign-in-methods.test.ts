@@ -75,6 +75,16 @@ const dropPassword = async (userId: string): Promise<void> => {
   });
 };
 
+/**
+ * Reloads and waits for the page's own read of the methods, so that the page
+ * answers presses and a later change of the data is not in its list.
+ */
+const reloadMethods = async (page: Page): Promise<void> => {
+  const read = page.waitForResponse("**/api/v1/me/sign-in-methods");
+  await page.reload();
+  await (await read).finished();
+};
+
 const countIdentities = async (userId: string): Promise<number> =>
   await withDatabase(async (db) => {
     const rows = await db
@@ -191,6 +201,14 @@ for (const { name, viewport } of WIDTHS) {
       await expect(page).toHaveURL(CLEAN_URL_REGEX);
       expect(await countIdentities(userId)).toBe(1);
 
+      await reloadMethods(page);
+      await page
+        .getByRole("button", { name: "Выйти на всех устройствах" })
+        .click();
+      const logout = page.getByRole("alertdialog");
+      await expect(logout).toContainText("Яндекс ID останется подключённым");
+      await logout.getByRole("button", { name: "Отмена" }).click();
+
       const disconnect = page.getByRole("button", {
         name: "Отключить: Яндекс ID",
       });
@@ -261,7 +279,7 @@ for (const { name, viewport } of WIDTHS) {
       const { userId } = await seed();
       await openSecurity(page, email);
       await connectYandex(userId);
-      await page.reload();
+      await reloadMethods(page);
       // The password goes away behind the back of the open page.
       await dropPassword(userId);
 
@@ -291,7 +309,7 @@ for (const { name, viewport } of WIDTHS) {
       await connectYandex(userId);
       await dropPassword(userId);
       await stubLetter(page, userId, email);
-      await page.reload();
+      await reloadMethods(page);
 
       const set = page.getByRole("button", { name: "Задать: Пароль" });
       await set.click();

@@ -85,7 +85,11 @@ export function SignInArea({
             title={t("methods.sessionsHeading")}
           >
             <EmailRow email={email} isVerified={isEmailVerified} />
-            <LogoutEverywhereRow />
+            <LogoutEverywhereRow
+              connectedServices={view?.services
+                .filter((service) => service.isConnected)
+                .map((service) => tServices(service.provider))}
+            />
           </NamedGroup>
         </>
       )}

@@ -2411,6 +2411,8 @@
         "sessionsHeading": "Почта и сеансы",
         "loadFailed": "Не удалось загрузить способы входа.",
         "retry": "Повторить",
+        "logoutKeeps": "{services} останется подключённым: отключить его можно выше, в «Способах входа».",
+        "logoutKeepsMany": "{services} останутся подключёнными: отключить их можно выше, в «Способах входа».",
         "disconnectTitle": "Отключить {service}?",
         "disconnectBody": "Войти через {service} больше не получится. Останется {rest}.",
         "disconnectBodyMany": "Войти через {service} больше не получится. Останутся {rest}.",
