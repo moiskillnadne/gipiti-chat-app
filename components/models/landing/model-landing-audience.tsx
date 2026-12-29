@@ -3,7 +3,7 @@ import type {
   LandingAudienceCard,
   ModelLanding,
 } from "@/lib/marketing/model-landings/types";
-
+import { modelLandingContent } from "@/lib/marketing/models-page-content";
 import { accentClasses } from "./accent-styles";
 import { EmphasizedText } from "./emphasized-text";
 import { MediaResultFrame } from "./media-result-frame";
@@ -74,7 +74,7 @@ export const ModelLandingAudience = ({
     <div className="mx-auto max-w-6xl">
       <ModelLandingSectionHead
         sub={sectionCopy[landing.kind].audienceSub}
-        title={`Кому подойдёт ${landing.name}`}
+        title={modelLandingContent.audienceTitle(landing.name)}
       />
       <div className="grid gap-6 md:grid-cols-3">
         {landing.audience.map((card) => (

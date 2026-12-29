@@ -1,9 +1,10 @@
 import { catalogSections } from "@/lib/marketing/models-catalog";
+import { modelsCatalogContent } from "@/lib/marketing/models-page-content";
 
 export const ModelsAnchorNav = () => (
   <div className="px-4 pt-10">
     <nav
-      aria-label="Разделы каталога"
+      aria-label={modelsCatalogContent.sectionsNavLabel}
       className="mx-auto flex max-w-6xl flex-wrap gap-2.5"
     >
       {catalogSections.map((section) => (
