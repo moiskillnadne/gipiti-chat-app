@@ -3,6 +3,7 @@ import type { ReadonlyHeaders } from "flags";
 import { dedupe, flag } from "flags/next";
 import { getToken } from "next-auth/jwt";
 import { isDevelopmentEnvironment } from "@/server/env";
+import { landingFlagAdapter } from "@/server/experiments/landing-flag-adapter";
 import { getAuthSecret } from "@/server/modules/auth/secret";
 import type { IntegrationProviderId } from "@/server/modules/integrations/catalog";
 
@@ -96,7 +97,7 @@ export const isNewLandingEnabled = flag<boolean, LandingEntities>({
     { value: false, label: "Old page" },
     { value: true, label: "New page" },
   ],
-  adapter: vercelAdapter(),
+  adapter: landingFlagAdapter(),
 });
 
 export const isChatQuestionsEnabled = flag<boolean, UserEntities>({
