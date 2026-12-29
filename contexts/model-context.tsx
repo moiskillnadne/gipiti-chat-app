@@ -30,6 +30,11 @@ type ModelContextValue = {
   isModelLocked: boolean;
   /** Free choice in a chat that is not locked. */
   selectModel: (modelId: string) => void;
+  /**
+   * Switches a chat that is not locked, if the picker offers the model. The
+   * user did not pick it, so their saved model stays as it was.
+   */
+  suggestModel: (modelId: string) => void;
   /** A request is going out: the chat takes the current model. */
   lockModel: () => void;
   /** A send was taken back: a chat that is empty again, and not confirmed, is free. */
@@ -100,6 +105,18 @@ export function ModelProvider({
     [applyModel]
   );
 
+  const suggestModel = useCallback(
+    (modelId: string) => {
+      const isOffered = pickableChatModels.some(
+        (model) => model.id === modelId
+      );
+      if (isOffered && !lock.isLocked) {
+        applyModel(modelId);
+      }
+    },
+    [applyModel, lock.isLocked]
+  );
+
   const lockModel = useCallback(
     () => dispatchLock({ type: "send_prepared" }),
     []
@@ -132,6 +149,7 @@ export function ModelProvider({
       currentModelId,
       isModelLocked: lock.isLocked,
       selectModel,
+      suggestModel,
       lockModel,
       releaseModelLock,
       adoptServerModel,
@@ -143,6 +161,7 @@ export function ModelProvider({
       currentModelId,
       lock.isLocked,
       selectModel,
+      suggestModel,
       lockModel,
       releaseModelLock,
       adoptServerModel,

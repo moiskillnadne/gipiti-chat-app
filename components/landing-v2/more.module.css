@@ -1,0 +1,208 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 308px;
+  gap: 16px;
+  margin-top: 40px;
+}
+
+.grid article {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+  overflow: hidden;
+  border-radius: 26px;
+  padding: 26px;
+  background: var(--paper-2);
+}
+
+.grid article.outlined {
+  border: 1px solid var(--rule);
+  background: var(--card-bg);
+}
+
+.grid article.wide {
+  grid-column: span 2;
+}
+
+.grid h3 {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.grid p {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 16px;
+  line-height: 1.42;
+}
+
+.photo {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 16px;
+}
+
+.photo img {
+  object-fit: cover;
+  object-position: 50% 68%;
+}
+
+.photo img.after {
+  clip-path: inset(0 0 0 50%);
+  animation: compare 9s ease-in-out infinite;
+}
+
+.edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 3px;
+  margin-left: -1px;
+  background: #fff;
+  animation: edge 9s ease-in-out infinite;
+}
+
+@keyframes compare {
+  0%,
+  18%,
+  100% {
+    clip-path: inset(0 0 0 88%);
+  }
+  46%,
+  72% {
+    clip-path: inset(0 0 0 10%);
+  }
+}
+
+@keyframes edge {
+  0%,
+  18%,
+  100% {
+    left: 88%;
+  }
+  46%,
+  72% {
+    left: 10%;
+  }
+}
+
+.chips {
+  display: grid;
+  gap: 6px;
+  margin-top: auto;
+  font-size: 15px;
+}
+
+.chips li {
+  overflow: hidden;
+  border-radius: 11px;
+  padding: 9px 13px;
+  background: var(--card-bg);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.outlined .chips li {
+  background: var(--paper-2);
+}
+
+.bars {
+  display: flex;
+  height: 60px;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  margin-top: auto;
+}
+
+.bars i {
+  height: 100%;
+  flex: 1;
+  border-radius: 3px;
+  background: var(--ink);
+  animation: level 1.1s ease-in-out infinite alternate;
+}
+
+/* Each bar rests at its own height and dips from it. */
+@keyframes level {
+  from {
+    transform: scaleY(0.2);
+  }
+}
+
+.code {
+  margin-top: auto;
+  color: var(--ink-2);
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+.code u {
+  color: var(--citrus-ink);
+  text-decoration: none;
+}
+
+@media (max-width: 1000px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .grid {
+    grid-auto-rows: auto;
+    gap: 10px;
+    margin-top: 24px;
+  }
+
+  .grid article {
+    min-height: 150px;
+    gap: 12px;
+    border-radius: 20px;
+    padding: 16px;
+  }
+
+  .grid h3 {
+    font-size: 18px;
+  }
+
+  .grid p {
+    font-size: 14px;
+  }
+
+  .grid .wide p {
+    display: none;
+  }
+
+  .photo {
+    height: 168px;
+    flex: none;
+  }
+
+  .chips {
+    font-size: 13px;
+  }
+
+  .chips li {
+    padding: 7px 10px;
+  }
+
+  .chips li:nth-child(n + 3) {
+    display: none;
+  }
+
+  .code {
+    font-size: 10.5px;
+  }
+}
