@@ -29,20 +29,24 @@ sinks. Call sites never name a tool.
   text or file names.
 - In the browser the catalogue's strictness is compile-time only (TypeScript);
   `POST /api/v1/journal` checks every event at runtime and drops what fails.
+- While the browser prerenders a page nothing is sent and no view starts; it
+  begins on activation (`whenPageActivated`, `prerender.ts`, also for code that
+  must not run for an unseen page, such as an experiment exposure).
 - `track()` never throws and never awaits. A failing sink is logged once through
   `clientLog.error` and the others still run.
 - Every event carries `context`: `flags`, `buildId`, `viewport`, first-touch
   `utm`, `referrerHost` (an outside site only), `entryPath` (the first path of
   the visit) and `experiments` (name to variant, from
-  `setExperiment(name, variant)`). The server adds `country`.
+  `setExperiment(name, variant)`) and `sequence` (grows within a tab, orders
+  records of one instant). The server adds `country`.
 
 ## Event catalogue
 
 | Event | Props | Where it fires |
 |---|---|---|
-| `page_viewed` | none | every page view; written by the first-party sink from `trackPageView`, so Metrika gets its own `hit` instead |
-| `page_engaged` | `scrollPercent` (0 / 25 / 50 / 75 / 100), `activeSeconds` (visible time, capped at 1800) | `AnalyticsPageViews`, once per page view, when the page is left |
-| `section_viewed` | `page`, `section` | `SectionViews`: half of a `[data-section]` visible, or filling half of the viewport, for 1 s; once per section and page view. Mounted on the home page (`page: "home"`; sections `hero`, `pain_points`, `benefits`, `trust_bar`, `features`, `demo`, `how_it_works`, `pricing`, `faq`, `cta`, `footer`) |
+| `page_viewed` | `viewId` | every page view, and again when a page returns from the back/forward cache (Metrika's `hit` too); written by the first-party sink from `trackPageView` |
+| `page_engaged` | `viewId`, `scrollPercent` (0 / 25 / 50 / 75 / 100), `activeSeconds` (visible time, capped at 1800) | `AnalyticsPageViews`: when the page is hidden, left or closed, with the totals of the view so far, only if they grew. **Several rows per view: take the maximum per `viewId`.** Never sent to Metrika |
+| `section_viewed` | `page`, `section` | `SectionViews`: half of a `[data-section]` visible, or filling half of the viewport, for 1 s; once per section and page view (a return from the back/forward cache is a new view). Mounted on the home page (`page: "home"`; sections `hero`, `pain_points`, `benefits`, `trust_bar`, `features`, `demo`, `how_it_works`, `pricing`, `faq`, `cta`, `footer`) |
 | `signup_started` | none | the first input in the register form, once per mount (a browser autofill counts) |
 | `experiment_viewed` | `experiment`, `variant`, `isForced` | defined, not wired yet |
 | `landing_prompt_submitted` | `task`, `isEdited` | defined, not wired yet |
@@ -93,7 +97,7 @@ storage error means "fire anyway".
 
 ## Metrika goals to create
 
-One "JavaScript event" goal per event name except `page_viewed`, identifier = the name: `page_engaged`, `section_viewed`, `signup_started`, `experiment_viewed`, `landing_prompt_submitted`, `landing_example_used`, `landing_calculator_used`, `faq_opened`, `account_section_opened`, `integration_requested`,
+One "JavaScript event" goal per event name except `page_viewed` and `page_engaged`, identifier = the name: `section_viewed`, `signup_started`, `experiment_viewed`, `landing_prompt_submitted`, `landing_example_used`, `landing_calculator_used`, `faq_opened`, `account_section_opened`, `integration_requested`,
 `signup_cta_clicked`,
 `signup_completed`, `signup_failed`, `login_completed`, `email_verified`,
 `referral_link_copied`, `referral_link_shared`, `referral_landing_viewed`,
@@ -123,15 +127,21 @@ hidden or left, to `POST /api/v1/journal`. It is off for automated browsers
 unless the test hook exists.
 
 The endpoint takes at most 20 events and 16 KB, answers 204, and drops without
-an error: unknown names, bad props, bots (by user agent) and batches past the
-per-address limit (fail-open). The account comes from the session, the browser
+an error: unknown names, bad props, bots (by user agent), a batch with neither
+a valid `gipiti_aid` nor a session, and batches past a limit (300 a minute per
+address, 60 a minute per browser id; both fail-open). The account comes from the session, the browser
 id from the `gipiti_aid` cookie (httpOnly, 400 days), `country` from the same
 header as the sign-up geo (for a visitor behind our proxy it describes the
-proxy). No IP address and no query string is stored. `created_at` is the
+proxy). No IP address is stored. Paths lose the query string and the invite
+code; of a query string only `utm_source`, `utm_medium` and `utm_campaign` are
+stored (in `context.utm`, free text; a value with `@` is dropped).
+`referrerHost` is read from `document.referrer` when a session starts on a page
+load that is not a reload or a back/forward. `created_at` is the
 server's receive time minus how long the event waited (0 to 60 s).
 
 `AnalyticsEvent` keeps 12 months; the `cleanup-payment-intents` cron deletes
-older rows in batches. A web sign-up stores the browser id in
+older rows in batches and raises an ops alert when the last 24 hours brought
+more than 200 000 rows (`ANALYTICS_DAILY_ALERT_THRESHOLD`). A web sign-up stores the browser id in
 `User.signup_anonymous_id`, which joins an account to what its browser did
 before it existed. The session id is kept per tab (`sessionStorage`) and renewed
 after 30 idle minutes.
@@ -156,7 +166,7 @@ its id on the first message, `history.replaceState`) is not a page view
 (`client/shared/analytics/page-identity.ts`); every other change is.
 
 The path of an invite link carries a code that names the inviter, so
-`/i/<code>` is reported as `/i` (`client/shared/analytics/mask-invite-code.ts`):
+`/i/<code>` is reported as `/i` (`core/analytics/mask-invite-code.ts`; the journal masks it again on the server):
 in page views and events, in the address and referrer that Metrika's `init`
 sends for the first page, in Vercel Analytics and Speed Insights (`beforeSend`,
 `components/analytics/vercel-analytics.tsx`) and in client error reports. On
