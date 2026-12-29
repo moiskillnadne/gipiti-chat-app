@@ -49,7 +49,10 @@ exposure. **The test does not start until every page is listed.**
   and a preview neither reads nor writes it. A day is long enough for a
   returning visitor to keep their site through an outage and short enough that
   one after the test cannot bring the new site back for longer. A failed read is
-  logged once per server instance (the flags library adds its own line).
+  logged once per server instance (the flags library adds its own line). For
+  10 seconds after a failed read the instance answers "failed" without asking,
+  so an outage costs a request a second only now and then; the library goes on
+  connecting in the background.
 - A cold server instance waits 600 ms for the flags stream
   (`server/experiments/landing-flag-adapter.ts`; the library's default, 3000 ms,
   is past our cap) and then answers from the definitions bundled into the
@@ -171,7 +174,12 @@ vercel flags split isNewLandingEnabled --environment production --by visitor.id 
 Change the shares: the same command with other weights. Changing them during the
 test moves visitors between pages and spoils it, so it is for a breakage only.
 
-Stop (everyone gets the old site; the split is kept):
+Stop (everyone gets the old site; the split is kept), and give everyone the new
+site (the same with `--variant true`). **In this order**: first write the end
+time in UTC here ("End time" below) and in the dashboard's `endUtc`, then run the
+command, then redeploy production. Without an end time, returning visitors of
+one half only would drop out of the analysis after the change, seen on the other
+site.
 
 ```bash
 vercel flags set isNewLandingEnabled --environment production --variant false --project gipiti-chat-app --scope riabkov-team
@@ -183,11 +191,11 @@ Resume the kept split:
 vercel flags targeting enable isNewLandingEnabled --environment production --project gipiti-chat-app --scope riabkov-team
 ```
 
-Give everyone the new site: the `set` command with `--variant true`.
-
 ## Starting, stopping and T0
 
 **T0 (UTC): not set, the test has not started.**
+
+**End time (UTC): not set.**
 
 `T0` is the moment the split is confirmed live. It is written here, and every
 visitor with any exposure before it is excluded: otherwise returning visitors
@@ -206,20 +214,17 @@ fails. Hence, to start:
    `ready-site-pages.ts`. Then create the `visitor` entity and set the split
    (commands above).
 2. Redeploy production, so that the embedded definitions hold the split.
-3. Check a few fresh visitors: about half must get the new page.
-
-   ```bash
-   for i in $(seq 20); do
-     curl -s -H 'user-agent: Mozilla/5.0' -H 'accept: text/html' \
-       https://gipiti.ru/ | grep -q 'Все нейросети' && echo new || echo old
-   done | sort | uniq -c
-   ```
-
-4. Write `T0` above.
+3. Check in a browser. Scripts get Vercel's challenge (429) on these pages, so
+   `curl` cannot do it. In a new private window open `/`, `/models`, `/blog`,
+   `/legal/offer` and `/register`: every page must be of one version. Repeat
+   with new windows until both versions have been seen (about half each).
+4. Write `T0` above **and** in the dashboard's `startUtc`
+   (`../admin-dashboard/src/lib/experiment-config.ts`).
 
 A stop followed by a resume, and any change of the shares, begins a new test with
-a new `T0` (and the same steps, redeploy included). A stop also needs the
-redeploy, or the embedded copy can keep serving the new page.
+a new `T0` (and the same steps, redeploy included, with the end time cleared).
+The redeploy after a stop is needed, or the embedded copy can keep serving the
+new page.
 
 ## Speed and guards
 
