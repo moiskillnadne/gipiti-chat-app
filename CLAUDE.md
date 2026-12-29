@@ -60,11 +60,12 @@ Playwright runs in six shards (`playwright.yml`); the one check to require is `b
 
 - `app/(chat)` — the authenticated app (chat, projects, prompt library) and its APIs under `app/(chat)/api/*`
 - `app/(auth)` — login/register/reset pages and their server actions, the NextAuth route (the config itself is `server/modules/auth/next-auth.ts`), manage-subscription + payment hook
+- `app/(site-v2)/site-v2` — the new versions of the public pages, seen only under the public addresses (test `site_v2`)
 - `app/(marketing)` — public landing, `/models` catalog + per-model landings (data in `lib/marketing/`), blog (`content/blog/*.md`), the developers section (`developers/`)
 - `app/subscription` — email verification only (`verify-email/`); the other addresses under it redirect to the account
 - `app/account` — the account area
 - `app/api` — cron, webhooks (CloudPayments, Resend), payment/top-up intents, health, log, agent-markdown, the public API (`public/`), API v1 (`v1/`)
-- `proxy.ts` — Next 16's middleware: redirects for `PROTECTED_ROUTE_PATTERNS` (new authenticated pages must be added there; everything else falls through so unknown paths 404), signup gating via the `isSignupEnabled` flag, `Accept: text/markdown` rewrites, and the home page A/B test (`/` rewritten to `/landing-v2` by the `isNewLandingEnabled` flag)
+- `proxy.ts` — Next 16's middleware: redirects for `PROTECTED_ROUTE_PATTERNS` (new authenticated pages must be added there; everything else falls through so unknown paths 404), signup gating via the `isSignupEnabled` flag, `Accept: text/markdown` rewrites, and the public site A/B test (public pages rewritten to `/site-v2/...` by the `isNewLandingEnabled` flag)
 
 ## Area notes
 
@@ -93,7 +94,7 @@ change lives elsewhere (a screen, a route, a hook).
 | Voice dictation (server) | `server/modules/voice/CLAUDE.md` |
 | Memory | `server/modules/memory/CLAUDE.md`, `components/memory/CLAUDE.md` |
 | Integrations (all services) | `server/modules/integrations/CLAUDE.md` |
-| Home page A/B test (proxy, flag, preview, exposure) | `lib/experiments/CLAUDE.md`, `docs/experiments/landing-v2.md` |
+| Public site A/B test (proxy, flag, preview, exposure, the new pages) | `lib/experiments/CLAUDE.md`, `docs/experiments/landing-v2.md` |
 | Analytics | `core/analytics/CLAUDE.md`, `client/shared/analytics/CLAUDE.md`, `components/analytics/CLAUDE.md` |
 | Developers section (marketing) | `app/(marketing)/developers/CLAUDE.md` |
 | Blog, article renderer | `components/blog/CLAUDE.md` |

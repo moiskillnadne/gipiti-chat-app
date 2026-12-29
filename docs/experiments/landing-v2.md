@@ -1,49 +1,78 @@
-# Home page A/B test: `landing_v2`
+# Public site A/B test: `site_v2`
 
-Old home page against the new one, half of new visitors each. The rules under
-"How the test is read" are fixed before the start and do not change while it
-runs.
+The old public site against the new one, half of new visitors each. The question
+is which site is better. The rules under "How the test is read" are fixed before
+the start and do not change while it runs. (The file keeps the name it had when
+the test was about the home page only, under `landing_v2`; that name is on a few
+baseline rows and is not part of this test.)
+
+## Which pages
+
+`/`, `/models`, `/models/[slug]`, `/blog`, `/blog/[slug]`, `/developers`,
+`/developers/docs`, `/legal/{offer,privacy,requisites,support}`, `/login`,
+`/register`, `/forgot-password`, `/reset-password` (`lib/experiments/site-pages.ts`).
+Not `/blog/preview`, `/manage-subscription`, `/i/<code>`, the 404 page or the
+app.
+
+New versions are built section by section. `lib/experiments/ready-site-pages.ts`
+lists the pages that have one; only those are switched and only those record an
+exposure. **The test does not start until every page is listed.**
 
 ## How it works
 
-- Both pages are static: the old one at `/` (`app/(marketing)/page.tsx`), the
-  new one at `/landing-v2` (`app/(landing)/landing-v2/`). `proxy.ts` rewrites
-  `/` to the new one for its half, so the address stays `/`. A direct request
-  to `/landing-v2` is redirected to `/`.
+- The new pages live under `app/(site-v2)/site-v2/`, mirroring the public
+  addresses, and share their texts, metadata and JSON-LD with the old ones.
+  `proxy.ts` rewrites a public address to the new page for its half, so the
+  address stays. A direct request to `/site-v2/...` is redirected to the public
+  address.
 - The flag `isNewLandingEnabled` (`server/flags.ts`, default off) is asked with
-  `visitor.id`, the `gipiti_aid` cookie. On the first visit the proxy makes the
-  id before it asks, so the first and later views agree. Full loads, the client
-  router's fetches and prefetches are all answered the same way.
+  `visitor.id`, the `gipiti_aid` cookie, at most once per request. On the first
+  visit the proxy makes the id before it asks, so the first and later views
+  agree. Full loads, the client router's fetches and prefetches are all answered
+  the same way, on every page of the test, so one visitor sees one site.
+- A form posted by a page (`/login`, `/register`, `/forgot-password`,
+  `/reset-password` run server actions on their own address) is answered by the
+  version that was served, remembered in a session cookie per page
+  (`gipiti_shown_*`), and the flag is not asked. The answer to an action that
+  sets the session carries the page rendered anew: the other version would
+  replace the form and the sign-in would stay on it. With the cookie gone the
+  post is split like a page load; the action still runs.
 - The old page is served, and the flag not asked, for: search robots, link
   previewers and automated browsers (`server/experiments/is-crawler.ts`, by user
-  agent), a request with no id that is not a page load, and `HEAD`.
+  agent) and a request with no id that is not a page load.
 - A flag that errors or takes more than 1000 ms also means the old page, logged
   once per server instance (the flags library adds its own line per failed
   read).
 - Both kinds of page the split did not choose are marked, see "Pages the split
   did not choose".
-- A signed-in visitor goes from `/` to `/chat` as before. With a preview they
-  see it only when the browser loads the page; the app's own navigations to `/`
-  («Новый чат», the logo) still end in `/chat`.
+- A signed-in visitor goes from `/` to `/chat` and from `/login`,
+  `/forgot-password` and `/reset-password` to `/chat` as before. On `/models`,
+  `/blog` and `/legal/*` they get their variant, and the session is not read.
+  With a preview they see `/` only when the browser loads the page; the app's
+  own navigations to `/` («Новый чат», the logo) still end in `/chat`.
 - The Russian nginx proxy does not cache `/`: HTML and Markdown differ correctly
   and `x-vercel-cache` and `age` come from Vercel (checked 2026-12-29).
-- `Accept: text/markdown` still returns the Markdown view of the home page.
-- Each home page records `experiment_viewed { experiment: "landing_v2",
-  variant, isForced, isFallback }` once per page view (`LandingExposure`,
-  `components/experiments/landing-exposure.tsx`), after setting the variant, so
-  later events of the tab carry `context.experiments.landing_v2`.
+- `Accept: text/markdown` still returns the Markdown view of a page.
+- Every page of the test records `experiment_viewed { experiment: "site_v2",
+  variant, isForced, isFallback }` once per page view (`SiteExperiment`,
+  `components/experiments/site-experiment.tsx`, mounted by the layouts of the
+  old and the new pages), after setting the variant, so later events of the tab
+  carry `context.experiments.site_v2`. The row's `path` is the page seen.
 
 ## What each page records
 
-Both: `experiment_viewed`, `section_viewed` (`page: "home"` or `"home_v2"`),
-`page_engaged`, `faq_opened`, `signup_cta_clicked`. The new page also
-`landing_prompt_submitted`, `landing_example_used`, `landing_calculator_used`.
-The event table is in `docs/analytics.md`. `pricing`, `faq`, `cta`, `footer`
-and `hero` name the same blocks on both pages.
+Every page of the test: `experiment_viewed`, `page_speed_measured`,
+`page_error_occurred`, and what it recorded before (`signup_cta_clicked`, …).
+Both home pages also `section_viewed` (`page: "home"` or `"home_v2"`),
+`page_engaged` and `faq_opened`; the new one also `landing_prompt_submitted`,
+`landing_example_used`, `landing_calculator_used`. The event table is in
+`docs/analytics.md`. `pricing`, `faq`, `cta`, `footer` and `hero` name the same
+blocks on both home pages.
 
-The new page keeps what a visitor typed for the chat after sign-up
+The new home page keeps what a visitor typed for the chat after sign-up
 (`lib/chat/landing-draft.ts`, `sessionStorage`); the old one has no field. The
-text is in no event, and the field is hidden from Webvisor.
+text is in no event, and the field is hidden from Webvisor. No typed text,
+email or password is ever a prop of an event.
 
 ## Pages the split did not choose
 
@@ -53,9 +82,10 @@ proxy marks such an answer with the script-readable cookie
 `gipiti_landing_fallback` (value `not_asked` or `flag_failed`, 5 minutes, as long
 as the client router keeps the page it fetched; cleared by the next answer the
 flag gives). The exposure then has `isFallback: true` and `fallbackReason`, sets
-no `experiments.landing_v2` on later events, and **is left out of the analysis
+no `experiments.site_v2` on later events, and **is left out of the analysis
 entirely**: it is neither a first exposure nor a variant seen. Later exposures of
-the same visitor are not marked and count as usual.
+the same visitor are not marked and count as usual. With more pages asking the
+flag, a cold server answers this way more often.
 
 Count the failures (also during the test; a rising share is a breakage):
 
@@ -64,7 +94,9 @@ SELECT date_trunc('day', created_at) AS day,
        count(*) FILTER (WHERE props->>'fallbackReason' = 'flag_failed') AS failed,
        count(*) AS exposures
 FROM "AnalyticsEvent"
-WHERE name = 'experiment_viewed' AND NOT (props->>'isForced')::boolean
+WHERE name = 'experiment_viewed'
+  AND props->>'experiment' = 'site_v2'
+  AND NOT (props->>'isForced')::boolean
 GROUP BY 1
 ORDER BY 1;
 ```
@@ -78,12 +110,14 @@ and is off in every environment, so reads answer "old".
 
 ## Preview
 
-Works for anyone who knows the link, signed in or not, for 24 hours:
+Works on every page of the test, for anyone who knows the link, signed in or
+not, for 24 hours, and then holds for the whole site. The parameter is dropped
+from the address, other parameters stay:
 
 | Link | Shows |
 |---|---|
-| `https://gipiti.ru/?landing=new` | the new page |
-| `https://gipiti.ru/?landing=old` | the old page |
+| `https://gipiti.ru/?landing=new` | the new site |
+| `https://gipiti.ru/?landing=old` | the old site |
 | `https://gipiti.ru/?landing=auto` | ends the preview |
 
 The proxy keeps the choice in `gipiti_landing` (httpOnly) and a script-readable
@@ -91,9 +125,12 @@ twin, `gipiti_landing_forced`, which is how a static page knows to mark its
 exposure `isForced`. A value forced with the Flags Explorer override is **not**
 marked: do not use it on production while the test runs.
 
-Adding a user id to the flag's targets in the dashboard has **no effect on
-`/`**: the flag is only asked for visitors who are not signed in, with their
-`visitor.id`. Preview with the link.
+A page that is not ready yet shows its old version under any preview. Signed-in
+visitors are still sent from `/` and the auth pages to `/chat` (except `/` with
+a preview, and `/register`).
+
+Adding a user id to the flag's targets in the dashboard has **no effect**: the
+flag is only asked with `visitor.id`. Preview with the link.
 
 ## Commands
 
@@ -117,7 +154,7 @@ vercel flags split isNewLandingEnabled --environment production --by visitor.id 
 Change the shares: the same command with other weights. Changing them during the
 test moves visitors between pages and spoils it, so it is for a breakage only.
 
-Stop (everyone gets the old page; the split is kept):
+Stop (everyone gets the old site; the split is kept):
 
 ```bash
 vercel flags set isNewLandingEnabled --environment production --variant false --project gipiti-chat-app --scope riabkov-team
@@ -129,7 +166,7 @@ Resume the kept split:
 vercel flags targeting enable isNewLandingEnabled --environment production --project gipiti-chat-app --scope riabkov-team
 ```
 
-Give everyone the new page: the `set` command with `--variant true`.
+Give everyone the new site: the `set` command with `--variant true`.
 
 ## Starting, stopping and T0
 
@@ -166,7 +203,7 @@ redeploy, or the embedded copy can keep serving the new page.
 
 ## Speed and guards
 
-Production build on a developer machine, `/?landing=old` against `new`, 390 px at
+The home page. Production build on a developer machine, `/?landing=old` against `new`, 390 px at
 dpr 3, mobile user agent, 4x slower CPU, 1.6 Mbit/s, 150 ms latency, cache off,
 five runs each, medians, measured 2026-12-29:
 
@@ -183,14 +220,14 @@ files together.
 The proxy: a warm flag read adds about 0.1 ms to `/`. The first read of a fresh
 server took 255 to 452 ms, which is why the cap is 1000 ms.
 
-During the test both pages send `page_speed_measured` and
-`page_error_occurred` with `context.experiments.landing_v2`, and client error
-logs carry `landingVariant`.
+During the test every page of it sends `page_speed_measured` (for the document
+that was loaded) and `page_error_occurred` with `context.experiments.site_v2`,
+and client error logs carry `siteVariant`.
 
 ## How the test is read
 
 **Main metric.** The share of new visitors who create an account within 7 days of
-their first exposure. A visitor is a `gipiti_aid`
+their first exposure, on whatever page it was. A visitor is a `gipiti_aid`
 (`AnalyticsEvent.anonymous_id`); the account is joined through
 `User.signup_anonymous_id`. An exposure counts from `T0` on, and only if it was
 chosen by the split (not `isForced`, not `isFallback`).
@@ -211,12 +248,20 @@ An account with `signup_bonus_withheld_reason` does not exclude its visitor: the
 visitor stays in the denominator and counts as not converted. Dropping them would
 punish the half that converts more.
 
+**Split by entry page, required.** Search traffic landing on an article behaves
+unlike traffic on the home page, so the result is always reported also by the
+page of the first counted exposure: the `entry_*` rows (`home`, `models`,
+`blog`, `developers`, `legal`, `auth`), with the same exclusions as `main`. They
+explain the result and do not decide it.
+
 **Secondary.** First message, verified email, return after 1 and after 7 days,
 bonus spent per active account. Payments are shown and do not decide.
 
 **Guards.** Page errors, form errors, load speed.
 
-**Length.** At least 28 days and at least 500 sign-ups from the home page.
+**Length.** At least 28 days and at least 500 sign-ups from the whole site,
+counted over visitors with 7 full days (`old_converted + new_converted` of
+`main`).
 
 **Sample ratio check.** On visitors before the exclusions that depend on later
 behaviour (`old_exposed` against `new_exposed`): if the split differs from 50/50
@@ -224,40 +269,52 @@ with p < 0.001 (`sample_ratio_z` beyond ±3.29), the result is not trusted until
 the cause is found. An exposure is recorded only after the page's scripts run, so
 a slower page loses slow phones.
 
-**Decision**, by the 95% interval of the ratio new/old of the main metric (on the
-logarithm of the ratio):
+**Two checkpoints.** The verdict is read only at them, on the data as of that
+moment (the query with the checkpoint as `$2`), so it does not change between
+them or after the last. The first is the later of `T0` + 28 days and the moment
+the 500th counted sign-up entered the analysis (its visitor's first exposure
+became 7 days old). The second is 14 days after the first. The dashboard computes
+both (`../admin-dashboard/docs/metrics/experiments.md`).
 
-- wholly above 1: the new page;
-- wholly below 1: the old page;
-- otherwise the new one if the lower bound is at least 0.90 (not worse than −10%
-  relative);
-- if that is not proven, two more weeks, then the owner decides.
+**Decision**, by the 95% interval of the ratio new/old of the main metric (on the
+logarithm of the ratio), in this order:
+
+- sample ratio broken: no verdict;
+- wholly above 1: the new site;
+- wholly below 1: the old site;
+- lower bound at least 0.90 (not worse than −10% relative): the new site;
+- otherwise, at the first checkpoint two more weeks; at the second the owner
+  decides.
+
+A test ended during the extension is the owner's to decide; ended before the
+first checkpoint it has not enough data.
 
 What this can show: at 500 sign-ups the interval is about ±17 to 18% relative.
-«Not worse than −10%» is therefore reached only if the new page measures about
-+7% or more, and two equal pages will most likely end with the owner's decision.
+«Not worse than −10%» is therefore reached only if the new site measures about
++7% or more, and two equal sites will most likely end with the owner's decision.
 
 **Early stop** only on a breakage or a halving of sign-ups.
 
 ## The query
 
-Run by `server/modules/analytics/__integration__/landing-experiment-query.integration.test.ts`
+Run by `server/modules/analytics/__integration__/site-experiment-query.integration.test.ts`
 from this document, on seeded rows that cover each exclusion.
 
 ```sql
--- landing_v2 main metric. $1 = T0, $2 = end of the test (UTC timestamps).
+-- site_v2 main metric. $1 = T0, $2 = end of the test (UTC timestamps).
 WITH params AS (
   SELECT $1::timestamp AS t0, $2::timestamp AS t_end
 ),
 exposure AS (
   SELECT anonymous_id,
          created_at,
+         path,
          props->>'variant' AS variant,
          (props->>'isForced')::boolean AS is_forced,
          (props->>'isFallback')::boolean AS is_fallback
   FROM "AnalyticsEvent"
   WHERE name = 'experiment_viewed'
-    AND props->>'experiment' = 'landing_v2'
+    AND props->>'experiment' = 'site_v2'
     AND anonymous_id IS NOT NULL
 ),
 -- Seen before T0 in any way: a returning visitor, out of both halves.
@@ -266,7 +323,8 @@ early AS (
 ),
 -- One row per visitor: the first page the split chose.
 first_exposure AS (
-  SELECT DISTINCT ON (anonymous_id) anonymous_id, variant, created_at AS first_at
+  SELECT DISTINCT ON (anonymous_id)
+         anonymous_id, variant, created_at AS first_at, path
   FROM exposure, params
   WHERE created_at >= t0
     AND created_at < t_end
@@ -295,6 +353,17 @@ visitor_account AS (
 ),
 measured AS (
   SELECT visitor.variant,
+         CASE
+           WHEN visitor.path = '/' THEN 'home'
+           WHEN visitor.path LIKE '/models%' THEN 'models'
+           WHEN visitor.path LIKE '/blog%' THEN 'blog'
+           WHEN visitor.path LIKE '/developers%' THEN 'developers'
+           WHEN visitor.path LIKE '/legal/%' THEN 'legal'
+           WHEN visitor.path IN
+             ('/login', '/register', '/forgot-password', '/reset-password')
+             THEN 'auth'
+           ELSE 'other'
+         END AS entry,
          EXISTS (
            SELECT 1 FROM visitor_account AS tie
            WHERE tie.anonymous_id = visitor.anonymous_id
@@ -319,6 +388,9 @@ analysed AS (
   FROM measured WHERE NOT had_account
   UNION ALL
   SELECT 'with_existing_accounts', variant, is_converted FROM measured
+  UNION ALL
+  SELECT 'entry_' || entry, variant, is_converted
+  FROM measured WHERE NOT had_account
 ),
 counted AS (
   SELECT analysis,
@@ -363,5 +435,5 @@ ORDER BY analysis;
 
 ## After the decision
 
-Remove the losing page, the flag, the landing branch of `proxy.ts`,
+Remove the losing pages, the flag, the experiment branch of `proxy.ts`,
 `lib/experiments/` and the exposure in a separate change.
