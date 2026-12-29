@@ -27,6 +27,18 @@ runs.
   `components/experiments/landing-exposure.tsx`), after setting the variant, so
   later events of the tab carry `context.experiments.landing_v2`.
 
+## What each page records
+
+Both: `experiment_viewed`, `section_viewed` (`page: "home"` or `"home_v2"`),
+`page_engaged`, `faq_opened`, `signup_cta_clicked`. The new page also
+`landing_prompt_submitted`, `landing_example_used`, `landing_calculator_used`.
+The event table is in `docs/analytics.md`. `pricing`, `faq`, `cta`, `footer`
+and `hero` name the same blocks on both pages.
+
+The new page keeps what a visitor typed for the chat after sign-up
+(`lib/chat/landing-draft.ts`, `sessionStorage`); the old one has no field. The
+text is in no event, and the field is hidden from Webvisor.
+
 ## Failed flag reads
 
 A visitor of the new half who gets the old page because the flag failed must
