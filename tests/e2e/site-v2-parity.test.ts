@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { READY_SITE_PAGES } from "@/lib/experiments/ready-site-pages";
+import { buildModelSlugParams } from "@/lib/marketing/models-metadata";
 import { expectSiteParity, type ParityPage } from "./helpers/site-parity";
 
 // One line per page of `READY_SITE_PAGES`.
@@ -11,7 +12,12 @@ const PARITY_PAGES: ParityPage[] = [
     isSameHeading: false,
     ownJsonLdTypes: ["FAQPage"],
   },
-  // Models
+  // Models: the catalog and every slug under it.
+  { page: "/models", path: "/models" },
+  ...buildModelSlugParams().map(({ slug }) => ({
+    page: "/models/[slug]",
+    path: `/models/${slug}`,
+  })),
   // Blog
   { page: "/blog", path: "/blog" },
   {

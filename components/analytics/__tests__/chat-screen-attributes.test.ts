@@ -78,6 +78,15 @@ const ALLOWED = new Set<string>([
   "components/site-v2/site-header.tsx: aria-label={landingV2Header.navLabel}",
   // A picture of our own beside the sign-in forms.
   "components/site-v2/auth/auth-media.tsx: <Image src={media.imageSrc}> without unoptimized",
+  // The public pages under /models: our own copy, model names and renders.
+  "components/site-v2/models/catalog-search.tsx: aria-label={modelsSearchContent.label}",
+  "components/site-v2/models/catalog-search.tsx: placeholder={modelsSearchContent.placeholder}",
+  "components/site-v2/models/catalog-view.tsx: aria-label={modelsCatalogContent.sectionsNavLabel}",
+  "components/site-v2/models/landing/other-models.tsx: <Image src={sample.src}> without unoptimized",
+  "components/site-v2/models/media-view.tsx: alt={sample.alt}",
+  "components/site-v2/models/media-view.tsx: <Image src={sample.src}> without unoptimized",
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the source text of an expression
+  "components/site-v2/models/model-list.tsx: data-search={`${model.name} ${model.vendor}`}",
   // The wrappers of the text fields: their callers are checked.
   "components/elements/prompt-input.tsx: <Textarea> without ym-disable-keys",
   "components/elements/prompt-input.tsx: placeholder={placeholder}",

@@ -13,7 +13,7 @@ import type {
   LandingFaqItem,
   ModelLandingAccent,
 } from "@/lib/marketing/model-landings/types";
-
+import { modelLandingContent } from "@/lib/marketing/models-page-content";
 import { accentClasses } from "./accent-styles";
 
 type ModelLandingFaqProps = {
@@ -86,7 +86,7 @@ export const ModelLandingFaq = ({
       <div className="mx-auto max-w-3xl">
         <FadeIn>
           <h2 className="mb-11 text-center font-bold text-3xl text-white tracking-tight md:text-[34px]">
-            Вопросы о {modelName}
+            {modelLandingContent.faqTitle(modelName)}
           </h2>
         </FadeIn>
 

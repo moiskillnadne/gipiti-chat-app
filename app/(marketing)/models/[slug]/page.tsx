@@ -9,18 +9,23 @@ import { ModelsCta } from "@/components/models/models-cta";
 import { ModelsTypeCrossLinks } from "@/components/models/models-type-cross-links";
 import { ModelsTypeHero } from "@/components/models/models-type-hero";
 import { toJsonLdString } from "@/lib/marketing/json-ld";
-import {
-  getModelLandingBySlug,
-  modelLandings,
-} from "@/lib/marketing/model-landings";
+import { getModelLandingBySlug } from "@/lib/marketing/model-landings";
 import type { ModelLanding } from "@/lib/marketing/model-landings/types";
 import {
   type CatalogSection,
-  catalogSections,
   getModelsByCategory,
   getSectionBySlug,
 } from "@/lib/marketing/models-catalog";
-import { DEFAULT_OG_IMAGE, getLandingOgImage } from "@/lib/seo/open-graph";
+import {
+  buildLandingBreadcrumbJsonLd,
+  buildLandingFaqJsonLd,
+  buildSectionBreadcrumbJsonLd,
+  buildSectionModelsJsonLd,
+} from "@/lib/marketing/models-json-ld";
+import {
+  buildModelSlugMetadata,
+  buildModelSlugParams,
+} from "@/lib/marketing/models-metadata";
 
 export const dynamic = "force-static";
 export const revalidate = 3600;
@@ -35,134 +40,15 @@ type ModelsSlugPageProps = {
  * category pages (slug from `catalogSections`) and per-model landing
  * pages (slug from `modelLandings`).
  */
-export const generateStaticParams = (): { slug: string }[] => [
-  ...catalogSections.map((section) => ({ slug: section.slug })),
-  ...modelLandings.map((landing) => ({ slug: landing.slug })),
-];
+export const generateStaticParams = buildModelSlugParams;
 
 export const generateMetadata = async ({
   params,
 }: ModelsSlugPageProps): Promise<Metadata> => {
   const { slug } = await params;
 
-  const section = getSectionBySlug(slug);
-  if (section) {
-    const canonicalUrl = `https://gipiti.ru/models/${section.slug}`;
-
-    return {
-      title: { absolute: section.typePage.metaTitle },
-      description: section.typePage.metaDescription,
-      alternates: { canonical: canonicalUrl },
-      openGraph: {
-        type: "website",
-        title: section.typePage.metaTitle,
-        description: section.typePage.metaDescription,
-        url: canonicalUrl,
-        images: [DEFAULT_OG_IMAGE],
-      },
-    };
-  }
-
-  const landing = getModelLandingBySlug(slug);
-  if (landing) {
-    const canonicalUrl = `https://gipiti.ru/models/${landing.slug}`;
-
-    return {
-      title: { absolute: landing.metaTitle },
-      description: landing.metaDescription,
-      alternates: { canonical: canonicalUrl },
-      openGraph: {
-        type: "website",
-        title: landing.metaTitle,
-        description: landing.metaDescription,
-        url: canonicalUrl,
-        images: [getLandingOgImage(landing)],
-      },
-    };
-  }
-
-  return {};
+  return buildModelSlugMetadata(slug);
 };
-
-const buildSectionBreadcrumbJsonLd = (section: CatalogSection) => ({
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  itemListElement: [
-    {
-      "@type": "ListItem",
-      position: 1,
-      name: "Главная",
-      item: "https://gipiti.ru",
-    },
-    {
-      "@type": "ListItem",
-      position: 2,
-      name: "Модели",
-      item: "https://gipiti.ru/models",
-    },
-    {
-      "@type": "ListItem",
-      position: 3,
-      name: section.categoryLabel,
-      item: `https://gipiti.ru/models/${section.slug}`,
-    },
-  ],
-});
-
-const buildSectionModelsJsonLd = (section: CatalogSection) => {
-  const models = getModelsByCategory(section.id);
-
-  return {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    name: section.heading,
-    numberOfItems: models.length,
-    itemListElement: models.map((model, index) => ({
-      "@type": "ListItem",
-      position: index + 1,
-      name: model.name,
-      description: model.description,
-    })),
-  };
-};
-
-const buildLandingBreadcrumbJsonLd = (landing: ModelLanding) => ({
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  itemListElement: [
-    {
-      "@type": "ListItem",
-      position: 1,
-      name: "Главная",
-      item: "https://gipiti.ru",
-    },
-    {
-      "@type": "ListItem",
-      position: 2,
-      name: "Модели",
-      item: "https://gipiti.ru/models",
-    },
-    {
-      "@type": "ListItem",
-      position: 3,
-      name: landing.name,
-      item: `https://gipiti.ru/models/${landing.slug}`,
-    },
-  ],
-});
-
-const buildLandingFaqJsonLd = (landing: ModelLanding) => ({
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: landing.faq.map((item) => ({
-    "@type": "Question",
-    name: item.question,
-    acceptedAnswer: {
-      "@type": "Answer",
-      text: item.answer,
-    },
-  })),
-});
 
 const ModelsCategoryPage = ({ section }: { section: CatalogSection }) => {
   const models = getModelsByCategory(section.id);

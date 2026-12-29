@@ -25,7 +25,7 @@ import type {
   LandingBenefitIcon,
   ModelLanding,
 } from "@/lib/marketing/model-landings/types";
-
+import { modelLandingContent } from "@/lib/marketing/models-page-content";
 import { accentClasses } from "./accent-styles";
 import { ModelLandingSectionHead } from "./model-landing-section-head";
 
@@ -62,7 +62,7 @@ export const ModelLandingBenefits = ({
       <div className="mx-auto max-w-6xl">
         <ModelLandingSectionHead
           sub={sectionCopy[landing.kind].benefitsSub}
-          title={`Почему выбирают ${landing.name}`}
+          title={modelLandingContent.benefitsTitle(landing.name)}
         />
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {landing.benefits.map((benefit) => {

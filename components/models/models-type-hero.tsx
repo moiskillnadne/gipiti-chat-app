@@ -5,10 +5,11 @@ import {
   landingRegisterLink,
 } from "@/lib/marketing/landing-nav-links";
 
+import type { CatalogSection } from "@/lib/marketing/models-catalog";
 import {
-  type CatalogSection,
-  pluralizeModels,
-} from "@/lib/marketing/models-catalog";
+  modelsCatalogContent,
+  modelsCrumb,
+} from "@/lib/marketing/models-page-content";
 
 type ModelsTypeHeroProps = {
   section: CatalogSection;
@@ -36,7 +37,7 @@ export const ModelsTypeHero = ({
           className="text-zinc-400 transition-colors hover:text-white"
           href="/models"
         >
-          Модели
+          {modelsCrumb}
         </Link>
         <span>/</span>
         <b className="font-medium text-zinc-200">{section.categoryLabel}</b>
@@ -44,7 +45,7 @@ export const ModelsTypeHero = ({
 
       <div className="pt-12">
         <div className="inline-flex items-center gap-2 rounded-full border border-indigo-500/35 bg-indigo-500/10 px-4 py-2 text-indigo-300 text-sm">
-          ✦ {pluralizeModels(modelCount)} в подписке
+          ✦ {modelsCatalogContent.sectionBadge(modelCount)}
         </div>
         <h1 className="mt-5 mb-5 max-w-3xl font-bold text-4xl text-white leading-[1.14] tracking-tight md:text-5xl lg:text-[54px]">
           <span>{section.typePage.h1Top}</span>

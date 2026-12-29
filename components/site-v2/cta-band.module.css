@@ -22,6 +22,10 @@
   font-size: 18px;
 }
 
+.band .note {
+  font-size: 15px;
+}
+
 .band .action {
   min-height: 54px;
   padding: 0 26px;

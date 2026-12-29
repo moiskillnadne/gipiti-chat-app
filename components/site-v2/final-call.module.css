@@ -10,6 +10,12 @@
   margin-left: auto;
 }
 
+.final .note {
+  margin-top: 16px;
+  color: var(--ink-3);
+  font-size: 15px;
+}
+
 .final a {
   min-height: 56px;
   margin-top: 26px;

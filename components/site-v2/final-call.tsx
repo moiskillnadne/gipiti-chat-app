@@ -9,6 +9,8 @@ type FinalCallProps = {
   title: string;
   lead: string;
   action: SignupAction;
+  /** A short line of terms, such as how one pays. */
+  note?: string;
 };
 
 /** The centred call to sign up at the end of a page. */
@@ -16,6 +18,7 @@ export const FinalCall = ({
   title,
   lead,
   action,
+  note,
 }: FinalCallProps): ReactElement => (
   <section className={styles.final} data-section="cta">
     <h2 className={shared.heading}>{title}</h2>
@@ -28,5 +31,6 @@ export const FinalCall = ({
     >
       {action.label}
     </TrackedLink>
+    {note ? <p className={styles.note}>{note}</p> : null}
   </section>
 );
