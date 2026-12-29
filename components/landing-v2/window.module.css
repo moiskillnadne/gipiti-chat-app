@@ -258,14 +258,14 @@
 @media (max-width: 760px) {
   .window {
     width: calc(100% - 32px);
-    height: 448px;
+    height: 480px;
     margin-top: 40px;
     border-radius: 18px;
   }
 
   .view {
-    gap: 18px;
-    padding: 22px 18px 10px;
+    gap: 12px;
+    padding: 18px 16px 8px;
   }
 
   .bubble {
@@ -275,6 +275,11 @@
 
   .answer {
     font-size: 15px;
+    line-height: 1.45;
+  }
+
+  .answer li {
+    margin: 5px 0;
   }
 
   .composer {
