@@ -169,4 +169,18 @@ describe("changePassword", () => {
       expect(rememberTokenVersion).not.toHaveBeenCalled();
     }
   );
+
+  it("answers no_password for an account without one, spending no login attempt", async () => {
+    vi.mocked(getUserById).mockResolvedValueOnce({
+      id: "user-1",
+      email: "user@example.test",
+      password: null,
+    } as Awaited<ReturnType<typeof getUserById>>);
+
+    const result = await changePassword(input);
+
+    expect(result).toEqual({ status: "no_password" });
+    expect(authenticateCredentials).not.toHaveBeenCalled();
+    expect(updateUserPassword).not.toHaveBeenCalled();
+  });
 });

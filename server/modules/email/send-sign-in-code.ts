@@ -13,17 +13,20 @@ import {
 export const sendSignInCodeEmail = async ({
   email,
   code,
+  isForFirstPassword,
 }: {
   email: string;
   code: string;
+  /** The letter for «Задать пароль» in the account, not for signing in. */
+  isForFirstPassword: boolean;
 }): Promise<{ success: boolean }> => {
   try {
     const response = await resend.emails.send({
       from: emailConfig.from,
       to: email,
-      subject: getSignInCodeSubject(),
-      html: getSignInCodeHtml(code),
-      text: getSignInCodeText(code),
+      subject: getSignInCodeSubject(isForFirstPassword),
+      html: getSignInCodeHtml(code, isForFirstPassword),
+      text: getSignInCodeText(code, isForFirstPassword),
     });
     if (response.error) {
       console.error("[external-sign-in] the letter was refused", {

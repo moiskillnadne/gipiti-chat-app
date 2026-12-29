@@ -9,6 +9,7 @@ import { meFavoritePromptsContract } from "@/server/api/v1/me/favorite-prompts/c
 import { meIntegrationsContract } from "@/server/api/v1/me/integrations/contract";
 import { meQuizzesContract } from "@/server/api/v1/me/quizzes/contract";
 import { meReferralContract } from "@/server/api/v1/me/referral/contract";
+import { meSignInMethodsContract } from "@/server/api/v1/me/sign-in-methods/contract";
 import { meSubscriptionContract } from "@/server/api/v1/me/subscription/contract";
 
 export const meContract = {
@@ -30,4 +31,5 @@ export const meContract = {
   apiKeys: meApiKeysContract,
   integrations: meIntegrationsContract,
   referral: meReferralContract,
+  signInMethods: meSignInMethodsContract,
 };

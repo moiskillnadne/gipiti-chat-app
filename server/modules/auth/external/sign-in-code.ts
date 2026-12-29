@@ -12,7 +12,6 @@ import {
   reserveCode,
 } from "@/server/modules/auth/external/queries/sign-in-codes";
 import { hashToken } from "@/server/modules/auth/reset-token";
-import { sendSignInCodeEmail } from "@/server/modules/email/send-sign-in-code";
 
 const CODE_DIGITS = 6;
 const COOLDOWN_SECONDS = CODE_RESEND_COOLDOWN_MS / 1000;
@@ -81,7 +80,16 @@ export const sendSignInCode = async ({
     return { status: "wait", resendInSeconds: COOLDOWN_SECONDS };
   }
 
-  const { success } = await sendSignInCodeEmail({ email, code });
+  // Loaded on first use: the mail client refuses to load without its key, and
+  // the API's router reaches this module.
+  const { sendSignInCodeEmail } = await import(
+    "@/server/modules/email/send-sign-in-code"
+  );
+  const { success } = await sendSignInCodeEmail({
+    email,
+    code,
+    isForFirstPassword: attempt.purpose === "set_password",
+  });
   if (!success) {
     await dropCode(attempt.id, codeHash);
 

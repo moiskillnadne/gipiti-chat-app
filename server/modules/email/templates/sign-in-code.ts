@@ -1,19 +1,40 @@
 import { emailConfig } from "@/server/integrations/resend/client";
 
-const content = {
-  subject: "Код для входа в GIPITI",
-  bodyText:
-    "Введите этот код на странице входа, чтобы подтвердить, что почта ваша:",
+const shared = {
   expiryNotice: "Код действует 30 минут.",
-  ignoreText:
-    "Если вы не входили в GIPITI, просто проигнорируйте письмо и никому не называйте код.",
   supportText: "Нужна помощь? Напишите нам:",
 };
 
-export const getSignInCodeSubject = (): string => content.subject;
+const signInContent = {
+  ...shared,
+  subject: "Код для входа в GIPITI",
+  bodyText:
+    "Введите этот код на странице входа, чтобы подтвердить, что почта ваша:",
+  ignoreText:
+    "Если вы не входили в GIPITI, просто проигнорируйте письмо и никому не называйте код.",
+};
 
-export const getSignInCodeHtml = (code: string): string =>
-  `
+const passwordContent = {
+  ...shared,
+  subject: "Код для установки пароля в GIPITI",
+  bodyText: "Введите этот код в кабинете, чтобы задать пароль:",
+  ignoreText:
+    "Если вы не задавали пароль, просто проигнорируйте письмо и никому не называйте код.",
+};
+
+const contentFor = (isForFirstPassword: boolean): typeof signInContent =>
+  isForFirstPassword ? passwordContent : signInContent;
+
+export const getSignInCodeSubject = (isForFirstPassword: boolean): string =>
+  contentFor(isForFirstPassword).subject;
+
+export const getSignInCodeHtml = (
+  code: string,
+  isForFirstPassword: boolean
+): string => {
+  const content = contentFor(isForFirstPassword);
+
+  return `
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -33,9 +54,15 @@ export const getSignInCodeHtml = (code: string): string =>
 </body>
 </html>
   `.trim();
+};
 
-export const getSignInCodeText = (code: string): string =>
-  `
+export const getSignInCodeText = (
+  code: string,
+  isForFirstPassword: boolean
+): string => {
+  const content = contentFor(isForFirstPassword);
+
+  return `
 ${content.subject}
 
 ${content.bodyText}
@@ -47,3 +74,4 @@ ${content.ignoreText}
 
 ${content.supportText} ${emailConfig.supportEmail}
   `.trim();
+};

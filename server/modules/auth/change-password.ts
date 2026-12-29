@@ -13,6 +13,11 @@ export type ChangePasswordResult =
   /** The current password is wrong, or the account is gone. */
   | { status: "invalid_credentials" }
   | { status: "weak_password" }
+  /**
+   * The account has no password yet (made through a sign-in service). The
+   * first one is set with a code from a letter, or by a password reset.
+   */
+  | { status: "no_password" }
   /** Too many wrong passwords for this account or from this address. */
   | { status: "rate_limited" }
   /** The login limits could not be checked, so the attempt is refused. */
@@ -49,6 +54,10 @@ export const changePassword = async ({
   const userRecord = await getUserById(userId);
   if (!userRecord) {
     return { status: "invalid_credentials" };
+  }
+
+  if (userRecord.password === null) {
+    return { status: "no_password" };
   }
 
   const authentication = await authenticateCredentials({
