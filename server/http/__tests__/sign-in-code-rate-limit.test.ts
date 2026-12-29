@@ -20,8 +20,19 @@ vi.mock("@upstash/ratelimit", () => ({
     }
   },
 }));
+/** Keys a `SET NX` has taken. */
+const taken = vi.hoisted(() => new Set<string>());
+
 vi.mock("@/server/integrations/redis/client", () => ({
-  getUpstashClient: () => ({}),
+  getUpstashClient: () => ({
+    set: (key: string) => {
+      const isFree = !taken.has(key);
+      taken.add(key);
+
+      return Promise.resolve(isFree ? "OK" : null);
+    },
+    ttl: () => Promise.resolve(42),
+  }),
 }));
 
 const load = () => import("@/server/http/rate-limit");
@@ -29,6 +40,7 @@ const load = () => import("@/server/http/rate-limit");
 beforeEach(() => {
   asked.length = 0;
   refused.clear();
+  taken.clear();
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -74,6 +86,21 @@ describe("the limits of sign-in codes", () => {
       "ratelimit:signin-code-check-email first-password:a@mail.ru",
       "ratelimit:signin-code-check-email-day first-password:a@mail.ru",
     ]);
+  });
+
+  it("gives each mailbox one letter a minute, going back and forth too", async () => {
+    const { takeSignInCodeMailboxPause } = await load();
+
+    expect(await takeSignInCodeMailboxPause("a@mail.ru")).toEqual({
+      success: true,
+    });
+    expect(await takeSignInCodeMailboxPause("b@mail.ru")).toEqual({
+      success: true,
+    });
+    expect(await takeSignInCodeMailboxPause("A@mail.ru")).toEqual({
+      success: false,
+      waitSeconds: 42,
+    });
   });
 
   it("counts nothing further once one limit refuses", async () => {

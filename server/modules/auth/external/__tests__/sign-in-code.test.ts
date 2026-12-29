@@ -7,6 +7,7 @@ import { hashToken } from "@/server/modules/auth/reset-token";
 const mocks = vi.hoisted(() => ({
   checkSignInCodeSendRateLimit: vi.fn(),
   checkSignInCodeMailboxSendRateLimit: vi.fn(),
+  takeSignInCodeMailboxPause: vi.fn(),
   reserveCode: vi.fn(),
   dropCode: vi.fn(),
   sendSignInCodeEmail: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock("@/server/http/rate-limit", () => ({
   checkSignInCodeSendRateLimit: mocks.checkSignInCodeSendRateLimit,
   checkSignInCodeMailboxSendRateLimit:
     mocks.checkSignInCodeMailboxSendRateLimit,
+  takeSignInCodeMailboxPause: mocks.takeSignInCodeMailboxPause,
 }));
 vi.mock("@/server/modules/auth/external/queries/sign-in-codes", () => ({
   reserveCode: mocks.reserveCode,
@@ -32,6 +34,7 @@ const send = (attempt: Partial<SignInAttempt> = {}) =>
   sendSignInCode({
     attempt: {
       id: "attempt-1",
+      email: null,
       codesSent: 0,
       codeExpiresAt: null,
       ...attempt,
@@ -46,6 +49,7 @@ beforeEach(() => {
   mocks.checkSignInCodeMailboxSendRateLimit.mockResolvedValue({
     success: true,
   });
+  mocks.takeSignInCodeMailboxPause.mockResolvedValue({ success: true });
   mocks.reserveCode.mockResolvedValue(true);
   mocks.sendSignInCodeEmail.mockResolvedValue({ success: true });
 });
@@ -73,6 +77,36 @@ describe("sendSignInCode", () => {
     expect(result).toEqual({ status: "wait", resendInSeconds: 50 });
     expect(mocks.checkSignInCodeSendRateLimit).not.toHaveBeenCalled();
     expect(mocks.sendSignInCodeEmail).not.toHaveBeenCalled();
+  });
+
+  const justSent = {
+    codesSent: 1,
+    codeExpiresAt: new Date(Date.now() + HALF_HOUR_MS - 10_000),
+  };
+
+  it("lets a corrected address have its letter at once", async () => {
+    expect(await send({ ...justSent, email: "ivna@mail.ru" })).toMatchObject({
+      status: "sent",
+    });
+  });
+
+  it("keeps the minute for the same address", async () => {
+    expect(await send({ ...justSent, email: "ivan@mail.ru" })).toMatchObject({
+      status: "wait",
+    });
+  });
+
+  it("waits out the mailbox's minute and reserves nothing", async () => {
+    mocks.takeSignInCodeMailboxPause.mockResolvedValue({
+      success: false,
+      waitSeconds: 42,
+    });
+
+    expect(await send({ ...justSent, email: "other@mail.ru" })).toEqual({
+      status: "wait",
+      resendInSeconds: 42,
+    });
+    expect(mocks.reserveCode).not.toHaveBeenCalled();
   });
 
   it("stops after five letters", async () => {
