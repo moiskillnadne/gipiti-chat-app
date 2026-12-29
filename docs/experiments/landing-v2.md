@@ -77,13 +77,15 @@ exposure. **The test does not start until every page is listed.**
 
 ## What each page records
 
-Every page of the test: `experiment_viewed`, `page_speed_measured`,
-`page_error_occurred`, and what it recorded before (`signup_cta_clicked`, …).
-Both home pages also `section_viewed` (`page: "home"` or `"home_v2"`),
-`page_engaged` and `faq_opened`; the new one also `landing_prompt_submitted`,
-`landing_example_used`, `landing_calculator_used`. The event table is in
+Every page of the test, both versions: `experiment_viewed`,
+`page_speed_measured`, `page_error_occurred`, `section_viewed` for its
+`[data-section]` blocks, and what it recorded before (`signup_cta_clicked`, …).
+Home, model and developers pages also `faq_opened`; both home pages
+`page_engaged`; the new one `landing_prompt_submitted`, `landing_example_used`,
+`landing_calculator_used`. `page` names the kind of page, with `_v2` for the new
+version (`lib/experiments/analytics-page-id.ts`). The event table is in
 `docs/analytics.md`. `pricing`, `faq`, `cta`, `footer` and `hero` name the same
-blocks on both home pages.
+blocks on both home pages. A 404 records nothing.
 
 The new home page keeps what a visitor typed for the chat after sign-up
 (`lib/chat/landing-draft.ts`, `sessionStorage`); the old one has no field. The

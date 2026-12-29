@@ -32,10 +32,14 @@ start). Plan: `docs/plans/2026-12-29-novyy-publichnyy-sayt-tselikom.md`.
   full load and a client navigation must get the same page.
 - `proxy.ts` makes the `gipiti_aid` of a first visit before routing, so that the
   flag sees the id the browser keeps.
-- `SiteExperiment` (`components/experiments/`) records the exposure and the
-  guards and the form's version. The layouts of the old pages (`(marketing)`, `(auth)`, `(legal)`) and
+- `SiteExperiment` (`components/experiments/`) records the exposure, the
+  guards, the section views (mark blocks with `data-section`) and the form's
+  version. The layouts of the old pages (`(marketing)`, `(auth)`, `(legal)`) and
   of the new ones (`app/(site-v2)/site-v2/layout.tsx`) mount it; a page never
   does.
+- `faq_opened` needs a `trackingPage` (`FaqSection`) or `TrackedDetails`, with
+  the id of `analytics-page-id.ts`; a question's id is never its text.
+- After a failed read the flag is not asked for 10 s on that instance.
 - The analysis SQL is in the experiment doc and an integration test runs it
   from there.
 
@@ -49,4 +53,5 @@ start). Plan: `docs/plans/2026-12-29-novyy-publichnyy-sayt-tselikom.md`.
    `shared.module.css`). Metadata, texts and JSON-LD come from the modules the
    old page uses.
 2. Add the page to `ready-site-pages.ts`, under its section's comment.
-3. Add its line to `PARITY_PAGES` in `tests/e2e/site-v2-parity.test.ts`.
+3. Add its line to `PARITY_PAGES` in `tests/e2e/site-v2-parity.test.ts`, and
+   the address to `tests/e2e/site-v2-events.test.ts`.
