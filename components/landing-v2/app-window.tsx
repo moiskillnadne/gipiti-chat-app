@@ -1,7 +1,6 @@
 "use client";
 
 import { ArrowUp } from "lucide-react";
-import Image from "next/image";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 
 import {
@@ -11,12 +10,11 @@ import {
   landingV2Window,
 } from "@/lib/marketing/landing-v2-content";
 
+import { ExampleImage } from "./example-image";
 import { usePrompt } from "./prompt-context";
 import { taskPanelId, taskTabId } from "./task-tabs";
 import { VisibleVideo } from "./visible-video";
 import styles from "./window.module.css";
-
-const IMAGE_SIZES = "(max-width: 900px) calc(100vw - 64px), 800px";
 
 const AnswerList = ({
   intro,
@@ -58,14 +56,7 @@ const renderResult = (
   if (taskId === "image") {
     return (
       <div className={styles.media}>
-        <Image
-          alt={examples.image.alt}
-          fetchPriority="high"
-          fill
-          loading="eager"
-          sizes={IMAGE_SIZES}
-          src={examples.image.src}
-        />
+        <ExampleImage {...examples.image} />
       </div>
     );
   }

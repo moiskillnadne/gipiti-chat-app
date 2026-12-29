@@ -34,6 +34,7 @@ const referencedModelIds = [
 
 const mediaPaths = [
   landingV2Examples.window.image.src,
+  landingV2Examples.window.image.phoneSrc,
   landingV2Examples.window.video.src,
   landingV2Examples.window.video.poster,
   landingV2Examples.tasks.picture.src,

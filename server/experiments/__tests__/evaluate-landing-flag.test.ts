@@ -58,7 +58,7 @@ describe("evaluateLandingFlag", () => {
     expect(console.error).toHaveBeenCalledOnce();
   });
 
-  it("does not wait more than 500 ms", async () => {
+  it("does not wait more than 1000 ms", async () => {
     // Arrange
     run.mockReturnValue(
       new Promise(() => {
@@ -69,7 +69,7 @@ describe("evaluateLandingFlag", () => {
 
     // Act
     const answer = evaluate("a");
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(1000);
 
     // Assert
     await expect(answer).resolves.toBe("failed");

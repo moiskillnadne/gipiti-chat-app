@@ -5,7 +5,7 @@ split commands and the reading rules fixed before the start).
 
 - `resolve-landing-variant.ts` holds every decision about `/`; it is pure and
   `proxy.ts` only carries it out. The flag is read by
-  `server/experiments/evaluate-landing-flag.ts` (500 ms cap, never throws).
+  `server/experiments/evaluate-landing-flag.ts` (1000 ms cap, never throws).
 - A failed read is its own outcome, not `old`: its page is marked and left out
   of the test. So `isNewLandingEnabled` has no `defaultValue`; adding one would
   turn errors back into `old` without a trace.

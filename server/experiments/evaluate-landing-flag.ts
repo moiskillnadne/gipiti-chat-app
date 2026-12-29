@@ -2,7 +2,7 @@ import type { LandingFlagOutcome } from "@/lib/experiments/landing-experiment";
 import { isNewLandingEnabled } from "@/server/flags";
 
 /** The home page must not wait longer than this for the flag. */
-export const LANDING_FLAG_TIMEOUT_MS = 500;
+export const LANDING_FLAG_TIMEOUT_MS = 1000;
 
 let hasLoggedFailure = false;
 

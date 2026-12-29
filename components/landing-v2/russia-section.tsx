@@ -16,6 +16,7 @@ export const RussiaSection = ({
   const { vpn, payment, charges, support } = landingV2Russia;
   const rows = (["text", "image", "video"] as const).map((kind) => ({
     model: charges.models[kind],
+    shortModel: charges.shortModels[kind],
     amount: formatPriceRub(prices[kind]),
   }));
 
@@ -51,7 +52,8 @@ export const RussiaSection = ({
           <ul className={styles.charges}>
             {rows.map((row) => (
               <li key={row.model}>
-                <span>{row.model}</span>
+                <span className={shared.desktopOnly}>{row.model}</span>
+                <span className={shared.phoneOnly}>{row.shortModel}</span>
                 <b>{row.amount}</b>
               </li>
             ))}

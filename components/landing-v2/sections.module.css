@@ -384,6 +384,8 @@
   }
 
   .charges li {
+    /* Enough for the longest short name at 360 px. */
+    gap: 4px;
     padding: 7px 0;
     font-size: 14px;
   }

@@ -17,7 +17,7 @@ runs.
 - The old page is served, and the flag not asked, for: search robots and link
   previewers (`server/experiments/is-crawler.ts`, by user agent), a request
   with no id that is not a page load, and `HEAD`.
-- A flag that errors or takes more than 500 ms also means the old page, logged
+- A flag that errors or takes more than 1000 ms also means the old page, logged
   once per server instance (the flags library adds its own line per failed
   read). That page is marked, see "Failed flag reads".
 - A signed-in visitor goes from `/` to `/chat` as before.

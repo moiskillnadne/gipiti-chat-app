@@ -25,6 +25,9 @@ const VIDEO_ROOT = "/videos/model-landings";
 
 export type LandingImage = { src: string; alt: string };
 
+/** `phoneSrc` is the middle 4:3 of `src`, as AVIF. */
+export type LandingCroppedImage = LandingImage & { phoneSrc: string };
+
 export type LandingVideo = { src: string; poster: string; label: string };
 
 const video = (folder: string, name: string, label: string): LandingVideo => ({
@@ -162,8 +165,9 @@ export const landingV2Examples = {
     },
     image: {
       src: `${IMAGE_ROOT}/nano-banana-3/mountain-lake-cabin.webp`,
+      phoneSrc: `${IMAGE_ROOT}/nano-banana-3/mountain-lake-cabin-phone.avif`,
       alt: "Домик на берегу горного озера",
-    } satisfies LandingImage,
+    } satisfies LandingCroppedImage,
     video: video("kling-4-5", "white-horse-snow", "Белая лошадь на снегу"),
     file: {
       attachment: "Смета на ремонт.pdf",
@@ -275,6 +279,12 @@ export const landingV2Russia = {
     title: "Каждое списание видно в\u00a0кабинете",
     models: {
       text: "Claude Sonnet 5.6",
+      image: "Nano Banana 3",
+      video: "Kling 4.5",
+    },
+    /** For phones, where the card is too narrow for the full names. */
+    shortModels: {
+      text: "Sonnet 5.6",
       image: "Nano Banana 3",
       video: "Kling 4.5",
     },
