@@ -96,6 +96,24 @@
   padding-top: 32px;
 }
 
+.register {
+  white-space: nowrap;
+}
+
+/* A narrow desktop: the same links, closer together. */
+@media (max-width: 960px) {
+  .bar {
+    gap: 12px;
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .links a,
+  .login {
+    padding: 0 7px;
+  }
+}
+
 @media (max-width: 760px) {
   .bar {
     padding: 8px 16px;
