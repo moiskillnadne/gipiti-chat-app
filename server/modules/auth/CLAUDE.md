@@ -13,6 +13,16 @@
 - The website's sign-up passes the `gipiti_ref` cookie (`lib/auth/referral-cookie.ts`) to `registerUser`, which records the referral after the account exists; a failure there never fails the sign-up (`server/modules/referrals/CLAUDE.md`).
 - Sign-up refuses throwaway mailboxes (`server/modules/auth/disposable-email-domains.json`, a vendored list; delete a line to allow a domain).
 
+### Sign-in with Yandex ID and VK ID (`server/modules/auth/external/`)
+
+- Our own OAuth, not an Auth.js provider: `GET /api/sign-in/<yandex|vk>/{start,callback}` (303, `no-store`, `no-referrer`, the latter also in `lib/http/security-headers.ts`, or the site-wide rule replaces it). Flags `isYandexSignInEnabled` and `isVkSignInEnabled` (by the `gipiti_aid` cookie and the user), off by default; a service is offered only with its keys and `INTEGRATIONS_ENCRYPTION_KEY`. `SIGN_IN_SERVICE_DOUBLE_ORIGIN` swaps both services for a local double, outside production and Vercel only.
+- A trip is a `SignInAttempt`: `state`, PKCE and a browser secret in a `__Host-` cookie, hashes only in the row, spent by one UPDATE. Every query checks `expires_at` (the clean-up is hourly).
+- **An address from a service is not proven.** A known identity signs in; a free address makes an account without a password, unverified; an address that has an account, or none given, needs our 6-digit code (5 checks, 30 minutes, 5 letters an attempt, one a minute, limits per address and mailbox). The code and the address it was sent to are always written together. Before a right code nothing says whether a typed address has an account.
+- The session is opened by the `external-identity` Credentials provider on a one-time ticket (2 minutes, one UPDATE, only while the account's token version is the one it was made under). The ticket never reaches the browser.
+- Lock order: attempt row, account row, service account (advisory), sign-up locks.
+- A right code on an **unverified** account takes it over (`take-over-unverified-account.ts`): password, other identities, sessions and API keys end. A password reset deletes all identities; a plain change keeps them. A right code replaces the account's other identity of the same service.
+- Linking from the account (`?purpose=link`) is bound to the session's token version at start and return. API v1 `me/signInMethods` lists and disconnects (never the last way in) and sets the first password on a mailed code. `changePassword` answers `no_password`, key creation `password_not_set`.
+
 ## Gotchas
 
 22. **`normalizeEmail` is not `canonicalizeEmail`.** `normalizeEmail` (trim, lower-case) is what is stored in `User.email`, what login and the unique index use; it must never fold dots or tags, or a real user could not sign in. `canonicalizeEmail` folds them and exists only for the sign-up bonus decision (`User.email_canonical`, which migration `0062` backfilled with a SQL `CASE` that mirrors it: change both together, `server/db/__integration__/email-canonical-backfill.integration.test.ts` compares them). `email_canonical` is not unique, because accounts farmed before the rule share one.
