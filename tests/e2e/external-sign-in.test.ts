@@ -317,3 +317,24 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
     });
   });
 }
+
+// The staging element of a suspended `<Suspense>` boundary (GIPITI-229).
+const STREAMED_SEGMENT_MARKUP = '<div hidden id="S:';
+
+test.describe("With the buttons on, the form is in the first HTML chunk", () => {
+  for (const path of ["/login", "/register"]) {
+    test(`${path} sends the buttons and the form at once`, async ({
+      context,
+      baseURL,
+    }) => {
+      await setFlags(context, SERVICES_ON, baseURL ?? "");
+
+      const response = await context.request.get(path);
+      const html = await response.text();
+
+      expect(html).toContain("/api/sign-in/yandex/start");
+      expect(html).toContain('id="email-display"');
+      expect(html).not.toContain(STREAMED_SEGMENT_MARKUP);
+    });
+  }
+});

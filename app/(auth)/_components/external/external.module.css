@@ -17,6 +17,14 @@
   text-align: center;
 }
 
+/* As wide as the old email form. */
+@media (min-width: 640px) {
+  .options.old,
+  .old.step {
+    padding: 0 64px;
+  }
+}
+
 .caption {
   display: block;
   color: var(--ink-2);
@@ -211,6 +219,11 @@
   font-weight: 500;
 }
 
+/* Over the new shell's own heading, which is for one short word. */
+.new .title {
+  font-size: 30px;
+}
+
 @media (min-width: 761px) {
   .new .title {
     font-size: 38px;
@@ -266,7 +279,8 @@
   outline: none;
 }
 
-.codeInput::selection {
+/* Above the new site's own selection colour. */
+.code .codeInput::selection {
   background: transparent;
 }
 
