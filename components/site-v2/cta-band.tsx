@@ -10,6 +10,8 @@ type CtaBandProps = {
   title: string;
   lead: string;
   action: SignupAction;
+  /** A short line of terms, such as how one pays. */
+  note?: string;
 };
 
 /** The soft yellow call to sign up inside a page. The caller places it. */
@@ -17,11 +19,13 @@ export const CtaBand = ({
   title,
   lead,
   action,
+  note,
 }: CtaBandProps): ReactElement => (
   <section className={styles.band} data-section="cta">
     <div>
       <h2>{title}</h2>
       <p>{lead}</p>
+      {note ? <p className={styles.note}>{note}</p> : null}
     </div>
     <TrackedLink
       className={`${shared.button} ${styles.action}`}
