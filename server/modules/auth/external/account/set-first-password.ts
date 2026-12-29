@@ -153,7 +153,10 @@ export const setFirstPassword = async ({
       ? { status: "too_many_attempts" }
       : { status: "expired_code" };
   }
-  const mailboxLimit = await checkSignInCodeMailboxGuessRateLimit(check.email);
+  const mailboxLimit = await checkSignInCodeMailboxGuessRateLimit(
+    check.email,
+    "first-password"
+  );
   if (!mailboxLimit.success) {
     return toRefusal(mailboxLimit);
   }

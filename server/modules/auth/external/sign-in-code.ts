@@ -96,7 +96,10 @@ export const sendSignInCode = async ({
 
   // Counted only now: of parallel requests one gets this far, so they cannot
   // use up the mailbox owner's hour.
-  const mailboxLimit = await checkSignInCodeMailboxSendRateLimit(email);
+  const mailboxLimit = await checkSignInCodeMailboxSendRateLimit(
+    email,
+    attempt.purpose === "set_password" ? "first-password" : "sign-in"
+  );
   if (!mailboxLimit.success) {
     await dropCode(attempt.id, codeHash);
 

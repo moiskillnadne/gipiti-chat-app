@@ -60,6 +60,10 @@ vi.mock("next/headers", () => ({
 
 const HOUR_MS = 60 * 60 * 1000;
 const DEADLINE_MS = 20_000;
+
+// Above the deadline, so that hung work is reported as such and not as a slow
+// test (vitest's own limit is 5 s).
+vi.setConfig({ testTimeout: DEADLINE_MS + 10_000 });
 const PARALLEL_GUESSES = 20;
 
 const mailCode = async (
@@ -251,6 +255,8 @@ describe("taking over an unverified account", () => {
     expect(keys).toHaveLength(1);
     expect(keys.every((key) => key.revokedAt !== null)).toBe(true);
     expect(await redeemTicket(attackerTicket)).toBeNull();
+    // A takeover is no news to whoever just proved the mailbox.
+    expect(mail.subjects.join()).not.toContain("подключён");
     expect(
       (await readTransactions(account.id)).map((row) => row.type).sort()
     ).toEqual(["email_bonus", "welcome"]);
@@ -277,6 +283,7 @@ describe("taking over an unverified account", () => {
     expect(linked.password).toBe("own-hash");
     expect(linked.tokenVersion).toBe(account.tokenVersion);
     expect(await readIdentities(account.id)).toMatchObject([returned.key]);
+    expect(mail.subjects).toContain("К аккаунту GIPITI подключён Яндекс ID");
   });
 });
 

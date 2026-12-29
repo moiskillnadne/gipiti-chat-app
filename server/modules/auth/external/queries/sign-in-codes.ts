@@ -19,7 +19,8 @@ import {
  * or "log out everywhere". `email` is normalized. An attempt for a first
  * password keeps the version of the session that asked.
  *
- * The time of the last code is read from its expiry.
+ * The time of the last code is read from its expiry. The attempt is kept at
+ * least as long as its code, so a letter sent late keeps its promise.
  */
 export const reserveCode = async ({
   attemptId,
@@ -35,12 +36,14 @@ export const reserveCode = async ({
   const lastAllowedExpiry = new Date(
     now.getTime() + CODE_TTL_MS - CODE_RESEND_COOLDOWN_MS
   );
+  const codeExpiresAt = new Date(now.getTime() + CODE_TTL_MS);
   const reserved = await db
     .update(signInAttempt)
     .set({
       email,
       codeHash,
-      codeExpiresAt: new Date(now.getTime() + CODE_TTL_MS),
+      codeExpiresAt,
+      expiresAt: sql`GREATEST(${signInAttempt.expiresAt}, ${sql.param(codeExpiresAt, signInAttempt.expiresAt)})`,
       codeAttempts: 0,
       codeVerifiedAt: null,
       accountTokenVersion: sql`CASE WHEN ${signInAttempt.purpose} = 'set_password' THEN ${signInAttempt.accountTokenVersion} ELSE (SELECT ${user.tokenVersion} FROM ${user} WHERE lower(${user.email}) = ${email}) END`,

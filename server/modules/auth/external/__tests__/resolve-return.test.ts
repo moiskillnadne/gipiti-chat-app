@@ -55,6 +55,29 @@ beforeEach(() => {
 });
 
 describe("resolveReturn", () => {
+  it("reads the account before the identity, so a parallel return is seen", async () => {
+    // The winner commits its account and identity between the two reads.
+    let isCommitted = false;
+    mocks.getUserByEmail.mockImplementation(() => {
+      isCommitted = true;
+
+      return Promise.resolve(null);
+    });
+    mocks.findIdentityOwner.mockImplementation(() =>
+      Promise.resolve(
+        isCommitted
+          ? { identityId: "identity-1", userId: "user-1", tokenVersion: 0 }
+          : null
+      )
+    );
+
+    expect(await resolve("ivan@mail.ru")).toMatchObject({
+      status: "signed_in",
+    });
+    expect(mocks.sendSignInCode).not.toHaveBeenCalled();
+    expect(mocks.registerWithService).not.toHaveBeenCalled();
+  });
+
   it("signs a known identity in, under the version read with it", async () => {
     mocks.findIdentityOwner.mockResolvedValue({
       identityId: "identity-1",

@@ -94,9 +94,14 @@ const answer = async (
     );
   }
   if (result.status === "link_failed") {
-    return withoutBrowserCookie(
-      redirectWithoutTrace(buildLinkFailurePath(result.code, provider))
+    const response = redirectWithoutTrace(
+      buildLinkFailurePath(result.code, provider)
     );
+
+    // A stray return (an old tab) must not end the attempt the cookie holds.
+    return result.code === "expired"
+      ? response
+      : withoutBrowserCookie(response);
   }
   if (result.status === "code_needed") {
     const response = redirectWithoutTrace(result.page);

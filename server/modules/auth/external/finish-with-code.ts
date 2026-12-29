@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 
 import { db } from "@/server/db/connection";
 import { type SignInAttempt, user } from "@/server/db/schema";
+import { notifyServiceLinked } from "@/server/modules/auth/external/notify-service-linked";
 import {
   findOpenSignInByBrowser,
   lockOpenSignIn,
@@ -42,6 +43,8 @@ type LinkResult =
       userId: string;
       /** The new token version, when the account was taken over. */
       takenOverVersion: number | null;
+      /** The address to tell: a new way in to a confirmed account. */
+      noticeTo: string | null;
     };
 
 const keyOf = ({
@@ -107,7 +110,13 @@ const linkToAccount = (
       tokenVersion: takenOverVersion ?? account.tokenVersion,
     });
 
-    return { status: "linked", ticket, userId: account.id, takenOverVersion };
+    return {
+      status: "linked",
+      ticket,
+      userId: account.id,
+      takenOverVersion,
+      noticeTo: account.emailVerified && !owner ? account.email : null,
+    };
   });
 
 /**
@@ -133,6 +142,9 @@ export const finishWithCode = async (
     if (link.takenOverVersion !== null) {
       await rememberTokenVersion(link.userId, link.takenOverVersion);
       await grantEmailBonusSafely(link.userId);
+    }
+    if (link.noticeTo) {
+      await notifyServiceLinked(link.noticeTo, key.provider);
     }
 
     return { status: "signed_in", ticket: link.ticket, isNewAccount: false };

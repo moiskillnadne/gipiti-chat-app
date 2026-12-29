@@ -7,6 +7,8 @@ import {
 
 type SendPasswordChangedEmailParams = {
   email: string;
+  /** A reset also disconnected the sign-in services; the letter says so. */
+  hasDisconnectedServices?: boolean;
 };
 
 /**
@@ -16,6 +18,7 @@ type SendPasswordChangedEmailParams = {
  */
 export async function sendPasswordChangedEmail({
   email,
+  hasDisconnectedServices = false,
 }: SendPasswordChangedEmailParams): Promise<{
   success: boolean;
   error?: string;
@@ -28,11 +31,13 @@ export async function sendPasswordChangedEmail({
     const html = getPasswordChangedEmailHtml({
       timestamp: new Date(),
       resetUrl,
+      hasDisconnectedServices,
     });
 
     const text = getPasswordChangedEmailText({
       timestamp: new Date(),
       resetUrl,
+      hasDisconnectedServices,
     });
 
     const response = await resend.emails.send({

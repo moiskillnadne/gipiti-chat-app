@@ -20,6 +20,7 @@ import { signInAttempt } from "@/server/db/schema";
 import { spendState } from "@/server/modules/auth/external/queries/sign-in-attempts";
 import { resolveReturn } from "@/server/modules/auth/external/resolve-return";
 import { createSecret } from "@/server/modules/auth/external/secrets";
+import { sendSignInCode } from "@/server/modules/auth/external/sign-in-code";
 import { startSignIn } from "@/server/modules/auth/external/start-sign-in";
 import { hashToken } from "@/server/modules/auth/reset-token";
 import { createUser } from "@/server/modules/users/queries/create-user";
@@ -31,6 +32,7 @@ import {
 import {
   contextOf,
   readAccount,
+  readAttempt,
   seedReturnedAttempt,
   stubMail,
   uniqueEmail,
@@ -52,6 +54,10 @@ vi.mock("next/headers", () => ({
 }));
 
 const DEADLINE_MS = 20_000;
+
+// Above the deadline, so that hung work is reported as such and not as a slow
+// test (vitest's own limit is 5 s).
+vi.setConfig({ testTimeout: DEADLINE_MS + 10_000 });
 const FLAGS_SECRET = Buffer.alloc(32, 3).toString("base64url");
 
 beforeAll(async () => {
@@ -178,6 +184,24 @@ describe("spendState", () => {
 
     expect(await spend(trip)).toBeNull();
     expect(await readByState(trip.state)).toEqual(before);
+  });
+});
+
+describe("a letter sent late in an attempt", () => {
+  it("keeps the attempt for as long as its code", async () => {
+    const mail = stubMail();
+    const email = uniqueEmail();
+    const returned = await seedReturnedAttempt({ email });
+    await db
+      .update(signInAttempt)
+      .set({ expiresAt: new Date(Date.now() + 60_000) })
+      .where(eq(signInAttempt.id, returned.attempt.id));
+
+    await sendSignInCode({ attempt: returned.attempt, email, ip: null });
+
+    const stored = await readAttempt(returned.attempt.id);
+    expect(mail.codes).toHaveLength(1);
+    expect(stored.expiresAt).toEqual(stored.codeExpiresAt);
   });
 });
 

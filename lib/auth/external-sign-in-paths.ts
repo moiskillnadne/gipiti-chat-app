@@ -14,6 +14,7 @@ export const LINK_FAILURE_CODES = [
   "already_connected",
   "cancelled",
   "unavailable",
+  "expired",
 ] as const;
 
 export type LinkFailureCode = (typeof LINK_FAILURE_CODES)[number];

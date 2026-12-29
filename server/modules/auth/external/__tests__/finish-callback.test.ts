@@ -117,6 +117,21 @@ describe("finishCallback", () => {
   });
 
   it.each([
+    ["without the browser cookie", { browserSecret: undefined }],
+    ["with a state nothing knows", {}],
+  ])("tells a signed-in person on the account, %s", async (_case, override) => {
+    mocks.spendState.mockResolvedValue(null);
+
+    const result = await finishCallback({
+      ...input,
+      ...override,
+      session: { userId: "user-1", tokenVersion: 2 },
+    });
+
+    expect(result).toMatchObject({ status: "link_failed", code: "expired" });
+  });
+
+  it.each([
     ["access_denied", "cancelled"],
     ["server_error", "unavailable"],
   ])("spends the attempt on error=%s and answers %s", async (error, code) => {
