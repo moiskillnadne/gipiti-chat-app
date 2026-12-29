@@ -23,6 +23,15 @@ vi.mock("@/server/modules/auth/queries/auth-sessions", () => ({
   deleteDeadAuthRecords: deleteDeadAuthRecordsMock,
 }));
 
+// Deleting expired sign-in attempts has its own integration test.
+const { deleteSignInAttemptsMock } = vi.hoisted(() => ({
+  deleteSignInAttemptsMock: vi.fn(),
+}));
+vi.mock(
+  "@/server/modules/auth/external/queries/delete-expired-sign-in-attempts",
+  () => ({ deleteExpiredSignInAttempts: deleteSignInAttemptsMock })
+);
+
 // Deleting stale uploads has its own unit and integration tests.
 const { cleanupStaleUploadsMock } = vi.hoisted(() => ({
   cleanupStaleUploadsMock: vi.fn(),
@@ -138,6 +147,7 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
     deleteDeadAuthRecordsMock
       .mockReset()
       .mockResolvedValue({ sessions: 4, refreshTokens: 5 });
+    deleteSignInAttemptsMock.mockReset().mockResolvedValue(10);
     cleanupStaleUploadsMock
       .mockReset()
       .mockResolvedValue({ deleted: 6, skipped: 1 });
@@ -247,6 +257,7 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
       deletedVoiceSessions: 7,
       deletedAnalyticsEvents: 8,
       analyticsEventsLastDay: 9,
+      deletedSignInAttempts: 10,
       deletedFiles: 0,
       failedFileDeletions: 0,
       timestamp: expect.any(String),
@@ -313,6 +324,21 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
     expect(await response.json()).toMatchObject({
       deletedAnalyticsEvents: null,
       deletedVoiceSessions: 7,
+      failedCount: 1,
+    });
+  });
+
+  it("counts a failed sign-in attempt cleanup and still reports the rest", async () => {
+    // Arrange
+    deleteSignInAttemptsMock.mockRejectedValue(new Error("db down"));
+
+    // Act
+    const response = await callCron(`Bearer ${CRON_SECRET}`);
+
+    // Assert
+    expect(await response.json()).toMatchObject({
+      deletedSignInAttempts: null,
+      analyticsEventsLastDay: 9,
       failedCount: 1,
     });
   });
