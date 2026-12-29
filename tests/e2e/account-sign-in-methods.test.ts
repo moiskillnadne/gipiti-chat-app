@@ -23,6 +23,7 @@ const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 const NEW_PASSWORD = "NewPassword456!";
 const CODE = "135790";
 const CLEAN_URL_REGEX = /\/account\/security$/;
+const SECURITY_PATH_REGEX = /\/account\/security/;
 const LOGIN_URL_REGEX = /\/login/;
 const CHAT_URL_REGEX = /\/chat/;
 const START_HREF = "/api/sign-in/yandex/start?purpose=link";
@@ -229,6 +230,43 @@ for (const { name, viewport } of WIDTHS) {
       expect(await countIdentities(userId)).toBe(0);
     });
 
+    test("back and a refresh keep the parameters of a return away", async ({
+      page,
+    }) => {
+      await seed();
+      await openSecurity(page, email);
+      await answerNextSignIn(page.context(), {
+        outcome: "approve",
+        profile: createDoubleProfile(),
+      });
+      await page.getByRole("link", { name: "Подключить: Яндекс ID" }).click();
+      await expect(page.getByTestId("return-notice")).toBeVisible();
+      await expect(page).toHaveURL(CLEAN_URL_REGEX);
+
+      // A server read of the page again, which follows the router's address.
+      await page.getByRole("button", { name: "Удалить все чаты" }).click();
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: "Удалить все" })
+        .click();
+      await expect(page.getByText("Все чаты успешно удалены")).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      await expect(page).toHaveURL(CLEAN_URL_REGEX);
+
+      const away =
+        name === "phone"
+          ? page.locator('[data-testid="account-content"] header a')
+          : page.getByRole("navigation").getByRole("link", { name: "Расходы" });
+      await away.click();
+      await expect(page).not.toHaveURL(SECURITY_PATH_REGEX);
+      await page.goBack();
+
+      await expect(page).toHaveURL(CLEAN_URL_REGEX);
+      await expect(
+        page.getByRole("heading", { name: "Вход и данные" })
+      ).toBeVisible();
+    });
+
     test("a service of another account is refused", async ({ page }) => {
       const profile = createDoubleProfile();
       const other = await seed(otherEmail);
@@ -265,12 +303,17 @@ for (const { name, viewport } of WIDTHS) {
 
       await page.goto(`${SECURITY_PATH}?linked=vk`);
       await expect(page.getByText("Способы входа")).toBeVisible();
-      await expect(page.getByRole("status")).toHaveCount(0);
-      await page.goto(`${SECURITY_PATH}?failed=boom&via=vk`);
-      await expect(page).toHaveURL(CLEAN_URL_REGEX);
-      await expect(page.getByText("не подключён", { exact: true })).toHaveCount(
-        0
-      );
+      await expect(page.getByTestId("return-notice")).toHaveCount(0);
+      // An unknown code, and a code the account's state contradicts.
+      for (const query of [
+        "failed=boom&via=vk",
+        "failed=already_connected&via=vk",
+      ]) {
+        await page.goto(`${SECURITY_PATH}?${query}`);
+        await expect(page.getByText("Способы входа")).toBeVisible();
+        await expect(page).toHaveURL(CLEAN_URL_REGEX);
+        await expect(page.getByTestId("return-notice")).toHaveCount(0);
+      }
     });
 
     test("the last way in stays, also when the list is stale", async ({
@@ -315,6 +358,7 @@ for (const { name, viewport } of WIDTHS) {
       await set.click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toContainText(email);
+      await expect(dialog).toContainText("Все остальные сеансы завершатся");
       await dialog.getByRole("button", { name: "Получить код" }).click();
       await expect(
         dialog.getByRole("textbox", { name: "Цифра 1" })
@@ -338,7 +382,9 @@ for (const { name, viewport } of WIDTHS) {
         "Осталось попыток: 4"
       );
 
+      // A new code leaves the old one's error behind.
       await typeCode(page, CODE);
+      await expect(dialog.getByRole("alert")).toHaveCount(0);
       await dialog.getByRole("button", { name: "Сохранить пароль" }).click();
 
       await expect(dialog).toBeHidden();

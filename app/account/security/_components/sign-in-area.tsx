@@ -5,8 +5,9 @@ import { useState } from "react";
 import type { SignInMethodsDto } from "@/client/shared/api/types";
 import { useTranslations } from "@/lib/i18n/translate";
 import { NamedGroup } from "../../_components/named-group";
-import type { ReturnNotice } from "../_lib/return-notice";
+import { isNoticeConsistent, type ReturnNotice } from "../_lib/return-notice";
 import { buildMethodsView } from "../_lib/sign-in-methods";
+import { ChangePasswordRow } from "./change-password-row";
 import { DisconnectDialog } from "./disconnect-dialog";
 import { EmailRow } from "./email-row";
 import { LogoutEverywhereRow } from "./logout-everywhere-row";
@@ -39,7 +40,8 @@ export function SignInArea({
 }) {
   const t = useTranslations("account.security");
   const tServices = useTranslations("auth.external.services");
-  const { methods, hasFailed, refresh } = useSignInMethods(initialMethods);
+  const { methods, hasFailed, isUnread, refresh } =
+    useSignInMethods(initialMethods);
   const disconnect = useDisconnect(refresh);
   const [isSettingPassword, setIsSettingPassword] = useState(false);
   // Held here: a later server render has no parameters to read it from.
@@ -48,17 +50,17 @@ export function SignInArea({
 
   const view = methods ? buildMethodsView(methods) : null;
   const connected = view?.services.find((service) => service.isConnected);
-  // "Connected" is said only of a service the account really has.
-  const isNoticeTrue =
-    notice?.kind !== "linked" ||
-    view?.services.some(
-      (service) => service.provider === notice.provider && service.isConnected
-    );
+  // The refusal is said only while the list agrees with it.
+  const isStillLast = view?.services.some(
+    (service) => service.provider === disconnect.refused && service.isLastMethod
+  );
 
   return (
     <>
-      {notice && isNoticeTrue && <ReturnNoticeBox notice={notice} />}
-      {disconnect.refused && (
+      {notice && isNoticeConsistent(notice, view) && (
+        <ReturnNoticeBox notice={notice} />
+      )}
+      {disconnect.refused && isStillLast && (
         <DangerNotice
           title={t("methods.noteLastNoOther", {
             service: tServices(disconnect.refused),
@@ -85,6 +87,8 @@ export function SignInArea({
             title={t("methods.sessionsHeading")}
           >
             <EmailRow email={email} isVerified={isEmailVerified} />
+            {/* Without the list the password can still be changed. */}
+            {isUnread && <ChangePasswordRow email={email} />}
             <LogoutEverywhereRow
               connectedServices={view?.services
                 .filter((service) => service.isConnected)

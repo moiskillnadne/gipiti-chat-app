@@ -128,6 +128,7 @@ export function SetPasswordDialog({
               {t("hint", { service: serviceName })}
             </p>
           )}
+          <p className="text-[13px] text-ink-3">{tPassword("hint")}</p>
           {/* Tells a password manager which account's password this is. */}
           <input
             aria-hidden

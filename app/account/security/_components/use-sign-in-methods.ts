@@ -17,6 +17,8 @@ export const useSignInMethods = (initial: SignInMethodsDto | null) => {
   return {
     methods: data,
     hasFailed: !data && error !== undefined && !isValidating,
+    /** Stays true while a failed read is retried. */
+    isUnread: !data && error !== undefined,
     refresh: async (): Promise<void> => {
       await mutate();
     },

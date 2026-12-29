@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { type SetStateAction, useRef, useState } from "react";
 
 import { api } from "@/client/shared/api/orpc-client";
 import { signOutToLogin } from "@/components/sign-out-to-login";
@@ -165,7 +165,12 @@ export const useSetPassword = ({
   return {
     isCodeStep,
     digits,
-    setDigits,
+    /** For typing: a new code leaves the old one's error behind. */
+    setDigits: (next: SetStateAction<string[]>): void => {
+      setDigits(next);
+      setFieldErrors((current) => ({ ...current, code: undefined }));
+      setAttemptsLeft(null);
+    },
     passwords,
     fieldErrors,
     attemptsLeft,

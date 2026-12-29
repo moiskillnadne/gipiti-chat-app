@@ -3,7 +3,7 @@ import {
   type LinkFailureCode,
 } from "@/lib/auth/external-sign-in-paths";
 import type { ExternalProviderId } from "@/server/modules/auth/external/provider-id";
-import { SERVICE_PROVIDERS } from "./sign-in-methods";
+import { type MethodsView, SERVICE_PROVIDERS } from "./sign-in-methods";
 
 export type ReturnNotice =
   | { kind: "linked"; provider: ExternalProviderId }
@@ -31,4 +31,27 @@ export const parseReturnNotice = ({
   const provider = toProvider(via);
 
   return code && provider ? { kind: "failed", code, provider } : null;
+};
+
+/**
+ * Whether the account's state agrees with the notice: anybody can write the
+ * address. `view` is null while the methods are not read.
+ */
+export const isNoticeConsistent = (
+  notice: ReturnNotice,
+  view: MethodsView | null
+): boolean => {
+  if (notice.kind === "failed" && notice.code === "unavailable") {
+    return true;
+  }
+  const row = view?.services.find(
+    (service) => service.provider === notice.provider
+  );
+  if (!row) {
+    return false;
+  }
+  const needsConnection =
+    notice.kind === "linked" || notice.code === "already_connected";
+
+  return needsConnection ? row.isConnected : true;
 };

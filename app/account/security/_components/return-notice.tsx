@@ -9,15 +9,22 @@ import type { ReturnNotice } from "../_lib/return-notice";
 /** Takes the result of a trip to a service out of the address bar. */
 export const useCleanedAddress = (): void => {
   useEffect(() => {
-    const url = new URL(window.location.href);
-    const names = ["linked", "failed", "via"];
-    if (!names.some((name) => url.searchParams.has(name))) {
-      return;
-    }
-    for (const name of names) {
-      url.searchParams.delete(name);
-    }
-    window.history.replaceState(null, "", url);
+    // A tick later: Next patches `history.replaceState` in an effect of the
+    // router, which runs after this one. Called before that, the router would
+    // keep the old address, break Back and bring the parameters back.
+    const timer = setTimeout(() => {
+      const url = new URL(window.location.href);
+      const names = ["linked", "failed", "via"];
+      if (!names.some((name) => url.searchParams.has(name))) {
+        return;
+      }
+      for (const name of names) {
+        url.searchParams.delete(name);
+      }
+      window.history.replaceState(null, "", url);
+    }, 0);
+
+    return () => clearTimeout(timer);
   }, []);
 };
 
@@ -25,13 +32,16 @@ export const useCleanedAddress = (): void => {
 export function DangerNotice({
   title,
   body,
+  testId,
 }: {
   title: string;
   body?: string;
+  testId?: string;
 }) {
   return (
     <div
       className="flex gap-3 rounded-[16px] bg-danger-soft p-4 text-[15px] text-danger-ink leading-[1.45]"
+      data-testid={testId}
       role="alert"
     >
       <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0" />
@@ -52,13 +62,17 @@ export function ReturnNoticeBox({ notice }: { notice: ReturnNotice }) {
     return (
       <DangerNotice
         body={t(`linkFailed.${notice.code}.body`, { service })}
+        testId="return-notice"
         title={t(`linkFailed.${notice.code}.title`, { service })}
       />
     );
   }
 
   return (
-    <output className="flex gap-3 rounded-[16px] bg-success-soft p-4 text-[15px] text-success-ink leading-[1.45]">
+    <output
+      className="flex gap-3 rounded-[16px] bg-success-soft p-4 text-[15px] text-success-ink leading-[1.45]"
+      data-testid="return-notice"
+    >
       <Check aria-hidden className="mt-0.5 size-5 shrink-0" />
       <span>{t("linked", { service })}</span>
     </output>
