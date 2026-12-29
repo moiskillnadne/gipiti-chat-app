@@ -3,18 +3,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { getTranslations } from "@/lib/i18n/translate";
-import { canonicalUrl } from "@/lib/seo/site";
+import { buildLegalMetadata } from "../_lib/legal-metadata";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("legal.support");
-  return {
-    // `pageTitle` already carries the brand, so opt out of the root
-    // "%s | GIPITI" template instead of rendering "… - GIPITI | GIPITI".
-    title: { absolute: t("pageTitle") },
-    description: t("pageDescription"),
-    alternates: { canonical: canonicalUrl("/legal/support") },
-  };
-}
+export const generateMetadata = (): Promise<Metadata> =>
+  buildLegalMetadata("support");
 
 export default async function SupportPage() {
   const t = await getTranslations("legal.support");

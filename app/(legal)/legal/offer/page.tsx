@@ -1,18 +1,10 @@
 import type { Metadata } from "next";
 import { getTranslations } from "@/lib/i18n/server-translate";
-import { canonicalUrl } from "@/lib/seo/site";
 import { isSubheading, OFFER_SECTIONS } from "./_lib/offer-sections";
+import { buildLegalMetadata } from "../_lib/legal-metadata";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("legal.offer");
-  return {
-    // `pageTitle` already carries the brand, so opt out of the root
-    // "%s | GIPITI" template instead of rendering "… - GIPITI | GIPITI".
-    title: { absolute: t("pageTitle") },
-    description: t("pageDescription"),
-    alternates: { canonical: canonicalUrl("/legal/offer") },
-  };
-}
+export const generateMetadata = (): Promise<Metadata> =>
+  buildLegalMetadata("offer");
 
 export default async function OfferPage() {
   const t = await getTranslations("legal.offer");
