@@ -1030,16 +1030,28 @@ export const checkSignInCodeSendRateLimit = ({
   ]);
 
 /**
+ * What a mailbox's codes are counted under. A first password is asked for only
+ * by a signed-in caller, so the anonymous sign-in cannot use up its limit.
+ */
+export type SignInCodePurpose = "sign-in" | "first-password";
+
+const toMailboxKey = (email: string, purpose: SignInCodePurpose): string =>
+  purpose === "sign-in"
+    ? email.toLowerCase()
+    : `${purpose}:${email.toLowerCase()}`;
+
+/**
  * Check if this mailbox may get one more letter, so that nobody can flood it.
  * Call it only once a letter is about to leave.
  */
 export const checkSignInCodeMailboxSendRateLimit = (
-  email: string
+  email: string,
+  purpose: SignInCodePurpose = "sign-in"
 ): Promise<RateLimitResult> =>
   checkSignInCodeLimits([
     {
       limiter: signInCodeSendEmailRateLimiter,
-      key: email.toLowerCase(),
+      key: toMailboxKey(email, purpose),
       label: "sign-in code send (email)",
     },
   ]);
@@ -1070,17 +1082,18 @@ export const checkSignInCodeGuessRateLimit = ({
  * within the day. `email` is the address the code was mailed to.
  */
 export const checkSignInCodeMailboxGuessRateLimit = (
-  email: string
+  email: string,
+  purpose: SignInCodePurpose = "sign-in"
 ): Promise<RateLimitResult> =>
   checkSignInCodeLimits([
     {
       limiter: signInCodeCheckEmailRateLimiter,
-      key: email.toLowerCase(),
+      key: toMailboxKey(email, purpose),
       label: "sign-in code check (email)",
     },
     {
       limiter: signInCodeCheckEmailDailyRateLimiter,
-      key: email.toLowerCase(),
+      key: toMailboxKey(email, purpose),
       label: "sign-in code check (email, day)",
     },
   ]);

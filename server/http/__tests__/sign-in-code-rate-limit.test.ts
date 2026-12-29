@@ -60,6 +60,22 @@ describe("the limits of sign-in codes", () => {
     ]);
   });
 
+  it("counts a first password apart from the sign-in of the same mailbox", async () => {
+    const {
+      checkSignInCodeMailboxSendRateLimit,
+      checkSignInCodeMailboxGuessRateLimit,
+    } = await load();
+
+    await checkSignInCodeMailboxSendRateLimit("A@mail.ru", "first-password");
+    await checkSignInCodeMailboxGuessRateLimit("a@mail.ru", "first-password");
+
+    expect(asked).toEqual([
+      "ratelimit:signin-code-send-email first-password:a@mail.ru",
+      "ratelimit:signin-code-check-email first-password:a@mail.ru",
+      "ratelimit:signin-code-check-email-day first-password:a@mail.ru",
+    ]);
+  });
+
   it("counts nothing further once one limit refuses", async () => {
     refused.add("ratelimit:signin-code-check-email");
     const { checkSignInCodeMailboxGuessRateLimit } = await load();
