@@ -32,17 +32,30 @@ exposure. **The test does not start until every page is listed.**
   the same way, on every page of the test, so one visitor sees one site.
 - A form posted by a page (`/login`, `/register`, `/forgot-password`,
   `/reset-password` run server actions on their own address) is answered by the
-  version that was served, remembered in a session cookie per page
-  (`gipiti_shown_*`), and the flag is not asked. The answer to an action that
-  sets the session carries the page rendered anew: the other version would
-  replace the form and the sign-in would stay on it. With the cookie gone the
-  post is split like a page load; the action still runs.
+  version of the page it was submitted from, and the flag is not asked: the
+  submit writes the version to the cookie `gipiti_form_version` (one minute;
+  `components/experiments/form-version.tsx`). The answer to an action that sets
+  the session carries the page rendered anew: the other version would replace
+  the form and the sign-in would stay on it.
 - The old page is served, and the flag not asked, for: search robots, link
   previewers and automated browsers (`server/experiments/is-crawler.ts`, by user
   agent) and a request with no id that is not a page load.
-- A flag that errors or takes more than 1000 ms also means the old page, logged
-  once per server instance (the flags library adds its own line per failed
-  read).
+- Every real answer of the flag is remembered in the cookie `gipiti_site_split`
+  (httpOnly, 24 hours, renewed by each page load). A read that errors or takes
+  more than 1000 ms serves what is remembered, without a mark, so one failure
+  does not move a visitor to the other site. Only with nothing remembered is it
+  the old page, marked. A real answer always overrides the cookie, so stopping
+  the test acts at once; the cookie is not written when the flag was not asked,
+  and a preview neither reads nor writes it. A day is long enough for a
+  returning visitor to keep their site through an outage and short enough that
+  one after the test cannot bring the new site back for longer. A failed read is
+  logged once per server instance (the flags library adds its own line).
+- A cold server instance waits 600 ms for the flags stream
+  (`server/experiments/landing-flag-adapter.ts`; the library's default, 3000 ms,
+  is past our cap) and then answers from the definitions bundled into the
+  deployment, while the stream connects in the background. That answer counts as
+  real, so see "Starting, stopping and T0" on why a change of the split needs a
+  redeploy. A deployment without bundled definitions fails that read.
 - Both kinds of page the split did not choose are marked, see "Pages the split
   did not choose".
 - A signed-in visitor goes from `/` to `/chat` and from `/login`,
@@ -76,16 +89,19 @@ email or password is ever a prop of an event.
 
 ## Pages the split did not choose
 
-The old page is also what a visitor gets when the flag was not asked or gave no
-answer. Counting those as "old" would add visitors to one half only, so the
+The old page is also what a visitor gets when the flag was not asked, or gave no
+answer and nothing is remembered. Counting those as "old" would add visitors to one half only, so the
 proxy marks such an answer with the script-readable cookie
 `gipiti_landing_fallback` (value `not_asked` or `flag_failed`, 5 minutes, as long
 as the client router keeps the page it fetched; cleared by the next answer the
-flag gives). The exposure then has `isFallback: true` and `fallbackReason`, sets
-no `experiments.site_v2` on later events, and **is left out of the analysis
-entirely**: it is neither a first exposure nor a variant seen. Later exposures of
+flag gives). The exposure then has `isFallback: true` and `fallbackReason`, and
+**is left out of the analysis entirely**: it is neither a first exposure nor a variant seen. Later exposures of
 the same visitor are not marked and count as usual. With more pages asking the
 flag, a cold server answers this way more often.
+
+A fallback exposure sets no `experiments.site_v2` itself, but it does not take
+away what an earlier exposure of the same tab set: later events of such a tab
+still carry it.
 
 Count the failures (also during the test; a rising share is a breakage):
 
@@ -101,7 +117,8 @@ GROUP BY 1
 ORDER BY 1;
 ```
 
-This counts exposures, so a failed read whose page never ran its scripts is not
+This counts only the failed reads with nothing remembered. It counts exposures,
+so a failed read whose page never ran its scripts is not
 in it; the server log line `[landing] the flag could not be read` shows that
 failures happen, once per instance.
 
@@ -184,7 +201,10 @@ tries the stream, then polling, and only then the embedded copy. So a deployment
 built before the split may answer "off" for part of the visitors when the stream
 fails. Hence, to start:
 
-1. Create the `visitor` entity and set the split (commands above).
+1. Check that the dashboard reads `site_v2` (its copy of the query below, its
+   guards on `context.experiments.site_v2`), and that every page is listed in
+   `ready-site-pages.ts`. Then create the `visitor` entity and set the split
+   (commands above).
 2. Redeploy production, so that the embedded definitions hold the split.
 3. Check a few fresh visitors: about half must get the new page.
 

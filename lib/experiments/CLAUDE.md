@@ -15,11 +15,15 @@ start). Plan: `docs/plans/2026-12-29-novyy-publichnyy-sayt-tselikom.md`.
   marked with its reason and left out of the test. So `isNewLandingEnabled` has
   no `defaultValue`; adding one would turn errors back into `old` without a
   trace.
-- A posted form is answered by the version of the page that posted it
-  (`gipiti_shown_*`). The answer of an action that sets cookies re-renders the
-  route: the other version would replace the form and lose the success it was
-  waiting for. A new page that posts a server action goes into
-  `SHOWN_COOKIE_NAMES` in `site-pages.ts`.
+- A posted form is answered by the version of the page it was submitted from:
+  `FormVersion` writes `gipiti_form_version` on `submit`. The answer of an
+  action that sets cookies re-renders the route: the other version would replace
+  the form and lose the success it was waiting for. So a server action must be
+  run by a form's submit.
+- A failed read repeats the flag's last real answer (`gipiti_site_split`); only
+  a real answer writes it.
+- The experiment's flag has its own client (`landing-flag-adapter.ts`), so that
+  a slow cold start answers from the bundled definitions within our cap.
 - No page of either version may read the variant or its cookies on the server:
   the variant is chosen by a rewrite in `proxy.ts`, and a page learns `isForced`
   from the `gipiti_landing_forced` cookie in the browser.
@@ -29,7 +33,7 @@ start). Plan: `docs/plans/2026-12-29-novyy-publichnyy-sayt-tselikom.md`.
 - `proxy.ts` makes the `gipiti_aid` of a first visit before routing, so that the
   flag sees the id the browser keeps.
 - `SiteExperiment` (`components/experiments/`) records the exposure and the
-  guards. The layouts of the old pages (`(marketing)`, `(auth)`, `(legal)`) and
+  guards and the form's version. The layouts of the old pages (`(marketing)`, `(auth)`, `(legal)`) and
   of the new ones (`app/(site-v2)/site-v2/layout.tsx`) mount it; a page never
   does.
 - The analysis SQL is in the experiment doc and an integration test runs it
