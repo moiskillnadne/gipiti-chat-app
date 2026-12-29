@@ -2,8 +2,7 @@ import { readFileSync } from "node:fs";
 
 /**
  * Claude Code `PreToolUse` hook that lets an agent only read the production database (wired in
- * the `hooks` field of `.claude/agents/analyst.md`). The rules, and what they cannot catch,
- * are in `readonly-access-policy.mjs`.
+ * the `hooks` field of `.claude/agents/analyst.md`). The rules start in `readonly-access-policy.mjs`.
  *
  * Exit 2 blocks the call and feeds stderr back to Claude; exit 0 lets it through. This hook
  * fails CLOSED: any error or unreadable input blocks the call too, so the policy is imported
