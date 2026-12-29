@@ -8,10 +8,12 @@ import {
 } from "@/lib/marketing/developers-config";
 import { landingV2Footer } from "@/lib/marketing/landing-v2-content";
 
-import styles from "./sections.module.css";
+import styles from "./footer.module.css";
 
-const serviceLinks = [
-  { label: landingV2Footer.pricing, href: "#pricing" },
+const toServiceLinks = (
+  pricingHref: string
+): { label: string; href: string }[] => [
+  { label: landingV2Footer.pricing, href: pricingHref },
   { label: landingV2Footer.blog, href: "/blog" },
   // The developers pages are a 404 until that section is launched.
   ...(IS_DEVELOPERS_SECTION_ENABLED
@@ -38,7 +40,12 @@ const LinkColumn = ({
   </nav>
 );
 
-export const LandingFooter = (): ReactElement => (
+export const SiteFooter = ({
+  pricingHref = "/#pricing",
+}: {
+  /** The home page passes its own section. */
+  pricingHref?: string;
+}): ReactElement => (
   <footer className={styles.footer} data-section="footer">
     <div>
       <div className={styles.about}>
@@ -58,7 +65,10 @@ export const LandingFooter = (): ReactElement => (
         label={landingV2Footer.modelsLabel}
         links={landingV2Footer.modelLinks}
       />
-      <LinkColumn label={landingV2Footer.serviceLabel} links={serviceLinks} />
+      <LinkColumn
+        label={landingV2Footer.serviceLabel}
+        links={toServiceLinks(pricingHref)}
+      />
       <LinkColumn
         label={landingV2Footer.documentsLabel}
         links={landingV2Footer.documents}

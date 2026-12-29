@@ -1,0 +1,67 @@
+.page {
+  padding-top: 56px;
+}
+
+.page h1 {
+  max-width: 900px;
+  font-size: clamp(34px, 4.7vw, 62px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.034em;
+  text-wrap: balance;
+}
+
+.page p {
+  max-width: 660px;
+  margin-top: 18px;
+  color: var(--ink-2);
+  font-size: 19px;
+}
+
+.page.underTrail {
+  padding-top: 14px;
+}
+
+.section {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.section h2 {
+  font-size: clamp(28px, 3.2vw, 42px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.section span {
+  color: var(--ink-3);
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .page {
+    padding-top: 36px;
+  }
+
+  .page h1 {
+    font-size: 33px;
+    line-height: 1.1;
+  }
+
+  .page p {
+    margin-top: 14px;
+    font-size: 17px;
+  }
+
+  .section {
+    align-items: baseline;
+  }
+
+  .section span {
+    font-size: 14px;
+  }
+}

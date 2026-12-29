@@ -4,12 +4,11 @@ import { Plus } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { TrackedLink } from "@/components/analytics/tracked-link";
+import shared from "@/components/site-v2/shared.module.css";
 import { LANDING_DRAFT_MAX_LENGTH } from "@/lib/chat/landing-draft";
 import { landingV2Hero } from "@/lib/marketing/landing-v2-content";
-
 import styles from "./hero.module.css";
 import { usePrompt } from "./prompt-context";
-import shared from "./shared.module.css";
 
 export const PromptField = (): ReactElement => {
   const {

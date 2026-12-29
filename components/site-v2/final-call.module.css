@@ -1,0 +1,28 @@
+/* ---- final call ---- */
+
+.final {
+  padding: 136px 32px 128px;
+  text-align: center;
+}
+
+.final p {
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.final a {
+  min-height: 56px;
+  margin-top: 26px;
+  padding: 0 30px;
+  font-size: 18px;
+}
+
+@media (max-width: 760px) {
+  .final {
+    padding: 64px 16px 56px;
+  }
+
+  .final a {
+    width: 100%;
+  }
+}

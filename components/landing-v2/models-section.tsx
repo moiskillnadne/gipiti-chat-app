@@ -3,14 +3,13 @@ import Link from "next/link";
 import type { ReactElement } from "react";
 
 import { providerLogos } from "@/components/icons/logos";
+import shared from "@/components/site-v2/shared.module.css";
 import {
   type LandingModel,
   landingV2Models,
 } from "@/lib/marketing/landing-v2-content";
 import { getModelLandingByModelId } from "@/lib/marketing/model-landings";
-
 import styles from "./sections.module.css";
-import shared from "./shared.module.css";
 
 const getModelHref = (modelId: string): string => {
   const landing = getModelLandingByModelId(modelId);

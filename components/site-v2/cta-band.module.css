@@ -1,0 +1,49 @@
+.band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 32px;
+  border-radius: 28px;
+  padding: 40px 44px;
+  background: var(--citrus-soft);
+}
+
+.band h2 {
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}
+
+.band p {
+  max-width: 620px;
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: 18px;
+}
+
+.band .action {
+  min-height: 54px;
+  padding: 0 26px;
+}
+
+@media (max-width: 760px) {
+  .band {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+    border-radius: 24px;
+    padding: 28px 22px;
+  }
+
+  .band h2 {
+    font-size: 27px;
+  }
+
+  .band p {
+    font-size: 17px;
+  }
+
+  .band .action {
+    width: 100%;
+  }
+}

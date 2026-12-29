@@ -1,8 +1,6 @@
 import type { ReactElement } from "react";
-
+import shared from "@/components/site-v2/shared.module.css";
 import { landingV2TasksSection } from "@/lib/marketing/landing-v2-content";
-
-import shared from "./shared.module.css";
 import { ContractTask } from "./task-contract";
 import { ClipTask, PictureTask } from "./task-media";
 import { LetterTask, SearchTask } from "./task-texts";

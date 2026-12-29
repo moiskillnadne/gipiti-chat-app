@@ -1,4 +1,4 @@
-/* Shared pieces of the new home page. Colors are the tokens of globals.css. */
+/* Shared pieces of the new public pages. Colors are the tokens of globals.css. */
 
 .page {
   overflow-x: clip;
@@ -102,6 +102,16 @@
 
 .accent:hover {
   background: color-mix(in oklab, var(--citrus) 88%, var(--ink));
+}
+
+/* The quiet button, beside `.button`. */
+.soft {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.soft:hover {
+  background: var(--paper-3);
 }
 
 .desktopOnly {

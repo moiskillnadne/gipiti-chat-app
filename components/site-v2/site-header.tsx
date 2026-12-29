@@ -3,19 +3,32 @@ import type { ReactElement } from "react";
 
 import { TrackedLink } from "@/components/analytics/tracked-link";
 import { landingV2Header } from "@/lib/marketing/landing-v2-content";
+import {
+  type SiteNavLink,
+  siteNavLinks,
+} from "@/lib/marketing/site-v2-content";
 
 import styles from "./header.module.css";
 import { MobileMenu } from "./mobile-menu";
 import shared from "./shared.module.css";
 
-export const LandingHeader = (): ReactElement => (
+export type SiteHeaderProps = {
+  links?: readonly SiteNavLink[];
+  /** Where the name leads: the home page passes its own top. */
+  brandHref?: string;
+};
+
+export const SiteHeader = ({
+  links = siteNavLinks,
+  brandHref = "/",
+}: SiteHeaderProps): ReactElement => (
   <header className={styles.header} data-section="header">
     <div className={styles.bar}>
-      <a className={styles.brand} href="#top">
+      <Link className={styles.brand} href={brandHref} prefetch={false}>
         {landingV2Header.brand}
-      </a>
+      </Link>
       <nav aria-label={landingV2Header.navLabel} className={styles.links}>
-        {landingV2Header.links.map((link) => (
+        {links.map((link) => (
           <Link href={link.href} key={link.href} prefetch={false}>
             {link.label}
           </Link>
@@ -33,7 +46,7 @@ export const LandingHeader = (): ReactElement => (
         >
           {landingV2Header.register}
         </TrackedLink>
-        <MobileMenu />
+        <MobileMenu links={links} />
       </div>
     </div>
   </header>

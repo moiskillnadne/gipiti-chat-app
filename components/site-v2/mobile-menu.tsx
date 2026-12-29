@@ -7,11 +7,16 @@ import { type ReactElement, useState } from "react";
 
 import { TrackedLink } from "@/components/analytics/tracked-link";
 import { landingV2Header } from "@/lib/marketing/landing-v2-content";
+import type { SiteNavLink } from "@/lib/marketing/site-v2-content";
 
 import styles from "./header.module.css";
 import shared from "./shared.module.css";
 
-export const MobileMenu = (): ReactElement => {
+export const MobileMenu = ({
+  links,
+}: {
+  links: readonly SiteNavLink[];
+}): ReactElement => {
   const [isOpen, setIsOpen] = useState(false);
   const close = (): void => setIsOpen(false);
 
@@ -43,7 +48,7 @@ export const MobileMenu = (): ReactElement => {
             aria-label={landingV2Header.navLabel}
             className={styles.menuLinks}
           >
-            {landingV2Header.links.map((link) => (
+            {links.map((link) => (
               <Link
                 href={link.href}
                 key={link.href}

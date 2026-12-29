@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 
 import { TrackedLink } from "@/components/analytics/tracked-link";
+import shared from "@/components/site-v2/shared.module.css";
 import {
   EMAIL_CONFIRM_BONUS_MAJOR_UNITS,
   ONBOARDING_QUIZ_BONUS_MAJOR_UNITS,
@@ -12,10 +13,8 @@ import {
   type CalculatorItem,
   formatPriceRub,
 } from "@/lib/marketing/landing-v2-prices";
-
 import { Calculator } from "./calculator";
 import styles from "./price.module.css";
-import shared from "./shared.module.css";
 
 const BONUSES = [
   {

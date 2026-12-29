@@ -1,0 +1,59 @@
+.trail {
+  padding-top: 20px;
+  color: var(--ink-3);
+  font-size: 15px;
+}
+
+.trail ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.trail li {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+
+.trail li + li::before {
+  content: "/";
+}
+
+.trail a {
+  padding: 4px 0;
+}
+
+.trail a:hover {
+  color: var(--ink);
+}
+
+.trail span {
+  padding: 4px 0;
+}
+
+@media (max-width: 760px) {
+  .trail {
+    padding-top: 12px;
+    font-size: 14px;
+  }
+
+  .trail ol {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
+  /* Only the current page gives way. */
+  .trail li:last-child {
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow: hidden;
+  }
+
+  .trail li:last-child span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

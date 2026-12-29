@@ -3,18 +3,16 @@ import type { ReactElement } from "react";
 
 import { SectionViews } from "@/components/analytics/section-views";
 import { DevelopersLine } from "@/components/landing-v2/developers-line";
-import { FaqSection } from "@/components/landing-v2/faq-section";
-import { FinalSection } from "@/components/landing-v2/final-section";
 import { Hero } from "@/components/landing-v2/hero";
-import { LandingFooter } from "@/components/landing-v2/landing-footer";
-import { LandingHeader } from "@/components/landing-v2/landing-header";
 import { ModelsSection } from "@/components/landing-v2/models-section";
 import { MoreSection } from "@/components/landing-v2/more-section";
 import { PriceSection } from "@/components/landing-v2/price-section";
 import { PromptProvider } from "@/components/landing-v2/prompt-context";
 import { RussiaSection } from "@/components/landing-v2/russia-section";
-import shared from "@/components/landing-v2/shared.module.css";
 import { TasksSection } from "@/components/landing-v2/tasks-section";
+import { FaqSection } from "@/components/site-v2/faq-section";
+import { FinalCall } from "@/components/site-v2/final-call";
+import { SitePage } from "@/components/site-v2/site-page";
 import {
   buildFaqJsonLd,
   siteJsonLd,
@@ -22,7 +20,11 @@ import {
 } from "@/lib/marketing/home-json-ld";
 import { homeMetadata } from "@/lib/marketing/home-metadata";
 import { toJsonLdString } from "@/lib/marketing/json-ld";
-import { landingV2Faq } from "@/lib/marketing/landing-v2-content";
+import {
+  landingV2Faq,
+  landingV2Final,
+  landingV2Header,
+} from "@/lib/marketing/landing-v2-content";
 import {
   getCalculatorItems,
   getChargeExamplePrices,
@@ -55,23 +57,34 @@ export default async function LandingV2Page(): Promise<ReactElement> {
           type="application/ld+json"
         />
       ))}
-      <div className={shared.page} id="top">
-        <PromptProvider>
-          <LandingHeader />
-          <main>
-            <Hero />
-            <DevelopersLine />
-            <RussiaSection prices={getChargeExamplePrices(usdRubRate)} />
-            <TasksSection />
-            <MoreSection />
-            <ModelsSection />
-            <PriceSection items={calculatorItems} />
-            <FaqSection />
-            <FinalSection />
-          </main>
-          <LandingFooter />
-        </PromptProvider>
-      </div>
+      <PromptProvider>
+        <SitePage
+          brandHref="#top"
+          links={landingV2Header.links}
+          pricingHref="#pricing"
+        >
+          <Hero />
+          <DevelopersLine />
+          <RussiaSection prices={getChargeExamplePrices(usdRubRate)} />
+          <TasksSection />
+          <MoreSection />
+          <ModelsSection />
+          <PriceSection items={calculatorItems} />
+          <FaqSection
+            items={landingV2Faq.items}
+            title={landingV2Faq.title}
+            trackingPage="home_v2"
+          />
+          <FinalCall
+            action={{
+              label: landingV2Final.action,
+              placement: "landing_cta",
+            }}
+            lead={landingV2Final.lead}
+            title={landingV2Final.title}
+          />
+        </SitePage>
+      </PromptProvider>
       <SectionViews page="home_v2" />
     </>
   );
