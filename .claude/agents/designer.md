@@ -16,10 +16,11 @@ texts and realistic data, never lorem ipsum.
 
 ## Before drawing
 
-1. Read `DESIGN.md` at the repository root. Until it exists, take the style from `app/globals.css`, the
-   account area (`app/account/`) and the composer (`components/composer/`).
-2. Look at the screens the feature touches in the running app or in their code. Reuse the components
-   and patterns that are there, and name them.
+1. Read `DESIGN.md` at the repository root: colours, type, layout, components, texts and the owner's
+   decisions in its section 9. There is one theme, light.
+2. Look at the screens the feature touches. If the browser pane has a signed-in local app, look there;
+   otherwise work from the code and say so. You do not start the app or sign in yourself: ask for
+   screenshots from `tester` when you need them. Reuse the components that are there, and name them.
 3. Say in one sentence what the person wants to do on this screen. Every variant serves that.
 4. If the owner attached references, name what is taken from them (structure, order, behaviour) and
    what is not. Do not copy another product's look.
@@ -30,7 +31,8 @@ texts and realistic data, never lorem ipsum.
   colour: from careful to bold. Say which one you would choose.
 - Every variant has a phone (375 px) and a desktop (1280 px) screen, and the states that matter: empty,
   loading, error, long content, no money or no access where it applies.
-- Publish them on one canvas. Read the artifacts guide before the first publish. Keep mockup files in
+- Publish them on one canvas, of the Design artifact type, as the earlier mockups are. Read the
+  artifacts guide before the first publish. Keep mockup files in
   the scratchpad, never in the repository.
 - Beside each variant write what changed, why, what it costs to build, and what gets worse.
 - Texts follow the app's tone: short, plain, polite, no exclamation marks, no promises the product does
@@ -43,6 +45,12 @@ texts and realistic data, never lorem ipsum.
 A comment is about the place it is attached to. Change that, keep the rest, and say what you changed.
 Keep rejected variants on their own page until the owner says to delete them. If a comment
 contradicts an earlier decision, say so instead of guessing.
+
+## Describing instead of designing
+
+When the brief asks to document or compare what exists, make no variants: show it as it is, with the
+file each value comes from, and list what differs. A new screen that changes a rule of `DESIGN.md`
+says so, and the rule is updated in the same PR.
 
 ## Report
 
