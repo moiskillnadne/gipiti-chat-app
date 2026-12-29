@@ -34,7 +34,10 @@ const OtherSections = ({
 }: {
   current: CatalogSection["id"];
 }): ReactElement => (
-  <section className={`${shared.wrap} ${shared.section}`}>
+  <section
+    className={`${shared.wrap} ${shared.section}`}
+    data-section="related"
+  >
     <SectionHeading title={modelsCatalogContent.otherSections} />
     <ul className={styles.others}>
       {catalogSections
@@ -75,7 +78,7 @@ export const CategoryView = ({
             { label: section.categoryLabel },
           ]}
         />
-        <div className={shared.wrap}>
+        <div className={shared.wrap} data-section="hero">
           <p className={styles.badge}>
             {modelsCatalogContent.sectionBadge(models.length)}
           </p>
@@ -93,7 +96,10 @@ export const CategoryView = ({
           <HeroActions placement="models_type_hero" />
         </div>
         <Showcase models={models} />
-        <section className={`${shared.wrap} ${shared.section}`}>
+        <section
+          className={`${shared.wrap} ${shared.section}`}
+          data-section="catalog"
+        >
           <SectionHeading title={section.heading} />
           <ModelRows initial={12} models={models} />
         </section>

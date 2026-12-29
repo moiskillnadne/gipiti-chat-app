@@ -43,6 +43,7 @@ const CatalogBlock = ({
     <section
       className={`${shared.wrap} ${styles.block}`}
       data-model-section
+      data-section={`catalog_${section.id}`}
       id={section.id}
     >
       <SectionHeading
@@ -73,7 +74,7 @@ export const CatalogView = (): ReactElement => (
     </noscript>
     <Breadcrumbs items={[{ label: modelsCrumb }]} />
     <div className={styles.root} id={ROOT_ID}>
-      <div className={`${shared.wrap} ${styles.head}`}>
+      <div className={`${shared.wrap} ${styles.head}`} data-section="hero">
         <div>
           <p className={styles.badge}>{modelsCatalogContent.badge}</p>
           <PageHeading

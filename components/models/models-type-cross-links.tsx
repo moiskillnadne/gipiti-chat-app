@@ -13,7 +13,7 @@ export const ModelsTypeCrossLinks = ({
 }: {
   currentCategory: CatalogCategory;
 }) => (
-  <section className="px-4 pt-10 pb-4">
+  <section className="px-4 pt-10 pb-4" data-section="related">
     <div className="mx-auto max-w-6xl">
       <h2 className="mb-6 font-bold text-[27px] text-white tracking-tight">
         {modelsCatalogContent.otherSections}

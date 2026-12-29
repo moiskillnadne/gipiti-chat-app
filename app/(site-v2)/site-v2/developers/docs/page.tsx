@@ -104,7 +104,10 @@ export default async function SiteV2DevelopersDocsPage(): Promise<ReactElement> 
             {t("accessAfter")}
           </p>
         </div>
-        <div className={`${shared.wrap} ${styles.layout}`}>
+        <div
+          className={`${shared.wrap} ${styles.layout}`}
+          data-section="reference"
+        >
           <DocsNav />
           <div className={styles.cards}>
             <GenericCard baseUrl={baseUrl} sampleModelId={sampleModelId} />

@@ -27,7 +27,7 @@ type BlogIndexProps = {
 };
 
 const BlogHero = ({ t }: { t: TranslateFn }) => (
-  <section className="blog-hero">
+  <section className="blog-hero" data-section="hero">
     <div className="blog-hero-inner">
       <span className="kicker">{t("hero.kicker")}</span>
       <h1>
@@ -51,7 +51,7 @@ const FeaturedCard = ({
   const excerpt = frontmatter.excerpt ?? frontmatter.description;
 
   return (
-    <section className="featured">
+    <section className="featured" data-section="featured">
       <Link href={`/blog/${slug}`}>
         <div className="fimg">
           <BlogImage
@@ -161,7 +161,7 @@ export const BlogIndex = ({ posts, messages, cta }: BlogIndexProps) => {
             <span className="count">{t("count", { count: totalVisible })}</span>
           </div>
 
-          <div className="grid-wrap">
+          <div className="grid-wrap" data-section="articles">
             <div className="card-grid">
               {visiblePosts.map((post) => (
                 <PostCard

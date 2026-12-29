@@ -11,7 +11,7 @@ import {
 } from "@/lib/marketing/models-page-content";
 
 export const ModelsHero = () => (
-  <section className="px-4 pt-6">
+  <section className="px-4 pt-6" data-section="hero">
     <div className="mx-auto max-w-6xl">
       <nav
         aria-label="Хлебные крошки"

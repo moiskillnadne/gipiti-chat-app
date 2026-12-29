@@ -22,7 +22,7 @@ export const LandingHero = ({
       : landing.heroMedia.userMessage;
 
   return (
-    <section className={`${shared.wrap} ${styles.hero}`}>
+    <section className={`${shared.wrap} ${styles.hero}`} data-section="hero">
       <div>
         <p className={styles.badge}>{landing.badge}</p>
         <h1>

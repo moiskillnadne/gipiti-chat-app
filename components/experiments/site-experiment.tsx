@@ -3,6 +3,8 @@
 import { usePathname } from "next/navigation";
 import type { ReactElement } from "react";
 
+import { SectionViews } from "@/components/analytics/section-views";
+import { toAnalyticsPageId } from "@/lib/experiments/analytics-page-id";
 import type { SiteVariant } from "@/lib/experiments/site-experiment";
 import { isReadySitePage, toPublicPath } from "@/lib/experiments/site-pages";
 
@@ -25,7 +27,8 @@ export function SiteExperiment({
 }: SiteExperimentProps): ReactElement | null {
   const path = toPublicPath(usePathname());
 
-  if (!isReadySitePage(path)) {
+  const pageId = toAnalyticsPageId(path, variant);
+  if (!(pageId && isReadySitePage(path))) {
     return null;
   }
 
@@ -34,6 +37,7 @@ export function SiteExperiment({
     <>
       <Exposure key={`exposure:${path}`} variant={variant} />
       <Guards key={`guards:${path}`} />
+      <SectionViews key={`sections:${path}`} page={pageId} />
       <FormVersion variant={variant} />
     </>
   );

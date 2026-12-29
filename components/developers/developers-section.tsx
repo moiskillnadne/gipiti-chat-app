@@ -18,7 +18,11 @@ export const DevelopersSection = ({
   isNarrow = false,
   children,
 }: DevelopersSectionProps) => (
-  <section aria-labelledby={id} className="px-4 py-14">
+  <section
+    aria-labelledby={id}
+    className="px-4 py-14"
+    data-section={id.replace("developers-", "")}
+  >
     <div className={`mx-auto ${isNarrow ? "max-w-3xl" : "max-w-6xl"}`}>
       <h2
         className="mb-3 font-bold text-3xl text-white tracking-tight md:text-4xl"

@@ -46,7 +46,7 @@ export const Showcase = ({
   }
 
   return (
-    <ul className={`${shared.wrap} ${styles.mosaic}`}>
+    <ul className={`${shared.wrap} ${styles.mosaic}`} data-section="showcase">
       {items.map(({ model, landing, sample }, position) => (
         <li key={model.modelId}>
           <Link href={`/models/${landing.slug}`} prefetch={false}>

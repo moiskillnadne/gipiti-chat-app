@@ -28,6 +28,7 @@ const Block = ({
     <section
       aria-labelledby={headingId}
       className={`${shared.wrap} ${shared.section}`}
+      data-section={section}
     >
       <h2 className={shared.heading} id={headingId}>
         {title}

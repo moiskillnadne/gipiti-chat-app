@@ -74,7 +74,10 @@ const ModelsCategoryPage = ({ section }: { section: CatalogSection }) => {
         <LandingNav />
         <main className="pt-20">
           <ModelsTypeHero modelCount={models.length} section={section} />
-          <div className="mx-auto max-w-6xl px-4 pt-10 pb-6">
+          <div
+            className="mx-auto max-w-6xl px-4 pt-10 pb-6"
+            data-section="catalog"
+          >
             <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
               {models.map((model) => (
                 <ModelCard key={model.modelId} model={model} />

@@ -1,9 +1,7 @@
-"use client";
-
 import { Plus } from "lucide-react";
-import type { ReactElement, SyntheticEvent } from "react";
+import type { ReactElement } from "react";
 
-import { track } from "@/client/shared/analytics/analytics";
+import { TrackedDetails } from "@/components/analytics/tracked-details";
 
 export type FaqEntry = { id: string; question: string; answer: string };
 
@@ -13,21 +11,22 @@ type FaqItemProps = {
   trackingPage?: string;
 };
 
-/** Native `details`: it opens without scripts; the script only reports it. */
 export const FaqItem = ({ item, trackingPage }: FaqItemProps): ReactElement => {
-  const reportOpening = (event: SyntheticEvent<HTMLDetailsElement>): void => {
-    if (trackingPage && event.currentTarget.open) {
-      track("faq_opened", { page: trackingPage, question: item.id });
-    }
-  };
-
-  return (
-    <details onToggle={reportOpening}>
+  const content = (
+    <>
       <summary>
         {item.question}
         <Plus aria-hidden="true" size={20} />
       </summary>
       <p>{item.answer}</p>
-    </details>
+    </>
+  );
+
+  return trackingPage ? (
+    <TrackedDetails page={trackingPage} question={item.id}>
+      {content}
+    </TrackedDetails>
+  ) : (
+    <details>{content}</details>
   );
 };

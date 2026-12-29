@@ -3,7 +3,7 @@ import { landingRegisterLink } from "@/lib/marketing/landing-nav-links";
 import { modelsCtaContent } from "@/lib/marketing/models-page-content";
 
 export const ModelsCta = () => (
-  <section className="px-4 py-16">
+  <section className="px-4 py-16" data-section="cta">
     <div className="mx-auto max-w-6xl">
       <div className="relative overflow-hidden rounded-3xl border border-purple-500/35 px-6 pt-16 pb-14 text-center sm:px-12">
         <div

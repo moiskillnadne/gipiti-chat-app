@@ -12,7 +12,7 @@ export async function DocsPublicHeader() {
   const tHeader = await getTranslations("apiKeys.docs.header");
 
   return (
-    <header className={styles.head}>
+    <header className={styles.head} data-section="hero">
       <h1 className={styles.title}>{t("title")}</h1>
       <p className={styles.lede}>{tHeader("lede")}</p>
       <p className={styles.access}>

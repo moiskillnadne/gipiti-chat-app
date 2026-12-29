@@ -22,6 +22,7 @@ import { DevelopersSteps } from "@/components/site-v2/developers/developers-step
 import { FaqSection } from "@/components/site-v2/faq-section";
 import shared from "@/components/site-v2/shared.module.css";
 import { SitePage } from "@/components/site-v2/site-page";
+import { toFaqQuestionId } from "@/lib/experiments/analytics-page-id";
 import { IS_DEVELOPERS_SECTION_ENABLED } from "@/lib/marketing/developers-config";
 import {
   developersCtaSection,
@@ -42,8 +43,8 @@ const jsonLdByName = {
   faq: buildDevelopersFaqJsonLd(),
 };
 
-const faqEntries = developersFaqItems.map((item) => ({
-  id: item.question,
+const faqEntries = developersFaqItems.map((item, position) => ({
+  id: toFaqQuestionId(position),
   ...item,
 }));
 
@@ -78,7 +79,11 @@ export default async function SiteV2DevelopersPage(): Promise<ReactElement> {
         <DevelopersClients />
         <DevelopersGuides guides={guides} />
         <DevelopersUnsupported />
-        <FaqSection items={faqEntries} title={developersFaqTitle} />
+        <FaqSection
+          items={faqEntries}
+          title={developersFaqTitle}
+          trackingPage="developers_v2"
+        />
         <div className={`${shared.wrap} ${styles.closing}`}>
           <CtaBand
             action={{

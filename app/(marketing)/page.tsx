@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Script from "next/script";
 
-import { SectionViews } from "@/components/analytics/section-views";
 import { BenefitsSection } from "@/components/landing/benefits-section";
 import { CtaSection } from "@/components/landing/cta-section";
 import { DemoShowcaseSection } from "@/components/landing/demo-showcase-section";
@@ -78,7 +77,6 @@ export default function LandingPage() {
         <CtaSection />
         <LandingFooter />
       </div>
-      <SectionViews page="home" />
     </>
   );
 }

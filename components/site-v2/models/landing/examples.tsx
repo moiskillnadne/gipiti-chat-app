@@ -47,7 +47,10 @@ export const Examples = ({
 }: {
   landing: ModelLanding;
 }): ReactElement => (
-  <section className={`${shared.wrap} ${shared.section}`}>
+  <section
+    className={`${shared.wrap} ${shared.section}`}
+    data-section="audience"
+  >
     <h2 className={shared.heading}>
       {modelLandingContent.audienceTitle(landing.name)}
     </h2>

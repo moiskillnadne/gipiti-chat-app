@@ -4,6 +4,7 @@ import { Breadcrumbs } from "@/components/site-v2/breadcrumbs";
 import { FaqSection } from "@/components/site-v2/faq-section";
 import { FinalCall } from "@/components/site-v2/final-call";
 import { SitePage } from "@/components/site-v2/site-page";
+import { toFaqQuestionId } from "@/lib/experiments/analytics-page-id";
 import { landingRegisterLink } from "@/lib/marketing/landing-nav-links";
 import type { ModelLanding } from "@/lib/marketing/model-landings/types";
 import {
@@ -46,8 +47,12 @@ export const LandingView = ({
       <Benefits landing={landing} />
       <Steps landing={landing} />
       <FaqSection
-        items={landing.faq.map((item) => ({ id: item.question, ...item }))}
+        items={landing.faq.map((item, position) => ({
+          id: toFaqQuestionId(position),
+          ...item,
+        }))}
         title={modelLandingContent.faqTitle(landing.name)}
+        trackingPage="model_v2"
       />
       <OtherModels chips={landing.otherModels} />
       <FinalCall

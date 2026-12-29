@@ -12,6 +12,7 @@ export const ModelsCatalogSections = () => (
     {catalogSections.map((section) => (
       <section
         className="scroll-mt-24 pt-14 pb-2"
+        data-section={`catalog_${section.id}`}
         id={section.id}
         key={section.id}
       >

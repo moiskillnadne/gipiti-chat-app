@@ -46,7 +46,10 @@ export const OtherModels = ({
   const hasPictures = chips.some((chip) => findSampleByHref(chip.href));
 
   return (
-    <section className={`${shared.wrap} ${shared.section}`}>
+    <section
+      className={`${shared.wrap} ${shared.section}`}
+      data-section="related"
+    >
       <h2 className={shared.heading}>{modelLandingContent.otherTitle}</h2>
       <p className={shared.lead}>{modelLandingContent.otherSub}</p>
       <ul className={styles.others}>

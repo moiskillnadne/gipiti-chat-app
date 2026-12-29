@@ -58,7 +58,7 @@ export const ModelLandingBenefits = ({
   const accent = accentClasses[landing.accent];
 
   return (
-    <section className="px-4 py-16">
+    <section className="px-4 py-16" data-section="benefits">
       <div className="mx-auto max-w-6xl">
         <ModelLandingSectionHead
           sub={sectionCopy[landing.kind].benefitsSub}

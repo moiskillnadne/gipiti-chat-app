@@ -12,7 +12,10 @@ export const Benefits = ({
 }: {
   landing: ModelLanding;
 }): ReactElement => (
-  <section className={`${shared.wrap} ${shared.section}`}>
+  <section
+    className={`${shared.wrap} ${shared.section}`}
+    data-section="benefits"
+  >
     <h2 className={shared.heading}>
       {modelLandingContent.benefitsTitle(landing.name)}
     </h2>
@@ -29,7 +32,7 @@ export const Benefits = ({
 );
 
 export const Steps = ({ landing }: { landing: ModelLanding }): ReactElement => (
-  <section className={`${shared.wrap} ${shared.section}`}>
+  <section className={`${shared.wrap} ${shared.section}`} data-section="steps">
     <h2 className={shared.heading}>
       {modelLandingContent.stepsTitle(landing.name)}
     </h2>

@@ -37,7 +37,7 @@ export default async function BlogIndexPage(): Promise<ReactElement> {
         type="application/ld+json"
       />
       <SitePage>
-        <div className={shared.wrap}>
+        <div className={shared.wrap} data-section="hero">
           <PageHeading
             lead={t("hero.subtitle")}
             title={`${t("hero.title")} ${t("hero.titleAccent")}`}

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactElement } from "react";
 
-import { SectionViews } from "@/components/analytics/section-views";
 import { DevelopersLine } from "@/components/landing-v2/developers-line";
 import { Hero } from "@/components/landing-v2/hero";
 import { ModelsSection } from "@/components/landing-v2/models-section";
@@ -85,7 +84,6 @@ export default async function LandingV2Page(): Promise<ReactElement> {
           />
         </SitePage>
       </PromptProvider>
-      <SectionViews page="home_v2" />
     </>
   );
 }

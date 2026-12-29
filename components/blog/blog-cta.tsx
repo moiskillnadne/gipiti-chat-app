@@ -15,7 +15,7 @@ export const BlogCta = ({ variant = "chat" }: BlogCtaProps) => {
 
   if (variant === "developers") {
     return (
-      <section className="blog-cta">
+      <section className="blog-cta" data-section="cta">
         <div className="blog-cta-inner">
           <h2>{t("cta.developers.title")}</h2>
           <p>{t("cta.developers.text")}</p>
@@ -28,7 +28,7 @@ export const BlogCta = ({ variant = "chat" }: BlogCtaProps) => {
   }
 
   return (
-    <section className="blog-cta">
+    <section className="blog-cta" data-section="cta">
       <div className="blog-cta-inner">
         <h2>{t("cta.title")}</h2>
         <p>{t("cta.text", { bonusOffer: NEW_USER_BONUS_TERMS_RU })}</p>

@@ -9,7 +9,7 @@ export const ModelLandingSteps = ({ landing }: { landing: ModelLanding }) => {
   const lastStep = landing.steps.at(-1);
 
   return (
-    <section className="px-4 py-16">
+    <section className="px-4 py-16" data-section="steps">
       <div className="mx-auto max-w-6xl">
         <ModelLandingSectionHead
           sub={sectionCopy[landing.kind].stepsSub}
