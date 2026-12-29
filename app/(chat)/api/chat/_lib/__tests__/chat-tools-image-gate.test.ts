@@ -16,6 +16,9 @@ vi.mock(
   "@/server/modules/projects/file-text/read-project-file-content",
   () => ({ readProjectFileContent: vi.fn() })
 );
+vi.mock("@/server/modules/billing/can-get-email-bonus", () => ({
+  canGetEmailBonus: vi.fn(async () => false),
+}));
 vi.mock("@/lib/ai/media-upload", () => ({ uploadGeneratedImage: vi.fn() }));
 vi.mock("@/lib/db/query/document/save-document", () => ({
   saveDocument: vi.fn(),

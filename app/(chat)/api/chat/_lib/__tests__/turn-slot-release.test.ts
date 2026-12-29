@@ -30,6 +30,9 @@ const {
   saveDocumentMock: vi.fn(),
 }));
 
+vi.mock("@/server/modules/billing/can-get-email-bonus", () => ({
+  canGetEmailBonus: vi.fn(async () => false),
+}));
 vi.mock("@/server/http/read-chat-questions-flag", () => ({
   readChatQuestionsFlag: async () => false,
 }));

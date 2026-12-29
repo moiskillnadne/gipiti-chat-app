@@ -29,6 +29,9 @@ const { generatePptxMock, streamTextSpy } = vi.hoisted(() => ({
 }));
 
 // The real `streamText`, with its options recorded.
+vi.mock("@/server/modules/billing/can-get-email-bonus", () => ({
+  canGetEmailBonus: vi.fn(async () => false),
+}));
 vi.mock("ai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("ai")>();
   return {

@@ -7,8 +7,8 @@ import {
   getVoiceErrorMessage,
   isUnverifiedEmailError,
 } from "@/client/shared/api/voice-error-message";
+import { useVerifyEmailAction } from "@/components/email-verification/use-verify-email-action";
 import { useTranslations } from "@/lib/i18n/translate";
-import { useVerifyEmailAction } from "./use-verify-email-action";
 import { classifyMicrophoneError } from "./voice-device-error";
 import type { VoiceDictationError } from "./voice-dictation-error";
 

@@ -1,6 +1,6 @@
 import type { ResendVerificationActionState } from "@/app/(auth)/actions";
 import { VERIFY_EMAIL_PATH } from "@/lib/auth/verify-email-path";
-import { logVoiceError } from "./voice-dictation-error";
+import { clientLog } from "@/lib/client-logger";
 
 type SendVerificationCodeAndOpenOptions = {
   /** Read at the click, not when the toast was shown: see `useVerifyEmailAction`. */
@@ -42,7 +42,10 @@ export const sendVerificationCodeAndOpen = async ({
     }
     showSendError();
   } catch (error) {
-    logVoiceError("Voice: sending the verification code failed", error);
+    // The class name only: a message could carry the address.
+    clientLog.error("Sending the verification code failed", {
+      name: error instanceof Error ? error.name : "unknown",
+    });
     showSendError();
   } finally {
     isSendingRef.current = false;

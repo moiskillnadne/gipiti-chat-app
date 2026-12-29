@@ -2,14 +2,23 @@ import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import { customProvider } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { formatEmailBonusAmount } from "@/lib/billing/email-bonus-offer";
 
-const { uploadGeneratedImageMock, saveDocumentMock, isFreeUserByIdMock } =
-  vi.hoisted(() => ({
-    uploadGeneratedImageMock: vi.fn(),
-    saveDocumentMock: vi.fn(),
-    isFreeUserByIdMock: vi.fn(),
-  }));
+const {
+  uploadGeneratedImageMock,
+  saveDocumentMock,
+  isFreeUserByIdMock,
+  canGetEmailBonusMock,
+} = vi.hoisted(() => ({
+  canGetEmailBonusMock: vi.fn(),
+  uploadGeneratedImageMock: vi.fn(),
+  saveDocumentMock: vi.fn(),
+  isFreeUserByIdMock: vi.fn(),
+}));
 
+vi.mock("@/server/modules/billing/can-get-email-bonus", () => ({
+  canGetEmailBonus: canGetEmailBonusMock,
+}));
 vi.mock("@/lib/ai/media-upload", () => ({
   uploadGeneratedImage: uploadGeneratedImageMock,
 }));
@@ -81,6 +90,7 @@ type ToolExecute = (
   imageUrl: string | undefined;
   content: string;
   refusalReason?: "limit" | "balance";
+  isEmailBonusOffered?: boolean;
 }>;
 
 const runTool = (editOptions?: {
@@ -251,6 +261,11 @@ describe("generateImage tool with the real streamText", () => {
 });
 
 describe("generate image with a gate", () => {
+  beforeEach(() => {
+    canGetEmailBonusMock.mockReset();
+    canGetEmailBonusMock.mockResolvedValue(false);
+  });
+
   const executeGated = (reserveImage: () => Promise<ImageReservation>) => {
     const usageAccumulator = createImageUsageAccumulator();
     const imageTool = generateImageTool({
@@ -266,6 +281,40 @@ describe("generate image with a gate", () => {
     );
     return { result, usageAccumulator };
   };
+
+  it("offers the email bonus in a refusal for balance", async () => {
+    // Arrange
+    canGetEmailBonusMock.mockResolvedValue(true);
+
+    // Act
+    const output = await executeGated(async () => ({
+      isAllowed: false,
+      reason: "balance",
+    })).result;
+
+    // Assert
+    expect(canGetEmailBonusMock).toHaveBeenCalledWith("user-1");
+    expect(output.isEmailBonusOffered).toBe(true);
+    expect(output.content).toContain(formatEmailBonusAmount());
+    expect(output.content).toContain("confirming their email at /account");
+    expect(output.refusalReason).toBe("balance");
+  });
+
+  it("offers no bonus in a refusal for the image limit", async () => {
+    // Arrange
+    canGetEmailBonusMock.mockResolvedValue(true);
+
+    // Act
+    const output = await executeGated(async () => ({
+      isAllowed: false,
+      reason: "limit",
+    })).result;
+
+    // Assert
+    expect(canGetEmailBonusMock).not.toHaveBeenCalled();
+    expect(output.isEmailBonusOffered).toBeUndefined();
+    expect(output.content).not.toContain("email");
+  });
 
   it.each(["limit", "balance"] as const)(
     "calls no model and costs nothing when refused for %s",
@@ -285,6 +334,7 @@ describe("generate image with a gate", () => {
       expect(output.imageUrl).toBeUndefined();
       expect(output.content).toContain("Nothing was charged");
       expect(output.refusalReason).toBe(reason);
+      expect(output.isEmailBonusOffered).toBeUndefined();
       expect(usageAccumulator).toEqual(createImageUsageAccumulator());
     }
   );

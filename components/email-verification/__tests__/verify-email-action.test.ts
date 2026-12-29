@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResendVerificationActionState } from "@/app/(auth)/actions";
-import { sendVerificationCodeAndOpen } from "@/components/composer/voice/verify-email-action";
+import { sendVerificationCodeAndOpen } from "@/components/email-verification/verify-email-action";
 import { clientLog } from "@/lib/client-logger";
 
 vi.mock("@/lib/client-logger", () => ({

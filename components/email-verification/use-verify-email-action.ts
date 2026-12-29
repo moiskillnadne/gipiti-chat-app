@@ -23,13 +23,13 @@ const getEmail = async (): Promise<string | null | undefined> => {
 };
 
 /**
- * What the "confirm email" button of the dictation refusal does. The toast keeps
- * the callback of the render in which the mic was pressed, and a press right
- * after the page opened comes before `useSession` has loaded. So the email is
- * asked for at the click.
+ * What a "confirm email" button does. The dictation toast keeps the callback of
+ * the render in which the mic was pressed, and a press right after the page
+ * opened comes before `useSession` has loaded. So the email is asked for at the
+ * click.
  */
 export const useVerifyEmailAction = (): (() => void) => {
-  const tVoice = useTranslations("chat.input.voice");
+  const t = useTranslations("chat.emailVerification");
   const router = useRouter();
   const isSendingRef = useRef(false);
 
@@ -39,7 +39,7 @@ export const useVerifyEmailAction = (): (() => void) => {
       isSendingRef,
       sendCode,
       openPage: (path) => router.push(path),
-      showSendError: () => toast.error(tVoice("verifyEmailSendError")),
+      showSendError: () => toast.error(t("sendError")),
     });
-  }, [router, tVoice]);
+  }, [router, t]);
 };

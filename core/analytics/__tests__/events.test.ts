@@ -100,6 +100,20 @@ describe("analytics event catalogue", () => {
     }
   });
 
+  it("accepts the email bonus props of the paywall events", () => {
+    const shown = analyticsEventSchemas.paywall_shown.safeParse({
+      surface: "quota_dialog",
+      offer: "email_bonus",
+    });
+    const clicked = analyticsEventSchemas.paywall_cta_clicked.safeParse({
+      surface: "quota_dialog",
+      cta: "confirm_email",
+    });
+
+    expect(shown.success).toBe(true);
+    expect(clicked.success).toBe(true);
+  });
+
   it("has a valid sample for every event", () => {
     expect(Object.keys(validSamples).sort()).toEqual(
       [...ANALYTICS_EVENT_NAMES].sort()
