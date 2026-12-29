@@ -73,6 +73,11 @@ const linkToAccount = (
     if (!account) {
       return { status: "no_account" };
     }
+    // The account's sessions were ended after the code was mailed (a reset,
+    // "log out everywhere"), or the account appeared since. Say no more.
+    if (attempt.accountTokenVersion !== account.tokenVersion) {
+      return { status: "expired" };
+    }
     if (!(account.emailVerified || isWipeAcknowledged)) {
       return { status: "needs_confirmation" };
     }

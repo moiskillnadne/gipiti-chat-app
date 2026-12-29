@@ -1,7 +1,7 @@
 import { and, eq, gt, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 
 import { db } from "@/server/db/connection";
-import { signInAttempt } from "@/server/db/schema";
+import { signInAttempt, user } from "@/server/db/schema";
 import {
   CODE_RESEND_COOLDOWN_MS,
   CODE_TTL_MS,
@@ -13,6 +13,11 @@ import {
  * Puts a new code on the attempt, if it may have one now. The address and the
  * code are written together, always, and any earlier proof is cleared: a code
  * mailed to one address must never confirm another.
+ *
+ * The token version of the account that has the address now is stored too
+ * (null when none has it), so that a code does not outlive a password reset
+ * or "log out everywhere". `email` is normalized. An attempt for a first
+ * password keeps the version of the session that asked.
  *
  * The time of the last code is read from its expiry.
  */
@@ -38,6 +43,7 @@ export const reserveCode = async ({
       codeExpiresAt: new Date(now.getTime() + CODE_TTL_MS),
       codeAttempts: 0,
       codeVerifiedAt: null,
+      accountTokenVersion: sql`CASE WHEN ${signInAttempt.purpose} = 'set_password' THEN ${signInAttempt.accountTokenVersion} ELSE (SELECT ${user.tokenVersion} FROM ${user} WHERE lower(${user.email}) = ${email}) END`,
       codesSent: sql`${signInAttempt.codesSent} + 1`,
     })
     .where(
