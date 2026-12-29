@@ -3,7 +3,11 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/server/db/connection";
 import { authSession, type SignInAttempt, user } from "@/server/db/schema";
 import { generateHashedPassword } from "@/server/db/utils";
-import { checkSignInCodeGuessRateLimit } from "@/server/http/rate-limit";
+import {
+  checkSignInCodeGuessRateLimit,
+  checkSignInCodeMailboxGuessRateLimit,
+  type RateLimitResult,
+} from "@/server/http/rate-limit";
 import { type Account, toAccount } from "@/server/modules/auth/account";
 import { MAX_CODE_CHECKS } from "@/server/modules/auth/external/attempt-policy";
 import {
@@ -51,7 +55,7 @@ const storePassword = (
       .select()
       .from(user)
       .where(eq(user.id, userId))
-      .for("update");
+      .for("no key update");
     if (account?.password) {
       return { status: "password_already_set" };
     }
@@ -100,6 +104,13 @@ const storePassword = (
     };
   });
 
+const toRefusal = ({
+  isUnavailable,
+}: RateLimitResult): SetFirstPasswordResult =>
+  isUnavailable
+    ? { status: "limiter_unavailable" }
+    : { status: "too_many_attempts" };
+
 /** Sets the password of an account that has none, on a code from a letter. */
 export const setFirstPassword = async ({
   userId,
@@ -128,12 +139,12 @@ export const setFirstPassword = async ({
     return { status: "expired_code" };
   }
 
-  const limit = await checkSignInCodeGuessRateLimit({ email: found.email, ip });
-  if (limit.isUnavailable) {
-    return { status: "limiter_unavailable" };
-  }
-  if (!limit.success) {
-    return { status: "too_many_attempts" };
+  const senderLimit = await checkSignInCodeGuessRateLimit({
+    ip,
+    serviceAccount: null,
+  });
+  if (!senderLimit.success) {
+    return toRefusal(senderLimit);
   }
 
   const check = await takeCodeCheck(attempt.id, new Date());
@@ -141,6 +152,10 @@ export const setFirstPassword = async ({
     return attempt.codeAttempts >= MAX_CODE_CHECKS
       ? { status: "too_many_attempts" }
       : { status: "expired_code" };
+  }
+  const mailboxLimit = await checkSignInCodeMailboxGuessRateLimit(check.email);
+  if (!mailboxLimit.success) {
+    return toRefusal(mailboxLimit);
   }
   if (!verifyToken(code, check.codeHash)) {
     const attemptsLeft = MAX_CODE_CHECKS - check.checksUsed;

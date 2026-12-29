@@ -73,6 +73,31 @@ describe("start", () => {
     expect(mocks.startSignIn).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["a fetch from a page", { "sec-fetch-mode": "cors" }],
+    ["a subresource", { "sec-fetch-mode": "no-cors" }],
+    ["a prefetch", { "sec-fetch-mode": "navigate", "sec-purpose": "prefetch" }],
+    ["a prerender", { "sec-purpose": "prefetch;prerender" }],
+  ])("creates nothing for %s", async (_case, headers) => {
+    const response = await start(
+      get("/api/sign-in/yandex/start", headers),
+      context
+    );
+
+    expect(traceOf(response)).toEqual(NO_TRACE);
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(mocks.startSignIn).not.toHaveBeenCalled();
+  });
+
+  it("starts for a navigation", async () => {
+    await start(
+      get("/api/sign-in/yandex/start", { "sec-fetch-mode": "navigate" }),
+      context
+    );
+
+    expect(mocks.startSignIn).toHaveBeenCalledOnce();
+  });
+
   it("sets the browser cookie and a device cookie", async () => {
     const response = await start(get("/api/sign-in/yandex/start"), context);
 

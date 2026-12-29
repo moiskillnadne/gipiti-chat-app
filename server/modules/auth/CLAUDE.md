@@ -20,7 +20,10 @@
 - **An address from a service is not proven.** A known identity signs in; a free address makes an account without a password, unverified; an address that has an account, or none given, needs our 6-digit code (5 checks, 30 minutes, 5 letters an attempt, one a minute, limits per address and mailbox). The code and the address it was sent to are always written together. Before a right code nothing says whether a typed address has an account.
 - The session is opened by the `external-identity` Credentials provider on a one-time ticket (2 minutes, one UPDATE, only while the account's token version is the one it was made under). The ticket never reaches the browser.
 - Lock order: attempt row, account row, service account (advisory), sign-up locks.
-- A right code on an **unverified** account takes it over (`take-over-unverified-account.ts`): password, other identities, sessions and API keys end. A password reset deletes all identities; a plain change keeps them. A right code replaces the account's other identity of the same service.
+- A right code on an **unverified** account takes it over (`take-over-unverified-account.ts`): password, other identities, sessions, API keys and connected chat services (with their open consent screens and pending actions) end. **Chats, projects and memory stay: a decision that waits for the owner's confirmation.**
+- A code carries the token version of the account that had the address when it was mailed: after a reset or "log out everywhere", or if an account appeared since, it opens nothing. `updateUserPassword` takes `expectedTokenVersion`, so a password change in flight cannot undo either.
+- Fail-closed limits follow the address, the service account (10 letters, 20 checks a day) and the mailbox (5 letters and 10 checks an hour, 20 checks a day); a letter counts for the mailbox only once its code is reserved.
+- A password reset deletes all identities; a plain change keeps them. A right code replaces the account's other identity of the same service.
 - Linking from the account (`?purpose=link`) is bound to the session's token version at start and return. API v1 `me/signInMethods` lists and disconnects (never the last way in) and sets the first password on a mailed code. `changePassword` answers `no_password`, key creation `password_not_set`.
 
 ## Gotchas

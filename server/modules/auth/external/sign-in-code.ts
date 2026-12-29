@@ -1,7 +1,11 @@
 import { randomInt } from "node:crypto";
 
 import type { SignInAttempt } from "@/server/db/schema";
-import { checkSignInCodeSendRateLimit } from "@/server/http/rate-limit";
+import {
+  checkSignInCodeMailboxSendRateLimit,
+  checkSignInCodeSendRateLimit,
+  type RateLimitResult,
+} from "@/server/http/rate-limit";
 import {
   CODE_RESEND_COOLDOWN_MS,
   CODE_TTL_MS,
@@ -39,6 +43,16 @@ export const secondsUntilNextCode = (
   );
 };
 
+/** The key of the limits that follow one service account around. */
+export const serviceAccountOf = ({
+  provider,
+  providerUserId,
+}: Pick<SignInAttempt, "provider" | "providerUserId">): string | null =>
+  provider && providerUserId ? `${provider}:${providerUserId}` : null;
+
+const toRefusal = ({ isUnavailable }: RateLimitResult): SendSignInCodeResult =>
+  isUnavailable ? { status: "send_failed" } : { status: "too_many_letters" };
+
 /** Mails a new code to `email` and makes it the attempt's only one. */
 export const sendSignInCode = async ({
   attempt,
@@ -57,12 +71,12 @@ export const sendSignInCode = async ({
     return { status: "wait", resendInSeconds };
   }
 
-  const limit = await checkSignInCodeSendRateLimit({ email, ip });
-  if (limit.isUnavailable) {
-    return { status: "send_failed" };
-  }
-  if (!limit.success) {
-    return { status: "too_many_letters" };
+  const senderLimit = await checkSignInCodeSendRateLimit({
+    ip,
+    serviceAccount: serviceAccountOf(attempt),
+  });
+  if (!senderLimit.success) {
+    return toRefusal(senderLimit);
   }
 
   const code = randomInt(0, 10 ** CODE_DIGITS)
@@ -78,6 +92,15 @@ export const sendSignInCode = async ({
   // Another request got there first.
   if (!isReserved) {
     return { status: "wait", resendInSeconds: COOLDOWN_SECONDS };
+  }
+
+  // Counted only now: of parallel requests one gets this far, so they cannot
+  // use up the mailbox owner's hour.
+  const mailboxLimit = await checkSignInCodeMailboxSendRateLimit(email);
+  if (!mailboxLimit.success) {
+    await dropCode(attempt.id, codeHash);
+
+    return toRefusal(mailboxLimit);
   }
 
   // Loaded on first use: the mail client refuses to load without its key, and

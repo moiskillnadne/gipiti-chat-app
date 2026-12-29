@@ -31,7 +31,7 @@ export const requestPasswordCode = async ({
       })
       .from(user)
       .where(eq(user.id, userId))
-      .for("update");
+      .for("no key update");
     if (!account) {
       return { status: "no_account" } as const;
     }

@@ -74,13 +74,29 @@ const readLinkingSession = async (
   return isCurrent ? claims : null;
 };
 
+/**
+ * A request nobody made by following a link: a prefetch, a prerender, or a
+ * subresource. It must not write a row or replace the browser's cookie.
+ */
+const isSpeculative = (headers: Headers): boolean => {
+  const mode = headers.get("sec-fetch-mode");
+
+  return (
+    (mode !== null && mode !== "navigate") ||
+    (headers.get("sec-purpose")?.includes("prefetch") ?? false)
+  );
+};
+
 /** Sends the visitor to the service's consent screen. */
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ provider: string }> }
 ): Promise<NextResponse> {
   // Another site must not start a sign-in in this browser.
-  if (request.headers.get("sec-fetch-site") === "cross-site") {
+  if (
+    request.headers.get("sec-fetch-site") === "cross-site" ||
+    isSpeculative(request.headers)
+  ) {
     return redirectWithoutTrace("/login");
   }
   const provider = parseProviderId((await params).provider);
