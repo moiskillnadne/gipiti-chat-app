@@ -115,6 +115,7 @@ const VALID_BODY_BY_OPERATION: Record<string, unknown> = {
     currentPassword: "Str0ng!Passw0rd",
     newPassword: "An0ther!Passw0rd",
   },
+  "POST /journal": { sentAt: 0, events: [] },
   "PUT /me/quizzes/{quizKey}": { answers: { sphere: "it" } },
   "PUT /chats/{chatId}/messages/{messageId}/vote": { isUpvoted: true },
   "PATCH /chats/{chatId}": { projectId: null },

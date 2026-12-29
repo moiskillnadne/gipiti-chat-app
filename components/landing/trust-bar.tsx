@@ -85,7 +85,10 @@ const AnimatedCounter = ({
 };
 
 export const TrustBar = () => (
-  <section className="border-zinc-800/50 border-y bg-zinc-900/30 px-4 py-16">
+  <section
+    className="border-zinc-800/50 border-y bg-zinc-900/30 px-4 py-16"
+    data-section="trust_bar"
+  >
     <div className="mx-auto max-w-6xl">
       {/* Stats row: on phones the three items take their own width and wrap rather than
           squeeze «пользователей» into a third of 288px; sm+ keeps the equal grid */}

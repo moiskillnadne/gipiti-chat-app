@@ -3,7 +3,7 @@
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { ReactElement } from "react";
-import { maskInviteCode } from "@/client/shared/analytics/mask-invite-code";
+import { maskInviteCode } from "@/core/analytics/mask-invite-code";
 
 /** Both tools pass the address of the page; the invite code is taken out. */
 export const maskEventUrl = <TEvent extends { url: string }>(

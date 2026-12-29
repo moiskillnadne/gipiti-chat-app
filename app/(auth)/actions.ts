@@ -2,6 +2,10 @@
 
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
+import {
+  ANONYMOUS_ID_COOKIE_NAME,
+  parseAnonymousId,
+} from "@/lib/analytics/anonymous-id-cookie";
 import { DEVICE_COOKIE_NAME, parseDeviceId } from "@/lib/auth/device-cookie";
 import {
   parseReferralCode,
@@ -165,6 +169,9 @@ export const register = async (
       utm: utmData ?? undefined,
       geo: { ...geoHeaders, language },
       deviceId: parseDeviceId(cookieStore.get(DEVICE_COOKIE_NAME)?.value),
+      anonymousId: parseAnonymousId(
+        cookieStore.get(ANONYMOUS_ID_COOKIE_NAME)?.value
+      ),
       referralCode,
     });
 

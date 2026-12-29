@@ -2,6 +2,7 @@ import { apiModelsContract } from "@/server/api/v1/api-models/contract";
 import { authContract } from "@/server/api/v1/auth/contract";
 import { chatsContract } from "@/server/api/v1/chats/contract";
 import { configContract } from "@/server/api/v1/config/contract";
+import { journalContract } from "@/server/api/v1/journal/contract";
 import { meContract } from "@/server/api/v1/me/contract";
 import { memoryContract } from "@/server/api/v1/memory/contract";
 import { modelsContract } from "@/server/api/v1/models/contract";
@@ -32,6 +33,7 @@ export const v1Contract = {
   paymentIntents: paymentIntentsContract,
   me: meContract,
   auth: authContract,
+  journal: journalContract,
 };
 
 export const V1_PREFIX = "/api/v1";

@@ -53,6 +53,21 @@ vi.mock("@/server/modules/voice/queries/delete-old-voice-sessions", () => ({
   deleteVoiceSessionsCreatedBefore: deleteVoiceSessionsMock,
 }));
 
+// Deleting old analytics events has its own integration test.
+const { cleanupAnalyticsEventsMock } = vi.hoisted(() => ({
+  cleanupAnalyticsEventsMock: vi.fn(),
+}));
+vi.mock("@/server/modules/analytics/cleanup-analytics-events", () => ({
+  cleanupAnalyticsEvents: cleanupAnalyticsEventsMock,
+}));
+
+const { checkAnalyticsVolumeMock } = vi.hoisted(() => ({
+  checkAnalyticsVolumeMock: vi.fn(),
+}));
+vi.mock("@/server/modules/analytics/check-analytics-volume", () => ({
+  checkAnalyticsVolume: checkAnalyticsVolumeMock,
+}));
+
 // Minimal Drizzle stand-in: `update().set().where().returning()` resolves to
 // the rows the UPDATE would return, `delete().where().returning()` to the rows
 // the DELETE would return. Which rows match is covered by the integration test.
@@ -127,6 +142,8 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
       .mockReset()
       .mockResolvedValue({ deleted: 6, skipped: 1 });
     deleteVoiceSessionsMock.mockReset().mockResolvedValue(7);
+    cleanupAnalyticsEventsMock.mockReset().mockResolvedValue(8);
+    checkAnalyticsVolumeMock.mockReset().mockResolvedValue(9);
     envState.isProductionDeployment = true;
     deleteQueuedBlobsMock.mockReset().mockResolvedValue(NO_DELETIONS);
   });
@@ -228,6 +245,8 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
       deletedUploads: 6,
       skippedUploads: 1,
       deletedVoiceSessions: 7,
+      deletedAnalyticsEvents: 8,
+      analyticsEventsLastDay: 9,
       deletedFiles: 0,
       failedFileDeletions: 0,
       timestamp: expect.any(String),
@@ -281,6 +300,21 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
       expect.stringContaining("Upload cleanup failed"),
       expect.any(Error)
     );
+  });
+
+  it("counts a failed analytics cleanup and still reports the rest", async () => {
+    // Arrange
+    cleanupAnalyticsEventsMock.mockRejectedValue(new Error("db down"));
+
+    // Act
+    const response = await callCron(`Bearer ${CRON_SECRET}`);
+
+    // Assert
+    expect(await response.json()).toMatchObject({
+      deletedAnalyticsEvents: null,
+      deletedVoiceSessions: 7,
+      failedCount: 1,
+    });
   });
 
   it("uses one UPDATE and one DELETE however many intents match", async () => {

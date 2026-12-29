@@ -1,11 +1,20 @@
+import { maskInviteCode } from "@/core/analytics/mask-invite-code";
 import { UTM_COOKIE_NAME } from "@/lib/utm/constants";
-import { maskInviteCode } from "./mask-invite-code";
-import type { AnalyticsEnvironment, AnalyticsUtm } from "./types";
+import { createSessionReader } from "./session";
+import type {
+  AnalyticsEnvironment,
+  AnalyticsUtm,
+  ReadEnvironmentOptions,
+} from "./types";
 
 const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
 
+// UTM values are free text from the query string: one that looks like an email
+// address is dropped.
 const asNullableString = (value: unknown): string | null =>
-  typeof value === "string" && value.length > 0 ? value : null;
+  typeof value === "string" && value.length > 0 && !value.includes("@")
+    ? value
+    : null;
 
 /**
  * First-touch UTM from the `utm_params` cookie that `UtmCapture` writes:
@@ -52,13 +61,39 @@ const readViewport = (): AnalyticsEnvironment["viewport"] => {
   return window.matchMedia(MOBILE_MEDIA_QUERY).matches ? "mobile" : "desktop";
 };
 
-export const readBrowserEnvironment = (): AnalyticsEnvironment => {
+const readSession = createSessionReader({
+  getStorage: () => window.sessionStorage,
+  now: () => Date.now(),
+  createId: () => crypto.randomUUID(),
+  readReferrer: () => document.referrer,
+  readHost: () => window.location.host,
+  readNavigationType: () => {
+    const [entry] = performance.getEntriesByType("navigation");
+
+    return entry && "type" in entry ? String(entry.type) : null;
+  },
+});
+
+export const readBrowserEnvironment = ({
+  isLookBack = false,
+}: ReadEnvironmentOptions = {}): AnalyticsEnvironment => {
   if (typeof window === "undefined") {
-    return { path: null, buildId: null, viewport: null, utm: null };
+    return {
+      path: null,
+      buildId: null,
+      viewport: null,
+      utm: null,
+      sessionId: null,
+      entryPath: null,
+      referrerHost: null,
+    };
   }
 
+  const path = maskInviteCode(window.location.pathname);
+
   return {
-    path: maskInviteCode(window.location.pathname),
+    ...readSession(path, { isLookBack }),
+    path,
     buildId: process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? null,
     viewport: readViewport(),
     utm: parseUtmCookie(document.cookie),

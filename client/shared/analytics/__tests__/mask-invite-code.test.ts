@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createAnalytics } from "@/client/shared/analytics/create-analytics";
-import { maskInviteCode } from "@/client/shared/analytics/mask-invite-code";
 import type { PageView } from "@/client/shared/analytics/types";
+import { maskInviteCode } from "@/core/analytics/mask-invite-code";
 
 describe("maskInviteCode", () => {
   it.each([
@@ -25,6 +25,9 @@ describe("maskInviteCode", () => {
         buildId: null,
         viewport: null,
         utm: null,
+        sessionId: null,
+        entryPath: null,
+        referrerHost: null,
       }),
       createId: () => "id",
       now: () => 0,

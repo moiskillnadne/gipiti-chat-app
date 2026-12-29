@@ -7,6 +7,23 @@ import {
 const SNAKE_CASE_PATTERN = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/;
 
 const validSamples = {
+  page_viewed: {},
+  experiment_viewed: {
+    experiment: "new_landing",
+    variant: "new",
+    isForced: false,
+  },
+  section_viewed: { page: "home", section: "pricing" },
+  page_engaged: {
+    viewId: "3f0c1b7e-7c0a-4a52-9d1b-1d2a3b4c5d6e",
+    scrollPercent: 75,
+    activeSeconds: 42,
+  },
+  landing_prompt_submitted: { task: "text", isEdited: true },
+  landing_example_used: { example: "coursework" },
+  landing_calculator_used: {},
+  faq_opened: { page: "home", question: "payment" },
+  signup_started: {},
   account_section_opened: { section: "spending" },
   integration_requested: {},
   referral_link_copied: {},

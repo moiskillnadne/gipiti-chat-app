@@ -45,7 +45,7 @@ const painPoints: PainPoint[] = [
 ];
 
 export const PainPointsSection = () => (
-  <section className="px-4 py-20">
+  <section className="px-4 py-20" data-section="pain_points">
     {/* Red gradient divider */}
     <div className="mx-auto mb-16 h-px max-w-6xl bg-gradient-to-r from-transparent via-red-500/50 to-transparent" />
 

@@ -99,6 +99,9 @@ const insertUser = async (
         emailCanonical,
         signupIpKey: signals.ipKey,
         signupDeviceId: signals.deviceId,
+        ...(signals.anonymousId !== undefined && {
+          signupAnonymousId: signals.anonymousId,
+        }),
         signupBonusWithheldReason: bonusWithheldReason,
       })
       .returning();

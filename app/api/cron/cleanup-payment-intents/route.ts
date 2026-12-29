@@ -4,6 +4,8 @@ import { withCron } from "@/server/cron/with-cron";
 import { db } from "@/server/db/connection";
 import { paymentIntent } from "@/server/db/schema";
 import { isProductionDeployment } from "@/server/env";
+import { checkAnalyticsVolume } from "@/server/modules/analytics/check-analytics-volume";
+import { cleanupAnalyticsEvents } from "@/server/modules/analytics/cleanup-analytics-events";
 import {
   type DeletedAuthRecords,
   deleteDeadAuthRecords,
@@ -198,6 +200,40 @@ const deleteOldVoiceSessionsSafely = async (
   }
 };
 
+/**
+ * Deletes analytics events older than 12 months. Reports its own failure and
+ * answers null.
+ */
+const cleanupAnalyticsEventsSafely = async (
+  now: Date
+): Promise<number | null> => {
+  try {
+    const deleted = await cleanupAnalyticsEvents(now);
+
+    console.log(`${LOG_PREFIX} Deleted ${deleted} old analytics events`);
+
+    return deleted;
+  } catch (error) {
+    console.error(`${LOG_PREFIX} Analytics event cleanup failed:`, error);
+    return null;
+  }
+};
+
+/**
+ * Counts the analytics events of the last day and alerts on a flood. Reports
+ * its own failure and answers null.
+ */
+const checkAnalyticsVolumeSafely = async (
+  now: Date
+): Promise<number | null> => {
+  try {
+    return await checkAnalyticsVolume(now);
+  } catch (error) {
+    console.error(`${LOG_PREFIX} Analytics volume check failed:`, error);
+    return null;
+  }
+};
+
 const cleanupPaymentIntents = async (): Promise<object> => {
   const now = new Date();
 
@@ -207,10 +243,17 @@ const cleanupPaymentIntents = async (): Promise<object> => {
   const staleUploads = await cleanupStaleUploadsSafely(now);
   const deletedVoiceSessions = await deleteOldVoiceSessionsSafely(now);
   const queuedBlobs = await deleteQueuedBlobsSafely(now);
+  const deletedAnalyticsEvents = await cleanupAnalyticsEventsSafely(now);
+  const analyticsEventsLastDay = await checkAnalyticsVolumeSafely(now);
   const failedCount =
-    [deletedAuthRecords, staleUploads, deletedVoiceSessions].filter(
-      (result) => result === null
-    ).length + countAlertableDeletions(queuedBlobs);
+    [
+      deletedAuthRecords,
+      staleUploads,
+      deletedVoiceSessions,
+      deletedAnalyticsEvents,
+      analyticsEventsLastDay,
+    ].filter((result) => result === null).length +
+    countAlertableDeletions(queuedBlobs);
 
   console.log(
     `${LOG_PREFIX} Marked ${expired} overdue pending intents as expired, deleted ${deleted} unpaid expired or failed intents older than ${UNPAID_INTENT_RETENTION_DAYS} days`
@@ -224,6 +267,8 @@ const cleanupPaymentIntents = async (): Promise<object> => {
     deletedUploads: staleUploads?.deleted ?? null,
     skippedUploads: staleUploads?.skipped ?? null,
     deletedVoiceSessions,
+    deletedAnalyticsEvents,
+    analyticsEventsLastDay,
     deletedFiles: queuedBlobs?.deletedCount ?? null,
     failedFileDeletions: queuedBlobs?.failedCount ?? null,
     ...(failedCount > 0 ? { failedCount } : {}),
@@ -254,6 +299,9 @@ const cleanupPaymentIntents = async (): Promise<object> => {
  *
  * Fifth: the files of deleted chats, messages, projects and project files are
  * taken from the `BlobDeletion` queue (`deleteQueuedBlobs`).
+ *
+ * Sixth: analytics events older than 12 months are deleted in batches, and an
+ * ops alert is raised when the last 24 hours brought more than 200 000.
  */
 export const GET = withCron({
   name: "cleanup-payment-intents",

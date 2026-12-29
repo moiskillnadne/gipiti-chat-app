@@ -62,7 +62,7 @@ export const FaqSection = () => {
   };
 
   return (
-    <section className="px-4 py-20" id="faq">
+    <section className="px-4 py-20" data-section="faq" id="faq">
       <div className="mx-auto max-w-3xl">
         <FadeIn>
           <h2 className="mb-12 text-center font-bold text-3xl text-white md:text-4xl">

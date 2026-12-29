@@ -24,7 +24,7 @@ const benefitIcons: Record<HomeBenefitIcon, ElementType> = {
 };
 
 export const BenefitsSection = () => (
-  <section className="px-4 py-20">
+  <section className="px-4 py-20" data-section="benefits">
     {/* Green gradient divider */}
     <div className="mx-auto mb-16 h-px max-w-6xl bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent" />
 

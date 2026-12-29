@@ -51,10 +51,16 @@ const readAnalyticsLog = (page: Page): Promise<LoggedEntry[]> =>
     ANALYTICS_STORAGE_KEY
   );
 
+// How far and how long pages were read depends on timing, not on the funnel.
+const PASSIVE_EVENTS = new Set(["page_engaged", "section_viewed"]);
+
+const getFunnelEntries = (log: LoggedEntry[]): LoggedEntry[] =>
+  log.filter(
+    (entry) => entry.type === "track" && !PASSIVE_EVENTS.has(entry.name ?? "")
+  );
+
 const getTrackNames = (log: LoggedEntry[]): string[] =>
-  log
-    .filter((entry) => entry.type === "track")
-    .map((entry) => entry.name ?? "");
+  getFunnelEntries(log).map((entry) => entry.name ?? "");
 
 const buildAnswerBody = (): string => {
   const chunks = [
@@ -128,10 +134,11 @@ test.describe("Funnel analytics", () => {
       .toContain("message_sent");
 
     const log = await readAnalyticsLog(page);
-    const trackedEntries = log.filter((entry) => entry.type === "track");
+    const trackedEntries = getFunnelEntries(log);
 
     expect(getTrackNames(log)).toEqual([
       "signup_cta_clicked",
+      "signup_started",
       "signup_completed",
       "message_sent",
     ]);
@@ -140,7 +147,7 @@ test.describe("Funnel analytics", () => {
         analyticsEventSchemas[entry.name as keyof typeof analyticsEventSchemas];
       expect(schema.safeParse(entry.props).success).toBe(true);
     }
-    expect(trackedEntries[2].props).toMatchObject({
+    expect(trackedEntries[3].props).toMatchObject({
       isFirstInChat: true,
       hasAttachments: false,
     });

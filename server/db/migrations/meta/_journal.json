@@ -526,6 +526,13 @@
       "when": 1798454837000,
       "tag": "0074_referral",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798454897000,
+      "tag": "0075_analytics_event",
+      "breakpoints": true
     }
   ]
 }

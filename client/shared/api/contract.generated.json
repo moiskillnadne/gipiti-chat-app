@@ -806,6 +806,18 @@
           }
         }
       }
+    },
+    "journal": {
+      "write": {
+        "~orpc": {
+          "errorMap": {},
+          "meta": {},
+          "route": {
+            "method": "POST",
+            "path": "/journal"
+          }
+        }
+      }
     }
   }
 }

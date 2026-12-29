@@ -17,4 +17,7 @@ export const createDebugSink = (): AnalyticsSink => ({
   identify: (identity) => {
     getLog()?.push({ type: "identify", ...identity });
   },
+  experiment: (name, variant) => {
+    getLog()?.push({ type: "experiment", name, variant });
+  },
 });

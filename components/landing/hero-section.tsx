@@ -24,7 +24,10 @@ export const HeroSection = () => {
   preload(HERO_POSTER_SRC, { as: "image", fetchPriority: "high" });
 
   return (
-    <section className="relative overflow-hidden px-4 pt-32 pb-20">
+    <section
+      className="relative overflow-hidden px-4 pt-32 pb-20"
+      data-section="hero"
+    >
       <HeroVideo />
 
       {/* Dark overlay for readability */}

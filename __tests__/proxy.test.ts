@@ -16,6 +16,8 @@ vi.mock("@/server/modules/auth/token-version", () => ({
   isSessionVersionCurrent: vi.fn(),
 }));
 
+const NEW_ID_COOKIE_PATTERN =
+  /^gipiti_aid=[0-9a-f-]{36};.*Max-Age=34560000.*Secure.*HttpOnly.*SameSite=lax/i;
 const ORIGIN = "https://gipiti.test";
 // Outside local development the session cookie carries the secure prefix.
 const SESSION_COOKIE = "__Secure-authjs.session-token";
@@ -243,5 +245,69 @@ describe("proxy on an invite link", () => {
 
     // Assert
     expect(referralCookieOf(response)).toBeUndefined();
+  });
+});
+
+describe("proxy and the anonymous analytics id", () => {
+  const ANONYMOUS_ID = "3f0c1b7e-7c0a-4a52-9d1b-1d2a3b4c5d6e";
+
+  const navigate = (
+    path: string,
+    { cookie, accept = "text/html,*/*", method = "GET" } = {} as {
+      cookie?: string;
+      accept?: string;
+      method?: string;
+    }
+  ): NextRequest =>
+    new NextRequest(`${ORIGIN}${path}`, {
+      method,
+      headers: { accept, ...(cookie && { cookie }) },
+    });
+
+  const anonymousCookieOf = (response: Response): string | undefined =>
+    response.headers
+      .getSetCookie()
+      .find((cookie) => cookie.startsWith("gipiti_aid="));
+
+  beforeEach(() => {
+    vi.mocked(getToken).mockResolvedValue(null);
+  });
+
+  it.each(["/", "/models", "/register", "/i/0123456789"])(
+    "gives a visitor of %s a readable-by-server-only id",
+    async (path) => {
+      const response = await proxy(navigate(path));
+
+      expect(anonymousCookieOf(response)).toMatch(NEW_ID_COOKIE_PATTERN);
+    }
+  );
+
+  it("sets it on a redirect too", async () => {
+    const response = await proxy(navigate("/chat"));
+
+    expect(redirectTargetOf(response)).toBe("/login");
+    expect(anonymousCookieOf(response)).toBeDefined();
+  });
+
+  it("keeps a valid id and replaces a malformed one", async () => {
+    const kept = await proxy(
+      navigate("/", { cookie: `gipiti_aid=${ANONYMOUS_ID}` })
+    );
+    const replaced = await proxy(navigate("/", { cookie: "gipiti_aid=junk" }));
+
+    expect(anonymousCookieOf(kept)).toBeUndefined();
+    expect(anonymousCookieOf(replaced)).toBeDefined();
+  });
+
+  it.each([
+    ["a Markdown request", "/", { accept: "text/markdown, text/html" }],
+    ["a fetch", "/", { accept: "*/*" }],
+    ["a POST", "/register", { method: "POST" }],
+    ["machine metadata", "/.well-known/api-catalog", {}],
+    ["the ping", "/ping", {}],
+  ])("gives none to %s", async (_label, path, options) => {
+    const response = await proxy(navigate(path, options));
+
+    expect(anonymousCookieOf(response)).toBeUndefined();
   });
 });

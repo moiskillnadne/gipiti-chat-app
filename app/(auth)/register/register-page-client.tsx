@@ -51,6 +51,15 @@ export function RegisterPageClient() {
 
   const { update: updateSession } = useSession();
 
+  const hasStartedSignup = useRef(false);
+
+  const handleInput = (): void => {
+    if (!hasStartedSignup.current) {
+      hasStartedSignup.current = true;
+      track("signup_started", {});
+    }
+  };
+
   // Each submission yields a new state object; the ref keeps a re-run of the
   // effect (Strict Mode, re-render) from reporting the same result twice.
   const lastTrackedState = useRef<RegisterActionState | null>(null);
@@ -88,6 +97,7 @@ export function RegisterPageClient() {
         action={formAction}
         errorControls={errorControls}
         mode="register"
+        onInput={handleInput}
       >
         <input name="language" type="hidden" value={browserLanguage} />
         <SubmitButton isSuccessful={isSuccessful}>
