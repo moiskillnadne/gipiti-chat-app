@@ -75,9 +75,11 @@ export const changePassword = async ({
     hashedPassword: generateHashedPassword(newPassword),
     // A plain change by the signed-in owner leaves API keys alone.
     shouldKeepApiKeys: true,
+    expectedTokenVersion: authentication.account.tokenVersion,
   });
 
-  // The account was deleted while its password was being checked.
+  // The account was deleted, or its sessions ended (a reset, a takeover),
+  // while its password was being checked.
   if (!updatedUser) {
     return { status: "invalid_credentials" };
   }

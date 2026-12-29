@@ -28,12 +28,14 @@ export const PASSWORD_CHANGED_REVOCATION_REASON = "password_changed";
  * The caller passes the returned `tokenVersion` on to `rememberTokenVersion`,
  * so that the cache learns the new number at once.
  *
- * @returns the updated row; empty when no account has this id
+ * @returns the updated row; empty when no account has this id, or its token
+ * version is not `expectedTokenVersion`
  */
 export async function updateUserPassword({
   userId,
   hashedPassword,
   shouldKeepApiKeys = false,
+  expectedTokenVersion,
 }: {
   userId: string;
   hashedPassword: string;
@@ -45,6 +47,12 @@ export async function updateUserPassword({
    * field, is pinned by `tests/characterization/auth-actions.test.ts`.
    */
   shouldKeepApiKeys?: boolean;
+  /**
+   * The token version the caller's proof was read under. When the account has
+   * moved on (a reset, a takeover), nothing is written: a change in flight
+   * must not put the earlier holder's password back.
+   */
+  expectedTokenVersion?: number;
 }): Promise<User[]> {
   try {
     return await db.transaction(async (tx) => {
@@ -59,8 +67,19 @@ export async function updateUserPassword({
           tokenVersion: sql`${user.tokenVersion} + 1`,
           updatedAt: now,
         })
-        .where(eq(user.id, userId))
+        .where(
+          and(
+            eq(user.id, userId),
+            expectedTokenVersion === undefined
+              ? undefined
+              : eq(user.tokenVersion, expectedTokenVersion)
+          )
+        )
         .returning();
+      // Nothing was written, so nothing of the account's is ended either.
+      if (updatedUsers.length === 0) {
+        return updatedUsers;
+      }
 
       await tx
         .update(authSession)

@@ -85,6 +85,7 @@ describe("changePassword", () => {
       userId: USER_ID,
       hashedPassword: HASHED_NEW_PASSWORD,
       shouldKeepApiKeys: true,
+      expectedTokenVersion: OLD_TOKEN_VERSION,
     });
     expect(result).toEqual({
       status: "password_changed",
