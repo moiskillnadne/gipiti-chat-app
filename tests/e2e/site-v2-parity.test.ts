@@ -1,7 +1,25 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { expect, test } from "@playwright/test";
 import { READY_SITE_PAGES } from "@/lib/experiments/ready-site-pages";
 import { buildModelSlugParams } from "@/lib/marketing/models-metadata";
 import { expectSiteParity, type ParityPage } from "./helpers/site-parity";
+
+const BLOG_DIR = "content/blog";
+const FRONTMATTER_SLUG = /^slug:\s*["']?([a-z0-9-]+)/m;
+const DRAFT = /^published:\s*false/m;
+
+/** The articles the site shows, read as `lib/blog/posts.ts` names them. */
+const publishedSlugs = (): string[] =>
+  readdirSync(BLOG_DIR)
+    .filter((name) => name.endsWith(".md"))
+    .flatMap((name) => {
+      const text = readFileSync(join(BLOG_DIR, name), "utf8");
+      const slug = FRONTMATTER_SLUG.exec(text)?.[1] ?? name.slice(0, -3);
+
+      return DRAFT.test(text) ? [] : [slug];
+    });
 
 // One line per page of `READY_SITE_PAGES`.
 const PARITY_PAGES: ParityPage[] = [
@@ -20,10 +38,10 @@ const PARITY_PAGES: ParityPage[] = [
   })),
   // Blog
   { page: "/blog", path: "/blog" },
-  {
+  ...publishedSlugs().map((slug) => ({
     page: "/blog/[slug]",
-    path: "/blog/neiroset-dlya-referatov-i-kursovyh-kak-napisat-rabotu-na-otlichno-i-proiti-antip",
-  },
+    path: `/blog/${slug}`,
+  })),
   // Developers
   { page: "/developers", path: "/developers" },
   { page: "/developers/docs", path: "/developers/docs" },
