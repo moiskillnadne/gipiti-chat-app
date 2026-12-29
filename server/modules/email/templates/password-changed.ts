@@ -3,6 +3,7 @@ import { emailConfig } from "@/server/integrations/resend/client";
 type PasswordChangedEmailProps = {
   timestamp: Date;
   resetUrl: string;
+  hasDisconnectedServices?: boolean;
 };
 
 const content = {
@@ -10,6 +11,8 @@ const content = {
   greeting: "Здравствуйте,",
   confirmationText:
     "Это письмо подтверждает, что ваш пароль был успешно изменен.",
+  servicesText:
+    "Вход через подключённые сервисы отключён: подключить их снова можно в разделе «Вход и данные».",
   timestampLabel: "Изменено:",
   securityWarning:
     "Если вы не вносили это изменение, ваша учетная запись может быть скомпрометирована. Пожалуйста, немедленно сбросьте пароль и свяжитесь с нашей службой поддержки.",
@@ -32,6 +35,7 @@ function formatTimestamp(timestamp: Date): string {
 export function getPasswordChangedEmailHtml({
   timestamp,
   resetUrl,
+  hasDisconnectedServices = false,
 }: PasswordChangedEmailProps): string {
   const formattedTimestamp = formatTimestamp(timestamp);
 
@@ -70,6 +74,7 @@ export function getPasswordChangedEmailHtml({
               <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #4a4a4a;">
                 ${content.confirmationText}
               </p>
+              ${hasDisconnectedServices ? `<p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #4a4a4a;">${content.servicesText}</p>` : ""}
 
               <!-- Timestamp -->
               <div style="margin: 24px 0; padding: 16px; background-color: #f0fdf4; border-left: 4px solid #10b981; border-radius: 4px;">
@@ -122,6 +127,7 @@ export function getPasswordChangedEmailHtml({
 export function getPasswordChangedEmailText({
   timestamp,
   resetUrl,
+  hasDisconnectedServices = false,
 }: PasswordChangedEmailProps): string {
   const formattedTimestamp = formatTimestamp(timestamp);
 
@@ -130,7 +136,7 @@ ${content.subject}
 
 ${content.greeting}
 
-${content.confirmationText}
+${content.confirmationText}${hasDisconnectedServices ? `\n\n${content.servicesText}` : ""}
 
 ${content.timestampLabel} ${formattedTimestamp}
 

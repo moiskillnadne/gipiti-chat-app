@@ -2,6 +2,7 @@ import { and, desc, eq, gt } from "drizzle-orm";
 
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { type SignInAttempt, signInAttempt } from "@/server/db/schema";
+import { MAX_CODES_PER_ATTEMPT } from "@/server/modules/auth/external/attempt-policy";
 
 const isLiveOf = (userId: string, accountTokenVersion: number, now: Date) =>
   and(
@@ -28,7 +29,9 @@ export const findPasswordAttempt = async (
 
 /**
  * The attempt the account's codes for a first password live on: the live one,
- * kept alive, or a new one. Call it under a lock on the account's row.
+ * kept alive while it has letters left, or a new one. One that has used its
+ * letters is left to expire, or asking again would keep it for ever and no
+ * code would ever come. Call it under a lock on the account's row.
  */
 export const openPasswordAttempt = async (
   executor: DatabaseExecutor,
@@ -39,6 +42,9 @@ export const openPasswordAttempt = async (
   }: { userId: string; accountTokenVersion: number; expiresAt: Date }
 ): Promise<SignInAttempt> => {
   const live = await findPasswordAttempt(userId, accountTokenVersion, executor);
+  if (live && live.codesSent >= MAX_CODES_PER_ATTEMPT) {
+    return live;
+  }
   const [attempt] = live
     ? await executor
         .update(signInAttempt)

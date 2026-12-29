@@ -41,9 +41,12 @@ export const resolveReturn = async (
   },
   resolutionsLeft = MAX_RESOLUTIONS
 ): Promise<ReturnResolution> => {
-  const owner = await findIdentityOwner(key);
   const email = attempt.providerEmail;
-  const account = !owner && email ? await getUserByEmail(email) : null;
+  // The account first, the identity second: both are written in one
+  // transaction, so a parallel return that commits in between shows its
+  // identity. In the other order it would look like someone else's account.
+  const account = email ? await getUserByEmail(email) : null;
+  const owner = await findIdentityOwner(key);
   const returnCase = decideReturnCase({
     hasIdentity: owner !== null,
     hasEmail: email !== null,

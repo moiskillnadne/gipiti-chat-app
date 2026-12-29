@@ -83,6 +83,16 @@ const refused = (
 ): CallbackResult =>
   purpose === "link" ? settled({ status: "link_failed", code }) : failed(code);
 
+/**
+ * A return that belongs to no live attempt. A signed-in person is told on
+ * «Вход и данные»: from `/login` the proxy would send them to the chat without
+ * a word.
+ */
+const expired = (session: SessionClaims | null): CallbackResult =>
+  session
+    ? settled({ status: "link_failed", code: "expired" })
+    : failed("expired");
+
 const isTooLong = (value: string | null, limit: number): boolean =>
   value !== null && value.length > limit;
 
@@ -104,7 +114,7 @@ export const finishCallback = async ({
     return failed("unavailable");
   }
   if (!(isSecretShaped(state) && isSecretShaped(browserSecret))) {
-    return failed("expired");
+    return expired(session);
   }
 
   const stateHash = hashToken(state);
@@ -117,7 +127,7 @@ export const finishCallback = async ({
     now: new Date(),
   });
   if (!attempt || attempt.purpose === "set_password") {
-    return failed("expired");
+    return expired(session);
   }
 
   if (error && !DECLINED_ERRORS.has(error)) {

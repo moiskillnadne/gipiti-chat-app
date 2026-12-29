@@ -214,6 +214,25 @@ describe("callback", () => {
 });
 
 describe("callback of a link", () => {
+  it("keeps the browser cookie on a stray return of a signed-in person", async () => {
+    mocks.finishCallback.mockResolvedValue({
+      status: "link_failed",
+      code: "expired",
+      returnTo: null,
+      browserSecret: null,
+    });
+
+    const response = await callback(
+      get("/api/sign-in/yandex/callback"),
+      context
+    );
+
+    expect(response.headers.get("location")).toBe(
+      "https://gipiti.ru/account/security?failed=expired&via=yandex"
+    );
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
   it.each([
     [{ status: "linked" }, "linked=yandex"],
     [{ status: "link_failed", code: "taken" }, "failed=taken&via=yandex"],

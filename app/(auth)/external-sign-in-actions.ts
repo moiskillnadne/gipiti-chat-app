@@ -88,12 +88,20 @@ export const loadExternalSignInStep = async (): Promise<SignInStep> => {
 const sendTo = async (
   found: StepAttempt,
   email: string
-): Promise<SendSignInCodeResult> =>
-  await sendSignInCode({
+): Promise<SendSignInCodeResult> => {
+  const result = await sendSignInCode({
     attempt: found.attempt,
     email,
     ip: getClientIp(await headers()),
   });
+  const secret = await readBrowserSecret();
+  // The code may outlive the cookie set on the way back from the service.
+  if (result.status === "sent" && secret) {
+    (await cookies()).set(BROWSER_COOKIE_NAME, secret, BROWSER_COOKIE_OPTIONS);
+  }
+
+  return result;
+};
 
 /** For the page that asks the address because the service gave none. */
 export const submitSignInEmail = async (input: {

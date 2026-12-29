@@ -6,6 +6,7 @@ import {
   submitExternalSignInCode,
   submitSignInEmail,
 } from "@/app/(auth)/external-sign-in-actions";
+import { BROWSER_COOKIE_NAME } from "@/server/modules/auth/external/browser-cookie";
 
 const mocks = vi.hoisted(() => ({
   findStepAttempt: vi.fn(),
@@ -73,6 +74,16 @@ describe("submitSignInEmail", () => {
 
     expect(mocks.sendSignInCode).toHaveBeenCalledWith(
       expect.objectContaining({ email: "ivan@mail.ru" })
+    );
+  });
+
+  it("renews the browser cookie, so that it lasts as long as the code", async () => {
+    await submitSignInEmail({ email: "ivan@mail.ru" });
+
+    expect(mocks.setCookie).toHaveBeenCalledWith(
+      BROWSER_COOKIE_NAME,
+      "secret",
+      expect.objectContaining({ httpOnly: true, maxAge: 3600 })
     );
   });
 

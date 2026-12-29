@@ -11,7 +11,7 @@ import {
 } from "vitest";
 
 import { db } from "@/server/db/connection";
-import { authSession } from "@/server/db/schema";
+import { authSession, signInAttempt } from "@/server/db/schema";
 import { disconnectService } from "@/server/modules/auth/external/account/disconnect-service";
 import { requestPasswordCode } from "@/server/modules/auth/external/account/request-password-code";
 import { setFirstPassword } from "@/server/modules/auth/external/account/set-first-password";
@@ -27,6 +27,7 @@ import {
   settleWithinDeadline,
 } from "@/tests/integration/helpers";
 import {
+  passCooldown,
   readAccount,
   readIdentities,
   seedAccount,
@@ -35,6 +36,10 @@ import {
 } from "./sign-in-scenarios";
 
 const DEADLINE_MS = 20_000;
+
+// Above the deadline, so that hung work is reported as such and not as a slow
+// test (vitest's own limit is 5 s).
+vi.setConfig({ testTimeout: DEADLINE_MS + 10_000 });
 const PASSWORD = "Str0ng!Passw0rd";
 
 const seedServiceAccount = async (
@@ -163,5 +168,37 @@ describe("the first password", () => {
     expect(await set(account.id, mail.codes[0])).toEqual({
       status: "too_many_attempts",
     });
+  });
+
+  it("gives a new code an hour after the last letter, however often asked", async () => {
+    const mail = stubMail();
+    const account = await seedServiceAccount(["yandex"]);
+    const ask = async () =>
+      await requestPasswordCode({ userId: account.id, ip: null });
+    const attemptOf = async () => {
+      const [row] = await db
+        .select()
+        .from(signInAttempt)
+        .where(eq(signInAttempt.userId, account.id));
+
+      return row;
+    };
+    for (let letter = 0; letter < 5; letter += 1) {
+      await ask();
+      await passCooldown((await attemptOf()).id);
+    }
+    const spent = await attemptOf();
+
+    expect(await ask()).not.toMatchObject({ status: "sent" });
+    expect((await attemptOf()).expiresAt).toEqual(spent.expiresAt);
+
+    // The hour passes.
+    await db
+      .update(signInAttempt)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(signInAttempt.id, spent.id));
+
+    expect(await ask()).toMatchObject({ status: "sent" });
+    expect(mail.codes).toHaveLength(6);
   });
 });

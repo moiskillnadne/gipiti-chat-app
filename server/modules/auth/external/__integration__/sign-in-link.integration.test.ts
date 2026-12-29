@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { db } from "@/server/db/connection";
 import { signInAttempt, user } from "@/server/db/schema";
@@ -9,9 +17,18 @@ import {
   closeDatabaseConnection,
   settleWithinDeadline,
 } from "@/tests/integration/helpers";
-import { readIdentities, seedAccount, uniqueEmail } from "./sign-in-scenarios";
+import {
+  readIdentities,
+  seedAccount,
+  stubMail,
+  uniqueEmail,
+} from "./sign-in-scenarios";
 
 const DEADLINE_MS = 20_000;
+
+// Above the deadline, so that hung work is reported as such and not as a slow
+// test (vitest's own limit is 5 s).
+vi.setConfig({ testTimeout: DEADLINE_MS + 10_000 });
 const HOUR_MS = 60 * 60 * 1000;
 
 const seedLink = async (userId: string, accountTokenVersion: number) => {
@@ -42,6 +59,12 @@ const link = async (userId: string, key = newKey(), version = 0) =>
 const newAccount = async () =>
   await seedAccount({ email: uniqueEmail(), password: "hash" });
 
+let mail: ReturnType<typeof stubMail>;
+
+beforeEach(() => {
+  mail = stubMail();
+});
+afterEach(() => vi.restoreAllMocks());
 afterAll(closeDatabaseConnection);
 
 describe("linkService", () => {
@@ -52,6 +75,7 @@ describe("linkService", () => {
     expect(await link(account.id, key)).toEqual({ status: "linked" });
     expect(await link(account.id, key)).toEqual({ status: "linked" });
     expect(await readIdentities(account.id)).toHaveLength(1);
+    expect(mail.subjects).toEqual(["К аккаунту GIPITI подключён Яндекс ID"]);
   });
 
   it("refuses a service account of someone else, and a second of one service", async () => {

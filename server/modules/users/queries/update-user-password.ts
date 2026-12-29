@@ -12,7 +12,7 @@ export const PASSWORD_CHANGED_REVOCATION_REASON = "password_changed";
  * Sets a new password and ends every session of the account, in one
  * transaction:
  *
- * - the password is stored and a pending reset token is spent;
+ * - the password is stored;
  * - `token_version` goes up by one, which ends the web cookies and the API
  *   access tokens issued so far;
  * - the account's API sessions are revoked, so their refresh tokens stop
@@ -20,7 +20,9 @@ export const PASSWORD_CHANGED_REVOCATION_REASON = "password_changed";
  *
  * - unless `shouldKeepApiKeys` is set, every API key of the account is
  *   revoked too (reason `password_reset`), and every linked sign-in service is
- *   disconnected: whoever took the mailbox first may have left one.
+ *   disconnected: whoever took the mailbox first may have left one. So is a
+ *   pending reset token spent. A plain change leaves it, or whoever holds the
+ *   password could keep the mailbox's owner out by changing it again and again.
  *
  * A new password that left old sessions alive would not lock out whoever
  * made the owner change it.
@@ -29,7 +31,8 @@ export const PASSWORD_CHANGED_REVOCATION_REASON = "password_changed";
  * so that the cache learns the new number at once.
  *
  * @returns the updated row; empty when no account has this id, or its token
- * version is not `expectedTokenVersion`
+ * version is not `expectedTokenVersion`. It carries
+ * `hasDisconnectedServices` when a sign-in service was disconnected.
  */
 export async function updateUserPassword({
   userId,
@@ -53,7 +56,7 @@ export async function updateUserPassword({
    * must not put the earlier holder's password back.
    */
   expectedTokenVersion?: number;
-}): Promise<User[]> {
+}): Promise<(User & { hasDisconnectedServices?: true })[]> {
   try {
     return await db.transaction(async (tx) => {
       const now = new Date();
@@ -62,8 +65,10 @@ export async function updateUserPassword({
         .update(user)
         .set({
           password: hashedPassword,
-          resetPasswordToken: null,
-          resetPasswordTokenExpiry: null,
+          ...(!shouldKeepApiKeys && {
+            resetPasswordToken: null,
+            resetPasswordTokenExpiry: null,
+          }),
           tokenVersion: sql`${user.tokenVersion} + 1`,
           updatedAt: now,
         })
@@ -100,7 +105,16 @@ export async function updateUserPassword({
           },
           tx
         );
-        await tx.delete(userIdentity).where(eq(userIdentity.userId, userId));
+        const disconnected = await tx
+          .delete(userIdentity)
+          .where(eq(userIdentity.userId, userId))
+          .returning({ id: userIdentity.id });
+        if (disconnected.length > 0) {
+          return updatedUsers.map((updated) => ({
+            ...updated,
+            hasDisconnectedServices: true as const,
+          }));
+        }
       }
 
       return updatedUsers;
