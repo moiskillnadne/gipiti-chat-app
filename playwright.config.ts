@@ -6,6 +6,14 @@ import { defineConfig, devices } from "@playwright/test";
  */
 import { config } from "dotenv";
 
+import {
+  DOUBLE_CREDENTIALS,
+  DOUBLE_ENCRYPTION_KEY,
+  DOUBLE_HEALTH_PATH,
+  doubleOrigin,
+  doublePort,
+} from "./tests/sign-in-double/config";
+
 config({
   path: ".env.local",
 });
@@ -18,6 +26,22 @@ const PORT = process.env.PORT || 3000;
  * of the WebServer respecting the correct set port
  */
 const baseURL = `http://localhost:${PORT}`;
+
+/** The local stand-in for Yandex ID and VK ID (tests/sign-in-double/). */
+const signInDoublePort = doublePort(process.env);
+const signInDoubleOrigin = doubleOrigin(signInDoublePort);
+
+/**
+ * A `.env.local` pulled from Vercel names these, and the double does not run
+ * with `VERCEL` set. They are emptied, not removed, because Next would load them
+ * from the file again; the app takes an empty value as unset. A machine that
+ * does not have them gets nothing added.
+ */
+const withoutVercel = Object.fromEntries(
+  ["VERCEL", "VERCEL_ENV"]
+    .filter((name) => process.env[name] !== undefined)
+    .map((name) => [name, ""])
+);
 
 /**
  * See https://playwright.dev/docs/test-configuration.
@@ -100,10 +124,34 @@ export default defineConfig({
   ],
 
   /* Run your local dev server before starting the tests */
-  webServer: {
-    command: "pnpm dev",
-    url: `${baseURL}/ping`,
-    timeout: 120 * 1000,
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: "pnpm exec tsx tests/sign-in-double/start.ts",
+      url: `${signInDoubleOrigin}${DOUBLE_HEALTH_PATH}`,
+      reuseExistingServer: !process.env.CI,
+      env: {
+        ...withoutVercel,
+        SIGN_IN_DOUBLE_PORT: String(signInDoublePort),
+      },
+    },
+    {
+      command: "pnpm dev",
+      url: `${baseURL}/ping`,
+      timeout: 120 * 1000,
+      reuseExistingServer: !process.env.CI,
+      /* Added to the environment, and over what `.env.local` says. */
+      env: {
+        ...withoutVercel,
+        /* Auth.js reads an empty `VERCEL` as "do not trust the host". */
+        ...("VERCEL" in withoutVercel && { AUTH_TRUST_HOST: "true" }),
+        NEXT_PUBLIC_APP_URL: baseURL,
+        SIGN_IN_SERVICE_DOUBLE_ORIGIN: signInDoubleOrigin,
+        YANDEX_ID_CLIENT_ID: DOUBLE_CREDENTIALS.yandexClientId,
+        YANDEX_ID_CLIENT_SECRET: DOUBLE_CREDENTIALS.yandexClientSecret,
+        VK_ID_CLIENT_ID: DOUBLE_CREDENTIALS.vkClientId,
+        INTEGRATIONS_ENCRYPTION_KEY:
+          process.env.INTEGRATIONS_ENCRYPTION_KEY || DOUBLE_ENCRYPTION_KEY,
+      },
+    },
+  ],
 });
