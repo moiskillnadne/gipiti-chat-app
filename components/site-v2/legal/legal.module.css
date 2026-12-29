@@ -1,0 +1,376 @@
+/* The legal pages. Colors are the tokens of globals.css. */
+
+.body {
+  padding-top: 32px;
+  padding-bottom: 112px;
+}
+
+.back {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.back:hover {
+  color: var(--ink);
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.head > div {
+  padding-top: 28px;
+}
+
+.head > div > h1 {
+  font-size: clamp(33px, 4vw, 52px);
+  line-height: 1.08;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+/* ---- offer and privacy ---- */
+
+.document {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  align-items: start;
+  gap: 72px;
+  margin-top: 52px;
+}
+
+.toc {
+  position: sticky;
+  top: 96px;
+  display: grid;
+  max-height: calc(100dvh - 112px);
+  overflow-y: auto;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.toc a {
+  padding: 7px 0;
+  color: var(--ink-2);
+}
+
+.toc a:hover,
+.toc a[aria-current] {
+  color: var(--ink);
+}
+
+.toc a[aria-current] {
+  font-weight: 600;
+}
+
+/* A tablet held sideways shows the contents to a finger. */
+@media (pointer: coarse) {
+  .toc a {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+  }
+}
+
+.sections details {
+  border-top: 1px solid var(--rule);
+  scroll-margin-top: 90px;
+}
+
+.sections details:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.sections summary {
+  display: flex;
+  min-height: 72px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 8px 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.sections summary::-webkit-details-marker {
+  display: none;
+}
+
+.sections summary h2 {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+}
+
+.sections summary svg {
+  flex: none;
+  transition: transform 0.3s var(--ease-canon);
+}
+
+.sections details[open] summary svg {
+  transform: rotate(45deg);
+}
+
+.text {
+  max-width: 720px;
+  padding: 2px 0 30px;
+  color: var(--ink-2);
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+
+.text > * + * {
+  margin-top: 14px;
+}
+
+.text h3 {
+  padding-top: 8px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.text ul {
+  display: grid;
+  gap: 8px;
+  padding-left: 22px;
+  list-style: disc;
+}
+
+.text li::marker {
+  color: var(--ink-4);
+}
+
+.clause {
+  position: relative;
+  padding-left: 56px;
+}
+
+.clause span {
+  position: absolute;
+  left: 0;
+  color: var(--ink-3);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- rows of names and values ---- */
+
+.rows {
+  border-top: 1px solid var(--rule);
+}
+
+.rows > div {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 4px 20px;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.text .rows > div {
+  grid-template-columns: 180px minmax(0, 1fr);
+}
+
+.rows dt {
+  color: var(--ink-3);
+}
+
+.rows dd {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* A link alone in its row is a full touch target without a taller row. */
+.rows a {
+  margin: -9px 0;
+}
+
+/* ---- requisites ---- */
+
+.requisites {
+  display: grid;
+  max-width: 860px;
+  gap: 52px;
+  margin-top: 44px;
+}
+
+.groupTitle {
+  margin-bottom: 14px;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* ---- support ---- */
+
+.contact {
+  display: flex;
+  max-width: 560px;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 44px;
+  border-radius: 28px;
+  padding: 36px 36px 28px;
+  background: var(--citrus-soft);
+}
+
+.contactTitle {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.contact p {
+  margin-top: 10px;
+  color: var(--ink-2);
+}
+
+.mail {
+  min-height: 54px;
+  margin-top: 26px;
+  padding: 0 24px;
+}
+
+.copy {
+  min-height: 44px;
+  margin-top: 8px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+@media (max-width: 1000px) {
+  .document {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 36px;
+  }
+
+  .toc {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .body {
+    padding-top: 16px;
+    padding-bottom: 72px;
+  }
+
+  .tabs {
+    gap: 2px;
+  }
+
+  .tabs > a {
+    padding: 0 12px;
+    font-size: 14px;
+  }
+
+  .head > div > h1 {
+    font-size: 30px;
+    line-height: 1.12;
+  }
+
+  .document {
+    margin-top: 30px;
+  }
+
+  .sections summary {
+    min-height: 64px;
+  }
+
+  .sections summary h2 {
+    font-size: 18px;
+  }
+
+  .text {
+    font-size: 16px;
+    line-height: 1.65;
+  }
+
+  .clause {
+    padding-left: 0;
+  }
+
+  .clause span {
+    position: static;
+    display: block;
+    font-size: 14px;
+  }
+
+  .rows > div,
+  .text .rows > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+    padding: 12px 0;
+  }
+
+  .rows dt {
+    font-size: 14px;
+  }
+
+  .requisites {
+    gap: 36px;
+    margin-top: 28px;
+  }
+
+  .rows a {
+    margin: -4px 0 -10px;
+  }
+
+  .contact {
+    align-items: stretch;
+    margin-top: 28px;
+    border-radius: 24px;
+    padding: 26px 20px 18px;
+  }
+
+  .contactTitle {
+    font-size: 24px;
+  }
+
+  .copy {
+    align-self: flex-start;
+  }
+}
+
+@media print {
+  /* The header and the footer of `SitePage`. */
+  .printRoot > div > header,
+  .printRoot > div > footer,
+  .back,
+  .tabs,
+  .toc,
+  .sections summary svg,
+  .copy {
+    display: none;
+  }
+
+  .body {
+    padding: 0;
+  }
+
+  .document {
+    display: block;
+    margin-top: 24px;
+  }
+
+  .sections summary {
+    min-height: 0;
+    break-after: avoid;
+  }
+
+  .text {
+    max-width: none;
+    padding-bottom: 12px;
+  }
+}

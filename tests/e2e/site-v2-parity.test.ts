@@ -17,6 +17,10 @@ const PARITY_PAGES: ParityPage[] = [
   { page: "/developers", path: "/developers" },
   { page: "/developers/docs", path: "/developers/docs" },
   // Legal
+  { page: "/legal/offer", path: "/legal/offer" },
+  { page: "/legal/privacy", path: "/legal/privacy" },
+  { page: "/legal/requisites", path: "/legal/requisites" },
+  { page: "/legal/support", path: "/legal/support" },
   // Auth
 ];
 

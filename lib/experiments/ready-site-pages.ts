@@ -15,5 +15,9 @@ export const READY_SITE_PAGES: readonly SitePage[] = [
   "/developers",
   "/developers/docs",
   // Legal: /legal/offer, /legal/privacy, /legal/requisites, /legal/support
+  "/legal/offer",
+  "/legal/privacy",
+  "/legal/requisites",
+  "/legal/support",
   // Auth: /login, /register, /forgot-password, /reset-password
 ];
