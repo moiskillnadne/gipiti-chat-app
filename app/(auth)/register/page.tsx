@@ -11,7 +11,7 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const signup = isSignupEnabled();
-  const [isEnabled, providers, query] = await Promise.all([
+  const [isEnabled, { providers }, query] = await Promise.all([
     signup,
     loadSignInProviders(signup),
     searchParams,

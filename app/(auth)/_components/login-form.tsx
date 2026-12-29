@@ -20,6 +20,8 @@ type LoginFormProps = {
   showSignup: boolean;
   /** Buttons of sign-in services stand above the form. */
   hasProviders?: boolean;
+  /** Carries `callbackUrl` on, for the buttons of `/register`. */
+  registerHref?: string;
 };
 
 /**
@@ -47,6 +49,7 @@ const getRedirectPath = (): string =>
 export function LoginForm({
   showSignup,
   hasProviders = false,
+  registerHref = "/register",
 }: LoginFormProps) {
   const t = useTranslations("auth.login");
   const router = useRouter();
@@ -109,7 +112,7 @@ export function LoginForm({
           {t("noAccount")}{" "}
           <Link
             className="font-semibold text-gray-800 hover:underline"
-            href="/register"
+            href={registerHref}
           >
             {t("signUpLink")}
           </Link>{" "}

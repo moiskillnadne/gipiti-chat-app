@@ -8,6 +8,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import type { ExternalProviderId } from "@/server/modules/auth/external/provider-id";
 
 import { LoginConsent } from "../_components/external/login-consent";
+import { buildRegisterHref } from "../_components/external/register-href";
 import type { SignInNoticeData } from "../_components/external/sign-in-notice-params";
 import { SignInOptions } from "../_components/external/sign-in-options";
 import { LoginForm } from "../_components/login-form";
@@ -54,7 +55,13 @@ export function LoginPageClient({
             providers={providers}
             returnTo={returnTo}
           />
-          <LoginForm hasProviders={hasProviders} showSignup={showSignup} />
+          <LoginForm
+            hasProviders={hasProviders}
+            registerHref={
+              hasProviders ? buildRegisterHref(returnTo) : undefined
+            }
+            showSignup={showSignup}
+          />
         </div>
       ) : (
         <LoginForm showSignup={showSignup} />

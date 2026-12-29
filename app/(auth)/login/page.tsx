@@ -11,7 +11,7 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const signup = isSignupEnabled();
-  const [showSignup, providers, query] = await Promise.all([
+  const [showSignup, { providers, isOff }, query] = await Promise.all([
     signup,
     loadSignInProviders(signup),
     searchParams,
@@ -19,7 +19,7 @@ export default async function Page({
 
   return (
     <LoginPageClient
-      notice={parseSignInNotice(query.signin, query.via)}
+      notice={isOff ? null : parseSignInNotice(query.signin, query.via)}
       providers={providers}
       returnTo={readReturnTo(query.callbackUrl)}
       showSignup={showSignup}

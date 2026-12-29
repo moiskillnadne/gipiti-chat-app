@@ -32,8 +32,19 @@ describe("loadSignInProviders", () => {
     const providers = await loadSignInProviders();
 
     // Assert
-    expect(providers).toEqual(["yandex"]);
+    expect(providers).toEqual({ providers: ["yandex"], isOff: false });
     expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("tells services that are off from a read that said nothing", async () => {
+    // Arrange
+    readProviders.mockResolvedValue([]);
+
+    // Act and assert
+    await expect(loadSignInProviders()).resolves.toEqual({
+      providers: [],
+      isOff: true,
+    });
   });
 
   it("offers none and says so when the read is slow", async () => {
@@ -45,7 +56,7 @@ describe("loadSignInProviders", () => {
     await vi.advanceTimersByTimeAsync(PROVIDERS_TIMEOUT_MS);
 
     // Assert
-    await expect(loading).resolves.toEqual([]);
+    await expect(loading).resolves.toEqual({ providers: [], isOff: false });
     expect(console.error).toHaveBeenCalledOnce();
   });
 });
@@ -76,7 +87,10 @@ describe("loadSignInProviders behind the page's own read", () => {
     read.resolve(["vk"]);
 
     // Assert
-    await expect(loading).resolves.toEqual(["vk"]);
+    await expect(loading).resolves.toEqual({
+      providers: ["vk"],
+      isOff: false,
+    });
     expect(console.error).not.toHaveBeenCalled();
   });
 
@@ -91,7 +105,7 @@ describe("loadSignInProviders behind the page's own read", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     // Assert
-    expect(providers).toEqual(["yandex"]);
+    expect(providers).toEqual({ providers: ["yandex"], isOff: false });
     expect(vi.getTimerCount()).toBe(0);
   });
 });

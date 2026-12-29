@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { loadSignInProviders } from "@/app/(auth)/_components/external/load-sign-in-providers";
 import { LoginConsent } from "@/app/(auth)/_components/external/login-consent";
 import { readReturnTo } from "@/app/(auth)/_components/external/read-return-to";
+import { buildRegisterHref } from "@/app/(auth)/_components/external/register-href";
 import { parseSignInNotice } from "@/app/(auth)/_components/external/sign-in-notice-params";
 import { SignInOptions } from "@/app/(auth)/_components/external/sign-in-options";
 import { LoginForm } from "@/app/(auth)/_components/login-form";
@@ -17,14 +18,15 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<ReactElement> {
   const signup = isSignupEnabled();
-  const [showSignup, providers, query, t] = await Promise.all([
+  const [showSignup, { providers, isOff }, query, t] = await Promise.all([
     signup,
     loadSignInProviders(signup),
     searchParams,
     getTranslations("auth.login"),
   ]);
   const hasProviders = providers.length > 0;
-  const notice = parseSignInNotice(query.signin, query.via);
+  const notice = isOff ? null : parseSignInNotice(query.signin, query.via);
+  const returnTo = readReturnTo(query.callbackUrl);
 
   return (
     <AuthShell
@@ -35,7 +37,7 @@ export default async function Page({
             look="new"
             notice={notice}
             providers={providers}
-            returnTo={readReturnTo(query.callbackUrl)}
+            returnTo={returnTo}
           />
         )
       }
@@ -43,7 +45,11 @@ export default async function Page({
       media={authMediaLogin}
       title={t("title")}
     >
-      <LoginForm hasProviders={hasProviders} showSignup={showSignup} />
+      <LoginForm
+        hasProviders={hasProviders}
+        registerHref={hasProviders ? buildRegisterHref(returnTo) : undefined}
+        showSignup={showSignup}
+      />
     </AuthShell>
   );
 }

@@ -1,18 +1,19 @@
-import { getTranslations } from "@/lib/i18n/translate";
+"use client";
 
-import { buildForgotSubtitle } from "../_components/external/forgot-subtitle";
-import { loadSignInProviders } from "../_components/external/load-sign-in-providers";
-import { ForgotPasswordPageClient } from "./forgot-password-page-client";
+import { AuthPageHeader } from "@/components/auth-page-header";
+import { AuthPageLayout } from "@/components/auth-page-layout";
+import { useTranslations } from "@/lib/i18n/translate";
 
-export default async function Page() {
-  const [t, providers] = await Promise.all([
-    getTranslations("auth.forgotPassword"),
-    loadSignInProviders(),
-  ]);
+import { ForgotPasswordForm } from "../_components/forgot-password-form";
+
+export default function Page() {
+  const t = useTranslations("auth.forgotPassword");
 
   return (
-    <ForgotPasswordPageClient
-      subtitle={await buildForgotSubtitle(t("subtitle"), providers)}
-    />
+    <AuthPageLayout>
+      <AuthPageHeader subtitle={t("subtitle")} title={t("title")} />
+
+      <ForgotPasswordForm />
+    </AuthPageLayout>
   );
 }

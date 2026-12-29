@@ -63,10 +63,14 @@ export type CallbackResult = (ReturnResolution | LinkResolution) & {
   browserSecret: string | null;
 };
 
-const failed = (code: SignInResultCode): CallbackResult => ({
+const failed = (
+  code: SignInResultCode,
+  /** Only of an attempt that was matched to this browser. */
+  returnTo: string | null = null
+): CallbackResult => ({
   status: "failed",
   code,
-  returnTo: null,
+  returnTo,
   browserSecret: null,
 });
 
@@ -78,10 +82,12 @@ const settled = (resolution: LinkResolution): CallbackResult => ({
 
 /** A refusal as the page the attempt came from can say it. */
 const refused = (
-  { purpose }: SignInAttempt,
+  { purpose, returnTo }: SignInAttempt,
   code: "cancelled" | "unavailable"
 ): CallbackResult =>
-  purpose === "link" ? settled({ status: "link_failed", code }) : failed(code);
+  purpose === "link"
+    ? settled({ status: "link_failed", code })
+    : failed(code, returnTo);
 
 /**
  * A return that belongs to no live attempt. A signed-in person is told on

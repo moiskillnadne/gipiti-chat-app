@@ -4,6 +4,7 @@
  */
 import { expect, type Page, test } from "@playwright/test";
 import ru from "../../messages/ru.json" with { type: "json" };
+import { TEST_USER } from "../fixtures";
 import {
   answerNextSignIn,
   createDoubleProfile,
@@ -35,6 +36,11 @@ const SIGNED_IN_URL = /\/(chat|subscription\/verify-email)/;
 const CONFIRM_URL = /\/login\/confirm$/;
 const EMAIL_URL = /\/login\/email$/;
 const LOGIN_URL = /\/login$/;
+const SPENDING_URL = /\/account\/spending$/;
+const CARRIED_URL = /\/login\?callbackUrl=%2Faccount%2Fspending$/;
+const CARRIED_REGISTER_HREF = "/register?callbackUrl=%2Faccount%2Fspending";
+const CARRIED_START_HREF =
+  "/api/sign-in/vk/start?return_to=%2Faccount%2Fspending";
 const REGISTER_URL = /\/register$/;
 const ANY_LOGIN_URL = /\/login/;
 const PROJECTS_URL = /\/projects$/;
@@ -323,16 +329,43 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
         });
       });
 
-      test("says on /forgot-password that a first password is set there", async ({
+      test("keeps the way back through a cancel", async ({ page }) => {
+        const email = newEmail("cancel-return");
+        await seedAccount({ email, isVerified: true });
+        await open(page, "/login?callbackUrl=%2Faccount%2Fspending", version);
+        await signInWith(page, YANDEX, { outcome: "cancel" });
+        await expect(page.getByTestId("sign-in-notice")).toBeVisible();
+        await expect(page).toHaveURL(CARRIED_URL);
+        await expect(
+          page.getByRole("link", { name: ru.auth.login.signUpLink })
+        ).toHaveAttribute("href", CARRIED_REGISTER_HREF);
+        await expect(button(page, VK)).toHaveAttribute(
+          "href",
+          CARRIED_START_HREF
+        );
+
+        await page.locator("#email-display").fill(email);
+        await page.locator("#password-display").fill(TEST_USER.password);
+        await page.locator("#password-display").press("Enter");
+
+        await page.waitForURL(SPENDING_URL);
+      });
+
+      test("keeps the way back for a second try through a service", async ({
         page,
       }) => {
-        await open(page, "/forgot-password", version);
+        await open(page, "/login?callbackUrl=%2Faccount%2Fspending", version);
+        await signInWith(page, VK, { outcome: "cancel" });
+        await expect(page.getByTestId("sign-in-notice")).toBeVisible();
+        await expect(page).toHaveURL(CARRIED_URL);
 
-        await expect(
-          page.getByText(
-            texts.forgotNote.replace("{services}", `${YANDEX} или ${VK}`)
-          )
-        ).toBeVisible();
+        await signInWith(
+          page,
+          YANDEX,
+          approve(createDoubleProfile({ email: newEmail("second-try") }))
+        );
+
+        await page.waitForURL(SPENDING_URL);
       });
 
       test("says that sign-up is closed", async ({ page, baseURL }) => {
@@ -389,12 +422,9 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
       await expect(page.locator("#email-display")).toBeFocused();
       await expect(button(page, VK)).toHaveCount(0);
 
-      await open(page, "/forgot-password", version);
-      await expect(page.getByText("Яндекс ID")).toHaveCount(0);
-
-      // A return from a service switched off meanwhile is still explained.
+      // A link made by hand says nothing about a feature that is off.
       await open(page, "/login?signin=unavailable&via=vk", version);
-      await expect(page.getByTestId("sign-in-notice")).toBeVisible();
+      await expect(page.getByTestId("sign-in-notice")).toHaveCount(0);
       await expect(button(page, VK)).toHaveCount(0);
 
       await page.goto("/api/sign-in/vk/start");

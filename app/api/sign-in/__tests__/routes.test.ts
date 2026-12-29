@@ -213,6 +213,31 @@ describe("callback", () => {
   });
 });
 
+describe("callback of a refusal", () => {
+  it.each([
+    ["/projects?a=1", "&callbackUrl=%2Fprojects%3Fa%3D1"],
+    ["//evil.test/x", ""],
+    ["/chat", ""],
+    [null, ""],
+  ])("carries the return address %s", async (returnTo, carried) => {
+    mocks.finishCallback.mockResolvedValue({
+      status: "failed",
+      code: "cancelled",
+      returnTo,
+      browserSecret: null,
+    });
+
+    const response = await callback(
+      get("/api/sign-in/yandex/callback"),
+      context
+    );
+
+    expect(response.headers.get("location")).toBe(
+      `https://gipiti.ru/login?signin=cancelled&via=yandex${carried}`
+    );
+  });
+});
+
 describe("callback of a link", () => {
   it("keeps the browser cookie on a stray return of a signed-in person", async () => {
     mocks.finishCallback.mockResolvedValue({
