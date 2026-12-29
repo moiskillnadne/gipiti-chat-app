@@ -42,7 +42,7 @@ keeps its context.
 
 - `review` gets the branch or the worktree path and the goal, not your opinion of the code.
 - `tester` gets the worktree path, the scenario step by step and what should be seen at each step.
-- `scout` finds things in the code; `analyst`, when it exists, answers questions about logs and data.
+- `scout` finds things in the code; `analyst` answers questions about production logs and data.
 
 Ask for short reports. Long evidence goes into a file, and the report carries its path.
 
@@ -59,8 +59,9 @@ would wait for a slow one. An agent resumed with `SendMessage` runs while you ke
    every round with `touch <run folder>/<stream>-<round>` before the report. The run folder is
    `.claude/runs/<plan slug>/` in the main checkout.
 3. Once, before the first wait: `mkdir -p <run folder> && touch <run folder>/seen`. Then wait in the
-   foreground with the Bash `timeout` set to 600000, and repeat:
-   `for i in $(seq 100); do find <run folder> -type f -name '*-*' | grep -vxFf <run folder>/seen && break; sleep 5; done`.
+   foreground with the Bash `timeout` set to 180000. Keep one call under 170 seconds, because a longer
+   one is moved to the background, and repeat:
+   `for i in $(seq 34); do find <run folder> -type f -name '*-*' | grep -vxFf <run folder>/seen && break; sleep 5; done`.
    After handling a marker append its full path, exactly as printed, to `seen`. The text of the report
    arrives between your tool calls, so run one more short command after a marker.
 4. Handle that stream at once: judge, start its `review`, send the fixes. Then wait again.

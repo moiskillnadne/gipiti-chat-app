@@ -99,7 +99,7 @@ export const decideAgentSpawn = ({ subagentType, model }, agentModels) => {
   if (agentType === GENERAL_PURPOSE_AGENT) {
     return {
       isAllowed: false,
-      reason: `general-purpose subagents are not used in this repo. Use a project agent: ${projectAgents} (coder writes code, scout searches, review critiques, tester checks the running app, designer draws screens, manager runs an approved plan).`,
+      reason: `general-purpose subagents are not used in this repo. Use a project agent: ${projectAgents} (coder writes code, scout searches, analyst reads production data and logs, review critiques, tester checks the running app, designer draws screens, manager runs an approved plan).`,
     };
   }
 

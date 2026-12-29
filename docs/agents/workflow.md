@@ -6,7 +6,7 @@ the nested `CLAUDE.md` of each area.
 
 ## The path
 
-1. **Study.** `scout` reads the code; logs and data are checked read-only.
+1. **Study.** `scout` reads the code, `analyst` the production logs and data, read-only.
 2. **Questions.** One batch, after the study, each with a recommended answer.
 3. **Design.** `designer` draws variants when there is a new or visibly changed screen. The owner picks.
 4. **Plan.** Streams, files, risks, checks. The owner approves it.
@@ -16,7 +16,8 @@ the nested `CLAUDE.md` of each area.
 6. **Launch.** The owner tries it on a phone and says to turn it on for everyone.
 7. **Afterwards.** Logs a day later, then the old code and the flag are removed.
 
-Steps 1 to 4 and 6 belong to the main session, because only it can ask the owner.
+Steps 1 to 4 and 6 belong to the main session, because only it can ask the owner. The skill
+`.claude/skills/feature/SKILL.md` (`/feature`) leads it through them.
 
 ## Size
 
@@ -84,7 +85,8 @@ whatever the plan said. In doubt, the PR is on the list.
 
 - GitHub does not require a fresh branch, so two green PRs can break `main` together. Merge `main` into
   the branch first when files next to yours changed there.
-- After each merge check CI on `main` and the production deploy. While `main` or production is broken,
+- After each merge wait for CI on `main` and for the production deploy to end, before the clean-up and the
+  report. While `main` or production is broken,
   the only PR that may be merged is the one that repairs it. If your merge caused it, tell the main
   session at once and open a revert PR of that merge (`git revert <sha>`), which passes the same
   checks. If the broken change is on the list above, or already ran a migration, the owner decides. A
