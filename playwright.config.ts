@@ -32,9 +32,10 @@ const signInDoublePort = doublePort(process.env);
 const signInDoubleOrigin = doubleOrigin(signInDoublePort);
 
 /**
- * A `.env.local` pulled from Vercel names it, and the double does not run with
- * that. Emptied only when it is there: the app takes any value, an empty one
- * too, as a sign that it is deployed.
+ * A `.env.local` pulled from Vercel names these, and the double does not run
+ * with `VERCEL` set. They are emptied, not removed, because Next would load them
+ * from the file again; the app takes an empty value as unset. A machine that
+ * does not have them gets nothing added.
  */
 const withoutVercel = Object.fromEntries(
   ["VERCEL", "VERCEL_ENV"]
