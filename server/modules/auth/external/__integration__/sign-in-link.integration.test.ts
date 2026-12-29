@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, describe, expect, it } from "vitest";
+import { vi, afterAll, describe, expect, it } from "vitest";
 
 import { db } from "@/server/db/connection";
 import { signInAttempt, user } from "@/server/db/schema";
@@ -12,6 +12,10 @@ import {
 import { readIdentities, seedAccount, uniqueEmail } from "./sign-in-scenarios";
 
 const DEADLINE_MS = 20_000;
+
+// Above the deadline, so that hung work is reported as such and not as a slow
+// test (vitest's own limit is 5 s).
+vi.setConfig({ testTimeout: DEADLINE_MS + 10_000 });
 const HOUR_MS = 60 * 60 * 1000;
 
 const seedLink = async (userId: string, accountTokenVersion: number) => {

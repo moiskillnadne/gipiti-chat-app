@@ -60,6 +60,10 @@ vi.mock("next/headers", () => ({
 
 const HOUR_MS = 60 * 60 * 1000;
 const DEADLINE_MS = 20_000;
+
+// Above the deadline, so that hung work is reported as such and not as a slow
+// test (vitest's own limit is 5 s).
+vi.setConfig({ testTimeout: DEADLINE_MS + 10_000 });
 const PARALLEL_GUESSES = 20;
 
 const mailCode = async (
