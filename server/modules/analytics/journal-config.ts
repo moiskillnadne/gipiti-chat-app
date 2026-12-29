@@ -6,3 +6,6 @@ export const JOURNAL_MAX_BYTES = 16 * 1024;
 export const JOURNAL_MAX_EVENT_AGE_MS = 60_000;
 
 export const ANALYTICS_RETENTION_MONTHS = 12;
+
+/** More rows than this in 24 hours is not the site's traffic: alert. */
+export const ANALYTICS_DAILY_ALERT_THRESHOLD = 200_000;

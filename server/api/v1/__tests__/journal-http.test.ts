@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createHandler } from "@/server/api/_kit/create-handler";
 import { v1Router } from "@/server/api/v1/router";
-import { checkJournalRateLimit } from "@/server/http/rate-limit";
+import {
+  checkJournalBrowserRateLimit,
+  checkJournalRateLimit,
+} from "@/server/http/rate-limit";
 import { insertAnalyticsEvents } from "@/server/modules/analytics/queries/insert-analytics-events";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 
@@ -44,6 +47,7 @@ vi.mock("@/server/modules/auth/verify-email-code", () => ({
 vi.mock("@/server/http/rate-limit", async (importActual) => ({
   ...(await importActual<typeof import("@/server/http/rate-limit")>()),
   checkJournalRateLimit: vi.fn(),
+  checkJournalBrowserRateLimit: vi.fn(),
 }));
 vi.mock("@/server/modules/analytics/queries/insert-analytics-events", () => ({
   insertAnalyticsEvents: vi.fn(),
@@ -71,6 +75,7 @@ const event = (overrides: Record<string, unknown> = {}) => ({
     utm: null,
     referrerHost: "ya.ru",
     entryPath: "/?secret=1",
+    sequence: 4,
   },
   path: "/models?token=secret#x",
   sessionId: SESSION_ID,
@@ -106,6 +111,7 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockReturnValue(undefined);
   vi.mocked(getCookieSessionUserId).mockResolvedValue(null);
   vi.mocked(checkJournalRateLimit).mockResolvedValue({ success: true });
+  vi.mocked(checkJournalBrowserRateLimit).mockResolvedValue({ success: true });
 });
 
 describe("POST /journal", () => {
@@ -132,6 +138,7 @@ describe("POST /journal", () => {
           utm: null,
           referrerHost: "ya.ru",
           entryPath: "/",
+          sequence: 4,
           country: "DE",
         },
         createdAt: expect.any(Date),
@@ -220,6 +227,72 @@ describe("POST /journal", () => {
 
     expect(response.status).toBe(204);
     expect(insertAnalyticsEvents).not.toHaveBeenCalled();
+  });
+
+  it("drops a batch with neither the browser id nor a session", async () => {
+    // Act
+    const response = await send(
+      { sentAt: 10_000, events: [event()] },
+      { cookie: "gipiti_aid=junk" }
+    );
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(insertAnalyticsEvents).not.toHaveBeenCalled();
+  });
+
+  it("stores a signed-in batch that has no cookie", async () => {
+    // Arrange
+    vi.mocked(getCookieSessionUserId).mockResolvedValue(USER_ID);
+
+    // Act
+    await send({ sentAt: 10_000, events: [event()] }, { cookie: "" });
+
+    // Assert
+    expect(storedRows()?.[0]).toMatchObject({
+      userId: USER_ID,
+      anonymousId: null,
+    });
+  });
+
+  it("stores nothing past the limit of one browser", async () => {
+    // Arrange
+    vi.mocked(checkJournalBrowserRateLimit).mockResolvedValue({
+      success: false,
+    });
+
+    // Act
+    const response = await send({ sentAt: 10_000, events: [event()] });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(checkJournalBrowserRateLimit).toHaveBeenCalledWith(ANONYMOUS_ID);
+    expect(insertAnalyticsEvents).not.toHaveBeenCalled();
+  });
+
+  it("masks invite codes and drops UTM values holding an address", async () => {
+    // Act
+    await send({
+      sentAt: 10_000,
+      events: [
+        event({
+          path: "/i/0123456789",
+          context: {
+            entryPath: "/i/0123456789/x",
+            utm: { source: "a@b.ru", medium: "cpc", campaign: null },
+          },
+        }),
+      ],
+    });
+
+    // Assert
+    expect(storedRows()?.[0]).toMatchObject({
+      path: "/i",
+      context: {
+        entryPath: "/i",
+        utm: { source: null, medium: "cpc", campaign: null },
+      },
+    });
   });
 
   it("answers 204 when the insert fails", async () => {

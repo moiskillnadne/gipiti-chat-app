@@ -65,11 +65,21 @@ export const createSectionWatcher = (onSeen: (section: string) => void) => {
     }
   };
 
+  /** A new view of the same page: every section counts again. */
+  const reset = (): void => {
+    dispose();
+    timers.clear();
+    seen.clear();
+    for (const section of inView) {
+      start(section);
+    }
+  };
+
   const dispose = (): void => {
     for (const section of timers.keys()) {
       stop(section);
     }
   };
 
-  return { update, setPageVisible, dispose };
+  return { update, setPageVisible, reset, dispose };
 };

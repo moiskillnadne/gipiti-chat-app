@@ -21,14 +21,16 @@ const paywallSurface = z.enum(["quota_dialog", "spend_banner"]);
 const memoryScope = z.enum(["account", "project"]);
 
 export const analyticsEventSchemas = {
-  page_viewed: z.strictObject({}),
+  page_viewed: z.strictObject({ viewId: z.uuid().optional() }),
   experiment_viewed: z.strictObject({
     experiment: identifier,
     variant: identifier,
     isForced: z.boolean(),
   }),
   section_viewed: z.strictObject({ page: identifier, section: identifier }),
+  // Sent again as the values grow: a report takes the maximum per `viewId`.
   page_engaged: z.strictObject({
+    viewId: z.uuid(),
     scrollPercent: z.union([
       z.literal(0),
       z.literal(25),

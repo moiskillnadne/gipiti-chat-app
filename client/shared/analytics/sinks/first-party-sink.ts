@@ -111,11 +111,11 @@ export const createFirstPartySink = ({
     track: ({ id, name, props, context, path, sessionId, occurredAt }) => {
       push({ id, name, props, context, path, sessionId, occurredAt });
     },
-    page: ({ path, context, sessionId, occurredAt }) => {
+    page: ({ path, context, sessionId, viewId, occurredAt }) => {
       push({
         id: createId(),
         name: "page_viewed",
-        props: {},
+        props: viewId === undefined ? {} : { viewId },
         context,
         path,
         sessionId,

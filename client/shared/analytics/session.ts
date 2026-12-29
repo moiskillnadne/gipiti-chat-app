@@ -16,7 +16,12 @@ type SessionReaderDeps = {
   createId: () => string;
   readReferrer: () => string;
   readHost: () => string;
+  /** `PerformanceNavigationTiming.type` of the current page load. */
+  readNavigationType: () => string | null;
 };
+
+// The referrer of such a load was already counted, or is not where it came from.
+const REPEATED_NAVIGATIONS = new Set(["reload", "back_forward"]);
 
 /** The host of an outside referrer; null for our own pages and for none. */
 export const toExternalHost = (
@@ -52,8 +57,17 @@ export const createSessionReader = ({
   createId,
   readReferrer,
   readHost,
+  readNavigationType,
 }: SessionReaderDeps) => {
   let memory: StoredSession | null = null;
+  // One reader lives as long as the loaded page.
+  let isFirstRead = true;
+
+  /** `document.referrer` describes the page load, not a later renewal. */
+  const readEntryReferrer = (): string | null =>
+    isFirstRead && !REPEATED_NAVIGATIONS.has(readNavigationType() ?? "")
+      ? toExternalHost(readReferrer(), readHost())
+      : null;
 
   const load = (): StoredSession | null => {
     try {
@@ -89,12 +103,11 @@ export const createSessionReader = ({
       : {
           sessionId: createId(),
           entryPath: path,
-          // A renewed session did not come from anywhere.
-          referrerHost: stored
-            ? null
-            : toExternalHost(readReferrer(), readHost()),
+          referrerHost: readEntryReferrer(),
           lastActiveAt: time,
         };
+
+    isFirstRead = false;
 
     if (!(isLookBack && isCurrent)) {
       save({ ...session, lastActiveAt: time });

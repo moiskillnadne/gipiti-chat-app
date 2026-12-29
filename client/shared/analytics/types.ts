@@ -21,6 +21,8 @@ export type AnalyticsContext = {
   entryPath: string | null;
   /** The A/B variants of this tab, experiment name to variant. */
   experiments: AnalyticsExperiments;
+  /** Grows with every record of the tab: orders records of one instant. */
+  sequence: number;
 };
 
 export type AnalyticsExperiments = Readonly<Record<string, string>>;
@@ -42,7 +44,15 @@ export type PageView = {
   isInitial: boolean;
   context: AnalyticsContext;
   sessionId: string | null;
+  /** Joins the view to its `page_engaged` events. */
+  viewId?: string;
   occurredAt: number;
+};
+
+export type PageViewOptions = {
+  viewId?: string;
+  /** Back from the back/forward cache: a new view of the same path. */
+  isRestored?: boolean;
 };
 
 /** What a caller of `identify` gives; absent flags keep the current ones. */

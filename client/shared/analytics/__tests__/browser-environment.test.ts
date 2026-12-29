@@ -31,6 +31,14 @@ describe("parseUtmCookie", () => {
     });
   });
 
+  it("drops a value that looks like an email address", () => {
+    expect(
+      parseUtmCookie(
+        encodeUtm({ utm_source: "a@b.ru", utm_campaign: "winter" })
+      )
+    ).toEqual({ source: null, medium: null, campaign: "winter" });
+  });
+
   it.each([
     ["no cookie", ""],
     ["another cookie", "a=1"],

@@ -4,6 +4,7 @@ import {
   type AnalyticsEventName,
   analyticsEventSchemas,
 } from "@/core/analytics/events";
+import { maskInviteCode } from "@/core/analytics/mask-invite-code";
 
 const MAX_PATH_LENGTH = 512;
 const MAX_FLAGS = 50;
@@ -13,12 +14,21 @@ const HOST_PATTERN = /^[\p{L}\p{N}.-]+(?::\d{1,5})?$/u;
 const key = z.string().max(64);
 const nullableText = (maxLength: number) =>
   z.string().max(maxLength).nullable().catch(null);
+// UTM values are the only text from a query string that is stored.
+const utmValue = z
+  .string()
+  .max(255)
+  .refine((value) => !value.includes("@"))
+  .nullable()
+  .catch(null);
 
-/** Query strings and fragments are never stored. */
+/** Paths lose their query string, fragment and invite code. */
 const toStoredPath = (path: string): string | null => {
   const [bare = ""] = path.split(QUERY_OR_FRAGMENT_START);
 
-  return bare.startsWith("/") ? bare.slice(0, MAX_PATH_LENGTH) : null;
+  return bare.startsWith("/")
+    ? maskInviteCode(bare).slice(0, MAX_PATH_LENGTH)
+    : null;
 };
 
 const storedPath = z.string().transform(toStoredPath).nullable().catch(null);
@@ -39,9 +49,9 @@ const contextSchema = z
     viewport: z.enum(["mobile", "desktop"]).nullable().catch(null),
     utm: z
       .object({
-        source: nullableText(255),
-        medium: nullableText(255),
-        campaign: nullableText(255),
+        source: utmValue,
+        medium: utmValue,
+        campaign: utmValue,
       })
       .nullable()
       .catch(null),
@@ -52,6 +62,7 @@ const contextSchema = z
       .nullable()
       .catch(null),
     entryPath: storedPath,
+    sequence: z.number().int().nonnegative().nullable().catch(null),
   })
   .catch({
     flags: {},
@@ -61,6 +72,7 @@ const contextSchema = z
     utm: null,
     referrerHost: null,
     entryPath: null,
+    sequence: null,
   });
 
 const envelopeSchema = z.object({

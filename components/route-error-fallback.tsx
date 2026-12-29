@@ -3,9 +3,8 @@
 import { HomeIcon, RotateCcwIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
-import { maskInviteCode } from "@/client/shared/analytics/mask-invite-code";
-
 import { Button } from "@/components/ui/button";
+import { maskInviteCode } from "@/core/analytics/mask-invite-code";
 import { getClientDiagnostics, truncateStack } from "@/lib/client-diagnostics";
 import { clientLog } from "@/lib/client-logger";
 import { useErrorTranslations } from "@/lib/i18n/errors";

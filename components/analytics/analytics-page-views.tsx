@@ -11,17 +11,21 @@ import {
   toScrollPercent,
 } from "@/client/shared/analytics/page-engagement";
 import { isSamePage } from "@/client/shared/analytics/page-identity";
+import { whenPageActivated } from "@/client/shared/analytics/prerender";
 
 // The new page needs a moment to take its scroll position.
 const FIRST_SCROLL_SAMPLE_MS = 1000;
 
 const engagement = createPageEngagement({
   now: () => Date.now(),
+  createId: () => crypto.randomUUID(),
   isSamePage,
   report: (path, props) => {
     trackOnPath(path, "page_engaged", props);
   },
 });
+
+const isVisible = (): boolean => document.visibilityState === "visible";
 
 const sampleScroll = (): void => {
   engagement.recordScroll(
@@ -33,21 +37,42 @@ const sampleScroll = (): void => {
   );
 };
 
+const handleVisibility = (): void => {
+  if (!isVisible()) {
+    sampleScroll();
+  }
+  engagement.setVisible(isVisible());
+};
+
+const handlePageHide = (): void => {
+  sampleScroll();
+  engagement.leave();
+};
+
+// A page back from the back/forward cache is viewed again.
+const handlePageShow = (event: PageTransitionEvent): void => {
+  if (!event.persisted) {
+    return;
+  }
+  const path = window.location.pathname;
+  const viewId = engagement.restart(path, isVisible());
+  trackPageView(path, { viewId, isRestored: true });
+  setTimeout(sampleScroll, FIRST_SCROLL_SAMPLE_MS);
+};
+
 export function AnalyticsPageViews(): null {
   const pathname = usePathname();
 
   useEffect(() => {
-    const handleVisibility = (): void => {
-      engagement.setVisible(document.visibilityState === "visible");
-    };
-
     window.addEventListener("scroll", sampleScroll, { passive: true });
-    window.addEventListener("pagehide", engagement.leave);
+    window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("pageshow", handlePageShow);
     document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       window.removeEventListener("scroll", sampleScroll);
-      window.removeEventListener("pagehide", engagement.leave);
+      window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("pageshow", handlePageShow);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, []);
@@ -56,11 +81,17 @@ export function AnalyticsPageViews(): null {
     if (!pathname) {
       return;
     }
-    engagement.enter(pathname, document.visibilityState === "visible");
-    trackPageView(pathname);
-    const sample = setTimeout(sampleScroll, FIRST_SCROLL_SAMPLE_MS);
+    let sample: ReturnType<typeof setTimeout> | undefined;
+    const cancelStart = whenPageActivated(() => {
+      const viewId = engagement.enter(pathname, isVisible());
+      trackPageView(pathname, { viewId });
+      sample = setTimeout(sampleScroll, FIRST_SCROLL_SAMPLE_MS);
+    });
 
-    return () => clearTimeout(sample);
+    return () => {
+      cancelStart();
+      clearTimeout(sample);
+    };
   }, [pathname]);
 
   return null;

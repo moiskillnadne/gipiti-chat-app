@@ -3,7 +3,7 @@ import type {
   AnalyticsEventProps,
 } from "@/core/analytics/events";
 import type { AnalyticsFlags } from "@/core/analytics/flags";
-import { maskInviteCode } from "./mask-invite-code";
+import { maskInviteCode } from "@/core/analytics/mask-invite-code";
 import type {
   AnalyticsContext,
   AnalyticsEnvironment,
@@ -11,6 +11,7 @@ import type {
   AnalyticsIdentity,
   AnalyticsIdentityInput,
   AnalyticsSink,
+  PageViewOptions,
   ReadEnvironmentOptions,
   TrackedEvent,
 } from "./types";
@@ -23,6 +24,9 @@ export type AnalyticsDeps = {
   reportSinkFailure: (sinkName: string, error: unknown) => void;
   /** True when a path change is the same page (it only got its final URL). */
   isSamePage?: (previousPath: string, path: string) => boolean;
+  /** Runs a task once the page is really shown (not while prerendered). */
+  whenActivated?: (task: () => void) => void;
+  nextSequence?: () => number;
 };
 
 /** An event with no required props can be tracked as `track("name")`. */
@@ -43,7 +47,7 @@ export type Analytics = {
     name: Name,
     ...args: TrackArguments<Name>
   ) => void;
-  trackPageView: (path: string) => void;
+  trackPageView: (path: string, options?: PageViewOptions) => void;
   /** Adds the variant to the context of every later event of this tab. */
   setExperiment: (name: string, variant: string) => void;
   identify: (identity: AnalyticsIdentityInput) => void;
@@ -64,6 +68,10 @@ const areFlagsEqual = (
 export const createAnalytics = (deps: AnalyticsDeps): Analytics => {
   const { sinks, readEnvironment, createId, now, reportSinkFailure } = deps;
   const { isSamePage } = deps;
+  const whenActivated =
+    deps.whenActivated ?? ((task: () => void): void => task());
+  let sequence = 0;
+  const nextSequence = deps.nextSequence ?? ((): number => ++sequence);
   const reportedSinks = new Set<string>();
   let flags: AnalyticsFlags = {};
   let experiments: AnalyticsExperiments = {};
@@ -103,6 +111,7 @@ export const createAnalytics = (deps: AnalyticsDeps): Analytics => {
     referrerHost: environment.referrerHost,
     entryPath: environment.entryPath,
     experiments,
+    sequence: nextSequence(),
   });
 
   const emit = <Name extends AnalyticsEventName>(
@@ -133,14 +142,14 @@ export const createAnalytics = (deps: AnalyticsDeps): Analytics => {
   };
 
   const track: Analytics["track"] = (name, ...args) => {
-    emit(name, args[0]);
+    whenActivated(() => emit(name, args[0]));
   };
 
   const trackOnPath: Analytics["trackOnPath"] = (path, name, ...args) => {
-    emit(name, args[0], path);
+    whenActivated(() => emit(name, args[0], path));
   };
 
-  const setExperiment = (name: string, variant: string): void => {
+  const applyExperiment = (name: string, variant: string): void => {
     if (experiments[name] === variant) {
       return;
     }
@@ -148,23 +157,35 @@ export const createAnalytics = (deps: AnalyticsDeps): Analytics => {
     callSinks((sink) => sink.experiment?.(name, variant));
   };
 
-  const trackPageView = (rawPath: string): void => {
+  const setExperiment = (name: string, variant: string): void => {
+    whenActivated(() => applyExperiment(name, variant));
+  };
+
+  const reportPageView = (
+    rawPath: string,
+    { viewId, isRestored = false }: PageViewOptions
+  ): void => {
     const path = maskInviteCode(rawPath);
-    if (path === previousPath) {
+    if (!isRestored && path === previousPath) {
       return;
     }
     try {
-      if (previousPath !== null && isSamePage?.(previousPath, path)) {
+      if (
+        !isRestored &&
+        previousPath !== null &&
+        isSamePage?.(previousPath, path)
+      ) {
         previousPath = path;
         return;
       }
       const environment = readEnvironment();
       const view = {
         path,
-        referrerPath: previousPath,
+        referrerPath: isRestored ? null : previousPath,
         isInitial: !hasReportedPageView,
         context: buildContext(environment),
         sessionId: environment.sessionId,
+        ...(viewId !== undefined && { viewId }),
         occurredAt: now(),
       };
       previousPath = path;
@@ -175,7 +196,11 @@ export const createAnalytics = (deps: AnalyticsDeps): Analytics => {
     }
   };
 
-  const identify = (input: AnalyticsIdentityInput): void => {
+  const trackPageView: Analytics["trackPageView"] = (path, options = {}) => {
+    whenActivated(() => reportPageView(path, options));
+  };
+
+  const applyIdentity = (input: AnalyticsIdentityInput): void => {
     const isSameUser =
       lastIdentity !== null && lastIdentity.userId === input.userId;
     // One user's flags must never carry over to another user in the same tab.
@@ -190,6 +215,10 @@ export const createAnalytics = (deps: AnalyticsDeps): Analytics => {
     lastIdentity = identity;
     flags = nextFlags;
     callSinks((sink) => sink.identify?.(identity));
+  };
+
+  const identify = (input: AnalyticsIdentityInput): void => {
+    whenActivated(() => applyIdentity(input));
   };
 
   return { track, trackOnPath, trackPageView, setExperiment, identify };

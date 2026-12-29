@@ -16,7 +16,7 @@ const createStorage = () => {
   };
 };
 
-const setup = (getStorage = createStorage) => {
+const setup = (getStorage = createStorage, navigationType = "navigate") => {
   const storage = getStorage();
   const clock = { time: 0 };
   let counter = 0;
@@ -26,6 +26,7 @@ const setup = (getStorage = createStorage) => {
     createId: () => `session-${++counter}`,
     readReferrer: () => "https://ya.ru/search?text=gipiti",
     readHost: () => "gipiti.ru",
+    readNavigationType: () => navigationType,
   });
 
   return { read, clock };
@@ -79,6 +80,46 @@ describe("the analytics session", () => {
     read("/");
 
     expect(read("/models").sessionId).toBe("session-1");
+  });
+});
+
+describe("the referrer of a session", () => {
+  const staleStorage = () => {
+    const storage = createStorage();
+    storage.setItem(
+      "gipiti:analytics-session",
+      JSON.stringify({
+        sessionId: "old",
+        entryPath: "/",
+        referrerHost: null,
+        lastActiveAt: -SESSION_IDLE_MS,
+      })
+    );
+
+    return storage;
+  };
+
+  it("is read for a renewal on the first read after a page load", () => {
+    // Arrange
+    const { read } = setup(staleStorage);
+
+    // Act
+    const session = read("/");
+
+    // Assert
+    expect(session).toMatchObject({ referrerHost: "ya.ru" });
+    expect(session.sessionId).not.toBe("old");
+  });
+
+  it.each(["reload", "back_forward"])("is not read after a %s", (type) => {
+    // Arrange
+    const { read } = setup(staleStorage, type);
+
+    // Act
+    const session = read("/");
+
+    // Assert
+    expect(session.referrerHost).toBeNull();
   });
 });
 

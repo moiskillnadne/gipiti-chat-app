@@ -55,6 +55,23 @@ describe("the section watcher", () => {
   });
 });
 
+describe("a new view of the same page", () => {
+  it("reports the sections in view again after a reset", () => {
+    // Arrange
+    const onSeen = vi.fn();
+    const watcher = createSectionWatcher(onSeen);
+    watcher.update("hero", true);
+    vi.advanceTimersByTime(1000);
+
+    // Act
+    watcher.reset();
+    vi.advanceTimersByTime(1000);
+
+    // Assert
+    expect(onSeen).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("isSectionInView", () => {
   it.each([
     ["half of the section", 0.5, 100, true],

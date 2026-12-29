@@ -4340,7 +4340,7 @@
     },
     "/journal": {
       "post": {
-        "description": "The website's own analytics: at most 20 events and 16 KB per request. Events the server does not know are dropped without an error, as is a batch from a bot or past the rate limit. The account comes from the session, the anonymous browser id from the `gipiti_aid` cookie. 413 for a larger body.",
+        "description": "The website's own analytics: at most 20 events and 16 KB per request. Events the server does not know are dropped without an error, as is a batch from a bot or past the rate limit. The account comes from the session, the anonymous browser id from the `gipiti_aid` cookie; a batch with neither is dropped. No IP address and no query string is stored, except the three UTM values in the context. 413 for a larger body.",
         "operationId": "journal.write",
         "requestBody": {
           "content": {

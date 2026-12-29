@@ -30,6 +30,11 @@ export const createYandexMetrikaSink = ({
 }: YandexMetrikaSinkOptions): AnalyticsSink => ({
   name: "yandex-metrika",
   track: (event) => {
+    // Repeats within one view with growing values: as goals they would be
+    // counted each time, and Metrika measures time on page by itself.
+    if (event.name === "page_engaged") {
+      return;
+    }
     getYm()?.(counterId, "reachGoal", event.name, {
       ...event.props,
       ...toFlagParams(event.context.flags),

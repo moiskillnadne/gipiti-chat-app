@@ -9,6 +9,7 @@ const context = {
   referrerHost: null,
   entryPath: null,
   experiments: {},
+  sequence: 1,
 };
 
 afterEach(() => {

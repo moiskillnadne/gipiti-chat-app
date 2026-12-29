@@ -4,7 +4,10 @@ import { readAnonymousIdFromCookieHeader } from "@/lib/analytics/anonymous-id-co
 import { withPrincipal } from "@/server/api/_kit/middleware";
 import { v1 } from "@/server/api/v1/implementer";
 import { getClientIp } from "@/server/http/client-ip";
-import { checkJournalRateLimit } from "@/server/http/rate-limit";
+import {
+  checkJournalBrowserRateLimit,
+  checkJournalRateLimit,
+} from "@/server/http/rate-limit";
 import { isBotUserAgent } from "@/server/modules/analytics/is-bot-user-agent";
 import { JOURNAL_MAX_BYTES } from "@/server/modules/analytics/journal-config";
 import { recordAnalyticsEvents } from "@/server/modules/analytics/record-analytics-events";
@@ -30,6 +33,7 @@ export const journalRouter = {
   write: v1.journal.write
     .use(withPrincipal)
     .handler(async ({ input, context, errors }) => {
+      const receivedAt = new Date();
       const { headers } = context.request;
 
       if (readBodySize(headers, input) > JOURNAL_MAX_BYTES) {
@@ -39,21 +43,33 @@ export const journalRouter = {
         return;
       }
 
-      const rateLimit = await checkJournalRateLimit(getClientIp(headers));
-      if (!rateLimit.success) {
+      const anonymousId = readAnonymousIdFromCookieHeader(
+        headers.get("cookie")
+      );
+      const userId = context.principal?.userId ?? null;
+      // A browser that loaded a page has the cookie: without it and without
+      // an account the batch is nobody's.
+      if (anonymousId === null && userId === null) {
+        return;
+      }
+
+      const rateLimits = await Promise.all([
+        checkJournalRateLimit(getClientIp(headers)),
+        checkJournalBrowserRateLimit(anonymousId),
+      ]);
+      if (rateLimits.some((rateLimit) => !rateLimit.success)) {
         console.warn(
           `[journal] rate limited, dropped ${input.events.length} events`
         );
         return;
       }
 
-      const receivedAt = new Date();
       const { country } = await getRegistrationGeoFromHeaders(
         async () => headers
       );
       const origin = {
-        anonymousId: readAnonymousIdFromCookieHeader(headers.get("cookie")),
-        userId: context.principal?.userId ?? null,
+        anonymousId,
+        userId,
         country,
         receivedAt,
       };

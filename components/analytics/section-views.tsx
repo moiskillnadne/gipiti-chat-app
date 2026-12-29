@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { track } from "@/client/shared/analytics/analytics";
+import { whenPageActivated } from "@/client/shared/analytics/prerender";
 import {
   createSectionWatcher,
   isSectionInView,
@@ -50,13 +51,24 @@ export function SectionViews({ page }: SectionViewsProps): null {
       watcher.setPageVisible(document.visibilityState === "visible");
     };
 
-    handleVisibility();
-    for (const element of document.querySelectorAll("[data-section]")) {
-      observer.observe(element);
-    }
+    const handlePageShow = (event: PageTransitionEvent): void => {
+      if (event.persisted) {
+        watcher.reset();
+      }
+    };
+
+    const cancelStart = whenPageActivated(() => {
+      handleVisibility();
+      for (const element of document.querySelectorAll("[data-section]")) {
+        observer.observe(element);
+      }
+    });
     document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("pageshow", handlePageShow);
 
     return () => {
+      cancelStart();
+      window.removeEventListener("pageshow", handlePageShow);
       document.removeEventListener("visibilitychange", handleVisibility);
       observer.disconnect();
       watcher.dispose();

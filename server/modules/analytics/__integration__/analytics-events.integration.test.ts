@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { db } from "@/server/db/connection";
 import { analyticsEvent, user } from "@/server/db/schema";
+import { checkAnalyticsVolume } from "@/server/modules/analytics/check-analytics-volume";
 import { cleanupAnalyticsEvents } from "@/server/modules/analytics/cleanup-analytics-events";
 import { recordAnalyticsEvents } from "@/server/modules/analytics/record-analytics-events";
 import { createUser } from "@/server/modules/users/queries/create-user";
@@ -124,5 +125,14 @@ describe("the analytics store", () => {
 
     expect(deleted).toBe(2);
     expect(await countEvents()).toBe(3);
+  });
+
+  it("counts the events of the last 24 hours", async () => {
+    await insertAged(new Date("2026-12-29T11:00:00.000Z"), 3);
+    await insertAged(new Date("2026-12-28T11:00:00.000Z"), 2);
+
+    const total = await checkAnalyticsVolume(NOW);
+
+    expect(total).toBe(3);
   });
 });

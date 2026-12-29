@@ -8,8 +8,10 @@ import { isSamePage } from "@/client/shared/analytics/page-identity";
 const setup = () => {
   const clock = { time: 0 };
   const report = vi.fn();
+  let views = 0;
   const engagement = createPageEngagement({
     now: () => clock.time,
+    createId: () => `view-${++views}`,
     isSamePage,
     report,
   });
@@ -31,7 +33,8 @@ describe("page engagement", () => {
 
     engagement.leave();
 
-    expect(report).toHaveBeenCalledWith("/", {
+    expect(report).toHaveBeenLastCalledWith("/", {
+      viewId: "view-1",
       scrollPercent: 75,
       activeSeconds: 7,
     });
@@ -76,6 +79,65 @@ describe("page engagement", () => {
     engagement.leave();
 
     expect(report.mock.calls[0][1].activeSeconds).toBe(1800);
+  });
+});
+
+describe("reports while the page is hidden", () => {
+  it("sends the totals so far, and again only once they grew", () => {
+    // Arrange
+    const { engagement, report, clock } = setup();
+    engagement.enter("/", true);
+    clock.time = 4000;
+
+    // Act: hidden, back for no time, then five more seconds.
+    engagement.setVisible(false);
+    engagement.setVisible(true);
+    engagement.setVisible(false);
+    engagement.setVisible(true);
+    clock.time = 9000;
+    engagement.setVisible(false);
+    engagement.leave();
+
+    // Assert
+    expect(report.mock.calls.map(([, props]) => props)).toEqual([
+      { viewId: "view-1", scrollPercent: 0, activeSeconds: 4 },
+      { viewId: "view-1", scrollPercent: 0, activeSeconds: 9 },
+    ]);
+  });
+
+  it("reports a deeper scroll even with no more time", () => {
+    // Arrange
+    const { engagement, report } = setup();
+    engagement.enter("/", true);
+    engagement.setVisible(false);
+    engagement.setVisible(true);
+    engagement.recordScroll(50);
+
+    // Act
+    engagement.leave();
+
+    // Assert
+    expect(report).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts a new view of the same path after a restore", () => {
+    // Arrange
+    const { engagement, report, clock } = setup();
+    engagement.enter("/", true);
+    engagement.leave();
+
+    // Act
+    const viewId = engagement.restart("/", true);
+    clock.time = 3000;
+    engagement.leave();
+
+    // Assert
+    expect(viewId).toBe("view-2");
+    expect(report).toHaveBeenLastCalledWith("/", {
+      viewId: "view-2",
+      scrollPercent: 0,
+      activeSeconds: 3,
+    });
   });
 });
 

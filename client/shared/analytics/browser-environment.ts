@@ -1,5 +1,5 @@
+import { maskInviteCode } from "@/core/analytics/mask-invite-code";
 import { UTM_COOKIE_NAME } from "@/lib/utm/constants";
-import { maskInviteCode } from "./mask-invite-code";
 import { createSessionReader } from "./session";
 import type {
   AnalyticsEnvironment,
@@ -9,8 +9,12 @@ import type {
 
 const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
 
+// UTM values are free text from the query string: one that looks like an email
+// address is dropped.
 const asNullableString = (value: unknown): string | null =>
-  typeof value === "string" && value.length > 0 ? value : null;
+  typeof value === "string" && value.length > 0 && !value.includes("@")
+    ? value
+    : null;
 
 /**
  * First-touch UTM from the `utm_params` cookie that `UtmCapture` writes:
@@ -63,6 +67,11 @@ const readSession = createSessionReader({
   createId: () => crypto.randomUUID(),
   readReferrer: () => document.referrer,
   readHost: () => window.location.host,
+  readNavigationType: () => {
+    const [entry] = performance.getEntriesByType("navigation");
+
+    return entry && "type" in entry ? String(entry.type) : null;
+  },
 });
 
 export const readBrowserEnvironment = ({

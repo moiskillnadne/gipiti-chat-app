@@ -1471,7 +1471,8 @@ export type LegacyHit = InferSelectModel<typeof legacyHit>;
 
 // Written by `POST /api/v1/journal` (server/modules/analytics/) and read by the
 // admin dashboard. Rows older than 12 months are deleted by the
-// `cleanup-payment-intents` cron. No IP address or query string is stored.
+// `cleanup-payment-intents` cron. No IP address is stored, and of a query string
+// only the three UTM values in `context`.
 export const analyticsEvent = pgTable(
   "AnalyticsEvent",
   {

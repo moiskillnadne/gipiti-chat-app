@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { maskInviteCode } from "@/client/shared/analytics/mask-invite-code";
+import { maskInviteCode } from "@/core/analytics/mask-invite-code";
 import { getClientDiagnostics, truncateStack } from "@/lib/client-diagnostics";
 import { clientLog } from "@/lib/client-logger";
 

@@ -61,6 +61,7 @@ describe("createAnalytics", () => {
           referrerHost: "ya.ru",
           entryPath: "/",
           experiments: {},
+          sequence: expect.any(Number),
         },
         path: "/chat",
         sessionId: "session-1",
@@ -315,6 +316,7 @@ describe("experiments and look-back events", () => {
     const { analytics } = setup([sink], { readEnvironment });
 
     analytics.trackOnPath("/i/0123456789", "page_engaged", {
+      viewId: "view-1",
       scrollPercent: 50,
       activeSeconds: 3,
     });
@@ -322,6 +324,80 @@ describe("experiments and look-back events", () => {
     expect(readEnvironment).toHaveBeenCalledWith({ isLookBack: true });
     expect(sink.track).toHaveBeenCalledWith(
       expect.objectContaining({ path: "/i", sessionId: "session-1" })
+    );
+  });
+});
+
+describe("restored views, prerendering and order", () => {
+  it("reports the same path again when the page is restored", () => {
+    // Arrange
+    const sink = createSink("first");
+    const { analytics } = setup([sink]);
+    analytics.trackPageView("/", { viewId: "view-1" });
+
+    // Act
+    analytics.trackPageView("/", { viewId: "view-2", isRestored: true });
+
+    // Assert
+    expect(sink.page).toHaveBeenCalledTimes(2);
+    expect(sink.page).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        path: "/",
+        viewId: "view-2",
+        referrerPath: null,
+        isInitial: false,
+      })
+    );
+  });
+
+  it("sends nothing until the page is activated", () => {
+    // Arrange
+    const sink = { ...createSink("first"), experiment: vi.fn() };
+    const waiting: (() => void)[] = [];
+    const { analytics } = setup([sink], {
+      whenActivated: (task) => {
+        waiting.push(task);
+      },
+    });
+    analytics.setExperiment("new_landing", "new");
+    analytics.trackPageView("/");
+    analytics.track("signup_started");
+    analytics.identify({ userId: "u1" });
+    expect(sink.track).not.toHaveBeenCalled();
+    expect(sink.page).not.toHaveBeenCalled();
+    expect(sink.experiment).not.toHaveBeenCalled();
+    expect(sink.identify).not.toHaveBeenCalled();
+
+    // Act
+    for (const task of waiting) {
+      task();
+    }
+
+    // Assert
+    expect(sink.page).toHaveBeenCalledOnce();
+    expect(sink.track).toHaveBeenCalledOnce();
+    expect(sink.identify).toHaveBeenCalledOnce();
+  });
+
+  it("numbers every record in order", () => {
+    // Arrange
+    const sink = createSink("first");
+    const { analytics } = setup([sink]);
+
+    // Act
+    analytics.trackPageView("/");
+    analytics.track("signup_started");
+
+    // Assert
+    expect(vi.mocked(sink.page as () => void).mock.calls[0]).toEqual([
+      expect.objectContaining({
+        context: expect.objectContaining({ sequence: 1 }),
+      }),
+    ]);
+    expect(sink.track).toHaveBeenCalledWith(
+      expect.objectContaining({
+        context: expect.objectContaining({ sequence: 2 }),
+      })
     );
   });
 });

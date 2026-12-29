@@ -17,6 +17,7 @@ const context: AnalyticsContext = {
   referrerHost: null,
   entryPath: "/",
   experiments: {},
+  sequence: 1,
 };
 
 const event = (id: string, props: object = {}): TrackedEvent =>
@@ -165,6 +166,40 @@ describe("the first-party sink", () => {
     vi.advanceTimersByTime(1000);
 
     expect(batches().map((batch) => batch.events.length)).toEqual([2, 1]);
+  });
+
+  it("sends at once what is tracked after the document became hidden", () => {
+    // Arrange: the sink's own `hidden` handler has already run.
+    const { sink, batches, lifecycle } = setup({ isHidden: true });
+    lifecycle.onDocumentHidden();
+
+    // Act
+    sink.track(event("engaged"));
+
+    // Assert
+    expect(batches()).toHaveLength(1);
+  });
+
+  it("puts the view id on page_viewed", () => {
+    // Arrange
+    const { sink, batches } = setup();
+
+    // Act
+    sink.page?.({
+      path: "/",
+      referrerPath: null,
+      isInitial: true,
+      context,
+      sessionId: null,
+      viewId: "view-9",
+      occurredAt: 0,
+    });
+    vi.advanceTimersByTime(1000);
+
+    // Assert
+    expect(batches()[0].events[0]).toMatchObject({
+      props: { viewId: "view-9" },
+    });
   });
 
   it("does nothing when disabled", () => {
