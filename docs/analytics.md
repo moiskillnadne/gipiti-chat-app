@@ -152,10 +152,21 @@ on its own is not covered.
     sidebar and the page carries it as well.
   - Metrika reads a node some time after it appeared, and a node that is
     already out of the page has no hidden ancestor. So every removed node gets
-    the class itself (a removed text goes into a hidden `span`).
+    the class itself (a removed text goes into a hidden `span`). On leaving the
+    chat the class stays on `<body>` for one more tick, until React has taken
+    the chat out of the page.
   - A clicked link gets `ym-disable-tracklink` before Metrika sees the click:
     the class counts only on the link itself. So Metrika no longer counts link
     clicks inside the chat.
+  - The observer of removed nodes and the click listener (capture, on `window`)
+    are installed once per page by the counter itself, before its tag is
+    requested, so they come before Metrika's also after a client navigation
+    into the chat. They act only while `<body>` has the class.
+  - When a picture with `srcset` loads, Metrika sends the address the browser
+    chose, unmasked. So the pictures of a chat have no `srcset`.
+  - Only the `src` of `<img>` and `<video>` is masked, so the lightbox puts a
+    video's address on `<video>`, not on `<source>`
+    (`components/elements/lightbox-video.tsx`).
   - `title`, `alt`, `aria-label`, `placeholder`, `poster` and `data-*` are sent
     as they are, whatever hides the element. No text of the user goes into them:
     it is `sr-only` text, `aria-labelledby`, or a tooltip (`NameTooltip`), and
@@ -168,9 +179,8 @@ on its own is not covered.
   - The click map stays on: it sends the path of tags, the place of the click
     and the page address, no text.
 - Not covered: the address of the page and its title (the title of a chat page
-  is fixed); a diagram's source inside the address of its frame. The fence
-  language of a code block (`data-language`) and footnote labels (`id`) stay
-  readable.
+  is fixed). The fence language of a code block (`data-language`) and footnote
+  labels (`id`) stay readable.
 - Outside the chat `ym-hide-content` is on: the memory fact row, both fact
   editors, the add form, project names on «Память», the name of a row in
   «Расходы» (a chat's title or a key's name), the form for a missing service on

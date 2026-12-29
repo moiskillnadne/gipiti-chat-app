@@ -50,28 +50,60 @@ const disableLinkTracking = (event: Event): void => {
   target?.closest?.("a, area")?.classList.add(DISABLE_TRACKLINK_CLASS);
 };
 
-/** Masks the document until the returned function is called. */
-export const startWebvisorMask = (targetDocument: Document): (() => void) => {
-  const { body, defaultView } = targetDocument;
-  // On the body, so that dialogs, menus and toasts are covered too.
-  body.classList.add(HIDE_CONTENT_CLASS);
-  removeImagePreloads(targetDocument);
+const guardedDocuments = new WeakSet<Document>();
+const pendingUnmasks = new WeakMap<Document, ReturnType<typeof setTimeout>>();
 
-  const observer = new MutationObserver((mutations) => {
+/**
+ * Masks what the class on the body cannot: removed nodes and clicked links.
+ * It acts only while the body is masked. The counter installs it on every page,
+ * before its tag is requested: a click listener or an observer of Metrika's that
+ * came first would read a link or a node before these have marked it.
+ */
+export const installWebvisorGuard = (targetDocument: Document): void => {
+  const { body, defaultView } = targetDocument;
+  if (guardedDocuments.has(targetDocument)) {
+    return;
+  }
+  guardedDocuments.add(targetDocument);
+  const isMasked = (): boolean => body.classList.contains(HIDE_CONTENT_CLASS);
+
+  new MutationObserver((mutations) => {
+    if (!isMasked()) {
+      return;
+    }
     for (const mutation of mutations) {
       for (const node of mutation.removedNodes) {
         maskRemovedNode(targetDocument, node);
       }
     }
-  });
-  observer.observe(body, { childList: true, subtree: true });
-  // Capture on the window: it has to run before Metrika's own window listener.
-  defaultView?.addEventListener("click", disableLinkTracking, true);
+  }).observe(body, { childList: true, subtree: true });
+
+  // Capture on the window, the first place a click reaches.
+  defaultView?.addEventListener(
+    "click",
+    (event) => {
+      if (isMasked()) {
+        disableLinkTracking(event);
+      }
+    },
+    true
+  );
+};
+
+/** Masks the document until the returned function is called. */
+export const startWebvisorMask = (targetDocument: Document): (() => void) => {
+  const { body } = targetDocument;
+  clearTimeout(pendingUnmasks.get(targetDocument));
+  // On the body, so that dialogs, menus and toasts are covered too.
+  body.classList.add(HIDE_CONTENT_CLASS);
+  removeImagePreloads(targetDocument);
 
   return () => {
-    body.classList.remove(HIDE_CONTENT_CLASS);
-    defaultView?.removeEventListener("click", disableLinkTracking, true);
-    // React removes the chat from the page after this cleanup has run.
-    setTimeout(() => observer.disconnect(), 0);
+    // React removes the chat from the page after this cleanup has run, and the
+    // guard marks those nodes only while the body is still masked.
+    pendingUnmasks.set(
+      targetDocument,
+      setTimeout(() => body.classList.remove(HIDE_CONTENT_CLASS), 0)
+    );
   };
 };

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { startWebvisorMask } from "@/client/shared/analytics/webvisor-mask";
+import {
+  installWebvisorGuard,
+  startWebvisorMask,
+} from "@/client/shared/analytics/webvisor-mask";
 
 type FakeNode = {
   nodeType: number;
@@ -15,6 +18,7 @@ type FakeElement = FakeNode & {
   classList: {
     add: (name: string) => void;
     remove: (name: string) => void;
+    contains: (name: string) => boolean;
   };
   append: (child: FakeNode) => void;
 };
@@ -31,6 +35,7 @@ const createElement = (): FakeElement => {
     classList: {
       add: (name) => classes.add(name),
       remove: (name) => classes.delete(name),
+      contains: (name) => classes.has(name),
     },
     append: (child) => {
       child.parentNode = element;
@@ -48,31 +53,20 @@ const createText = (): FakeNode => ({
 
 type Listener = (event: { target: unknown }) => void;
 
-type Observer = {
-  report: (removedNodes: FakeNode[]) => void;
-  isObserving: boolean;
-};
+type Mutation = { removedNodes: FakeNode[] };
 
-const observers: Observer[] = [];
+const observers: ((removedNodes: FakeNode[]) => void)[] = [];
 const created: FakeElement[] = [];
 
 class FakeMutationObserver {
-  private readonly observer: Observer;
+  private readonly callback: (mutations: Mutation[]) => void;
 
-  constructor(callback: (mutations: { removedNodes: FakeNode[] }[]) => void) {
-    this.observer = {
-      report: (removedNodes) => callback([{ removedNodes }]),
-      isObserving: false,
-    };
-    observers.push(this.observer);
+  constructor(callback: (mutations: Mutation[]) => void) {
+    this.callback = callback;
   }
 
   observe(): void {
-    this.observer.isObserving = true;
-  }
-
-  disconnect(): void {
-    this.observer.isObserving = false;
+    observers.push((removedNodes) => this.callback([{ removedNodes }]));
   }
 }
 
@@ -81,14 +75,12 @@ const createDocument = () => {
   const listeners = new Map<Listener, boolean>();
   const preload = { remove: vi.fn() };
   const querySelectorAll = vi.fn(() => [preload]);
-  const targetDocument = {
+  const fakeDocument = {
     querySelectorAll,
     body,
     defaultView: {
       addEventListener: (_type: string, listener: Listener, capture: boolean) =>
         listeners.set(listener, capture),
-      removeEventListener: (_type: string, listener: Listener) =>
-        listeners.delete(listener),
     },
     createElement: () => {
       const element = createElement();
@@ -96,14 +88,31 @@ const createDocument = () => {
       return element;
     },
   };
+  const targetDocument = fakeDocument as unknown as Document;
 
   return {
-    body: targetDocument.body,
+    body,
     listeners,
     preload,
     querySelectorAll,
-    start: () => startWebvisorMask(targetDocument as unknown as Document),
+    install: () => installWebvisorGuard(targetDocument),
+    start: () => startWebvisorMask(targetDocument),
   };
+};
+
+/** A page with the guard installed, as the counter leaves it. */
+const createGuardedDocument = () => {
+  const page = createDocument();
+  page.install();
+  return page;
+};
+
+const clickLink = (page: ReturnType<typeof createDocument>) => {
+  const link = createElement();
+  const closest = vi.fn(() => link);
+  const [[listener, isCapture]] = [...page.listeners];
+  listener({ target: { closest } });
+  return { link, closest, isCapture };
 };
 
 beforeEach(() => {
@@ -119,18 +128,19 @@ afterEach(() => {
 });
 
 describe("startWebvisorMask", () => {
-  it("masks the body until it is stopped", () => {
+  it("masks the body until a moment after it is stopped", () => {
     const page = createDocument();
 
     const stop = page.start();
-    const whileStarted = [...page.body.classes];
     stop();
+    const atCleanup = [...page.body.classes];
+    vi.runAllTimers();
 
-    expect(whileStarted).toEqual(["ym-hide-content"]);
+    expect(atCleanup).toEqual(["ym-hide-content"]);
     expect([...page.body.classes]).toEqual([]);
   });
 
-  it("masks again after a stop, as React's StrictMode does", () => {
+  it("stays masked after start, stop, start", () => {
     const page = createDocument();
 
     page.start()();
@@ -138,11 +148,6 @@ describe("startWebvisorMask", () => {
     vi.runAllTimers();
 
     expect([...page.body.classes]).toEqual(["ym-hide-content"]);
-    expect(observers.map(({ isObserving }) => isObserving)).toEqual([
-      false,
-      true,
-    ]);
-    expect(page.listeners.size).toBe(1);
   });
 
   it("removes the preloads of pictures, whose addresses Metrika would send", () => {
@@ -155,23 +160,47 @@ describe("startWebvisorMask", () => {
     );
     expect(page.preload.remove).toHaveBeenCalledOnce();
   });
+});
+
+describe("installWebvisorGuard", () => {
+  it("is installed once for a page", () => {
+    const page = createGuardedDocument();
+
+    page.install();
+
+    expect(observers).toHaveLength(1);
+    expect(page.listeners.size).toBe(1);
+  });
+
+  it("does nothing while the page is not masked", () => {
+    const page = createGuardedDocument();
+    const element = createElement();
+    const text = createText();
+
+    observers[0]([element, text]);
+    const { link } = clickLink(page);
+
+    expect([...element.classes]).toEqual([]);
+    expect(created).toEqual([]);
+    expect([...link.classes]).toEqual([]);
+  });
 
   it("masks an element that left the page", () => {
-    const page = createDocument();
+    const page = createGuardedDocument();
     const element = createElement();
     page.start();
 
-    observers[0].report([element]);
+    observers[0]([element]);
 
     expect([...element.classes]).toEqual(["ym-hide-content"]);
   });
 
   it("moves a removed text into a masked element", () => {
-    const page = createDocument();
+    const page = createGuardedDocument();
     const text = createText();
     page.start();
 
-    observers[0].report([text]);
+    observers[0]([text]);
 
     expect(created).toHaveLength(1);
     expect(created[0].className).toBe("ym-hide-content");
@@ -179,44 +208,35 @@ describe("startWebvisorMask", () => {
   });
 
   it("leaves a moved node as it is", () => {
-    const page = createDocument();
+    const page = createGuardedDocument();
     const element = Object.assign(createElement(), { isConnected: true });
     const text = Object.assign(createText(), { isConnected: true });
     page.start();
 
-    observers[0].report([element, text]);
+    observers[0]([element, text]);
 
     expect([...element.classes]).toEqual([]);
     expect(created).toEqual([]);
   });
 
-  it("stops Metrika from sending a clicked link, before its own listener", () => {
-    const page = createDocument();
-    const link = createElement();
-    const closest = vi.fn(() => link);
+  it("masks what React removes after the chat's cleanup has run", () => {
+    const page = createGuardedDocument();
+    const removed = createElement();
+
+    page.start()();
+    observers[0]([removed]);
+
+    expect([...removed.classes]).toEqual(["ym-hide-content"]);
+  });
+
+  it("stops Metrika from sending a clicked link", () => {
+    const page = createGuardedDocument();
     page.start();
 
-    const [[listener, isCapture]] = [...page.listeners];
-    listener({ target: { closest } });
+    const { link, closest, isCapture } = clickLink(page);
 
     expect(isCapture).toBe(true);
     expect(closest).toHaveBeenCalledWith("a, area");
     expect([...link.classes]).toEqual(["ym-disable-tracklink"]);
-  });
-
-  it("keeps watching until the chat has left the page", () => {
-    const page = createDocument();
-    const stop = page.start();
-    const removed = createElement();
-
-    stop();
-    observers[0].report([removed]);
-    const isObservingAtCleanup = observers[0].isObserving;
-    vi.runAllTimers();
-
-    expect([...removed.classes]).toEqual(["ym-hide-content"]);
-    expect(isObservingAtCleanup).toBe(true);
-    expect(observers[0].isObserving).toBe(false);
-    expect(page.listeners.size).toBe(0);
   });
 });

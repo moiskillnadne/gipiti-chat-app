@@ -34,13 +34,13 @@ left the machine) and its payloads searched for marker words.
 
 ## Changes
 
-1. `client/shared/analytics/webvisor-mask.ts`: `startWebvisorMask(document)`; while the chat layout is
-   mounted it
-   - keeps `ym-hide-content` on `<body>`;
-   - watches removed nodes and puts the class on them (a removed text node goes into a masked `span`).
-     Its observer is made before Metrika's, so it runs first;
-   - adds `ym-disable-tracklink` to a link in the capture phase of its click;
-   - on leaving, takes the class off `<body>`.
+1. `client/shared/analytics/webvisor-mask.ts`:
+   - `installWebvisorGuard(document)`, once per page from `YandexMetrika` (root layout), before the tag
+     is requested, so that on a client navigation into the chat it is not behind Metrika's own
+     listener and observer. While `<body>` has the class it puts the class on removed nodes (a removed
+     text node goes into a masked `span`) and adds `ym-disable-tracklink` to a clicked link;
+   - `startWebvisorMask(document)`, while the chat layout is mounted: keeps `ym-hide-content` on
+     `<body>` and takes it off one tick after leaving, when React has removed the chat.
 2. `components/analytics/webvisor-mask.tsx`: starts it in a layout effect and prints an inline script that
    sets the class while the HTML is parsed, so a slow hydration leaves no gap.
 3. `app/(chat)/layout.tsx`: mounts it; `ym-hide-content` also on the `SidebarProvider` wrapper.
@@ -57,6 +57,10 @@ left the machine) and its payloads searched for marker words.
    and Metrika restores the attributes a removed node had.
 10. `components/yandex-metrika.tsx`: on every page the init script hides all inline scripts at `load`,
     before the `lazyOnload` tag reads the page.
+11. Pictures of a chat have no `srcset` (Metrika's document `load` handler sends `currentSrc` of such a
+    picture unmasked): the attachment thumbnail uses `getImageProps` without it.
+12. The lightbox draws video slides itself (`components/elements/lightbox-video.tsx`): the address is on
+    `<video>`, whose `src` is masked, not on `<source>`.
 
 ## Risks
 

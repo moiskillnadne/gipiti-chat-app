@@ -3,8 +3,12 @@
 "use client";
 
 import Script from "next/script";
+import { useLayoutEffect } from "react";
 import { INVITE_CODE_IN_URL } from "@/client/shared/analytics/mask-invite-code";
-import { HIDE_CONTENT_CLASS } from "@/client/shared/analytics/webvisor-mask";
+import {
+  HIDE_CONTENT_CLASS,
+  installWebvisorGuard,
+} from "@/client/shared/analytics/webvisor-mask";
 import { YANDEX_METRIKA_COUNTER_ID } from "@/client/shared/analytics/yandex-metrika-config";
 
 const INIT_OPTIONS = `{ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer.replace(${INVITE_CODE_IN_URL}, "/i"), url: location.href.replace(${INVITE_CODE_IN_URL}, "/i"), accurateTrackBounce:true, trackLinks:true}`;
@@ -32,6 +36,9 @@ const QUEUE_AND_INIT_SCRIPT = `${HIDE_INLINE_SCRIPTS}
   ym(${YANDEX_METRIKA_COUNTER_ID}, 'init', ${INIT_OPTIONS});`;
 
 export function YandexMetrika() {
+  // Before the tag: `next/script` asks for it from an effect, after `load`.
+  useLayoutEffect(() => installWebvisorGuard(document), []);
+
   return (
     <>
       <Script

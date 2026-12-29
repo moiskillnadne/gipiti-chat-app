@@ -5,7 +5,12 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(__dirname, "../../..");
 
-const SCANNED_FOLDERS = ["app/(chat)", "app/account/memory", "components"];
+const SCANNED_FOLDERS = [
+  "app/(chat)",
+  "app/account/memory",
+  "app/account/spending",
+  "components",
+];
 
 /** Screens that show nothing of a chat. */
 const SKIPPED_FOLDERS = [
@@ -29,6 +34,7 @@ const RAW_ATTRIBUTES = new Set([
   "aria-valuetext",
   "placeholder",
   "poster",
+  "srcSet",
 ]);
 
 /**
@@ -56,6 +62,7 @@ const NON_TEXT_INPUT_TYPES = new Set([
   "range",
 ]);
 
+const INTRINSIC_TAG = /^[a-z]/;
 const TRANSLATOR_NAME = /^t([A-Z]\w*)?$/;
 
 /** Each entry needs a reason why no text of the user can be in it. */
@@ -100,6 +107,35 @@ const ALLOWED = new Set<string>([
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the source text of an expression
   'components/ui/model-selector/sort-header.tsx: aria-label={isColumnActive ? t("activeLabel", { column: columnLabel, order: lowerFirst(t(`caption.${sort}`)), }) : t("inactiveLabel", { column: columnLabel })}',
   "components/ui/model-selector/trigger.tsx: aria-label={accessibleName}",
+  // Our own logo.
+  'components/auth-page-layout.tsx: <Image src="/icon.png"> without unoptimized',
+  // Flags, states and sizes of our own components.
+  "components/composer/composer-frame.tsx: data-animated={isAnimated}",
+  "components/composer/composer-frame.tsx: data-expanded={expansion.isExpanded}",
+  "components/composer/composer-frame.tsx: data-moving={expansion.isMoving}",
+  "components/message.tsx: data-role={message.role}",
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the source text of an expression
+  "components/message.tsx: data-testid={`message-${message.role}`}",
+  "components/message.tsx: data-role={role}",
+  "components/toast.tsx: data-type={type}",
+  "components/ui/bottom-sheet/sheet-card.tsx: data-picker-opens={opensView}",
+  "components/ui/bottom-sheet/sheet-header.tsx: data-picker-back={backTarget}",
+  "components/ui/bottom-sheet/view-frame.tsx: data-picker-view={view}",
+  "components/ui/model-selector/back-button.tsx: data-picker-back={backTarget}",
+  'components/ui/sidebar.tsx: data-collapsible={state === "collapsed" ? collapsible : ""}',
+  "components/ui/sidebar.tsx: data-side={side}",
+  "components/ui/sidebar.tsx: data-state={state}",
+  "components/ui/sidebar.tsx: data-variant={variant}",
+  "components/ui/sidebar.tsx: data-active={isActive}",
+  "components/ui/sidebar.tsx: data-size={size}",
+  // Ids, and test ids made of fixed words.
+  "components/memory/fact-row.tsx: data-fact-edit={fact.id}",
+  "components/memory/fact-row.tsx: data-fact-forget={fact.id}",
+  "components/projects/home/project-aside.tsx: data-testid={testId}",
+  "components/projects/home/project-tiles.tsx: data-testid={testId}",
+  "components/projects/list/row-actions.tsx: data-project-menu={project.id}",
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the source text of an expression
+  "components/ui/model-selector/model-row.tsx: data-testid={`model-option-${model.id}`}",
 ]);
 
 const listSources = (folder: string): string[] =>
@@ -113,6 +149,29 @@ const listSources = (folder: string): string[] =>
     }
     return path.endsWith(".tsx") ? [path] : [];
   });
+
+/** The name `next/image` is imported under, if the file imports it. */
+const findImageName = (source: ts.SourceFile): string | undefined =>
+  source.statements
+    .filter(ts.isImportDeclaration)
+    .find(
+      ({ moduleSpecifier }) =>
+        ts.isStringLiteral(moduleSpecifier) &&
+        moduleSpecifier.text === "next/image"
+    )?.importClause?.name?.text;
+
+/** Without `unoptimized` it gets a `srcset`, whose chosen address is sent. */
+const findOptimizedImage = (
+  element: Element,
+  tag: string,
+  imageName: string | undefined
+): string[] => {
+  if (tag !== imageName || readAttribute(element, "unoptimized")) {
+    return [];
+  }
+  const src = readAttribute(element, "src")?.initializer?.getText() ?? "";
+  return [`<${tag} src=${src}> without unoptimized`];
+};
 
 /** A literal, or a translation that takes no parameters, or a choice of those. */
 const isFixedText = (node: ts.Expression): boolean => {
@@ -148,7 +207,13 @@ const readAttribute = (
   );
 
 const isRawAttribute = (tag: string, name: string): boolean =>
-  RAW_ATTRIBUTES.has(name) || (name === "title" && DOM_TITLE_TAG.test(tag));
+  RAW_ATTRIBUTES.has(name) ||
+  name.startsWith("data-") ||
+  // A component's `download` prop is not the attribute.
+  (name === "download" && INTRINSIC_TAG.test(tag)) ||
+  (name === "title" && DOM_TITLE_TAG.test(tag)) ||
+  // Webvisor masks the `src` of `<img>` and `<video>` only.
+  (name === "src" && tag === "source");
 
 const findRawText = (element: Element, tag: string): string[] =>
   element.attributes.properties.flatMap((property) => {
@@ -189,11 +254,16 @@ const scanFile = (path: string): string[] => {
     true,
     ts.ScriptKind.TSX
   );
+  const imageName = findImageName(source);
   const findings: string[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = node.tagName.getText();
-      findings.push(...findRawText(node, tag), ...findUnmaskedField(node, tag));
+      findings.push(
+        ...findRawText(node, tag),
+        ...findUnmaskedField(node, tag),
+        ...findOptimizedImage(node, tag, imageName)
+      );
     }
     ts.forEachChild(node, visit);
   };

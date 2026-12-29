@@ -31,7 +31,10 @@ export function NameTooltip({ name, children }: NameTooltipProps) {
   return (
     <TooltipProvider delayDuration={HOVER_DELAY_MS}>
       <Tooltip>
-        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        {/* Radix opens on focus too, which a `title` never did. */}
+        <TooltipTrigger asChild onFocus={(event) => event.preventDefault()}>
+          {children}
+        </TooltipTrigger>
         <TooltipPrimitive.Portal>
           <TooltipContent className="max-w-[min(20rem,calc(100vw-2rem))] [overflow-wrap:anywhere]">
             {name}

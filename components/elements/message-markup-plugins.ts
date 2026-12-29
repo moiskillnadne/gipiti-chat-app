@@ -35,14 +35,26 @@ const DISPLAY_MATH_MARKER = "language-message-math-display";
 
 /** Attributes Webvisor sends as they are, whatever hides the element. */
 const RAW_TEXT_PROPERTIES = [
+  "abbr",
   "ariaDescription",
   "ariaLabel",
   "ariaRoleDescription",
   "ariaValueText",
+  "cite",
+  "itemProp",
+  "label",
+  "longDesc",
+  "name",
   "placeholder",
   "poster",
+  "prompt",
+  "summary",
   "title",
+  "value",
 ];
+
+/** The number of a list item, which sets the list's numbering. */
+const LIST_NUMBER = /^\d+$/;
 
 /** The label the footnote step writes itself: numbers only. */
 const FOOTNOTE_BACK_LABEL = /^Back to reference \d+(-\d+)?$/;
@@ -158,7 +170,10 @@ const removeRawText = (node: TreeNode): void => {
     const isFootnoteLabel =
       name === "ariaLabel" && FOOTNOTE_BACK_LABEL.test(String(value));
 
-    if (value !== undefined && !isFootnoteLabel) {
+    const isListNumber =
+      name === "value" && tagName === "li" && LIST_NUMBER.test(String(value));
+
+    if (value !== undefined && !isFootnoteLabel && !isListNumber) {
       properties[name] = undefined;
     }
   }
