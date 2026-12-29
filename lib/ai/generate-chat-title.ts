@@ -1,5 +1,6 @@
 import type { GatewayProviderOptions } from "@ai-sdk/gateway";
 import { generateText, type UIMessage } from "ai";
+import { NO_PROMPT_TRAINING_OPTIONS } from "@/lib/ai/no-prompt-training";
 import { myProvider } from "@/lib/ai/providers";
 
 // Server-only helper, deliberately not a server action: a "use server" export
@@ -20,6 +21,7 @@ export async function generateTitleFromUserMessage({
     prompt: JSON.stringify(message),
     providerOptions: {
       gateway: {
+        ...NO_PROMPT_TRAINING_OPTIONS,
         models: ["openai/gpt-5.4-nano", "anthropic/claude-haiku-4.5"],
       } satisfies GatewayProviderOptions,
     },

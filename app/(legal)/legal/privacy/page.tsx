@@ -98,6 +98,8 @@ export default async function PrivacyPage() {
                 <li>{t("sections.dataCollected.d5")}</li>
                 <li>{t("sections.dataCollected.d6")}</li>
                 <li>{t("sections.dataCollected.d7")}</li>
+                <li>{t("sections.dataCollected.d8")}</li>
+                <li>{t("sections.dataCollected.d9")}</li>
               </ul>
             </div>
           </section>
@@ -117,6 +119,7 @@ export default async function PrivacyPage() {
                 <li>{t("sections.purpose.p5")}</li>
                 <li>{t("sections.purpose.p6")}</li>
                 <li>{t("sections.purpose.p7")}</li>
+                <li>{t("sections.purpose.p8")}</li>
               </ul>
               <p>{t("sections.purpose.memoryNote")}</p>
             </div>
@@ -148,14 +151,46 @@ export default async function PrivacyPage() {
                 <li>{t("sections.thirdParty.t1")}</li>
                 <li>{t("sections.thirdParty.t2")}</li>
                 <li>{t("sections.thirdParty.t4")}</li>
+                <li>{t("sections.thirdParty.t5")}</li>
+                <li>{t("sections.thirdParty.t6")}</li>
+                <li>{t("sections.thirdParty.t7")}</li>
                 <li>{t("sections.thirdParty.t3")}</li>
               </ul>
+              <p>{t("sections.thirdParty.models")}</p>
               <p>{t("sections.thirdParty.p2")}</p>
               <p>{t("sections.thirdParty.referral")}</p>
             </div>
           </section>
 
-          {/* 7. User Rights */}
+          {/* 7. Connected Services */}
+          <section>
+            <h2 className="mb-4 border-border border-b pb-2 font-semibold text-lg">
+              {t("sections.integrations.title")}
+            </h2>
+            <div className="space-y-3 text-muted-foreground text-sm leading-relaxed">
+              <p>{t("sections.integrations.p1")}</p>
+              <p>{t("sections.integrations.intro")}</p>
+              <ul className="list-disc space-y-1 pl-5">
+                <li>{t("sections.integrations.d1")}</li>
+                <li>{t("sections.integrations.d2")}</li>
+                <li>{t("sections.integrations.d3")}</li>
+                <li>{t("sections.integrations.d4")}</li>
+              </ul>
+              <p>{t("sections.integrations.p2")}</p>
+              <p>{t("sections.integrations.p3")}</p>
+              <p>{t("sections.integrations.p4")}</p>
+              <p>{t("sections.integrations.p5")}</p>
+              <p>{t("sections.integrations.p6")}</p>
+              <p>{t("sections.integrations.p7")}</p>
+              <h3 className="font-medium text-foreground">
+                {t("sections.integrations.googleTitle")}
+              </h3>
+              <p>{t("sections.integrations.g1")}</p>
+              <p>{t("sections.integrations.g2")}</p>
+            </div>
+          </section>
+
+          {/* 8. User Rights */}
           <section>
             <h2 className="mb-4 border-border border-b pb-2 font-semibold text-lg">
               {t("sections.userRights.title")}
@@ -174,7 +209,7 @@ export default async function PrivacyPage() {
             </div>
           </section>
 
-          {/* 8. Data Security */}
+          {/* 9. Data Security */}
           <section>
             <h2 className="mb-4 border-border border-b pb-2 font-semibold text-lg">
               {t("sections.security.title")}
@@ -186,24 +221,26 @@ export default async function PrivacyPage() {
                 <li>{t("sections.security.s2")}</li>
                 <li>{t("sections.security.s3")}</li>
                 <li>{t("sections.security.s4")}</li>
+                <li>{t("sections.security.s5")}</li>
               </ul>
             </div>
           </section>
 
-          {/* 9. Cookies */}
+          {/* 10. Cookies */}
           <section>
             <h2 className="mb-4 border-border border-b pb-2 font-semibold text-lg">
               {t("sections.cookies.title")}
             </h2>
             <div className="space-y-3 text-muted-foreground text-sm leading-relaxed">
               <p>{t("sections.cookies.p1")}</p>
+              <p>{t("sections.cookies.analytics")}</p>
               <p>{t("sections.cookies.referral")}</p>
               <p>{t("sections.cookies.device")}</p>
               <p>{t("sections.cookies.p2")}</p>
             </div>
           </section>
 
-          {/* 10. Data Retention */}
+          {/* 11. Data Retention */}
           <section>
             <h2 className="mb-4 border-border border-b pb-2 font-semibold text-lg">
               {t("sections.retention.title")}
@@ -211,11 +248,12 @@ export default async function PrivacyPage() {
             <div className="space-y-3 text-muted-foreground text-sm leading-relaxed">
               <p>{t("sections.retention.p1")}</p>
               <p>{t("sections.retention.p3")}</p>
+              <p>{t("sections.retention.p4")}</p>
               <p>{t("sections.retention.p2")}</p>
             </div>
           </section>
 
-          {/* 11. Policy Changes */}
+          {/* 12. Policy Changes */}
           <section>
             <h2 className="mb-4 border-border border-b pb-2 font-semibold text-lg">
               {t("sections.changes.title")}
