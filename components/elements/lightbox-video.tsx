@@ -54,10 +54,15 @@ const useFrozenNavigation = (
     if (!isCurrent) {
       return;
     }
+    // Kept here: React clears the ref before the cleanup of an unmount runs.
+    let activeVideo: HTMLVideoElement | null = null;
     const sync = (): void => {
+      const video = videoRef.current;
       isFrozen.current =
-        document.fullscreenElement === videoRef.current ||
-        document.pictureInPictureElement === videoRef.current;
+        video !== null &&
+        (document.fullscreenElement === video ||
+          document.pictureInPictureElement === video);
+      activeVideo = isFrozen.current ? video : null;
     };
     const events = [
       "fullscreenchange",
@@ -72,12 +77,11 @@ const useFrozenNavigation = (
       for (const name of events) {
         document.removeEventListener(name, sync);
       }
-      const video = videoRef.current;
       isFrozen.current = false;
-      if (video && document.fullscreenElement === video) {
+      if (activeVideo && document.fullscreenElement === activeVideo) {
         document.exitFullscreen().catch(() => null);
       }
-      if (video && document.pictureInPictureElement === video) {
+      if (activeVideo && document.pictureInPictureElement === activeVideo) {
         document.exitPictureInPicture().catch(() => null);
       }
     };

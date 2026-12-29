@@ -8,7 +8,8 @@ import { ExternalImagesProvider } from "@/contexts/external-images-context";
 const PRELOAD_LINKS = /<link rel="preload"[^>]*>/g;
 const WRAPPER_START = /^<div class="[^"]*">/;
 const WRAPPER_END = /<\/div>$/;
-const RAW_ATTRIBUTE_WITH_SECRET = /(title|alt|aria-label)="[^"]*secret/;
+const RAW_ATTRIBUTE_WITH_SECRET =
+  /(title|alt|aria-label|summary|cite|abbr)="[^"]*secret/;
 
 const render = (text: string): string =>
   renderToStaticMarkup(createElement(Response, null, text));
@@ -186,6 +187,11 @@ describe("Response keeps the message's text out of raw attributes", () => {
     ["an image's title", '![x](/a.png "secret words")'],
     ["a formula KaTeX cannot read", "$$\\secretwords{$$"],
     ["an address that cannot be read", "[site](http://[secret words)"],
+    [
+      "a table's summary",
+      '<table summary="secret words"><tr><td abbr="secret">1</td></tr></table>',
+    ],
+    ["a quote's source", '<blockquote cite="/secret">text</blockquote>'],
   ])("should not keep %s in an attribute", (_name, text) => {
     expect(render(text)).not.toMatch(RAW_ATTRIBUTE_WITH_SECRET);
   });
@@ -199,6 +205,10 @@ describe("Response keeps the message's text out of raw attributes", () => {
     expect(markup).toContain('title="Blocked URL"');
     expect(markup).toContain("site [blocked]");
     expect(markup).not.toContain("undefined");
+  });
+
+  it("should keep the number a list item sets", () => {
+    expect(render('<ol><li value="5">five</li></ol>')).toContain('value="5"');
   });
 
   it("should give an image's description as text, not as `alt`", () => {
