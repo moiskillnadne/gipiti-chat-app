@@ -20,4 +20,8 @@ export const READY_SITE_PAGES: readonly SitePage[] = [
   "/legal/requisites",
   "/legal/support",
   // Auth: /login, /register, /forgot-password, /reset-password
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
 ];

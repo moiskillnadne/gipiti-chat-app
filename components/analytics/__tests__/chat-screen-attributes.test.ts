@@ -76,6 +76,8 @@ const ALLOWED = new Set<string>([
   "components/site-v2/mobile-menu.tsx: aria-label={landingV2Header.navLabel}",
   "components/site-v2/site-footer.tsx: aria-label={label}",
   "components/site-v2/site-header.tsx: aria-label={landingV2Header.navLabel}",
+  // A picture of our own beside the sign-in forms.
+  "components/site-v2/auth/auth-media.tsx: <Image src={media.imageSrc}> without unoptimized",
   // The wrappers of the text fields: their callers are checked.
   "components/elements/prompt-input.tsx: <Textarea> without ym-disable-keys",
   "components/elements/prompt-input.tsx: placeholder={placeholder}",
