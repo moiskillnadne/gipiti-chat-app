@@ -97,6 +97,8 @@
 }
 
 .all {
+  display: flex;
+  width: fit-content;
   margin-top: 20px;
 }
 
@@ -116,11 +118,11 @@
 }
 
 /* A search shows every match, collapsed or not. */
-[data-searching] [data-collapsible] > li:not([hidden]) {
+.root[data-searching] [data-collapsible] > li:not([hidden]) {
   display: list-item;
 }
 
-[data-searching] .more {
+.root[data-searching] .more {
   display: none;
 }
 
@@ -323,6 +325,14 @@ a:hover > .text h3 {
 
   .cards .text h3 {
     font-size: 16px;
+  }
+
+  /* Pictures first: three lines of the description, the landing has the rest. */
+  .cards .text p {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
   }
 
   .end {

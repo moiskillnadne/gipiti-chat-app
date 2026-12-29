@@ -72,7 +72,7 @@ export const CatalogView = (): ReactElement => (
       <style>{NO_SCRIPT_CSS}</style>
     </noscript>
     <Breadcrumbs items={[{ label: modelsCrumb }]} />
-    <div id={ROOT_ID}>
+    <div className={styles.root} id={ROOT_ID}>
       <div className={`${shared.wrap} ${styles.head}`}>
         <div>
           <p className={styles.badge}>{modelsCatalogContent.badge}</p>
