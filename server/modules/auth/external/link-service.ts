@@ -43,6 +43,7 @@ export const linkService = async ({
             .select({
               id: user.id,
               email: user.email,
+              emailVerified: user.emailVerified,
               tokenVersion: user.tokenVersion,
             })
             .from(user)
@@ -73,7 +74,7 @@ export const linkService = async ({
         return { status: "link_failed", code: "already_connected" };
       }
       await insertIdentity(tx, { ...key, userId: account.id, email });
-      noticeTo = account.email;
+      noticeTo = account.emailVerified ? account.email : null;
 
       return { status: "linked" };
     }

@@ -163,7 +163,7 @@ export const finishConnection = async (
     const definitions = await listMcpTools(
       toMcpTarget(provider, tokens.accessToken)
     );
-    const stored = await replaceConnection(tokenVersion, {
+    const written = await replaceConnection(tokenVersion, {
       userId,
       provider: providerId,
       accountLabel: tokens.accountLabel,
@@ -181,7 +181,7 @@ export const finishConnection = async (
       tools: toIntegrationTools(provider, definitions),
       toolsReadAt: new Date(),
     });
-    if (stored === "account_changed") {
+    if (written === "account_changed") {
       return fail("expired", "account_changed", {}, "warn");
     }
 
