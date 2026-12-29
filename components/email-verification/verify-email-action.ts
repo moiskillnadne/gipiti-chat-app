@@ -12,6 +12,9 @@ type SendVerificationCodeAndOpenOptions = {
   showSendError: () => void;
 };
 
+/** `busy`: a send is already running, so this call did nothing. */
+export type VerifyEmailOutcome = "opened" | "failed" | "busy";
+
 /**
  * Sends the 6-digit code and opens the page where it is entered. The page does
  * not send a code itself, so without a sent code the user stays where they are.
@@ -22,9 +25,9 @@ export const sendVerificationCodeAndOpen = async ({
   sendCode,
   openPage,
   showSendError,
-}: SendVerificationCodeAndOpenOptions): Promise<void> => {
+}: SendVerificationCodeAndOpenOptions): Promise<VerifyEmailOutcome> => {
   if (isSendingRef.current) {
-    return;
+    return "busy";
   }
 
   isSendingRef.current = true;
@@ -32,21 +35,23 @@ export const sendVerificationCodeAndOpen = async ({
     const email = await getEmail();
     if (!email) {
       showSendError();
-      return;
+      return "failed";
     }
     const { status } = await sendCode(email);
     // `rate_limited` means a code was sent very recently.
     if (status === "success" || status === "rate_limited") {
       openPage(VERIFY_EMAIL_PATH);
-      return;
+      return "opened";
     }
     showSendError();
+    return "failed";
   } catch (error) {
     // The class name only: a message could carry the address.
     clientLog.error("Sending the verification code failed", {
       name: error instanceof Error ? error.name : "unknown",
     });
     showSendError();
+    return "failed";
   } finally {
     isSendingRef.current = false;
   }

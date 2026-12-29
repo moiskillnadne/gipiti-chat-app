@@ -16,9 +16,9 @@ branch: feat/chat-image-price-and-email-bonus-offer
 ## Файлы
 
 - Картинки: `lib/ai/tools/generate-image.ts`, `lib/billing/constants.ts`, тесты бюджета хода и инструмента.
-- Правило: `server/modules/billing/can-get-email-bonus.ts`, общие константы в `lib/billing/email-bonus-offer.ts`.
+- Правило: `server/modules/billing/can-get-email-bonus.ts` (ждёт базу не дольше 1,5 с, `withTimeout` из `server/with-timeout.ts`), общие константы в `lib/billing/email-bonus-offer.ts`.
 - Отказы: `enforce-balance.ts`, `balance-cut-notice.ts`, отказ картинки и её карточка.
-- Клиент: `chat-error-view.ts`, `use-chat-errors.ts`, `chat.tsx`, новый `quota-dialog.tsx`; отправка кода переезжает из `components/composer/voice/` в `components/email-verification/`.
+- Клиент: `chat-error-view.ts`, `use-chat-errors.ts`, `chat.tsx`, новый `quota-dialog.tsx`; отправка кода переезжает из `components/composer/voice/` в `components/email-verification/`. Диалог остаётся открытым, пока код отправляется и открывается страница (`use-sending-state.ts`).
 - Аналитика: `core/analytics/events.ts`, `docs/analytics.md`. Тексты: `messages/ru.json`.
 
 ## Порядок

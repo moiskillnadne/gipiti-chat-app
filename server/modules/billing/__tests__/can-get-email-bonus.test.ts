@@ -55,6 +55,26 @@ describe("canGetEmailBonus", () => {
     expect(await canGetEmailBonus("user-1")).toBe(false);
   });
 
+  it("answers false after the deadline when the read hangs", async () => {
+    vi.useFakeTimers();
+    mocks.getUserById.mockReturnValue(
+      new Promise(() => {
+        // Never settles.
+      })
+    );
+
+    const result = canGetEmailBonus("user-1");
+    await vi.advanceTimersByTimeAsync(1500);
+
+    expect(await result).toBe(false);
+    expect(console.warn).toHaveBeenCalledWith(
+      "[email-bonus] offer not checked",
+      expect.objectContaining({ isTimeout: true })
+    );
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+
   it.each(["getUserById", "getBalance"] as const)(
     "answers false and warns when %s fails",
     async (read) => {

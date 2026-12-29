@@ -11,6 +11,7 @@ import {
   type OtherTurnsClaims,
   type TurnSpendLedger,
 } from "@/server/modules/billing/turn-spend";
+import { withTimeout } from "@/server/with-timeout";
 import {
   MICRO_USD,
   readGatewayModelPrice,
@@ -25,32 +26,6 @@ const MODEL_PRICE_TIMEOUT_MS = 1500;
 const BALANCE_TIMEOUT_MS = 1500;
 /** The shared Redis client retries for seconds and can hang. */
 const LEDGER_TIMEOUT_MS = 1000;
-
-export class TurnBudgetTimeoutError extends Error {
-  constructor(timeoutMs: number) {
-    super(`No answer in ${timeoutMs} ms`);
-    this.name = "TurnBudgetTimeoutError";
-  }
-}
-
-/** `promise`, or a rejection once `timeoutMs` has passed. */
-export const withTimeout = async <Value>(
-  promise: Promise<Value>,
-  timeoutMs: number
-): Promise<Value> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(
-      () => reject(new TurnBudgetTimeoutError(timeoutMs)),
-      timeoutMs
-    );
-  });
-  try {
-    return await Promise.race([promise, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-};
 
 export type TurnBudgetDeps = {
   getBalance: typeof getBalance;

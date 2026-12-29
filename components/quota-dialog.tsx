@@ -1,6 +1,8 @@
 "use client";
 
+import type { MouseEvent } from "react";
 import { track } from "@/client/shared/analytics/analytics";
+import { useSendingState } from "@/components/email-verification/use-sending-state";
 import { useVerifyEmailAction } from "@/components/email-verification/use-verify-email-action";
 import {
   AlertDialog,
@@ -32,18 +34,23 @@ export const QuotaDialog = ({
   const t = useTranslations("chat");
   const tCommon = useTranslations("common");
   const verifyEmail = useVerifyEmailAction();
+  const { isSending, send } = useSendingState(verifyEmail, () =>
+    onOpenChange(false)
+  );
 
   const openTopUp = (): void => {
     track("paywall_cta_clicked", { surface: "quota_dialog", cta: "top_up" });
     window.location.href = "/account";
   };
 
-  const confirmEmail = (): void => {
+  const confirmEmail = (event: MouseEvent<HTMLButtonElement>): void => {
+    // The dialog stays open until the code is sent and the page opens.
+    event.preventDefault();
     track("paywall_cta_clicked", {
       surface: "quota_dialog",
       cta: "confirm_email",
     });
-    verifyEmail();
+    send();
   };
 
   return (
@@ -67,12 +74,19 @@ export const QuotaDialog = ({
             </AlertDialogCancel>
             <AlertDialogAction
               className={buttonVariants({ variant: "secondary" })}
+              disabled={isSending}
               onClick={openTopUp}
             >
               {t("quota.upgradeButton")}
             </AlertDialogAction>
-            <AlertDialogAction onClick={confirmEmail}>
-              {t("quota.confirmEmailButton")}
+            <AlertDialogAction
+              aria-busy={isSending}
+              disabled={isSending}
+              onClick={confirmEmail}
+            >
+              {isSending
+                ? t("quota.sendingCode")
+                : t("quota.confirmEmailButton")}
             </AlertDialogAction>
           </AlertDialogFooter>
         ) : (
@@ -83,6 +97,9 @@ export const QuotaDialog = ({
             </AlertDialogAction>
           </AlertDialogFooter>
         )}
+        <span aria-live="polite" className="sr-only">
+          {isSending ? t("quota.sendingCode") : ""}
+        </span>
       </AlertDialogContent>
     </AlertDialog>
   );

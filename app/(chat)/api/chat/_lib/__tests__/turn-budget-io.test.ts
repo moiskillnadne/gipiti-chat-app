@@ -1,17 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTurnBudget } from "@/app/(chat)/api/chat/_lib/turn-budget";
-import {
-  type TurnBudgetDeps,
-  TurnBudgetTimeoutError,
-  withTimeout,
-} from "@/app/(chat)/api/chat/_lib/turn-budget-io";
+import type { TurnBudgetDeps } from "@/app/(chat)/api/chat/_lib/turn-budget-io";
 import type { TurnModelPrice } from "@/app/(chat)/api/chat/_lib/turn-budget-pricing";
 import {
   NO_OTHER_CLAIMS,
   type OtherTurnsClaims,
   type TurnSpendLedger,
 } from "@/server/modules/billing/turn-spend";
+import { TimeoutError, withTimeout } from "@/server/with-timeout";
 
 // The real balance and FX reads open a database; the tests inject their own.
 vi.mock("@/server/modules/billing/balance", () => ({ getBalance: vi.fn() }));
@@ -82,7 +79,7 @@ describe("turn budget I/O", () => {
 
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect(await result).toBeInstanceOf(TurnBudgetTimeoutError);
+    expect(await result).toBeInstanceOf(TimeoutError);
   });
 
   it("plans with no limit when the balance read hangs", async () => {
