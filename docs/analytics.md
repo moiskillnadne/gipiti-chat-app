@@ -11,11 +11,15 @@ sinks. Call sites never name a tool.
 | Flags type | `core/analytics/flags.ts` |
 | Tracker (`track`, `trackPageView`, `identify`) | `client/shared/analytics/analytics.ts`, built by `create-analytics.ts` |
 | Sink list: edit this to add, remove or replace a tool | `client/shared/analytics/sinks.ts` |
-| Sinks | `client/shared/analytics/sinks/` (`yandex-metrika-sink.ts`, `debug-sink.ts`) |
+| Sinks | `client/shared/analytics/sinks/` (`yandex-metrika-sink.ts`, `first-party-sink.ts`, `debug-sink.ts`) |
 | Browser context (path, build id, viewport, first-touch UTM) | `client/shared/analytics/browser-environment.ts` |
 | Page views | `components/analytics/analytics-page-views.tsx`, mounted in `app/layout.tsx` |
 | Identity and flags | `components/analytics/analytics-identity.tsx`, fed by `app/_components/analytics-identity-loader.tsx` (server) inside the `(chat)`, `account` and `subscription` layouts; the `(auth)` layout mounts it without flags |
 | Flags read on the server | `server/analytics-flags.ts` (`readAnalyticsFlags`) |
+| Visit (session id, entry path, referrer host) | `client/shared/analytics/session.ts` |
+| Time and scroll per page view, seen sections | `page-engagement.ts`, `section-watcher.ts` beside it; `components/analytics/section-views.tsx` |
+| Anonymous browser id (cookie `gipiti_aid`, set by `proxy.ts`) | `lib/analytics/anonymous-id-cookie.ts` |
+| Ingest and store | `server/api/v1/journal/`, `server/modules/analytics/`, table `AnalyticsEvent` |
 | Metrika counter | `components/yandex-metrika.tsx`, id in `client/shared/analytics/yandex-metrika-config.ts` |
 
 ## Rules
@@ -23,17 +27,28 @@ sinks. Call sites never name a tool.
 - Names are `object_action`, snake_case, past tense, at most 64 characters.
 - Props are flat (string, number, boolean). No personal data: no email, message
   text or file names.
-- The catalogue's strictness is compile-time only (TypeScript): nothing
-  validates props at runtime until the stage 3 endpoint.
+- In the browser the catalogue's strictness is compile-time only (TypeScript);
+  `POST /api/v1/journal` checks every event at runtime and drops what fails.
 - `track()` never throws and never awaits. A failing sink is logged once through
   `clientLog.error` and the others still run.
 - Every event carries `context`: `flags`, `buildId`, `viewport`, first-touch
-  `utm`.
+  `utm`, `referrerHost` (an outside site only), `entryPath` (the first path of
+  the visit) and `experiments` (name to variant, from
+  `setExperiment(name, variant)`). The server adds `country`.
 
 ## Event catalogue
 
 | Event | Props | Where it fires |
 |---|---|---|
+| `page_viewed` | none | every page view; written by the first-party sink from `trackPageView`, so Metrika gets its own `hit` instead |
+| `page_engaged` | `scrollPercent` (0 / 25 / 50 / 75 / 100), `activeSeconds` (visible time, capped at 1800) | `AnalyticsPageViews`, once per page view, when the page is left |
+| `section_viewed` | `page`, `section` | `SectionViews`: half of a `[data-section]` visible, or filling half of the viewport, for 1 s; once per section and page view. Mounted on the home page (`page: "home"`; sections `hero`, `pain_points`, `benefits`, `trust_bar`, `features`, `demo`, `how_it_works`, `pricing`, `faq`, `cta`, `footer`) |
+| `signup_started` | none | the first input in the register form, once per mount (a browser autofill counts) |
+| `experiment_viewed` | `experiment`, `variant`, `isForced` | defined, not wired yet |
+| `landing_prompt_submitted` | `task`, `isEdited` | defined, not wired yet |
+| `landing_example_used` | `example` | defined, not wired yet |
+| `landing_calculator_used` | none | defined, not wired yet |
+| `faq_opened` | `page`, `question` (a stable id, not the text) | defined, not wired yet |
 | `account_section_opened` | `section` (`subscription` / `spending` / `invite` / `memory` / `integrations` / `api_keys` / `security` / `help`) | a press on a row of the account's section list (`app/account/_components/section-nav.tsx`) |
 | `integration_requested` | none, never the typed name | `useIntegrationRequest` (`app/account/integrations/_components/use-integration-request.ts`), after `POST /me/integration-requests` succeeded |
 | `signup_cta_clicked` | `placement` | `TrackedLink` (`components/analytics/tracked-link.tsx`) on every `/register` link of `components/landing/*` and `components/models/*`; `onClick` of the `<a>` in `components/blog/blog-cta.tsx`. Placements: `landing_nav`, `landing_mobile_menu`, `landing_hero`, `landing_pricing`, `landing_cta`, `landing_benefits`, `landing_features`, `landing_footer`, `models_hero`, `models_type_hero`, `models_cta`, `model_landing_hero`, `model_landing_cta`, `developers_hero`, `developers_cta`, `blog_cta`, `referral_landing` |
@@ -69,8 +84,8 @@ there, not from this event.
 
 An edited or regenerated message is not a `message_sent`; only a new user message
 is. `blog_cta` and the quota dialog's `paywall_cta_clicked` fire right before a
-full page load, so Metrika may lose some of them (the stage 3 beacon sink does
-not have that problem).
+full page load, so Metrika may lose some of them (our own beacon sink does not
+have that problem).
 
 `trackOnce(key, fire, { scope })` (`client/shared/analytics/track-once.ts`) guards an event
 that an effect or a recovery path can repeat with a `sessionStorage` marker (`scope: "tab"`, the default) or a `localStorage` one (`scope: "browser"`); a
@@ -78,7 +93,7 @@ storage error means "fire anyway".
 
 ## Metrika goals to create
 
-One "JavaScript event" goal per event name, identifier = the name: `account_section_opened`, `integration_requested`,
+One "JavaScript event" goal per event name except `page_viewed`, identifier = the name: `page_engaged`, `section_viewed`, `signup_started`, `experiment_viewed`, `landing_prompt_submitted`, `landing_example_used`, `landing_calculator_used`, `faq_opened`, `account_section_opened`, `integration_requested`,
 `signup_cta_clicked`,
 `signup_completed`, `signup_failed`, `login_completed`, `email_verified`,
 `referral_link_copied`, `referral_link_shared`, `referral_landing_viewed`,
@@ -99,6 +114,27 @@ Write a `createXSink(): AnalyticsSink` in `client/shared/analytics/sinks/` (a
 `name`, `track`, optionally `page` and `identify`; every browser dependency
 injected or guarded) and list it in `client/shared/analytics/sinks.ts`. Removing
 a tool is deleting its line there.
+
+## Our own store
+
+`first-party-sink.ts` buffers events and sends them with `sendBeacon` (falling
+back to a keepalive `fetch`) after 1 s, at 10 events, and when the page is
+hidden or left, to `POST /api/v1/journal`. It is off for automated browsers
+unless the test hook exists.
+
+The endpoint takes at most 20 events and 16 KB, answers 204, and drops without
+an error: unknown names, bad props, bots (by user agent) and batches past the
+per-address limit (fail-open). The account comes from the session, the browser
+id from the `gipiti_aid` cookie (httpOnly, 400 days), `country` from the same
+header as the sign-up geo (for a visitor behind our proxy it describes the
+proxy). No IP address and no query string is stored. `created_at` is the
+server's receive time minus how long the event waited (0 to 60 s).
+
+`AnalyticsEvent` keeps 12 months; the `cleanup-payment-intents` cron deletes
+older rows in batches. A web sign-up stores the browser id in
+`User.signup_anonymous_id`, which joins an account to what its browser did
+before it existed. The session id is kept per tab (`sessionStorage`) and renewed
+after 30 idle minutes.
 
 ## How flags reach events
 
@@ -134,6 +170,8 @@ on its own is not covered.
   as "JavaScript event" goals and count only from their creation.
 - Event props go in as goal params, flags as `flag_<name>`; flags are also user
   params next to `UserID`.
+- An experiment variant is sent as `experiment_<name>`: with every goal, and
+  once as visit params and user params, so reports can be split by variant.
 - The counter is mounted only when `VERCEL_ENV === "production"`; elsewhere
   `window.ym` is absent and the sink does nothing.
 - The first page is reported by the counter's `init`; every later navigation is
@@ -167,6 +205,6 @@ debug sink pushes every track, page and identify entry into it.
 
 1. Core and Metrika (this layer).
 2. Funnel call sites, `TrackedLink`, e2e test (`tests/e2e/analytics.test.ts`).
-3. First-party sink, `POST /api/v1/journal`, table `AnalyticsEvent`.
+3. First-party sink, `POST /api/v1/journal`, table `AnalyticsEvent` (done).
 4. Funnel page in `../admin-dashboard`.
 5. Events for other flows.
