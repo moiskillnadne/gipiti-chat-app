@@ -6,6 +6,14 @@ import { defineConfig, devices } from "@playwright/test";
  */
 import { config } from "dotenv";
 
+import {
+  DOUBLE_CREDENTIALS,
+  DOUBLE_ENCRYPTION_KEY,
+  DOUBLE_HEALTH_PATH,
+  doubleOrigin,
+  doublePort,
+} from "./tests/sign-in-double/config";
+
 config({
   path: ".env.local",
 });
@@ -18,6 +26,10 @@ const PORT = process.env.PORT || 3000;
  * of the WebServer respecting the correct set port
  */
 const baseURL = `http://localhost:${PORT}`;
+
+/** The local stand-in for Yandex ID and VK ID (tests/sign-in-double/). */
+const signInDoublePort = doublePort(process.env);
+const signInDoubleOrigin = doubleOrigin(signInDoublePort);
 
 /**
  * See https://playwright.dev/docs/test-configuration.
@@ -100,10 +112,27 @@ export default defineConfig({
   ],
 
   /* Run your local dev server before starting the tests */
-  webServer: {
-    command: "pnpm dev",
-    url: `${baseURL}/ping`,
-    timeout: 120 * 1000,
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: "pnpm exec tsx tests/sign-in-double/start.ts",
+      url: `${signInDoubleOrigin}${DOUBLE_HEALTH_PATH}`,
+      reuseExistingServer: !process.env.CI,
+      env: { SIGN_IN_DOUBLE_PORT: String(signInDoublePort) },
+    },
+    {
+      command: "pnpm dev",
+      url: `${baseURL}/ping`,
+      timeout: 120 * 1000,
+      reuseExistingServer: !process.env.CI,
+      /* Added to the environment, and over what `.env.local` says. */
+      env: {
+        SIGN_IN_SERVICE_DOUBLE_ORIGIN: signInDoubleOrigin,
+        YANDEX_ID_CLIENT_ID: DOUBLE_CREDENTIALS.yandexClientId,
+        YANDEX_ID_CLIENT_SECRET: DOUBLE_CREDENTIALS.yandexClientSecret,
+        VK_ID_CLIENT_ID: DOUBLE_CREDENTIALS.vkClientId,
+        INTEGRATIONS_ENCRYPTION_KEY:
+          process.env.INTEGRATIONS_ENCRYPTION_KEY || DOUBLE_ENCRYPTION_KEY,
+      },
+    },
+  ],
 });
