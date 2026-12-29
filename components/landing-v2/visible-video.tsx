@@ -2,7 +2,13 @@
 
 import { type ReactElement, useEffect, useRef } from "react";
 
+import { shouldPlayHeroVideo } from "@/lib/marketing/hero-media";
 import type { LandingVideo } from "@/lib/marketing/landing-v2-content";
+
+/** `navigator.connection` (Network Information API) is not in lib.dom yet. */
+type NavigatorWithConnection = Navigator & {
+  connection?: { saveData?: boolean };
+};
 
 type VisibleVideoProps = {
   video: LandingVideo;
@@ -14,7 +20,7 @@ type VisibleVideoProps = {
 /**
  * A silent loop that plays only while it is on screen. Server-rendered as the
  * poster: nothing is downloaded before it plays, and it never plays under
- * reduced motion.
+ * reduced motion or Save-Data.
  */
 export const VisibleVideo = ({
   video,
@@ -30,9 +36,14 @@ export const VisibleVideo = ({
       return;
     }
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const { connection } = navigator as NavigatorWithConnection;
     let isOnScreen = false;
     const sync = (): void => {
-      if (isOnScreen && !motionQuery.matches) {
+      const isPlaybackWanted = shouldPlayHeroVideo({
+        prefersReducedMotion: motionQuery.matches,
+        hasSaveData: connection?.saveData === true,
+      });
+      if (isOnScreen && isPlaybackWanted) {
         // Rejected under some power-saving modes: the poster stays.
         element.play().catch(() => {
           // Intentionally ignored.
