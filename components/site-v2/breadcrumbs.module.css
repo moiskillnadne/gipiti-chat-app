@@ -52,6 +52,21 @@
     overflow: hidden;
   }
 
+  /* A finger's height, around the same words. */
+  .trail a {
+    position: relative;
+  }
+
+  .trail a::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: -4px;
+    left: -4px;
+    height: 44px;
+    transform: translateY(-50%);
+  }
+
   .trail li:last-child span {
     overflow: hidden;
     text-overflow: ellipsis;

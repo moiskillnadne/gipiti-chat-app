@@ -30,10 +30,13 @@
   font-size: 16px;
 }
 
+/* The cards of a row share one height: the answer takes what is left, so the
+   request stays under the card's own text. */
 .exchange {
   display: grid;
+  flex: 1;
+  grid-template-rows: auto 1fr;
   gap: 10px;
-  margin-top: auto;
   padding-top: 20px;
   font-size: 15px;
   line-height: 1.45;
@@ -182,6 +185,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* One card to a row: no heights to even, so a render takes only its own. */
+  .stage {
+    height: auto;
+    container-type: normal;
+  }
+
+  .shot {
+    width: min(100%, calc(360px * var(--ratio)));
+  }
+
   .steps {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -203,8 +216,8 @@
     padding: 22px 16px 16px;
   }
 
-  .stage {
-    height: 260px;
+  .shot {
+    width: min(100%, calc(300px * var(--ratio)));
   }
 
   .benefits {
