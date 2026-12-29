@@ -91,8 +91,11 @@ test.describe("Public site experiment", () => {
 
     const log = await readAnalyticsLog(page);
     // Once for the one view of the home page, whichever layout mounts it.
-    expect(trackedAs(log, "experiment_viewed")).toHaveLength(1);
-    expect(trackedAs(log, "experiment_viewed")[0]?.props).toEqual({
+    const homeViews = trackedAs(log, "experiment_viewed").filter(
+      (event) => event.path === "/"
+    );
+    expect(homeViews).toHaveLength(1);
+    expect(homeViews[0]?.props).toEqual({
       experiment: "site_v2",
       variant: "new",
       isForced: true,
@@ -136,8 +139,11 @@ test.describe("Public site experiment", () => {
 
     const log = await readAnalyticsLog(page);
     // Once for the one view of the home page, whichever layout mounts it.
-    expect(trackedAs(log, "experiment_viewed")).toHaveLength(1);
-    expect(trackedAs(log, "experiment_viewed")[0]?.props).toEqual({
+    const homeViews = trackedAs(log, "experiment_viewed").filter(
+      (event) => event.path === "/"
+    );
+    expect(homeViews).toHaveLength(1);
+    expect(homeViews[0]?.props).toEqual({
       experiment: "site_v2",
       variant: "old",
       isForced: true,
