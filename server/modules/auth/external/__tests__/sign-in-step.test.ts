@@ -75,6 +75,21 @@ describe("loadSignInStep", () => {
     });
   });
 
+  it.each([
+    ["a live code", {}, null],
+    ["a letter that did not leave", { codeHash: null }, "not_sent"],
+    ["an old code", { codeExpiresAt: new Date(Date.now() - 1) }, "expired"],
+    ["five wrong checks", { codeAttempts: 5 }, "too_many_attempts"],
+  ])("names what is wrong with %s", async (_case, fields, codeProblem) => {
+    attemptWith({ email: "ivan@mail.ru", ...fields });
+
+    expect(await loadSignInStep(BROWSER)).toMatchObject({
+      codeProblem,
+      hasLiveCode: codeProblem === null,
+    });
+    expect(mocks.getUserByEmail).not.toHaveBeenCalled();
+  });
+
   it("has nothing to show without a cookie or with the flag off", async () => {
     attemptWith({});
     expect(await loadSignInStep(undefined)).toEqual({ status: "none" });
