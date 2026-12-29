@@ -195,7 +195,11 @@ vercel flags targeting enable isNewLandingEnabled --environment production --pro
 
 ## Starting, stopping and T0
 
-**T0 (UTC): not set, the test has not started.**
+**T0 (UTC): 2026-12-29T17:36:00Z.** The split was set at 17:30:31 and production
+was redeployed at 17:32:52. Twelve new browsers each saw one version on all five
+pages, and the version of every real visitor so far is the one the library's
+hash gives for their id (seed `1910739847`; 200,000 random ids split 49.8 to
+50.2).
 
 **End time (UTC): not set.**
 
@@ -216,8 +220,9 @@ fails. Hence, to start:
    `ready-site-pages.ts`. Then create the `visitor` entity and set the split
    (commands above).
 2. Redeploy production, so that the embedded definitions hold the split.
-3. Check in a browser. Scripts get Vercel's challenge (429) on these pages, so
-   `curl` cannot do it. In a new private window open `/`, `/models`, `/blog`,
+3. Check in a browser. Scripts get Vercel's challenge (429) on these pages, then 403, so
+   `curl` or a loop of headless browsers cannot count the shares; a `fetch` from
+   an open page is not a page load and always gets the old one. In a new private window open `/`, `/models`, `/blog`,
    `/legal/offer` and `/register`: every page must be of one version. Repeat
    with new windows until both versions have been seen (about half each).
 4. Write `T0` above **and** in the dashboard's `startUtc`

@@ -1,6 +1,6 @@
 ---
 date: 2026-12-29
-status: accepted
+status: done
 branch: feat/first-party-analytics
 session: 1c131135-cadf-4a97-974f-982925131aef
 ---
