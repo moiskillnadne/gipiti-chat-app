@@ -26,6 +26,8 @@ export const analyticsEventSchemas = {
     experiment: identifier,
     variant: identifier,
     isForced: z.boolean(),
+    // Served because the flag failed: left out of the test, but counted.
+    isFallback: z.boolean(),
   }),
   section_viewed: z.strictObject({ page: identifier, section: identifier }),
   // Sent again as the values grow: a report takes the maximum per `viewId`.

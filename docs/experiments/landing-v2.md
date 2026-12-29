@@ -16,15 +16,47 @@ runs.
   router's fetches and prefetches are all answered the same way.
 - The old page is served, and the flag not asked, for: search robots and link
   previewers (`server/experiments/is-crawler.ts`, by user agent), a request
-  with no id that is not a page load, and `HEAD`. A flag that errors or takes
-  more than 500 ms also means the old page, logged once per server instance
-  (the flags library adds its own warning per failed read).
+  with no id that is not a page load, and `HEAD`.
+- A flag that errors or takes more than 500 ms also means the old page, logged
+  once per server instance (the flags library adds its own line per failed
+  read). That page is marked, see "Failed flag reads".
 - A signed-in visitor goes from `/` to `/chat` as before.
 - `Accept: text/markdown` still returns the Markdown view of the home page.
 - Each home page records `experiment_viewed { experiment: "landing_v2",
-  variant, isForced }` once per page view (`LandingExposure`,
+  variant, isForced, isFallback }` once per page view (`LandingExposure`,
   `components/experiments/landing-exposure.tsx`), after setting the variant, so
   later events of the tab carry `context.experiments.landing_v2`.
+
+## Failed flag reads
+
+A visitor of the new half who gets the old page because the flag failed must
+not count as "old", and would later be dropped for having seen both, which
+happens to the new half only. So the proxy marks such an answer with the
+script-readable cookie `gipiti_landing_fallback` (5 minutes, as long as the
+client router keeps the page it fetched; cleared by the next answer that gets a
+result). The exposure then has `isFallback: true`, sets no
+`experiments.landing_v2` on later events, and **is left out of the analysis
+entirely**: it is neither a first exposure nor a variant seen. Later exposures
+of the same visitor are not marked and count as usual.
+
+Count the failures (also during the test; a rising share is a breakage):
+
+```sql
+SELECT date_trunc('day', created_at) AS day,
+       count(*) FILTER (WHERE (props->>'isFallback')::boolean) AS failed,
+       count(*) AS exposures
+FROM "AnalyticsEvent"
+WHERE name = 'experiment_viewed' AND NOT (props->>'isForced')::boolean
+GROUP BY 1
+ORDER BY 1;
+```
+
+This counts exposures, so a failed read whose page never ran its scripts is not
+in it; the server log line `[landing] the flag could not be read` shows that
+failures happen, once per instance.
+
+A flag that does not exist yet is a failed read too: until it is created, every
+home page view is marked.
 
 ## Preview
 
@@ -40,6 +72,10 @@ The proxy keeps the choice in `gipiti_landing` (httpOnly) and a script-readable
 twin, `gipiti_landing_forced`, which is how a static page knows to mark its
 exposure `isForced`. A value forced with the Flags Explorer override is **not**
 marked: do not use it on production while the test runs.
+
+Adding a user id to the flag's targets in the dashboard has **no effect on
+`/`**: the flag is only asked for visitors who are not signed in, with their
+`visitor.id`. Preview with the link.
 
 ## Commands
 
@@ -85,9 +121,10 @@ of their first exposure. A visitor is a `gipiti_aid`
 (`AnalyticsEvent.anonymous_id`); the account is joined through
 `User.signup_anonymous_id`.
 
-Excluded: testers, `isForced` exposures, accounts with
+Excluded: testers, `isForced` exposures, `isFallback` exposures (the exposure,
+not the visitor), accounts with
 `signup_bonus_withheld_reason`, visitors who already had an account, and
-visitors who saw both variants (by any exposure).
+visitors who saw both variants (by any exposure that is not `isFallback`).
 
 **Secondary.** First message, verified email, return after 1 and after 7 days,
 bonus spent per active account. Payments are shown and do not decide.

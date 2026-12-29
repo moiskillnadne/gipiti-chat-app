@@ -19,20 +19,25 @@ const nothing = {
   isForced: false,
   cookie: null,
   redirect: null,
+  fallbackMark: null,
 };
 
 describe("resolveLandingVariant", () => {
   it.each([
-    ["on", true, "new"],
-    ["off", false, "old"],
-    ["not asked", null, "old"],
-  ])("splits by the flag: %s", (_label, flagResult, variant) => {
-    // Act
-    const decision = resolveLandingVariant({ ...request(), flagResult });
+    ["answers new", "new", "new", "clear"],
+    ["answers old", "old", "old", "clear"],
+    ["fails", "failed", "old", "set"],
+    ["is not asked", null, "old", null],
+  ] as const)(
+    "splits by the flag that %s",
+    (_label, flagResult, variant, fallbackMark) => {
+      // Act
+      const decision = resolveLandingVariant({ ...request(), flagResult });
 
-    // Assert
-    expect(decision).toEqual({ ...nothing, variant });
-  });
+      // Assert
+      expect(decision).toEqual({ ...nothing, variant, fallbackMark });
+    }
+  );
 
   it.each(["new", "old"] as const)(
     "starts a preview of the %s page and redirects",
@@ -68,9 +73,9 @@ describe("resolveLandingVariant", () => {
   });
 
   it.each([
-    ["new", false, false],
-    ["old", true, true],
-  ])(
+    ["new", "old", false],
+    ["old", "new", true],
+  ] as const)(
     "serves the previewed %s page over the flag and the session",
     (previewCookie, flagResult, hasSession) => {
       // Act
@@ -92,7 +97,7 @@ describe("resolveLandingVariant", () => {
     // Act
     const decision = resolveLandingVariant({
       ...request({ hasSession: true }),
-      flagResult: true,
+      flagResult: "new",
     });
 
     // Assert
@@ -103,11 +108,15 @@ describe("resolveLandingVariant", () => {
     // Act
     const decision = resolveLandingVariant({
       ...request({ landingQuery: "v3", previewCookie: "yes" }),
-      flagResult: true,
+      flagResult: "new",
     });
 
     // Assert
-    expect(decision).toEqual({ ...nothing, variant: "new" });
+    expect(decision).toEqual({
+      ...nothing,
+      variant: "new",
+      fallbackMark: "clear",
+    });
   });
 
   it("redirects the new page's own address to `/`", () => {
@@ -125,7 +134,7 @@ describe("resolveLandingVariant", () => {
     // Act
     const decision = resolveLandingVariant({
       ...request({ path: "/models", landingQuery: "new" }),
-      flagResult: true,
+      flagResult: "new",
     });
 
     // Assert

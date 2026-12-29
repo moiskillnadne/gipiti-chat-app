@@ -85,10 +85,13 @@ export const isReferralProgramEnabled = flag<boolean, UserEntities>({
 // The A/B test of the home page, split by `visitor.id`. It has no `identify`:
 // the proxy passes the entities with `.run`
 // (`server/experiments/evaluate-landing-flag.ts`).
+//
+// No `defaultValue`, unlike the other flags, on purpose: with one the library
+// swallows a failed read and answers it, and the test has to tell a failure
+// from "old". The evaluator serves the old page for both.
 export const isNewLandingEnabled = flag<boolean, LandingEntities>({
   key: "isNewLandingEnabled",
   description: "Serves the new home page at /",
-  defaultValue: false,
   options: [
     { value: false, label: "Old page" },
     { value: true, label: "New page" },

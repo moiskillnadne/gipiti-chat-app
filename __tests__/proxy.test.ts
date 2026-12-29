@@ -430,7 +430,7 @@ describe("proxy and the home page test", () => {
     expect(rewriteTargetOf(response)).toBeNull();
   });
 
-  it("serves the old page when the flag fails", async () => {
+  it("serves the old page and marks it when the flag fails", async () => {
     // Arrange
     vi.spyOn(console, "error").mockReturnValue(undefined);
     flag.mockRejectedValue(new Error("down"));
@@ -441,6 +441,36 @@ describe("proxy and the home page test", () => {
     // Assert
     expect(response.status).toBe(200);
     expect(rewriteTargetOf(response)).toBeNull();
+    const mark = setCookiesOf(response, "gipiti_landing_fallback");
+    expect(mark).toContain("gipiti_landing_fallback=1;");
+    expect(mark).toContain("Max-Age=300");
+    expect(mark).not.toContain("HttpOnly");
+  });
+
+  it.each([true, false])(
+    "takes the mark away once the flag answers %s",
+    async (isNew) => {
+      // Arrange
+      flag.mockResolvedValue(isNew);
+
+      // Act
+      const response = await proxy(
+        visit("/", { cookie: "gipiti_landing_fallback=1" })
+      );
+
+      // Assert
+      expect(setCookiesOf(response, "gipiti_landing_fallback")).toContain(
+        "Max-Age=0"
+      );
+    }
+  );
+
+  it("sends no mark cookie to a browser that has none", async () => {
+    // Act
+    const response = await proxy(visit("/"));
+
+    // Assert
+    expect(setCookiesOf(response, "gipiti_landing_fallback")).toBe("");
   });
 
   it("keeps the Markdown view for agents", async () => {

@@ -26,16 +26,26 @@ describe("evaluateLandingFlag", () => {
     const evaluate = await loadEvaluate();
 
     // Act
-    const isNew = await evaluate("visitor-1");
+    const outcome = await evaluate("visitor-1");
 
     // Assert
-    expect(isNew).toBe(true);
+    expect(outcome).toBe("new");
     expect(run).toHaveBeenCalledWith({
       identify: { visitor: { id: "visitor-1" } },
     });
   });
 
-  it("answers the old page on an error, and logs only once", async () => {
+  it("answers `old` when the flag is off", async () => {
+    // Arrange
+    run.mockResolvedValue(false);
+    const evaluate = await loadEvaluate();
+
+    // Act / Assert
+    await expect(evaluate("a")).resolves.toBe("old");
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("answers `failed` on an error, and logs only once", async () => {
     // Arrange
     run.mockRejectedValue(new Error("no SDK key"));
     const evaluate = await loadEvaluate();
@@ -44,7 +54,7 @@ describe("evaluateLandingFlag", () => {
     const answers = [await evaluate("a"), await evaluate("b")];
 
     // Assert
-    expect(answers).toEqual([false, false]);
+    expect(answers).toEqual(["failed", "failed"]);
     expect(console.error).toHaveBeenCalledOnce();
   });
 
@@ -62,7 +72,7 @@ describe("evaluateLandingFlag", () => {
     await vi.advanceTimersByTimeAsync(500);
 
     // Assert
-    await expect(answer).resolves.toBe(false);
+    await expect(answer).resolves.toBe("failed");
     expect(console.error).toHaveBeenCalledOnce();
   });
 });

@@ -12,6 +12,7 @@ const validSamples = {
     experiment: "new_landing",
     variant: "new",
     isForced: false,
+    isFallback: false,
   },
   section_viewed: { page: "home", section: "pricing" },
   page_engaged: {

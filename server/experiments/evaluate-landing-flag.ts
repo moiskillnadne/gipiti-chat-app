@@ -1,3 +1,4 @@
+import type { LandingFlagOutcome } from "@/lib/experiments/landing-experiment";
 import { isNewLandingEnabled } from "@/server/flags";
 
 /** The home page must not wait longer than this for the flag. */
@@ -20,19 +21,22 @@ const rejectAfter = (
 };
 
 /**
- * Whether this browser is in the new home page's half. Never throws: an error
- * or a slow answer means the old page, logged once per server instance.
+ * Which half of the home page test this browser is in. Never throws: an error
+ * or a slow answer is `failed`, which the caller must tell from `old` so that
+ * the exposure is left out of the test. Logged once per server instance.
  */
 export const evaluateLandingFlag = async (
   visitorId: string
-): Promise<boolean> => {
+): Promise<LandingFlagOutcome> => {
   const { timeout, cancel } = rejectAfter(LANDING_FLAG_TIMEOUT_MS);
 
   try {
-    return await Promise.race([
+    const isNew = await Promise.race([
       isNewLandingEnabled.run({ identify: { visitor: { id: visitorId } } }),
       timeout,
     ]);
+
+    return isNew ? "new" : "old";
   } catch (error) {
     if (!hasLoggedFailure) {
       hasLoggedFailure = true;
@@ -42,7 +46,7 @@ export const evaluateLandingFlag = async (
       );
     }
 
-    return false;
+    return "failed";
   } finally {
     cancel();
   }

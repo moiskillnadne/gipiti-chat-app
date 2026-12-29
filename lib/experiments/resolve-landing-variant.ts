@@ -1,6 +1,7 @@
 import {
   LANDING_PATH,
   LANDING_V2_PATH,
+  type LandingFlagOutcome,
   type LandingVariant,
   parseLandingVariant,
 } from "./landing-experiment";
@@ -22,6 +23,11 @@ export type LandingDecision = {
   /** What to do with the preview cookie (and its script-readable twin). */
   cookie: { action: "set"; value: LandingVariant } | { action: "clear" } | null;
   redirect: "/" | "/chat" | null;
+  /**
+   * What to do with the fallback mark: set it when the flag failed, clear it
+   * when the flag answered, leave it when the flag was not asked.
+   */
+  fallbackMark: "set" | "clear" | null;
 };
 
 const NOTHING: LandingDecision = {
@@ -29,6 +35,7 @@ const NOTHING: LandingDecision = {
   isForced: false,
   cookie: null,
   redirect: null,
+  fallbackMark: null,
 };
 
 /** The preview command of the query, or null when it holds none. */
@@ -60,12 +67,15 @@ export const needsLandingFlag = ({
 
 /**
  * Which home page a request gets. `flagResult` is null when the flag was not
- * asked (a crawler, a browser with no id), which means the old page.
+ * asked (a crawler, a browser with no id); that and a failed read both mean
+ * the old page.
  */
 export const resolveLandingVariant = ({
   flagResult,
   ...request
-}: LandingRequest & { flagResult: boolean | null }): LandingDecision => {
+}: LandingRequest & {
+  flagResult: LandingFlagOutcome | null;
+}): LandingDecision => {
   const { path, landingQuery, previewCookie, hasSession } = request;
 
   if (path === LANDING_V2_PATH) {
@@ -88,5 +98,12 @@ export const resolveLandingVariant = ({
     return { ...NOTHING, redirect: "/chat" };
   }
 
-  return { ...NOTHING, variant: flagResult ? "new" : "old" };
+  if (flagResult === null) {
+    return { ...NOTHING, variant: "old" };
+  }
+  if (flagResult === "failed") {
+    return { ...NOTHING, variant: "old", fallbackMark: "set" };
+  }
+
+  return { ...NOTHING, variant: flagResult, fallbackMark: "clear" };
 };

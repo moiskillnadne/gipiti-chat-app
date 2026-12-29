@@ -17,6 +17,8 @@ import {
   REFERRAL_COOKIE_NAME,
 } from "./lib/auth/referral-cookie";
 import {
+  LANDING_FALLBACK_COOKIE_NAME,
+  LANDING_FALLBACK_MAX_AGE_SECONDS,
   LANDING_FORCED_COOKIE_NAME,
   LANDING_PATH,
   LANDING_PREVIEW_COOKIE_NAME,
@@ -261,6 +263,35 @@ const applyPreviewCookie = (
   return response;
 };
 
+/**
+ * Marks the answer of a failed flag read, so that its exposure is left out of
+ * the test, and takes the mark away once the flag answers again.
+ */
+const applyFallbackMark = (
+  request: NextRequest,
+  mark: LandingDecision["fallbackMark"],
+  response: NextResponse
+): NextResponse => {
+  const isNeeded =
+    mark === "set" ||
+    (mark === "clear" && request.cookies.has(LANDING_FALLBACK_COOKIE_NAME));
+  if (!isNeeded) {
+    return response;
+  }
+
+  response.cookies.set({
+    name: LANDING_FALLBACK_COOKIE_NAME,
+    value: mark === "set" ? "1" : "",
+    maxAge: mark === "set" ? LANDING_FALLBACK_MAX_AGE_SECONDS : 0,
+    path: "/",
+    httpOnly: false,
+    sameSite: "lax",
+    secure: !isDevelopmentEnvironment,
+  });
+
+  return response;
+};
+
 /** To `/` or `/chat`, keeping the query but for the preview parameter. */
 const redirectFromLanding = (
   request: NextRequest,
@@ -306,7 +337,7 @@ const answerLanding = async (
     visitor.id !== null &&
     needsLandingFlag(landingRequest) &&
     !isCrawler(request.headers.get("user-agent"));
-  const { variant, cookie, redirect } = resolveLandingVariant({
+  const { variant, cookie, redirect, fallbackMark } = resolveLandingVariant({
     ...landingRequest,
     flagResult:
       isSplit && visitor.id ? await evaluateLandingFlag(visitor.id) : null,
@@ -316,13 +347,14 @@ const answerLanding = async (
     return applyPreviewCookie(cookie, redirectFromLanding(request, redirect));
   }
 
-  if (variant !== "new") {
-    return NextResponse.next();
-  }
   const url = new URL(LANDING_V2_PATH, request.url);
   url.search = request.nextUrl.search;
 
-  return NextResponse.rewrite(url);
+  return applyFallbackMark(
+    request,
+    fallbackMark,
+    variant === "new" ? NextResponse.rewrite(url) : NextResponse.next()
+  );
 };
 
 const routeRequest = async (
