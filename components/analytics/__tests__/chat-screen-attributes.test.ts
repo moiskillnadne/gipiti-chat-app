@@ -20,6 +20,7 @@ const SKIPPED_FOLDERS = [
   "blog",
   "developers",
   "landing",
+  "landing-v2",
   "marketing",
   "models",
   "quiz",

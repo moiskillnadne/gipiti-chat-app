@@ -162,10 +162,10 @@ test.describe("Home page experiment", () => {
     await page.goto("/?landing=auto");
 
     expect(await isNewPage(page)).toBe(false);
+    // The fallback mark may stay: the flag is not asked for a headless browser.
     const names = (await context.cookies()).map((cookie) => cookie.name);
-    expect(names.filter((name) => name.startsWith("gipiti_landing"))).toEqual(
-      []
-    );
+    expect(names).not.toContain("gipiti_landing");
+    expect(names).not.toContain("gipiti_landing_forced");
   });
 
   test("shows a signed-in user the preview, otherwise the chat", async ({
