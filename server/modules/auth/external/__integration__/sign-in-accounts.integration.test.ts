@@ -36,7 +36,7 @@ import {
 // request here. The flag then answers its default: sign-up open.
 vi.mock("next/headers", () => ({
   headers: () => Promise.resolve(new Headers()),
-  cookies: () => Promise.resolve({ get: () => {}, getAll: () => [] }),
+  cookies: () => Promise.resolve({ get: () => null, getAll: () => [] }),
 }));
 
 const DEADLINE_MS = 20_000;

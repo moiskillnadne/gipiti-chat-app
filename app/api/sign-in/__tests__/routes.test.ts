@@ -1,0 +1,156 @@
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { GET as callback } from "@/app/api/sign-in/[provider]/callback/route";
+import { GET as start } from "@/app/api/sign-in/[provider]/start/route";
+
+const mocks = vi.hoisted(() => ({
+  startSignIn: vi.fn(),
+  finishCallback: vi.fn(),
+  openExternalSession: vi.fn(),
+}));
+
+vi.mock("@/server/modules/auth/external/start-sign-in", () => ({
+  startSignIn: mocks.startSignIn,
+}));
+vi.mock("@/server/modules/auth/external/finish-callback", () => ({
+  finishCallback: mocks.finishCallback,
+}));
+vi.mock("@/server/modules/auth/external/open-session", () => ({
+  openExternalSession: mocks.openExternalSession,
+}));
+vi.mock("@/server/modules/integrations/integration-config", () => ({
+  getAppOrigin: () => "https://gipiti.ru",
+}));
+
+const context = { params: Promise.resolve({ provider: "yandex" }) };
+
+const get = (path: string, headers: Record<string, string> = {}) =>
+  new NextRequest(`https://gipiti.ru${path}`, { headers });
+
+/** What every answer of the two routes must look like. */
+const traceOf = (response: Response) => ({
+  status: response.status,
+  cacheControl: response.headers.get("cache-control"),
+  referrerPolicy: response.headers.get("referrer-policy"),
+});
+
+const NO_TRACE = {
+  status: 303,
+  cacheControl: "no-store",
+  referrerPolicy: "no-referrer",
+};
+
+const HTTP_ONLY_BROWSER_COOKIE = /__Host-gipiti_signin=secret;.*HttpOnly/i;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.startSignIn.mockResolvedValue({
+    status: "started",
+    authorizationUrl: "https://oauth.yandex.ru/authorize?state=x",
+    browserSecret: "secret",
+  });
+  mocks.openExternalSession.mockResolvedValue(true);
+});
+
+describe("start", () => {
+  it("creates nothing for a request from another site", async () => {
+    const response = await start(
+      get("/api/sign-in/yandex/start", { "sec-fetch-site": "cross-site" }),
+      context
+    );
+
+    expect(traceOf(response)).toEqual(NO_TRACE);
+    expect(response.headers.get("location")).toBe("https://gipiti.ru/login");
+    expect(mocks.startSignIn).not.toHaveBeenCalled();
+  });
+
+  it("sets the browser cookie and a device cookie", async () => {
+    const response = await start(get("/api/sign-in/yandex/start"), context);
+
+    expect(traceOf(response)).toEqual(NO_TRACE);
+    const cookies = response.headers.getSetCookie().join("\n");
+    expect(cookies).toContain("__Host-gipiti_signin=secret");
+    expect(cookies).toMatch(HTTP_ONLY_BROWSER_COOKIE);
+    expect(cookies).toContain("gipiti_did=");
+  });
+
+  it("sets no device cookie for linking", async () => {
+    const response = await start(
+      get("/api/sign-in/yandex/start?purpose=link"),
+      context
+    );
+
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("answers our own code when the service is not offered", async () => {
+    mocks.startSignIn.mockResolvedValue({ status: "unavailable" });
+
+    const response = await start(get("/api/sign-in/yandex/start"), context);
+
+    expect(response.headers.get("location")).toBe(
+      "https://gipiti.ru/login?signin=unavailable&via=yandex"
+    );
+  });
+});
+
+describe("callback", () => {
+  it("opens the session and goes where the visitor wanted", async () => {
+    mocks.finishCallback.mockResolvedValue({
+      status: "signed_in",
+      ticket: "ticket",
+      isNewAccount: true,
+      returnTo: "/projects",
+      browserSecret: null,
+    });
+
+    const response = await callback(
+      get("/api/sign-in/yandex/callback?state=s&code=c"),
+      context
+    );
+
+    expect(traceOf(response)).toEqual(NO_TRACE);
+    expect(response.headers.get("location")).toBe("https://gipiti.ru/projects");
+    const cookies = response.headers.getSetCookie().join("\n");
+    expect(cookies).toContain("gipiti_signin_result=success.yandex.new");
+    expect(cookies).not.toContain("ticket");
+  });
+
+  it("never follows a return address to another site", async () => {
+    mocks.finishCallback.mockResolvedValue({
+      status: "signed_in",
+      ticket: "ticket",
+      isNewAccount: false,
+      returnTo: "//evil.test/x",
+      browserSecret: null,
+    });
+
+    const response = await callback(
+      get("/api/sign-in/yandex/callback"),
+      context
+    );
+
+    expect(response.headers.get("location")).toBe("https://gipiti.ru/chat");
+  });
+
+  it("passes on only our own code on a refusal", async () => {
+    mocks.finishCallback.mockResolvedValue({
+      status: "failed",
+      code: "cancelled",
+      returnTo: null,
+      browserSecret: null,
+    });
+
+    const response = await callback(
+      get(
+        "/api/sign-in/yandex/callback?error=access_denied&error_description=x"
+      ),
+      context
+    );
+
+    expect(response.headers.get("location")).toBe(
+      "https://gipiti.ru/login?signin=cancelled&via=yandex"
+    );
+  });
+});
