@@ -47,6 +47,11 @@ describe("getSafeRedirectPath", () => {
     ["a dot segment that collapses to two slashes", "/.//malicious-site.com"],
     ["credentials before another host", "https://gipiti.ru@malicious-site.com"],
     ["a javascript URL", "javascript:alert('xss')"],
+    ["a route handler", "/api/sign-in/yandex/start?purpose=link"],
+    ["the API root", "/api"],
+    ["a route handler behind dot segments", "/chat/../api/history"],
+    ["a route handler with an encoded letter", "/%61pi/sign-in/vk/start"],
+    ["a broken percent escape", "/%zz"],
     ["a data URL", "data:text/html,<script>alert(1)</script>"],
   ])("falls back to the default for %s", (_case, callbackUrl) => {
     // Act

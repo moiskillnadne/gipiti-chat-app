@@ -1,6 +1,17 @@
 /** Where a user lands after login when no usable target was given. */
 export const DEFAULT_REDIRECT_PATH = "/chat";
 
+const API_PATH = /^\/api(?:\/|$)/i;
+
+/** Also when its letters are percent-encoded, which the router decodes. */
+const isApiPath = (pathname: string): boolean => {
+  try {
+    return API_PATH.test(decodeURIComponent(pathname));
+  } catch {
+    return true;
+  }
+};
+
 /**
  * Turn a `callbackUrl` query value into a path on this site.
  *
@@ -31,6 +42,12 @@ export const getSafeRedirectPath = (
   // `/.//host` stays on this origin but normalises to the path `//host`,
   // which a browser would read as another host when it is navigated to.
   if (target.pathname.startsWith("//")) {
+    return DEFAULT_REDIRECT_PATH;
+  }
+
+  // A route handler is not a page to land on, and some act on arrival (a
+  // sign-in link would start connecting a service right after the login).
+  if (isApiPath(target.pathname)) {
     return DEFAULT_REDIRECT_PATH;
   }
 
