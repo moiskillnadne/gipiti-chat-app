@@ -1,6 +1,7 @@
 import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { getClientIp } from "@/server/http/client-ip";
+import type { Account } from "@/server/modules/auth/account";
 import { authenticateCredentials } from "@/server/modules/auth/authenticate-credentials";
 import { authConfig } from "@/server/modules/auth/next-auth.config";
 import { getAuthSecret } from "@/server/modules/auth/secret";
@@ -26,6 +27,26 @@ type CredentialsType = {
 class RateLimitedSignin extends CredentialsSignin {
   code = RATE_LIMITED_SIGN_IN_CODE;
 }
+
+/** The fields a session is made of, the same for every way of signing in. */
+const toSessionUser = async (account: Account) => {
+  // Check if user has active subscription
+  const subscription = await getActiveUserSubscription({
+    userId: account.id,
+  });
+
+  return {
+    id: account.id,
+    email: account.email,
+    type: "regular" as const,
+    emailVerified: account.emailVerified,
+    hasActiveSubscription: subscription !== null,
+    isTester: account.isTester,
+    // Read together with what was just checked; the `jwt` callback stamps the
+    // session with it.
+    tokenVersion: account.tokenVersion,
+  };
+};
 
 export const {
   handlers: { GET, POST },
@@ -78,24 +99,23 @@ export const {
           return null;
         }
 
-        const userRecord = result.account;
+        return await toSessionUser(result.account);
+      },
+    }),
+    // Sign-in with Yandex ID or VK ID. The ticket is made and spent on the
+    // server (`server/modules/auth/external/`); the browser never sees it.
+    Credentials({
+      id: "external-identity",
+      credentials: { ticket: { label: "ticket", type: "text" } },
+      async authorize(credentials) {
+        // Loaded on first use: the database stays out of the way of every
+        // other reader of this module.
+        const { redeemTicket } = await import(
+          "@/server/modules/auth/external/tickets"
+        );
+        const account = await redeemTicket(credentials?.ticket);
 
-        // Check if user has active subscription
-        const subscription = await getActiveUserSubscription({
-          userId: userRecord.id,
-        });
-
-        return {
-          id: userRecord.id,
-          email: userRecord.email,
-          type: "regular",
-          emailVerified: userRecord.emailVerified,
-          hasActiveSubscription: subscription !== null,
-          isTester: userRecord.isTester,
-          // Read together with the password hash that was just checked; the
-          // `jwt` callback stamps the session with it.
-          tokenVersion: userRecord.tokenVersion,
-        };
+        return account ? await toSessionUser(account) : null;
       },
     }),
   ],

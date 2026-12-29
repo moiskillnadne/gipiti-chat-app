@@ -1,7 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { ChatSDKError } from "@/lib/errors";
 import { db } from "@/server/db/connection";
-import { authSession, type User, user } from "@/server/db/schema";
+import { authSession, type User, user, userIdentity } from "@/server/db/schema";
 import { API_KEY_REVOCATION_REASONS } from "@/server/modules/api-keys/policy";
 import { revokeAllApiKeysOfUser } from "@/server/modules/api-keys/queries/revoke-api-keys";
 
@@ -19,7 +19,8 @@ export const PASSWORD_CHANGED_REVOCATION_REASON = "password_changed";
  *   working too.
  *
  * - unless `shouldKeepApiKeys` is set, every API key of the account is
- *   revoked too (reason `password_reset`).
+ *   revoked too (reason `password_reset`), and every linked sign-in service is
+ *   disconnected: whoever took the mailbox first may have left one.
  *
  * A new password that left old sessions alive would not lock out whoever
  * made the owner change it.
@@ -80,6 +81,7 @@ export async function updateUserPassword({
           },
           tx
         );
+        await tx.delete(userIdentity).where(eq(userIdentity.userId, userId));
       }
 
       return updatedUsers;
