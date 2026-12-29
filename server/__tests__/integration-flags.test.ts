@@ -4,6 +4,7 @@ import { INTEGRATION_FLAGS } from "@/server/flags";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@flags-sdk/vercel", () => ({
+  createVercelAdapter: () => () => ({ decide: vi.fn() }),
   vercelAdapter: () => ({ decide: vi.fn() }),
 }));
 
