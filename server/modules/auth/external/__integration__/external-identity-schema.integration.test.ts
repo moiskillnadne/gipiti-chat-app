@@ -60,8 +60,6 @@ describe("external sign-in tables against a real database", () => {
   beforeEach(async () => {
     vi.spyOn(console, "log").mockReturnValue(undefined);
     await resetMoneyTables();
-    // Attempts without a user are not reached by the cascade of the reset.
-    await db.delete(signInAttempt);
     await seedCurrency();
   });
 
