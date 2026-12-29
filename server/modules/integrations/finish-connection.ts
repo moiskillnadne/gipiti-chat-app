@@ -17,7 +17,10 @@ import {
   toOAuthError,
 } from "@/server/modules/integrations/oauth-client";
 import { openOAuthFlow } from "@/server/modules/integrations/oauth-flow-secret";
-import { replaceConnection } from "@/server/modules/integrations/queries/connections";
+import {
+  readAccountTokenVersion,
+  replaceConnection,
+} from "@/server/modules/integrations/queries/connections";
 import { consumeOAuthState } from "@/server/modules/integrations/queries/oauth-states";
 import { toIntegrationTools } from "@/server/modules/integrations/tool-definitions";
 import { watchServiceFailure } from "@/server/modules/integrations/watch-service-health";
@@ -47,6 +50,8 @@ type FailureCause =
   | "switched_off"
   | "issuer_mismatch"
   | "missing_scopes"
+  /** The account's sessions were ended while the connection was made. */
+  | "account_changed"
   | "exception";
 
 type LogLevel = "warn" | "error";
@@ -95,6 +100,8 @@ export const finishConnection = async (
   { state, code, error, issuer }: CallbackParams,
   enabledProviders: ReadonlySet<IntegrationProviderId>
 ): Promise<FinishConnectionResult> => {
+  // Read first: what ends the account's sessions from here on stops the write.
+  const tokenVersion = await readAccountTokenVersion(userId);
   const stateHash = state ? hashState(state) : null;
   const stored = stateHash ? await consumeOAuthState(stateHash, userId) : null;
   if (!(stateHash && stored)) {
@@ -156,7 +163,7 @@ export const finishConnection = async (
     const definitions = await listMcpTools(
       toMcpTarget(provider, tokens.accessToken)
     );
-    await replaceConnection({
+    const stored = await replaceConnection(tokenVersion, {
       userId,
       provider: providerId,
       accountLabel: tokens.accountLabel,
@@ -174,6 +181,9 @@ export const finishConnection = async (
       tools: toIntegrationTools(provider, definitions),
       toolsReadAt: new Date(),
     });
+    if (stored === "account_changed") {
+      return fail("expired", "account_changed", {}, "warn");
+    }
 
     return { kind: "connected", provider: providerId };
   } catch (failure) {

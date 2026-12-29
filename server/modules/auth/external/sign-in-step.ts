@@ -36,6 +36,9 @@ export const findStepAttempt = async (
     : null;
 };
 
+/** Why the attempt has no code that could be entered. */
+export type CodeProblem = "not_sent" | "expired" | "too_many_attempts";
+
 export type SignInStep =
   /** Nothing to finish: back to `/login`. */
   | { status: "none" }
@@ -51,6 +54,8 @@ export type SignInStep =
       needsWipeWarning: boolean;
       /** False: no letter left, or its code is dead. */
       hasLiveCode: boolean;
+      /** Why, when it is false. Read from the attempt alone. */
+      codeProblem: CodeProblem | null;
       resendInSeconds: number;
       canResend: boolean;
     }
@@ -65,6 +70,21 @@ const isUnverifiedAccount = async (email: string): Promise<boolean> => {
   const account = await getUserByEmail(email);
 
   return account !== null && !account.emailVerified;
+};
+
+const readCodeProblem = ({
+  codeHash,
+  codeAttempts,
+  codeExpiresAt,
+}: SignInAttempt): CodeProblem | null => {
+  if (codeHash === null) {
+    return "not_sent";
+  }
+  if (codeAttempts >= MAX_CODE_CHECKS) {
+    return "too_many_attempts";
+  }
+
+  return (codeExpiresAt?.getTime() ?? 0) > Date.now() ? null : "expired";
 };
 
 /** What `/login/confirm` and `/login/email` show. */
@@ -90,6 +110,7 @@ export const loadSignInStep = async (
     return { status: "email", provider };
   }
   const isEmailFromService = attempt.providerEmail !== null;
+  const codeProblem = readCodeProblem(attempt);
 
   return {
     status: "code",
@@ -99,10 +120,8 @@ export const loadSignInStep = async (
     // Only for an address the service named: before a right code nothing may
     // say whether an address the person typed has an account.
     needsWipeWarning: isEmailFromService && (await isUnverifiedAccount(email)),
-    hasLiveCode:
-      attempt.codeHash !== null &&
-      attempt.codeAttempts < MAX_CODE_CHECKS &&
-      (attempt.codeExpiresAt?.getTime() ?? 0) > Date.now(),
+    hasLiveCode: codeProblem === null,
+    codeProblem,
     resendInSeconds: secondsUntilNextCode(attempt),
     canResend: attempt.codesSent < MAX_CODES_PER_ATTEMPT,
   };
