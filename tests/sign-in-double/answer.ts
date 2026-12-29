@@ -21,6 +21,7 @@ const OUTCOMES: readonly string[] = [
   "cancel",
   "down",
   "slow",
+  "profile-down",
 ] satisfies DoubleOutcome[];
 
 export const answerToParams = (answer: DoubleAnswer): URLSearchParams => {
@@ -58,7 +59,7 @@ export const answerFromParams = (
   }
 
   return {
-    outcome: outcome as "approve" | "down" | "slow",
+    outcome: outcome as Exclude<DoubleOutcome, "cancel">,
     profile: {
       id,
       email: params.get(ANSWER_FIELDS.email)?.trim() || undefined,

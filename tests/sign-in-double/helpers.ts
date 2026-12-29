@@ -49,6 +49,7 @@ const BUTTONS: Record<DoubleOutcome, string> = {
   cancel: "Отмена",
   down: "Service is down",
   slow: "Slow",
+  "profile-down": "Profile is down",
 };
 
 /** Walks through the page the way a person does. */

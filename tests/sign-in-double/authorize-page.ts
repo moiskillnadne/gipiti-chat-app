@@ -42,7 +42,10 @@ export const authorizePage = (
   query: URLSearchParams,
   suggestedId: string
 ): string => {
+  // An answer left in the address, an empty id for one, would win over the form.
+  const answerFields: string[] = Object.values(ANSWER_FIELDS);
   const hidden = [...query]
+    .filter(([name]) => !answerFields.includes(name))
     .map(
       ([name, value]) =>
         `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`
@@ -61,6 +64,7 @@ ${button("Войти", "approve")}
 ${button("Отмена", "cancel")}
 ${button("Service is down", "down")}
 ${button("Slow", "slow")}
+${button("Profile is down", "profile-down")}
 </form>`
   );
 };

@@ -19,8 +19,17 @@ export const DOUBLE_ENCRYPTION_KEY =
 /** The part of `process.env` the double reads. */
 export type DoubleEnv = Record<string, string | undefined>;
 
+const DEFAULT_APP_PORT = 3000;
+
+/**
+ * Follows the app's `PORT` (3000 gives 4010), so that two runs on one machine do
+ * not share one double. `SIGN_IN_DOUBLE_PORT` wins over it.
+ */
 export const doublePort = (env: DoubleEnv): number =>
-  Number(env.SIGN_IN_DOUBLE_PORT) || DEFAULT_DOUBLE_PORT;
+  Number(env.SIGN_IN_DOUBLE_PORT) ||
+  DEFAULT_DOUBLE_PORT +
+    (Number(env.PORT) || DEFAULT_APP_PORT) -
+    DEFAULT_APP_PORT;
 
 export const doubleOrigin = (port: number): string =>
   `http://${DOUBLE_HOST}:${port}`;

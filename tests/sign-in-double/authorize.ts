@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { ANSWER_COOKIE, answerFromCookie, answerFromParams } from "./answer";
 import { authorizePage, refusalPage } from "./authorize-page";
-import { type GrantStore, randomValue } from "./grants";
+import { CODE_TTL_MS, type GrantStore, randomValue } from "./grants";
 import { sendHtml, sendRedirect } from "./http";
 import type { DoubleAnswer, DoubleService } from "./types";
 
@@ -24,6 +24,9 @@ const isRegisteredRedirect = (
 
   return (
     url !== null &&
+    url.protocol === "http:" &&
+    url.username === "" &&
+    url.password === "" &&
     LOCAL_HOSTS.has(url.hostname) &&
     url.pathname === `/api/sign-in/${service}/callback` &&
     url.search === "" &&
@@ -96,6 +99,8 @@ const returnAddress = (
   if (service === "vk") {
     url.searchParams.set("device_id", deviceId);
     url.searchParams.set("type", "code_v2");
+    url.searchParams.set("expires_in", String(CODE_TTL_MS / 1000));
+    url.searchParams.set("ext_id", randomValue());
   }
 
   return url.toString();

@@ -10,11 +10,14 @@ export type DoubleProfile = {
 };
 
 /**
- * What the person does on the authorize page. `down` and `slow` come back like
- * `approve` does, and only the token call that follows behaves differently.
+ * What the person does on the authorize page. `down`, `slow` and `profile-down`
+ * come back like `approve` does; only the calls that follow behave differently.
  */
 export type DoubleAnswer =
-  | { outcome: "approve" | "down" | "slow"; profile: DoubleProfile }
+  | {
+      outcome: "approve" | "down" | "slow" | "profile-down";
+      profile: DoubleProfile;
+    }
   | { outcome: "cancel" };
 
 export type DoubleOutcome = DoubleAnswer["outcome"];

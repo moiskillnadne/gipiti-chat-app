@@ -27,14 +27,18 @@ const sendError = (
   sendJson(response, status, { error, error_description: description });
 };
 
+/** What the SDK sends in the body only: never read from an address. */
+const BODY_ONLY = ["code", "access_token"];
+
 /** The query and the body together; the body wins. */
 const readParams = async (
   request: IncomingMessage,
   query: URLSearchParams
 ): Promise<URLSearchParams | null> => {
   const form = await readForm(request);
+  const shared = [...query].filter(([name]) => !BODY_ONLY.includes(name));
 
-  return form && new URLSearchParams(Object.fromEntries([...query, ...form]));
+  return form && new URLSearchParams(Object.fromEntries([...shared, ...form]));
 };
 
 const findMismatch = (
@@ -109,6 +113,7 @@ export const handleVkToken = async (
       service: "vk",
       scope: grant.scope,
       profile,
+      isProfileDown: grant.answer.outcome === "profile-down",
     }),
     refresh_token: randomValue(),
     id_token: randomValue(),
@@ -136,6 +141,12 @@ export const handleVkUserInfo = async (
   const grant = grants.readToken("vk", params.get("access_token") ?? "");
   if (!grant) {
     sendError(response, "invalid_token", "unknown or expired token");
+
+    return;
+  }
+
+  if (grant.isProfileDown) {
+    sendError(response, "server_error", "the profile is not answering", 500);
 
     return;
   }

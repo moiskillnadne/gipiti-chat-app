@@ -107,6 +107,44 @@ describe("VK ID", () => {
     expect(token.body).not.toHaveProperty("access_token");
   });
 
+  it("does not read the code from the address", async () => {
+    const { form } = await startExchange();
+
+    const token = await postForm(
+      `${origin}/vk/oauth2/auth?${new URLSearchParams(form)}`,
+      {}
+    );
+
+    expect(token.body).toMatchObject({ error: "invalid_grant" });
+  });
+
+  it("does not read the access token from the address", async () => {
+    const { form } = await startExchange();
+    const token = await postForm(`${origin}/vk/oauth2/auth`, form);
+    const query = new URLSearchParams({
+      access_token: String(token.body.access_token),
+    });
+
+    const info = await postForm(`${origin}/vk/oauth2/user_info?${query}`, {
+      client_id: DOUBLE_CREDENTIALS.vkClientId,
+    });
+
+    expect(info.body).toMatchObject({ error: "invalid_token" });
+  });
+
+  it("gives a good token and then 500 to the profile call", async () => {
+    const { form } = await startExchange({
+      outcome: "profile-down",
+      profile: PROFILE,
+    });
+
+    const token = await postForm(`${origin}/vk/oauth2/auth`, form);
+    const info = await userInfo(token.body.access_token);
+
+    expect(token.body).toHaveProperty("access_token");
+    expect(info.status).toBe(500);
+  });
+
   it("takes a code once", async () => {
     const { form } = await startExchange();
 

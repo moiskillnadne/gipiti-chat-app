@@ -134,6 +134,18 @@ describe("Yandex", () => {
     expect(token.status).toBe(500);
   });
 
+  it("gives a good token and then 500 to the profile call", async () => {
+    const { form } = await startExchange({
+      outcome: "profile-down",
+      profile: PROFILE,
+    });
+
+    const token = await postForm(`${origin}/yandex/token`, form);
+    const info = await readInfo(token.body.access_token);
+
+    expect([token.status, info.status]).toEqual([200, 500]);
+  });
+
   it("answers a slow token call late, so a shorter deadline passes", async () => {
     const slow = { outcome: "slow", profile: PROFILE } as const;
     const first = await startExchange(slow);

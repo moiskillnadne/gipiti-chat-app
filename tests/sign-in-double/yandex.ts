@@ -74,6 +74,7 @@ export const handleYandexToken = async (
       service: "yandex",
       scope: grant.scope,
       profile: grant.answer.profile,
+      isProfileDown: grant.answer.outcome === "profile-down",
     }),
     token_type: "bearer",
     expires_in: TOKEN_TTL_SECONDS,
@@ -94,6 +95,12 @@ export const handleYandexInfo = (
     : undefined;
   if (!grant) {
     sendError(response, 401, "invalid_token", "unknown or expired token");
+
+    return;
+  }
+
+  if (grant.isProfileDown) {
+    sendError(response, 500, "server_error", "the profile is not answering");
 
     return;
   }

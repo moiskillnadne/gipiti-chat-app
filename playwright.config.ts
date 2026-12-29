@@ -32,6 +32,17 @@ const signInDoublePort = doublePort(process.env);
 const signInDoubleOrigin = doubleOrigin(signInDoublePort);
 
 /**
+ * A `.env.local` pulled from Vercel names it, and the double does not run with
+ * that. Emptied only when it is there: the app takes any value, an empty one
+ * too, as a sign that it is deployed.
+ */
+const withoutVercel = Object.fromEntries(
+  ["VERCEL", "VERCEL_ENV"]
+    .filter((name) => process.env[name] !== undefined)
+    .map((name) => [name, ""])
+);
+
+/**
  * See https://playwright.dev/docs/test-configuration.
  */
 export default defineConfig({
@@ -117,7 +128,10 @@ export default defineConfig({
       command: "pnpm exec tsx tests/sign-in-double/start.ts",
       url: `${signInDoubleOrigin}${DOUBLE_HEALTH_PATH}`,
       reuseExistingServer: !process.env.CI,
-      env: { SIGN_IN_DOUBLE_PORT: String(signInDoublePort) },
+      env: {
+        ...withoutVercel,
+        SIGN_IN_DOUBLE_PORT: String(signInDoublePort),
+      },
     },
     {
       command: "pnpm dev",
@@ -126,6 +140,8 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       /* Added to the environment, and over what `.env.local` says. */
       env: {
+        ...withoutVercel,
+        NEXT_PUBLIC_APP_URL: baseURL,
         SIGN_IN_SERVICE_DOUBLE_ORIGIN: signInDoubleOrigin,
         YANDEX_ID_CLIENT_ID: DOUBLE_CREDENTIALS.yandexClientId,
         YANDEX_ID_CLIENT_SECRET: DOUBLE_CREDENTIALS.yandexClientSecret,

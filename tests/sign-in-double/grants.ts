@@ -23,6 +23,8 @@ export type TokenGrant = {
   service: DoubleService;
   scope: string;
   profile: DoubleProfile;
+  /** The token is good and the profile call that uses it answers 500. */
+  isProfileDown: boolean;
 };
 
 export const randomValue = (): string => randomBytes(24).toString("base64url");
