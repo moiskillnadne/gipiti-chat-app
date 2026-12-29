@@ -143,12 +143,54 @@ on its own is not covered.
 - A small inline script (`beforeInteractive`) defines the `ym` queue and queues
   `init` before hydration, so calls from the first effects are queued too;
   `tag.js` loads after `load` and takes over the queue.
-- Webvisor records page text by default. `ym-hide-content` hides an element with
-  all its children: it is on the memory fact row, both fact editors, the add
-  form and the form for a missing service on «Интеграции» (with its thank-you,
-  which repeats the typed name) and the form for an access token of a service
-  there; the text fields of these forms also carry `ym-disable-keys` (no
-  keystrokes).
+- Webvisor records page text by default. It records nothing of a chat
+  (`client/shared/analytics/webvisor-mask.ts`, started by the `(chat)` layout
+  through `components/analytics/webvisor-mask.tsx`):
+  - `ym-hide-content` is on `<body>` while a chat screen is open, so dialogs,
+    menus, toasts and Next's inline data scripts are hidden too. An inline
+    script sets it while the HTML is parsed. The layout's wrapper around the
+    sidebar and the page carries it as well.
+  - Metrika reads a node some time after it appeared, and a node that is
+    already out of the page has no hidden ancestor. So every removed node gets
+    the class itself (a removed text goes into a hidden `span`). On leaving the
+    chat the class stays on `<body>` for one more tick, until React has taken
+    the chat out of the page.
+  - A clicked link gets `ym-disable-tracklink` before Metrika sees the click:
+    the class counts only on the link itself. So Metrika no longer counts link
+    clicks inside the chat.
+  - The observer of removed nodes and the click listener (capture, on `window`)
+    are installed once per page by the counter itself, before its tag is
+    requested, so they come before Metrika's also after a client navigation
+    into the chat. They act only while `<body>` has the class.
+  - When a picture with `srcset` loads, Metrika sends the address the browser
+    chose, unmasked. So the pictures of a chat have no `srcset`.
+  - Only the `src` of `<img>` and `<video>` is masked, so the lightbox puts a
+    video's address on `<video>`, not on `<source>`
+    (`components/elements/lightbox-video.tsx`).
+  - `title`, `alt`, `aria-label`, `placeholder`, `poster` and `data-*` are sent
+    as they are, whatever hides the element. No text of the user goes into them:
+    it is `sr-only` text, `aria-labelledby`, or a tooltip (`NameTooltip`), and
+    message markup loses these attributes after it is cleaned.
+  - Text fields carry `ym-disable-keys` (no keystrokes).
+  - The server render's preload links of pictures are removed on start: Metrika
+    sends a link's address as it is.
+  - A download's temporary anchor never enters the page, because `download`
+    holds the file name (`lib/download.ts`).
+  - The click map stays on: it sends the path of tags, the place of the click
+    and the page address, no text.
+- Not covered: the address of the page and its title (the title of a chat page
+  is fixed). The fence language of a code block (`data-language`) and footnote
+  labels (`id`) stay readable.
+- Outside the chat `ym-hide-content` is on: the memory fact row, both fact
+  editors, the add form, project names on «Память», the name of a row in
+  «Расходы» (a chat's title or a key's name), the form for a missing service on
+  «Интеграции» (with its thank-you, which repeats the typed name) and the form
+  for an access token of a service there; the text fields of these forms also
+  carry `ym-disable-keys`.
+- On every page the counter's init script puts `ym-hide-content` on all inline
+  scripts at `load`, before the tag reads the page: Next's data scripts hold the
+  page's props (chats, memory facts, project names), and Webvisor records the
+  text of a script.
 - `setUserID` sends the internal user UUID to Metrika, which ties Webvisor
   recordings and goals to that id.
 

@@ -65,11 +65,13 @@ export function ProjectChatRow({
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <button
-            aria-label={t("chatActions", { name: chat.title })}
             className="relative z-10 flex size-11 shrink-0 items-center justify-center rounded-[12px] text-ink-2 hover:bg-paper-3 hover:text-ink md:size-9 md:[@media(pointer:coarse)]:size-11"
             type="button"
           >
             <MoreHorizontal aria-hidden="true" className="size-4" />
+            <span className="sr-only">
+              {t("chatActions", { name: chat.title })}
+            </span>
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60 rounded-[18px] p-2">

@@ -27,7 +27,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 
 const BUTTON_CLASS =
-  "flex size-11 shrink-0 items-center justify-center rounded-[12px] border border-rule bg-card text-ink md:size-10 md:border-0 md:bg-transparent md:hover:bg-paper-2 md:[@media(pointer:coarse)]:size-11";
+  "relative flex size-11 shrink-0 items-center justify-center rounded-[12px] border border-rule bg-card text-ink md:size-10 md:border-0 md:bg-transparent md:hover:bg-paper-2 md:[@media(pointer:coarse)]:size-11";
 
 const ITEM_CLASS = "min-h-11 gap-3 rounded-[10px] px-3 text-[15px]";
 
@@ -75,7 +75,6 @@ export function ProjectHeader({ project, handlers }: ProjectHeaderProps) {
       <span className="flex-1" />
       {project.isArchived ? null : (
         <button
-          aria-label={t(project.pinned ? "unpinNamed" : "pinNamed", name)}
           aria-pressed={project.pinned}
           className={BUTTON_CLASS}
           onClick={handlers.onTogglePin}
@@ -88,17 +87,16 @@ export function ProjectHeader({ project, handlers }: ProjectHeaderProps) {
               project.pinned && "fill-current text-citrus-deep"
             )}
           />
+          <span className="sr-only">
+            {t(project.pinned ? "unpinNamed" : "pinNamed", name)}
+          </span>
         </button>
       )}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <button
-            aria-label={t("actions", name)}
-            className={BUTTON_CLASS}
-            ref={menuButtonRef}
-            type="button"
-          >
+          <button className={BUTTON_CLASS} ref={menuButtonRef} type="button">
             <MoreHorizontal aria-hidden="true" className="size-5" />
+            <span className="sr-only">{t("actions", name)}</span>
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent

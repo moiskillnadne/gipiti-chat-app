@@ -1,6 +1,6 @@
 "use client";
 
-import { type ComponentProps, memo, type ReactNode } from "react";
+import { type ComponentProps, memo, type ReactNode, useId } from "react";
 import { Streamdown } from "streamdown";
 import { useBlobReadUrl } from "@/contexts/blob-read-context";
 import {
@@ -144,6 +144,7 @@ const MarkdownImage = ({
   const lightbox = useMediaLightbox();
   const toReadUrl = useBlobReadUrl();
   const isImageShown = useIsImageShown();
+  const descriptionId = useId();
   const imageClassName = cn("max-w-full rounded-lg", className);
 
   if (typeof src !== "string" || !src) {
@@ -160,7 +161,8 @@ const MarkdownImage = ({
     // biome-ignore lint/performance/noImgElement: arbitrary markdown image URL, no Next loader
     // biome-ignore lint/nursery/useImageSize: dimensions unknown
     <img
-      alt={alt ?? ""}
+      // The description is text beside it: Webvisor sends `alt` as it is.
+      alt=""
       className={imageClassName}
       // Not lazy: the size is unknown, and a picture that loads late makes
       // every scroll to the bottom stop short.
@@ -171,19 +173,32 @@ const MarkdownImage = ({
   );
 
   if (!lightbox) {
-    return image;
+    return alt ? (
+      <span className="relative block">
+        {image}
+        <span className="sr-only">{alt}</span>
+      </span>
+    ) : (
+      image
+    );
   }
 
   return (
     <button
+      aria-describedby={alt ? descriptionId : undefined}
       aria-label={t("openImage")}
-      className="my-4 block max-w-full cursor-zoom-in"
+      className="relative my-4 block max-w-full cursor-zoom-in"
       onClick={() =>
         lightbox.openMedia(src, { mediaType: "image", prompt: alt })
       }
       type="button"
     >
       {image}
+      {alt ? (
+        <span className="sr-only" id={descriptionId}>
+          {alt}
+        </span>
+      ) : null}
     </button>
   );
 };

@@ -381,7 +381,7 @@ const DoneCard = ({
               {/* biome-ignore lint/performance/noImgElement: model-generated image, no Next loader */}
               {/* biome-ignore lint/nursery/useImageSize: dimensions unknown */}
               <img
-                alt={prompt ?? ""}
+                alt=""
                 className="size-full object-cover"
                 decoding="async"
                 loading={imageLoading}

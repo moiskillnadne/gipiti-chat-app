@@ -15,7 +15,8 @@ export function MoneyRow({
   const content = (
     <span className="flex min-h-[60px] min-w-0 flex-1 items-center gap-2.5 border-rule border-b py-2.5 pr-4 group-last/row:border-b-0">
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-base leading-[1.3] [overflow-wrap:anywhere]">
+        {/* It may be a chat's title or a key's name, which Webvisor must not record. */}
+        <span className="ym-hide-content text-base leading-[1.3] [overflow-wrap:anywhere]">
           {title}
         </span>
         {details && (

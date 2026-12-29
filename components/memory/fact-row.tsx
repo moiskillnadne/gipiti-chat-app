@@ -35,13 +35,13 @@ export function FactRow({ fact, now, onEdit, onForget }: FactRowProps) {
         </span>
       </button>
       <button
-        aria-label={t("forgetNamed", { text: fact.text })}
-        className="flex size-11 shrink-0 items-center justify-center rounded-[12px] text-ink-3 hover:bg-paper-2 hover:text-ink"
+        className="relative flex size-11 shrink-0 items-center justify-center rounded-[12px] text-ink-3 hover:bg-paper-2 hover:text-ink"
         data-fact-forget={fact.id}
         onClick={(event) => onForget(event.detail === 0)}
         type="button"
       >
         <X aria-hidden="true" className="size-4" strokeWidth={1.6} />
+        <span className="sr-only">{t("forgetNamed", { text: fact.text })}</span>
       </button>
     </div>
   );

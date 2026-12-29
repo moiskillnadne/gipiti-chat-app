@@ -4,13 +4,15 @@ import { type ReactNode, useRef } from "react";
 import Lightbox, {
   type Labels,
   type Plugin,
+  type RenderSlideProps,
   type Slide,
   type ZoomRef,
 } from "yet-another-react-lightbox";
 import Captions from "yet-another-react-lightbox/plugins/captions";
 import Counter from "yet-another-react-lightbox/plugins/counter";
 import Download from "yet-another-react-lightbox/plugins/download";
-import Video from "yet-another-react-lightbox/plugins/video";
+// Adds the `video` slide to the library's types; `LightboxVideo` draws it.
+import type {} from "yet-another-react-lightbox/plugins/video";
 import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import "yet-another-react-lightbox/styles.css";
 import "yet-another-react-lightbox/plugins/captions.css";
@@ -22,6 +24,7 @@ import { getModelById } from "@/lib/ai/models";
 import { type TranslateFn, useTranslations } from "@/lib/i18n/translate";
 import { parseAspectRatio } from "@/lib/media/aspect-ratio";
 import type { ChatMediaItem } from "@/lib/media/collect-chat-media";
+import { LightboxVideo } from "./lightbox-video";
 
 export type MediaLightboxProps = {
   items: readonly ChatMediaItem[];
@@ -135,7 +138,8 @@ const buildSlide = (
     };
   }
 
-  return { src: toReadUrl(item.url), alt: item.prompt ?? "", ...caption };
+  // No `alt`: Webvisor sends it as it is. The caption shows the prompt.
+  return { src: toReadUrl(item.url), alt: "", ...caption };
 };
 
 const buildLabels = (t: TranslateFn): Labels => ({
@@ -162,6 +166,23 @@ const buildLabels = (t: TranslateFn): Labels => ({
 const hideNavigation = {
   buttonPrev: () => null,
   buttonNext: () => null,
+};
+
+/** Image slides are left to the library. */
+const renderVideoSlide = ({ slide, offset }: RenderSlideProps): ReactNode => {
+  if (slide.type !== "video") {
+    return;
+  }
+  const [{ src }] = slide.sources;
+  return (
+    <LightboxVideo
+      height={slide.height ?? DEFAULT_VIDEO_DIMENSIONS.height}
+      key={src}
+      offset={offset}
+      src={src}
+      width={slide.width ?? DEFAULT_VIDEO_DIMENSIONS.width}
+    />
+  );
 };
 
 /**
@@ -198,8 +219,8 @@ export const MediaLightbox = ({
 
   const isGallery = items.length > 1;
   const plugins: Plugin[] = isGallery
-    ? [Zoom, Download, Captions, Video, Counter]
-    : [Zoom, Download, Captions, Video];
+    ? [Zoom, Download, Captions, Counter]
+    : [Zoom, Download, Captions];
 
   return (
     <Lightbox
@@ -219,9 +240,11 @@ export const MediaLightbox = ({
       labels={buildLabels(t)}
       open={isOpen}
       plugins={plugins}
-      render={isGallery ? undefined : hideNavigation}
+      render={{
+        ...(isGallery ? {} : hideNavigation),
+        slide: renderVideoSlide,
+      }}
       slides={slides}
-      video={{ autoPlay: true, controls: true, playsInline: true }}
       zoom={{ ...ZOOM_SETTINGS, ref: zoomRef }}
     />
   );

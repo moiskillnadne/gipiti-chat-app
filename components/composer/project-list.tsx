@@ -108,7 +108,7 @@ export function ProjectList({
           <Search aria-hidden="true" size={15} strokeWidth={1.7} />
           <input
             aria-label={tInput("searchProjects")}
-            className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none max-md:text-base"
+            className="ym-disable-keys min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none max-md:text-base"
             onChange={(event) => {
               setQuery(event.target.value);
               onSearchingChange?.(event.target.value.trim() !== "");
