@@ -38,8 +38,8 @@ export const landingV2Header = {
   navLabel: "Главное меню",
   links: [
     { label: "Модели", href: "/models" },
-    { label: "Возможности", href: "#tour" },
-    { label: "Цены", href: "#price" },
+    { label: "Возможности", href: "#features" },
+    { label: "Цены", href: "#pricing" },
     { label: "Вопросы", href: "#faq" },
   ],
   login: "Войти",
@@ -337,6 +337,16 @@ export const landingV2TasksSection = {
     } satisfies LandingRepeat,
   },
 };
+
+/** Every text the page itself puts into the field. */
+export const landingV2ExamplePrompts: readonly string[] = [
+  ...landingV2Tasks.map((task) => task.prompt),
+  landingV2TasksSection.contract.repeat.prompt,
+  landingV2TasksSection.picture.repeat.prompt,
+  landingV2TasksSection.clip.repeat.prompt,
+  landingV2TasksSection.letter.repeat.prompt,
+  landingV2TasksSection.search.repeat.prompt,
+];
 
 export const landingV2More = {
   title: "И ещё в этом же чате",

@@ -12,7 +12,7 @@ export const TasksSection = (): ReactElement => (
   <section
     className={`${shared.wrap} ${shared.section}`}
     data-section="tasks"
-    id="tour"
+    id="features"
   >
     <h2 className={shared.heading}>{landingV2TasksSection.title}</h2>
     <p className={`${shared.lead} ${styles.lead}`}>

@@ -40,7 +40,7 @@ export const PriceSection = ({
   <section
     className={`${shared.wrap} ${shared.section}`}
     data-section="price"
-    id="price"
+    id="pricing"
   >
     <h2 className={shared.heading}>{landingV2Price.title}</h2>
     <div className={styles.layout}>

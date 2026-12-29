@@ -4,60 +4,28 @@ import { Plus } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { TrackedLink } from "@/components/analytics/tracked-link";
-import {
-  LANDING_DRAFT_MAX_LENGTH,
-  saveLandingDraft,
-} from "@/lib/chat/landing-draft";
+import { LANDING_DRAFT_MAX_LENGTH } from "@/lib/chat/landing-draft";
 import { landingV2Hero } from "@/lib/marketing/landing-v2-content";
 
 import styles from "./hero.module.css";
 import { usePrompt } from "./prompt-context";
 import shared from "./shared.module.css";
 
-/** Makes `modelId` the model of the chat the visitor is about to open. */
-const pickChatModel = async (modelId: string): Promise<void> => {
-  try {
-    // Loaded on the click: the module brings the whole model registry.
-    const { writeChatModelCookie } = await import("@/lib/chat/model-cookies");
-    writeChatModelCookie(modelId);
-  } catch (error) {
-    // The chat then opens on its usual model.
-    console.error("[landing-v2] Could not pick the chat model", error);
-  }
-};
-
-type PromptFieldProps = {
-  /** The models the chat's picker offers, decided on the server. */
-  offeredModelIds: readonly string[];
-};
-
-export const PromptField = ({
-  offeredModelIds,
-}: PromptFieldProps): ReactElement => {
-  const { model, fieldRef, stopTyping, readText } = usePrompt();
-
-  const keepPrompt = (): void => {
-    const text = readText();
-    saveLandingDraft({ text, modelId: model.id });
-    if (text.trim() && offeredModelIds.includes(model.id)) {
-      pickChatModel(model.id);
-    }
-  };
-
-  // Kept on every keystroke, so that the text survives any way out of the page,
-  // «Войти» included. An untouched example is kept only by the buttons below.
-  const keepTypedPrompt = (): void => {
-    stopTyping();
-    keepPrompt();
-  };
+export const PromptField = (): ReactElement => {
+  const { modelName, fieldRef, handleFocus, handleInput, keepForSignUp } =
+    usePrompt();
 
   return (
-    <div className={styles.field}>
+    // ym-hide-content: Webvisor must not record what the visitor types
+    <div className={`ym-hide-content ${styles.field}`}>
+      {/* ym-disable-keys: nor the keystrokes */}
       <textarea
         aria-label={landingV2Hero.fieldLabel}
+        autoComplete="off"
+        className="ym-disable-keys"
         maxLength={LANDING_DRAFT_MAX_LENGTH}
-        onFocus={stopTyping}
-        onInput={keepTypedPrompt}
+        onFocus={handleFocus}
+        onInput={handleInput}
         placeholder={landingV2Hero.placeholder}
         ref={fieldRef}
       />
@@ -66,20 +34,22 @@ export const PromptField = ({
           aria-label={landingV2Hero.attach}
           className={styles.round}
           href="/register"
-          onClick={keepPrompt}
+          onClick={keepForSignUp}
           placement="landing_hero"
           prefetch={false}
         >
           <Plus aria-hidden="true" size={20} />
         </TrackedLink>
-        <span className={styles.chip}>
-          <i aria-hidden="true" />
-          {model.name}
-        </span>
+        {modelName && (
+          <span className={styles.chip}>
+            <i aria-hidden="true" />
+            {modelName}
+          </span>
+        )}
         <TrackedLink
           className={`${shared.button} ${shared.accent} ${styles.submit}`}
           href="/register"
-          onClick={keepPrompt}
+          onClick={keepForSignUp}
           placement="landing_hero"
           prefetch={false}
         >

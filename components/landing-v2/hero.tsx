@@ -1,23 +1,12 @@
 import type { ReactElement } from "react";
 
-import { pickableChatModels } from "@/lib/ai/pickable-models";
-import {
-  landingV2Hero,
-  landingV2Tasks,
-} from "@/lib/marketing/landing-v2-content";
+import { landingV2Hero } from "@/lib/marketing/landing-v2-content";
 
 import { AppWindow } from "./app-window";
 import styles from "./hero.module.css";
 import { PromptField } from "./prompt-field";
 import shared from "./shared.module.css";
 import { TaskTabs } from "./task-tabs";
-
-const getOfferedModelIds = (): string[] => {
-  const pickableIds = new Set(pickableChatModels.map((model) => model.id));
-  return landingV2Tasks
-    .map((task) => task.modelId)
-    .filter((modelId) => pickableIds.has(modelId));
-};
 
 export const Hero = (): ReactElement => (
   <>
@@ -32,7 +21,7 @@ export const Hero = (): ReactElement => (
         <span className={shared.desktopOnly}>{landingV2Hero.leadDesktop}</span>
         <span className={shared.phoneOnly}>{landingV2Hero.leadMobile}</span>
       </p>
-      <PromptField offeredModelIds={getOfferedModelIds()} />
+      <PromptField />
       <TaskTabs />
       <p className={styles.note}>{landingV2Hero.note}</p>
     </section>

@@ -13,25 +13,33 @@ import {
   useState,
 } from "react";
 
-import { saveLandingDraft } from "@/lib/chat/landing-draft";
+import {
+  decideDraftModelId,
+  dropLandingDraft,
+  saveLandingDraft,
+} from "@/lib/chat/landing-draft";
 import {
   LANDING_V2_DEFAULT_TASK_INDEX,
   type LandingRepeat,
+  landingV2ExamplePrompts,
   landingV2Tasks,
 } from "@/lib/marketing/landing-v2-content";
 
-const TYPING_STEP_MS = 32;
-const TYPING_CHARACTERS_PER_STEP = 2;
-
-type PromptModel = { id: string; name: string };
+import { useTypedExample } from "./use-typed-example";
 
 type PromptContextValue = {
   taskIndex: number;
-  model: PromptModel;
+  /** The model the chat will open on; null when it keeps its usual one. */
+  modelName: string | null;
+  /** The model of the chosen task, shown in the app window. */
+  taskModelName: string;
   fieldRef: RefObject<HTMLTextAreaElement>;
-  stopTyping: () => void;
-  /** The text of the field; the whole example while it is still being typed. */
-  readText: () => string;
+  /** The visitor focused the field. */
+  handleFocus: () => void;
+  /** The visitor changed the text. */
+  handleInput: () => void;
+  /** Keeps what the field shows for the chat, on the way to sign-up. */
+  keepForSignUp: () => void;
   selectTask: (index: number) => void;
   /** Puts an example's prompt into the field at the top and shows the field. */
   repeat: (example: LandingRepeat) => void;
@@ -47,68 +55,74 @@ export const usePrompt = (): PromptContextValue => {
   return value;
 };
 
-const toModel = (index: number): PromptModel => ({
-  id: landingV2Tasks[index].modelId,
-  name: landingV2Tasks[index].modelName,
-});
+const toExample = (index: number): LandingRepeat => landingV2Tasks[index];
 
-/**
- * What the field, the task tabs, the app window and the «Сделать так же»
- * buttons share. The text itself stays in the DOM field: typing into it, by the
- * effect or by the visitor, re-renders nothing.
- */
+const isExample = (text: string): boolean =>
+  landingV2ExamplePrompts.includes(text);
+
+/** Shared by the field, the tabs, the window and «Сделать так же». */
 export const PromptProvider = ({
   children,
 }: {
   children: ReactNode;
 }): ReactElement => {
   const [taskIndex, setTaskIndex] = useState(LANDING_V2_DEFAULT_TASK_INDEX);
-  const [model, setModel] = useState(() =>
-    toModel(LANDING_V2_DEFAULT_TASK_INDEX)
+  const [example, setExample] = useState(() =>
+    toExample(LANDING_V2_DEFAULT_TASK_INDEX)
   );
+  const [isModelApplied, setIsModelApplied] = useState(true);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const timerRef = useRef<number | undefined>(undefined);
-  /** The example being typed, until it is finished or the visitor steps in. */
-  const typingRef = useRef<string | null>(null);
+  const exampleRef = useRef(example);
+  /** The visitor picked a tab or «Сделать так же» themself. */
+  const isChosenRef = useRef(false);
+  const { type, finish, stop, isTyping, read } = useTypedExample(fieldRef);
 
-  const stopTyping = useCallback((): void => {
-    window.clearInterval(timerRef.current);
-    typingRef.current = null;
-  }, []);
-
-  const readText = useCallback(
-    (): string => typingRef.current ?? fieldRef.current?.value ?? "",
+  const decideModelId = useCallback(
+    (text: string): string | null =>
+      decideDraftModelId({
+        text,
+        exampleText: exampleRef.current.prompt,
+        modelId: exampleRef.current.modelId,
+        isChosen: isChosenRef.current,
+      }),
     []
   );
 
-  const type = useCallback(
+  /** Keeps the visitor's own text; an example is not one. */
+  const keepTyped = useCallback(
     (text: string): void => {
-      stopTyping();
-      const field = fieldRef.current;
-      if (!field) {
+      const modelId = decideModelId(text);
+      setIsModelApplied(modelId !== null);
+      if (isExample(text)) {
+        dropLandingDraft();
         return;
       }
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        field.value = text;
-        return;
-      }
-      let length = 0;
-      typingRef.current = text;
-      timerRef.current = window.setInterval(() => {
-        length += TYPING_CHARACTERS_PER_STEP;
-        field.value = text.slice(0, length);
-        if (length >= text.length) {
-          stopTyping();
-        }
-      }, TYPING_STEP_MS);
+      saveLandingDraft({ text, modelId });
     },
-    [stopTyping]
+    [decideModelId]
   );
 
-  /** Another example replaces what the visitor typed, and its kept copy. */
+  const handleInput = useCallback((): void => {
+    stop();
+    keepTyped(fieldRef.current?.value ?? "");
+  }, [stop, keepTyped]);
+
+  const keepForSignUp = useCallback((): void => {
+    const text = read();
+    saveLandingDraft({ text, modelId: decideModelId(text) });
+  }, [read, decideModelId]);
+
+  const choose = useCallback((next: LandingRepeat): void => {
+    exampleRef.current = next;
+    isChosenRef.current = true;
+    setExample(next);
+    setIsModelApplied(true);
+  }, []);
+
+  /** Puts an example where there was one, or what the visitor typed. */
   const replaceText = useCallback(
     (text: string): void => {
-      saveLandingDraft({ text: "", modelId: "" });
+      dropLandingDraft();
       type(text);
     },
     [type]
@@ -119,52 +133,65 @@ export const PromptProvider = ({
   useEffect(() => {
     const field = fieldRef.current;
     if (field?.value) {
-      // Typed before the scripts ran.
-      saveLandingDraft({
-        text: field.value,
-        modelId: toModel(LANDING_V2_DEFAULT_TASK_INDEX).id,
-      });
+      keepTyped(field.value);
     } else if (field && document.activeElement !== field) {
-      type(landingV2Tasks[LANDING_V2_DEFAULT_TASK_INDEX].prompt);
+      type(toExample(LANDING_V2_DEFAULT_TASK_INDEX).prompt);
     }
-    return stopTyping;
-  }, [type, stopTyping]);
+    return stop;
+  }, [type, stop, keepTyped]);
 
   const selectTask = useCallback(
     (index: number): void => {
+      const text = fieldRef.current?.value ?? "";
+      const hasOwnText = !isTyping() && text.trim() !== "" && !isExample(text);
       setTaskIndex(index);
-      setModel(toModel(index));
-      replaceText(landingV2Tasks[index].prompt);
+      choose(toExample(index));
+      // A tab replaces only an example: the visitor's own text stays.
+      if (hasOwnText) {
+        keepTyped(text);
+        return;
+      }
+      replaceText(toExample(index).prompt);
     },
-    [replaceText]
+    [isTyping, choose, keepTyped, replaceText]
   );
 
   const repeat = useCallback(
-    ({ prompt, modelId, modelName }: LandingRepeat): void => {
-      setModel({ id: modelId, name: modelName });
+    (next: LandingRepeat): void => {
+      choose(next);
       const field = fieldRef.current;
       field?.scrollIntoView({ block: "center" });
       // Not on a touch screen: focus would open the keyboard over the page.
-      // Before the typing, because focusing the field stops it.
       if (window.matchMedia("(pointer: fine)").matches) {
         field?.focus({ preventScroll: true });
       }
-      replaceText(prompt);
+      replaceText(next.prompt);
     },
-    [replaceText]
+    [choose, replaceText]
   );
 
   const value = useMemo(
     () => ({
       taskIndex,
-      model,
+      modelName: isModelApplied ? example.modelName : null,
+      taskModelName: example.modelName,
       fieldRef,
-      stopTyping,
-      readText,
+      handleFocus: finish,
+      handleInput,
+      keepForSignUp,
       selectTask,
       repeat,
     }),
-    [taskIndex, model, stopTyping, readText, selectTask, repeat]
+    [
+      taskIndex,
+      example,
+      isModelApplied,
+      finish,
+      handleInput,
+      keepForSignUp,
+      selectTask,
+      repeat,
+    ]
   );
 
   return (

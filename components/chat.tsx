@@ -309,6 +309,8 @@ export function Chat({
     isNewChat: initialMessages.length === 0,
     prefill,
     hasPrefilled,
+    input,
+    messageCount: messages.length,
     setInput,
   });
 

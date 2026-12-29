@@ -78,7 +78,7 @@ const renderResult = (
 
 /** A picture of the app that follows the task tabs. */
 export const AppWindow = (): ReactElement => {
-  const { taskIndex, model } = usePrompt();
+  const { taskIndex, taskModelName } = usePrompt();
   const [shownIndexes, setShownIndexes] = useState([taskIndex]);
 
   useEffect(() => {
@@ -140,7 +140,7 @@ export const AppWindow = (): ReactElement => {
         <div aria-hidden="true" className={styles.composer}>
           <span className={styles.chip}>
             <i />
-            {model.name}
+            {taskModelName}
           </span>
           <span className={styles.placeholder}>
             {landingV2Window.composerPlaceholder}

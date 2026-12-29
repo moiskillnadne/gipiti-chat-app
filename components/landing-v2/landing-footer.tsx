@@ -11,7 +11,7 @@ import { landingV2Footer } from "@/lib/marketing/landing-v2-content";
 import styles from "./sections.module.css";
 
 const serviceLinks = [
-  { label: landingV2Footer.pricing, href: "#price" },
+  { label: landingV2Footer.pricing, href: "#pricing" },
   { label: landingV2Footer.blog, href: "/blog" },
   // The developers pages are a 404 until that section is launched.
   ...(IS_DEVELOPERS_SECTION_ENABLED
