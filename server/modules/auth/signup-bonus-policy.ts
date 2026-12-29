@@ -4,7 +4,11 @@
  */
 export const SIGNUP_BONUS_ACCOUNTS_PER_ADDRESS = 2;
 
-export const SIGNUP_BONUS_ADDRESS_WINDOW_MS = 24 * 60 * 60 * 1000;
+/**
+ * Long on purpose: someone who signs up once a day from one address passes a
+ * 24-hour window every time.
+ */
+export const SIGNUP_BONUS_ADDRESS_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 export const SIGNUP_BONUS_DEVICE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 

@@ -229,7 +229,7 @@ const createAccount = async ({
       decision: reason === null ? "granted" : "withheld",
       reason,
       ipKey: signals.ipKey,
-      addressAccounts24h: addressAccounts,
+      addressAccounts30d: addressAccounts,
       hasDeviceId: signals.deviceId !== null,
       platform: signupPlatform ?? "web",
     });

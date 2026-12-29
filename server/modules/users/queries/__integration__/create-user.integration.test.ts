@@ -11,7 +11,10 @@ import {
 import { db } from "@/server/db/connection";
 import { user } from "@/server/db/schema";
 import { toRateLimitIpKey } from "@/server/http/client-ip";
-import type { SignupSignals } from "@/server/modules/auth/signup-bonus-policy";
+import {
+  SIGNUP_BONUS_ADDRESS_WINDOW_MS,
+  type SignupSignals,
+} from "@/server/modules/auth/signup-bonus-policy";
 import {
   createUser,
   DuplicateEmailError,
@@ -328,8 +331,8 @@ describe("the new-user bonus decision against a real database", () => {
     await signUp(uniqueEmail(), signals);
 
     // Act: the two paid accounts age out; the withheld third does not count
-    await backdate(first.id, DAY_MS + 1000);
-    await backdate(second.id, DAY_MS + 1000);
+    await backdate(first.id, SIGNUP_BONUS_ADDRESS_WINDOW_MS + 1000);
+    await backdate(second.id, SIGNUP_BONUS_ADDRESS_WINDOW_MS + 1000);
     const fourth = await signUp(uniqueEmail(), signals);
 
     // Assert
@@ -360,13 +363,28 @@ describe("the new-user bonus decision against a real database", () => {
     expect(await readBonusState(third.id)).toEqual(withheld("address"));
   });
 
-  it("does not count an account made more than 24 hours ago", async () => {
+  it("counts accounts made a few days ago", async () => {
+    // Arrange
+    const signals = { ipKey: "203.0.113.11", deviceId: null };
+    const first = await signUp(uniqueEmail(), signals);
+    const second = await signUp(uniqueEmail(), signals);
+    await backdate(first.id, 5 * DAY_MS);
+    await backdate(second.id, 3 * DAY_MS);
+
+    // Act
+    const third = await signUp(uniqueEmail(), signals);
+
+    // Assert
+    expect(await readBonusState(third.id)).toEqual(withheld("address"));
+  });
+
+  it("does not count an account made before the address window", async () => {
     // Arrange
     const signals = { ipKey: "203.0.113.9", deviceId: null };
     const first = await signUp(uniqueEmail(), signals);
     const second = await signUp(uniqueEmail(), signals);
-    await backdate(first.id, DAY_MS + 1000);
-    await backdate(second.id, DAY_MS + 1000);
+    await backdate(first.id, SIGNUP_BONUS_ADDRESS_WINDOW_MS + 1000);
+    await backdate(second.id, SIGNUP_BONUS_ADDRESS_WINDOW_MS + 1000);
 
     // Act
     const third = await signUp(uniqueEmail(), signals);
