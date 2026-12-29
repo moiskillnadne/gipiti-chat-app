@@ -158,6 +158,12 @@ const nextConfig: NextConfig = {
     // revalidation — ship them with the relevant functions.
     "/sitemap.xml": ["./content/blog/**/*.md"],
     "/blog": ["./content/blog/**/*.md"],
+    // The new version of the blog (the A/B test) reads the same files.
+    "/site-v2/blog": ["./content/blog/**/*.md"],
+    "/site-v2/blog/[slug]": [
+      "./content/blog/**/*.md",
+      "./public/images/blog/**/*",
+    ],
     "/blog/[slug]": [
       "./content/blog/**/*.md",
       // Read for the size of a body image.

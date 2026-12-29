@@ -9,9 +9,17 @@ const trackSignupClick = (): void => {
   track("signup_cta_clicked", { placement: BLOG_PLACEMENT });
 };
 
+type BlogSignupLinkProps = {
+  label: string;
+  className?: string;
+};
+
 /** A plain `<a>`: sign-up must load as a full page, and the click is reported. */
-export const BlogSignupLink = ({ label }: { label: string }) => (
-  <a className="blog-btn" href="/register" onClick={trackSignupClick}>
+export const BlogSignupLink = ({
+  label,
+  className = "blog-btn",
+}: BlogSignupLinkProps) => (
+  <a className={className} href="/register" onClick={trackSignupClick}>
     {label}
   </a>
 );
