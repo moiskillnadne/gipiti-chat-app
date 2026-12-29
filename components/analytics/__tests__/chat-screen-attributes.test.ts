@@ -93,6 +93,14 @@ const ALLOWED = new Set<string>([
   "components/sidebar-toggle.tsx: aria-label={label}",
   "components/ui/bottom-sheet/sheet-header.tsx: aria-label={buttonLabel}",
   "components/ui/sliding-segments.tsx: aria-label={ariaLabel}",
+  "components/questions/answer-field.tsx: aria-label={label}",
+  "components/questions/answer-field.tsx: placeholder={placeholder}",
+  // Yes or no.
+  "components/questions/own-answer-row.tsx: data-selected={draft.isOwnChosen}",
+  "components/questions/question-option.tsx: data-selected={isChecked}",
+  // A radio button or a checkbox: nothing is typed into it.
+  "components/questions/own-answer-row.tsx: <input> without ym-disable-keys",
+  "components/questions/question-option.tsx: <input> without ym-disable-keys",
   // A number.
   "components/projects/home/capacity-bar.tsx: aria-label={label}",
   // The name of a service from our own list.

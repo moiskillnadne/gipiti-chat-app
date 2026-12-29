@@ -66,6 +66,9 @@ sinks. Call sites never name a tool.
 | `login_completed` | none | `login-page-client.tsx`, the success effect |
 | `email_verified` | none | `verify-email-client.tsx`, `verifyState.status === "success"` (not `already_verified`) |
 | `message_sent` | `modelId`, `mode` (`text` / `image` / `video`), `isFirstInChat`, `hasAttachments` | `useSettledSend` (`components/use-settled-actions.ts`) via `onMessageSend` from `components/chat.tsx`; props from `buildMessageSentProps` |
+| `questions_shown` | `questionCount` | the question card (`components/questions/question-card.tsx`) on screen; once per message and tab (`trackOnce`) |
+| `questions_answered` | `questionCount`, `skippedCount`, `hasOwnAnswer`, never the texts | `useQuestionAnswers`, when the card sends; the answer is also a `message_sent` |
+| `questions_dismissed` | `questionCount` | the card's ✕ or Esc (`use-pending-questions.ts`) |
 | `project_created` | `template` (`empty` / `coursework` / `blog` / `legal`) | `useCreateProject` (`components/projects/hooks/use-create-project.ts`), after `POST /projects` of the projects section succeeded |
 | `chat_moved_to_project` | `direction` (`in` / `out` / `between`) | `ChatMovesProvider` (`contexts/chat-moves-context.tsx`), after `PATCH /chats/{chatId}` with a project succeeded. A project picked for a chat that is not sent yet is not a move |
 | `project_chat_started` | none | `ChatProjectProvider` (`contexts/chat-project-context.tsx`), when the server takes the first message of a chat that has a project; once per chat and tab (`trackOnce`) |
@@ -104,7 +107,7 @@ One "JavaScript event" goal per event name except `page_viewed` and `page_engage
 `signup_completed`, `signup_failed`, `login_completed`, `email_verified`,
 `referral_link_copied`, `referral_link_shared`, `referral_landing_viewed`,
 `project_created`, `chat_moved_to_project`, `project_chat_started`, `project_file_added`, `memory_fact_added`, `memory_fact_edited`,
-`memory_fact_forgotten`, `memory_cleared`, `memory_switched`, `message_sent`, `paywall_shown`, `paywall_cta_clicked`, `checkout_started`,
+`memory_fact_forgotten`, `memory_cleared`, `memory_switched`, `message_sent`, `questions_shown`, `questions_answered`, `questions_dismissed`, `paywall_shown`, `paywall_cta_clicked`, `checkout_started`,
 `checkout_widget_opened`, `checkout_abandoned`, `payment_failed`,
 `payment_unconfirmed`, `payment_succeeded`. A goal counts only from its creation.
 

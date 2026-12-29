@@ -52,6 +52,13 @@ const validSamples = {
     isFirstInChat: true,
     hasAttachments: false,
   },
+  questions_shown: { questionCount: 3 },
+  questions_answered: {
+    questionCount: 3,
+    skippedCount: 1,
+    hasOwnAnswer: false,
+  },
+  questions_dismissed: { questionCount: 1 },
   paywall_shown: { surface: "quota_dialog", threshold: 0.5 },
   paywall_cta_clicked: { surface: "spend_banner" },
   checkout_started: { kind: "topup", amountMinor: 10_000 },

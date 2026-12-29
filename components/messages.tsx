@@ -19,6 +19,7 @@ import { Conversation, ConversationContent } from "./elements/conversation";
 import { preloadResponse } from "./elements/response-loader";
 import { Greeting } from "./greeting";
 import { PreviewMessage, ThinkingMessage } from "./message";
+import { useQuestionsState } from "./questions/questions-context";
 
 type MessagesProps = {
   chatId: string;
@@ -74,6 +75,7 @@ function PureMessages({
   );
 
   const shouldReduceMotion = useReducedMotion();
+  const { pendingMessageId } = useQuestionsState();
 
   // The first answer must not wait for the renderer.
   useEffect(() => whenIdle(preloadResponse), []);
@@ -142,8 +144,12 @@ function PureMessages({
                     message={message}
                     onStop={onStop}
                     regenerate={regenerate}
+                    // Under a question card the padding would be all that is
+                    // left in view.
                     requiresScrollPadding={
-                      hasSentMessage && index === messages.length - 1
+                      hasSentMessage &&
+                      index === messages.length - 1 &&
+                      message.id !== pendingMessageId
                     }
                     setMessages={setMessages}
                     streamStartedAtMs={streamStartedAtMs}

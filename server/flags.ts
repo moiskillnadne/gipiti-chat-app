@@ -99,6 +99,20 @@ export const isNewLandingEnabled = flag<boolean, LandingEntities>({
   adapter: vercelAdapter(),
 });
 
+export const isChatQuestionsEnabled = flag<boolean, UserEntities>({
+  key: "isChatQuestionsEnabled",
+  description:
+    "Controls whether the chat model can ask clarifying questions as a card",
+  // Fail closed: allowlist the owner first, then roll out.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
 const defineIntegrationFlag = (key: string, serviceName: string) =>
   flag<boolean, UserEntities>({
     key,

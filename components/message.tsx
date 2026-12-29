@@ -40,6 +40,7 @@ import { IntegrationActionCard } from "./integrations/integration-action-card";
 import { MessageActions } from "./message-actions";
 import { MessageAttachments } from "./message-attachments";
 import { MessageEditor } from "./message-editor";
+import { QuestionsRow } from "./questions/questions-row";
 import { toast } from "./toast";
 import { ToolRunRenderer } from "./tool-run-renderer";
 
@@ -249,6 +250,7 @@ const PurePreviewMessage = ({
                       p.type === "data-imageGenerationFinish" ||
                       p.type === "data-videoGenerationFinish" ||
                       p.type === "tool-generateImage" ||
+                      p.type === "tool-askUser" ||
                       getProposedActionId(p) !== null ||
                       (isDocumentToolPart(p) && !isHiddenDocumentResult(p))
                   )) ||
@@ -272,6 +274,17 @@ const PurePreviewMessage = ({
                     isMessageLoading={isLoading}
                     key={part.key}
                     streamStartedAtMs={streamStartedAtMs}
+                  />
+                );
+              }
+
+              if (part.type === "tool-askUser") {
+                return (
+                  <QuestionsRow
+                    isLoading={isLoading}
+                    key={key}
+                    message={message}
+                    part={part}
                   />
                 );
               }

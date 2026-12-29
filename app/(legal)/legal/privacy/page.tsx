@@ -234,6 +234,7 @@ export default async function PrivacyPage() {
             <div className="space-y-3 text-muted-foreground text-sm leading-relaxed">
               <p>{t("sections.cookies.p1")}</p>
               <p>{t("sections.cookies.analytics")}</p>
+              <p>{t("sections.cookies.visits")}</p>
               <p>{t("sections.cookies.referral")}</p>
               <p>{t("sections.cookies.device")}</p>
               <p>{t("sections.cookies.p2")}</p>
