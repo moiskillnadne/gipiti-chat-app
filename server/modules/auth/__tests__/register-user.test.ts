@@ -115,6 +115,20 @@ describe("registerUser", () => {
     );
   });
 
+  it("passes the anonymous analytics id on", async () => {
+    // Act
+    await registerUser({ ...input, anonymousId: DEVICE_ID });
+
+    // Assert
+    expect(createUser).toHaveBeenCalledExactlyOnceWith(
+      EMAIL,
+      PASSWORD,
+      UTM,
+      GEO,
+      { ipKey: IP, deviceId: null, anonymousId: DEVICE_ID }
+    );
+  });
+
   it("keys an IPv6 address by its /64", async () => {
     // Act
     await registerUser({ ...input, ip: "2001:db8:1:2:aaaa:bbbb:cccc:dddd" });

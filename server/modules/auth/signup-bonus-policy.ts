@@ -16,6 +16,11 @@ export type SignupSignals = {
   ipKey: string | null;
   /** The device cookie's id; null for the API and for a missing cookie. */
   deviceId: string | null;
+  /**
+   * The analytics cookie's id, kept on the account to join it to its events.
+   * No part of the bonus decision.
+   */
+  anonymousId?: string;
 };
 
 export type SignupBonusDecision =

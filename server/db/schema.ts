@@ -90,6 +90,10 @@ export const user = pgTable(
       .notNull()
       .default(sql`substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)`),
 
+    // The browser's `gipiti_aid` cookie at sign-up (the website only). Joins
+    // the account to its events in `AnalyticsEvent` from before it existed.
+    signupAnonymousId: uuid("signup_anonymous_id"),
+
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -106,6 +110,9 @@ export const user = pgTable(
     signupDeviceCreatedIdx: index("user_signup_device_created_idx")
       .on(table.signupDeviceId, table.createdAt)
       .where(sql`${table.signupDeviceId} IS NOT NULL`),
+    signupAnonymousIdIdx: index("user_signup_anonymous_id_idx")
+      .on(table.signupAnonymousId)
+      .where(sql`${table.signupAnonymousId} IS NOT NULL`),
     // One account per address, case-insensitively. Emails are normalised on
     // write (see server/modules/auth/normalize-email.ts), but the index is functional so
     // it also constrains legacy mixed-case rows without a data backfill, and
@@ -1457,3 +1464,42 @@ export const legacyHit = pgTable(
 );
 
 export type LegacyHit = InferSelectModel<typeof legacyHit>;
+
+// ============================================================================
+// ANALYTICS (first-party store of page views and product events)
+// ============================================================================
+
+// Written by `POST /api/v1/journal` (server/modules/analytics/) and read by the
+// admin dashboard. Rows older than 12 months are deleted by the
+// `cleanup-payment-intents` cron. No IP address or query string is stored.
+export const analyticsEvent = pgTable(
+  "AnalyticsEvent",
+  {
+    // Made by the browser, so a resent batch adds nothing.
+    id: uuid("id").primaryKey().notNull(),
+    name: varchar("name", { length: 64 }).notNull(),
+    anonymousId: uuid("anonymous_id"),
+    userId: uuid("user_id").references(() => user.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id"),
+    path: varchar("path", { length: 512 }),
+    props: jsonb("props").$type<Record<string, unknown>>().notNull(),
+    context: jsonb("context").$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp("created_at").notNull(),
+  },
+  (table) => ({
+    nameCreatedIdx: index("analytics_event_name_created_idx").on(
+      table.name,
+      table.createdAt
+    ),
+    anonymousCreatedIdx: index("analytics_event_anonymous_created_idx").on(
+      table.anonymousId,
+      table.createdAt
+    ),
+    userCreatedIdx: index("analytics_event_user_created_idx")
+      .on(table.userId, table.createdAt)
+      .where(sql`${table.userId} IS NOT NULL`),
+    createdIdx: index("analytics_event_created_idx").on(table.createdAt),
+  })
+);
+
+export type AnalyticsEvent = InferSelectModel<typeof analyticsEvent>;

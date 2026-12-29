@@ -21,6 +21,31 @@ const paywallSurface = z.enum(["quota_dialog", "spend_banner"]);
 const memoryScope = z.enum(["account", "project"]);
 
 export const analyticsEventSchemas = {
+  page_viewed: z.strictObject({}),
+  experiment_viewed: z.strictObject({
+    experiment: identifier,
+    variant: identifier,
+    isForced: z.boolean(),
+  }),
+  section_viewed: z.strictObject({ page: identifier, section: identifier }),
+  page_engaged: z.strictObject({
+    scrollPercent: z.union([
+      z.literal(0),
+      z.literal(25),
+      z.literal(50),
+      z.literal(75),
+      z.literal(100),
+    ]),
+    activeSeconds: z.number().int().min(0).max(1800),
+  }),
+  landing_prompt_submitted: z.strictObject({
+    task: identifier,
+    isEdited: z.boolean(),
+  }),
+  landing_example_used: z.strictObject({ example: identifier }),
+  landing_calculator_used: z.strictObject({}),
+  faq_opened: z.strictObject({ page: identifier, question: identifier }),
+  signup_started: z.strictObject({}),
   account_section_opened: z.strictObject({
     section: z.enum([
       "subscription",

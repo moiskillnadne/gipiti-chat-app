@@ -2,6 +2,11 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { isMarkdownNegotiablePath } from "./lib/agent-discovery/markdown/paths";
 import {
+  ANONYMOUS_ID_COOKIE_MAX_AGE_SECONDS,
+  ANONYMOUS_ID_COOKIE_NAME,
+  parseAnonymousId,
+} from "./lib/analytics/anonymous-id-cookie";
+import {
   DEVICE_COOKIE_MAX_AGE_SECONDS,
   DEVICE_COOKIE_NAME,
   parseDeviceId,
@@ -147,7 +152,50 @@ const withReferralCookie = (
   return response;
 };
 
-export async function proxy(request: NextRequest) {
+/**
+ * A browser loading an HTML page. Client-side navigations and prefetches are
+ * fetches without `text/html`; the Markdown view, the machine metadata and
+ * Playwright's `/ping` are not pages.
+ */
+const isPageNavigation = (request: NextRequest): boolean => {
+  const { pathname } = request.nextUrl;
+
+  return (
+    request.method === "GET" &&
+    (request.headers.get("accept")?.includes("text/html") ?? false) &&
+    !(wantsMarkdown(request) && isMarkdownNegotiablePath(pathname)) &&
+    !pathname.startsWith("/.well-known/") &&
+    !pathname.startsWith("/ping")
+  );
+};
+
+/**
+ * Gives a browser without a valid anonymous id a new one, which first-party
+ * analytics counts visitors by. JavaScript never reads it.
+ */
+const withAnonymousIdCookie = (
+  request: NextRequest,
+  response: NextResponse
+): NextResponse => {
+  const currentId = request.cookies.get(ANONYMOUS_ID_COOKIE_NAME)?.value;
+  if (!isPageNavigation(request) || parseAnonymousId(currentId) !== null) {
+    return response;
+  }
+
+  response.cookies.set({
+    name: ANONYMOUS_ID_COOKIE_NAME,
+    value: crypto.randomUUID(),
+    maxAge: ANONYMOUS_ID_COOKIE_MAX_AGE_SECONDS,
+    path: "/",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: !isDevelopmentEnvironment,
+  });
+
+  return response;
+};
+
+const routeRequest = async (request: NextRequest): Promise<Response> => {
   const { pathname } = request.nextUrl;
 
   // Checked before the auth branches below: every Markdown-negotiable path is
@@ -250,6 +298,16 @@ export async function proxy(request: NextRequest) {
   }
 
   return respond(NextResponse.next());
+};
+
+export async function proxy(request: NextRequest) {
+  const response = await routeRequest(request);
+
+  // A refusal (the closed blog preview) is not a page somebody saw, and the
+  // `/ping` answer is a plain `Response`.
+  return response instanceof NextResponse && response.status < 400
+    ? withAnonymousIdCookie(request, response)
+    : response;
 }
 
 export const config = {

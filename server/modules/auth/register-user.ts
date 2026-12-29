@@ -28,6 +28,8 @@ export type RegisterUserInput = {
   geo: RegistrationGeo;
   /** The device cookie's id (the website only); null or absent otherwise. */
   deviceId?: string | null;
+  /** The analytics cookie's id (the website only); stored, never judged. */
+  anonymousId?: string | null;
   /**
    * Set for a sign-up through the API (`ios`, `android`). Such an account
    * gets its welcome grant when the email is verified, not now: the API is
@@ -117,6 +119,7 @@ export const registerUser = async ({
   utm,
   geo,
   deviceId = null,
+  anonymousId = null,
   signupPlatform,
   referralCode = null,
 }: RegisterUserInput): Promise<RegisterUserResult> => {
@@ -146,7 +149,10 @@ export const registerUser = async ({
     return { status: "user_exists" };
   }
 
-  const signals = buildSignupSignals(ip, deviceId);
+  const signals = {
+    ...buildSignupSignals(ip, deviceId),
+    ...(anonymousId !== null && { anonymousId }),
+  };
 
   try {
     const user =

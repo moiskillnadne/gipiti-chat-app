@@ -36,6 +36,11 @@ const PUBLIC_API_WINDOW = "1 m";
 const PUBLIC_API_UNKNOWN_KEY_IP_LIMIT = 100;
 const PUBLIC_API_UNKNOWN_KEY_IP_WINDOW = "10 m";
 
+// POST /api/v1/journal: analytics batches per client address. Loose, because
+// mobile carriers put many visitors behind one IPv4 address.
+const JOURNAL_REQUEST_LIMIT = 300;
+const JOURNAL_REQUEST_WINDOW = "1 m";
+
 /** A new email verification code can be asked for once in this many seconds. */
 export const VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 
@@ -62,6 +67,7 @@ let publicApiKeyRateLimiter: Ratelimit | null = null;
 let publicApiAccountRateLimiter: Ratelimit | null = null;
 let publicApiUnknownKeyIpRateLimiter: Ratelimit | null = null;
 let memoryPassRateLimiter: Ratelimit | null = null;
+let journalRateLimiter: Ratelimit | null = null;
 
 const upstashClient = getUpstashClient();
 if (upstashClient) {
@@ -222,6 +228,16 @@ if (upstashClient) {
     ),
     analytics: true,
     prefix: "ratelimit:public-api-bad-key-ip",
+  });
+
+  // No `analytics`: it would add Redis commands to every page's events.
+  journalRateLimiter = new Ratelimit({
+    redis: upstashClient,
+    limiter: Ratelimit.slidingWindow(
+      JOURNAL_REQUEST_LIMIT,
+      JOURNAL_REQUEST_WINDOW
+    ),
+    prefix: "ratelimit:journal",
   });
 
   memoryPassRateLimiter = new Ratelimit({
@@ -797,3 +813,20 @@ export const checkMemoryPassRateLimit = async (
     ? { status: "unavailable" }
     : { status: "limited", resetAt: reset };
 };
+
+/**
+ * Check if a batch of analytics events is rate limited. Lets it through when
+ * the limiter cannot be checked, and when the address is unknown.
+ * @param ip From `getClientIp`
+ */
+export const checkJournalRateLimit = (
+  ip: string | null
+): Promise<RateLimitResult> =>
+  ip === null
+    ? Promise.resolve({ success: true })
+    : checkLimit({
+        limiter: journalRateLimiter,
+        key: toRateLimitIpKey(ip),
+        policy: "fail-open",
+        label: "journal",
+      });

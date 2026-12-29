@@ -3,6 +3,7 @@ import { authRouter } from "@/server/api/v1/auth/router";
 import { chatsRouter } from "@/server/api/v1/chats/router";
 import { configRouter } from "@/server/api/v1/config/router";
 import { v1 } from "@/server/api/v1/implementer";
+import { journalRouter } from "@/server/api/v1/journal/router";
 import { meRouter } from "@/server/api/v1/me/router";
 import { memoryRouter } from "@/server/api/v1/memory/router";
 import { modelsRouter } from "@/server/api/v1/models/router";
@@ -28,4 +29,5 @@ export const v1Router = v1.router({
   paymentIntents: paymentIntentsRouter,
   me: meRouter,
   auth: authRouter,
+  journal: journalRouter,
 });
