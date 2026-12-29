@@ -15,4 +15,5 @@ const analytics = createAnalytics({
   },
 });
 
-export const { track, trackPageView, identify } = analytics;
+export const { track, trackOnPath, trackPageView, setExperiment, identify } =
+  analytics;

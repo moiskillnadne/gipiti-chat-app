@@ -13,7 +13,7 @@ import { landingRegisterLink } from "@/lib/marketing/landing-nav-links";
 import { FadeIn } from "./fade-in";
 
 export const PricingSection = () => (
-  <section className="px-4 py-20" id="pricing">
+  <section className="px-4 py-20" data-section="pricing" id="pricing">
     <FadeIn>
       <div className="mx-auto max-w-4xl">
         <h2 className="mb-4 text-center font-bold text-3xl text-white md:text-4xl">

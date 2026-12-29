@@ -1,7 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDebugSink } from "@/client/shared/analytics/sinks/debug-sink";
 
-const context = { flags: {}, buildId: null, viewport: null, utm: null };
+const context = {
+  flags: {},
+  buildId: null,
+  viewport: null,
+  utm: null,
+  referrerHost: null,
+  entryPath: null,
+  experiments: {},
+};
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -19,6 +27,7 @@ describe("debug sink", () => {
       props: {},
       context,
       path: "/register",
+      sessionId: null,
       occurredAt: 1,
     });
     sink.page?.({
@@ -26,6 +35,7 @@ describe("debug sink", () => {
       referrerPath: null,
       isInitial: true,
       context,
+      sessionId: null,
       occurredAt: 2,
     });
     sink.identify?.({ userId: "u1", flags: {} });

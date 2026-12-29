@@ -1,0 +1,106 @@
+const STORAGE_KEY = "gipiti:analytics-session";
+
+export const SESSION_IDLE_MS = 30 * 60 * 1000;
+
+export type AnalyticsSession = {
+  sessionId: string;
+  entryPath: string;
+  referrerHost: string | null;
+};
+
+type StoredSession = AnalyticsSession & { lastActiveAt: number };
+
+type SessionReaderDeps = {
+  getStorage: () => Pick<Storage, "getItem" | "setItem">;
+  now: () => number;
+  createId: () => string;
+  readReferrer: () => string;
+  readHost: () => string;
+};
+
+/** The host of an outside referrer; null for our own pages and for none. */
+export const toExternalHost = (
+  referrer: string,
+  ownHost: string
+): string | null => {
+  try {
+    const { host } = new URL(referrer);
+
+    return host && host !== ownHost ? host : null;
+  } catch {
+    return null;
+  }
+};
+
+const isStoredSession = (value: unknown): value is StoredSession =>
+  typeof value === "object" &&
+  value !== null &&
+  "sessionId" in value &&
+  typeof value.sessionId === "string" &&
+  "entryPath" in value &&
+  typeof value.entryPath === "string" &&
+  "lastActiveAt" in value &&
+  typeof value.lastActiveAt === "number";
+
+/**
+ * A visit: an id kept in `sessionStorage` (per tab), renewed after 30 idle
+ * minutes. Without a usable storage it lives in memory.
+ */
+export const createSessionReader = ({
+  getStorage,
+  now,
+  createId,
+  readReferrer,
+  readHost,
+}: SessionReaderDeps) => {
+  let memory: StoredSession | null = null;
+
+  const load = (): StoredSession | null => {
+    try {
+      const raw = getStorage().getItem(STORAGE_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : null;
+
+      return isStoredSession(parsed) ? parsed : memory;
+    } catch {
+      return memory;
+    }
+  };
+
+  const save = (session: StoredSession): void => {
+    memory = session;
+    try {
+      getStorage().setItem(STORAGE_KEY, JSON.stringify(session));
+    } catch {
+      // Private mode or a full quota: the in-memory copy serves this page.
+    }
+  };
+
+  return (
+    path: string,
+    { isLookBack = false }: { isLookBack?: boolean } = {}
+  ): AnalyticsSession => {
+    const stored = load();
+    const time = now();
+    const isCurrent =
+      stored !== null &&
+      (isLookBack || time - stored.lastActiveAt < SESSION_IDLE_MS);
+    const session: StoredSession = isCurrent
+      ? stored
+      : {
+          sessionId: createId(),
+          entryPath: path,
+          // A renewed session did not come from anywhere.
+          referrerHost: stored
+            ? null
+            : toExternalHost(readReferrer(), readHost()),
+          lastActiveAt: time,
+        };
+
+    if (!(isLookBack && isCurrent)) {
+      save({ ...session, lastActiveAt: time });
+    }
+    const { sessionId, entryPath, referrerHost } = session;
+
+    return { sessionId, entryPath, referrerHost };
+  };
+};

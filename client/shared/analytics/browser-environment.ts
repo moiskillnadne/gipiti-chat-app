@@ -1,6 +1,11 @@
 import { UTM_COOKIE_NAME } from "@/lib/utm/constants";
 import { maskInviteCode } from "./mask-invite-code";
-import type { AnalyticsEnvironment, AnalyticsUtm } from "./types";
+import { createSessionReader } from "./session";
+import type {
+  AnalyticsEnvironment,
+  AnalyticsUtm,
+  ReadEnvironmentOptions,
+} from "./types";
 
 const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
 
@@ -52,13 +57,34 @@ const readViewport = (): AnalyticsEnvironment["viewport"] => {
   return window.matchMedia(MOBILE_MEDIA_QUERY).matches ? "mobile" : "desktop";
 };
 
-export const readBrowserEnvironment = (): AnalyticsEnvironment => {
+const readSession = createSessionReader({
+  getStorage: () => window.sessionStorage,
+  now: () => Date.now(),
+  createId: () => crypto.randomUUID(),
+  readReferrer: () => document.referrer,
+  readHost: () => window.location.host,
+});
+
+export const readBrowserEnvironment = ({
+  isLookBack = false,
+}: ReadEnvironmentOptions = {}): AnalyticsEnvironment => {
   if (typeof window === "undefined") {
-    return { path: null, buildId: null, viewport: null, utm: null };
+    return {
+      path: null,
+      buildId: null,
+      viewport: null,
+      utm: null,
+      sessionId: null,
+      entryPath: null,
+      referrerHost: null,
+    };
   }
 
+  const path = maskInviteCode(window.location.pathname);
+
   return {
-    path: maskInviteCode(window.location.pathname),
+    ...readSession(path, { isLookBack }),
+    path,
     buildId: process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? null,
     viewport: readViewport(),
     utm: parseUtmCookie(document.cookie),

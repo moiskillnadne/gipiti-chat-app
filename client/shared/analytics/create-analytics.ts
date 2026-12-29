@@ -7,15 +7,17 @@ import { maskInviteCode } from "./mask-invite-code";
 import type {
   AnalyticsContext,
   AnalyticsEnvironment,
+  AnalyticsExperiments,
   AnalyticsIdentity,
   AnalyticsIdentityInput,
   AnalyticsSink,
+  ReadEnvironmentOptions,
   TrackedEvent,
 } from "./types";
 
 export type AnalyticsDeps = {
   sinks: readonly AnalyticsSink[];
-  readEnvironment: () => AnalyticsEnvironment;
+  readEnvironment: (options?: ReadEnvironmentOptions) => AnalyticsEnvironment;
   createId: () => string;
   now: () => number;
   reportSinkFailure: (sinkName: string, error: unknown) => void;
@@ -35,7 +37,15 @@ export type Analytics = {
     name: Name,
     ...args: TrackArguments<Name>
   ) => void;
+  /** `track` for a page that is no longer the current one. */
+  trackOnPath: <Name extends AnalyticsEventName>(
+    path: string,
+    name: Name,
+    ...args: TrackArguments<Name>
+  ) => void;
   trackPageView: (path: string) => void;
+  /** Adds the variant to the context of every later event of this tab. */
+  setExperiment: (name: string, variant: string) => void;
   identify: (identity: AnalyticsIdentityInput) => void;
 };
 
@@ -56,6 +66,7 @@ export const createAnalytics = (deps: AnalyticsDeps): Analytics => {
   const { isSamePage } = deps;
   const reportedSinks = new Set<string>();
   let flags: AnalyticsFlags = {};
+  let experiments: AnalyticsExperiments = {};
   let lastIdentity: AnalyticsIdentity | null = null;
   let previousPath: string | null = null;
   let hasReportedPageView = false;
@@ -89,23 +100,52 @@ export const createAnalytics = (deps: AnalyticsDeps): Analytics => {
     buildId: environment.buildId,
     viewport: environment.viewport,
     utm: environment.utm,
+    referrerHost: environment.referrerHost,
+    entryPath: environment.entryPath,
+    experiments,
   });
 
-  const track: Analytics["track"] = (name, ...args) => {
+  const emit = <Name extends AnalyticsEventName>(
+    name: Name,
+    props: AnalyticsEventProps<Name> | undefined,
+    lookBackPath?: string
+  ): void => {
     try {
-      const environment = readEnvironment();
+      const environment = readEnvironment(
+        lookBackPath === undefined ? undefined : { isLookBack: true }
+      );
       const event = {
         id: createId(),
         name,
-        props: args[0] ?? {},
+        props: props ?? {},
         context: buildContext(environment),
-        path: environment.path,
+        path:
+          lookBackPath === undefined
+            ? environment.path
+            : maskInviteCode(lookBackPath),
+        sessionId: environment.sessionId,
         occurredAt: now(),
       } as TrackedEvent;
       callSinks((sink) => sink.track(event));
     } catch (error) {
       reportOnce("analytics", error);
     }
+  };
+
+  const track: Analytics["track"] = (name, ...args) => {
+    emit(name, args[0]);
+  };
+
+  const trackOnPath: Analytics["trackOnPath"] = (path, name, ...args) => {
+    emit(name, args[0], path);
+  };
+
+  const setExperiment = (name: string, variant: string): void => {
+    if (experiments[name] === variant) {
+      return;
+    }
+    experiments = { ...experiments, [name]: variant };
+    callSinks((sink) => sink.experiment?.(name, variant));
   };
 
   const trackPageView = (rawPath: string): void => {
@@ -118,11 +158,13 @@ export const createAnalytics = (deps: AnalyticsDeps): Analytics => {
         previousPath = path;
         return;
       }
+      const environment = readEnvironment();
       const view = {
         path,
         referrerPath: previousPath,
         isInitial: !hasReportedPageView,
-        context: buildContext(readEnvironment()),
+        context: buildContext(environment),
+        sessionId: environment.sessionId,
         occurredAt: now(),
       };
       previousPath = path;
@@ -150,5 +192,5 @@ export const createAnalytics = (deps: AnalyticsDeps): Analytics => {
     callSinks((sink) => sink.identify?.(identity));
   };
 
-  return { track, trackPageView, identify };
+  return { track, trackOnPath, trackPageView, setExperiment, identify };
 };

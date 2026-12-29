@@ -55,6 +55,9 @@ describe("readBrowserEnvironment", () => {
       buildId: null,
       viewport: null,
       utm: null,
+      sessionId: null,
+      entryPath: null,
+      referrerHost: null,
     });
   });
 });

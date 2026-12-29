@@ -13,6 +13,9 @@ const environment: AnalyticsEnvironment = {
   buildId: "abc123",
   viewport: "desktop",
   utm: { source: "ads", medium: null, campaign: null },
+  sessionId: "session-1",
+  entryPath: "/",
+  referrerHost: "ya.ru",
 };
 
 const createSink = (name: string): AnalyticsSink => ({
@@ -55,8 +58,12 @@ describe("createAnalytics", () => {
           buildId: "abc123",
           viewport: "desktop",
           utm: environment.utm,
+          referrerHost: "ya.ru",
+          entryPath: "/",
+          experiments: {},
         },
         path: "/chat",
+        sessionId: "session-1",
         occurredAt: 1000,
       });
     }
@@ -280,5 +287,41 @@ describe("TrackArguments", () => {
     analytics.track("message_sent");
 
     expect(true).toBe(true);
+  });
+});
+
+describe("experiments and look-back events", () => {
+  it("puts a variant into the context of every later event and tells the sinks once", () => {
+    const sink = { ...createSink("first"), experiment: vi.fn() };
+    const { analytics } = setup([sink]);
+
+    analytics.setExperiment("new_landing", "new");
+    analytics.setExperiment("new_landing", "new");
+    analytics.track("signup_started");
+
+    expect(sink.experiment.mock.calls).toEqual([["new_landing", "new"]]);
+    expect(sink.track).toHaveBeenCalledWith(
+      expect.objectContaining({
+        context: expect.objectContaining({
+          experiments: { new_landing: "new" },
+        }),
+      })
+    );
+  });
+
+  it("names the page that was left, without the invite code", () => {
+    const sink = createSink("first");
+    const readEnvironment = vi.fn(() => environment);
+    const { analytics } = setup([sink], { readEnvironment });
+
+    analytics.trackOnPath("/i/0123456789", "page_engaged", {
+      scrollPercent: 50,
+      activeSeconds: 3,
+    });
+
+    expect(readEnvironment).toHaveBeenCalledWith({ isLookBack: true });
+    expect(sink.track).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/i", sessionId: "session-1" })
+    );
   });
 });

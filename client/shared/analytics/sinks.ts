@@ -1,4 +1,5 @@
 import { createDebugSink } from "./sinks/debug-sink";
+import { createBrowserFirstPartySink } from "./sinks/first-party-sink";
 import { createYandexMetrikaSink } from "./sinks/yandex-metrika-sink";
 import type { AnalyticsSink } from "./types";
 import { YANDEX_METRIKA_COUNTER_ID } from "./yandex-metrika-config";
@@ -14,5 +15,6 @@ export const analyticsSinks: readonly AnalyticsSink[] = [
     getOrigin: () =>
       typeof window === "undefined" ? "" : window.location.origin,
   }),
+  createBrowserFirstPartySink(),
   createDebugSink(),
 ];

@@ -18,7 +18,7 @@ const companyLinks = [
 ];
 
 export const LandingFooter = () => (
-  <footer className="border-zinc-800 border-t px-4 py-12">
+  <footer className="border-zinc-800 border-t px-4 py-12" data-section="footer">
     <div className="mx-auto max-w-6xl">
       <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-4">
         {/* Brand column */}

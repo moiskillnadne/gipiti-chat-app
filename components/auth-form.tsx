@@ -23,6 +23,7 @@ export function AuthForm({
   defaultEmail = "",
   errorControls,
   mode = "login",
+  onInput,
 }: {
   action: NonNullable<
     string | ((formData: FormData) => void | Promise<void>) | undefined
@@ -32,6 +33,8 @@ export function AuthForm({
   /** Shows the form error under the password field and marks the fields. */
   errorControls: AuthFormErrorControls;
   mode?: "login" | "register";
+  /** Called on every keystroke (or autofill) in the form. */
+  onInput?: () => void;
 }) {
   const t = useTranslations(mode === "login" ? "auth.login" : "auth.register");
   const [email, setEmail] = useState(defaultEmail);
@@ -42,6 +45,7 @@ export function AuthForm({
     <Form
       action={action}
       className="flex flex-col gap-4 px-4 sm:px-16"
+      onInput={onInput}
       {...formProps}
     >
       <div className="flex flex-col gap-2">

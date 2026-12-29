@@ -56,7 +56,7 @@ const StepConnector = ({ isVertical }: { isVertical: boolean }) => (
 );
 
 export const HowItWorksSection = () => (
-  <section className="px-4 py-20">
+  <section className="px-4 py-20" data-section="how_it_works">
     <div className="mx-auto max-w-6xl">
       <FadeIn>
         <h2 className="mb-4 text-center font-bold text-3xl text-white md:text-4xl">

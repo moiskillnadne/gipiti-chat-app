@@ -5,7 +5,7 @@ import { landingRegisterLink } from "@/lib/marketing/landing-nav-links";
 import { FadeIn } from "./fade-in";
 
 export const CtaSection = () => (
-  <section className="relative overflow-hidden px-4 py-24">
+  <section className="relative overflow-hidden px-4 py-24" data-section="cta">
     {/* Background glow */}
     <div className="-translate-x-1/2 -translate-y-1/2 absolute top-1/2 left-1/2 size-[500px] rounded-full bg-indigo-500/10 blur-3xl" />
 

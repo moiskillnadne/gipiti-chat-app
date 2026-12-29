@@ -32,7 +32,7 @@ const featureIcons: Record<HomeFeatureIcon, ElementType> = {
 };
 
 export const FeaturesSection = () => (
-  <section className="px-4 py-20" id="features">
+  <section className="px-4 py-20" data-section="features" id="features">
     <div className="mx-auto max-w-6xl">
       <FadeIn>
         <h2 className="mb-4 text-center font-bold text-3xl text-white md:text-4xl">

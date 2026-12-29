@@ -190,7 +190,7 @@ export const DemoShowcaseSection = () => {
   };
 
   return (
-    <section className="px-4 py-20">
+    <section className="px-4 py-20" data-section="demo">
       <div className="mx-auto max-w-5xl">
         <FadeIn>
           <h2

@@ -10,6 +10,9 @@ const context = {
   buildId: null,
   viewport: null,
   utm: null,
+  referrerHost: null,
+  entryPath: null,
+  experiments: {},
 };
 
 const setup = () => {
@@ -32,6 +35,7 @@ describe("yandex metrika sink", () => {
       props: { kind: "topup" },
       context,
       path: "/subscription",
+      sessionId: null,
       occurredAt: 1,
     };
 
@@ -56,6 +60,7 @@ describe("yandex metrika sink", () => {
       referrerPath: null,
       isInitial: true,
       context,
+      sessionId: null,
       occurredAt: 1,
     });
 
@@ -70,6 +75,7 @@ describe("yandex metrika sink", () => {
       referrerPath: "/",
       isInitial: false,
       context,
+      sessionId: null,
       occurredAt: 1,
     });
 
@@ -126,6 +132,7 @@ describe("yandex metrika sink", () => {
         props: {},
         context,
         path: null,
+        sessionId: null,
         occurredAt: 1,
       });
       sink.page?.({
@@ -133,9 +140,47 @@ describe("yandex metrika sink", () => {
         referrerPath: "/",
         isInitial: false,
         context,
+        sessionId: null,
         occurredAt: 1,
       });
       sink.identify?.({ userId: "u1", flags: {} });
     }).not.toThrow();
+  });
+});
+
+describe("the Metrika sink and experiments", () => {
+  it("sends the variant as visit and user params, and with each goal", () => {
+    const ym = vi.fn();
+    const sink = createYandexMetrikaSink({
+      counterId: 1,
+      getYm: () => ym,
+      getOrigin: () => "",
+    });
+
+    sink.experiment?.("new_landing", "old");
+    sink.track({
+      id: "1",
+      name: "signup_started",
+      props: {},
+      context: {
+        flags: {},
+        buildId: null,
+        viewport: null,
+        utm: null,
+        referrerHost: null,
+        entryPath: null,
+        experiments: { new_landing: "old" },
+      },
+      path: "/register",
+      sessionId: null,
+      occurredAt: 0,
+    });
+
+    const params = { experiment_new_landing: "old" };
+    expect(ym.mock.calls).toEqual([
+      [1, "params", params],
+      [1, "userParams", params],
+      [1, "reachGoal", "signup_started", params],
+    ]);
   });
 });

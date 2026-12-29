@@ -1,5 +1,5 @@
 import type { AnalyticsFlags } from "@/core/analytics/flags";
-import type { AnalyticsSink } from "../types";
+import type { AnalyticsExperiments, AnalyticsSink } from "../types";
 import type { YandexMetrikaFunction } from "../yandex-metrika-types";
 
 type YandexMetrikaSinkOptions = {
@@ -13,6 +13,16 @@ const toFlagParams = (flags: AnalyticsFlags): Record<string, boolean> =>
     Object.entries(flags).map(([flagName, isOn]) => [`flag_${flagName}`, isOn])
   );
 
+const toExperimentParams = (
+  experiments: AnalyticsExperiments
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(experiments).map(([name, variant]) => [
+      `experiment_${name}`,
+      variant,
+    ])
+  );
+
 export const createYandexMetrikaSink = ({
   counterId,
   getYm,
@@ -23,7 +33,18 @@ export const createYandexMetrikaSink = ({
     getYm()?.(counterId, "reachGoal", event.name, {
       ...event.props,
       ...toFlagParams(event.context.flags),
+      ...toExperimentParams(event.context.experiments),
     });
+  },
+  // Visit params split the reports by variant, user params the audiences.
+  experiment: (name, variant) => {
+    const ym = getYm();
+    if (!ym) {
+      return;
+    }
+    const params = toExperimentParams({ [name]: variant });
+    ym(counterId, "params", params);
+    ym(counterId, "userParams", params);
   },
   page: (view) => {
     const ym = getYm();
