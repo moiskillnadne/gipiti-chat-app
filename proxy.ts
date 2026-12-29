@@ -16,7 +16,23 @@ import {
   REFERRAL_COOKIE_MAX_AGE_SECONDS,
   REFERRAL_COOKIE_NAME,
 } from "./lib/auth/referral-cookie";
+import {
+  LANDING_FORCED_COOKIE_NAME,
+  LANDING_PATH,
+  LANDING_PREVIEW_COOKIE_NAME,
+  LANDING_PREVIEW_MAX_AGE_SECONDS,
+  LANDING_QUERY_PARAMETER,
+  LANDING_V2_PATH,
+} from "./lib/experiments/landing-experiment";
+import {
+  type LandingDecision,
+  type LandingRequest,
+  needsLandingFlag,
+  resolveLandingVariant,
+} from "./lib/experiments/resolve-landing-variant";
 import { isDevelopmentEnvironment } from "./server/env";
+import { evaluateLandingFlag } from "./server/experiments/evaluate-landing-flag";
+import { isCrawler } from "./server/experiments/is-crawler";
 import { isSignupEnabled } from "./server/flags";
 import { sessionCookieNamesAmong } from "./server/http/session-cookie";
 import { getAuthSecret } from "./server/modules/auth/secret";
@@ -169,22 +185,40 @@ const isPageNavigation = (request: NextRequest): boolean => {
   );
 };
 
+/** The browser's anonymous id, and whether this answer has to set it. */
+type Visitor = { id: string | null; isNew: boolean };
+
 /**
- * Gives a browser without a valid anonymous id a new one, which first-party
- * analytics counts visitors by. JavaScript never reads it.
+ * A browser without a valid anonymous id gets a new one on a page load. It is
+ * made before the request is routed, so that the home page's split sees the
+ * same id on the first visit as on the next.
+ */
+const identifyVisitor = (request: NextRequest): Visitor => {
+  const currentId = parseAnonymousId(
+    request.cookies.get(ANONYMOUS_ID_COOKIE_NAME)?.value
+  );
+  if (currentId !== null || !isPageNavigation(request)) {
+    return { id: currentId, isNew: false };
+  }
+
+  return { id: crypto.randomUUID(), isNew: true };
+};
+
+/**
+ * Sets a new anonymous id, which first-party analytics counts visitors by.
+ * JavaScript never reads it.
  */
 const withAnonymousIdCookie = (
-  request: NextRequest,
+  { id, isNew }: Visitor,
   response: NextResponse
 ): NextResponse => {
-  const currentId = request.cookies.get(ANONYMOUS_ID_COOKIE_NAME)?.value;
-  if (!isPageNavigation(request) || parseAnonymousId(currentId) !== null) {
+  if (!(isNew && id)) {
     return response;
   }
 
   response.cookies.set({
     name: ANONYMOUS_ID_COOKIE_NAME,
-    value: crypto.randomUUID(),
+    value: id,
     maxAge: ANONYMOUS_ID_COOKIE_MAX_AGE_SECONDS,
     path: "/",
     httpOnly: true,
@@ -195,7 +229,106 @@ const withAnonymousIdCookie = (
   return response;
 };
 
-const routeRequest = async (request: NextRequest): Promise<Response> => {
+/** Sets or clears the preview cookie and its script-readable twin. */
+const applyPreviewCookie = (
+  command: LandingDecision["cookie"],
+  response: NextResponse
+): NextResponse => {
+  if (!command) {
+    return response;
+  }
+  const isCleared = command.action === "clear";
+  const attributes = {
+    maxAge: isCleared ? 0 : LANDING_PREVIEW_MAX_AGE_SECONDS,
+    path: "/",
+    sameSite: "lax" as const,
+    secure: !isDevelopmentEnvironment,
+  };
+
+  response.cookies.set({
+    ...attributes,
+    name: LANDING_PREVIEW_COOKIE_NAME,
+    value: isCleared ? "" : command.value,
+    httpOnly: true,
+  });
+  response.cookies.set({
+    ...attributes,
+    name: LANDING_FORCED_COOKIE_NAME,
+    value: isCleared ? "" : "1",
+    httpOnly: false,
+  });
+
+  return response;
+};
+
+/** To `/` or `/chat`, keeping the query but for the preview parameter. */
+const redirectFromLanding = (
+  request: NextRequest,
+  target: "/" | "/chat"
+): NextResponse => {
+  const url = new URL(target, request.url);
+  if (target === LANDING_PATH) {
+    url.search = request.nextUrl.search;
+    // On `/` the parameter was the command; on the new page's own address it
+    // still has to reach `/`.
+    if (request.nextUrl.pathname === LANDING_PATH) {
+      url.searchParams.delete(LANDING_QUERY_PARAMETER);
+    }
+  }
+
+  return NextResponse.redirect(url);
+};
+
+/**
+ * Answers `/` (and the new page's own address): which home page, or where to
+ * go instead. Every GET is treated alike, so that the client router's fetches
+ * and prefetches get the same variant as a full load; Next strips the headers
+ * that would tell them apart anyway. Both pages stay static.
+ */
+const answerLanding = async (
+  request: NextRequest,
+  visitor: Visitor,
+  hasSession: boolean
+): Promise<NextResponse> => {
+  const { pathname, searchParams } = request.nextUrl;
+  const landingRequest: LandingRequest = {
+    path: pathname,
+    // A form or a HEAD probe is not a preview command.
+    landingQuery:
+      request.method === "GET"
+        ? searchParams.get(LANDING_QUERY_PARAMETER)
+        : null,
+    previewCookie: request.cookies.get(LANDING_PREVIEW_COOKIE_NAME)?.value,
+    hasSession,
+  };
+  const isSplit =
+    request.method === "GET" &&
+    visitor.id !== null &&
+    needsLandingFlag(landingRequest) &&
+    !isCrawler(request.headers.get("user-agent"));
+  const { variant, cookie, redirect } = resolveLandingVariant({
+    ...landingRequest,
+    flagResult:
+      isSplit && visitor.id ? await evaluateLandingFlag(visitor.id) : null,
+  });
+
+  if (redirect) {
+    return applyPreviewCookie(cookie, redirectFromLanding(request, redirect));
+  }
+
+  if (variant !== "new") {
+    return NextResponse.next();
+  }
+  const url = new URL(LANDING_V2_PATH, request.url);
+  url.search = request.nextUrl.search;
+
+  return NextResponse.rewrite(url);
+};
+
+const routeRequest = async (
+  request: NextRequest,
+  visitor: Visitor
+): Promise<Response> => {
   const { pathname } = request.nextUrl;
 
   // Checked before the auth branches below: every Markdown-negotiable path is
@@ -251,6 +384,10 @@ const routeRequest = async (request: NextRequest): Promise<Response> => {
       : new NextResponse(null, { status: 404 });
   }
 
+  if (pathname === LANDING_V2_PATH) {
+    return answerLanding(request, visitor, false);
+  }
+
   const isAuthRoute = AUTH_ROUTES.includes(pathname);
 
   // The session decides something only on these pages. Everywhere else the
@@ -278,9 +415,10 @@ const routeRequest = async (request: NextRequest): Promise<Response> => {
   const respond = (response: NextResponse): NextResponse =>
     isSessionStale ? withoutSessionCookies(request, response) : response;
 
-  // Redirect authenticated from landing page to chat
-  if (token && pathname === "/") {
-    return NextResponse.redirect(new URL("/chat", request.url));
+  // A signed-in visitor goes from the home page to the chat, unless they are
+  // previewing one of its versions.
+  if (pathname === LANDING_PATH) {
+    return respond(await answerLanding(request, visitor, Boolean(token)));
   }
 
   // Only real, session-gated routes bounce anonymous visitors to `/login`.
@@ -301,12 +439,13 @@ const routeRequest = async (request: NextRequest): Promise<Response> => {
 };
 
 export async function proxy(request: NextRequest) {
-  const response = await routeRequest(request);
+  const visitor = identifyVisitor(request);
+  const response = await routeRequest(request, visitor);
 
   // A refusal (the closed blog preview) is not a page somebody saw, and the
   // `/ping` answer is a plain `Response`.
   return response instanceof NextResponse && response.status < 400
-    ? withAnonymousIdCookie(request, response)
+    ? withAnonymousIdCookie(visitor, response)
     : response;
 }
 

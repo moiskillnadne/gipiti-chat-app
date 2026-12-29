@@ -22,6 +22,11 @@ type UserEntities = {
   user?: { id: string };
 };
 
+type LandingEntities = UserEntities & {
+  /** The `gipiti_aid` cookie: home page visitors are anonymous. */
+  visitor?: { id: string };
+};
+
 // Resolve the current user from the session JWT for flag targeting rules
 // (e.g. "user.id is <id>"). Uses the lightweight `getToken` instead of the
 // full `auth()` chain so this file stays safe to import from proxy.ts.
@@ -74,6 +79,20 @@ export const isReferralProgramEnabled = flag<boolean, UserEntities>({
     { value: true, label: "On" },
   ],
   identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
+// The A/B test of the home page, split by `visitor.id`. It has no `identify`:
+// the proxy passes the entities with `.run`
+// (`server/experiments/evaluate-landing-flag.ts`).
+export const isNewLandingEnabled = flag<boolean, LandingEntities>({
+  key: "isNewLandingEnabled",
+  description: "Serves the new home page at /",
+  defaultValue: false,
+  options: [
+    { value: false, label: "Old page" },
+    { value: true, label: "New page" },
+  ],
   adapter: vercelAdapter(),
 });
 

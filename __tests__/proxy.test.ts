@@ -3,11 +3,13 @@ import { getToken } from "next-auth/jwt";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { proxy } from "@/proxy";
+import { isNewLandingEnabled } from "@/server/flags";
 import { isSessionVersionCurrent } from "@/server/modules/auth/token-version";
 
 vi.mock("next-auth/jwt", () => ({ getToken: vi.fn() }));
 vi.mock("@/server/flags", () => ({
   isSignupEnabled: vi.fn().mockResolvedValue(true),
+  isNewLandingEnabled: { run: vi.fn() },
 }));
 vi.mock("@/server/modules/auth/secret", () => ({
   getAuthSecret: () => "test-auth-secret",
@@ -18,6 +20,11 @@ vi.mock("@/server/modules/auth/token-version", () => ({
 
 const NEW_ID_COOKIE_PATTERN =
   /^gipiti_aid=[0-9a-f-]{36};.*Max-Age=34560000.*Secure.*HttpOnly.*SameSite=lax/i;
+const BROWSER_USER_AGENT =
+  "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1";
+const COOKIE_VALUE_PATTERN = /^[^=]+=([^;]+)/;
+const HTTP_ONLY_PREVIEW_PATTERN =
+  /^gipiti_landing=new;.*Max-Age=86400.*Secure.*HttpOnly.*SameSite=lax/i;
 const ORIGIN = "https://gipiti.test";
 // Outside local development the session cookie carries the secure prefix.
 const SESSION_COOKIE = "__Secure-authjs.session-token";
@@ -309,5 +316,220 @@ describe("proxy and the anonymous analytics id", () => {
     const response = await proxy(navigate(path, options));
 
     expect(anonymousCookieOf(response)).toBeUndefined();
+  });
+});
+
+describe("proxy and the home page test", () => {
+  const ANONYMOUS_ID = "3f0c1b7e-7c0a-4a52-9d1b-1d2a3b4c5d6e";
+
+  type LandingRequestOptions = {
+    cookie?: string;
+    userAgent?: string;
+    accept?: string;
+    method?: string;
+  };
+
+  const visit = (
+    path: string,
+    {
+      cookie,
+      userAgent = BROWSER_USER_AGENT,
+      accept = "text/html,*/*",
+      method = "GET",
+    }: LandingRequestOptions = {}
+  ): NextRequest =>
+    new NextRequest(`${ORIGIN}${path}`, {
+      method,
+      headers: {
+        accept,
+        "user-agent": userAgent,
+        ...(cookie && { cookie }),
+      },
+    });
+
+  const rewriteTargetOf = (response: Response): string | null => {
+    const target = response.headers.get("x-middleware-rewrite");
+    return target
+      ? `${new URL(target).pathname}${new URL(target).search}`
+      : null;
+  };
+
+  const locationOf = (response: Response): string | null => {
+    const location = response.headers.get("location");
+    return location
+      ? `${new URL(location).pathname}${new URL(location).search}`
+      : null;
+  };
+
+  const setCookiesOf = (response: Response, name: string): string =>
+    response.headers
+      .getSetCookie()
+      .find((cookie) => cookie.startsWith(`${name}=`)) ?? "";
+
+  const flag = vi.mocked(isNewLandingEnabled.run);
+
+  beforeEach(() => {
+    vi.mocked(getToken).mockResolvedValue(null);
+    flag.mockResolvedValue(true);
+  });
+
+  it("asks the flag on the first visit with the id it sets", async () => {
+    // Act
+    const response = await proxy(visit("/?utm_source=ya"));
+
+    // Assert
+    const issuedId = setCookiesOf(response, "gipiti_aid").match(
+      COOKIE_VALUE_PATTERN
+    )?.[1];
+    expect(flag).toHaveBeenCalledWith({
+      identify: { visitor: { id: issuedId } },
+    });
+    expect(rewriteTargetOf(response)).toBe("/landing-v2?utm_source=ya");
+  });
+
+  it("asks with the browser's own id on a later visit", async () => {
+    // Arrange
+    flag.mockResolvedValue(false);
+
+    // Act
+    const response = await proxy(
+      visit("/", { cookie: `gipiti_aid=${ANONYMOUS_ID}` })
+    );
+
+    // Assert
+    expect(flag).toHaveBeenCalledWith({
+      identify: { visitor: { id: ANONYMOUS_ID } },
+    });
+    expect(rewriteTargetOf(response)).toBeNull();
+    expect(locationOf(response)).toBeNull();
+  });
+
+  it("gives the client router's fetch the same page as a load", async () => {
+    // Act
+    const response = await proxy(
+      visit("/", { accept: "*/*", cookie: `gipiti_aid=${ANONYMOUS_ID}` })
+    );
+
+    // Assert
+    expect(rewriteTargetOf(response)).toBe("/landing-v2");
+  });
+
+  it.each<[string, LandingRequestOptions]>([
+    [
+      "a search robot",
+      { userAgent: "Mozilla/5.0 (compatible; YandexBot/3.0)" },
+    ],
+    ["a fetch with no id", { accept: "*/*" }],
+    ["a HEAD probe", { method: "HEAD", cookie: `gipiti_aid=${ANONYMOUS_ID}` }],
+  ])("gives %s the old page without asking", async (_label, options) => {
+    // Act
+    const response = await proxy(visit("/", options));
+
+    // Assert
+    expect(flag).not.toHaveBeenCalled();
+    expect(rewriteTargetOf(response)).toBeNull();
+  });
+
+  it("serves the old page when the flag fails", async () => {
+    // Arrange
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    flag.mockRejectedValue(new Error("down"));
+
+    // Act
+    const response = await proxy(visit("/"));
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(rewriteTargetOf(response)).toBeNull();
+  });
+
+  it("keeps the Markdown view for agents", async () => {
+    // Act
+    const response = await proxy(visit("/", { accept: "text/markdown" }));
+
+    // Assert
+    expect(rewriteTargetOf(response)).toBe("/api/agent-markdown");
+    expect(flag).not.toHaveBeenCalled();
+  });
+
+  it("starts a preview and keeps the other query parameters", async () => {
+    // Act
+    const response = await proxy(visit("/?landing=new&utm_source=tg"));
+
+    // Assert
+    expect(locationOf(response)).toBe("/?utm_source=tg");
+    expect(setCookiesOf(response, "gipiti_landing")).toMatch(
+      HTTP_ONLY_PREVIEW_PATTERN
+    );
+    const readable = setCookiesOf(response, "gipiti_landing_forced");
+    expect(readable).toContain("gipiti_landing_forced=1;");
+    expect(readable).not.toContain("HttpOnly");
+    expect(flag).not.toHaveBeenCalled();
+  });
+
+  it("ends a preview with `auto`", async () => {
+    // Act
+    const response = await proxy(
+      visit("/?landing=auto", { cookie: "gipiti_landing=new" })
+    );
+
+    // Assert
+    expect(locationOf(response)).toBe("/");
+    expect(setCookiesOf(response, "gipiti_landing")).toContain("Max-Age=0");
+    expect(setCookiesOf(response, "gipiti_landing_forced")).toContain(
+      "Max-Age=0"
+    );
+  });
+
+  it("shows the previewed page to a signed-in visitor", async () => {
+    // Arrange
+    vi.mocked(getToken).mockResolvedValue(sessionToken as SessionToken);
+
+    // Act
+    const response = await proxy(
+      visit("/", { cookie: `${SESSION_COOKIE}=x; gipiti_landing=new` })
+    );
+
+    // Assert
+    expect(rewriteTargetOf(response)).toBe("/landing-v2");
+    expect(locationOf(response)).toBeNull();
+  });
+
+  it("sends a signed-in visitor to the chat without asking", async () => {
+    // Arrange
+    vi.mocked(getToken).mockResolvedValue(sessionToken as SessionToken);
+
+    // Act
+    const response = await proxy(visit("/", { cookie: `${SESSION_COOKIE}=x` }));
+
+    // Assert
+    expect(locationOf(response)).toBe("/chat");
+    expect(flag).not.toHaveBeenCalled();
+  });
+
+  it("deletes a stale session cookie on the new page too", async () => {
+    // Arrange
+    vi.mocked(getToken).mockResolvedValue(sessionToken as SessionToken);
+    vi.mocked(isSessionVersionCurrent).mockResolvedValue(false);
+
+    // Act
+    const response = await proxy(visit("/", { cookie: `${SESSION_COOKIE}=x` }));
+
+    // Assert
+    expect(rewriteTargetOf(response)).toBe("/landing-v2");
+    expect(deletedCookiesOf(response)).toEqual([SESSION_COOKIE]);
+  });
+
+  it.each([
+    ["/landing-v2", "/"],
+    ["/landing-v2?utm_source=tg", "/?utm_source=tg"],
+    ["/landing-v2?landing=new", "/?landing=new"],
+  ])("redirects %s to %s", async (path, location) => {
+    // Act
+    const response = await proxy(visit(path));
+
+    // Assert
+    expect(response.status).toBe(307);
+    expect(locationOf(response)).toBe(location);
   });
 });
