@@ -15,6 +15,8 @@ type SeoSnapshot = {
   title: string;
   description: string | null;
   canonical: string | null;
+  robots: string | null;
+  openGraph: Record<string, string | null>;
   heading: string;
   jsonLd: unknown[];
 };
@@ -35,6 +37,19 @@ const readSeo = async (page: Page): Promise<SeoSnapshot> => {
     canonical:
       document.querySelector('link[rel="canonical"]')?.getAttribute("href") ??
       null,
+    robots:
+      document.querySelector('meta[name="robots"]')?.getAttribute("content") ??
+      null,
+    openGraph: Object.fromEntries(
+      ["title", "description", "url", "type", "site_name", "image"].map(
+        (property) => [
+          property,
+          document
+            .querySelector(`meta[property="og:${property}"]`)
+            ?.getAttribute("content") ?? null,
+        ]
+      )
+    ),
     heading: document.querySelector("h1")?.textContent ?? "",
     jsonLd: [
       ...document.querySelectorAll('script[type="application/ld+json"]'),
@@ -61,7 +76,8 @@ const withoutOwn = (jsonLd: unknown[], ownTypes: string[]): unknown[] =>
 
 /**
  * A search engine must not be able to tell the two versions of a page apart by
- * what it indexes: title, description, canonical, heading and JSON-LD.
+ * what it indexes or shares: title, description, canonical, robots, Open Graph,
+ * heading and JSON-LD.
  */
 export const expectSiteParity = async (
   page: Page,
@@ -77,6 +93,8 @@ export const expectSiteParity = async (
   expect(fresh.title).toBe(old.title);
   expect(fresh.description).toBe(old.description);
   expect(fresh.canonical).toBe(old.canonical);
+  expect(fresh.robots).toBe(old.robots);
+  expect(fresh.openGraph).toEqual(old.openGraph);
   expect(fresh.heading).not.toBe("");
   if (isSameHeading) {
     expect(fresh.heading).toBe(old.heading);
