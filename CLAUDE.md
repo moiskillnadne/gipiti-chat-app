@@ -124,6 +124,14 @@ Recipes for adding a model, a tool, or changing the DB schema: `repo-recipes` sk
 - If a plan was agreed in chat without plan mode (no hook fired), save it there yourself before any code changes, same format.
 - If the implementation departs from the plan, update the plan file in the same commit. When the work is done, set `status: done` in its frontmatter.
 
+### Pull requests and merging (the owner's standing rule, 2026-12-29)
+- When a task the owner asked for is finished and checked, open the PR, wait until every CI check is green, merge it, wait for the production deploy, check the change on production, then report. Do not ask at each step.
+- Ask the owner before merging when the PR touches money (billing, payments, subscription, prices, bonuses, referrals), sign-in or sessions, a DB migration, a legal text, or security and access rules.
+- Turning a flag on for everyone always needs the owner's yes, even when the code is already merged.
+- "Do not merge" in the task wins over this rule. A question or an investigation is not a task to ship.
+- Merge only a PR made for that task. Never bypass a failing check; a new push means waiting for the checks again.
+- After the merge remove the worktree of that PR if it is clean and no session uses it, and bring the main checkout up to date with `git pull --ff-only`. If local files block the pull, say so and leave them.
+
 ### i18n
 - No next-intl — a small in-house shim in `lib/i18n/translate.ts` exposes `useTranslations(ns)` / `await getTranslations(ns)` with the same shape.
 - Russian only: strings in `messages/ru.json`; the `errors` namespace lives in `messages/ru.errors.json` (loaded separately by root error boundaries).
