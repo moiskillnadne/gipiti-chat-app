@@ -130,6 +130,7 @@ export const meApiKeysRouter = {
           });
         case "email_not_verified":
         case "no_balance":
+        case "password_not_set":
         case "invalid_password":
           throw errors.FORBIDDEN({ data: { reason: result.kind } });
         case "rate_limited":
