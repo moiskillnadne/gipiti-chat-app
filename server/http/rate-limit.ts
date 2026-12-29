@@ -5,6 +5,7 @@ import {
 } from "@/lib/api-docs/public-api-limits";
 import { toRateLimitIpKey } from "@/server/http/client-ip";
 import { getUpstashClient } from "@/server/integrations/redis/client";
+import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safely";
 import { PASSES_PER_USER_PER_DAY } from "@/server/modules/memory/memory-config";
 
 // POST /api/chat: requests per user per sliding window.
@@ -392,7 +393,11 @@ const checkLimit = async ({
 
     return { success, remaining, reset };
   } catch (error) {
-    console.error(`[RateLimit] The ${label} check failed:`, error);
+    // Never the error itself: Upstash quotes the key, which holds an address.
+    console.error(
+      `[RateLimit] The ${label} check failed:`,
+      describeErrorSafely(error)
+    );
     return resultWhenUnavailable(policy);
   }
 };
@@ -494,7 +499,11 @@ const peekLimit = async ({
 
     return { success: remaining > 0, remaining, reset };
   } catch (error) {
-    console.error(`[RateLimit] The ${label} check failed:`, error);
+    // Never the error itself: Upstash quotes the key, which holds an address.
+    console.error(
+      `[RateLimit] The ${label} check failed:`,
+      describeErrorSafely(error)
+    );
     return resultWhenUnavailable(policy);
   }
 };
@@ -639,7 +648,10 @@ export const recordSuccessfulLogin = async (
   try {
     await loginPairRateLimiter.resetUsedTokens(loginKeysOf(identity).pairKey);
   } catch (error) {
-    console.error("[RateLimit] Resetting the login limit failed:", error);
+    console.error(
+      "[RateLimit] Resetting the login limit failed:",
+      describeErrorSafely(error)
+    );
   }
 };
 
