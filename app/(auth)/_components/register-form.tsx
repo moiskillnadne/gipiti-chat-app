@@ -11,6 +11,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import { getRegisterFormError } from "../_lib/form-errors";
 import { useAuthFormError } from "../_lib/use-auth-form-error";
 import { type RegisterActionState, register } from "../actions";
+import { RegisterConsent } from "./register-consent";
 
 const REGISTER_ERROR_ID = "register-form-error";
 
@@ -100,7 +101,8 @@ export function RegisterForm() {
       <SubmitButton isSuccessful={isSuccessful}>
         {t("signUpButton")}
       </SubmitButton>
-      <p className="mt-4 text-center text-gray-600 text-sm">
+      <RegisterConsent />
+      <p className="mt-2 text-center text-gray-600 text-sm">
         {t("hasAccount")}{" "}
         <Link
           className="font-semibold text-gray-800 hover:underline"

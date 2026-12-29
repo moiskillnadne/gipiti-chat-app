@@ -105,7 +105,13 @@
       "confirmPassword": "Подтвердите пароль",
       "signUpButton": "Создать аккаунт",
       "hasAccount": "Уже есть аккаунт?",
-      "signInLink": "Войти"
+      "signInLink": "Войти",
+      "consent": {
+        "intro": "Создавая аккаунт, вы принимаете",
+        "offer": "оферту",
+        "and": "и",
+        "privacy": "политику данных"
+      }
     },
     "verification": {
       "title": "Подтвердите Email",

@@ -138,6 +138,23 @@ for (const variant of ["old", "new"] as const) {
       await expect(page.locator("#password-display")).toBeFocused();
     });
 
+    test("says what creating an account agrees to", async ({ page }) => {
+      await open(page, "/register", variant);
+
+      const consent = page.getByTestId("register-consent");
+      const { intro, offer, and, privacy } = ru.auth.register.consent;
+
+      await expect(consent).toHaveText(`${intro} ${offer} ${and} ${privacy}`);
+      for (const [name, path] of [
+        [offer, "/legal/offer"],
+        [privacy, "/legal/privacy"],
+      ]) {
+        const link = consent.getByRole("link", { name });
+        await expect(link).toHaveAttribute("href", path);
+        await expect(link).toHaveAttribute("target", "_blank");
+      }
+    });
+
     test("signs in an account whose email is not verified", async ({
       page,
     }) => {
