@@ -5,3 +5,4 @@
 - Math and Mermaid are not supported: a diagram shows as a code block, `$$` as text.
 - Body images under `public/images/blog/` are served through `next/image` with their real size (`lib/blog/image-size.ts`), and `next.config.ts` ships that folder with `/blog/[slug]`.
 - Blog client components must not import `lib/i18n/translate` (it pulls in the whole dictionary) or `lib/blog/schema` (zod). Categories are in `lib/blog/categories.ts`.
+- The new public site's blog (the A/B test) is `components/site-v2/blog/` and `app/(site-v2)/site-v2/blog/`. It shares the renderer: it asks for the light code theme and heading ids (`codeTheme`, `hasHeadingIds`), and styles every Markdown element in `article-body.module.css`, so a new element needs a style there too. Metadata of both versions is `lib/blog/metadata.ts`.

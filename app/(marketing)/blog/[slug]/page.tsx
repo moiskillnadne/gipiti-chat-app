@@ -13,6 +13,7 @@ import {
   buildArticleBreadcrumbJsonLd,
   buildArticleJsonLd,
 } from "@/lib/blog/json-ld";
+import { buildArticleMetadata } from "@/lib/blog/metadata";
 import {
   getAllPublishedPosts,
   getAllPublishedSlugs,
@@ -21,8 +22,6 @@ import {
 import { pickRelatedPosts } from "@/lib/blog/related-posts";
 import { getTranslations } from "@/lib/i18n/translate";
 import { toJsonLdString } from "@/lib/marketing/json-ld";
-import { DEFAULT_OG_IMAGE } from "@/lib/seo/open-graph";
-import { SITE_URL } from "@/lib/seo/site";
 
 export const dynamic = "force-static";
 export const dynamicParams = false;
@@ -47,31 +46,7 @@ export async function generateMetadata({
     return {};
   }
 
-  const { frontmatter } = post;
-  const canonical = `${SITE_URL}/blog/${slug}`;
-
-  return {
-    title: { absolute: `${frontmatter.title} | GIPITI` },
-    description: frontmatter.description,
-    alternates: { canonical },
-    openGraph: {
-      type: "article",
-      title: frontmatter.title,
-      description: frontmatter.description,
-      url: canonical,
-      siteName: "GIPITI",
-      locale: "ru_RU",
-      publishedTime: frontmatter.date,
-      modifiedTime: frontmatter.updated,
-      tags: frontmatter.tags,
-      images: [
-        frontmatter.coverImage
-          ? { url: `${SITE_URL}${frontmatter.coverImage}` }
-          : DEFAULT_OG_IMAGE,
-      ],
-    },
-    twitter: { card: "summary_large_image" },
-  };
+  return buildArticleMetadata(post);
 }
 
 export default async function ArticlePage({ params }: ArticlePageProps) {
