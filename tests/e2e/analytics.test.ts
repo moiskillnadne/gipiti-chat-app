@@ -51,8 +51,13 @@ const readAnalyticsLog = (page: Page): Promise<LoggedEntry[]> =>
     ANALYTICS_STORAGE_KEY
   );
 
-// How far and how long pages were read depends on timing, not on the funnel.
-const PASSIVE_EVENTS = new Set(["page_engaged", "section_viewed"]);
+// Not steps of the funnel: how pages were read depends on timing, and the
+// home page's exposure belongs to the A/B test.
+const PASSIVE_EVENTS = new Set([
+  "experiment_viewed",
+  "page_engaged",
+  "section_viewed",
+]);
 
 const getFunnelEntries = (log: LoggedEntry[]): LoggedEntry[] =>
   log.filter(
