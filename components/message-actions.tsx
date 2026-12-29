@@ -8,6 +8,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import type { ChatMessage } from "@/lib/types";
 import { Action, Actions } from "./elements/actions";
 import { CopyIcon, PencilEditIcon, ThumbDownIcon, ThumbUpIcon } from "./icons";
+import { questionsToText } from "./questions/questions-to-text";
 import { useMessageVote } from "./use-message-vote";
 
 export function PureMessageActions({
@@ -43,12 +44,14 @@ export function PureMessageActions({
     .trim();
 
   const handleCopy = async () => {
-    if (!textFromParts) {
+    // An answer may be questions only.
+    const text = textFromParts || questionsToText(message.parts);
+    if (!text) {
       toast.error(t("noTextToCopy"));
       return;
     }
 
-    await copyToClipboard(textFromParts);
+    await copyToClipboard(text);
     toast.success(t("copiedToClipboard"));
   };
 

@@ -106,7 +106,7 @@ const assistantMessage = (id: string, text: string): ChatMessage => ({
   ],
 });
 
-const buildTools = (fileProjectId?: string) =>
+const buildTools = (fileProjectId?: string, canAskQuestions?: boolean) =>
   buildChatTools(
     {
       model: MODEL_ID,
@@ -116,6 +116,7 @@ const buildTools = (fileProjectId?: string) =>
       imageUsageAccumulator: createImageUsageAccumulator(),
       webSearchEnabled: true,
       fileProjectId,
+      canAskQuestions,
     },
     undefined
   ) ?? {};
@@ -571,5 +572,74 @@ describe("prompt prefix of a chat with an answered confirmation card", () => {
         JSON.stringify(message)
       );
     });
+  });
+});
+
+describe("prompt prefix of a chat with a question card", () => {
+  const asking: ChatMessage = {
+    id: "a1",
+    role: "assistant",
+    parts: [
+      { type: "step-start" },
+      { type: "reasoning", text: "which audience?" },
+      {
+        type: "tool-askUser",
+        toolCallId: "call-1",
+        state: "output-available",
+        input: {
+          questions: [
+            {
+              question: "Для кого?",
+              options: [{ label: "Коллеги" }, { label: "Клиенты" }],
+            },
+          ],
+        },
+        output: { status: "shown", note: "The questions are shown." },
+      },
+    ],
+  };
+  const answer = userMessage("u2", "**Для кого?**  \nКоллеги");
+
+  it("keeps turn N a prefix of turn N+1 around the answers", async () => {
+    // Arrange
+    const question = userMessage("u1", "Сделай план");
+
+    // Act
+    const turnOne = await buildFirstRequest([question]);
+    const turnTwo = await buildFirstRequest([question, asking, answer]);
+    const turnThree = await buildFirstRequest([
+      question,
+      asking,
+      answer,
+      assistantMessage("a2", "План"),
+      userMessage("u3", "Короче"),
+    ]);
+
+    // Assert
+    const replayed = JSON.stringify(turnTwo.messages);
+    expect(replayed).toContain('"toolName":"askUser"');
+    expect(replayed).toContain("tool-result");
+    expect(replayed).not.toContain("which audience?");
+    for (const [earlier, later] of [
+      [turnOne, turnTwo],
+      [turnTwo, turnThree],
+    ]) {
+      earlier.messages.forEach((message, index) => {
+        expect(JSON.stringify(later.messages[index])).toBe(
+          JSON.stringify(message)
+        );
+      });
+    }
+  });
+
+  it("adds the question tool after the common tools, before the file tool", () => {
+    const names = Object.keys(buildTools());
+
+    expect(Object.keys(buildTools("p1", true))).toEqual([
+      ...names,
+      "askUser",
+      "readProjectFile",
+    ]);
+    expect(Object.keys(buildTools(undefined, false))).toEqual(names);
   });
 });

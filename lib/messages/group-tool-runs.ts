@@ -44,6 +44,10 @@ const isRunPart = (part: ChatMessagePart): boolean => {
   if (STANDALONE_MEDIA_TOOL_TYPES.has(part.type)) {
     return false;
   }
+  // A question card is not a step of a run: it is rendered on its own.
+  if (part.type === "tool-askUser") {
+    return false;
+  }
   // A change that waits for the user has its own card with the buttons.
   if (getProposedActionId(part) !== null) {
     return false;

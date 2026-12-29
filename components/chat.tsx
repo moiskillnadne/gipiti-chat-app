@@ -10,6 +10,8 @@ import { getChatVotesKey } from "@/client/shared/api/swr-keys";
 import { ChatHeader } from "@/components/chat-header";
 import { withStreamLiveness } from "@/components/chat-stream-liveness";
 import { useChatSession } from "@/components/projects/chat/chat-session-context";
+import { QuestionsContext } from "@/components/questions/questions-context";
+import { usePendingQuestions } from "@/components/questions/use-pending-questions";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -315,6 +317,14 @@ export function Chat({
     startMountResume,
   });
 
+  const { composerQuestions, rowState } = usePendingQuestions({
+    messages,
+    status,
+    isReadonly,
+    isBusy: reconnect.activeSource !== null || inlineError !== null,
+    hasDraft: input.trim() !== "" || attachments.length > 0,
+  });
+
   return (
     <>
       <MediaLightboxProvider messages={messages}>
@@ -324,24 +334,26 @@ export function Chat({
             onFocusComposer={focusComposer}
           />
 
-          <Suspense fallback={<div className="flex-1" />}>
-            <Messages
-              chatId={id}
-              inlineError={
-                status === "error" || status === "ready" ? inlineError : null
-              }
-              isReadonly={isReadonly}
-              isRetrying={isRetrying}
-              messages={messages}
-              onRetry={retry}
-              onStop={handleStopTurn}
-              reconnectSource={reconnect.activeSource}
-              regenerate={regenerateSettled}
-              setMessages={setMessages}
-              status={status}
-              votes={votes}
-            />
-          </Suspense>
+          <QuestionsContext.Provider value={rowState}>
+            <Suspense fallback={<div className="flex-1" />}>
+              <Messages
+                chatId={id}
+                inlineError={
+                  status === "error" || status === "ready" ? inlineError : null
+                }
+                isReadonly={isReadonly}
+                isRetrying={isRetrying}
+                messages={messages}
+                onRetry={retry}
+                onStop={handleStopTurn}
+                reconnectSource={reconnect.activeSource}
+                regenerate={regenerateSettled}
+                setMessages={setMessages}
+                status={status}
+                votes={votes}
+              />
+            </Suspense>
+          </QuestionsContext.Provider>
 
           <div className="sticky bottom-0 z-1 mx-auto flex w-full max-w-4xl gap-2 border-t-0 bg-background px-2 pb-3 md:px-4 md:pb-4">
             {!isReadonly && (
@@ -351,6 +363,7 @@ export function Chat({
                 focusRef={composerFocusRef}
                 input={input}
                 onSelectModel={onSelectModel}
+                questions={composerQuestions}
                 sendMessage={sendTrackedMessage}
                 setAttachments={setAttachments}
                 setInput={setInput}

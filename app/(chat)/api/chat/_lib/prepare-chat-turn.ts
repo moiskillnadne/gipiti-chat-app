@@ -12,10 +12,12 @@ import {
 import type { ProjectContextInput, RequestHints } from "@/lib/ai/prompts";
 import { calculateOptimalStepLimit } from "@/lib/ai/step-calculator";
 import { createImageUsageAccumulator } from "@/lib/ai/tools/generate-image";
+import { getAskedQuestions } from "@/lib/chat/ask-user";
 import { ChatSDKError } from "@/lib/errors";
 import { isInterruptedMessage } from "@/lib/messages/interrupted";
 import type { ChatMessage } from "@/lib/types";
 import { generateUUID } from "@/lib/utils";
+import { readChatQuestionsFlag } from "@/server/http/read-chat-questions-flag";
 import { readEnabledIntegrations } from "@/server/http/read-enabled-integrations";
 import { scheduleMessageMemoryPass } from "@/server/http/schedule-memory-pass";
 import { checkTurnBalance } from "@/server/modules/billing/turn-balance";
@@ -72,6 +74,8 @@ const isModelContentPart = (part: ChatPart): boolean =>
  *  4. Turns the user stopped (`data-interrupted`) never keep reasoning (a
  *     reasoning-only message is not valid assistant content) nor blank text
  *     parts; the data parts themselves are ignored by `convertToModelMessages`.
+ *  5. An answer made of a question card has no text and is still a whole
+ *     answer: its reasoning is dropped like that of an answer with text.
  */
 export function sanitizeHistory(messages: ChatMessage[]): ChatMessage[] {
   const sanitized: ChatMessage[] = [];
@@ -90,8 +94,13 @@ export function sanitizeHistory(messages: ChatMessage[]): ChatMessage[] {
         p.type !== "reasoning" &&
         !(interrupted && p.type === "text" && p.text.trim() === "")
     );
+    const hasAskedQuestions = withoutReasoning.some(
+      (p) => getAskedQuestions(p) !== null
+    );
     const parts =
-      interrupted || withoutReasoning.some((p) => p.type === "text")
+      interrupted ||
+      hasAskedQuestions ||
+      withoutReasoning.some((p) => p.type === "text")
         ? withoutReasoning
         : strippedParts;
 
@@ -267,6 +276,12 @@ export async function prepareChatTurn(
         )
       : undefined;
 
+  // Read while the turn's own writes run; never rejects.
+  const questionsFlag =
+    !toolsDisabled && resolveChatMode(model) === "text"
+      ? readChatQuestionsFlag(userId)
+      : undefined;
+
   if (!existingChat) {
     // Save chat with a placeholder title; generate the AI title in background.
     const textPart = message.parts.find((p) => p.type === "text");
@@ -387,10 +402,11 @@ export async function prepareChatTurn(
     });
   }
 
-  const [files, memory, integrations] = await Promise.all([
+  const [files, memory, integrations, canAskQuestions] = await Promise.all([
     projectFiles,
     turnMemory,
     turnIntegrations,
+    questionsFlag,
   ]);
   const projectContext: ProjectContextInput | null = turnProject
     ? {
@@ -442,6 +458,7 @@ export async function prepareChatTurn(
     memory,
     fileProjectId,
     integrations,
+    canAskQuestions,
     imageUsageAccumulator,
     turnBudget,
     lastUsage: {},

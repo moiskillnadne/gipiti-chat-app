@@ -3,6 +3,7 @@ import { readAnalyticsFlags } from "@/server/analytics-flags";
 
 const flagMocks = vi.hoisted(() => ({
   isApiKeysEnabled: vi.fn(),
+  isChatQuestionsEnabled: vi.fn(),
   isReferralProgramEnabled: vi.fn(),
   isTopupAltPaymentsEnabled: vi.fn(),
   gmail: vi.fn(),
@@ -11,6 +12,7 @@ const flagMocks = vi.hoisted(() => ({
 
 vi.mock("@/server/flags", () => ({
   isApiKeysEnabled: flagMocks.isApiKeysEnabled,
+  isChatQuestionsEnabled: flagMocks.isChatQuestionsEnabled,
   isReferralProgramEnabled: flagMocks.isReferralProgramEnabled,
   isTopupAltPaymentsEnabled: flagMocks.isTopupAltPaymentsEnabled,
   INTEGRATION_FLAGS: {
@@ -25,6 +27,7 @@ describe("readAnalyticsFlags", () => {
   beforeEach(() => {
     vi.spyOn(console, "error").mockReturnValue(undefined);
     flagMocks.isApiKeysEnabled.mockResolvedValue(true);
+    flagMocks.isChatQuestionsEnabled.mockResolvedValue(true);
     flagMocks.isReferralProgramEnabled.mockResolvedValue(false);
     flagMocks.gmail.mockResolvedValue(false);
     flagMocks.linear.mockResolvedValue(true);
@@ -36,6 +39,7 @@ describe("readAnalyticsFlags", () => {
 
     expect(flags).toEqual({
       isApiKeysEnabled: true,
+      isChatQuestionsEnabled: true,
       isGmailIntegrationEnabled: false,
       isLinearIntegrationEnabled: true,
       isReferralProgramEnabled: false,
@@ -50,6 +54,7 @@ describe("readAnalyticsFlags", () => {
 
     expect(flags).toEqual({
       isApiKeysEnabled: true,
+      isChatQuestionsEnabled: true,
       isGmailIntegrationEnabled: false,
       isLinearIntegrationEnabled: true,
       isReferralProgramEnabled: false,

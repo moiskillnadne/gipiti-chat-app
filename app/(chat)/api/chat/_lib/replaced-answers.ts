@@ -1,3 +1,4 @@
+import { getAskedQuestions } from "@/lib/chat/ask-user";
 import { getProposedActionId } from "@/lib/messages/integration-data";
 import type { ChatMessage, TurnStopReason } from "@/lib/types";
 import type { TurnOutcome } from "./turn-lifecycle";
@@ -30,7 +31,8 @@ const isAnswerContent = (part: Part): boolean => {
   return (
     part.type === "file" ||
     hasGeneratedFile(part) ||
-    getProposedActionId(part) !== null
+    getProposedActionId(part) !== null ||
+    getAskedQuestions(part) !== null
   );
 };
 

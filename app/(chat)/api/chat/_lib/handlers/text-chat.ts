@@ -31,6 +31,7 @@ import {
   LOW_BALANCE_FINAL_NOTE,
   prepareFinalStep,
 } from "../final-step";
+import { hasAskedUser } from "../has-asked-user";
 import { hasInlineFileData } from "../inline-file-data";
 import { adaptUiChunksForClients } from "../legacy-ui-chunks";
 import { buildModelMessages } from "../model-messages";
@@ -485,6 +486,8 @@ async function streamTextTurn(
     stopWhen: [
       isStepCount(stepLimit),
       () => ctx.turnBudget?.hasForcedFinalStep() ?? false,
+      // A question card ends the turn: the answers are the next user message.
+      hasAskedUser,
     ],
     ...(isReasoningModelId(model) &&
       isThinkingEnabled &&

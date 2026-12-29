@@ -101,6 +101,13 @@ export const analyticsEventSchemas = {
     isFirstInChat: z.boolean(),
     hasAttachments: z.boolean(),
   }),
+  questions_shown: z.strictObject({ questionCount: z.number().int() }),
+  questions_answered: z.strictObject({
+    questionCount: z.number().int(),
+    skippedCount: z.number().int(),
+    hasOwnAnswer: z.boolean(),
+  }),
+  questions_dismissed: z.strictObject({ questionCount: z.number().int() }),
   paywall_shown: z.strictObject({
     surface: paywallSurface,
     threshold: z.number().optional(),
