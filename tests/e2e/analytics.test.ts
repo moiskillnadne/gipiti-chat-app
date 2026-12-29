@@ -34,14 +34,6 @@ const getFunnelEntries = (log: LoggedEntry[]): LoggedEntry[] =>
     (entry) => entry.type === "track" && !PASSIVE_EVENTS.has(entry.name ?? "")
   );
 
-// How far and how long pages were read depends on timing, not on the funnel.
-const PASSIVE_EVENTS = new Set(["page_engaged", "section_viewed"]);
-
-const getFunnelEntries = (log: LoggedEntry[]): LoggedEntry[] =>
-  log.filter(
-    (entry) => entry.type === "track" && !PASSIVE_EVENTS.has(entry.name ?? "")
-  );
-
 const getTrackNames = (log: LoggedEntry[]): string[] =>
   getFunnelEntries(log).map((entry) => entry.name ?? "");
 
