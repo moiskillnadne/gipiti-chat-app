@@ -98,6 +98,14 @@ describe("Read, Grep and Glob", () => {
     ["Glob", { pattern: "**/.env*" }],
     ["Glob", { pattern: "**/*.env" }],
     ["Glob", { pattern: "*", path: "a/.env.local" }],
+    ["Read", { file_path: `${PROJECT}/.mcp.json` }],
+    ["Read", { file_path: "/home/u/.claude.json" }],
+    ["Read", { file_path: "/home/u/.aws/credentials" }],
+    ["Read", { file_path: "/home/u/.netrc" }],
+    ["Read", { file_path: `${PROJECT}/.ru-smoke-auth/state.json` }],
+    ["Grep", { pattern: "x", path: "auth.json" }],
+    ["Glob", { pattern: "**/credentials.json" }],
+    ["Grep", { pattern: "x", path: "$APP/server" }],
   ])("refuses %s %o", (toolName, toolInput) => {
     expect(isFileCallAllowed(toolName, toolInput)).toBe(false);
   });

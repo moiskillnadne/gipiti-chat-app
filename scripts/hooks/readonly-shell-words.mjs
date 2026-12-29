@@ -5,6 +5,7 @@
  * @property {string[]} words Program and arguments, without quotes and escapes.
  * @property {string[]} redirects Targets of `<` and `>`.
  * @property {Heredoc[]} heredocs Inputs written in the script itself.
+ * @property {"open" | "close"} [boundary] Marks the edge of a subshell; such an entry has no words.
  */
 
 /**
@@ -40,7 +41,13 @@ export const splitShellCommands = (script, isLenient = false) => {
   /** @type {string | undefined} */
   let word;
   let isRedirectTarget = false;
+  let isInBackticks = false;
   let position = 0;
+
+  /** @param {"open" | "close"} boundary */
+  const markSubshell = (boundary) => {
+    commands.push({ words: [], redirects: [], heredocs: [], boundary });
+  };
 
   const endWord = () => {
     if (word !== undefined) {
@@ -53,6 +60,13 @@ export const splitShellCommands = (script, isLenient = false) => {
   const endCommand = () => {
     endWord();
     isRedirectTarget = false;
+
+    // They run before the command that holds them, each in its own subshell.
+    for (const substitution of substitutions.splice(0)) {
+      markSubshell("open");
+      commands.push(...splitShellCommands(substitution, true));
+      markSubshell("close");
+    }
 
     const { words, redirects, heredocs } = command;
 
@@ -154,6 +168,13 @@ export const splitShellCommands = (script, isLenient = false) => {
       endCommand();
       position += 1;
 
+      if (character === "`") {
+        markSubshell(isInBackticks ? "close" : "open");
+        isInBackticks = !isInBackticks;
+      } else if (character === "(" || character === ")") {
+        markSubshell(character === "(" ? "open" : "close");
+      }
+
       if (character === "\n") {
         readHeredocs();
       }
@@ -167,10 +188,6 @@ export const splitShellCommands = (script, isLenient = false) => {
   }
 
   endCommand();
-
-  for (const substitution of substitutions) {
-    commands.push(...splitShellCommands(substitution, true));
-  }
 
   return commands;
 };

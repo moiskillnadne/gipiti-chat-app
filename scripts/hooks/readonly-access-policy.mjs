@@ -1,10 +1,9 @@
 // Plain JS (typed via JSDoc) so the hook runs on bare `node` — no tsx startup on every call.
 import { findBashViolation } from "./readonly-bash-policy.mjs";
 import {
-  ENV_FILE_VIOLATION,
   ENV_FOLDER_VIOLATION,
+  findFileViolation,
   holdsEnvFiles,
-  namesEnvFile,
 } from "./readonly-env-files.mjs";
 import { findSqlViolation } from "./readonly-sql-policy.mjs";
 
@@ -154,12 +153,19 @@ const decideFileCall = (toolName, toolInput, folders) => {
     (field) => readText(input, field) === undefined
   );
 
-  if (
-    isUnreadable ||
-    values.some((field) => namesEnvFile(readText(input, field) ?? ""))
-  ) {
+  if (isUnreadable) {
     return refuse(
-      `Refused a call that ${ENV_FILE_VIOLATION.subject}: ${ENV_FILE_VIOLATION.advice}.`
+      `Refused ${toolName} with a path that is not a short text: pass one path.`
+    );
+  }
+
+  const violation = values
+    .map((field) => findFileViolation(readText(input, field) ?? ""))
+    .find(Boolean);
+
+  if (violation) {
+    return refuse(
+      `Refused a call that ${violation.subject}: ${violation.advice}.`
     );
   }
 
