@@ -7,4 +7,6 @@ export const siteLegalContent = {
   tocLabel: "Разделы документа",
   copy: "Скопировать адрес",
   copied: "Адрес скопирован",
+  openAll: "Открыть всё",
+  closeAll: "Свернуть всё",
 };

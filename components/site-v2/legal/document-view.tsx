@@ -34,6 +34,7 @@ export const DocumentView = ({
       ))}
     </nav>
     <div className={styles.sections}>
+      <DocumentOpeners />
       {sections.map(({ id, title, content }, index) => (
         <details id={id} key={id} open={index === 0}>
           <summary>
@@ -44,6 +45,5 @@ export const DocumentView = ({
         </details>
       ))}
     </div>
-    <DocumentOpeners />
   </div>
 );

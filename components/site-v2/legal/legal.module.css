@@ -79,6 +79,17 @@
   }
 }
 
+.openAll {
+  display: block;
+  min-height: 44px;
+  margin-left: auto;
+  color: var(--ink-2);
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
 .sections details {
   border-top: 1px solid var(--rule);
   scroll-margin-top: 90px;
@@ -351,6 +362,7 @@
   .tabs,
   .toc,
   .sections summary svg,
+  .openAll,
   .copy {
     display: none;
   }

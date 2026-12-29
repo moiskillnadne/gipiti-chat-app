@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactElement } from "react";
 
 import { TrackedLink } from "@/components/analytics/tracked-link";
@@ -12,6 +13,8 @@ type CtaBandProps = {
   action: SignupAction;
   /** A short line of terms, such as how one pays. */
   note?: string;
+  /** A second, quieter way on. */
+  secondary?: { label: string; href: string };
 };
 
 /** The soft yellow call to sign up inside a page. The caller places it. */
@@ -20,6 +23,7 @@ export const CtaBand = ({
   lead,
   action,
   note,
+  secondary,
 }: CtaBandProps): ReactElement => (
   <section className={styles.band} data-section="cta">
     <div>
@@ -27,13 +31,24 @@ export const CtaBand = ({
       <p>{lead}</p>
       {note ? <p className={styles.note}>{note}</p> : null}
     </div>
-    <TrackedLink
-      className={`${shared.button} ${styles.action}`}
-      href={action.href ?? "/register"}
-      placement={action.placement}
-      prefetch={false}
-    >
-      {action.label}
-    </TrackedLink>
+    <div className={styles.actions}>
+      <TrackedLink
+        className={`${shared.button} ${styles.action}`}
+        href={action.href ?? "/register"}
+        placement={action.placement}
+        prefetch={false}
+      >
+        {action.label}
+      </TrackedLink>
+      {secondary ? (
+        <Link
+          className={`${shared.textLink} ${styles.secondary}`}
+          href={secondary.href}
+          prefetch={false}
+        >
+          {secondary.label}
+        </Link>
+      ) : null}
+    </div>
   </section>
 );

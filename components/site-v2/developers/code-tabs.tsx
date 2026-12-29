@@ -24,6 +24,9 @@ type CodeTabsProps = {
   labelledBy: string;
 };
 
+const NO_SCRIPT_CSS =
+  '[role="tabpanel"][data-state="inactive"] { display: block !important; }';
+
 const toLines = (
   code: string,
   markers: readonly string[]
@@ -50,6 +53,10 @@ export const CodeTabs = ({
   labelledBy,
 }: CodeTabsProps): ReactElement => (
   <Tabs.Root className={styles.box} defaultValue={samples[0]?.title}>
+    {/* Without scripts no tab can be chosen: show every sample. */}
+    <noscript>
+      <style>{NO_SCRIPT_CSS}</style>
+    </noscript>
     <Tabs.List aria-labelledby={labelledBy} className={styles.list}>
       {samples.map((sample) => (
         <Tabs.Trigger

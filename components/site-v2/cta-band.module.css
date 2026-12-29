@@ -26,6 +26,12 @@
   font-size: 15px;
 }
 
+.actions {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
 .band .action {
   min-height: 54px;
   padding: 0 26px;
@@ -45,6 +51,14 @@
 
   .band p {
     font-size: 17px;
+  }
+
+  .actions {
+    justify-items: stretch;
+  }
+
+  .secondary {
+    justify-self: center;
   }
 
   .band .action {

@@ -85,8 +85,14 @@ const ALLOWED = new Set<string>([
   "components/site-v2/models/landing/other-models.tsx: <Image src={sample.src}> without unoptimized",
   "components/site-v2/models/media-view.tsx: alt={sample.alt}",
   "components/site-v2/models/media-view.tsx: <Image src={sample.src}> without unoptimized",
+  "components/site-v2/models/model-list.tsx: data-search={toSearchText(model)}",
+  // The public site's own renders, section names and headings: no user text.
+  "components/site-v2/developers/developers-details.tsx: data-section={section}",
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the source text of an expression
-  "components/site-v2/models/model-list.tsx: data-search={`${model.name} ${model.vendor}`}",
+  "components/site-v2/models/catalog-view.tsx: data-section={`catalog_${section.id}`}",
+  "components/site-v2/models/hover-video.tsx: alt={label}",
+  "components/site-v2/models/hover-video.tsx: <Image src={poster}> without unoptimized",
+  "components/site-v2/models/media-view.tsx: poster={sample.src}",
   // The wrappers of the text fields: their callers are checked.
   "components/elements/prompt-input.tsx: <Textarea> without ym-disable-keys",
   "components/elements/prompt-input.tsx: placeholder={placeholder}",

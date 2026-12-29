@@ -1,6 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { type ReactElement, useEffect, useState } from "react";
+
+import { siteLegalContent } from "@/lib/marketing/site-v2-legal-content";
+
+import styles from "./legal.module.css";
 
 const listSections = (): HTMLDetailsElement[] => [
   ...document.querySelectorAll<HTMLDetailsElement>("main details"),
@@ -26,9 +30,30 @@ const showSection = (hash: string): void => {
 
 /**
  * What `details` does not do by itself: open for an anchor, and print whole.
- * Without scripts the sections still open by hand.
+ * And a button for all of them at once: some browsers do not search the text
+ * of a closed section. Without scripts the sections still open by hand.
  */
-export function DocumentOpeners(): null {
+export function DocumentOpeners(): ReactElement | null {
+  const [isAllOpen, setIsAllOpen] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    // `toggle` does not bubble: each section reports its own.
+    const readState = (): void => {
+      setIsAllOpen(listSections().every((section) => section.open));
+    };
+    const sections = listSections();
+    for (const section of sections) {
+      section.addEventListener("toggle", readState);
+    }
+    readState();
+
+    return () => {
+      for (const section of sections) {
+        section.removeEventListener("toggle", readState);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     let closedForPrint: HTMLDetailsElement[] = [];
     const handleHashChange = (): void => {
@@ -68,5 +93,19 @@ export function DocumentOpeners(): null {
     };
   }, []);
 
-  return null;
+  if (isAllOpen === null) {
+    return null;
+  }
+
+  const toggleAll = (): void => {
+    for (const section of listSections()) {
+      section.open = !isAllOpen;
+    }
+  };
+
+  return (
+    <button className={styles.openAll} onClick={toggleAll} type="button">
+      {isAllOpen ? siteLegalContent.closeAll : siteLegalContent.openAll}
+    </button>
+  );
 }

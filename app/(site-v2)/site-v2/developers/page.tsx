@@ -92,6 +92,7 @@ export default async function SiteV2DevelopersPage(): Promise<ReactElement> {
               placement: "developers_cta",
             }}
             lead={developersCtaSection.text}
+            secondary={developersCtaSection.secondaryAction}
             title={developersCtaSection.title}
           />
         </div>

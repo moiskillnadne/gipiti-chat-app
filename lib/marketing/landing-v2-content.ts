@@ -17,6 +17,10 @@ import {
   catalogModelCountFloor,
   catalogProviderCount,
 } from "@/lib/marketing/models-catalog";
+import {
+  DEVELOPERS_PATH,
+  IS_DEVELOPERS_SECTION_ENABLED,
+} from "./developers-config";
 
 const formatRub = (amountRub: number): string => `${amountRub}\u00a0₽`;
 
@@ -41,6 +45,9 @@ export const landingV2Header = {
   navLabel: "Главное меню",
   links: [
     { label: "Модели", href: "/models" },
+    ...(IS_DEVELOPERS_SECTION_ENABLED
+      ? [{ label: "API", href: DEVELOPERS_PATH }]
+      : []),
     { label: "Возможности", href: "#features" },
     { label: "Цены", href: "#pricing" },
     { label: "Вопросы", href: "#faq" },

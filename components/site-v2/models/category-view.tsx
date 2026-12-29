@@ -27,6 +27,7 @@ import styles from "./catalog.module.css";
 import { HeroActions } from "./hero-actions";
 import { JsonLdScripts } from "./json-ld-scripts";
 import { ModelRows } from "./model-list";
+import { NoScriptExpand } from "./noscript-expand";
 import { Showcase } from "./showcase";
 
 const OtherSections = ({
@@ -72,6 +73,7 @@ export const CategoryView = ({
         ]}
       />
       <SitePage>
+        <NoScriptExpand />
         <Breadcrumbs
           items={[
             { label: modelsCrumb, href: "/models" },

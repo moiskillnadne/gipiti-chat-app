@@ -7,10 +7,14 @@ import type { CatalogModel } from "@/lib/marketing/models-catalog";
 
 import styles from "./catalog.module.css";
 import { CollapsibleList } from "./collapsible-list";
+import { toCoverWidth } from "./cover-sizes";
 import { findSampleByModelId } from "./landing-sample";
 import { MediaView } from "./media-view";
+import { toSearchText } from "./search-models";
 
-const CARD_SIZES = "(min-width: 1001px) 270px, 45vw";
+/** The square picture of a card, desktop in px and on a phone in vw. */
+const toCardSizes = (sample: { width: number; height: number }): string =>
+  `(min-width: 1001px) ${toCoverWidth({ width: 270, height: 270 }, sample)}px, ${toCoverWidth({ width: 45, height: 45 }, sample)}vw`;
 
 /** A link to the model's landing; a model without one is plain text. */
 const ModelItem = ({
@@ -25,7 +29,7 @@ const ModelItem = ({
   const landing = getModelLandingByModelId(model.modelId);
 
   return (
-    <li data-search={`${model.name} ${model.vendor}`}>
+    <li data-search={toSearchText(model)}>
       {landing ? (
         <Link
           className={className}
@@ -108,7 +112,11 @@ export const ModelCards = ({
         {withSample.map(({ model, sample }) => (
           <ModelItem className={styles.card} key={model.modelId} model={model}>
             <span className={styles.picture}>
-              <MediaView sample={sample} sizes={CARD_SIZES} />
+              <MediaView
+                isPlayedOnHover
+                sample={sample}
+                sizes={toCardSizes(sample)}
+              />
             </span>
             <ModelText model={model} />
           </ModelItem>

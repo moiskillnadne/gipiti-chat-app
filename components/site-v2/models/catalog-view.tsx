@@ -25,11 +25,9 @@ import styles from "./catalog.module.css";
 import { CatalogSearch } from "./catalog-search";
 import { HeroActions } from "./hero-actions";
 import { ModelCards, ModelRows } from "./model-list";
+import { NoScriptExpand } from "./noscript-expand";
 
 const ROOT_ID = "model-catalog";
-
-/** Shows every item when there is no script to press the button with. */
-const NO_SCRIPT_CSS = "[data-collapsible] > li { display: block !important; }";
 
 const CatalogBlock = ({
   section,
@@ -69,9 +67,7 @@ const CatalogBlock = ({
 
 export const CatalogView = (): ReactElement => (
   <SitePage>
-    <noscript>
-      <style>{NO_SCRIPT_CSS}</style>
-    </noscript>
+    <NoScriptExpand />
     <Breadcrumbs items={[{ label: modelsCrumb }]} />
     <div className={styles.root} id={ROOT_ID}>
       <div className={`${shared.wrap} ${styles.head}`} data-section="hero">
