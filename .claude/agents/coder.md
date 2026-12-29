@@ -24,4 +24,5 @@ You implement exactly one task in the GIPITI repository from the brief you are g
   report. Formatting failures: `pnpm format`.
 - Do not commit, push, switch branches or open PRs unless the brief tells you to.
 - Finish with a short report: files changed, what each change does, the checks you ran and
-  their result, anything left undone or uncertain.
+  their result, what needs a live check in the running app (the steps and what should be seen),
+  anything left undone or uncertain.

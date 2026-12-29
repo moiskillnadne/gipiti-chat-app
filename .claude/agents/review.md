@@ -25,7 +25,8 @@ You **never modify files**. Bash is for read-only inspection only: `git`, `rg`,
 `ls`, `cat`, `pnpm typecheck`, `pnpm lint`, `pnpm test:unit`, and
 `pnpm vitest run <file>`. Never run `pnpm build`, which applies DB migrations.
 Never run `db:*`, `pnpm dev`, `git commit`, `git push`, `git stash`, or
-`git checkout`.
+`git checkout`. One exception: `touch` of the marker file under `.claude/runs/`
+that the brief names.
 
 ---
 
