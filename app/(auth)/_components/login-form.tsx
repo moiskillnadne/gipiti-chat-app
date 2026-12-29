@@ -18,6 +18,8 @@ const LOGIN_ERROR_ID = "login-form-error";
 
 type LoginFormProps = {
   showSignup: boolean;
+  /** Buttons of sign-in services stand above the form. */
+  hasProviders?: boolean;
 };
 
 /**
@@ -42,7 +44,10 @@ const getRedirectPath = (): string =>
 // Both versions of `/login` render this; only what surrounds it differs.
 // No `<Suspense>` here: the form must be part of the first HTML chunk, see
 // `getRedirectPath`.
-export function LoginForm({ showSignup }: LoginFormProps) {
+export function LoginForm({
+  showSignup,
+  hasProviders = false,
+}: LoginFormProps) {
   const t = useTranslations("auth.login");
   const router = useRouter();
 
@@ -71,7 +76,7 @@ export function LoginForm({ showSignup }: LoginFormProps) {
     }
 
     setIsSuccessful(true);
-    track("login_completed", {});
+    track("login_completed", { method: "email" });
 
     const redirectPath = getRedirectPath();
 
@@ -81,7 +86,12 @@ export function LoginForm({ showSignup }: LoginFormProps) {
   }, [router, state.status, updateSession, isSuccessful]);
 
   return (
-    <AuthForm action={formAction} errorControls={errorControls} mode="login">
+    <AuthForm
+      action={formAction}
+      errorControls={errorControls}
+      mode="login"
+      shouldAutoFocus={!hasProviders}
+    >
       <div className="flex items-center justify-end">
         <Link
           className="text-gray-600 text-sm hover:underline"

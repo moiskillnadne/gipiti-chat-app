@@ -24,6 +24,7 @@ export function AuthForm({
   errorControls,
   mode = "login",
   onInput,
+  shouldAutoFocus = true,
 }: {
   action: NonNullable<
     string | ((formData: FormData) => void | Promise<void>) | undefined
@@ -35,6 +36,8 @@ export function AuthForm({
   mode?: "login" | "register";
   /** Called on every keystroke (or autofill) in the form. */
   onInput?: () => void;
+  /** Off when something stands above the form: a phone keyboard would cover it. */
+  shouldAutoFocus?: boolean;
 }) {
   const t = useTranslations(mode === "login" ? "auth.login" : "auth.register");
   const [email, setEmail] = useState(defaultEmail);
@@ -55,7 +58,7 @@ export function AuthForm({
 
         <Input
           autoComplete="email"
-          autoFocus
+          autoFocus={shouldAutoFocus}
           className="bg-muted"
           id={AUTH_FORM_FIELD_IDS.email}
           name="email-display"

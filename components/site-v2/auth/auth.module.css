@@ -58,6 +58,11 @@
   margin-top: 30px;
 }
 
+/* The same form under the buttons of the sign-in services. */
+.form.afterIntro {
+  margin-top: 16px;
+}
+
 .form form {
   padding: 0;
 }
