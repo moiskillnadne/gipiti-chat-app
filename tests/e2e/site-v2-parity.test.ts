@@ -14,6 +14,8 @@ const PARITY_PAGES: ParityPage[] = [
   // Models
   // Blog
   // Developers
+  { page: "/developers", path: "/developers" },
+  { page: "/developers/docs", path: "/developers/docs" },
   // Legal
   // Auth
 ];

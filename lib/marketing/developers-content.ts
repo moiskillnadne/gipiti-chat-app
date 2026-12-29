@@ -64,6 +64,9 @@ export const developersDocsMetadata = {
   breadcrumbName: "Документация",
 } as const;
 
+/** The name of the list of sections on the new docs page. */
+export const developersDocsNavLabel = "Разделы документации";
+
 export const developersHero = {
   eyebrow: "API для разработчиков",
   title:
