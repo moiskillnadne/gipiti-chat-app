@@ -1,7 +1,11 @@
 import { vercelAdapter } from "@flags-sdk/vercel";
-import type { ReadonlyHeaders } from "flags";
+import type { ReadonlyHeaders, ReadonlyRequestCookies } from "flags";
 import { dedupe, flag } from "flags/next";
 import { getToken } from "next-auth/jwt";
+import {
+  ANONYMOUS_ID_COOKIE_NAME,
+  parseAnonymousId,
+} from "@/lib/analytics/anonymous-id-cookie";
 import { isDevelopmentEnvironment } from "@/server/env";
 import { landingFlagAdapter } from "@/server/experiments/landing-flag-adapter";
 import { getAuthSecret } from "@/server/modules/auth/secret";
@@ -82,6 +86,49 @@ export const isReferralProgramEnabled = flag<boolean, UserEntities>({
   identify: identifyUser,
   adapter: vercelAdapter(),
 });
+
+type VisitorEntities = UserEntities & {
+  /** The `gipiti_aid` cookie: whoever signs in is not known yet. */
+  visitor?: { id: string };
+};
+
+const identifyVisitorAndUser = dedupe(
+  async ({
+    headers,
+    cookies,
+  }: {
+    headers: ReadonlyHeaders;
+    cookies: ReadonlyRequestCookies;
+  }): Promise<VisitorEntities> => {
+    const entities: VisitorEntities = await identifyUser({ headers });
+    const visitorId = parseAnonymousId(
+      cookies.get(ANONYMOUS_ID_COOKIE_NAME)?.value
+    );
+
+    return visitorId ? { ...entities, visitor: { id: visitorId } } : entities;
+  }
+);
+
+const defineSignInFlag = (key: string, serviceName: string) =>
+  flag<boolean, VisitorEntities>({
+    key,
+    description: `Controls whether a visitor can sign in with ${serviceName}`,
+    // Fail closed: allowlist the owner's browser first, then roll out.
+    defaultValue: false,
+    options: [
+      { value: false, label: "Off" },
+      { value: true, label: "On" },
+    ],
+    identify: identifyVisitorAndUser,
+    adapter: vercelAdapter(),
+  });
+
+export const isYandexSignInEnabled = defineSignInFlag(
+  "isYandexSignInEnabled",
+  "Yandex ID"
+);
+
+export const isVkSignInEnabled = defineSignInFlag("isVkSignInEnabled", "VK ID");
 
 // The A/B test of the public site, split by `visitor.id`. It has no `identify`:
 // the proxy passes the entities with `.run`

@@ -50,6 +50,16 @@ export const VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 // Memory extraction (cron): model passes per user per day, paid by GIPITI.
 const MEMORY_PASS_WINDOW = "1 d";
 
+// Sign-in with Yandex ID and VK ID. Trips to a service are loose, for carriers
+// with many visitors behind one address; letters and code checks are tight.
+const SIGN_IN_START_IP_LIMIT = 30;
+const SIGN_IN_START_WINDOW = "10 m";
+const SIGN_IN_CODE_WINDOW = "1 h";
+const SIGN_IN_CODE_SEND_EMAIL_LIMIT = 5;
+const SIGN_IN_CODE_SEND_IP_LIMIT = 20;
+const SIGN_IN_CODE_CHECK_EMAIL_LIMIT = 10;
+const SIGN_IN_CODE_CHECK_IP_LIMIT = 30;
+
 // Initialize rate limiters with Upstash client
 let passwordResetRateLimiter: Ratelimit | null = null;
 let verificationResendRateLimiter: Ratelimit | null = null;
@@ -72,6 +82,11 @@ let publicApiUnknownKeyIpRateLimiter: Ratelimit | null = null;
 let memoryPassRateLimiter: Ratelimit | null = null;
 let journalRateLimiter: Ratelimit | null = null;
 let journalBrowserRateLimiter: Ratelimit | null = null;
+let signInStartIpRateLimiter: Ratelimit | null = null;
+let signInCodeSendEmailRateLimiter: Ratelimit | null = null;
+let signInCodeSendIpRateLimiter: Ratelimit | null = null;
+let signInCodeCheckEmailRateLimiter: Ratelimit | null = null;
+let signInCodeCheckIpRateLimiter: Ratelimit | null = null;
 
 const upstashClient = getUpstashClient();
 if (upstashClient) {
@@ -259,6 +274,39 @@ if (upstashClient) {
     analytics: true,
     prefix: "ratelimit:memory-pass",
   });
+
+  signInStartIpRateLimiter = new Ratelimit({
+    redis: upstashClient,
+    limiter: Ratelimit.slidingWindow(
+      SIGN_IN_START_IP_LIMIT,
+      SIGN_IN_START_WINDOW
+    ),
+    prefix: "ratelimit:signin-start-ip",
+  });
+
+  const createSignInCodeLimiter = (limit: number, prefix: string): Ratelimit =>
+    new Ratelimit({
+      redis: upstashClient,
+      limiter: Ratelimit.slidingWindow(limit, SIGN_IN_CODE_WINDOW),
+      analytics: true,
+      prefix,
+    });
+  signInCodeSendEmailRateLimiter = createSignInCodeLimiter(
+    SIGN_IN_CODE_SEND_EMAIL_LIMIT,
+    "ratelimit:signin-code-send-email"
+  );
+  signInCodeSendIpRateLimiter = createSignInCodeLimiter(
+    SIGN_IN_CODE_SEND_IP_LIMIT,
+    "ratelimit:signin-code-send-ip"
+  );
+  signInCodeCheckEmailRateLimiter = createSignInCodeLimiter(
+    SIGN_IN_CODE_CHECK_EMAIL_LIMIT,
+    "ratelimit:signin-code-check-email"
+  );
+  signInCodeCheckIpRateLimiter = createSignInCodeLimiter(
+    SIGN_IN_CODE_CHECK_IP_LIMIT,
+    "ratelimit:signin-code-check-ip"
+  );
 }
 
 /**
@@ -860,3 +908,86 @@ export const checkJournalBrowserRateLimit = (
         policy: "fail-open",
         label: "journal (browser)",
       });
+
+/**
+ * Check if trips to a sign-in service from this address are rate limited. The
+ * request is allowed when the limiter cannot be checked: a trip only writes a
+ * short-lived row.
+ * @param ip From `getClientIp`
+ */
+export const checkSignInStartRateLimit = (
+  ip: string | null
+): Promise<RateLimitResult> =>
+  ip === null
+    ? Promise.resolve({ success: true })
+    : checkLimit({
+        limiter: signInStartIpRateLimiter,
+        key: toRateLimitIpKey(ip),
+        policy: "fail-open",
+        label: "sign-in start",
+      });
+
+/** One count for the address and one for the mailbox, both fail-closed. */
+const checkSignInCodeLimits = async ({
+  emailLimiter,
+  ipLimiter,
+  email,
+  ip,
+  label,
+}: LoginIdentity & {
+  emailLimiter: Ratelimit | null;
+  ipLimiter: Ratelimit | null;
+  label: string;
+}): Promise<RateLimitResult> => {
+  // The address first: a refused address must not use up someone's mailbox.
+  if (ip !== null) {
+    const ipLimit = await checkLimit({
+      limiter: ipLimiter,
+      key: toRateLimitIpKey(ip),
+      policy: "fail-closed",
+      label: `${label} (address)`,
+    });
+    if (!ipLimit.success) {
+      return ipLimit;
+    }
+  }
+
+  return checkLimit({
+    limiter: emailLimiter,
+    key: email.toLowerCase(),
+    policy: "fail-closed",
+    label: `${label} (email)`,
+  });
+};
+
+/**
+ * Check if one more sign-in code may be mailed, so that nobody can flood a
+ * mailbox. Refuses in production when the limiter cannot be checked.
+ */
+export const checkSignInCodeSendRateLimit = ({
+  email,
+  ip,
+}: LoginIdentity): Promise<RateLimitResult> =>
+  checkSignInCodeLimits({
+    emailLimiter: signInCodeSendEmailRateLimiter,
+    ipLimiter: signInCodeSendIpRateLimiter,
+    email,
+    ip,
+    label: "sign-in code send",
+  });
+
+/**
+ * Check if a sign-in code may be checked. A new code resets the code's own
+ * counter, not this one. Refuses in production when it cannot be checked.
+ */
+export const checkSignInCodeGuessRateLimit = ({
+  email,
+  ip,
+}: LoginIdentity): Promise<RateLimitResult> =>
+  checkSignInCodeLimits({
+    emailLimiter: signInCodeCheckEmailRateLimiter,
+    ipLimiter: signInCodeCheckIpRateLimiter,
+    email,
+    ip,
+    label: "sign-in code check",
+  });

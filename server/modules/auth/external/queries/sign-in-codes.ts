@@ -1,0 +1,144 @@
+import { and, eq, gt, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+
+import { db } from "@/server/db/connection";
+import { signInAttempt } from "@/server/db/schema";
+import {
+  CODE_RESEND_COOLDOWN_MS,
+  CODE_TTL_MS,
+  MAX_CODE_CHECKS,
+  MAX_CODES_PER_ATTEMPT,
+} from "@/server/modules/auth/external/attempt-policy";
+
+/**
+ * Puts a new code on the attempt, if it may have one now. The address and the
+ * code are written together, always, and any earlier proof is cleared: a code
+ * mailed to one address must never confirm another.
+ *
+ * The time of the last code is read from its expiry.
+ */
+export const reserveCode = async ({
+  attemptId,
+  email,
+  userId,
+  codeHash,
+  now,
+}: {
+  attemptId: string;
+  email: string;
+  userId: string | null;
+  codeHash: string;
+  now: Date;
+}): Promise<boolean> => {
+  const lastAllowedExpiry = new Date(
+    now.getTime() + CODE_TTL_MS - CODE_RESEND_COOLDOWN_MS
+  );
+  const reserved = await db
+    .update(signInAttempt)
+    .set({
+      email,
+      userId,
+      codeHash,
+      codeExpiresAt: new Date(now.getTime() + CODE_TTL_MS),
+      codeAttempts: 0,
+      codeVerifiedAt: null,
+      codesSent: sql`${signInAttempt.codesSent} + 1`,
+    })
+    .where(
+      and(
+        eq(signInAttempt.id, attemptId),
+        isNull(signInAttempt.ticketHash),
+        gt(signInAttempt.expiresAt, now),
+        lt(signInAttempt.codesSent, MAX_CODES_PER_ATTEMPT),
+        or(
+          isNull(signInAttempt.codeExpiresAt),
+          lte(signInAttempt.codeExpiresAt, lastAllowedExpiry)
+        )
+      )
+    )
+    .returning({ id: signInAttempt.id });
+
+  return reserved.length > 0;
+};
+
+/** Kills a code whose letter did not leave; the wait before the next stays. */
+export const dropCode = async (
+  attemptId: string,
+  codeHash: string
+): Promise<void> => {
+  await db
+    .update(signInAttempt)
+    .set({ codeHash: null })
+    .where(
+      and(
+        eq(signInAttempt.id, attemptId),
+        eq(signInAttempt.codeHash, codeHash),
+        gt(signInAttempt.expiresAt, new Date())
+      )
+    );
+};
+
+export type CodeCheck = {
+  codeHash: string;
+  email: string;
+  checksUsed: number;
+};
+
+/**
+ * Spends one check of the live code before anything is compared, in one
+ * UPDATE, so parallel guesses cannot use more than the cap (as
+ * `takeVerificationAttempt`).
+ */
+export const takeCodeCheck = async (
+  attemptId: string,
+  now: Date
+): Promise<CodeCheck | null> => {
+  const [check] = await db
+    .update(signInAttempt)
+    .set({ codeAttempts: sql`${signInAttempt.codeAttempts} + 1` })
+    .where(
+      and(
+        eq(signInAttempt.id, attemptId),
+        isNotNull(signInAttempt.codeHash),
+        isNull(signInAttempt.codeVerifiedAt),
+        gt(signInAttempt.codeExpiresAt, now),
+        gt(signInAttempt.expiresAt, now),
+        lt(signInAttempt.codeAttempts, MAX_CODE_CHECKS)
+      )
+    )
+    .returning({
+      codeHash: signInAttempt.codeHash,
+      email: signInAttempt.email,
+      checksUsed: signInAttempt.codeAttempts,
+    });
+
+  return check?.codeHash && check.email
+    ? {
+        codeHash: check.codeHash,
+        email: check.email,
+        checksUsed: check.checksUsed,
+      }
+    : null;
+};
+
+/** Records that the code was entered. False when it was replaced meanwhile. */
+export const markCodeVerified = async (
+  attemptId: string,
+  codeHash: string,
+  now: Date
+): Promise<boolean> => {
+  const marked = await db
+    .update(signInAttempt)
+    .set({ codeVerifiedAt: now })
+    .where(
+      and(
+        eq(signInAttempt.id, attemptId),
+        eq(signInAttempt.codeHash, codeHash),
+        isNull(signInAttempt.codeVerifiedAt),
+        gt(signInAttempt.codeExpiresAt, now),
+        gt(signInAttempt.expiresAt, now)
+      )
+    )
+    .returning({ id: signInAttempt.id });
+
+  return marked.length > 0;
+};
