@@ -22,7 +22,10 @@ import {
 import { homeMetadata } from "@/lib/marketing/home-metadata";
 import { toJsonLdString } from "@/lib/marketing/json-ld";
 import { landingV2Faq } from "@/lib/marketing/landing-v2-content";
-import { getCalculatorItems } from "@/lib/marketing/landing-v2-prices";
+import {
+  getCalculatorItems,
+  getChargeExamplePrices,
+} from "@/lib/marketing/landing-v2-prices";
 
 import { loadUsdRubRate } from "./_lib/load-usd-rub-rate";
 
@@ -38,7 +41,8 @@ const jsonLdByName = {
 };
 
 export default async function LandingV2Page(): Promise<ReactElement> {
-  const calculatorItems = getCalculatorItems(await loadUsdRubRate());
+  const usdRubRate = await loadUsdRubRate();
+  const calculatorItems = getCalculatorItems(usdRubRate);
 
   return (
     <>
@@ -56,9 +60,7 @@ export default async function LandingV2Page(): Promise<ReactElement> {
           <main>
             <Hero />
             <DevelopersLine />
-            <RussiaSection
-              videoItem={calculatorItems.find((item) => item.id === "video")}
-            />
+            <RussiaSection prices={getChargeExamplePrices(usdRubRate)} />
             <TasksSection />
             <MoreSection />
             <ModelsSection />

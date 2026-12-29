@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { landingV2Russia } from "@/lib/marketing/landing-v2-content";
 import {
-  type CalculatorItem,
+  type ChargeExamplePrices,
   formatPriceRub,
 } from "@/lib/marketing/landing-v2-prices";
 
@@ -9,20 +9,15 @@ import styles from "./sections.module.css";
 import shared from "./shared.module.css";
 
 export const RussiaSection = ({
-  videoItem,
+  prices,
 }: {
-  videoItem: CalculatorItem | undefined;
+  prices: ChargeExamplePrices;
 }): ReactElement => {
   const { vpn, payment, charges, support } = landingV2Russia;
-  const rows = videoItem
-    ? [
-        ...charges.rows,
-        {
-          model: charges.videoModel,
-          amount: formatPriceRub(videoItem.priceRub),
-        },
-      ]
-    : charges.rows;
+  const rows = (["text", "image", "video"] as const).map((kind) => ({
+    model: charges.models[kind],
+    amount: formatPriceRub(prices[kind]),
+  }));
 
   return (
     <section
