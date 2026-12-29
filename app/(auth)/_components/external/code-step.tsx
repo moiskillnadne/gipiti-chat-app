@@ -34,6 +34,9 @@ export function CodeStep({ onChangeEmail, ...input }: CodeStepProps) {
     resend,
   } = useCodeStep(input);
   const service = t(`services.${input.provider}`);
+  const tLogin = useTranslations("auth.login");
+  // The way in that a stranger who spends the codes cannot lock.
+  const isCodeSpent = error === "expired" || error === "tooManyAttempts";
 
   return (
     <>
@@ -81,6 +84,11 @@ export function CodeStep({ onChangeEmail, ...input }: CodeStepProps) {
             </>
           )}
         </form>
+      )}
+      {isCodeSpent && (
+        <Link className={styles.link} href="/forgot-password">
+          {tLogin("forgotPasswordLink")}
+        </Link>
       )}
       {!isAccepted &&
         (onChangeEmail ? (

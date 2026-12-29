@@ -1,0 +1,319 @@
+/**
+ * Sign-in with Yandex ID and VK ID against the local double, in both versions
+ * of the public site, on a phone and on a desktop.
+ */
+import { expect, type Page, test } from "@playwright/test";
+import ru from "../../messages/ru.json" with { type: "json" };
+import {
+  answerNextSignIn,
+  createDoubleProfile,
+} from "../sign-in-double/helpers";
+import type { DoubleAnswer, DoubleProfile } from "../sign-in-double/types";
+import { installAnalyticsLog, readAnalyticsLog } from "./helpers/analytics-log";
+import {
+  button,
+  CODE,
+  codeField,
+  newEmail,
+  open,
+  readAccount,
+  removeAccounts,
+  SERVICES_ON,
+  seedAccount,
+  seedCode,
+  setFlags,
+  texts,
+  type Version,
+  WRONG_CODE,
+  withService,
+} from "./helpers/external-sign-in";
+
+const FORGOT_PASSWORD = ru.auth.login.forgotPasswordLink;
+const YANDEX = texts.services.yandex;
+const VK = texts.services.vk;
+const SIGNED_IN_URL = /\/(chat|subscription\/verify-email)/;
+const CONFIRM_URL = /\/login\/confirm$/;
+const EMAIL_URL = /\/login\/email$/;
+const LOGIN_URL = /\/login$/;
+const ANY_LOGIN_URL = /\/login/;
+const PROJECTS_URL = /\/projects$/;
+const CHAT_URL = /\/chat/;
+const HOUR_MS = 60 * 60 * 1000;
+const VIEWPORTS = [
+  { width: 375, height: 812 },
+  { width: 1280, height: 832 },
+];
+
+test.describe.configure({ timeout: 180_000 });
+
+test.afterAll(removeAccounts);
+
+const approve = (profile: DoubleProfile): DoubleAnswer => ({
+  outcome: "approve",
+  profile,
+});
+
+const signInWith = async (
+  page: Page,
+  service: string,
+  answer: DoubleAnswer
+): Promise<void> => {
+  await answerNextSignIn(page.context(), answer);
+  await button(page, service).click();
+};
+
+const eventsNamed = async (page: Page, name: string): Promise<unknown[]> =>
+  (await readAnalyticsLog(page))
+    .filter((entry) => entry.name === name)
+    .map((entry) => entry.props);
+
+for (const version of ["old", "new"] as const satisfies readonly Version[]) {
+  for (const viewport of VIEWPORTS) {
+    test.describe(`Sign-in through a service, ${version} at ${viewport.width}`, () => {
+      test.use({ viewport });
+
+      test.beforeEach(async ({ page, baseURL }) => {
+        await setFlags(page.context(), SERVICES_ON, baseURL ?? "");
+        await installAnalyticsLog(page);
+      });
+
+      for (const [service, method] of [
+        [YANDEX, "yandex"],
+        [VK, "vk"],
+      ] as const) {
+        test(`makes an account through ${method} and lets the same person in again`, async ({
+          page,
+          baseURL,
+        }) => {
+          const email = newEmail(method);
+          const profile = createDoubleProfile({ email });
+          await open(page, "/login", version);
+          await expect(page.getByTestId("sign-in-consent")).toBeVisible();
+          await expect(page.locator("#email-display")).not.toBeFocused();
+
+          await signInWith(page, service, approve(profile));
+
+          await page.waitForURL(SIGNED_IN_URL);
+          await expect
+            .poll(() => eventsNamed(page, "signup_completed"))
+            .toEqual([{ method }]);
+          expect(await eventsNamed(page, "sign_in_provider_clicked")).toEqual([
+            { provider: method },
+          ]);
+          expect(await readAccount(email)).toEqual({
+            hasPassword: false,
+            providers: [method],
+          });
+
+          await page.context().clearCookies();
+          await setFlags(page.context(), SERVICES_ON, baseURL ?? "");
+          await open(page, "/register", version);
+          await signInWith(page, service, approve(profile));
+
+          await page.waitForURL(SIGNED_IN_URL);
+          await expect
+            .poll(() => eventsNamed(page, "login_completed"))
+            .toEqual([{ method }]);
+        });
+      }
+
+      test("asks a confirmed account for the code once", async ({ page }) => {
+        const email = newEmail("confirmed");
+        await seedAccount({ email, isVerified: true });
+        await open(page, "/login?callbackUrl=%2Fprojects", version);
+        await signInWith(page, VK, approve(createDoubleProfile({ email })));
+        await page.waitForURL(CONFIRM_URL);
+        await expect(page.locator("h1")).toHaveText(texts.code.existingTitle);
+        await expect(page.getByTestId("wipe-warning")).toHaveCount(0);
+        await seedCode(email);
+        await page.reload();
+
+        await codeField(page).fill(WRONG_CODE);
+        await expect(page.getByText(texts.code.wrong)).toBeVisible();
+        await expect(codeField(page)).toBeFocused();
+        await codeField(page).fill(CODE);
+        await page.getByRole("button", { name: texts.code.submit }).click();
+
+        await page.waitForURL(PROJECTS_URL);
+        expect(await readAccount(email)).toEqual({
+          hasPassword: true,
+          providers: ["vk"],
+        });
+      });
+
+      test("says that a code is out of date", async ({ page }) => {
+        const email = newEmail("expired");
+        await seedAccount({ email, isVerified: true });
+        await open(page, "/login", version);
+        await signInWith(page, VK, approve(createDoubleProfile({ email })));
+        await page.waitForURL(CONFIRM_URL);
+        await seedCode(email);
+        await page.reload();
+        await expect(page.getByText(texts.code.validFor)).toBeVisible();
+        await seedCode(email, -HOUR_MS);
+
+        await codeField(page).fill(CODE);
+
+        await expect(page.getByText(texts.code.expired)).toBeVisible();
+        await expect(
+          page.getByRole("link", { name: FORGOT_PASSWORD })
+        ).toHaveAttribute("href", "/forgot-password");
+        await expect(
+          page.getByRole("button", { name: texts.code.submit })
+        ).toBeDisabled();
+      });
+
+      test("warns before the code of an unconfirmed account", async ({
+        page,
+      }) => {
+        const email = newEmail("unconfirmed");
+        await seedAccount({ email, isVerified: false });
+        await open(page, "/login", version);
+        await signInWith(page, YANDEX, approve(createDoubleProfile({ email })));
+        await page.waitForURL(CONFIRM_URL);
+        await expect(page.getByTestId("wipe-warning")).toContainText(
+          texts.wipeWarning.beforeCode
+        );
+        await seedCode(email);
+        await page.reload();
+
+        await codeField(page).fill(CODE);
+
+        await page.waitForURL(CHAT_URL);
+        expect(await readAccount(email)).toEqual({
+          hasPassword: false,
+          providers: ["yandex"],
+        });
+      });
+
+      test("asks for an address, and warns after the code", async ({
+        page,
+      }) => {
+        const email = newEmail("typed");
+        await seedAccount({ email, isVerified: false });
+        await open(page, "/login", version);
+        await signInWith(
+          page,
+          VK,
+          approve(createDoubleProfile({ email: null }))
+        );
+        await page.waitForURL(EMAIL_URL);
+        const field = page.getByLabel(texts.email.label);
+        await field.fill("ivan@mail");
+        await field.press("Enter");
+        await expect(page.getByText(texts.email.invalid)).toBeVisible();
+        await field.fill(email);
+        await field.press("Enter");
+        // The letter leaves or it does not, by the mail key of the machine.
+        await expect(
+          page.getByText(texts.code.sendFailed).or(codeField(page))
+        ).toBeVisible();
+        await seedCode(email);
+        await page.reload();
+        await expect(page.getByTestId("wipe-warning")).toHaveCount(0);
+
+        await codeField(page).fill(CODE);
+        await expect(page.getByTestId("wipe-warning")).toContainText(
+          texts.wipeWarning.afterCode
+        );
+        await page
+          .getByRole("button", { name: texts.wipeWarning.continue })
+          .click();
+
+        await page.waitForURL(CHAT_URL);
+        expect(await readAccount(email)).toEqual({
+          hasPassword: false,
+          providers: ["vk"],
+        });
+      });
+
+      for (const [outcome, code] of [
+        ["cancel", "cancelled"],
+        ["down", "unavailable"],
+      ] as const) {
+        test(`comes back to /login when the answer is ${outcome}`, async ({
+          page,
+        }) => {
+          await open(page, "/login", version);
+
+          await signInWith(
+            page,
+            YANDEX,
+            outcome === "cancel"
+              ? { outcome }
+              : { outcome, profile: createDoubleProfile() }
+          );
+
+          const notice = page.getByTestId("sign-in-notice");
+          await expect(notice).toContainText(
+            withService(texts.result[code].title, YANDEX)
+          );
+          await expect(page).toHaveURL(LOGIN_URL);
+          await expect
+            .poll(() => eventsNamed(page, "signup_failed"))
+            .toEqual([{ reason: code, method: "yandex" }]);
+        });
+      }
+
+      test("says that sign-up is closed", async ({ page, baseURL }) => {
+        await setFlags(
+          page.context(),
+          { ...SERVICES_ON, isSignupEnabled: false },
+          baseURL ?? ""
+        );
+        await open(page, "/login", version);
+        await expect(page.getByTestId("sign-in-consent")).toHaveCount(0);
+
+        await signInWith(page, VK, approve(createDoubleProfile()));
+
+        await expect(page.getByTestId("sign-in-notice")).toContainText(
+          texts.result.signup_closed.title
+        );
+      });
+
+      test("shows the press and takes it back", async ({ page }) => {
+        await open(page, "/login", version);
+        // An empty answer keeps the browser on the page, as a slow one does.
+        await page.route("**/api/sign-in/**", (route) =>
+          route.fulfill({ status: 204 })
+        );
+
+        await button(page, YANDEX).click();
+
+        await expect(
+          page.getByText(withService(texts.opening, YANDEX))
+        ).toBeVisible();
+        await expect(button(page, VK)).toHaveAttribute("aria-disabled", "true");
+        await page.evaluate(() => {
+          window.dispatchEvent(new PageTransitionEvent("pageshow"));
+        });
+        await expect(page.getByText(texts.signInWithHeading)).toBeVisible();
+        await expect(button(page, VK)).toHaveAttribute(
+          "aria-disabled",
+          "false"
+        );
+      });
+    });
+  }
+
+  test.describe(`Sign-in services switched off, ${version}`, () => {
+    test("leaves no trace of them", async ({ page }) => {
+      await open(page, "/login?signin=cancelled&via=vk", version);
+
+      await expect(page.locator("#email-display")).toBeFocused();
+      await expect(page.getByTestId("sign-in-notice")).toHaveCount(0);
+      await expect(page.getByText(texts.signInWithHeading)).toHaveCount(0);
+      await expect(button(page, YANDEX)).toHaveCount(0);
+
+      await open(page, "/register", version);
+      await expect(page.locator("#email-display")).toBeFocused();
+      await expect(button(page, VK)).toHaveCount(0);
+
+      await page.goto("/api/sign-in/vk/start");
+      await expect(page).toHaveURL(ANY_LOGIN_URL);
+      await page.goto("/login/confirm");
+      await expect(page).toHaveURL(ANY_LOGIN_URL);
+      await expect(codeField(page)).toHaveCount(0);
+    });
+  });
+}
