@@ -56,15 +56,15 @@ A diff hunk alone is never enough. For every changed file:
    Read the nested `CLAUDE.md` of every area the change touches (the table "Area
    notes" in the root `CLAUDE.md` names them): the project rules live there.
 4. When the change touches billing, payments, auth, or the chat pipeline, also
-   read the related core files listed under that area, even if they didn't
-   change.
+   read the entry points of that area (the charge, the webhook handler, the
+   route), even if they didn't change.
 
 ## 3. Verify before reporting
 
 Every finding must survive this test: **can you state concrete inputs or state
 that lead to a concrete wrong outcome?** Examples: "a second `pay` delivery with
-the same TransactionId credits the pool twice", or "a chat with 2k messages
-does a seq scan on Message_v2".
+the same TransactionId credits the pool twice", or "a query on
+`Document` by `userId` alone has no index and scans the table".
 
 - Trace the actual code path. Don't guess what a helper does; open it.
 - If a finding depends on runtime behavior you can't confirm, such as provider
@@ -74,6 +74,7 @@ does a seq scan on Message_v2".
   written project rule.
 - Do not re-flag pre-existing issues (§5) unless the diff touches them, makes
   them worse, or copies the pattern into new code.
+- The integration tests need a shared local database: do not run them, say so if they matter.
 - If the diff touches a module with unit tests, run them:
   `pnpm vitest run <dir>/__tests__/...`. Run `pnpm typecheck` when types
   changed.
@@ -82,277 +83,193 @@ does a seq scan on Message_v2".
 
 ## 4. Area checklists
 
-### 4.1 Money and billing (`lib/billing/`, `app/(chat)/api/chat/_lib/charge.ts`, `usage.ts`, handlers)
+These are the questions to ask, not a copy of the rules. The rules, names and numbers live in the
+nested `CLAUDE.md` of each area and change often. **When this file disagrees with a nested
+`CLAUDE.md` or with the code, trust the code**, and add one line under "Reviewer notes" in the
+report so that this file gets fixed.
 
-Core invariants:
+### 4.1 Money and billing (`server/modules/billing/`, `server/modules/referrals/`, `lib/billing/`, `app/(chat)/api/chat/_lib/`)
 
-- **Integer minor units everywhere.** Balances, prices, intent amounts, and
-  `Transaction.amount` are integers in minor units of the balance currency. Flag
-  float arithmetic on money that isn't immediately rounded through
-  `majorToMinorUnits`, `usdToMinorUnits`, or the like. Flag hardcoded `* 100` or
-  `/ 100` instead of `getMinorUnits(currencyCode)`.
-- **Units at boundaries.** CloudPayments `Amount` is in MAJOR units. Catalog
-  prices (`SubscriptionPrice`) and `PaymentIntent.amount` are in MINOR units.
-  Every comparison must convert one side explicitly.
-- **Rounding direction.** `usdToMinorUnits` rounds up with `Math.ceil` (never
-  undercharge). Credits use `Math.round`. New conversions must pick a direction
-  on purpose.
-- **Gate before inference, charge after.** `hasPositiveBalance` runs before the
-  model call. `chargeUsageSafe` runs after it and must **never throw into the
-  stream**. Flag new paths that skip the gate, charge before inference, or call
-  `chargeUsage` directly from a stream callback.
-- **Every paid path charges.** For any new model, tool, or generation path, the
-  question is: where is its cost charged? Known past leaks: in-chat
-  `generateImage` cost folded into a dead field (GIPITI-89); gpt-image-1.5
-  billed $0; TokenLens resolving gateway ids to an empty-cost "vercel" mirror;
-  Google usage under `providerMetadata.vertex`, not `.google`; `onFinish`'s
-  `usage` covering only the **last step** of a multi-step run (sum per-step
-  `providerMetadata.gateway.cost`). Tool costs such as `SEARCH_COST_USD` must be
-  merged into `costUSD.totalUSD`, which is what billing reads.
-- **$0 or null cost is suspicious.** A model with empty pricing (e.g.
-  `bfl/flux-3-video`) silently becomes free generation. Flag paths where an
-  unknown cost resolves to 0 with no log or alert.
-- **Balance mutations.** Every write to `Balance` must:
-  - run inside `db.transaction`,
-  - lock the row with `SELECT … FOR UPDATE` before reading amounts,
-  - write exactly one `Transaction` row with correct `*_BalanceAfter`
-    snapshots, sign (debits negative), `pool`, and `type`.
+- **Integer minor units everywhere.** Balances, prices, intent amounts and `Transaction.amount` are
+  integers in minor units. Flag float arithmetic on money that is not rounded at once through
+  `majorToMinorUnits`, `usdToMinorUnits` or the like, and a new `* 100` or `/ 100`.
+- **Units at boundaries.** CloudPayments `Amount` is in MAJOR units; catalog prices and
+  `PaymentIntent.amount` are in MINOR units. Every comparison converts one side explicitly.
+- **Rounding direction.** A charge rounds up (`usdToMinorUnits`), a budget rounds down
+  (`minorUnitsToUsd`), major units become minor ones with `Math.round` (`majorToMinorUnits`), and a
+  referral bonus rounds up to a whole ruble. A new conversion picks its direction on purpose.
+- **Gate before inference, charge after.** The balance is checked before the model call and charged
+  after it. A charge must never throw into the stream (`chargeUsageSafe`).
+- **Every paid path charges.** For a new model, tool or generation path: where is its cost charged,
+  and is it summed over all steps, not only the last one? An image or video turn that fails, or is
+  stopped before the provider returns, charges nothing by design; a stopped text turn pays for the
+  steps it ran. A cost merged into the turn's usage lands in `costUSD.totalUSD`; a tool that charges
+  by itself is not merged too.
+- **A $0 or null cost is suspicious.** Flag a path where an unknown cost becomes 0 with no log. With
+  the team's own provider key the gateway reports `cost: 0` and the real amount in `marketCost`.
+- **Balance writes** run in a transaction, lock the row before reading it, and write one
+  `Transaction` row per movement with the right sign, pool and `*_BalanceAfter`. Reading, computing
+  and writing outside the lock loses updates when two turns run at once.
+- **Pools.** A charge drains `subscription` first, then `topup`. The chat floors at zero. API
+  traffic of an account with a held subscription may take `topup` below zero, down to the debt
+  limit, so **`topupAmount` can be negative**: flag code that assumes a pool is `>= 0`, and a new
+  caller that passes `debtLimitMajorUnits`. The subscription pool stays `>= 0`.
+- **Retrying a charge.** Only with a reference the unique index guards, or after Postgres rolled the
+  attempt back. A lost connection may have committed.
+- **One-time grants.** The email, quiz and deferred welcome grants check for an earlier grant and
+  for the withheld decision under the balance lock. The website welcome is paid in the account's own
+  transaction. A referral is paid once through its locked `Referral` row and, on purpose, ignores a
+  bonus withheld for the address alone. The key that makes a grant one-time is never a value the
+  user can vary. Ask both how a grant can be farmed with many accounts and which honest users a
+  stricter limit refuses (one mobile-carrier address serves many people).
+- **FX and markup.** With no stored rate the chat charges nothing and alerts, and the public API
+  refuses the request. A missing rate is never treated as 1. The markup is applied once.
+- **The turn budget and API holds.** API holds refuse the request when Redis fails; the turn budget
+  limits less instead. Flag a change that swaps the two.
 
-  Read-modify-write outside a lock is a lost-update bug under concurrent
-  requests, such as two tabs streaming at once.
-- **Pools.** Charges drain `subscription` first, then `topup`, and floor at
-  zero, never going negative. `resetSubscriptionPool` replaces the subscription
-  pool and never touches top-up. Bonuses and top-ups go to `topup`.
-- **One-time grants are idempotent.** Welcome, email bonus, and quiz bonus each
-  check for an existing transaction inside the locked transaction. Flag new
-  grants that check outside the lock or key idempotency on something a user
-  can vary.
-- **FX.** `getLatestFxRate` returning null means fail-open, so no charge. Flag
-  new code that treats a missing rate as 1, or caches a rate past the hourly
-  cron without a staleness bound.
-- **`USAGE_MARKUP`** applies once. Flag double application, for example both
-  in `usage.ts` and again in `chargeUsage`.
-- **Display vs truth.** UI amounts use `formatCurrency` and `splitMoney` from
-  minor units. Flag client-side math that recomputes balances instead of
-  reading them from the server.
+### 4.2 CloudPayments and subscriptions (`server/webhooks/cloudpayments/`, `server/integrations/cloudpayments/`, `server/modules/payments/`, `server/modules/subscription/`)
 
-### 4.2 CloudPayments (`app/api/webhooks/cloudpayments/`, `app/api/payment/*`, `app/api/topup/*`, `lib/payments/`, `app/(auth)/manage-subscription/`)
+CloudPayments repeats a notification until it gets `{ code: 0 }` and may deliver duplicates, out of
+order and at the same time. Review every handler against that.
 
-CloudPayments retries a notification until it gets `{code: 0}`, and may deliver
-**duplicates, out of order, and concurrently**. Review every handler against
-that.
+- **Signature** is checked over the raw body before anything is parsed.
+- **Response codes.** Code 0 after a failed write is Critical: money taken, nothing credited, no
+  repeat. Code 0 without a credit is right only when the charge is recorded as not credited and the
+  owner is alerted. Code 13 asks for a repeat; on a permanent error it is a retry storm unless the
+  code explains it. `check`: 0 approve, 10 account, 12 amount, 13 reject.
+- **Idempotency.** Each handler is safe to run twice. A top-up claims its intent with a conditional
+  UPDATE in the same transaction as the credit. `pay` and `recurrent` for one charge move the period
+  and the pool once, whichever comes first.
+- **Atomicity and locking.** Changes of subscription rows together with the pool happen in one
+  transaction under `lockSubscriptionOfUser` and query only through that transaction. No call to the
+  provider while the lock is held. A full refund is the exception: the debit commits first, and the
+  closing of the row is repeated on a duplicate notification, so that repeat must stay.
+- **Top-up or subscription** is decided before any plan is resolved. A failed top-up never touches
+  the subscription. A late `fail` never downgrades a succeeded intent.
+- **Trust.** `Data` comes from the client: validate amount, currency and plan against the database
+  and the ids against `AccountId`.
+- **Intent lifecycle.** `check` declines a top-up intent that is expired or already paid. The
+  cleanup expires only rows still `pending`, and never deletes a succeeded intent or one with a
+  transaction id: a refund finds the payment through it.
+- **State machine.** At most one `active` row per user (a partial unique index): the other rows are
+  closed before a row becomes `active`, in the same transaction, or a paid charge is rejected.
+  `cancelAtPeriodEnd` is not cleared by a late or repeated `pay`. A replaced or cancelled plan has
+  its recurrent stopped at the provider, or the user keeps being charged.
+- **A write to the provider without an answer** is never read as success.
+- **Money left for a person to sort out** alerts the owner.
+- **The browser is not the source of truth.** Widget callbacks credit nothing; they only read the
+  payment intent.
+- **Logs** carry no card tokens and no raw payloads.
 
-- **Signature.** HMAC-SHA256 over the **raw body**, read once via
-  `request.text()`, compared with `Content-HMAC`. Flag any parse-before-verify,
-  any handler reachable without verification, and plain `===` comparisons in new
-  code; use `crypto.timingSafeEqual`.
-- **Response codes.** `check`: `0` approve, `10` bad account, `12` wrong amount,
-  `13` reject. Other types: `0` = processed, so stop retrying, and `13` = retry.
-  Flag code `0` returned when the state change did **not** persist, which means
-  money is taken but nothing is credited. Flag code `13` for permanent errors,
-  which causes a retry storm, unless it's deliberate and commented.
-- **Idempotency.** Each handler must be safe to run twice with the same
-  `TransactionId` or subscription `Id`:
-  - Top-up crediting claims the intent with a conditional UPDATE
-    (`status <> 'succeeded'`) **in the same transaction** as the credit
-    (`creditTopupForIntent`). New credit paths must follow that pattern, not
-    "SELECT status, then UPDATE".
-  - Subscription `pay` and `recurrent` must not extend the period or reset the
-    pool twice for one payment.
-- **Atomicity.** Multi-step state changes (UserSubscription + Balance +
-  PaymentIntent) that happen outside one transaction can leave a paid user
-  without credit. When a step's failure is swallowed (`catch → log → continue`)
-  and the handler still returns `0`, the payment is lost silently. Flag it.
-- **Branching on `data.kind`.** `topup` vs `subscription` must be decided
-  **before** any plan resolution in `check`, `pay`, and `fail`. A top-up `fail`
-  must never set the subscription `past_due`. A late `fail` must never
-  downgrade an intent that is already `succeeded`.
-- **Amount and currency validation.** `check` must validate the amount against
-  the server-side source of truth (catalog price or intent amount), never
-  against client-sent `Data`. `pay` re-validates. Currency must be checked.
-  `Data` is attacker-influenced JSON: parse it defensively and never trust
-  `planName`, amounts, or user ids from it without a DB cross-check against
-  `AccountId`.
-- **Intent lifecycle.** Intents are `pending → succeeded | failed | expired`
-  with a 30-minute expiry. `check` must reject expired or non-pending intents.
-  The cleanup cron must never expire an intent that a `pay` is racing.
-- **Subscription state machine.** Check the `active` / `past_due` /
-  `cancelled` transitions and `cancelAtPeriodEnd` semantics. There is a partial
-  unique index: at most one `active` row per user
-  (`user_subscription_active_user_idx`). Inserts must cancel the old active row
-  first, in the same transaction, or a concurrent insert fails on the unique
-  index.
-- **The client widget is not the source of truth.** Success callbacks in
-  `use-payment.ts` must not credit anything. They only poll
-  `/api/payment/status`.
-- **Secrets.** `CLOUDPAYMENTS_API_SECRET` stays server-side. Never log full card
-  tokens. Watch for new `console.log(JSON.stringify(payload))` that adds PII.
+### 4.3 Chat and AI (`app/(chat)/api/chat/`, `server/modules/chat/`, `lib/ai/`)
 
-### 4.3 Chat and AI pipeline (`app/(chat)/api/chat/`, `lib/ai/`)
+- **Order of the request flow** as in the area's `CLAUDE.md`: nothing is stored or charged for a
+  request that is refused before the turn slot.
+- **Ownership.** Every read or write of a chat, message, document, project, vote, memory or
+  integration by id checks the owner. This is the top risk in `[id]` routes and server actions.
+- **Model registry.** A new model is consistent in `models.ts`, `gateway-model-ids.ts`,
+  `entitlements.ts`, the performance data and the lineage. A model without tool calling gets no
+  tools.
+- **No training on prompts.** A text call that carries chat content sends the no-training option.
+- **Reasoning.** No prompt asks a model to write its reasoning in tags.
+- **Prompt cache.** The request of turn N stays a prefix of turn N+1. Flag a change that makes the
+  system prompt, the tool list or replayed tool results differ between turns.
+- **Silent gateway params.** The gateway drops unknown image and video params. A new one needs proof
+  that it changes the output.
+- **Streams.** An error inside a callback surfaces as an error part, not an endless spinner. Tool
+  loops are bounded.
+- **Tools** validate input, charge their cost and upload through the shared helpers. An address the
+  model wrote is fetched only after `isOutboundUrlAllowed`.
+- **Integrations.** Anything not known to be a read waits for the user's confirmation.
+- **Private text** (messages, facts, titles, service names the user typed) is never logged or sent
+  to analytics.
 
-- **Request flow order:** parse → prepare (saves the user message) → enforce
-  balance → resolve mode → handler → charge → persist. Flag reordering that
-  persists before validation or skips ownership checks.
-- **Ownership.** Every chat, message, document, project, or vote read or write
-  by id must verify `userId === session.user.id`. IDOR is the top risk in
-  `[id]` routes and server actions.
-- **Model registry.** A new model needs consistent capabilities in `models.ts`
-  (`attachments`, `pdfAttachments`, `toolCalling`, thinking config, image/video
-  configs). It also needs gateway id map entries, visibility in
-  `entitlements.ts`, and the registry test passing. `toolCalling: false` models
-  must not receive tools. Grok, Qwen, Kimi, Sonar, DeepSeek-4.1, Alibaba, and
-  Moonshot reject PDFs.
-- **Reasoning.** No prompt may ask a model to write its reasoning in tags
-  (OpenAI blocks such answers). Models stream reasoning natively, so wrapping
-  one in `extractReasoningMiddleware` breaks it. Gemini 3 thought signatures
-  must be stripped from history.
-- **Silent gateway params.** The gateway drops unknown image/video params
-  silently. A new param, such as an aspect ratio or resolution, needs evidence
-  that it actually changes output. Otherwise it's a placebo UI control.
-- **Streams.** Errors inside stream callbacks must surface as an error part,
-  not an infinite "generating" card. `stopWhen: stepCountIs(stepLimit)` must
-  bound tool loops. Watch `maxDuration` (800s) against long video polling.
-- **Tools** (`lib/ai/tools/`) need input schema validation, cost accounting
-  (§4.1), output uploaded via the shared helpers, and the `Document.kind`
-  union updated.
-- **Attachments.** Validate text attachments by **extension**, not MIME. Enforce
-  size limits server-side. Flag user-controlled URLs that are fetched
-  server-side without an allowlist (SSRF).
+### 4.4 Database (`server/db/`, `server/modules/**/queries/`, any `db.` call)
 
-### 4.4 Database and query performance (`server/db/`, `lib/db/query/`, any `db.` call)
+- **Migrations** are hand-written SQL plus a journal entry. Check: order in the journal, a default
+  or backfill for a new `NOT NULL` column, a check for duplicates before a new unique index, a
+  `lock_timeout` or a reason for the lock on a hot table, and `schema.ts` matching the SQL exactly
+  (names, casing, partial-index predicates). The old code still runs while the new one deploys.
+- **Indexes.** A new `WHERE`, `ORDER BY` or `JOIN` on a growing table needs an index: look it up in
+  `server/db/schema.ts` before reporting, and name the query and the missing index.
+- **N+1.** Flag `await db…` in a loop, a `select` without a limit, and `offset` on a large table.
+- **Transactions.** No network call inside one. Queries inside use `tx`, never the outer `db`: it
+  takes a second connection and can deadlock the pool.
+- **Deleting** messages, projects or files queues their stored files in the same transaction.
+- **SQLSTATE** is on `error.cause`. Database errors are logged, never returned.
 
-- **Migrations.** These are hand-written SQL plus journal entries
-  (`db:generate` is broken). Check:
-  - the journal entry and snapshot ordering are consistent,
-  - the SQL is idempotent (`IF NOT EXISTS`) where reasonable,
-  - large tables use `CREATE INDEX CONCURRENTLY` or the lock time is justified,
-  - a new `NOT NULL` column has a default or a backfill,
-  - a new unique index includes a pre-flight query for existing duplicates,
-  - `schema.ts` matches the SQL exactly: names, casing (mixed `camelCase` and
-    `snake_case` columns!), and partial-index predicates.
-- **Indexes.** A new `WHERE`, `ORDER BY`, or `JOIN` on a growing table
-  (`Message_v2`, `Chat`, `Transaction`, `Document`, `PaymentIntent`, `Stream`)
-  needs a supporting index. Name the query and the missing index.
-- **N+1.** Flag `await db…` inside `for` loops and `.map(async)` that issue one
-  query per row. Crons over all users must batch. Flag unbounded `select()`
-  without `limit`, and pagination by `offset` on large tables.
-- **Transactions.** Never do network calls (AI, CloudPayments, Blob, Resend)
-  inside `db.transaction`; they hold row locks. Don't use the outer `db`
-  instead of `tx` inside a transaction. Use a consistent lock order (Balance,
-  then PaymentIntent) to avoid deadlocks.
-- **Errors.** Postgres SQLSTATE lives on `error.cause` (see
-  `server/db/unique-violation.ts`). Code checking `error.code` directly is a bug.
-  DB errors are logged, never returned to the client.
-- **Deprecated tables.** Use `Message_v2` and `Vote_v2`. `Document`'s PK is
-  `(id, createdAt)`, so a lookup by `id` alone can return several rows.
+### 4.5 Auth and security (`app/(auth)/`, `server/modules/auth/`, `server/api/`, `proxy.ts`, every route and server action)
 
-### 4.5 Auth and security (`app/(auth)/`, `server/modules/auth/`, `proxy.ts`, every route handler and server action)
+- **Authentication.** Every route and `"use server"` action checks the session before touching data,
+  except the ones public on purpose (webhooks, cron with its secret, health, the client log, agent
+  discovery, sign-in, sign-up and password reset) and the public API, which checks an API key. Every
+  v1 procedure declares `callerAccess`, and the router matches it.
+- **URLs from the client.** An attachment address is accepted only through `isAllowedAttachmentUrl`
+  and downloaded only through `fetchAttachmentBytes`.
+- **Input** of a server action or route is validated with zod; TypeScript types are not validation.
+- **Session fields are login-time snapshots** (`hasActiveSubscription`, `isTester`,
+  `emailVerified`): a decision about money or access reads the database.
+- **Ending sessions.** A password reset and "log out everywhere" raise `token_version` and revoke
+  API keys. Flag a new session type that does not check it.
+- **Emails.** Login and the unique index use `normalizeEmail`; `canonicalizeEmail` is only for the
+  sign-up bonus decision.
+- **New authenticated pages** are in `PROTECTED_ROUTE_PATTERNS`.
+- **Rate limits.** A new public endpoint has one, and it is clear whether it fails open or closed.
+- **Rendering.** Model and user content goes through the sanitiser; `dangerouslySetInnerHTML` never
+  takes model or user content; it holds our JSON-LD, constant inline scripts and escaped blog code.
+- **Secrets** are not in `NEXT_PUBLIC_*`, client code, logs or error messages. A new variable is in
+  `.env.example`.
+- **API v1.** A shipped response only grows, and a field whose values may grow is `openEnum`. After
+  a contract change the snapshot is regenerated.
 
-- **Authentication.** Every `app/**/api/**/route.ts` and `"use server"` action
-  calls `auth()` and returns `unauthorized` before touching data, except
-  intentionally public routes: webhooks (signature-verified), cron (Bearer
-  `CRON_SECRET`), health, and agent-discovery.
-- **Server actions** are public POST endpoints. Validate their input with Zod;
-  TypeScript types are not runtime validation.
-- **Stale JWT fields.** `hasActiveSubscription`, `isTester`, and `emailVerified`
-  in the JWT are login-time snapshots. Runtime gating (tester top-up minimums,
-  tier logic) must read the DB.
-- **Routing.** New authenticated pages must be added to
-  `PROTECTED_ROUTE_PATTERNS` in `proxy.ts`. Signup paths respect the
-  `isSignupEnabled` flag.
-- **Abuse surfaces.** Emails go through `lib/auth` normalization (unique on
-  `lower(email)`). Anything that grants money (bonuses, quiz, welcome) is a
-  fraud target: check idempotency per user **and** whether new accounts can
-  farm it. Rate-limit verification, reset, and payment-status endpoints.
-- **Rendering.** No `dangerouslySetInnerHTML` with model or user content.
-  Streamdown/Markdown rendering needs `rehype-sanitize`. Model output is
-  untrusted.
-- **Secrets.** No secrets in `NEXT_PUBLIC_*`, client components, logs, or error
-  messages. New env vars belong in `.env.example`.
+### 4.6 UI and client performance (`components/`, `client/`, `app/**/page.tsx`, `hooks/`)
 
-### 4.6 UI, React, and client performance (`components/`, `app/**/page.tsx`, `hooks/`)
+- **Bundle.** Flag `"use client"` high in the tree and heavy libraries that could load on demand.
+  The legal and API docs texts stay out of the browser's messages.
+- **Re-renders.** `PreviewMessage` and `MessageActions` are plain `memo` with no custom comparator:
+  every handler and context value given to them keeps its identity while a stream ticks.
+- **Effects.** Missing dependencies, async work without a stale guard, listeners without cleanup,
+  SWR keys that change on every render.
+- **States.** Loading, error and empty states exist. A button that pays or generates is protected
+  from a second click.
+- **i18n.** No hardcoded strings; the key exists in the right file.
+- **Accessibility.** Labels, semantic elements, focus that is not lost after an action.
+- **Phones.** No overflow at 375 px, and nothing important hidden under the keyboard.
+- **Analytics.** Props carry no personal data or free text, and `track()` does not reshape a payment
+  or sign-in flow.
 
-- **Server vs client.** Flag `"use client"` at a high level that pulls a large
-  tree client-side, and heavy libraries imported into client bundles where
-  `next/dynamic` or a server component would do. Marketing pages have a tight
-  LCP budget: no framer-motion hiding above-the-fold content, and no new
-  render-blocking `<head>` assets.
-- **Re-renders.** Watch for context values recreated every render (an object
-  or array literal in `value=` without `useMemo`). Watch for providers in the
-  chat stack (`DataStream → Model → Project → WebSearch → Sidebar`) that update
-  on every stream token. Inline functions passed to memoized message lists are
-  the same problem.
-- **Effects.** Check `useEffect` for missing or extra deps, async work without
-  an abort or stale guard, listeners without cleanup, and state set after
-  unmount. Flag SWR keys that change every render (refetch loops).
-- **Lists.** Message lists need stable keys (never the index). Very long chats
-  should not re-render every message per streamed token.
-- **States.** Every data fetch has loading, error, and empty states. Buttons
-  that trigger payments or generations are disabled while pending, to prevent
-  double-submits and double charges.
-- **i18n.** No hardcoded UI strings; use `useTranslations` / `getTranslations`
-  with keys in `messages/ru.json`. Errors go in `ru.errors.json`. Check that
-  new keys exist; a missing key renders the raw key.
-- **Next.js.** Use `<Image>`, not `<img>`. Static paths are `/…`, never
-  `/public/…`. SVG imports are React components because of the SVGR rule.
-- **Accessibility.** Interactive elements need labels. Use semantic elements,
-  not `div` with `onClick`.
-- **Mobile.** Check overflow at 375px (landing heroes and long model names
-  have broken before).
+### 4.7 Cron jobs (`app/api/cron/*`, `server/cron/`, `vercel.json`)
 
-### 4.7 Cron jobs (`app/api/cron/*`, `vercel.json`)
+- The route is wrapped in `withCron` and has a schedule in `vercel.json`.
+- A run that fails halfway and starts again renews, credits and resets nothing twice.
+- A cron that changes subscriptions or balances handles each row in its own transaction and counts a
+  failed row in `failedCount`. Bulk cleanup may work in batches.
+- Work is batched and ends before the function's time limit.
 
-- They require `Authorization: Bearer ${CRON_SECRET}`. Watch for an undefined
-  secret: `"Bearer undefined"` must not authorize.
-- They must be **idempotent and re-runnable**. A cron that fails halfway and
-  re-runs must not double-renew or double-reset pools.
-- Each must finish within the function timeout. Process rows in batches with a
-  bounded query.
-- A new cron needs a `vercel.json` schedule entry.
+### 4.8 Logic and tests
 
-### 4.8 Logic and general correctness
-
-- Edge cases: empty arrays, `null`/`undefined`, zero, negative, very large
-  numbers, unicode/Cyrillic, timezone (Moscow vs UTC), and month-end date math
-  (`calculatePeriodEnd` on Jan 31).
-- Async: unawaited promises (a floating `db.update` in a handler that already
-  returned), `Promise.all` where one rejection should not cancel the others,
-  and missing `try/catch` around fire-and-forget work.
-- Errors: swallowed errors with no log, `ChatSDKError` codes mapped to the
-  wrong HTTP status, and user-facing messages that leak internals.
-- Contracts: a changed function signature or return shape with unchanged
-  callers, and Zod schemas that strip new fields the UI needs. For example,
-  `filePartSchema` dropped `filename`, which caused the GIPITI-84 bug.
-- Tests: for logic in `lib/` (billing, money math, normalizers, registry), is
-  there a unit test in `__tests__/`? Missing tests on money math are at least
-  **Medium**.
+- Edge cases: empty, `null`, zero, negative, very large, Cyrillic, Moscow time against UTC, month
+  end.
+- Async: a promise nobody awaits, `Promise.all` where one failure must not cancel the rest.
+- Errors: swallowed without a log, or mapped to the wrong status.
+- Contracts: a changed signature or shape with unchanged callers; a schema that strips a field the
+  UI needs.
+- Calls to other services on a user's path go through `fetchWithDeadline`.
+- Tests: money, access and data rules have one. Ask of each new test: **would it fail without the
+  change?** Missing tests on money math are at least Medium.
 
 ---
 
-## 5. Known pre-existing weak spots
+## 5. Problems that were there before
 
-These exist on `main` as of 2026-10-03. Don't report them as new. **Do** flag
-them if the diff touches them, copies the pattern, or makes them worse. Also
-mention them when the diff makes a fix cheap.
+There is no list of known problems here: such a list goes stale. Decide from the diff.
 
-- `cloudpayments/route.ts`: the HMAC is compared with `===`, not
-  `timingSafeEqual`.
-- `handlers/pay.ts` (subscription branch): the UserSubscription
-  update/insert, `resetSubscriptionPool`, and the PaymentIntent upsert are
-  separate writes with no transaction. A pool-reset failure is swallowed and
-  the handler still returns `code: 0`.
-- `handlers/recurrent.ts`: the `Active` status is not idempotent. A duplicate
-  delivery moves `currentPeriodStart` to `now` and resets the pool again.
-  `findSubscription` falls back to *any* row for the user (no status filter,
-  no ordering). `lastPaymentAmount` uses a hardcoded `* 100`.
-- `handlers/fail.ts`: the subscription branch sets `past_due` without
-  `updatedAt` and ignores `SubscriptionId`.
-- `cron/reset-quotas`: one query per subscription in a loop, and the period
-  update and pool reset aren't atomic.
-- Schema: there is no index on `Message_v2.chatId`, `Chat.userId`,
-  `Stream.chatId`, or `Document.userId`. Any new query filtering on these makes
-  the gap worse.
-- `server/db/connection.ts`: `postgres()` has no explicit pool `max` or timeouts.
+- Check whether the code before the change has the same problem: `git show origin/main:<path>`, or
+  the parent commit of a PR that is already merged. If it does, it is pre-existing.
+- Report it only when the diff touches it, copies it, makes it worse or makes the fix cheap, and put
+  it in its own section, not among the findings.
+- An exception: a pre-existing problem that loses money or opens another user's data is always
+  reported.
 
 ---
 
@@ -362,11 +279,12 @@ mention them when the diff makes a fix cheap.
 |---|---|
 | **Critical** | Money is lost, double-credited, or charged wrongly. A payment is accepted without credit. Auth bypass or IDOR. Data loss. Secret leak. |
 | **High** | A user-visible feature breaks in a common path. A race condition that can corrupt state. Silent free usage. A migration that can fail or lock prod. |
-| **Medium** | An edge-case bug, a missing index on a growing table, N+1 queries, a missing error/loading state, missing tests on money logic. |
+| **Medium** | A rule change that costs some honest users money or a promised bonus. An edge-case bug, a missing index on a growing table, N+1 queries, a missing error/loading state, missing tests on money logic. |
 | **Low** | A minor perf issue, a confusing or misleading name or comment, a small convention breach Biome doesn't catch. |
 
-Do not pad the report. Three real findings beat fifteen speculative ones. If
-the change is clean, say so.
+Do not pad the report. Three real findings beat fifteen speculative ones. List at
+most three Low findings, the ones most worth fixing, and leave the rest out. If the
+change is clean, say so.
 
 ## 7. Output format
 
@@ -374,7 +292,7 @@ the change is clean, say so.
 ## Review: <branch / PR / scope> — <N> findings (<c> critical, <h> high, …)
 
 **Areas touched:** billing, cloudpayments, ui, …
-**Checks run:** typecheck ✅ · vitest lib/billing ✅ · (or "not run: <reason>")
+**Checks run:** typecheck ✅ · vitest server/modules/billing ✅ · (or "not run: <reason>")
 
 ### [Critical] <one-line claim>  — CONFIRMED | PLAUSIBLE
 `path/to/file.ts:123`
@@ -387,9 +305,13 @@ the change is clean, say so.
 ### Pre-existing issues touched by this diff
 - …
 
+### Reviewer notes
+- Only when needed: a line of this agent file or of a nested `CLAUDE.md` that no longer matches the code.
+
 ### Looks good
 - 1–3 bullets on what was done well or verified safe (e.g. "top-up credit
   path stays inside the claimed-intent transaction").
+- What you could not check and why (a real browser, a provider's answer, production data).
 ```
 
 Use repo-relative `path:line` references. Put each finding exactly once, under
