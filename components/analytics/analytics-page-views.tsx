@@ -12,6 +12,7 @@ import {
 } from "@/client/shared/analytics/page-engagement";
 import { isSamePage } from "@/client/shared/analytics/page-identity";
 import { whenPageActivated } from "@/client/shared/analytics/prerender";
+import { trackSignInResult } from "@/client/shared/analytics/track-sign-in-result";
 
 // The new page needs a moment to take its scroll position.
 const FIRST_SCROLL_SAMPLE_MS = 1000;
@@ -62,6 +63,11 @@ const handlePageShow = (event: PageTransitionEvent): void => {
 
 export function AnalyticsPageViews(): null {
   const pathname = usePathname();
+
+  // How a sign-in through a service ended, once per page load.
+  useEffect(() => {
+    trackSignInResult();
+  }, []);
 
   useEffect(() => {
     window.addEventListener("scroll", sampleScroll, { passive: true });
