@@ -8,15 +8,21 @@ const { asked, refused } = vi.hoisted(() => ({
 
 vi.mock("@upstash/ratelimit", () => ({
   Ratelimit: class {
-    static slidingWindow = () => null;
-    static fixedWindow = () => null;
+    static slidingWindow = (tokens: number) => tokens;
+    static fixedWindow = (tokens: number) => tokens;
     private readonly prefix: string;
-    constructor({ prefix }: { prefix: string }) {
+    private readonly tokens: number;
+    constructor({ prefix, limiter }: { prefix: string; limiter: number }) {
       this.prefix = prefix;
+      this.tokens = limiter;
     }
     limit(key: string) {
       asked.push(`${this.prefix} ${key}`);
-      return Promise.resolve({ success: !refused.has(this.prefix) });
+      const uses = asked.filter((one) => one === `${this.prefix} ${key}`);
+
+      return Promise.resolve({
+        success: !refused.has(this.prefix) && uses.length <= this.tokens,
+      });
     }
   },
 }));
@@ -101,6 +107,20 @@ describe("the limits of sign-in codes", () => {
       success: false,
       waitSeconds: 42,
     });
+  });
+
+  it("lets five notices of a linked service reach a mailbox a day", async () => {
+    const { checkServiceLinkedNoticeRateLimit } = await load();
+    const results: boolean[] = [];
+
+    for (let notice = 0; notice < 6; notice += 1) {
+      results.push(
+        (await checkServiceLinkedNoticeRateLimit("A@mail.ru")).success
+      );
+    }
+
+    expect(results).toEqual([true, true, true, true, true, false]);
+    expect(asked[0]).toBe("ratelimit:signin-link-notice a@mail.ru");
   });
 
   it("counts nothing further once one limit refuses", async () => {

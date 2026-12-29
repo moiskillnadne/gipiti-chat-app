@@ -56,8 +56,12 @@ const link = async (userId: string, key = newKey(), version = 0) =>
     email: null,
   });
 
-const newAccount = async () =>
-  await seedAccount({ email: uniqueEmail(), password: "hash" });
+const newAccount = async (emailVerified = true) =>
+  await seedAccount({
+    email: uniqueEmail(),
+    password: "hash",
+    emailVerified,
+  });
 
 let mail: ReturnType<typeof stubMail>;
 
@@ -76,6 +80,13 @@ describe("linkService", () => {
     expect(await link(account.id, key)).toEqual({ status: "linked" });
     expect(await readIdentities(account.id)).toHaveLength(1);
     expect(mail.subjects).toEqual(["К аккаунту GIPITI подключён Яндекс ID"]);
+  });
+
+  it("writes to nobody whose address is not confirmed", async () => {
+    const account = await newAccount(false);
+
+    expect(await link(account.id)).toEqual({ status: "linked" });
+    expect(mail.subjects).toEqual([]);
   });
 
   it("refuses a service account of someone else, and a second of one service", async () => {

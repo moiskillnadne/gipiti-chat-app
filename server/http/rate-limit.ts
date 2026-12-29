@@ -64,6 +64,7 @@ const SIGN_IN_CODE_CHECK_EMAIL_LIMIT = 10;
 const SIGN_IN_CODE_CHECK_IP_LIMIT = 30;
 const SIGN_IN_CODE_DAY = "24 h";
 const SIGN_IN_CODE_MAILBOX_PAUSE_SECONDS = 60;
+const SERVICE_LINKED_NOTICE_DAILY_LIMIT = 5;
 const SIGN_IN_CODE_SEND_ACCOUNT_DAILY_LIMIT = 10;
 const SIGN_IN_CODE_CHECK_ACCOUNT_DAILY_LIMIT = 20;
 const SIGN_IN_CODE_CHECK_EMAIL_DAILY_LIMIT = 20;
@@ -98,6 +99,7 @@ let signInCodeCheckIpRateLimiter: Ratelimit | null = null;
 let signInCodeSendAccountRateLimiter: Ratelimit | null = null;
 let signInCodeCheckAccountRateLimiter: Ratelimit | null = null;
 let signInCodeCheckEmailDailyRateLimiter: Ratelimit | null = null;
+let serviceLinkedNoticeRateLimiter: Ratelimit | null = null;
 
 const upstashClient = getUpstashClient();
 if (upstashClient) {
@@ -337,6 +339,11 @@ if (upstashClient) {
   signInCodeCheckEmailDailyRateLimiter = createSignInCodeLimiter(
     SIGN_IN_CODE_CHECK_EMAIL_DAILY_LIMIT,
     "ratelimit:signin-code-check-email-day",
+    SIGN_IN_CODE_DAY
+  );
+  serviceLinkedNoticeRateLimiter = createSignInCodeLimiter(
+    SERVICE_LINKED_NOTICE_DAILY_LIMIT,
+    "ratelimit:signin-link-notice",
     SIGN_IN_CODE_DAY
   );
 }
@@ -1137,3 +1144,18 @@ export const checkSignInCodeMailboxGuessRateLimit = (
       label: "sign-in code check (email, day)",
     },
   ]);
+
+/**
+ * Check if this mailbox may get one more letter about a way in added to its
+ * account, so that linking and unlinking in a loop cannot flood it. Fails
+ * closed: the letter is left out, never the link.
+ */
+export const checkServiceLinkedNoticeRateLimit = (
+  email: string
+): Promise<RateLimitResult> =>
+  checkLimit({
+    limiter: serviceLinkedNoticeRateLimiter,
+    key: email.toLowerCase(),
+    policy: "fail-closed",
+    label: "sign-in link notice",
+  });
