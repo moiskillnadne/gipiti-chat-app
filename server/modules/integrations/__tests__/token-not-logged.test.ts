@@ -7,6 +7,7 @@ import { replaceConnection } from "@/server/modules/integrations/queries/connect
 // The real MCP client, against a server that repeats the token it refuses.
 
 vi.mock("@/server/modules/integrations/queries/connections", () => ({
+  readAccountTokenVersion: vi.fn(),
   replaceConnection: vi.fn(),
 }));
 vi.mock("@/server/modules/integrations/integration-config", () => ({

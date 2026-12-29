@@ -1,4 +1,15 @@
-import { and, eq, gt, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { db } from "@/server/db/connection";
 import { signInAttempt, user } from "@/server/db/schema";
@@ -19,7 +30,8 @@ import {
  * or "log out everywhere". `email` is normalized. An attempt for a first
  * password keeps the version of the session that asked.
  *
- * The time of the last code is read from its expiry. The attempt is kept at
+ * The time of the last code is read from its expiry, and holds only a letter
+ * to the same address. The attempt is kept at
  * least as long as its code, so a letter sent late keeps its promise.
  */
 export const reserveCode = async ({
@@ -56,6 +68,8 @@ export const reserveCode = async ({
         gt(signInAttempt.expiresAt, now),
         lt(signInAttempt.codesSent, MAX_CODES_PER_ATTEMPT),
         or(
+          // The minute is between letters to one address.
+          ne(signInAttempt.email, email),
           isNull(signInAttempt.codeExpiresAt),
           lte(signInAttempt.codeExpiresAt, lastAllowedExpiry)
         )

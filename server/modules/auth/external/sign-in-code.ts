@@ -5,6 +5,7 @@ import {
   checkSignInCodeMailboxSendRateLimit,
   checkSignInCodeSendRateLimit,
   type RateLimitResult,
+  takeSignInCodeMailboxPause,
 } from "@/server/http/rate-limit";
 import {
   CODE_RESEND_COOLDOWN_MS,
@@ -66,7 +67,10 @@ export const sendSignInCode = async ({
   if (attempt.codesSent >= MAX_CODES_PER_ATTEMPT) {
     return { status: "too_many_letters" };
   }
-  const resendInSeconds = secondsUntilNextCode(attempt);
+  // The attempt's minute holds a second letter to the same address. A mistyped
+  // one can be corrected at once; each mailbox still has a minute of its own.
+  const isSameAddress = attempt.email === null || attempt.email === email;
+  const resendInSeconds = isSameAddress ? secondsUntilNextCode(attempt) : 0;
   if (resendInSeconds > 0) {
     return { status: "wait", resendInSeconds };
   }
@@ -77,6 +81,20 @@ export const sendSignInCode = async ({
   });
   if (!senderLimit.success) {
     return toRefusal(senderLimit);
+  }
+
+  const purpose =
+    attempt.purpose === "set_password" ? "first-password" : "sign-in";
+  // After the sender's limits, so that someone past them cannot hold a
+  // mailbox's minute for ever.
+  const pause = await takeSignInCodeMailboxPause(email, purpose);
+  if (!pause.success) {
+    return pause.isUnavailable
+      ? { status: "send_failed" }
+      : {
+          status: "wait",
+          resendInSeconds: pause.waitSeconds ?? COOLDOWN_SECONDS,
+        };
   }
 
   const code = randomInt(0, 10 ** CODE_DIGITS)
@@ -98,7 +116,7 @@ export const sendSignInCode = async ({
   // use up the mailbox owner's hour.
   const mailboxLimit = await checkSignInCodeMailboxSendRateLimit(
     email,
-    attempt.purpose === "set_password" ? "first-password" : "sign-in"
+    purpose
   );
   if (!mailboxLimit.success) {
     await dropCode(attempt.id, codeHash);

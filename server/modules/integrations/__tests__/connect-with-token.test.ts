@@ -11,6 +11,7 @@ vi.mock("@/server/modules/integrations/mcp-client", () => ({
   listMcpTools: vi.fn(),
 }));
 vi.mock("@/server/modules/integrations/queries/connections", () => ({
+  readAccountTokenVersion: vi.fn(),
   replaceConnection: vi.fn(),
 }));
 vi.mock("@/server/modules/integrations/credentials", () => ({
@@ -61,6 +62,7 @@ describe("connectWithToken", () => {
       abortSignal: undefined,
     });
     expect(replaceConnection).toHaveBeenCalledWith(
+      undefined,
       expect.objectContaining({
         userId: "user-1",
         provider: "mpstats",

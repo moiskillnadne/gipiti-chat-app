@@ -205,6 +205,27 @@ describe("a letter sent late in an attempt", () => {
   });
 });
 
+describe("an address corrected within the minute", () => {
+  it("gets its letter, while the same address still waits", async () => {
+    const mail = stubMail();
+    const returned = await seedReturnedAttempt({ email: null });
+    const send = async (email: string) =>
+      await sendSignInCode({
+        attempt: await readAttempt(returned.attempt.id),
+        email,
+        ip: null,
+      });
+    const corrected = uniqueEmail();
+
+    expect(await send(uniqueEmail())).toMatchObject({ status: "sent" });
+    expect(await send(corrected)).toMatchObject({ status: "sent" });
+    expect(await send(corrected)).toMatchObject({ status: "wait" });
+    expect(mail.codes).toHaveLength(2);
+    const stored = await readAttempt(returned.attempt.id);
+    expect(stored).toMatchObject({ email: corrected, codesSent: 2 });
+  });
+});
+
 describe("a return racing an ordinary sign-up", () => {
   it("ends with one account, and the return asks for a code", async () => {
     stubMail();

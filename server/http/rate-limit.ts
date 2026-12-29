@@ -63,6 +63,8 @@ const SIGN_IN_CODE_SEND_IP_LIMIT = 20;
 const SIGN_IN_CODE_CHECK_EMAIL_LIMIT = 10;
 const SIGN_IN_CODE_CHECK_IP_LIMIT = 30;
 const SIGN_IN_CODE_DAY = "24 h";
+const SIGN_IN_CODE_MAILBOX_PAUSE_SECONDS = 60;
+const SERVICE_LINKED_NOTICE_DAILY_LIMIT = 5;
 const SIGN_IN_CODE_SEND_ACCOUNT_DAILY_LIMIT = 10;
 const SIGN_IN_CODE_CHECK_ACCOUNT_DAILY_LIMIT = 20;
 const SIGN_IN_CODE_CHECK_EMAIL_DAILY_LIMIT = 20;
@@ -97,6 +99,7 @@ let signInCodeCheckIpRateLimiter: Ratelimit | null = null;
 let signInCodeSendAccountRateLimiter: Ratelimit | null = null;
 let signInCodeCheckAccountRateLimiter: Ratelimit | null = null;
 let signInCodeCheckEmailDailyRateLimiter: Ratelimit | null = null;
+let serviceLinkedNoticeRateLimiter: Ratelimit | null = null;
 
 const upstashClient = getUpstashClient();
 if (upstashClient) {
@@ -336,6 +339,11 @@ if (upstashClient) {
   signInCodeCheckEmailDailyRateLimiter = createSignInCodeLimiter(
     SIGN_IN_CODE_CHECK_EMAIL_DAILY_LIMIT,
     "ratelimit:signin-code-check-email-day",
+    SIGN_IN_CODE_DAY
+  );
+  serviceLinkedNoticeRateLimiter = createSignInCodeLimiter(
+    SERVICE_LINKED_NOTICE_DAILY_LIMIT,
+    "ratelimit:signin-link-notice",
     SIGN_IN_CODE_DAY
   );
 }
@@ -1041,6 +1049,45 @@ const toMailboxKey = (email: string, purpose: SignInCodePurpose): string =>
     : `${purpose}:${email.toLowerCase()}`;
 
 /**
+ * Takes the mailbox's minute: one letter a minute, whichever attempt or browser
+ * asks. A key with a lifetime, not a limiter: every window of the library lets
+ * two letters through close together at its edge. Fails closed.
+ */
+export const takeSignInCodeMailboxPause = async (
+  email: string,
+  purpose: SignInCodePurpose = "sign-in"
+): Promise<RateLimitResult & { waitSeconds?: number }> => {
+  if (!upstashClient) {
+    warnRateLimitingDisabledOnce();
+    return resultWhenUnavailable("fail-closed");
+  }
+
+  try {
+    const key = `ratelimit:signin-code-pause:${toMailboxKey(email, purpose)}`;
+    const taken = await upstashClient.set(key, 1, {
+      nx: true,
+      ex: SIGN_IN_CODE_MAILBOX_PAUSE_SECONDS,
+    });
+    if (taken !== null) {
+      return { success: true };
+    }
+    const left = await upstashClient.ttl(key);
+
+    return {
+      success: false,
+      waitSeconds: left > 0 ? left : SIGN_IN_CODE_MAILBOX_PAUSE_SECONDS,
+    };
+  } catch (error) {
+    // Never the error itself, as in `checkLimit`.
+    console.error(
+      "[RateLimit] The sign-in code pause check failed:",
+      describeErrorSafely(error)
+    );
+    return resultWhenUnavailable("fail-closed");
+  }
+};
+
+/**
  * Check if this mailbox may get one more letter, so that nobody can flood it.
  * Call it only once a letter is about to leave.
  */
@@ -1097,3 +1144,18 @@ export const checkSignInCodeMailboxGuessRateLimit = (
       label: "sign-in code check (email, day)",
     },
   ]);
+
+/**
+ * Check if this mailbox may get one more letter about a way in added to its
+ * account, so that linking and unlinking in a loop cannot flood it. Fails
+ * closed: the letter is left out, never the link.
+ */
+export const checkServiceLinkedNoticeRateLimit = (
+  email: string
+): Promise<RateLimitResult> =>
+  checkLimit({
+    limiter: serviceLinkedNoticeRateLimiter,
+    key: email.toLowerCase(),
+    policy: "fail-closed",
+    label: "sign-in link notice",
+  });
