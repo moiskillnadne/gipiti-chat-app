@@ -1,6 +1,7 @@
 import {
   LANDING_PATH,
   LANDING_V2_PATH,
+  type LandingFallbackReason,
   type LandingFlagOutcome,
   type LandingVariant,
   parseLandingVariant,
@@ -13,6 +14,8 @@ export type LandingRequest = {
   /** The `gipiti_landing` cookie. */
   previewCookie: string | undefined;
   hasSession: boolean;
+  /** A browser loading the page, not a client-side fetch of it. */
+  isPageLoad: boolean;
 };
 
 export type LandingDecision = {
@@ -24,10 +27,10 @@ export type LandingDecision = {
   cookie: { action: "set"; value: LandingVariant } | { action: "clear" } | null;
   redirect: "/" | "/chat" | null;
   /**
-   * What to do with the fallback mark: set it when the flag failed, clear it
-   * when the flag answered, leave it when the flag was not asked.
+   * What to do with the fallback mark: set it with the reason when the split
+   * did not choose the old page, clear it when the flag answered.
    */
-  fallbackMark: "set" | "clear" | null;
+  fallbackMark: LandingFallbackReason | "clear" | null;
 };
 
 const NOTHING: LandingDecision = {
@@ -59,7 +62,7 @@ export const needsLandingFlag = ({
   landingQuery,
   previewCookie,
   hasSession,
-}: LandingRequest): boolean =>
+}: Omit<LandingRequest, "isPageLoad">): boolean =>
   path === LANDING_PATH &&
   toPreviewCommand(landingQuery) === null &&
   parseLandingVariant(previewCookie) === null &&
@@ -68,7 +71,7 @@ export const needsLandingFlag = ({
 /**
  * Which home page a request gets. `flagResult` is null when the flag was not
  * asked (a crawler, a browser with no id); that and a failed read both mean
- * the old page.
+ * the old page, marked so that it is left out of the test.
  */
 export const resolveLandingVariant = ({
   flagResult,
@@ -76,7 +79,7 @@ export const resolveLandingVariant = ({
 }: LandingRequest & {
   flagResult: LandingFlagOutcome | null;
 }): LandingDecision => {
-  const { path, landingQuery, previewCookie, hasSession } = request;
+  const { path, landingQuery, previewCookie, hasSession, isPageLoad } = request;
 
   if (path === LANDING_V2_PATH) {
     return { ...NOTHING, redirect: LANDING_PATH };
@@ -91,7 +94,9 @@ export const resolveLandingVariant = ({
   }
 
   const previewed = parseLandingVariant(previewCookie);
-  if (previewed) {
+  // A signed-in visitor sees their preview when they load `/`; «new chat», the
+  // logo and the like navigate to `/` and must still end in the chat.
+  if (previewed && (isPageLoad || !hasSession)) {
     return { ...NOTHING, variant: previewed, isForced: true };
   }
   if (hasSession) {
@@ -99,10 +104,10 @@ export const resolveLandingVariant = ({
   }
 
   if (flagResult === null) {
-    return { ...NOTHING, variant: "old" };
+    return { ...NOTHING, variant: "old", fallbackMark: "not_asked" };
   }
   if (flagResult === "failed") {
-    return { ...NOTHING, variant: "old", fallbackMark: "set" };
+    return { ...NOTHING, variant: "old", fallbackMark: "flag_failed" };
   }
 
   return { ...NOTHING, variant: flagResult, fallbackMark: "clear" };

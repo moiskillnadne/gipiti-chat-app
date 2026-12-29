@@ -1,15 +1,19 @@
 import { setExperiment, track } from "@/client/shared/analytics/analytics";
 import { whenPageActivated } from "@/client/shared/analytics/prerender";
 import {
-  isFallbackExposure,
   isForcedExposure,
   LANDING_EXPERIMENT_NAME,
+  type LandingFallbackReason,
   type LandingVariant,
+  readFallbackReason,
 } from "@/lib/experiments/landing-experiment";
+
+import { rememberVariant } from "./current-variant";
 
 export type LandingExposureMarks = {
   isForced: boolean;
-  isFallback: boolean;
+  /** Set when the split did not choose the page. */
+  fallbackReason: LandingFallbackReason | null;
 };
 
 /**
@@ -20,7 +24,7 @@ export const readLandingExposureMarks = (
   variant: LandingVariant
 ): LandingExposureMarks => ({
   isForced: isForcedExposure(document.cookie),
-  isFallback: isFallbackExposure(document.cookie, variant),
+  fallbackReason: readFallbackReason(document.cookie, variant),
 });
 
 /**
@@ -30,17 +34,20 @@ export const readLandingExposureMarks = (
  */
 export const reportLandingExposure = (
   variant: LandingVariant,
-  { isForced, isFallback }: LandingExposureMarks
+  { isForced, fallbackReason }: LandingExposureMarks
 ): void => {
   whenPageActivated(() => {
+    const isFallback = fallbackReason !== null;
     if (!isFallback) {
       setExperiment(LANDING_EXPERIMENT_NAME, variant);
+      rememberVariant(variant);
     }
     track("experiment_viewed", {
       experiment: LANDING_EXPERIMENT_NAME,
       variant,
       isForced,
       isFallback,
+      ...(fallbackReason === null ? {} : { fallbackReason }),
     });
   });
 };

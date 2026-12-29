@@ -9,6 +9,7 @@ import { useProject } from "@/contexts/project-context";
 import { decideModelChoice } from "@/lib/chat/chat-model";
 import { stashComposerAttachments } from "@/lib/chat/composer-handoff";
 import { moveInputDraft } from "@/lib/chat/input-draft";
+import { dropLandingDraft } from "@/lib/chat/landing-draft";
 import { writeChatModelCookie } from "@/lib/chat/model-cookies";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { Attachment } from "@/lib/types";
@@ -79,6 +80,9 @@ export const useModelSwitch = (chatId: string): ModelSwitch => {
         return;
       }
       const newChatId = generateUUID();
+      // A leftover home page draft must not fill the new chat, nor bring its
+      // model back over the one just picked.
+      dropLandingDraft();
       moveInputDraft(latest.chatId, newChatId);
       stashComposerAttachments(newChatId, latest.attachments);
       // Written before the navigation: the new chat reads it on the server.

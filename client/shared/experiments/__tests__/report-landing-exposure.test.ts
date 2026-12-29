@@ -18,7 +18,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const NO_MARKS = { isForced: false, isFallback: false };
+const NO_MARKS = { isForced: false, fallbackReason: null };
 
 describe("reportLandingExposure", () => {
   it("sets the variant, then records the exposure", () => {
@@ -46,13 +46,20 @@ describe("reportLandingExposure", () => {
     vi.stubGlobal("document", { cookie: "", prerendering: false });
 
     // Act
-    reportLandingExposure("old", { isForced: false, isFallback: true });
+    reportLandingExposure("old", {
+      isForced: false,
+      fallbackReason: "not_asked",
+    });
 
     // Assert
     expect(setExperiment).not.toHaveBeenCalled();
     expect(track).toHaveBeenCalledWith(
       "experiment_viewed",
-      expect.objectContaining({ variant: "old", isFallback: true })
+      expect.objectContaining({
+        variant: "old",
+        isFallback: true,
+        fallbackReason: "not_asked",
+      })
     );
   });
 
@@ -73,24 +80,29 @@ describe("reportLandingExposure", () => {
 });
 
 describe("readLandingExposureMarks", () => {
-  const FALLBACK = "gipiti_landing_fallback=1";
+  const FALLBACK = "gipiti_landing_fallback=flag_failed";
   const FORCED = "gipiti_landing_forced=1";
 
   it.each([
-    ["the split", "old", "a=1", { isForced: false, isFallback: false }],
-    ["a preview", "new", FORCED, { isForced: true, isFallback: false }],
-    ["a failed flag", "old", FALLBACK, { isForced: false, isFallback: true }],
+    ["the split", "old", "a=1", { isForced: false, fallbackReason: null }],
+    ["a preview", "new", FORCED, { isForced: true, fallbackReason: null }],
+    [
+      "a failed flag",
+      "old",
+      FALLBACK,
+      { isForced: false, fallbackReason: "flag_failed" },
+    ],
     [
       "the new page despite a stale mark",
       "new",
       FALLBACK,
-      { isForced: false, isFallback: false },
+      { isForced: false, fallbackReason: null },
     ],
     [
       "a preview despite a stale mark",
       "old",
       `${FORCED}; ${FALLBACK}`,
-      { isForced: true, isFallback: false },
+      { isForced: true, fallbackReason: null },
     ],
   ] as const)("reads %s", (...[, variant, cookie, expected]) => {
     // Arrange

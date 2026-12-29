@@ -421,13 +421,16 @@ describe("proxy and the home page test", () => {
     ],
     ["a fetch with no id", { accept: "*/*" }],
     ["a HEAD probe", { method: "HEAD", cookie: `gipiti_aid=${ANONYMOUS_ID}` }],
-  ])("gives %s the old page without asking", async (_label, options) => {
+  ])("marks the old page %s gets without asking", async (_label, options) => {
     // Act
     const response = await proxy(visit("/", options));
 
     // Assert
     expect(flag).not.toHaveBeenCalled();
     expect(rewriteTargetOf(response)).toBeNull();
+    expect(setCookiesOf(response, "gipiti_landing_fallback")).toContain(
+      "gipiti_landing_fallback=not_asked;"
+    );
   });
 
   it("serves the old page and marks it when the flag fails", async () => {
@@ -442,7 +445,7 @@ describe("proxy and the home page test", () => {
     expect(response.status).toBe(200);
     expect(rewriteTargetOf(response)).toBeNull();
     const mark = setCookiesOf(response, "gipiti_landing_fallback");
-    expect(mark).toContain("gipiti_landing_fallback=1;");
+    expect(mark).toContain("gipiti_landing_fallback=flag_failed;");
     expect(mark).toContain("Max-Age=300");
     expect(mark).not.toContain("HttpOnly");
   });
@@ -535,6 +538,23 @@ describe("proxy and the home page test", () => {
     // Assert
     expect(locationOf(response)).toBe("/chat");
     expect(flag).not.toHaveBeenCalled();
+  });
+
+  it("sends a signed-in preview to the chat on a client-side navigation", async () => {
+    // Arrange
+    vi.mocked(getToken).mockResolvedValue(sessionToken as SessionToken);
+
+    // Act
+    const response = await proxy(
+      visit("/", {
+        accept: "*/*",
+        cookie: `${SESSION_COOKIE}=x; gipiti_landing=new`,
+      })
+    );
+
+    // Assert
+    expect(locationOf(response)).toBe("/chat");
+    expect(rewriteTargetOf(response)).toBeNull();
   });
 
   it("deletes a stale session cookie on the new page too", async () => {

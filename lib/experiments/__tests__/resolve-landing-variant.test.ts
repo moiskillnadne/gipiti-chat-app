@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { isForcedExposure } from "@/lib/experiments/landing-experiment";
+import {
+  isForcedExposure,
+  readFallbackReason,
+} from "@/lib/experiments/landing-experiment";
 import {
   type LandingRequest,
   needsLandingFlag,
@@ -11,6 +14,7 @@ const request = (overrides: Partial<LandingRequest> = {}): LandingRequest => ({
   landingQuery: null,
   previewCookie: undefined,
   hasSession: false,
+  isPageLoad: true,
   ...overrides,
 });
 
@@ -26,8 +30,8 @@ describe("resolveLandingVariant", () => {
   it.each([
     ["answers new", "new", "new", "clear"],
     ["answers old", "old", "old", "clear"],
-    ["fails", "failed", "old", "set"],
-    ["is not asked", null, "old", null],
+    ["fails", "failed", "old", "flag_failed"],
+    ["is not asked", null, "old", "not_asked"],
   ] as const)(
     "splits by the flag that %s",
     (_label, flagResult, variant, fallbackMark) => {
@@ -92,6 +96,32 @@ describe("resolveLandingVariant", () => {
       });
     }
   );
+
+  it("sends a signed-in preview to the chat unless the page is loaded", () => {
+    // Act
+    const decision = resolveLandingVariant({
+      ...request({
+        previewCookie: "new",
+        hasSession: true,
+        isPageLoad: false,
+      }),
+      flagResult: null,
+    });
+
+    // Assert
+    expect(decision).toEqual({ ...nothing, redirect: "/chat" });
+  });
+
+  it("keeps an anonymous preview on a client-side navigation", () => {
+    // Act
+    const decision = resolveLandingVariant({
+      ...request({ previewCookie: "new", isPageLoad: false }),
+      flagResult: null,
+    });
+
+    // Assert
+    expect(decision).toEqual({ ...nothing, variant: "new", isForced: true });
+  });
 
   it("sends a signed-in visitor to the chat", () => {
     // Act
@@ -161,5 +191,17 @@ describe("isForcedExposure", () => {
     ["", false],
   ])("reads %s", (cookieString, expected) => {
     expect(isForcedExposure(cookieString)).toBe(expected);
+  });
+});
+
+describe("readFallbackReason", () => {
+  it.each([
+    ["gipiti_landing_fallback=flag_failed", "old", "flag_failed"],
+    ["a=1; gipiti_landing_fallback=not_asked", "old", "not_asked"],
+    ["gipiti_landing_fallback=other", "old", null],
+    ["gipiti_landing_fallback=not_asked", "new", null],
+    ["gipiti_landing_forced=1; gipiti_landing_fallback=not_asked", "old", null],
+  ] as const)("reads %s on the %s page", (cookieString, variant, reason) => {
+    expect(readFallbackReason(cookieString, variant)).toBe(reason);
   });
 });

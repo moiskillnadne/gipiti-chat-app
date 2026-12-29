@@ -264,25 +264,26 @@ const applyPreviewCookie = (
 };
 
 /**
- * Marks the answer of a failed flag read, so that its exposure is left out of
- * the test, and takes the mark away once the flag answers again.
+ * Marks an old page the split did not choose, so that its exposure is left out
+ * of the test, and takes the mark away once the flag answers again.
  */
 const applyFallbackMark = (
   request: NextRequest,
   mark: LandingDecision["fallbackMark"],
   response: NextResponse
 ): NextResponse => {
-  const isNeeded =
-    mark === "set" ||
-    (mark === "clear" && request.cookies.has(LANDING_FALLBACK_COOKIE_NAME));
-  if (!isNeeded) {
+  const isCleared = mark === "clear";
+  if (
+    !mark ||
+    (isCleared && !request.cookies.has(LANDING_FALLBACK_COOKIE_NAME))
+  ) {
     return response;
   }
 
   response.cookies.set({
     name: LANDING_FALLBACK_COOKIE_NAME,
-    value: mark === "set" ? "1" : "",
-    maxAge: mark === "set" ? LANDING_FALLBACK_MAX_AGE_SECONDS : 0,
+    value: isCleared ? "" : mark,
+    maxAge: isCleared ? 0 : LANDING_FALLBACK_MAX_AGE_SECONDS,
     path: "/",
     httpOnly: false,
     sameSite: "lax",
@@ -331,6 +332,7 @@ const answerLanding = async (
         : null,
     previewCookie: request.cookies.get(LANDING_PREVIEW_COOKIE_NAME)?.value,
     hasSession,
+    isPageLoad: isPageNavigation(request),
   };
   const isSplit =
     request.method === "GET" &&

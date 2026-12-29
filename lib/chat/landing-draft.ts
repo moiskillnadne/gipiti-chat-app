@@ -4,6 +4,7 @@
  *
  * Plain functions, like `input-draft.ts`: a blocked or full storage loses the
  * text and nothing else. The text never goes into a URL.
+ * A duplicated tab gets its own copy of the draft, which is accepted.
  */
 
 export type LandingDraft = {

@@ -3,6 +3,14 @@ export const LANDING_EXPERIMENT_NAME = "landing_v2";
 
 export type LandingVariant = "old" | "new";
 
+/**
+ * Why the split did not choose a page: the flag was asked and failed, or was
+ * not asked at all (a crawler, an automated browser, a request with no id).
+ */
+export const LANDING_FALLBACK_REASONS = ["flag_failed", "not_asked"] as const;
+
+export type LandingFallbackReason = (typeof LANDING_FALLBACK_REASONS)[number];
+
 /** `failed`: the flag was asked and gave no answer. */
 export type LandingFlagOutcome = LandingVariant | "failed";
 
@@ -23,8 +31,9 @@ export const LANDING_PREVIEW_COOKIE_NAME = "gipiti_landing";
 export const LANDING_FORCED_COOKIE_NAME = "gipiti_landing_forced";
 
 /**
- * Set when the old page is served because the flag gave no answer, cleared by
- * the next answer that has one. Readable by script, like the one above.
+ * Set, with the reason as its value, when the old page is served without the
+ * split having chosen it; cleared by the next answer the flag gives. Readable
+ * by script, like the one above.
  */
 export const LANDING_FALLBACK_COOKIE_NAME = "gipiti_landing_fallback";
 
@@ -45,14 +54,28 @@ const hasCookie = (cookieString: string, name: string): boolean =>
 export const isForcedExposure = (cookieString: string): boolean =>
   hasCookie(cookieString, LANDING_FORCED_COOKIE_NAME);
 
+const readCookie = (cookieString: string, name: string): string | null => {
+  const prefix = `${name}=`;
+  const part = cookieString
+    .split(";")
+    .map((entry) => entry.trim())
+    .find((entry) => entry.startsWith(prefix));
+
+  return part ? part.slice(prefix.length) : null;
+};
+
 /**
- * Whether `document.cookie` says the old page was shown because the flag
- * failed. The new page is never a fallback, and a preview is its own choice.
+ * Why `document.cookie` says the old page was not the split's choice, or null.
+ * The new page is only ever chosen, and a preview is its own choice.
  */
-export const isFallbackExposure = (
+export const readFallbackReason = (
   cookieString: string,
   variant: LandingVariant
-): boolean =>
-  variant === "old" &&
-  !isForcedExposure(cookieString) &&
-  hasCookie(cookieString, LANDING_FALLBACK_COOKIE_NAME);
+): LandingFallbackReason | null => {
+  if (variant !== "old" || isForcedExposure(cookieString)) {
+    return null;
+  }
+  const value = readCookie(cookieString, LANDING_FALLBACK_COOKIE_NAME);
+
+  return LANDING_FALLBACK_REASONS.find((reason) => reason === value) ?? null;
+};
