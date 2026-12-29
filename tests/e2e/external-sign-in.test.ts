@@ -35,6 +35,7 @@ const SIGNED_IN_URL = /\/(chat|subscription\/verify-email)/;
 const CONFIRM_URL = /\/login\/confirm$/;
 const EMAIL_URL = /\/login\/email$/;
 const LOGIN_URL = /\/login$/;
+const REGISTER_URL = /\/register$/;
 const ANY_LOGIN_URL = /\/login/;
 const PROJECTS_URL = /\/projects$/;
 const CHAT_URL = /\/chat/;
@@ -250,10 +251,83 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
           );
           await expect(page).toHaveURL(LOGIN_URL);
           await expect
+            .poll(() => eventsNamed(page, "sign_in_provider_clicked"))
+            .toEqual([{ provider: "yandex" }]);
+          // A cancel is no error of ours.
+          await expect
             .poll(() => eventsNamed(page, "signup_failed"))
-            .toEqual([{ reason: code, method: "yandex" }]);
+            .toEqual(
+              outcome === "cancel" ? [] : [{ reason: code, method: "yandex" }]
+            );
         });
       }
+
+      test("goes back from the register page to the form", async ({ page }) => {
+        await open(page, "/login?signin=cancelled&via=vk", version);
+        await expect(page.getByTestId("sign-in-notice")).toBeVisible();
+        await expect(page).toHaveURL(LOGIN_URL);
+
+        await page.locator('a[href="/register"]').click();
+        await expect(page).toHaveURL(REGISTER_URL);
+        await page.goBack();
+
+        await expect(page).toHaveURL(LOGIN_URL);
+        await expect(
+          page.getByRole("button", { name: ru.auth.login.signInButton })
+        ).toBeVisible();
+      });
+
+      test("lets the person refuse after the code, and correct the address", async ({
+        page,
+      }) => {
+        const email = newEmail("refuse");
+        await seedAccount({ email, isVerified: false });
+        await open(page, "/login", version);
+        await signInWith(
+          page,
+          VK,
+          approve(createDoubleProfile({ email: null }))
+        );
+        await page.waitForURL(EMAIL_URL);
+        const field = page.getByLabel(texts.email.label);
+        await field.fill(email);
+        await field.press("Enter");
+        await expect(
+          page.getByText(texts.code.sendFailed).or(codeField(page))
+        ).toBeVisible();
+        await seedCode(email);
+        await page.reload();
+
+        await page
+          .getByRole("button", { name: texts.code.changeEmail })
+          .click();
+        await expect(field).toBeFocused();
+        await expect(field).toHaveValue(email);
+        await page.reload();
+        await codeField(page).fill(CODE);
+        await expect(page.getByTestId("wipe-warning")).toBeFocused();
+        await page
+          .getByRole("link", { name: texts.code.signInByPassword })
+          .click();
+
+        await expect(page).toHaveURL(ANY_LOGIN_URL);
+        expect(await readAccount(email)).toEqual({
+          hasPassword: true,
+          providers: [],
+        });
+      });
+
+      test("says on /forgot-password that a first password is set there", async ({
+        page,
+      }) => {
+        await open(page, "/forgot-password", version);
+
+        await expect(
+          page.getByText(
+            texts.forgotNote.replace("{services}", `${YANDEX} или ${VK}`)
+          )
+        ).toBeVisible();
+      });
 
       test("says that sign-up is closed", async ({ page, baseURL }) => {
         await setFlags(
@@ -298,7 +372,7 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
 
   test.describe(`Sign-in services switched off, ${version}`, () => {
     test("leaves no trace of them", async ({ page }) => {
-      await open(page, "/login?signin=cancelled&via=vk", version);
+      await open(page, "/login", version);
 
       await expect(page.locator("#email-display")).toBeFocused();
       await expect(page.getByTestId("sign-in-notice")).toHaveCount(0);
@@ -307,6 +381,14 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
 
       await open(page, "/register", version);
       await expect(page.locator("#email-display")).toBeFocused();
+      await expect(button(page, VK)).toHaveCount(0);
+
+      await open(page, "/forgot-password", version);
+      await expect(page.getByText("Яндекс ID")).toHaveCount(0);
+
+      // A return from a service switched off meanwhile is still explained.
+      await open(page, "/login?signin=unavailable&via=vk", version);
+      await expect(page.getByTestId("sign-in-notice")).toBeVisible();
       await expect(button(page, VK)).toHaveCount(0);
 
       await page.goto("/api/sign-in/vk/start");
@@ -333,6 +415,12 @@ test.describe("With the buttons on, the form is in the first HTML chunk", () => 
       const html = await response.text();
 
       expect(html).toContain("/api/sign-in/yandex/start");
+      const withCallback = await context.request.get(
+        `${path}?callbackUrl=%2Fprojects`
+      );
+      expect(await withCallback.text()).toContain(
+        "/api/sign-in/yandex/start?return_to=%2Fprojects"
+      );
       expect(html).toContain('id="email-display"');
       expect(html).not.toContain(STREAMED_SEGMENT_MARKUP);
     });

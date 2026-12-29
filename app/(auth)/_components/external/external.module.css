@@ -247,6 +247,12 @@
   text-align: center;
 }
 
+/* Focused by the page itself, not reached by Tab. */
+.title:focus,
+.warning:focus {
+  outline: none;
+}
+
 .form {
   display: flex;
   flex-direction: column;

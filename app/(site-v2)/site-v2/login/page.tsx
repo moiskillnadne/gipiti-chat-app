@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 
 import { loadSignInProviders } from "@/app/(auth)/_components/external/load-sign-in-providers";
 import { LoginConsent } from "@/app/(auth)/_components/external/login-consent";
+import { readReturnTo } from "@/app/(auth)/_components/external/read-return-to";
 import { parseSignInNotice } from "@/app/(auth)/_components/external/sign-in-notice-params";
 import { SignInOptions } from "@/app/(auth)/_components/external/sign-in-options";
 import { LoginForm } from "@/app/(auth)/_components/login-form";
@@ -15,23 +16,26 @@ export default async function Page({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<ReactElement> {
+  const signup = isSignupEnabled();
   const [showSignup, providers, query, t] = await Promise.all([
-    isSignupEnabled(),
-    loadSignInProviders(),
+    signup,
+    loadSignInProviders(signup),
     searchParams,
     getTranslations("auth.login"),
   ]);
   const hasProviders = providers.length > 0;
+  const notice = parseSignInNotice(query.signin, query.via);
 
   return (
     <AuthShell
       intro={
-        hasProviders && (
+        (hasProviders || notice) && (
           <SignInOptions
             consent={showSignup && <LoginConsent />}
             look="new"
-            notice={parseSignInNotice(query.signin, query.via)}
+            notice={notice}
             providers={providers}
+            returnTo={readReturnTo(query.callbackUrl)}
           />
         )
       }

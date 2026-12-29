@@ -47,7 +47,8 @@ export const useCodeStep = (input: CodeStepInput) => {
   const { provider, needsWipeWarning, onConfirmNeeded } = input;
   const [code, setCode] = useState("");
   const [error, setError] = useState(() => toInitialError(input));
-  const [isBusy, setIsBusy] = useState(false);
+  // What the request in flight is, for the button that says so.
+  const [busy, setBusy] = useState<"checking" | "resending" | null>(null);
   const [isAccepted, setIsAccepted] = useState(false);
   const [canResend, setCanResend] = useState(input.canResend);
   const [seconds, restartCountdown] = useCountdown(input.resendInSeconds);
@@ -59,12 +60,15 @@ export const useCodeStep = (input: CodeStepInput) => {
 
   const isCodeRejected = error !== null && ERRORS_OF_THE_CODE.includes(error);
 
-  const run = async (work: () => Promise<boolean>): Promise<void> => {
+  const run = async (
+    kind: "checking" | "resending",
+    work: () => Promise<boolean>
+  ): Promise<void> => {
     if (isLocked.current) {
       return;
     }
     isLocked.current = true;
-    setIsBusy(true);
+    setBusy(kind);
     let isDone = false;
     try {
       isDone = await work();
@@ -75,7 +79,7 @@ export const useCodeStep = (input: CodeStepInput) => {
     // A finished sign-in stays locked while the next page loads.
     if (!isDone) {
       isLocked.current = false;
-      setIsBusy(false);
+      setBusy(null);
     }
   };
 
@@ -84,7 +88,7 @@ export const useCodeStep = (input: CodeStepInput) => {
     if (code.length < CODE_LENGTH) {
       return;
     }
-    run(async () => {
+    run("checking", async () => {
       setError(null);
       const outcome = readCodeResult(
         await submitExternalSignInCode({
@@ -107,6 +111,7 @@ export const useCodeStep = (input: CodeStepInput) => {
       }
       setError(outcome.error);
       // Typing again replaces the refused digits.
+      inputRef.current?.focus();
       inputRef.current?.select();
       return false;
     });
@@ -114,7 +119,7 @@ export const useCodeStep = (input: CodeStepInput) => {
 
   const resend = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    run(async () => {
+    run("resending", async () => {
       const outcome = readSendResult(await resendSignInCode());
       if (outcome.kind === "leave") {
         leaveToLogin(outcome.code, provider);
@@ -156,7 +161,7 @@ export const useCodeStep = (input: CodeStepInput) => {
     code,
     changeCode,
     error,
-    isBusy,
+    busy,
     isAccepted,
     isCodeRejected,
     canResend,

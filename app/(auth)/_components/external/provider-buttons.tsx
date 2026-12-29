@@ -16,14 +16,23 @@ import styles from "./external.module.css";
 
 const CALLBACK_URL_PARAM = "callbackUrl";
 
+/**
+ * A press may not leave the page (Stop, or the phone opens the service's app),
+ * so the buttons come back by themselves.
+ */
+const OPENING_TIMEOUT_MS = 10_000;
+
 /** A press that opens the service in this tab. */
 const isPlainClick = (event: MouseEvent): boolean =>
   event.button === 0 &&
   !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
-/** The page's `callbackUrl`, read in the browser like the email form does. */
-const useReturnTo = (): string | null => {
-  const [returnTo, setReturnTo] = useState<string | null>(null);
+/**
+ * The page's `callbackUrl`: as the server read it, so that a press before
+ * hydration keeps it, then checked against the origin the browser is on.
+ */
+const useReturnTo = (initialReturnTo: string | null): string | null => {
+  const [returnTo, setReturnTo] = useState(initialReturnTo);
 
   useEffect(() => {
     const value = new URLSearchParams(window.location.search).get(
@@ -43,20 +52,40 @@ const useReturnTo = (): string | null => {
  */
 export function ProviderButtons({
   providers,
+  initialReturnTo = null,
 }: {
   providers: readonly ExternalProviderId[];
+  initialReturnTo?: string | null;
 }) {
   const t = useTranslations("auth.external");
-  const returnTo = useReturnTo();
+  const returnTo = useReturnTo(initialReturnTo);
   const [opening, setOpening] = useState<ExternalProviderId | null>(null);
 
   useEffect(() => {
-    // Back from the service out of the back/forward cache.
+    // Back from the service out of the back/forward cache, or from its app.
     const reset = (): void => setOpening(null);
+    const resetWhenSeen = (): void => {
+      if (document.visibilityState === "visible") {
+        reset();
+      }
+    };
     window.addEventListener("pageshow", reset);
+    document.addEventListener("visibilitychange", resetWhenSeen);
 
-    return () => window.removeEventListener("pageshow", reset);
+    return () => {
+      window.removeEventListener("pageshow", reset);
+      document.removeEventListener("visibilitychange", resetWhenSeen);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!opening) {
+      return;
+    }
+    const timer = setTimeout(() => setOpening(null), OPENING_TIMEOUT_MS);
+
+    return () => clearTimeout(timer);
+  }, [opening]);
 
   const handleClick = (
     event: MouseEvent<HTMLAnchorElement>,

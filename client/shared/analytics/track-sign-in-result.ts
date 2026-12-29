@@ -28,6 +28,11 @@ export const trackSignInResult = (): void => {
     return;
   }
   const { outcome, method, isNewAccount } = result;
+  // A person who said no at the service met no error: `signup_failed` is the
+  // public site test's guard for form errors.
+  if (outcome === "cancelled") {
+    return;
+  }
   if (outcome !== "success") {
     track("signup_failed", { reason: outcome, method });
   } else if (isNewAccount) {

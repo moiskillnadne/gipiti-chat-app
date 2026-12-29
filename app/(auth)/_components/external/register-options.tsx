@@ -12,9 +12,11 @@ import { type AuthLook, SignInOptions } from "./sign-in-options";
 export function RegisterOptions({
   look,
   providers,
+  returnTo,
 }: {
   look: AuthLook;
   providers: readonly ExternalProviderId[];
+  returnTo?: string | null;
 }) {
   const t = useTranslations("auth.external");
   const consent = (
@@ -27,9 +29,14 @@ export function RegisterOptions({
   return look === "new" ? (
     <>
       {consent}
-      <SignInOptions look={look} providers={providers} />
+      <SignInOptions look={look} providers={providers} returnTo={returnTo} />
     </>
   ) : (
-    <SignInOptions consent={consent} look={look} providers={providers} />
+    <SignInOptions
+      consent={consent}
+      look={look}
+      providers={providers}
+      returnTo={returnTo}
+    />
   );
 }

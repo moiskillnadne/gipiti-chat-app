@@ -1,6 +1,7 @@
 import { isSignupEnabled } from "@/server/flags";
 
 import { loadSignInProviders } from "../_components/external/load-sign-in-providers";
+import { readReturnTo } from "../_components/external/read-return-to";
 import { parseSignInNotice } from "../_components/external/sign-in-notice-params";
 import { LoginPageClient } from "./login-page-client";
 
@@ -9,9 +10,10 @@ export default async function Page({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const signup = isSignupEnabled();
   const [showSignup, providers, query] = await Promise.all([
-    isSignupEnabled(),
-    loadSignInProviders(),
+    signup,
+    loadSignInProviders(signup),
     searchParams,
   ]);
 
@@ -19,6 +21,7 @@ export default async function Page({
     <LoginPageClient
       notice={parseSignInNotice(query.signin, query.via)}
       providers={providers}
+      returnTo={readReturnTo(query.callbackUrl)}
       showSignup={showSignup}
     />
   );

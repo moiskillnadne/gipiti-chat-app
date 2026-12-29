@@ -31,9 +31,9 @@ describe("trackSignInResult", () => {
     ["success.vk.new", "signup_completed", { method: "vk" }],
     ["success.yandex.known", "login_completed", { method: "yandex" }],
     [
-      "cancelled.vk.known",
+      "unavailable.vk.known",
       "signup_failed",
-      { reason: "cancelled", method: "vk" },
+      { reason: "unavailable", method: "vk" },
     ],
   ])("reports %s once", (value, name, props) => {
     // Arrange
@@ -46,6 +46,18 @@ describe("trackSignInResult", () => {
     // Assert
     expect(track).toHaveBeenCalledExactlyOnceWith(name, props);
     expect(jar.written).toEqual(["gipiti_signin_result=; Max-Age=0; Path=/"]);
+  });
+
+  it("reports nothing for a cancel at the service", () => {
+    // Arrange
+    jar.value = "gipiti_signin_result=cancelled.vk.known";
+
+    // Act
+    trackSignInResult();
+
+    // Assert
+    expect(track).not.toHaveBeenCalled();
+    expect(jar.written).toHaveLength(1);
   });
 
   it("deletes a value it cannot read and reports nothing", () => {

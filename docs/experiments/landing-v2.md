@@ -302,6 +302,11 @@ bonus spent per active account. Payments are shown and do not decide.
 
 **Guards.** Page errors, form errors, load speed.
 
+Form errors are `signup_failed` events. With the sign-in services on they also
+hold a trip to a service that was refused or broke (not a cancel at the
+service), and there a sign-in of an existing person cannot be told from a
+sign-up. Read the guard by `props->>'method'`.
+
 **Length.** At least 28 days and at least 500 sign-ups from the whole site,
 counted over visitors with 7 full days (`old_converted + new_converted` of
 `main`).

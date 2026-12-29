@@ -23,7 +23,7 @@ export function CodeStep({ onChangeEmail, ...input }: CodeStepProps) {
     code,
     changeCode,
     error,
-    isBusy,
+    busy,
     isAccepted,
     isCodeRejected,
     canResend,
@@ -34,6 +34,7 @@ export function CodeStep({ onChangeEmail, ...input }: CodeStepProps) {
     resend,
   } = useCodeStep(input);
   const service = t(`services.${input.provider}`);
+  const isBusy = busy !== null;
   const tLogin = useTranslations("auth.login");
   // The way in that a stranger who spends the codes cannot lock.
   const isCodeSpent = error === "expired" || error === "tooManyAttempts";
@@ -60,12 +61,14 @@ export function CodeStep({ onChangeEmail, ...input }: CodeStepProps) {
           />
         </div>
         <button
-          aria-busy={isBusy}
+          aria-busy={busy === "checking"}
           className={styles.submit}
           disabled={isBusy || isCodeRejected || code.length < CODE_LENGTH}
           type="submit"
         >
-          {isAccepted ? t("code.openingChat") : t("code.submit")}
+          {isAccepted && t("code.openingChat")}
+          {!isAccepted &&
+            (busy === "checking" ? t("code.checking") : t("code.submit"))}
         </button>
       </form>
       {!isAccepted && (seconds > 0 || canResend) && (
@@ -79,7 +82,7 @@ export function CodeStep({ onChangeEmail, ...input }: CodeStepProps) {
             <>
               <span key="question">{t("code.noLetter")}</span>
               <button className={styles.link} disabled={isBusy} type="submit">
-                {t("code.resend")}
+                {busy === "resending" ? t("email.sending") : t("code.resend")}
               </button>
             </>
           )}

@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { AuthPageHeader } from "@/components/auth-page-header";
 import { AuthPageLayout } from "@/components/auth-page-layout";
 import { useTranslations } from "@/lib/i18n/translate";
@@ -14,16 +16,21 @@ type LoginPageClientProps = {
   showSignup: boolean;
   providers: ExternalProviderId[];
   notice: SignInNoticeData | null;
+  returnTo: string | null;
 };
 
 export function LoginPageClient({
   showSignup,
   providers,
   notice,
+  returnTo,
 }: LoginPageClientProps) {
   const t = useTranslations("auth.login");
   const tExternal = useTranslations("auth.external");
   const hasProviders = providers.length > 0;
+  // Kept, so that the form below is not mounted anew when the address is
+  // cleaned and the page renders again.
+  const [keptNotice] = useState(notice);
   const services = providers
     .map((provider) => tExternal(`services.${provider}`))
     .join(", ");
@@ -38,15 +45,16 @@ export function LoginPageClient({
         }
         title={t("title")}
       />
-      {hasProviders ? (
+      {hasProviders || keptNotice ? (
         <div className="flex flex-col gap-4">
           <SignInOptions
             consent={showSignup && <LoginConsent />}
             look="old"
-            notice={notice}
+            notice={keptNotice}
             providers={providers}
+            returnTo={returnTo}
           />
-          <LoginForm hasProviders showSignup={showSignup} />
+          <LoginForm hasProviders={hasProviders} showSignup={showSignup} />
         </div>
       ) : (
         <LoginForm showSignup={showSignup} />

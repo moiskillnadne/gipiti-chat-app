@@ -14,6 +14,7 @@ import { useEmailStep } from "./use-email-step";
 export function EmailStep(props: {
   provider: ExternalProviderId;
   initialEmail: string;
+  shouldAutoFocus?: boolean;
   onSent: (email: string, resendInSeconds: number) => void;
 }) {
   const t = useTranslations("auth.external");
@@ -30,6 +31,7 @@ export function EmailStep(props: {
             aria-describedby={error ? errorId : undefined}
             aria-invalid={error?.key === "email.invalid" || undefined}
             autoComplete="email"
+            autoFocus={props.shouldAutoFocus}
             className="ym-disable-keys"
             name="email"
             onChange={(event) => changeEmail(event.target.value)}
@@ -50,7 +52,7 @@ export function EmailStep(props: {
           disabled={isBusy}
           type="submit"
         >
-          {t("email.submit")}
+          {isBusy ? t("email.sending") : t("email.submit")}
         </button>
       </form>
       <RegisterConsent

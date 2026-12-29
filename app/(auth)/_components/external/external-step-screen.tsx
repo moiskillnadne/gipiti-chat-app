@@ -47,6 +47,7 @@ export function ExternalStepScreen({
         <EmailStep
           initialEmail={view.email}
           key="email"
+          // Back from the code to correct the address.
           onSent={(email, resendInSeconds) =>
             setView({
               kind: "code",
@@ -60,6 +61,7 @@ export function ExternalStepScreen({
             })
           }
           provider={provider}
+          shouldAutoFocus={view.email !== ""}
         />
       </div>
     );
@@ -69,8 +71,13 @@ export function ExternalStepScreen({
     return (
       <div className={className}>
         <StepHeading
+          // With a warning the focus goes there instead.
+          isFocused={!view.needsWipeWarning}
+          key="confirm"
           service={service}
-          title={t(view.needsWipeWarning ? "code.existingTitle" : "code.title")}
+          title={t(
+            view.needsWipeWarning ? "code.existingTitle" : "code.finishTitle"
+          )}
         />
         <ConfirmStep
           needsWipeWarning={view.needsWipeWarning}

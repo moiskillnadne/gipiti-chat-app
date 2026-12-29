@@ -10,8 +10,10 @@ import { RegisterForm } from "../_components/register-form";
 
 export function RegisterPageClient({
   providers,
+  returnTo,
 }: {
   providers: ExternalProviderId[];
+  returnTo: string | null;
 }) {
   const t = useTranslations("auth.register");
 
@@ -20,7 +22,11 @@ export function RegisterPageClient({
       <AuthPageHeader subtitle={t("subtitle")} title={t("title")} />
       {providers.length > 0 ? (
         <div className="flex flex-col gap-4">
-          <RegisterOptions look="old" providers={providers} />
+          <RegisterOptions
+            look="old"
+            providers={providers}
+            returnTo={returnTo}
+          />
           <RegisterForm hasProviders />
         </div>
       ) : (

@@ -26,11 +26,18 @@ export function SignInNotice({ notice }: { notice: SignInNoticeData }) {
   const Icon = isFailure ? TriangleAlert : Info;
 
   useEffect(() => {
-    const url = new URL(window.location.href);
-    for (const name of SIGN_IN_NOTICE_PARAMS) {
-      url.searchParams.delete(name);
-    }
-    window.history.replaceState(null, "", url);
+    // A tick later: Next patches `history.replaceState` in an effect of the
+    // router, which runs after this one. Called before that, the router would
+    // keep the old address, break Back and bring the parameters back.
+    const timer = setTimeout(() => {
+      const url = new URL(window.location.href);
+      for (const name of SIGN_IN_NOTICE_PARAMS) {
+        url.searchParams.delete(name);
+      }
+      window.history.replaceState(null, "", url);
+    }, 0);
+
+    return () => clearTimeout(timer);
   }, []);
 
   return (

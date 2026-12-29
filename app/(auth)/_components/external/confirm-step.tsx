@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { type FormEvent, useRef, useState } from "react";
 
 import { confirmExternalSignIn } from "@/app/(auth)/external-sign-in-actions";
@@ -55,21 +56,27 @@ export function ConfirmStep({
   };
 
   return (
-    <form className={styles.form} onSubmit={handleSubmit}>
-      {needsWipeWarning && <WipeWarning moment="afterCode" />}
-      {hasFailed && (
-        <p className={styles.status} data-tone="error" role="alert">
-          {t("failed")}
-        </p>
-      )}
-      <button
-        aria-busy={isBusy}
-        className={styles.submit}
-        disabled={isBusy}
-        type="submit"
-      >
-        {t("wipeWarning.continue")}
-      </button>
-    </form>
+    <>
+      <form className={styles.form} onSubmit={handleSubmit}>
+        {needsWipeWarning && <WipeWarning moment="afterCode" />}
+        {hasFailed && (
+          <p className={styles.status} data-tone="error" role="alert">
+            {t("failed")}
+          </p>
+        )}
+        <button
+          aria-busy={isBusy}
+          className={styles.submit}
+          disabled={isBusy}
+          type="submit"
+        >
+          {isBusy ? t("code.checking") : t("wipeWarning.continue")}
+        </button>
+      </form>
+      {/* The way to refuse: nothing has changed yet. */}
+      <Link className={styles.link} href="/login">
+        {t("code.signInByPassword")}
+      </Link>
+    </>
   );
 }
