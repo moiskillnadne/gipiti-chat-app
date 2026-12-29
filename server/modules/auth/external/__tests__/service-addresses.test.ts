@@ -39,10 +39,17 @@ describe("getServiceAddresses", () => {
     }
   );
 
+  it("takes an empty VERCEL and VERCEL_ENV as unset", async () => {
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("VERCEL_ENV", "");
+    const { getServiceAddresses } = await load();
+
+    expect(getServiceAddresses("yandex").token).toBe(`${DOUBLE}/yandex/token`);
+  });
+
   it.each([
     ["in production", "NODE_ENV", "production"],
     ["with VERCEL set", "VERCEL", "1"],
-    ["with VERCEL empty", "VERCEL", ""],
     ["with VERCEL_ENV set", "VERCEL_ENV", "preview"],
     ["for another host", "SIGN_IN_SERVICE_DOUBLE_ORIGIN", "http://evil.test"],
     [

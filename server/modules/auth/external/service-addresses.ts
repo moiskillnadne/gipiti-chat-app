@@ -60,10 +60,12 @@ const readDoubleOrigin = (): string | null => {
     return null;
   }
 
+  // An empty value is unset: Playwright empties the two that `vercel env pull`
+  // leaves in `.env.local`.
   const isDeployed =
     process.env.NODE_ENV === "production" ||
-    process.env.VERCEL !== undefined ||
-    process.env.VERCEL_ENV !== undefined;
+    Boolean(process.env.VERCEL) ||
+    Boolean(process.env.VERCEL_ENV);
   if (isDeployed || !URL.canParse(configured)) {
     return reportIgnoredDouble();
   }
