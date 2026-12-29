@@ -49,6 +49,16 @@ describe("the pages of the public site test", () => {
   });
 
   it.each([
+    "/site-v2//evil.example/x",
+    "/site-v2///evil.example",
+    "/site-v2/\\evil.example",
+  ])("never reads %s as another host", (pathname) => {
+    const publicPath = toPublicPath(pathname);
+
+    expect(new URL(publicPath, "https://gipiti.ru").host).toBe("gipiti.ru");
+  });
+
+  it.each([
     ["/", "/site-v2"],
     ["/legal/offer", "/site-v2/legal/offer"],
   ])("mirrors %s at %s and back", (publicPath, internalPath) => {

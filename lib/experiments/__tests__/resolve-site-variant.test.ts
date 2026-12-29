@@ -21,6 +21,7 @@ const request = (overrides: Partial<SiteRequest> = {}): SiteRequest => ({
   hasSession: false,
   isPageLoad: true,
   postedFrom: undefined,
+  rememberedVariant: undefined,
   ...overrides,
 });
 
@@ -30,6 +31,7 @@ const nothing = {
   cookie: null,
   redirect: null,
   fallbackMark: null,
+  answer: null,
 };
 
 describe("resolveSiteVariant", () => {
@@ -45,7 +47,48 @@ describe("resolveSiteVariant", () => {
       const decision = resolveSiteVariant({ ...request(), flagResult });
 
       // Assert
-      expect(decision).toEqual({ ...nothing, variant, fallbackMark });
+      const answer = fallbackMark === "clear" ? variant : null;
+      expect(decision).toEqual({
+        ...nothing,
+        variant,
+        fallbackMark,
+        answer,
+      });
+    }
+  );
+
+  it.each(["new", "old"] as const)(
+    "repeats the remembered %s on a failed read, without a mark",
+    (rememberedVariant) => {
+      // Act
+      const decision = resolveSiteVariant({
+        ...request({ rememberedVariant }),
+        flagResult: "failed",
+      });
+
+      // Assert
+      expect(decision).toEqual({
+        ...nothing,
+        variant: rememberedVariant,
+        fallbackMark: "clear",
+      });
+    }
+  );
+
+  it.each([
+    ["an answer of the flag", "old", "old", "old"],
+    ["not asking", null, "old", null],
+  ] as const)(
+    "lets %s override what is remembered",
+    (_label, flagResult, variant, answer) => {
+      // Act
+      const decision = resolveSiteVariant({
+        ...request({ rememberedVariant: "new" }),
+        flagResult,
+      });
+
+      // Assert
+      expect(decision).toMatchObject({ variant, answer });
     }
   );
 
@@ -152,6 +195,7 @@ describe("resolveSiteVariant", () => {
       ...nothing,
       variant: "new",
       fallbackMark: "clear",
+      answer: "new",
     });
   });
 
@@ -182,6 +226,7 @@ describe("resolveSiteVariant", () => {
       ...nothing,
       variant: "new",
       fallbackMark: "clear",
+      answer: "new",
     });
   });
 

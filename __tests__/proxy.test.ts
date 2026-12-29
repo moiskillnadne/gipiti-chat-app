@@ -727,25 +727,56 @@ describe("proxy and the home page test", () => {
   it.each([
     [true, "new"],
     [false, "old"],
-  ])("remembers which sign-in page it served (%s)", async (isNew, shown) => {
+  ])(
+    "remembers for a day what the flag answered (%s)",
+    async (isNew, split) => {
+      // Arrange
+      flag.mockResolvedValue(isNew);
+
+      // Act
+      const response = await proxy(visit("/models"));
+
+      // Assert
+      const remembered = setCookiesOf(response, "gipiti_site_split");
+      expect(remembered).toContain(`gipiti_site_split=${split};`);
+      expect(remembered).toContain("Max-Age=86400");
+      expect(remembered).toContain("HttpOnly");
+    }
+  );
+
+  it.each([
+    ["new", "/site-v2/models"],
+    ["old", null],
+  ])("repeats the remembered %s when the flag fails", async (split, target) => {
     // Arrange
-    flag.mockResolvedValue(isNew);
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    flag.mockRejectedValue(new Error("down"));
 
     // Act
-    const response = await proxy(visit("/login"));
+    const response = await proxy(
+      visit("/models", { cookie: `gipiti_site_split=${split}` })
+    );
 
     // Assert
-    expect(setCookiesOf(response, "gipiti_shown_login")).toContain(
-      `gipiti_shown_login=${shown};`
-    );
+    expect(rewriteTargetOf(response)).toBe(target);
+    expect(setCookiesOf(response, "gipiti_landing_fallback")).toBe("");
+    expect(setCookiesOf(response, "gipiti_site_split")).toBe("");
   });
 
-  it("remembers nothing for a page without a form", async () => {
+  it.each<[string, string, LandingRequestOptions]>([
+    [
+      "a crawler",
+      "/models",
+      { userAgent: "Mozilla/5.0 (compatible; YandexBot/3.0)" },
+    ],
+    ["a preview", "/models", { cookie: "gipiti_landing=new" }],
+    ["a preview command", "/models?landing=new", {}],
+  ])("remembers nothing from %s", async (_label, path, options) => {
     // Act
-    const response = await proxy(visit("/models"));
+    const response = await proxy(visit(path, options));
 
     // Assert
-    expect(response.headers.getSetCookie().join()).not.toContain("_shown_");
+    expect(setCookiesOf(response, "gipiti_site_split")).toBe("");
   });
 
   it.each([
@@ -753,22 +784,31 @@ describe("proxy and the home page test", () => {
     ["old", null],
   ])(
     "answers a form posted from the %s page with it, without asking",
-    async (shown, target) => {
-      // Arrange
-      flag.mockRejectedValue(new Error("down"));
-
+    async (postedFrom, target) => {
       // Act
       const response = await proxy(
         visit("/login", {
           method: "POST",
           accept: "text/x-component",
-          cookie: `gipiti_aid=${ANONYMOUS_ID}; gipiti_shown_login=${shown}`,
+          cookie: `gipiti_aid=${ANONYMOUS_ID}; gipiti_form_version=${postedFrom}`,
         })
       );
 
       // Assert
       expect(flag).not.toHaveBeenCalled();
       expect(rewriteTargetOf(response)).toBe(target);
+    }
+  );
+
+  it.each(["/site-v2//evil.example/x", "/site-v2///evil.example/x"])(
+    "keeps the redirect from %s on this site",
+    async (path) => {
+      // Act
+      const response = await proxy(visit(path));
+
+      // Assert
+      const location = response.headers.get("location") ?? "";
+      expect(new URL(location).origin).toBe(ORIGIN);
     }
   );
 });

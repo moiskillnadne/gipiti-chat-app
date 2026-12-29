@@ -1,9 +1,10 @@
 /**
  * Sign-in and sign-up post server actions to their own address, which
  * `proxy.ts` answers with either version of the page. These run the forms under
- * a preview of the new site, and with the preview gone by the time of the post,
- * so that the flag would be asked; locally it cannot be read, which is the case
- * of a flag that stops answering between the page and the post.
+ * a preview of the new site, and with everything the proxy goes by saying "old"
+ * at the time of the post: the preview gone, the remembered split "old", and a
+ * flag that cannot be read locally. The submitted form still says which version
+ * it is.
  */
 import { expect, type Page, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
@@ -33,9 +34,16 @@ const actionPosts = (page: Page): string[] => {
   return statuses;
 };
 
-/** The post no longer carries the preview, so the split decides it. */
-const dropPreview = async (page: Page): Promise<void> => {
+/** Another tab, or a failed read, now says "old" for this browser. */
+const turnOld = async (page: Page): Promise<void> => {
   await page.context().clearCookies({ name: "gipiti_landing" });
+  await page.context().addCookies(
+    ["gipiti_site_split", "gipiti_form_version"].map((name) => ({
+      name,
+      value: "old",
+      url: page.url(),
+    }))
+  );
 };
 
 test.describe("Forms under the public site test", () => {
@@ -55,9 +63,7 @@ test.describe("Forms under the public site test", () => {
   });
 
   for (const isChanged of [false, true]) {
-    const when = isChanged
-      ? "after the flag stopped answering"
-      : "in a preview";
+    const when = isChanged ? "after the split turned old" : "in a preview";
 
     test(`signs in ${when}`, async ({ page }) => {
       const posts = actionPosts(page);
@@ -65,7 +71,7 @@ test.describe("Forms under the public site test", () => {
       const loginPage = new LoginPage(page);
       await loginPage.waitForPageLoad();
       if (isChanged) {
-        await dropPreview(page);
+        await turnOld(page);
       }
 
       await loginPage.login(TEST_USER.email, TEST_USER.password);
@@ -83,7 +89,7 @@ test.describe("Forms under the public site test", () => {
       const registerPage = new LoginPage(page);
       await registerPage.waitForPageLoad();
       if (isChanged) {
-        await dropPreview(page);
+        await turnOld(page);
       }
 
       await registerPage.fillEmail(email);
@@ -97,14 +103,14 @@ test.describe("Forms under the public site test", () => {
     });
   }
 
-  test("answers a wrong password after the flag stopped answering", async ({
+  test("answers a wrong password after the split turned old", async ({
     page,
   }) => {
     const posts = actionPosts(page);
     await page.goto(`${TEST_URLS.login}?landing=new`);
     const loginPage = new LoginPage(page);
     await loginPage.waitForPageLoad();
-    await dropPreview(page);
+    await turnOld(page);
 
     await loginPage.login(TEST_USER.email, WRONG_PASSWORD);
 

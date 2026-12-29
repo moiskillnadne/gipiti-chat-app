@@ -39,6 +39,26 @@ export const SITE_FALLBACK_MAX_AGE_SECONDS = 5 * 60;
 
 export const SITE_PREVIEW_MAX_AGE_SECONDS = 24 * 60 * 60;
 
+/**
+ * The last variant the flag really answered for this browser, served when a
+ * read fails. httpOnly.
+ */
+export const SITE_SPLIT_COOKIE_NAME = "gipiti_site_split";
+
+// A day: long enough that a returning visitor keeps their site through an
+// outage, short enough that an outage after the test ends cannot bring the new
+// site back for longer.
+export const SITE_SPLIT_MAX_AGE_SECONDS = 24 * 60 * 60;
+
+/** The version of the page whose form is being posted; written on submit. */
+export const SITE_POSTED_COOKIE_NAME = "gipiti_form_version";
+
+// Only has to live until the post that follows.
+const SITE_POSTED_MAX_AGE_SECONDS = 60;
+
+export const buildPostedCookie = (variant: SiteVariant): string =>
+  `${SITE_POSTED_COOKIE_NAME}=${variant}; Path=/; Max-Age=${SITE_POSTED_MAX_AGE_SECONDS}; SameSite=Lax`;
+
 export const parseSiteVariant = (
   value: string | null | undefined
 ): SiteVariant | null => (value === "new" || value === "old" ? value : null);

@@ -21,11 +21,10 @@ export type SiteRequest = {
   hasSession: boolean;
   /** A browser loading the page, not a client-side fetch of it. */
   isPageLoad: boolean;
-  /**
-   * For a posted form, the version of the page that posted it, as the cookie
-   * remembers it.
-   */
+  /** For a posted form, the version of the page that posted it. */
   postedFrom: string | undefined;
+  /** The `gipiti_site_split` cookie: what the flag last answered. */
+  rememberedVariant: string | undefined;
 };
 
 export type SiteDecision = {
@@ -42,6 +41,8 @@ export type SiteDecision = {
    * did not choose the old page, clear it when the flag answered.
    */
   fallbackMark: SiteFallbackReason | "clear" | null;
+  /** A real answer of the flag, to be remembered. */
+  answer: SiteVariant | null;
 };
 
 const NOTHING: SiteDecision = {
@@ -50,6 +51,7 @@ const NOTHING: SiteDecision = {
   cookie: null,
   redirect: null,
   fallbackMark: null,
+  answer: null,
 };
 
 /** The preview command of the query, or null when it holds none. */
@@ -88,9 +90,36 @@ export const needsSiteFlag = (request: SiteRequest): boolean =>
   !isSignedInHome(request);
 
 /**
+ * What a request the flag could not decide gets. A failed read repeats what the
+ * flag last answered this browser, so that one failure does not move a visitor
+ * to the other site. Otherwise, and when the flag was not asked, the old page,
+ * marked so that it is left out of the test.
+ */
+const toSplitDecision = (
+  flagResult: SiteFlagOutcome | null,
+  rememberedVariant: string | undefined
+): SiteDecision => {
+  if (flagResult === null) {
+    return { ...NOTHING, variant: "old", fallbackMark: "not_asked" };
+  }
+  if (flagResult !== "failed") {
+    return {
+      ...NOTHING,
+      variant: flagResult,
+      fallbackMark: "clear",
+      answer: flagResult,
+    };
+  }
+  const remembered = parseSiteVariant(rememberedVariant);
+
+  return remembered
+    ? { ...NOTHING, variant: remembered, fallbackMark: "clear" }
+    : { ...NOTHING, variant: "old", fallbackMark: "flag_failed" };
+};
+
+/**
  * Which version a request gets. `flagResult` is null when the flag was not
- * asked (a crawler, a browser with no id); that and a failed read both mean
- * the old page, marked so that it is left out of the test.
+ * asked (a crawler, a browser with no id).
  */
 export const resolveSiteVariant = ({
   flagResult,
@@ -134,12 +163,5 @@ export const resolveSiteVariant = ({
     return NOTHING;
   }
 
-  if (flagResult === null) {
-    return { ...NOTHING, variant: "old", fallbackMark: "not_asked" };
-  }
-  if (flagResult === "failed") {
-    return { ...NOTHING, variant: "old", fallbackMark: "flag_failed" };
-  }
-
-  return { ...NOTHING, variant: flagResult, fallbackMark: "clear" };
+  return toSplitDecision(flagResult, request.rememberedVariant);
 };

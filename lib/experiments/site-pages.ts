@@ -48,24 +48,6 @@ export const findSitePage = (pathname: string): SitePage | null =>
     ? null
     : (PATTERNS.find(({ pattern }) => pattern.test(pathname))?.page ?? null);
 
-/**
- * The pages that post a form (a server action) to their own address, each with
- * the name of the cookie that remembers which version of it was served.
- */
-const SHOWN_COOKIE_NAMES: Partial<Record<SitePage, string>> = {
-  "/login": "gipiti_shown_login",
-  "/register": "gipiti_shown_register",
-  "/forgot-password": "gipiti_shown_forgot",
-  "/reset-password": "gipiti_shown_reset",
-};
-
-/** That cookie's name for a path, or null for a page without forms. */
-export const findShownCookieName = (pathname: string): string | null => {
-  const page = findSitePage(pathname);
-
-  return (page && SHOWN_COOKIE_NAMES[page]) ?? null;
-};
-
 /** Whether the address has a new version to switch to. */
 export const isReadySitePage = (pathname: string): boolean => {
   const page = findSitePage(pathname);
@@ -80,8 +62,17 @@ export const isSiteV2Path = (pathname: string): boolean =>
 export const toSiteV2Path = (pathname: string): string =>
   pathname === "/" ? SITE_V2_PREFIX : `${SITE_V2_PREFIX}${pathname}`;
 
+/**
+ * A path a browser would read as another host (`//evil.example`) keeps one
+ * leading slash.
+ */
+const LEADING_SLASHES = /^[/\\]{2,}/;
+
 /** The public address of a path, which may be an internal one. */
 export const toPublicPath = (pathname: string): string =>
   isSiteV2Path(pathname)
-    ? pathname.slice(SITE_V2_PREFIX.length) || "/"
+    ? (pathname.slice(SITE_V2_PREFIX.length) || "/").replace(
+        LEADING_SLASHES,
+        "/"
+      )
     : pathname;

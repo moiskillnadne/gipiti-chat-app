@@ -26,12 +26,14 @@ import {
   SITE_FALLBACK_COOKIE_NAME,
   SITE_FALLBACK_MAX_AGE_SECONDS,
   SITE_FORCED_COOKIE_NAME,
+  SITE_POSTED_COOKIE_NAME,
   SITE_PREVIEW_COOKIE_NAME,
   SITE_PREVIEW_MAX_AGE_SECONDS,
   SITE_QUERY_PARAMETER,
+  SITE_SPLIT_COOKIE_NAME,
+  SITE_SPLIT_MAX_AGE_SECONDS,
 } from "./lib/experiments/site-experiment";
 import {
-  findShownCookieName,
   findSitePage,
   isSiteV2Path,
   toSiteV2Path,
@@ -295,28 +297,26 @@ const applyFallbackMark = (
 };
 
 /**
- * Remembers which version of a page with a form was served, so that what it
- * posts is answered by the same one. A session cookie, per page: a prefetch of
- * another page must not change it.
+ * Remembers what the flag answered, for a failed read to repeat. Written on
+ * every page load, which renews it, and whenever the answer changed.
  */
-const withShownVersion = (
+const withSplitAnswer = (
   request: NextRequest,
-  variant: SiteDecision["variant"],
+  answer: SiteDecision["answer"],
   response: NextResponse
 ): NextResponse => {
-  const name = findShownCookieName(request.nextUrl.pathname);
   if (
-    request.method !== "GET" ||
-    name === null ||
-    variant === null ||
-    request.cookies.get(name)?.value === variant
+    answer === null ||
+    (!isPageNavigation(request) &&
+      request.cookies.get(SITE_SPLIT_COOKIE_NAME)?.value === answer)
   ) {
     return response;
   }
 
   response.cookies.set({
-    name,
-    value: variant,
+    name: SITE_SPLIT_COOKIE_NAME,
+    value: answer,
+    maxAge: SITE_SPLIT_MAX_AGE_SECONDS,
     path: "/",
     httpOnly: true,
     sameSite: "lax",
@@ -374,18 +374,20 @@ const answerSitePage = async (
     isPageLoad: isPageNavigation(request),
     postedFrom:
       request.method === "POST"
-        ? request.cookies.get(findShownCookieName(pathname) ?? "")?.value
+        ? request.cookies.get(SITE_POSTED_COOKIE_NAME)?.value
         : undefined,
+    rememberedVariant: request.cookies.get(SITE_SPLIT_COOKIE_NAME)?.value,
   };
   const isSplit =
     visitor.id !== null &&
     needsSiteFlag(siteRequest) &&
     !isCrawler(request.headers.get("user-agent"));
-  const { variant, cookie, redirect, fallbackMark } = resolveSiteVariant({
-    ...siteRequest,
-    flagResult:
-      isSplit && visitor.id ? await evaluateLandingFlag(visitor.id) : null,
-  });
+  const { variant, cookie, redirect, fallbackMark, answer } =
+    resolveSiteVariant({
+      ...siteRequest,
+      flagResult:
+        isSplit && visitor.id ? await evaluateLandingFlag(visitor.id) : null,
+    });
 
   if (redirect) {
     return applyPreviewCookie(cookie, redirectWithinSite(request, redirect));
@@ -394,9 +396,9 @@ const answerSitePage = async (
   const url = new URL(toSiteV2Path(pathname), request.url);
   url.search = request.nextUrl.search;
 
-  return withShownVersion(
+  return withSplitAnswer(
     request,
-    variant,
+    answer,
     applyFallbackMark(
       request,
       fallbackMark,

@@ -7,6 +7,7 @@ import type { SiteVariant } from "@/lib/experiments/site-experiment";
 import { isReadySitePage, toPublicPath } from "@/lib/experiments/site-pages";
 
 import { Exposure } from "./exposure";
+import { FormVersion } from "./form-version";
 import { Guards } from "./guards";
 
 type SiteExperimentProps = {
@@ -33,6 +34,7 @@ export function SiteExperiment({
     <>
       <Exposure key={`exposure:${path}`} variant={variant} />
       <Guards key={`guards:${path}`} />
+      <FormVersion variant={variant} />
     </>
   );
 }
