@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { getCurrentVariant } from "@/client/shared/experiments/current-variant";
 import { maskInviteCode } from "@/core/analytics/mask-invite-code";
 import { getClientDiagnostics, truncateStack } from "@/lib/client-diagnostics";
 import { clientLog } from "@/lib/client-logger";
@@ -13,6 +14,7 @@ export function ErrorLogger() {
         line: event.lineno,
         col: event.colno,
         pathname: maskInviteCode(window.location.pathname),
+        landingVariant: getCurrentVariant(),
         stack:
           event.error instanceof Error
             ? truncateStack(event.error.stack)
@@ -28,6 +30,7 @@ export function ErrorLogger() {
             ? event.reason.message
             : String(event.reason),
         pathname: maskInviteCode(window.location.pathname),
+        landingVariant: getCurrentVariant(),
         ...getClientDiagnostics(),
       });
     };

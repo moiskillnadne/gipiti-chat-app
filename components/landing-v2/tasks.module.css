@@ -1,0 +1,429 @@
+/* On a wide screen the text sits beside or under its visual; on a phone each
+   task is one grey card: title, visual result, action. */
+
+.contract {
+  display: grid;
+  grid-template-columns: minmax(0, 0.72fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 64px;
+  margin-top: 56px;
+}
+
+.contract h3,
+.card h3 {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+
+.contractText p,
+.description {
+  margin-top: 10px;
+  color: var(--ink-2);
+  font-size: 18px;
+}
+
+.go {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-top: 8px;
+}
+
+.go > span {
+  color: var(--ink-3);
+  font-size: 15px;
+}
+
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+  gap: 20px;
+  height: 470px;
+  overflow: hidden;
+  border-radius: 28px;
+  padding: 32px 32px 0;
+  background: var(--paper-2);
+}
+
+.sheet {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  border-radius: 12px 12px 0 0;
+  padding: 26px 22px;
+  background: var(--card-bg);
+  box-shadow: 0 14px 34px -22px rgba(20, 22, 26, 0.35);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.sheetGroup {
+  display: grid;
+  gap: 12px;
+}
+
+.sheet i {
+  display: block;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--paper-3);
+}
+
+.sheet b {
+  margin: 0 -8px;
+  border-radius: 7px;
+  padding: 6px 8px;
+  background: var(--citrus-soft);
+  font-weight: 500;
+}
+
+.reply {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.replyBubble {
+  align-self: flex-end;
+  border-radius: 20px 20px 6px 20px;
+  padding: 12px 18px;
+  background: var(--card-bg);
+  font-size: 15px;
+}
+
+.reply ul {
+  display: grid;
+  gap: 12px;
+}
+
+.reply li b {
+  display: block;
+  font-weight: 600;
+}
+
+.digest {
+  display: none;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 24px;
+  margin-top: 88px;
+}
+
+.reversed {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  margin-top: 80px;
+}
+
+.frame {
+  position: relative;
+  height: 440px;
+  overflow: hidden;
+  border-radius: 26px;
+  background: var(--paper-2);
+}
+
+.cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card h3 {
+  margin-top: 22px;
+}
+
+.textFrame {
+  display: flex;
+  height: 350px;
+  flex-direction: column;
+  gap: 16px;
+  padding: 30px;
+}
+
+.bubble {
+  max-width: 88%;
+  align-self: flex-end;
+  border-radius: 20px 20px 6px 20px;
+  padding: 12px 18px;
+  background: var(--card-bg);
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.answer {
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+.answer p + p {
+  margin-top: 10px;
+}
+
+.checklist {
+  display: none;
+}
+
+.sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.sources span {
+  border-radius: 999px;
+  padding: 8px 14px;
+  background: var(--card-bg);
+  font-size: 14px;
+}
+
+.inset {
+  position: absolute;
+  bottom: 18px;
+  left: 18px;
+  width: 128px;
+  border-radius: 14px;
+  padding: 6px;
+  background: var(--card-bg);
+  box-shadow: 0 14px 34px -18px rgba(20, 22, 26, 0.5);
+  font-size: 13px;
+  text-align: center;
+}
+
+.inset img {
+  width: 100%;
+  height: 104px;
+  margin-bottom: 4px;
+  border-radius: 9px;
+  object-fit: cover;
+}
+
+@media (max-width: 1000px) {
+  .contract {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .frame {
+    height: 320px;
+  }
+
+  .textFrame {
+    height: auto;
+    min-height: 350px;
+  }
+
+  .go {
+    flex-wrap: wrap;
+    gap: 0 20px;
+  }
+}
+
+@media (max-width: 760px) {
+  .lead {
+    display: none;
+  }
+
+  .contract,
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    border-radius: 26px;
+    padding: 24px 20px 14px;
+    background: var(--paper-2);
+  }
+
+  .contract {
+    align-items: stretch;
+    margin-top: 28px;
+  }
+
+  .contractText {
+    display: contents;
+  }
+
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    margin-top: 18px;
+  }
+
+  .contract h3,
+  .card h3 {
+    order: 0;
+    margin: 0;
+    font-size: 24px;
+  }
+
+  .contractText p,
+  .description {
+    display: none;
+  }
+
+  .desk,
+  .frame {
+    order: 1;
+  }
+
+  .go {
+    order: 2;
+    justify-content: space-between;
+    margin: 0;
+  }
+
+  .go > span {
+    font-size: 14px;
+  }
+
+  .desk {
+    display: block;
+    height: auto;
+    overflow: visible;
+    padding: 0;
+    background: none;
+  }
+
+  .sheet,
+  .reply {
+    display: none;
+  }
+
+  .digest {
+    display: grid;
+    gap: 14px;
+    border-radius: 16px;
+    padding: 20px 18px;
+    background: var(--card-bg);
+    font-size: 16px;
+    line-height: 1.3;
+  }
+
+  .digest li {
+    display: flex;
+    gap: 12px;
+    margin: 0 -6px;
+    border-radius: 10px;
+    padding: 11px 12px;
+    background: var(--citrus-soft);
+  }
+
+  .digest li b {
+    font-weight: 600;
+  }
+
+  .digest li.blank {
+    height: 7px;
+    margin: 0;
+    border-radius: 4px;
+    padding: 0;
+    background: var(--paper-3);
+  }
+
+  .digest li.blank:nth-child(3) {
+    width: 86%;
+  }
+
+  .digest li.blank:nth-child(5) {
+    width: 94%;
+  }
+
+  .digest li.blank:last-child {
+    width: 58%;
+  }
+
+  .frame {
+    height: 260px;
+    border-radius: 18px;
+  }
+
+  .frame .cover {
+    object-position: 50% 0;
+  }
+
+  .textFrame {
+    height: auto;
+    min-height: 0;
+    gap: 16px;
+    border-radius: 0;
+    padding: 0;
+    background: none;
+  }
+
+  .bubble {
+    padding: 14px 18px;
+  }
+
+  .fading {
+    max-height: 104px;
+    overflow: hidden;
+    mask-image: linear-gradient(#000 40%, transparent);
+  }
+
+  .fading p + p,
+  .answer .fullAnswer {
+    display: none;
+  }
+
+  .checklist {
+    display: grid;
+    gap: 12px;
+    line-height: 1.3;
+  }
+
+  .answer .fullAnswer + p {
+    margin-top: 0;
+  }
+
+  .checklist li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .checklist li::before {
+    content: "";
+    width: 24px;
+    height: 24px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--citrus);
+  }
+
+  .checklist li::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 9px;
+    width: 5px;
+    height: 10px;
+    margin-top: -7px;
+    border: solid var(--ink);
+    border-width: 0 2.4px 2.4px 0;
+    transform: rotate(45deg);
+  }
+
+  .sources {
+    margin-top: 4px;
+  }
+
+  .inset {
+    bottom: 12px;
+    left: 12px;
+    width: 98px;
+  }
+
+  .inset img {
+    height: 78px;
+  }
+}

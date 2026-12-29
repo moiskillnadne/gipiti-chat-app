@@ -594,6 +594,35 @@ test.describe("The model of a chat", () => {
     await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue("");
   });
 
+  test("a chat opened by a model switch takes no home page draft", async ({
+    page,
+  }) => {
+    const firstModel = requireModel(FIRST_MODEL);
+    const secondModel = requireModel(SECOND_MODEL);
+    const chatId = await seedChat(userId, answeredBy([firstModel.id]));
+    await openChat(page, `/chat/${chatId}`);
+    // A draft left over from the home page, for a video model.
+    await page.evaluate(() => {
+      window.sessionStorage.setItem(
+        "landing-draft",
+        JSON.stringify({
+          text: "черновик с главной",
+          modelId: "kling-4.5",
+          savedAt: Date.now(),
+        })
+      );
+    });
+
+    await openSelector(page);
+    await openAllModels(page);
+    await page.getByTestId(`model-option-${secondModel.id}`).click();
+
+    await expect(page).toHaveURL(NEW_CHAT_URL_REGEX);
+    await expect(page).not.toHaveURL(new RegExp(chatId));
+    await expectTriggerModel(page, secondModel);
+    await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue("");
+  });
+
   test("a model picked in another tab does not change a chat that has its own", async ({
     context,
     page,

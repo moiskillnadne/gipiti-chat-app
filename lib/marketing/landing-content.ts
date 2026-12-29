@@ -42,6 +42,8 @@ export type HomeBenefit = {
 };
 
 export type HomeFaqItem = {
+  /** Stable across wording changes: the `question` prop of `faq_opened`. */
+  id: string;
   question: string;
   answer: string;
 };
@@ -228,33 +230,40 @@ export const pricingFeatures: string[] = [
 
 export const homeFaqItems: HomeFaqItem[] = [
   {
+    id: "what_is_gipiti",
     question: "Что такое GIPITI (Джипити)?",
     answer:
       "GIPITI (Джипити, Гипити) — это российская платформа-агрегатор нейросетей. В одном чате доступны лучшие AI-модели: ChatGPT, Gemini, Claude и Grok, а также генерация изображений, видео и кода. Доступно из России, оплата в рублях.",
   },
   {
+    id: "free_start",
     question: "Нужно ли платить, чтобы начать?",
     answer: `Нет. Новым пользователям мы дарим ${NEW_USER_BONUS_UP_TO_RU} на баланс: ${NEW_USER_BONUS_BREAKDOWN_RU}. Этого достаточно, чтобы попробовать все функции платформы. Когда подаренный баланс закончится, оформите подписку: она зачисляет ${SUBSCRIPTION_PRICE_RU} на баланс каждый месяц.`,
   },
   {
+    id: "payment",
     question: "Какие платежные средства вы принимаете?",
     answer:
       "Мы принимаем оплату банковскими картами Visa, MasterCard и МИР. Все платежи обрабатываются через безопасный шлюз.",
   },
   {
+    id: "cancel_subscription",
     question: "Могу ли я отменить подписку?",
     answer:
       "Да, вы можете отменить подписку в любой момент в личном кабинете. Отмена вступает в силу по окончании текущего оплаченного периода.",
   },
   {
+    id: "after_cancel",
     question: "Что будет если я отменю подписку?",
     answer: SUBSCRIPTION_CANCELLATION_RU,
   },
   {
+    id: "subscription_contents",
     question: "Что входит в подписку?",
     answer: `Подписка включает доступ ко всем 70+ AI-моделям от 18 провайдеров (OpenAI, Google, Anthropic, xAI, Meta, DeepSeek, Alibaba, Moonshot AI, Mistral AI, Z.ai, MiniMax, Xiaomi, Perplexity, Microsoft, Kling AI, ByteDance, BFL, Recraft), генерацию изображений и видео, генерацию кода, анализ документов, поиск в интернете и режим рассуждений. Каждый месяц на ваш баланс зачисляется ${SUBSCRIPTION_PRICE_RU} для всех функций.`,
   },
   {
+    id: "balance_usage",
     question: "Как расходуется баланс?",
     answer: `Каждый запрос оплачивается с баланса по факту: цена зависит от модели и объёма запроса и ответа. Сначала тратится остаток подписки, затем пополнения и бонусы. Остаток подписки сгорает при продлении, когда на баланс зачисляются новые ${SUBSCRIPTION_PRICE_RU}. ${TOPUP_STORAGE_RU} В личном кабинете видно каждое списание.`,
   },

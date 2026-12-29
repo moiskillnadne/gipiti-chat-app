@@ -12,8 +12,11 @@ const validSamples = {
     experiment: "new_landing",
     variant: "new",
     isForced: false,
+    isFallback: false,
   },
   section_viewed: { page: "home", section: "pricing" },
+  page_speed_measured: { lcpMs: 1400, inpMs: 80, cls: 0.01 },
+  page_error_occurred: { kind: "error" },
   page_engaged: {
     viewId: "3f0c1b7e-7c0a-4a52-9d1b-1d2a3b4c5d6e",
     scrollPercent: 75,

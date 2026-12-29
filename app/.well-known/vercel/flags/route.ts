@@ -4,6 +4,7 @@ import {
   INTEGRATION_FLAGS,
   isApiKeysEnabled,
   isChatQuestionsEnabled,
+  isNewLandingEnabled,
   isReferralProgramEnabled,
   isSignupEnabled,
   isTopupAltPaymentsEnabled,
@@ -13,6 +14,7 @@ export const GET = createFlagsDiscoveryEndpoint(async () =>
   getProviderData({
     isApiKeysEnabled,
     isChatQuestionsEnabled,
+    isNewLandingEnabled,
     isReferralProgramEnabled,
     isSignupEnabled,
     isTopupAltPaymentsEnabled,

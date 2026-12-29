@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -6,53 +6,28 @@ import { analyticsEventSchemas } from "@/core/analytics/events";
 import { user } from "@/server/db/schema";
 import { TEST_URLS, TIMEOUTS } from "../fixtures";
 import { LoginPage } from "../pages/auth";
+import {
+  installAnalyticsLog,
+  type LoggedEntry,
+  readAnalyticsLog,
+} from "./helpers/analytics-log";
 
 const CHAT_URL_REGEX = /\/chat/;
 const CHAT_API_URL = "**/api/chat";
 const INPUT_TEST_ID = "multimodal-input";
-const ANALYTICS_STORAGE_KEY = "__gipitiAnalyticsE2e";
 const SIGNUP_CTA_SELECTOR = 'a[href="/register"]';
 
 const REGISTERED_EMAIL = `analytics-${Date.now()}@example.com`;
 const REGISTERED_PASSWORD = "TestPassword123!";
 
-type LoggedEntry = {
-  type: "track" | "page" | "identify";
-  name?: string;
-  props?: unknown;
-  path?: string;
-};
-
-/**
- * The debug sink pushes into `window.__gipitiAnalytics`, which a full page
- * load empties. The array is rebuilt from `sessionStorage` on every load and
- * written back on each push, so the log of the whole scenario survives.
- */
-const installAnalyticsLog = async (page: Page): Promise<void> => {
-  await page.addInitScript((storageKey: string) => {
-    const log: unknown[] = JSON.parse(
-      window.sessionStorage.getItem(storageKey) ?? "[]"
-    );
-    const push = log.push.bind(log);
-    log.push = (...entries: unknown[]): number => {
-      const length = push(...entries);
-      window.sessionStorage.setItem(storageKey, JSON.stringify(log));
-      return length;
-    };
-    (window as unknown as { __gipitiAnalytics: unknown[] }).__gipitiAnalytics =
-      log;
-  }, ANALYTICS_STORAGE_KEY);
-};
-
-const readAnalyticsLog = (page: Page): Promise<LoggedEntry[]> =>
-  page.evaluate(
-    (storageKey: string) =>
-      JSON.parse(window.sessionStorage.getItem(storageKey) ?? "[]"),
-    ANALYTICS_STORAGE_KEY
-  );
-
-// How far and how long pages were read depends on timing, not on the funnel.
-const PASSIVE_EVENTS = new Set(["page_engaged", "section_viewed"]);
+// Not steps of the funnel: how pages were read depends on timing, and the
+// home page's exposure belongs to the A/B test.
+const PASSIVE_EVENTS = new Set([
+  "experiment_viewed",
+  "page_engaged",
+  "page_speed_measured",
+  "section_viewed",
+]);
 
 const getFunnelEntries = (log: LoggedEntry[]): LoggedEntry[] =>
   log.filter(
