@@ -71,7 +71,12 @@ const deletedCookiesOf = (response: Response): string[] =>
     .filter((cookie) => cookie.includes("Max-Age=0"))
     .map((cookie) => cookie.split("=")[0]);
 
+// A failed flag read is not retried for 10 s: every test starts long after.
+let now = Date.now();
+
 beforeEach(() => {
+  now += 60_000;
+  vi.spyOn(Date, "now").mockReturnValue(now);
   vi.clearAllMocks();
   vi.mocked(getToken).mockResolvedValue(sessionToken as SessionToken);
   vi.mocked(isSessionVersionCurrent).mockResolvedValue(true);

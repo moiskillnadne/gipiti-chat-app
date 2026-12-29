@@ -1,4 +1,4 @@
-import { createVercelAdapter, vercelAdapter } from "@flags-sdk/vercel";
+import { createVercelAdapter } from "@flags-sdk/vercel";
 import { createClient } from "@vercel/flags-core";
 
 /**
@@ -13,19 +13,9 @@ export const FLAG_STREAM_INIT_TIMEOUT_MS = 600;
  * The experiment's flag has a client of its own, so that the other flags keep
  * the library's timing.
  */
-const createAdapterFactory = (): typeof vercelAdapter => {
-  try {
-    return createVercelAdapter(
-      // Unset (local runs, the build): the library falls back to OIDC.
-      createClient(process.env.FLAGS || undefined, {
-        stream: { initTimeoutMs: FLAG_STREAM_INIT_TIMEOUT_MS },
-      })
-    );
-  } catch (error) {
-    // A malformed `FLAGS` must not take down every other flag at import.
-    console.error("[landing] could not make the flags client:", error);
-    return vercelAdapter;
-  }
-};
-
-export const landingFlagAdapter = createAdapterFactory();
+export const landingFlagAdapter = createVercelAdapter(
+  // Unset (local runs, the build): the library falls back to OIDC.
+  createClient(process.env.FLAGS || undefined, {
+    stream: { initTimeoutMs: FLAG_STREAM_INIT_TIMEOUT_MS },
+  })
+);

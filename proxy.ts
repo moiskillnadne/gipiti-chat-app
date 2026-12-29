@@ -432,12 +432,15 @@ const routeRequest = async (
   }
 
   if (pathname.startsWith("/register")) {
-    if (await isSignupEnabled()) {
+    // Both flags at once: a slow one does not add to the other. The version is
+    // used only when the sign-up is open.
+    const [isSignupOpen, answer] = await Promise.all([
+      isSignupEnabled(),
       // Signed in or not: the session is not read here.
-      return withDeviceCookie(
-        request,
-        await answerSitePage(request, visitor, false)
-      );
+      answerSitePage(request, visitor, false),
+    ]);
+    if (isSignupOpen) {
+      return withDeviceCookie(request, answer);
     }
     // A preview link to a closed sign-up still starts the preview, on `/login`.
     const loginUrl = new URL("/login", request.url);
