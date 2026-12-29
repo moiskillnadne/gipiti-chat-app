@@ -3,3 +3,17 @@
 declare module "next/dist/compiled/path-to-regexp" {
   export function pathToRegexp(path: string): RegExp;
 }
+
+// The `web-vitals` build Next ships and ships no types for. Only what the home
+// pages use.
+declare module "next/dist/compiled/web-vitals" {
+  type Metric = { name: string; value: number };
+  type Observe = (
+    onReport: (metric: Metric) => void,
+    options?: { reportAllChanges?: boolean }
+  ) => void;
+
+  export const onCLS: Observe;
+  export const onINP: Observe;
+  export const onLCP: Observe;
+}

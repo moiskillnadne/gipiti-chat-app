@@ -25,6 +25,7 @@ const REGISTERED_PASSWORD = "TestPassword123!";
 const PASSIVE_EVENTS = new Set([
   "experiment_viewed",
   "page_engaged",
+  "page_speed_measured",
   "section_viewed",
 ]);
 

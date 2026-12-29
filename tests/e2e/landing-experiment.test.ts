@@ -17,6 +17,7 @@ const FILE_PROMPT_REGEX = /нет ли здесь лишнего$/;
 const NEW_HEADING = "Все нейросети";
 const PICKED_MODEL_REGEX = /sonnet 5\.6/i;
 const OWN_PROMPT = "Сверь мою смету на ванную с рыночными ценами";
+const SHOW_SIDEBAR_LABEL = "Показать боковую панель";
 const REGISTER_PASSWORD = "TestPassword123!";
 const registeredEmails: string[] = [];
 
@@ -110,6 +111,10 @@ test.describe("Home page experiment", () => {
     expect(trackedAs(log, "signup_completed")[0]?.context?.experiments).toEqual(
       { landing_v2: "new" }
     );
+    // Sent when the visitor left the home page for sign-up.
+    const [speed] = trackedAs(log, "page_speed_measured");
+    expect(speed?.props).toMatchObject({ lcpMs: expect.any(Number) });
+    expect(speed?.context?.experiments).toEqual({ landing_v2: "new" });
     expect(JSON.stringify(log)).not.toContain(OWN_PROMPT);
   });
 
@@ -138,6 +143,8 @@ test.describe("Home page experiment", () => {
       page: "home",
       question: "payment",
     });
+    const [speed] = trackedAs(log, "page_speed_measured");
+    expect(speed?.context?.experiments).toEqual({ landing_v2: "old" });
     await expect(page.getByTestId("multimodal-input")).toHaveValue("");
   });
 
@@ -173,6 +180,18 @@ test.describe("Home page experiment", () => {
     await page.goto("/?landing=new");
     await expect(page).toHaveURL("/");
     expect(await isNewPage(page)).toBe(true);
+
+    // The app's own way to `/` still ends in a new chat.
+    await page.goto("/?landing=new");
+    await page.goto(TEST_URLS.chat);
+    const toggle = page.getByTestId("sidebar-toggle-button").first();
+    await expect(toggle).toBeVisible();
+    if ((await toggle.getAttribute("aria-label")) === SHOW_SIDEBAR_LABEL) {
+      await toggle.click();
+    }
+    await page.getByRole("button", { name: "Новый чат" }).first().click();
+    await expect(page.getByTestId("multimodal-input")).toBeVisible();
+    await expect(page).toHaveURL(CHAT_URL_REGEX);
 
     await page.goto("/?landing=auto");
     await expect(page).toHaveURL(CHAT_URL_REGEX);

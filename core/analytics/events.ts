@@ -26,10 +26,21 @@ export const analyticsEventSchemas = {
     experiment: identifier,
     variant: identifier,
     isForced: z.boolean(),
-    // Served because the flag failed: left out of the test, but counted.
+    // Not chosen by the split: left out of the test, but counted.
     isFallback: z.boolean(),
+    fallbackReason: z.enum(["flag_failed", "not_asked"]).optional(),
   }),
   section_viewed: z.strictObject({ page: identifier, section: identifier }),
+  // The home pages' guards: how fast they were, and whether they broke.
+  page_speed_measured: z.strictObject({
+    lcpMs: z.number().int().nonnegative().optional(),
+    inpMs: z.number().int().nonnegative().optional(),
+    cls: z.number().nonnegative().optional(),
+  }),
+  // Never the message: it may hold anything.
+  page_error_occurred: z.strictObject({
+    kind: z.enum(["error", "rejection"]),
+  }),
   // Sent again as the values grow: a report takes the maximum per `viewId`.
   page_engaged: z.strictObject({
     viewId: z.uuid(),

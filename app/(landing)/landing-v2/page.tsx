@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 
 import { SectionViews } from "@/components/analytics/section-views";
 import { LandingExposure } from "@/components/experiments/landing-exposure";
+import { LandingGuards } from "@/components/experiments/landing-guards";
 import { DevelopersLine } from "@/components/landing-v2/developers-line";
 import { FaqSection } from "@/components/landing-v2/faq-section";
 import { FinalSection } from "@/components/landing-v2/final-section";
@@ -75,6 +76,7 @@ export default async function LandingV2Page(): Promise<ReactElement> {
       </div>
       <SectionViews page="home_v2" />
       <LandingExposure variant="new" />
+      <LandingGuards />
     </>
   );
 }
