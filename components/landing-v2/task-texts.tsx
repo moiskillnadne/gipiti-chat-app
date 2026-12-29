@@ -9,6 +9,9 @@ import shared from "./shared.module.css";
 import { TaskFooter } from "./task-footer";
 import styles from "./tasks.module.css";
 
+const lowerFirst = (text: string): string =>
+  text.charAt(0).toLowerCase() + text.slice(1);
+
 export const LetterTask = (): ReactElement => {
   const { letter } = landingV2TasksSection;
   const example = landingV2Examples.tasks.letter;
@@ -46,8 +49,12 @@ export const SearchTask = (): ReactElement => {
             <li key={item}>{item}</li>
           ))}
         </ul>
-        <div className={`${styles.answer} ${styles.fullAnswer}`}>
-          <p>{example.answer}</p>
+        <div className={styles.answer}>
+          {/* Phones show the list above instead of this sentence of it. */}
+          <p className={styles.fullAnswer}>{`${example.checklist
+            .map((item, index) => (index === 0 ? item : lowerFirst(item)))
+            .join(", ")}.`}</p>
+          <p>{example.note}</p>
         </div>
         <div className={styles.sources}>
           {example.sources.map((source) => (
@@ -57,15 +64,7 @@ export const SearchTask = (): ReactElement => {
       </div>
       <h3>{search.title}</h3>
       <p className={styles.description}>{search.text}</p>
-      <TaskFooter
-        example={search.repeat}
-        model={
-          <>
-            {search.modelLabel}
-            <span className={shared.desktopOnly}>{search.modelLabelTail}</span>
-          </>
-        }
-      />
+      <TaskFooter example={search.repeat} />
     </div>
   );
 };
