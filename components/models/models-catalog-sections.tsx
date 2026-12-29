@@ -4,7 +4,7 @@ import {
   catalogSections,
   getModelsByCategory,
 } from "@/lib/marketing/models-catalog";
-
+import { modelsCatalogContent } from "@/lib/marketing/models-page-content";
 import { ModelCard } from "./model-card";
 
 export const ModelsCatalogSections = () => (
@@ -12,6 +12,7 @@ export const ModelsCatalogSections = () => (
     {catalogSections.map((section) => (
       <section
         className="scroll-mt-24 pt-14 pb-2"
+        data-section={`catalog_${section.id}`}
         id={section.id}
         key={section.id}
       >
@@ -26,7 +27,8 @@ export const ModelsCatalogSections = () => (
             className="flex-none pb-0.5 font-medium text-indigo-300 text-sm transition-colors hover:text-indigo-200"
             href={`/models/${section.slug}`}
           >
-            Все модели раздела <span aria-hidden="true">→</span>
+            {modelsCatalogContent.allInSection}{" "}
+            <span aria-hidden="true">→</span>
           </Link>
         </div>
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">

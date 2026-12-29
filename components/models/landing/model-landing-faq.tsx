@@ -4,16 +4,18 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 
+import { track } from "@/client/shared/analytics/analytics";
 import {
   FadeIn,
   staggerContainer,
   staggerItem,
 } from "@/components/landing/fade-in";
+import { toFaqQuestionId } from "@/lib/experiments/analytics-page-id";
 import type {
   LandingFaqItem,
   ModelLandingAccent,
 } from "@/lib/marketing/model-landings/types";
-
+import { modelLandingContent } from "@/lib/marketing/models-page-content";
 import { accentClasses } from "./accent-styles";
 
 type ModelLandingFaqProps = {
@@ -78,15 +80,18 @@ export const ModelLandingFaq = ({
   const openBorderClass = accentClasses[accent].faqOpenBorder;
 
   const handleToggle = (index: number) => {
+    if (openIndex !== index) {
+      track("faq_opened", { page: "model", question: toFaqQuestionId(index) });
+    }
     setOpenIndex(openIndex === index ? null : index);
   };
 
   return (
-    <section className="px-4 py-16">
+    <section className="px-4 py-16" data-section="faq">
       <div className="mx-auto max-w-3xl">
         <FadeIn>
           <h2 className="mb-11 text-center font-bold text-3xl text-white tracking-tight md:text-[34px]">
-            Вопросы о {modelName}
+            {modelLandingContent.faqTitle(modelName)}
           </h2>
         </FadeIn>
 

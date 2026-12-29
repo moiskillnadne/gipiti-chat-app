@@ -6,7 +6,7 @@ import { getTranslations } from "@/lib/i18n/translate";
 import { ARTICLE_COMPONENTS } from "./article-components";
 import { buildArticleTree, listElements } from "./article-tree";
 import type { ArticleElementData, ImageSize } from "./element-data";
-import { highlightCode } from "./highlight-code";
+import { type CodeTheme, highlightCode } from "./highlight-code";
 import { ALLOWED_IMAGE_PREFIXES, resolveAllowedUrl } from "./url-rules";
 
 const LANGUAGE_CLASS = /language-([^\s]+)/;
@@ -16,7 +16,12 @@ export type ResolveImageSize = (src: string) => Promise<ImageSize | null>;
 type RenderOptions = {
   /** Absent in the author preview: the browser has no access to the files. */
   resolveImageSize?: ResolveImageSize;
+  codeTheme?: CodeTheme;
+  /** Gives the `h2` headings the addresses `listArticleHeadings` returns. */
+  hasHeadingIds?: boolean;
 };
+
+export type ArticleHeading = { id: string; text: string };
 
 const setData = (element: Element, data: ArticleElementData): void => {
   element.data = { ...element.data, ...data };
@@ -33,7 +38,26 @@ const readText = (element: Element): string =>
     })
     .join("");
 
-const prepareCodeBlock = async (pre: Element): Promise<void> => {
+const assignHeadingIds = (tree: Root): ArticleHeading[] =>
+  listElements(tree)
+    .filter((element) => element.tagName === "h2")
+    .map((element, index) => {
+      const id = `s${index + 1}`;
+      element.properties.id = id;
+
+      return { id, text: readText(element) };
+    });
+
+/** The sections of an article, for its table of contents. */
+export const listArticleHeadings = async (
+  markdown: string
+): Promise<ArticleHeading[]> =>
+  assignHeadingIds(await buildArticleTree(markdown));
+
+const prepareCodeBlock = async (
+  pre: Element,
+  codeTheme: CodeTheme | undefined
+): Promise<void> => {
   const code = pre.children.find(
     (child): child is Element =>
       child.type === "element" && child.tagName === "code"
@@ -52,7 +76,7 @@ const prepareCodeBlock = async (pre: Element): Promise<void> => {
     codeBlock: {
       code: source,
       language,
-      highlightedHtml: await highlightCode(source, language),
+      highlightedHtml: await highlightCode(source, language, codeTheme),
       downloadLabel: t("download"),
       copyLabel: t("copy"),
     },
@@ -74,12 +98,16 @@ const prepareImage = async (
 // Everything asynchronous happens here: the conversion to React is not.
 const prepareTree = async (
   tree: Root,
-  { resolveImageSize }: RenderOptions
+  { resolveImageSize, codeTheme, hasHeadingIds }: RenderOptions
 ): Promise<void> => {
+  if (hasHeadingIds) {
+    assignHeadingIds(tree);
+  }
+
   await Promise.all(
     listElements(tree).map(async (element) => {
       if (element.tagName === "pre") {
-        await prepareCodeBlock(element);
+        await prepareCodeBlock(element, codeTheme);
       } else if (element.tagName === "img" && resolveImageSize) {
         await prepareImage(element, resolveImageSize);
       }

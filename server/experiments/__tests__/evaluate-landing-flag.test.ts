@@ -51,7 +51,9 @@ describe("evaluateLandingFlag", () => {
     const evaluate = await loadEvaluate();
 
     // Act
-    const answers = [await evaluate("a"), await evaluate("b")];
+    const first = await evaluate("a");
+    await vi.advanceTimersByTimeAsync(10_000);
+    const answers = [first, await evaluate("b")];
 
     // Assert
     expect(answers).toEqual(["failed", "failed"]);
@@ -74,5 +76,29 @@ describe("evaluateLandingFlag", () => {
     // Assert
     await expect(answer).resolves.toBe("failed");
     expect(console.error).toHaveBeenCalledOnce();
+  });
+
+  it("answers `failed` without asking for 10 s after a failure", async () => {
+    // Arrange
+    run.mockReturnValueOnce(
+      new Promise(() => {
+        // Never answers.
+      })
+    );
+    run.mockResolvedValue(true);
+    const evaluate = await loadEvaluate();
+    const first = evaluate("a");
+    await vi.advanceTimersByTimeAsync(1000);
+    await first;
+
+    // Act: no timer has to move for the answer.
+    await vi.advanceTimersByTimeAsync(9999);
+    const during = await evaluate("b");
+    await vi.advanceTimersByTimeAsync(1);
+    const after = await evaluate("c");
+
+    // Assert
+    expect([during, after]).toEqual(["failed", "new"]);
+    expect(run).toHaveBeenCalledTimes(2);
   });
 });

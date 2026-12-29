@@ -14,7 +14,7 @@ export function ErrorLogger() {
         line: event.lineno,
         col: event.colno,
         pathname: maskInviteCode(window.location.pathname),
-        landingVariant: getCurrentVariant(),
+        siteVariant: getCurrentVariant(),
         stack:
           event.error instanceof Error
             ? truncateStack(event.error.stack)
@@ -30,7 +30,7 @@ export function ErrorLogger() {
             ? event.reason.message
             : String(event.reason),
         pathname: maskInviteCode(window.location.pathname),
-        landingVariant: getCurrentVariant(),
+        siteVariant: getCurrentVariant(),
         ...getClientDiagnostics(),
       });
     };

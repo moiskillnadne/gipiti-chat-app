@@ -20,7 +20,11 @@ export const RelatedPosts = ({
   }
 
   return (
-    <section aria-labelledby="related-posts-heading" className="related">
+    <section
+      aria-labelledby="related-posts-heading"
+      className="related"
+      data-section="related"
+    >
       <h2 id="related-posts-heading">{heading}</h2>
       <ul className="related-list">
         {posts.map(({ slug, frontmatter, readingTimeMinutes }) => (

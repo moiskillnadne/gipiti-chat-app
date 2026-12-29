@@ -1,7 +1,11 @@
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { type ResolveImageSize, renderArticle } from "../render-article";
+import {
+  listArticleHeadings,
+  type ResolveImageSize,
+  renderArticle,
+} from "../render-article";
 
 const DANGEROUS_MARKUP = /<script|<iframe|onerror|alert\(/;
 
@@ -183,5 +187,50 @@ describe("renderArticle: what an article shows", () => {
 
     // Assert
     expect(html).toContain('src="/images/other.png"');
+  });
+});
+
+describe("renderArticle: the options of the new public site", () => {
+  it("gives the h2 headings the addresses the contents list uses", async () => {
+    // Arrange
+    const markdown = "## Первый **раздел**\n\n### Часть\n\n## Второй";
+
+    // Act
+    const headings = await listArticleHeadings(markdown);
+    const html = renderToStaticMarkup(
+      createElement(
+        Fragment,
+        null,
+        await renderArticle(markdown, { hasHeadingIds: true })
+      )
+    );
+
+    // Assert
+    expect(headings).toEqual([
+      { id: "s1", text: "Первый раздел" },
+      { id: "s2", text: "Второй" },
+    ]);
+    expect(html).toContain('id="s1"');
+    expect(html).toContain('id="s2"');
+    expect(html).not.toContain('id="s3"');
+  });
+
+  it("highlights code with the theme it is asked for", async () => {
+    // Arrange
+    const markdown = "```bash\nexport A=1\n```";
+
+    // Act
+    const dark = await render(markdown);
+    const light = renderToStaticMarkup(
+      createElement(
+        Fragment,
+        null,
+        await renderArticle(markdown, { codeTheme: "github-light-default" })
+      )
+    );
+
+    // Assert
+    expect(dark).toContain("github-dark");
+    expect(light).toContain("github-light-default");
   });
 });

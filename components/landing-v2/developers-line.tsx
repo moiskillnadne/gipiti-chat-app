@@ -2,9 +2,9 @@ import Link from "next/link";
 import type { ReactElement } from "react";
 
 import { providerLogos } from "@/components/icons/logos";
+import shared from "@/components/site-v2/shared.module.css";
 import { landingV2Developers } from "@/lib/marketing/landing-v2-content";
 import styles from "./sections.module.css";
-import shared from "./shared.module.css";
 
 export const DevelopersLine = (): ReactElement => (
   <section

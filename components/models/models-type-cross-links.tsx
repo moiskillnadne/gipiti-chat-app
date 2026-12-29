@@ -6,16 +6,17 @@ import {
   getModelsByCategory,
   pluralizeModels,
 } from "@/lib/marketing/models-catalog";
+import { modelsCatalogContent } from "@/lib/marketing/models-page-content";
 
 export const ModelsTypeCrossLinks = ({
   currentCategory,
 }: {
   currentCategory: CatalogCategory;
 }) => (
-  <section className="px-4 pt-10 pb-4">
+  <section className="px-4 pt-10 pb-4" data-section="related">
     <div className="mx-auto max-w-6xl">
       <h2 className="mb-6 font-bold text-[27px] text-white tracking-tight">
-        Другие разделы каталога
+        {modelsCatalogContent.otherSections}
       </h2>
       <div className="flex flex-wrap gap-3">
         {catalogSections

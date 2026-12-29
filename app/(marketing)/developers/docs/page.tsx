@@ -20,18 +20,16 @@ import {
 } from "@/lib/api-docs/public-api-limits";
 import { API_TURN_SLOT_LIMIT, RUB_MINOR_UNITS } from "@/lib/billing/constants";
 import { IS_DEVELOPERS_SECTION_ENABLED } from "@/lib/marketing/developers-config";
-import {
-  developersDocsMetadata,
-  developersMetadata,
-  FEATURED_PRICE_MODEL_IDS,
-} from "@/lib/marketing/developers-content";
-import { buildBreadcrumbJsonLd } from "@/lib/marketing/developers-json-ld";
+import { FEATURED_PRICE_MODEL_IDS } from "@/lib/marketing/developers-content";
 import { pickSampleModelId } from "@/lib/marketing/developers-prices";
 import { toJsonLdString } from "@/lib/marketing/json-ld";
-import { DEFAULT_OG_IMAGE } from "@/lib/seo/open-graph";
 import { getPublicApiBaseUrl } from "@/server/modules/api-keys/get-public-api-base-url";
 import { MAX_ACTIVE_API_KEYS } from "@/server/modules/api-keys/policy";
 
+import {
+  docsBreadcrumbJsonLd,
+  docsMetadata,
+} from "../_lib/developers-page-meta";
 import { loadPublicPrices } from "../_lib/load-public-prices";
 import developersStyles from "../developers.module.css";
 import { DocsPublicHeader } from "./_components/docs-public-header";
@@ -40,28 +38,7 @@ import { UnsupportedCard } from "./_components/unsupported-card";
 export const dynamic = "force-static";
 export const revalidate = 3600;
 
-const canonicalUrl = `https://gipiti.ru${developersDocsMetadata.path}`;
-
-export const metadata: Metadata = {
-  title: { absolute: developersDocsMetadata.title },
-  description: developersDocsMetadata.description,
-  alternates: { canonical: canonicalUrl },
-  openGraph: {
-    type: "website",
-    title: developersDocsMetadata.title,
-    description: developersDocsMetadata.description,
-    url: canonicalUrl,
-    images: [DEFAULT_OG_IMAGE],
-  },
-};
-
-const breadcrumbJsonLd = buildBreadcrumbJsonLd([
-  { name: developersMetadata.breadcrumbName, path: developersMetadata.path },
-  {
-    name: developersDocsMetadata.breadcrumbName,
-    path: developersDocsMetadata.path,
-  },
-]);
+export const metadata: Metadata = docsMetadata;
 
 export default async function DevelopersDocsPage() {
   if (!IS_DEVELOPERS_SECTION_ENABLED) {
@@ -79,7 +56,9 @@ export default async function DevelopersDocsPage() {
     <>
       <script
         // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD for SEO
-        dangerouslySetInnerHTML={{ __html: toJsonLdString(breadcrumbJsonLd) }}
+        dangerouslySetInnerHTML={{
+          __html: toJsonLdString(docsBreadcrumbJsonLd),
+        }}
         type="application/ld+json"
       />
 

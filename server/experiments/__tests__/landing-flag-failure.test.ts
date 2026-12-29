@@ -5,6 +5,7 @@ import { isNewLandingEnabled } from "@/server/flags";
 // The real flags library; only the adapter's lookup is replaced.
 const decide = vi.hoisted(() => vi.fn());
 vi.mock("@flags-sdk/vercel", () => ({
+  createVercelAdapter: () => () => ({ decide }),
   vercelAdapter: () => ({ decide }),
 }));
 

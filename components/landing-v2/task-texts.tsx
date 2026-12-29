@@ -1,11 +1,9 @@
 import type { ReactElement } from "react";
-
+import shared from "@/components/site-v2/shared.module.css";
 import {
   landingV2Examples,
   landingV2TasksSection,
 } from "@/lib/marketing/landing-v2-content";
-
-import shared from "./shared.module.css";
 import { TaskFooter } from "./task-footer";
 import styles from "./tasks.module.css";
 

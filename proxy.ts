@@ -17,21 +17,27 @@ import {
   REFERRAL_COOKIE_NAME,
 } from "./lib/auth/referral-cookie";
 import {
-  LANDING_FALLBACK_COOKIE_NAME,
-  LANDING_FALLBACK_MAX_AGE_SECONDS,
-  LANDING_FORCED_COOKIE_NAME,
-  LANDING_PATH,
-  LANDING_PREVIEW_COOKIE_NAME,
-  LANDING_PREVIEW_MAX_AGE_SECONDS,
-  LANDING_QUERY_PARAMETER,
-  LANDING_V2_PATH,
-} from "./lib/experiments/landing-experiment";
+  needsSiteFlag,
+  resolveSiteVariant,
+  type SiteDecision,
+  type SiteRequest,
+} from "./lib/experiments/resolve-site-variant";
 import {
-  type LandingDecision,
-  type LandingRequest,
-  needsLandingFlag,
-  resolveLandingVariant,
-} from "./lib/experiments/resolve-landing-variant";
+  SITE_FALLBACK_COOKIE_NAME,
+  SITE_FALLBACK_MAX_AGE_SECONDS,
+  SITE_FORCED_COOKIE_NAME,
+  SITE_POSTED_COOKIE_NAME,
+  SITE_PREVIEW_COOKIE_NAME,
+  SITE_PREVIEW_MAX_AGE_SECONDS,
+  SITE_QUERY_PARAMETER,
+  SITE_SPLIT_COOKIE_NAME,
+  SITE_SPLIT_MAX_AGE_SECONDS,
+} from "./lib/experiments/site-experiment";
+import {
+  findSitePage,
+  isSiteV2Path,
+  toSiteV2Path,
+} from "./lib/experiments/site-pages";
 import { isDevelopmentEnvironment } from "./server/env";
 import { evaluateLandingFlag } from "./server/experiments/evaluate-landing-flag";
 import { isCrawler } from "./server/experiments/is-crawler";
@@ -192,7 +198,7 @@ type Visitor = { id: string | null; isNew: boolean };
 
 /**
  * A browser without a valid anonymous id gets a new one on a page load. It is
- * made before the request is routed, so that the home page's split sees the
+ * made before the request is routed, so that the split sees the
  * same id on the first visit as on the next.
  */
 const identifyVisitor = (request: NextRequest): Visitor => {
@@ -233,7 +239,7 @@ const withAnonymousIdCookie = (
 
 /** Sets or clears the preview cookie and its script-readable twin. */
 const applyPreviewCookie = (
-  command: LandingDecision["cookie"],
+  command: SiteDecision["cookie"],
   response: NextResponse
 ): NextResponse => {
   if (!command) {
@@ -241,7 +247,7 @@ const applyPreviewCookie = (
   }
   const isCleared = command.action === "clear";
   const attributes = {
-    maxAge: isCleared ? 0 : LANDING_PREVIEW_MAX_AGE_SECONDS,
+    maxAge: isCleared ? 0 : SITE_PREVIEW_MAX_AGE_SECONDS,
     path: "/",
     sameSite: "lax" as const,
     secure: !isDevelopmentEnvironment,
@@ -249,13 +255,13 @@ const applyPreviewCookie = (
 
   response.cookies.set({
     ...attributes,
-    name: LANDING_PREVIEW_COOKIE_NAME,
+    name: SITE_PREVIEW_COOKIE_NAME,
     value: isCleared ? "" : command.value,
     httpOnly: true,
   });
   response.cookies.set({
     ...attributes,
-    name: LANDING_FORCED_COOKIE_NAME,
+    name: SITE_FORCED_COOKIE_NAME,
     value: isCleared ? "" : "1",
     httpOnly: false,
   });
@@ -269,21 +275,18 @@ const applyPreviewCookie = (
  */
 const applyFallbackMark = (
   request: NextRequest,
-  mark: LandingDecision["fallbackMark"],
+  mark: SiteDecision["fallbackMark"],
   response: NextResponse
 ): NextResponse => {
   const isCleared = mark === "clear";
-  if (
-    !mark ||
-    (isCleared && !request.cookies.has(LANDING_FALLBACK_COOKIE_NAME))
-  ) {
+  if (!mark || (isCleared && !request.cookies.has(SITE_FALLBACK_COOKIE_NAME))) {
     return response;
   }
 
   response.cookies.set({
-    name: LANDING_FALLBACK_COOKIE_NAME,
+    name: SITE_FALLBACK_COOKIE_NAME,
     value: isCleared ? "" : mark,
-    maxAge: isCleared ? 0 : LANDING_FALLBACK_MAX_AGE_SECONDS,
+    maxAge: isCleared ? 0 : SITE_FALLBACK_MAX_AGE_SECONDS,
     path: "/",
     httpOnly: false,
     sameSite: "lax",
@@ -293,18 +296,50 @@ const applyFallbackMark = (
   return response;
 };
 
-/** To `/` or `/chat`, keeping the query but for the preview parameter. */
-const redirectFromLanding = (
+/**
+ * Remembers what the flag answered, for a failed read to repeat. Written on
+ * every page load, which renews it, and whenever the answer changed.
+ */
+const withSplitAnswer = (
   request: NextRequest,
-  target: "/" | "/chat"
+  answer: SiteDecision["answer"],
+  response: NextResponse
+): NextResponse => {
+  if (
+    answer === null ||
+    (!isPageNavigation(request) &&
+      request.cookies.get(SITE_SPLIT_COOKIE_NAME)?.value === answer)
+  ) {
+    return response;
+  }
+
+  response.cookies.set({
+    name: SITE_SPLIT_COOKIE_NAME,
+    value: answer,
+    maxAge: SITE_SPLIT_MAX_AGE_SECONDS,
+    path: "/",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: !isDevelopmentEnvironment,
+  });
+
+  return response;
+};
+
+/**
+ * To another page, keeping the query unless it goes to the chat. The preview
+ * parameter is dropped when it was the command; on an internal address it still
+ * has to reach the public one.
+ */
+const redirectWithinSite = (
+  request: NextRequest,
+  target: string
 ): NextResponse => {
   const url = new URL(target, request.url);
-  if (target === LANDING_PATH) {
+  if (target !== "/chat") {
     url.search = request.nextUrl.search;
-    // On `/` the parameter was the command; on the new page's own address it
-    // still has to reach `/`.
-    if (request.nextUrl.pathname === LANDING_PATH) {
-      url.searchParams.delete(LANDING_QUERY_PARAMETER);
+    if (request.nextUrl.pathname === target) {
+      url.searchParams.delete(SITE_QUERY_PARAMETER);
     }
   }
 
@@ -312,50 +347,63 @@ const redirectFromLanding = (
 };
 
 /**
- * Answers `/` (and the new page's own address): which home page, or where to
- * go instead. Every GET is treated alike, so that the client router's fetches
- * and prefetches get the same variant as a full load; Next strips the headers
- * that would tell them apart anyway. Both pages stay static.
+ * Answers a public page of the test (and the internal addresses of the new
+ * ones): which version, or where to go instead. Every method and every GET is
+ * treated alike, so that the client router's fetches and prefetches get the
+ * same version as a full load; Next strips the headers that would tell them
+ * apart anyway. A form posted by a page gets the version of that page. Every
+ * other path passes through.
  */
-const answerLanding = async (
+const answerSitePage = async (
   request: NextRequest,
   visitor: Visitor,
   hasSession: boolean
 ): Promise<NextResponse> => {
   const { pathname, searchParams } = request.nextUrl;
-  const landingRequest: LandingRequest = {
+  if (findSitePage(pathname) === null && !isSiteV2Path(pathname)) {
+    return NextResponse.next();
+  }
+
+  const siteRequest: SiteRequest = {
     path: pathname,
     // A form or a HEAD probe is not a preview command.
     landingQuery:
-      request.method === "GET"
-        ? searchParams.get(LANDING_QUERY_PARAMETER)
-        : null,
-    previewCookie: request.cookies.get(LANDING_PREVIEW_COOKIE_NAME)?.value,
+      request.method === "GET" ? searchParams.get(SITE_QUERY_PARAMETER) : null,
+    previewCookie: request.cookies.get(SITE_PREVIEW_COOKIE_NAME)?.value,
     hasSession,
     isPageLoad: isPageNavigation(request),
+    postedFrom:
+      request.method === "POST"
+        ? request.cookies.get(SITE_POSTED_COOKIE_NAME)?.value
+        : undefined,
+    rememberedVariant: request.cookies.get(SITE_SPLIT_COOKIE_NAME)?.value,
   };
   const isSplit =
-    request.method === "GET" &&
     visitor.id !== null &&
-    needsLandingFlag(landingRequest) &&
+    needsSiteFlag(siteRequest) &&
     !isCrawler(request.headers.get("user-agent"));
-  const { variant, cookie, redirect, fallbackMark } = resolveLandingVariant({
-    ...landingRequest,
-    flagResult:
-      isSplit && visitor.id ? await evaluateLandingFlag(visitor.id) : null,
-  });
+  const { variant, cookie, redirect, fallbackMark, answer } =
+    resolveSiteVariant({
+      ...siteRequest,
+      flagResult:
+        isSplit && visitor.id ? await evaluateLandingFlag(visitor.id) : null,
+    });
 
   if (redirect) {
-    return applyPreviewCookie(cookie, redirectFromLanding(request, redirect));
+    return applyPreviewCookie(cookie, redirectWithinSite(request, redirect));
   }
 
-  const url = new URL(LANDING_V2_PATH, request.url);
+  const url = new URL(toSiteV2Path(pathname), request.url);
   url.search = request.nextUrl.search;
 
-  return applyFallbackMark(
+  return withSplitAnswer(
     request,
-    fallbackMark,
-    variant === "new" ? NextResponse.rewrite(url) : NextResponse.next()
+    answer,
+    applyFallbackMark(
+      request,
+      fallbackMark,
+      variant === "new" ? NextResponse.rewrite(url) : NextResponse.next()
+    )
   );
 };
 
@@ -384,10 +432,23 @@ const routeRequest = async (
   }
 
   if (pathname.startsWith("/register")) {
-    if (await isSignupEnabled()) {
-      return withDeviceCookie(request, NextResponse.next());
+    // Both flags at once: a slow one does not add to the other. The version is
+    // used only when the sign-up is open.
+    const [isSignupOpen, answer] = await Promise.all([
+      isSignupEnabled(),
+      // Signed in or not: the session is not read here.
+      answerSitePage(request, visitor, false),
+    ]);
+    if (isSignupOpen) {
+      return withDeviceCookie(request, answer);
     }
-    return NextResponse.redirect(new URL("/login", request.url));
+    // A preview link to a closed sign-up still starts the preview, on `/login`.
+    const loginUrl = new URL("/login", request.url);
+    const preview = request.nextUrl.searchParams.get(SITE_QUERY_PARAMETER);
+    if (preview !== null) {
+      loginUrl.searchParams.set(SITE_QUERY_PARAMETER, preview);
+    }
+    return NextResponse.redirect(loginUrl);
   }
 
   // Machine metadata endpoints (Flags Explorer discovery, Vercel Toolbar
@@ -418,10 +479,6 @@ const routeRequest = async (
       : new NextResponse(null, { status: 404 });
   }
 
-  if (pathname === LANDING_V2_PATH) {
-    return answerLanding(request, visitor, false);
-  }
-
   const isAuthRoute = AUTH_ROUTES.includes(pathname);
 
   // The session decides something only on these pages. Everywhere else the
@@ -430,7 +487,7 @@ const routeRequest = async (
     pathname === "/" || isAuthRoute || isProtectedRoute(pathname);
 
   if (!isSessionDecisive) {
-    return NextResponse.next();
+    return answerSitePage(request, visitor, false);
   }
 
   const sessionToken = await getToken({
@@ -449,12 +506,6 @@ const routeRequest = async (
   const respond = (response: NextResponse): NextResponse =>
     isSessionStale ? withoutSessionCookies(request, response) : response;
 
-  // A signed-in visitor goes from the home page to the chat, unless they are
-  // previewing one of its versions.
-  if (pathname === LANDING_PATH) {
-    return respond(await answerLanding(request, visitor, Boolean(token)));
-  }
-
   // Only real, session-gated routes bounce anonymous visitors to `/login`.
   // Public pages and unknown paths alike fall through to Next, which renders
   // them or returns a 404 — see PROTECTED_ROUTE_PATTERNS.
@@ -469,7 +520,9 @@ const routeRequest = async (
     return NextResponse.redirect(new URL("/chat", request.url));
   }
 
-  return respond(NextResponse.next());
+  // A signed-in visitor goes from the home page to the chat, unless they are
+  // previewing one of its versions.
+  return respond(await answerSitePage(request, visitor, Boolean(token)));
 };
 
 export async function proxy(request: NextRequest) {

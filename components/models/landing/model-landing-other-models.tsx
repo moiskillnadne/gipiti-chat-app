@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import type { ModelLanding } from "@/lib/marketing/model-landings/types";
-
+import { modelLandingContent } from "@/lib/marketing/models-page-content";
 import { accentClasses } from "./accent-styles";
 import { ModelLandingSectionHead } from "./model-landing-section-head";
 
@@ -13,11 +13,11 @@ export const ModelLandingOtherModels = ({
   const accent = accentClasses[landing.accent];
 
   return (
-    <section className="px-4 py-16">
+    <section className="px-4 py-16" data-section="related">
       <div className="mx-auto max-w-6xl">
         <ModelLandingSectionHead
-          sub="Все 30+ моделей доступны в одной подписке — переключайтесь в один клик"
-          title="Другие модели в GIPITI"
+          sub={modelLandingContent.otherSub}
+          title={modelLandingContent.otherTitle}
         />
         <div className="flex flex-wrap justify-center gap-3.5">
           {landing.otherModels.map((chip) => (

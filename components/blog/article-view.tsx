@@ -27,7 +27,7 @@ export const ArticleView = ({
   updatedLabel,
 }: ArticleViewProps) => {
   return (
-    <article>
+    <article data-section="article">
       <div className="article-top">
         <div className="article-head">
           <div className="head-kicker">

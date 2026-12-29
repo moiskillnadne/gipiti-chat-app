@@ -68,6 +68,31 @@ const TRANSLATOR_NAME = /^t([A-Z]\w*)?$/;
 
 /** Each entry needs a reason why no text of the user can be in it. */
 const ALLOWED = new Set<string>([
+  // The shell of the public site: static copy. The folder stays scanned,
+  // because its forms are.
+  "components/site-v2/breadcrumbs.tsx: aria-label={siteBreadcrumbs.label}",
+  "components/site-v2/mobile-menu.tsx: aria-label={landingV2Header.openMenu}",
+  "components/site-v2/mobile-menu.tsx: aria-label={landingV2Header.closeMenu}",
+  "components/site-v2/mobile-menu.tsx: aria-label={landingV2Header.navLabel}",
+  "components/site-v2/site-footer.tsx: aria-label={label}",
+  "components/site-v2/site-header.tsx: aria-label={landingV2Header.navLabel}",
+  // A picture of our own beside the sign-in forms.
+  "components/site-v2/auth/auth-media.tsx: <Image src={media.imageSrc}> without unoptimized",
+  // The public pages under /models: our own copy, model names and renders.
+  "components/site-v2/models/catalog-search.tsx: aria-label={modelsSearchContent.label}",
+  "components/site-v2/models/catalog-search.tsx: placeholder={modelsSearchContent.placeholder}",
+  "components/site-v2/models/catalog-view.tsx: aria-label={modelsCatalogContent.sectionsNavLabel}",
+  "components/site-v2/models/landing/other-models.tsx: <Image src={sample.src}> without unoptimized",
+  "components/site-v2/models/media-view.tsx: alt={sample.alt}",
+  "components/site-v2/models/media-view.tsx: <Image src={sample.src}> without unoptimized",
+  "components/site-v2/models/model-list.tsx: data-search={toSearchText(model)}",
+  // The public site's own renders, section names and headings: no user text.
+  "components/site-v2/developers/developers-details.tsx: data-section={section}",
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the source text of an expression
+  "components/site-v2/models/catalog-view.tsx: data-section={`catalog_${section.id}`}",
+  "components/site-v2/models/hover-video.tsx: alt={label}",
+  "components/site-v2/models/hover-video.tsx: <Image src={poster}> without unoptimized",
+  "components/site-v2/models/media-view.tsx: poster={sample.src}",
   // The wrappers of the text fields: their callers are checked.
   "components/elements/prompt-input.tsx: <Textarea> without ym-disable-keys",
   "components/elements/prompt-input.tsx: placeholder={placeholder}",

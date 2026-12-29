@@ -9,7 +9,7 @@ const SECONDARY_BUTTON =
   "inline-flex items-center justify-center rounded-full border border-zinc-700 px-7 py-4 font-medium text-base text-zinc-200 transition-colors hover:border-zinc-500";
 
 export const DevelopersHero = () => (
-  <section className="px-4 pt-6">
+  <section className="px-4 pt-6" data-section="hero">
     <div className="mx-auto max-w-6xl">
       <nav
         aria-label="Хлебные крошки"

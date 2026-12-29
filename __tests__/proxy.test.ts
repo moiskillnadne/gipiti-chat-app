@@ -3,7 +3,7 @@ import { getToken } from "next-auth/jwt";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { proxy } from "@/proxy";
-import { isNewLandingEnabled } from "@/server/flags";
+import { isNewLandingEnabled, isSignupEnabled } from "@/server/flags";
 import { isSessionVersionCurrent } from "@/server/modules/auth/token-version";
 
 vi.mock("next-auth/jwt", () => ({ getToken: vi.fn() }));
@@ -13,6 +13,26 @@ vi.mock("@/server/flags", () => ({
 }));
 vi.mock("@/server/modules/auth/secret", () => ({
   getAuthSecret: () => "test-auth-secret",
+}));
+// Every page of the test counts as ready: the list grows as sections land.
+vi.mock("@/lib/experiments/ready-site-pages", () => ({
+  READY_SITE_PAGES: [
+    "/",
+    "/models",
+    "/models/[slug]",
+    "/blog",
+    "/blog/[slug]",
+    "/developers",
+    "/developers/docs",
+    "/legal/offer",
+    "/legal/privacy",
+    "/legal/requisites",
+    "/legal/support",
+    "/login",
+    "/register",
+    "/forgot-password",
+    "/reset-password",
+  ],
 }));
 vi.mock("@/server/modules/auth/token-version", () => ({
   isSessionVersionCurrent: vi.fn(),
@@ -51,7 +71,12 @@ const deletedCookiesOf = (response: Response): string[] =>
     .filter((cookie) => cookie.includes("Max-Age=0"))
     .map((cookie) => cookie.split("=")[0]);
 
+// A failed flag read is not retried for 10 s: every test starts long after.
+let now = Date.now();
+
 beforeEach(() => {
+  now += 60_000;
+  vi.spyOn(Date, "now").mockReturnValue(now);
   vi.clearAllMocks();
   vi.mocked(getToken).mockResolvedValue(sessionToken as SessionToken);
   vi.mocked(isSessionVersionCurrent).mockResolvedValue(true);
@@ -384,7 +409,7 @@ describe("proxy and the home page test", () => {
     expect(flag).toHaveBeenCalledWith({
       identify: { visitor: { id: issuedId } },
     });
-    expect(rewriteTargetOf(response)).toBe("/landing-v2?utm_source=ya");
+    expect(rewriteTargetOf(response)).toBe("/site-v2?utm_source=ya");
   });
 
   it("asks with the browser's own id on a later visit", async () => {
@@ -411,7 +436,7 @@ describe("proxy and the home page test", () => {
     );
 
     // Assert
-    expect(rewriteTargetOf(response)).toBe("/landing-v2");
+    expect(rewriteTargetOf(response)).toBe("/site-v2");
   });
 
   it.each<[string, LandingRequestOptions]>([
@@ -420,7 +445,6 @@ describe("proxy and the home page test", () => {
       { userAgent: "Mozilla/5.0 (compatible; YandexBot/3.0)" },
     ],
     ["a fetch with no id", { accept: "*/*" }],
-    ["a HEAD probe", { method: "HEAD", cookie: `gipiti_aid=${ANONYMOUS_ID}` }],
   ])("marks the old page %s gets without asking", async (_label, options) => {
     // Act
     const response = await proxy(visit("/", options));
@@ -524,7 +548,7 @@ describe("proxy and the home page test", () => {
     );
 
     // Assert
-    expect(rewriteTargetOf(response)).toBe("/landing-v2");
+    expect(rewriteTargetOf(response)).toBe("/site-v2");
     expect(locationOf(response)).toBeNull();
   });
 
@@ -566,14 +590,16 @@ describe("proxy and the home page test", () => {
     const response = await proxy(visit("/", { cookie: `${SESSION_COOKIE}=x` }));
 
     // Assert
-    expect(rewriteTargetOf(response)).toBe("/landing-v2");
+    expect(rewriteTargetOf(response)).toBe("/site-v2");
     expect(deletedCookiesOf(response)).toEqual([SESSION_COOKIE]);
   });
 
   it.each([
-    ["/landing-v2", "/"],
-    ["/landing-v2?utm_source=tg", "/?utm_source=tg"],
-    ["/landing-v2?landing=new", "/?landing=new"],
+    ["/site-v2", "/"],
+    ["/site-v2?utm_source=tg", "/?utm_source=tg"],
+    ["/site-v2?landing=new", "/?landing=new"],
+    ["/site-v2/models/gpt-6", "/models/gpt-6"],
+    ["/site-v2/login", "/login"],
   ])("redirects %s to %s", async (path, location) => {
     // Act
     const response = await proxy(visit(path));
@@ -582,4 +608,223 @@ describe("proxy and the home page test", () => {
     expect(response.status).toBe(307);
     expect(locationOf(response)).toBe(location);
   });
+
+  it.each([
+    "/models",
+    "/models/gpt-6",
+    "/blog",
+    "/blog/some-post",
+    "/developers/docs",
+    "/legal/offer",
+    "/login",
+    "/register",
+    "/forgot-password",
+    "/reset-password",
+  ])("switches %s to its new version", async (path) => {
+    // Act
+    const response = await proxy(visit(`${path}?utm_source=ya`));
+
+    // Assert
+    expect(rewriteTargetOf(response)).toBe(`/site-v2${path}?utm_source=ya`);
+    expect(flag).toHaveBeenCalledOnce();
+  });
+
+  it.each(["/blog/preview", "/manage-subscription", "/i/abc", "/nothing-here"])(
+    "never switches %s",
+    async (path) => {
+      // Act
+      const response = await proxy(
+        visit(path, { cookie: "gipiti_landing=new" })
+      );
+
+      // Assert
+      expect(rewriteTargetOf(response)).toBeNull();
+      expect(flag).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["/models", "/blog/some-post", "/legal/offer"])(
+    "switches %s for a signed-in visitor without reading the session",
+    async (path) => {
+      // Act
+      const response = await proxy(
+        visit(path, { cookie: `${SESSION_COOKIE}=x` })
+      );
+
+      // Assert
+      expect(rewriteTargetOf(response)).toBe(`/site-v2${path}`);
+      expect(getToken).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["/login", "/register", "/reset-password"])(
+    "gives a form posted to %s the same version as its page",
+    async (path) => {
+      // Act
+      const response = await proxy(
+        visit(path, {
+          method: "POST",
+          accept: "text/x-component",
+          cookie: `gipiti_aid=${ANONYMOUS_ID}`,
+        })
+      );
+
+      // Assert
+      expect(flag).toHaveBeenCalledOnce();
+      expect(rewriteTargetOf(response)).toBe(`/site-v2${path}`);
+    }
+  );
+
+  it("lets a posted form through to the old page when the flag fails", async () => {
+    // Arrange
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    flag.mockRejectedValue(new Error("down"));
+
+    // Act
+    const response = await proxy(
+      visit("/login", {
+        method: "POST",
+        accept: "text/x-component",
+        cookie: `gipiti_aid=${ANONYMOUS_ID}`,
+      })
+    );
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(rewriteTargetOf(response)).toBeNull();
+    expect(locationOf(response)).toBeNull();
+  });
+
+  it("previews a page and returns to it, keeping the other parameters", async () => {
+    // Act
+    const response = await proxy(
+      visit("/login?callbackUrl=%2Fchat&landing=new")
+    );
+
+    // Assert
+    expect(locationOf(response)).toBe("/login?callbackUrl=%2Fchat");
+    expect(setCookiesOf(response, "gipiti_landing")).toMatch(
+      HTTP_ONLY_PREVIEW_PATTERN
+    );
+  });
+
+  it("keeps the device cookie on a new sign-up page", async () => {
+    // Act
+    const response = await proxy(visit("/register"));
+
+    // Assert
+    expect(rewriteTargetOf(response)).toBe("/site-v2/register");
+    expect(setCookiesOf(response, "gipiti_did")).not.toBe("");
+  });
+
+  it("keeps a preview link when the sign-up is closed", async () => {
+    // Arrange
+    vi.mocked(isSignupEnabled).mockResolvedValueOnce(false);
+
+    // Act
+    const response = await proxy(visit("/register?landing=new"));
+
+    // Assert
+    expect(locationOf(response)).toBe("/login?landing=new");
+  });
+
+  it("closes the sign-up whatever the version", async () => {
+    // Arrange
+    vi.mocked(isSignupEnabled).mockResolvedValueOnce(false);
+
+    // Act
+    const response = await proxy(visit("/register"));
+
+    // Assert
+    expect(locationOf(response)).toBe("/login");
+    expect(rewriteTargetOf(response)).toBeNull();
+  });
+
+  it.each([
+    [true, "new"],
+    [false, "old"],
+  ])(
+    "remembers for a day what the flag answered (%s)",
+    async (isNew, split) => {
+      // Arrange
+      flag.mockResolvedValue(isNew);
+
+      // Act
+      const response = await proxy(visit("/models"));
+
+      // Assert
+      const remembered = setCookiesOf(response, "gipiti_site_split");
+      expect(remembered).toContain(`gipiti_site_split=${split};`);
+      expect(remembered).toContain("Max-Age=86400");
+      expect(remembered).toContain("HttpOnly");
+    }
+  );
+
+  it.each([
+    ["new", "/site-v2/models"],
+    ["old", null],
+  ])("repeats the remembered %s when the flag fails", async (split, target) => {
+    // Arrange
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+    flag.mockRejectedValue(new Error("down"));
+
+    // Act
+    const response = await proxy(
+      visit("/models", { cookie: `gipiti_site_split=${split}` })
+    );
+
+    // Assert
+    expect(rewriteTargetOf(response)).toBe(target);
+    expect(setCookiesOf(response, "gipiti_landing_fallback")).toBe("");
+    expect(setCookiesOf(response, "gipiti_site_split")).toBe("");
+  });
+
+  it.each<[string, string, LandingRequestOptions]>([
+    [
+      "a crawler",
+      "/models",
+      { userAgent: "Mozilla/5.0 (compatible; YandexBot/3.0)" },
+    ],
+    ["a preview", "/models", { cookie: "gipiti_landing=new" }],
+    ["a preview command", "/models?landing=new", {}],
+  ])("remembers nothing from %s", async (_label, path, options) => {
+    // Act
+    const response = await proxy(visit(path, options));
+
+    // Assert
+    expect(setCookiesOf(response, "gipiti_site_split")).toBe("");
+  });
+
+  it.each([
+    ["new", "/site-v2/login"],
+    ["old", null],
+  ])(
+    "answers a form posted from the %s page with it, without asking",
+    async (postedFrom, target) => {
+      // Act
+      const response = await proxy(
+        visit("/login", {
+          method: "POST",
+          accept: "text/x-component",
+          cookie: `gipiti_aid=${ANONYMOUS_ID}; gipiti_form_version=${postedFrom}`,
+        })
+      );
+
+      // Assert
+      expect(flag).not.toHaveBeenCalled();
+      expect(rewriteTargetOf(response)).toBe(target);
+    }
+  );
+
+  it.each(["/site-v2//evil.example/x", "/site-v2///evil.example/x"])(
+    "keeps the redirect from %s on this site",
+    async (path) => {
+      // Act
+      const response = await proxy(visit(path));
+
+      // Assert
+      const location = response.headers.get("location") ?? "";
+      expect(new URL(location).origin).toBe(ORIGIN);
+    }
+  );
 });

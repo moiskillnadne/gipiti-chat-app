@@ -3,6 +3,7 @@ import type { ReadonlyHeaders } from "flags";
 import { dedupe, flag } from "flags/next";
 import { getToken } from "next-auth/jwt";
 import { isDevelopmentEnvironment } from "@/server/env";
+import { landingFlagAdapter } from "@/server/experiments/landing-flag-adapter";
 import { getAuthSecret } from "@/server/modules/auth/secret";
 import type { IntegrationProviderId } from "@/server/modules/integrations/catalog";
 
@@ -82,7 +83,7 @@ export const isReferralProgramEnabled = flag<boolean, UserEntities>({
   adapter: vercelAdapter(),
 });
 
-// The A/B test of the home page, split by `visitor.id`. It has no `identify`:
+// The A/B test of the public site, split by `visitor.id`. It has no `identify`:
 // the proxy passes the entities with `.run`
 // (`server/experiments/evaluate-landing-flag.ts`).
 //
@@ -91,12 +92,12 @@ export const isReferralProgramEnabled = flag<boolean, UserEntities>({
 // from "old". The evaluator serves the old page for both.
 export const isNewLandingEnabled = flag<boolean, LandingEntities>({
   key: "isNewLandingEnabled",
-  description: "Serves the new home page at /",
+  description: "Serves the new public site",
   options: [
     { value: false, label: "Old page" },
     { value: true, label: "New page" },
   ],
-  adapter: vercelAdapter(),
+  adapter: landingFlagAdapter(),
 });
 
 export const isChatQuestionsEnabled = flag<boolean, UserEntities>({

@@ -3,7 +3,10 @@ import { TrackedLink } from "@/components/analytics/tracked-link";
 
 import { landingPricingLink } from "@/lib/marketing/landing-nav-links";
 import type { ModelLanding } from "@/lib/marketing/model-landings/types";
-
+import {
+  modelLandingContent,
+  modelsCrumb,
+} from "@/lib/marketing/models-page-content";
 import { accentClasses } from "./accent-styles";
 import { ModelLandingChatMockup } from "./model-landing-chat-mockup";
 import { ModelLandingMediaMockup } from "./model-landing-media-mockup";
@@ -15,7 +18,7 @@ export const ModelLandingHero = ({ landing }: { landing: ModelLanding }) => {
   const accent = accentClasses[landing.accent];
 
   return (
-    <section className="px-4 pt-6">
+    <section className="px-4 pt-6" data-section="hero">
       <div className="mx-auto max-w-6xl">
         <nav
           aria-label="Хлебные крошки"
@@ -32,7 +35,7 @@ export const ModelLandingHero = ({ landing }: { landing: ModelLanding }) => {
             className="text-zinc-400 transition-colors hover:text-white"
             href="/models"
           >
-            Модели
+            {modelsCrumb}
           </Link>
           <span>/</span>
           <b className="font-medium text-zinc-200">{landing.name}</b>
@@ -86,7 +89,7 @@ export const ModelLandingHero = ({ landing }: { landing: ModelLanding }) => {
                 ))}
               </div>
               <span className="text-[13px] text-zinc-500">
-                Более 500 пользователей уже используют GIPITI
+                {modelLandingContent.proof}
               </span>
             </div>
           </div>

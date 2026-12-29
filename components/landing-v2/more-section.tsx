@@ -1,10 +1,8 @@
 import Image from "next/image";
 import type { ReactElement } from "react";
-
+import shared from "@/components/site-v2/shared.module.css";
 import { landingV2More } from "@/lib/marketing/landing-v2-content";
-
 import styles from "./more.module.css";
-import shared from "./shared.module.css";
 import { VoiceBars } from "./voice-bars";
 
 const PHOTO_SIZES = "(max-width: 760px) calc(100vw - 64px), 520px";

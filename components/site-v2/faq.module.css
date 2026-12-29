@@ -1,0 +1,61 @@
+/* ---- questions ---- */
+
+.faq {
+  display: grid;
+  grid-template-columns: minmax(0, 0.5fr) minmax(0, 1fr);
+  align-content: start;
+  gap: 56px;
+}
+
+.list details {
+  border-top: 1px solid var(--rule);
+}
+
+.list details:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.list summary {
+  display: flex;
+  min-height: 68px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  font-size: 20px;
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+
+.list summary::-webkit-details-marker {
+  display: none;
+}
+
+.list summary svg {
+  flex: none;
+  transition: transform 0.3s var(--ease-canon);
+}
+
+.list details[open] summary svg {
+  transform: rotate(45deg);
+}
+
+.list details p {
+  max-width: 760px;
+  padding-bottom: 24px;
+  color: var(--ink-2);
+}
+
+@media (max-width: 1000px) {
+  .faq {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+
+@media (max-width: 760px) {
+  .list summary {
+    min-height: 56px;
+    font-size: 17px;
+  }
+}

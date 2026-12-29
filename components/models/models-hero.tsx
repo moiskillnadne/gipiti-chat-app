@@ -5,10 +5,13 @@ import {
   landingRegisterLink,
 } from "@/lib/marketing/landing-nav-links";
 
-import { catalogModelCountFloor } from "@/lib/marketing/models-catalog";
+import {
+  modelsCatalogContent,
+  modelsCrumb,
+} from "@/lib/marketing/models-page-content";
 
 export const ModelsHero = () => (
-  <section className="px-4 pt-6">
+  <section className="px-4 pt-6" data-section="hero">
     <div className="mx-auto max-w-6xl">
       <nav
         aria-label="Хлебные крошки"
@@ -21,24 +24,22 @@ export const ModelsHero = () => (
           Главная
         </Link>
         <span>/</span>
-        <b className="font-medium text-zinc-200">Модели</b>
+        <b className="font-medium text-zinc-200">{modelsCrumb}</b>
       </nav>
 
       <div className="pt-12">
         <div className="inline-flex items-center gap-2 rounded-full border border-indigo-500/35 bg-indigo-500/10 px-4 py-2 text-indigo-300 text-sm">
-          ✦ {catalogModelCountFloor}+ моделей в одной подписке
+          ✦ {modelsCatalogContent.badge}
         </div>
         <h1 className="mt-5 mb-5 max-w-3xl font-bold text-4xl text-white leading-[1.14] tracking-tight md:text-5xl lg:text-[54px]">
-          <span>Все нейросети —</span>
+          <span>{modelsCatalogContent.h1Top}</span>
           <br />
           <span className="bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">
-            в одном чате на русском
+            {modelsCatalogContent.h1Gradient}
           </span>
         </h1>
         <p className="mb-8 max-w-2xl text-lg text-zinc-400 leading-relaxed">
-          GPT, Claude, Gemini, Grok и модели генерации изображений и видео — без
-          VPN, с оплатой российскими картами. Переключайтесь между моделями в
-          один клик.
+          {modelsCatalogContent.lead}
         </p>
         <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center">
           <TrackedLink
