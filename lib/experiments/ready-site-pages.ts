@@ -10,6 +10,8 @@ export const READY_SITE_PAGES: readonly SitePage[] = [
   // Home
   "/",
   // Models: /models, /models/[slug]
+  "/models",
+  "/models/[slug]",
   // Blog: /blog, /blog/[slug]
   // Developers: /developers, /developers/docs
   // Legal: /legal/offer, /legal/privacy, /legal/requisites, /legal/support

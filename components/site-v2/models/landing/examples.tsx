@@ -1,0 +1,52 @@
+import type { ReactElement } from "react";
+
+import shared from "@/components/site-v2/shared.module.css";
+import { sectionCopy } from "@/lib/marketing/model-landings/shared";
+import type {
+  LandingAudienceCard,
+  ModelLanding,
+} from "@/lib/marketing/model-landings/types";
+import { modelLandingContent } from "@/lib/marketing/models-page-content";
+
+import { Emphasis } from "../emphasis";
+import { MediaView } from "../media-view";
+import styles from "./landing.module.css";
+
+const EXAMPLE_SIZES = "(min-width: 1001px) 370px, 100vw";
+
+/** A render where the model has one, else the exchange it stands for. */
+const Example = ({ card }: { card: LandingAudienceCard }): ReactElement => (
+  <article className={styles.example}>
+    <h3>{card.title}</h3>
+    <p>{card.text}</p>
+    <div className={styles.exchange}>
+      <p className={styles.asked}>{card.userMessage}</p>
+      {card.sample ? (
+        <div className={styles.render}>
+          <MediaView sample={card.sample} sizes={EXAMPLE_SIZES} />
+        </div>
+      ) : null}
+      <p className={styles.replied}>
+        <Emphasis text={card.aiReply} />
+      </p>
+    </div>
+  </article>
+);
+
+export const Examples = ({
+  landing,
+}: {
+  landing: ModelLanding;
+}): ReactElement => (
+  <section className={`${shared.wrap} ${shared.section}`}>
+    <h2 className={shared.heading}>
+      {modelLandingContent.audienceTitle(landing.name)}
+    </h2>
+    <p className={shared.lead}>{sectionCopy[landing.kind].audienceSub}</p>
+    <div className={styles.examples}>
+      {landing.audience.map((card) => (
+        <Example card={card} key={card.title} />
+      ))}
+    </div>
+  </section>
+);

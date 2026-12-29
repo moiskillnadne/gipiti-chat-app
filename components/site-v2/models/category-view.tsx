@@ -1,0 +1,115 @@
+import Link from "next/link";
+import type { ReactElement } from "react";
+
+import { Breadcrumbs } from "@/components/site-v2/breadcrumbs";
+import { CtaBand } from "@/components/site-v2/cta-band";
+import { PageHeading, SectionHeading } from "@/components/site-v2/headings";
+import shared from "@/components/site-v2/shared.module.css";
+import { SitePage } from "@/components/site-v2/site-page";
+import { landingRegisterLink } from "@/lib/marketing/landing-nav-links";
+import {
+  type CatalogSection,
+  catalogSections,
+  getModelsByCategory,
+  pluralizeModels,
+} from "@/lib/marketing/models-catalog";
+import {
+  buildSectionBreadcrumbJsonLd,
+  buildSectionModelsJsonLd,
+} from "@/lib/marketing/models-json-ld";
+import {
+  modelsCatalogContent,
+  modelsCrumb,
+  modelsCtaContent,
+} from "@/lib/marketing/models-page-content";
+
+import styles from "./catalog.module.css";
+import { HeroActions } from "./hero-actions";
+import { JsonLdScripts } from "./json-ld-scripts";
+import { ModelRows } from "./model-list";
+import { Showcase } from "./showcase";
+
+const OtherSections = ({
+  current,
+}: {
+  current: CatalogSection["id"];
+}): ReactElement => (
+  <section className={`${shared.wrap} ${shared.section}`}>
+    <SectionHeading title={modelsCatalogContent.otherSections} />
+    <ul className={styles.others}>
+      {catalogSections
+        .filter((section) => section.id !== current)
+        .map((section) => (
+          <li key={section.id}>
+            <Link href={`/models/${section.slug}`} prefetch={false}>
+              <h3>{section.heading}</h3>
+              <span>
+                {pluralizeModels(getModelsByCategory(section.id).length)}
+              </span>
+            </Link>
+          </li>
+        ))}
+    </ul>
+  </section>
+);
+
+export const CategoryView = ({
+  section,
+}: {
+  section: CatalogSection;
+}): ReactElement => {
+  const models = getModelsByCategory(section.id);
+
+  return (
+    <>
+      <JsonLdScripts
+        items={[
+          buildSectionBreadcrumbJsonLd(section),
+          buildSectionModelsJsonLd(section),
+        ]}
+      />
+      <SitePage>
+        <Breadcrumbs
+          items={[
+            { label: modelsCrumb, href: "/models" },
+            { label: section.categoryLabel },
+          ]}
+        />
+        <div className={shared.wrap}>
+          <p className={styles.badge}>
+            {modelsCatalogContent.sectionBadge(models.length)}
+          </p>
+          <PageHeading
+            isUnderBreadcrumbs
+            lead={section.typePage.sub}
+            title={
+              <>
+                <span>{section.typePage.h1Top}</span>
+                <br />
+                <span>{section.typePage.h1Gradient}</span>
+              </>
+            }
+          />
+          <HeroActions placement="models_type_hero" />
+        </div>
+        <Showcase models={models} />
+        <section className={`${shared.wrap} ${shared.section}`}>
+          <SectionHeading title={section.heading} />
+          <ModelRows initial={12} models={models} />
+        </section>
+        <OtherSections current={section.id} />
+        <div className={`${shared.wrap} ${styles.end}`}>
+          <CtaBand
+            action={{
+              label: landingRegisterLink.label,
+              placement: "models_cta",
+            }}
+            lead={modelsCtaContent.lead}
+            note={modelsCtaContent.note}
+            title={modelsCtaContent.title}
+          />
+        </div>
+      </SitePage>
+    </>
+  );
+};

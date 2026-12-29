@@ -1,0 +1,221 @@
+/* ---- examples ---- */
+
+.examples {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 40px;
+}
+
+.example {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border-radius: 28px;
+  padding: 26px 22px 22px;
+  background: var(--paper-2);
+  overflow-wrap: anywhere;
+}
+
+.example h3 {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.example > p {
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: 16px;
+}
+
+.exchange {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+  border-radius: 18px;
+  padding: 14px;
+  background: var(--card-bg);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.asked {
+  color: var(--ink-2);
+}
+
+.replied {
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--citrus-soft);
+}
+
+/* The whole render is shown, whatever its shape. */
+.render {
+  position: relative;
+  height: 300px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--paper-2);
+}
+
+.render img,
+.render video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* ---- what it does ---- */
+
+.benefits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 64px;
+  margin-top: 36px;
+}
+
+.benefits li {
+  border-top: 1px solid var(--rule);
+  padding: 22px 0;
+}
+
+.benefits h3,
+.steps h3 {
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.benefits p,
+.steps p {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 16px;
+}
+
+/* ---- steps ---- */
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 32px;
+  margin-top: 36px;
+}
+
+.steps span {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  margin-bottom: 14px;
+  border-radius: 50%;
+  background: var(--citrus-soft);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* ---- other models ---- */
+
+.others {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 48px;
+  margin-top: 32px;
+}
+
+.others li {
+  border-top: 1px solid var(--rule);
+}
+
+.others a {
+  display: flex;
+  min-height: 82px;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+}
+
+.others img {
+  width: 92px;
+  height: 58px;
+  flex: none;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.others b {
+  display: block;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.others small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 15px;
+}
+
+.others a:hover b {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 1000px) {
+  .examples {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .benefits,
+  .others {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .examples {
+    gap: 14px;
+    margin-top: 24px;
+  }
+
+  .example {
+    border-radius: 24px;
+    padding: 22px 16px 16px;
+  }
+
+  .render {
+    height: 260px;
+  }
+
+  .benefits {
+    margin-top: 24px;
+  }
+
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    margin-top: 24px;
+  }
+
+  .steps li {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    column-gap: 14px;
+    align-content: start;
+  }
+
+  .steps span {
+    grid-row: span 2;
+    margin: 0;
+  }
+}
