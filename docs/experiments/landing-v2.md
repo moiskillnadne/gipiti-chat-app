@@ -67,8 +67,8 @@ This counts exposures, so a failed read whose page never ran its scripts is not
 in it; the server log line `[landing] the flag could not be read` shows that
 failures happen, once per instance.
 
-A flag that does not exist yet is a failed read too: until it is created, every
-home page view is marked.
+A flag that does not exist is a failed read too. `isNewLandingEnabled` exists
+and is off in every environment, so reads answer "old".
 
 ## Preview
 
@@ -94,11 +94,9 @@ Adding a user id to the flag's targets in the dashboard has **no effect on
 **Run them only after the owner's explicit yes.** All use
 `--project gipiti-chat-app --scope riabkov-team`.
 
-Once, before the start:
+Once, before the start (the flag itself already exists):
 
 ```bash
-# The flag, off everywhere (skip if it already exists).
-vercel flags create isNewLandingEnabled --default-variant false --project gipiti-chat-app --scope riabkov-team
 # The entity the split buckets by.
 vercel flags entities create visitor --attribute id:string --project gipiti-chat-app --scope riabkov-team
 ```
@@ -125,6 +123,21 @@ vercel flags targeting enable isNewLandingEnabled --environment production --pro
 ```
 
 Give everyone the new page: the `set` command with `--variant true`.
+
+## Speed, measured 2026-12-29
+
+Production build on a developer machine, `/?landing=old` against `new`, 390 px,
+4x slower CPU, 1.6 Mbit/s, 150 ms latency, cache off, five runs each, medians:
+
+| | old | new |
+|---|---|---|
+| LCP | 1.37 s (the heading) | 2.11 s (the picture in the app window) |
+| CLS | 0.000 | 0.000 |
+| Transferred | 1200 kB | 539 kB |
+
+The proxy: a warm flag read adds about 0.1 ms to `/`. The first read of a fresh
+server took 255 to 452 ms, near the 500 ms cap, so a cold start in production
+may answer some first visitors with a marked fallback: watch the share above.
 
 ## How the test is read
 
