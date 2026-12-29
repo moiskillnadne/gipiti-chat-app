@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 
 import { db } from "@/server/db/connection";
 import { type SignInAttempt, user, userIdentity } from "@/server/db/schema";
+import { notifyServiceLinked } from "@/server/modules/auth/external/notify-service-linked";
 import {
   findIdentityOwner,
   insertIdentity,
@@ -32,40 +33,54 @@ export const linkService = async ({
   email: string | null;
 }): Promise<LinkServiceResult> => {
   const { userId, accountTokenVersion } = attempt;
+  /** Set only when this call added the identity. */
+  let noticeTo: string | null = null;
 
-  return await db.transaction(async (tx): Promise<LinkServiceResult> => {
-    const [account] = userId
-      ? await tx
-          .select({ id: user.id, tokenVersion: user.tokenVersion })
-          .from(user)
-          .where(eq(user.id, userId))
-          .for("no key update")
-      : [];
-    if (!account || account.tokenVersion !== accountTokenVersion) {
-      return { status: "link_failed", code: "unavailable" };
-    }
+  const result = await db.transaction(
+    async (tx): Promise<LinkServiceResult> => {
+      const [account] = userId
+        ? await tx
+            .select({
+              id: user.id,
+              email: user.email,
+              tokenVersion: user.tokenVersion,
+            })
+            .from(user)
+            .where(eq(user.id, userId))
+            .for("no key update")
+        : [];
+      if (!account || account.tokenVersion !== accountTokenVersion) {
+        return { status: "link_failed", code: "unavailable" };
+      }
 
-    await lockServiceAccount(tx, key);
-    const owner = await findIdentityOwner(key, tx);
-    if (owner) {
-      return owner.userId === account.id
-        ? { status: "linked" }
-        : { status: "link_failed", code: "taken" };
-    }
-    const [other] = await tx
-      .select({ id: userIdentity.id })
-      .from(userIdentity)
-      .where(
-        and(
-          eq(userIdentity.userId, account.id),
-          eq(userIdentity.provider, key.provider)
-        )
-      );
-    if (other) {
-      return { status: "link_failed", code: "already_connected" };
-    }
-    await insertIdentity(tx, { ...key, userId: account.id, email });
+      await lockServiceAccount(tx, key);
+      const owner = await findIdentityOwner(key, tx);
+      if (owner) {
+        return owner.userId === account.id
+          ? { status: "linked" }
+          : { status: "link_failed", code: "taken" };
+      }
+      const [other] = await tx
+        .select({ id: userIdentity.id })
+        .from(userIdentity)
+        .where(
+          and(
+            eq(userIdentity.userId, account.id),
+            eq(userIdentity.provider, key.provider)
+          )
+        );
+      if (other) {
+        return { status: "link_failed", code: "already_connected" };
+      }
+      await insertIdentity(tx, { ...key, userId: account.id, email });
+      noticeTo = account.email;
 
-    return { status: "linked" };
-  });
+      return { status: "linked" };
+    }
+  );
+  if (noticeTo) {
+    await notifyServiceLinked(noticeTo, key.provider);
+  }
+
+  return result;
 };

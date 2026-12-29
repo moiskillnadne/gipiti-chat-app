@@ -255,6 +255,8 @@ describe("taking over an unverified account", () => {
     expect(keys).toHaveLength(1);
     expect(keys.every((key) => key.revokedAt !== null)).toBe(true);
     expect(await redeemTicket(attackerTicket)).toBeNull();
+    // A takeover is no news to whoever just proved the mailbox.
+    expect(mail.subjects.join()).not.toContain("подключён");
     expect(
       (await readTransactions(account.id)).map((row) => row.type).sort()
     ).toEqual(["email_bonus", "welcome"]);
@@ -281,6 +283,7 @@ describe("taking over an unverified account", () => {
     expect(linked.password).toBe("own-hash");
     expect(linked.tokenVersion).toBe(account.tokenVersion);
     expect(await readIdentities(account.id)).toMatchObject([returned.key]);
+    expect(mail.subjects).toContain("К аккаунту GIPITI подключён Яндекс ID");
   });
 });
 

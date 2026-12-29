@@ -88,10 +88,15 @@ export const readIdentities = async (userId: string) =>
   await db.select().from(userIdentity).where(eq(userIdentity.userId, userId));
 
 /** Answers every letter and remembers the code of each. */
-export const stubMail = (): { codes: string[] } => {
+export const stubMail = (): { codes: string[]; subjects: string[] } => {
   const codes: string[] = [];
+  const subjects: string[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation((_input, init) => {
-    const body = JSON.parse(String(init?.body)) as { text?: string };
+    const body = JSON.parse(String(init?.body)) as {
+      text?: string;
+      subject?: string;
+    };
+    subjects.push(body.subject ?? "");
     const code = body.text?.match(CODE_PATTERN)?.[1];
     if (code) {
       codes.push(code);
@@ -100,7 +105,7 @@ export const stubMail = (): { codes: string[] } => {
     return Promise.resolve(Response.json({ id: randomUUID() }));
   });
 
-  return { codes };
+  return { codes, subjects };
 };
 
 /** Lets the next code be asked for without waiting a minute. */
