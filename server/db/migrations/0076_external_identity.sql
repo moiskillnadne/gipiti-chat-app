@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS "SignInAttempt" (
 	"state_hash" varchar(64),
 	"browser_hash" varchar(64),
 	"sealed_verifier" text,
-	"return_to" varchar(2048),
+	"return_to" text,
 	"user_id" uuid CONSTRAINT "SignInAttempt_user_id_User_id_fk" REFERENCES "public"."User"("id") ON DELETE cascade,
 	"account_token_version" integer,
 	"state_used_at" timestamp,

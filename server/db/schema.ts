@@ -246,7 +246,7 @@ export const signInAttempt = pgTable(
     browserHash: varchar("browser_hash", { length: 64 }),
     // The PKCE code_verifier, sealed.
     sealedVerifier: text("sealed_verifier"),
-    returnTo: varchar("return_to", { length: 2048 }),
+    returnTo: text("return_to"),
     // The signed-in account for `link` and `set_password`; for `sign_in` the
     // account the attempt was resolved to.
     userId: uuid("user_id").references(() => user.id, { onDelete: "cascade" }),
