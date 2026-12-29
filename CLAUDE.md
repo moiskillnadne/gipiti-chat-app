@@ -64,7 +64,7 @@ Playwright runs in six shards (`playwright.yml`); the one check to require is `b
 - `app/subscription` — email verification only (`verify-email/`); the other addresses under it redirect to the account
 - `app/account` — the account area
 - `app/api` — cron, webhooks (CloudPayments, Resend), payment/top-up intents, health, log, agent-markdown, the public API (`public/`), API v1 (`v1/`)
-- `proxy.ts` — Next 16's middleware: redirects for `PROTECTED_ROUTE_PATTERNS` (new authenticated pages must be added there; everything else falls through so unknown paths 404), signup gating via the `isSignupEnabled` flag, `Accept: text/markdown` rewrites
+- `proxy.ts` — Next 16's middleware: redirects for `PROTECTED_ROUTE_PATTERNS` (new authenticated pages must be added there; everything else falls through so unknown paths 404), signup gating via the `isSignupEnabled` flag, `Accept: text/markdown` rewrites, and the home page A/B test (`/` rewritten to `/landing-v2` by the `isNewLandingEnabled` flag)
 
 ## Area notes
 
@@ -92,6 +92,7 @@ change lives elsewhere (a screen, a route, a hook).
 | Voice dictation (server) | `server/modules/voice/CLAUDE.md` |
 | Memory | `server/modules/memory/CLAUDE.md`, `components/memory/CLAUDE.md` |
 | Integrations (all services) | `server/modules/integrations/CLAUDE.md` |
+| Home page A/B test (proxy, flag, preview, exposure) | `lib/experiments/CLAUDE.md`, `docs/experiments/landing-v2.md` |
 | Analytics | `core/analytics/CLAUDE.md`, `client/shared/analytics/CLAUDE.md`, `components/analytics/CLAUDE.md` |
 | Developers section (marketing) | `app/(marketing)/developers/CLAUDE.md` |
 | Blog, article renderer | `components/blog/CLAUDE.md` |

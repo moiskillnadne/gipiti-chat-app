@@ -48,7 +48,7 @@ sinks. Call sites never name a tool.
 | `page_engaged` | `viewId`, `scrollPercent` (0 / 25 / 50 / 75 / 100), `activeSeconds` (visible time, capped at 1800) | `AnalyticsPageViews`: when the page is hidden, left or closed, with the totals of the view so far, only if they grew. **Several rows per view: take the maximum per `viewId`.** Never sent to Metrika |
 | `section_viewed` | `page`, `section` | `SectionViews`: half of a `[data-section]` visible, or filling half of the viewport, for 1 s; once per section and page view (a return from the back/forward cache is a new view). Mounted on the home page (`page: "home"`; sections `hero`, `pain_points`, `benefits`, `trust_bar`, `features`, `demo`, `how_it_works`, `pricing`, `faq`, `cta`, `footer`) |
 | `signup_started` | none | the first input in the register form, once per mount (a browser autofill counts) |
-| `experiment_viewed` | `experiment`, `variant`, `isForced` | defined, not wired yet |
+| `experiment_viewed` | `experiment`, `variant`, `isForced` | `LandingExposure` on each home page, once per page view (`docs/experiments/landing-v2.md`) |
 | `landing_prompt_submitted` | `task`, `isEdited` | defined, not wired yet |
 | `landing_example_used` | `example` | defined, not wired yet |
 | `landing_calculator_used` | none | defined, not wired yet |
