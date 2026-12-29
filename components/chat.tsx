@@ -23,6 +23,7 @@ import {
 import { useModel } from "@/contexts/model-context";
 import { useAutoResume } from "@/hooks/use-auto-resume";
 import { useChatStop } from "@/hooks/use-chat-stop";
+import { takeLandingDraft } from "@/lib/chat/landing-draft";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
@@ -294,6 +295,7 @@ export function Chat({
   const prefill = searchParams.get("prefill") ?? searchParams.get("query");
 
   const [hasPrefilled, setHasPrefilled] = useState(false);
+  const isNewChat = initialMessages.length === 0;
 
   useEffect(() => {
     if (prefill && !hasPrefilled) {
@@ -302,6 +304,19 @@ export function Chat({
       showChatAddress(id);
     }
   }, [prefill, hasPrefilled, id, showChatAddress]);
+
+  // The text typed on the home page before sign-up. A `prefill` wins over it,
+  // and the draft is then dropped: the address loses the query right away, so
+  // a kept one would overwrite the prefilled text.
+  useEffect(() => {
+    if (!isNewChat || hasPrefilled) {
+      return;
+    }
+    const draft = takeLandingDraft();
+    if (draft && !prefill) {
+      setInput(draft.text);
+    }
+  }, [prefill, hasPrefilled, isNewChat]);
 
   const { data: votesResponse } = useSWR(
     messages.length >= 2 ? getChatVotesKey(id) : null,
