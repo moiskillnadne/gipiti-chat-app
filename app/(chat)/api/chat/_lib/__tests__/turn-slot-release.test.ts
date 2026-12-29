@@ -30,6 +30,9 @@ const {
   saveDocumentMock: vi.fn(),
 }));
 
+vi.mock("@/server/http/read-chat-questions-flag", () => ({
+  readChatQuestionsFlag: async () => false,
+}));
 vi.mock("@/server/http/read-enabled-integrations", () => ({
   readEnabledIntegrations: async () => new Set(),
 }));
@@ -90,6 +93,7 @@ vi.mock("@/lib/ai/providers", () => ({
 vi.mock("@/lib/ai/resolve-latest-image", () => ({
   resolveLatestImageUrl: vi.fn(),
 }));
+vi.mock("@/lib/ai/tools/ask-user", () => ({ askUser: {} }));
 vi.mock("@/lib/ai/tools/calculator", () => ({ calculator: {} }));
 vi.mock("@/lib/ai/tools/extract-url", () => ({ extractUrl: vi.fn() }));
 vi.mock("@/lib/ai/tools/generate-csv", () => ({ generateCsv: vi.fn() }));

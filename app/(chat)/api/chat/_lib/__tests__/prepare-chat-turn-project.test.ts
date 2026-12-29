@@ -17,7 +17,9 @@ const {
   saveChatMock,
   scheduleMemoryMock,
   loadTurnMemoryMock,
+  questionsFlagMock,
 } = vi.hoisted(() => ({
+  questionsFlagMock: vi.fn<(userId: string) => Promise<boolean>>(),
   loadTurnMemoryMock: vi.fn<typeof LoadTurnMemory>(),
   scheduleMemoryMock: vi.fn<(input: object) => void>(),
   afterMock: vi.fn<(task: () => Promise<void>) => void>(),
@@ -30,6 +32,9 @@ const {
   saveChatMock: vi.fn<(input: object) => Promise<void>>(),
 }));
 
+vi.mock("@/server/http/read-chat-questions-flag", () => ({
+  readChatQuestionsFlag: questionsFlagMock,
+}));
 vi.mock("@/server/http/read-enabled-integrations", () => ({
   readEnabledIntegrations: async () => new Set(),
 }));
@@ -98,6 +103,7 @@ vi.mock("@/server/modules/projects/queries/increment-project-usage", () => ({
 const USER_ID = "user-1";
 const OTHER_USER_ID = "user-2";
 const MODEL_ID = "sonnet-5.6";
+const IMAGE_MODEL_ID = "gpt-image-2";
 const OWN_ID = "project-own";
 const SELECTED_ID = "project-selected";
 const FOREIGN_ID = "project-foreign";
@@ -397,5 +403,32 @@ describe("the files of a prepared turn", () => {
 
     expect(loadFilesMock).not.toHaveBeenCalled();
     expect(context.fileProjectId).toBeUndefined();
+  });
+});
+
+describe("the question card of a prepared turn", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    questionsFlagMock.mockResolvedValue(true);
+  });
+
+  it("is allowed to a text turn when the account's flag is on", async () => {
+    pinTurnModelMock.mockResolvedValue(MODEL_ID);
+
+    const context = await prepare({});
+
+    expect(questionsFlagMock).toHaveBeenCalledExactlyOnceWith(USER_ID);
+    expect(context.canAskQuestions).toBe(true);
+  });
+
+  it("is not considered by an image turn", async () => {
+    pinTurnModelMock.mockResolvedValue(IMAGE_MODEL_ID);
+
+    const context = await prepare({
+      body: { selectedChatModel: IMAGE_MODEL_ID },
+    });
+
+    expect(questionsFlagMock).not.toHaveBeenCalled();
+    expect(context.canAskQuestions).toBeUndefined();
   });
 });

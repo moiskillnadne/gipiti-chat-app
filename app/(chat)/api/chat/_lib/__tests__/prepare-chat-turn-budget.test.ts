@@ -10,6 +10,9 @@ const { createTurnBudgetMock, pinTurnModelMock } = vi.hoisted(() => ({
   pinTurnModelMock: vi.fn(),
 }));
 
+vi.mock("@/server/http/read-chat-questions-flag", () => ({
+  readChatQuestionsFlag: async () => false,
+}));
 vi.mock("@/server/http/read-enabled-integrations", () => ({
   readEnabledIntegrations: async () => new Set(),
 }));

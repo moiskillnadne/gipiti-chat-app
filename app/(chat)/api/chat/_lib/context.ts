@@ -72,6 +72,11 @@ export type ChatTurnContext = {
    * `readProjectFile`. Absent for every other chat.
    */
   fileProjectId?: string;
+  /**
+   * The turn may show a question card (`askUser`): the account's flag, read for
+   * a text turn whose model calls tools.
+   */
+  canAskQuestions?: boolean;
   /** Services the user connected (text turns); absent or empty: none. */
   integrations?: readonly TurnIntegration[];
   imageUsageAccumulator: ImageGenerationUsageAccumulator;

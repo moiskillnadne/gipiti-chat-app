@@ -8,6 +8,7 @@ type ComparedProps = {
   status: UseChatHelpers<ChatMessage>["status"];
   attachments: Attachment[];
   onSelectModel: (modelId: string) => void;
+  questions?: object | null;
 };
 
 /**
@@ -20,4 +21,5 @@ export const areComposerPropsEqual = (
   prevProps.input === nextProps.input &&
   prevProps.status === nextProps.status &&
   prevProps.onSelectModel === nextProps.onSelectModel &&
+  prevProps.questions === nextProps.questions &&
   equal(prevProps.attachments, nextProps.attachments);
