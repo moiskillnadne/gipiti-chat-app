@@ -13,6 +13,11 @@ const PARITY_PAGES: ParityPage[] = [
   },
   // Models
   // Blog
+  { page: "/blog", path: "/blog" },
+  {
+    page: "/blog/[slug]",
+    path: "/blog/neiroset-dlya-referatov-i-kursovyh-kak-napisat-rabotu-na-otlichno-i-proiti-antip",
+  },
   // Developers
   // Legal
   // Auth

@@ -11,6 +11,8 @@ export const READY_SITE_PAGES: readonly SitePage[] = [
   "/",
   // Models: /models, /models/[slug]
   // Blog: /blog, /blog/[slug]
+  "/blog",
+  "/blog/[slug]",
   // Developers: /developers, /developers/docs
   // Legal: /legal/offer, /legal/privacy, /legal/requisites, /legal/support
   // Auth: /login, /register, /forgot-password, /reset-password
