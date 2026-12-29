@@ -25,6 +25,16 @@ const REAL_PROVIDERS = [
   "protonmail.com",
 ];
 
+/** Added by hand: the upstream list lacks them, a refresh must keep them. */
+const HAND_ADDED_DOMAINS = [
+  "acebote.com",
+  "getslabel.com",
+  "indoroot.com",
+  "nspremium.com",
+  "obcma.com",
+  "sendtooo.com",
+];
+
 describe("isDisposableEmail", () => {
   it.each([
     ["a listed domain", "someone@mailinator.com"],
@@ -35,6 +45,14 @@ describe("isDisposableEmail", () => {
   ])("rejects %s", (_case, email) => {
     // Act
     const isDisposable = isDisposableEmail(email);
+
+    // Assert
+    expect(isDisposable).toBe(true);
+  });
+
+  it.each(HAND_ADDED_DOMAINS)("rejects the hand-added %s", (domain) => {
+    // Act
+    const isDisposable = isDisposableEmail(`someone@${domain}`);
 
     // Assert
     expect(isDisposable).toBe(true);

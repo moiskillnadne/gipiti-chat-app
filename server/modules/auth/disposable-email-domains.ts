@@ -11,6 +11,9 @@ import disposableDomains from "./disposable-email-domains.json" with {
  * repository so sign-up needs no network call and no runtime dependency. To
  * stop rejecting a domain that turns out to be a real provider, delete its
  * line from `disposable-email-domains.json`.
+ *
+ * We also add by hand domains that the upstream snapshot lacks, so a refresh
+ * from upstream must keep them (the unit test lists them).
  */
 const DISPOSABLE_DOMAINS: ReadonlySet<string> = new Set(disposableDomains);
 
