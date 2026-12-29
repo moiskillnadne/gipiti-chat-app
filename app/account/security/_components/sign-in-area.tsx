@@ -48,7 +48,10 @@ export function SignInArea({
   const [notice] = useState(returnNotice);
   useCleanedAddress();
 
-  const view = methods ? buildMethodsView(methods) : null;
+  // While the change dialog opened from the unread layout is up, that layout
+  // stays: a read that succeeds meanwhile would take the dialog with its row.
+  const [isPasswordHeld, setIsPasswordHeld] = useState(false);
+  const view = methods && !isPasswordHeld ? buildMethodsView(methods) : null;
   const connected = view?.services.find((service) => service.isConnected);
   // The refusal is said only while the list agrees with it.
   const isStillLast = view?.services.some(
@@ -88,7 +91,12 @@ export function SignInArea({
           >
             <EmailRow email={email} isVerified={isEmailVerified} />
             {/* Without the list the password can still be changed. */}
-            {isUnread && <ChangePasswordRow email={email} />}
+            {(isUnread || isPasswordHeld) && (
+              <ChangePasswordRow
+                email={email}
+                onOpenChange={setIsPasswordHeld}
+              />
+            )}
             <LogoutEverywhereRow
               connectedServices={view?.services
                 .filter((service) => service.isConnected)

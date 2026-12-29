@@ -55,12 +55,25 @@ describe("isNoticeConsistent", () => {
     [{ failed: "cancelled", via: "vk" }, false, true],
     [{ failed: "taken", via: "yandex" }, false, false],
     [{ failed: "unavailable", via: "yandex" }, false, true],
+    [{ failed: "expired", via: "vk" }, true, false],
+    [{ failed: "expired", via: "vk" }, false, true],
+    // No row for the service.
+    [{ failed: "expired", via: "yandex" }, true, true],
   ])("%o with connected %s", (params, isConnected, expected) => {
     const notice = parseReturnNotice(params);
 
     expect(notice && isNoticeConsistent(notice, view(isConnected))).toBe(
       expected
     );
+  });
+
+  it("says that the time ran out while the list is unread", () => {
+    expect(
+      isNoticeConsistent(
+        { kind: "failed", code: "expired", provider: "vk" },
+        null
+      )
+    ).toBe(true);
   });
 
   it("says only that the service failed while the list is unread", () => {

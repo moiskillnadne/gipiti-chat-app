@@ -41,12 +41,17 @@ export const isNoticeConsistent = (
   notice: ReturnNotice,
   view: MethodsView | null
 ): boolean => {
+  // Says nothing about the account.
   if (notice.kind === "failed" && notice.code === "unavailable") {
     return true;
   }
   const row = view?.services.find(
     (service) => service.provider === notice.provider
   );
+  // A browser that repeats a return which succeeded is told `expired`.
+  if (notice.kind === "failed" && notice.code === "expired") {
+    return !row?.isConnected;
+  }
   if (!row) {
     return false;
   }

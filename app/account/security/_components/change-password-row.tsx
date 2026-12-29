@@ -8,14 +8,26 @@ import { SettingsRow } from "../../_components/settings-row";
 import { ChangePasswordDialog } from "./change-password-dialog";
 import { useReturnFocus } from "./use-return-focus";
 
-export function ChangePasswordRow({ email }: { email: string }) {
+export function ChangePasswordRow({
+  email,
+  onOpenChange,
+}: {
+  email: string;
+  /** For a parent that must keep the row while its dialog is open. */
+  onOpenChange?: (isOpen: boolean) => void;
+}) {
   const t = useTranslations("account.security.password");
   const returnFocus = useReturnFocus();
   const [isOpen, setIsOpen] = useState(false);
 
+  const changeOpen = (nextIsOpen: boolean): void => {
+    setIsOpen(nextIsOpen);
+    onOpenChange?.(nextIsOpen);
+  };
+
   const open = (event: MouseEvent<HTMLButtonElement>): void => {
     returnFocus.remember(event.currentTarget);
-    setIsOpen(true);
+    changeOpen(true);
   };
 
   return (
@@ -29,7 +41,7 @@ export function ChangePasswordRow({ email }: { email: string }) {
         email={email}
         isOpen={isOpen}
         onCloseAutoFocus={returnFocus.restore}
-        onOpenChange={setIsOpen}
+        onOpenChange={changeOpen}
       />
     </>
   );
