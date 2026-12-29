@@ -159,6 +159,12 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
         await expect(
           page.getByRole("link", { name: FORGOT_PASSWORD })
         ).toHaveAttribute("href", "/forgot-password");
+        // A reload says the same, not that nothing is known.
+        await page.reload();
+        await expect(page.getByText(texts.code.expired)).toBeVisible();
+        await expect(
+          page.getByRole("link", { name: FORGOT_PASSWORD })
+        ).toBeVisible();
         await expect(
           page.getByRole("button", { name: texts.code.submit })
         ).toBeDisabled();

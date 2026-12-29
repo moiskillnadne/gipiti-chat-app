@@ -13,12 +13,14 @@ import {
   readSendResult,
 } from "./code-step-logic";
 import { leaveToLogin } from "./leave-to-login";
+import type { SignInStepData } from "./load-step-for-page";
 import { useCountdown } from "./use-countdown";
 
 export type CodeStepInput = {
   provider: ExternalProviderId;
   needsWipeWarning: boolean;
-  hasLiveCode: boolean;
+  /** Why the attempt has no code to enter; null while it has one. */
+  codeProblem: Extract<SignInStepData, { status: "code" }>["codeProblem"];
   resendInSeconds: number;
   canResend: boolean;
   onConfirmNeeded: () => void;
@@ -31,15 +33,23 @@ const ERRORS_OF_THE_CODE: readonly CodeError[] = [
   "tooManyAttempts",
 ];
 
+const ERRORS_OF_A_PROBLEM = {
+  not_sent: "sendFailed",
+  expired: "expired",
+  too_many_attempts: "tooManyAttempts",
+} as const;
+
+/** What the page opens with, also after a reload. */
 const toInitialError = ({
-  hasLiveCode,
+  codeProblem,
   canResend,
 }: CodeStepInput): CodeError | null => {
-  if (hasLiveCode) {
+  if (!codeProblem) {
     return null;
   }
 
-  return canResend ? "noLiveCode" : "tooManyLetters";
+  // Without a letter left there is no new code to ask for.
+  return canResend ? ERRORS_OF_A_PROBLEM[codeProblem] : "tooManyLetters";
 };
 
 /** The state of the code page: one request at a time, one auto-submit. */

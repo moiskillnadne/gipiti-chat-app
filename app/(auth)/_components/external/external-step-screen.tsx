@@ -56,6 +56,7 @@ export function ExternalStepScreen({
               isEmailFromService: false,
               needsWipeWarning: false,
               hasLiveCode: true,
+              codeProblem: null,
               resendInSeconds,
               canResend: true,
             })
@@ -102,7 +103,7 @@ export function ExternalStepScreen({
       {view.needsWipeWarning && <WipeWarning moment="beforeCode" />}
       <CodeStep
         canResend={view.canResend}
-        hasLiveCode={hasLiveCode}
+        codeProblem={view.codeProblem}
         key={view.email}
         needsWipeWarning={view.needsWipeWarning}
         onChangeEmail={

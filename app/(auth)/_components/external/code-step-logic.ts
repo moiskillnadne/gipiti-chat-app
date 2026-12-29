@@ -12,7 +12,6 @@ const NOT_DIGITS = /\D/g;
 export type CodeError =
   | "wrong"
   | "expired"
-  | "noLiveCode"
   | "tooManyAttempts"
   | "tooManyLetters"
   | "sendFailed"

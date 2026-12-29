@@ -1,7 +1,10 @@
 import type { FormEvent } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useCodeStep } from "@/app/(auth)/_components/external/use-code-step";
+import {
+  type CodeStepInput,
+  useCodeStep,
+} from "@/app/(auth)/_components/external/use-code-step";
 import {
   resendSignInCode,
   submitExternalSignInCode,
@@ -27,17 +30,18 @@ const EVENT = {
 } as unknown as FormEvent<HTMLFormElement>;
 
 /** The form and the field, as far as the hook uses them. */
-const mount = () => {
+const mount = (overrides: Partial<CodeStepInput> = {}) => {
   const requestSubmit = vi.fn();
   const field = { focus: vi.fn(), select: vi.fn() };
   const { result } = renderHook(() => {
     const step = useCodeStep({
       provider: "vk",
       needsWipeWarning: false,
-      hasLiveCode: true,
+      codeProblem: null,
       resendInSeconds: 0,
       canResend: true,
       onConfirmNeeded: vi.fn(),
+      ...overrides,
     });
     Object.assign(step.formRef, { current: { requestSubmit } });
     Object.assign(step.inputRef, { current: field });
@@ -56,6 +60,20 @@ describe("useCodeStep", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.resetAllMocks();
+  });
+
+  it.each([
+    [{ codeProblem: "not_sent" }, "sendFailed"],
+    [{ codeProblem: "expired" }, "expired"],
+    [{ codeProblem: "too_many_attempts" }, "tooManyAttempts"],
+    [{ codeProblem: "expired", canResend: false }, "tooManyLetters"],
+    [{ codeProblem: null }, null],
+  ] as const)("opens %j saying %s", (input, error) => {
+    // Act
+    const { result } = mount(input);
+
+    // Assert
+    expect(result.current.error).toBe(error);
   });
 
   it("sends one request for a double press", () => {

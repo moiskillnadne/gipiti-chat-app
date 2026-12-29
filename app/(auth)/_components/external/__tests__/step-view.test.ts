@@ -24,6 +24,7 @@ describe("toStepView", () => {
       isEmailFromService: true,
       needsWipeWarning: true,
       hasLiveCode: true,
+      codeProblem: null,
       resendInSeconds: 42,
       canResend: true,
     } as const;

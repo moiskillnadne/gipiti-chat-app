@@ -37,7 +37,10 @@ export function CodeStep({ onChangeEmail, ...input }: CodeStepProps) {
   const isBusy = busy !== null;
   const tLogin = useTranslations("auth.login");
   // The way in that a stranger who spends the codes cannot lock.
-  const isCodeSpent = error === "expired" || error === "tooManyAttempts";
+  const isCodeSpent =
+    error === "expired" ||
+    error === "tooManyAttempts" ||
+    error === "tooManyLetters";
 
   return (
     <>
