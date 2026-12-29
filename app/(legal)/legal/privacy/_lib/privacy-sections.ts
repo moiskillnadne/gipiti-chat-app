@@ -39,7 +39,12 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
   },
   {
     id: "dataCollected",
-    blocks: [...paragraphs("intro"), list(...numbered("d", 9))],
+    blocks: [
+      ...paragraphs("intro"),
+      list(...numbered("d", 9)),
+      { type: "subheading", key: "signInTitle" },
+      ...paragraphs(...numbered("signIn", 4)),
+    ],
   },
   {
     id: "purpose",
@@ -57,7 +62,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     id: "thirdParty",
     blocks: [
       ...paragraphs("p1"),
-      list("t1", "t2", "t4", "t5", "t6", "t7", "t3"),
+      list("t1", "t2", "t4", "t5", "t6", "t7", "t8", "t3"),
       ...paragraphs("models", "p2", "referral"),
     ],
   },
@@ -85,8 +90,16 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
   },
   {
     id: "cookies",
-    blocks: paragraphs("p1", "analytics", "visits", "referral", "device", "p2"),
+    blocks: paragraphs(
+      "p1",
+      "analytics",
+      "visits",
+      "referral",
+      "device",
+      "signIn",
+      "p2"
+    ),
   },
-  { id: "retention", blocks: paragraphs("p1", "p3", "p4", "p2") },
+  { id: "retention", blocks: paragraphs("p1", "p3", "p4", "p5", "p2") },
   { id: "changes", blocks: paragraphs("p1", "p2") },
 ];
