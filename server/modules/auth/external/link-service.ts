@@ -39,7 +39,7 @@ export const linkService = async ({
           .select({ id: user.id, tokenVersion: user.tokenVersion })
           .from(user)
           .where(eq(user.id, userId))
-          .for("update")
+          .for("no key update")
       : [];
     if (!account || account.tokenVersion !== accountTokenVersion) {
       return { status: "link_failed", code: "unavailable" };

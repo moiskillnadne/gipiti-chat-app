@@ -51,7 +51,7 @@ const storePassword = (
       .select()
       .from(user)
       .where(eq(user.id, userId))
-      .for("update");
+      .for("no key update");
     if (account?.password) {
       return { status: "password_already_set" };
     }

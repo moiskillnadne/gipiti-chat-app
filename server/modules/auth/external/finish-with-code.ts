@@ -69,7 +69,7 @@ const linkToAccount = (
       .select()
       .from(user)
       .where(sql`lower(${user.email}) = ${attempt.email}`)
-      .for("update");
+      .for("no key update");
     if (!account) {
       return { status: "no_account" };
     }
