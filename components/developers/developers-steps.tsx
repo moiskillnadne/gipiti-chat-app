@@ -7,7 +7,13 @@ import { DevelopersSection } from "./developers-section";
 type Step = (typeof developersStepsSection.steps)[number];
 
 /** The text, with the quoted link label (`«label»`) turned into the link. */
-const StepText = ({ step }: { step: Step }) => {
+export const StepText = ({
+  step,
+  linkClassName = "text-indigo-400 underline-offset-2 hover:text-indigo-300 hover:underline",
+}: {
+  step: Step;
+  linkClassName?: string;
+}) => {
   const link = "link" in step ? step.link : undefined;
   const quoted = link ? `«${link.label}»` : "";
   const [before, after] = link ? step.text.split(quoted) : [step.text, ""];
@@ -19,11 +25,7 @@ const StepText = ({ step }: { step: Step }) => {
   return (
     <>
       {before}
-      <Link
-        className="text-indigo-400 underline-offset-2 hover:text-indigo-300 hover:underline"
-        href={link.href}
-        prefetch={false}
-      >
+      <Link className={linkClassName} href={link.href} prefetch={false}>
         {quoted}
       </Link>
       {after}
