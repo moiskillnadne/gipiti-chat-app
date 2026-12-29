@@ -1,4 +1,5 @@
 import type { ProjectDto } from "@/client/shared/api/types";
+import { NameTooltip } from "@/components/ui/name-tooltip";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { resolveSwatchClass } from "@/lib/utils/swatch";
@@ -11,23 +12,24 @@ export function ChatProjectMark({ project }: { project: ProjectDto }) {
   const t = useTranslations("chat.sidebar");
 
   return (
-    <span
-      className="order-last ml-auto flex shrink-0 items-center"
-      data-testid="chat-project-mark"
-      title={project.name}
-    >
+    <NameTooltip name={project.name}>
       <span
-        aria-hidden="true"
-        className={cn(
-          "flex size-3 items-center justify-center rounded-full",
-          resolveSwatchClass(project.swatch, project.id)
-        )}
+        className="order-last ml-auto flex shrink-0 items-center"
+        data-testid="chat-project-mark"
       >
-        <span className="size-1.5 rounded-full border border-ink/50" />
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex size-3 items-center justify-center rounded-full",
+            resolveSwatchClass(project.swatch, project.id)
+          )}
+        >
+          <span className="size-1.5 rounded-full border border-ink/50" />
+        </span>
+        <span className="sr-only">
+          {t("projectMark", { name: project.name })}
+        </span>
       </span>
-      <span className="sr-only">
-        {t("projectMark", { name: project.name })}
-      </span>
-    </span>
+    </NameTooltip>
   );
 }

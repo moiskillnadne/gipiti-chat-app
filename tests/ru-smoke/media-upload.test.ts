@@ -119,8 +119,15 @@ const isCompleteRequest = (response: Response): boolean =>
  * uploading). A failed upload empties the row and raises an error toast, so
  * the toast is checked on every tick and fails the test with its text.
  */
-const waitForAttached = async (page: Page, fileName: string): Promise<void> => {
+const waitForAttached = async (
+  page: Page,
+  { fileName, isImage }: { fileName: string; isImage: boolean }
+): Promise<void> => {
   const preview = page.getByTestId("attachments-preview");
+  // A picture's tile shows no name; a document's tile shows it as text.
+  const attached = isImage
+    ? preview.locator("img")
+    : preview.getByText(fileName, { exact: true });
   const errorToast = page.locator('[data-sonner-toast][data-type="error"]');
   const deadline = Date.now() + UPLOAD_DEADLINE_MS;
 
@@ -131,7 +138,7 @@ const waitForAttached = async (page: Page, fileName: string): Promise<void> => {
     }
     const isUploading =
       (await page.getByTestId("attachment-uploading").count()) > 0;
-    const isAttached = (await preview.getByTitle(fileName).count()) > 0;
+    const isAttached = (await attached.count()) > 0;
     if (isAttached && !isUploading) {
       return;
     }
@@ -254,7 +261,7 @@ test.describe("media upload (PUT via front or store, read direct and via front)"
           mimeType: uploadCase.mediaType,
           buffer: file,
         });
-        await waitForAttached(page, uploadCase.fileName);
+        await waitForAttached(page, uploadCase);
         measurements.attachedAfterMs = Date.now() - startedAt;
 
         const completeResponse = await completePromise;

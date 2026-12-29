@@ -18,6 +18,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import { DocumentCard, DocumentIconTile } from "./elements/document-preview";
 import { useMediaLightbox } from "./elements/media-lightbox-provider";
 import { toast } from "./toast";
+import { NameTooltip } from "./ui/name-tooltip";
 
 const IMAGE_THUMBNAIL_SIZE = 64;
 
@@ -37,7 +38,7 @@ const ImageAttachment = ({
 
   const thumbnail = (
     <Image
-      alt={displayName}
+      alt=""
       className="size-full object-cover"
       height={IMAGE_THUMBNAIL_SIZE}
       loading={imageLoading}
@@ -47,23 +48,25 @@ const ImageAttachment = ({
   );
 
   return (
-    <div
-      className="relative size-16 shrink-0 overflow-hidden rounded-lg border bg-muted"
-      title={displayName}
-    >
-      {lightbox ? (
-        <button
-          aria-label={t("openImage")}
-          className="block size-full cursor-zoom-in"
-          onClick={() => lightbox.openMedia(url)}
-          type="button"
-        >
-          {thumbnail}
-        </button>
-      ) : (
-        thumbnail
-      )}
-    </div>
+    <NameTooltip name={displayName}>
+      <div className="relative size-16 shrink-0 overflow-hidden rounded-lg border bg-muted">
+        {lightbox ? (
+          <button
+            aria-label={t("openImage")}
+            className="block size-full cursor-zoom-in"
+            onClick={() => lightbox.openMedia(url)}
+            type="button"
+          >
+            {thumbnail}
+          </button>
+        ) : (
+          <>
+            {thumbnail}
+            <span className="sr-only">{displayName}</span>
+          </>
+        )}
+      </div>
+    </NameTooltip>
   );
 };
 

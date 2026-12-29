@@ -1,0 +1,225 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+const ROOT = resolve(__dirname, "../../..");
+
+const SCANNED_FOLDERS = ["app/(chat)", "app/account/memory", "components"];
+
+/** Screens that show nothing of a chat. */
+const SKIPPED_FOLDERS = [
+  "analytics",
+  "api-docs",
+  "billing",
+  "blog",
+  "developers",
+  "landing",
+  "marketing",
+  "models",
+  "quiz",
+].map((name) => `components/${name}`);
+
+/** Webvisor sends these as they are, whatever hides the element. */
+const RAW_ATTRIBUTES = new Set([
+  "alt",
+  "aria-description",
+  "aria-label",
+  "aria-roledescription",
+  "aria-valuetext",
+  "placeholder",
+  "poster",
+]);
+
+/**
+ * `title` is an ordinary prop of many components, so it counts only on elements
+ * and on the components that hand it on to one.
+ */
+const DOM_TITLE_TAG = /^[a-z]|(Action|Button|Image|Item|Link|Trigger)$/;
+
+const TEXT_FIELD_TAGS = new Set([
+  "CommandInput",
+  "Input",
+  "PromptInputTextarea",
+  "SidebarInput",
+  "Textarea",
+  "input",
+  "textarea",
+]);
+
+const NON_TEXT_INPUT_TYPES = new Set([
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "radio",
+  "range",
+]);
+
+const TRANSLATOR_NAME = /^t([A-Z]\w*)?$/;
+
+/** Each entry needs a reason why no text of the user can be in it. */
+const ALLOWED = new Set<string>([
+  // The wrappers of the text fields: their callers are checked.
+  "components/elements/prompt-input.tsx: <Textarea> without ym-disable-keys",
+  "components/elements/prompt-input.tsx: placeholder={placeholder}",
+  "components/ui/input.tsx: <input> without ym-disable-keys",
+  "components/ui/textarea.tsx: <textarea> without ym-disable-keys",
+  "components/ui/sidebar.tsx: <Input> without ym-disable-keys",
+  "components/password-input.tsx: placeholder={placeholder}",
+  "components/projects/sheets/name-field.tsx: placeholder={placeholder}",
+  // The sign-in forms, which no chat screen shows.
+  "components/auth-form.tsx: <Input> without ym-disable-keys",
+  // Fixed words that the caller translated.
+  "components/composer/attachment-item.tsx: aria-label={label}",
+  "components/composer/attachment-item.tsx: aria-label={openLabel}",
+  "components/elements/document-preview.tsx: aria-label={openLabel}",
+  "components/elements/document-preview.tsx: title={openLabel}",
+  "components/elements/document-preview.tsx: aria-label={downloadLabel}",
+  "components/elements/document-preview.tsx: title={downloadLabel}",
+  "components/elements/media-preview.tsx: aria-label={label}",
+  "components/elements/media-preview.tsx: title={label}",
+  "components/elements/media-preview.tsx: aria-label={downloadLabel}",
+  "components/elements/media-preview.tsx: title={downloadLabel}",
+  "components/projects/home/project-aside.tsx: aria-label={actionLabel}",
+  "components/sidebar-toggle.tsx: aria-label={label}",
+  "components/ui/bottom-sheet/sheet-header.tsx: aria-label={buttonLabel}",
+  "components/ui/sliding-segments.tsx: aria-label={ariaLabel}",
+  // A number.
+  "components/projects/home/capacity-bar.tsx: aria-label={label}",
+  // The name of a service from our own list.
+  'components/integrations/integration-action-card.tsx: aria-label={t("label", { service: data.serviceName })}',
+  // The model picker: names of our models and of their settings.
+  "components/ui/model-selector/home-settings-desktop.tsx: aria-label={title}",
+  "components/ui/model-selector/media-settings-controls.tsx: aria-label={ariaLabel}",
+  "components/ui/model-selector/media-settings-controls.tsx: aria-label={ariaFor(option)}",
+  "components/ui/model-selector/model-meters.tsx: title={title}",
+  'components/ui/model-selector/model-row.tsx: aria-label={labelParts.join(", ")}',
+  "components/ui/model-selector/setting-view.tsx: aria-label={title}",
+  "components/ui/model-selector/sort-header.tsx: title={nextCaption}",
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the source text of an expression
+  'components/ui/model-selector/sort-header.tsx: aria-label={isColumnActive ? t("activeLabel", { column: columnLabel, order: lowerFirst(t(`caption.${sort}`)), }) : t("inactiveLabel", { column: columnLabel })}',
+  "components/ui/model-selector/trigger.tsx: aria-label={accessibleName}",
+]);
+
+const listSources = (folder: string): string[] =>
+  readdirSync(join(ROOT, folder), { withFileTypes: true }).flatMap((entry) => {
+    const path = `${folder}/${entry.name}`;
+
+    if (entry.isDirectory()) {
+      const isSkipped =
+        entry.name === "__tests__" || SKIPPED_FOLDERS.includes(path);
+      return isSkipped ? [] : listSources(path);
+    }
+    return path.endsWith(".tsx") ? [path] : [];
+  });
+
+/** A literal, or a translation that takes no parameters, or a choice of those. */
+const isFixedText = (node: ts.Expression): boolean => {
+  if (ts.isStringLiteralLike(node)) {
+    return true;
+  }
+  if (ts.isParenthesizedExpression(node)) {
+    return isFixedText(node.expression);
+  }
+  if (ts.isConditionalExpression(node)) {
+    return isFixedText(node.whenTrue) && isFixedText(node.whenFalse);
+  }
+  if (ts.isIdentifier(node)) {
+    return node.text === "undefined";
+  }
+  return (
+    ts.isCallExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    TRANSLATOR_NAME.test(node.expression.text) &&
+    node.arguments.length === 1
+  );
+};
+
+type Element = ts.JsxOpeningElement | ts.JsxSelfClosingElement;
+
+const readAttribute = (
+  element: Element,
+  name: string
+): ts.JsxAttribute | undefined =>
+  element.attributes.properties.find(
+    (property): property is ts.JsxAttribute =>
+      ts.isJsxAttribute(property) && property.name.getText() === name
+  );
+
+const isRawAttribute = (tag: string, name: string): boolean =>
+  RAW_ATTRIBUTES.has(name) || (name === "title" && DOM_TITLE_TAG.test(tag));
+
+const findRawText = (element: Element, tag: string): string[] =>
+  element.attributes.properties.flatMap((property) => {
+    if (!ts.isJsxAttribute(property)) {
+      return [];
+    }
+    const name = property.name.getText();
+    const value = property.initializer;
+    const expression =
+      value && ts.isJsxExpression(value) ? value.expression : undefined;
+
+    if (!(expression && isRawAttribute(tag, name))) {
+      return [];
+    }
+    return isFixedText(expression)
+      ? []
+      : [`${name}={${expression.getText().replace(/\s+/g, " ")}}`];
+  });
+
+const findUnmaskedField = (element: Element, tag: string): string[] => {
+  if (!TEXT_FIELD_TAGS.has(tag)) {
+    return [];
+  }
+  const type = readAttribute(element, "type")?.initializer?.getText() ?? "";
+  const isTextField = !NON_TEXT_INPUT_TYPES.has(type.replaceAll('"', ""));
+  const className = readAttribute(element, "className")?.getText() ?? "";
+
+  return isTextField && !className.includes("ym-disable-keys")
+    ? [`<${tag}> without ym-disable-keys`]
+    : [];
+};
+
+const scanFile = (path: string): string[] => {
+  const source = ts.createSourceFile(
+    path,
+    readFileSync(join(ROOT, path), "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX
+  );
+  const findings: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = node.tagName.getText();
+      findings.push(...findRawText(node, tag), ...findUnmaskedField(node, tag));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+
+  return findings.map((finding) => `${path}: ${finding}`);
+};
+
+describe("what Webvisor gets from the attributes of the chat screens", () => {
+  const findings = SCANNED_FOLDERS.flatMap(listSources).flatMap(scanFile);
+
+  it("is no text of the user and no keystroke", () => {
+    const unexpected = findings.filter((finding) => !ALLOWED.has(finding));
+
+    expect(
+      unexpected,
+      "Webvisor sends title, alt, aria-label and placeholder as they are. Put the user's text " +
+        "into the page (sr-only, aria-labelledby, NameTooltip) and give text fields the " +
+        "ym-disable-keys class. A value that can never hold user text goes into ALLOWED with " +
+        `a reason. See ${relative(ROOT, resolve(__dirname, "../CLAUDE.md"))}.`
+    ).toEqual([]);
+  });
+
+  it("allows nothing that is gone", () => {
+    expect([...ALLOWED].filter((entry) => !findings.includes(entry))).toEqual(
+      []
+    );
+  });
+});

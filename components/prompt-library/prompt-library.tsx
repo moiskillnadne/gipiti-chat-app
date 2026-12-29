@@ -79,7 +79,7 @@ export function PromptLibrary() {
       <div className="mb-[18px] flex items-center gap-3 rounded-lg border border-rule bg-card px-[18px] py-[13px] shadow-sm transition-all duration-fast ease-canon focus-within:border-ink focus-within:ring-[3px] focus-within:ring-citrus-soft">
         <Search className="size-[18px] shrink-0 text-ink-3" />
         <input
-          className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-3"
+          className="ym-disable-keys min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-3"
           onChange={(event) => updateQuery(event.target.value)}
           placeholder={t("searchPlaceholder")}
           ref={searchRef}

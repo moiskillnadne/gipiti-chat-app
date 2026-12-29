@@ -14,10 +14,15 @@ import { MESSAGE_HTML_SCHEMA, rehypeUnprefixIds } from "./message-html-schema";
 
 type StreamdownProps = ComponentProps<typeof Streamdown>;
 
-type ElementProperties = { className?: unknown };
+type ElementProperties = {
+  className?: unknown;
+  [name: string]: unknown;
+};
 
 type TreeNode = {
   type: string;
+  tagName?: string;
+  value?: string;
   lang?: string | null;
   data?: { hProperties?: ElementProperties; hChildren?: TreeNode[] };
   properties?: ElementProperties;
@@ -27,6 +32,27 @@ type TreeNode = {
 // The `language-` prefix is what the schema keeps on a `code` element.
 const INLINE_MATH_MARKER = "language-message-math-inline";
 const DISPLAY_MATH_MARKER = "language-message-math-display";
+
+/** Attributes Webvisor sends as they are, whatever hides the element. */
+const RAW_TEXT_PROPERTIES = [
+  "ariaDescription",
+  "ariaLabel",
+  "ariaRoleDescription",
+  "ariaValueText",
+  "placeholder",
+  "poster",
+  "title",
+];
+
+/** The label the footnote step writes itself: numbers only. */
+const FOOTNOTE_BACK_LABEL = /^Back to reference \d+(-\d+)?$/;
+
+/** Streamdown's words for a link it refuses, without the address. */
+const BLOCKED_LINK_HINT = "Blocked URL";
+const BLOCKED_LINK_MARK = " [blocked]";
+
+/** The base Streamdown resolves addresses against (`defaultOrigin`). */
+const URL_BASE = "https://app";
 
 /** Wider than any formula needs; stops one from covering the page. */
 const KATEX_MAX_SIZE_EM = 50;
@@ -101,6 +127,60 @@ const rehypeShowDiagramSource = () => (tree: TreeNode) =>
     }
   });
 
+const isReadableUrl = (value: unknown): boolean =>
+  typeof value === "string" && value !== "" && URL.canParse(value, URL_BASE);
+
+/**
+ * Streamdown names the address of a link it refuses in a `title`, so such a
+ * link is drawn here, in the same way.
+ */
+const showBlockedLink = (node: TreeNode): void => {
+  node.tagName = "span";
+  node.properties = {
+    className: ["text-gray-500"],
+    title: BLOCKED_LINK_HINT,
+  };
+  node.children = [
+    ...(node.children ?? []),
+    { type: "text", value: BLOCKED_LINK_MARK },
+  ];
+};
+
+const removeRawText = (node: TreeNode): void => {
+  const { properties, tagName } = node;
+
+  if (!properties) {
+    return;
+  }
+
+  for (const name of RAW_TEXT_PROPERTIES) {
+    const value = properties[name];
+    const isFootnoteLabel =
+      name === "ariaLabel" && FOOTNOTE_BACK_LABEL.test(String(value));
+
+    if (value !== undefined && !isFootnoteLabel) {
+      properties[name] = undefined;
+    }
+  }
+
+  // An image's description goes on to the image component, which shows it as
+  // text.
+  if (tagName !== "img") {
+    properties.alt = undefined;
+  }
+
+  if (tagName === "a" && !isReadableUrl(properties.href)) {
+    showBlockedLink(node);
+  }
+};
+
+/**
+ * Takes the message's text out of attributes. It runs last, because KaTeX puts
+ * a formula it cannot read into a `title`.
+ */
+const rehypeDropRawText = () => (tree: TreeNode) =>
+  visitTree(tree, removeRawText);
+
 // Constants: a streaming answer renders many times a second.
 export const MESSAGE_REHYPE_PLUGINS: StreamdownProps["rehypePlugins"] = [
   rehypeUnprefixIds,
@@ -113,6 +193,7 @@ export const MESSAGE_REHYPE_PLUGINS: StreamdownProps["rehypePlugins"] = [
       maxSize: KATEX_MAX_SIZE_EM,
     },
   ],
+  rehypeDropRawText,
 ];
 export const NO_DIAGRAM_REHYPE_PLUGINS: StreamdownProps["rehypePlugins"] = [
   ...(MESSAGE_REHYPE_PLUGINS ?? []),

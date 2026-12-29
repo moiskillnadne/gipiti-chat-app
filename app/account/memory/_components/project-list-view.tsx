@@ -62,7 +62,7 @@ export function ProjectListView({ initial }: { initial: MemoryPageData }) {
                 />
                 <span className="flex min-h-[64px] min-w-0 flex-1 items-center gap-2.5 border-rule border-b py-2.5 pr-4 group-last/row:border-b-0">
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-base leading-[1.3] [overflow-wrap:anywhere]">
+                    <span className="ym-hide-content text-base leading-[1.3] [overflow-wrap:anywhere]">
                       {project.name}
                     </span>
                     <span className="text-[13px] text-ink-3 leading-[1.4]">

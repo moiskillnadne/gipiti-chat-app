@@ -82,12 +82,14 @@ export function FileRows({
           </span>
           {onDelete ? (
             <button
-              aria-label={t("deleteFile", { name: file.name })}
-              className="flex size-11 shrink-0 items-center justify-center rounded-[12px] text-ink-2 hover:bg-paper-2 hover:text-ink"
+              className="relative flex size-11 shrink-0 items-center justify-center rounded-[12px] text-ink-2 hover:bg-paper-2 hover:text-ink"
               onClick={(event) => onDelete(file.id, event.currentTarget)}
               type="button"
             >
               <X aria-hidden="true" className="size-4" />
+              <span className="sr-only">
+                {t("deleteFile", { name: file.name })}
+              </span>
             </button>
           ) : null}
         </li>

@@ -135,7 +135,8 @@ const buildSlide = (
     };
   }
 
-  return { src: toReadUrl(item.url), alt: item.prompt ?? "", ...caption };
+  // No `alt`: Webvisor sends it as it is. The caption shows the prompt.
+  return { src: toReadUrl(item.url), alt: "", ...caption };
 };
 
 const buildLabels = (t: TranslateFn): Labels => ({

@@ -3,6 +3,7 @@ import { SessionProvider } from "next-auth/react";
 import { Suspense } from "react";
 import { AnalyticsIdentityLoader } from "@/app/_components/analytics-identity-loader";
 import { SidebarAccountLink } from "@/app/account/_components/sidebar-account-link";
+import { WebvisorMask } from "@/components/analytics/webvisor-mask";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { BlobReadProvider } from "@/contexts/blob-read-context";
@@ -40,6 +41,7 @@ export default async function Layout({
 
   return (
     <SessionProvider>
+      <WebvisorMask />
       <Suspense fallback={null}>
         <AnalyticsIdentityLoader />
       </Suspense>
@@ -48,7 +50,10 @@ export default async function Layout({
           <ProjectProvider>
             <ChatMovesProvider>
               <WebSearchProvider initialEnabled={initialWebSearchEnabled}>
-                <SidebarProvider defaultOpen={!isCollapsed}>
+                <SidebarProvider
+                  className="ym-hide-content"
+                  defaultOpen={!isCollapsed}
+                >
                   <AppSidebar
                     user={session?.user}
                     userNav={

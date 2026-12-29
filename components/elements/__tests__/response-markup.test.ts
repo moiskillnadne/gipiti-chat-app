@@ -8,6 +8,7 @@ import { ExternalImagesProvider } from "@/contexts/external-images-context";
 const PRELOAD_LINKS = /<link rel="preload"[^>]*>/g;
 const WRAPPER_START = /^<div class="[^"]*">/;
 const WRAPPER_END = /<\/div>$/;
+const RAW_ATTRIBUTE_WITH_SECRET = /(title|alt|aria-label)="[^"]*secret/;
 
 const render = (text: string): string =>
   renderToStaticMarkup(createElement(Response, null, text));
@@ -170,6 +171,47 @@ describe("Response cleans the markup of a message", () => {
     ["closed after a line", "<think>\nhidden thought\n</think>\n\nanswer"],
   ])("should hide reasoning that is %s", (_name, text) => {
     expect(render(text)).not.toContain("hidden thought");
+  });
+});
+
+describe("Response keeps the message's text out of raw attributes", () => {
+  it.each([
+    ["a link's title", '[site](https://example.com "secret words")'],
+    ["an HTML title", '<div title="secret words">text</div>'],
+    ["an HTML label", '<span aria-label="secret words">text</span>'],
+    [
+      "a label like the footnote's",
+      '<a href="#a" aria-label="secret words">a</a>',
+    ],
+    ["an image's title", '![x](/a.png "secret words")'],
+    ["a formula KaTeX cannot read", "$$\\secretwords{$$"],
+    ["an address that cannot be read", "[site](http://[secret words)"],
+  ])("should not keep %s in an attribute", (_name, text) => {
+    expect(render(text)).not.toMatch(RAW_ATTRIBUTE_WITH_SECRET);
+  });
+
+  it.each([
+    ["an address that cannot be read", "[site](http://[secret)"],
+    ["a script address", "[site](javascript:run())"],
+  ])("should mark a link with %s as blocked", (_name, text) => {
+    const markup = render(text);
+
+    expect(markup).toContain('title="Blocked URL"');
+    expect(markup).toContain("site [blocked]");
+    expect(markup).not.toContain("undefined");
+  });
+
+  it("should give an image's description as text, not as `alt`", () => {
+    const markup = renderBody("![secret words](/a.png)");
+
+    expect(markup).toContain('alt=""');
+    expect(markup).toContain('<span class="sr-only">secret words</span>');
+  });
+
+  it("should keep the label of a footnote's way back", () => {
+    expect(render("text[^1]\n[^1]: note")).toContain(
+      'aria-label="Back to reference 1"'
+    );
   });
 });
 
