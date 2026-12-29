@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 
+import { saveLandingDraft } from "@/lib/chat/landing-draft";
 import {
   LANDING_V2_DEFAULT_TASK_INDEX,
   type LandingRepeat,
@@ -104,11 +105,26 @@ export const PromptProvider = ({
     [stopTyping]
   );
 
+  /** Another example replaces what the visitor typed, and its kept copy. */
+  const replaceText = useCallback(
+    (text: string): void => {
+      saveLandingDraft({ text: "", modelId: "" });
+      type(text);
+    },
+    [type]
+  );
+
   // The one typing effect of a visit. A visitor who got to the field before the
   // scripts did keeps what they typed.
   useEffect(() => {
     const field = fieldRef.current;
-    if (field && !field.value && document.activeElement !== field) {
+    if (field?.value) {
+      // Typed before the scripts ran.
+      saveLandingDraft({
+        text: field.value,
+        modelId: toModel(LANDING_V2_DEFAULT_TASK_INDEX).id,
+      });
+    } else if (field && document.activeElement !== field) {
       type(landingV2Tasks[LANDING_V2_DEFAULT_TASK_INDEX].prompt);
     }
     return stopTyping;
@@ -118,9 +134,9 @@ export const PromptProvider = ({
     (index: number): void => {
       setTaskIndex(index);
       setModel(toModel(index));
-      type(landingV2Tasks[index].prompt);
+      replaceText(landingV2Tasks[index].prompt);
     },
-    [type]
+    [replaceText]
   );
 
   const repeat = useCallback(
@@ -133,9 +149,9 @@ export const PromptProvider = ({
       if (window.matchMedia("(pointer: fine)").matches) {
         field?.focus({ preventScroll: true });
       }
-      type(prompt);
+      replaceText(prompt);
     },
-    [type]
+    [replaceText]
   );
 
   const value = useMemo(

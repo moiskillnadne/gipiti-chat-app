@@ -44,13 +44,20 @@ export const PromptField = ({
     }
   };
 
+  // Kept on every keystroke, so that the text survives any way out of the page,
+  // «Войти» included. An untouched example is kept only by the buttons below.
+  const keepTypedPrompt = (): void => {
+    stopTyping();
+    keepPrompt();
+  };
+
   return (
     <div className={styles.field}>
       <textarea
         aria-label={landingV2Hero.fieldLabel}
         maxLength={LANDING_DRAFT_MAX_LENGTH}
         onFocus={stopTyping}
-        onInput={stopTyping}
+        onInput={keepTypedPrompt}
         placeholder={landingV2Hero.placeholder}
         ref={fieldRef}
       />

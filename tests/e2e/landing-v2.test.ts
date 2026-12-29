@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { user } from "@/server/db/schema";
-import { TEST_URLS, TIMEOUTS } from "../fixtures";
+import { TEST_URLS, TEST_USER, TIMEOUTS } from "../fixtures";
 import { LoginPage } from "../pages/auth";
 
 const LANDING_URL = "/landing-v2";
@@ -57,7 +57,7 @@ test.describe("Landing v2", () => {
 
     await expect(page.getByRole("tab", { name: "Текст" })).toBeFocused();
     await expect(page.getByRole("tabpanel", { name: "Текст" })).toContainText(
-      "Дни 1–4."
+      "Дни 1–3."
     );
   });
 
@@ -114,18 +114,51 @@ test.describe("Landing v2", () => {
       "nano-banana-3"
     );
 
+    const composer = page.getByTestId(INPUT_TEST_ID);
+    const setDraft = (): Promise<void> =>
+      page.evaluate(() => {
+        window.sessionStorage.setItem(
+          "landing-draft",
+          JSON.stringify({ text: "черновик", modelId: "", savedAt: Date.now() })
+        );
+      });
+
     // A `prefill` in the address wins over a pending draft.
-    await page.evaluate(() => {
-      window.sessionStorage.setItem(
-        "landing-draft",
-        JSON.stringify({ text: "черновик", modelId: "", savedAt: Date.now() })
-      );
-    });
+    await setDraft();
     await page.goto(`${TEST_URLS.chat}?prefill=${encodeURIComponent(PROMPT)}`);
-    await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(PROMPT);
+    await expect(composer).toHaveValue(PROMPT);
     await page.waitForURL((url) => !url.search, {
       timeout: TIMEOUTS.navigation,
     });
+    await expect(composer).toHaveValue(PROMPT);
+
+    // A new chat of a project leaves the draft alone.
+    await setDraft();
+    await page.goto(`${TEST_URLS.chat}?project=${crypto.randomUUID()}`);
+    await expect(composer).toBeVisible();
+    await expect(composer).toHaveValue("");
+    await page.goto(TEST_URLS.chat);
+    await expect(composer).toHaveValue("черновик");
+  });
+
+  test("carries typed text to a visitor who signs in instead", async ({
+    page,
+  }) => {
+    await page.goto(LANDING_URL);
+    const field = page.getByLabel("Ваш запрос");
+    await expect(field).toHaveValue(DEFAULT_PROMPT_REGEX);
+    await field.fill(PROMPT);
+
+    // Not through «Попробовать бесплатно»: straight to the header's link.
+    await page.getByRole("link", { name: "Войти" }).click();
+    await page.waitForURL(`**${TEST_URLS.login}`, {
+      timeout: TIMEOUTS.navigation,
+    });
+    const loginPage = new LoginPage(page);
+    await loginPage.waitForPageLoad();
+    await loginPage.login(TEST_USER.email, TEST_USER.password);
+    await page.waitForURL(CHAT_URL_REGEX, { timeout: TIMEOUTS.formSubmission });
+
     await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(PROMPT);
   });
 });
