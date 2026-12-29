@@ -9,6 +9,7 @@ import {
 import { systemPrompt } from "../prompts";
 
 const AUTO: ThinkingSetting = { type: "effort", value: "auto" };
+const GATEWAY_OPTIONS = { caching: "auto", disallowPromptTraining: true };
 
 const openAIReasoningModels = chatModels.filter(
   (model: ChatModel) =>
@@ -33,7 +34,7 @@ describe("system prompt", () => {
 
 describe("getProviderOptions for OpenAI reasoning models", () => {
   const summaryOnly = {
-    gateway: { caching: "auto" },
+    gateway: GATEWAY_OPTIONS,
     openai: { reasoningSummary: "auto" },
   };
 
@@ -64,7 +65,7 @@ describe("getProviderOptions for OpenAI reasoning models", () => {
       });
 
       expect(options).toStrictEqual({
-        gateway: { caching: "auto" },
+        gateway: GATEWAY_OPTIONS,
         openai: { reasoningEffort: effort, reasoningSummary: "auto" },
       });
     }
@@ -77,7 +78,7 @@ describe("getProviderOptions for other providers on auto", () => {
     (modelId) => {
       const options = getProviderOptions(modelId, AUTO);
 
-      expect(options).toStrictEqual({ gateway: { caching: "auto" } });
+      expect(options).toStrictEqual({ gateway: GATEWAY_OPTIONS });
     }
   );
 
@@ -85,7 +86,7 @@ describe("getProviderOptions for other providers on auto", () => {
     const options = getProviderOptions("gemini-3.8-flash", AUTO);
 
     expect(options).toStrictEqual({
-      gateway: { caching: "auto" },
+      gateway: GATEWAY_OPTIONS,
       google: { thinkingConfig: { includeThoughts: true } },
     });
   });

@@ -70,7 +70,7 @@ export function ComposerTextarea({
     >
       <PromptInputTextarea
         className={cn(
-          "min-w-0 grow resize-none border-0! border-none! bg-transparent text-ink outline-none [-ms-overflow-style:none] [scrollbar-width:none] placeholder:text-ink-3 [&::-webkit-scrollbar]:hidden",
+          "ym-disable-keys min-w-0 grow resize-none border-0! border-none! bg-transparent text-ink outline-none [-ms-overflow-style:none] [scrollbar-width:none] placeholder:text-ink-3 [&::-webkit-scrollbar]:hidden",
           COMPOSER_TEXTAREA_TYPOGRAPHY,
           // While dictating, the overlay draws the text (ink and grey).
           isLive && "text-transparent",

@@ -1,6 +1,9 @@
 "use client";
 
-import { SectionHeader } from "@/app/account/_components/section-header";
+import {
+  SECTION_TITLE_ID,
+  SectionHeader,
+} from "@/app/account/_components/section-header";
 import { getApiErrorCode } from "@/client/shared/api/errors";
 import { useMemoryData } from "@/components/memory/hooks/use-memory-data";
 import { MemoryPanel } from "@/components/memory/memory-panel";
@@ -64,6 +67,7 @@ export function MemoryView({ projectId, initial, now }: MemoryViewProps) {
               }
             : undefined
         }
+        isTitleHidden={projectId !== null}
         title={projectId ? name : t("title")}
       />
       {projectId ? null : (
@@ -72,7 +76,9 @@ export function MemoryView({ projectId, initial, now }: MemoryViewProps) {
         </p>
       )}
       <section
-        aria-label={name}
+        aria-label={projectId ? undefined : t("account")}
+        // A project's name is in the heading; an attribute would reach Webvisor.
+        aria-labelledby={projectId ? SECTION_TITLE_ID : undefined}
         className="flex min-w-0 flex-col gap-5 rounded-[16px]"
         data-memory-panel
         tabIndex={-1}

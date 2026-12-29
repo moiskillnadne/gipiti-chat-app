@@ -7,6 +7,7 @@ import {
 } from "ai";
 
 import type { GatewayModelShortId } from "@/lib/ai/gateway-model-ids";
+import { NO_PROMPT_TRAINING_OPTIONS } from "@/lib/ai/no-prompt-training";
 import { myProvider } from "@/lib/ai/providers";
 import {
   highestAmount,
@@ -86,6 +87,7 @@ export const extractMemory = async ({
       output: Output.object({ schema: extractionSchema }),
       abortSignal,
       maxOutputTokens: MODEL_MAX_OUTPUT_TOKENS,
+      providerOptions: { gateway: { ...NO_PROMPT_TRAINING_OPTIONS } },
       telemetry: {
         functionId: `${input.scope}-memory-extraction`,
         recordInputs: false,

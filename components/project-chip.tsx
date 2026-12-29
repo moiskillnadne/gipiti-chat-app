@@ -56,12 +56,12 @@ export function ProjectChip({ onRemoved }: { onRemoved: () => void }) {
                 <button
                   aria-expanded={isOpen}
                   aria-haspopup="dialog"
-                  aria-label={`${tMenu("project")}: ${project.name}`}
-                  className="inline-flex h-[34px] min-w-0 max-w-[320px] items-center gap-2 rounded-full border border-rule bg-white pr-3.5 pl-3 text-[14px] text-ink transition-[background-color,transform] duration-150 ease-canon hover:bg-paper-2 active:scale-[0.96] max-md:h-11 max-md:text-[15px]"
+                  className="relative inline-flex h-[34px] min-w-0 max-w-[320px] items-center gap-2 rounded-full border border-rule bg-white pr-3.5 pl-3 text-[14px] text-ink transition-[background-color,transform] duration-150 ease-canon hover:bg-paper-2 active:scale-[0.96] max-md:h-11 max-md:text-[15px]"
                   data-testid="project-chip"
                   ref={triggerRef}
                   type="button"
                 >
+                  <span className="sr-only">{`${tMenu("project")}: `}</span>
                   <ProjectSwatch className="size-[15px]" project={project} />
                   <SwapLabel
                     className="min-w-0"

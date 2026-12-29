@@ -14,8 +14,11 @@ export function SectionHeader({
   back,
   headingLevel: Heading = "h1",
   action,
+  isTitleHidden = false,
 }: {
   title: string;
+  /** The title is the user's own text, which Webvisor must not record. */
+  isTitleHidden?: boolean;
   headingLevel?: "h1" | "h2";
   /**
    * For a page under a section: the way back is to that section. A phone has an
@@ -42,7 +45,10 @@ export function SectionHeader({
         <ChevronLeft aria-hidden className="size-5" />
       </Link>
       <Heading
-        className="line-clamp-2 min-w-0 text-center font-medium text-[17px] [overflow-wrap:anywhere] lg:line-clamp-none lg:text-left lg:font-light lg:text-[30px] lg:tracking-[-0.02em]"
+        className={cn(
+          "line-clamp-2 min-w-0 text-center font-medium text-[17px] [overflow-wrap:anywhere] lg:line-clamp-none lg:text-left lg:font-light lg:text-[30px] lg:tracking-[-0.02em]",
+          isTitleHidden && "ym-hide-content"
+        )}
         id={SECTION_TITLE_ID}
         tabIndex={-1}
       >

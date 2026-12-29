@@ -126,7 +126,7 @@ export function AddChatsDialog({
         <p className="text-ink-3 text-sm">{t("addChatsHint")}</p>
         <input
           aria-label={t("chatSearchLabel")}
-          className={`${FIELD_CLASS} h-11 text-base`}
+          className={`ym-disable-keys ${FIELD_CLASS} h-11 text-base`}
           onChange={(event) => picker.setQuery(event.target.value)}
           placeholder={t("chatSearchLabel")}
           ref={searchRef}

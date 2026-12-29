@@ -122,6 +122,19 @@ describe("extractMemory", () => {
     expect(callOptions()).toMatchObject({ maxOutputTokens: 4000 });
   });
 
+  it("asks only hosts that do not train on prompts", async () => {
+    // Arrange
+    answer(undefined);
+
+    // Act
+    await extract();
+
+    // Assert
+    expect(callOptions()).toMatchObject({
+      providerOptions: { gateway: { disallowPromptTraining: true } },
+    });
+  });
+
   it("records nothing in telemetry", async () => {
     // Arrange
     answer(undefined);

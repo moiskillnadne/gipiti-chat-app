@@ -1,7 +1,7 @@
 "use client";
 
 import type { FileUIPart } from "ai";
-import Image from "next/image";
+import { getImageProps } from "next/image";
 import { useBlobReadUrl } from "@/contexts/blob-read-context";
 import { useImageLoading } from "@/contexts/image-loading-context";
 import {
@@ -18,6 +18,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import { DocumentCard, DocumentIconTile } from "./elements/document-preview";
 import { useMediaLightbox } from "./elements/media-lightbox-provider";
 import { toast } from "./toast";
+import { NameTooltip } from "./ui/name-tooltip";
 
 const IMAGE_THUMBNAIL_SIZE = 64;
 
@@ -35,35 +36,44 @@ const ImageAttachment = ({
   const lightbox = useMediaLightbox();
   const imageLoading = useImageLoading();
 
+  // Without `srcSet`: when such a picture loads, Metrika sends the address it
+  // chose as it is. `src` is the larger of the two optimised sizes.
+  const {
+    props: { srcSet: _srcSet, ...imageProps },
+  } = getImageProps({
+    alt: "",
+    className: "size-full object-cover",
+    height: IMAGE_THUMBNAIL_SIZE,
+    loading: imageLoading,
+    src: url,
+    width: IMAGE_THUMBNAIL_SIZE,
+  });
   const thumbnail = (
-    <Image
-      alt={displayName}
-      className="size-full object-cover"
-      height={IMAGE_THUMBNAIL_SIZE}
-      loading={imageLoading}
-      src={url}
-      width={IMAGE_THUMBNAIL_SIZE}
-    />
+    // biome-ignore lint/performance/noImgElement: next/image's own optimised address
+    // biome-ignore lint/nursery/useImageSize: the size comes with the props
+    <img {...imageProps} alt="" />
   );
 
   return (
-    <div
-      className="relative size-16 shrink-0 overflow-hidden rounded-lg border bg-muted"
-      title={displayName}
-    >
-      {lightbox ? (
-        <button
-          aria-label={t("openImage")}
-          className="block size-full cursor-zoom-in"
-          onClick={() => lightbox.openMedia(url)}
-          type="button"
-        >
-          {thumbnail}
-        </button>
-      ) : (
-        thumbnail
-      )}
-    </div>
+    <NameTooltip name={displayName}>
+      <div className="relative size-16 shrink-0 overflow-hidden rounded-lg border bg-muted">
+        {lightbox ? (
+          <button
+            aria-label={t("openImage")}
+            className="block size-full cursor-zoom-in"
+            onClick={() => lightbox.openMedia(url)}
+            type="button"
+          >
+            {thumbnail}
+          </button>
+        ) : (
+          <>
+            {thumbnail}
+            <span className="sr-only">{displayName}</span>
+          </>
+        )}
+      </div>
+    </NameTooltip>
   );
 };
 

@@ -33,7 +33,7 @@ type RowActionsProps = {
 };
 
 export const ICON_BUTTON_CLASS =
-  "flex size-11 shrink-0 items-center justify-center rounded-[12px] text-ink-2 transition-colors hover:bg-paper-3 hover:text-ink md:size-9 md:[@media(hover:none)]:size-11";
+  "relative flex size-11 shrink-0 items-center justify-center rounded-[12px] text-ink-2 transition-colors hover:bg-paper-3 hover:text-ink md:size-9 md:[@media(hover:none)]:size-11";
 
 const ITEM_CLASS = "min-h-11 gap-3 rounded-[10px] px-3 text-[15px]";
 
@@ -54,23 +54,25 @@ export function RowActions({ project, handlers }: RowActionsProps) {
   return (
     <>
       <button
-        aria-label={t(project.pinned ? "unpinNamed" : "pinNamed", name)}
         className={`${ICON_BUTTON_CLASS} max-md:hidden`}
         onClick={() => handlers.onTogglePin(project)}
         type="button"
       >
         <PinIcon aria-hidden="true" className="size-4" />
+        <span className="sr-only">
+          {t(project.pinned ? "unpinNamed" : "pinNamed", name)}
+        </span>
       </button>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <button
-            aria-label={t("actions", name)}
             className={ICON_BUTTON_CLASS}
             data-project-menu={project.id}
             ref={menuButtonRef}
             type="button"
           >
             <MoreHorizontal aria-hidden="true" className="size-4" />
+            <span className="sr-only">{t("actions", name)}</span>
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -129,22 +131,22 @@ export function ArchivedRowActions({ project, handlers }: RowActionsProps) {
   return (
     <>
       <button
-        aria-label={t("restoreNamed", name)}
         className={ICON_BUTTON_CLASS}
         onClick={() => handlers.onRestore(project)}
         title={t("restore")}
         type="button"
       >
         <ArchiveRestore aria-hidden="true" className="size-4" />
+        <span className="sr-only">{t("restoreNamed", name)}</span>
       </button>
       <button
-        aria-label={t("deleteNamed", name)}
         className={ICON_BUTTON_CLASS}
         onClick={(event) => handlers.onDelete(project, event.currentTarget)}
         title={t("delete")}
         type="button"
       >
         <Trash2 aria-hidden="true" className="size-4" />
+        <span className="sr-only">{t("deleteNamed", name)}</span>
       </button>
     </>
   );

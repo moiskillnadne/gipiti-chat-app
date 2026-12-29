@@ -27,7 +27,7 @@ export function NameField({
       <span className={FIELD_LABEL_CLASS}>{label}</span>
       <input
         autoComplete="off"
-        className={`${FIELD_CLASS} h-[52px] text-base`}
+        className={`ym-disable-keys ${FIELD_CLASS} h-[52px] text-base`}
         maxLength={MAX_NAME_LENGTH}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
