@@ -1,0 +1,87 @@
+import {
+  DEFAULT_REDIRECT_PATH,
+  getSafeRedirectPath,
+} from "@/lib/auth/safe-redirect-path";
+import { checkSignInStartRateLimit } from "@/server/http/rate-limit";
+import {
+  ATTEMPT_TTL_MS,
+  MAX_RETURN_TO_LENGTH,
+} from "@/server/modules/auth/external/attempt-policy";
+import {
+  getServiceCredentials,
+  getSignInRedirectUri,
+  isExternalSignInAvailable,
+} from "@/server/modules/auth/external/configuration";
+import type { ExternalProviderId } from "@/server/modules/auth/external/provider-id";
+import { insertSignInAttempt } from "@/server/modules/auth/external/queries/sign-in-attempts";
+import {
+  createSecret,
+  sealVerifier,
+  toCodeChallenge,
+} from "@/server/modules/auth/external/secrets";
+import { EXTERNAL_SERVICES } from "@/server/modules/auth/external/services";
+import { hashToken } from "@/server/modules/auth/reset-token";
+import { getAppOrigin } from "@/server/modules/integrations/integration-config";
+
+export type StartSignInResult =
+  | {
+      status: "started";
+      authorizationUrl: string;
+      /** Goes into the browser's cookie; only its hash is stored. */
+      browserSecret: string;
+    }
+  | { status: "unavailable" }
+  | { status: "rate_limited" };
+
+const toStoredReturnPath = (returnTo: string | null): string => {
+  const path = getSafeRedirectPath(returnTo, getAppOrigin());
+
+  return path.length > MAX_RETURN_TO_LENGTH ? DEFAULT_REDIRECT_PATH : path;
+};
+
+/** Prepares one trip to a service and remembers which browser set off. */
+export const startSignIn = async ({
+  provider,
+  returnTo,
+  ip,
+}: {
+  provider: ExternalProviderId;
+  returnTo: string | null;
+  ip: string | null;
+}): Promise<StartSignInResult> => {
+  const credentials = (await isExternalSignInAvailable(provider))
+    ? getServiceCredentials(provider)
+    : null;
+  if (!credentials) {
+    return { status: "unavailable" };
+  }
+  if (!(await checkSignInStartRateLimit(ip)).success) {
+    return { status: "rate_limited" };
+  }
+
+  const state = createSecret();
+  const stateHash = hashToken(state);
+  const codeVerifier = createSecret();
+  const browserSecret = createSecret();
+
+  await insertSignInAttempt({
+    purpose: "sign_in",
+    provider,
+    stateHash,
+    browserHash: hashToken(browserSecret),
+    sealedVerifier: sealVerifier(codeVerifier, stateHash),
+    returnTo: toStoredReturnPath(returnTo),
+    expiresAt: new Date(Date.now() + ATTEMPT_TTL_MS),
+  });
+
+  return {
+    status: "started",
+    browserSecret,
+    authorizationUrl: EXTERNAL_SERVICES[provider].buildAuthorizationUrl({
+      clientId: credentials.clientId,
+      redirectUri: getSignInRedirectUri(provider),
+      state,
+      codeChallenge: toCodeChallenge(codeVerifier),
+    }),
+  };
+};

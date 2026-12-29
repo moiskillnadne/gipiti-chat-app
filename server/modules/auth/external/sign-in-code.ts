@@ -1,0 +1,92 @@
+import { randomInt } from "node:crypto";
+
+import type { SignInAttempt } from "@/server/db/schema";
+import { checkSignInCodeSendRateLimit } from "@/server/http/rate-limit";
+import {
+  CODE_RESEND_COOLDOWN_MS,
+  CODE_TTL_MS,
+  MAX_CODES_PER_ATTEMPT,
+} from "@/server/modules/auth/external/attempt-policy";
+import {
+  dropCode,
+  reserveCode,
+} from "@/server/modules/auth/external/queries/sign-in-codes";
+import { hashToken } from "@/server/modules/auth/reset-token";
+import { sendSignInCodeEmail } from "@/server/modules/email/send-sign-in-code";
+
+const CODE_DIGITS = 6;
+const COOLDOWN_SECONDS = CODE_RESEND_COOLDOWN_MS / 1000;
+
+export type SendSignInCodeResult =
+  | { status: "sent"; resendInSeconds: number }
+  /** A code a minute. */
+  | { status: "wait"; resendInSeconds: number }
+  /** The attempt's or the mailbox's letters are used up. */
+  | { status: "too_many_letters" }
+  | { status: "send_failed" };
+
+export const secondsUntilNextCode = (
+  { codeExpiresAt }: Pick<SignInAttempt, "codeExpiresAt">,
+  now = Date.now()
+): number => {
+  if (!codeExpiresAt) {
+    return 0;
+  }
+  const sentAt = codeExpiresAt.getTime() - CODE_TTL_MS;
+
+  return Math.max(
+    0,
+    Math.ceil((sentAt + CODE_RESEND_COOLDOWN_MS - now) / 1000)
+  );
+};
+
+/** Mails a new code to `email` and makes it the attempt's only one. */
+export const sendSignInCode = async ({
+  attempt,
+  email,
+  ip,
+}: {
+  attempt: SignInAttempt;
+  email: string;
+  ip: string | null;
+}): Promise<SendSignInCodeResult> => {
+  if (attempt.codesSent >= MAX_CODES_PER_ATTEMPT) {
+    return { status: "too_many_letters" };
+  }
+  const resendInSeconds = secondsUntilNextCode(attempt);
+  if (resendInSeconds > 0) {
+    return { status: "wait", resendInSeconds };
+  }
+
+  const limit = await checkSignInCodeSendRateLimit({ email, ip });
+  if (limit.isUnavailable) {
+    return { status: "send_failed" };
+  }
+  if (!limit.success) {
+    return { status: "too_many_letters" };
+  }
+
+  const code = randomInt(0, 10 ** CODE_DIGITS)
+    .toString()
+    .padStart(CODE_DIGITS, "0");
+  const codeHash = hashToken(code);
+  const isReserved = await reserveCode({
+    attemptId: attempt.id,
+    email,
+    codeHash,
+    now: new Date(),
+  });
+  // Another request got there first.
+  if (!isReserved) {
+    return { status: "wait", resendInSeconds: COOLDOWN_SECONDS };
+  }
+
+  const { success } = await sendSignInCodeEmail({ email, code });
+  if (!success) {
+    await dropCode(attempt.id, codeHash);
+
+    return { status: "send_failed" };
+  }
+
+  return { status: "sent", resendInSeconds: COOLDOWN_SECONDS };
+};

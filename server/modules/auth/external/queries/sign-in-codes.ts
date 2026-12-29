@@ -19,13 +19,11 @@ import {
 export const reserveCode = async ({
   attemptId,
   email,
-  userId,
   codeHash,
   now,
 }: {
   attemptId: string;
   email: string;
-  userId: string | null;
   codeHash: string;
   now: Date;
 }): Promise<boolean> => {
@@ -36,7 +34,6 @@ export const reserveCode = async ({
     .update(signInAttempt)
     .set({
       email,
-      userId,
       codeHash,
       codeExpiresAt: new Date(now.getTime() + CODE_TTL_MS),
       codeAttempts: 0,

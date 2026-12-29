@@ -44,14 +44,25 @@ export type ServiceStep = "token" | "profile";
 export class ExternalServiceError extends Error {
   readonly step: ServiceStep;
   readonly status?: number;
+  /** An OAuth `error` identifier; free text is never kept. */
+  readonly oauthError?: string;
 
-  constructor(step: ServiceStep, reason: string, status?: number) {
+  constructor(
+    step: ServiceStep,
+    reason: string,
+    { status, oauthError }: { status?: number; oauthError?: string } = {}
+  ) {
     super(`The sign-in service failed at ${step}: ${reason}`);
     this.name = "ExternalServiceError";
     this.step = step;
     this.status = status;
+    this.oauthError = oauthError;
   }
 }
+
+const errorAnswerSchema = z.object({
+  error: z.string().regex(/^[a-z_]{1,64}$/),
+});
 
 export const providerUserIdSchema = z
   .union([z.string(), z.number()])
@@ -85,7 +96,9 @@ const readBoundedText = async (
     size += value.byteLength;
     if (size > MAX_ANSWER_BYTES) {
       await reader.cancel();
-      throw new ExternalServiceError(step, "answer too large", response.status);
+      throw new ExternalServiceError(step, "answer too large", {
+        status: response.status,
+      });
     }
     chunks.push(value);
   }
@@ -119,16 +132,20 @@ export const requestService = async <Answer>({
       timeoutMs: REQUEST_TIMEOUT_MS,
       read: async (response) => {
         const text = await readBoundedText(response, step);
-        if (!response.ok) {
-          throw new ExternalServiceError(step, "refused", response.status);
+        const body = parseJson(text);
+        // VK answers its errors with status 200.
+        const failure = errorAnswerSchema.safeParse(body);
+        if (failure.success || !response.ok) {
+          throw new ExternalServiceError(step, "refused", {
+            status: response.status,
+            oauthError: failure.success ? failure.data.error : undefined,
+          });
         }
-        const answer = schema.safeParse(parseJson(text));
+        const answer = schema.safeParse(body);
         if (!answer.success) {
-          throw new ExternalServiceError(
-            step,
-            "unexpected answer",
-            response.status
-          );
+          throw new ExternalServiceError(step, "unexpected answer", {
+            status: response.status,
+          });
         }
 
         return answer.data;
