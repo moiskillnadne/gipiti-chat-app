@@ -30,6 +30,7 @@ vi.mock("@/server/modules/integrations/queries/oauth-states", () => ({
   consumeOAuthState: mocks.consumeState,
 }));
 vi.mock("@/server/modules/integrations/queries/connections", () => ({
+  readAccountTokenVersion: vi.fn(),
   replaceConnection: mocks.replaceConnection,
 }));
 vi.mock(

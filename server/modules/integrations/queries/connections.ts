@@ -4,6 +4,7 @@ import {
   type IntegrationConnection,
   type IntegrationTool,
   integrationConnection,
+  user,
 } from "@/server/db/schema";
 import type { IntegrationProviderId } from "@/server/modules/integrations/catalog";
 import { TOOL_RULES_VERSION } from "@/server/modules/integrations/tool-definitions";
@@ -47,12 +48,30 @@ export const getConnectionOfUser = async (
   return row ?? null;
 };
 
+/** The account's `token_version` now; null when there is no such account. */
+export const readAccountTokenVersion = async (
+  userId: string
+): Promise<number | null> => {
+  const [account] = await db
+    .select({ tokenVersion: user.tokenVersion })
+    .from(user)
+    .where(eq(user.id, userId));
+
+  return account?.tokenVersion ?? null;
+};
+
 /**
  * Stores a new connection in place of the old one. The old row is deleted, not
  * updated: the user may have picked another account, and what waited for an
  * approval on the old one must not run on it (`connection_id` becomes null).
+ *
+ * `tokenVersion` is what `readAccountTokenVersion` answered when the request
+ * started. When it has moved since (a takeover, a reset, "log out
+ * everywhere"), nothing is stored: whoever was thrown out must not leave a
+ * service on the account.
  */
 export const replaceConnection = (
+  tokenVersion: number | null,
   values: Pick<
     IntegrationConnection,
     | "userId"
@@ -63,8 +82,18 @@ export const replaceConnection = (
     | "tools"
     | "toolsReadAt"
   >
-): Promise<void> =>
+): Promise<"stored" | "account_changed"> =>
   db.transaction(async (tx) => {
+    // The lock a takeover holds while it deletes the connections, so this
+    // waits for it and then sees the new version.
+    const [account] = await tx
+      .select({ tokenVersion: user.tokenVersion })
+      .from(user)
+      .where(eq(user.id, values.userId))
+      .for("no key update");
+    if (account?.tokenVersion !== tokenVersion) {
+      return "account_changed";
+    }
     // Two tabs may finish at once: without the lock both would insert.
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${`integration:${values.userId}:${values.provider}`}, 0))`
@@ -80,6 +109,8 @@ export const replaceConnection = (
     await tx
       .insert(integrationConnection)
       .values({ ...values, toolsRulesVersion: TOOL_RULES_VERSION });
+
+    return "stored";
   });
 
 export const deleteConnection = async (
