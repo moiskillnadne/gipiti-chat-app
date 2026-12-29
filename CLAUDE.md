@@ -85,6 +85,7 @@ change lives elsewhere (a screen, a route, a hook).
 | Public API and API keys | `server/modules/public-api/CLAUDE.md`, `server/modules/api-keys/CLAUDE.md`, `app/api/public/CLAUDE.md` |
 | API v1 (`server/api/`) | `server/api/CLAUDE.md` |
 | Web API client and the screens on v1 (billing, payments, projects, uploads, voice, API keys, memory) | `client/shared/api/CLAUDE.md` |
+| Any new or changed screen: style, components, texts | `DESIGN.md` |
 | Message rendering, `?query=`, security headers | `components/elements/CLAUDE.md` |
 | Question cards (`askUser`) | `components/questions/CLAUDE.md` |
 | Client state, composer, project choice | `contexts/CLAUDE.md`, `components/composer/CLAUDE.md` |
@@ -168,7 +169,14 @@ Gotchas about one area are in that area's file under the same numbers (4, 13 to 
 
 ### Subagents
 
-Each role runs on the model in its definition in `.claude/agents/`, whatever model the main session runs on: `coder` (Sonnet) writes code from a self-contained brief, `scout` (Haiku) searches the code read-only, `review` (Opus) is the critic. Built-in agents started without a model run on Sonnet (`CLAUDE_CODE_SUBAGENT_MODEL` in `.claude/settings.json`). The `PreToolUse` hook `scripts/hooks/guard-agent-model.mjs` refuses `general-purpose` agents, forks (they inherit the main model) and a `model` in the call that differs from the definition: never pass `model`; to change a role's model, edit its file. Workflow scripts are not covered by the hook.
+A feature goes from "I want X" to production along `docs/agents/workflow.md`: read it before planning or running one. Roles, each on the model in `.claude/agents/`:
+
+- `scout` (Haiku) searches the code. Use it when an answer needs more than about five files.
+- `designer` (Opus) draws screens before the plan; `coder` (Sonnet) writes code from a self-contained brief.
+- `review` (Opus) is the critic; `tester` (Sonnet) checks the running app, one at a time.
+- `manager` (Opus) runs an approved plan in the background, up to the merge.
+
+Never pass `model`: to change a role's model, edit its file. The hook `scripts/hooks/guard-agent-model.mjs` refuses another model, `general-purpose` agents and forks. Other built-in agents run on Sonnet (`CLAUDE_CODE_SUBAGENT_MODEL`). Workflow scripts are not covered by the hook.
 
 ### Issue tracker
 
