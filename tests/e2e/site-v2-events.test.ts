@@ -38,6 +38,8 @@ const PATHS = [
   "/reset-password",
 ];
 
+const EXPOSURE_SETTLE_MS = 300;
+
 /** Pages with marked blocks, and a block that is on the first screen. */
 const SECTION_PAGES = [
   ["/models", "models", "hero"],
@@ -76,11 +78,17 @@ for (const version of ["old", "new"] as const) {
     for (const path of PATHS) {
       test(`${path} is one exposure`, async ({ page }) => {
         await open(page, path, version);
+        const exposures = async (): Promise<unknown[]> =>
+          tracked(await readAnalyticsLog(page), "experiment_viewed").map(
+            (entry) => entry.props
+          );
 
-        const log = await readAnalyticsLog(page);
-        expect(
-          tracked(log, "experiment_viewed").map((entry) => entry.props)
-        ).toEqual([
+        // The page's scripts may still be starting on a slow server. A second
+        // exposure, if there were one, would follow at once.
+        await expect.poll(exposures).not.toHaveLength(0);
+        await page.waitForTimeout(EXPOSURE_SETTLE_MS);
+
+        expect(await exposures()).toEqual([
           {
             experiment: "site_v2",
             variant: version,
@@ -94,11 +102,14 @@ for (const version of ["old", "new"] as const) {
     for (const [path, pageId, section] of SECTION_PAGES) {
       test(`${path} reports its sections`, async ({ page }) => {
         await open(page, path, version);
-        await page.waitForTimeout(SECTION_DWELL_MS);
 
-        const log = await readAnalyticsLog(page);
-        const seen = tracked(log, "section_viewed").map((entry) => entry.props);
-        expect(seen).toContainEqual({ page: `${pageId}${suffix}`, section });
+        await expect
+          .poll(async () =>
+            tracked(await readAnalyticsLog(page), "section_viewed").map(
+              (entry) => entry.props
+            )
+          )
+          .toContainEqual({ page: `${pageId}${suffix}`, section });
       });
     }
 
