@@ -169,9 +169,10 @@ Gotchas about one area are in that area's file under the same numbers (4, 13 to 
 
 ### Subagents
 
-A feature goes from "I want X" to production along `docs/agents/workflow.md`: read it before planning or running one. Roles, each on the model in `.claude/agents/`:
+A feature goes from "I want X" to production along `docs/agents/workflow.md`, started by `/feature`: read it before planning or running one. Roles, each on the model in `.claude/agents/`:
 
 - `scout` (Haiku) searches the code. Use it when an answer needs more than about five files.
+- `analyst` (Sonnet) answers questions from production data and logs, read-only.
 - `designer` (Opus) draws screens before the plan; `coder` (Sonnet) writes code from a self-contained brief.
 - `review` (Opus) is the critic; `tester` (Sonnet) checks the running app, one at a time.
 - `manager` (Opus) runs an approved plan in the background, up to the merge.
