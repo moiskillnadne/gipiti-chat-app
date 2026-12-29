@@ -30,7 +30,7 @@ export const disconnectService = async (
       .select({ password: user.password })
       .from(user)
       .where(eq(user.id, userId))
-      .for("update");
+      .for("no key update");
     const connected = await tx
       .select({ provider: userIdentity.provider })
       .from(userIdentity)

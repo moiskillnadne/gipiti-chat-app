@@ -6,6 +6,7 @@ import { hashToken } from "@/server/modules/auth/reset-token";
 
 const mocks = vi.hoisted(() => ({
   checkSignInCodeSendRateLimit: vi.fn(),
+  checkSignInCodeMailboxSendRateLimit: vi.fn(),
   reserveCode: vi.fn(),
   dropCode: vi.fn(),
   sendSignInCodeEmail: vi.fn(),
@@ -13,6 +14,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/server/http/rate-limit", () => ({
   checkSignInCodeSendRateLimit: mocks.checkSignInCodeSendRateLimit,
+  checkSignInCodeMailboxSendRateLimit:
+    mocks.checkSignInCodeMailboxSendRateLimit,
 }));
 vi.mock("@/server/modules/auth/external/queries/sign-in-codes", () => ({
   reserveCode: mocks.reserveCode,
@@ -40,6 +43,9 @@ const send = (attempt: Partial<SignInAttempt> = {}) =>
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.checkSignInCodeSendRateLimit.mockResolvedValue({ success: true });
+  mocks.checkSignInCodeMailboxSendRateLimit.mockResolvedValue({
+    success: true,
+  });
   mocks.reserveCode.mockResolvedValue(true);
   mocks.sendSignInCodeEmail.mockResolvedValue({ success: true });
 });
@@ -83,6 +89,32 @@ describe("sendSignInCode", () => {
     mocks.checkSignInCodeSendRateLimit.mockResolvedValue(limit);
 
     expect(await send()).toEqual({ status });
+    expect(mocks.sendSignInCodeEmail).not.toHaveBeenCalled();
+  });
+
+  it("counts the sender by service account", async () => {
+    await send({ provider: "vk", providerUserId: "7" });
+
+    expect(mocks.checkSignInCodeSendRateLimit).toHaveBeenCalledWith({
+      ip: "203.0.113.1",
+      serviceAccount: "vk:7",
+    });
+  });
+
+  it("leaves the mailbox uncounted when another request reserved the code", async () => {
+    mocks.reserveCode.mockResolvedValue(false);
+
+    expect(await send()).toMatchObject({ status: "wait" });
+    expect(mocks.checkSignInCodeMailboxSendRateLimit).not.toHaveBeenCalled();
+  });
+
+  it("mails nothing and drops the code once the mailbox is full", async () => {
+    mocks.checkSignInCodeMailboxSendRateLimit.mockResolvedValue({
+      success: false,
+    });
+
+    expect(await send()).toEqual({ status: "too_many_letters" });
+    expect(mocks.dropCode).toHaveBeenCalledOnce();
     expect(mocks.sendSignInCodeEmail).not.toHaveBeenCalled();
   });
 

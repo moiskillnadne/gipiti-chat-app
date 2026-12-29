@@ -1,4 +1,8 @@
-import { checkSignInCodeGuessRateLimit } from "@/server/http/rate-limit";
+import {
+  checkSignInCodeGuessRateLimit,
+  checkSignInCodeMailboxGuessRateLimit,
+  type RateLimitResult,
+} from "@/server/http/rate-limit";
 import { MAX_CODE_CHECKS } from "@/server/modules/auth/external/attempt-policy";
 import {
   type FinishWithCodeResult,
@@ -9,6 +13,7 @@ import {
   takeCodeCheck,
 } from "@/server/modules/auth/external/queries/sign-in-codes";
 import type { RegistrationContext } from "@/server/modules/auth/external/registration-context";
+import { serviceAccountOf } from "@/server/modules/auth/external/sign-in-code";
 import type { StepAttempt } from "@/server/modules/auth/external/sign-in-step";
 import { verifyToken } from "@/server/modules/auth/reset-token";
 
@@ -18,6 +23,11 @@ export type SubmitSignInCodeResult =
   /** No live code: too old, or no letter left. Ask for a new one. */
   | { status: "expired_code" }
   | { status: "too_many_attempts" };
+
+const toRefusal = ({
+  isUnavailable,
+}: RateLimitResult): SubmitSignInCodeResult =>
+  isUnavailable ? { status: "unavailable" } : { status: "too_many_attempts" };
 
 /** Checks the code of the letter and, when it is right, finishes the sign-in. */
 export const submitSignInCode = async ({
@@ -40,15 +50,12 @@ export const submitSignInCode = async ({
     return { status: "expired_code" };
   }
 
-  const limit = await checkSignInCodeGuessRateLimit({
-    email: attempt.email,
+  const senderLimit = await checkSignInCodeGuessRateLimit({
     ip: context.ip,
+    serviceAccount: serviceAccountOf(attempt),
   });
-  if (limit.isUnavailable) {
-    return { status: "unavailable" };
-  }
-  if (!limit.success) {
-    return { status: "too_many_attempts" };
+  if (!senderLimit.success) {
+    return toRefusal(senderLimit);
   }
 
   const check = await takeCodeCheck(attempt.id, new Date());
@@ -56,6 +63,11 @@ export const submitSignInCode = async ({
     return attempt.codeAttempts >= MAX_CODE_CHECKS
       ? { status: "too_many_attempts" }
       : { status: "expired_code" };
+  }
+  // Of the address this code went to, not of an earlier look at the attempt.
+  const mailboxLimit = await checkSignInCodeMailboxGuessRateLimit(check.email);
+  if (!mailboxLimit.success) {
+    return toRefusal(mailboxLimit);
   }
   if (!verifyToken(code, check.codeHash)) {
     const attemptsLeft = MAX_CODE_CHECKS - check.checksUsed;

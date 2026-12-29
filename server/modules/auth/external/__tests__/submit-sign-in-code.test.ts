@@ -6,6 +6,7 @@ import { hashToken } from "@/server/modules/auth/reset-token";
 
 const mocks = vi.hoisted(() => ({
   checkSignInCodeGuessRateLimit: vi.fn(),
+  checkSignInCodeMailboxGuessRateLimit: vi.fn(),
   takeCodeCheck: vi.fn(),
   markCodeVerified: vi.fn(),
   finishWithCode: vi.fn(),
@@ -13,6 +14,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/server/http/rate-limit", () => ({
   checkSignInCodeGuessRateLimit: mocks.checkSignInCodeGuessRateLimit,
+  checkSignInCodeMailboxGuessRateLimit:
+    mocks.checkSignInCodeMailboxGuessRateLimit,
+}));
+vi.mock("@/server/modules/auth/external/sign-in-code", () => ({
+  serviceAccountOf: () => "yandex:7",
 }));
 vi.mock("@/server/modules/auth/external/queries/sign-in-codes", () => ({
   takeCodeCheck: mocks.takeCodeCheck,
@@ -57,11 +63,30 @@ const liveCheck = (checksUsed: number) => ({
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.checkSignInCodeGuessRateLimit.mockResolvedValue({ success: true });
+  mocks.checkSignInCodeMailboxGuessRateLimit.mockResolvedValue({
+    success: true,
+  });
   mocks.markCodeVerified.mockResolvedValue(true);
   mocks.finishWithCode.mockResolvedValue({ status: "needs_confirmation" });
 });
 
 describe("submitSignInCode", () => {
+  it("limits by the address the code went to, not the one read earlier", async () => {
+    mocks.takeCodeCheck.mockResolvedValue({
+      ...liveCheck(1),
+      email: "newer@mail.ru",
+    });
+    mocks.checkSignInCodeMailboxGuessRateLimit.mockResolvedValue({
+      success: false,
+    });
+
+    expect(await submit(CODE)).toEqual({ status: "too_many_attempts" });
+    expect(mocks.checkSignInCodeMailboxGuessRateLimit).toHaveBeenCalledWith(
+      "newer@mail.ru"
+    );
+    expect(mocks.markCodeVerified).not.toHaveBeenCalled();
+  });
+
   it("finishes after a right code", async () => {
     mocks.takeCodeCheck.mockResolvedValue(liveCheck(1));
 
