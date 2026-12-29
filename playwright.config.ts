@@ -141,6 +141,8 @@ export default defineConfig({
       /* Added to the environment, and over what `.env.local` says. */
       env: {
         ...withoutVercel,
+        /* Auth.js reads an empty `VERCEL` as "do not trust the host". */
+        ...("VERCEL" in withoutVercel && { AUTH_TRUST_HOST: "true" }),
         NEXT_PUBLIC_APP_URL: baseURL,
         SIGN_IN_SERVICE_DOUBLE_ORIGIN: signInDoubleOrigin,
         YANDEX_ID_CLIENT_ID: DOUBLE_CREDENTIALS.yandexClientId,
