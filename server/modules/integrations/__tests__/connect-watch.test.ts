@@ -15,6 +15,7 @@ vi.mock("@/server/modules/integrations/integration-config", () => ({
   isProviderConfigured: () => true,
 }));
 vi.mock("@/server/modules/integrations/queries/connections", () => ({
+  readAccountTokenVersion: vi.fn(),
   replaceConnection: vi.fn(),
 }));
 vi.mock("@/server/modules/integrations/watch-service-health", () => ({

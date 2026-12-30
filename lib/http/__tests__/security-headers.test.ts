@@ -15,6 +15,13 @@ describe("SECURITY_HEADER_RULES", () => {
     });
   });
 
+  it("should keep the addresses of a sign-in through a service to itself", () => {
+    expect(SECURITY_HEADER_RULES).toContainEqual({
+      source: "/api/sign-in/:provider/:step(start|callback)",
+      headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+    });
+  });
+
   it.each([
     "https://metrika.yandex.ru",
     "https://metrika.yandex.com",

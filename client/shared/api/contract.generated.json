@@ -677,6 +677,48 @@
             }
           }
         }
+      },
+      "signInMethods": {
+        "list": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "GET",
+              "path": "/me/sign-in-methods"
+            }
+          }
+        },
+        "disconnect": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "DELETE",
+              "path": "/me/sign-in-methods/{provider}"
+            }
+          }
+        },
+        "requestPasswordCode": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/me/sign-in-methods/password-code"
+            }
+          }
+        },
+        "setPassword": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/me/sign-in-methods/password"
+            }
+          }
+        }
       }
     },
     "auth": {

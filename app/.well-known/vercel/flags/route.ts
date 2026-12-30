@@ -8,6 +8,8 @@ import {
   isReferralProgramEnabled,
   isSignupEnabled,
   isTopupAltPaymentsEnabled,
+  isVkSignInEnabled,
+  isYandexSignInEnabled,
 } from "@/server/flags";
 
 export const GET = createFlagsDiscoveryEndpoint(async () =>
@@ -18,6 +20,8 @@ export const GET = createFlagsDiscoveryEndpoint(async () =>
     isReferralProgramEnabled,
     isSignupEnabled,
     isTopupAltPaymentsEnabled,
+    isVkSignInEnabled,
+    isYandexSignInEnabled,
     ...Object.fromEntries(
       Object.values(INTEGRATION_FLAGS).map((integrationFlag) => [
         integrationFlag.key,

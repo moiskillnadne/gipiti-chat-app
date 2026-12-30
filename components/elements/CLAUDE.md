@@ -7,4 +7,4 @@
 - Mermaid is drawn in a sandboxed frame. `diagram-frames.ts` sizes the frame from the `viewBox` in its `data:` address; if a mermaid upgrade changes that format, the frame falls back to mermaid's own size (`tests/e2e/message-rendering.test.ts` would show it). Where external images are blocked a diagram is shown as its source.
 - Formulas are clipped to their box (`app/globals.css`).
 - `/chat?query=` and `/chat?prefill=` only fill the composer; nothing is sent from the address.
-- Response headers for all pages are in `lib/http/security-headers.ts`. There is no `X-Frame-Options`, because Yandex Webvisor replays pages in a frame: `frame-ancestors` lists who may. The policy skips `/api/v1/blob-front/*` (the store sends its own), and the integration callback keeps `no-referrer`.
+- Response headers for all pages are in `lib/http/security-headers.ts`. There is no `X-Frame-Options`, because Yandex Webvisor replays pages in a frame: `frame-ancestors` lists who may. The policy skips `/api/v1/blob-front/*` (the store sends its own), and the integration callback and the sign-in routes (`/api/sign-in/*`) keep `no-referrer`.

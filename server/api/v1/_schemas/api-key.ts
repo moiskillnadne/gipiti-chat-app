@@ -28,6 +28,7 @@ export const KNOWN_API_KEY_FORBIDDEN_REASONS = [
   "purchase_required",
   "no_balance",
   "invalid_password",
+  "password_not_set",
   "cross_site_request",
 ] as const;
 

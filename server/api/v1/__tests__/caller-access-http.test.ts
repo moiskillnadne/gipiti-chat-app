@@ -111,6 +111,10 @@ const VALID_BODY_BY_OPERATION: Record<string, unknown> = {
     token: "reset-token",
     password: "Str0ng!Passw0rd",
   },
+  "POST /me/sign-in-methods/password": {
+    code: "123456",
+    newPassword: "Str0ng!Passw0rd",
+  },
   "POST /auth/password/change": {
     currentPassword: "Str0ng!Passw0rd",
     newPassword: "An0ther!Passw0rd",

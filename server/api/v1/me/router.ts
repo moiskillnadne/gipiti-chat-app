@@ -7,6 +7,7 @@ import { meIntegrationsRouter } from "@/server/api/v1/me/integrations/router";
 import { loadMe } from "@/server/api/v1/me/load-me";
 import { meQuizzesRouter } from "@/server/api/v1/me/quizzes/router";
 import { meReferralRouter } from "@/server/api/v1/me/referral/router";
+import { meSignInMethodsRouter } from "@/server/api/v1/me/sign-in-methods/router";
 import { meSubscriptionRouter } from "@/server/api/v1/me/subscription/router";
 
 export const meRouter = {
@@ -28,4 +29,5 @@ export const meRouter = {
   apiKeys: meApiKeysRouter,
   integrations: meIntegrationsRouter,
   referral: meReferralRouter,
+  signInMethods: meSignInMethodsRouter,
 };

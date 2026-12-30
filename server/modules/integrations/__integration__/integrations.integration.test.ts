@@ -18,6 +18,7 @@ import {
   integrationOAuthState,
   user,
 } from "@/server/db/schema";
+import { takeOverUnverifiedAccount } from "@/server/modules/auth/external/take-over-unverified-account";
 import { applyActionOutcomes } from "@/server/modules/integrations/apply-action-outcomes";
 import { callIntegrationTool } from "@/server/modules/integrations/call-tool";
 import { INTEGRATION_PROVIDER_IDS } from "@/server/modules/integrations/catalog";
@@ -656,6 +657,62 @@ describe("connecting a service", () => {
 
     expect(result).toMatchObject({ reason: "missing_permissions" });
     expect(await getConnectionOfUser(userId, "gmail")).toBeNull();
+  });
+});
+
+/**
+ * The mailbox's owner takes the account over while the service is being asked:
+ * at the first request to it from here on.
+ */
+const takeOverDuringNextRequest = (ownerId: string): void => {
+  let isTaken = false;
+  vi.mocked(globalThis.fetch).mockImplementation(async (...request) => {
+    if (!isTaken) {
+      isTaken = true;
+      await db.transaction(async (tx) => {
+        const [account] = await tx
+          .select()
+          .from(user)
+          .where(eq(user.id, ownerId))
+          .for("no key update");
+        await takeOverUnverifiedAccount(tx, account);
+      });
+    }
+
+    return fakeFetch(...request);
+  });
+};
+
+describe("a takeover while a connection is in flight", () => {
+  it("stores nothing from a consent screen", async () => {
+    const ownerId = await seedUser();
+    const state = await openConsent(ownerId);
+    takeOverDuringNextRequest(ownerId);
+
+    const result = await finishConnection(
+      ownerId,
+      callback(state),
+      ENABLED_PROVIDERS
+    );
+
+    expect(result).toEqual({
+      kind: "failed",
+      provider: "gmail",
+      reason: "expired",
+    });
+    expect(await getConnectionOfUser(ownerId, "gmail")).toBeNull();
+  });
+
+  it("stores nothing for a pasted token", async () => {
+    const ownerId = await seedUser();
+    const token = "pasted-token";
+    google.validTokens.add(token);
+    takeOverDuringNextRequest(ownerId);
+
+    const result = await connectWithToken(ownerId, "mpstats", token);
+
+    expect(result).toEqual({ kind: "service_unavailable" });
+    expect(await getConnectionOfUser(ownerId, "mpstats")).toBeNull();
   });
 });
 

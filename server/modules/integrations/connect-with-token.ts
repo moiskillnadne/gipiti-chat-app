@@ -12,7 +12,10 @@ import {
 } from "@/server/modules/integrations/integration-error";
 import { isServiceFailure } from "@/server/modules/integrations/is-service-failure";
 import { listMcpTools } from "@/server/modules/integrations/mcp-client";
-import { replaceConnection } from "@/server/modules/integrations/queries/connections";
+import {
+  readAccountTokenVersion,
+  replaceConnection,
+} from "@/server/modules/integrations/queries/connections";
 import { readPastedToken } from "@/server/modules/integrations/read-pasted-token";
 import {
   type RawToolDefinition,
@@ -55,6 +58,8 @@ export const connectWithToken = async (
     return { kind: "invalid_token" };
   }
 
+  // Read first: what ends the account's sessions from here on stops the write.
+  const tokenVersion = await readAccountTokenVersion(userId);
   let definitions: RawToolDefinition[];
   try {
     definitions = await listMcpTools(toMcpTarget(provider, token));
@@ -87,7 +92,7 @@ export const connectWithToken = async (
 
     return { kind: "service_unavailable" };
   }
-  await replaceConnection({
+  const stored = await replaceConnection(tokenVersion, {
     userId,
     provider: providerId,
     accountLabel: null,
@@ -99,6 +104,13 @@ export const connectWithToken = async (
     tools,
     toolsReadAt: new Date(),
   });
+  if (stored === "account_changed") {
+    console.warn("[integrations] the account changed while connecting", {
+      provider: providerId,
+    });
+
+    return { kind: "service_unavailable" };
+  }
 
   return { kind: "connected" };
 };
