@@ -2,18 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@/lib/types";
 import type { ImageGenInput } from "../image/types";
 import { createTurnAbort } from "../turn-abort";
+import { buildPhotoMessages, SOURCE_IMAGE_URL } from "./fixtures/photo-message";
 
-const {
-  sdkGenerateImageMock,
-  resolveLatestImageUrlMock,
-  streamTextMock,
-  isDedicatedImageModelMock,
-} = vi.hoisted(() => ({
-  sdkGenerateImageMock: vi.fn(),
-  resolveLatestImageUrlMock: vi.fn(),
-  streamTextMock: vi.fn(),
-  isDedicatedImageModelMock: vi.fn(),
-}));
+const { sdkGenerateImageMock, streamTextMock, isDedicatedImageModelMock } =
+  vi.hoisted(() => ({
+    sdkGenerateImageMock: vi.fn(),
+    streamTextMock: vi.fn(),
+    isDedicatedImageModelMock: vi.fn(),
+  }));
 
 vi.mock("ai", () => ({
   generateImage: sdkGenerateImageMock,
@@ -31,11 +27,11 @@ vi.mock("@/lib/ai/media-upload", () => ({
 }));
 vi.mock("@/lib/ai/models", () => ({
   getDedicatedImageGatewayModelId: (modelId: string) => `gateway/${modelId}`,
+  getMaxSourceImages: () => 4,
   getModelById: vi.fn(),
   getOpenAIImageGatewayModelId: (modelId: string) => modelId,
   isDedicatedImageModel: isDedicatedImageModelMock,
   isOpenAIImageModel: () => false,
-  supportsAttachments: () => true,
 }));
 vi.mock("@/lib/ai/providers", () => ({
   myProvider: { languageModel: (modelId: string) => ({ modelId }) },
@@ -44,23 +40,20 @@ vi.mock("@/lib/ai/recraft-client", () => ({
   generateRecraftImage: vi.fn(),
   isRecraftModel: () => false,
 }));
-vi.mock("@/lib/ai/resolve-latest-image", () => ({
-  resolveLatestImageUrl: resolveLatestImageUrlMock,
-}));
 vi.mock("@/lib/db/query/document/get-document-by-generation-id", () => ({
   getDocumentByGenerationId: vi.fn(),
 }));
 
 import { resolveImageProvider } from "../image/providers";
 
-const SOURCE_IMAGE_URL =
-  "https://store.public.blob.vercel-storage.com/source.png";
-
-const buildInput = (abortSignal: AbortSignal): ImageGenInput => ({
+const buildInput = (
+  abortSignal: AbortSignal,
+  uiMessages: ChatMessage[] = []
+): ImageGenInput => ({
   modelId: "flux-test",
   prompt: "make it blue",
   settings: undefined,
-  uiMessages: [] as ChatMessage[],
+  uiMessages,
   abortSignal,
   onReasoning: vi.fn(),
 });
@@ -83,7 +76,6 @@ describe("dedicated image provider abort handling", () => {
   });
 
   it("asks the SDK for no retries of the image request", async () => {
-    resolveLatestImageUrlMock.mockReturnValue(undefined);
     sdkGenerateImageMock.mockResolvedValue(successResult);
 
     await resolveImageProvider("flux-test")(
@@ -95,7 +87,6 @@ describe("dedicated image provider abort handling", () => {
 
   it("gives the turn signal to the SDK call", async () => {
     const turnAbort = createTurnAbort();
-    resolveLatestImageUrlMock.mockReturnValue(undefined);
     sdkGenerateImageMock.mockResolvedValue(successResult);
 
     await resolveImageProvider("flux-test")(buildInput(turnAbort.signal));
@@ -107,10 +98,11 @@ describe("dedicated image provider abort handling", () => {
 
   it("gives the turn signal to the source image download", async () => {
     const turnAbort = createTurnAbort();
-    resolveLatestImageUrlMock.mockReturnValue(SOURCE_IMAGE_URL);
     sdkGenerateImageMock.mockResolvedValue(successResult);
 
-    await resolveImageProvider("flux-test")(buildInput(turnAbort.signal));
+    await resolveImageProvider("flux-test")(
+      buildInput(turnAbort.signal, buildPhotoMessages(SOURCE_IMAGE_URL))
+    );
 
     // The download runs under a signal combining the turn signal with the
     // fetch policy's timeout, so a stop must abort it.
@@ -126,45 +118,35 @@ describe("dedicated image provider abort handling", () => {
 
   it("does not download a source image from outside the Blob store", async () => {
     const turnAbort = createTurnAbort();
-    resolveLatestImageUrlMock.mockReturnValue("http://127.0.0.1:8080/admin");
     sdkGenerateImageMock.mockResolvedValue(successResult);
 
     await expect(
-      resolveImageProvider("flux-test")(buildInput(turnAbort.signal))
+      resolveImageProvider("flux-test")(
+        buildInput(
+          turnAbort.signal,
+          buildPhotoMessages("http://127.0.0.1:8080/admin")
+        )
+      )
     ).rejects.toMatchObject({ reason: "url_not_allowed" });
 
     expect(fetch).not.toHaveBeenCalled();
     expect(sdkGenerateImageMock).not.toHaveBeenCalled();
   });
 
-  it("does not fall back to text-to-image when the edit was aborted", async () => {
+  it("passes a stop during the edit on as a stop", async () => {
     const turnAbort = createTurnAbort();
-    resolveLatestImageUrlMock.mockReturnValue(SOURCE_IMAGE_URL);
     sdkGenerateImageMock.mockImplementation(() => {
       turnAbort.requestAbort();
       return Promise.reject(turnAbort.signal.reason);
     });
 
     await expect(
-      resolveImageProvider("flux-test")(buildInput(turnAbort.signal))
+      resolveImageProvider("flux-test")(
+        buildInput(turnAbort.signal, buildPhotoMessages(SOURCE_IMAGE_URL))
+      )
     ).rejects.toMatchObject({ name: "AbortError" });
 
     expect(sdkGenerateImageMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("still falls back to text-to-image when an edit fails without a stop", async () => {
-    const turnAbort = createTurnAbort();
-    resolveLatestImageUrlMock.mockReturnValue(SOURCE_IMAGE_URL);
-    sdkGenerateImageMock
-      .mockRejectedValueOnce(new Error("edit route not supported"))
-      .mockResolvedValueOnce(successResult);
-
-    const result = await resolveImageProvider("flux-test")(
-      buildInput(turnAbort.signal)
-    );
-
-    expect(sdkGenerateImageMock).toHaveBeenCalledTimes(2);
-    expect(result.base64).toBe("aGk=");
   });
 });
 
@@ -199,7 +181,6 @@ describe("multimodal image provider abort handling", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     isDedicatedImageModelMock.mockReturnValue(false);
-    resolveLatestImageUrlMock.mockReturnValue(undefined);
     vi.spyOn(console, "warn").mockReturnValue(undefined);
   });
 

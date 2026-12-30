@@ -1,7 +1,8 @@
 /**
- * The pictures of a chat as the chat model can name them, for the in-chat
- * `generateImage` tool. A user's photo is `photo-N`, counted over the whole
- * chat; a generated picture is named by the `id` of its tool result.
+ * The pictures of a chat: as the chat model can name them, for the in-chat
+ * `generateImage` tool, and as an image model gets them in image mode. A user's
+ * photo is `photo-N`, counted over the whole chat; a generated picture is named
+ * by the `id` of its tool result.
  */
 
 import type { ChatMessage } from "@/lib/types";
@@ -214,4 +215,25 @@ export const selectSourceImages = ({
   }
   const latestImage = chatImages.at(-1);
   return latestImage ? takeFirst([latestImage], "latest") : { kind: "new" };
+};
+
+/**
+ * The pictures a direct image model gets (image mode), in the order the user
+ * sees them on the tiles: the photos of the last message, or else the latest
+ * picture of the chat. A model that takes one gets the last photo.
+ */
+export const selectImageModeSources = (
+  messages: ChatMessage[],
+  maxImages: number
+): string[] => {
+  if (maxImages <= 0) {
+    return [];
+  }
+  const chatImages = listChatImages(messages);
+  const photos = chatImages.filter((image) => image.isOfLastUserMessage);
+  if (photos.length === 0) {
+    return chatImages.slice(-1).map((image) => image.url);
+  }
+  const taken = maxImages === 1 ? photos.slice(-1) : photos.slice(0, maxImages);
+  return taken.map((image) => image.url);
 };

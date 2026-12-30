@@ -13,6 +13,7 @@ import {
 
 import { useMediaLightbox } from "@/components/elements/media-lightbox-provider";
 import { useIsMobile } from "@/hooks/use-mobile";
+import type { PhotoLimitNotice } from "@/lib/chat/photo-limit-notice";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { Attachment } from "@/lib/types";
 import { AttachmentItem, UploadingItem } from "./attachment-item";
@@ -69,6 +70,8 @@ type ComposerAttachmentRowProps = {
   attachments: Attachment[];
   uploadQueue: ReturnType<typeof useComposerFiles>["uploadQueue"];
   setAttachments: Dispatch<SetStateAction<Attachment[]>>;
+  /** The model will not take every photo: said under the tiles. */
+  photoLimitNotice: PhotoLimitNotice | null;
   fileInputRef: RefObject<HTMLInputElement | null>;
   /** See `ComposerFrame`: what moves when the field grows. */
   motion: ComposerMotion;
@@ -81,6 +84,7 @@ export function ComposerAttachmentRow({
   attachments,
   uploadQueue,
   setAttachments,
+  photoLimitNotice,
   fileInputRef,
   motion: composerMotion,
   onControlGone,
@@ -90,6 +94,12 @@ export function ComposerAttachmentRow({
   const lightbox = useMediaLightbox();
   const isPhone = useIsMobile();
   const hasFiles = attachments.length > 0 || uploadQueue.length > 0;
+  const noticeText = photoLimitNotice
+    ? tInput(
+        `photoLimit.${photoLimitNotice.key}`,
+        "values" in photoLimitNotice ? photoLimitNotice.values : undefined
+      )
+    : "";
   const tileKeys = [
     ...attachments.map((attachment) => attachment.url),
     ...uploadQueue.map((entry) => entry.id),
@@ -108,70 +118,85 @@ export function ComposerAttachmentRow({
   }, [uploadCount]);
 
   return (
-    // On a phone `popLayout` takes the leaving row out of the flow at once, so
-    // the field does not wait for it. It needs the child's ref, hence the inner
-    // element.
-    <AnimatePresence
-      initial={false}
-      mode={isPhone ? "popLayout" : "sync"}
-      onExitComplete={onControlGone}
-    >
-      {hasFiles ? (
-        <motion.div
-          {...composerMotion}
-          animate={SHOWN}
-          className="max-md:min-w-0 max-md:[grid-area:files]"
-          exit={isPhone ? GONE : LEAVING}
-          initial={HIDDEN}
-        >
-          <div
-            className="relative flex gap-2 overflow-x-auto rounded-t-[25px] px-2 pt-2 [scrollbar-width:none] md:flex-wrap md:overflow-x-visible md:rounded-t-[19px]"
-            data-testid="attachments-preview"
-            ref={rowRef}
+    <>
+      {/* On a phone `popLayout` takes the leaving row out of the flow at once,
+      so the field does not wait for it. It needs the child's ref, hence the
+      inner element. */}
+      <AnimatePresence
+        initial={false}
+        mode={isPhone ? "popLayout" : "sync"}
+        onExitComplete={onControlGone}
+      >
+        {hasFiles ? (
+          <motion.div
+            {...composerMotion}
+            animate={SHOWN}
+            className="max-md:min-w-0 max-md:[grid-area:files]"
+            exit={isPhone ? GONE : LEAVING}
+            initial={HIDDEN}
           >
-            <AnimatePresence
-              initial={false}
-              mode="popLayout"
-              onExitComplete={onControlGone}
+            <div
+              className="relative flex gap-2 overflow-x-auto rounded-t-[25px] px-2 pt-2 [scrollbar-width:none] md:flex-wrap md:overflow-x-visible md:rounded-t-[19px]"
+              data-testid="attachments-preview"
+              ref={rowRef}
             >
-              {attachments.map((attachment) => (
-                <Tile key={attachment.url} layoutDependency={tileKeys}>
-                  <AttachmentItem
-                    attachment={attachment}
-                    onOpen={
-                      lightbox
-                        ? () =>
-                            lightbox.openMedia(attachment.url, {
-                              mediaType: "image",
-                              prompt: attachment.name,
-                            })
-                        : undefined
-                    }
-                    onRemove={() => {
-                      setAttachments((current) =>
-                        current.filter((a) => a.url !== attachment.url)
-                      );
-                      if (fileInputRef.current) {
-                        fileInputRef.current.value = "";
+              <AnimatePresence
+                initial={false}
+                mode="popLayout"
+                onExitComplete={onControlGone}
+              >
+                {attachments.map((attachment) => (
+                  <Tile key={attachment.url} layoutDependency={tileKeys}>
+                    <AttachmentItem
+                      attachment={attachment}
+                      onOpen={
+                        lightbox
+                          ? () =>
+                              lightbox.openMedia(attachment.url, {
+                                mediaType: "image",
+                                prompt: attachment.name,
+                              })
+                          : undefined
                       }
-                    }}
-                    openLabel={tMedia("openImage")}
-                    removeLabel={tInput("removeAttachment")}
-                  />
-                </Tile>
-              ))}
-              {uploadQueue.map((entry) => (
-                <Tile key={entry.id} layoutDependency={tileKeys}>
-                  <UploadingItem
-                    filename={entry.name}
-                    uploadingLabel={tInput("uploading")}
-                  />
-                </Tile>
-              ))}
-            </AnimatePresence>
-          </div>
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
+                      onRemove={() => {
+                        setAttachments((current) =>
+                          current.filter((a) => a.url !== attachment.url)
+                        );
+                        if (fileInputRef.current) {
+                          fileInputRef.current.value = "";
+                        }
+                      }}
+                      openLabel={tMedia("openImage")}
+                      removeLabel={tInput("removeAttachment")}
+                    />
+                  </Tile>
+                ))}
+                {uploadQueue.map((entry) => (
+                  <Tile key={entry.id} layoutDependency={tileKeys}>
+                    <UploadingItem
+                      filename={entry.name}
+                      uploadingLabel={tInput("uploading")}
+                    />
+                  </Tile>
+                ))}
+              </AnimatePresence>
+            </div>
+            {noticeText ? (
+              // Read out by the live region below, which is there before the text.
+              <p
+                aria-hidden="true"
+                className="px-4 pt-1.5 text-[13px] text-ink-3 leading-[1.45]"
+                data-testid="photo-limit-notice"
+              >
+                {noticeText}
+              </p>
+            ) : null}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+      <output aria-live="polite" className="sr-only">
+        {noticeText}
+      </output>
+    </>
   );
 }

@@ -6,15 +6,16 @@ import {
   generateImage as sdkGenerateImage,
   streamText,
 } from "ai";
+import { selectImageModeSources } from "@/lib/ai/chat-images";
 import { buildImageUrlPart } from "@/lib/ai/image-file-part";
 import { generateImageGenerationId } from "@/lib/ai/media-upload";
 import {
   getDedicatedImageGatewayModelId,
+  getMaxSourceImages,
   getModelById,
   getOpenAIImageGatewayModelId,
   isDedicatedImageModel,
   isOpenAIImageModel,
-  supportsAttachments,
 } from "@/lib/ai/models";
 import { myProvider } from "@/lib/ai/providers";
 import {
@@ -22,10 +23,11 @@ import {
   isRecraftModel,
   RECRAFT_PRO_GATEWAY_MODEL_ID,
 } from "@/lib/ai/recraft-client";
-import { resolveLatestImageUrl } from "@/lib/ai/resolve-latest-image";
 import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
 import { getDocumentByGenerationId } from "@/lib/db/query/document/get-document-by-generation-id";
 import { ChatSDKError } from "@/lib/errors";
+import { getTranslations } from "@/lib/i18n/translate";
+import type { ChatMessage } from "@/lib/types";
 import { sanitizeFilePartsForModel } from "@/server/modules/chat/drop-unparsable-file-parts";
 import { fetchAttachmentBytes } from "@/server/modules/uploads/attachment-fetch-policy";
 import { resolveFixedImageSize } from "./fixed-image-sizes";
@@ -99,57 +101,67 @@ const toImageGenerationError = (
     : new Error(`Image generation failed: ${errorMessage}`);
 };
 
+/** The pictures of the chat this model works from (see `chat-images.ts`). */
+const selectSourceUrls = (
+  modelId: string,
+  uiMessages: ChatMessage[]
+): string[] => selectImageModeSources(uiMessages, getMaxSourceImages(modelId));
+
 /**
- * Download the chat's latest image as raw bytes for edit input. The URL can be
- * a file part the client sent, so it goes through the attachment fetch policy
- * (the app's Blob store only, size cap, timeout); generated images live in the
- * same store.
+ * Download the source images one after another, to hold one download at a time.
+ * A URL can be a file part the client sent, so it goes through the attachment
+ * fetch policy (the app's Blob store only, size cap, timeout); generated images
+ * live in the same store.
  */
-async function fetchImageBytes(
-  url: string,
+async function fetchSourceImages(
+  urls: string[],
   abortSignal: AbortSignal
-): Promise<Uint8Array> {
-  return await fetchAttachmentBytes(url, { signal: abortSignal });
+): Promise<Uint8Array[]> {
+  const images: Uint8Array[] = [];
+  for (const url of urls) {
+    images.push(await fetchAttachmentBytes(url, { signal: abortSignal }));
+  }
+  return images;
 }
 
 /** Prompt accepted by `generateImage`: plain text, or image(s) + instruction. */
 type ImageEditPrompt = string | { images: Uint8Array[]; text: string };
 
+type ImageEditInput = {
+  modelId: string;
+  text: string;
+  sourceUrls: string[];
+  abortSignal: AbortSignal;
+};
+
 /**
- * Run an image generation, editing the most recent chat image when one exists.
- * Not every dedicated gateway model accepts image input (e.g. Recraft Pro
- * rejects it with a 400), so a failed edit gracefully falls back to plain
- * text-to-image instead of erroring. With no source image it's a direct
- * text-to-image call. The `{ images, text }` form is the AI SDK v6 edit input.
+ * Run an image generation: an edit of the source pictures, or text-to-image
+ * without them. A failed edit is an error for the user, never a picture drawn
+ * from the text alone: it would show strangers and be charged for.
  */
 async function runImageEdit<TResult>(
-  text: string,
-  latestImageUrl: string | undefined,
-  abortSignal: AbortSignal,
+  { modelId, text, sourceUrls, abortSignal }: ImageEditInput,
   run: (prompt: ImageEditPrompt) => Promise<TResult>
 ): Promise<TResult> {
-  if (!latestImageUrl) {
+  if (sourceUrls.length === 0) {
     return run(text);
   }
 
-  const editPrompt: ImageEditPrompt = {
-    images: [await fetchImageBytes(latestImageUrl, abortSignal)],
-    text,
-  };
+  const images = await fetchSourceImages(sourceUrls, abortSignal);
 
   try {
-    return await run(editPrompt);
+    return await run({ images, text });
   } catch (error) {
-    // A stop is not an unsupported edit: falling back would start a second
-    // generation the user just cancelled.
+    // A stop is not a failed edit: the handler shows it as stopped.
     if (abortSignal.aborted) {
       throw error;
     }
-    console.warn(
-      "Image edit failed (model likely lacks image-input support); falling back to text-to-image",
-      error
+    console.error("Image edit failed:", { modelId, error });
+    const t = await getTranslations("chat.media");
+    throw new ImageGenerationError(
+      `Image edit failed (model ${modelId})`,
+      t("imageEditFailed")
     );
-    return run(text);
   }
 }
 
@@ -189,13 +201,15 @@ const openaiImageProvider: ImageProvider = async ({
   abortSignal,
   onReasoning,
 }): Promise<ImageGenResult> => {
-  // Prefer the most recent image in the conversation (a freshly attached image
-  // or the last generated one) so "edit this" targets what the user is looking
-  // at now; fall back to the generation-id chain only when history has none.
-  const previousImageUrl =
-    resolveLatestImageUrl(uiMessages) ??
-    (await resolvePreviousImageUrl(previousGenerationId));
-  const isEdit = Boolean(previousImageUrl);
+  // The pictures of the conversation come first, so "edit this" targets what
+  // the user is looking at; the generation-id chain only when it has none.
+  let sourceUrls = selectSourceUrls(modelId, uiMessages);
+  if (sourceUrls.length === 0) {
+    const previousImageUrl =
+      await resolvePreviousImageUrl(previousGenerationId);
+    sourceUrls = previousImageUrl ? [previousImageUrl] : [];
+  }
+  const isEdit = sourceUrls.length > 0;
   onReasoning(
     isEdit ? "Editing image with OpenAI..." : "Generating image with OpenAI..."
   );
@@ -217,21 +231,18 @@ const openaiImageProvider: ImageProvider = async ({
     : undefined;
 
   try {
-    const generationPrompt = previousImageUrl
-      ? {
-          images: [await fetchImageBytes(previousImageUrl, abortSignal)],
-          text: prompt,
-        }
-      : prompt;
-
-    const result = await sdkGenerateImage({
-      model: gateway.imageModel(getOpenAIImageGatewayModelId(modelId)),
-      prompt: generationPrompt,
-      abortSignal,
-      maxRetries: CHAT_TURN_MAX_RETRIES,
-      ...(size && { size: size as `${number}x${number}` }),
-      ...(providerOptions && { providerOptions }),
-    });
+    const result = await runImageEdit(
+      { modelId, text: prompt, sourceUrls, abortSignal },
+      (imagePrompt) =>
+        sdkGenerateImage({
+          model: gateway.imageModel(getOpenAIImageGatewayModelId(modelId)),
+          prompt: imagePrompt,
+          abortSignal,
+          maxRetries: CHAT_TURN_MAX_RETRIES,
+          ...(size && { size: size as `${number}x${number}` }),
+          ...(providerOptions && { providerOptions }),
+        })
+    );
 
     const gatewayCost = (
       result.providerMetadata?.gateway as Record<string, unknown> | undefined
@@ -263,38 +274,24 @@ const openaiImageProvider: ImageProvider = async ({
   }
 };
 
-/** Recraft V4 Pro via gateway.imageModel (no style support on V4). */
+/**
+ * Recraft V4 Pro via gateway.imageModel (no style support on V4). Text-to-image
+ * only: through the gateway it rejects every image input with a 400.
+ */
 const recraftImageProvider: ImageProvider = async ({
   prompt,
   settings,
-  uiMessages,
   abortSignal,
   onReasoning,
 }): Promise<ImageGenResult> => {
-  const latestImageUrl = resolveLatestImageUrl(uiMessages);
-  onReasoning(
-    latestImageUrl
-      ? "Editing image with Recraft..."
-      : "Generating image with Recraft..."
-  );
+  onReasoning("Generating image with Recraft...");
 
   const size = resolveFixedImageSize(
     RECRAFT_PRO_GATEWAY_MODEL_ID,
     settings?.aspectRatio
   );
 
-  // Through the gateway Pro rejects every image input (400), so the edit
-  // attempt always fails and runImageEdit falls back to text-to-image.
-  const recraft = await runImageEdit(
-    prompt,
-    latestImageUrl,
-    abortSignal,
-    (imagePrompt) =>
-      generateRecraftImage(imagePrompt, {
-        size,
-        abortSignal,
-      })
-  );
+  const recraft = await generateRecraftImage(prompt, { size, abortSignal });
 
   return {
     base64: recraft.base64,
@@ -390,9 +387,8 @@ const buildImageProviderOptions = (
 
 /**
  * Dedicated gateway image models (grok-imagine-image, flux-2-max,
- * flux-kontext-max, seedream). Edits the latest chat image when one exists,
- * else text-to-image. Editing relies on the model accepting image input through
- * the gateway; unsupported models surface a gateway error (caught upstream).
+ * flux-kontext-max, seedream). Edits the chat's pictures when there are any,
+ * else text-to-image. A model without image input takes none (its limit is 0).
  */
 const dedicatedImageProvider: ImageProvider = async ({
   modelId,
@@ -403,12 +399,10 @@ const dedicatedImageProvider: ImageProvider = async ({
   onReasoning,
 }): Promise<ImageGenResult> => {
   const gatewayModelId = getDedicatedImageGatewayModelId(modelId);
-  // A model without image input (Recraft V4.1 Flash) would hard-error on an
-  // edit, so an earlier image in the chat must not turn the turn into one.
-  const latestImageUrl = supportsAttachments(modelId)
-    ? resolveLatestImageUrl(uiMessages)
-    : undefined;
-  onReasoning(latestImageUrl ? "Editing image..." : "Generating image...");
+  const sourceUrls = selectSourceUrls(modelId, uiMessages);
+  onReasoning(
+    sourceUrls.length > 0 ? "Editing image..." : "Generating image..."
+  );
 
   const providerOptions = buildImageProviderOptions(gatewayModelId);
   const shapeParams = buildImageShapeParams(
@@ -417,9 +411,7 @@ const dedicatedImageProvider: ImageProvider = async ({
   );
 
   const result = await runImageEdit(
-    prompt,
-    latestImageUrl,
-    abortSignal,
+    { modelId, text: prompt, sourceUrls, abortSignal },
     (imagePrompt) =>
       sdkGenerateImage({
         model: gateway.imageModel(gatewayModelId),
@@ -463,22 +455,23 @@ const multimodalImageProvider: ImageProvider = async ({
   // Gemini ("Nano Banana") only treats an image as an edit base when it rides on
   // the *current user turn*. Left as an assistant part buried in history, it
   // regenerates from scratch. So when the chat already has an image, send a
-  // single user turn of [instruction + image] — same shape gpt-image-2 uses,
+  // single user turn of [instruction + images] — same shape gpt-image-2 uses,
   // which edits correctly. With no image, fall back to the full conversation.
-  const latestImageUrl = resolveLatestImageUrl(uiMessages);
-  const messages: ModelMessage[] = latestImageUrl
-    ? [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: prompt },
-            buildImageUrlPart(latestImageUrl),
-          ],
-        },
-      ]
-    : await convertToModelMessages(
-        sanitizeFilePartsForModel(uiMessages, chatId ?? "unknown")
-      );
+  const sourceUrls = selectSourceUrls(modelId, uiMessages);
+  const messages: ModelMessage[] =
+    sourceUrls.length > 0
+      ? [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: prompt },
+              ...sourceUrls.map(buildImageUrlPart),
+            ],
+          },
+        ]
+      : await convertToModelMessages(
+          sanitizeFilePartsForModel(uiMessages, chatId ?? "unknown")
+        );
 
   const modelDef = getModelById(modelId);
   let mergedProviderOptions: SharedV2ProviderOptions =

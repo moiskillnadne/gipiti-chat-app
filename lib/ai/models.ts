@@ -1,6 +1,7 @@
 import type { GoogleGenerativeAIProviderOptions } from "@ai-sdk/google";
 import type { SharedV2ProviderOptions } from "@ai-sdk/provider";
 
+import { MAX_SOURCE_IMAGES } from "@/lib/ai/chat-images";
 import { NO_PROMPT_TRAINING_OPTIONS } from "@/lib/ai/no-prompt-training";
 
 export const DEFAULT_CHAT_MODEL: string = "sonnet-5.5";
@@ -117,6 +118,13 @@ export type ImageGenConfig = {
    * lib/billing/constants.ts applies.
    */
   estimatedCostUsd?: number;
+  /**
+   * How many photos the model takes from one message in image mode; unset
+   * means `MAX_SOURCE_IMAGES`. Read it through `getMaxSourceImages`. Check it
+   * for a new model: send 4 photos of 4 people and see all four in the picture
+   * (measured so on 2026-12-30).
+   */
+  maxSourceImages?: number;
 };
 export type ImageGenSetting = {
   quality?: string;
@@ -2277,7 +2285,8 @@ export const chatModels: ChatModel[] = [
       imageGeneration: true,
     },
     showInUI: true,
-    imageGenConfig: FLUX_KONTEXT_IMAGE_GEN_CONFIG,
+    // Takes several files but draws only the last one and invents the rest.
+    imageGenConfig: { ...FLUX_KONTEXT_IMAGE_GEN_CONFIG, maxSourceImages: 1 },
   },
   {
     id: "recraft-v4.1-pro",
@@ -2289,7 +2298,8 @@ export const chatModels: ChatModel[] = [
       imageGeneration: true,
     },
     showInUI: true,
-    imageGenConfig: SEVEN_RATIO_IMAGE_GEN_CONFIG,
+    // Every edit is a 400 through the gateway: it draws from the text only.
+    imageGenConfig: { ...SEVEN_RATIO_IMAGE_GEN_CONFIG, maxSourceImages: 0 },
   },
   {
     id: "recraft-v4.1-flash",
@@ -2667,6 +2677,16 @@ export const getMediaCostEstimateUsd = (
 export const supportsAttachments = (modelId: string) => {
   const model = chatModels.find((m) => m.id === modelId);
   return model?.capabilities?.attachments ?? false;
+};
+
+/** Photos an image model takes in image mode; 0: it draws from the text only. */
+export const getMaxSourceImages = (modelId: string): number => {
+  if (!supportsAttachments(modelId)) {
+    return 0;
+  }
+  return (
+    getModelById(modelId)?.imageGenConfig?.maxSourceImages ?? MAX_SOURCE_IMAGES
+  );
 };
 
 /** False for models that reject PDF file parts (see `pdfInput`). */

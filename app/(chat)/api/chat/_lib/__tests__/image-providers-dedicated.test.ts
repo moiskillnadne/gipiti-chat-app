@@ -1,16 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@/lib/types";
+import ru from "../../../../../../messages/ru.json" with { type: "json" };
 import type { ImageGenInput } from "../image/types";
+import { buildPhotoMessages, SOURCE_IMAGE_URL } from "./fixtures/photo-message";
 
-const {
-  sdkGenerateImageMock,
-  resolveLatestImageUrlMock,
-  supportsAttachmentsMock,
-} = vi.hoisted(() => ({
-  sdkGenerateImageMock: vi.fn(),
-  resolveLatestImageUrlMock: vi.fn(),
-  supportsAttachmentsMock: vi.fn(),
-}));
+const { sdkGenerateImageMock, getMaxSourceImagesMock, isOpenAIImageModelMock } =
+  vi.hoisted(() => ({
+    sdkGenerateImageMock: vi.fn(),
+    getMaxSourceImagesMock: vi.fn(),
+    isOpenAIImageModelMock: vi.fn(),
+  }));
 
 vi.mock("ai", () => ({
   generateImage: sdkGenerateImageMock,
@@ -31,11 +30,11 @@ vi.mock("@/lib/ai/models", () => ({
     modelId.startsWith("seedream")
       ? `bytedance/${modelId}`
       : `other/${modelId}`,
+  getMaxSourceImages: getMaxSourceImagesMock,
   getModelById: vi.fn(),
   getOpenAIImageGatewayModelId: (modelId: string) => modelId,
   isDedicatedImageModel: () => true,
-  isOpenAIImageModel: () => false,
-  supportsAttachments: supportsAttachmentsMock,
+  isOpenAIImageModel: isOpenAIImageModelMock,
 }));
 vi.mock("@/lib/ai/providers", () => ({
   myProvider: { languageModel: (modelId: string) => ({ modelId }) },
@@ -44,23 +43,28 @@ vi.mock("@/lib/ai/recraft-client", () => ({
   generateRecraftImage: vi.fn(),
   isRecraftModel: () => false,
 }));
-vi.mock("@/lib/ai/resolve-latest-image", () => ({
-  resolveLatestImageUrl: resolveLatestImageUrlMock,
-}));
 vi.mock("@/lib/db/query/document/get-document-by-generation-id", () => ({
   getDocumentByGenerationId: vi.fn(),
 }));
 
 import { resolveImageProvider } from "../image/providers";
 
-const SOURCE_IMAGE_URL =
-  "https://store.public.blob.vercel-storage.com/source.png";
+const PHOTO_URLS = ["first", "second", "third"].map(
+  (name) => `https://store.public.blob.vercel-storage.com/${name}.png`
+);
 
-const buildInput = (modelId: string): ImageGenInput => ({
+/** Answers a download with the file's first letter, to tell the photos apart. */
+const fetchByName = async (url: string): Promise<Response> =>
+  new Response(new TextEncoder().encode(url.split("/").at(-1)?.[0]));
+
+const buildInput = (
+  modelId: string,
+  uiMessages: ChatMessage[] = []
+): ImageGenInput => ({
   modelId,
   prompt: "a cat",
   settings: undefined,
-  uiMessages: [] as ChatMessage[],
+  uiMessages,
   abortSignal: new AbortController().signal,
   onReasoning: vi.fn(),
 });
@@ -74,12 +78,9 @@ const buildSdkResult = (mediaType: string) => ({
 describe("dedicated image provider", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    supportsAttachmentsMock.mockReturnValue(true);
+    getMaxSourceImagesMock.mockReturnValue(4);
     vi.spyOn(console, "warn").mockReturnValue(undefined);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response(new Uint8Array(4), { status: 200 }))
-    );
+    vi.stubGlobal("fetch", vi.fn(fetchByName));
   });
 
   it.each(["seedream-5.5", "seedream-5.0-pro"])(
@@ -96,10 +97,11 @@ describe("dedicated image provider", () => {
   );
 
   it("turns the ByteDance watermark off on an edit as well", async () => {
-    resolveLatestImageUrlMock.mockReturnValue(SOURCE_IMAGE_URL);
     sdkGenerateImageMock.mockResolvedValue(buildSdkResult("image/png"));
 
-    await resolveImageProvider("seedream-5.5")(buildInput("seedream-5.5"));
+    await resolveImageProvider("seedream-5.5")(
+      buildInput("seedream-5.5", buildPhotoMessages(SOURCE_IMAGE_URL))
+    );
 
     const [call] = sdkGenerateImageMock.mock.calls[0];
     expect(call.prompt).toHaveProperty("images");
@@ -127,12 +129,11 @@ describe("dedicated image provider", () => {
   });
 
   it("goes straight to text-to-image for a model without attachments", async () => {
-    supportsAttachmentsMock.mockReturnValue(false);
-    resolveLatestImageUrlMock.mockReturnValue(SOURCE_IMAGE_URL);
+    getMaxSourceImagesMock.mockReturnValue(0);
     sdkGenerateImageMock.mockResolvedValue(buildSdkResult("image/webp"));
 
     await resolveImageProvider("recraft-v4.1-flash")(
-      buildInput("recraft-v4.1-flash")
+      buildInput("recraft-v4.1-flash", buildPhotoMessages(SOURCE_IMAGE_URL))
     );
 
     expect(fetch).not.toHaveBeenCalled();
@@ -162,4 +163,52 @@ describe("dedicated image provider", () => {
 
     expect(result.mediaType).toBe("image/png");
   });
+
+  it.each([
+    ["a dedicated model", false],
+    ["an OpenAI model", true],
+  ])(
+    "sends every photo of the message in order to %s",
+    async (_name, isOpenAI) => {
+      // Arrange
+      isOpenAIImageModelMock.mockReturnValue(isOpenAI);
+      sdkGenerateImageMock.mockResolvedValue(buildSdkResult("image/png"));
+
+      // Act
+      await resolveImageProvider("image-model")(
+        buildInput("image-model", buildPhotoMessages(...PHOTO_URLS))
+      );
+
+      // Assert
+      const { images } = sdkGenerateImageMock.mock.calls[0][0].prompt;
+      expect(
+        images.map((bytes: Uint8Array) => new TextDecoder().decode(bytes))
+      ).toEqual(["f", "s", "t"]);
+    }
+  );
+
+  it.each([
+    ["a dedicated model", false],
+    ["an OpenAI model", true],
+  ])(
+    "reports a failed edit of %s and draws nothing else",
+    async (_name, isOpenAI) => {
+      // Arrange
+      isOpenAIImageModelMock.mockReturnValue(isOpenAI);
+      sdkGenerateImageMock.mockRejectedValue(new Error("moderation"));
+      vi.spyOn(console, "error").mockReturnValue(undefined);
+
+      // Act
+      const generation = resolveImageProvider("image-model")(
+        buildInput("image-model", buildPhotoMessages(SOURCE_IMAGE_URL))
+      );
+
+      // Assert
+      await expect(generation).rejects.toMatchObject({
+        name: "ImageGenerationError",
+        userMessage: ru.chat.media.imageEditFailed,
+      });
+      expect(sdkGenerateImageMock).toHaveBeenCalledTimes(1);
+    }
+  );
 });
