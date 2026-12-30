@@ -6,6 +6,7 @@ import { paymentIntent } from "@/server/db/schema";
 import { isProductionDeployment } from "@/server/env";
 import { checkAnalyticsVolume } from "@/server/modules/analytics/check-analytics-volume";
 import { cleanupAnalyticsEvents } from "@/server/modules/analytics/cleanup-analytics-events";
+import { deleteExpiredSignInAttempts } from "@/server/modules/auth/external/queries/delete-expired-sign-in-attempts";
 import {
   type DeletedAuthRecords,
   deleteDeadAuthRecords,
@@ -234,6 +235,25 @@ const checkAnalyticsVolumeSafely = async (
   }
 };
 
+/**
+ * Deletes expired sign-in attempts (trips to Yandex ID or VK ID and first
+ * password requests). Reports its own failure and answers null.
+ */
+const deleteExpiredSignInAttemptsSafely = async (
+  now: Date
+): Promise<number | null> => {
+  try {
+    const deleted = await deleteExpiredSignInAttempts(now);
+
+    console.log(`${LOG_PREFIX} Deleted ${deleted} expired sign-in attempts`);
+
+    return deleted;
+  } catch (error) {
+    console.error(`${LOG_PREFIX} Sign-in attempt cleanup failed:`, error);
+    return null;
+  }
+};
+
 const cleanupPaymentIntents = async (): Promise<object> => {
   const now = new Date();
 
@@ -245,6 +265,7 @@ const cleanupPaymentIntents = async (): Promise<object> => {
   const queuedBlobs = await deleteQueuedBlobsSafely(now);
   const deletedAnalyticsEvents = await cleanupAnalyticsEventsSafely(now);
   const analyticsEventsLastDay = await checkAnalyticsVolumeSafely(now);
+  const deletedSignInAttempts = await deleteExpiredSignInAttemptsSafely(now);
   const failedCount =
     [
       deletedAuthRecords,
@@ -252,6 +273,7 @@ const cleanupPaymentIntents = async (): Promise<object> => {
       deletedVoiceSessions,
       deletedAnalyticsEvents,
       analyticsEventsLastDay,
+      deletedSignInAttempts,
     ].filter((result) => result === null).length +
     countAlertableDeletions(queuedBlobs);
 
@@ -269,6 +291,7 @@ const cleanupPaymentIntents = async (): Promise<object> => {
     deletedVoiceSessions,
     deletedAnalyticsEvents,
     analyticsEventsLastDay,
+    deletedSignInAttempts,
     deletedFiles: queuedBlobs?.deletedCount ?? null,
     failedFileDeletions: queuedBlobs?.failedCount ?? null,
     ...(failedCount > 0 ? { failedCount } : {}),
@@ -302,6 +325,8 @@ const cleanupPaymentIntents = async (): Promise<object> => {
  *
  * Sixth: analytics events older than 12 months are deleted in batches, and an
  * ops alert is raised when the last 24 hours brought more than 200 000.
+ *
+ * Seventh: expired `SignInAttempt` rows are deleted. Reported the same way.
  */
 export const GET = withCron({
   name: "cleanup-payment-intents",

@@ -21,6 +21,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { QuizAnswers } from "@/lib/quiz/types";
 import type { AppUsage } from "@/lib/usage";
+import type { ExternalProviderId } from "@/server/modules/auth/external/provider-id";
 import type { IntegrationProviderId } from "@/server/modules/integrations/catalog";
 import type { ServicePrompt } from "@/server/modules/integrations/service-prompt";
 import type { FactKind } from "@/server/modules/memory/memory-fact";
@@ -194,6 +195,102 @@ export const refreshToken = pgTable(
 );
 
 export type RefreshToken = InferSelectModel<typeof refreshToken>;
+
+/** An account of an outside service (Yandex ID, VK ID) linked to a user. */
+export const userIdentity = pgTable(
+  "UserIdentity",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    provider: varchar("provider", { length: 16 })
+      .$type<ExternalProviderId>()
+      .notNull(),
+    providerUserId: varchar("provider_user_id", { length: 128 }).notNull(),
+    // What the service reported when the account was linked; not proven.
+    email: varchar("email", { length: 320 }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at"),
+  },
+  (table) => ({
+    providerAccountIdx: uniqueIndex("user_identity_provider_account_idx").on(
+      table.provider,
+      table.providerUserId
+    ),
+    userProviderIdx: uniqueIndex("user_identity_user_provider_idx").on(
+      table.userId,
+      table.provider
+    ),
+  })
+);
+
+export type UserIdentity = InferSelectModel<typeof userIdentity>;
+
+/**
+ * One trip to a sign-in service, or one request to set the first password.
+ * The `*_hash` columns hold SHA-256 of secrets that are not stored.
+ */
+export const signInAttempt = pgTable(
+  "SignInAttempt",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    purpose: varchar("purpose", { length: 16 })
+      .$type<"sign_in" | "link" | "set_password">()
+      .notNull(),
+    // Null for `set_password`.
+    provider: varchar("provider", { length: 16 }).$type<ExternalProviderId>(),
+    // Of the `state` parameter.
+    stateHash: varchar("state_hash", { length: 64 }),
+    // Of the secret in the browser's httpOnly cookie.
+    browserHash: varchar("browser_hash", { length: 64 }),
+    // The PKCE code_verifier, sealed.
+    sealedVerifier: text("sealed_verifier"),
+    returnTo: text("return_to"),
+    // The signed-in account for `link` and `set_password`; for `sign_in` the
+    // account the attempt was resolved to.
+    userId: uuid("user_id").references(() => user.id, { onDelete: "cascade" }),
+    // The account's `token_version` the attempt was made under: for `link` and
+    // `set_password` that of the signed-in session that started it, for
+    // `sign_in` the one read when the ticket was made. An attempt whose number
+    // is no longer the account's is refused, so a takeover or a password reset
+    // also kills what was in flight.
+    accountTokenVersion: integer("account_token_version"),
+    // The state is spent once.
+    stateUsedAt: timestamp("state_used_at"),
+    // The profile read after the return.
+    providerUserId: varchar("provider_user_id", { length: 128 }),
+    providerEmail: varchar("provider_email", { length: 320 }),
+    // The address the code was sent to.
+    email: varchar("email", { length: 320 }),
+    codeHash: varchar("code_hash", { length: 64 }),
+    codeExpiresAt: timestamp("code_expires_at"),
+    codeAttempts: integer("code_attempts").notNull().default(0),
+    codesSent: integer("codes_sent").notNull().default(0),
+    codeVerifiedAt: timestamp("code_verified_at"),
+    // The one-time ticket that opens the session.
+    ticketHash: varchar("ticket_hash", { length: 64 }),
+    ticketExpiresAt: timestamp("ticket_expires_at"),
+    ticketUsedAt: timestamp("ticket_used_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    expiresAt: timestamp("expires_at").notNull(),
+  },
+  (table) => ({
+    stateHashIdx: uniqueIndex("sign_in_attempt_state_hash_idx").on(
+      table.stateHash
+    ),
+    browserHashIdx: uniqueIndex("sign_in_attempt_browser_hash_idx").on(
+      table.browserHash
+    ),
+    ticketHashIdx: uniqueIndex("sign_in_attempt_ticket_hash_idx").on(
+      table.ticketHash
+    ),
+    userIdx: index("sign_in_attempt_user_idx").on(table.userId),
+    expiresAtIdx: index("sign_in_attempt_expires_at_idx").on(table.expiresAt),
+  })
+);
+
+export type SignInAttempt = InferSelectModel<typeof signInAttempt>;
 
 // ============================================================================
 // CURRENCY & FX
