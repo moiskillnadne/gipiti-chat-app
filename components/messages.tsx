@@ -3,6 +3,7 @@ import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { ArrowDownIcon } from "lucide-react";
 import { memo, useEffect } from "react";
 import type { VoteDto } from "@/client/shared/api/types";
+import { useIsAnswerStepsEnabled } from "@/contexts/answer-steps-context";
 import { ExternalImagesProvider } from "@/contexts/external-images-context";
 import { useModel } from "@/contexts/model-context";
 import { useMessages } from "@/hooks/use-messages";
@@ -12,6 +13,9 @@ import { whenIdle } from "@/lib/dom/when-idle";
 import { hasIntegrationData } from "@/lib/messages/integration-data";
 import type { ChatMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { AnswerStatus } from "./answer-steps/answer-status";
+import { getHasAnswerArrived } from "./answer-steps/get-line-state";
+import { LineHandoverProvider } from "./answer-steps/line-handover";
 import { ChatErrorRow, type InlineChatError } from "./chat-error-row";
 import type { ReconnectSource } from "./chat-reconnect";
 import { ChatReconnectNotice } from "./chat-reconnect-notice";
@@ -74,6 +78,7 @@ function PureMessages({
     -1
   );
 
+  const hasAnswerSteps = useIsAnswerStepsEnabled();
   const shouldReduceMotion = useReducedMotion();
   const { pendingMessageId } = useQuestionsState();
 
@@ -94,8 +99,27 @@ function PureMessages({
     }
   }, [status, messagesContainerRef, shouldReduceMotion]);
 
+  const lastMessage = messages.at(-1);
+  const isTurnBroken =
+    hasAnswerSteps && (status === "error" || inlineError !== null);
+
+  const thinkingMessage = status === "submitted" && !isReconnecting && (
+    <ThinkingMessage key="thinking" modelId={currentModelId} />
+  );
+
   return (
-    <>
+    <LineHandoverProvider listRef={messagesContainerRef}>
+      {hasAnswerSteps && (
+        <AnswerStatus
+          isBroken={
+            isTurnBroken ||
+            (lastMessage?.role === "assistant" &&
+              !getHasAnswerArrived(lastMessage))
+          }
+          isReconnecting={isReconnecting}
+          status={status}
+        />
+      )}
       <div
         className="overscroll-behavior-contain -webkit-overflow-scrolling-touch flex-1 touch-pan-y overflow-y-scroll"
         ref={messagesContainerRef}
@@ -140,6 +164,11 @@ function PureMessages({
                     isLoading={isLoading}
                     isNewestMessage={index === messages.length - 1}
                     isReadonly={isReadonly}
+                    isTurnBroken={
+                      hasAnswerSteps &&
+                      (isTurnBroken || isReconnecting) &&
+                      index === messages.length - 1
+                    }
                     key={message.id}
                     message={message}
                     onStop={onStop}
@@ -163,11 +192,13 @@ function PureMessages({
               })}
             </ExternalImagesProvider>
 
-            <AnimatePresence mode="wait">
-              {status === "submitted" && !isReconnecting && (
-                <ThinkingMessage key="thinking" modelId={currentModelId} />
-              )}
-            </AnimatePresence>
+            {/* With the compact line the message takes its placeholder's place
+              at once: a fading one would show the line twice. */}
+            {hasAnswerSteps ? (
+              thinkingMessage
+            ) : (
+              <AnimatePresence mode="wait">{thinkingMessage}</AnimatePresence>
+            )}
 
             {reconnectSource && status !== "streaming" && (
               <ChatReconnectNotice source={reconnectSource} />
@@ -202,7 +233,7 @@ function PureMessages({
           </button>
         )}
       </div>
-    </>
+    </LineHandoverProvider>
   );
 }
 

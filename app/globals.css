@@ -488,6 +488,31 @@
   animation: caret-blink 1.25s ease-out infinite;
 }
 
+/* A light that runs over the words of a step while the model is at it. */
+@keyframes steps-light {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-steps-light {
+    background-image: linear-gradient(
+      90deg,
+      var(--ink-3) 35%,
+      var(--ink) 50%,
+      var(--ink-3) 65%
+    );
+    background-size: 200% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: steps-light 2.2s linear infinite;
+  }
+}
+
 /* Assistant icon glow · citrus */
 @keyframes assistant-glow {
   0%,

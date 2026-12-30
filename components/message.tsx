@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { ChevronDownIcon } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import type { VoteDto } from "@/client/shared/api/types";
+import { useIsAnswerStepsEnabled } from "@/contexts/answer-steps-context";
 import { useBlobReadUrl } from "@/contexts/blob-read-context";
 import { ImageLoadingProvider } from "@/contexts/image-loading-context";
 import { useMediaDownload } from "@/hooks/use-media-download";
@@ -24,6 +25,9 @@ import {
 } from "@/lib/messages/interrupted";
 import type { ChatMessage, TurnStopReason } from "@/lib/types";
 import { cn, sanitizeText } from "@/lib/utils";
+import { AnswerSteps } from "./answer-steps/answer-steps";
+import { getHasAnswerArrived } from "./answer-steps/get-line-state";
+import { ThinkingLine } from "./answer-steps/thinking-line";
 import { AssistantIcon } from "./assistant-icon";
 import { canRetryAnswer } from "./chat-retry";
 import {
@@ -99,6 +103,8 @@ const DOCUMENT_FORMAT_BY_TOOL_TYPE = {
   "tool-generatePptx": "pptx",
 } as const satisfies Record<string, DocumentFormat>;
 
+const NO_PARTS: ChatMessage["parts"] = [];
+
 type DocumentToolType = keyof typeof DOCUMENT_FORMAT_BY_TOOL_TYPE;
 
 type DocumentToolPart = Extract<
@@ -145,6 +151,7 @@ const PurePreviewMessage = ({
   requiresScrollPadding,
   isLastAssistantMessage,
   isNewestMessage,
+  isTurnBroken,
   streamStartedAtMs,
   onStop,
 }: {
@@ -160,6 +167,8 @@ const PurePreviewMessage = ({
   requiresScrollPadding: boolean;
   isLastAssistantMessage: boolean;
   isNewestMessage: boolean;
+  /** The last turn failed or its connection was lost; compact line only. */
+  isTurnBroken: boolean;
   streamStartedAtMs: number | null;
   onStop: () => void;
 }) => {
@@ -210,6 +219,32 @@ const PurePreviewMessage = ({
     [message.parts]
   );
 
+  // The compact line stands above the answer instead of the tool-run card.
+  const hasAnswerSteps =
+    useIsAnswerStepsEnabled() && message.role === "assistant";
+  const runParts = useMemo(
+    () =>
+      groupedParts.find((part) => part.type === "run-group")?.parts ?? NO_PARTS,
+    [groupedParts]
+  );
+  // One element with one key: it moves to where the first step is, keeping its
+  // timers and its open window.
+  const answerSteps = hasAnswerSteps && (
+    <AnswerSteps
+      isFinished={!isTurnBroken && getHasAnswerArrived(message)}
+      isLoading={isLoading}
+      key="answer-steps"
+      modelId={getModelIdFromMessage(message)}
+      parts={message.parts}
+      runParts={runParts}
+    />
+  );
+  // Until there is a step, the line stands at the top.
+  const hasRunGroup = runParts !== NO_PARTS;
+
+  // A message that arrives takes the place of the placeholder line: no fade.
+  const [isArriving] = useState(() => hasAnswerSteps && isLoading);
+
   const generatedImageUrls =
     message.role === "assistant" ? getGeneratedImageUrls(message.parts) : [];
 
@@ -227,17 +262,19 @@ const PurePreviewMessage = ({
         className="group/message w-full"
         data-role={message.role}
         data-testid={`message-${message.role}`}
-        initial={{ opacity: 0 }}
+        initial={isArriving ? false : { opacity: 0 }}
       >
         <div
           className={cn("flex w-full items-start gap-2 md:gap-3", {
             "justify-end": message.role === "user" && mode !== "edit",
             "justify-start": message.role === "assistant",
+            "md:gap-2": hasAnswerSteps,
           })}
         >
           {message.role === "assistant" && (
             <AssistantIcon
-              isLoading={isLoading}
+              // The line is the one moving thing of the new look.
+              isLoading={isLoading && !hasAnswerSteps}
               modelId={getModelIdFromMessage(message)}
             />
           )}
@@ -249,6 +286,7 @@ const PurePreviewMessage = ({
                 message.parts?.some((p) => p.type === "text" && p.text?.trim()),
               "min-h-96": message.role === "assistant" && requiresScrollPadding,
               "w-full":
+                hasAnswerSteps ||
                 (message.role === "assistant" &&
                   message.parts?.some(
                     (p) =>
@@ -271,265 +309,275 @@ const PurePreviewMessage = ({
               <MessageAttachments parts={attachmentsFromMessage} />
             )}
 
-            {groupedParts.map((part, index) => {
-              const key = `message-${message.id}-part-${index}`;
+            {[
+              !hasRunGroup && answerSteps,
+              ...groupedParts.map((part, index) => {
+                const key = `message-${message.id}-part-${index}`;
 
-              if (part.type === "run-group") {
-                return (
-                  <ToolRunRenderer
-                    group={part}
-                    isLastAssistantMessage={isLastAssistantMessage}
-                    isMessageLoading={isLoading}
-                    key={part.key}
-                    streamStartedAtMs={streamStartedAtMs}
-                  />
-                );
-              }
-
-              if (part.type === "tool-askUser") {
-                return (
-                  <QuestionsRow
-                    isLoading={isLoading}
-                    key={key}
-                    message={message}
-                    part={part}
-                  />
-                );
-              }
-
-              const proposedActionId = getProposedActionId(part);
-              if (proposedActionId) {
-                return (
-                  <IntegrationActionCard
-                    actionId={proposedActionId}
-                    isReadonly={isReadonly}
-                    key={key}
-                  />
-                );
-              }
-
-              // Tool-generated media renders as a standalone card outside the
-              // tool-run box (kept out of the run-group by groupToolRuns).
-              if (part.type === "tool-generateImage") {
-                if (isHiddenDocumentResult(part)) {
-                  return null;
-                }
-                const imageUrl =
-                  part.state === "output-available"
-                    ? part.output?.imageUrl
-                    : undefined;
-                const refusalReason =
-                  part.state === "output-available"
-                    ? part.output?.refusalReason
-                    : undefined;
-                const isEmailBonusOffered =
-                  part.state === "output-available"
-                    ? part.output?.isEmailBonusOffered
-                    : undefined;
-
-                return (
-                  <MediaPreview
-                    errorMessage={getImageRefusalMessage(
-                      refusalReason,
-                      tMedia,
-                      isEmailBonusOffered
-                    )}
-                    key={key}
-                    mediaType="image"
-                    onDownload={
-                      imageUrl
-                        ? () => downloadMedia(imageUrl, "image")
-                        : undefined
-                    }
-                    prompt={part.input?.prompt}
-                    state={mediaStateFromToolPart(
-                      part.state,
-                      Boolean(imageUrl)
-                    )}
-                    url={imageUrl}
-                  />
-                );
-              }
-
-              // Tool-generated documents share one card; only the output URL
-              // field and the download extension differ per format.
-              if (isDocumentToolPart(part)) {
-                if (isHiddenDocumentResult(part)) {
-                  return null;
-                }
-                const format = DOCUMENT_FORMAT_BY_TOOL_TYPE[part.type];
-                const documentUrl = documentUrlFromToolPart(part);
-                const documentTitle = part.input?.title;
-
-                return (
-                  <DocumentPreview
-                    format={format}
-                    key={key}
-                    onDownload={
-                      documentUrl
-                        ? () =>
-                            downloadDocument(documentUrl, format, documentTitle)
-                        : undefined
-                    }
-                    state={mediaStateFromToolPart(
-                      part.state,
-                      Boolean(documentUrl)
-                    )}
-                    title={documentTitle}
-                    url={documentUrl}
-                  />
-                );
-              }
-
-              if (part.type === "data-mediaGeneration") {
-                const {
-                  documentId,
-                  mediaType,
-                  status,
-                  prompt,
-                  modelId,
-                  url,
-                  durationSeconds,
-                  errorMessage,
-                  aspectRatio,
-                } = part.data;
-
-                return (
-                  <MediaPreview
-                    aspectRatio={aspectRatio}
-                    durationSeconds={durationSeconds}
-                    errorMessage={errorMessage}
-                    key={documentId}
-                    mediaType={mediaType}
-                    modelLabel={resolveModelLabel(modelId)}
-                    onDownload={
-                      url ? () => downloadMedia(url, mediaType) : undefined
-                    }
-                    onRegenerate={
-                      isReadonly || isBusy || !canRetry
-                        ? undefined
-                        : () => regenerate()
-                    }
-                    onStop={
-                      !isReadonly && isLoading && status === "generating"
-                        ? onStop
-                        : undefined
-                    }
-                    prompt={prompt}
-                    state={status}
-                    url={url}
-                  />
-                );
-              }
-
-              // Back-compat: historical messages persisted before the unified
-              // mediaGeneration part still carry these finish parts.
-              if (part.type === "data-imageGenerationFinish") {
-                const { imageUrl, userPrompt, responseId } = part.data;
-
-                return (
-                  <MediaPreview
-                    key={responseId}
-                    mediaType="image"
-                    onDownload={
-                      imageUrl
-                        ? () => downloadMedia(imageUrl, "image")
-                        : undefined
-                    }
-                    onRegenerate={
-                      isReadonly || isBusy || !canRetry
-                        ? undefined
-                        : () => regenerate()
-                    }
-                    prompt={userPrompt}
-                    state="done"
-                    url={imageUrl}
-                  />
-                );
-              }
-
-              if (part.type === "data-videoGenerationFinish") {
-                const { videoUrl, userPrompt, responseId, durationSeconds } =
-                  part.data;
-
-                return (
-                  <MediaPreview
-                    durationSeconds={durationSeconds}
-                    key={responseId}
-                    mediaType="video"
-                    onDownload={
-                      videoUrl
-                        ? () => downloadMedia(videoUrl, "video")
-                        : undefined
-                    }
-                    onRegenerate={
-                      isReadonly || isBusy || !canRetry
-                        ? undefined
-                        : () => regenerate()
-                    }
-                    prompt={userPrompt}
-                    state="done"
-                    url={videoUrl}
-                  />
-                );
-              }
-
-              if (part.type === "text") {
-                if (mode === "view") {
-                  const written = sanitizeText(part.text);
-                  const shown = hideRepeatedImages(
-                    written,
-                    generatedImageUrls,
-                    {
-                      isWriting: isLoading,
-                    }
+                if (part.type === "run-group") {
+                  if (hasAnswerSteps) {
+                    return answerSteps;
+                  }
+                  return (
+                    <ToolRunRenderer
+                      group={part}
+                      isLastAssistantMessage={isLastAssistantMessage}
+                      isMessageLoading={isLoading}
+                      key={part.key}
+                      streamStartedAtMs={streamStartedAtMs}
+                    />
                   );
-                  // The text was only the picture its card already shows.
-                  if (shown !== written && !shown.trim()) {
+                }
+
+                if (part.type === "tool-askUser") {
+                  return (
+                    <QuestionsRow
+                      isLoading={isLoading}
+                      key={key}
+                      message={message}
+                      part={part}
+                    />
+                  );
+                }
+
+                const proposedActionId = getProposedActionId(part);
+                if (proposedActionId) {
+                  return (
+                    <IntegrationActionCard
+                      actionId={proposedActionId}
+                      isReadonly={isReadonly}
+                      key={key}
+                    />
+                  );
+                }
+
+                // Tool-generated media renders as a standalone card outside the
+                // tool-run box (kept out of the run-group by groupToolRuns).
+                if (part.type === "tool-generateImage") {
+                  if (isHiddenDocumentResult(part)) {
                     return null;
                   }
+                  const imageUrl =
+                    part.state === "output-available"
+                      ? part.output?.imageUrl
+                      : undefined;
+                  const refusalReason =
+                    part.state === "output-available"
+                      ? part.output?.refusalReason
+                      : undefined;
+                  const isEmailBonusOffered =
+                    part.state === "output-available"
+                      ? part.output?.isEmailBonusOffered
+                      : undefined;
 
                   return (
-                    <div key={key}>
-                      <MessageContent
-                        className={cn({
-                          "w-fit break-words rounded-lg rounded-br-xs bg-ink px-4 py-2.5 text-left text-paper shadow-sm":
-                            message.role === "user",
-                          "overflow-visible bg-transparent px-0 py-0 text-left":
-                            message.role === "assistant",
-                        })}
-                        data-testid="message-content"
-                      >
-                        <LazyResponse>{shown}</LazyResponse>
-                      </MessageContent>
-                    </div>
-                  );
-                }
-
-                if (mode === "edit") {
-                  return (
-                    <div
-                      className="flex w-full flex-row items-start gap-3"
+                    <MediaPreview
+                      errorMessage={getImageRefusalMessage(
+                        refusalReason,
+                        tMedia,
+                        isEmailBonusOffered
+                      )}
                       key={key}
-                    >
-                      <div className="size-8" />
-                      <div className="min-w-0 flex-1">
-                        <MessageEditor
-                          chatId={chatId}
-                          key={message.id}
-                          message={message}
-                          regenerate={regenerate}
-                          setMessages={setMessages}
-                          setMode={setMode}
-                        />
-                      </div>
-                    </div>
+                      mediaType="image"
+                      onDownload={
+                        imageUrl
+                          ? () => downloadMedia(imageUrl, "image")
+                          : undefined
+                      }
+                      prompt={part.input?.prompt}
+                      state={mediaStateFromToolPart(
+                        part.state,
+                        Boolean(imageUrl)
+                      )}
+                      url={imageUrl}
+                    />
                   );
                 }
-              }
 
-              return null;
-            })}
+                // Tool-generated documents share one card; only the output URL
+                // field and the download extension differ per format.
+                if (isDocumentToolPart(part)) {
+                  if (isHiddenDocumentResult(part)) {
+                    return null;
+                  }
+                  const format = DOCUMENT_FORMAT_BY_TOOL_TYPE[part.type];
+                  const documentUrl = documentUrlFromToolPart(part);
+                  const documentTitle = part.input?.title;
+
+                  return (
+                    <DocumentPreview
+                      format={format}
+                      key={key}
+                      onDownload={
+                        documentUrl
+                          ? () =>
+                              downloadDocument(
+                                documentUrl,
+                                format,
+                                documentTitle
+                              )
+                          : undefined
+                      }
+                      state={mediaStateFromToolPart(
+                        part.state,
+                        Boolean(documentUrl)
+                      )}
+                      title={documentTitle}
+                      url={documentUrl}
+                    />
+                  );
+                }
+
+                if (part.type === "data-mediaGeneration") {
+                  const {
+                    documentId,
+                    mediaType,
+                    status,
+                    prompt,
+                    modelId,
+                    url,
+                    durationSeconds,
+                    errorMessage,
+                    aspectRatio,
+                  } = part.data;
+
+                  return (
+                    <MediaPreview
+                      aspectRatio={aspectRatio}
+                      durationSeconds={durationSeconds}
+                      errorMessage={errorMessage}
+                      key={documentId}
+                      mediaType={mediaType}
+                      modelLabel={resolveModelLabel(modelId)}
+                      onDownload={
+                        url ? () => downloadMedia(url, mediaType) : undefined
+                      }
+                      onRegenerate={
+                        isReadonly || isBusy || !canRetry
+                          ? undefined
+                          : () => regenerate()
+                      }
+                      onStop={
+                        !isReadonly && isLoading && status === "generating"
+                          ? onStop
+                          : undefined
+                      }
+                      prompt={prompt}
+                      state={status}
+                      url={url}
+                    />
+                  );
+                }
+
+                // Back-compat: historical messages persisted before the unified
+                // mediaGeneration part still carry these finish parts.
+                if (part.type === "data-imageGenerationFinish") {
+                  const { imageUrl, userPrompt, responseId } = part.data;
+
+                  return (
+                    <MediaPreview
+                      key={responseId}
+                      mediaType="image"
+                      onDownload={
+                        imageUrl
+                          ? () => downloadMedia(imageUrl, "image")
+                          : undefined
+                      }
+                      onRegenerate={
+                        isReadonly || isBusy || !canRetry
+                          ? undefined
+                          : () => regenerate()
+                      }
+                      prompt={userPrompt}
+                      state="done"
+                      url={imageUrl}
+                    />
+                  );
+                }
+
+                if (part.type === "data-videoGenerationFinish") {
+                  const { videoUrl, userPrompt, responseId, durationSeconds } =
+                    part.data;
+
+                  return (
+                    <MediaPreview
+                      durationSeconds={durationSeconds}
+                      key={responseId}
+                      mediaType="video"
+                      onDownload={
+                        videoUrl
+                          ? () => downloadMedia(videoUrl, "video")
+                          : undefined
+                      }
+                      onRegenerate={
+                        isReadonly || isBusy || !canRetry
+                          ? undefined
+                          : () => regenerate()
+                      }
+                      prompt={userPrompt}
+                      state="done"
+                      url={videoUrl}
+                    />
+                  );
+                }
+
+                if (part.type === "text") {
+                  if (mode === "view") {
+                    const written = sanitizeText(part.text);
+                    const shown = hideRepeatedImages(
+                      written,
+                      generatedImageUrls,
+                      {
+                        isWriting: isLoading,
+                      }
+                    );
+                    // The text was only the picture its card already shows.
+                    if (shown !== written && !shown.trim()) {
+                      return null;
+                    }
+
+                    return (
+                      <div key={key}>
+                        <MessageContent
+                          className={cn({
+                            "w-fit break-words rounded-lg rounded-br-xs bg-ink px-4 py-2.5 text-left text-paper shadow-sm":
+                              message.role === "user",
+                            "overflow-visible bg-transparent px-0 py-0 text-left":
+                              message.role === "assistant",
+                          })}
+                          data-testid="message-content"
+                        >
+                          <LazyResponse>{shown}</LazyResponse>
+                        </MessageContent>
+                      </div>
+                    );
+                  }
+
+                  if (mode === "edit") {
+                    return (
+                      <div
+                        className="flex w-full flex-row items-start gap-3"
+                        key={key}
+                      >
+                        <div className="size-8" />
+                        <div className="min-w-0 flex-1">
+                          <MessageEditor
+                            chatId={chatId}
+                            key={message.id}
+                            message={message}
+                            regenerate={regenerate}
+                            setMessages={setMessages}
+                            setMode={setMode}
+                          />
+                        </div>
+                      </div>
+                    );
+                  }
+                }
+
+                return null;
+              }),
+            ]}
 
             {message.role === "assistant" && sourceParts.length > 0 && (
               <Sources className="mb-0">
@@ -595,6 +643,7 @@ type ThinkingMessageProps = {
 export const ThinkingMessage = ({ modelId }: ThinkingMessageProps) => {
   const t = useTranslations("chat.messages");
   const role = "assistant";
+  const hasAnswerSteps = useIsAnswerStepsEnabled();
 
   return (
     <motion.div
@@ -606,13 +655,25 @@ export const ThinkingMessage = ({ modelId }: ThinkingMessageProps) => {
       initial={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
     >
-      <div className="flex items-start justify-start gap-3">
-        <AssistantIcon isLoading={true} modelId={modelId} />
+      <div
+        className={cn("flex items-start justify-start gap-3", {
+          "gap-2": hasAnswerSteps,
+        })}
+      >
+        <AssistantIcon isLoading={!hasAnswerSteps} modelId={modelId} />
 
-        <div className="flex w-full flex-col gap-2 md:gap-4">
-          <div className="p-0 text-muted-foreground text-sm">
-            {t("thinking")}
-          </div>
+        <div
+          className={cn("flex w-full flex-col gap-2 md:gap-4", {
+            "min-w-0": hasAnswerSteps,
+          })}
+        >
+          {hasAnswerSteps ? (
+            <ThinkingLine />
+          ) : (
+            <div className="p-0 text-muted-foreground text-sm">
+              {t("thinking")}
+            </div>
+          )}
         </div>
       </div>
     </motion.div>

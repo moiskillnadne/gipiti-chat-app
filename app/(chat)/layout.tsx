@@ -6,25 +6,54 @@ import { SidebarAccountLink } from "@/app/account/_components/sidebar-account-li
 import { WebvisorMask } from "@/components/analytics/webvisor-mask";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { AnswerStepsProvider } from "@/contexts/answer-steps-context";
 import { BlobReadProvider } from "@/contexts/blob-read-context";
 import { ChatMovesProvider } from "@/contexts/chat-moves-context";
 import { OwnFileHostProvider } from "@/contexts/external-images-context";
 import { ProjectProvider } from "@/contexts/project-context";
 import { WebSearchProvider } from "@/contexts/web-search-context";
+import { isAnswerStepsEnabled } from "@/server/flags";
 import { recordUserActivity } from "@/server/http/record-user-activity";
 import { resolveOwnBlobHost } from "@/server/integrations/blob/blob-config";
 import { getBlobReadFront } from "@/server/integrations/blob/blob-read-front";
 import { auth } from "@/server/modules/auth/next-auth";
+
+/** How long the layout waits for the flag before doing without it. */
+const FLAG_DEADLINE_MS = 1000;
+
+/** A flag that cannot be read in time counts as off. Never rejects. */
+const readAnswerStepsFlag = async (): Promise<boolean> => {
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      isAnswerStepsEnabled(),
+      new Promise<never>((_resolve, reject) => {
+        deadline = setTimeout(
+          () => reject(new Error("Flag read timed out")),
+          FLAG_DEADLINE_MS
+        );
+      }),
+    ]);
+  } catch (error) {
+    console.warn("[answer-steps] could not read the flag", {
+      reason: error instanceof Error ? error.message : "unknown",
+    });
+    return false;
+  } finally {
+    clearTimeout(deadline);
+  }
+};
 
 export default async function Layout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [session, cookieStore, headerList] = await Promise.all([
+  const [session, cookieStore, headerList, isAnswerSteps] = await Promise.all([
     auth(),
     cookies(),
     headers(),
+    readAnswerStepsFlag(),
   ]);
   const blobReadFront = getBlobReadFront(headerList);
 
@@ -62,7 +91,11 @@ export default async function Layout({
                       ) : null
                     }
                   />
-                  <SidebarInset>{children}</SidebarInset>
+                  <SidebarInset>
+                    <AnswerStepsProvider isEnabled={isAnswerSteps}>
+                      {children}
+                    </AnswerStepsProvider>
+                  </SidebarInset>
                 </SidebarProvider>
               </WebSearchProvider>
             </ChatMovesProvider>
