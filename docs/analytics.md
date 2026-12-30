@@ -79,6 +79,7 @@ sinks. Call sites never name a tool.
 | `memory_fact_forgotten` | `scope`, `origin` (`chat` / `user`) | the same hook, once the delete was sent and succeeded, so an undone forget is never counted. `origin: chat` is the signal of a wrongly remembered fact (a fact the user has edited counts as `user`). A delete sent as the page closes may go unreported |
 | `memory_cleared` | `scope` | the same hook, after the memory was cleared |
 | `memory_switched` | `scope`, `isEnabled` | the same hook, after the switch was saved |
+| `answer_steps_opened` | `isWorking` (opened while the model still works, or after), never the texts or addresses | the window of thoughts and steps (`chat.answerSteps`); no call site yet |
 | `paywall_shown` | `surface` (`quota_dialog` / `spend_banner`), `threshold?`, `offer?` (`email_bonus`: the dialog offers the bonus for confirming the email) | `onQuotaExceeded` in `components/chat.tsx`; `hooks/use-spend-banner.ts` (through `trackOnce`, key epoch + threshold) |
 | `paywall_cta_clicked` | `surface`, `cta?` (`top_up` / `confirm_email`, sent by the quota dialog) | the quota dialog buttons in `components/quota-dialog.tsx` (before the navigation or the sending of the code); the link in `components/composer/balance-spend-banner.tsx` |
 | `checkout_started` | `kind` (`subscription` / `topup`), `planCode?`, `amountMinor?` | start of `subscribe` in `use-payment.ts`; start of `handleSubmit` in `top-up-dialog.tsx` |
@@ -108,7 +109,7 @@ One "JavaScript event" goal per event name except `page_viewed` and `page_engage
 `sign_in_provider_clicked`, `signup_completed`, `signup_failed`, `login_completed`, `email_verified`,
 `referral_link_copied`, `referral_link_shared`, `referral_landing_viewed`,
 `project_created`, `chat_moved_to_project`, `project_chat_started`, `project_file_added`, `memory_fact_added`, `memory_fact_edited`,
-`memory_fact_forgotten`, `memory_cleared`, `memory_switched`, `message_sent`, `questions_shown`, `questions_answered`, `questions_dismissed`, `paywall_shown`, `paywall_cta_clicked`, `checkout_started`,
+`memory_fact_forgotten`, `memory_cleared`, `memory_switched`, `message_sent`, `questions_shown`, `questions_answered`, `questions_dismissed`, `answer_steps_opened`, `paywall_shown`, `paywall_cta_clicked`, `checkout_started`,
 `checkout_widget_opened`, `checkout_abandoned`, `payment_failed`,
 `payment_unconfirmed`, `payment_succeeded`. A goal counts only from its creation.
 

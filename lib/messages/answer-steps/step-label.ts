@@ -1,0 +1,127 @@
+import type { AnswerStepsMessage, AnswerStepsMessageKey } from "./message-keys";
+import { getStepLiveText } from "./step-live-text";
+import type {
+  AnswerStep,
+  CalculationStep,
+  PageStep,
+  SearchStep,
+  ThoughtStep,
+} from "./types";
+
+type FinishedStatus = Exclude<AnswerStep["status"], "active">;
+
+type ActionStep = Exclude<AnswerStep, ThoughtStep>;
+
+/** The key with the value in it, and the key for a step without one. */
+type LabelKeys = Record<
+  FinishedStatus,
+  [AnswerStepsMessageKey, AnswerStepsMessageKey]
+>;
+
+const toLabel = (
+  [withValue, withoutValue]: [AnswerStepsMessageKey, AnswerStepsMessageKey],
+  name: string,
+  value: string | null
+): AnswerStepsMessage =>
+  value ? { key: withValue, values: { [name]: value } } : { key: withoutValue };
+
+const getSearchLabel = (
+  { query, refusalReason }: SearchStep,
+  status: FinishedStatus
+): AnswerStepsMessage => {
+  const keys: LabelKeys = {
+    done: ["row.searched", "row.searchedNoQuery"],
+    failed: ["row.searchFailed", "row.searchFailedNoQuery"],
+    refused:
+      refusalReason === "disabled"
+        ? ["row.searchOff", "row.searchOffNoQuery"]
+        : ["row.searchNoBalance", "row.searchNoBalanceNoQuery"],
+    unfinished: ["row.searchUnfinished", "row.searchUnfinishedNoQuery"],
+  };
+  return toLabel(keys[status], "query", query);
+};
+
+const getPageLabel = (
+  { domain, sites }: PageStep,
+  status: FinishedStatus
+): AnswerStepsMessage => {
+  if (status === "done" && sites.length > 1) {
+    return { key: "row.pagesRead", values: { count: sites.length } };
+  }
+  const keys: LabelKeys = {
+    done: ["row.pageRead", "row.pageReadNoDomain"],
+    failed: ["row.pageFailed", "row.pageFailedNoDomain"],
+    refused: ["row.pageNoBalance", "row.pageNoBalanceNoDomain"],
+    unfinished: ["row.pageUnfinished", "row.pageUnfinishedNoDomain"],
+  };
+  return toLabel(keys[status], "domain", domain);
+};
+
+const getCalculationLabel = (
+  { expression, result }: CalculationStep,
+  status: FinishedStatus
+): AnswerStepsMessage => {
+  const calculation =
+    expression && result ? `${expression} = ${result}` : expression;
+  const keys: LabelKeys = {
+    done: ["row.calculated", "row.calculatedNoValue"],
+    failed: ["row.calculationFailed", "row.calculationFailedNoValue"],
+    refused: ["row.calculationFailed", "row.calculationFailedNoValue"],
+    unfinished: ["row.calculationUnfinished", "row.calculationUnfinished"],
+  };
+  return toLabel(keys[status], "calculation", calculation);
+};
+
+const getActionLabel = (
+  step: ActionStep,
+  status: FinishedStatus
+): AnswerStepsMessage => {
+  switch (step.kind) {
+    case "search":
+      return getSearchLabel(step, status);
+    case "page":
+      return getPageLabel(step, status);
+    case "calculation":
+      return getCalculationLabel(step, status);
+    case "file": {
+      const keys: LabelKeys = {
+        done: ["row.fileRead", "row.fileReadNoName"],
+        failed: ["row.fileFailed", "row.fileFailedNoName"],
+        refused: ["row.fileNoBalance", "row.fileNoBalanceNoName"],
+        unfinished: ["row.fileUnfinished", "row.fileUnfinishedNoName"],
+      };
+      return toLabel(keys[status], "name", step.fileName);
+    }
+    case "service": {
+      const keys: LabelKeys = {
+        done: ["row.serviceCalled", "row.serviceCalledNoName"],
+        failed: ["row.serviceFailed", "row.serviceFailedNoName"],
+        refused: ["row.serviceFailed", "row.serviceFailedNoName"],
+        unfinished: ["row.serviceUnfinished", "row.serviceUnfinishedNoName"],
+      };
+      return toLabel(keys[status], "service", step.serviceName);
+    }
+    default: {
+      const keys: LabelKeys = {
+        done: ["row.toolUsed", "row.toolUsed"],
+        failed: ["row.toolFailed", "row.toolFailed"],
+        refused: ["row.toolFailed", "row.toolFailed"],
+        unfinished: ["row.toolUnfinished", "row.toolUnfinished"],
+      };
+      return toLabel(keys[status], "tool", step.toolName);
+    }
+  }
+};
+
+/**
+ * The text of a step's row in the window. Null for a thought that is over: the
+ * row shows `step.text` itself.
+ */
+export const getStepLabel = (step: AnswerStep): AnswerStepsMessage | null => {
+  if (step.kind === "thought") {
+    return null;
+  }
+  return step.status === "active"
+    ? getStepLiveText(step)
+    : getActionLabel(step, step.status);
+};

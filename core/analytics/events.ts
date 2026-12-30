@@ -127,6 +127,9 @@ export const analyticsEventSchemas = {
     hasOwnAnswer: z.boolean(),
   }),
   questions_dismissed: z.strictObject({ questionCount: z.number().int() }),
+  // The window with the thoughts and steps of an answer: opened while the
+  // model still works, or after the answer.
+  answer_steps_opened: z.strictObject({ isWorking: z.boolean() }),
   paywall_shown: z.strictObject({
     surface: paywallSurface,
     threshold: z.number().optional(),

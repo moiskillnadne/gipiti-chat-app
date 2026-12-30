@@ -1,0 +1,154 @@
+import { describe, expect, it } from "vitest";
+import { getAnswerOutcome } from "../answer-outcome";
+import {
+  build,
+  calculation,
+  pageRead,
+  refusedSearch,
+  search,
+  thought,
+  tool,
+} from "./fixtures";
+
+const outcomeOf = (parts: Parameters<typeof build>[0]) =>
+  getAnswerOutcome(build(parts));
+
+const failedSearch = () => tool("webSearch", { query: "курс" }, { error: "x" });
+const refusedFile = () =>
+  tool(
+    "readProjectFile",
+    { file: "a.txt" },
+    { error: "x", refusalReason: "balance" }
+  );
+
+describe("getAnswerOutcome", () => {
+  it("returns nothing without a thought or a step", () => {
+    expect(outcomeOf([])).toBeNull();
+  });
+
+  it("puts the search first and counts sites once", () => {
+    const outcome = outcomeOf([
+      thought("Мысль"),
+      search("курс", ["a.ru", "b.ru"]),
+      search("ставка", ["b.ru", "c.ru"]),
+      pageRead("https://d.ru/"),
+      calculation("2 + 2", 4),
+    ]);
+
+    expect(outcome).toMatchObject({
+      message: { key: "outcome.searchedSites", values: { count: 4 } },
+      tone: "normal",
+      warning: null,
+    });
+    expect(outcome?.sites).toHaveLength(4);
+  });
+
+  it.each([
+    [
+      "a page",
+      [pageRead("https://d.ru/"), calculation("1 + 1", 2)],
+      { key: "outcome.pageRead", values: { domain: "d.ru" } },
+    ],
+    [
+      "one page read twice",
+      [pageRead("https://d.ru/x"), pageRead("http://www.d.ru/x/#a")],
+      { key: "outcome.pageRead", values: { domain: "d.ru" } },
+    ],
+    [
+      "two files",
+      [
+        tool("readProjectFile", {}, { fileName: "a.txt" }),
+        tool("readProjectFile", {}, { fileName: "b.txt" }),
+      ],
+      { key: "outcome.filesRead", values: { count: 2 } },
+    ],
+    [
+      "two calculations",
+      [calculation("1 + 1", 2), calculation("2 + 2", 4)],
+      { key: "outcome.calculatedTimes", values: { count: 2 } },
+    ],
+    [
+      "one service asked twice",
+      [
+        tool("findIntegrationTools", { service: "linear" }, {}),
+        tool("callIntegrationTool", { service: "linear" }, {}),
+      ],
+      { key: "outcome.serviceCalled", values: { service: "Linear" } },
+    ],
+    ["thoughts alone", [thought("Мысль")], { key: "outcome.thought" }],
+  ])("sums up %s", (_name, parts, message) => {
+    expect(outcomeOf(parts)?.message).toMatchObject(message);
+  });
+
+  it.each([
+    ["search switched off", [refusedSearch("disabled")], "outcome.searchOff"],
+    [
+      "no balance for any search",
+      [refusedSearch("balance")],
+      "outcome.noBalanceForSearch",
+    ],
+    ["every search failed", [failedSearch()], "outcome.searchFailed"],
+    [
+      "a refused file, never called a search",
+      [refusedFile()],
+      "outcome.noBalanceForFile",
+    ],
+    [
+      "a failed calculation after a thought",
+      [thought("Мысль"), tool("calculator", {}, { error: "x" })],
+      "outcome.calculationFailed",
+    ],
+  ])("warns about %s", (_name, parts, key) => {
+    expect(outcomeOf(parts)).toMatchObject({
+      message: { key },
+      tone: "warning",
+      warning: null,
+    });
+  });
+
+  it("does not claim there was no internet when a linked page was read", () => {
+    const outcome = outcomeOf([
+      refusedSearch("disabled"),
+      pageRead("https://d.ru/"),
+    ]);
+
+    expect(outcome?.message.key).toBe("outcome.pageRead");
+  });
+
+  it("adds a second line when the balance covered only some lookups", () => {
+    const outcome = outcomeOf([
+      search("курс", ["a.ru"]),
+      refusedSearch("balance"),
+    ]);
+
+    expect(outcome).toMatchObject({
+      message: { key: "outcome.searchedSites" },
+      warning: { key: "outcome.noBalanceForSome" },
+    });
+  });
+
+  it("stays normal when one step among good ones failed", () => {
+    const outcome = outcomeOf([search("курс", []), failedSearch()]);
+
+    expect(outcome).toMatchObject({
+      message: { key: "outcome.searched" },
+      tone: "normal",
+    });
+  });
+
+  it("names a stopped search", () => {
+    const outcome = outcomeOf([tool("webSearch", { query: "курс" })]);
+
+    expect(outcome?.message.key).toBe("outcome.searchUnfinished");
+  });
+
+  it("opens nothing for one successful calculation alone", () => {
+    expect(outcomeOf([calculation("2 + 2", 4)])).toMatchObject({
+      message: { key: "outcome.calculated", values: { result: "4" } },
+      hasDetails: false,
+    });
+    expect(
+      outcomeOf([thought("Мысль"), calculation("2 + 2", 4)])?.hasDetails
+    ).toBe(true);
+  });
+});

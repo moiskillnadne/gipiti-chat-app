@@ -161,6 +161,34 @@ export const isChatQuestionsEnabled = flag<boolean, UserEntities>({
   adapter: vercelAdapter(),
 });
 
+export const isAnswerStepsEnabled = flag<boolean, UserEntities>({
+  key: "isAnswerStepsEnabled",
+  description:
+    "Shows thoughts and steps of an answer as one compact line with a window",
+  // Fail closed: allowlist the owner first, then roll out.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
+// Stays after the launch as an emergency switch: the titles are a beta.
+export const isClaudeThoughtTitlesEnabled = flag<boolean, UserEntities>({
+  key: "isClaudeThoughtTitlesEnabled",
+  description: "Asks Claude for short titles of its thoughts",
+  // Fail closed: allowlist the owner first, then roll out.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
 const defineIntegrationFlag = (key: string, serviceName: string) =>
   flag<boolean, UserEntities>({
     key,

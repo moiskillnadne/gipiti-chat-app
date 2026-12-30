@@ -1,8 +1,10 @@
 import type { AnalyticsFlags } from "@/core/analytics/flags";
 import {
   INTEGRATION_FLAGS,
+  isAnswerStepsEnabled,
   isApiKeysEnabled,
   isChatQuestionsEnabled,
+  isClaudeThoughtTitlesEnabled,
   isReferralProgramEnabled,
   isTopupAltPaymentsEnabled,
 } from "@/server/flags";
@@ -13,8 +15,10 @@ import {
  * says nothing about a visitor, so it is not listed.
  */
 const USER_TARGETED_FLAGS: Readonly<Record<string, () => Promise<boolean>>> = {
+  isAnswerStepsEnabled,
   isApiKeysEnabled,
   isChatQuestionsEnabled,
+  isClaudeThoughtTitlesEnabled,
   isReferralProgramEnabled,
   isTopupAltPaymentsEnabled,
   ...Object.fromEntries(

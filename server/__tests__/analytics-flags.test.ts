@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readAnalyticsFlags } from "@/server/analytics-flags";
 
 const flagMocks = vi.hoisted(() => ({
+  isAnswerStepsEnabled: vi.fn(),
   isApiKeysEnabled: vi.fn(),
+  isClaudeThoughtTitlesEnabled: vi.fn(),
   isChatQuestionsEnabled: vi.fn(),
   isReferralProgramEnabled: vi.fn(),
   isTopupAltPaymentsEnabled: vi.fn(),
@@ -11,7 +13,9 @@ const flagMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/server/flags", () => ({
+  isAnswerStepsEnabled: flagMocks.isAnswerStepsEnabled,
   isApiKeysEnabled: flagMocks.isApiKeysEnabled,
+  isClaudeThoughtTitlesEnabled: flagMocks.isClaudeThoughtTitlesEnabled,
   isChatQuestionsEnabled: flagMocks.isChatQuestionsEnabled,
   isReferralProgramEnabled: flagMocks.isReferralProgramEnabled,
   isTopupAltPaymentsEnabled: flagMocks.isTopupAltPaymentsEnabled,
@@ -26,7 +30,9 @@ vi.mock("@/server/flags", () => ({
 describe("readAnalyticsFlags", () => {
   beforeEach(() => {
     vi.spyOn(console, "error").mockReturnValue(undefined);
+    flagMocks.isAnswerStepsEnabled.mockResolvedValue(true);
     flagMocks.isApiKeysEnabled.mockResolvedValue(true);
+    flagMocks.isClaudeThoughtTitlesEnabled.mockResolvedValue(false);
     flagMocks.isChatQuestionsEnabled.mockResolvedValue(true);
     flagMocks.isReferralProgramEnabled.mockResolvedValue(false);
     flagMocks.gmail.mockResolvedValue(false);
@@ -38,7 +44,9 @@ describe("readAnalyticsFlags", () => {
     const flags = await readAnalyticsFlags();
 
     expect(flags).toEqual({
+      isAnswerStepsEnabled: true,
       isApiKeysEnabled: true,
+      isClaudeThoughtTitlesEnabled: false,
       isChatQuestionsEnabled: true,
       isGmailIntegrationEnabled: false,
       isLinearIntegrationEnabled: true,
@@ -53,7 +61,9 @@ describe("readAnalyticsFlags", () => {
     const flags = await readAnalyticsFlags();
 
     expect(flags).toEqual({
+      isAnswerStepsEnabled: true,
       isApiKeysEnabled: true,
+      isClaudeThoughtTitlesEnabled: false,
       isChatQuestionsEnabled: true,
       isGmailIntegrationEnabled: false,
       isLinearIntegrationEnabled: true,

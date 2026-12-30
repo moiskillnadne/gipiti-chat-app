@@ -2,8 +2,10 @@ import { getProviderData } from "@flags-sdk/vercel";
 import { createFlagsDiscoveryEndpoint } from "flags/next";
 import {
   INTEGRATION_FLAGS,
+  isAnswerStepsEnabled,
   isApiKeysEnabled,
   isChatQuestionsEnabled,
+  isClaudeThoughtTitlesEnabled,
   isNewLandingEnabled,
   isReferralProgramEnabled,
   isSignupEnabled,
@@ -14,8 +16,10 @@ import {
 
 export const GET = createFlagsDiscoveryEndpoint(async () =>
   getProviderData({
+    isAnswerStepsEnabled,
     isApiKeysEnabled,
     isChatQuestionsEnabled,
+    isClaudeThoughtTitlesEnabled,
     isNewLandingEnabled,
     isReferralProgramEnabled,
     isSignupEnabled,

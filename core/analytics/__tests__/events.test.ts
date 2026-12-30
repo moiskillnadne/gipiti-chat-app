@@ -60,6 +60,7 @@ const validSamples = {
     hasOwnAnswer: false,
   },
   questions_dismissed: { questionCount: 1 },
+  answer_steps_opened: { isWorking: true },
   paywall_shown: { surface: "quota_dialog", threshold: 0.5 },
   paywall_cta_clicked: { surface: "spend_banner" },
   checkout_started: { kind: "topup", amountMinor: 10_000 },
