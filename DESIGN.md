@@ -208,6 +208,20 @@ slide, numbers do not count up. The composer does not animate on its first rende
 Reduced motion: `globals.css` cuts CSS motion to a short fade, `components/reduced-motion-config.tsx` does it for
 framer-motion. An imperative `animate()` and `filter` are not covered: ask `useReducedMotion()`.
 
+### Thoughts and steps of an answer (`components/answer-steps/`, flag `isAnswerStepsEnabled`)
+
+- **Line.** One per answer, above it: 24 px high, 14 px `ink-3`, no frame, 8 px to the icon and to the answer. While the
+  model works a light runs over the words (2.2 s a pass, `animate-steps-light`); a text stays at least 900 ms, swaps as
+  other labels do, and «Всё ещё думаю…» comes after 12 s without news. No seconds. After the answer: the outcome, up to
+  three site icons and a chevron. Refusals and a failed search are `warn-ink` with an icon. It is the only thing that
+  moves: the model's icon does not glow. With nothing to open it is plain text.
+- **Window «Ход ответа».** A bottom sheet below 768 px; above, a popover under the line, 240 to 440 px wide and at most
+  500 px high, which opens upward when there is too little room below and stops at the composer. It follows the current
+  step until scrolled up, never closes by itself, and closing gives the focus back to the line without scrolling.
+- **Chain.** A dot for a thought, the tool's icon for an action, a thread from the first mark to the last. A long thought
+  is six lines and «Показать всю мысль». Sites are chips under the query that found them first. A failed step is
+  `danger-ink`, a refused one `warn-ink`.
+
 ## 8. Texts (`messages/ru.json`)
 
 Russian only, polite «вы» in lower case, short, plain. Say what happened, then what to do. No exclamation marks and no
@@ -267,5 +281,7 @@ changed by the decision: bring one in line when you redraw it, not in passing.
 - **D6. The second part of the balance** is called «Пополнения и бонусы» everywhere. Found today: «Дополнительно» in
   the top-up, the cancellation and the quiz.
 - **D7. Weight of titles:** thin in the app, bold on public pages. A new public page follows the new home page.
-- **D8. Words:** the app speaks as «мы» («Проверяем…», «Сохраняем…»), and it is «почта», not «email». Found today:
+- **D8. Words:** the app speaks as «мы» («Проверяем…», «Сохраняем…»), and it is «почта», not «email». One exception
+  (decided 2026-12-30): the model speaks of its own steps as «я» («Ищу», «Уточняю», «Искал»), in the line and the window
+  of thoughts and steps. Found today:
   «Проверяю…» in integrations and the chat.

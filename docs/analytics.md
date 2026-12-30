@@ -79,7 +79,7 @@ sinks. Call sites never name a tool.
 | `memory_fact_forgotten` | `scope`, `origin` (`chat` / `user`) | the same hook, once the delete was sent and succeeded, so an undone forget is never counted. `origin: chat` is the signal of a wrongly remembered fact (a fact the user has edited counts as `user`). A delete sent as the page closes may go unreported |
 | `memory_cleared` | `scope` | the same hook, after the memory was cleared |
 | `memory_switched` | `scope`, `isEnabled` | the same hook, after the switch was saved |
-| `answer_steps_opened` | `isWorking` (opened while the model still works, or after), never the texts or addresses | the window of thoughts and steps (`chat.answerSteps`); no call site yet |
+| `answer_steps_opened` | `isWorking` (opened while the model still works, or after), never the texts or addresses | `useStepsWindow` (`components/answer-steps/use-steps-window.ts`), once per opening of the window «Ход ответа» (`chat.answerSteps`) |
 | `paywall_shown` | `surface` (`quota_dialog` / `spend_banner`), `threshold?`, `offer?` (`email_bonus`: the dialog offers the bonus for confirming the email) | `onQuotaExceeded` in `components/chat.tsx`; `hooks/use-spend-banner.ts` (through `trackOnce`, key epoch + threshold) |
 | `paywall_cta_clicked` | `surface`, `cta?` (`top_up` / `confirm_email`, sent by the quota dialog) | the quota dialog buttons in `components/quota-dialog.tsx` (before the navigation or the sending of the code); the link in `components/composer/balance-spend-banner.tsx` |
 | `checkout_started` | `kind` (`subscription` / `topup`), `planCode?`, `amountMinor?` | start of `subscribe` in `use-payment.ts`; start of `handleSubmit` in `top-up-dialog.tsx` |
