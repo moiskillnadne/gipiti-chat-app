@@ -67,7 +67,7 @@ describe("the lookup tools of a chat turn", () => {
         webSearchEnabled: true,
         turnBudget: { reserveSearch } as never,
       },
-      undefined
+      []
     );
     const execute = tools?.[name].execute as unknown as LookupExecute;
 
@@ -97,7 +97,7 @@ describe("the tool set and the search toggle", () => {
           imageUsageAccumulator: createImageUsageAccumulator(),
           webSearchEnabled,
         },
-        undefined
+        []
       ) ?? {};
     const search = tools.webSearch as Tool;
 
@@ -129,7 +129,7 @@ describe("the tool set and the search toggle", () => {
         imageUsageAccumulator: createImageUsageAccumulator(),
         webSearchEnabled: false,
       },
-      undefined
+      []
     );
     const execute = tools?.webSearch.execute as unknown as LookupExecute;
 

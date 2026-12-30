@@ -44,7 +44,7 @@ const buildTools = (
       webSearchEnabled: true,
       ...input,
     },
-    undefined
+    []
   ) ?? {};
 
 const openEvilPage = (tools: ReturnType<typeof buildTools>) =>

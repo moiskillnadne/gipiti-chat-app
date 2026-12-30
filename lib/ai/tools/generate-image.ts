@@ -1,10 +1,23 @@
-import { streamText, tool } from "ai";
+import {
+  type FilePart,
+  type ModelMessage,
+  streamText,
+  type TextPart,
+  tool,
+} from "ai";
 import z from "zod/v4";
 import { formatEmailBonusAmount } from "@/lib/billing/email-bonus-offer";
 import { canGetEmailBonus } from "@/server/modules/billing/can-get-email-bonus";
 import { isFreeUserById } from "@/server/modules/subscription/is-free-user";
 import { saveDocument } from "../../db/query/document/save-document";
 import { generateUUID } from "../../utils";
+import {
+  type ChatImage,
+  type ImageSelection,
+  MAX_SOURCE_IMAGES,
+  type NamedImage,
+  selectSourceImages,
+} from "../chat-images";
 import { GATEWAY_MODEL_IDS } from "../gateway-model-ids";
 import { buildImageUrlPart } from "../image-file-part";
 import { uploadGeneratedImage } from "../media-upload";
@@ -55,7 +68,15 @@ const REFUSAL_CONTENT = {
 const buildEmailBonusRefusalContent = (): string =>
   `The image was not generated: the user's balance is not enough for it. Nothing was charged for it. Tell the user, in the language of their request, that confirming their email at /account adds ${formatEmailBonusAmount()} to the balance, or that the balance can be topped up at /account.`;
 
-type ImageToolInput = { prompt: string; editPreviousImage?: boolean };
+// Measured on the model with 1 to 4 sources: faces and clothes are kept.
+const KEEP_UNMENTIONED_INSTRUCTION =
+  "Keep everything the instruction does not mention exactly as it is in the source images: each person's face, age, hair, body, clothes and pose, and the background.";
+
+type ImageToolInput = {
+  prompt: string;
+  editPreviousImage?: boolean;
+  imageRefs?: string[];
+};
 
 type ImageToolResult = {
   id: string;
@@ -65,6 +86,58 @@ type ImageToolResult = {
   refusalReason?: ImageRefusalReason;
   /** Set on a refusal for balance when the account can get the email bonus. */
   isEmailBonusOffered?: boolean;
+  /** Sent back to the model to call again; the chat shows no card for it. */
+  needsFix?: boolean;
+};
+
+type EditSelection = Extract<ImageSelection, { kind: "edit" }>;
+
+const refuseUnknownRefs = ({
+  unknownRefs,
+  validNames,
+}: Extract<ImageSelection, { kind: "unknownRefs" }>): ImageToolResult => ({
+  id: generateUUID(),
+  imageUrl: undefined,
+  needsFix: true,
+  content: `The image was not generated and nothing was charged: there is no picture named ${unknownRefs.join(", ")}. ${
+    validNames.length > 0
+      ? `The valid names are: ${validNames.join(", ")}. Call again with these, or ask the user which picture they mean.`
+      : "This chat has no picture you can name. Call again without imageRefs."
+  }`,
+});
+
+const refuseUnnamedEdit = ({
+  validNames,
+}: Extract<ImageSelection, { kind: "refsRequired" }>): ImageToolResult => ({
+  id: generateUUID(),
+  imageUrl: undefined,
+  needsFix: true,
+  content: `The image was not generated and nothing was charged: a picture was already drawn in this reply, so name the pictures to edit in imageRefs. The valid names are: ${validNames.join(", ")}.`,
+});
+
+const buildEditMessages = (
+  prompt: string,
+  { images }: EditSelection
+): ModelMessage[] => [
+  {
+    role: "user",
+    content: [
+      { type: "text", text: `${prompt}\n\n${KEEP_UNMENTIONED_INSTRUCTION}` },
+      ...images.flatMap(({ url }, index): (TextPart | FilePart)[] => [
+        { type: "text", text: `Image ${index + 1}:` },
+        buildImageUrlPart(url),
+      ]),
+    ],
+  },
+];
+
+const buildSuccessContent = (selection: ImageSelection): string => {
+  const content = "Image was generated and uploaded successfully.";
+  if (selection.kind !== "edit" || selection.leftOutCount === 0) {
+    return content;
+  }
+  const used = selection.images.map(({ name }) => name).join(", ");
+  return `${content} At most ${MAX_SOURCE_IMAGES} pictures can be used at once: ${used} were used and ${selection.leftOutCount} left out. Tell the user, in the language of their request, which pictures were used.`;
 };
 
 const refuseImage = async (
@@ -87,37 +160,31 @@ const refuseImage = async (
 };
 
 /** Run `execute` only when the gate allows one more image. */
-const withImageGate =
-  (
-    gate: ImageGenerationGate | undefined,
-    userId: string,
-    execute: (input: ImageToolInput) => Promise<ImageToolResult>
-  ) =>
-  async (input: ImageToolInput): Promise<ImageToolResult> => {
-    if (!gate) {
-      return execute(input);
-    }
-    const reservation = await gate.reserveImage();
-    if (!reservation.isAllowed) {
-      return refuseImage(reservation.reason, userId);
-    }
-    try {
-      return await execute(input);
-    } finally {
-      reservation.settle();
-    }
-  };
+const runWithImageGate = async (
+  gate: ImageGenerationGate | undefined,
+  userId: string,
+  execute: () => Promise<ImageToolResult>
+): Promise<ImageToolResult> => {
+  if (!gate) {
+    return execute();
+  }
+  const reservation = await gate.reserveImage();
+  if (!reservation.isAllowed) {
+    return refuseImage(reservation.reason, userId);
+  }
+  try {
+    return await execute();
+  } finally {
+    reservation.settle();
+  }
+};
 
 type GenerateImageProps = {
   userId: string;
   chatId: string;
   usageAccumulator?: ImageGenerationUsageAccumulator;
-  /**
-   * URL of the most recent image in the conversation (attachment or previously
-   * generated). Forwarded to the model as the edit base when the model sets
-   * `editPreviousImage`. Resolved per-turn by the caller from chat history.
-   */
-  latestImageUrl?: string;
+  /** The pictures of the chat history, oldest first (`listChatImages`). */
+  chatImages: ChatImage[];
   /** Absent: no limit. */
   gate?: ImageGenerationGate;
 };
@@ -126,43 +193,165 @@ const IMAGE_MODEL_ID = GATEWAY_MODEL_IDS["nano-banana-3"];
 
 export const generateImageTool = ({
   userId,
+  chatId,
   usageAccumulator,
-  latestImageUrl,
+  chatImages,
   gate,
-}: GenerateImageProps) =>
-  tool({
-    description: `Generate a new image from a text description, OR edit/refine the most recent image already in the conversation.
+}: GenerateImageProps) => {
+  // The tool is built per turn: what this turn draws can be named by the next call.
+  const turnImages: NamedImage[] = [];
 
-Creating vs editing:
-- Set "editPreviousImage": true when the user wants to modify, refine, adjust, or build on an image that already exists in the conversation — whether they attached it or you generated it earlier (e.g. "make the sky purple", "remove the background", "now make it brighter"). The current image is attached automatically; pass a concise edit instruction as "prompt".
-- Set "editPreviousImage": false (or omit) to create a brand-new image unrelated to any existing one (e.g. "draw a cat").
+  const drawImage = async (
+    prompt: string,
+    selection: ImageSelection
+  ): Promise<ImageToolResult> => {
+    const id = generateUUID();
+    let imageUrl: string | undefined;
+    let usageMetadata: ImageUsageMetadata | undefined;
+    let totalCostUsd: string | undefined;
+    let streamError: unknown;
+    // SDK 7 delivers a file produced inside the model's reasoning as its own
+    // part (SDK 6 sent it as `file`). It is uploaded only if no `file` did.
+    let reasoningFile: { base64: string; mediaType: string } | undefined;
 
-Use this tool when:
-- User explicitly asks to create, draw, generate, or visualize an image
-- User requests illustrations, artwork, or visual content
-- User asks for visual representations of concepts
-- User wants to see what something might look like
-- User asks to edit, change, or refine an image already in the chat
+    if (selection.kind === "edit") {
+      console.info("[chat-image] edit", {
+        chatId,
+        usedCount: selection.images.length,
+        leftOutCount: selection.leftOutCount,
+        pickedBy: selection.pickedBy,
+      });
+    }
 
-Do NOT use this tool when:
-- User is asking for information or explanations
-- User wants to analyze or discuss existing images without producing a new one
-- The request doesn't require visual output
-- The request is inappropriate or violates content policies
+    const result =
+      selection.kind === "edit"
+        ? streamText({
+            model: IMAGE_MODEL_ID,
+            messages: buildEditMessages(prompt, selection),
+            maxRetries: CHAT_TURN_MAX_RETRIES,
+          })
+        : streamText({
+            model: IMAGE_MODEL_ID,
+            prompt,
+            maxRetries: CHAT_TURN_MAX_RETRIES,
+          });
 
-Prompt-writing best practices:
-- Write detailed, descriptive prompts that specify:
-  * Subject matter and composition
-  * Style (realistic, artistic, cartoon, etc.)
-  * Colors and lighting
-  * Mood and atmosphere
-  * Perspective and framing
-- Use "vivid" style for dramatic, hyper-real images
-- Use "natural" style for more realistic, subdued images
+    for await (const delta of result.stream) {
+      const { type } = delta;
 
-Example prompt transformation:
-- User: "Draw a cat"
-- Better prompt: "A fluffy orange tabby cat sitting on a windowsill, warm afternoon sunlight streaming through, photorealistic style with soft bokeh background"`,
+      // streamText surfaces provider failures as error deltas, not throws —
+      // without this the tool reports a bare "Failed to generate image" and
+      // the model can't tell the user why.
+      if (type === "error") {
+        streamError = (delta as { error?: unknown }).error;
+      }
+
+      if (type === "file") {
+        // `base64` is the public getter; it also works for a file built from bytes.
+        const fileBase64 = delta.file.base64;
+        if (fileBase64) {
+          imageUrl = await uploadGeneratedImage(
+            fileBase64,
+            delta.file.mediaType,
+            { watermark: await isFreeUserById(userId) }
+          );
+        }
+      }
+
+      if (type === "reasoning-file") {
+        const reasoningFileBase64 = delta.file.base64;
+        if (reasoningFileBase64) {
+          reasoningFile = {
+            base64: reasoningFileBase64,
+            mediaType: delta.file.mediaType,
+          };
+        }
+      }
+
+      if (type === "finish-step") {
+        // Read from the part: after a stop, the result's promise rejects at once.
+        const metadata = delta.providerMetadata;
+
+        if (metadata) {
+          // The gateway namespaces Google usage under "vertex" (its serving
+          // provider), not "google" — check both, plus xai for grok.
+          usageMetadata = (metadata.google?.usageMetadata ??
+            metadata.vertex?.usageMetadata ??
+            metadata.xai?.usageMetadata) as ImageUsageMetadata;
+          totalCostUsd = metadata.gateway?.cost?.toString();
+        }
+      }
+    }
+
+    if (!imageUrl && reasoningFile) {
+      console.warn("[generate-image] using the file from reasoning", {
+        modelId: IMAGE_MODEL_ID,
+      });
+      imageUrl = await uploadGeneratedImage(
+        reasoningFile.base64,
+        reasoningFile.mediaType,
+        { watermark: await isFreeUserById(userId) }
+      );
+    }
+
+    if (imageUrl) {
+      await saveDocument({
+        id,
+        title: prompt,
+        content: imageUrl,
+        kind: "image",
+        userId,
+      });
+    }
+
+    // Update accumulator for merged usage tracking
+    if (usageAccumulator) {
+      const inputTokens = usageMetadata?.promptTokenCount ?? 0;
+      const outputTokens =
+        (usageMetadata?.candidatesTokenCount ?? 0) +
+        (usageMetadata?.thoughtsTokenCount ?? 0);
+      const cost = totalCostUsd ? Number.parseFloat(totalCostUsd) : 0;
+
+      usageAccumulator.totalInputTokens += inputTokens;
+      usageAccumulator.totalOutputTokens += outputTokens;
+      usageAccumulator.totalCost += cost;
+      usageAccumulator.generationCount += 1;
+    }
+
+    // Provider cost flows to the chat onEnd charge via usageAccumulator.
+
+    if (streamError !== undefined) {
+      console.error("Image generation tool stream error:", {
+        modelId: IMAGE_MODEL_ID,
+        streamError,
+      });
+    }
+
+    const failureReason =
+      typeof (streamError as { message?: unknown } | undefined)?.message ===
+      "string"
+        ? ` Reason: ${(streamError as { message: string }).message}`
+        : "";
+
+    if (imageUrl) {
+      turnImages.push({ name: id, url: imageUrl });
+    }
+
+    return {
+      id,
+      imageUrl,
+      content: imageUrl
+        ? buildSuccessContent(selection)
+        : `Failed to generate image.${failureReason}`,
+    };
+  };
+
+  return tool({
+    description: `Create a new image from a text description, or edit and combine pictures of this chat. Use it only when the user wants a picture drawn or changed, not to discuss or analyse one.
+
+New image: write a detailed prompt (subject, composition, style, colours, lighting).
+
+Editing: the user's photos are labelled [photo-N]; a generated picture is named by the \`id\` in its result. Put the ones to use in \`imageRefs\` (at most ${MAX_SOURCE_IMAGES}: all the people or objects to be combined) and call them "image 1", "image 2" in \`prompt\`, in the order of \`imageRefs\`. Ask in \`prompt\` only for what the user asked: do not invent new clothes, poses or other changes. To go back to an earlier version, pass its id. If it is unclear which pictures to use or what to do with them, ask the user first. Never show these names to the user: say "the first photo".`,
     inputSchema: z.object({
       prompt: z.string(),
       modelId: z.string(),
@@ -170,153 +359,38 @@ Example prompt transformation:
         .boolean()
         .optional()
         .describe(
-          "Set true to edit/refine the image already in the conversation (an attachment or one you previously generated). The current image is attached automatically; pass a concise edit instruction as `prompt`. Omit or set false to create a brand-new image."
+          "Set true to edit a picture of the chat. Without `imageRefs`, the photos of the user's last message are used, or else the latest picture."
+        ),
+      imageRefs: z
+        .array(z.string())
+        .optional()
+        .describe(
+          "Names of the pictures to edit or combine: photo-N or the id of a generated picture."
         ),
     }),
-    execute: withImageGate(
-      gate,
-      userId,
-      async ({ prompt, editPreviousImage }) => {
-        const id = generateUUID();
-        let imageUrl: string | undefined;
-        let usageMetadata: ImageUsageMetadata | undefined;
-        let totalCostUsd: string | undefined;
-        let streamError: unknown;
-        // SDK 7 delivers a file produced inside the model's reasoning as its own
-        // part (SDK 6 sent it as `file`). It is uploaded only if no `file` did.
-        let reasoningFile: { base64: string; mediaType: string } | undefined;
-
-        // Forward the existing image as an edit base only when the model asked to
-        // edit AND we actually resolved one from history; otherwise text-to-image.
-        const isEditing = Boolean(editPreviousImage && latestImageUrl);
-
-        const result =
-          isEditing && latestImageUrl
-            ? streamText({
-                model: IMAGE_MODEL_ID,
-                messages: [
-                  {
-                    role: "user",
-                    content: [
-                      { type: "text", text: prompt },
-                      buildImageUrlPart(latestImageUrl),
-                    ],
-                  },
-                ],
-                maxRetries: CHAT_TURN_MAX_RETRIES,
-              })
-            : streamText({
-                model: IMAGE_MODEL_ID,
-                prompt,
-                maxRetries: CHAT_TURN_MAX_RETRIES,
-              });
-
-        for await (const delta of result.stream) {
-          const { type } = delta;
-
-          // streamText surfaces provider failures as error deltas, not throws —
-          // without this the tool reports a bare "Failed to generate image" and
-          // the model can't tell the user why.
-          if (type === "error") {
-            streamError = (delta as { error?: unknown }).error;
-          }
-
-          if (type === "file") {
-            // `base64` is the public getter; it also works for a file built from bytes.
-            const fileBase64 = delta.file.base64;
-            if (fileBase64) {
-              imageUrl = await uploadGeneratedImage(
-                fileBase64,
-                delta.file.mediaType,
-                { watermark: await isFreeUserById(userId) }
-              );
-            }
-          }
-
-          if (type === "reasoning-file") {
-            const reasoningFileBase64 = delta.file.base64;
-            if (reasoningFileBase64) {
-              reasoningFile = {
-                base64: reasoningFileBase64,
-                mediaType: delta.file.mediaType,
-              };
-            }
-          }
-
-          if (type === "finish-step") {
-            // Read from the part: after a stop, the result's promise rejects at once.
-            const metadata = delta.providerMetadata;
-
-            if (metadata) {
-              // The gateway namespaces Google usage under "vertex" (its serving
-              // provider), not "google" — check both, plus xai for grok.
-              usageMetadata = (metadata.google?.usageMetadata ??
-                metadata.vertex?.usageMetadata ??
-                metadata.xai?.usageMetadata) as ImageUsageMetadata;
-              totalCostUsd = metadata.gateway?.cost?.toString();
-            }
-          }
-        }
-
-        if (!imageUrl && reasoningFile) {
-          console.warn("[generate-image] using the file from reasoning", {
-            modelId: IMAGE_MODEL_ID,
-          });
-          imageUrl = await uploadGeneratedImage(
-            reasoningFile.base64,
-            reasoningFile.mediaType,
-            { watermark: await isFreeUserById(userId) }
-          );
-        }
-
-        if (imageUrl) {
-          await saveDocument({
-            id,
-            title: prompt,
-            content: imageUrl,
-            kind: "image",
-            userId,
-          });
-        }
-
-        // Update accumulator for merged usage tracking
-        if (usageAccumulator) {
-          const inputTokens = usageMetadata?.promptTokenCount ?? 0;
-          const outputTokens =
-            (usageMetadata?.candidatesTokenCount ?? 0) +
-            (usageMetadata?.thoughtsTokenCount ?? 0);
-          const cost = totalCostUsd ? Number.parseFloat(totalCostUsd) : 0;
-
-          usageAccumulator.totalInputTokens += inputTokens;
-          usageAccumulator.totalOutputTokens += outputTokens;
-          usageAccumulator.totalCost += cost;
-          usageAccumulator.generationCount += 1;
-        }
-
-        // Provider cost flows to the chat onEnd charge via usageAccumulator.
-
-        if (streamError !== undefined) {
-          console.error("Image generation tool stream error:", {
-            modelId: IMAGE_MODEL_ID,
-            streamError,
-          });
-        }
-
-        const failureReason =
-          typeof (streamError as { message?: unknown } | undefined)?.message ===
-          "string"
-            ? ` Reason: ${(streamError as { message: string }).message}`
-            : "";
-
-        return {
-          id,
-          imageUrl,
-          content: imageUrl
-            ? "Image was generated and uploaded successfully."
-            : `Failed to generate image.${failureReason}`,
-        };
+    execute: async ({
+      prompt,
+      editPreviousImage,
+      imageRefs,
+    }: ImageToolInput): Promise<ImageToolResult> => {
+      // Before the gate: a wrong name costs nothing and takes no place.
+      const selection = selectSourceImages({
+        chatImages,
+        turnImages,
+        imageRefs,
+        editPreviousImage,
+      });
+      if (selection.kind === "unknownRefs") {
+        return refuseUnknownRefs(selection);
       }
-    ),
+      if (selection.kind === "refsRequired") {
+        return refuseUnnamedEdit(selection);
+      }
+      return await runWithImageGate(gate, userId, () =>
+        drawImage(prompt, selection)
+      );
+    },
   });
+};
 
 export const generateImage = generateImageTool;

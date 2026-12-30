@@ -71,9 +71,6 @@ vi.mock("@/lib/ai/prompts", () => ({
 vi.mock("@/lib/ai/providers", () => ({
   myProvider: { languageModel: () => ({ modelId: "text-model" }) },
 }));
-vi.mock("@/lib/ai/resolve-latest-image", () => ({
-  resolveLatestImageUrl: vi.fn(),
-}));
 vi.mock("@/lib/ai/tools/ask-user", () => ({ askUser: {} }));
 vi.mock("@/lib/ai/tools/calculator", () => ({ calculator: {} }));
 vi.mock("@/lib/ai/tools/extract-url", () => ({ extractUrl: vi.fn() }));
