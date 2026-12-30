@@ -1,4 +1,4 @@
-import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
+import { APICallError, type LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,8 +11,17 @@ import { createTurnSettlement } from "../turn-lifecycle";
 // Drives the real text-turn handler over a tool step: what each of the two model
 // requests carries when the turn asks Claude for titles of its thoughts.
 
-const { modelHolder } = vi.hoisted(() => ({
+const { modelHolder, retries } = vi.hoisted(() => ({
   modelHolder: { current: undefined as MockLanguageModelV4 | undefined },
+  retries: { max: 0 },
+}));
+
+// The app allows no retries today; one test raises the limit to see what a
+// retried request would carry.
+vi.mock("@/lib/ai/sdk-retries", () => ({
+  get CHAT_TURN_MAX_RETRIES() {
+    return retries.max;
+  },
 }));
 
 vi.mock("@/server/modules/billing/can-get-email-bonus", () => ({
@@ -159,13 +168,28 @@ const TEXT_STEP: LanguageModelV4StreamPart[] = [
   },
 ];
 
-const buildTwoStepModel = (): MockLanguageModelV4 => {
+/** A tool step, then text; optionally the very first request fails first. */
+const buildTwoStepModel = (hasFailingStart: boolean): MockLanguageModelV4 => {
   let callCount = 0;
+  let hasFailed = false;
 
   return new MockLanguageModelV4({
     provider: "test-provider",
     modelId: "test-model",
     doStream: () => {
+      if (hasFailingStart && !hasFailed) {
+        hasFailed = true;
+        return Promise.reject(
+          new APICallError({
+            message: "Overloaded",
+            url: "https://gateway.test",
+            requestBodyValues: {},
+            statusCode: 529,
+            isRetryable: true,
+            responseHeaders: { "retry-after-ms": "0" },
+          })
+        );
+      }
       callCount += 1;
       const parts = callCount === 1 ? TOOL_STEP : TEXT_STEP;
 
@@ -217,10 +241,20 @@ const buildContext = (isThoughtTitlesEnabled: boolean): ChatTurnContext => {
   } as unknown as ChatTurnContext;
 };
 
-const runTurn = async (isThoughtTitlesEnabled: boolean) => {
-  const model = buildTwoStepModel();
+type TurnSetup = {
+  isThoughtTitlesEnabled: boolean;
+  stepLimit?: number;
+  hasFailingStart?: boolean;
+};
+
+const runTurn = async ({
+  isThoughtTitlesEnabled,
+  stepLimit = 5,
+  hasFailingStart = false,
+}: TurnSetup) => {
+  const model = buildTwoStepModel(hasFailingStart);
   modelHolder.current = model;
-  const ctx = buildContext(isThoughtTitlesEnabled);
+  const ctx = { ...buildContext(isThoughtTitlesEnabled), stepLimit };
   const writer = {
     write: vi.fn(),
     merge: vi.fn(),
@@ -232,29 +266,69 @@ const runTurn = async (isThoughtTitlesEnabled: boolean) => {
   return model.doStreamCalls;
 };
 
+const TITLE_REQUEST = {
+  anthropic: {
+    effort: "low",
+    thinking: { type: "adaptive", display: "titles" },
+  },
+  headers: { "anthropic-beta": "thinking-display-titles-2026-12-01" },
+};
+
+const pickTitleParts = ({
+  providerOptions,
+  headers,
+}: MockLanguageModelV4["doStreamCalls"][number]) => ({
+  anthropic: providerOptions?.anthropic,
+  headers,
+});
+
 describe("a text turn with Claude's thought titles", () => {
   beforeEach(() => {
+    retries.max = 0;
     vi.spyOn(console, "info").mockImplementation(vi.fn());
     vi.spyOn(console, "warn").mockImplementation(vi.fn());
+    vi.spyOn(console, "error").mockImplementation(vi.fn());
   });
 
   it("sends the option, the effort and the beta header on every step", async () => {
-    const calls = await runTurn(true);
+    const calls = await runTurn({ isThoughtTitlesEnabled: true });
 
     expect(calls).toHaveLength(2);
     for (const call of calls) {
-      expect(call.providerOptions?.anthropic).toStrictEqual({
-        effort: "low",
-        thinking: { type: "adaptive", display: "titles" },
-      });
-      expect(call.headers).toStrictEqual({
-        "anthropic-beta": "thinking-display-titles-2026-12-01",
-      });
+      expect(pickTitleParts(call)).toStrictEqual(TITLE_REQUEST);
+    }
+  });
+
+  it("keeps both on a forced last step", async () => {
+    const calls = await runTurn({
+      isThoughtTitlesEnabled: true,
+      stepLimit: 2,
+    });
+
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.toolChoice).toStrictEqual({ type: "none" });
+    for (const call of calls) {
+      expect(pickTitleParts(call)).toStrictEqual(TITLE_REQUEST);
+    }
+  });
+
+  it("keeps both on a retried request", async () => {
+    retries.max = 1;
+
+    const calls = await runTurn({
+      isThoughtTitlesEnabled: true,
+      hasFailingStart: true,
+    });
+
+    // The failed request, its retry and the step after the tool.
+    expect(calls).toHaveLength(3);
+    for (const call of calls) {
+      expect(pickTitleParts(call)).toStrictEqual(TITLE_REQUEST);
     }
   });
 
   it("sends neither with the flag off", async () => {
-    const calls = await runTurn(false);
+    const calls = await runTurn({ isThoughtTitlesEnabled: false });
 
     expect(calls).toHaveLength(2);
     for (const call of calls) {
