@@ -3,6 +3,7 @@ import type { SharedV2ProviderOptions } from "@ai-sdk/provider";
 
 import { MAX_SOURCE_IMAGES } from "@/lib/ai/chat-images";
 import { NO_PROMPT_TRAINING_OPTIONS } from "@/lib/ai/no-prompt-training";
+import { hasClaudeThoughtTitles } from "./claude-thought-titles";
 
 export const DEFAULT_CHAT_MODEL: string = "sonnet-5.5";
 
@@ -2917,6 +2918,43 @@ export const getProviderOptions = (
     default:
       return base;
   }
+};
+
+/** The beta that `display: "titles"` needs; without it the request is a 400. */
+export const CLAUDE_THOUGHT_TITLES_BETA = "thinking-display-titles-2026-12-01";
+
+export type ChatRequestOptions = {
+  providerOptions: SharedV2ProviderOptions;
+  /** Left out, not empty, when there is nothing to add. */
+  headers?: Record<string, string>;
+};
+
+/**
+ * The provider options and headers of one chat turn, for `streamText`. Claude's
+ * thought titles need both a thinking option and a beta header, so the two are
+ * added here together or not at all.
+ */
+export const getChatRequestOptions = (
+  modelId: string,
+  thinkingSetting: ThinkingSetting | undefined,
+  { isThoughtTitlesEnabled }: { isThoughtTitlesEnabled: boolean }
+): ChatRequestOptions => {
+  const providerOptions = getProviderOptions(modelId, thinkingSetting);
+
+  if (!(isThoughtTitlesEnabled && hasClaudeThoughtTitles(modelId))) {
+    return { providerOptions };
+  }
+
+  return {
+    providerOptions: {
+      ...providerOptions,
+      anthropic: {
+        ...providerOptions.anthropic,
+        thinking: { type: "adaptive", display: "titles" },
+      },
+    },
+    headers: { "anthropic-beta": CLAUDE_THOUGHT_TITLES_BETA },
+  };
 };
 
 export const parseThinkingSettingFromCookie = (

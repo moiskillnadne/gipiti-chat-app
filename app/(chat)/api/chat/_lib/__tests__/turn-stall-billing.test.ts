@@ -54,7 +54,7 @@ vi.mock("@/lib/ai/text-attachments", () => ({
   attachTextContentForModel: async (messages: unknown) => messages,
 }));
 vi.mock("@/lib/ai/models", () => ({
-  getProviderOptions: vi.fn(),
+  getChatRequestOptions: () => ({}),
   isAutoReasoning: () => false,
   isCertainlyNonReasoningModel: () => isNonReasoningModel.value,
   isGoogleModel: () => false,

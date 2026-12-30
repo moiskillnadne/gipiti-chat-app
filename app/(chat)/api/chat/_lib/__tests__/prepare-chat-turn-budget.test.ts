@@ -5,13 +5,18 @@ import { prepareChatTurn } from "@/app/(chat)/api/chat/_lib/prepare-chat-turn";
 import { createTurnAbort } from "@/app/(chat)/api/chat/_lib/turn-abort";
 import type { PostRequestBody } from "@/app/(chat)/api/chat/schema";
 
-const { createTurnBudgetMock, pinTurnModelMock } = vi.hoisted(() => ({
-  createTurnBudgetMock: vi.fn(),
-  pinTurnModelMock: vi.fn(),
-}));
+const { createTurnBudgetMock, pinTurnModelMock, readTitlesFlagMock } =
+  vi.hoisted(() => ({
+    createTurnBudgetMock: vi.fn(),
+    pinTurnModelMock: vi.fn(),
+    readTitlesFlagMock: vi.fn(async () => true),
+  }));
 
 vi.mock("@/server/http/read-chat-questions-flag", () => ({
   readChatQuestionsFlag: async () => false,
+}));
+vi.mock("@/server/http/read-claude-thought-titles-flag", () => ({
+  readClaudeThoughtTitlesFlag: readTitlesFlagMock,
 }));
 vi.mock("@/server/http/read-enabled-integrations", () => ({
   readEnabledIntegrations: async () => new Set(),
@@ -137,4 +142,28 @@ describe("the search toggle of a prepared turn", () => {
 
     expect(ctx.webSearchEnabled).toBe(expected);
   });
+});
+
+describe("the thought titles of a prepared turn", () => {
+  beforeEach(() => {
+    createTurnBudgetMock.mockReset().mockReturnValue({});
+    readTitlesFlagMock.mockClear();
+  });
+
+  it("reads the account's flag for a Claude model that has titles", async () => {
+    const ctx = await prepare("sonnet-5.6");
+
+    expect(readTitlesFlagMock).toHaveBeenCalledExactlyOnceWith("user-1");
+    expect(ctx.isThoughtTitlesEnabled).toBe(true);
+  });
+
+  it.each(["opus-4.8", "haiku-4.5", "gemini-3.8-flash"])(
+    "does not read the flag for %s",
+    async (model) => {
+      const ctx = await prepare(model);
+
+      expect(readTitlesFlagMock).not.toHaveBeenCalled();
+      expect(ctx.isThoughtTitlesEnabled).toBeUndefined();
+    }
+  );
 });

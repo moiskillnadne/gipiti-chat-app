@@ -18,6 +18,9 @@ const storedMessages = vi.hoisted(() =>
   }))
 );
 
+vi.mock("@/server/http/read-claude-thought-titles-flag", () => ({
+  readClaudeThoughtTitlesFlag: async () => false,
+}));
 vi.mock("@/server/http/read-chat-questions-flag", () => ({
   readChatQuestionsFlag: async () => false,
 }));

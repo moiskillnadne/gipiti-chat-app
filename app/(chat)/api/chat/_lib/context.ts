@@ -77,6 +77,11 @@ export type ChatTurnContext = {
    * a text turn whose model calls tools.
    */
   canAskQuestions?: boolean;
+  /**
+   * The turn asks Claude for titles of its thoughts: the account's flag, read
+   * only for a model that has them.
+   */
+  isThoughtTitlesEnabled?: boolean;
   /** Services the user connected (text turns); absent or empty: none. */
   integrations?: readonly TurnIntegration[];
   imageUsageAccumulator: ImageGenerationUsageAccumulator;

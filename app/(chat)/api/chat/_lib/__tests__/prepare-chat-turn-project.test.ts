@@ -32,6 +32,9 @@ const {
   saveChatMock: vi.fn<(input: object) => Promise<void>>(),
 }));
 
+vi.mock("@/server/http/read-claude-thought-titles-flag", () => ({
+  readClaudeThoughtTitlesFlag: async () => false,
+}));
 vi.mock("@/server/http/read-chat-questions-flag", () => ({
   readChatQuestionsFlag: questionsFlagMock,
 }));
