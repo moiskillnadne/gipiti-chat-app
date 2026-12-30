@@ -4,8 +4,8 @@ import type {
 } from "@ai-sdk/provider";
 import { MockLanguageModelV3, MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import type { ChatMessage } from "@/lib/types";
+import ru from "../../../../../../messages/ru.json" with { type: "json" };
 
 import type { ImageGenInput } from "../image/types";
 import { buildPhotoMessages } from "./fixtures/photo-message";
@@ -301,5 +301,96 @@ describe("multimodal image provider with the real streamText", () => {
     expect(JSON.stringify(logWarnings.mock.calls)).not.toContain(
       '"image" content part'
     );
+  });
+
+  const editInput = (abortSignal: AbortSignal): ImageGenInput => ({
+    ...buildInput(abortSignal),
+    modelId: "nano-banana-3",
+    uiMessages: buildPhotoMessages(
+      "https://store.public.blob.vercel-storage.com/broken.png"
+    ),
+  });
+
+  const malformedFile: LanguageModelV4StreamPart = {
+    type: "error",
+    error: new Error("The provided file is malformed or corrupted"),
+  };
+
+  it.each([
+    ["an error from the provider", [malformedFile]],
+    ["no picture and no words", []],
+  ])("shows the failed-edit text for %s", async (_name, parts) => {
+    // Arrange
+    modelHolder.current = buildV4Model(parts);
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+
+    // Act
+    const generation = resolveImageProvider("nano-banana-3")(
+      editInput(new AbortController().signal)
+    );
+
+    // Assert
+    await expect(generation).rejects.toMatchObject({
+      name: "ImageGenerationError",
+      userMessage: ru.chat.media.imageEditFailed,
+    });
+  });
+
+  it.each([
+    [
+      "a rejected option",
+      {
+        type: "error",
+        error: Object.assign(new Error("bad size"), { statusCode: 400 }),
+      },
+      "Модель отклонила параметры запроса",
+    ],
+    [
+      "a reply in words",
+      { type: "text-delta", id: "1", delta: "Я не могу это нарисовать" },
+      "Я не могу это нарисовать",
+    ],
+  ] as const)(
+    "keeps the more precise text of %s",
+    async (_name, part, words) => {
+      // Arrange
+      modelHolder.current = buildV4Model(
+        part.type === "text-delta"
+          ? [
+              { type: "text-start", id: "1" },
+              part,
+              { type: "text-end", id: "1" },
+            ]
+          : [part]
+      );
+      vi.spyOn(console, "error").mockReturnValue(undefined);
+
+      // Act
+      const generation = resolveImageProvider("nano-banana-3")(
+        editInput(new AbortController().signal)
+      );
+
+      // Assert
+      await expect(generation).rejects.toMatchObject({
+        userMessage: expect.stringContaining(words),
+      });
+    }
+  );
+
+  it("leaves the error of a turn without photos as it is", async () => {
+    // Arrange
+    modelHolder.current = buildV4Model([malformedFile]);
+    vi.spyOn(console, "error").mockReturnValue(undefined);
+
+    // Act
+    const generation = resolveImageProvider("nano-banana-3")({
+      ...buildInput(new AbortController().signal),
+      modelId: "nano-banana-3",
+    });
+
+    // Assert
+    await expect(generation).rejects.toMatchObject({
+      message: "The provided file is malformed or corrupted",
+    });
   });
 });

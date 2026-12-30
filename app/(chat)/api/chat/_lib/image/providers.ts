@@ -118,11 +118,36 @@ async function fetchSourceImages(
   abortSignal: AbortSignal
 ): Promise<Uint8Array[]> {
   const images: Uint8Array[] = [];
-  for (const url of urls) {
-    images.push(await fetchAttachmentBytes(url, { signal: abortSignal }));
+  try {
+    for (const url of urls) {
+      images.push(await fetchAttachmentBytes(url, { signal: abortSignal }));
+    }
+  } catch (error) {
+    // A stop is not a failed download: the handler shows it as stopped.
+    if (abortSignal.aborted) {
+      throw error;
+    }
+    console.error("Source image download failed:", error);
+    throw new ImageGenerationError(
+      "Source image download failed",
+      SOURCE_IMAGE_FETCH_USER_MESSAGE
+    );
   }
   return images;
 }
+
+/** Logs why an edit failed and builds the error whose text the card shows. */
+const toImageEditError = async (
+  error: unknown,
+  modelId: string
+): Promise<ImageGenerationError> => {
+  console.error("Image edit failed:", { modelId, error });
+  const t = await getTranslations("chat.media");
+  return new ImageGenerationError(
+    `Image edit failed (model ${modelId})`,
+    t("imageEditFailed")
+  );
+};
 
 /** Prompt accepted by `generateImage`: plain text, or image(s) + instruction. */
 type ImageEditPrompt = string | { images: Uint8Array[]; text: string };
@@ -156,12 +181,7 @@ async function runImageEdit<TResult>(
     if (abortSignal.aborted) {
       throw error;
     }
-    console.error("Image edit failed:", { modelId, error });
-    const t = await getTranslations("chat.media");
-    throw new ImageGenerationError(
-      `Image edit failed (model ${modelId})`,
-      t("imageEditFailed")
-    );
+    throw await toImageEditError(error, modelId);
   }
 }
 
@@ -442,8 +462,8 @@ const dedicatedImageProvider: ImageProvider = async ({
   };
 };
 
-/** Multimodal models that emit images via streamText (e.g. Gemini gateway). */
-const multimodalImageProvider: ImageProvider = async ({
+/** One `streamText` call of a multimodal image model, read to its end. */
+const streamMultimodalImage: ImageProvider = async ({
   modelId,
   prompt,
   settings,
@@ -638,6 +658,26 @@ const multimodalImageProvider: ImageProvider = async ({
   }
 
   return { base64, mediaType, usageMetadata, costUsd, responseId };
+};
+
+/**
+ * Multimodal models that emit images via streamText (e.g. Gemini gateway). A
+ * failed edit shows the same card as on the other paths, unless the error has a
+ * more precise text of its own (a rejected option, the model's reply).
+ */
+const multimodalImageProvider: ImageProvider = async (input) => {
+  try {
+    return await streamMultimodalImage(input);
+  } catch (error) {
+    const { modelId, uiMessages, abortSignal } = input;
+    const hasOwnText =
+      error instanceof ImageGenerationError && Boolean(error.userMessage);
+    const isEdit = selectSourceUrls(modelId, uiMessages).length > 0;
+    if (abortSignal.aborted || hasOwnText || !isEdit) {
+      throw error;
+    }
+    throw await toImageEditError(error, modelId);
+  }
 };
 
 /** Pick the image provider for a model id. */

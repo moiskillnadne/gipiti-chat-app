@@ -127,9 +127,29 @@ describe("dedicated image provider abort handling", () => {
           buildPhotoMessages("http://127.0.0.1:8080/admin")
         )
       )
-    ).rejects.toMatchObject({ reason: "url_not_allowed" });
+    ).rejects.toMatchObject({
+      name: "ImageGenerationError",
+      userMessage: expect.stringContaining("загрузить исходное изображение"),
+    });
 
     expect(fetch).not.toHaveBeenCalled();
+    expect(sdkGenerateImageMock).not.toHaveBeenCalled();
+  });
+
+  it("passes a stop during the source download on as a stop", async () => {
+    const turnAbort = createTurnAbort();
+    vi.mocked(fetch).mockImplementation(() => {
+      turnAbort.requestAbort();
+      return Promise.reject(turnAbort.signal.reason);
+    });
+
+    const generation = resolveImageProvider("flux-test")(
+      buildInput(turnAbort.signal, buildPhotoMessages(SOURCE_IMAGE_URL))
+    );
+
+    await expect(generation).rejects.not.toMatchObject({
+      name: "ImageGenerationError",
+    });
     expect(sdkGenerateImageMock).not.toHaveBeenCalled();
   });
 
