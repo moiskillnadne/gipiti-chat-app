@@ -105,19 +105,21 @@ describe("proxy with a live session", () => {
   });
 });
 
+// The cookie stays: the request may be older than the browser's current cookie,
+// and a deletion that arrives late would remove that one.
 describe("proxy with a session whose token version is no longer current", () => {
   beforeEach(() => {
     vi.mocked(isSessionVersionCurrent).mockResolvedValue(false);
   });
 
-  it("sends the visitor from a protected page to the login and deletes the cookie", async () => {
+  it("sends the visitor from a protected page to the login and leaves the cookie", async () => {
     // Act
     const response = await proxy(signedInRequestTo("/chat"));
 
     // Assert
     expect(isSessionVersionCurrent).toHaveBeenCalledWith(sessionToken);
     expect(redirectTargetOf(response)).toBe("/login");
-    expect(deletedCookiesOf(response)).toEqual([SESSION_COOKIE]);
+    expect(deletedCookiesOf(response)).toEqual([]);
   });
 
   it("shows the login page instead of bouncing back to the chat, which is what looped", async () => {
@@ -126,7 +128,7 @@ describe("proxy with a session whose token version is no longer current", () => 
 
     // Assert
     expect(redirectTargetOf(response)).toBeNull();
-    expect(deletedCookiesOf(response)).toEqual([SESSION_COOKIE]);
+    expect(deletedCookiesOf(response)).toEqual([]);
   });
 
   it("shows the landing page as to an anonymous visitor", async () => {
@@ -135,28 +137,7 @@ describe("proxy with a session whose token version is no longer current", () => 
 
     // Assert
     expect(redirectTargetOf(response)).toBeNull();
-    expect(deletedCookiesOf(response)).toEqual([SESSION_COOKIE]);
-  });
-
-  it("deletes every chunk of a split session cookie, as a secure cookie", async () => {
-    // Arrange
-    const request = requestTo(
-      "/chat",
-      `${SESSION_COOKIE}.0=part; ${SESSION_COOKIE}.1=part`
-    );
-
-    // Act
-    const response = await proxy(request);
-
-    // Assert
-    expect(deletedCookiesOf(response)).toEqual([
-      `${SESSION_COOKIE}.0`,
-      `${SESSION_COOKIE}.1`,
-    ]);
-    for (const cookie of response.headers.getSetCookie()) {
-      expect(cookie).toContain("Secure");
-      expect(cookie).toContain("Path=/");
-    }
+    expect(deletedCookiesOf(response)).toEqual([]);
   });
 });
 
@@ -581,7 +562,7 @@ describe("proxy and the home page test", () => {
     expect(rewriteTargetOf(response)).toBeNull();
   });
 
-  it("deletes a stale session cookie on the new page too", async () => {
+  it("leaves a stale session cookie alone on the new page too", async () => {
     // Arrange
     vi.mocked(getToken).mockResolvedValue(sessionToken as SessionToken);
     vi.mocked(isSessionVersionCurrent).mockResolvedValue(false);
@@ -591,7 +572,7 @@ describe("proxy and the home page test", () => {
 
     // Assert
     expect(rewriteTargetOf(response)).toBe("/site-v2");
-    expect(deletedCookiesOf(response)).toEqual([SESSION_COOKIE]);
+    expect(deletedCookiesOf(response)).toEqual([]);
   });
 
   it.each([

@@ -42,7 +42,6 @@ import { isDevelopmentEnvironment } from "./server/env";
 import { evaluateLandingFlag } from "./server/experiments/evaluate-landing-flag";
 import { isCrawler } from "./server/experiments/is-crawler";
 import { isSignupEnabled } from "./server/flags";
-import { sessionCookieNamesAmong } from "./server/http/session-cookie";
 import { getAuthSecret } from "./server/modules/auth/secret";
 import { isSessionVersionCurrent } from "./server/modules/auth/token-version";
 
@@ -88,40 +87,6 @@ const wantsMarkdown = (request: NextRequest): boolean =>
 
 /** Auth.js marks its cookies `Secure` everywhere but in local development. */
 const isSessionCookieSecure = !isDevelopmentEnvironment;
-
-/**
- * Deletes the session cookie on the way out. Used for a session whose token
- * version is no longer the account's: `auth()` in a page refuses it but
- * cannot delete a cookie, so without this the page would send the visitor to
- * `/login` and this file, still seeing a readable cookie, back to `/chat`.
- */
-const withoutSessionCookies = (
-  request: NextRequest,
-  response: NextResponse
-): NextResponse => {
-  const requestCookieNames = request.cookies
-    .getAll()
-    .map((cookie) => cookie.name);
-
-  for (const cookieName of sessionCookieNamesAmong(
-    requestCookieNames,
-    isSessionCookieSecure
-  )) {
-    // The same attributes Auth.js sets: a `__Secure-` cookie is only
-    // accepted, and so only deleted, with `Secure`.
-    response.cookies.set({
-      name: cookieName,
-      value: "",
-      maxAge: 0,
-      path: "/",
-      httpOnly: true,
-      sameSite: "lax",
-      secure: isSessionCookieSecure,
-    });
-  }
-
-  return response;
-};
 
 /**
  * Gives a browser without a valid device cookie a new one. The sign-up
@@ -498,13 +463,12 @@ const routeRequest = async (
 
   // A cookie can be readable and still dead: the account's token version
   // moved on (password reset, "log out everywhere"). Such a visitor is
-  // anonymous here, as they are for `auth()` in the page.
+  // anonymous here, as they are for `auth()` in the page. The cookie is left
+  // alone: this request may have left before a password change gave the browser
+  // a new one, and deleting it now would sign that browser out.
   const isSessionStale =
     sessionToken !== null && !(await isSessionVersionCurrent(sessionToken));
   const token = isSessionStale ? null : sessionToken;
-
-  const respond = (response: NextResponse): NextResponse =>
-    isSessionStale ? withoutSessionCookies(request, response) : response;
 
   // Only real, session-gated routes bounce anonymous visitors to `/login`.
   // Public pages and unknown paths alike fall through to Next, which renders
@@ -512,7 +476,7 @@ const routeRequest = async (
   if (!token && isProtectedRoute(pathname)) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("callbackUrl", request.url);
-    return respond(NextResponse.redirect(loginUrl));
+    return NextResponse.redirect(loginUrl);
   }
 
   // Authenticated, verified users cannot access auth routes
@@ -522,7 +486,7 @@ const routeRequest = async (
 
   // A signed-in visitor goes from the home page to the chat, unless they are
   // previewing one of its versions.
-  return respond(await answerSitePage(request, visitor, Boolean(token)));
+  return await answerSitePage(request, visitor, Boolean(token));
 };
 
 export async function proxy(request: NextRequest) {

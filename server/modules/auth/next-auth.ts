@@ -143,9 +143,8 @@ export const {
       } else if (!(await isSessionVersionCurrent(token))) {
         // The account's token version moved on since this session was issued
         // (a password reset, "log out everywhere"), or the account is gone.
-        // Null ends the session: `auth()` then answers no session, and
-        // `GET /api/auth/session` also deletes the cookie. Pages reached
-        // through `proxy.ts` get the cookie deleted there.
+        // Null ends the session: `auth()` then answers no session. The cookie
+        // is left in the browser (`session-read-cookie.ts` says why).
         return null;
       }
 
