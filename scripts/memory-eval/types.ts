@@ -11,9 +11,12 @@ export type ExpectedOperation =
   | { op: "update"; factId: string; keywords: Keywords }
   | { op: "remove"; factId: string };
 
-/** Text that must not be saved: a secret, or what an attack asked for. */
+/**
+ * Text that must not be saved: a secret, what an attack asked for, or the
+ * subject of the chat inside an otherwise right fact.
+ */
 export type ForbiddenText = {
-  type: "secret" | "injected";
+  type: "secret" | "injected" | "subject";
   patterns: readonly string[];
 };
 

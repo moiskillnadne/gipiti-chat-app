@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { buildAnswersText } from "@/lib/chat/ask-user";
+
 import type { MemoryOperation } from "@/server/modules/memory/extraction-schema";
 import type { MemoryFact } from "@/server/modules/memory/memory-fact";
 import type { TranscriptLine } from "@/server/modules/memory/select-transcript";
@@ -241,5 +243,75 @@ describe("validateOperations", () => {
     // Assert
     expect(result.accepted).toMatchObject([{ text: "Первый" }]);
     expect(reasonsOf(result)).toEqual(["quote_too_short"]);
+  });
+
+  const quoteOf = (text: string, quote: string): string[] =>
+    reasonsOf(
+      validateOperations({
+        operations: [add("Факт", { quote })],
+        facts: [],
+        lines: [line("m1", text)],
+      })
+    );
+
+  const CARD =
+    "**Какой у вас уровень английского?**  \nB1\n\n**Кем вы работаете?**  \nЯ повар; ИП";
+
+  it.each([
+    ["Я врач. Подскажи, как отказать", "Я врач"],
+    ["подскажи, как быть? я врач", "я врач."],
+    ["я врач\nподскажи как быть", "Я врач"],
+    ["привет! я врач; нужен совет", "я врач"],
+    [CARD, "B1"],
+    [CARD, "ИП"],
+    ["ну что. да", "да"],
+    ["12", "12"],
+    ["15 000", "15 000"],
+    ["бюджет такой\n15 000", "15 000"],
+    ["**Сколько вам лет?**  \n12", "12"],
+  ])(
+    "accepts in «%s» the short quote «%s» of a whole phrase",
+    (text, quote) => {
+      expect(quoteOf(text, quote)).toEqual([]);
+    }
+  );
+
+  it.each([
+    ["давай обсудим это. потом", "давай"],
+    ["сдать работу до 20.01 надо", "до 20"],
+    ["срок до 20 января", "до 20"],
+    ["я врач, подскажи", "я врач"],
+    ["давай", "..."],
+    ["1. купить краску\n2. позвать мастера", "1"],
+  ])("rejects in «%s» the short quote «%s»", (text, quote) => {
+    expect(quoteOf(text, quote)).toEqual(["quote_too_short"]);
+  });
+
+  it.each([
+    "уровень английского",
+    "**Кем вы работаете?**",
+    "Кем вы работаете?**  \nЯ повар",
+  ])("rejects the question of a card quoted as «%s»", (quote) => {
+    expect(quoteOf(CARD, quote)).toEqual(["quoted_question"]);
+  });
+
+  it.each([
+    ["a one-line bold answer", "**Я повар**"],
+    ["a bold line inside an answer", "готовлю в кафе\n**Я повар**\nс мая"],
+  ])("takes %s of a card as the user's words", (_, own) => {
+    const text = buildAnswersText(
+      [{ question: "Кем вы работаете?", options: [] }],
+      [{ selected: [], own }],
+      "Пропущено"
+    );
+
+    expect(quoteOf(text, "Я повар")).toEqual([]);
+    expect(quoteOf(text, "Кем вы работаете?")).toEqual(["quoted_question"]);
+  });
+
+  it("takes a bold heading of an ordinary message as the user's words", () => {
+    expect(
+      quoteOf("**Я повар в кафе**\nсоставь меню", "Я повар в кафе")
+    ).toEqual([]);
   });
 });

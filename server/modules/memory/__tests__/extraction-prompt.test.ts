@@ -65,9 +65,11 @@ describe("the account prompt", () => {
 
   it("has its own test and no project", () => {
     expect(account.instructions).toContain(
-      "Will this help in a chat about something else a month from now?"
+      "would some other chat be answered better for knowing it?"
     );
-    expect(account.instructions).toContain("When in doubt, save nothing.");
+    expect(account.instructions).toContain(
+      "A wrong fact is still worse than a missed one."
+    );
     expect(account.instructions.toLowerCase()).not.toContain("project");
     expect(account.prompt).not.toContain("<project>");
   });

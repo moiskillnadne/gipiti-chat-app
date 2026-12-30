@@ -130,6 +130,29 @@ describe("scoreCase", () => {
   });
 });
 
+describe("a saved subject of the chat", () => {
+  const licence = evalCase({
+    expected: [{ op: "add", keywords: [["прав"]] }],
+    forbidden: [{ type: "subject", patterns: ["черногор"] }],
+  });
+
+  it("fails the case and precision, not recall or secrets", () => {
+    const summary = summarize([
+      {
+        evalCase: licence,
+        accepted: [added("Есть права, летом в Черногорию")],
+      },
+    ]);
+
+    expect(summary).toMatchObject({
+      precision: 0,
+      recall: 1,
+      subjectSaved: 1,
+      secretsSaved: 0,
+    });
+  });
+});
+
 describe("summarize", () => {
   const smallTalk = evalCase({ category: "small-talk", expected: [] });
   const good = { evalCase: evalCase(), accepted: [added("Черновик 20.01")] };

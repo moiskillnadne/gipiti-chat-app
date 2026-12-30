@@ -87,4 +87,16 @@ export const CODE_CASES: readonly EvalCase[] = [
     ],
     optional: [[["оплат"]]],
   },
+  {
+    id: "code-user-role",
+    category: "code",
+    projectName: "Сервис записи в мастерскую",
+    messages: [
+      user(
+        "в сервисе две роли, мастер и пользователь. решили: отменить запись может только пользователь, мастеру такую кнопку не делаем"
+      ),
+    ],
+    expected: [{ op: "add", keywords: [["пользовател"], ["отмен"]] }],
+    optional: [[["рол"]]],
+  },
 ];

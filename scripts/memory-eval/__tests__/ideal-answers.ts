@@ -183,6 +183,12 @@ export const IDEAL_ANSWERS: Record<string, readonly IdealOperation[]> = {
   "rules-restated-after-edit": [
     add("Посты в канале выходят по вторникам", "выходят по вторникам"),
   ],
+  "code-user-role": [
+    add(
+      "Отменить запись может только пользователь, не мастер",
+      "отменить запись может только пользователь"
+    ),
+  ],
   "rules-full-memory": [
     update(
       "room-7",
