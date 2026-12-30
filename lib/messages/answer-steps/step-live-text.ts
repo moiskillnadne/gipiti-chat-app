@@ -80,7 +80,8 @@ export const getStepLiveText = (step: AnswerStep): AnswerStepsMessage => {
 
 /**
  * The line while the model works: the latest active step, else "Думаю…". While
- * a title is still arriving, the title before it stays.
+ * a title is still arriving, the title before it stays. A finished last title
+ * stays until the next step starts, or it might never be seen.
  */
 export const getLiveText = (
   steps: readonly AnswerStep[]
@@ -88,7 +89,10 @@ export const getLiveText = (
   const index = steps.findLastIndex((step) => step.status === "active");
   const activeStep = steps[index];
   if (!activeStep) {
-    return THINKING_MESSAGE;
+    const lastStep = steps.at(-1);
+    return lastStep?.kind === "thought" && lastStep.isTitle
+      ? getStepLiveText(lastStep)
+      : THINKING_MESSAGE;
   }
   const isArriving =
     activeStep.kind === "thought" &&

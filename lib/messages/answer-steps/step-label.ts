@@ -8,6 +8,8 @@ import type {
   ThoughtStep,
 } from "./types";
 
+const LINE_BREAKS = /[\r\n\u2028\u2029]+/;
+
 type FinishedStatus = Exclude<AnswerStep["status"], "active">;
 
 type ActionStep = Exclude<AnswerStep, ThoughtStep>;
@@ -61,8 +63,14 @@ const getCalculationLabel = (
   { expression, result }: CalculationStep,
   status: FinishedStatus
 ): AnswerStepsMessage => {
+  // A row is one line of HTML, where line breaks would glue the expressions.
+  const oneLine = expression
+    ?.split(LINE_BREAKS)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("; ");
   const calculation =
-    expression && result ? `${expression} = ${result}` : expression;
+    oneLine && result ? `${oneLine} = ${result}` : (oneLine ?? null);
   const keys: LabelKeys = {
     done: ["row.calculated", "row.calculatedNoValue"],
     failed: ["row.calculationFailed", "row.calculationFailedNoValue"],

@@ -15,6 +15,8 @@ const MAX_CODE_POINT = 0x10_ff_ff;
 const PREFIX = "xn--";
 /** A decoded label of another alphabet stays encoded: it may imitate Latin. */
 const CYRILLIC_LABEL = /^[\p{Script=Cyrillic}\d-]+$/u;
+/** Nothing but letters that look like Latin ones, so it reads as Latin. */
+const LATIN_TWINS_LABEL = /^[асԁеһіјӏорԛѕԝху\d-]+$/u;
 
 const toDigit = (character: string): number => {
   const code = character.toLowerCase().charCodeAt(0);
@@ -82,6 +84,20 @@ const decodeLabel = (label: string): string => {
   return decoded && CYRILLIC_LABEL.test(decoded) ? decoded : label;
 };
 
-/** `xn--80aswg.xn--p1ai` → `сайт.рф`. */
-export const decodeDomain = (domain: string): string =>
-  domain.split(".").map(decodeLabel).join(".");
+/**
+ * `xn--80aswg.xn--p1ai` → `сайт.рф`. Under a top-level domain that is not
+ * Cyrillic, a label that could pass for a Latin word stays encoded.
+ */
+export const decodeDomain = (domain: string): string => {
+  const labels = domain.split(".");
+  const decoded = labels.map(decodeLabel);
+  const hasCyrillicTop = CYRILLIC_LABEL.test(decoded.at(-1) ?? "");
+
+  return decoded
+    .map((text, index) =>
+      !hasCyrillicTop && text !== labels[index] && LATIN_TWINS_LABEL.test(text)
+        ? labels[index]
+        : text
+    )
+    .join(".");
+};

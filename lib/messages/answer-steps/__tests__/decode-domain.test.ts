@@ -17,6 +17,11 @@ describe("decodeDomain", () => {
     expect(decodeDomain(toAscii(domain))).toBe(domain);
   });
 
+  it("keeps a name that reads as Latin encoded under a Latin domain", () => {
+    expect(decodeDomain("xn--80ak6aa92e.com")).toBe("xn--80ak6aa92e.com");
+    expect(decodeDomain(toAscii("сор.рф"))).toBe("сор.рф");
+  });
+
   it.each(["example.com", "xn--mnchen-3ya.de", "xn--!!.ru", "xn--.ru"])(
     "leaves %s as it is",
     (domain) => {

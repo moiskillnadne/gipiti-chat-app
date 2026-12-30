@@ -99,6 +99,29 @@ describe("live text", () => {
     expect(getLiveText(only)).toEqual({ key: "live.thinking" });
   });
 
+  it("keeps a finished last title until the next step starts", () => {
+    const options = { isStreaming: true, areThoughtTitles: true };
+
+    const steps = build([thought("Сравниваю цены")], options);
+
+    expect(getLiveText(steps)).toEqual({
+      key: "live.thought",
+      values: { title: "Сравниваю цены" },
+    });
+  });
+
+  it.each([
+    ["an English title", "Comparing prices", true],
+    ["long reasoning", "**Сравниваю**\n\nДлинно.", false],
+  ])("says «Думаю…» after %s", (_name, text, areThoughtTitles) => {
+    const steps = build([thought(text)], {
+      isStreaming: true,
+      areThoughtTitles,
+    });
+
+    expect(getLiveText(steps)).toEqual({ key: "live.thinking" });
+  });
+
   it("takes the latest active step, else «Думаю…»", () => {
     const active = build(
       [search("курс", []), tool("webSearch", { query: "ставка" })],
@@ -130,6 +153,17 @@ describe("isRussianTitle", () => {
 describe("getStepLabel", () => {
   it("leaves a finished thought to its own text", () => {
     expect(getStepLabel(build([thought("Мысль")])[0])).toBeNull();
+  });
+
+  it("joins the lines of a calculation", () => {
+    const [step] = build([
+      tool("calculator", { expression: "100 * 2\n\n300 * 3" }, { result: 900 }),
+    ]);
+
+    expect(getStepLabel(step)).toEqual({
+      key: "row.calculated",
+      values: { calculation: "100 * 2; 300 * 3 = 900" },
+    });
   });
 
   it("words a search by how it ended", () => {
