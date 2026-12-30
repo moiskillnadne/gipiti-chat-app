@@ -12,6 +12,10 @@ import { downloadFromUrl } from "@/lib/download";
 import { useTranslations } from "@/lib/i18n/translate";
 import { groupToolRuns } from "@/lib/messages/group-tool-runs";
 import { isHiddenDocumentResult } from "@/lib/messages/hidden-document-result";
+import {
+  getGeneratedImageUrls,
+  hideRepeatedImages,
+} from "@/lib/messages/hide-repeated-images";
 import { getImageRefusalMessage } from "@/lib/messages/image-refusal-message";
 import { getProposedActionId } from "@/lib/messages/integration-data";
 import {
@@ -205,6 +209,9 @@ const PurePreviewMessage = ({
     () => groupToolRuns(message.parts ?? []),
     [message.parts]
   );
+
+  const generatedImageUrls =
+    message.role === "assistant" ? getGeneratedImageUrls(message.parts) : [];
 
   // Web citations from models with built-in search (Perplexity Sonar) arrive
   // as source-url parts; rendered as a collapsible list under the response.
@@ -469,6 +476,19 @@ const PurePreviewMessage = ({
 
               if (part.type === "text") {
                 if (mode === "view") {
+                  const written = sanitizeText(part.text);
+                  const shown = hideRepeatedImages(
+                    written,
+                    generatedImageUrls,
+                    {
+                      isWriting: isLoading,
+                    }
+                  );
+                  // The text was only the picture its card already shows.
+                  if (shown !== written && !shown.trim()) {
+                    return null;
+                  }
+
                   return (
                     <div key={key}>
                       <MessageContent
@@ -480,7 +500,7 @@ const PurePreviewMessage = ({
                         })}
                         data-testid="message-content"
                       >
-                        <LazyResponse>{sanitizeText(part.text)}</LazyResponse>
+                        <LazyResponse>{shown}</LazyResponse>
                       </MessageContent>
                     </div>
                   );

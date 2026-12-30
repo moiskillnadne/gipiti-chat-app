@@ -27,8 +27,8 @@ test.afterEach(async () => {
   await removeAccount(email, planCode);
 });
 
-/** Signs in and opens a chat whose one answer is `text`. */
-const openAnswer = async (page: Page, text: string): Promise<void> => {
+/** Signs in and opens a chat whose one answer is made of `parts`. */
+const openAnswerParts = async (page: Page, parts: unknown[]): Promise<void> => {
   await seedAccount({ email, subscriptionPoolMinor: 0, topupPoolMinor: 100 });
   const chatId = await withDatabase(async (db) => {
     const [account] = await db
@@ -42,7 +42,7 @@ const openAnswer = async (page: Page, text: string): Promise<void> => {
     await db.insert(message).values({
       chatId: created.id,
       role: "assistant",
-      parts: [{ type: "text", text }],
+      parts,
       attachments: [],
       createdAt: new Date(),
     });
@@ -51,6 +51,9 @@ const openAnswer = async (page: Page, text: string): Promise<void> => {
   await signIn(page, email);
   await page.goto(`/chat/${chatId}`);
 };
+
+const openAnswer = (page: Page, text: string): Promise<void> =>
+  openAnswerParts(page, [{ type: "text", text }]);
 
 const answer = (page: Page) => page.getByTestId("message-content").last();
 
@@ -128,5 +131,23 @@ test.describe("Message rendering", () => {
 
     await expect(answer(page)).toContainText("готовый ответ");
     await expect(answer(page)).not.toContainText("мысль");
+  });
+
+  test("does not repeat a drawn picture under its card", async ({ page }) => {
+    const imageUrl = "https://example.public.blob.vercel-storage.com/cat.png";
+    await openAnswerParts(page, [
+      {
+        type: "tool-generateImage",
+        toolCallId: "call-1",
+        state: "output-available",
+        input: { prompt: "кот", modelId: "model" },
+        output: { id: randomUUID(), imageUrl, content: "done" },
+      },
+      { type: "text", text: `готовый ответ\n\n![кот](${imageUrl})` },
+    ]);
+
+    await expect(answer(page)).toContainText("готовый ответ");
+    await expect(answer(page).locator("img")).toHaveCount(0);
+    await expect(answer(page)).not.toContainText("кот");
   });
 });

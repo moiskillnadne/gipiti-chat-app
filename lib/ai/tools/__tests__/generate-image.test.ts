@@ -456,7 +456,7 @@ describe("generate image from the pictures of the chat", () => {
       "https://blob.example/1.png",
     ]);
     expect(output.content).toBe(
-      "Image was generated and uploaded successfully."
+      "Image was generated and uploaded successfully. The user already sees the picture on a card in the chat, so do not repeat it in your answer as an image or a link. Use its address only in other tools, or when the user asks for the link."
     );
   });
 
@@ -476,6 +476,9 @@ describe("generate image from the pictures of the chat", () => {
       "photo-1, photo-2, photo-3, photo-4 were used and 1 left out"
     );
     expect(output.content).toContain("Tell the user");
+    expect(output.content).toContain(
+      "do not repeat it in your answer as an image or a link"
+    );
   });
 
   it("asks neither the gate nor the model for an unknown name", async () => {
