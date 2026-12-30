@@ -77,14 +77,23 @@ describe("submitSignInEmail", () => {
     );
   });
 
-  it("renews the browser cookie, so that it lasts as long as the code", async () => {
+  it.each([
+    ["for the code's half hour", 50 * 60 * 1000, 30 * 60],
+    ["for what is left of its hour, if longer", 5 * 60 * 1000, 55 * 60],
+  ])("renews the browser cookie %s", async (_case, sinceReturn, maxAge) => {
+    vi.useFakeTimers();
+    mocks.findStepAttempt.mockResolvedValue(
+      found({ stateUsedAt: new Date(Date.now() - sinceReturn) })
+    );
+
     await submitSignInEmail({ email: "ivan@mail.ru" });
 
     expect(mocks.setCookie).toHaveBeenCalledWith(
       BROWSER_COOKIE_NAME,
       "secret",
-      expect.objectContaining({ httpOnly: true, maxAge: 3600 })
+      expect.objectContaining({ httpOnly: true, maxAge })
     );
+    vi.useRealTimers();
   });
 
   it("refuses what is no address before looking anything up", async () => {

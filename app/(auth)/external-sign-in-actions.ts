@@ -15,6 +15,7 @@ import { getClientIp } from "@/server/http/client-ip";
 import {
   BROWSER_COOKIE_NAME,
   BROWSER_COOKIE_OPTIONS,
+  renewedCookieMaxAge,
 } from "@/server/modules/auth/external/browser-cookie";
 import { finishWithCode } from "@/server/modules/auth/external/finish-with-code";
 import { openExternalSession } from "@/server/modules/auth/external/open-session";
@@ -97,7 +98,10 @@ const sendTo = async (
   const secret = await readBrowserSecret();
   // The code may outlive the cookie set on the way back from the service.
   if (result.status === "sent" && secret) {
-    (await cookies()).set(BROWSER_COOKIE_NAME, secret, BROWSER_COOKIE_OPTIONS);
+    (await cookies()).set(BROWSER_COOKIE_NAME, secret, {
+      ...BROWSER_COOKIE_OPTIONS,
+      maxAge: renewedCookieMaxAge(found.attempt.stateUsedAt),
+    });
   }
 
   return result;
