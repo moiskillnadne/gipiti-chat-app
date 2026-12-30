@@ -477,7 +477,13 @@ const PurePreviewMessage = ({
               if (part.type === "text") {
                 if (mode === "view") {
                   const written = sanitizeText(part.text);
-                  const shown = hideRepeatedImages(written, generatedImageUrls);
+                  const shown = hideRepeatedImages(
+                    written,
+                    generatedImageUrls,
+                    {
+                      isWriting: isLoading,
+                    }
+                  );
                   // The text was only the picture its card already shows.
                   if (shown !== written && !shown.trim()) {
                     return null;

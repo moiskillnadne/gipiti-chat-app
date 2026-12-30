@@ -133,7 +133,7 @@ const buildEditMessages = (
 
 // Without this, most models write the picture into the answer under its card.
 const ALREADY_SHOWN_NOTE =
-  "The user already sees the picture on a card in the chat, so do not repeat it in your answer as an image or a link. Its address is only for the document tools.";
+  "The user already sees the picture on a card in the chat, so do not repeat it in your answer as an image or a link. Use its address only in other tools, or when the user asks for the link.";
 
 const buildSuccessContent = (selection: ImageSelection): string => {
   const content = `Image was generated and uploaded successfully. ${ALREADY_SHOWN_NOTE}`;

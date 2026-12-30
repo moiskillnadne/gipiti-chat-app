@@ -456,7 +456,7 @@ describe("generate image from the pictures of the chat", () => {
       "https://blob.example/1.png",
     ]);
     expect(output.content).toBe(
-      "Image was generated and uploaded successfully. The user already sees the picture on a card in the chat, so do not repeat it in your answer as an image or a link. Its address is only for the document tools."
+      "Image was generated and uploaded successfully. The user already sees the picture on a card in the chat, so do not repeat it in your answer as an image or a link. Use its address only in other tools, or when the user asks for the link."
     );
   });
 
