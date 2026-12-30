@@ -7,7 +7,10 @@ import {
   type SignInResultCode,
 } from "@/lib/auth/external-sign-in-paths";
 import { REFERRAL_COOKIE_NAME } from "@/lib/auth/referral-cookie";
-import { getSafeRedirectPath } from "@/lib/auth/safe-redirect-path";
+import {
+  DEFAULT_REDIRECT_PATH,
+  getSafeRedirectPath,
+} from "@/lib/auth/safe-redirect-path";
 import {
   SIGN_IN_RESULT_COOKIE_MAX_AGE_SECONDS,
   SIGN_IN_RESULT_COOKIE_NAME,
@@ -61,15 +64,24 @@ const withResult = (
   return response;
 };
 
+/** Where `/login` should still take the visitor; nothing for the default. */
+const toCallbackUrl = (returnTo: string | null): string | null => {
+  const path = getSafeRedirectPath(returnTo, getAppOrigin());
+
+  return path === DEFAULT_REDIRECT_PATH ? null : path;
+};
+
 const refuse = (
   code: SignInResultCode,
-  provider: ExternalProviderId
+  provider: ExternalProviderId,
+  returnTo: string | null
 ): NextResponse =>
-  withResult(redirectWithoutTrace(buildLoginResultPath(code, provider)), {
-    outcome: code,
-    method: provider,
-    isNewAccount: false,
-  });
+  withResult(
+    redirectWithoutTrace(
+      buildLoginResultPath(code, provider, toCallbackUrl(returnTo))
+    ),
+    { outcome: code, method: provider, isNewAccount: false }
+  );
 
 /** A `__Host-` cookie is only deleted with the attributes it was set with. */
 const withoutBrowserCookie = (response: NextResponse): NextResponse => {
@@ -86,7 +98,7 @@ const answer = async (
   provider: ExternalProviderId
 ): Promise<NextResponse> => {
   if (result.status === "failed") {
-    return refuse(result.code, provider);
+    return refuse(result.code, provider, result.returnTo);
   }
   if (result.status === "linked") {
     return withoutBrowserCookie(
@@ -116,7 +128,7 @@ const answer = async (
     return response;
   }
   if (!(await openExternalSession(result.ticket, provider))) {
-    return refuse("unavailable", provider);
+    return refuse("unavailable", provider, result.returnTo);
   }
 
   const { isNewAccount } = result;

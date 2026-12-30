@@ -21,6 +21,9 @@ describe("external sign-in paths", () => {
     expect(buildLoginResultPath("cancelled", "vk")).toBe(
       "/login?signin=cancelled&via=vk"
     );
+    expect(buildLoginResultPath("cancelled", "vk", "/projects?a=1")).toBe(
+      "/login?signin=cancelled&via=vk&callbackUrl=%2Fprojects%3Fa%3D1"
+    );
   });
 });
 

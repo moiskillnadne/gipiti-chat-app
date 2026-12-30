@@ -20,7 +20,12 @@ const REGISTER_ERROR_ID = "register-form-error";
 // boundary that suspends on the server, React streams the form into a hidden
 // element next to a fallback and, when the session request resolves before
 // the swap, renders a second copy on the client (GIPITI-229).
-export function RegisterForm() {
+export function RegisterForm({
+  hasProviders = false,
+}: {
+  /** Buttons of sign-in services, and the consent, stand above the form. */
+  hasProviders?: boolean;
+}) {
   const t = useTranslations("auth.register");
   const router = useRouter();
 
@@ -71,9 +76,9 @@ export function RegisterForm() {
     lastTrackedState.current = state;
 
     if (state.status === "success") {
-      track("signup_completed", {});
+      track("signup_completed", { method: "email" });
     } else if (state.status !== "idle" && state.status !== "in_progress") {
-      track("signup_failed", { reason: state.status });
+      track("signup_failed", { reason: state.status, method: "email" });
     }
   }, [state]);
 
@@ -96,12 +101,13 @@ export function RegisterForm() {
       errorControls={errorControls}
       mode="register"
       onInput={handleInput}
+      shouldAutoFocus={!hasProviders}
     >
       <input name="language" type="hidden" value={browserLanguage} />
       <SubmitButton isSuccessful={isSuccessful}>
         {t("signUpButton")}
       </SubmitButton>
-      <RegisterConsent />
+      {!hasProviders && <RegisterConsent />}
       <p className="mt-2 text-center text-gray-600 text-sm">
         {t("hasAccount")}{" "}
         <Link

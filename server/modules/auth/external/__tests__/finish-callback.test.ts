@@ -212,3 +212,31 @@ describe("finishCallback for a link from the account", () => {
     expect(result).toMatchObject({ status: "link_failed", code: "cancelled" });
   });
 });
+
+describe("finishCallback, where a refused visitor was going", () => {
+  it.each([
+    ["a cancel", { error: "access_denied" }],
+    ["a failure of the service", { error: "server_error" }],
+    ["no code", { code: null }],
+  ])("is kept after %s", async (_case, overrides) => {
+    const result = await finishCallback({ ...input, ...overrides });
+
+    expect(result).toMatchObject({ status: "failed", returnTo: "/projects" });
+  });
+
+  it("is kept when the profile cannot be read", async () => {
+    mocks.fetchProfile.mockRejectedValue(new Error("down"));
+
+    const result = await finishCallback(input);
+
+    expect(result).toMatchObject({ status: "failed", returnTo: "/projects" });
+  });
+
+  it("is not told to a browser the attempt does not belong to", async () => {
+    mocks.spendState.mockResolvedValue(null);
+
+    const result = await finishCallback(input);
+
+    expect(result).toMatchObject({ status: "failed", returnTo: null });
+  });
+});
