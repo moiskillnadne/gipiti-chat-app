@@ -5,6 +5,7 @@ import {
   type ChatImage,
   labelUserPhotos,
   listChatImages,
+  selectImageModeSources,
   selectSourceImages,
 } from "../chat-images";
 
@@ -259,5 +260,55 @@ describe("selectSourceImages", () => {
     expect(
       selectSourceImages({ chatImages: [], editPreviousImage: true })
     ).toEqual({ kind: "new" });
+  });
+});
+
+describe("selectImageModeSources", () => {
+  const fivePhotos = ["a", "b", "c", "d", "e"].map((name) =>
+    photo(urlOf(name))
+  );
+  const urls = (...names: string[]): string[] => names.map(urlOf);
+
+  it.each([
+    { limit: 4, expected: urls("a", "b", "c", "d") },
+    { limit: 1, expected: urls("e") },
+    { limit: 0, expected: [] },
+  ])(
+    "takes the photos of the last message up to $limit",
+    ({ limit, expected }) => {
+      const messages = [message("user", ...fivePhotos)];
+
+      expect(selectImageModeSources(messages, limit)).toEqual(expected);
+    }
+  );
+
+  it("leaves the pictures of earlier messages out when the last one has photos", () => {
+    const messages = [
+      message("user", photo(urlOf("old"))),
+      message("assistant", mediaImage(urlOf("result"))),
+      message("user", photo(urlOf("a")), photo(urlOf("b"))),
+    ];
+
+    expect(selectImageModeSources(messages, 4)).toEqual(urls("a", "b"));
+  });
+
+  it("takes the latest picture of the chat when the last message has none", () => {
+    const messages = [
+      message("user", photo(urlOf("a")), photo(urlOf("b"))),
+      message("assistant", mediaImage(urlOf("result"))),
+      message("user"),
+    ];
+
+    expect(selectImageModeSources(messages, 4)).toEqual(urls("result"));
+  });
+
+  it("skips a photo whose address cannot be parsed", () => {
+    const messages = [message("user", photo("not a url"), photo(urlOf("a")))];
+
+    expect(selectImageModeSources(messages, 4)).toEqual(urls("a"));
+  });
+
+  it("returns nothing in a chat without pictures", () => {
+    expect(selectImageModeSources([message("user")], 4)).toEqual([]);
   });
 });
