@@ -13,7 +13,7 @@ import {
   getEmptyLineView,
   getNewsKey,
   getTargetView,
-  type LineView,
+  type LiveWords,
 } from "./get-line-view";
 import { useLineHandover } from "./line-handover";
 import { StepsLine } from "./steps-line";
@@ -63,21 +63,22 @@ export function AnswerSteps({
     activity === "answering",
     ANSWER_SETTLE_MS
   );
-  const lastLiveViewRef = useRef<LineView | null>(null);
+  const lastLiveRef = useRef<LiveWords | null>(null);
   const target = useMemo(() => {
     const view = getTargetView({
       activity,
       isSettled,
-      lastLiveView: lastLiveViewRef.current,
+      partCount: runParts.length,
+      lastLive: lastLiveRef.current,
       steps,
       outcome,
       isQuiet,
     });
     if (activity === "working") {
-      lastLiveViewRef.current = view;
+      lastLiveRef.current = view && { view, partCount: runParts.length };
     }
     return view;
-  }, [activity, isSettled, steps, outcome, isQuiet]);
+  }, [activity, isSettled, runParts, steps, outcome, isQuiet]);
   const view = usePacedView(
     target,
     // What the placeholder line said; it never knows of a step.

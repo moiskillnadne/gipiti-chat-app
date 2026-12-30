@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { createPacer, type Pacer, type ShownValue } from "./create-pacer";
+import { createReadyDelay } from "./create-ready-delay";
 import {
   createStillnessWatch,
   type StillnessWatch,
@@ -47,6 +48,20 @@ export const useIsStill = (
   }, [newsKey, isWatched, delayMs]);
 
   return isWatched && stillKey === newsKey;
+};
+
+/** `value`, but `ready` only once nothing has taken it back for a moment. */
+export const useDelayedReady = <Value>(value: Value, ready: Value): Value => {
+  const [shown, setShown] = useState(value);
+
+  useEffect(() => {
+    const delay = createReadyDelay<Value>((next) => setShown(() => next));
+    delay.push(value, value === ready);
+    return () => delay.dispose();
+  }, [value, ready]);
+
+  // Only «ready» waits, so nothing else is a frame late.
+  return value === ready ? shown : value;
 };
 
 /**

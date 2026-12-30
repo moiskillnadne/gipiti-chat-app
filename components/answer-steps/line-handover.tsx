@@ -4,6 +4,7 @@ import {
   createContext,
   type MutableRefObject,
   type ReactNode,
+  type RefObject,
   useContext,
   useEffect,
   useRef,
@@ -15,16 +16,30 @@ const LineHandoverContext = createContext<MutableRefObject<
   number | null
 > | null>(null);
 
+/** The scrolling list of messages, which ends where the composer begins. */
+const MessageListContext = createContext<RefObject<HTMLElement> | null>(null);
+
+export const useMessageListRef = (): RefObject<HTMLElement> | null =>
+  useContext(MessageListContext);
+
 /**
- * Lets the line of a new message go on where the line shown before the message
+ * What the lines of one list share. It lets the line of a new message go on where the line shown before the message
  * arrived left off: the same minimum time and the same wait without news.
  */
-export function LineHandoverProvider({ children }: { children: ReactNode }) {
+export function LineHandoverProvider({
+  listRef,
+  children,
+}: {
+  listRef: RefObject<HTMLElement>;
+  children: ReactNode;
+}) {
   const sinceRef = useRef<number | null>(null);
 
   return (
     <LineHandoverContext.Provider value={sinceRef}>
-      {children}
+      <MessageListContext.Provider value={listRef}>
+        {children}
+      </MessageListContext.Provider>
     </LineHandoverContext.Provider>
   );
 }

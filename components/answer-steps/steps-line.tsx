@@ -8,6 +8,7 @@ import type { AnswerState } from "./get-line-state";
 import { getCanOpen, type LineView } from "./get-line-view";
 import { InputModalityWatch } from "./input-modality-watch";
 import { StepsWindow } from "./steps-window";
+import { useDelayedReady } from "./use-line-timing";
 import { useStepsWindow } from "./use-steps-window";
 
 type StepsLineProps = {
@@ -31,6 +32,7 @@ export function StepsLine({
 }: StepsLineProps) {
   const stepsWindow = useStepsWindow(isLoading);
   const { isOpen, shell } = stepsWindow;
+  const shownAnswerState = useDelayedReady(answerState, "ready");
   const canOpen = getCanOpen({
     stepCount: steps.length,
     isButtonKept: stepsWindow.isButtonKept,
@@ -59,7 +61,7 @@ export function StepsLine({
         />
         {shell && (
           <StepsWindow
-            answerState={answerState}
+            answerState={shownAnswerState}
             isLoading={isLoading}
             isWorking={isWorking}
             steps={steps}

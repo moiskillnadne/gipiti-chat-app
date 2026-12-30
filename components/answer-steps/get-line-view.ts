@@ -82,8 +82,16 @@ export const getLineView = ({
 export type TargetViewInput = Omit<LineViewInput, "isWorking"> & {
   activity: LineActivity;
   isSettled: boolean;
+  /** How many parts the run group has now. */
+  partCount: number;
   /** The last thing the line said while the model worked. */
-  lastLiveView: LineView | null;
+  lastLive: LiveWords | null;
+};
+
+export type LiveWords = {
+  view: LineView;
+  /** The parts of the run group when it was said. */
+  partCount: number;
 };
 
 /**
@@ -93,12 +101,14 @@ export type TargetViewInput = Omit<LineViewInput, "isWorking"> & {
 export const getTargetView = ({
   activity,
   isSettled,
-  lastLiveView,
+  partCount,
+  lastLive,
   ...input
 }: TargetViewInput): LineView | null => {
   const isUnsettled = activity === "answering" && !isSettled;
-  if (isUnsettled && lastLiveView && input.steps.length > 0) {
-    return { ...lastLiveView, isLit: false };
+  // Words older than the last step are not held.
+  if (isUnsettled && lastLive?.partCount === partCount && partCount > 0) {
+    return { ...lastLive.view, isLit: false };
   }
   return getLineView({ ...input, isWorking: activity === "working" });
 };

@@ -21,9 +21,12 @@ import {
   getNewsKey,
   getTargetView,
   type LineView,
+  type LiveWords,
 } from "../get-line-view";
 
 type Part = ChatMessage["parts"][number];
+
+const OUTCOME_KEY_REGEX = /^outcome\./;
 
 const toPart = (part: object): Part => part as Part;
 
@@ -157,7 +160,7 @@ describe("getCanOpen", () => {
 /** The line of a message as it arrives, with the real settle timer. */
 const followLine = () => {
   let settledKey: string | null = null;
-  let lastLiveView: LineView | null = null;
+  let lastLive: LiveWords | null = null;
   const settle = createStillnessWatch({
     delayMs: ANSWER_SETTLE_MS,
     onStill: (key) => {
@@ -182,13 +185,14 @@ const followLine = () => {
     const view = getTargetView({
       activity,
       isSettled: settledKey === key,
-      lastLiveView,
+      partCount: runParts.length,
+      lastLive,
       steps,
       outcome: getAnswerOutcome(steps),
       isQuiet: false,
     });
     if (activity === "working") {
-      lastLiveView = view;
+      lastLive = view && { view, partCount: runParts.length };
     }
     return view;
   };
@@ -234,10 +238,25 @@ describe("getTargetView while text follows a step", () => {
     expect(show(writing, false)?.message.key).toBe("outcome.searched");
   });
 
+  // A replay begins with an empty message, which says «Думаю…».
   it("shows the outcome at once after a reload in the middle", () => {
     const show = followLine();
+    show([]);
 
     expect(show(writing)?.message.key).toBe("outcome.searched");
+  });
+
+  it("does not hold words older than the last step", () => {
+    const show = followLine();
+    show(searching);
+
+    const view = show([
+      search("output-available"),
+      search("output-available"),
+      text("Готово"),
+    ]);
+
+    expect(view?.message.key).toMatch(OUTCOME_KEY_REGEX);
   });
 });
 

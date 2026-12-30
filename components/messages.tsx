@@ -108,7 +108,7 @@ function PureMessages({
   );
 
   return (
-    <LineHandoverProvider>
+    <LineHandoverProvider listRef={messagesContainerRef}>
       {hasAnswerSteps && (
         <AnswerStatus
           isBroken={

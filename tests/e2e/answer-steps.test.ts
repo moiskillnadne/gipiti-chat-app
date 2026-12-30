@@ -56,6 +56,8 @@ type SeedOptions = {
   fillerTurns?: number;
   /** Parts before the search of the last answer. */
   extraParts?: object[];
+  /** The text of the last answer. */
+  answer?: string;
 };
 
 /** An account of its own with one chat whose answer used a search. */
@@ -74,7 +76,7 @@ const seedAccountWithChat = (accountEmail: string): Promise<string> =>
 
 const seedChat = (
   ownerId: string,
-  { fillerTurns = 0, extraParts = [] }: SeedOptions = {}
+  { fillerTurns = 0, extraParts = [], answer = ANSWER }: SeedOptions = {}
 ): Promise<string> =>
   withDatabase(async (db) => {
     const chatId = randomUUID();
@@ -94,7 +96,7 @@ const seedChat = (
       { role: "user", parts: [{ type: "text", text: "Какой курс?" }] },
       {
         role: "assistant",
-        parts: [...extraParts, searchPart, { type: "text", text: ANSWER }],
+        parts: [...extraParts, searchPart, { type: "text", text: answer }],
       },
     ];
     await db.insert(message).values(
@@ -493,25 +495,84 @@ test.describe("with the flag on", () => {
     await expect(stepsWindow.getByText("Ищу: курс евро")).toBeInViewport();
   });
 
-  test("opens upward from a line near the composer", async ({ page }) => {
-    chatId = await seedChat(userId, { fillerTurns: 8 });
-    await openChat(page);
+  /** Scrolls the list so that the line has `room` px under its top. */
+  const placeLine = async (page: Page, room: number): Promise<void> => {
     const line = page.getByTestId("answer-steps-line");
-    // The line at the foot of the list: hardly any room under it.
-    await line.evaluate((element) => element.scrollIntoView({ block: "end" }));
-    await expect(line).toBeInViewport();
+    await expect(async () => {
+      await line.evaluate((element, space) => {
+        const list = element.closest(".overflow-y-scroll") as HTMLElement;
+        const offset =
+          list.getBoundingClientRect().bottom -
+          element.getBoundingClientRect().top;
+        list.scrollTop += space - offset;
+      }, room);
+      const lineBox = await line.boundingBox();
+      const composerTop = await readComposerTop(page);
+      expect(Math.abs(composerTop - (lineBox?.y ?? 0) - room)).toBeLessThan(8);
+    }).toPass();
+  };
+
+  const readComposerTop = async (page: Page): Promise<number> => {
+    const box = await page
+      .locator("form")
+      .filter({ has: page.getByTestId("multimodal-input") })
+      .boundingBox();
+    return box?.y ?? 0;
+  };
+
+  /** The edges of the open popover against the line and the composer. */
+  const readEdges = async (page: Page) => {
+    const windowBox = await page
+      .getByTestId("answer-steps-window")
+      .boundingBox();
+    const lineBox = await page.getByTestId("answer-steps-line").boundingBox();
+    return {
+      top: (windowBox?.y ?? 0) - (lineBox?.y ?? 0),
+      underComposer:
+        (windowBox?.y ?? 0) +
+        (windowBox?.height ?? 0) -
+        (await readComposerTop(page)),
+    };
+  };
+
+  const LONG_ANSWER = "Длинный ответ о курсе валют. ".repeat(200);
+
+  test("opens upward from a line near the composer", async ({ page }) => {
+    chatId = await seedChat(userId, { fillerTurns: 8, answer: LONG_ANSWER });
+    await openChat(page);
+    await placeLine(page, 60);
 
     await page.getByTestId("answer-steps-trigger").click();
 
-    const stepsWindow = page.getByTestId("answer-steps-window");
+    await expect(page.getByTestId("answer-steps-window")).toBeVisible();
+    await expect.poll(async () => (await readEdges(page)).top).toBeLessThan(0);
+    expect((await readEdges(page)).underComposer).toBeLessThanOrEqual(0);
+  });
+
+  test("keeps a tall window under the line above the composer", async ({
+    page,
+  }) => {
+    const searches = Array.from({ length: 7 }, (_, index) => ({
+      ...searchPart,
+      toolCallId: `seed-extra-${index}`,
+      input: { query: `запрос ${index}` },
+    }));
+    chatId = await seedChat(userId, {
+      fillerTurns: 8,
+      extraParts: searches,
+      answer: LONG_ANSWER,
+    });
+    await openChat(page);
+    await placeLine(page, 380);
+
+    await page.getByTestId("answer-steps-trigger").click();
+
+    await expect(page.getByTestId("answer-steps-window")).toBeVisible();
     await expect
-      .poll(async () => {
-        const windowBox = await stepsWindow.boundingBox();
-        const lineBox = await line.boundingBox();
-        return (
-          (windowBox?.y ?? 0) + (windowBox?.height ?? 0) - (lineBox?.y ?? 0)
-        );
-      })
+      .poll(async () => (await readEdges(page)).top)
+      .toBeGreaterThan(0);
+    await expect
+      .poll(async () => (await readEdges(page)).underComposer)
       .toBeLessThanOrEqual(0);
   });
 

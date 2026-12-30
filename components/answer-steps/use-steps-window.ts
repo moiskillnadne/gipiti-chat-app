@@ -4,6 +4,8 @@ import { type MutableRefObject, type RefObject, useRef, useState } from "react";
 import { track } from "@/client/shared/analytics/analytics";
 import type { InputModality } from "@/components/ui/bottom-sheet/use-input-modality";
 
+import { useMessageListRef } from "./line-handover";
+
 /** The `md` breakpoint: a sheet below it, as `useIsMobile` has it. */
 const PHONE_QUERY = "(max-width: 767px)";
 
@@ -14,32 +16,27 @@ export type WindowShell =
   | { type: "sheet" }
   | { type: "popover"; side: "top" | "bottom"; boundary: Element | null };
 
-const SCROLLING = /auto|scroll/;
-
-const findScroller = (element: HTMLElement): HTMLElement | null => {
-  let parent = element.parentElement;
-  while (parent && !SCROLLING.test(getComputedStyle(parent).overflowY)) {
-    parent = parent.parentElement;
-  }
-  return parent;
-};
-
 /** Chosen at the tap: `useIsMobile` would be wrong for the first frame. */
-const chooseShell = (line: HTMLElement | null): WindowShell => {
+const chooseShell = (
+  line: HTMLElement | null,
+  list: HTMLElement | null
+): WindowShell => {
   if (window.matchMedia(PHONE_QUERY).matches) {
     return { type: "sheet" };
   }
-  // The scrolling list of messages, which ends where the composer begins.
-  const boundary = line ? findScroller(line) : null;
-  const room = boundary?.getBoundingClientRect();
+  const room = list?.getBoundingClientRect();
   const anchor = line?.getBoundingClientRect();
   if (!(room && anchor)) {
-    return { type: "popover", side: "bottom", boundary };
+    return { type: "popover", side: "bottom", boundary: list };
   }
   const below = room.bottom - anchor.bottom;
   const isUpward = below < MIN_ROOM_BELOW && anchor.top - room.top > below;
 
-  return { type: "popover", side: isUpward ? "top" : "bottom", boundary };
+  return {
+    type: "popover",
+    side: isUpward ? "top" : "bottom",
+    boundary: list,
+  };
 };
 
 export type StepsWindowState = {
@@ -63,6 +60,7 @@ export type StepsWindowState = {
 
 export const useStepsWindow = (isLoading: boolean): StepsWindowState => {
   const lineRef = useRef<HTMLDivElement>(null);
+  const listRef = useMessageListRef();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [shell, setShell] = useState<WindowShell | null>(null);
@@ -80,7 +78,7 @@ export const useStepsWindow = (isLoading: boolean): StepsWindowState => {
       return;
     }
     setIsButtonKept(true);
-    setShell(chooseShell(lineRef.current));
+    setShell(chooseShell(lineRef.current, listRef?.current ?? null));
     setIsWatched(isLoading);
     track("answer_steps_opened", { isWorking: isLoading });
   };
