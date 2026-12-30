@@ -216,3 +216,14 @@ describe("getRetryAfterMessage", () => {
     expect(getRetryAfterMessage(seconds)).toEqual({ key, count });
   });
 });
+
+describe("an account without a password", () => {
+  it("is told to set one, not that the password is wrong", () => {
+    const result = getApiKeyFormError(forbidden("password_not_set"), "create");
+
+    expect(result).toEqual({
+      target: "form",
+      message: { key: "api.apiKeyPasswordNotSet", values: {} },
+    });
+  });
+});

@@ -1,17 +1,20 @@
-import { getTranslations } from "@/lib/i18n/translate";
+"use client";
+
+import { useTranslations } from "@/lib/i18n/translate";
 import { NamedGroup } from "../../_components/named-group";
 import { ChangePasswordRow } from "./change-password-row";
 import { EmailRow } from "./email-row";
 import { LogoutEverywhereRow } from "./logout-everywhere-row";
 
-export async function SignInGroup({
+/** The screen for a password alone, with no service to connect. */
+export function SignInGroup({
   email,
   isEmailVerified,
 }: {
   email: string;
   isEmailVerified: boolean;
 }) {
-  const t = await getTranslations("account.security");
+  const t = useTranslations("account.security");
 
   return (
     <NamedGroup note={t("logoutAll.note")} title={t("signInHeading")}>
