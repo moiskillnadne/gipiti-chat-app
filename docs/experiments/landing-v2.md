@@ -24,7 +24,7 @@ exposure. **The test does not start until every page is listed.**
 
 - The buttons «Яндекс ID» and «VK ID» come to `/login` and `/register` of both
   versions at once, from the same components, so the two halves stay comparable.
-  Turned on for everyone on: **not yet** (write the UTC time here). The query
+  Turned on for everyone on **2026-12-30 at 16:24 UTC**, both at once. The query
   below counts `/login/confirm` and `/login/email` as `other` in its `entry_*`
   rows; a visitor reaches them after `/login` or `/register`, so they are not a
   first exposure.
