@@ -1,6 +1,7 @@
 import { geolocation } from "@vercel/functions";
 import { after } from "next/server";
 import type { Session } from "next-auth";
+import { hasClaudeThoughtTitles } from "@/lib/ai/claude-thought-titles";
 import { generateTitleFromUserMessage } from "@/lib/ai/generate-chat-title";
 import {
   getMediaCostEstimateUsd,
@@ -18,6 +19,7 @@ import { isInterruptedMessage } from "@/lib/messages/interrupted";
 import type { ChatMessage } from "@/lib/types";
 import { generateUUID } from "@/lib/utils";
 import { readChatQuestionsFlag } from "@/server/http/read-chat-questions-flag";
+import { readClaudeThoughtTitlesFlag } from "@/server/http/read-claude-thought-titles-flag";
 import { readEnabledIntegrations } from "@/server/http/read-enabled-integrations";
 import { scheduleMessageMemoryPass } from "@/server/http/schedule-memory-pass";
 import { checkTurnBalance } from "@/server/modules/billing/turn-balance";
@@ -282,6 +284,11 @@ export async function prepareChatTurn(
       ? readChatQuestionsFlag(userId)
       : undefined;
 
+  // Read while the turn's own writes run; never rejects.
+  const thoughtTitlesFlag = hasClaudeThoughtTitles(model)
+    ? readClaudeThoughtTitlesFlag(userId)
+    : undefined;
+
   if (!existingChat) {
     // Save chat with a placeholder title; generate the AI title in background.
     const textPart = message.parts.find((p) => p.type === "text");
@@ -402,12 +409,14 @@ export async function prepareChatTurn(
     });
   }
 
-  const [files, memory, integrations, canAskQuestions] = await Promise.all([
-    projectFiles,
-    turnMemory,
-    turnIntegrations,
-    questionsFlag,
-  ]);
+  const [files, memory, integrations, canAskQuestions, isThoughtTitlesEnabled] =
+    await Promise.all([
+      projectFiles,
+      turnMemory,
+      turnIntegrations,
+      questionsFlag,
+      thoughtTitlesFlag,
+    ]);
   const projectContext: ProjectContextInput | null = turnProject
     ? {
         name: turnProject.name,
@@ -459,6 +468,7 @@ export async function prepareChatTurn(
     fileProjectId,
     integrations,
     canAskQuestions,
+    isThoughtTitlesEnabled,
     imageUsageAccumulator,
     turnBudget,
     lastUsage: {},

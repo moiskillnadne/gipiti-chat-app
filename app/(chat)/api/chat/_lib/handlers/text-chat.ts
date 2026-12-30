@@ -8,7 +8,7 @@ import {
 } from "ai";
 import { listChatImages } from "@/lib/ai/chat-images";
 import {
-  getProviderOptions,
+  getChatRequestOptions,
   isAutoReasoning,
   isCertainlyNonReasoningModel,
   isGoogleModel,
@@ -291,7 +291,9 @@ async function streamTextTurn(
 ): Promise<void> {
   const { model, thinkingSetting, stepLimit } = ctx;
 
-  const providerOptions = getProviderOptions(model, thinkingSetting);
+  const requestOptions = getChatRequestOptions(model, thinkingSetting, {
+    isThoughtTitlesEnabled: ctx.isThoughtTitlesEnabled === true,
+  });
 
   const isThinkingEnabled =
     supportsThinkingConfig(model) &&
@@ -494,7 +496,8 @@ async function streamTextTurn(
       !isAutoReasoning(thinkingSetting) && {
         reasoningEffort: thinkingSetting.value,
       }),
-    providerOptions,
+    // Provider options and, for Claude's thought titles, their beta header.
+    ...requestOptions,
     // The last step may not call tools and gets a reminder to answer. Anthropic
     // and OpenAI keep the tool definitions, which their prompt cache depends on.
     // A balance that is running out makes this step the last and may cap its
