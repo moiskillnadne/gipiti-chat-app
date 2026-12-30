@@ -58,7 +58,7 @@ type UseChatErrorsParams = {
   ) => SendRecoveryDecision;
   /** A failed send was taken back; `isChatEmptyAgain`: no messages are left. */
   onSendUndone: (isChatEmptyAgain: boolean) => void;
-  onQuotaExceeded: () => void;
+  onQuotaExceeded: (offer: Pick<ChatErrorView, "isEmailBonusOffered">) => void;
 };
 
 type UseChatErrorsResult = {
@@ -130,7 +130,7 @@ export const useChatErrors = ({
       const text = resolveChatErrorText(view, tErrors);
 
       if (presentation === "dialog") {
-        onQuotaExceeded();
+        onQuotaExceeded({ isEmailBonusOffered: view.isEmailBonusOffered });
       } else if (presentation === "inline") {
         setInlineError({ text, isRetryable: view.isRetryable });
       } else {

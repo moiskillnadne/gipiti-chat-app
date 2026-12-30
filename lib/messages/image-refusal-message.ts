@@ -1,5 +1,6 @@
 import type { ImageRefusalReason } from "@/lib/ai/tools/generate-image";
 import { MAX_GENERATED_IMAGES_PER_TURN } from "@/lib/billing/constants";
+import { formatEmailBonusAmount } from "@/lib/billing/email-bonus-offer";
 import type { TranslateFn } from "@/lib/i18n/format";
 
 /**
@@ -8,7 +9,8 @@ import type { TranslateFn } from "@/lib/i18n/format";
  */
 export const getImageRefusalMessage = (
   refusalReason: ImageRefusalReason | undefined,
-  translate: TranslateFn
+  translate: TranslateFn,
+  isEmailBonusOffered?: boolean
 ): string | undefined => {
   switch (refusalReason) {
     case "limit":
@@ -16,7 +18,11 @@ export const getImageRefusalMessage = (
         limit: MAX_GENERATED_IMAGES_PER_TURN,
       });
     case "balance":
-      return translate("imageRefusedBalance");
+      return isEmailBonusOffered
+        ? translate("imageRefusedBalanceEmailBonus", {
+            amount: formatEmailBonusAmount(),
+          })
+        : translate("imageRefusedBalance");
     default:
       return;
   }

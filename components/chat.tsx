@@ -12,19 +12,10 @@ import { withStreamLiveness } from "@/components/chat-stream-liveness";
 import { useChatSession } from "@/components/projects/chat/chat-session-context";
 import { QuestionsContext } from "@/components/questions/questions-context";
 import { usePendingQuestions } from "@/components/questions/use-pending-questions";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { useModel } from "@/contexts/model-context";
 import { useAutoResume } from "@/hooks/use-auto-resume";
 import { useChatStop } from "@/hooks/use-chat-stop";
+import { formatEmailBonusAmount } from "@/lib/billing/email-bonus-offer";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
@@ -32,6 +23,7 @@ import { fetchWithErrorHandlers, generateUUID } from "@/lib/utils";
 import { MediaLightboxProvider } from "./elements/media-lightbox-provider";
 import { Messages } from "./messages";
 import { MultimodalInput } from "./multimodal-input";
+import { QuotaDialog } from "./quota-dialog";
 import { type ChatErrorControls, useChatErrors } from "./use-chat-errors";
 import {
   type ReconnectBridge,
@@ -67,7 +59,6 @@ export function Chat({
   initialLastContext?: AppUsage;
 }) {
   const t = useTranslations("chat");
-  const tCommon = useTranslations("common");
   const { lockModel, releaseModelLock } = useModel();
   const [input, setInput] = useState<string>("");
   const { attachments, setAttachments, uploadsPendingRef, onSelectModel } =
@@ -98,6 +89,8 @@ export function Chat({
   });
   const [usage, setUsage] = useState<AppUsage | undefined>(initialLastContext);
   const [showQuotaExceededDialog, setShowQuotaExceededDialog] = useState(false);
+  // Kept apart from `open`, so the text does not change while the dialog closes.
+  const [isEmailBonusOffered, setIsEmailBonusOffered] = useState(false);
 
   // Use ref to avoid closure issues in prepareSendMessagesRequest
   const lastGenerationIdRef = useRef<string | undefined>(undefined);
@@ -130,15 +123,24 @@ export function Chat({
     releasePending,
     recover,
     onSendUndone: releaseModelLock,
-    onQuotaExceeded: () => {
-      track("paywall_shown", { surface: "quota_dialog" });
+    onQuotaExceeded: (offer) => {
+      track("paywall_shown", {
+        surface: "quota_dialog",
+        ...(offer.isEmailBonusOffered && { offer: "email_bonus" as const }),
+      });
+      setIsEmailBonusOffered(offer.isEmailBonusOffered);
       setShowQuotaExceededDialog(true);
+      const notice = offer.isEmailBonusOffered
+        ? t("errors.quotaExceededEmailBonusAssistant", {
+            amount: formatEmailBonusAmount(),
+          })
+        : t("errors.quotaExceededAssistant");
       errorControlsRef.current?.setMessages((previous) => [
         ...previous,
         {
           id: generateUUID(),
           role: "assistant",
-          parts: [{ type: "text", text: t("errors.quotaExceededAssistant") }],
+          parts: [{ type: "text", text: notice }],
           createdAt: new Date(),
         } as ChatMessage,
       ]);
@@ -388,30 +390,11 @@ export function Chat({
         </div>
       </MediaLightboxProvider>
 
-      <AlertDialog
+      <QuotaDialog
+        isEmailBonusOffered={isEmailBonusOffered}
+        isOpen={showQuotaExceededDialog}
         onOpenChange={setShowQuotaExceededDialog}
-        open={showQuotaExceededDialog}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("quota.title")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("quota.description")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{tCommon("buttons.close")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                track("paywall_cta_clicked", { surface: "quota_dialog" });
-                window.location.href = "/account";
-              }}
-            >
-              {t("quota.upgradeButton")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      />
     </>
   );
 }

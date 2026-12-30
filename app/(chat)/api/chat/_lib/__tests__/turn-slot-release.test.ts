@@ -30,6 +30,9 @@ const {
   saveDocumentMock: vi.fn(),
 }));
 
+vi.mock("@/server/modules/billing/can-get-email-bonus", () => ({
+  canGetEmailBonus: vi.fn(async () => false),
+}));
 vi.mock("@/server/http/read-chat-questions-flag", () => ({
   readChatQuestionsFlag: async () => false,
 }));
@@ -89,9 +92,6 @@ vi.mock("@/lib/ai/prompts", () => ({
 }));
 vi.mock("@/lib/ai/providers", () => ({
   myProvider: { languageModel: () => ({ modelId: "text-model" }) },
-}));
-vi.mock("@/lib/ai/resolve-latest-image", () => ({
-  resolveLatestImageUrl: vi.fn(),
 }));
 vi.mock("@/lib/ai/tools/ask-user", () => ({ askUser: {} }));
 vi.mock("@/lib/ai/tools/calculator", () => ({ calculator: {} }));

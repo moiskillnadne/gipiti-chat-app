@@ -1,4 +1,5 @@
 import { convertToModelMessages, type ModelMessage } from "ai";
+import { labelUserPhotos } from "@/lib/ai/chat-images";
 import { supportsToolCalling } from "@/lib/ai/models";
 import { attachOfficeContentForModel } from "@/lib/ai/office-extract";
 import { omitUnsupportedPdfs } from "@/lib/ai/pdf-attachments";
@@ -62,8 +63,13 @@ export async function buildModelMessages({
   // PDFs as file parts). The stored user message keeps its file part, so the UI
   // still shows the attachment chip.
   // A model that rejects PDFs gets a text note in place of every PDF part.
+  // Photos are labelled for `generateImage`, before any part is dropped or
+  // replaced, so the numbers agree with `listChatImages` of the same messages.
+  const labelledMessages = supportsToolCalling(model)
+    ? labelUserPhotos(uiMessages)
+    : uiMessages;
   const withDocuments = await attachOfficeContentForModel(
-    omitUnsupportedPdfs(uiMessages, model),
+    omitUnsupportedPdfs(labelledMessages, model),
     { canUseTemplate: supportsToolCalling(model), abortSignal }
   );
   const messagesForModel = await attachTextContentForModel(withDocuments);

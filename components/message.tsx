@@ -249,7 +249,8 @@ const PurePreviewMessage = ({
                       p.type === "data-mediaGeneration" ||
                       p.type === "data-imageGenerationFinish" ||
                       p.type === "data-videoGenerationFinish" ||
-                      p.type === "tool-generateImage" ||
+                      (p.type === "tool-generateImage" &&
+                        !isHiddenDocumentResult(p)) ||
                       p.type === "tool-askUser" ||
                       getProposedActionId(p) !== null ||
                       (isDocumentToolPart(p) && !isHiddenDocumentResult(p))
@@ -303,6 +304,9 @@ const PurePreviewMessage = ({
               // Tool-generated media renders as a standalone card outside the
               // tool-run box (kept out of the run-group by groupToolRuns).
               if (part.type === "tool-generateImage") {
+                if (isHiddenDocumentResult(part)) {
+                  return null;
+                }
                 const imageUrl =
                   part.state === "output-available"
                     ? part.output?.imageUrl
@@ -311,10 +315,18 @@ const PurePreviewMessage = ({
                   part.state === "output-available"
                     ? part.output?.refusalReason
                     : undefined;
+                const isEmailBonusOffered =
+                  part.state === "output-available"
+                    ? part.output?.isEmailBonusOffered
+                    : undefined;
 
                 return (
                   <MediaPreview
-                    errorMessage={getImageRefusalMessage(refusalReason, tMedia)}
+                    errorMessage={getImageRefusalMessage(
+                      refusalReason,
+                      tMedia,
+                      isEmailBonusOffered
+                    )}
                     key={key}
                     mediaType="image"
                     onDownload={
