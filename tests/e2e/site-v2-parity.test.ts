@@ -53,6 +53,10 @@ const PARITY_PAGES: ParityPage[] = [
   // Auth
   // Auth: the old pages head their forms with an `h3` and have no `h1`.
   { page: "/login", path: "/login", isSameHeading: false },
+  // With nothing to finish both answer with `/login`; the screens themselves
+  // are covered by `external-sign-in.test.ts`.
+  { page: "/login/confirm", path: "/login/confirm", isSameHeading: false },
+  { page: "/login/email", path: "/login/email", isSameHeading: false },
   { page: "/register", path: "/register", isSameHeading: false },
   {
     page: "/forgot-password",

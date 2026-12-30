@@ -33,6 +33,8 @@ const PATHS = [
   "/legal/requisites",
   "/legal/support",
   "/login",
+  "/login/confirm",
+  "/login/email",
   "/register",
   "/forgot-password",
   "/reset-password",

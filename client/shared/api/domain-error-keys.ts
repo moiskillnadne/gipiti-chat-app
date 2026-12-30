@@ -38,6 +38,7 @@ export const DOMAIN_API_ERROR_MESSAGE_KEYS = {
   voiceUnavailable: "api.voiceUnavailable",
   voiceEmailNotVerified: "api.voiceEmailNotVerified",
   apiKeyInvalidPassword: "api.apiKeyInvalidPassword",
+  apiKeyPasswordNotSet: "api.apiKeyPasswordNotSet",
   apiKeysUnavailable: "api.apiKeysUnavailable",
   apiKeyEmailNotVerified: "api.apiKeyEmailNotVerified",
   apiKeySubscriptionRequired: "api.apiKeySubscriptionRequired",

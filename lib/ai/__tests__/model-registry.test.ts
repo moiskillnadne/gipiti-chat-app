@@ -8,6 +8,7 @@ import {
   type ChatModel,
   chatModels,
   getDedicatedImageGatewayModelId,
+  getMaxSourceImages,
   getMediaCostEstimateUsd,
   getModelById,
   getOpenAIImageGatewayModelId,
@@ -922,5 +923,26 @@ describe("getMediaCostEstimateUsd for per-second video models", () => {
     expect(getMediaCostEstimateUsd("veo-3.1", { duration: "8" })).toBe(
       undefined
     );
+  });
+});
+
+describe("photos an image model takes", () => {
+  const imageModels = chatModels.filter(
+    (model) => model.capabilities?.imageGeneration
+  );
+  // Measured 2026-12-30: every other model that takes files draws all four.
+  const EXCEPTIONS: Record<string, number> = {
+    "flux-kontext-max": 1,
+    "recraft-v4.1-pro": 0,
+  };
+
+  it.each(imageModels.map((model) => model.id))("has a limit for %s", (id) => {
+    const expected = supportsAttachments(id) ? (EXCEPTIONS[id] ?? 4) : 0;
+
+    expect(getMaxSourceImages(id)).toBe(expected);
+  });
+
+  it("is zero for an unknown model", () => {
+    expect(getMaxSourceImages("no-such-model")).toBe(0);
   });
 });

@@ -6,10 +6,10 @@ import {
   resolveFixedImageSize,
 } from "../image/fixed-image-sizes";
 import type { ImageGenInput } from "../image/types";
+import { buildPhotoMessages, SOURCE_IMAGE_URL } from "./fixtures/photo-message";
 
-const { sdkGenerateImageMock, resolveLatestImageUrlMock } = vi.hoisted(() => ({
+const { sdkGenerateImageMock } = vi.hoisted(() => ({
   sdkGenerateImageMock: vi.fn(),
-  resolveLatestImageUrlMock: vi.fn(),
 }));
 
 vi.mock("ai", () => ({
@@ -26,17 +26,11 @@ vi.mock("@/lib/ai/media-upload", () => ({
 vi.mock("@/lib/ai/providers", () => ({
   myProvider: { languageModel: (modelId: string) => ({ modelId }) },
 }));
-vi.mock("@/lib/ai/resolve-latest-image", () => ({
-  resolveLatestImageUrl: resolveLatestImageUrlMock,
-}));
 vi.mock("@/lib/db/query/document/get-document-by-generation-id", () => ({
   getDocumentByGenerationId: vi.fn(),
 }));
 
 import { resolveImageProvider } from "../image/providers";
-
-const SOURCE_IMAGE_URL =
-  "https://store.public.blob.vercel-storage.com/source.png";
 
 const FIXED_SIZE_MODELS = [
   {
@@ -167,12 +161,14 @@ describe("dedicated provider with a fixed size", () => {
     }
   );
 
-  it.each(FIXED_SIZE_MODELS)(
+  // Recraft Pro takes no photos, so it has no edit.
+  it.each(FIXED_SIZE_MODELS.filter(({ id }) => id !== "recraft-v4.1-pro"))(
     "sends the size and no aspectRatio on an edit for $id",
     async ({ id, sizes }) => {
-      resolveLatestImageUrlMock.mockReturnValue(SOURCE_IMAGE_URL);
-
-      await resolveImageProvider(id)(buildInput(id, "16:9"));
+      await resolveImageProvider(id)({
+        ...buildInput(id, "16:9"),
+        uiMessages: buildPhotoMessages(SOURCE_IMAGE_URL),
+      });
 
       const call = sdkGenerateImageMock.mock.calls[0][0];
       expect(call.prompt).toHaveProperty("images");
@@ -181,26 +177,17 @@ describe("dedicated provider with a fixed size", () => {
     }
   );
 
-  it("sends the Recraft Pro size to the text-only retry when the edit is rejected", async () => {
-    resolveLatestImageUrlMock.mockReturnValue(SOURCE_IMAGE_URL);
-    sdkGenerateImageMock.mockRejectedValueOnce(
-      new Error("Provider recraft does not support image editing inputs")
-    );
+  it("draws from the text at once for Recraft Pro with a photo", async () => {
+    await resolveImageProvider("recraft-v4.1-pro")({
+      ...buildInput("recraft-v4.1-pro", "16:9"),
+      uiMessages: buildPhotoMessages(SOURCE_IMAGE_URL),
+    });
 
-    const result = await resolveImageProvider("recraft-v4.1-pro")(
-      buildInput("recraft-v4.1-pro", "16:9")
-    );
-
-    expect(sdkGenerateImageMock).toHaveBeenCalledTimes(2);
-    const [editCall, textCall] = sdkGenerateImageMock.mock.calls.map(
-      ([call]) => call
-    );
-    expect(editCall.prompt).toHaveProperty("images");
-    expect(editCall.size).toBe("2688x1536");
-    expect(textCall.prompt).toBe("a cat");
-    expect(textCall.size).toBe("2688x1536");
-    expect(textCall).not.toHaveProperty("aspectRatio");
-    expect(result.mediaType).toBe("image/webp");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(sdkGenerateImageMock).toHaveBeenCalledTimes(1);
+    const [call] = sdkGenerateImageMock.mock.calls[0];
+    expect(call.prompt).toBe("a cat");
+    expect(call.size).toBe("2688x1536");
   });
 
   it("asks MiniMax H3 for WebP and reports the media type and cost", async () => {
@@ -226,11 +213,10 @@ describe("dedicated provider with a fixed size", () => {
   });
 
   it("goes straight to text-to-image for Recraft Flash V2, with no size", async () => {
-    resolveLatestImageUrlMock.mockReturnValue(SOURCE_IMAGE_URL);
-
-    await resolveImageProvider("recraft-v4.1-flash-v2")(
-      buildInput("recraft-v4.1-flash-v2")
-    );
+    await resolveImageProvider("recraft-v4.1-flash-v2")({
+      ...buildInput("recraft-v4.1-flash-v2"),
+      uiMessages: buildPhotoMessages(SOURCE_IMAGE_URL),
+    });
 
     const call = sdkGenerateImageMock.mock.calls[0][0];
     expect(fetch).not.toHaveBeenCalled();

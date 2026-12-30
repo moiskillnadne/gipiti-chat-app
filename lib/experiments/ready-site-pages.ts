@@ -23,8 +23,11 @@ export const READY_SITE_PAGES: readonly SitePage[] = [
   "/legal/privacy",
   "/legal/requisites",
   "/legal/support",
-  // Auth: /login, /register, /forgot-password, /reset-password
+  // Auth: /login (and the two pages that finish a sign-in through a service),
+  // /register, /forgot-password, /reset-password
   "/login",
+  "/login/confirm",
+  "/login/email",
   "/register",
   "/forgot-password",
   "/reset-password",

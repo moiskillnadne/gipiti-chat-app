@@ -61,10 +61,10 @@ sinks. Call sites never name a tool.
 | `referral_link_copied` | none, never the link | `InviteLinkCard` (`app/account/invite/_components/invite-link-card.tsx`), once the link reached the clipboard |
 | `referral_link_shared` | `channel` (`system` / `telegram` / `vk` / `email`) | `share-actions.tsx` beside it: `system` after `navigator.share` resolved, the others on the press of the link |
 | `referral_landing_viewed` | none, never the code | `app/i/[code]/_components/landing-viewed.tsx`, once per view of the invitation |
-| `sign_in_provider_clicked` | `provider` (`yandex` / `vk`) | the sign-in buttons of the login and register pages (screens not built yet) |
-| `signup_completed` | `method` (`email` / `yandex` / `vk`, optional) | `register-page-client.tsx`, effect on the action result (`status: "success"`) |
-| `signup_failed` | `reason`, `method` (optional) | same effect, any other status except `idle` / `in_progress` (`user_exists`, `rate_limited`, `disposable_email`, `invalid_data`, `failed`) |
-| `login_completed` | `method` (optional) | `login-page-client.tsx`, the success effect |
+| `sign_in_provider_clicked` | `provider` (`yandex` / `vk`) | a press on a button of a sign-in service on `/login` or `/register` (`app/(auth)/_components/external/provider-buttons.tsx`) |
+| `signup_completed` | `method` (`email` / `yandex` / `vk`) | email: `register-form.tsx`, effect on the action result (`status: "success"`). A service: the next page load after its new account (`client/shared/analytics/track-sign-in-result.ts`) |
+| `signup_failed` | `reason`, `method` | email: the same effect, any other status except `idle` / `in_progress` (`user_exists`, `rate_limited`, `disposable_email`, `invalid_data`, `failed`). A service: a return refused (`unavailable`, `signup_closed`, `rate_limited`, `disposable_email`, `expired`) on the page load that follows, also for a person who only meant to sign in, or the same end on the code and address pages. A cancel at the service is not counted |
+| `login_completed` | `method` (`email` / `yandex` / `vk`) | email: `login-form.tsx`, the success effect. A service: the next page load after a sign-in to an existing account |
 | `email_verified` | none | `verify-email-client.tsx`, `verifyState.status === "success"` (not `already_verified`) |
 | `message_sent` | `modelId`, `mode` (`text` / `image` / `video`), `isFirstInChat`, `hasAttachments` | `useSettledSend` (`components/use-settled-actions.ts`) via `onMessageSend` from `components/chat.tsx`; props from `buildMessageSentProps` |
 | `questions_shown` | `questionCount` | the question card (`components/questions/question-card.tsx`) on screen; once per message and tab (`trackOnce`) |

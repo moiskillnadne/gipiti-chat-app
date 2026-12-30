@@ -63,6 +63,11 @@ test.describe("The new legal pages", () => {
     await page.goto("/legal/privacy?landing=new");
     const closed = page.locator("main details:not([open])");
     await expect(closed).not.toHaveCount(0);
+    // The button appears once the effects ran, the print listener among them:
+    // an event sent before hydration is lost.
+    await expect(
+      page.getByRole("button", { name: "Открыть всё" })
+    ).toBeVisible();
 
     await page.emulateMedia({ media: "print" });
     await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));

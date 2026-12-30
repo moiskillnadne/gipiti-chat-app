@@ -14,13 +14,27 @@ import { ConfirmDialog } from "../../_components/confirm-dialog";
 import { SettingsRow } from "../../_components/settings-row";
 import { useReturnFocus } from "./use-return-focus";
 
-export function LogoutEverywhereRow() {
+export function LogoutEverywhereRow({
+  connectedServices = [],
+}: {
+  /** Names of the connected sign-in services, which a logout keeps. */
+  connectedServices?: string[];
+}) {
   const t = useTranslations("account.security.logoutAll");
+  const tMethods = useTranslations("account.security.methods");
   const tErrors = useTranslations("errors");
   const returnFocus = useReturnFocus();
   const [isOpen, setIsOpen] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+
+  const keptText =
+    connectedServices.length > 0
+      ? ` ${tMethods(
+          connectedServices.length > 1 ? "logoutKeepsMany" : "logoutKeeps",
+          { services: connectedServices.join(tMethods("restJoin")) }
+        )}`
+      : "";
 
   const open = (event: MouseEvent<HTMLButtonElement>): void => {
     returnFocus.remember(event.currentTarget);
@@ -58,7 +72,7 @@ export function LogoutEverywhereRow() {
       />
       <ConfirmDialog
         actionLabel={t("action")}
-        description={t("note")}
+        description={`${t("note")}${keptText}`}
         errorText={errorText}
         isDanger
         isOpen={isOpen}

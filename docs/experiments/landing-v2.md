@@ -10,13 +10,24 @@ baseline rows and is not part of this test.)
 
 `/`, `/models`, `/models/[slug]`, `/blog`, `/blog/[slug]`, `/developers`,
 `/developers/docs`, `/legal/{offer,privacy,requisites,support}`, `/login`,
-`/register`, `/forgot-password`, `/reset-password` (`lib/experiments/site-pages.ts`).
+`/register`, `/forgot-password`, `/reset-password`, and `/login/confirm` and
+`/login/email`, which finish a sign-in through a service
+(`lib/experiments/site-pages.ts`).
 Not `/blog/preview`, `/manage-subscription`, `/i/<code>`, the 404 page or the
 app.
 
 New versions are built section by section. `lib/experiments/ready-site-pages.ts`
 lists the pages that have one; only those are switched and only those record an
 exposure. **The test does not start until every page is listed.**
+
+## Changes while the test runs
+
+- The buttons «Яндекс ID» and «VK ID» come to `/login` and `/register` of both
+  versions at once, from the same components, so the two halves stay comparable.
+  Turned on for everyone on: **not yet** (write the UTC time here). The query
+  below counts `/login/confirm` and `/login/email` as `other` in its `entry_*`
+  rows; a visitor reaches them after `/login` or `/register`, so they are not a
+  first exposure.
 
 ## How it works
 
@@ -290,6 +301,13 @@ explain the result and do not decide it.
 bonus spent per active account. Payments are shown and do not decide.
 
 **Guards.** Page errors, form errors, load speed.
+
+Form errors are `signup_failed` events. With the sign-in services on they also
+hold a trip to a service that was refused or broke (not a cancel at the
+service). Only an end on the code or address page is counted: a refusal
+reported on the load of `/login` is sent before the variant of that page is set,
+so the guard leaves it out. There a sign-in of an existing person cannot be told
+from a sign-up. Read the guard by `props->>'method'`.
 
 **Length.** At least 28 days and at least 500 sign-ups from the whole site,
 counted over visitors with 7 full days (`old_converted + new_converted` of

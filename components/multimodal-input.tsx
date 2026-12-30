@@ -17,6 +17,7 @@ import type { ComposerQuestions } from "@/components/questions/questions-types";
 import { useModel } from "@/contexts/model-context";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { supportsAttachments, supportsPdfInput } from "@/lib/ai/models";
+import { getPhotoLimitNotice } from "@/lib/chat/photo-limit-notice";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
 import { cn } from "@/lib/utils";
@@ -142,6 +143,7 @@ function PureMultimodalInput({
   const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
   const hasText = input.trim() !== "";
   const hasFiles = attachments.length > 0 || hasPendingUploads;
+  const photoLimitNotice = getPhotoLimitNotice(currentModelId, attachments);
   const isAnimated = isMobile && isDraftSettled;
   const expansion = useComposerExpansion({
     formRef: containerRef,
@@ -158,6 +160,7 @@ function PureMultimodalInput({
     isAnimated,
     isExpanded: expansion.isExpanded,
     hasFiles,
+    hasFilesNotice: photoLimitNotice !== null,
     isDictating: voice.isActive,
   });
 
@@ -200,6 +203,7 @@ function PureMultimodalInput({
         fileInputRef={fileInputRef}
         motion={composerMotion.child}
         onControlGone={expansion.syncFocus}
+        photoLimitNotice={photoLimitNotice}
         setAttachments={setAttachments}
         uploadQueue={uploadQueue}
       />

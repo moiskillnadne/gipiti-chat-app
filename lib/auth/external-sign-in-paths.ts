@@ -58,14 +58,19 @@ export const buildExternalSignInStartPath = (
   return `/api/sign-in/${provider}/start${query ? `?${query}` : ""}`;
 };
 
-/** `/login` with the reason a sign-in through a service did not happen. */
+/**
+ * `/login` with the reason a sign-in through a service did not happen.
+ * `callbackUrl` is where the visitor was going, already checked by the caller.
+ */
 export const buildLoginResultPath = (
   code: SignInResultCode,
-  provider: ExternalProviderId | null
+  provider: ExternalProviderId | null,
+  callbackUrl?: string | null
 ): string => {
   const params = new URLSearchParams({
     signin: code,
     ...(provider && { via: provider }),
+    ...(callbackUrl && { callbackUrl }),
   });
 
   return `/login?${params.toString()}`;

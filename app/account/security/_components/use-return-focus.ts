@@ -2,6 +2,8 @@
 
 import { useRef } from "react";
 
+import { SECTION_TITLE_ID } from "../../_components/section-header";
+
 export type ReturnFocus = {
   /** Takes the control that opens; Safari does not focus a clicked button. */
   remember: (opener: HTMLElement) => void;
@@ -18,7 +20,12 @@ export const useReturnFocus = (): ReturnFocus => {
     },
     restore: (event: Event): void => {
       event.preventDefault();
-      openerRef.current?.focus();
+      const opener = openerRef.current;
+      // A row that left the page with its dialog: the section's title.
+      const target = opener?.isConnected
+        ? opener
+        : document.getElementById(SECTION_TITLE_ID);
+      target?.focus();
     },
   };
 };

@@ -22,6 +22,8 @@ type UseComposerMotionOptions = {
   isAnimated: boolean;
   isExpanded: boolean;
   hasFiles: boolean;
+  /** A line under the tiles: the form grows with it. */
+  hasFilesNotice: boolean;
   /** The dictation row and the toolbar take each other's place with it. */
   isDictating: boolean;
 };
@@ -35,6 +37,7 @@ export const useComposerMotion = ({
   isAnimated,
   isExpanded,
   hasFiles,
+  hasFilesNotice,
   isDictating,
 }: UseComposerMotionOptions): {
   form: ComposerMotion;
@@ -54,7 +57,9 @@ export const useComposerMotion = ({
 
   const spring = isExpanded ? OPEN : CLOSE;
   const shared = {
-    layoutDependency: isPhone ? `${isExpanded}-${hasFiles}` : "desktop",
+    layoutDependency: isPhone
+      ? `${isExpanded}-${hasFiles}-${hasFilesNotice}`
+      : "desktop",
     // A part mounted while the form moves has no snapshot and would be drawn
     // out of place. Held for a while: Motion starts a frame later and reads the
     // latest transition.

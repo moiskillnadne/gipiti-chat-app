@@ -91,6 +91,8 @@ const getForbiddenError = (
   switch (reason) {
     case "invalid_password":
       return toFormError("password", keys.apiKeyInvalidPassword);
+    case "password_not_set":
+      return toFormError("form", keys.apiKeyPasswordNotSet);
     case "api_keys_unavailable":
       return toFormError("form", keys.apiKeysUnavailable);
     case "email_not_verified":

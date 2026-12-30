@@ -14,6 +14,8 @@ const PAGE_IDS: Record<SitePage, string> = {
   "/legal/requisites": "legal_requisites",
   "/legal/support": "legal_support",
   "/login": "login",
+  "/login/confirm": "login_confirm",
+  "/login/email": "login_email",
   "/register": "register",
   "/forgot-password": "forgot_password",
   "/reset-password": "reset_password",

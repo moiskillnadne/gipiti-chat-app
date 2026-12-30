@@ -74,6 +74,7 @@
     "voiceUnavailable": "Голосовой ввод сейчас недоступен.",
     "voiceEmailNotVerified": "Подтвердите email, чтобы пользоваться голосовым вводом.",
     "apiKeyInvalidPassword": "Пароль не подошёл. Проверьте его и попробуйте ещё раз.",
+    "apiKeyPasswordNotSet": "Чтобы создать ключ, сначала задайте пароль в разделе «Вход и данные».",
     "apiKeysUnavailable": "API-ключи для этого аккаунта сейчас недоступны.",
     "apiKeyEmailNotVerified": "Подтвердите email, чтобы выпускать API-ключи.",
     "apiKeySubscriptionRequired": "API-ключи доступны при активной подписке. Оформите подписку.",

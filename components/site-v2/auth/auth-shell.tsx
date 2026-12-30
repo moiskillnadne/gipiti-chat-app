@@ -11,8 +11,11 @@ import styles from "./auth.module.css";
 import { AuthMediaColumn } from "./auth-media";
 
 type AuthShellProps = {
-  title: string;
-  lead: string;
+  /** Absent when the children head the page themselves. */
+  title?: string;
+  lead?: string;
+  /** Stands between the heading and the form, in its own look. */
+  intro?: ReactNode;
   media: AuthMedia;
   children: ReactNode;
 };
@@ -24,6 +27,7 @@ type AuthShellProps = {
 export const AuthShell = async ({
   title,
   lead,
+  intro,
   media,
   children,
 }: AuthShellProps): Promise<ReactElement> => {
@@ -36,9 +40,22 @@ export const AuthShell = async ({
           {landingV2Header.brand}
         </Link>
         <main className={styles.content}>
-          <h1>{title}</h1>
-          <p className={styles.lead}>{lead}</p>
-          <div className={styles.form}>{children}</div>
+          {title ? (
+            <>
+              <h1>{title}</h1>
+              {lead && <p className={styles.lead}>{lead}</p>}
+              {intro}
+              <div
+                className={
+                  intro ? `${styles.form} ${styles.afterIntro}` : styles.form
+                }
+              >
+                {children}
+              </div>
+            </>
+          ) : (
+            children
+          )}
         </main>
         <footer className={styles.support}>
           <SupportLink

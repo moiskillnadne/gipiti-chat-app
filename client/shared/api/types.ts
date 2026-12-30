@@ -126,3 +126,5 @@ export type MemoryDto = ApiOutputs["memory"]["get"];
 
 /** One remembered fact as it arrives on the wire. */
 export type MemoryFactDto = MemoryDto["items"][number];
+
+export type SignInMethodsDto = ApiOutputs["me"]["signInMethods"]["list"];

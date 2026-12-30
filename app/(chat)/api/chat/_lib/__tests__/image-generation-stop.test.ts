@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@/lib/types";
 import type { ChatTurnContext, StreamWriter } from "../context";
-import type { ImageGenInput, ImageGenResult } from "../image/types";
+import {
+  ImageGenerationError,
+  type ImageGenInput,
+  type ImageGenResult,
+} from "../image/types";
 import { createTurnAbort } from "../turn-abort";
 
 const {
@@ -195,6 +199,27 @@ describe("runImageGeneration stop handling", () => {
     expect(mediaStatuses(write)).toEqual(["generating", "error"]);
     expect(ctx.turnOutcome).toBe("completed");
     expect(chargeUsageSafeMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the text of a failed edit and charges nothing", async () => {
+    const ctx = buildContext();
+    resolveImageProviderMock.mockReturnValue(
+      vi
+        .fn()
+        .mockRejectedValue(
+          new ImageGenerationError("Image edit failed", "card text")
+        )
+    );
+    const { writer, write } = buildWriter();
+
+    await runImageGeneration(ctx, writer);
+
+    expect(write.mock.calls.at(-1)?.[0]).toMatchObject({
+      data: { status: "error", errorMessage: "card text" },
+    });
+    expect(chargeUsageSafeMock).not.toHaveBeenCalled();
+    expect(saveDocumentMock).not.toHaveBeenCalled();
+    expect(ctx.imageUsageAccumulator.totalCost).toBe(0);
   });
 
   it.each([

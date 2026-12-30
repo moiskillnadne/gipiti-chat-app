@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { encryptOverrides } from "flags";
-import { apiKey, transaction } from "@/server/db/schema";
+import { apiKey, transaction, user } from "@/server/db/schema";
 import {
   removeAccount,
   SEED_PASSWORD,
@@ -222,6 +222,27 @@ test.describe("Account API keys", () => {
         await db.select().from(apiKey).where(eq(apiKey.userId, userId))
     );
     expect(keys).toHaveLength(0);
+  });
+
+  test("an account without a password is sent to set one", async ({ page }) => {
+    const userId = await seedPayer(email);
+    await openKeys(page, email);
+    await withDatabase(async (db) => {
+      await db.update(user).set({ password: null }).where(eq(user.id, userId));
+    });
+    await page.getByRole("button", { name: "Создать первый ключ" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Название").fill("E2E ключ");
+    await dialog.getByLabel("Пароль от аккаунта").fill(SEED_PASSWORD);
+    await dialog.getByRole("button", { name: "Создать ключ" }).click();
+
+    await expect(dialog.getByRole("alert")).toContainText(
+      "сначала задайте пароль"
+    );
+    await expect(dialog).not.toContainText(WRONG_PASSWORD_TEXT);
+    await expect(
+      dialog.getByRole("link", { name: "Вход и данные" })
+    ).toHaveAttribute("href", "/account/security");
   });
 
   test("a limit is edited, the key revoked and listed as revoked", async ({
