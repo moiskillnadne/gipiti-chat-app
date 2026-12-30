@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { ChevronDownIcon } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import type { VoteDto } from "@/client/shared/api/types";
+import { useIsAnswerStepsEnabled } from "@/contexts/answer-steps-context";
 import { useBlobReadUrl } from "@/contexts/blob-read-context";
 import { ImageLoadingProvider } from "@/contexts/image-loading-context";
 import { useMediaDownload } from "@/hooks/use-media-download";
@@ -24,6 +25,8 @@ import {
 } from "@/lib/messages/interrupted";
 import type { ChatMessage, TurnStopReason } from "@/lib/types";
 import { cn, sanitizeText } from "@/lib/utils";
+import { AnswerSteps } from "./answer-steps/answer-steps";
+import { ThinkingLine } from "./answer-steps/thinking-line";
 import { AssistantIcon } from "./assistant-icon";
 import { canRetryAnswer } from "./chat-retry";
 import {
@@ -98,6 +101,8 @@ const DOCUMENT_FORMAT_BY_TOOL_TYPE = {
   "tool-generateCsv": "csv",
   "tool-generatePptx": "pptx",
 } as const satisfies Record<string, DocumentFormat>;
+
+const NO_PARTS: ChatMessage["parts"] = [];
 
 type DocumentToolType = keyof typeof DOCUMENT_FORMAT_BY_TOOL_TYPE;
 
@@ -210,6 +215,17 @@ const PurePreviewMessage = ({
     [message.parts]
   );
 
+  // The compact line stands above the answer instead of the tool-run card.
+  const hasAnswerSteps =
+    useIsAnswerStepsEnabled() && message.role === "assistant";
+  const runParts = useMemo(
+    () =>
+      groupedParts.find((part) => part.type === "run-group")?.parts ?? NO_PARTS,
+    [groupedParts]
+  );
+  // A message that arrives takes the place of the placeholder line: no fade.
+  const [isArriving] = useState(() => hasAnswerSteps && isLoading);
+
   const generatedImageUrls =
     message.role === "assistant" ? getGeneratedImageUrls(message.parts) : [];
 
@@ -227,17 +243,19 @@ const PurePreviewMessage = ({
         className="group/message w-full"
         data-role={message.role}
         data-testid={`message-${message.role}`}
-        initial={{ opacity: 0 }}
+        initial={isArriving ? false : { opacity: 0 }}
       >
         <div
           className={cn("flex w-full items-start gap-2 md:gap-3", {
             "justify-end": message.role === "user" && mode !== "edit",
             "justify-start": message.role === "assistant",
+            "md:gap-2": hasAnswerSteps,
           })}
         >
           {message.role === "assistant" && (
             <AssistantIcon
-              isLoading={isLoading}
+              // The line is the one moving thing of the new look.
+              isLoading={isLoading && !hasAnswerSteps}
               modelId={getModelIdFromMessage(message)}
             />
           )}
@@ -249,6 +267,7 @@ const PurePreviewMessage = ({
                 message.parts?.some((p) => p.type === "text" && p.text?.trim()),
               "min-h-96": message.role === "assistant" && requiresScrollPadding,
               "w-full":
+                hasAnswerSteps ||
                 (message.role === "assistant" &&
                   message.parts?.some(
                     (p) =>
@@ -271,10 +290,22 @@ const PurePreviewMessage = ({
               <MessageAttachments parts={attachmentsFromMessage} />
             )}
 
+            {hasAnswerSteps && (
+              <AnswerSteps
+                isLoading={isLoading}
+                modelId={getModelIdFromMessage(message)}
+                parts={message.parts}
+                runParts={runParts}
+              />
+            )}
+
             {groupedParts.map((part, index) => {
               const key = `message-${message.id}-part-${index}`;
 
               if (part.type === "run-group") {
+                if (hasAnswerSteps) {
+                  return null;
+                }
                 return (
                   <ToolRunRenderer
                     group={part}
@@ -595,6 +626,7 @@ type ThinkingMessageProps = {
 export const ThinkingMessage = ({ modelId }: ThinkingMessageProps) => {
   const t = useTranslations("chat.messages");
   const role = "assistant";
+  const hasAnswerSteps = useIsAnswerStepsEnabled();
 
   return (
     <motion.div
@@ -606,13 +638,21 @@ export const ThinkingMessage = ({ modelId }: ThinkingMessageProps) => {
       initial={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
     >
-      <div className="flex items-start justify-start gap-3">
-        <AssistantIcon isLoading={true} modelId={modelId} />
+      <div
+        className={cn("flex items-start justify-start gap-3", {
+          "gap-2": hasAnswerSteps,
+        })}
+      >
+        <AssistantIcon isLoading={!hasAnswerSteps} modelId={modelId} />
 
-        <div className="flex w-full flex-col gap-2 md:gap-4">
-          <div className="p-0 text-muted-foreground text-sm">
-            {t("thinking")}
-          </div>
+        <div className="flex w-full min-w-0 flex-col gap-2 md:gap-4">
+          {hasAnswerSteps ? (
+            <ThinkingLine />
+          ) : (
+            <div className="p-0 text-muted-foreground text-sm">
+              {t("thinking")}
+            </div>
+          )}
         </div>
       </div>
     </motion.div>
