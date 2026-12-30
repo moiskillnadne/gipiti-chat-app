@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resendVerificationCode } from "@/app/(auth)/actions";
-import { useVerifyEmailAction } from "@/components/composer/voice/use-verify-email-action";
+import { useVerifyEmailAction } from "@/components/email-verification/use-verify-email-action";
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),

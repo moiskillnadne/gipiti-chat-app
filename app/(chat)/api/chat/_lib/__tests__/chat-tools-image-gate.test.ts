@@ -16,6 +16,9 @@ vi.mock(
   "@/server/modules/projects/file-text/read-project-file-content",
   () => ({ readProjectFileContent: vi.fn() })
 );
+vi.mock("@/server/modules/billing/can-get-email-bonus", () => ({
+  canGetEmailBonus: vi.fn(async () => false),
+}));
 vi.mock("@/lib/ai/media-upload", () => ({ uploadGeneratedImage: vi.fn() }));
 vi.mock("@/lib/db/query/document/save-document", () => ({
   saveDocument: vi.fn(),
@@ -44,7 +47,7 @@ describe("the image tool of a chat turn", () => {
     // Arrange
     const imageModel = new MockLanguageModelV4();
     globalThis.AI_SDK_DEFAULT_PROVIDER = customProvider({
-      languageModels: { "google/gemini-3-pro-image": imageModel },
+      languageModels: { "google/gemini-nano-banana-3": imageModel },
     });
     const reserveImage = vi.fn(async () => ({
       isAllowed: false as const,

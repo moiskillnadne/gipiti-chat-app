@@ -311,10 +311,18 @@ const PurePreviewMessage = ({
                   part.state === "output-available"
                     ? part.output?.refusalReason
                     : undefined;
+                const isEmailBonusOffered =
+                  part.state === "output-available"
+                    ? part.output?.isEmailBonusOffered
+                    : undefined;
 
                 return (
                   <MediaPreview
-                    errorMessage={getImageRefusalMessage(refusalReason, tMedia)}
+                    errorMessage={getImageRefusalMessage(
+                      refusalReason,
+                      tMedia,
+                      isEmailBonusOffered
+                    )}
                     key={key}
                     mediaType="image"
                     onDownload={

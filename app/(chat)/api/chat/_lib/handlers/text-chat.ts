@@ -637,7 +637,8 @@ async function streamTextTurn(
             ...TEXT_UI_STREAM_OPTIONS,
           })
         ),
-        () => ctx.turnBudget?.wasLastStepBalanceCapped() ?? false
+        () => ctx.turnBudget?.wasLastStepBalanceCapped() ?? false,
+        ctx.userId
       ),
       ctx.turnAbort,
       () => getLiveStopMark(ctx.turnOutcome, ctx.turnAbort.stopReason)
