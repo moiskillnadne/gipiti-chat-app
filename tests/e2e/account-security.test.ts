@@ -465,8 +465,15 @@ test.describe("Account security", () => {
     await (await firstRead).finished();
     await page.waitForLoadState("networkidle");
 
-    // The first read reaches the server while signed in, and its answer, with
-    // the Set-Cookie, is held until the sign-out has been answered.
+    // The first read reaches the server while signed in, and its answer is held
+    // until the sign-out has been answered. It sets the session cookie, as the
+    // read that renews a cookie over a day old does.
+    const cookies = await page.context().cookies();
+    const session = cookies.find(({ name }) => name.includes("session-token"));
+    if (!session) {
+      throw new Error("The signed-in page has no session cookie");
+    }
+    const renewal = `${session.name}=${session.value}; Path=/; HttpOnly; SameSite=Lax`;
     let deliverStaleRead: (() => Promise<void>) | null = null;
     const { promise: delivery, resolve: staleReadDelivered } =
       Promise.withResolvers<void>();
@@ -480,7 +487,10 @@ test.describe("Account security", () => {
       hasHeldRead = true;
       const response = await route.fetch();
       deliverStaleRead = async () => {
-        await route.fulfill({ response });
+        await route.fulfill({
+          response,
+          headers: { ...response.headers(), "set-cookie": renewal },
+        });
         staleReadDelivered();
       };
     });

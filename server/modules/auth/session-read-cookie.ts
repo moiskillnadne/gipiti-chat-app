@@ -36,6 +36,8 @@ const parseSetCookie = (header: string): ParsedSetCookie => {
  * the ended session back over the new one or delete the new one. Either signs
  * the user out. An ended session needs no deleting: it is refused wherever it
  * is presented.
+ *
+ * The one read a day that renews the cookie can still lose this race.
  */
 export const withoutLateSessionCookie = async (
   request: Request,
