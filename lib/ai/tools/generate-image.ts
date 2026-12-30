@@ -106,6 +106,15 @@ const refuseUnknownRefs = ({
   }`,
 });
 
+const refuseUnnamedEdit = ({
+  validNames,
+}: Extract<ImageSelection, { kind: "refsRequired" }>): ImageToolResult => ({
+  id: generateUUID(),
+  imageUrl: undefined,
+  needsFix: true,
+  content: `The image was not generated and nothing was charged: a picture was already drawn in this reply, so name the pictures to edit in imageRefs. The valid names are: ${validNames.join(", ")}.`,
+});
+
 const buildEditMessages = (
   prompt: string,
   { images }: EditSelection
@@ -175,7 +184,7 @@ type GenerateImageProps = {
   chatId: string;
   usageAccumulator?: ImageGenerationUsageAccumulator;
   /** The pictures of the chat history, oldest first (`listChatImages`). */
-  chatImages?: ChatImage[];
+  chatImages: ChatImage[];
   /** Absent: no limit. */
   gate?: ImageGenerationGate;
 };
@@ -186,7 +195,7 @@ export const generateImageTool = ({
   userId,
   chatId,
   usageAccumulator,
-  chatImages = [],
+  chatImages,
   gate,
 }: GenerateImageProps) => {
   // The tool is built per turn: what this turn draws can be named by the next call.
@@ -342,7 +351,7 @@ export const generateImageTool = ({
 
 New image: write a detailed prompt (subject, composition, style, colours, lighting).
 
-Editing: the user's photos are labelled [photo-N]; a generated picture is named by the \`id\` in its result. Put the ones to use in \`imageRefs\` (at most ${MAX_SOURCE_IMAGES}: all the people or objects to be combined) and call them "image 1", "image 2" in \`prompt\`, in the order of \`imageRefs\`. To go back to an earlier version, pass its id. If it is unclear which pictures to use or what to do with them, ask the user first. Never show these names to the user: say "the first photo".`,
+Editing: the user's photos are labelled [photo-N]; a generated picture is named by the \`id\` in its result. Put the ones to use in \`imageRefs\` (at most ${MAX_SOURCE_IMAGES}: all the people or objects to be combined) and call them "image 1", "image 2" in \`prompt\`, in the order of \`imageRefs\`. Ask in \`prompt\` only for what the user asked: do not invent new clothes, poses or other changes. To go back to an earlier version, pass its id. If it is unclear which pictures to use or what to do with them, ask the user first. Never show these names to the user: say "the first photo".`,
     inputSchema: z.object({
       prompt: z.string(),
       modelId: z.string(),
@@ -373,6 +382,9 @@ Editing: the user's photos are labelled [photo-N]; a generated picture is named 
       });
       if (selection.kind === "unknownRefs") {
         return refuseUnknownRefs(selection);
+      }
+      if (selection.kind === "refsRequired") {
+        return refuseUnnamedEdit(selection);
       }
       return await runWithImageGate(gate, userId, () =>
         drawImage(prompt, selection)

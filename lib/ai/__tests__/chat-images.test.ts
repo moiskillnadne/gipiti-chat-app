@@ -220,10 +220,22 @@ describe("selectSourceImages", () => {
     expect(selection.kind === "edit" && selection.images).toHaveLength(4);
   });
 
+  it("asks for names when the turn has drawn and the call names nothing", () => {
+    const selection = selectSourceImages({
+      chatImages: photos(2),
+      turnImages: [{ name: "gen-9", url: urlOf("gen-9") }],
+      editPreviousImage: true,
+    });
+
+    expect(selection).toEqual({
+      kind: "refsRequired",
+      validNames: ["photo-1", "photo-2", "gen-9"],
+    });
+  });
+
   it("takes the latest picture when the last user message has none", () => {
     const selection = selectSourceImages({
       chatImages: photos(2, false),
-      turnImages: [{ name: "gen-9", url: urlOf("gen-9") }],
       editPreviousImage: true,
     });
 

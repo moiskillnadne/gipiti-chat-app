@@ -34,7 +34,8 @@ export type ImageSelection =
       leftOutCount: number;
       pickedBy: ImagePickSource;
     }
-  | { kind: "unknownRefs"; unknownRefs: string[]; validNames: string[] };
+  | { kind: "unknownRefs"; unknownRefs: string[]; validNames: string[] }
+  | { kind: "refsRequired"; validNames: string[] };
 
 type SelectSourceImagesInput = {
   chatImages: ChatImage[];
@@ -146,16 +147,22 @@ const takeFirst = (
   pickedBy,
 });
 
+const mapUrlsByName = (
+  chatImages: ChatImage[],
+  turnImages: NamedImage[]
+): Map<string, string> =>
+  new Map(
+    [...chatImages, ...turnImages].flatMap(({ name, url }) =>
+      name ? [[name, url] as const] : []
+    )
+  );
+
 const selectByRefs = (
   imageRefs: string[],
   chatImages: ChatImage[],
   turnImages: NamedImage[]
 ): ImageSelection => {
-  const urlByName = new Map(
-    [...chatImages, ...turnImages].flatMap(({ name, url }) =>
-      name ? [[name, url] as const] : []
-    )
-  );
+  const urlByName = mapUrlsByName(chatImages, turnImages);
   const refs = [
     ...new Set(
       imageRefs.map((ref) => ref.trim().replace(REF_BRACKETS_PATTERN, ""))
@@ -178,7 +185,8 @@ const selectByRefs = (
 /**
  * Which pictures a `generateImage` call works from. Named pictures win; without
  * names an edit takes the photos of the user's last message, or else the latest
- * picture of the chat.
+ * picture of the chat. Once this turn has drawn something, an edit must name its
+ * pictures: with several variants a guess would be wrong.
  */
 export const selectSourceImages = ({
   chatImages,
@@ -191,6 +199,12 @@ export const selectSourceImages = ({
   }
   if (!editPreviousImage) {
     return { kind: "new" };
+  }
+  if (turnImages.length > 0) {
+    return {
+      kind: "refsRequired",
+      validNames: [...mapUrlsByName(chatImages, turnImages).keys()],
+    };
   }
   const lastMessageImages = chatImages.filter(
     (image) => image.isOfLastUserMessage

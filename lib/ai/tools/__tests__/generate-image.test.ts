@@ -292,6 +292,7 @@ describe("generate image with a gate", () => {
       userId: "user-1",
       chatId: "chat-1",
       usageAccumulator,
+      chatImages: [],
       gate: { reserveImage },
     });
     const execute = imageTool.execute as unknown as ToolExecute;
@@ -511,5 +512,31 @@ describe("generate image from the pictures of the chat", () => {
       "Image 1:",
       "https://blob.example/img.png",
     ]);
+  });
+
+  it("asks for names when an unnamed edit follows a drawing of the turn", async () => {
+    // Arrange
+    const model = useModelStreaming([imagePart]);
+    const reserveImage = vi.fn(
+      async (): Promise<ImageReservation> => ({
+        isAllowed: true,
+        settle: vi.fn(),
+      })
+    );
+    const execute = buildExecute(reserveImage);
+    const first = await execute({ prompt: "a cat" });
+
+    // Act
+    const output = await execute({
+      prompt: "make it night",
+      editPreviousImage: true,
+    });
+
+    // Assert
+    expect(model.doStreamCalls).toHaveLength(1);
+    expect(reserveImage).toHaveBeenCalledTimes(1);
+    expect(output.needsFix).toBe(true);
+    expect(output.content).toContain("imageRefs");
+    expect(output.content).toContain(`photo-5, ${first.id}`);
   });
 });

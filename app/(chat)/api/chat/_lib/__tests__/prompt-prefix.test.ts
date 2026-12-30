@@ -84,6 +84,7 @@ import { buildTurnHistory } from "../turn-history";
 // the gateway's own markers and the provider options are not built.
 
 const MODEL_ID = DEFAULT_CHAT_MODEL;
+const PHOTO_LABEL_PATTERN = /^\[(photo-\d+)\]$/;
 const CHAT_ID = "chat-1";
 const REQUEST_HINTS = {
   city: "Moscow",
@@ -119,7 +120,7 @@ const buildTools = (fileProjectId?: string, canAskQuestions?: boolean) =>
       fileProjectId,
       canAskQuestions,
     },
-    undefined
+    []
   ) ?? {};
 
 const describeTools = async (): Promise<unknown[]> =>
@@ -739,6 +740,82 @@ describe("prompt prefix of a chat with pictures", () => {
 
     // Assert
     expect(full).toBe(empty);
+  });
+
+  it("labels each photo with the name the image list gives its URL", async () => {
+    // Arrange: URLs outside the Blob store are never downloaded.
+    const file = (url: string, mediaType = "image/png") =>
+      ({ type: "file", mediaType, url }) as ChatMessage["parts"][number];
+    const history = sanitizeHistory([
+      {
+        id: "u1",
+        role: "user",
+        parts: [
+          file("not a url"),
+          file("https://example.test/doc.pdf", "application/pdf"),
+          file("https://example.test/a.png"),
+        ],
+      },
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          { type: "text", text: "Начал" },
+          { type: "data-interrupted", data: { reason: "user" } },
+        ] as ChatMessage["parts"],
+      },
+      userMessage("u2", "Нарисуй"),
+      drawn,
+      {
+        id: "u3",
+        role: "user",
+        parts: [
+          file("https://example.test/b.png"),
+          file("https://example.test/c.png"),
+        ],
+      },
+    ]);
+
+    // Act
+    const messages = await buildModelMessages({
+      uiMessages: history,
+      model: MODEL_ID,
+      chatId: CHAT_ID,
+      requestHints: REQUEST_HINTS,
+      projectContext: null,
+    });
+    const labelled = messages.flatMap(({ role, content }) => {
+      if (role !== "user" || typeof content === "string") {
+        return [];
+      }
+      return content.flatMap((part, index) => {
+        const name =
+          part.type === "text"
+            ? PHOTO_LABEL_PATTERN.exec(part.text)?.[1]
+            : null;
+        if (!name) {
+          return [];
+        }
+        const next = content[index + 1];
+        const data = next?.type === "file" ? next.data : null;
+        const url =
+          typeof data === "object" && data !== null && "url" in data
+            ? data.url
+            : data;
+        return [{ name, url: String(url) }];
+      });
+    });
+
+    // Assert
+    const images = listChatImages(history);
+    expect(labelled.map(({ name }) => name)).toEqual([
+      "photo-2",
+      "photo-3",
+      "photo-4",
+    ]);
+    for (const { name, url } of labelled) {
+      expect(images.find((image) => image.name === name)?.url).toBe(url);
+    }
   });
 
   it("adds no labels for a model without tools", async () => {

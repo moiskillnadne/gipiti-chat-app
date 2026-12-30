@@ -63,7 +63,7 @@ describe("the image tool of a chat turn", () => {
         webSearchEnabled: true,
         turnBudget: { reserveImage } as never,
       },
-      undefined
+      []
     );
     const execute = tools?.generateImage.execute as unknown as ImageExecute;
 

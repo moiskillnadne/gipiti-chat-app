@@ -44,7 +44,7 @@ export function buildChatTools(
     Partial<
       Pick<ChatTurnContext, "integrations" | "uiMessages" | "canAskQuestions">
     >,
-  chatImages: ChatImage[] = [],
+  chatImages: ChatImage[],
   latestTemplate?: TemplateFile
 ): ToolSet | undefined {
   if (!supportsToolCalling(ctx.model)) {
