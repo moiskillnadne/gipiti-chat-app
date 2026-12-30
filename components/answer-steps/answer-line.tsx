@@ -6,7 +6,7 @@ import { PopoverTrigger } from "@/components/ui/popover";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 
-import type { LineView } from "./get-line-state";
+import type { LineView } from "./get-line-view";
 import { LineContent } from "./line-content";
 
 type AnswerLineProps = {
@@ -14,11 +14,15 @@ type AnswerLineProps = {
   /** A tap on the line opens the window; else it is plain text. */
   canOpen: boolean;
   isOpen: boolean;
+  onTriggerBlur: () => void;
 };
 
 /** The line itself. Its height never changes with its words. */
 export const AnswerLine = forwardRef<HTMLButtonElement, AnswerLineProps>(
-  function ForwardedAnswerLine({ view, canOpen, isOpen }, triggerRef) {
+  function ForwardedAnswerLine(
+    { view, canOpen, isOpen, onTriggerBlur },
+    triggerRef
+  ) {
     const t = useTranslations("chat.answerSteps");
     const text = t(view.message.key, view.message.values);
     const warning = view.warning
@@ -41,7 +45,7 @@ export const AnswerLine = forwardRef<HTMLButtonElement, AnswerLineProps>(
           >
             <LineContent
               hasArrow={canOpen && !view.isWorking}
-              isLit={view.isWorking && !isOpen}
+              isLit={view.isLit && !isOpen}
               text={text}
               view={view}
             />
@@ -53,6 +57,7 @@ export const AnswerLine = forwardRef<HTMLButtonElement, AnswerLineProps>(
                 aria-haspopup="dialog"
                 className="-inset-x-1 -inset-y-2.5 absolute cursor-pointer rounded-md [-webkit-tap-highlight-color:transparent]"
                 data-testid="answer-steps-trigger"
+                onBlur={onTriggerBlur}
                 ref={triggerRef}
                 type="button"
               >

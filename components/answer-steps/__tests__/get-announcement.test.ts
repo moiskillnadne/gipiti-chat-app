@@ -4,13 +4,21 @@ import {
   type ChatStatus,
   getAnnouncement,
   NO_ANNOUNCEMENT,
+  type TurnState,
 } from "../get-announcement";
 
-const announce = (statuses: ChatStatus[]): (string | null)[] => {
+type Turn = ChatStatus | (Partial<TurnState> & { status: ChatStatus });
+
+const announce = (turns: Turn[]): (string | null)[] => {
   let announcement = NO_ANNOUNCEMENT;
 
-  return statuses.map((status) => {
-    announcement = getAnnouncement(announcement, status);
+  return turns.map((turn) => {
+    const state = typeof turn === "string" ? { status: turn } : turn;
+    announcement = getAnnouncement(announcement, {
+      isReconnecting: false,
+      isBroken: false,
+      ...state,
+    });
     return announcement.key;
   });
 };
@@ -34,11 +42,26 @@ describe("getAnnouncement", () => {
   });
 
   it("says nothing of a failed answer", () => {
-    expect(announce(["submitted", "streaming", "error", "ready"])).toEqual([
-      "a11y.preparing",
+    expect(announce(["streaming", "error", "ready"])).toEqual([
       "a11y.preparing",
       null,
       null,
     ]);
+  });
+
+  it("says nothing of a stopped answer", () => {
+    expect(
+      announce(["streaming", { status: "ready", isBroken: true }])
+    ).toEqual(["a11y.preparing", null]);
+  });
+
+  it("waits for a lost connection to be recovered", () => {
+    expect(
+      announce([
+        "streaming",
+        { status: "error", isReconnecting: true },
+        "ready",
+      ])
+    ).toEqual(["a11y.preparing", null, "a11y.ready"]);
   });
 });

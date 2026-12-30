@@ -210,7 +210,7 @@ framer-motion. An imperative `animate()` and `filter` are not covered: ask `useR
 
 ### Thoughts and steps of an answer (`components/answer-steps/`, flag `isAnswerStepsEnabled`)
 
-- **Line.** One per answer, above it: 24 px high, 14 px `ink-3`, no frame, 8 px to the icon and to the answer. While the
+- **Line.** One per answer, where the first step came (above the answer as a rule, under a text written before it): 24 px high, 14 px `ink-3`, no frame, 8 px to the icon and to the answer. While the
   model works a light runs over the words (2.2 s a pass, `animate-steps-light`); a text stays at least 900 ms, swaps as
   other labels do, and «Всё ещё думаю…» comes after 12 s without news. No seconds. After the answer: the outcome, up to
   three site icons and a chevron. Refusals and a failed search are `warn-ink` with an icon. It is the only thing that

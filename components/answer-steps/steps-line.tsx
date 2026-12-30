@@ -1,35 +1,42 @@
 "use client";
 
 import { Popover } from "@/components/ui/popover";
-import type { AnswerOutcome } from "@/lib/messages/answer-steps/answer-outcome";
 import type { AnswerStep } from "@/lib/messages/answer-steps/types";
 
 import { AnswerLine } from "./answer-line";
-import type { LineView } from "./get-line-state";
+import type { AnswerState } from "./get-line-state";
+import { getCanOpen, type LineView } from "./get-line-view";
+import { InputModalityWatch } from "./input-modality-watch";
 import { StepsWindow } from "./steps-window";
 import { useStepsWindow } from "./use-steps-window";
 
 type StepsLineProps = {
   view: LineView;
   steps: AnswerStep[];
-  outcome: AnswerOutcome | null;
+  /** A finished line has something a tap can show. */
+  hasDetails: boolean;
   isLoading: boolean;
   isWorking: boolean;
+  answerState: AnswerState;
 };
 
 /** A line that is there, with the window it opens. */
 export function StepsLine({
   view,
   steps,
-  outcome,
+  hasDetails,
   isLoading,
   isWorking,
+  answerState,
 }: StepsLineProps) {
   const stepsWindow = useStepsWindow(isLoading);
   const { isOpen, shell } = stepsWindow;
-  // An open window keeps its button: the line may have nothing more to open.
-  const canOpen =
-    steps.length > 0 && (isOpen || isWorking || outcome?.hasDetails !== false);
+  const canOpen = getCanOpen({
+    stepCount: steps.length,
+    isButtonKept: stepsWindow.isButtonKept,
+    isWorking,
+    hasDetails,
+  });
 
   return (
     <div
@@ -46,11 +53,13 @@ export function StepsLine({
         <AnswerLine
           canOpen={canOpen}
           isOpen={isOpen}
+          onTriggerBlur={stepsWindow.onTriggerBlur}
           ref={stepsWindow.triggerRef}
           view={view}
         />
         {shell && (
           <StepsWindow
+            answerState={answerState}
             isLoading={isLoading}
             isWorking={isWorking}
             steps={steps}
@@ -58,6 +67,12 @@ export function StepsLine({
           />
         )}
       </Popover>
+      {isOpen && (
+        <InputModalityWatch
+          elementRef={stepsWindow.lineRef}
+          targetRef={stepsWindow.modalityRef}
+        />
+      )}
     </div>
   );
 }

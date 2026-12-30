@@ -1,8 +1,8 @@
 "use client";
 
-import { type RefObject, useRef, useState } from "react";
+import { type MutableRefObject, type RefObject, useRef, useState } from "react";
 import { track } from "@/client/shared/analytics/analytics";
-import { useInputModality } from "@/components/ui/bottom-sheet/use-input-modality";
+import type { InputModality } from "@/components/ui/bottom-sheet/use-input-modality";
 
 /** The `md` breakpoint: a sheet below it, as `useIsMobile` has it. */
 const PHONE_QUERY = "(max-width: 767px)";
@@ -14,13 +14,23 @@ export type WindowShell =
   | { type: "sheet" }
   | { type: "popover"; side: "top" | "bottom"; boundary: Element | null };
 
+const SCROLLING = /auto|scroll/;
+
+const findScroller = (element: HTMLElement): HTMLElement | null => {
+  let parent = element.parentElement;
+  while (parent && !SCROLLING.test(getComputedStyle(parent).overflowY)) {
+    parent = parent.parentElement;
+  }
+  return parent;
+};
+
 /** Chosen at the tap: `useIsMobile` would be wrong for the first frame. */
 const chooseShell = (line: HTMLElement | null): WindowShell => {
   if (window.matchMedia(PHONE_QUERY).matches) {
     return { type: "sheet" };
   }
   // The scrolling list of messages, which ends where the composer begins.
-  const boundary = line?.closest("[data-answer-scroll]") ?? null;
+  const boundary = line ? findScroller(line) : null;
   const room = boundary?.getBoundingClientRect();
   const anchor = line?.getBoundingClientRect();
   if (!(room && anchor)) {
@@ -41,7 +51,13 @@ export type StepsWindowState = {
   /** The model was still working while this opening lasted. */
   isWatched: boolean;
   onOpenChange: (isOpen: boolean) => void;
-  restoreFocus: () => void;
+  /** Held from the opening until the focus has left the line again. */
+  isButtonKept: boolean;
+  /** Filled by `InputModalityWatch` while the window is open. */
+  modalityRef: MutableRefObject<MutableRefObject<InputModality> | null>;
+  /** The window is gone; `shouldRestore` when nothing else took the focus. */
+  settleFocus: (shouldRestore: boolean) => void;
+  onTriggerBlur: () => void;
   showAnswer: () => void;
 };
 
@@ -51,7 +67,8 @@ export const useStepsWindow = (isLoading: boolean): StepsWindowState => {
   const [isOpen, setIsOpen] = useState(false);
   const [shell, setShell] = useState<WindowShell | null>(null);
   const [isWatched, setIsWatched] = useState(false);
-  const modalityRef = useInputModality(lineRef);
+  const [isButtonKept, setIsButtonKept] = useState(false);
+  const modalityRef = useRef<MutableRefObject<InputModality> | null>(null);
 
   if (isOpen && isLoading && !isWatched) {
     setIsWatched(true);
@@ -62,20 +79,33 @@ export const useStepsWindow = (isLoading: boolean): StepsWindowState => {
     if (!nextIsOpen) {
       return;
     }
+    setIsButtonKept(true);
     setShell(chooseShell(lineRef.current));
     setIsWatched(isLoading);
     track("answer_steps_opened", { isWorking: isLoading });
   };
 
-  const restoreFocus = (): void => {
-    const options: FocusOptions & { focusVisible?: boolean } = {
-      preventScroll: true,
-    };
-    // No ring on the line after a tap.
-    if (modalityRef.current === "pointer") {
-      options.focusVisible = false;
+  const settleFocus = (shouldRestore: boolean): void => {
+    if (shouldRestore) {
+      const options: FocusOptions & { focusVisible?: boolean } = {
+        preventScroll: true,
+      };
+      // No ring on the line after a tap.
+      if (modalityRef.current?.current !== "key") {
+        options.focusVisible = false;
+      }
+      triggerRef.current?.focus(options);
     }
-    triggerRef.current?.focus(options);
+    if (document.activeElement !== triggerRef.current) {
+      setIsButtonKept(false);
+    }
+  };
+
+  const onTriggerBlur = (): void => {
+    // The focus that moves into an opening window keeps the button.
+    if (!isOpen) {
+      setIsButtonKept(false);
+    }
   };
 
   const showAnswer = (): void => {
@@ -90,7 +120,10 @@ export const useStepsWindow = (isLoading: boolean): StepsWindowState => {
     shell,
     isWatched,
     onOpenChange,
-    restoreFocus,
+    isButtonKept: isButtonKept || isOpen,
+    modalityRef,
+    settleFocus,
+    onTriggerBlur,
     showAnswer,
   };
 };

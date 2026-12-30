@@ -4,45 +4,49 @@ import { useEffect, useRef, useState } from "react";
 
 import { createPacer, type Pacer, type ShownValue } from "./create-pacer";
 import {
-  createQuietWatch,
-  type QuietWatch,
-  STILL_THINKING_MS,
-} from "./create-quiet-watch";
-import type { LineView } from "./get-line-state";
+  createStillnessWatch,
+  type StillnessWatch,
+} from "./create-stillness-watch";
+import type { LineView } from "./get-line-view";
 
 const getViewKey = (view: LineView): string => view.key;
 
-/** Whether nothing new has come for a while. */
-export const useIsQuiet = (
+/**
+ * Whether `newsKey` has stayed the latest news for `delayMs`. The answer is
+ * about that very news: it is false in the first render after other news.
+ */
+export const useIsStill = (
   newsKey: string,
-  isWorking: boolean,
-  since: number | null
+  isWatched: boolean,
+  delayMs: number,
+  since: number | null = null
 ): boolean => {
-  // A line that takes over from another may be quiet from its first frame.
-  const [isQuiet, setIsQuiet] = useState(
-    () => since !== null && Date.now() - since >= STILL_THINKING_MS
+  // A line that takes over from another may be still from its first frame.
+  const [stillKey, setStillKey] = useState(() =>
+    since !== null && Date.now() - since >= delayMs ? newsKey : null
   );
-  const watchRef = useRef<QuietWatch | null>(null);
-  // Counts for the first stretch of work only: a later one begins now.
+  const watchRef = useRef<StillnessWatch | null>(null);
+  // Counts for the first stretch of watching only: a later one begins now.
   const sinceRef = useRef(since);
 
   useEffect(() => {
-    if (!isWorking) {
+    if (!isWatched) {
       watchRef.current = null;
       sinceRef.current = null;
-      setIsQuiet(false);
+      setStillKey(null);
       return;
     }
-    watchRef.current ??= createQuietWatch({
-      onChange: setIsQuiet,
+    watchRef.current ??= createStillnessWatch({
+      delayMs,
+      onStill: setStillKey,
       since: sinceRef.current,
     });
     const watch = watchRef.current;
     watch.watch(newsKey);
     return () => watch.dispose();
-  }, [newsKey, isWorking]);
+  }, [newsKey, isWatched, delayMs]);
 
-  return isWorking && isQuiet;
+  return isWatched && stillKey === newsKey;
 };
 
 /**

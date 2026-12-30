@@ -1,21 +1,23 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 
 import { hasClaudeThoughtTitles } from "@/lib/ai/claude-thought-titles";
 import { getAnswerOutcome } from "@/lib/messages/answer-steps/answer-outcome";
 import { buildAnswerSteps } from "@/lib/messages/answer-steps/build-answer-steps";
 import type { ChatMessage } from "@/lib/types";
 
+import { ANSWER_SETTLE_MS, STILL_THINKING_MS } from "./create-stillness-watch";
+import { getAnswerState, getLineActivity } from "./get-line-state";
 import {
   getEmptyLineView,
-  getIsLineWorking,
-  getLineView,
   getNewsKey,
-} from "./get-line-state";
+  getTargetView,
+  type LineView,
+} from "./get-line-view";
 import { useLineHandover } from "./line-handover";
 import { StepsLine } from "./steps-line";
-import { useIsQuiet, usePacedView } from "./use-line-timing";
+import { useIsStill, usePacedView } from "./use-line-timing";
 
 type AnswerStepsProps = {
   parts: ChatMessage["parts"];
@@ -23,17 +25,20 @@ type AnswerStepsProps = {
   runParts: ChatMessage["parts"];
   /** The message is being received right now. */
   isLoading: boolean;
+  /** Its turn ended as it should: no stop, error or lost connection. */
+  isFinished?: boolean;
   /** The model of this message, not the one chosen now. */
   modelId?: string;
   /** The line shown before the answer's message exists. */
   isPlaceholder?: boolean;
 };
 
-/** The one line above an answer and the window with its thoughts and steps. */
+/** The one line of an answer and the window with its thoughts and steps. */
 export function AnswerSteps({
   parts,
   runParts,
   isLoading,
+  isFinished = false,
   modelId,
   isPlaceholder = false,
 }: AnswerStepsProps) {
@@ -44,13 +49,35 @@ export function AnswerSteps({
     [runParts, isLoading, areThoughtTitles]
   );
   const outcome = useMemo(() => getAnswerOutcome(steps), [steps]);
-  const isWorking = getIsLineWorking({ parts, runParts, isLoading });
+  const activity = getLineActivity({ parts, runParts, isLoading });
+  const isWorking = activity === "working";
   const handedSince = useLineHandover({ isPlaceholder, isLoading });
-  const isQuiet = useIsQuiet(getNewsKey(steps), isWorking, handedSince);
-  const target = useMemo(
-    () => getLineView({ steps, outcome, isWorking, isQuiet }),
-    [steps, outcome, isWorking, isQuiet]
+  const isQuiet = useIsStill(
+    getNewsKey(steps),
+    isWorking,
+    STILL_THINKING_MS,
+    handedSince
   );
+  const isSettled = useIsStill(
+    String(runParts.length),
+    activity === "answering",
+    ANSWER_SETTLE_MS
+  );
+  const lastLiveViewRef = useRef<LineView | null>(null);
+  const target = useMemo(() => {
+    const view = getTargetView({
+      activity,
+      isSettled,
+      lastLiveView: lastLiveViewRef.current,
+      steps,
+      outcome,
+      isQuiet,
+    });
+    if (activity === "working") {
+      lastLiveViewRef.current = view;
+    }
+    return view;
+  }, [activity, isSettled, steps, outcome, isQuiet]);
   const view = usePacedView(
     target,
     // What the placeholder line said; it never knows of a step.
@@ -65,9 +92,10 @@ export function AnswerSteps({
 
   return (
     <StepsLine
+      answerState={getAnswerState({ activity, isSettled, isFinished })}
+      hasDetails={outcome?.hasDetails !== false}
       isLoading={isLoading}
       isWorking={isWorking}
-      outcome={outcome}
       steps={steps}
       view={view}
     />

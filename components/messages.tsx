@@ -14,6 +14,7 @@ import { hasIntegrationData } from "@/lib/messages/integration-data";
 import type { ChatMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { AnswerStatus } from "./answer-steps/answer-status";
+import { getHasAnswerArrived } from "./answer-steps/get-line-state";
 import { LineHandoverProvider } from "./answer-steps/line-handover";
 import { ChatErrorRow, type InlineChatError } from "./chat-error-row";
 import type { ReconnectSource } from "./chat-reconnect";
@@ -98,16 +99,29 @@ function PureMessages({
     }
   }, [status, messagesContainerRef, shouldReduceMotion]);
 
+  const lastMessage = messages.at(-1);
+  const isTurnBroken =
+    hasAnswerSteps && (status === "error" || inlineError !== null);
+
   const thinkingMessage = status === "submitted" && !isReconnecting && (
     <ThinkingMessage key="thinking" modelId={currentModelId} />
   );
 
   return (
     <LineHandoverProvider>
-      {hasAnswerSteps && <AnswerStatus status={status} />}
+      {hasAnswerSteps && (
+        <AnswerStatus
+          isBroken={
+            isTurnBroken ||
+            (lastMessage?.role === "assistant" &&
+              !getHasAnswerArrived(lastMessage))
+          }
+          isReconnecting={isReconnecting}
+          status={status}
+        />
+      )}
       <div
         className="overscroll-behavior-contain -webkit-overflow-scrolling-touch flex-1 touch-pan-y overflow-y-scroll"
-        data-answer-scroll
         ref={messagesContainerRef}
         style={{ overflowAnchor: "none" }}
       >
@@ -150,6 +164,11 @@ function PureMessages({
                     isLoading={isLoading}
                     isNewestMessage={index === messages.length - 1}
                     isReadonly={isReadonly}
+                    isTurnBroken={
+                      hasAnswerSteps &&
+                      (isTurnBroken || isReconnecting) &&
+                      index === messages.length - 1
+                    }
                     key={message.id}
                     message={message}
                     onStop={onStop}

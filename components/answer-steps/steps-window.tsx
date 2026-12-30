@@ -11,6 +11,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import type { AnswerStep } from "@/lib/messages/answer-steps/types";
 import { cn } from "@/lib/utils";
 
+import type { AnswerState } from "./get-line-state";
 import type { StepsWindowState } from "./use-steps-window";
 import { WindowBody } from "./window-body";
 
@@ -21,6 +22,7 @@ type StepsWindowProps = {
   steps: AnswerStep[];
   isLoading: boolean;
   isWorking: boolean;
+  answerState: AnswerState;
 };
 
 /** «Ход ответа»: a bottom sheet on phones, a popover on wider screens. */
@@ -29,10 +31,11 @@ export function StepsWindow({
   steps,
   isLoading,
   isWorking,
+  answerState,
 }: StepsWindowProps) {
   const t = useTranslations("chat.answerSteps");
   const contentRef = useRef<HTMLDivElement>(null);
-  const { shell, isOpen, onOpenChange, restoreFocus } = stepsWindow;
+  const { shell, isOpen, onOpenChange, settleFocus } = stepsWindow;
 
   if (!shell) {
     return null;
@@ -40,6 +43,7 @@ export function StepsWindow({
 
   const body = (
     <WindowBody
+      answerState={answerState}
       isLoading={isLoading}
       isSheet={shell.type === "sheet"}
       isWatched={stepsWindow.isWatched}
@@ -54,7 +58,7 @@ export function StepsWindow({
       <BottomSheet
         isOpen={isOpen}
         // The sheet's own focus would scroll the chat to the line.
-        onClosed={restoreFocus}
+        onClosed={() => settleFocus(true)}
         onOpenChange={onOpenChange}
         title={t("window.title")}
         triggerRef={NO_TRIGGER}
@@ -99,9 +103,7 @@ export function StepsWindow({
           !focused ||
           focused === document.body ||
           contentRef.current?.contains(focused);
-        if (isFocusLost) {
-          restoreFocus();
-        }
+        settleFocus(Boolean(isFocusLost));
       }}
       ref={contentRef}
       side={shell.side}

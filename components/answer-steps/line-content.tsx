@@ -7,7 +7,7 @@ import { SwapLabel } from "@/components/ui/swap-label";
 import { useAreExternalImagesBlocked } from "@/contexts/external-images-context";
 import { cn } from "@/lib/utils";
 
-import type { LineView } from "./get-line-state";
+import type { LineView } from "./get-line-view";
 import { SiteIcon } from "./site-icon";
 
 const MAX_LINE_ICONS = 3;
