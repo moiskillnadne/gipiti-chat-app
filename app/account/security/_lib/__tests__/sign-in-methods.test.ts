@@ -40,7 +40,7 @@ describe("buildMethodsView", () => {
     expect(view.note).toEqual({ kind: "several" });
   });
 
-  it("orders the rows and asks for a second way while one can be added", () => {
+  it("orders the rows and asks for no second way when there are two", () => {
     const view = buildMethodsView(
       methods({
         services: [connected("yandex")],
@@ -49,7 +49,7 @@ describe("buildMethodsView", () => {
     );
 
     expect(view.services.map((row) => row.provider)).toEqual(["yandex", "vk"]);
-    expect(view.note).toEqual({ kind: "add" });
+    expect(view.note).toEqual({ kind: "several" });
   });
 
   it("marks the only way in and names the other service", () => {
@@ -80,6 +80,27 @@ describe("buildMethodsView", () => {
 
     expect(view.services).toHaveLength(1);
     expect(view.services[0].isLastMethod).toBe(false);
+  });
+
+  it.each([
+    ["the password alone", true, [], "add"],
+    ["the password and one service", true, ["yandex"], "several"],
+    ["both services without a password", false, ["yandex", "vk"], "several"],
+    ["one service alone", false, ["yandex"], "last"],
+  ])("words the note for %s", (_, hasPassword, providers, kind) => {
+    const view = buildMethodsView(
+      methods({
+        hasPassword,
+        services: providers.map(connected),
+        availableProviders: ["yandex", "vk"],
+      })
+    );
+
+    expect(view.note?.kind).toBe(kind);
+  });
+
+  it("has no note without rows", () => {
+    expect(buildMethodsView(methods()).note).toBeNull();
   });
 
   it("lists what stays after a disconnect", () => {
