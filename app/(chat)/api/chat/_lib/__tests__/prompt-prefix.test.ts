@@ -51,6 +51,7 @@ vi.mock(
   () => ({ readProjectFileContent: vi.fn() })
 );
 
+import { listChatImages } from "@/lib/ai/chat-images";
 import { DEFAULT_CHAT_MODEL } from "@/lib/ai/models";
 import { pptxTextCache } from "@/lib/ai/pptx-extract";
 import {
@@ -641,5 +642,117 @@ describe("prompt prefix of a chat with a question card", () => {
       "readProjectFile",
     ]);
     expect(Object.keys(buildTools(undefined, false))).toEqual(names);
+  });
+});
+
+describe("prompt prefix of a chat with pictures", () => {
+  const photo = (name: string): ChatMessage["parts"][number] => ({
+    type: "file",
+    mediaType: "image/png",
+    url: `https://store.public.blob.vercel-storage.com/${name}.png`,
+  });
+  const question: ChatMessage = {
+    id: "u1",
+    role: "user",
+    parts: [photo("a"), photo("b"), { type: "text", text: "Соедини нас" }],
+  };
+  const drawn: ChatMessage = {
+    id: "a1",
+    role: "assistant",
+    parts: [
+      {
+        type: "tool-generateImage",
+        toolCallId: "call-1",
+        state: "output-available",
+        input: {
+          prompt: "both",
+          imageRefs: ["photo-1", "photo-2"],
+        },
+        output: {
+          id: "gen-1",
+          imageUrl: "https://store.public.blob.vercel-storage.com/g.png",
+          content: "Image was generated and uploaded successfully.",
+        },
+      },
+      { type: "text", text: "Готово" },
+    ],
+  };
+  const followUp: ChatMessage = {
+    id: "u2",
+    role: "user",
+    parts: [photo("c"), { type: "text", text: "Добавь и его" }],
+  };
+
+  it("keeps turn N a prefix of turn N+1 with labelled photos", async () => {
+    // Act
+    const turnOne = await buildFirstRequest([question]);
+    const turnTwo = await buildFirstRequest([question, drawn, followUp]);
+    const turnThree = await buildFirstRequest([
+      question,
+      drawn,
+      followUp,
+      assistantMessage("a2", "Добавил"),
+      userMessage("u3", "Ярче"),
+    ]);
+
+    // Assert
+    const replayed = JSON.stringify(turnThree.messages);
+    expect(replayed).toContain("[photo-1]");
+    expect(replayed).toContain("[photo-3]");
+    for (const [earlier, later] of [
+      [turnOne, turnTwo],
+      [turnTwo, turnThree],
+    ]) {
+      earlier.messages.forEach((message, index) => {
+        expect(JSON.stringify(later.messages[index])).toBe(
+          JSON.stringify(message)
+        );
+      });
+    }
+  });
+
+  it("gives the tools the same bytes whatever pictures the chat has", async () => {
+    // Arrange
+    const describeImageTool = async (messages: ChatMessage[]) => {
+      const tool = buildChatTools(
+        {
+          model: MODEL_ID,
+          session: { user: { id: "user-1" }, expires: "" } as Session,
+          chatId: CHAT_ID,
+          userId: "user-1",
+          imageUsageAccumulator: createImageUsageAccumulator(),
+          webSearchEnabled: true,
+        },
+        listChatImages(messages)
+      )?.generateImage as Tool;
+      return JSON.stringify([
+        tool.description,
+        await asSchema(tool.inputSchema).jsonSchema,
+      ]);
+    };
+
+    // Act
+    const [empty, full] = await Promise.all([
+      describeImageTool([]),
+      describeImageTool([question, drawn, followUp]),
+    ]);
+
+    // Assert
+    expect(full).toBe(empty);
+  });
+
+  it("adds no labels for a model without tools", async () => {
+    // Act
+    const messages = await buildModelMessages({
+      uiMessages: [question],
+      model: "sonar",
+      chatId: CHAT_ID,
+      requestHints: REQUEST_HINTS,
+      projectContext: null,
+    });
+
+    // Assert
+    expect(JSON.stringify(messages)).toContain("a.png");
+    expect(JSON.stringify(messages)).not.toContain("[photo-");
   });
 });

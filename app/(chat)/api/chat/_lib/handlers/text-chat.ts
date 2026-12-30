@@ -6,6 +6,7 @@ import {
   streamText,
   toUIMessageStream,
 } from "ai";
+import { listChatImages } from "@/lib/ai/chat-images";
 import {
   getProviderOptions,
   isAutoReasoning,
@@ -16,7 +17,6 @@ import {
 } from "@/lib/ai/models";
 import { systemPrompt } from "@/lib/ai/prompts";
 import { myProvider } from "@/lib/ai/providers";
-import { resolveLatestImageUrl } from "@/lib/ai/resolve-latest-image";
 import { resolveLatestTemplate } from "@/lib/ai/resolve-latest-template";
 import { CHAT_TURN_MAX_RETRIES } from "@/lib/ai/sdk-retries";
 import { hasIntegrationData } from "@/lib/messages/integration-data";
@@ -309,9 +309,8 @@ async function streamTextTurn(
     abortSignal: ctx.turnAbort.signal,
   });
 
-  // Resolve the most recent image in the conversation so the generateImage tool
-  // can use it as an edit base when the model chooses to edit rather than create.
-  const latestImageUrl = resolveLatestImageUrl(ctx.uiMessages);
+  // The pictures the generateImage tool can edit or combine.
+  const chatImages = listChatImages(ctx.uiMessages);
 
   if (isGeminiSignatureDebugEnabled && isGoogleModel(model)) {
     console.info(
@@ -328,7 +327,7 @@ async function streamTextTurn(
   // the model and tool definitions are rejected) run without the app tool set.
   const chatTools = buildChatTools(
     ctx,
-    latestImageUrl,
+    chatImages,
     resolveLatestTemplate(ctx.uiMessages)
   );
 

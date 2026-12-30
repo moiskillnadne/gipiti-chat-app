@@ -1,4 +1,5 @@
 import type { ToolSet } from "ai";
+import type { ChatImage } from "@/lib/ai/chat-images";
 import { supportsToolCalling } from "@/lib/ai/models";
 import {
   createOutboundUrlGuard,
@@ -43,7 +44,7 @@ export function buildChatTools(
     Partial<
       Pick<ChatTurnContext, "integrations" | "uiMessages" | "canAskQuestions">
     >,
-  latestImageUrl: string | undefined,
+  chatImages: ChatImage[] = [],
   latestTemplate?: TemplateFile
 ): ToolSet | undefined {
   if (!supportsToolCalling(ctx.model)) {
@@ -77,7 +78,7 @@ export function buildChatTools(
         userId: ctx.userId,
         chatId: ctx.chatId,
         usageAccumulator: ctx.imageUsageAccumulator,
-        latestImageUrl,
+        chatImages,
         gate: ctx.turnBudget,
       }),
       generatePdf: generatePdf({

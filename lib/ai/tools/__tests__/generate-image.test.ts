@@ -45,6 +45,8 @@ const FILE_BASE64 = "aGVsbG8gaW1hZ2U=";
 const FILE_BYTES = new Uint8Array(Buffer.from(FILE_BASE64, "base64"));
 const REASONING_BASE64 = "cmVhc29uaW5nIGltYWdl";
 const GATEWAY_COST_USD = "0.04";
+const EDIT_INSTRUCTION_PATTERN =
+  /^a red fox\n\nKeep everything the instruction does not mention/;
 const REASONING_WARNING = "[generate-image] using the file from reasoning";
 
 const finishPart: LanguageModelV4StreamPart = {
@@ -83,7 +85,12 @@ const useModelStreaming = (
 };
 
 type ToolExecute = (
-  input: { prompt: string; modelId: string; editPreviousImage?: boolean },
+  input: {
+    prompt: string;
+    modelId: string;
+    editPreviousImage?: boolean;
+    imageRefs?: string[];
+  },
   options: { toolCallId: string; messages: [] }
 ) => Promise<{
   id: string;
@@ -91,6 +98,7 @@ type ToolExecute = (
   content: string;
   refusalReason?: "limit" | "balance";
   isEmailBonusOffered?: boolean;
+  needsFix?: boolean;
 }>;
 
 const runTool = (editOptions?: {
@@ -107,7 +115,15 @@ const runTool = (editOptions?: {
     userId: "user-1",
     chatId: "chat-1",
     usageAccumulator: accumulator,
-    latestImageUrl: editOptions?.latestImageUrl,
+    chatImages: editOptions
+      ? [
+          {
+            name: "photo-1",
+            url: editOptions.latestImageUrl,
+            isOfLastUserMessage: true,
+          },
+        ]
+      : [],
   });
   const result = (imageTool.execute as unknown as ToolExecute)(
     {
@@ -246,7 +262,11 @@ describe("generateImage tool with the real streamText", () => {
     expect(userMessages[0]).toEqual({
       role: "user",
       content: [
-        { type: "text", text: "a red fox" },
+        {
+          type: "text",
+          text: expect.stringMatching(EDIT_INSTRUCTION_PATTERN),
+        },
+        { type: "text", text: "Image 1:" },
         {
           type: "file",
           mediaType: "image",
@@ -355,5 +375,141 @@ describe("generate image with a gate", () => {
     expect(output.refusalReason).toBeUndefined();
     expect(usageAccumulator.generationCount).toBe(1);
     expect(settle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("generate image from the pictures of the chat", () => {
+  const originalProvider = globalThis.AI_SDK_DEFAULT_PROVIDER;
+  const chatImages = [1, 2, 3, 4, 5].map((number) => ({
+    name: `photo-${number}`,
+    url: `https://blob.example/${number}.png`,
+    isOfLastUserMessage: true,
+  }));
+  const imagePart: LanguageModelV4StreamPart = {
+    type: "file",
+    mediaType: "image/png",
+    data: { type: "data", data: FILE_BASE64 },
+  };
+
+  beforeEach(() => {
+    vi.spyOn(console, "info").mockReturnValue(undefined);
+    uploadGeneratedImageMock.mockReset();
+    uploadGeneratedImageMock.mockResolvedValue("https://blob.example/img.png");
+    isFreeUserByIdMock.mockResolvedValue(false);
+  });
+
+  afterEach(() => {
+    globalThis.AI_SDK_DEFAULT_PROVIDER = originalProvider;
+  });
+
+  const buildExecute = (
+    reserveImage = vi.fn(
+      async (): Promise<ImageReservation> => ({
+        isAllowed: true,
+        settle: vi.fn(),
+      })
+    )
+  ) => {
+    const imageTool = generateImageTool({
+      userId: "user-1",
+      chatId: "chat-1",
+      chatImages,
+      gate: { reserveImage },
+    });
+    const execute = imageTool.execute as unknown as ToolExecute;
+    return (input: Omit<Parameters<ToolExecute>[0], "modelId">) =>
+      execute(
+        { modelId: "model", ...input },
+        { toolCallId: "call-1", messages: [] }
+      );
+  };
+
+  /** The `Image N:` labels and URLs of one request, in order. */
+  const sourcesOf = (model: MockLanguageModelV4, call: number): string[] =>
+    model.doStreamCalls[call].prompt.flatMap((message) =>
+      message.role === "user"
+        ? message.content.slice(1).map((part) => {
+            if (part.type === "text") {
+              return part.text;
+            }
+            return part.data.type === "url" ? part.data.url.href : part.type;
+          })
+        : []
+    );
+
+  it("sends the chosen pictures in the order of their names", async () => {
+    // Arrange
+    const model = useModelStreaming([imagePart]);
+
+    // Act
+    const output = await buildExecute()({
+      prompt: "put them together",
+      imageRefs: ["photo-3", "photo-1"],
+    });
+
+    // Assert
+    expect(sourcesOf(model, 0)).toEqual([
+      "Image 1:",
+      "https://blob.example/3.png",
+      "Image 2:",
+      "https://blob.example/1.png",
+    ]);
+    expect(output.content).toBe(
+      "Image was generated and uploaded successfully."
+    );
+  });
+
+  it("asks to tell the user which pictures were left out", async () => {
+    // Arrange
+    const model = useModelStreaming([imagePart]);
+
+    // Act
+    const output = await buildExecute()({
+      prompt: "collage",
+      editPreviousImage: true,
+    });
+
+    // Assert
+    expect(sourcesOf(model, 0)).toHaveLength(8);
+    expect(output.content).toContain(
+      "photo-1, photo-2, photo-3, photo-4 were used and 1 left out"
+    );
+    expect(output.content).toContain("Tell the user");
+  });
+
+  it("asks neither the gate nor the model for an unknown name", async () => {
+    // Arrange
+    const model = useModelStreaming([imagePart]);
+    const reserveImage = vi.fn();
+
+    // Act
+    const output = await buildExecute(reserveImage)({
+      prompt: "merge",
+      imageRefs: ["photo-1", "photo-9"],
+    });
+
+    // Assert
+    expect(reserveImage).not.toHaveBeenCalled();
+    expect(model.doStreamCalls).toHaveLength(0);
+    expect(output.imageUrl).toBeUndefined();
+    expect(output.needsFix).toBe(true);
+    expect(output.content).toContain("no picture named photo-9");
+    expect(output.content).toContain("photo-1, photo-2");
+  });
+
+  it("can name a picture made earlier in the same turn", async () => {
+    // Arrange
+    const model = useModelStreaming([imagePart]);
+    const execute = buildExecute();
+    const first = await execute({ prompt: "a fox" });
+
+    // Act
+    await execute({ prompt: "make it night", imageRefs: [first.id] });
+
+    // Assert
+    expect(sourcesOf(model, 1)).toEqual([
+      "Image 1:",
+      "https://blob.example/img.png",
+    ]);
   });
 });
