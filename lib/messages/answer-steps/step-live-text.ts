@@ -17,8 +17,12 @@ const BOLD_MARKERS = /\*\*/g;
 const FINAL_FULL_STOP = /(?<!\.)\.$/;
 
 /** The thought's own words for the line, or null when it has none to show. */
-const getThoughtTitle = ({ text, isTitle }: ThoughtStep): string | null => {
-  if (!(isTitle || BOLD_HEADING.test(text))) {
+const getThoughtTitle = ({
+  text,
+  isTitle,
+  isTitleComplete,
+}: ThoughtStep): string | null => {
+  if (!(isTitleComplete && (isTitle || BOLD_HEADING.test(text)))) {
     return null;
   }
   const title = (
@@ -74,10 +78,27 @@ export const getStepLiveText = (step: AnswerStep): AnswerStepsMessage => {
   }
 };
 
-/** The line while the model works: the latest active step, else "Думаю…". */
+/**
+ * The line while the model works: the latest active step, else "Думаю…". While
+ * a title is still arriving, the title before it stays.
+ */
 export const getLiveText = (
   steps: readonly AnswerStep[]
 ): AnswerStepsMessage => {
-  const activeStep = steps.findLast((step) => step.status === "active");
-  return activeStep ? getStepLiveText(activeStep) : THINKING_MESSAGE;
+  const index = steps.findLastIndex((step) => step.status === "active");
+  const activeStep = steps[index];
+  if (!activeStep) {
+    return THINKING_MESSAGE;
+  }
+  const isArriving =
+    activeStep.kind === "thought" &&
+    activeStep.isTitle &&
+    !activeStep.isTitleComplete;
+  const previousStep = steps[index - 1];
+
+  return getStepLiveText(
+    isArriving && previousStep?.kind === "thought" && previousStep.isTitle
+      ? previousStep
+      : activeStep
+  );
 };

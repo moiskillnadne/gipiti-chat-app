@@ -14,6 +14,7 @@ import {
   type IntegrationFailureCode,
 } from "@/server/modules/integrations/integration-error";
 import type { TurnIntegration } from "@/server/modules/integrations/turn-integrations";
+import { INTEGRATION_BALANCE_ERROR } from "./integration-balance-error";
 import { reserveLookup, type SearchGate } from "./search-gate";
 
 /**
@@ -46,8 +47,7 @@ const CALL_LIMIT = {
 } as const;
 
 const BALANCE_REFUSAL = {
-  error:
-    "Not done: the user's balance does not cover more calls to services. Answer with what you already have and tell the user, in the language of their request, that the balance can be topped up at /account.",
+  error: INTEGRATION_BALANCE_ERROR,
 } as const;
 
 const FAILURE_TEXTS: Record<IntegrationFailureCode, string> = {

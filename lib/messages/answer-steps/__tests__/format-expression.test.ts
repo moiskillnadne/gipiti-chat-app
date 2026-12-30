@@ -9,11 +9,13 @@ describe("formatExpression", () => {
   it.each([
     ["150000 * 0.13", "150_000 × 0,13"],
     ["150000*0.13", "150_000 × 0,13"],
-    ["1000 / 4 - 2", "1_000 ÷ 4 − 2"],
+    ["10000 / 4 - 2", "10_000 ÷ 4 − 2"],
+    ["2026 - 1000", "2026 − 1000"],
+    ["pi - 3", "pi − 3"],
     ["-5 + (-3)", "−5 + (−3)"],
     ["5 - -3", "5 − −3"],
     ["2^10", "2^10"],
-    ["sqrt(16) * log10(1000)", "sqrt(16) × log10(1_000)"],
+    ["sqrt(16) * log10(1000)", "sqrt(16) × log10(1000)"],
     ["5 cm to inch", "5 cm to inch"],
     ["10 % 3", "10 % 3"],
   ])("writes %s as %s", (expression, expected) => {
@@ -30,6 +32,10 @@ describe("formatExpression", () => {
     "2 ** 10",
     "15% * 200",
     "1.2.3 + 1",
+    "100 * 2\n300 * 3",
+    "5\n-3",
+    "5 mod -3",
+    "5 to -3",
     ".5 * 2",
   ])("leaves %s unchanged when unsure", (expression) => {
     expect(formatExpression(expression)).toBe(expression);
@@ -40,6 +46,8 @@ describe("formatNumber", () => {
   it.each([
     ["-1234567.5", "−1_234_567,5"],
     ["999", "999"],
+    ["2026", "2026"],
+    ["10000", "10_000"],
     ["1e+21", "1e+21"],
     ["2 + 3i", "2 + 3i"],
   ])("writes %s as %s", (number, expected) => {

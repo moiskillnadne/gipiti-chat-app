@@ -1,4 +1,5 @@
 import { faviconUrl } from "@/lib/url";
+import { decodeDomain } from "./decode-domain";
 import type { AnswerSite } from "./types";
 
 const WWW_PREFIX = /^www\./;
@@ -23,6 +24,7 @@ export const toSite = (address: unknown): AnswerSite | null => {
     ? {
         url: String(address),
         domain: url.hostname,
+        displayDomain: decodeDomain(url.hostname),
         faviconUrl: faviconUrl(url.hostname),
       }
     : null;
@@ -31,6 +33,10 @@ export const toSite = (address: unknown): AnswerSite | null => {
 /** The domain as it is written in a sentence: without `www.`. */
 export const toShortDomain = (domain: string): string =>
   domain.replace(WWW_PREFIX, "");
+
+/** `www.xn--p1ai.ru` → `рф.ru`, for the text of a line or a row. */
+export const toSentenceDomain = (domain: string): string =>
+  decodeDomain(toShortDomain(domain));
 
 /** Equal for addresses of one page: no protocol, `www.`, hash or last slash. */
 export const normalizeAddress = (address: string): string => {

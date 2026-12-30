@@ -70,6 +70,37 @@ describe("groupSteps", () => {
     expect(items).toEqual([5, 4]);
   });
 
+  it("keeps a group's key when parallel searches end out of order", () => {
+    const running = tool("webSearch", { query: "x" });
+    const finished = searches(9);
+    const options = { isStreaming: true };
+
+    const whileRunning = groupSteps(build([running, ...finished], options));
+    const whenDone = groupSteps(
+      build(
+        [
+          { ...search("x", []), toolCallId: "first" } as typeof running,
+          ...finished,
+        ],
+        options
+      )
+    );
+
+    expect(whileRunning.map((item) => item.type)).not.toContain("group");
+    expect(whenDone).toMatchObject([
+      { type: "group", key: "group-tool-first" },
+    ]);
+  });
+
+  it("folds what came before a running search", () => {
+    const items = shape(
+      [...searches(8), tool("webSearch", { query: "x" })],
+      true
+    );
+
+    expect(items).toEqual([8, "active"]);
+  });
+
   it("keeps a group's key as it grows", () => {
     const parts = searches(10);
 

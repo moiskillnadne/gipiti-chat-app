@@ -13,7 +13,10 @@ export type AnswerOutcome = {
   message: AnswerStepsMessage;
   /** The tone of `message`. */
   tone: "normal" | "warning";
-  /** A second line, always a warning: «Не на всё хватило баланса». */
+  /**
+   * A second line, always a warning: «Не на всё хватило баланса». Set beside a
+   * headline of any tone that does not speak of the balance itself.
+   */
   warning: AnswerStepsMessage | null;
   /** False when a tap has nothing to show: one successful calculation. */
   hasDetails: boolean;
@@ -33,6 +36,13 @@ const FAILED_KEYS: Record<
   service: "outcome.serviceFailed",
   tool: "outcome.toolFailed",
 };
+
+const BALANCE_KEYS: ReadonlySet<AnswerStepsMessageKey> = new Set([
+  "outcome.noBalanceForSearch",
+  "outcome.noBalanceForPage",
+  "outcome.noBalanceForFile",
+  "outcome.noBalanceForService",
+]);
 
 const normal = (
   key: AnswerStepsMessageKey,
@@ -128,9 +138,12 @@ const getMissedHeadline = (steps: readonly AnswerStep[]): Headline | null => {
     (step) => step.kind !== "search" && step.refusalReason === "balance"
   );
   if (refused.length > 0) {
-    return refused.every((step) => step.kind === "file")
-      ? warning("outcome.noBalanceForFile")
-      : warning("outcome.noBalanceForPage");
+    if (refused.every((step) => step.kind === "file")) {
+      return warning("outcome.noBalanceForFile");
+    }
+    return refused.some((step) => step.kind === "page")
+      ? warning("outcome.noBalanceForPage")
+      : warning("outcome.noBalanceForService");
   }
   for (const step of steps) {
     if (
@@ -189,7 +202,7 @@ export const getAnswerOutcome = (
   return {
     ...headline,
     warning:
-      done.length > 0 && hasBalanceRefusal && headline.tone === "normal"
+      hasBalanceRefusal && !BALANCE_KEYS.has(headline.message.key)
         ? { key: "outcome.noBalanceForSome" }
         : null,
     hasDetails: !(

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { INTEGRATION_BALANCE_ERROR } from "@/lib/ai/tools/integration-balance-error";
 import { getAnswerOutcome } from "../answer-outcome";
 import {
   build,
@@ -123,6 +124,53 @@ describe("getAnswerOutcome", () => {
 
     expect(outcome).toMatchObject({
       message: { key: "outcome.searchedSites" },
+      warning: { key: "outcome.noBalanceForSome" },
+    });
+  });
+
+  const refusedCall = () =>
+    tool(
+      "callIntegrationTool",
+      { service: "linear" },
+      { error: INTEGRATION_BALANCE_ERROR }
+    );
+
+  it("says a service was refused for balance", () => {
+    expect(outcomeOf([refusedCall()])).toMatchObject({
+      message: { key: "outcome.noBalanceForService" },
+      warning: null,
+    });
+    expect(
+      outcomeOf([
+        tool("findIntegrationTools", { service: "linear" }, {}),
+        refusedCall(),
+      ])
+    ).toMatchObject({
+      message: { key: "outcome.serviceCalled" },
+      warning: { key: "outcome.noBalanceForSome" },
+    });
+  });
+
+  it.each([
+    [
+      "a failed search and a refused page",
+      [
+        failedSearch(),
+        tool(
+          "extractUrl",
+          { urls: ["https://a.ru/"] },
+          { error: "x", refusalReason: "balance", results: [] }
+        ),
+      ],
+    ],
+    [
+      "a failed search, a calculation and a refused file",
+      [failedSearch(), calculation("1 + 1", 2), refusedFile()],
+    ],
+  ])("keeps the balance line after %s", (_name, parts) => {
+    expect(outcomeOf(parts)).toMatchObject({
+      message: { key: "outcome.searchFailed" },
+      tone: "warning",
       warning: { key: "outcome.noBalanceForSome" },
     });
   });

@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { INTEGRATION_BALANCE_ERROR } from "@/lib/ai/tools/integration-balance-error";
+import { assignSites } from "../assign-sites";
+import { getStepLabel } from "../step-label";
 import {
   build,
   pageRead,
@@ -71,13 +74,123 @@ describe("buildAnswerSteps", () => {
     expect(step.status).toBe("unfinished");
   });
 
-  it("shows a tool left behind by a later thought as unfinished", () => {
-    const steps = build(
-      [tool("webSearch", { query: "курс" }), thought("Дальше", "streaming")],
-      { isStreaming: true }
-    );
+  it("keeps a running call active while a later thought streams", () => {
+    const parts = [
+      tool("webSearch", { query: "курс" }),
+      thought("Дальше", "streaming"),
+    ];
 
-    expect(steps.map((step) => step.status)).toEqual(["unfinished", "active"]);
+    const streaming = build(parts, { isStreaming: true });
+    const stopped = build(parts);
+
+    expect(streaming.map((step) => step.status)).toEqual(["active", "active"]);
+    expect(stopped[0].status).toBe("unfinished");
+  });
+
+  it.each([
+    ["an empty list", []],
+    ["only failures", [{ url: "https://a.ru/", success: false }]],
+  ])("fails a page read whose results are %s", (_name, results) => {
+    const [step] = build([
+      tool("extractUrl", { urls: ["https://a.ru/"] }, { results }),
+    ]);
+
+    expect(step).toMatchObject({ status: "failed", domain: "a.ru" });
+  });
+
+  it("names a read after the first page really read", () => {
+    const [step] = build([
+      tool(
+        "extractUrl",
+        { urls: ["https://a.ru/", "https://b.ru/"] },
+        {
+          results: [
+            { url: "https://b.ru/", success: true },
+            { url: "https://a.ru/", success: false },
+          ],
+        }
+      ),
+    ]);
+
+    expect(step).toMatchObject({ status: "done", domain: "b.ru" });
+  });
+
+  it.each([null, "text"])("fails a search whose output is %j", (output) => {
+    const [step] = build([tool("webSearch", { query: "курс" }, output)]);
+
+    expect(step.status).toBe("failed");
+  });
+
+  it("knows a refused service call by its error text", () => {
+    const [step] = build([
+      tool(
+        "callIntegrationTool",
+        { service: "linear" },
+        { error: INTEGRATION_BALANCE_ERROR }
+      ),
+    ]);
+
+    expect(step).toMatchObject({
+      status: "refused",
+      refusalReason: "balance",
+    });
+    expect(getStepLabel(step)).toEqual({
+      key: "row.serviceNoBalance",
+      values: { service: "Linear" },
+    });
+  });
+
+  it("gives a repeated call id its own key and keeps both sites", () => {
+    const first = search("курс", ["a.ru"]);
+    const second = {
+      ...search("ставка", ["b.ru"]),
+      toolCallId: "toolCallId" in first ? first.toolCallId : "",
+    } as typeof first;
+
+    const steps = build([first, second]);
+
+    expect(steps[1].key).toBe(`${steps[0].key}#2`);
+    expect(assignSites(steps).byStep.size).toBe(2);
+  });
+
+  it("writes a Cyrillic domain as it is read", () => {
+    const steps = build([pageRead("https://www.сайт.рф/")]);
+
+    expect(steps[0]).toMatchObject({
+      domain: "сайт.рф",
+      sites: [
+        {
+          domain: "www.xn--80aswg.xn--p1ai",
+          displayDomain: "www.сайт.рф",
+        },
+      ],
+    });
+  });
+
+  it.each([
+    ["a second line", "f(x) =\n x"],
+    ["a function's source", "function theTypedFn() { return fn; }"],
+  ])("takes no result text from %s", (_name, result) => {
+    const [step] = build([
+      tool("calculator", { expression: "f(x)=x^2" }, { result }),
+    ]);
+
+    expect(step).toMatchObject({ status: "done", result: null });
+  });
+
+  it.each([
+    ["Первое\nСравн", "streaming", [true, false]],
+    ["Первое\nСравниваю\n", "streaming", [true, true]],
+    ["Первое\nСравниваю", "done", [true, true]],
+  ])("tells which titles of %j (%s) are complete", (text, state, expected) => {
+    const steps = build([thought(text, state)], {
+      isStreaming: true,
+      areThoughtTitles: true,
+    });
+
+    expect(
+      steps.map((step) => step.kind === "thought" && step.isTitleComplete)
+    ).toEqual(expected);
   });
 
   it("marks refused and failed calls without keeping the error text", () => {

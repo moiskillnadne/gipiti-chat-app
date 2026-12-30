@@ -1,3 +1,4 @@
+import { INTEGRATION_BALANCE_ERROR } from "@/lib/ai/tools/integration-balance-error";
 import { formatToolName } from "@/lib/messages/format-tool-name";
 import {
   getLookupRefusalReason,
@@ -8,10 +9,13 @@ import { formatExpression, formatNumber } from "./format-expression";
 import { readList, readText, toRecord } from "./read-value";
 import { getServiceName } from "./service-names";
 import type { AnswerSite, AnswerStep, AnswerStepStatus } from "./types";
-import { normalizeAddress, toShortDomain, toSite } from "./web-address";
+import { normalizeAddress, toSentenceDomain, toSite } from "./web-address";
 
 const TOOL_PART_PREFIX = "tool-";
 const FILE_NUMBER = /^\d+$/;
+const LINE_BREAK = /[\r\n\u2028\u2029]/;
+/** What `String()` gives for a function, which `f(x) = x^2` evaluates to. */
+const FUNCTION_SOURCE = /^(?:async\s+)?function\b|=>/;
 
 export type BuildToolStepInput = {
   part: ChatMessage["parts"][number];
@@ -58,8 +62,23 @@ const formatResult = (result: unknown): string | null => {
   if (typeof result === "number") {
     return formatNumber(String(result));
   }
-  return readText(result);
+  const text = readText(result);
+  const isUnreadable =
+    text !== null && (LINE_BREAK.test(text) || FUNCTION_SOURCE.test(text));
+  return isUnreadable ? null : text;
 };
+
+const isServicePart = (type: string): boolean =>
+  type === "tool-findIntegrationTools" || type === "tool-callIntegrationTool";
+
+/** A service's refusal has no `refusalReason`: it is known by its text. */
+const getRefusalReason = (
+  part: ChatMessage["parts"][number],
+  output: Record<string, unknown>
+): LookupRefusalReason | null =>
+  isServicePart(part.type) && output.error === INTEGRATION_BALANCE_ERROR
+    ? "balance"
+    : getLookupRefusalReason(part);
 
 type PageStepInput = {
   base: { key: string; refusalReason: LookupRefusalReason | null };
@@ -77,21 +96,23 @@ const buildPageStep = ({
   searchedAddresses,
 }: PageStepInput): AnswerStep => {
   const firstRequested = toSite(readList(input.urls)[0]);
-  const results = readList(output.results).map(toRecord);
-  const readResults = results.filter((result) => result.success !== false);
-  // Every page of the call failed: the call read nothing.
-  const hasReadNothing = results.length > 0 && readResults.length === 0;
-  const pageStatus = status === "done" && hasReadNothing ? "failed" : status;
+  const readSites = toSites(
+    readList(output.results)
+      .map(toRecord)
+      .filter((result) => result.success !== false)
+      .map((result) => result.url)
+  );
+  // Every page failed, or the list is empty: the call read nothing.
+  const pageStatus =
+    status === "done" && readSites.length === 0 ? "failed" : status;
+  const namedSite = pageStatus === "done" ? readSites[0] : firstRequested;
 
   return {
     ...base,
     kind: "page",
     status: pageStatus,
-    domain: firstRequested ? toShortDomain(firstRequested.domain) : null,
-    sites:
-      pageStatus === "done"
-        ? toSites(readResults.map((result) => result.url))
-        : [],
+    domain: namedSite ? toSentenceDomain(namedSite.domain) : null,
+    sites: pageStatus === "done" ? readSites : [],
     isFromSearch: firstRequested
       ? searchedAddresses.has(normalizeAddress(firstRequested.url))
       : false,
@@ -116,11 +137,10 @@ export const buildToolStep = ({
     state === "input-streaming" || !("input" in part)
       ? {}
       : toRecord(part.input);
-  const output =
-    state === "output-available" && "output" in part
-      ? toRecord(part.output)
-      : {};
-  const refusalReason = getLookupRefusalReason(part);
+  const rawOutput =
+    state === "output-available" && "output" in part ? part.output : undefined;
+  const output = toRecord(rawOutput);
+  const refusalReason = getRefusalReason(part, output);
   const status = getStatus({
     state,
     output,
@@ -130,9 +150,14 @@ export const buildToolStep = ({
   const base = { key: `tool-${callId ?? index}`, status, refusalReason };
 
   switch (part.type) {
-    case "tool-webSearch":
+    case "tool-webSearch": {
+      // A result that is not an object holds nothing that was found.
+      const isBroken =
+        status === "done" &&
+        (typeof rawOutput !== "object" || rawOutput === null);
       return {
         ...base,
+        status: isBroken ? "failed" : status,
         kind: "search",
         query: readText(input.query),
         isFirstSearch,
@@ -141,6 +166,7 @@ export const buildToolStep = ({
             ? toSites(readList(output.results).map((r) => toRecord(r).url))
             : [],
       };
+    }
     case "tool-extractUrl":
       return buildPageStep({
         base,

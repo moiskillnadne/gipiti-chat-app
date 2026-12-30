@@ -75,6 +75,7 @@ describe("assignSites", () => {
       {
         url: "https://ok.ru/",
         domain: "ok.ru",
+        displayDomain: "ok.ru",
         faviconUrl: "https://www.google.com/s2/favicons?domain=ok.ru&sz=64",
       },
     ]);

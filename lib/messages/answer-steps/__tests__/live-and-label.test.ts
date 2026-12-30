@@ -83,6 +83,22 @@ describe("live text", () => {
     expect(liveText).toEqual({ key: "live.thinking" });
   });
 
+  it("never shows a title that is still arriving", () => {
+    const options = { isStreaming: true, areThoughtTitles: true };
+
+    const second = build(
+      [thought("Изучаю вопрос\nСравн", "streaming")],
+      options
+    );
+    const only = build([thought("Сравн", "streaming")], options);
+
+    expect(getLiveText(second)).toEqual({
+      key: "live.thought",
+      values: { title: "Изучаю вопрос" },
+    });
+    expect(getLiveText(only)).toEqual({ key: "live.thinking" });
+  });
+
   it("takes the latest active step, else «Думаю…»", () => {
     const active = build(
       [search("курс", []), tool("webSearch", { query: "ставка" })],

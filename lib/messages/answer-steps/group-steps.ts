@@ -65,8 +65,14 @@ export const groupSteps = (steps: readonly AnswerStep[]): ChainItem[] => {
   }
 
   const runs: { foldKey: string | null; steps: AnswerStep[] }[] = [];
+  // Parallel calls finish in any order. Steps after a running one of their kind
+  // are not folded yet: its end would change the group's first step, so its key.
+  let runningKind: AnswerStep["kind"] | null = null;
   for (const step of steps) {
-    const foldKey = getFoldKey(step);
+    if (step.kind !== runningKind) {
+      runningKind = step.status === "active" ? step.kind : null;
+    }
+    const foldKey = step.kind === runningKind ? null : getFoldKey(step);
     const lastRun = runs.at(-1);
     if (foldKey !== null && lastRun?.foldKey === foldKey) {
       lastRun.steps.push(step);

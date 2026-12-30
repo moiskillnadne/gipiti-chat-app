@@ -96,7 +96,7 @@ const getActionLabel = (
       const keys: LabelKeys = {
         done: ["row.serviceCalled", "row.serviceCalledNoName"],
         failed: ["row.serviceFailed", "row.serviceFailedNoName"],
-        refused: ["row.serviceFailed", "row.serviceFailedNoName"],
+        refused: ["row.serviceNoBalance", "row.serviceNoBalanceNoName"],
         unfinished: ["row.serviceUnfinished", "row.serviceUnfinishedNoName"],
       };
       return toLabel(keys[status], "service", step.serviceName);

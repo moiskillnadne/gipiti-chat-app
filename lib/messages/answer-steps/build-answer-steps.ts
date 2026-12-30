@@ -19,6 +19,8 @@ type ReasoningInput = {
   /** Among the message's thoughts, so the key survives new parts. */
   ordinal: number;
   isActive: boolean;
+  /** Nothing more will be added to the part. */
+  isFinished: boolean;
   areThoughtTitles: boolean;
 };
 
@@ -26,14 +28,19 @@ const buildThoughtSteps = ({
   text,
   ordinal,
   isActive,
+  isFinished,
   areThoughtTitles,
 }: ReasoningInput): ThoughtStep[] => {
+  // `text` is as received: its line breaks tell which lines are over.
+  const isLastLineOver = areThoughtTitles
+    ? text.slice(text.trimEnd().length).includes("\n")
+    : text.trimStart().includes("\n");
   const texts = areThoughtTitles
     ? text
         .split("\n")
         .map((line) => line.trim())
         .filter(Boolean)
-    : [text];
+    : [text.trim()];
 
   return texts.map((thought, line) => ({
     kind: "thought",
@@ -42,6 +49,10 @@ const buildThoughtSteps = ({
     refusalReason: null,
     text: thought,
     isTitle: areThoughtTitles,
+    isTitleComplete:
+      isFinished ||
+      isLastLineOver ||
+      (areThoughtTitles && line < texts.length - 1),
   }));
 };
 
@@ -51,26 +62,23 @@ export const buildAnswerSteps = (
   { isStreaming, areThoughtTitles }: BuildAnswerStepsOptions
 ): AnswerStep[] => {
   const steps: AnswerStep[] = [];
+  const keyCounts = new Map<string, number>();
   const searchedAddresses = new Set<string>();
   let thoughtCount = 0;
   let searchCount = 0;
-  const lastThoughtIndex = parts.findLastIndex(
-    (part) => part.type === "reasoning" && part.text.trim()
-  );
-
   for (const [index, part] of parts.entries()) {
     const isLast = index === parts.length - 1;
 
     if (part.type === "reasoning") {
-      const text = part.text.trim();
-      if (!text) {
+      if (!part.text.trim()) {
         continue;
       }
       steps.push(
         ...buildThoughtSteps({
-          text,
+          text: part.text,
           ordinal: thoughtCount,
           isActive: isStreaming && isLast && part.state !== "done",
+          isFinished: !isStreaming || part.state !== "streaming",
           areThoughtTitles,
         })
       );
@@ -82,10 +90,10 @@ export const buildAnswerSteps = (
     const step = buildToolStep({
       part,
       index,
-      // Parallel calls run together, so a later call does not end this one;
-      // a later thought does.
+      // While the message streams, a call without a result may still get one,
+      // whatever came after it. So its place in the group does not matter.
       isActive: isToolStepActive({
-        isLastInGroup: index > lastThoughtIndex,
+        isLastInGroup: true,
         toolState: state,
         isMessageStreaming: isStreaming,
       }),
@@ -101,7 +109,12 @@ export const buildAnswerSteps = (
         searchedAddresses.add(normalizeAddress(site.url));
       }
     }
-    steps.push(step);
+    // A call id may repeat between the steps of a turn; the first keeps its key.
+    const occurrence = (keyCounts.get(step.key) ?? 0) + 1;
+    keyCounts.set(step.key, occurrence);
+    steps.push(
+      occurrence > 1 ? { ...step, key: `${step.key}#${occurrence}` } : step
+    );
   }
 
   return steps;

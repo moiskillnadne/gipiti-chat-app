@@ -18,7 +18,10 @@ export type AnswerStepStatus =
 /** A web page a search found or the model read. Always an http(s) address. */
 export type AnswerSite = {
   url: string;
+  /** ASCII, for comparing and for the favicon. */
   domain: string;
+  /** As a person reads it: a Cyrillic domain is not Punycode. */
+  displayDomain: string;
   faviconUrl: string;
 };
 
@@ -35,6 +38,11 @@ export type ThoughtStep = StepBase & {
   /** One title line, or the whole reasoning part. */
   text: string;
   isTitle: boolean;
+  /**
+   * The title line will not grow: a line break follows it, or the reasoning is
+   * finished. An incomplete title is never shown in the live line.
+   */
+  isTitleComplete: boolean;
 };
 
 export type SearchStep = StepBase & {
@@ -49,7 +57,10 @@ export type SearchStep = StepBase & {
 
 export type PageStep = StepBase & {
   kind: "page";
-  /** Of the first address asked for; null until it has arrived. */
+  /**
+   * For display. A `done` step: of the first page read; else of the first
+   * address asked for, null until it has arrived.
+   */
   domain: string | null;
   /** The pages that were read. Empty unless `status` is `done`. */
   sites: AnswerSite[];

@@ -1,5 +1,18 @@
 const THOUSANDS_SPACE = "\u00a0";
 const THOUSANDS = /\B(?=(\d{3})+$)/g;
+/** Russian typography: four digits are written together, so a year is too. */
+const MIN_GROUPED_DIGITS = 5;
+const LINE_BREAK = /[\r\n\u2028\u2029]/;
+/** After these a sign may belong to the next number or not. */
+const WORD_OPERATORS: ReadonlySet<string> = new Set([
+  "mod",
+  "to",
+  "in",
+  "and",
+  "or",
+  "not",
+  "xor",
+]);
 const PLAIN_NUMBER = /^(-?)(\d+)(?:\.(\d+))?$/;
 /** A number, a name, an operator or bracket, or a run of spaces. */
 const TOKEN = /(\d+(?:\.\d+)?)|([A-Za-z_]\w*)|([+\-*/^%()])|(\s+)/y;
@@ -22,7 +35,10 @@ export const formatNumber = (text: string): string => {
     return text;
   }
   const [, minus, integer, fraction] = match;
-  const grouped = integer.replace(THOUSANDS, THOUSANDS_SPACE);
+  const grouped =
+    integer.length < MIN_GROUPED_DIGITS
+      ? integer
+      : integer.replace(THOUSANDS, THOUSANDS_SPACE);
   return `${minus ? "−" : ""}${grouped}${fraction ? `,${fraction}` : ""}`;
 };
 
@@ -66,7 +82,9 @@ const isUnaryAfter = (previous: Token | undefined): boolean =>
  * read as a decimal comma, and `1e5` is not `1 e 5`.
  */
 export const formatExpression = (expression: string): string => {
-  const tokens = tokenize(expression.trim());
+  const trimmed = expression.trim();
+  // A line break separates two expressions; on one line they would merge.
+  const tokens = LINE_BREAK.test(trimmed) ? null : tokenize(trimmed);
   if (!tokens) {
     return expression;
   }
@@ -81,8 +99,11 @@ export const formatExpression = (expression: string): string => {
     }
     const sign = OPERATOR_SIGNS[token.value];
     const isUnary = isUnaryAfter(previous);
-    // After `%` the next sign can be either, so it is left as typed.
-    if (sign && previous?.value === "%") {
+    // After `%` or a word operator the sign can be either: left as typed.
+    if (
+      sign &&
+      (previous?.value === "%" || WORD_OPERATORS.has(previous?.value ?? ""))
+    ) {
       return expression;
     }
     if (sign && !isUnary) {
