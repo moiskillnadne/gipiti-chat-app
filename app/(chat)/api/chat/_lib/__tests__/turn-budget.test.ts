@@ -356,8 +356,9 @@ describe("turn budget", () => {
       });
     });
 
-    it("lets two through on a 50 RUB balance", async () => {
-      const reservations = await reserveTen(5000);
+    it("lets two through on an 18 RUB balance", async () => {
+      // 18 RUB is $0.14: two images of $0.06, not three.
+      const reservations = await reserveTen(1800);
 
       expect(reservations.filter((item) => item.isAllowed)).toHaveLength(2);
       expect(reservations.at(-1)).toEqual({
@@ -367,10 +368,10 @@ describe("turn budget", () => {
     });
 
     it("counts a settled image by its real cost only", async () => {
-      // Arrange
+      // Arrange: 18 RUB is $0.14, room for two images of $0.06.
       let imageSpend = 0;
       const budget = buildBudget({
-        totalMinor: 5000,
+        totalMinor: 1800,
         imageSpendUsd: () => imageSpend,
       });
 
@@ -382,7 +383,12 @@ describe("turn budget", () => {
         first.settle();
       }
       const third = await budget.reserveImage();
-      imageSpend = 0.3;
+      // The other two settle at $0.10 in total, which leaves $0.04.
+      if (second.isAllowed && third.isAllowed) {
+        second.settle();
+        third.settle();
+      }
+      imageSpend = 0.1;
       const fourth = await budget.reserveImage();
 
       // Assert
@@ -650,8 +656,9 @@ describe("turn budget", () => {
     });
 
     it("refuses an image the searches before it leave no money for", async () => {
-      // Arrange: 22.04 RUB is $0.177; the image alone would fit.
-      const budget = buildBudget({ totalMinor: 2204, price: SONNET_PRICE });
+      // Arrange: 14 RUB is $0.112; the image ($0.06) alone would fit, but not
+      // after $0.07 of searches.
+      const budget = buildBudget({ totalMinor: 1400, price: SONNET_PRICE });
       await budget.planStep({
         stepNumber: 0,
         steps: [],

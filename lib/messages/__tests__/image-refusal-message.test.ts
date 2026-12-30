@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_GENERATED_IMAGES_PER_TURN } from "@/lib/billing/constants";
+import { formatEmailBonusAmount } from "@/lib/billing/email-bonus-offer";
 import { getTranslations } from "@/lib/i18n/translate";
 import { getImageRefusalMessage } from "../image-refusal-message";
 
@@ -23,6 +24,16 @@ describe("getImageRefusalMessage", () => {
     // Assert
     expect(message).toBe(
       "Не хватает баланса на картинку. Пополните баланс и попробуйте снова."
+    );
+  });
+
+  it("offers the email bonus beside the top-up", () => {
+    // Act
+    const message = getImageRefusalMessage("balance", translate, true);
+
+    // Assert
+    expect(message).toBe(
+      `Не хватает баланса на картинку. Подтвердите почту в аккаунте, и мы добавим ${formatEmailBonusAmount()} на баланс, или пополните его.`
     );
   });
 

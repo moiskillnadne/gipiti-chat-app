@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { EMAIL_BONUS_OFFER_CAUSE } from "@/lib/billing/email-bonus-offer";
 import { ChatSDKError, type ErrorCode } from "@/lib/errors";
 import { HttpResponseError } from "@/lib/http-response-error";
 import { createTranslator } from "@/lib/i18n/format";
@@ -54,6 +55,18 @@ describe("describeChatError", () => {
       status: 429,
       code: "quota_exceeded:chat",
     });
+  });
+
+  it.each([
+    [EMAIL_BONUS_OFFER_CAUSE, true],
+    [undefined, false],
+  ])("reads the email bonus offer from the cause %s", (cause, isOffered) => {
+    const view = describeChatError(
+      new ChatSDKError("quota_exceeded:chat", cause)
+    );
+
+    expect(view.isEmailBonusOffered).toBe(isOffered);
+    expect(view.kind).toBe("quota");
   });
 
   it("treats the old AI Gateway card error as an ordinary server error", () => {

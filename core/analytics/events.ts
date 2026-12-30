@@ -130,8 +130,12 @@ export const analyticsEventSchemas = {
   paywall_shown: z.strictObject({
     surface: paywallSurface,
     threshold: z.number().optional(),
+    offer: z.enum(["email_bonus"]).optional(),
   }),
-  paywall_cta_clicked: z.strictObject({ surface: paywallSurface }),
+  paywall_cta_clicked: z.strictObject({
+    surface: paywallSurface,
+    cta: z.enum(["top_up", "confirm_email"]).optional(),
+  }),
   checkout_started: z.strictObject({
     kind: checkoutKind,
     planCode: z.string().max(64).optional(),

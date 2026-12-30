@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResendVerificationActionState } from "@/app/(auth)/actions";
-import { sendVerificationCodeAndOpen } from "@/components/composer/voice/verify-email-action";
+import { sendVerificationCodeAndOpen } from "@/components/email-verification/verify-email-action";
 import { clientLog } from "@/lib/client-logger";
 
 vi.mock("@/lib/client-logger", () => ({
@@ -35,7 +35,7 @@ describe("sendVerificationCodeAndOpen", () => {
     async (status) => {
       const options = makeOptions(status);
 
-      await sendVerificationCodeAndOpen(options);
+      expect(await sendVerificationCodeAndOpen(options)).toBe("opened");
 
       expect(options.sendCode).toHaveBeenCalledWith(EMAIL);
       expect(options.openPage).toHaveBeenCalledWith(PAGE);
@@ -48,7 +48,7 @@ describe("sendVerificationCodeAndOpen", () => {
     async (status) => {
       const options = makeOptions(status);
 
-      await sendVerificationCodeAndOpen(options);
+      expect(await sendVerificationCodeAndOpen(options)).toBe("failed");
 
       expect(options.openPage).not.toHaveBeenCalled();
       expect(options.showSendError).toHaveBeenCalledOnce();
@@ -85,10 +85,12 @@ describe("sendVerificationCodeAndOpen", () => {
   it("sends once for a double click", async () => {
     const options = makeOptions();
 
-    await Promise.all([
+    const outcomes = await Promise.all([
       sendVerificationCodeAndOpen(options),
       sendVerificationCodeAndOpen(options),
     ]);
+
+    expect(outcomes).toEqual(["opened", "busy"]);
 
     expect(options.sendCode).toHaveBeenCalledOnce();
     expect(options.openPage).toHaveBeenCalledOnce();
