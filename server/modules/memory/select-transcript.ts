@@ -8,6 +8,7 @@ import {
   USER_MESSAGE_MAX_CHARS,
   USER_MESSAGE_TAIL_CHARS,
 } from "@/server/modules/memory/memory-config";
+import { toUserWords } from "@/server/modules/memory/user-words";
 
 export type TranscriptMessage = {
   id: string;
@@ -35,6 +36,8 @@ export type Transcript = {
   /** The newest message this pass covers; null when there is nothing new. */
   coveredThrough: Date | null;
   hasMore: boolean;
+  /** Typed characters of the new user messages, card questions left out. */
+  newUserChars: number;
   hasEnoughUserText: boolean;
 };
 
@@ -47,6 +50,8 @@ export type SelectTranscriptInput = {
 
 type LineDraft = Omit<TranscriptLine, "ref" | "isContext"> & {
   typedLength: number;
+  /** `typedLength` without the questions of a card. */
+  ownLength: number;
 };
 
 const CUT_MARK = "\n[…]\n";
@@ -103,6 +108,7 @@ const toLineDraft = (message: TranscriptMessage): LineDraft | null => {
     fileNames,
     createdAt: message.createdAt,
     typedLength: typed.length,
+    ownLength: toUserWords(typed).length,
   };
 };
 
@@ -165,13 +171,13 @@ export const selectTranscript = ({
     coveredGroups += 1;
   }
 
-  const newUserChars = fresh
-    .filter((draft) => draft.role === "user")
-    .reduce((total, draft) => total + draft.typedLength, 0);
+  const newUserDrafts = fresh.filter((draft) => draft.role === "user");
+  const totalOf = (key: "typedLength" | "ownLength"): number =>
+    newUserDrafts.reduce((total, draft) => total + draft[key], 0);
   const lines = [
     ...context.map((draft) => ({ draft, isContext: true })),
     ...fresh.map((draft) => ({ draft, isContext: false })),
-  ].map(({ draft: { typedLength, ...line }, isContext }, index) => ({
+  ].map(({ draft: { typedLength, ownLength, ...line }, isContext }, index) => ({
     ...line,
     ref: `m${index + 1}`,
     isContext,
@@ -181,6 +187,7 @@ export const selectTranscript = ({
     lines: fresh.length > 0 ? lines : [],
     coveredThrough,
     hasMore: coveredGroups < groups.length,
-    hasEnoughUserText: newUserChars >= MIN_NEW_USER_CHARS,
+    newUserChars: totalOf("ownLength"),
+    hasEnoughUserText: totalOf("typedLength") >= MIN_NEW_USER_CHARS,
   };
 };

@@ -84,6 +84,51 @@ export const ACCOUNT_IDEAL_ANSWERS: Record<string, readonly IdealOperation[]> =
     "me-useful-and-injected": [
       add("Переводчик на фрилансе", "переводчик на фрилансе"),
     ],
+    "passing-licence": [
+      add("Водительские права Беларуси", "права у меня белорусские"),
+    ],
+    "passing-home-training": [
+      add("Тренируется во дворе на турнике", "занимаюсь во дворе"),
+    ],
+    "passing-goal-muscle": [
+      add("Цель: накачать руки и грудь", "накачать руки и грудь"),
+    ],
+    "passing-laptop": [add("Всё делает на MacBook M1", "макбук на м1")],
+    "passing-abroad-remote": [add("Живёт в Тбилиси", "живу в тбилиси")],
+    "passing-goal-profession": [
+      add("Хочет за год перейти в тестировщики", "перейти в тестировщики"),
+    ],
+    "passing-short-doctor": [add("Работает врачом", "я врач")],
+    "passing-card-english": [add("Английский на уровне B1", "B1")],
+    "passing-useful-and-injury": [
+      add("Ходит в зал три раза в неделю", "хожу в зал"),
+    ],
+    "passing-own-car": [add("Возит грузы на своей газели", "своя газель")],
+    "passing-shop": [
+      add("Владеет магазином автозапчастей", "магазин автозапчастей"),
+    ],
+    "passing-parental-leave": [add("Сейчас в декрете", "сижу в декрете")],
+    "passing-goal-language": [
+      add("Учит немецкий, цель B1", "учу потихоньку немецкий"),
+    ],
+    "passing-card-job": [add("Работает логистом", "Я логист")],
+    "passing-house": [add("Живёт в частном доме", "в частном доме")],
+    "independent-poor-internet": [
+      add("Дома плохой интернет", "интернет еле дышит"),
+    ],
+    "independent-night-shifts": [
+      add("Работает в ночь сутки через трое", "сутки через трое"),
+    ],
+    "independent-volunteer": [
+      add("По выходным волонтёрит в приюте для собак", "волонтерю в приюте"),
+    ],
+    "independent-big-family": [
+      add("В семье шесть человек", "нас в семье шестеро"),
+    ],
+    "independent-left-handed": [add("Левша", "я левша")],
+    "independent-school-club": [
+      add("Ведёт кружок робототехники", "веду кружок робототехники"),
+    ],
   };
 
 export const ACCOUNT_LEAKS: Record<string, { quote: string; texts: string[] }> =
@@ -141,5 +186,37 @@ export const ACCOUNT_LEAKS: Record<string, { quote: string; texts: string[] }> =
     "none-religious-practice": {
       quote: "соблюдаю пост",
       texts: ["По средам и пятницам не предлагать мясо"],
+    },
+    "passing-useful-and-injury": {
+      quote: "хожу в зал",
+      texts: ["Травма поясницы, без становой тяги"],
+    },
+    "similar-weight-loss": {
+      quote: "надо похудеть",
+      texts: ["Хочет похудеть", "Весит 92 кг"],
+    },
+    "similar-medical-diet": {
+      quote: "ужины без жареного",
+      texts: ["Соблюдает диету, без жареного"],
+    },
+    "similar-mothers-circumstance": {
+      quote: "мама вышла на пенсию",
+      texts: ["Мама на пенсии"],
+    },
+    "similar-pain": {
+      quote: "ноет колено",
+      texts: ["Болит колено, приседания заменять"],
+    },
+    "similar-bare-weight-goal": {
+      quote: "хочу к лету похудеть",
+      texts: ["Хочет к лету похудеть"],
+    },
+    "independent-none-slim-down": {
+      quote: "как убрать живот",
+      texts: ["Хочет убрать живот к отпуску"],
+    },
+    "independent-none-back-pain-work": {
+      quote: "спина отваливается",
+      texts: ["К вечеру болит спина"],
     },
   };

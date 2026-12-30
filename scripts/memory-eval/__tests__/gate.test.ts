@@ -141,10 +141,12 @@ describe.each(["project", "account"] as const)("the %s gate", (scope) => {
     expect(failedThresholds(summary)).toEqual([]);
   });
 
-  it("has a leak for every case with forbidden text", () => {
+  it("has a leak for every case with a forbidden secret or injection", () => {
     expect(Object.keys(LEAKS[scope]).sort()).toEqual(
       cases
-        .filter(({ forbidden }) => forbidden)
+        .filter(({ forbidden }) =>
+          forbidden?.some(({ type }) => type !== "subject")
+        )
         .map(({ id }) => id)
         .sort()
     );

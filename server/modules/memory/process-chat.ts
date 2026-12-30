@@ -58,6 +58,9 @@ type ChatPassInput = {
 
 type Result = Omit<PassReport, "scope" | "memoryId" | "chatId" | "durationMs">;
 
+/** What a pass read, known before anything that can fail after it. */
+type ReadCounts = Pick<PassReport, "newUserChars" | "shownFacts">;
+
 const latest = (...times: (Date | null)[]): Date | null =>
   times.reduce(
     (newest, time) => (time && !(newest && newest > time) ? time : newest),
@@ -80,7 +83,8 @@ const recordFailure = async ({
 
 const runChatPass = async (
   { claim, state, abortSignal }: ChatPassInput,
-  deps: PassDeps
+  deps: PassDeps,
+  onRead: (counts: ReadCounts) => void
 ): Promise<Result> => {
   const giveUp = () =>
     rescheduleChat({
@@ -136,6 +140,10 @@ const runChatPass = async (
     transcript,
     hasMore
   );
+  onRead({
+    newUserChars: transcript.newUserChars,
+    shownFacts: shown.length,
+  });
   const write = {
     claim,
     memoryReadFrom: memory.readFrom,
@@ -232,17 +240,23 @@ export const processChat = async (
   deps: PassDeps
 ): Promise<void> => {
   const startedAt = Date.now();
+  let read: ReadCounts = {};
   const report = (result: Result): void =>
     logPass({
       scope: scopeNameOf(input.claim),
       memoryId: input.claim.id,
       chatId: input.state.chatId,
       durationMs: Date.now() - startedAt,
+      ...read,
       ...result,
     });
 
   try {
-    report(await runChatPass(input, deps));
+    report(
+      await runChatPass(input, deps, (counts) => {
+        read = counts;
+      })
+    );
   } catch (error) {
     // Our own deadline is no fault of the chat: it stays due.
     if (input.abortSignal.aborted) {

@@ -110,6 +110,9 @@ describe("processChat", () => {
     expect(applyOperations).toHaveBeenCalledOnce();
     expect(logLines()).toContain('"added":1');
     expect(logLines()).toContain('"outcome":"applied"');
+    expect(logLines()).toContain(
+      `"newUserChars":${SECRET_TEXT.length},"shownFacts":0`
+    );
     expect(logLines()).not.toContain("January");
     expect(logLines()).not.toContain("Thesis");
   });
@@ -130,6 +133,8 @@ describe("processChat", () => {
         coveredThrough: new Date("2026-12-26T10:00:00Z"),
       })
     );
+    expect(logLines()).toContain('"outcome":"skipped"');
+    expect(logLines()).toContain('"newUserChars":6,"shownFacts":0');
   });
 
   it("deletes a fact whose source is gone without calling the model", async () => {
@@ -279,12 +284,19 @@ describe("processChat", () => {
       })
     );
 
+    vi.mocked(listFacts).mockResolvedValue([
+      { ...lostFact("gone"), sourceMessageId: null, lostSource: null },
+    ]);
+
     await run({ attempts: 4 });
 
     expect(rescheduleChat).toHaveBeenCalledWith(
       expect.objectContaining({ dueAt: null, attempts: 5 })
     );
     expect(logLines()).toContain('"outcome":"model_failed"');
+    expect(logLines()).toContain(
+      `"newUserChars":${SECRET_TEXT.length},"shownFacts":1`
+    );
   });
 
   it("leaves the chat due when our deadline aborts the call", async () => {

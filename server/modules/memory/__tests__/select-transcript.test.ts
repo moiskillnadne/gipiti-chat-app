@@ -89,6 +89,7 @@ describe("selectTranscript", () => {
       lines: [],
       coveredThrough: null,
       hasMore: false,
+      newUserChars: 0,
       hasEnoughUserText: false,
     });
   });
@@ -101,6 +102,7 @@ describe("selectTranscript", () => {
     ]);
 
     // Assert
+    expect(transcript.newUserChars).toBe("спасибо, понял".length);
     expect(transcript.hasEnoughUserText).toBe(false);
     expect(transcript.coveredThrough).toEqual(at(2));
   });
@@ -181,5 +183,19 @@ describe("selectTranscript", () => {
     expect(transcript.lines).toHaveLength(9);
     expect(transcript.coveredThrough).toEqual(at(9));
     expect(transcript.hasMore).toBe(true);
+  });
+
+  it("counts a card's answers, not its questions", () => {
+    // Act
+    const transcript = select([
+      message(
+        1,
+        "**Какой у вас уровень английского?**  \nB1\n\n**Кем вы работаете?**  \nЯ логист"
+      ),
+    ]);
+
+    // Assert
+    expect(transcript.newUserChars).toBe("B1\nЯ логист".length);
+    expect(transcript.hasEnoughUserText).toBe(true);
   });
 });

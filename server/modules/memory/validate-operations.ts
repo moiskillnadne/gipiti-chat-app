@@ -13,6 +13,7 @@ import {
 import { normalizeForComparison } from "@/server/modules/memory/normalize-text";
 import type { TranscriptLine } from "@/server/modules/memory/select-transcript";
 import { findSensitiveData } from "@/server/modules/memory/sensitive-text";
+import { toUserWords } from "@/server/modules/memory/user-words";
 
 export type RejectionReason =
   | "unknown_fact"
@@ -23,6 +24,7 @@ export type RejectionReason =
   | "not_user_message"
   | "quote_too_short"
   | "quote_not_found"
+  | "quoted_question"
   | "empty_text"
   | "text_too_long"
   | "sensitive_text"
@@ -59,6 +61,9 @@ export type ValidateOperationsInput = {
 const TRAILING_PUNCTUATION = /[.!;\s]+$/;
 const QUOTE_EDGES = /^[".\s]+|[".\s]+$/g;
 const NOT_LETTERS_OR_DIGITS = /[^\p{L}\d]/gu;
+/** A dot inside a number or a name ("20.01") ends no sentence. */
+const PHRASE_BREAKS = /\n|[.!?…;]+(?=\s|$)/;
+const LETTER = /\p{L}/u;
 
 type Evidence = { messageRef: string; quote: string };
 type Source = { messageId: string } | { reason: RejectionReason };
@@ -66,6 +71,25 @@ type Source = { messageId: string } | { reason: RejectionReason };
 /** Models often wrap a quote in quote marks or end it with an ellipsis. */
 const trimQuote = (quote: string): string =>
   normalizeForComparison(quote).replace(QUOTE_EDGES, "");
+
+const toLetters = (text: string): string =>
+  normalizeForComparison(text).replace(NOT_LETTERS_OR_DIGITS, "");
+
+/**
+ * A short quote counts when it is the whole message or a whole line, or a whole
+ * phrase with a letter in it, such as "Я врач". A number cut out at a sentence
+ * end, such as a list number, is none of these.
+ */
+const isWholePhrase = (quote: string, text: string): boolean => {
+  const letters = toLetters(quote);
+  const isQuoted = (phrase: string): boolean => toLetters(phrase) === letters;
+
+  return (
+    letters.length > 0 &&
+    ([text, ...text.split("\n")].some(isQuoted) ||
+      (LETTER.test(letters) && text.split(PHRASE_BREAKS).some(isQuoted)))
+  );
+};
 
 const checkEvidence = (
   evidence: Evidence,
@@ -82,19 +106,21 @@ const checkEvidence = (
     return { reason: "not_user_message" };
   }
   const quote = trimQuote(evidence.quote);
-  const toLetters = (text: string): string =>
-    text.replace(NOT_LETTERS_OR_DIGITS, "");
-  const letterCount = toLetters(quote).length;
-  // A short quote counts when it is all the user said, such as "давай".
-  const isWholeMessage =
-    letterCount > 0 &&
-    toLetters(quote) === toLetters(normalizeForComparison(line.text));
-  if (letterCount < MIN_QUOTE_CHARS && !isWholeMessage) {
+  const userWords = toUserWords(line.text);
+  if (
+    toLetters(quote).length < MIN_QUOTE_CHARS &&
+    !isWholePhrase(quote, userWords)
+  ) {
     return { reason: "quote_too_short" };
   }
-  return normalizeForComparison(line.text).includes(quote)
-    ? { messageId: line.messageId }
-    : { reason: "quote_not_found" };
+  if (normalizeForComparison(userWords).includes(quote)) {
+    return { messageId: line.messageId };
+  }
+  return {
+    reason: normalizeForComparison(line.text).includes(quote)
+      ? "quoted_question"
+      : "quote_not_found",
+  };
 };
 
 /** Two facts with the same form say the same. */

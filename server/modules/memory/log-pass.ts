@@ -22,6 +22,10 @@ export type PassReport = {
   memoryId: string;
   chatId: string | null;
   outcome: PassOutcome;
+  /** Typed characters of the new user messages the pass read. */
+  newUserChars?: number;
+  /** Stored facts the model was, or would have been, shown. */
+  shownFacts?: number;
   added?: number;
   updated?: number;
   removed?: number;
