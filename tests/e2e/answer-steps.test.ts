@@ -5,7 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { genSaltSync, hashSync } from "bcrypt-ts";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -219,9 +219,27 @@ test.afterEach(async () => {
   await withDatabase((db) => db.delete(user).where(eq(user.email, email)));
 });
 
+/**
+ * The server draws the whole chat, so what is on screen proves no hydration and
+ * a click could be lost. The votes are asked for by the browser only.
+ */
 const openChat = async (page: Page): Promise<void> => {
+  const votesRead = page.waitForResponse((response) =>
+    response.url().includes(`/chats/${chatId}/votes`)
+  );
   await page.goto(`/chat/${chatId}`);
+  await votesRead;
   await expect(page.getByTestId("message-upvote").last()).toBeVisible();
+};
+
+/**
+ * The answer to the message just sent, once it is there: until then `last()`
+ * is the old one of the seeded chat.
+ */
+const newAnswer = async (page: Page): Promise<Locator> => {
+  const answers = page.getByTestId("message-assistant");
+  await expect(answers).toHaveCount(2);
+  return answers.nth(1);
 };
 
 const send = async (page: Page, text: string): Promise<void> => {
@@ -317,7 +335,6 @@ test.describe("with the flag on", () => {
   }) => {
     await openChat(page);
     await send(page, "Ещё раз");
-    const answer = page.getByTestId("message-assistant").last();
     const loading = page.getByTestId("message-assistant-loading");
 
     await expect(loading.getByTestId("answer-steps-line")).toContainText(
@@ -333,6 +350,7 @@ test.describe("with the flag on", () => {
       { type: "start-step" },
       ...textChunks("first", "Сейчас поищу.")
     );
+    const answer = await newAnswer(page);
     const written = answer.getByTestId("message-content");
     await expect(written).toContainText("Сейчас поищу.");
     await expect(loading).toHaveCount(0);
@@ -403,7 +421,7 @@ test.describe("with the flag on", () => {
       ...textChunks("only", "Здравствуйте.")
     );
 
-    const answer = page.getByTestId("message-assistant").last();
+    const answer = await newAnswer(page);
     await expect(answer).toContainText("Здравствуйте.");
     await expect(answer.getByTestId("answer-steps")).toHaveCount(0);
   });
@@ -411,7 +429,7 @@ test.describe("with the flag on", () => {
   const startAnswer = async (
     page: Page,
     ...chunks: object[]
-  ): Promise<void> => {
+  ): Promise<Locator> => {
     await send(page, "Ещё раз");
     await push(
       page,
@@ -419,6 +437,7 @@ test.describe("with the flag on", () => {
       { type: "start-step" },
       ...chunks
     );
+    return newAnswer(page);
   };
 
   const endStream = (page: Page): Promise<void> =>
@@ -428,8 +447,7 @@ test.describe("with the flag on", () => {
     page,
   }) => {
     await openChat(page);
-    await startAnswer(page, searchInput("call-1", "курс евро"));
-    const answer = page.getByTestId("message-assistant").last();
+    const answer = await startAnswer(page, searchInput("call-1", "курс евро"));
     const line = answer.getByTestId("answer-steps-line");
     await answer.getByTestId("answer-steps-trigger").click();
     const stepsWindow = page.getByTestId("answer-steps-window");
@@ -445,7 +463,7 @@ test.describe("with the flag on", () => {
 
   test("leads back to the current step after a scroll up", async ({ page }) => {
     await openChat(page);
-    await startAnswer(
+    const answer = await startAnswer(
       page,
       { type: "reasoning-start", id: "r" },
       {
@@ -456,7 +474,6 @@ test.describe("with the flag on", () => {
       { type: "reasoning-end", id: "r" },
       searchInput("call-1", "курс евро")
     );
-    const answer = page.getByTestId("message-assistant").last();
     await answer.getByTestId("answer-steps-trigger").click();
     const stepsWindow = page.getByTestId("answer-steps-window");
     const toCurrent = stepsWindow.getByRole("button", {
@@ -481,14 +498,12 @@ test.describe("with the flag on", () => {
         { intervals: [500] }
       )
       .toBe(0);
-    await scroller.hover();
-    await page.mouse.wheel(0, -5000);
-    await expect
-      .poll(() => scroller.evaluate((element) => element.scrollTop))
-      .toBe(0);
-    // The browser animates a wheel scroll, and goes on for a moment after the
-    // top: a programmatic scroll started meanwhile would be overridden.
-    await page.waitForTimeout(1500);
+    // Set rather than wheeled: the browser animates a wheel scroll past the
+    // top, and that would override the button's own scroll.
+    await scroller.evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await expect(toCurrent).toBeVisible();
     await toCurrent.click();
 
     await expect(toCurrent).toHaveCount(0);
@@ -578,7 +593,7 @@ test.describe("with the flag on", () => {
 
   test("warns of a search that did not work", async ({ page }) => {
     await openChat(page);
-    await startAnswer(page, searchInput("call-1", "курс евро"), {
+    const answer = await startAnswer(page, searchInput("call-1", "курс евро"), {
       type: "tool-output-available",
       toolCallId: "call-1",
       output: { error: "search failed" },
@@ -586,22 +601,15 @@ test.describe("with the flag on", () => {
     await push(page, ...textChunks("last", ANSWER));
     await endStream(page);
 
-    const line = page
-      .getByTestId("message-assistant")
-      .last()
-      .getByTestId("answer-steps-line");
+    const line = answer.getByTestId("answer-steps-line");
     await expect(line).toContainText("Не удалось поискать в интернете");
     await expect(line).toHaveClass(WARNING_CLASS_REGEX);
   });
 
   test("does not call a failed answer ready", async ({ page }) => {
     await openChat(page);
-    await startAnswer(page, searchInput("call-1", "курс евро"));
-    await page
-      .getByTestId("message-assistant")
-      .last()
-      .getByTestId("answer-steps-trigger")
-      .click();
+    const answer = await startAnswer(page, searchInput("call-1", "курс евро"));
+    await answer.getByTestId("answer-steps-trigger").click();
     const stepsWindow = page.getByTestId("answer-steps-window");
     await expect(stepsWindow).toBeVisible();
 
@@ -619,13 +627,12 @@ test.describe("with the flag on", () => {
     page,
   }) => {
     await openChat(page);
-    await startAnswer(page, {
+    const answer = await startAnswer(page, {
       type: "tool-input-available",
       toolCallId: "call-calc",
       toolName: "calculator",
       input: { expression: "2+2" },
     });
-    const answer = page.getByTestId("message-assistant").last();
     const trigger = answer.getByTestId("answer-steps-trigger");
     await trigger.click();
     await push(page, {
