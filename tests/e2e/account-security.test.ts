@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import { expect, type Page, test } from "@playwright/test";
+import {
+  request as apiRequest,
+  expect,
+  type Page,
+  test,
+} from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { encryptOverrides } from "flags";
 import { apiKey, chat } from "@/server/db/schema";
@@ -85,6 +90,35 @@ const expectSignedIn = async (page: Page): Promise<void> => {
     page.getByRole("heading", { name: "Вход и данные" })
   ).toBeVisible();
 };
+
+type LateRequest = {
+  description: string;
+  path: string;
+  /** When the server handles the request; its answer always arrives last. */
+  handled: "before the change" | "after the change";
+};
+
+/**
+ * Requests that left with the cookie of before a password change and are
+ * answered after the browser got its new one.
+ */
+const LATE_REQUESTS: LateRequest[] = [
+  {
+    description: "a session read the server handled after the change",
+    path: "/api/auth/session",
+    handled: "after the change",
+  },
+  {
+    description: "a session read the server handled before the change",
+    path: "/api/auth/session",
+    handled: "before the change",
+  },
+  {
+    description: "a page request the server handled after the change",
+    path: "/account",
+    handled: "after the change",
+  },
+];
 
 test.describe("Account security", () => {
   let email = "";
@@ -222,6 +256,55 @@ test.describe("Account security", () => {
     await expect(otherPage).toHaveURL(CHAT_URL_REGEX);
     await otherContext.close();
   });
+
+  for (const { description, path, handled } of LATE_REQUESTS) {
+    test(`stays signed in when ${description} is answered last`, async ({
+      page,
+      baseURL,
+    }) => {
+      await seed();
+      await openSecurity(page, email);
+      // The page's own reads must be over, or one of them could be the last.
+      await page.waitForLoadState("networkidle");
+      const oldCookies = await page.context().cookies();
+      const cookie = oldCookies
+        .map(({ name, value }) => `${name}=${value}`)
+        .join("; ");
+      // A cookie jar of its own, so that only the late answer reaches the page.
+      const server = await apiRequest.newContext({ baseURL });
+      const handleRequest = async () =>
+        await server.get(path, { headers: { cookie }, maxRedirects: 0 });
+      const earlyAnswer =
+        handled === "before the change" ? await handleRequest() : null;
+      const { promise: change, resolve: markChanged } =
+        Promise.withResolvers<void>();
+      const lateUrl = `${path}?late`;
+      await page.route(`**${lateUrl}`, async (route) => {
+        await change;
+        await route.fulfill({
+          response: earlyAnswer ?? (await handleRequest()),
+        });
+      });
+      const lateAnswer = page.evaluate(async (url) => {
+        await fetch(url, { redirect: "manual" });
+      }, lateUrl);
+
+      await openPasswordDialog(page);
+      await fillPasswords(page, SEED_PASSWORD, NEW_PASSWORD);
+      await expect(page.getByText("Пароль изменён")).toBeVisible();
+      markChanged();
+      await lateAnswer;
+
+      await expectSignedIn(page);
+      // The session of before the change has ended all the same.
+      const refusal = await server.get(SECURITY_PATH, {
+        headers: { cookie },
+        maxRedirects: 0,
+      });
+      expect(refusal.headers().location).toMatch(LOGIN_URL_REGEX);
+      await server.dispose();
+    });
+  }
 
   test("logs out everywhere and revokes the API keys", async ({
     page,
@@ -382,8 +465,15 @@ test.describe("Account security", () => {
     await (await firstRead).finished();
     await page.waitForLoadState("networkidle");
 
-    // The first read reaches the server while signed in, and its answer, with
-    // the Set-Cookie, is held until the sign-out has been answered.
+    // The first read reaches the server while signed in, and its answer is held
+    // until the sign-out has been answered. It sets the session cookie, as the
+    // read that renews a cookie over a day old does.
+    const cookies = await page.context().cookies();
+    const session = cookies.find(({ name }) => name.includes("session-token"));
+    if (!session) {
+      throw new Error("The signed-in page has no session cookie");
+    }
+    const renewal = `${session.name}=${session.value}; Path=/; HttpOnly; SameSite=Lax`;
     let deliverStaleRead: (() => Promise<void>) | null = null;
     const { promise: delivery, resolve: staleReadDelivered } =
       Promise.withResolvers<void>();
@@ -397,7 +487,10 @@ test.describe("Account security", () => {
       hasHeldRead = true;
       const response = await route.fetch();
       deliverStaleRead = async () => {
-        await route.fulfill({ response });
+        await route.fulfill({
+          response,
+          headers: { ...response.headers(), "set-cookie": renewal },
+        });
         staleReadDelivered();
       };
     });
