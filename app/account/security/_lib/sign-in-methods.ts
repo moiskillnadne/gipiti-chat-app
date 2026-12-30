@@ -36,22 +36,26 @@ export type MethodsView = {
   note: MethodsNote;
 };
 
-const buildNote = (services: ServiceRowView[]): MethodsNote => {
-  const last = services.find((service) => service.isLastMethod);
-  const addable = services.find((service) => !service.isConnected);
-
-  if (last) {
-    return {
-      kind: "last",
-      provider: last.provider,
-      other: addable?.provider ?? null,
-    };
+/** By the number of ways in, not by what is still left to connect. */
+const buildNote = (services: ServiceRowView[], waysIn: number): MethodsNote => {
+  if (services.length === 0) {
+    return null;
   }
-  if (addable) {
+  if (waysIn >= 2) {
+    return { kind: "several" };
+  }
+
+  const last = services.find((service) => service.isLastMethod);
+  if (!last) {
     return { kind: "add" };
   }
+  const addable = services.find((service) => !service.isConnected);
 
-  return services.length > 0 ? { kind: "several" } : null;
+  return {
+    kind: "last",
+    provider: last.provider,
+    other: addable?.provider ?? null,
+  };
 };
 
 /**
@@ -85,7 +89,7 @@ export const buildMethodsView = (methods: SignInMethodsDto): MethodsView => {
     isShown: !methods.hasPassword || services.length > 0,
     hasPassword: methods.hasPassword,
     services,
-    note: buildNote(services),
+    note: buildNote(services, waysIn),
   };
 };
 
