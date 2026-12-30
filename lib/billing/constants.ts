@@ -115,9 +115,10 @@ export const REFERRAL_MONTHLY_FRIEND_LIMIT = 20;
 // Images the in-chat `generateImage` tool may make in one text turn.
 export const MAX_GENERATED_IMAGES_PER_TURN = 4;
 
-// What one such image is assumed to cost the provider before it is made (the
-// gateway catalog says $0.134 for a 1K or 2K image).
-export const CHAT_IMAGE_COST_ESTIMATE_USD = 0.15;
+// What one such image is assumed to cost the provider before it is made. The
+// gateway catalog says $0.0336 for a 1K image plus tokens, and $0.041-0.046
+// was measured on 2026-12-29; the rest is headroom.
+export const CHAT_IMAGE_COST_ESTIMATE_USD = 0.06;
 
 // A text step's output is never capped below this, however little money is
 // left: a shorter cap would cut the answer off with nothing useful in it.

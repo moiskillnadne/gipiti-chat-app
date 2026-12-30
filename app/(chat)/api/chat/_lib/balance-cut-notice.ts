@@ -1,5 +1,7 @@
 import type { UIMessageChunk } from "ai";
+import { formatEmailBonusAmount } from "@/lib/billing/email-bonus-offer";
 import { getTranslations } from "@/lib/i18n/translate";
+import { canGetEmailBonus } from "@/server/modules/billing/can-get-email-bonus";
 
 const NOTICE_PART_ID = "balance-cut-notice";
 
@@ -12,15 +14,26 @@ export const isCutByBalance = (
   wasLastStepBalanceCapped: boolean
 ): boolean => finishReason === "length" && wasLastStepBalanceCapped;
 
+const buildNoticeText = async (userId: string): Promise<string> => {
+  const t = await getTranslations("chat");
+  return (await canGetEmailBonus(userId))
+    ? t("errors.answerCutByBalanceEmailBonusAssistant", {
+        amount: formatEmailBonusAmount(),
+      })
+    : t("errors.answerCutByBalanceAssistant");
+};
+
 /**
  * A step whose output the balance capped ends in mid-sentence, or with no text
  * at all. Say so: add a text part of its own before the stream's `finish`. It
  * is done in the stream, not with `writer.write` in `onEnd`, which can run
- * before the model's last text has passed through.
+ * before the model's last text has passed through. The email bonus is looked up
+ * only when the notice is really written.
  */
 export const appendBalanceCutNotice = (
   stream: ReadableStream<UIMessageChunk>,
-  wasLastStepBalanceCapped: () => boolean
+  wasLastStepBalanceCapped: () => boolean,
+  userId: string
 ): ReadableStream<UIMessageChunk> =>
   stream.pipeThrough(
     new TransformStream<UIMessageChunk, UIMessageChunk>({
@@ -29,12 +42,12 @@ export const appendBalanceCutNotice = (
           chunk.type === "finish" &&
           isCutByBalance(chunk.finishReason, wasLastStepBalanceCapped())
         ) {
-          const t = await getTranslations("chat");
+          const text = await buildNoticeText(userId);
           controller.enqueue({ type: "text-start", id: NOTICE_PART_ID });
           controller.enqueue({
             type: "text-delta",
             id: NOTICE_PART_ID,
-            delta: t("errors.answerCutByBalanceAssistant"),
+            delta: text,
           });
           controller.enqueue({ type: "text-end", id: NOTICE_PART_ID });
         }

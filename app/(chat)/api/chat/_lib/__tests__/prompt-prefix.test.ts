@@ -51,6 +51,7 @@ vi.mock(
   () => ({ readProjectFileContent: vi.fn() })
 );
 
+import { listChatImages } from "@/lib/ai/chat-images";
 import { DEFAULT_CHAT_MODEL } from "@/lib/ai/models";
 import { pptxTextCache } from "@/lib/ai/pptx-extract";
 import {
@@ -83,6 +84,7 @@ import { buildTurnHistory } from "../turn-history";
 // the gateway's own markers and the provider options are not built.
 
 const MODEL_ID = DEFAULT_CHAT_MODEL;
+const PHOTO_LABEL_PATTERN = /^\[(photo-\d+)\]$/;
 const CHAT_ID = "chat-1";
 const REQUEST_HINTS = {
   city: "Moscow",
@@ -118,7 +120,7 @@ const buildTools = (fileProjectId?: string, canAskQuestions?: boolean) =>
       fileProjectId,
       canAskQuestions,
     },
-    undefined
+    []
   ) ?? {};
 
 const describeTools = async (): Promise<unknown[]> =>
@@ -641,5 +643,193 @@ describe("prompt prefix of a chat with a question card", () => {
       "readProjectFile",
     ]);
     expect(Object.keys(buildTools(undefined, false))).toEqual(names);
+  });
+});
+
+describe("prompt prefix of a chat with pictures", () => {
+  const photo = (name: string): ChatMessage["parts"][number] => ({
+    type: "file",
+    mediaType: "image/png",
+    url: `https://store.public.blob.vercel-storage.com/${name}.png`,
+  });
+  const question: ChatMessage = {
+    id: "u1",
+    role: "user",
+    parts: [photo("a"), photo("b"), { type: "text", text: "Соедини нас" }],
+  };
+  const drawn: ChatMessage = {
+    id: "a1",
+    role: "assistant",
+    parts: [
+      {
+        type: "tool-generateImage",
+        toolCallId: "call-1",
+        state: "output-available",
+        input: {
+          prompt: "both",
+          imageRefs: ["photo-1", "photo-2"],
+        },
+        output: {
+          id: "gen-1",
+          imageUrl: "https://store.public.blob.vercel-storage.com/g.png",
+          content: "Image was generated and uploaded successfully.",
+        },
+      },
+      { type: "text", text: "Готово" },
+    ],
+  };
+  const followUp: ChatMessage = {
+    id: "u2",
+    role: "user",
+    parts: [photo("c"), { type: "text", text: "Добавь и его" }],
+  };
+
+  it("keeps turn N a prefix of turn N+1 with labelled photos", async () => {
+    // Act
+    const turnOne = await buildFirstRequest([question]);
+    const turnTwo = await buildFirstRequest([question, drawn, followUp]);
+    const turnThree = await buildFirstRequest([
+      question,
+      drawn,
+      followUp,
+      assistantMessage("a2", "Добавил"),
+      userMessage("u3", "Ярче"),
+    ]);
+
+    // Assert
+    const replayed = JSON.stringify(turnThree.messages);
+    expect(replayed).toContain("[photo-1]");
+    expect(replayed).toContain("[photo-3]");
+    for (const [earlier, later] of [
+      [turnOne, turnTwo],
+      [turnTwo, turnThree],
+    ]) {
+      earlier.messages.forEach((message, index) => {
+        expect(JSON.stringify(later.messages[index])).toBe(
+          JSON.stringify(message)
+        );
+      });
+    }
+  });
+
+  it("gives the tools the same bytes whatever pictures the chat has", async () => {
+    // Arrange
+    const describeImageTool = async (messages: ChatMessage[]) => {
+      const tool = buildChatTools(
+        {
+          model: MODEL_ID,
+          session: { user: { id: "user-1" }, expires: "" } as Session,
+          chatId: CHAT_ID,
+          userId: "user-1",
+          imageUsageAccumulator: createImageUsageAccumulator(),
+          webSearchEnabled: true,
+        },
+        listChatImages(messages)
+      )?.generateImage as Tool;
+      return JSON.stringify([
+        tool.description,
+        await asSchema(tool.inputSchema).jsonSchema,
+      ]);
+    };
+
+    // Act
+    const [empty, full] = await Promise.all([
+      describeImageTool([]),
+      describeImageTool([question, drawn, followUp]),
+    ]);
+
+    // Assert
+    expect(full).toBe(empty);
+  });
+
+  it("labels each photo with the name the image list gives its URL", async () => {
+    // Arrange: URLs outside the Blob store are never downloaded.
+    const file = (url: string, mediaType = "image/png") =>
+      ({ type: "file", mediaType, url }) as ChatMessage["parts"][number];
+    const history = sanitizeHistory([
+      {
+        id: "u1",
+        role: "user",
+        parts: [
+          file("not a url"),
+          file("https://example.test/doc.pdf", "application/pdf"),
+          file("https://example.test/a.png"),
+        ],
+      },
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          { type: "text", text: "Начал" },
+          { type: "data-interrupted", data: { reason: "user" } },
+        ] as ChatMessage["parts"],
+      },
+      userMessage("u2", "Нарисуй"),
+      drawn,
+      {
+        id: "u3",
+        role: "user",
+        parts: [
+          file("https://example.test/b.png"),
+          file("https://example.test/c.png"),
+        ],
+      },
+    ]);
+
+    // Act
+    const messages = await buildModelMessages({
+      uiMessages: history,
+      model: MODEL_ID,
+      chatId: CHAT_ID,
+      requestHints: REQUEST_HINTS,
+      projectContext: null,
+    });
+    const labelled = messages.flatMap(({ role, content }) => {
+      if (role !== "user" || typeof content === "string") {
+        return [];
+      }
+      return content.flatMap((part, index) => {
+        const name =
+          part.type === "text"
+            ? PHOTO_LABEL_PATTERN.exec(part.text)?.[1]
+            : null;
+        if (!name) {
+          return [];
+        }
+        const next = content[index + 1];
+        const data = next?.type === "file" ? next.data : null;
+        const url =
+          typeof data === "object" && data !== null && "url" in data
+            ? data.url
+            : data;
+        return [{ name, url: String(url) }];
+      });
+    });
+
+    // Assert
+    const images = listChatImages(history);
+    expect(labelled.map(({ name }) => name)).toEqual([
+      "photo-2",
+      "photo-3",
+      "photo-4",
+    ]);
+    for (const { name, url } of labelled) {
+      expect(images.find((image) => image.name === name)?.url).toBe(url);
+    }
+  });
+
+  it("adds no labels for a model without tools", async () => {
+    // Act
+    const messages = await buildModelMessages({
+      uiMessages: [question],
+      model: "sonar",
+      chatId: CHAT_ID,
+      requestHints: REQUEST_HINTS,
+      projectContext: null,
+    });
+
+    // Assert
+    expect(JSON.stringify(messages)).toContain("a.png");
+    expect(JSON.stringify(messages)).not.toContain("[photo-");
   });
 });

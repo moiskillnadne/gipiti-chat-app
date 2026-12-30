@@ -5,6 +5,7 @@ import {
   isChatSdkCodeRetryable,
   pickLocalizedServerMessage,
 } from "@/components/chat-error-messages";
+import { EMAIL_BONUS_OFFER_CAUSE } from "@/lib/billing/email-bonus-offer";
 import { isStreamErrorCode } from "@/lib/chat/stream-error-codes";
 import { ChatSDKError } from "@/lib/errors";
 import { HttpResponseError } from "@/lib/http-response-error";
@@ -47,6 +48,8 @@ export type ChatErrorView = {
   serverMessage: string | null;
   /** Sending the same turn again can help. */
   isRetryable: boolean;
+  /** A quota refusal of an account that can get the email bonus. */
+  isEmailBonusOffered: boolean;
   logContext: ChatErrorLogContext;
 };
 
@@ -68,6 +71,7 @@ type ViewOverrides = {
   messageKey?: string | null;
   serverMessage?: string | null;
   isRetryable?: boolean;
+  isEmailBonusOffered?: boolean;
 };
 
 const buildView = (
@@ -82,6 +86,7 @@ const buildView = (
       : overrides.messageKey,
   serverMessage: overrides.serverMessage ?? null,
   isRetryable: overrides.isRetryable ?? !NON_RETRYABLE_KINDS.has(kind),
+  isEmailBonusOffered: overrides.isEmailBonusOffered ?? false,
   logContext: { kind, ...logExtras },
 });
 
@@ -109,7 +114,10 @@ export const describeChatError = (
     const logExtras = { status: error.statusCode, code };
 
     if (error.type === "quota_exceeded") {
-      return buildView("quota", logExtras, { messageKey: null });
+      return buildView("quota", logExtras, {
+        messageKey: null,
+        isEmailBonusOffered: error.cause === EMAIL_BONUS_OFFER_CAUSE,
+      });
     }
     if (error.type === "offline") {
       return buildView("network", logExtras);

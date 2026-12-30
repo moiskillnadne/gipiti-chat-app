@@ -15,6 +15,9 @@ const { modelHolder } = vi.hoisted(() => ({
   modelHolder: { current: undefined as MockLanguageModelV4 | undefined },
 }));
 
+vi.mock("@/server/modules/billing/can-get-email-bonus", () => ({
+  canGetEmailBonus: vi.fn(async () => false),
+}));
 vi.mock("@/server/modules/integrations/find-tools", () => ({
   findTools: vi.fn(),
 }));
