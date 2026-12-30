@@ -96,6 +96,23 @@ describe("updateUserPassword against a real database", () => {
     expect(await getUserTokenVersion(userId)).toBe(1);
   });
 
+  it("leaves a pending reset token on a plain change by the owner", async () => {
+    // Arrange
+    const userId = await seedUser();
+
+    // Act
+    await updateUserPassword({
+      userId,
+      hashedPassword: NEW_HASH,
+      shouldKeepApiKeys: true,
+    });
+
+    // Assert
+    const stored = await readUser(userId);
+    expect(stored.resetPasswordToken).toBe(RESET_TOKEN_HASH);
+    expect(stored.resetPasswordTokenExpiry).not.toBeNull();
+  });
+
   it("raises the version again on the next change", async () => {
     // Arrange
     const userId = await seedUser();

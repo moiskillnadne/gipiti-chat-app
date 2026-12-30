@@ -24,7 +24,8 @@ export default defineConfig({
     fileParallelism: false,
     // next-auth imports `next/server` without the extension, which Node ESM
     // refuses; Vite resolves it. Needed by tests that load the v1 router.
-    server: { deps: { inline: ["next-auth"] } },
+    // `flags` does the same, and sign-up reads the `isSignupEnabled` flag.
+    server: { deps: { inline: ["next-auth", "flags"] } },
     env: {
       // `server/db/connection.ts` reads POSTGRES_URL once, at import.
       POSTGRES_URL: testDatabase.connectionString,

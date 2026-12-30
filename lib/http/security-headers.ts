@@ -64,8 +64,12 @@ export const SECURITY_HEADER_RULES: HeaderRule[] = [
       { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY },
     ],
   },
-  // The address of this one holds a one-time code. A later rule wins, and the
-  // one above would otherwise replace what the route itself sets.
+  // The addresses of these hold one-time codes. A later rule wins, and the
+  // first one would otherwise replace what the routes themselves set.
+  {
+    source: "/api/sign-in/:provider/:step(start|callback)",
+    headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+  },
   {
     source: "/api/integrations/callback",
     headers: [{ key: "Referrer-Policy", value: "no-referrer" }],

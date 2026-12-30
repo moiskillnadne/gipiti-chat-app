@@ -1,4 +1,5 @@
 import type { UtmData } from "@/lib/utm/constants";
+import type { User } from "@/server/db/schema";
 import { isSignupEnabled } from "@/server/flags";
 import { TRUSTED_PROXY_IPS, toRateLimitIpKey } from "@/server/http/client-ip";
 import { checkRegisterRateLimit } from "@/server/http/rate-limit";
@@ -11,6 +12,8 @@ import type { RegistrationGeo } from "@/server/modules/auth/registration-geo";
 import type { SignupSignals } from "@/server/modules/auth/signup-bonus-policy";
 import { recordReferral } from "@/server/modules/referrals/record-referral";
 import {
+  type AccountCreationHooks,
+  createExternalUser,
   createUser,
   createUserWithDeferredWelcomeGrant,
   DuplicateEmailError,
@@ -104,31 +107,31 @@ const recordReferralSafely = async (
   }
 };
 
+type SignupDetails = Omit<RegisterUserInput, "password" | "signupPlatform">;
+
+type SignupRefusal =
+  | { status: "signup_disabled" }
+  | { status: "weak_password" }
+  | { status: "rate_limited" }
+  | { status: "limiter_unavailable" }
+  | { status: "disposable_email" }
+  | { status: "user_exists" };
+
 /**
- * Creates an account. The checks run in this order: the sign-up flag, the
- * password rule, the per-address limit, the throwaway-mailbox list, an
- * existing account.
- *
- * @throws whatever `createUser` throws, except a lost race for the email,
- * which is reported as `user_exists`
+ * The checks of every sign-up, in this order: the sign-up flag, the password
+ * rule (null: an account without one), the per-address limit, the
+ * throwaway-mailbox list, an existing account. Null when the sign-up may go on.
  */
-export const registerUser = async ({
-  email,
-  password,
-  ip,
-  utm,
-  geo,
-  deviceId = null,
-  anonymousId = null,
-  signupPlatform,
-  referralCode = null,
-}: RegisterUserInput): Promise<RegisterUserResult> => {
+const refuseSignup = async (
+  { email, ip }: Pick<RegisterUserInput, "email" | "ip">,
+  password: string | null
+): Promise<SignupRefusal | null> => {
   // Sign-up can be switched off remotely.
   if (!(await isSignupEnabled())) {
     return { status: "signup_disabled" };
   }
 
-  if (!isAcceptablePassword(password)) {
+  if (password !== null && !isAcceptablePassword(password)) {
     return { status: "weak_password" };
   }
 
@@ -145,27 +148,28 @@ export const registerUser = async ({
   }
 
   const existingUser = await getUserByEmail(email);
-  if (existingUser) {
-    return { status: "user_exists" };
-  }
 
-  const signals = {
-    ...buildSignupSignals(ip, deviceId),
-    ...(anonymousId !== null && { anonymousId }),
-  };
+  return existingUser ? { status: "user_exists" } : null;
+};
 
+const collectSignals = ({
+  ip,
+  deviceId = null,
+  anonymousId = null,
+}: SignupDetails): SignupSignals => ({
+  ...buildSignupSignals(ip, deviceId),
+  ...(anonymousId !== null && { anonymousId }),
+});
+
+/** Writes the account with `create` and records who invited it. */
+const createRegisteredAccount = async (
+  create: () => Promise<User>,
+  referralCode: string | null
+): Promise<
+  { status: "registered"; account: Account } | { status: "user_exists" }
+> => {
   try {
-    const user =
-      signupPlatform === undefined
-        ? await createUser(email, password, utm, geo, signals)
-        : await createUserWithDeferredWelcomeGrant({
-            email,
-            password,
-            utmData: utm,
-            registrationGeo: geo,
-            signupPlatform,
-            signals,
-          });
+    const user = await create();
 
     if (referralCode !== null) {
       await recordReferralSafely(user.id, referralCode);
@@ -181,4 +185,95 @@ export const registerUser = async ({
 
     throw error;
   }
+};
+
+/**
+ * Creates an account with a password; see `refuseSignup` for the checks.
+ *
+ * @throws whatever `createUser` throws, except a lost race for the email,
+ * which is reported as `user_exists`
+ */
+export const registerUser = async (
+  input: RegisterUserInput
+): Promise<RegisterUserResult> => {
+  const {
+    email,
+    password,
+    utm,
+    geo,
+    signupPlatform,
+    referralCode = null,
+  } = input;
+  const refusal = await refuseSignup(input, password);
+  if (refusal) {
+    return refusal;
+  }
+
+  const signals = collectSignals(input);
+
+  return await createRegisteredAccount(
+    () =>
+      signupPlatform === undefined
+        ? createUser(email, password, utm, geo, signals)
+        : createUserWithDeferredWelcomeGrant({
+            email,
+            password,
+            utmData: utm,
+            registrationGeo: geo,
+            signupPlatform,
+            signals,
+          }),
+    referralCode
+  );
+};
+
+export type RegisterExternalUserInput = SignupDetails & {
+  /** True when the person entered our code from a letter to this address. */
+  isEmailVerified: boolean;
+  /** Write the identity together with the account. */
+  hooks: AccountCreationHooks;
+};
+
+export type RegisterExternalUserResult = Exclude<
+  RegisterUserResult,
+  { status: "weak_password" }
+>;
+
+/**
+ * Creates an account without a password, for a sign-up through a sign-in
+ * service: the same checks, signals, bonus decision and referral as
+ * `registerUser`.
+ *
+ * @throws whatever the hooks throw: nothing is written then
+ */
+export const registerExternalUser = async (
+  input: RegisterExternalUserInput
+): Promise<RegisterExternalUserResult> => {
+  const {
+    email,
+    utm,
+    geo,
+    isEmailVerified,
+    hooks,
+    referralCode = null,
+  } = input;
+  const refusal = await refuseSignup(input, null);
+  if (refusal && refusal.status !== "weak_password") {
+    return refusal;
+  }
+
+  const signals = collectSignals(input);
+
+  return await createRegisteredAccount(
+    () =>
+      createExternalUser({
+        email,
+        isEmailVerified,
+        hooks,
+        utmData: utm,
+        registrationGeo: geo,
+        signals,
+      }),
+    referralCode
+  );
 };

@@ -39,6 +39,8 @@ export type IssueApiKeyResult =
       required: PaymentAmount;
     }
   | { kind: "no_balance" }
+  /** The account has no password yet; it has to set one first. */
+  | { kind: "password_not_set" }
   /**
    * Too many keys issued in an hour, or too many wrong passwords. The wait is
    * known only for the first.
@@ -55,7 +57,8 @@ export type IssueApiKeyResult =
 /**
  * Issues a key on proof of the account password. The checks run in this
  * order, each one cheaper or more telling than the next: feature flag,
- * verified email, enough paid in total, a positive balance, the input rules, the creation limiter, the password
+ * verified email, enough paid in total, a positive balance, the input rules,
+ * that the account has a password, the creation limiter, the password
  * (through `authenticateCredentials`, so guessing it here is held back by the
  * login limits), then the key limit and the insert (refused when the account's token version changed since the password check). The caller announces the new key to the account's email (off the
  * response path), using `notice`.
@@ -108,6 +111,11 @@ export const issueApiKey = async ({
   );
   if (!validation.isValid) {
     return { kind: "invalid_input", error: validation.error };
+  }
+
+  // Not a wrong password: no password would be right.
+  if (access.isPasswordMissing) {
+    return { kind: "password_not_set" };
   }
 
   const creationLimit = await checkApiKeyCreateRateLimit(userId);

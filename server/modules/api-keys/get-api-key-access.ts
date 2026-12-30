@@ -23,6 +23,11 @@ export type ApiKeyAccess = {
    * feature is off for the account (nothing is revealed then).
    */
   payments: Pick<ApiPaymentProgress, "paid" | "required"> | null;
+  /**
+   * Set for an account made through a sign-in service that has no password
+   * yet: a key is made on proof of the password, so none can be made.
+   */
+  isPasswordMissing?: true;
 };
 
 /**
@@ -52,6 +57,8 @@ export const getApiKeyAccess = async ({
   const currencyCode = balance?.currencyCode ?? null;
   const email = userRecord.email;
   const payments = { paid: progress.paid, required: progress.required };
+  const missing =
+    userRecord.password === null ? ({ isPasswordMissing: true } as const) : {};
 
   if (!isEnabled) {
     return { state: "disabled", currencyCode, email, payments: null };
@@ -66,5 +73,5 @@ export const getApiKeyAccess = async ({
     return { state: "no_balance", currencyCode, email, payments };
   }
 
-  return { state: "available", currencyCode, email, payments };
+  return { state: "available", currencyCode, email, payments, ...missing };
 };

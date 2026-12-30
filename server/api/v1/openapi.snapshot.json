@@ -1324,7 +1324,7 @@
     },
     "/auth/password/change": {
       "post": {
-        "description": "Needs an access token or a browser session, and the current password. Every other session of the account ends. The caller stays signed in: with an access token the answer carries a new pair (the old tokens stop working at once), a browser gets a fresh cookie. In the rare case that the new session could not be opened the answer is still 200, with `sessionRenewed: false`: the password is changed, and the user signs in again with it.\n\n401 `invalid_credentials` when the current password is wrong; wrong guesses count against the same limits as signing in (429, 503). 400 `weak_password`.",
+        "description": "Needs an access token or a browser session, and the current password. Every other session of the account ends. The caller stays signed in: with an access token the answer carries a new pair (the old tokens stop working at once), a browser gets a fresh cookie. In the rare case that the new session could not be opened the answer is still 200, with `sessionRenewed: false`: the password is changed, and the user signs in again with it.\n\n401 `invalid_credentials` when the current password is wrong; wrong guesses count against the same limits as signing in (429, 503). 400 `weak_password`; 400 `password_not_set` for an account without a password (set the first one with `POST /me/sign-in-methods/password`).",
         "operationId": "auth.password.change",
         "requestBody": {
           "content": {
@@ -5097,7 +5097,7 @@
         ]
       },
       "post": {
-        "description": "The only response that ever carries the full key (`secret`); it cannot be shown again. Needs an access token or a browser session; an API key is not accepted here.\n\nThe checks run in this order. 403 `api_keys_unavailable` (the feature is off for the account), 403 `email_not_verified`, 403 `purchase_required` (the account has paid less than 500 RUB in total, card charges minus refunds; `data.paid` and `data.required` say how much), 403 `no_balance` (the balance must be positive), 400 `invalid_name`, `invalid_spend_limit` or `invalid_expiry`, 429 (too many keys made in an hour, or too many wrong passwords), 403 `invalid_password`, 409 `api_key_limit_reached` (with `data.limit`). 503 when the password limits could not be checked.\n\nA notice goes to the account's email after the response. The password is checked under the same limits as a sign-in.",
+        "description": "The only response that ever carries the full key (`secret`); it cannot be shown again. Needs an access token or a browser session; an API key is not accepted here.\n\nThe checks run in this order. 403 `api_keys_unavailable` (the feature is off for the account), 403 `email_not_verified`, 403 `purchase_required` (the account has paid less than 500 RUB in total, card charges minus refunds; `data.paid` and `data.required` say how much), 403 `no_balance` (the balance must be positive), 400 `invalid_name`, `invalid_spend_limit` or `invalid_expiry`, 403 `password_not_set` (the account has no password yet: set one with `POST /me/sign-in-methods/password`), 429 (too many keys made in an hour, or too many wrong passwords), 403 `invalid_password`, 409 `api_key_limit_reached` (with `data.limit`). 503 when the password limits could not be checked.\n\nA notice goes to the account's email after the response. The password is checked under the same limits as a sign-in.",
         "operationId": "me.apiKeys.create",
         "requestBody": {
           "content": {
@@ -9912,6 +9912,799 @@
           }
         ],
         "summary": "The caller's invite link and who came through it",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/me/sign-in-methods": {
+      "get": {
+        "operationId": "me.signInMethods.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "availableProviders": {
+                      "description": "The services that can be connected now.",
+                      "items": {
+                        "description": "One of: yandex, vk. Clients must accept other values.",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "hasPassword": {
+                      "type": "boolean"
+                    },
+                    "isEmailVerified": {
+                      "type": "boolean"
+                    },
+                    "services": {
+                      "items": {
+                        "properties": {
+                          "connectedAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "email": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "As the service reported it when it was connected."
+                          },
+                          "provider": {
+                            "description": "One of: yandex, vk. Clients must accept other values.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "email",
+                          "connectedAt"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "hasPassword",
+                    "email",
+                    "isEmailVerified",
+                    "services",
+                    "availableProviders"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The ways to sign in to the caller's account",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/me/sign-in-methods/password": {
+      "post": {
+        "description": "400 `weak_password`, `invalid_code` (with `attemptsLeft`) or `expired_code`; 409 `password_already_set`; 429 after too many wrong codes. On success the email counts as confirmed and every other session ends; the caller stays signed in as after `POST /auth/password/change`.",
+        "operationId": "me.signInMethods.setPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "code": {
+                    "pattern": "^\\d{6}$",
+                    "type": "string"
+                  },
+                  "newPassword": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "newPassword"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "sessionRenewed": {
+                      "description": "Whether the caller is still signed in. The password is changed either way; when this is false the caller's session could not be replaced, and the user has to sign in again with the new password.",
+                      "type": "boolean"
+                    },
+                    "tokens": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "accessToken": {
+                              "description": "Sent as `Authorization: Bearer <accessToken>`. Treat it as opaque.",
+                              "type": "string"
+                            },
+                            "accessTokenExpiresAt": {
+                              "description": "ISO 8601, UTC. Refresh a little before this moment.",
+                              "type": "string"
+                            },
+                            "refreshToken": {
+                              "description": "Trades for a new pair at `POST /auth/refresh`, once. Keep it in the device's secure storage.",
+                              "type": "string"
+                            },
+                            "refreshTokenExpiresAt": {
+                              "description": "ISO 8601, UTC.",
+                              "type": "string"
+                            },
+                            "tokenType": {
+                              "description": "One of: Bearer. Clients must accept other values.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "tokenType",
+                            "accessToken",
+                            "accessTokenExpiresAt",
+                            "refreshToken",
+                            "refreshTokenExpiresAt"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "A new pair for a caller with an access token, whose old session ended with the change. Null for a browser session, which gets a fresh cookie instead, and null when `sessionRenewed` is false."
+                    }
+                  },
+                  "required": [
+                    "tokens",
+                    "sessionRenewed"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: FORBIDDEN. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "403"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: CONFLICT. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "409"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: TOO_MANY_REQUESTS. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "429"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: SERVICE_UNAVAILABLE. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Set the first password with the emailed code",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/me/sign-in-methods/password-code": {
+      "post": {
+        "description": "Only for an account without a password (409 `password_already_set`). The code is good for 30 minutes. 429 with `retryAfterSeconds` within a minute of the last code, and with `reason: too_many_attempts` when no more letters may be sent for now; 503 when the letter could not be sent.",
+        "operationId": "me.signInMethods.requestPasswordCode",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "resendInSeconds": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "resendInSeconds"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: FORBIDDEN. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "403"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: CONFLICT. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "409"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: TOO_MANY_REQUESTS. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "429"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: SERVICE_UNAVAILABLE. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Email a code for setting the first password",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/me/sign-in-methods/{provider}": {
+      "delete": {
+        "description": "A 204 also when it was not connected. 409 `last_method` when the account would be left with no way to sign in. Works while the service is switched off. Connecting is done by the website: `/api/sign-in/{provider}/start?purpose=link`.",
+        "operationId": "me.signInMethods.disconnect",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {},
+                    {
+                      "not": {}
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: FORBIDDEN. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "403"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: NOT_FOUND. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "404"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: CONFLICT. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "409"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Disconnect a sign-in service",
         "tags": [
           "me"
         ]

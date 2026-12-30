@@ -84,6 +84,25 @@ beforeEach(() => {
 });
 
 describe("issueApiKey", () => {
+  it("asks for a password to be set before anything is spent", async () => {
+    // Arrange
+    vi.mocked(getApiKeyAccess).mockResolvedValue({
+      state: "available",
+      currencyCode: "RUB",
+      email: EMAIL,
+      payments: PAYMENTS,
+      isPasswordMissing: true,
+    });
+
+    // Act
+    const result = await issue();
+
+    // Assert
+    expect(result).toEqual({ kind: "password_not_set" });
+    expect(checkApiKeyCreateRateLimit).not.toHaveBeenCalled();
+    expect(authenticateCredentials).not.toHaveBeenCalled();
+  });
+
   it("issues the key, checks the password of the account's email and returns the notice data", async () => {
     // Act
     const result = await issue();

@@ -62,7 +62,7 @@ export const passwordContract = {
       description: [
         "Needs an access token or a browser session, and the current password. Every other session of the account ends. The caller stays signed in: with an access token the answer carries a new pair (the old tokens stop working at once), a browser gets a fresh cookie. In the rare case that the new session could not be opened the answer is still 200, with `sessionRenewed: false`: the password is changed, and the user signs in again with it.",
         "",
-        "401 `invalid_credentials` when the current password is wrong; wrong guesses count against the same limits as signing in (429, 503). 400 `weak_password`.",
+        "401 `invalid_credentials` when the current password is wrong; wrong guesses count against the same limits as signing in (429, 503). 400 `weak_password`; 400 `password_not_set` for an account without a password (set the first one with `POST /me/sign-in-methods/password`).",
       ].join("\n"),
       tags: AUTH_TAGS,
     })

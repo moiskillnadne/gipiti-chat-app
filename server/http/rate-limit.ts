@@ -4,7 +4,9 @@ import {
   PUBLIC_API_KEY_LIMIT,
 } from "@/lib/api-docs/public-api-limits";
 import { toRateLimitIpKey } from "@/server/http/client-ip";
+import { toSignInLimitKey } from "@/server/http/sign-in-limit-key";
 import { getUpstashClient } from "@/server/integrations/redis/client";
+import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safely";
 import { PASSES_PER_USER_PER_DAY } from "@/server/modules/memory/memory-config";
 
 // POST /api/chat: requests per user per sliding window.
@@ -50,6 +52,24 @@ export const VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 // Memory extraction (cron): model passes per user per day, paid by GIPITI.
 const MEMORY_PASS_WINDOW = "1 d";
 
+// Sign-in with Yandex ID and VK ID. Trips to a service are loose, for carriers
+// with many visitors behind one address; letters and code checks are tight.
+// The limits by service account hold one person who types other people's
+// addresses; the daily one by mailbox holds many service accounts.
+const SIGN_IN_START_IP_LIMIT = 30;
+const SIGN_IN_START_WINDOW = "10 m";
+const SIGN_IN_CODE_WINDOW = "1 h";
+const SIGN_IN_CODE_SEND_EMAIL_LIMIT = 5;
+const SIGN_IN_CODE_SEND_IP_LIMIT = 20;
+const SIGN_IN_CODE_CHECK_EMAIL_LIMIT = 10;
+const SIGN_IN_CODE_CHECK_IP_LIMIT = 30;
+const SIGN_IN_CODE_DAY = "24 h";
+const SIGN_IN_CODE_MAILBOX_PAUSE_SECONDS = 60;
+const SERVICE_LINKED_NOTICE_DAILY_LIMIT = 5;
+const SIGN_IN_CODE_SEND_ACCOUNT_DAILY_LIMIT = 10;
+const SIGN_IN_CODE_CHECK_ACCOUNT_DAILY_LIMIT = 20;
+const SIGN_IN_CODE_CHECK_EMAIL_DAILY_LIMIT = 20;
+
 // Initialize rate limiters with Upstash client
 let passwordResetRateLimiter: Ratelimit | null = null;
 let verificationResendRateLimiter: Ratelimit | null = null;
@@ -72,6 +92,15 @@ let publicApiUnknownKeyIpRateLimiter: Ratelimit | null = null;
 let memoryPassRateLimiter: Ratelimit | null = null;
 let journalRateLimiter: Ratelimit | null = null;
 let journalBrowserRateLimiter: Ratelimit | null = null;
+let signInStartIpRateLimiter: Ratelimit | null = null;
+let signInCodeSendEmailRateLimiter: Ratelimit | null = null;
+let signInCodeSendIpRateLimiter: Ratelimit | null = null;
+let signInCodeCheckEmailRateLimiter: Ratelimit | null = null;
+let signInCodeCheckIpRateLimiter: Ratelimit | null = null;
+let signInCodeSendAccountRateLimiter: Ratelimit | null = null;
+let signInCodeCheckAccountRateLimiter: Ratelimit | null = null;
+let signInCodeCheckEmailDailyRateLimiter: Ratelimit | null = null;
+let serviceLinkedNoticeRateLimiter: Ratelimit | null = null;
 
 const upstashClient = getUpstashClient();
 if (upstashClient) {
@@ -259,6 +288,65 @@ if (upstashClient) {
     analytics: true,
     prefix: "ratelimit:memory-pass",
   });
+
+  signInStartIpRateLimiter = new Ratelimit({
+    redis: upstashClient,
+    limiter: Ratelimit.slidingWindow(
+      SIGN_IN_START_IP_LIMIT,
+      SIGN_IN_START_WINDOW
+    ),
+    prefix: "ratelimit:signin-start-ip",
+  });
+
+  // No `analytics` here: its statistics keep the keys without any expiry.
+  const createSignInCodeLimiter = (
+    limit: number,
+    prefix: string,
+    window:
+      | typeof SIGN_IN_CODE_WINDOW
+      | typeof SIGN_IN_CODE_DAY = SIGN_IN_CODE_WINDOW
+  ): Ratelimit =>
+    new Ratelimit({
+      redis: upstashClient,
+      limiter: Ratelimit.slidingWindow(limit, window),
+      prefix,
+    });
+  signInCodeSendEmailRateLimiter = createSignInCodeLimiter(
+    SIGN_IN_CODE_SEND_EMAIL_LIMIT,
+    "ratelimit:signin-code-send-email"
+  );
+  signInCodeSendIpRateLimiter = createSignInCodeLimiter(
+    SIGN_IN_CODE_SEND_IP_LIMIT,
+    "ratelimit:signin-code-send-ip"
+  );
+  signInCodeCheckEmailRateLimiter = createSignInCodeLimiter(
+    SIGN_IN_CODE_CHECK_EMAIL_LIMIT,
+    "ratelimit:signin-code-check-email"
+  );
+  signInCodeCheckIpRateLimiter = createSignInCodeLimiter(
+    SIGN_IN_CODE_CHECK_IP_LIMIT,
+    "ratelimit:signin-code-check-ip"
+  );
+  signInCodeSendAccountRateLimiter = createSignInCodeLimiter(
+    SIGN_IN_CODE_SEND_ACCOUNT_DAILY_LIMIT,
+    "ratelimit:signin-code-send-account",
+    SIGN_IN_CODE_DAY
+  );
+  signInCodeCheckAccountRateLimiter = createSignInCodeLimiter(
+    SIGN_IN_CODE_CHECK_ACCOUNT_DAILY_LIMIT,
+    "ratelimit:signin-code-check-account",
+    SIGN_IN_CODE_DAY
+  );
+  signInCodeCheckEmailDailyRateLimiter = createSignInCodeLimiter(
+    SIGN_IN_CODE_CHECK_EMAIL_DAILY_LIMIT,
+    "ratelimit:signin-code-check-email-day",
+    SIGN_IN_CODE_DAY
+  );
+  serviceLinkedNoticeRateLimiter = createSignInCodeLimiter(
+    SERVICE_LINKED_NOTICE_DAILY_LIMIT,
+    "ratelimit:signin-link-notice",
+    SIGN_IN_CODE_DAY
+  );
 }
 
 /**
@@ -344,7 +432,11 @@ const checkLimit = async ({
 
     return { success, remaining, reset };
   } catch (error) {
-    console.error(`[RateLimit] The ${label} check failed:`, error);
+    // Never the error itself: Upstash quotes the key, which holds an address.
+    console.error(
+      `[RateLimit] The ${label} check failed:`,
+      describeErrorSafely(error)
+    );
     return resultWhenUnavailable(policy);
   }
 };
@@ -446,7 +538,11 @@ const peekLimit = async ({
 
     return { success: remaining > 0, remaining, reset };
   } catch (error) {
-    console.error(`[RateLimit] The ${label} check failed:`, error);
+    // Never the error itself: Upstash quotes the key, which holds an address.
+    console.error(
+      `[RateLimit] The ${label} check failed:`,
+      describeErrorSafely(error)
+    );
     return resultWhenUnavailable(policy);
   }
 };
@@ -591,7 +687,10 @@ export const recordSuccessfulLogin = async (
   try {
     await loginPairRateLimiter.resetUsedTokens(loginKeysOf(identity).pairKey);
   } catch (error) {
-    console.error("[RateLimit] Resetting the login limit failed:", error);
+    console.error(
+      "[RateLimit] Resetting the login limit failed:",
+      describeErrorSafely(error)
+    );
   }
 };
 
@@ -860,3 +959,205 @@ export const checkJournalBrowserRateLimit = (
         policy: "fail-open",
         label: "journal (browser)",
       });
+
+/**
+ * Check if trips to a sign-in service from this address are rate limited. The
+ * request is allowed when the limiter cannot be checked: a trip only writes a
+ * short-lived row.
+ * @param ip From `getClientIp`
+ */
+export const checkSignInStartRateLimit = (
+  ip: string | null
+): Promise<RateLimitResult> =>
+  ip === null
+    ? Promise.resolve({ success: true })
+    : checkLimit({
+        limiter: signInStartIpRateLimiter,
+        key: toSignInLimitKey(toRateLimitIpKey(ip)),
+        policy: "fail-open",
+        label: "sign-in start",
+      });
+
+type SignInCodeLimit = {
+  limiter: Ratelimit | null;
+  /** Null: there is nothing to key on, and this limit is passed over. */
+  key: string | null;
+  label: string;
+};
+
+/**
+ * Fail-closed limits, one after another: the first that refuses answers, and
+ * the later ones are not counted.
+ */
+const checkSignInCodeLimits = async (
+  limits: SignInCodeLimit[]
+): Promise<RateLimitResult> => {
+  for (const { limiter, key, label } of limits) {
+    if (key === null) {
+      continue;
+    }
+    const result = await checkLimit({
+      limiter,
+      key: toSignInLimitKey(key),
+      policy: "fail-closed",
+      label,
+    });
+    if (!result.success) {
+      return result;
+    }
+  }
+
+  return { success: true };
+};
+
+/** Who asks for letters and tries codes: an address and a service account. */
+export type SignInCodeSender = {
+  ip: string | null;
+  /** `<provider>:<id at the provider>`; null for a first password. */
+  serviceAccount: string | null;
+};
+
+/**
+ * Check if this sender may have one more sign-in code mailed, whatever the
+ * mailbox. Refuses in production when the limiter cannot be checked.
+ */
+export const checkSignInCodeSendRateLimit = ({
+  ip,
+  serviceAccount,
+}: SignInCodeSender): Promise<RateLimitResult> =>
+  checkSignInCodeLimits([
+    {
+      limiter: signInCodeSendIpRateLimiter,
+      key: ip === null ? null : toRateLimitIpKey(ip),
+      label: "sign-in code send (address)",
+    },
+    {
+      limiter: signInCodeSendAccountRateLimiter,
+      key: serviceAccount,
+      label: "sign-in code send (service account)",
+    },
+  ]);
+
+/**
+ * What a mailbox's codes are counted under. A first password is asked for only
+ * by a signed-in caller, so the anonymous sign-in cannot use up its limit.
+ */
+export type SignInCodePurpose = "sign-in" | "first-password";
+
+const toMailboxKey = (email: string, purpose: SignInCodePurpose): string =>
+  purpose === "sign-in"
+    ? email.toLowerCase()
+    : `${purpose}:${email.toLowerCase()}`;
+
+/**
+ * Takes the mailbox's minute: one letter a minute, whichever attempt or browser
+ * asks. A key with a lifetime, not a limiter: every window of the library lets
+ * two letters through close together at its edge. Fails closed.
+ */
+export const takeSignInCodeMailboxPause = async (
+  email: string,
+  purpose: SignInCodePurpose = "sign-in"
+): Promise<RateLimitResult & { waitSeconds?: number }> => {
+  if (!upstashClient) {
+    warnRateLimitingDisabledOnce();
+    return resultWhenUnavailable("fail-closed");
+  }
+
+  try {
+    const key = `ratelimit:signin-code-pause:${toSignInLimitKey(toMailboxKey(email, purpose))}`;
+    const taken = await upstashClient.set(key, 1, {
+      nx: true,
+      ex: SIGN_IN_CODE_MAILBOX_PAUSE_SECONDS,
+    });
+    if (taken !== null) {
+      return { success: true };
+    }
+    const left = await upstashClient.ttl(key);
+
+    return {
+      success: false,
+      waitSeconds: left > 0 ? left : SIGN_IN_CODE_MAILBOX_PAUSE_SECONDS,
+    };
+  } catch (error) {
+    // Never the error itself, as in `checkLimit`.
+    console.error(
+      "[RateLimit] The sign-in code pause check failed:",
+      describeErrorSafely(error)
+    );
+    return resultWhenUnavailable("fail-closed");
+  }
+};
+
+/**
+ * Check if this mailbox may get one more letter, so that nobody can flood it.
+ * Call it only once a letter is about to leave.
+ */
+export const checkSignInCodeMailboxSendRateLimit = (
+  email: string,
+  purpose: SignInCodePurpose = "sign-in"
+): Promise<RateLimitResult> =>
+  checkSignInCodeLimits([
+    {
+      limiter: signInCodeSendEmailRateLimiter,
+      key: toMailboxKey(email, purpose),
+      label: "sign-in code send (email)",
+    },
+  ]);
+
+/**
+ * Check if this sender may try one more code. A new code resets the code's own
+ * counter, not this one. Refuses in production when it cannot be checked.
+ */
+export const checkSignInCodeGuessRateLimit = ({
+  ip,
+  serviceAccount,
+}: SignInCodeSender): Promise<RateLimitResult> =>
+  checkSignInCodeLimits([
+    {
+      limiter: signInCodeCheckIpRateLimiter,
+      key: ip === null ? null : toRateLimitIpKey(ip),
+      label: "sign-in code check (address)",
+    },
+    {
+      limiter: signInCodeCheckAccountRateLimiter,
+      key: serviceAccount,
+      label: "sign-in code check (service account)",
+    },
+  ]);
+
+/**
+ * Check if a code of this mailbox may be tried once more, within the hour and
+ * within the day. `email` is the address the code was mailed to.
+ */
+export const checkSignInCodeMailboxGuessRateLimit = (
+  email: string,
+  purpose: SignInCodePurpose = "sign-in"
+): Promise<RateLimitResult> =>
+  checkSignInCodeLimits([
+    {
+      limiter: signInCodeCheckEmailRateLimiter,
+      key: toMailboxKey(email, purpose),
+      label: "sign-in code check (email)",
+    },
+    {
+      limiter: signInCodeCheckEmailDailyRateLimiter,
+      key: toMailboxKey(email, purpose),
+      label: "sign-in code check (email, day)",
+    },
+  ]);
+
+/**
+ * Check if this mailbox may get one more letter about a way in added to its
+ * account, so that linking and unlinking in a loop cannot flood it. Fails
+ * closed: the letter is left out, never the link.
+ */
+export const checkServiceLinkedNoticeRateLimit = (
+  email: string
+): Promise<RateLimitResult> =>
+  checkSignInCodeLimits([
+    {
+      limiter: serviceLinkedNoticeRateLimiter,
+      key: email.toLowerCase(),
+      label: "sign-in link notice",
+    },
+  ]);

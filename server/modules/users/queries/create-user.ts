@@ -48,7 +48,10 @@ export class DuplicateEmailError extends Error {
 
 type NewUserValues = {
   email: string;
-  hashedPassword: string;
+  /** Null for an account made through a sign-in service. */
+  hashedPassword: string | null;
+  /** Set when the sign-up itself proved the mailbox. */
+  isEmailVerified?: boolean;
   utmData?: UtmData;
   registrationGeo?: RegistrationGeo;
   signupPlatform?: SignupPlatform;
@@ -68,6 +71,7 @@ const insertUser = async (
   {
     email,
     hashedPassword,
+    isEmailVerified,
     utmData,
     registrationGeo,
     signupPlatform,
@@ -82,6 +86,7 @@ const insertUser = async (
       .values({
         email,
         password: hashedPassword,
+        ...(isEmailVerified && { emailVerified: true }),
         ...(utmData && {
           utmSource: utmData.utmSource,
           utmMedium: utmData.utmMedium,
@@ -123,9 +128,20 @@ const insertUser = async (
   }
 };
 
+/** What a sign-up writes besides the account, in the account's transaction. */
+export type AccountCreationHooks = {
+  /** Runs first: locks that must be taken before the sign-up's own. */
+  beforeSignupLocks: (tx: DatabaseExecutor) => Promise<void>;
+  /** Runs after the account exists; a throw rolls the whole sign-up back. */
+  afterInsert: (tx: DatabaseExecutor, created: User) => Promise<void>;
+};
+
 type NewAccountInput = {
   email: string;
-  password: string;
+  /** Null for an account made through a sign-in service. */
+  password: string | null;
+  isEmailVerified?: boolean;
+  hooks?: AccountCreationHooks;
   utmData?: UtmData;
   registrationGeo?: RegistrationGeo;
   /** Set for a sign-up through the API; its welcome grant is deferred. */
@@ -187,6 +203,8 @@ const decideBonusForNewAccount = async (
 const createAccount = async ({
   email,
   password,
+  isEmailVerified,
+  hooks,
   utmData,
   registrationGeo,
   signupPlatform,
@@ -194,13 +212,16 @@ const createAccount = async ({
 }: NewAccountInput): Promise<User> => {
   // Hashed before the transaction: bcrypt is slow and must not hold a
   // connection.
-  const hashedPassword = generateHashedPassword(password);
+  const hashedPassword =
+    password === null ? null : generateHashedPassword(password);
   const normalizedEmail = normalizeEmail(email);
   const emailCanonical = canonicalizeEmail(email);
 
   // Every query below goes through `tx`. A query through `db` here would wait
   // for a second pool connection while this transaction holds the first.
   return await db.transaction(async (tx) => {
+    await hooks?.beforeSignupLocks(tx);
+
     // One fixed order in every sign-up: mailbox, device, address.
     await lockSignupKey(tx, "mail", emailCanonical);
     if (signals.deviceId !== null) {
@@ -219,6 +240,7 @@ const createAccount = async ({
     const newUser = await insertUser(tx, {
       email: normalizedEmail,
       hashedPassword,
+      isEmailVerified,
       utmData,
       registrationGeo,
       signupPlatform,
@@ -239,6 +261,8 @@ const createAccount = async ({
 
     // Seed the currency-based balance with a zeroed row.
     await ensureBalance(newUser.id, DEFAULT_CURRENCY_CODE, tx);
+
+    await hooks?.afterInsert(tx, newUser);
 
     // The welcome grant of an API sign-up waits for the email to be verified
     // (`grantDeferredWelcomeBonus`). A withheld account gets no grant at all.
@@ -292,6 +316,22 @@ export function createUser(
 }
 
 /**
+ * Create an account for a sign-up through a sign-in service: no password, and
+ * the same balance row, bonus decision and welcome grant as the website's.
+ * `hooks` write the identity in the same transaction.
+ *
+ * @throws DuplicateEmailError when the address already has an account
+ */
+export function createExternalUser(
+  input: Required<
+    Pick<NewAccountInput, "email" | "isEmailVerified" | "hooks" | "signals">
+  > &
+    Pick<NewAccountInput, "utmData" | "registrationGeo">
+): Promise<User> {
+  return createAccount({ ...input, password: null });
+}
+
+/**
  * Create an account for a sign-up through the API: the same account and
  * balance row, with `signup_platform` recorded and **no welcome grant yet**.
  * The grant is credited when the email is verified.
@@ -303,9 +343,9 @@ export function createUser(
  */
 export function createUserWithDeferredWelcomeGrant(
   input: Required<
-    Pick<NewAccountInput, "email" | "password" | "signupPlatform" | "signals">
+    Pick<NewAccountInput, "email" | "signupPlatform" | "signals">
   > &
-    Pick<NewAccountInput, "utmData" | "registrationGeo">
+    Pick<NewAccountInput, "utmData" | "registrationGeo"> & { password: string }
 ): Promise<User> {
   return createAccount(input);
 }
