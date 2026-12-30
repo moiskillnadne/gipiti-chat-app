@@ -4,6 +4,7 @@ import {
   PUBLIC_API_KEY_LIMIT,
 } from "@/lib/api-docs/public-api-limits";
 import { toRateLimitIpKey } from "@/server/http/client-ip";
+import { toSignInLimitKey } from "@/server/http/sign-in-limit-key";
 import { getUpstashClient } from "@/server/integrations/redis/client";
 import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safely";
 import { PASSES_PER_USER_PER_DAY } from "@/server/modules/memory/memory-config";
@@ -297,6 +298,7 @@ if (upstashClient) {
     prefix: "ratelimit:signin-start-ip",
   });
 
+  // No `analytics` here: its statistics keep the keys without any expiry.
   const createSignInCodeLimiter = (
     limit: number,
     prefix: string,
@@ -307,7 +309,6 @@ if (upstashClient) {
     new Ratelimit({
       redis: upstashClient,
       limiter: Ratelimit.slidingWindow(limit, window),
-      analytics: true,
       prefix,
     });
   signInCodeSendEmailRateLimiter = createSignInCodeLimiter(
@@ -972,7 +973,7 @@ export const checkSignInStartRateLimit = (
     ? Promise.resolve({ success: true })
     : checkLimit({
         limiter: signInStartIpRateLimiter,
-        key: toRateLimitIpKey(ip),
+        key: toSignInLimitKey(toRateLimitIpKey(ip)),
         policy: "fail-open",
         label: "sign-in start",
       });
@@ -997,7 +998,7 @@ const checkSignInCodeLimits = async (
     }
     const result = await checkLimit({
       limiter,
-      key,
+      key: toSignInLimitKey(key),
       policy: "fail-closed",
       label,
     });
@@ -1063,7 +1064,7 @@ export const takeSignInCodeMailboxPause = async (
   }
 
   try {
-    const key = `ratelimit:signin-code-pause:${toMailboxKey(email, purpose)}`;
+    const key = `ratelimit:signin-code-pause:${toSignInLimitKey(toMailboxKey(email, purpose))}`;
     const taken = await upstashClient.set(key, 1, {
       nx: true,
       ex: SIGN_IN_CODE_MAILBOX_PAUSE_SECONDS,
@@ -1153,9 +1154,10 @@ export const checkSignInCodeMailboxGuessRateLimit = (
 export const checkServiceLinkedNoticeRateLimit = (
   email: string
 ): Promise<RateLimitResult> =>
-  checkLimit({
-    limiter: serviceLinkedNoticeRateLimiter,
-    key: email.toLowerCase(),
-    policy: "fail-closed",
-    label: "sign-in link notice",
-  });
+  checkSignInCodeLimits([
+    {
+      limiter: serviceLinkedNoticeRateLimiter,
+      key: email.toLowerCase(),
+      label: "sign-in link notice",
+    },
+  ]);
