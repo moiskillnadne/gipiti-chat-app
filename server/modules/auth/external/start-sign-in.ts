@@ -14,6 +14,7 @@ import {
 import {
   getServiceCredentials,
   getSignInRedirectUri,
+  isAppSignInAvailable,
   isExternalSignInAvailable,
 } from "@/server/modules/auth/external/configuration";
 import type { SessionClaims } from "@/server/modules/auth/external/link-session";
@@ -63,7 +64,7 @@ export const startSignIn = async ({
   const credentials = (await isExternalSignInAvailable(provider))
     ? getServiceCredentials(provider)
     : null;
-  if (!credentials) {
+  if (!credentials || (app && !(await isAppSignInAvailable()))) {
     return { status: "unavailable" };
   }
   if (!(await checkSignInStartRateLimit(ip)).success) {
@@ -99,6 +100,9 @@ export const startSignIn = async ({
       redirectUri: getSignInRedirectUri(provider),
       state,
       codeChallenge: toCodeChallenge(codeVerifier),
+      // A trip of the app always asks the person: a consent given before must
+      // not let another app on the phone through in silence.
+      ...(app && { isConsentForced: true }),
     }),
   };
 };

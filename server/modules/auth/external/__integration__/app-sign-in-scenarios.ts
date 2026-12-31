@@ -29,6 +29,13 @@ export const yandex = { params: Promise.resolve({ provider: "yandex" }) };
 export const service = { id: "", email: null as string | null };
 export const letters: string[] = [];
 
+/** The override cookie with the app's flag off; the service stays on. */
+export const appFlagOffCookie = async (): Promise<string> =>
+  await encryptOverrides(
+    { isYandexSignInEnabled: true, isAppExternalSignInEnabled: false },
+    FLAGS_SECRET
+  );
+
 export const setUpYandex = async (): Promise<void> => {
   await seedCurrency();
   vi.stubEnv("FLAGS_SECRET", FLAGS_SECRET);
@@ -39,7 +46,7 @@ export const setUpYandex = async (): Promise<void> => {
     Buffer.alloc(32, 1).toString("base64")
   );
   flagCookie.value = await encryptOverrides(
-    { isYandexSignInEnabled: true },
+    { isYandexSignInEnabled: true, isAppExternalSignInEnabled: true },
     FLAGS_SECRET
   );
 };

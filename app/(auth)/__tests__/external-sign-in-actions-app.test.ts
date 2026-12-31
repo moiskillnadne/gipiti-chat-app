@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   confirmExternalSignIn,
+  resendSignInCode,
   submitExternalSignInCode,
+  submitSignInEmail,
 } from "@/app/(auth)/external-sign-in-actions";
 import { APP_RETURN_COOKIE_NAME } from "@/server/modules/auth/external/browser-cookie";
 
@@ -48,10 +50,8 @@ vi.mock("@/server/modules/integrations/integration-config", () => ({
   getAppOrigin: () => "https://gipiti.ru",
 }));
 
-const TO_APP = {
-  status: "signed_in",
-  redirectTo: "/api/sign-in/app-return/callback",
-};
+const APP_RETURN = "/api/sign-in/app-return/callback";
+const TO_APP = { status: "app_return", redirectTo: APP_RETURN };
 const enter = () =>
   submitExternalSignInCode({ code: "123456", isWipeAcknowledged: false });
 
@@ -78,7 +78,10 @@ describe("the code step of the app's attempt", () => {
       isNewAccount: false,
     });
 
-    expect(await enter()).toEqual(TO_APP);
+    expect(await enter()).toEqual({
+      status: "signed_in",
+      redirectTo: APP_RETURN,
+    });
     expect(mocks.openExternalSession).not.toHaveBeenCalled();
     expect(appReturnValue()).toBe("code.ticket");
   });
@@ -105,9 +108,23 @@ describe("the code step of the app's attempt", () => {
 
   it("tells the app when its attempt is over", async () => {
     mocks.findStepAttempt.mockResolvedValue(null);
-    mocks.findAppSignInOfBrowser.mockResolvedValue({ ticketHash: null });
+    mocks.findAppSignInOfBrowser.mockResolvedValue({ goneError: "expired" });
 
     expect(await enter()).toEqual(TO_APP);
     expect(appReturnValue()).toBe("error.expired");
   });
+
+  it.each([
+    ["the address", () => submitSignInEmail({ email: "ivan@mail.ru" })],
+    ["another letter", () => resendSignInCode()],
+  ])(
+    "tells the app when asking for %s finds no attempt",
+    async (_case, ask) => {
+      mocks.findStepAttempt.mockResolvedValue(null);
+      mocks.findAppSignInOfBrowser.mockResolvedValue({ goneError: "expired" });
+
+      expect(await ask()).toEqual(TO_APP);
+      expect(appReturnValue()).toBe("error.expired");
+    }
+  );
 });

@@ -43,6 +43,8 @@ export const useEmailStep = ({
       );
       if (outcome.kind === "sent") {
         onSent(address, outcome.resendInSeconds);
+      } else if (outcome.kind === "return") {
+        window.location.assign(outcome.redirectTo);
       } else if (outcome.kind === "leave") {
         leaveToLogin(outcome.code, provider);
       } else if (outcome.kind === "wait") {

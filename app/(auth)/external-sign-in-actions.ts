@@ -2,6 +2,11 @@
 
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
+import {
+  attemptGone,
+  completeAppSignIn,
+  type ToAppResult,
+} from "@/app/(auth)/_lib/leave-for-app";
 import { REFERRAL_COOKIE_NAME } from "@/lib/auth/referral-cookie";
 import { getSafeRedirectPath } from "@/lib/auth/safe-redirect-path";
 import {
@@ -12,19 +17,8 @@ import {
 import { UTM_COOKIE_NAME } from "@/lib/utm/constants";
 import { isDevelopmentEnvironment } from "@/server/env";
 import { getClientIp } from "@/server/http/client-ip";
+import { isAppAttempt } from "@/server/modules/auth/external/app-sign-in";
 import {
-  type AppReturn,
-  findAppSignInOfBrowser,
-  serializeAppReturn,
-  toCodeStepAppReturn,
-} from "@/server/modules/auth/external/app-return";
-import {
-  APP_RETURN_PATH,
-  isAppAttempt,
-} from "@/server/modules/auth/external/app-sign-in";
-import {
-  APP_RETURN_COOKIE_NAME,
-  APP_RETURN_COOKIE_OPTIONS,
   BROWSER_COOKIE_NAME,
   BROWSER_COOKIE_OPTIONS,
   renewedCookieMaxAge,
@@ -61,11 +55,13 @@ export type SignInEmailActionResult =
   | { status: "invalid_email" }
   /** The attempt is gone: start again from `/login`. */
   | { status: "expired" }
+  | ToAppResult
   | { status: "failed" };
 
 export type SignInCodeActionResult =
   | Exclude<SubmitSignInCodeResult, { status: "signed_in" }>
   | { status: "signed_in"; redirectTo: string }
+  | ToAppResult
   | { status: "invalid_data" }
   | { status: "failed" };
 
@@ -129,8 +125,11 @@ export const submitSignInEmail = async (input: {
       return { status: "invalid_email" };
     }
     const found = await findStepAttempt(await readBrowserSecret());
+    if (!found) {
+      return await attemptGone(await readBrowserSecret());
+    }
     // An address the service named is not the visitor's to change.
-    if (!found || found.attempt.providerEmail !== null) {
+    if (found.attempt.providerEmail !== null) {
       return { status: "expired" };
     }
 
@@ -147,7 +146,7 @@ export const resendSignInCode = async (): Promise<SignInEmailActionResult> => {
     const found = await findStepAttempt(await readBrowserSecret());
     const email = found?.attempt.providerEmail ?? found?.attempt.email;
     if (!(found && email)) {
-      return { status: "expired" };
+      return await attemptGone(await readBrowserSecret());
     }
 
     return await sendTo(found, email);
@@ -156,47 +155,6 @@ export const resendSignInCode = async (): Promise<SignInEmailActionResult> => {
 
     return { status: "failed" };
   }
-};
-
-/**
- * Sends an app's attempt back to the app. The page follows `redirectTo` to the
- * route that answers with the app's address: a server action's own redirect to
- * a custom scheme is not relied on.
- */
-const leaveForApp = async (
-  result: AppReturn
-): Promise<SignInCodeActionResult> => {
-  (await cookies()).set(
-    APP_RETURN_COOKIE_NAME,
-    serializeAppReturn(result),
-    APP_RETURN_COOKIE_OPTIONS
-  );
-
-  return { status: "signed_in", redirectTo: APP_RETURN_PATH };
-};
-
-/** The answer when the browser has no live attempt left. */
-const attemptGone = async (): Promise<SignInCodeActionResult> =>
-  (await findAppSignInOfBrowser(await readBrowserSecret()))
-    ? await leaveForApp({ error: "expired" })
-    : { status: "expired" };
-
-/** The end of the code step of an app's attempt: never a web session. */
-const completeAppSignIn = async (
-  result: SubmitSignInCodeResult
-): Promise<SignInCodeActionResult> => {
-  const appReturn = toCodeStepAppReturn(result);
-  // The page goes on: a wrong code, or a warning still to be read.
-  if (!appReturn) {
-    return result.status === "signed_in" ? { status: "failed" } : result;
-  }
-  if (result.status === "signed_in" && result.isNewAccount) {
-    const cookieStore = await cookies();
-    cookieStore.delete(UTM_COOKIE_NAME);
-    cookieStore.delete(REFERRAL_COOKIE_NAME);
-  }
-
-  return await leaveForApp(appReturn);
 };
 
 /** Opens the session of a finished sign-in and leaves what the client reads. */
@@ -257,7 +215,7 @@ export const submitExternalSignInCode = async (input: {
     }
     const found = await findStepAttempt(await readBrowserSecret());
     if (!found) {
-      return await attemptGone();
+      return await attemptGone(await readBrowserSecret());
     }
     const result = await submitSignInCode({
       found,
@@ -279,7 +237,7 @@ export const confirmExternalSignIn =
     try {
       const found = await findStepAttempt(await readBrowserSecret());
       if (!found) {
-        return await attemptGone();
+        return await attemptGone(await readBrowserSecret());
       }
       const result = await finishWithCode({
         browserHash: found.browserHash,

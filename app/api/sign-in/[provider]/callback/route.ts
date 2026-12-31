@@ -19,7 +19,7 @@ import {
 } from "@/lib/auth/sign-in-result-cookie";
 import { UTM_COOKIE_NAME } from "@/lib/utm/constants";
 import { isDevelopmentEnvironment } from "@/server/env";
-import { findAppSignInOfBrowser } from "@/server/modules/auth/external/app-return";
+import { findAppRedirectOfState } from "@/server/modules/auth/external/app-return";
 import {
   buildAppReturnUrl,
   toAppSignInError,
@@ -98,6 +98,14 @@ const withoutBrowserCookie = (response: NextResponse): NextResponse => {
   return response;
 };
 
+/** The attribution and the invite have done their work. */
+const withoutSignUpCookies = (response: NextResponse): NextResponse => {
+  response.cookies.delete(UTM_COOKIE_NAME);
+  response.cookies.delete(REFERRAL_COOKIE_NAME);
+
+  return response;
+};
+
 /**
  * The end of a trip the mobile app started: its address and nothing else. No
  * web session, no cookie that signs in.
@@ -107,11 +115,13 @@ const answerApp = (
   appRedirect: string
 ): NextResponse | null => {
   if (result.status === "signed_in") {
-    return withoutBrowserCookie(
+    const response = withoutBrowserCookie(
       redirectWithoutTrace(
         buildAppReturnUrl(appRedirect, { code: result.ticket })
       )
     );
+
+    return result.isNewAccount ? withoutSignUpCookies(response) : response;
   }
   if (result.status === "failed") {
     return withoutBrowserCookie(
@@ -127,26 +137,36 @@ const answerApp = (
   return null;
 };
 
-/** A return that matched no live attempt, in a browser of the app's trip. */
-const answerExpiredApp = async (
+const toApp = (
+  appRedirect: string,
+  error: "expired" | "unavailable"
+): NextResponse =>
+  redirectWithoutTrace(buildAppReturnUrl(appRedirect, { error }));
+
+/**
+ * A return that was refused before its attempt was read (a repeated or expired
+ * `state`, a service switched off): the app is told when that `state` is of its
+ * trip. Any other stays on the website.
+ */
+const answerStrayApp = async (
   request: NextRequest,
   result: CallbackResult
 ): Promise<NextResponse | null> => {
-  const isExpired =
-    (result.status === "failed" || result.status === "link_failed") &&
-    result.code === "expired";
-  if (!isExpired) {
+  if (result.appRedirect) {
     return null;
   }
-  const found = await findAppSignInOfBrowser(
-    request.cookies.get(BROWSER_COOKIE_NAME)?.value
+  if (result.status !== "failed" && result.status !== "link_failed") {
+    return null;
+  }
+  const { code } = result;
+  if (code !== "expired" && code !== "unavailable") {
+    return null;
+  }
+  const appRedirect = await findAppRedirectOfState(
+    request.nextUrl.searchParams.get("state")
   );
 
-  return found
-    ? redirectWithoutTrace(
-        buildAppReturnUrl(found.redirect, { error: "expired" })
-      )
-    : null;
+  return appRedirect ? toApp(appRedirect, code) : null;
 };
 
 const answer = async (
@@ -200,13 +220,7 @@ const answer = async (
     { outcome: "success", method: provider, isNewAccount }
   );
   withoutBrowserCookie(response);
-  if (isNewAccount) {
-    // The attribution and the invite have done their work.
-    response.cookies.delete(UTM_COOKIE_NAME);
-    response.cookies.delete(REFERRAL_COOKIE_NAME);
-  }
-
-  return response;
+  return isNewAccount ? withoutSignUpCookies(response) : response;
 };
 
 /**
@@ -239,7 +253,7 @@ export async function GET(
     });
 
     return (
-      (await answerExpiredApp(request, result)) ??
+      (await answerStrayApp(request, result)) ??
       (await answer(result, provider))
     );
   } catch (error) {

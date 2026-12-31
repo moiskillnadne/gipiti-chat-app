@@ -1,17 +1,12 @@
 import type { SignInResultCode } from "@/lib/auth/external-sign-in-paths";
 import type { SignInAttempt } from "@/server/db/schema";
-import { isProductionEnvironment } from "@/server/env";
 import type { SignupPlatform } from "@/server/modules/users/signup-platform";
 
 // Sign-in started by the mobile app: what it may ask for, how the attempt
 // remembers it and where its browser is sent back.
 
 /** The only addresses a browser is sent to; compared whole, never by prefix. */
-const APP_REDIRECTS: readonly string[] = [
-  "gipiti://sign-in",
-  // The Expo development client.
-  ...(isProductionEnvironment ? [] : ["exp+gipiti://sign-in"]),
-];
+const APP_REDIRECTS: readonly string[] = ["gipiti://sign-in"];
 
 /** 32 bytes of SHA-256 in base64url: the S256 method, no other. */
 const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/;

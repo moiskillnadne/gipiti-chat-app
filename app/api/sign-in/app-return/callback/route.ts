@@ -25,16 +25,20 @@ const redirectWithoutTrace = (target: string): NextResponse => {
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
+    const value = request.cookies.get(APP_RETURN_COOKIE_NAME)?.value;
     const target = await resolveAppReturn({
       browserSecret: request.cookies.get(BROWSER_COOKIE_NAME)?.value,
-      value: request.cookies.get(APP_RETURN_COOKIE_NAME)?.value,
+      value,
     });
     if (!target) {
       return redirectWithoutTrace("/login");
     }
 
-    // Both have done their work: the code is sent once.
     const response = redirectWithoutTrace(target);
+    if (!value) {
+      return response;
+    }
+    // Both have done their work: the code is sent once.
     response.cookies.set(APP_RETURN_COOKIE_NAME, "", {
       ...APP_RETURN_COOKIE_OPTIONS,
       maxAge: 0,

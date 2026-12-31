@@ -51,32 +51,82 @@ export const toCodeStepAppReturn = (
 const isAppError = (value: string): value is AppSignInError =>
   APP_ERRORS.includes(value);
 
+// Loaded on first use: the database stays out of the way of the website's
+// return and code page, which import this module.
+const loadQueries = () =>
+  import("@/server/modules/auth/external/queries/app-attempts");
+
+export type AppSignInOfBrowser = {
+  redirect: string;
+  ticketHash: string | null;
+  /** What to tell the app when the code page cannot go on. */
+  goneError: AppSignInError;
+};
+
 /**
  * The attempt of the app this browser holds, expired or not: it only says
  * where the app is, to report a failure to it.
  */
 export const findAppSignInOfBrowser = async (
   browserSecret: string | undefined
-): Promise<{ redirect: string; ticketHash: string | null } | null> => {
+): Promise<AppSignInOfBrowser | null> => {
   if (!isSecretShaped(browserSecret)) {
     return null;
   }
-  // Loaded on first use: the database stays out of the way of the website's
-  // return and code page, which import this module.
-  const { findAppAttemptByBrowser } = await import(
-    "@/server/modules/auth/external/queries/app-attempts"
-  );
+  const { findAppAttemptByBrowser } = await loadQueries();
   const attempt = await findAppAttemptByBrowser(hashToken(browserSecret));
   const app = attempt && readAppAttempt(attempt);
+  if (!app) {
+    return null;
+  }
+  const isOver =
+    attempt.ticketHash !== null || attempt.expiresAt.getTime() <= Date.now();
 
-  return app
-    ? { redirect: app.redirect, ticketHash: attempt.ticketHash }
-    : null;
+  return {
+    redirect: app.redirect,
+    ticketHash: attempt.ticketHash,
+    // Still open: a flag was switched off under it.
+    goneError: isOver ? "expired" : "unavailable",
+  };
 };
 
 /**
- * The app's address for the result in the cookie, only when this browser's
- * attempt is the app's and, for a code, the code is that attempt's own.
+ * The app's address of the trip a returned `state` belongs to. Never by the
+ * browser cookie: a later trip replaces it, and a stray return of a website's
+ * trip must not end in the app.
+ */
+export const findAppRedirectOfState = async (
+  state: string | null
+): Promise<string | null> => {
+  if (!isSecretShaped(state)) {
+    return null;
+  }
+  const { findAppAttemptByState } = await loadQueries();
+  const attempt = await findAppAttemptByState(hashToken(state));
+
+  return (attempt && readAppAttempt(attempt)?.redirect) ?? null;
+};
+
+/**
+ * Without a cookie: the page loader sends a browser here when its app's attempt
+ * cannot go on. One that still can is left alone.
+ */
+const resolveGone = async (
+  browserSecret: string | undefined,
+  found: AppSignInOfBrowser
+): Promise<string | null> => {
+  const { findStepAttempt } = await import(
+    "@/server/modules/auth/external/sign-in-step"
+  );
+
+  return (await findStepAttempt(browserSecret))
+    ? null
+    : buildAppReturnUrl(found.redirect, { error: found.goneError });
+};
+
+/**
+ * The app's address for this browser, only when its attempt is the app's and,
+ * for a code, the code is that attempt's own.
  */
 export const resolveAppReturn = async ({
   browserSecret,
@@ -85,11 +135,14 @@ export const resolveAppReturn = async ({
   browserSecret: string | undefined;
   value: string | undefined;
 }): Promise<string | null> => {
-  const [kind, payload = ""] = value?.split(SEPARATOR) ?? [];
-  const found = value ? await findAppSignInOfBrowser(browserSecret) : null;
+  const found = await findAppSignInOfBrowser(browserSecret);
   if (!found) {
     return null;
   }
+  if (!value) {
+    return await resolveGone(browserSecret, found);
+  }
+  const [kind, payload = ""] = value.split(SEPARATOR);
   if (kind === "error" && isAppError(payload)) {
     return buildAppReturnUrl(found.redirect, { error: payload });
   }

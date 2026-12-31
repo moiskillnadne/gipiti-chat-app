@@ -45,6 +45,7 @@ export type TicketAccount = Pick<
 /** What an UPDATE that spends a ticket must still find true. */
 const isLiveTicket = (ticketHash: string, now: Date) => [
   eq(signInAttempt.ticketHash, ticketHash),
+  eq(signInAttempt.purpose, "sign_in"),
   isNull(signInAttempt.ticketUsedAt),
   gt(signInAttempt.ticketExpiresAt, now),
   gt(signInAttempt.expiresAt, now),

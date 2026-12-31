@@ -10,6 +10,7 @@ import {
 import {
   getServiceCredentials,
   getSignInRedirectUri,
+  isAppSignInAvailable,
   isExternalSignInAvailable,
 } from "@/server/modules/auth/external/configuration";
 import { linkService } from "@/server/modules/auth/external/link-service";
@@ -156,6 +157,9 @@ export const finishCallback = async ({
   const app = readAppAttempt(attempt);
   if (isAppAttempt(attempt) && !app) {
     return failed("unavailable");
+  }
+  if (app && !(await isAppSignInAvailable())) {
+    return refused(attempt, "unavailable");
   }
 
   if (error && !DECLINED_ERRORS.has(error)) {

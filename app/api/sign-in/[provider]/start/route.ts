@@ -113,9 +113,13 @@ const startForApp = async (
 ): Promise<NextResponse> => {
   const provider = parseProviderId(providerName);
   const app: AppSignIn | null = parseAppSignIn(request.nextUrl.searchParams);
+  // `cross-site` is not refused here: a browser may say it of an address an
+  // app opened, and a foreign page gains nothing, since the code goes to the
+  // app on the phone and is of no use without the starter's verifier.
+  const destination = request.headers.get("sec-fetch-dest");
   if (
     !(provider && app) ||
-    request.headers.get("sec-fetch-site") === "cross-site" ||
+    (destination !== null && destination !== "document") ||
     isSpeculative(request.headers)
   ) {
     return badAppRequest();

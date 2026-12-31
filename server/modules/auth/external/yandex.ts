@@ -22,7 +22,13 @@ const profileSchema = z.object({
 });
 
 export const yandexService: ExternalService = {
-  buildAuthorizationUrl: ({ clientId, redirectUri, state, codeChallenge }) =>
+  buildAuthorizationUrl: ({
+    clientId,
+    redirectUri,
+    state,
+    codeChallenge,
+    isConsentForced,
+  }) =>
     withQuery(getServiceAddresses("yandex").authorize, {
       response_type: "code",
       client_id: clientId,
@@ -31,6 +37,7 @@ export const yandexService: ExternalService = {
       state,
       code_challenge: codeChallenge,
       code_challenge_method: "S256",
+      ...(isConsentForced && { force_confirm: "yes" }),
     }),
 
   fetchProfile: async ({ credentials, code, codeVerifier }) => {
