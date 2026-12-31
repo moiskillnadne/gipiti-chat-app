@@ -99,9 +99,10 @@ Tool parts (`tool-input-start`, `tool-input-available`, `tool-output-available`,
 `calculator`, `askUser`, `findIntegrationTools`, `callIntegrationTool`. Expect new names: show an
 unknown one as a plain step.
 
-- A refused call has a `refusalReason` in its output (`balance`, `disabled`, `limit`): show your
-  own text for it, never the `content` or `error` of the result. Those are written for the model and
-  may tell it to send the user to the website to top up.
+- Never show the `content` or `error` of any tool result. Those are written for the model and may
+  tell it to send the user to the website to top up. A refused call has a `refusalReason` in its
+  output (`balance`, `disabled`, `limit`): show your own text for it, and your own text for any
+  other failed step.
 - `askUser` is a question card: show its questions and send the answers as an ordinary user message
   in the next turn.
 - A change in a connected service waits for a confirmation card; send the user to the website.

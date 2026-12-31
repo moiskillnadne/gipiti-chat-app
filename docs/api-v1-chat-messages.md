@@ -72,5 +72,5 @@ next turn takes the model it names.
 
 `PATCH /api/v1/chats/{chatId}` takes `title` (1 to 200 characters after trimming), `projectId`
 (`null` takes the chat out of its project), or both. Both are changed together or not at all.
-The title of a new chat is written by the server a few seconds after its first message and
-replaces a title set before that.
+The title of a new chat is written by the server a few seconds after its first message. It never
+replaces a title set meanwhile.
