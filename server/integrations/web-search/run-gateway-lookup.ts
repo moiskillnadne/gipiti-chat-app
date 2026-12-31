@@ -5,6 +5,7 @@ import { NO_PROMPT_TRAINING_OPTIONS } from "@/lib/ai/no-prompt-training";
 import { myProvider } from "@/lib/ai/providers";
 import { readCostUsd } from "@/server/integrations/ai-gateway/read-cost-usd";
 import type { ExaSearchConfig, ExaSearchResult } from "./exa-types";
+import { LookupError } from "./lookup-error";
 
 /**
  * The helper sees the query or the address and nothing else of the chat. Its
@@ -18,17 +19,6 @@ After the tool returns, answer "ok".`;
 
 /** Room for the call with a long address; the answer itself is one word. */
 const LOOKUP_MAX_OUTPUT_TOKENS = 1500;
-
-/** A lookup that gave no results. `code` is safe to log; nothing else is. */
-export class LookupError extends Error {
-  code: string;
-
-  constructor(code: string) {
-    super(`Web lookup failed: ${code}`);
-    this.name = "LookupError";
-    this.code = code;
-  }
-}
 
 export type GatewayLookup = {
   results: ExaSearchResult[];

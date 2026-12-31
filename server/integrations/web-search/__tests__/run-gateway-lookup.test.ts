@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  LookupError,
-  runGatewayLookup,
-} from "@/server/integrations/web-search/run-gateway-lookup";
+import { LookupError } from "@/server/integrations/web-search/lookup-error";
+import { runGatewayLookup } from "@/server/integrations/web-search/run-gateway-lookup";
 import { exaResponse, exaResults } from "./gateway-response";
 
 const run = (signal?: AbortSignal) =>

@@ -1,3 +1,4 @@
+import { pickTellingError } from "@/lib/search/classify-search-failure";
 import type {
   UrlExtractParams,
   UrlExtractResponse,
@@ -112,7 +113,7 @@ export const readPages = async (
     throw failures[0].reason;
   }
   if (failures.length === urls.length) {
-    throw failures[0]?.reason;
+    throw pickTellingError(failures.map((failure) => failure.reason));
   }
 
   const pages = outcomes.map((outcome, index) => {

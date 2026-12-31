@@ -23,8 +23,21 @@ type Execute = (
 
 const context = { session: { user: { id: "user-1" } } as never, chatId: "c" };
 const lookups = [
-  ["webSearch", webSearch({ ...context, isEnabled: true }), { query: "news" }],
-  ["extractUrl", extractUrl(context), { urls: ["https://a.example"] }],
+  [
+    "webSearch",
+    webSearch({ ...context, isEnabled: true }),
+    { query: "news" },
+    { error: "The search failed. Nothing was charged for it." },
+  ],
+  [
+    "extractUrl",
+    extractUrl(context),
+    { urls: ["https://a.example"] },
+    {
+      error: "Reading the pages failed. Nothing was charged for it.",
+      results: [],
+    },
+  ],
 ] as const;
 
 const run = (
@@ -44,7 +57,9 @@ const hang = (): void => {
   );
 };
 
-describe.each(lookups)("%s when the provider fails", (_name, lookup, input) => {
+describe.each(lookups)("%s when the provider fails", (...lookupCase) => {
+  const [, lookup, input, failedOutput] = lookupCase;
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("AI_GATEWAY_API_KEY", "test-key");
@@ -95,6 +110,28 @@ describe.each(lookups)("%s when the provider fails", (_name, lookup, input) => {
     );
   });
 
+  it("reports a used-up limit and answers as before", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+      Promise.resolve(
+        Response.json(
+          { error: { type: "insufficient_funds", message: "failed" } },
+          { status: 402 }
+        )
+      )
+    );
+
+    const output = await run(lookup, input);
+
+    expect(output).toEqual(failedOutput);
+    expect(scheduleOpsAlert).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        key: "search-account-refused",
+        details: { code: 402 },
+      })
+    );
+    expect(chargeUsage).not.toHaveBeenCalled();
+  });
+
   it("never gives the model the error's own text", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(
       new Error('relation "Balance" does not exist')
@@ -115,6 +152,7 @@ describe.each(lookups)("%s when the provider fails", (_name, lookup, input) => {
 
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
     expect(chargeUsage).not.toHaveBeenCalled();
+    expect(scheduleOpsAlert).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -173,6 +211,7 @@ describe("the charge of a lookup", () => {
         description: "Web search",
       })
     );
+    expect(console.warn).toHaveBeenCalledTimes(usdCost === 0.0055 ? 1 : 0);
   });
 
   it("of several pages is one debit for the pages that were read", async () => {

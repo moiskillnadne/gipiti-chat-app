@@ -7,6 +7,7 @@ import {
   SEARCH_RESULT_ESTIMATE_TOKENS,
 } from "@/lib/billing/constants";
 import { formatSearchResultsForLLM } from "@/lib/search/format-lookup-results";
+import { watchSearchFailure } from "@/lib/search/watch-search-health";
 import { describeLookupError } from "@/server/integrations/web-search/describe-lookup-error";
 import { lookupChargeUsd } from "@/server/integrations/web-search/lookup-charge-usd";
 import { searchWeb } from "@/server/integrations/web-search/search-web";
@@ -126,6 +127,7 @@ Formatting results in your reply:
           throw error;
         }
         console.error("Web search error:", describeLookupError(error));
+        watchSearchFailure({ error, userId: session.user.id });
         // Never the error's own text: it may be a database's or a library's.
         return { error: SEARCH_FAILED };
       } finally {

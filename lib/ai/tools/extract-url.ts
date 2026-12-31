@@ -6,6 +6,7 @@ import {
   LOOKUP_COST_ESTIMATE_USD,
 } from "@/lib/billing/constants";
 import { formatExtractedContentForLLM } from "@/lib/search/format-lookup-results";
+import { watchSearchFailure } from "@/lib/search/watch-search-health";
 import { describeLookupError } from "@/server/integrations/web-search/describe-lookup-error";
 import { lookupChargeUsd } from "@/server/integrations/web-search/lookup-charge-usd";
 import { readPages } from "@/server/integrations/web-search/read-pages";
@@ -115,6 +116,11 @@ Do NOT use this tool for:
           throw error;
         }
         console.error("URL extraction error:", describeLookupError(error));
+        watchSearchFailure({
+          error,
+          userId: session.user.id,
+          isPageRead: true,
+        });
         // Never the error's own text: it may be a database's or a library's.
         return { error: EXTRACT_FAILED, results: [] };
       } finally {
