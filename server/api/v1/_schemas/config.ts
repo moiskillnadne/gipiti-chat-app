@@ -50,7 +50,8 @@ export const configSchema = z.object({
   features: z.object({
     signup: z.boolean().meta({ description: "New accounts can be created." }),
     signInServices: z.array(openEnum(KNOWN_SIGN_IN_SERVICES)).meta({
-      description: "Services a visitor can sign in with now.",
+      description:
+        "Services a mobile app can sign in with now: each is switched on, and so is signing in from the app.",
     }),
   }),
   media: z.object({ readFront: readFrontSchema }),

@@ -4,22 +4,28 @@ import { v1 } from "@/server/api/v1/implementer";
 import { readClientReleaseSettings } from "@/server/env";
 import { isSignupEnabled } from "@/server/flags";
 import { getBlobReadFront } from "@/server/integrations/blob/blob-read-front";
-import { getAvailableExternalProviders } from "@/server/modules/auth/external/configuration";
+import {
+  getAvailableExternalProviders,
+  isAppSignInAvailable,
+} from "@/server/modules/auth/external/configuration";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { getAppOrigin } from "@/server/modules/integrations/integration-config";
 
 export const configRouter = {
   get: v1.config.get.handler(async ({ context }) => {
-    const [isSignupOn, minorUnits, signInServices] = await Promise.all([
-      isSignupEnabled(),
-      getMinorUnits(DEFAULT_CURRENCY_CODE),
-      getAvailableExternalProviders(),
-    ]);
+    const [isSignupOn, minorUnits, providers, isAppSignInOn] =
+      await Promise.all([
+        isSignupEnabled(),
+        getMinorUnits(DEFAULT_CURRENCY_CODE),
+        getAvailableExternalProviders(),
+        isAppSignInAvailable(),
+      ]);
 
     return toConfigDto({
       isSignupEnabled: isSignupOn,
       minorUnits,
-      signInServices,
+      // Only apps read this: a service is named when an app can use it.
+      signInServices: isAppSignInOn ? providers : [],
       clients: {
         ios: readClientReleaseSettings("ios"),
         android: readClientReleaseSettings("android"),

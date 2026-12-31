@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as getStreamRoute } from "@/app/api/v1/chats/[chatId]/stream/route";
 import { POST as postStopRoute } from "@/app/api/v1/chats/[chatId]/turns/[turnId]/stop/route";
 import { POST as postTurnRoute } from "@/app/api/v1/chats/[chatId]/turns/route";
@@ -547,5 +547,58 @@ describe("POST /api/v1/chats/{chatId}/turns/{turnId}/stop", () => {
 
     expect((await stop()).status).toBe(404);
     expect(mocks.requestChatStop).not.toHaveBeenCalled();
+  });
+});
+
+describe("an outdated app on the chat routes", () => {
+  const headers = {
+    authorization: "Bearer token",
+    "x-client-platform": "android",
+    "x-client-version": "1.0.0",
+  };
+  const turnId = "11111111-2222-4333-8444-555555555555";
+
+  beforeEach(() => {
+    vi.stubEnv("APP_ANDROID_MIN_SUPPORTED_VERSION", "1.2.0");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ["turns", () => postTurnRoute(turnRequest({}, headers), chatParams)],
+    [
+      "stream",
+      () =>
+        getStreamRoute(
+          new Request("http://localhost/api/v1/stream", { headers }),
+          chatParams
+        ),
+    ],
+    [
+      "stop",
+      () =>
+        postStopRoute(
+          new Request("http://localhost/api/v1/stop", {
+            method: "POST",
+            headers,
+          }),
+          { params: Promise.resolve({ chatId: CHAT_ID, turnId }) }
+        ),
+    ],
+  ])("gets 426 from %s before it is identified", async (_route, send) => {
+    const response = await send();
+
+    expect(response.status).toBe(426);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-request-id")).toBeTruthy();
+    expect(JSON.parse(await readText(response))).toMatchObject({
+      code: "UPGRADE_REQUIRED",
+      data: { reason: "client_too_old", minSupportedVersion: "1.2.0" },
+    });
+    expect(mocks.resolveBearerSession).not.toHaveBeenCalled();
+    expect(mocks.requestChatStop).not.toHaveBeenCalled();
+    expect(mocks.insertNewMessage).not.toHaveBeenCalled();
   });
 });
