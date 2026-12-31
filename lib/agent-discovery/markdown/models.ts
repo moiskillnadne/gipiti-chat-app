@@ -1,3 +1,7 @@
+import {
+  getCategoryGuide,
+  getGuideModelLinks,
+} from "@/lib/marketing/category-guides";
 import { getModelLandingBySlug } from "@/lib/marketing/model-landings";
 import type { ModelLanding } from "@/lib/marketing/model-landings/types";
 import {
@@ -46,6 +50,30 @@ export const buildModelsIndexMarkdown = (): string =>
     }),
   ].join("\n");
 
+const buildGuideMarkdown = (section: CatalogSection): string[] => {
+  const guide = getCategoryGuide(section.id);
+  if (!guide) {
+    return [];
+  }
+
+  return [
+    `## ${guide.tasksTitle}`,
+    "",
+    guide.tasksLead,
+    "",
+    ...guide.tasks.map((task) => `- ${task}`),
+    "",
+    `## ${guide.modelsTitle}`,
+    "",
+    ...getGuideModelLinks(guide).map(
+      (model) => `- [${model.name}](${absoluteUrl(model.href)}) — ${model.note}`
+    ),
+    "",
+    guide.modelsNote,
+    "",
+  ];
+};
+
 const buildSectionMarkdown = (section: CatalogSection): string => {
   const models = getModelsByCategory(section.id);
 
@@ -62,6 +90,7 @@ const buildSectionMarkdown = (section: CatalogSection): string => {
       (model) => `- **${model.name}** (${model.vendor}) — ${model.description}`
     ),
     "",
+    ...buildGuideMarkdown(section),
     "## Другие категории",
     "",
     ...catalogSections

@@ -40,7 +40,6 @@ const buildTools = (
   buildChatTools(
     {
       model: MODEL_ID,
-      session: { user: { id: "user-1" } } as never,
       chatId: "chat-1",
       userId: "user-1",
       imageUsageAccumulator: createImageUsageAccumulator(),

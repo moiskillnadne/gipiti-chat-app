@@ -61,7 +61,7 @@ export const landingV2Header = {
 
 export const landingV2Hero = {
   title: "Все нейросети в\u00a0одном чате, без\u00a0VPN",
-  lead: "ChatGPT, Claude, Gemini, картинки и видео. Оплата ",
+  lead: "Джипити на русском: ChatGPT, Claude, Gemini, картинки и видео. Оплата ",
   leadDesktop: "в рублях картами МИР, Visa и Mastercard.",
   leadMobile: "картой МИР.",
   fieldLabel: "Ваш запрос",

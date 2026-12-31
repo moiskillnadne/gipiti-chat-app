@@ -1,5 +1,6 @@
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 
+import { checkClientVersion } from "@/server/api/_kit/client-version";
 import type { InitialContext } from "@/server/api/_kit/context";
 
 type HandlerRouter = ConstructorParameters<
@@ -22,6 +23,8 @@ type RouteHandlers = Record<
 
 const REQUEST_ID_HEADER = "x-request-id";
 const OPENAPI_DOCUMENT_PATH = "/openapi.json";
+/** An outdated app still needs these to learn that it must be updated. */
+const NEVER_BLOCKED_PATHS = ["/config", OPENAPI_DOCUMENT_PATH];
 /** A client may propose its own id; anything else is replaced by ours. */
 const CLIENT_REQUEST_ID_PATTERN = /^[\w-]{8,64}$/;
 
@@ -94,6 +97,15 @@ export const createHandler = (
 
     if (isOpenApiRequest) {
       return Response.json(openApiDocument);
+    }
+
+    const isNeverBlocked = NEVER_BLOCKED_PATHS.some(
+      (path) => pathname === `${prefix}${path}`
+    );
+    // Before routing and authentication: it reads headers only.
+    const refusal = isNeverBlocked ? null : checkClientVersion(request);
+    if (refusal) {
+      return refusal;
     }
 
     const { matched, response } = await handler.handle(request, {

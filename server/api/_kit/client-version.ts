@@ -1,0 +1,81 @@
+import { ORPCError } from "@orpc/server";
+
+import {
+  type ClientPlatform,
+  parseClientVersion,
+  readClientReleaseSettings,
+} from "@/server/env";
+
+export const CLIENT_PLATFORM_HEADER = "x-client-platform";
+export const CLIENT_VERSION_HEADER = "x-client-version";
+
+const UPGRADE_REQUIRED_STATUS = 426;
+
+/** The `data` of a 426. */
+export type ClientTooOldData = {
+  reason: "client_too_old";
+  minSupportedVersion: string;
+  updateUrl: string | null;
+};
+
+const isClientPlatform = (value: string | null): value is ClientPlatform =>
+  value === "ios" || value === "android";
+
+/** Number by number, so 1.10 is newer than 1.9; a missing number is 0. */
+export const isVersionOlder = (
+  version: readonly number[],
+  minimum: readonly number[]
+): boolean => {
+  const length = Math.max(version.length, minimum.length);
+
+  for (let index = 0; index < length; index += 1) {
+    const difference = (version[index] ?? 0) - (minimum[index] ?? 0);
+    if (difference !== 0) {
+      return difference < 0;
+    }
+  }
+
+  return false;
+};
+
+/**
+ * Null for every request that may go on: no headers (the website sends none),
+ * an unknown platform, a malformed version, no configured minimum, or a
+ * version at or above it.
+ */
+const findOutdatedClient = (headers: Headers): ClientTooOldData | null => {
+  const platform = headers.get(CLIENT_PLATFORM_HEADER);
+  const version = parseClientVersion(headers.get(CLIENT_VERSION_HEADER) ?? "");
+  if (!(isClientPlatform(platform) && version)) {
+    return null;
+  }
+
+  const { minSupportedVersion, updateUrl } =
+    readClientReleaseSettings(platform);
+  const minimum = parseClientVersion(minSupportedVersion ?? "");
+  if (!(minSupportedVersion && minimum && isVersionOlder(version, minimum))) {
+    return null;
+  }
+
+  return { reason: "client_too_old", minSupportedVersion, updateUrl };
+};
+
+/**
+ * The 426 an outdated app gets, in the v1 error envelope, or null when the
+ * request may go on. It reads headers and the environment only, so a route
+ * calls it before it identifies the caller.
+ */
+export const checkClientVersion = (request: Request): Response | null => {
+  const outdated = findOutdatedClient(request.headers);
+  if (!outdated) {
+    return null;
+  }
+
+  const error = new ORPCError("UPGRADE_REQUIRED", {
+    status: UPGRADE_REQUIRED_STATUS,
+    message: "This version of the app is no longer supported. Update it.",
+    data: outdated,
+  });
+
+  return Response.json(error.toJSON(), { status: UPGRADE_REQUIRED_STATUS });
+};

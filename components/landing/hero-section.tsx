@@ -4,7 +4,10 @@ import { preload } from "react-dom";
 import { TrackedLink } from "@/components/analytics/tracked-link";
 
 import { HERO_POSTER_SRC } from "@/lib/marketing/hero-media";
-import { NEW_USER_BONUS_BADGE_RU } from "@/lib/marketing/landing-content";
+import {
+  NEW_USER_BONUS_BADGE_RU,
+  NEW_USER_BONUS_UP_TO_RU,
+} from "@/lib/marketing/landing-content";
 import {
   landingPricingLink,
   landingRegisterLink,
@@ -60,9 +63,9 @@ export const HeroSection = () => {
         {/* Subtitle */}
         <div className="animate-landing-rise [--landing-rise-delay:100ms]">
           <p className="mx-auto mb-10 max-w-2xl text-lg text-zinc-400 md:text-xl">
-            GIPITI (Джипити) — единая платформа для общения с передовыми
-            AI-моделями. Генерируйте текст, изображения и видео, анализируйте
-            документы.
+            GIPITI (Джипити) — чат с ChatGPT, Gemini, Claude и Grok на русском,
+            онлайн и без VPN. Начать можно бесплатно: {NEW_USER_BONUS_UP_TO_RU}{" "}
+            бонусов, карта не нужна.
           </p>
         </div>
 
