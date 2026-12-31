@@ -30,7 +30,7 @@ export const hasLiveRecurrent = async (
 };
 
 /**
- * Closes every row of a deleted account and forgets its card tokens. The rows
+ * Closes every row of a deleted account and forgets its cards. The rows
  * stay: payments hang on them, and the CloudPayments webhooks ignore or decline
  * a charge of a closed one.
  */
@@ -54,6 +54,6 @@ export const closeSubscriptionsOfDeletedAccount = async (
     );
   await executor
     .update(userSubscription)
-    .set({ cardToken: null })
+    .set({ cardToken: null, cardMask: null })
     .where(eq(userSubscription.userId, userId));
 };

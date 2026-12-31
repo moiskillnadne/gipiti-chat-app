@@ -152,11 +152,15 @@ describe("deleting an account", () => {
       tokenVersion: 1,
       deletedAt: expect.any(Date),
     });
-    const queued = await db
-      .select({ url: blobDeletion.url })
-      .from(blobDeletion);
+    const queued = await db.select().from(blobDeletion);
     expect(queued.map(({ url }) => url)).toEqual(
       expect.arrayContaining(fileUrls)
+    );
+    // Proven the account's, so the cron does not treat it as nobody's.
+    expect(queued.find(({ url }) => url.includes("/generated-"))).toMatchObject(
+      {
+        isProjectFile: true,
+      }
     );
   });
 

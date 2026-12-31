@@ -15,6 +15,7 @@ import { isChargeApplied } from "@/server/modules/subscription/charge-dates";
 import { closeOtherSubscriptions } from "@/server/modules/subscription/queries/close-other-subscriptions";
 import { hasNewerActiveSubscription } from "@/server/modules/subscription/queries/has-newer-active-subscription";
 import { lockSubscriptionOfUser } from "@/server/modules/subscription/queries/lock-subscription-of-user";
+import { isAccountDeleted } from "@/server/modules/users/queries/is-account-deleted";
 
 import {
   recordSubscriptionIntent,
@@ -38,13 +39,15 @@ export type ChargeOutcome =
   /** A closed row was charged and the user has nothing newer: active again. */
   | "reopened"
   /** A newer plan exists: nothing is credited, a person has to refund. */
-  | "superseded";
+  | "superseded"
+  /** The account was deleted: nothing is credited, a person has to refund. */
+  | "account_deleted";
 
 export type ChargeResult = {
   outcome: ChargeOutcome;
   /**
-   * The row was closed, or the user had cancelled it: its recurrent is still
-   * alive and must be stopped.
+   * The row was closed, the user had cancelled it or the account was deleted:
+   * its recurrent is still alive and must be stopped.
    */
   shouldStopRecurrent: boolean;
 };
@@ -228,7 +231,7 @@ const creditPool = async (
 /** What the charge does to the subscription rows and the pool. */
 const applyToSubscription = async (
   charge: SubscriptionCharge,
-  now: Date,
+  { isDeleted, now }: { isDeleted: boolean; now: Date },
   executor: DatabaseExecutor
 ): Promise<ChargeResult> => {
   const row = await findRow(charge.externalSubscriptionId, executor);
@@ -237,14 +240,28 @@ const applyToSubscription = async (
     await executor
       .update(userSubscription)
       .set({
-        cardToken: charge.cardToken ?? row.cardToken,
-        cardMask: charge.cardMask ?? row.cardMask,
+        // A deleted account keeps no card.
+        ...(isDeleted
+          ? {}
+          : {
+              cardToken: charge.cardToken ?? row.cardToken,
+              cardMask: charge.cardMask ?? row.cardMask,
+            }),
         lastPaymentAmount: charge.amountMinor,
         updatedAt: now,
       })
       .where(eq(userSubscription.id, row.id));
 
-    return { outcome: "already_applied", shouldStopRecurrent: isUnwanted(row) };
+    return {
+      outcome: "already_applied",
+      shouldStopRecurrent: isDeleted || isUnwanted(row),
+    };
+  }
+
+  // After the check above: a charge `recurrent` credited before the deletion
+  // was paid by a live account.
+  if (isDeleted) {
+    return { outcome: "account_deleted", shouldStopRecurrent: true };
   }
 
   const isSuperseded = await hasNewerActiveSubscription(
@@ -300,6 +317,9 @@ export const applySubscriptionCharge = async (
   await db.transaction(async (tx) => {
     await lockSubscriptionOfUser({ userId: charge.userId }, tx);
 
+    // The deletion holds the same lock, so it is either done or not started.
+    const isDeleted = await isAccountDeleted(charge.userId, tx);
+
     // Read under the lock: a parallel delivery has committed by now.
     const [transactionIntent] =
       charge.transactionId === null
@@ -314,16 +334,22 @@ export const applySubscriptionCharge = async (
 
     if (transactionIntent?.status === "succeeded") {
       const row = await findRow(charge.externalSubscriptionId, tx);
-      return { outcome: "duplicate", shouldStopRecurrent: isUnwanted(row) };
+      return {
+        outcome: "duplicate",
+        shouldStopRecurrent: isDeleted || isUnwanted(row),
+      };
     }
 
-    const result = await applyToSubscription(charge, now, tx);
+    const result = await applyToSubscription(charge, { isDeleted, now }, tx);
 
     await recordSubscriptionIntent(
       {
         payment: charge,
         transactionIntent: transactionIntent ?? null,
-        isCredited: result.outcome !== "superseded",
+        isCredited: !(
+          result.outcome === "superseded" ||
+          result.outcome === "account_deleted"
+        ),
         poolResetId:
           result.outcome === "already_applied"
             ? await findRecurrentResetId(charge, tx)

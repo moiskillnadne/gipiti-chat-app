@@ -128,6 +128,7 @@ describe("account deletion over HTTP", () => {
       "subscription_not_cancelled",
     ],
     ["account_changed", { kind: "account_changed" }, 401, undefined],
+    ["busy", { kind: "busy" }, 503, "try_later"],
   ] as const)("answers %s", async (_label, result, status, reason) => {
     vi.mocked(deleteAccount).mockResolvedValue(result);
 

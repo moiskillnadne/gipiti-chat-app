@@ -52,6 +52,15 @@ export const balanceChangedError = {
   },
 } as const;
 
+/** `try_later`: the database was busy and nothing was deleted. */
+export const deletionUnavailableError = {
+  SERVICE_UNAVAILABLE: {
+    status: 503,
+    message: "The service is temporarily unavailable.",
+    data: z.object({ reason: openEnum(["try_later"] as const) }).optional(),
+  },
+} as const;
+
 export const passwordRequiredError = {
   CONFLICT: {
     status: 409,

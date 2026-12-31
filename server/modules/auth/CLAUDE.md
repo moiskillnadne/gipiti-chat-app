@@ -40,7 +40,8 @@
 
 ## Deleting an account (`server/modules/account-deletion/`)
 
-- `POST /api/v1/me/deletion` (flag `isAccountDeletionEnabled`, fail-closed) is immediate and final. Order: the confirmed remainder (`expectedForfeitMinor`), proof (password under the login limits, or a mailed code of purpose `delete_account` for an account without one), `cancelSubscription` (502 and nothing changed when unconfirmed), revoke integrations (10 s), then `eraseAccount` in one transaction; its lock order is written on the function. After the response: the last letter and, 20 s later, a second sweep of the content.
+- `POST /api/v1/me/deletion` (flag `isAccountDeletionEnabled`, fail-closed) is immediate and final. Order: the confirmed remainder (`expectedForfeitMinor`), proof (password under the login limits, or a mailed code of purpose `delete_account` for an account without one), `cancelSubscription` (502 and nothing changed when unconfirmed), then `eraseAccount` in one transaction (its lock order is written on the function; `lock_timeout` 5 s, `statement_timeout` 15 s, then 503 `try_later`), then the new token version and the revoking of integrations (10 s). A late refusal can follow a cancelled renewal only. After the response: the last letter and, 20 s later, a second sweep; `cleanup-payment-intents` sweeps the accounts of the last 48 hours again.
+- A query that writes an access secret by user id refuses a deleted account (`isNull(user.deletedAt)`), unless the token version already guards it with a value read before the deletion.
 - The `User` row stays with `deleted_at`, a stub address and the bonus signals, because payments hang on it. A new table goes into `table-inventory.ts` (a test fails without it); one that holds the account's data also into `delete-account-content.ts`.
 - The User row is locked FOR NO KEY UPDATE, never FOR UPDATE.
 

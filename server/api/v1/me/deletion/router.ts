@@ -109,6 +109,8 @@ export const meDeletionRouter = {
           throw errors.CONFLICT({
             data: { reason: result.kind, balance: result.current },
           });
+        case "busy":
+          throw errors.SERVICE_UNAVAILABLE({ data: { reason: "try_later" } });
         case "account_changed":
           throw errors.UNAUTHORIZED();
         default: {

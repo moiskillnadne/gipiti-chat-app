@@ -45,6 +45,24 @@ const attemptCharge = async (
 };
 
 /**
+ * A turn that outlived its account fails on the deleted chat, and there is
+ * nobody to charge by hand. False when that cannot be read.
+ */
+const isChargeOfDeletedAccount = async (userId: string): Promise<boolean> => {
+  try {
+    // Loaded here: this module is imported by the chat tools, which must not
+    // need the database just to be loaded.
+    const [{ db }, { isAccountDeleted }] = await Promise.all([
+      import("@/server/db/connection"),
+      import("@/server/modules/users/queries/is-account-deleted"),
+    ]);
+    return await isAccountDeleted(userId, db);
+  } catch {
+    return false;
+  }
+};
+
+/**
  * Charge a provider USD cost to the user's balance without ever throwing: a
  * billing hiccup must never break the user's stream or take away a result. A charge the database
  * itself rolled back is tried once more. Any other failure is not retried,
@@ -66,7 +84,7 @@ export async function chargeUsageSafe(
     attempts = 2;
   }
 
-  if (!failure) {
+  if (!failure || (await isChargeOfDeletedAccount(args.userId))) {
     return;
   }
 

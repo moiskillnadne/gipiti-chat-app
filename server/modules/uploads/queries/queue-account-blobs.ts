@@ -37,16 +37,21 @@ export const queueAccountBlobs = async (
     .select({ content: document.content })
     .from(document)
     .where(eq(document.userId, userId));
+  // `isProjectFile` says the file was proven the account's before its row
+  // went: a generated file's address alone does not say whose it is.
+  await queueBlobDeletions(
+    extractOwnBlobUrls(
+      documents.map(({ content }) => content),
+      storeHost
+    ).map((url) => ({ userId, url, isProjectFile: true })),
+    executor
+  );
   const urls = [
     // An unfinished upload has no URL yet, and its bytes may still arrive.
     ...uploads.flatMap(({ url, pathname }) => [
       `https://${storeHost}/${pathname}`,
       ...(url ? [url] : []),
     ]),
-    ...extractOwnBlobUrls(
-      documents.map(({ content }) => content),
-      storeHost
-    ),
   ];
   await queueBlobDeletions(
     urls.map((url) => ({ userId, url })),

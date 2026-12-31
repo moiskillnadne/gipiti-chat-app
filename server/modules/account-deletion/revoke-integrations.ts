@@ -1,30 +1,27 @@
+import type { IntegrationConnection } from "@/server/db/schema";
 import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safely";
-import { disconnectIntegration } from "@/server/modules/integrations/disconnect-integration";
-import { listConnectionsOfUser } from "@/server/modules/integrations/queries/connections";
+import { revokeAccess } from "@/server/modules/integrations/disconnect-integration";
 
-/** For all the services together; what is left is deleted unrevoked. */
+/** For all the services together. */
 export const REVOKE_DEADLINE_MS = 10_000;
 
-/** One after another: Google's access ends with its last connection. */
-const disconnectAll = async (userId: string): Promise<void> => {
-  for (const { provider } of await listConnectionsOfUser(userId)) {
-    await disconnectIntegration(userId, provider);
-  }
-};
-
 /**
- * Ends the app's access at the connected services. Never throws and never
- * takes longer than the deadline: a service that is down must not keep a
- * person's account alive.
+ * Ends the app's access at the services of a deleted account, with the
+ * credentials read before the rows went. Never throws and never takes longer
+ * than the deadline; a failure is logged.
  */
-export const revokeIntegrations = async (userId: string): Promise<void> => {
+export const revokeIntegrations = async (
+  userId: string,
+  connections: IntegrationConnection[]
+): Promise<void> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => reject(new Error("deadline")), REVOKE_DEADLINE_MS);
   });
 
   try {
-    await Promise.race([disconnectAll(userId), deadline]);
+    // `revokeAccess` logs its own failures.
+    await Promise.race([Promise.all(connections.map(revokeAccess)), deadline]);
   } catch (error) {
     console.error("[account-deletion] integrations not revoked", {
       userId,

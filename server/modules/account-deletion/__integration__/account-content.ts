@@ -12,9 +12,11 @@ const STORE = `https://${TEST_STORE_ID}.public.blob.vercel-storage.com`;
 export const seedContent = async (userId: string): Promise<string[]> => {
   const fileUrl = (name: string): string =>
     `${STORE}/u/${userId}/${randomUUID()}/${name}`;
-  const [attached, generated, uploaded, projectUrl] = [
+  // A generated file lies in the root of the store: its name says nothing
+  // about whose it is.
+  const generated = `${STORE}/generated-${randomUUID()}-Zx9kQ2mVbT7pLc4HdN1sWa8R.png`;
+  const [attached, uploaded, projectUrl] = [
     "attached.png",
-    "generated.png",
     "uploaded.pdf",
     "project.txt",
   ].map(fileUrl);

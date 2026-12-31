@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { and, isNull, sql } from "drizzle-orm";
 import { ChatSDKError } from "@/lib/errors";
 import { db } from "@/server/db/connection";
 import { user } from "@/server/db/schema";
@@ -22,7 +22,12 @@ export async function setEmailVerificationCode({
         // A new code gets a fresh set of attempts.
         emailVerificationAttempts: 0,
       })
-      .where(sql`lower(${user.email}) = ${normalizeEmail(email)}`)
+      .where(
+        and(
+          sql`lower(${user.email}) = ${normalizeEmail(email)}`,
+          isNull(user.deletedAt)
+        )
+      )
       .returning();
   } catch (_error) {
     throw new ChatSDKError(

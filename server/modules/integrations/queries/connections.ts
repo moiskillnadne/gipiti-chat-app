@@ -87,11 +87,14 @@ export const replaceConnection = (
     // The lock a takeover holds while it deletes the connections, so this
     // waits for it and then sees the new version.
     const [account] = await tx
-      .select({ tokenVersion: user.tokenVersion })
+      .select({
+        tokenVersion: user.tokenVersion,
+        deletedAt: user.deletedAt,
+      })
       .from(user)
       .where(eq(user.id, values.userId))
       .for("no key update");
-    if (account?.tokenVersion !== tokenVersion) {
+    if (account?.tokenVersion !== tokenVersion || account.deletedAt) {
       return "account_changed";
     }
     // Two tabs may finish at once: without the lock both would insert.
