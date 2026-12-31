@@ -90,9 +90,9 @@ both endpoints answer 403 `account_deletion_unavailable`.
    `balance.total` and have the person confirm it.
 2. Proof: the password, or for an account without one a `code` from `POST /me/deletion/code`, which
    emails it (409 `password_required` there means: ask for the password).
-3. `POST /me/deletion` with `password` or `code`, and the confirmed amount as
-   `expectedForfeitMinor` (required when the balance is above zero). 204: the account is gone and
-   every session has ended, so drop the tokens.
+3. `POST /me/deletion` with `password` or `code`. Send `balance.total.amountMinor` as
+   `expectedForfeitMinor` when it is above zero; otherwise (zero, a debt, `balance: null`) leave
+   the field out. 204: the account is gone and every session has ended, so drop the tokens.
 
 409 `balance_changed` carries the new amount in `data.balance`: show it and ask again. Nothing was
 deleted then. The other refusals are in the OpenAPI document; some of them may come after the
