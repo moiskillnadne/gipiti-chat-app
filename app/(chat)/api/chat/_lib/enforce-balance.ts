@@ -12,15 +12,15 @@ import type { ChatTurnContext } from "./context";
 /**
  * Pre-inference balance gate. When the balance is below the minimum for the
  * turn's mode (`ctx.balanceCheck`), persist a localized assistant notice (so
- * the chat isn't left empty) and return a quota_exceeded Response for the
- * caller to send. Returns null to proceed. An account that can still get the
- * email bonus is offered it: in the notice, and by the response's `cause`.
+ * the chat isn't left empty) and return the quota_exceeded refusal for the
+ * caller to answer with. Returns null to proceed. An account that can still get
+ * the email bonus is offered it: in the notice, and by the error's `cause`.
  *
  * Runs after prepareChatTurn so the user message is already saved.
  */
-export async function enforceBalance(
+export async function refuseForBalance(
   ctx: ChatTurnContext
-): Promise<Response | null> {
+): Promise<ChatSDKError | null> {
   if (ctx.balanceCheck.isSufficient) {
     return null;
   }
@@ -50,5 +50,13 @@ export async function enforceBalance(
     "quota_exceeded:chat",
     isEmailBonusOffered ? EMAIL_BONUS_OFFER_CAUSE : undefined,
     "Insufficient balance. Please top up to continue."
-  ).toResponse();
+  );
+}
+
+/** `refuseForBalance` answered in the website's error format. */
+export async function enforceBalance(
+  ctx: ChatTurnContext
+): Promise<Response | null> {
+  const refusal = await refuseForBalance(ctx);
+  return refusal ? refusal.toResponse() : null;
 }

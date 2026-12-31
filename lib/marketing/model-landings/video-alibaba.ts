@@ -29,6 +29,7 @@ export const alibabaVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: HAPPYWAN_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "happywan",
     name: "HappyWan",
     vendor: "Alibaba",
@@ -160,6 +161,7 @@ export const alibabaVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: HAPPYWAN_PRIME_SLUG,
+    updatedAt: "2026-12-11",
     modelId: "happywan-prime",
     name: "HappyWan Prime",
     vendor: "Alibaba",
@@ -296,6 +298,7 @@ export const alibabaVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: WAN_30_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "wan-v3.0-video",
     name: "Wan 3.0",
     vendor: "Alibaba",

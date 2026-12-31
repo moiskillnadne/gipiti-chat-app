@@ -41,6 +41,7 @@ export const microsoftImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: MAI_IMAGE_27_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "mai-image-2.7",
     name: "MAI-Image 2.7",
     vendor: "Microsoft",
@@ -175,6 +176,7 @@ export const microsoftImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: MAI_IMAGE_27_FLASH_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "mai-image-2.7-flash",
     name: "MAI-Image 2.7 Flash",
     vendor: "Microsoft",
@@ -309,6 +311,7 @@ export const microsoftImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: MAI_IMAGE_26_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "mai-image-2.6",
     name: "MAI-Image 2.6",
     vendor: "Microsoft",
@@ -439,6 +442,7 @@ export const microsoftImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: MAI_IMAGE_26_FLASH_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "mai-image-2.6-flash",
     name: "MAI-Image 2.6 Flash",
     vendor: "Microsoft",

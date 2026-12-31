@@ -44,6 +44,7 @@ export const googleLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GEMINI_4_NEON_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "gemini-4-neon",
     name: "Gemini 4 Neon",
     vendor: "Google",
@@ -156,6 +157,7 @@ export const googleLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GEMINI_HELIUM_SLUG,
+    updatedAt: "2026-12-25",
     modelId: "gemini-helium",
     name: "Gemini Helium",
     vendor: "Google",
@@ -267,6 +269,7 @@ export const googleLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GEMINI_4_HYDROGEN_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "gemini-4-hydrogen",
     name: "Gemini 4 Hydrogen",
     vendor: "Google",
@@ -390,6 +393,7 @@ export const googleLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GEMINI_4_CARBON_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "gemini-4-carbon",
     name: "Gemini 4 Carbon",
     vendor: "Google",
@@ -507,6 +511,7 @@ export const googleLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GEMINI_4_ARGON_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "gemini-4-argon",
     name: "Gemini 4 Argon",
     vendor: "Google",
@@ -625,6 +630,7 @@ export const googleLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GEMINI_PRO_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "gemini-3.1-pro",
     name: "Gemini 3.1 Pro",
     vendor: "Google",
@@ -716,6 +722,7 @@ export const googleLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GEMINI_38_FLASH_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gemini-3.8-flash",
     name: "Gemini 3.8 Flash",
     vendor: "Google",
@@ -805,6 +812,7 @@ export const googleLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GEMINI_37_FLASH_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gemini-3.7-flash",
     name: "Gemini 3.7 Flash",
     vendor: "Google",
@@ -909,6 +917,7 @@ export const googleLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GEMINI_36_FLASH_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gemini-3.6-flash",
     name: "Gemini 3.6 Flash",
     vendor: "Google",
@@ -1006,6 +1015,7 @@ export const googleLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GEMINI_35_FLASH_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gemini-3.5-flash",
     name: "Gemini 3.5 Flash",
     vendor: "Google",
@@ -1094,6 +1104,7 @@ export const googleLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GEMINI_35_FLASH_LITE_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "gemini-3.5-flash-lite",
     name: "Gemini 3.5 Flash Lite",
     vendor: "Google",

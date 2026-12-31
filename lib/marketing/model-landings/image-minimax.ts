@@ -22,6 +22,7 @@ export const minimaxImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: MINIMAX_H3_IMAGE_SLUG,
+    updatedAt: "2026-12-11",
     modelId: "minimax-h3-image",
     name: "MiniMax H3 Image",
     vendor: "MiniMax",

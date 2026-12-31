@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Script from "next/script";
 
 import { BenefitsSection } from "@/components/landing/benefits-section";
 import { CtaSection } from "@/components/landing/cta-section";
@@ -18,6 +17,7 @@ import {
   softwareApplicationJsonLd,
 } from "@/lib/marketing/home-json-ld";
 import { homeMetadata } from "@/lib/marketing/home-metadata";
+import { toJsonLdString } from "@/lib/marketing/json-ld";
 import { homeFaqItems } from "@/lib/marketing/landing-content";
 
 export const metadata: Metadata = homeMetadata;
@@ -42,24 +42,25 @@ const faqJsonLd = {
 export default function LandingPage() {
   return (
     <>
-      <Script
+      <script
         // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD for SEO
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(softwareApplicationJsonLd),
+          __html: toJsonLdString(softwareApplicationJsonLd),
         }}
-        id="json-ld"
         type="application/ld+json"
       />
-      <Script
+      <script
         // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD for SEO
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }}
-        id="site-json-ld"
+        dangerouslySetInnerHTML={{
+          __html: toJsonLdString(siteJsonLd),
+        }}
         type="application/ld+json"
       />
-      <Script
+      <script
         // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD for SEO
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
-        id="faq-json-ld"
+        dangerouslySetInnerHTML={{
+          __html: toJsonLdString(faqJsonLd),
+        }}
         type="application/ld+json"
       />
 

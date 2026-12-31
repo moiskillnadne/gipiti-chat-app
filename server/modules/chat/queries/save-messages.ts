@@ -62,6 +62,27 @@ export const insertMessages = async (
   }
 };
 
+/**
+ * Inserts one message unless its id is taken, in any chat. The answer is what
+ * the database did, so of two requests at once exactly one gets `true`. Call
+ * `touchProjectChats` after it.
+ */
+export const insertNewMessage = async (
+  newMessage: DBMessage,
+  executor: DatabaseExecutor = db
+): Promise<boolean> => {
+  try {
+    const inserted = await executor
+      .insert(message)
+      .values(newMessage)
+      .onConflictDoNothing()
+      .returning({ id: message.id });
+    return inserted.length > 0;
+  } catch (_error) {
+    throw new ChatSDKError("bad_request:database", "Failed to save messages");
+  }
+};
+
 export async function saveMessages({ messages }: { messages: DBMessage[] }) {
   await insertMessages(messages);
   await touchProjectChats(messages);

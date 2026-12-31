@@ -48,6 +48,11 @@ const TEXT_EXTENSION_LANGUAGE: Record<string, string> = {
   ".html": "html",
 };
 
+/** The extensions `resolveTextAttachmentMediaType` accepts. */
+export const TEXT_ATTACHMENT_EXTENSIONS: readonly string[] = Object.keys(
+  TEXT_EXTENSION_LANGUAGE
+);
+
 /** Language hints that carry their own media type; everything else is plain. */
 const MIME_TYPE_BY_LANGUAGE: Record<string, TextAttachmentMimeType> = {
   markdown: MARKDOWN_MIME_TYPE,

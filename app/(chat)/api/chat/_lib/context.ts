@@ -1,5 +1,4 @@
 import type { UIMessageStreamWriter } from "ai";
-import type { Session } from "next-auth";
 import type {
   ImageGenSetting,
   ThinkingSetting,
@@ -27,10 +26,9 @@ export type StreamWriter = UIMessageStreamWriter;
 
 /**
  * Everything a mode handler needs to run one chat turn. Assembled by
- * prepareChatTurn after auth, persistence, and history sanitization.
+ * prepareChatTurn after persistence, and history sanitization.
  */
 export type ChatTurnContext = {
-  session: Session;
   userId: string;
   chatId: string;
   streamId: string;

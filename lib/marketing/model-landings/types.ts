@@ -145,6 +145,12 @@ export type LandingHeroMedia = {
 type ModelLandingBase = {
   /** Path segment of the landing page: /models/{slug} */
   slug: string;
+  /**
+   * `YYYY-MM-DD` of the last change of the page's copy. The sitemap reports it
+   * as `lastModified` and IndexNow submits the page on it, so bump it with
+   * every edit of the copy.
+   */
+  updatedAt: string;
   /** Model id from `lib/ai/models.ts` */
   modelId: string;
   name: string;

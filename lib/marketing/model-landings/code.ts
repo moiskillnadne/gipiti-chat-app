@@ -24,6 +24,7 @@ export const codeLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: CODEX_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gpt-codex-5.3",
     name: "GPT-Codex 5.3",
     vendor: "OpenAI",

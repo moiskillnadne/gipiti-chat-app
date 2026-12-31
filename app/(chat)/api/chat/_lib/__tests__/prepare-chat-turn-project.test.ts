@@ -1,4 +1,3 @@
-import type { Session } from "next-auth";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { loadTurnMemory as LoadTurnMemory } from "@/app/(chat)/api/chat/_lib/load-turn-memory";
 import { prepareChatTurn } from "@/app/(chat)/api/chat/_lib/prepare-chat-turn";
@@ -32,6 +31,7 @@ const {
   saveChatMock: vi.fn<(input: object) => Promise<void>>(),
 }));
 
+vi.mock("server-only", () => ({}));
 vi.mock("@/server/http/read-claude-thought-titles-flag", () => ({
   readClaudeThoughtTitlesFlag: async () => false,
 }));
@@ -162,7 +162,7 @@ const prepare = async ({
       selectedChatModel: MODEL_ID,
       ...body,
     } as PostRequestBody,
-    { user: { id: USER_ID } } as Session,
+    USER_ID,
     new Request("http://localhost/api/chat"),
     {
       turnAbort: createTurnAbort(),

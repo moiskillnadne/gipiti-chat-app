@@ -1,4 +1,3 @@
-import { ChatSDKError } from "@/lib/errors";
 import { getTranslations } from "@/lib/i18n/translate";
 import { checkChatRateLimit } from "@/server/http/rate-limit";
 import {
@@ -8,15 +7,21 @@ import {
 } from "@/server/modules/billing/turn-slots";
 import type { ChatTurnContext } from "./context";
 import type { ChatMode } from "./resolve-mode";
+import { TurnRefusal } from "./turn-refusal";
+
+const RATE_LIMIT_MESSAGE_KEYS = {
+  too_many_requests: "tooManyRequests",
+  too_many_turns: "tooManyTurnsInFlight",
+} as const;
 
 const rateLimitError = async (
-  messageKey: "tooManyRequests" | "tooManyTurnsInFlight"
-): Promise<ChatSDKError> => {
+  reason: keyof typeof RATE_LIMIT_MESSAGE_KEYS
+): Promise<TurnRefusal> => {
   const t = await getTranslations("chat");
-  return new ChatSDKError(
+  return new TurnRefusal(
     "rate_limit:chat",
-    undefined,
-    t(`errors.${messageKey}`)
+    reason,
+    t(`errors.${RATE_LIMIT_MESSAGE_KEYS[reason]}`)
   );
 };
 
@@ -24,7 +29,7 @@ const rateLimitError = async (
 export async function enforceChatRateLimit(userId: string): Promise<void> {
   const { success } = await checkChatRateLimit(userId);
   if (!success) {
-    throw await rateLimitError("tooManyRequests");
+    throw await rateLimitError("too_many_requests");
   }
 }
 
@@ -47,7 +52,7 @@ export async function acquireChatTurnSlot({
     ttlMs,
   });
   if (!slot) {
-    throw await rateLimitError("tooManyTurnsInFlight");
+    throw await rateLimitError("too_many_turns");
   }
   return slot;
 }

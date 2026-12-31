@@ -56,6 +56,7 @@ export const openaiImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: GPT_IMAGE_26_FLARE_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gpt-image-2.6-flare",
     name: "GPT Image 2.6 Flare",
     vendor: "OpenAI",
@@ -191,6 +192,7 @@ export const openaiImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: GPT_IMAGE_26_SUNBURST_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gpt-image-2.6-sunburst",
     name: "GPT Image 2.6 Sunburst",
     vendor: "OpenAI",
@@ -325,6 +327,7 @@ export const openaiImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: GPT_IMAGE_25_FLARE_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gpt-image-2.5-flare",
     name: "GPT Image 2.5 Flare",
     vendor: "OpenAI",
@@ -441,6 +444,7 @@ export const openaiImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: GPT_IMAGE_25_SUNBURST_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gpt-image-2.5-sunburst",
     name: "GPT Image 2.5 Sunburst",
     vendor: "OpenAI",
@@ -564,6 +568,7 @@ export const openaiImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: GPT_IMAGE_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gpt-image-2",
     name: "GPT Image 2",
     vendor: "OpenAI",

@@ -43,6 +43,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: FABLE_52_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "fable-5.2",
     name: "Claude Fable 5.2",
     vendor: "Anthropic",
@@ -159,6 +160,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: FABLE_51_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "fable-5.1",
     name: "Claude Fable 5.1",
     vendor: "Anthropic",
@@ -268,6 +270,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: OPUS_56_SLUG,
+    updatedAt: "2026-12-25",
     modelId: "opus-5.6",
     name: "Claude Opus 5.6",
     vendor: "Anthropic",
@@ -383,6 +386,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: OPUS_55_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "opus-5.5",
     name: "Claude Opus 5.5",
     vendor: "Anthropic",
@@ -486,6 +490,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: OPUS_5_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "opus-5",
     name: "Claude Opus 5",
     vendor: "Anthropic",
@@ -580,6 +585,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: OPUS_48_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "opus-4.8",
     name: "Claude Opus 4.8",
     vendor: "Anthropic",
@@ -669,6 +675,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: SONNET_56_SLUG,
+    updatedAt: "2026-12-25",
     modelId: "sonnet-5.6",
     name: "Claude Sonnet 5.6",
     vendor: "Anthropic",
@@ -780,6 +787,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: SONNET_55_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "sonnet-5.5",
     name: "Claude Sonnet 5.5",
     vendor: "Anthropic",
@@ -885,6 +893,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: SONNET_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "sonnet-5",
     name: "Claude Sonnet 5",
     vendor: "Anthropic",
@@ -980,6 +989,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: SONNET_46_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "sonnet-4.6",
     name: "Claude Sonnet 4.6",
     vendor: "Anthropic",
@@ -1068,6 +1078,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: HAIKU_55_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "haiku-5.5",
     name: "Claude Haiku 5.5",
     vendor: "Anthropic",

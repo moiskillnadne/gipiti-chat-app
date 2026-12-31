@@ -1,4 +1,5 @@
 import type { ToolSet } from "ai";
+import type { Session } from "next-auth";
 import type { ChatImage } from "@/lib/ai/chat-images";
 import { supportsToolCalling } from "@/lib/ai/models";
 import {
@@ -33,7 +34,6 @@ export function buildChatTools(
   ctx: Pick<
     ChatTurnContext,
     | "model"
-    | "session"
     | "chatId"
     | "userId"
     | "imageUsageAccumulator"
@@ -59,18 +59,21 @@ export function buildChatTools(
       ? createOutboundUrlGuard(messages)
       : undefined;
 
+  // The web tools are typed for a session and read its user id only.
+  const toolSession = { user: { id: ctx.userId } } as Session;
+
   const tools = withSafeToolErrors(
     {
       calculator,
       webSearch: webSearch({
-        session: ctx.session,
+        session: toolSession,
         chatId: ctx.chatId,
         gate: ctx.turnBudget,
         isEnabled: ctx.webSearchEnabled,
       }),
       // Not tied to the search toggle: the user gives the link.
       extractUrl: extractUrl({
-        session: ctx.session,
+        session: toolSession,
         chatId: ctx.chatId,
         gate: ctx.turnBudget,
       }),

@@ -9,12 +9,6 @@ export type ParityPage = {
   isSameHeading?: boolean;
   /** `@type`s of JSON-LD whose content differs on purpose. */
   ownJsonLdTypes?: string[];
-  /**
-   * `id`s of the JSON-LD blocks the old page adds with `next/script`: they are
-   * not in the server's HTML and appear only after hydration. A page that prints
-   * its JSON-LD on the server, or has none, leaves this out.
-   */
-  oldLateJsonLdIds?: string[];
 };
 
 type SeoSnapshot = {
@@ -29,30 +23,9 @@ type SeoSnapshot = {
 
 const WHITESPACE = /\s+/g;
 
-/** Well under the test's own limit, so that a missing block is named. */
-const LATE_JSON_LD_TIMEOUT_MS = 30_000;
-
 type JsonLd = { "@type"?: string };
 
-/**
- * `next/script` fills a block before it appends it, so a block that is there is
- * complete. Waiting for `networkidle` cannot replace this: it says nothing about
- * hydration, and the Vercel toolbar's event stream keeps a local page from ever
- * reaching it.
- */
-const waitForLateJsonLd = async (page: Page, ids: string[]): Promise<void> => {
-  for (const id of ids) {
-    await expect(
-      page.locator(`script[type="application/ld+json"][id="${id}"]`),
-      `the old page adds its JSON-LD block "${id}"`
-    ).toHaveCount(1, { timeout: LATE_JSON_LD_TIMEOUT_MS });
-  }
-};
-
-/**
- * Reads what the server printed, which is all there once `goto` resolves. What a
- * page adds later must be waited for first (`waitForLateJsonLd`).
- */
+/** Reads what the server printed, which is all there once `goto` resolves. */
 const readSeo = async (page: Page): Promise<SeoSnapshot> => {
   const snapshot = await page.evaluate(() => ({
     title: document.title,
@@ -107,16 +80,10 @@ const withoutOwn = (jsonLd: unknown[], ownTypes: string[]): unknown[] =>
  */
 export const expectSiteParity = async (
   page: Page,
-  {
-    path,
-    isSameHeading = true,
-    ownJsonLdTypes = [],
-    oldLateJsonLdIds = [],
-  }: ParityPage
+  { path, isSameHeading = true, ownJsonLdTypes = [] }: ParityPage
 ): Promise<void> => {
   await page.goto(`${path}?landing=old`);
   await expect(page.locator('[data-site="v2"]')).toHaveCount(0);
-  await waitForLateJsonLd(page, oldLateJsonLdIds);
   const old = await readSeo(page);
   await page.goto(`${path}?landing=new`);
   await expect(page.locator('[data-site="v2"]')).toHaveCount(1);
