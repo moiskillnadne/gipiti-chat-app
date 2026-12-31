@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 
-import { getApiErrorCode } from "@/client/shared/api/errors";
 import { api } from "@/client/shared/api/orpc-client";
 import { describeCodeRequestFailure } from "../_lib/account-deletion";
 import {
   type DeletionLetter,
   type DeletionLetterEvent,
   toDeletionLetter,
+  toLetterEvent,
 } from "../_lib/deletion-letter";
 import { CODE_LENGTH } from "../_lib/set-password";
 
@@ -47,17 +47,19 @@ export const useDeletionCode = ({
       note("sent");
       startTimer(60);
     } catch (error) {
+      const event = toLetterEvent(error);
+      if (event) {
+        note(event);
+      }
       const failure = describeCodeRequestFailure(error);
       if (failure.kind === "wait") {
-        note("wait");
         startTimer(failure.seconds);
       } else if (failure.kind === "session_lost") {
         await onSessionLost();
       } else if (failure.kind === "password_required") {
         onPasswordRequired();
       } else {
-        if (getApiErrorCode(error) === "SERVICE_UNAVAILABLE") {
-          note("send_failed");
+        if (event === "send_failed") {
           setResendAt(0);
         }
         setErrorKey(failure.messageKey);
