@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getTranslations } from "@/lib/i18n/translate";
 import type { ChatMessage } from "@/lib/types";
 import type { ChatTurnContext } from "../context";
 
@@ -541,5 +542,52 @@ describe("persistAssistantTurn", () => {
 
       expect(saveMessagesMock).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe("the mark of an answer the balance cut", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    saveMessagesMock.mockResolvedValue(undefined);
+    getMessageCreatedAtMock.mockResolvedValue(USER_MESSAGE_CREATED_AT);
+  });
+
+  const persist = async (
+    isAnswerCutByBalance: boolean,
+    parts: unknown[]
+  ): Promise<unknown[]> => {
+    await persistAssistantTurn(
+      { ...buildContext(), isAnswerCutByBalance } as ChatTurnContext,
+      [assistantMessage(parts)],
+      "text",
+      { aborted: false, finishedAt: FINISHED_AT }
+    );
+    return savedAssistantParts();
+  };
+
+  it("is stored beside the notice's text", async () => {
+    const t = await getTranslations("chat");
+    const parts = [
+      { type: "text", text: "Half" },
+      { type: "text", text: t("errors.answerCutByBalanceAssistant") },
+      { type: "data-usage", data: {} },
+    ];
+
+    expect(await persist(true, parts)).toEqual([
+      ...parts,
+      {
+        type: "data-balanceNotice",
+        data: { kind: "cut", isEmailBonusOffered: false },
+      },
+    ]);
+  });
+
+  it("is not stored for an answer the balance did not cut", async () => {
+    const t = await getTranslations("chat");
+    const parts = [
+      { type: "text", text: t("errors.answerCutByBalanceAssistant") },
+    ];
+
+    expect(await persist(false, parts)).toEqual(parts);
   });
 });

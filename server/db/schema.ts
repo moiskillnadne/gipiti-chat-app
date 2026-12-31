@@ -239,7 +239,7 @@ export const signInAttempt = pgTable(
   {
     id: uuid("id").primaryKey().notNull().defaultRandom(),
     purpose: varchar("purpose", { length: 16 })
-      .$type<"sign_in" | "link" | "set_password">()
+      .$type<"sign_in" | "link" | "set_password" | "delete_account">()
       .notNull(),
     // Null for `set_password`.
     provider: varchar("provider", { length: 16 }).$type<ExternalProviderId>(),

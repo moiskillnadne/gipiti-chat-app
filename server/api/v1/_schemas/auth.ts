@@ -65,6 +65,20 @@ export const loginOutputSchema = z.object({
   tokens: tokenPairSchema,
 });
 
+const MAX_EXCHANGE_VALUE_LENGTH = 200;
+
+const exchangeValueSchema = z.string().min(1).max(MAX_EXCHANGE_VALUE_LENGTH);
+
+export const externalExchangeInputSchema = z.object({
+  code: exchangeValueSchema.meta({
+    description: "The `code` of the address the browser returned to.",
+  }),
+  codeVerifier: exchangeValueSchema.meta({
+    description: "The PKCE verifier of the `app_challenge` sent at the start.",
+  }),
+  client: clientInfoSchema,
+});
+
 export const refreshInputSchema = z.object({
   refreshToken: z
     .string()
@@ -238,6 +252,7 @@ export const KNOWN_UNAUTHORIZED_REASONS = [
   "refresh_expired",
   "session_revoked",
   "refresh_reused",
+  "invalid_code",
 ] as const;
 
 export const unauthorizedReasonDataSchema = z.object({

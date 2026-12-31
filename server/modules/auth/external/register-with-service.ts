@@ -1,6 +1,10 @@
 import type { DatabaseExecutor } from "@/server/db/connection";
 import type { SignInAttempt, User } from "@/server/db/schema";
 import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safely";
+import {
+  isAppAttempt,
+  readAppAttempt,
+} from "@/server/modules/auth/external/app-sign-in";
 import { lockOpenSignIn } from "@/server/modules/auth/external/queries/sign-in-attempts";
 import {
   findIdentityOwner,
@@ -11,7 +15,10 @@ import {
 import type { RegistrationContext } from "@/server/modules/auth/external/registration-context";
 import { issueTicket } from "@/server/modules/auth/external/tickets";
 import { registerExternalUser } from "@/server/modules/auth/register-user";
-import { grantEmailVerificationBonus } from "@/server/modules/billing/balance";
+import {
+  grantDeferredWelcomeBonus,
+  grantEmailVerificationBonus,
+} from "@/server/modules/billing/balance";
 
 /** The attempt was finished or expired meanwhile. */
 class AttemptClosedError extends Error {
@@ -73,6 +80,11 @@ export const registerWithService = async ({
   context: RegistrationContext;
 }): Promise<RegisterWithServiceResult> => {
   let ticket = "";
+  const app = readAppAttempt(attempt);
+  // Never an account of the website for a trip the app started.
+  if (isAppAttempt(attempt) && !app) {
+    return { status: "unavailable" };
+  }
 
   const beforeSignupLocks = async (tx: DatabaseExecutor): Promise<void> => {
     const locked = await lockOpenSignIn(tx, attempt.id, new Date());
@@ -101,6 +113,12 @@ export const registerWithService = async ({
       userId: created.id,
       tokenVersion: created.tokenVersion,
     });
+    // An account of the app is paid its welcome grant when the address is
+    // proven. Our code has just done that, and no later step would: it is
+    // credited with the account, or neither is written.
+    if (app && isEmailVerified) {
+      await grantDeferredWelcomeBonus(created.id, tx);
+    }
   };
 
   try {
@@ -109,6 +127,7 @@ export const registerWithService = async ({
       email,
       isEmailVerified,
       hooks: { beforeSignupLocks, afterInsert },
+      signupPlatform: app?.platform,
     });
 
     switch (result.status) {

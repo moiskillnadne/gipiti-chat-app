@@ -87,7 +87,8 @@ Data parts to handle:
 | `data-keepalive` (transient) | Nothing. Ignore it |
 | `data-usage` | Token usage and cost of a text turn |
 | `data-mediaGeneration` | The card of an image or video: `documentId`, `mediaType`, `status` (`generating`, `done`, `error`, `stopped`), `url`, `errorMessage`. A part with the same `id` replaces the earlier one |
-| `data-interrupted` | The answer was cut off: `reason` is `user`, `deadline` or `stalled` |
+| `data-balanceNotice` | The balance cut the answer short: `kind` is `cut`, `isEmailBonusOffered`. Show your own text; the amount of the bonus is in `GET /config` |
+| `data-interrupted` | The answer was cut off: `reason` is `user`, `time_limit` or `stalled` |
 | `data-resumeState` (transient) | Only from `GET .../stream`, see below |
 | `data-appendMessage` (transient) | Only from `GET .../stream`: `data` is a JSON string of a whole stored assistant message. Put it in the list, replacing one with the same id |
 
@@ -101,6 +102,9 @@ Tool parts (`tool-input-start`, `tool-input-available`, `tool-output-available`,
 `calculator`, `askUser`, `findIntegrationTools`, `callIntegrationTool`. Expect new names: show an
 unknown one as a plain step.
 
+- A refused call has a `refusalReason` in its output (`balance`, `disabled`, `limit`): show your
+  own text for it, never the `content` or `error` of the result. Those are written for the model and
+  may tell it to send the user to the website to top up.
 - `askUser` is a question card: show its questions and send the answers as an ordinary user message
   in the next turn.
 - A change in a connected service waits for a confirmation card; send the user to the website.
@@ -115,6 +119,9 @@ Usually the turn keeps running without the connection. Not always: when the serv
 resumable stream for it, a lost connection stops the turn. A text turn is then charged for what it
 made, and the stored answer carries `data-interrupted`. So never take a lost connection for a free
 one.
+
+A resumed stream that ends without `data: [DONE]` is a lost connection, not the end of the answer:
+ask `stream` again.
 
 The answer is either the live stream from its start (replace what you have of that answer), or
 `data-resumeState`:
@@ -167,8 +174,11 @@ again").
 
 A refusal (4xx) means no model was called and nothing was charged.
 
-**After 402** the user's message is stored, with a notice from the assistant under it. After the
-top-up, send it with `regenerate`; `submit` would answer `message_already_sent`.
+**After 402** the user's message is stored, with an assistant message under it that holds one part:
+`{ "type": "data-balanceNotice", "data": { "kind": "empty", "isEmailBonusOffered": false } }`. So
+`stream` answers `finished` and one `data-appendMessage`: recognise it by that part, and show your
+own screen for an empty balance. After the top-up, send the message with `regenerate`; `submit`
+would answer `message_already_sent`. `kind` may get new values.
 
 **After 409** never send the same thing again on your own. Read `stream` with `afterMessageId`, then
 the chat's messages. If `message_already_sent` is followed by `not_stored`, the id is taken in
@@ -198,15 +208,19 @@ Show the update screen (`updateUrl` is the store page, or null).
 A lost answer is no status at all, a 502, a 504, or any body that is not the envelope above. A 500 in
 the envelope is handled the same way.
 
-1. Read `stream` with `afterMessageId`. A live stream or `finished`: follow it. (For a lost
-   `regenerate`, `finished` can show the earlier answer, when the request never arrived.)
+1. Read `stream` with `afterMessageId`. A live stream or `finished`: follow it. For a lost
+   `regenerate`, compare the id in `data-appendMessage` with the answer you had. The same id means
+   the request did not arrive or has only just started: on the user's tap, repeat it with the same
+   `turnId`. Another id is the new answer.
 2. `not_stored`: `submit` with the same `message.id` and the same `turnId`.
 3. Otherwise (`pending`, `abandoned`): on the user's tap, `regenerate` with the same `turnId`. Never
    on your own. After a 500, `pending` can last about 14 minutes although nothing runs, so do not
    make the user wait for it. (`outdated`: reload, never retry.)
 4. 409 `turn_already_exists`: the turn runs or ran, so read `stream` again. Use a new `turnId` only
    after `abandoned`, or when the 409 stays while `stream` says `not_stored` (the server died before
-   storing the message).
+   storing the message), or when the 409 stays for more than a minute while `finished` still shows
+   the earlier answer's id. A retry of an answer you have received is a new action and takes a new
+   `turnId`.
 
 ## What protects from a double charge
 

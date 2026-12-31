@@ -29,7 +29,7 @@ export const xaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GROK_47_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "grok-4.7",
     name: "Grok 4.7",
     vendor: "xAI",
@@ -37,10 +37,10 @@ export const xaiLandings: ModelLanding[] = [
     badge: "xAI · Новейшая модель · Текст",
     h1Top: "Grok 4.7 —",
     h1Gradient: "новейшая нейросеть xAI на русском",
-    sub: `Новейшая модель xAI уже в GIPITI — многочасовые задачи по коду и документам, самопроверка результата и контекст на 500 000 токенов. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Новейшая модель xAI Grok 4.7 (Грок) уже в GIPITI — многочасовые задачи по коду и документам, самопроверка результата и контекст на 500 000 токенов. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Grok 4.7",
     metaTitle: "Grok 4.7 — новейшая нейросеть xAI на русском без VPN | GIPITI",
-    metaDescription: `Grok 4.7 — новейшая модель xAI в GIPITI: программирование, деловые документы и многочасовые задачи с самопроверкой. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    metaDescription: `Grok 4.7 (Грок) — новейшая модель xAI в GIPITI: программирование, деловые документы и многочасовые задачи с самопроверкой. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroChat: {
       userMessage:
         "Подготовь коммерческое предложение для сети кофеен по этому брифу 📄 brief.docx",
@@ -134,7 +134,7 @@ export const xaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GROK_46_SLUG,
-    updatedAt: "2026-11-22",
+    updatedAt: "2026-12-31",
     modelId: "grok-4.6",
     name: "Grok 4.6",
     vendor: "xAI",
@@ -142,10 +142,10 @@ export const xaiLandings: ModelLanding[] = [
     badge: "xAI · Длинные задачи · Текст",
     h1Top: "Grok 4.6 —",
     h1Gradient: "нейросеть xAI для длинных задач",
-    sub: `Модель xAI для длинных многошаговых задач уже в GIPITI — держит сложную цель, разбирается в большом проекте целиком и доводит идею до готового результата. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Модель xAI Grok 4.6 (Грок) уже в GIPITI — для длинных многошаговых задач: держит сложную цель, разбирается в большом проекте целиком и доводит идею до готового результата. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Grok 4.6",
     metaTitle: "Grok 4.6 — нейросеть xAI для длинных задач без VPN | GIPITI",
-    metaDescription: `Grok 4.6 — модель xAI в GIPITI для длинных многошаговых задач, программирования и работы с большим контекстом. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    metaDescription: `Grok 4.6 (Грок) — модель xAI в GIPITI для длинных многошаговых задач, программирования и работы с большим контекстом. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroChat: {
       userMessage:
         "Разбери этот репозиторий и предложи план рефакторинга на две недели",
@@ -223,7 +223,7 @@ export const xaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GROK_SLUG,
-    updatedAt: "2026-11-22",
+    updatedAt: "2026-12-31",
     modelId: "grok-4.5",
     name: "Grok 4.5",
     vendor: "xAI",
@@ -231,10 +231,10 @@ export const xaiLandings: ModelLanding[] = [
     badge: "xAI · Проверенный флагман · Текст",
     h1Top: "Grok 4.5 —",
     h1Gradient: "нейросеть xAI для STEM на русском",
-    sub: `Флагман xAI прошлого поколения уже в GIPITI — сильные результаты в программировании, аналитике и STEM-задачах. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Флагман xAI прошлого поколения Grok 4.5 (Грок) уже в GIPITI — сильные результаты в программировании, аналитике и STEM-задачах. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Grok 4.5",
     metaTitle: "Grok 4.5 — нейросеть xAI для STEM и кода без VPN | GIPITI",
-    metaDescription: `Grok 4.5 в GIPITI — модель xAI с сильными результатами в программировании, аналитике и STEM. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    metaDescription: `Grok 4.5 (Грок) в GIPITI — модель xAI с сильными результатами в программировании, аналитике и STEM. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroChat: {
       userMessage:
         "Вот результаты A/B-теста — можно ли верить росту конверсии? 📄 ab-test.csv",
@@ -316,7 +316,7 @@ export const xaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GROK_43_SLUG,
-    updatedAt: "2026-11-22",
+    updatedAt: "2026-12-31",
     modelId: "grok-4.3",
     name: "Grok 4.3",
     vendor: "xAI",
@@ -324,11 +324,11 @@ export const xaiLandings: ModelLanding[] = [
     badge: "xAI · Свободный тон · Текст",
     h1Top: "Grok 4.3 —",
     h1Gradient: "нейросеть xAI с прямыми ответами",
-    sub: `Модель xAI с продвинутыми рассуждениями и живым тоном уже в GIPITI — отвечает прямо, работает с изображениями и документами. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Модель xAI Grok 4.3 (Грок) уже в GIPITI — с продвинутыми рассуждениями и живым тоном: отвечает прямо, работает с изображениями и документами. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Grok 4.3",
     metaTitle: "Grok 4.3 — нейросеть xAI на русском без VPN | GIPITI",
     metaDescription:
-      "Grok 4.3 в GIPITI — модель xAI с продвинутыми рассуждениями, поддержкой изображений и свободным тоном ответов. Без VPN, на русском, оплата российскими картами.",
+      "Grok 4.3 (Грок) в GIPITI — модель xAI с продвинутыми рассуждениями, поддержкой изображений и свободным тоном ответов. Без VPN, на русском, оплата российскими картами.",
     heroChat: {
       userMessage:
         "Разнеси мою идею стартапа в пух и прах — без вежливых оговорок",

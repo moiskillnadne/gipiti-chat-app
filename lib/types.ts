@@ -85,7 +85,19 @@ export type ResumeState =
   | "abandoned"
   | "outdated";
 
+/** The balance is over (`empty`) or cut the answer short (`cut`). */
+export type BalanceNotice = {
+  kind: "empty" | "cut";
+  /** Confirming the email would add a bonus. */
+  isEmailBonusOffered: boolean;
+};
+
 export type CustomUIDataTypes = {
+  /**
+   * Stored beside the notice's text, which is what the website shows; API v1
+   * answers this part in place of the text.
+   */
+  balanceNotice: BalanceNotice;
   appendMessage: string;
   /**
    * Keep-alive tick (transient): the server time in ms. Carries nothing the
