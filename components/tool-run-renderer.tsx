@@ -150,17 +150,20 @@ const TICK_MS = 1000;
 /**
  * Elapsed seconds since the tool run started. SSR-safe: the wall clock is only
  * read after mount (inside effects), so the server and the first client render
- * both produce `0` and hydration stays deterministic.
+ * both produce `null` and hydration stays deterministic.
+ *
+ * Null until the run is seen working: how long a stored one took is not kept
+ * anywhere, and the time since mount would say «0 с».
  *
  * Anchors to `startedAtMs` when provided (server-emitted, survives reload) and
- * otherwise falls back to mount-time wall clock, matching the previous
- * behaviour for historical messages without a server timestamp.
+ * otherwise falls back to mount-time wall clock.
  */
 const useElapsedSeconds = (
   isStreaming: boolean,
   startedAtMs?: number | null
-): number => {
-  const [elapsed, setElapsed] = useState(0);
+): number | null => {
+  const [elapsed, setElapsed] = useState<number | null>(null);
+  const hasBeenSeenWorkingRef = useRef(false);
   const startedAtRef = useRef<number | null>(null);
   const endedAtRef = useRef<number | null>(null);
 
@@ -176,6 +179,7 @@ const useElapsedSeconds = (
     const startedAt = startedAtRef.current;
 
     if (isStreaming) {
+      hasBeenSeenWorkingRef.current = true;
       endedAtRef.current = null;
       const update = () => {
         setElapsed(Math.max(0, Math.round((Date.now() - startedAt) / 1000)));
@@ -185,6 +189,10 @@ const useElapsedSeconds = (
       return () => {
         window.clearInterval(interval);
       };
+    }
+
+    if (!hasBeenSeenWorkingRef.current) {
+      return;
     }
 
     if (endedAtRef.current === null) {
@@ -490,11 +498,14 @@ export const ToolRunRenderer = ({
     return null;
   }
 
+  const hasTime = isMessageStreaming || elapsed !== null;
   const titleKey = getRunTitleKey(group.parts);
+  const thoughtTitle =
+    elapsed === null
+      ? tRun("thought")
+      : tRun("thoughtFor", { duration: elapsed });
   const finishedTitle =
-    titleKey === "thoughtFor"
-      ? tRun(titleKey, { duration: elapsed })
-      : tRun(titleKey);
+    titleKey === "thoughtFor" ? thoughtTitle : tRun(titleKey);
 
   // Each title variant is its own keyed element so the streaming → finished
   // swap replaces a whole element instead of removing bare text nodes, which
@@ -514,20 +525,21 @@ export const ToolRunRenderer = ({
       {searchCount > 0 && (
         <>
           <span>{tRun("searches", { count: searchCount })}</span>
-          <ToolRunMetaSeparator />
+          {(totalSources > 0 || hasTime) && <ToolRunMetaSeparator />}
         </>
       )}
       {totalSources > 0 && (
         <>
           <span>{tRun("sources", { count: totalSources })}</span>
-          <ToolRunMetaSeparator />
+          {hasTime && <ToolRunMetaSeparator />}
         </>
       )}
-      <span>
-        {isMessageStreaming
-          ? tRun("elapsed", { seconds: elapsed })
-          : tRun("totalSeconds", { seconds: elapsed })}
-      </span>
+      {isMessageStreaming && (
+        <span>{tRun("elapsed", { seconds: elapsed ?? 0 })}</span>
+      )}
+      {!isMessageStreaming && elapsed !== null && (
+        <span>{tRun("totalSeconds", { seconds: elapsed })}</span>
+      )}
     </>
   );
 

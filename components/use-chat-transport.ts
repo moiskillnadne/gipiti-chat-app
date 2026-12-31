@@ -1,14 +1,13 @@
 "use client";
 
-import { DefaultChatTransport } from "ai";
 import { useState } from "react";
+import { ChatTransport } from "@/components/chat-transport";
 import { useChatSession } from "@/components/projects/chat/chat-session-context";
 import { buildProjectFields } from "@/components/projects/chat/request-fields";
 import { watchSend } from "@/components/projects/chat/watch-send";
 import { useProjectRef } from "@/contexts/project-context";
 import { useModelRefs } from "@/contexts/use-model-refs";
 import { useWebSearchRef } from "@/contexts/web-search-context";
-import type { ChatMessage } from "@/lib/types";
 
 type UseChatTransportParams = {
   /** Wraps the base fetch: records what a chat POST was answered with. */
@@ -32,7 +31,7 @@ export const useChatTransport = ({
   beginTurn,
   afterMessageIdRef,
   lastGenerationIdRef,
-}: UseChatTransportParams): DefaultChatTransport<ChatMessage> => {
+}: UseChatTransportParams): ChatTransport => {
   const {
     modelIdRef,
     thinkingSettingRef,
@@ -46,7 +45,7 @@ export const useChatTransport = ({
 
   const [transport] = useState(
     () =>
-      new DefaultChatTransport<ChatMessage>({
+      new ChatTransport({
         api: "/api/chat",
         fetch: watchSend(transportFetch, session),
         // The default is `${api}/${chatId}/stream`; the server also wants to
