@@ -26,6 +26,7 @@ import {
   texts,
   type Version,
   WRONG_CODE,
+  waitForHydration,
   withService,
 } from "./helpers/external-sign-in";
 
@@ -66,7 +67,15 @@ const signInWith = async (
   answer: DoubleAnswer
 ): Promise<void> => {
   await answerNextSignIn(page.context(), answer);
+  // The link works without JavaScript, but the press would not be counted.
+  await waitForHydration(button(page, service));
   await button(page, service).click();
+};
+
+/** Types once the field is React's: a code typed earlier is never sent. */
+const typeCode = async (page: Page, code: string): Promise<void> => {
+  await waitForHydration(codeField(page));
+  await codeField(page).fill(code);
 };
 
 const eventsNamed = async (page: Page, name: string): Promise<unknown[]> =>
@@ -135,10 +144,10 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
         await seedCode(email);
         await page.reload();
 
-        await codeField(page).fill(WRONG_CODE);
+        await typeCode(page, WRONG_CODE);
         await expect(page.getByText(texts.code.wrong)).toBeVisible();
         await expect(codeField(page)).toBeFocused();
-        await codeField(page).fill(CODE);
+        await typeCode(page, CODE);
         await page.getByRole("button", { name: texts.code.submit }).click();
 
         await page.waitForURL(PROJECTS_URL);
@@ -159,7 +168,7 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
         await expect(page.getByText(texts.code.validFor)).toBeVisible();
         await seedCode(email, -HOUR_MS);
 
-        await codeField(page).fill(CODE);
+        await typeCode(page, CODE);
 
         await expect(page.getByText(texts.code.expired)).toBeVisible();
         await expect(
@@ -190,7 +199,7 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
         await seedCode(email);
         await page.reload();
 
-        await codeField(page).fill(CODE);
+        await typeCode(page, CODE);
 
         await page.waitForURL(CHAT_URL);
         expect(await readAccount(email)).toEqual({
@@ -212,6 +221,7 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
         );
         await page.waitForURL(EMAIL_URL);
         const field = page.getByLabel(texts.email.label);
+        await waitForHydration(field);
         await field.fill("ivan@mail");
         await field.press("Enter");
         await expect(page.getByText(texts.email.invalid)).toBeVisible();
@@ -225,7 +235,7 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
         await page.reload();
         await expect(page.getByTestId("wipe-warning")).toHaveCount(0);
 
-        await codeField(page).fill(CODE);
+        await typeCode(page, CODE);
         await expect(page.getByTestId("wipe-warning")).toContainText(
           texts.wipeWarning.afterCode
         );
@@ -302,6 +312,7 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
         );
         await page.waitForURL(EMAIL_URL);
         const field = page.getByLabel(texts.email.label);
+        await waitForHydration(field);
         await field.fill(email);
         await field.press("Enter");
         await expect(
@@ -310,13 +321,15 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
         await seedCode(email);
         await page.reload();
 
-        await page
-          .getByRole("button", { name: texts.code.changeEmail })
-          .click();
+        const changeEmail = page.getByRole("button", {
+          name: texts.code.changeEmail,
+        });
+        await waitForHydration(changeEmail);
+        await changeEmail.click();
         await expect(field).toBeFocused();
         await expect(field).toHaveValue(email);
         await page.reload();
-        await codeField(page).fill(CODE);
+        await typeCode(page, CODE);
         await expect(page.getByTestId("wipe-warning")).toBeFocused();
         await page
           .getByRole("link", { name: texts.code.signInByPassword })
@@ -344,6 +357,7 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
           CARRIED_START_HREF
         );
 
+        await waitForHydration(page.locator("#email-display"));
         await page.locator("#email-display").fill(email);
         await page.locator("#password-display").fill(TEST_USER.password);
         await page.locator("#password-display").press("Enter");
@@ -391,6 +405,7 @@ for (const version of ["old", "new"] as const satisfies readonly Version[]) {
           route.fulfill({ status: 204 })
         );
 
+        await waitForHydration(button(page, YANDEX));
         await button(page, YANDEX).click();
 
         await expect(

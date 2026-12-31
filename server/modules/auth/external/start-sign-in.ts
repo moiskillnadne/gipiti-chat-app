@@ -4,12 +4,17 @@ import {
 } from "@/lib/auth/safe-redirect-path";
 import { checkSignInStartRateLimit } from "@/server/http/rate-limit";
 import {
+  type AppSignIn,
+  toStoredAppSignIn,
+} from "@/server/modules/auth/external/app-sign-in";
+import {
   ATTEMPT_TTL_MS,
   MAX_RETURN_TO_LENGTH,
 } from "@/server/modules/auth/external/attempt-policy";
 import {
   getServiceCredentials,
   getSignInRedirectUri,
+  isAppSignInAvailable,
   isExternalSignInAvailable,
 } from "@/server/modules/auth/external/configuration";
 import type { SessionClaims } from "@/server/modules/auth/external/link-session";
@@ -46,17 +51,20 @@ export const startSignIn = async ({
   returnTo,
   ip,
   linkTo = null,
+  app = null,
 }: {
   provider: ExternalProviderId;
   returnTo: string | null;
   ip: string | null;
   /** The signed-in session that asked to link the service to its account. */
   linkTo?: SessionClaims | null;
+  /** The mobile app that asked to sign in; never together with `linkTo`. */
+  app?: AppSignIn | null;
 }): Promise<StartSignInResult> => {
   const credentials = (await isExternalSignInAvailable(provider))
     ? getServiceCredentials(provider)
     : null;
-  if (!credentials) {
+  if (!credentials || (app && !(await isAppSignInAvailable()))) {
     return { status: "unavailable" };
   }
   if (!(await checkSignInStartRateLimit(ip)).success) {
@@ -78,7 +86,9 @@ export const startSignIn = async ({
     stateHash,
     browserHash: hashToken(browserSecret),
     sealedVerifier: sealVerifier(codeVerifier, stateHash),
-    returnTo: toStoredReturnPath(returnTo),
+    ...(app
+      ? toStoredAppSignIn(app)
+      : { returnTo: toStoredReturnPath(returnTo) }),
     expiresAt: new Date(Date.now() + ATTEMPT_TTL_MS),
   });
 
@@ -90,6 +100,9 @@ export const startSignIn = async ({
       redirectUri: getSignInRedirectUri(provider),
       state,
       codeChallenge: toCodeChallenge(codeVerifier),
+      // A trip of the app always asks the person: a consent given before must
+      // not let another app on the phone through in silence.
+      ...(app && { isConsentForced: true }),
     }),
   };
 };

@@ -232,6 +232,11 @@ export type RegisterExternalUserInput = SignupDetails & {
   isEmailVerified: boolean;
   /** Write the identity together with the account. */
   hooks: AccountCreationHooks;
+  /**
+   * Set for a sign-up the mobile app started: as with `registerUser`, the
+   * welcome grant waits for a proven address.
+   */
+  signupPlatform?: SignupPlatform;
 };
 
 export type RegisterExternalUserResult = Exclude<
@@ -255,6 +260,7 @@ export const registerExternalUser = async (
     geo,
     isEmailVerified,
     hooks,
+    signupPlatform,
     referralCode = null,
   } = input;
   const refusal = await refuseSignup(input, null);
@@ -272,6 +278,7 @@ export const registerExternalUser = async (
         hooks,
         utmData: utm,
         registrationGeo: geo,
+        signupPlatform,
         signals,
       }),
     referralCode

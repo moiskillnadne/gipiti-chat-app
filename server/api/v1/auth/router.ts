@@ -2,6 +2,7 @@ import type { UtmData } from "@/lib/utm/constants";
 import { requireAuth } from "@/server/api/_kit/middleware";
 import { toTokenPairDto } from "@/server/api/v1/_mappers/auth";
 import { emailVerificationRouter } from "@/server/api/v1/auth/email-verification/router";
+import { externalSignInRouter } from "@/server/api/v1/auth/external/router";
 import { passwordRouter } from "@/server/api/v1/auth/password/router";
 import { authSessionsRouter } from "@/server/api/v1/auth/sessions/router";
 import { v1 } from "@/server/api/v1/implementer";
@@ -170,6 +171,7 @@ export const authRouter = {
     await endAllSessions(context.principal.userId);
   }),
 
+  external: externalSignInRouter,
   sessions: authSessionsRouter,
   emailVerification: emailVerificationRouter,
   password: passwordRouter,

@@ -16,7 +16,10 @@ import { WipeWarning } from "./wipe-warning";
 export function ConfirmStep({
   provider,
   needsWipeWarning,
+  isApp = false,
 }: {
+  /** The app's trip offers no way into the website. */
+  isApp?: boolean;
   provider: ExternalProviderId;
   needsWipeWarning: boolean;
 }) {
@@ -28,7 +31,7 @@ export function ConfirmStep({
   const finish = async (): Promise<void> => {
     try {
       const outcome = readCodeResult(await confirmExternalSignIn());
-      if (outcome.kind === "accepted") {
+      if (outcome.kind === "accepted" || outcome.kind === "return") {
         window.location.assign(outcome.redirectTo);
         return;
       }
@@ -74,9 +77,11 @@ export function ConfirmStep({
         </button>
       </form>
       {/* The way to refuse: nothing has changed yet. */}
-      <Link className={styles.link} href="/login">
-        {t("code.signInByPassword")}
-      </Link>
+      {!isApp && (
+        <Link className={styles.link} href="/login">
+          {t("code.signInByPassword")}
+        </Link>
+      )}
     </>
   );
 }

@@ -41,7 +41,11 @@ export async function handleCheckWebhook(
   }
 
   const users = await db
-    .select({ id: user.id, isTester: user.isTester })
+    .select({
+      id: user.id,
+      isTester: user.isTester,
+      deletedAt: user.deletedAt,
+    })
     .from(user)
     .where(eq(user.id, AccountId))
     .limit(1);
@@ -49,6 +53,14 @@ export async function handleCheckWebhook(
   if (users.length === 0) {
     console.error(`[CloudPayments:Check] User not found: ${AccountId}`);
     return Response.json({ code: 10 });
+  }
+
+  // Any charge: a subscription, a renewal of one, a top-up.
+  if (users[0].deletedAt) {
+    console.error(
+      `[CloudPayments:Check] Declined a charge of the deleted account ${users[0].id}`
+    );
+    return Response.json({ code: 13 });
   }
 
   const data = parseWebhookData<TopupWebhookData>(Data);

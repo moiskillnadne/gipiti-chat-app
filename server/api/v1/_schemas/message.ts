@@ -37,6 +37,7 @@ export const KNOWN_PART_TYPES = [
   "data-imageGenerationFinish",
   "data-videoGenerationFinish",
   "data-interrupted",
+  "data-balanceNotice",
   "unknown",
 ] as const;
 
@@ -73,6 +74,9 @@ const toolOutputSchema = z.object({
       "Set when the call did not work. A short mark (`failed`), never the text of the error.",
   }),
   refusalReason: openEnum(["balance", "disabled", "limit"]).optional(),
+  isEmailBonusOffered: z.boolean().optional().meta({
+    description: "Confirming the email would add a bonus.",
+  }),
   status: openEnum([
     "shown",
     "pending",
@@ -129,6 +133,13 @@ const partDataSchema = z.object({
   videoUrl: z.string().optional(),
   userPrompt: z.string().optional(),
   reason: openEnum(["user", "time_limit", "stalled"]).optional(),
+  kind: openEnum(["empty", "cut"]).optional().meta({
+    description:
+      "One of: empty, cut; clients must accept other values. Of `data-balanceNotice`: the balance is over, or it cut the answer short.",
+  }),
+  isEmailBonusOffered: z.boolean().optional().meta({
+    description: "Confirming the email would add a bonus.",
+  }),
 });
 
 export const messagePartSchema = z.object({

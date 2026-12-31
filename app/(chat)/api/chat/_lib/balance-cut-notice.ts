@@ -3,7 +3,8 @@ import { formatEmailBonusAmount } from "@/lib/billing/email-bonus-offer";
 import { getTranslations } from "@/lib/i18n/translate";
 import { canGetEmailBonus } from "@/server/modules/billing/can-get-email-bonus";
 
-const NOTICE_PART_ID = "balance-cut-notice";
+/** API v1 knows the notice in a live stream by this id. */
+export const BALANCE_CUT_NOTICE_PART_ID = "balance-cut-notice";
 
 /**
  * The balance really cut the answer: its cap was sent with the last step, and
@@ -43,13 +44,19 @@ export const appendBalanceCutNotice = (
           isCutByBalance(chunk.finishReason, wasLastStepBalanceCapped())
         ) {
           const text = await buildNoticeText(userId);
-          controller.enqueue({ type: "text-start", id: NOTICE_PART_ID });
+          controller.enqueue({
+            type: "text-start",
+            id: BALANCE_CUT_NOTICE_PART_ID,
+          });
           controller.enqueue({
             type: "text-delta",
-            id: NOTICE_PART_ID,
+            id: BALANCE_CUT_NOTICE_PART_ID,
             delta: text,
           });
-          controller.enqueue({ type: "text-end", id: NOTICE_PART_ID });
+          controller.enqueue({
+            type: "text-end",
+            id: BALANCE_CUT_NOTICE_PART_ID,
+          });
         }
         controller.enqueue(chunk);
       },
