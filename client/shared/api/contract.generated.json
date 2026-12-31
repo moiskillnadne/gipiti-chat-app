@@ -633,6 +633,16 @@
             }
           }
         },
+        "completeAuthorization": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/me/integration-authorizations/completion"
+            }
+          }
+        },
         "connectWithToken": {
           "~orpc": {
             "errorMap": {},

@@ -42,6 +42,7 @@ export const KNOWN_INTEGRATION_ACTION_STATES = [
 export const KNOWN_INTEGRATION_FORBIDDEN_REASONS = [
   "integrations_unavailable",
   "purchase_required",
+  "app_return_unavailable",
   "cross_site_request",
 ] as const;
 
@@ -121,10 +122,47 @@ export const integrationRequestInputSchema = z.object({
   }),
 });
 
+/** `data.reason` of a 400 from `POST .../authorization`. */
+export const KNOWN_INTEGRATION_AUTHORIZATION_REFUSALS = [
+  "invalid_app_redirect",
+] as const;
+
+export const integrationAuthorizationRefusedDataSchema = z.object({
+  reason: openEnum(KNOWN_INTEGRATION_AUTHORIZATION_REFUSALS),
+});
+
+export const integrationAuthorizationInputSchema =
+  integrationProviderInputSchema.extend({
+    // Compared whole with the server's list; this only bounds it.
+    appRedirect: z.string().max(200).optional().meta({
+      description:
+        "For the mobile app, with an access token: `gipiti://integration`. The consent screen then returns to the app, which finishes with `POST /me/integration-authorizations/completion`. Leave it out on the website.",
+    }),
+  });
+
+/** `data.reason` of a 400 from the completion of an app's authorization. */
+export const KNOWN_INTEGRATION_COMPLETION_REFUSALS = [
+  "declined",
+  "missing_permissions",
+  "expired",
+  "invalid_return",
+] as const;
+
+export const integrationCompletionRefusedDataSchema = z.object({
+  reason: openEnum(KNOWN_INTEGRATION_COMPLETION_REFUSALS),
+});
+
+export const integrationCompletionInputSchema = z.object({
+  // Ours is below this: the callback bounds what it seals.
+  code: z.string().min(1).max(10_000).meta({
+    description: "The `code` of the address the app was returned to.",
+  }),
+});
+
 export const integrationAuthorizationSchema = z.object({
   authorizationUrl: z.url().meta({
     description:
-      "The service's consent screen. Open it in the browser that holds the session: the user comes back to `/account/integrations`.",
+      "The service's consent screen. Without `appRedirect`: open it in the browser that holds the session, the user comes back to `/account/integrations`. With it: open it in the system's sign-in browser window, the user comes back to that address.",
   }),
 });
 

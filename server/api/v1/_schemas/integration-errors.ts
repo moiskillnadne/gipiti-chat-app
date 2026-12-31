@@ -1,4 +1,6 @@
 import {
+  integrationAuthorizationRefusedDataSchema,
+  integrationCompletionRefusedDataSchema,
   integrationForbiddenDataSchema,
   integrationTokenRefusedDataSchema,
 } from "@/server/api/v1/_schemas/integration";
@@ -16,5 +18,21 @@ export const integrationTokenRefused = {
     status: 400,
     message: "The request is not valid.",
     data: integrationTokenRefusedDataSchema,
+  },
+} as const;
+
+export const integrationAuthorizationRefused = {
+  BAD_REQUEST: {
+    status: 400,
+    message: "The request is not valid.",
+    data: integrationAuthorizationRefusedDataSchema,
+  },
+} as const;
+
+export const integrationCompletionRefused = {
+  BAD_REQUEST: {
+    status: 400,
+    message: "The request is not valid.",
+    data: integrationCompletionRefusedDataSchema,
   },
 } as const;

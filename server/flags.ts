@@ -150,6 +150,23 @@ export const isAppExternalSignInEnabled = defineSignInFlag(
   "Yandex ID or VK ID from the mobile app"
 );
 
+// Connecting a service from the mobile app. It stays off for everyone but
+// listed accounts until verified links replace the custom scheme the app is
+// returned to (`server/modules/integrations/CLAUDE.md`).
+export const isAppIntegrationReturnEnabled = flag<boolean, UserEntities>({
+  key: "isAppIntegrationReturnEnabled",
+  description:
+    "Controls whether a service can be connected from the mobile app",
+  // Fail closed: allowlist the owner first, then roll out.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
 // The A/B test of the public site, split by `visitor.id`. It has no `identify`:
 // the proxy passes the entities with `.run`
 // (`server/experiments/evaluate-landing-flag.ts`).

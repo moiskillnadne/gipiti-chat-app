@@ -1,4 +1,8 @@
 import {
+  type AttemptKind,
+  attemptKindOf,
+} from "@/server/modules/integrations/app-return";
+import {
   getIntegrationProvider,
   type IntegrationProviderId,
   isOAuthProvider,
@@ -44,6 +48,10 @@ export type FinishConnectionResult =
 /** The branch that ended a connection, for the log. */
 type FailureCause =
   | "no_state"
+  /** An app's attempt finished as a website's, or the other way round. */
+  | "wrong_kind"
+  /** The app sent a value that is not one of ours. */
+  | "unreadable_return"
   | "unknown_state"
   | "service_error"
   | "no_code"
@@ -62,7 +70,7 @@ type LogLevel = "warn" | "error";
  * unticked a permission, followed an old link); anything else is an error.
  * Nothing of the callback's address goes in but a standard `error` value.
  */
-const logFailure = (
+export const logFailure = (
   level: LogLevel,
   details: {
     provider: IntegrationProviderId | null;
@@ -93,13 +101,25 @@ const hasMissingScopes = (
  * The user is back from the consent screen: exchange the code, check that the
  * server answers with these tokens, and store the connection. `userId` is the
  * signed-in user, who must be the one that started. A service switched off
- * since then is not connected.
+ * since then is not connected. `kind` is what the caller may finish: the
+ * website's callback a website attempt, the app's endpoint an app one.
  */
 export const finishConnection = async (
   userId: string,
   { state, code, error, issuer }: CallbackParams,
-  enabledProviders: ReadonlySet<IntegrationProviderId>
+  enabledProviders: ReadonlySet<IntegrationProviderId>,
+  kind: AttemptKind
 ): Promise<FinishConnectionResult> => {
+  // Before anything is read: the other kind's attempt must not be consumed.
+  if (attemptKindOf(state) !== kind) {
+    logFailure("warn", {
+      provider: null,
+      reason: "expired",
+      cause: "wrong_kind",
+    });
+
+    return { kind: "failed", provider: null, reason: "expired" };
+  }
   // Read first: what ends the account's sessions from here on stops the write.
   const tokenVersion = await readAccountTokenVersion(userId);
   const stateHash = state ? hashState(state) : null;

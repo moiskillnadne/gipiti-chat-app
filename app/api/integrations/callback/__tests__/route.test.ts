@@ -53,7 +53,8 @@ describe("GET /api/integrations/callback", () => {
     expect(mocks.finishConnection).toHaveBeenCalledWith(
       "user-1",
       { state: "abc", code: "one-time", error: null, issuer: null },
-      new Set(["linear"])
+      new Set(["linear"]),
+      "website"
     );
   });
 
