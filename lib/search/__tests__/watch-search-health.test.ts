@@ -61,7 +61,6 @@ describe("a refused account", () => {
     [432, "кончился лимит", "https://app.tavily.com/billing"],
     [433, "кончился лимит", "https://app.tavily.com/billing"],
     [401, "не принимает ключ", "TAVILY_API_KEY"],
-    [403, "не принимает ключ", "TAVILY_API_KEY"],
   ])("alerts at the first %i", async (status, title, advice) => {
     const { failWith } = await load();
 
@@ -112,6 +111,16 @@ describe("an unavailable search", () => {
       details: { count: 5, windowMinutes: 30, lastCode: 429 },
       dedupeSeconds: 21_600,
     });
+  });
+
+  it("does not alert at one 403", async () => {
+    const { failWith } = await load();
+
+    failWith(403);
+    await settle();
+
+    expect(mocks.scheduleOpsAlert).not.toHaveBeenCalled();
+    expect(mocks.sendOpsAlert).not.toHaveBeenCalled();
   });
 
   it("counts one user's failures within a minute once", async () => {

@@ -13,7 +13,7 @@ const classifyStatus = (status: number) =>
   classifySearchFailure(new SearchProviderError(status, "Tavily"));
 
 describe("classifySearchFailure", () => {
-  it.each([401, 403, 432, 433])("takes %i as a refused account", (status) => {
+  it.each([401, 432, 433])("takes %i as a refused account", (status) => {
     expect(classifyStatus(status)).toEqual({ kind: "refused", code: status });
   });
 
@@ -24,12 +24,15 @@ describe("classifySearchFailure", () => {
     });
   });
 
-  it.each([429, 500, 502, 503, 504])("takes %i as unavailable", (status) => {
-    expect(classifyStatus(status)).toEqual({
-      kind: "unavailable",
-      code: status,
-    });
-  });
+  it.each([403, 429, 500, 502, 503, 504])(
+    "takes %i as unavailable",
+    (status) => {
+      expect(classifyStatus(status)).toEqual({
+        kind: "unavailable",
+        code: status,
+      });
+    }
+  );
 
   it.each([
     ["timeout", new OutboundTimeoutError("Tavily /search", 1000)],
