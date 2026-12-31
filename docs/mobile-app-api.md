@@ -97,6 +97,9 @@ Gmail, Linear and the others (`GET /me/integrations`). All calls take the access
 5. `POST /me/integration-authorizations/completion` with `{ "code": ... }`. The service is
    connected only now. 200 is the service as `GET /me/integrations` lists it.
 
+Complete only what a browser window the app opened itself has returned, and ignore any other
+`gipiti://integration` link (the server refuses such a `code` anyway).
+
 The same account must start and complete, within 10 minutes, once. If the person closes the window,
 nothing happened.
 

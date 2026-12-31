@@ -65,7 +65,13 @@ const sealAppReturn = (params: CallbackParams): string | null => {
   return toUrlSafe(sealSecret(answer, SEAL_CONTEXT));
 };
 
-/** Null for a value that is not ours or was changed on the way. */
+/**
+ * Null for a value that is not ours or was changed on the way.
+ *
+ * The seal hides the answer; it does not prove where it came from, because
+ * anyone can have the callback seal values. What decides is the stored attempt
+ * and the user of the access token.
+ */
 export const openAppReturn = (sealed: string): CallbackParams | null => {
   try {
     const answer: unknown = JSON.parse(openSecret(sealed, SEAL_CONTEXT));

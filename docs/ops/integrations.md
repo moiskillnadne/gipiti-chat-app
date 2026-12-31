@@ -157,7 +157,7 @@ ORDER BY people DESC, last_asked DESC;
 3. Письмо не уходит до кнопки «Разрешить» и уходит один раз. Google может после «Разрешить» задать свой вопрос (письмо другому человеку, удаление, событие с участниками): карточка показывает его с вариантами Google, и действие выполняется только после выбора.
 4. Обычное сообщение другого пользователя стоит столько же, сколько раньше (`[chat-cache]`).
 
-Каждый результат `failed` после возврата с экрана согласия оставляет одну строку `[integrations] could not finish a connection`: `reason` (что увидел пользователь) и `cause` (почему: `no_state`, `unknown_state`, `service_error`, `no_code`, `switched_off`, `issuer_mismatch`, `missing_scopes`, `exception`). Отказ пользователя, снятая им галочка и старая ссылка пишутся как предупреждение, остальное как ошибка. Ошибка базы или расшифровки до этой строки не доходит: это 500 без неё. `state`, `code`, `error_description` и issuer в лог не попадают.
+Каждый результат `failed` после возврата с экрана согласия оставляет одну строку `[integrations] could not finish a connection`: `reason` (что увидел пользователь) и `cause` (почему: `no_state`, `unknown_state`, `service_error`, `no_code`, `switched_off`, `issuer_mismatch`, `missing_scopes`, `account_changed`, `wrong_kind`, `unreadable_return`, `exception`). У подключения из приложения `reason: expired` в логе могло дойти до пользователя как `invalid_return`. Отказ пользователя, снятая им галочка и старая ссылка пишутся как предупреждение, остальное как ошибка. Ошибка базы или расшифровки до этой строки не доходит: это 500 без неё. `state`, `code`, `error_description` и issuer в лог не попадают.
 
 В логах: `[integrations]`. Токены, аргументы и ответы сервисов туда не пишутся.
 
