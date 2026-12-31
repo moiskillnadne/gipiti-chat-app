@@ -1,5 +1,40 @@
 {
   "components": {
+    "responses": {
+      "ClientTooOld": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "code": {
+                  "description": "Declared for this status: UPGRADE_REQUIRED. Other codes may appear.",
+                  "type": "string"
+                },
+                "data": {},
+                "defined": {
+                  "description": "True when the procedure declares this error.",
+                  "type": "boolean"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "defined",
+                "code",
+                "status",
+                "message"
+              ],
+              "type": "object"
+            }
+          }
+        },
+        "description": "Only for a request that carries `X-Client-Platform` (`ios` or `android`) and `X-Client-Version` (such as `1.4.0`) below `minSupportedVersion` of that platform in `GET /config`: `code` is `UPGRADE_REQUIRED` and `data` is `{ reason: \"client_too_old\", minSupportedVersion, updateUrl }` (`updateUrl` may be null). The app must ask the user to update; a retry cannot succeed."
+      }
+    },
     "securitySchemes": {
       "bearerAuth": {
         "bearerFormat": "JWT",
@@ -193,6 +228,9 @@
             },
             "description": "403"
           },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          },
           "503": {
             "content": {
               "application/json": {
@@ -362,6 +400,9 @@
               }
             },
             "description": "409"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           },
           "429": {
             "content": {
@@ -625,6 +666,9 @@
               }
             },
             "description": "409"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           },
           "429": {
             "content": {
@@ -1085,6 +1129,9 @@
             },
             "description": "401"
           },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          },
           "429": {
             "content": {
               "application/json": {
@@ -1211,6 +1258,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -1309,6 +1359,9 @@
               }
             },
             "description": "403"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -1512,6 +1565,9 @@
             },
             "description": "403"
           },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          },
           "429": {
             "content": {
               "application/json": {
@@ -1629,6 +1685,9 @@
               }
             },
             "description": "OK"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           },
           "429": {
             "content": {
@@ -1783,6 +1842,9 @@
               }
             },
             "description": "400"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [],
@@ -1896,6 +1958,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [],
@@ -2391,6 +2456,9 @@
             },
             "description": "409"
           },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          },
           "429": {
             "content": {
               "application/json": {
@@ -2580,6 +2648,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -2722,6 +2793,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -2869,6 +2943,9 @@
               }
             },
             "description": "403"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -3079,6 +3156,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -3221,6 +3301,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -3366,6 +3449,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -3604,6 +3690,9 @@
               }
             },
             "description": "409"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -3758,6 +3847,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -3928,6 +4020,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -4057,6 +4152,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -4079,6 +4177,50 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "attachments": {
+                      "properties": {
+                        "maxFilesPerMessage": {
+                          "anyOf": [
+                            {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Null: no fixed number. What one model takes is in `GET /models`."
+                        },
+                        "maxNameLength": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "maxSizeBytes": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "mediaTypes": {
+                          "description": "The media types a file part of a chat message may have.",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "maxSizeBytes",
+                        "maxFilesPerMessage",
+                        "maxNameLength",
+                        "mediaTypes"
+                      ],
+                      "type": "object"
+                    },
                     "bonuses": {
                       "properties": {
                         "emailConfirm": {
@@ -4237,13 +4379,68 @@
                     },
                     "features": {
                       "properties": {
+                        "signInServices": {
+                          "description": "Services a visitor can sign in with now.",
+                          "items": {
+                            "description": "One of: yandex, vk. Clients must accept other values.",
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
                         "signup": {
                           "description": "New accounts can be created.",
                           "type": "boolean"
                         }
                       },
                       "required": [
-                        "signup"
+                        "signup",
+                        "signInServices"
+                      ],
+                      "type": "object"
+                    },
+                    "legal": {
+                      "properties": {
+                        "offerUrl": {
+                          "type": "string"
+                        },
+                        "privacyUrl": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "offerUrl",
+                        "privacyUrl"
+                      ],
+                      "type": "object"
+                    },
+                    "media": {
+                      "properties": {
+                        "readFront": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "frontBaseUrl": {
+                                  "type": "string"
+                                },
+                                "storeBaseUrl": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "storeBaseUrl",
+                                "frontBaseUrl"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set only for a request that came through the proxy in Russia; null means read files from their own addresses. When set, an https URL whose host is the host of `storeBaseUrl` is read as `frontBaseUrl` followed by the URL's path, query and fragment. Every other URL (another host, `data:`, a relative path) stays as it is. Rewrite only what is displayed or downloaded: what is stored or sent back to the API keeps the original URL."
+                        }
+                      },
+                      "required": [
+                        "readFront"
                       ],
                       "type": "object"
                     },
@@ -4321,6 +4518,9 @@
                   "required": [
                     "clients",
                     "features",
+                    "media",
+                    "attachments",
+                    "legal",
                     "bonuses",
                     "topup"
                   ],
@@ -4332,7 +4532,7 @@
           }
         },
         "security": [],
-        "summary": "Settings that are the same for every caller",
+        "summary": "Settings a client reads before signing in",
         "tags": [
           "config"
         ]
@@ -4454,6 +4654,9 @@
               }
             },
             "description": "413"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -4753,6 +4956,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -5083,6 +5289,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -5439,6 +5648,9 @@
             },
             "description": "409"
           },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          },
           "429": {
             "content": {
               "application/json": {
@@ -5648,6 +5860,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -5991,6 +6206,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -6162,6 +6380,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -6346,6 +6567,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -6529,6 +6753,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -6714,6 +6941,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -6969,6 +7199,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -7355,6 +7588,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -7435,6 +7671,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -7545,6 +7784,9 @@
               }
             },
             "description": "403"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -7686,6 +7928,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -7915,6 +8160,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -8243,6 +8491,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -8395,6 +8646,9 @@
               }
             },
             "description": "403"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           },
           "429": {
             "content": {
@@ -8579,6 +8833,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -8723,6 +8980,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -8872,6 +9132,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           },
           "429": {
             "content": {
@@ -9197,6 +9460,9 @@
             },
             "description": "404"
           },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          },
           "429": {
             "content": {
               "application/json": {
@@ -9377,6 +9643,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -9611,6 +9880,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -9904,6 +10176,9 @@
               }
             },
             "description": "403"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -10021,6 +10296,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -10256,6 +10534,9 @@
             },
             "description": "409"
           },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          },
           "429": {
             "content": {
               "application/json": {
@@ -10457,6 +10738,9 @@
               }
             },
             "description": "409"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           },
           "429": {
             "content": {
@@ -10697,6 +10981,9 @@
               }
             },
             "description": "409"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -10922,6 +11209,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -11066,6 +11356,9 @@
               }
             },
             "description": "403"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -11285,6 +11578,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -11520,6 +11816,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -11679,6 +11978,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -11959,6 +12261,9 @@
               }
             },
             "description": "409"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -12101,6 +12406,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -12388,6 +12696,9 @@
               }
             },
             "description": "409"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -12424,6 +12735,10 @@
                               "imageGeneration": {
                                 "type": "boolean"
                               },
+                              "pdfInput": {
+                                "description": "A PDF can be attached.",
+                                "type": "boolean"
+                              },
                               "reasoning": {
                                 "type": "boolean"
                               },
@@ -12439,7 +12754,8 @@
                               "attachments",
                               "imageGeneration",
                               "videoGeneration",
-                              "toolCalling"
+                              "toolCalling",
+                              "pdfInput"
                             ],
                             "type": "object"
                           },
@@ -12449,13 +12765,213 @@
                           "id": {
                             "type": "string"
                           },
+                          "maxSourceImages": {
+                            "description": "How many attached pictures the model works from: in a message to a picture or video model, or in an edit asked of a chat model. 0: none.",
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "mediaSettings": {
+                            "description": "What a picture or video model lets the user choose; empty for other models. The server may adjust a combination a provider does not take.",
+                            "items": {
+                              "properties": {
+                                "defaultValue": {
+                                  "type": "string"
+                                },
+                                "isLocked": {
+                                  "description": "One value only: show it.",
+                                  "type": "boolean"
+                                },
+                                "key": {
+                                  "description": "The field of `settings.image` or `settings.video` of a turn. One of: aspectRatio, quality, duration, resolution, mode. Clients must accept other values.",
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "items": {
+                                    "properties": {
+                                      "aspectRatio": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "description": "`W:H` of an `aspectRatio` value, to draw its shape; null for `auto` and for other settings."
+                                      },
+                                      "label": {
+                                        "type": "string"
+                                      },
+                                      "value": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "value",
+                                      "label",
+                                      "aspectRatio"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "title",
+                                "values",
+                                "defaultValue",
+                                "isLocked"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
                           "name": {
                             "type": "string"
+                          },
+                          "priceLevel": {
+                            "anyOf": [
+                              {
+                                "maximum": 3,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "0 to 3, higher is dearer; null when unknown."
                           },
                           "provider": {
                             "anyOf": [
                               {
                                 "description": "One of: openai, google, anthropic, xai, bfl, recraft, klingai, bytedance, deepseek, perplexity, moonshotai, alibaba, meta, mistral, zai, minimax, xiaomi, microsoft. Clients must accept other values.",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "speedLevel": {
+                            "anyOf": [
+                              {
+                                "maximum": 3,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "0 to 3, higher is faster; null when unknown."
+                          },
+                          "successorId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Null for a current model, else the id of the model that replaced it."
+                          },
+                          "thinking": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "defaultSetting": {
+                                    "properties": {
+                                      "type": {
+                                        "description": "One of: effort, budget. Clients must accept other values.",
+                                        "type": "string"
+                                      },
+                                      "value": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "number"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "value"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "options": {
+                                    "items": {
+                                      "properties": {
+                                        "description": {
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "level": {
+                                          "description": "One of: auto, quick, standard, extended. Clients must accept other values.",
+                                          "type": "string"
+                                        },
+                                        "setting": {
+                                          "properties": {
+                                            "type": {
+                                              "description": "One of: effort, budget. Clients must accept other values.",
+                                              "type": "string"
+                                            },
+                                            "value": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "number"
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "value"
+                                          ],
+                                          "type": "object"
+                                        }
+                                      },
+                                      "required": [
+                                        "level",
+                                        "label",
+                                        "description",
+                                        "setting"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  }
+                                },
+                                "required": [
+                                  "options",
+                                  "defaultSetting"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "videoImageInput": {
+                            "anyOf": [
+                              {
+                                "description": "One of: optional, required, unsupported. Clients must accept other values.",
                                 "type": "string"
                               },
                               {
@@ -12469,7 +12985,14 @@
                           "name",
                           "description",
                           "provider",
-                          "capabilities"
+                          "capabilities",
+                          "thinking",
+                          "mediaSettings",
+                          "maxSourceImages",
+                          "videoImageInput",
+                          "speedLevel",
+                          "priceLevel",
+                          "successorId"
                         ],
                         "type": "object"
                       },
@@ -12485,6 +13008,9 @@
               }
             },
             "description": "OK"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [],
@@ -12814,6 +13340,9 @@
               }
             },
             "description": "409"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           },
           "429": {
             "content": {
@@ -13248,6 +13777,9 @@
             },
             "description": "404"
           },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          },
           "429": {
             "content": {
               "application/json": {
@@ -13400,6 +13932,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -13583,6 +14118,9 @@
               }
             },
             "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -13903,6 +14441,9 @@
               }
             },
             "description": "409"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -14045,6 +14586,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -14242,6 +14786,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -14578,6 +15125,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -14806,6 +15356,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -14965,6 +15518,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -15296,6 +15852,9 @@
               }
             },
             "description": "415"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -15447,6 +16006,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -15523,6 +16085,9 @@
               }
             },
             "description": "OK"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [],
@@ -15815,6 +16380,9 @@
               }
             },
             "description": "415"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           },
           "429": {
             "content": {
@@ -16155,6 +16723,9 @@
             },
             "description": "415"
           },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          },
           "502": {
             "content": {
               "application/json": {
@@ -16330,6 +16901,9 @@
               }
             },
             "description": "403"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           },
           "429": {
             "content": {
@@ -16565,6 +17139,9 @@
               }
             },
             "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           }
         },
         "security": [
@@ -16789,6 +17366,9 @@
               }
             },
             "description": "413"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
           },
           "429": {
             "content": {

@@ -1,4 +1,12 @@
 import {
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENT_NAME_LENGTH,
+} from "@/lib/attachments/attachment-limits";
+import {
+  POTX_MIME_TYPE,
+  PPTX_MIME_TYPE,
+} from "@/lib/attachments/presentation-types";
+import {
   DEFAULT_CURRENCY_CODE,
   EMAIL_CONFIRM_BONUS_MAJOR_UNITS,
   ONBOARDING_QUIZ_BONUS_MAJOR_UNITS,
@@ -8,6 +16,7 @@ import {
   WELCOME_GRANT_MAJOR_UNITS,
 } from "@/lib/billing/constants";
 import { majorToMinorUnits } from "@/lib/billing/money";
+import type { BlobReadFront } from "@/lib/blob/blob-read-url";
 import type { Config } from "@/server/api/v1/_schemas/config";
 import type { Money } from "@/server/api/v1/_schemas/money";
 
@@ -15,19 +24,46 @@ type ConfigInput = {
   isSignupEnabled: boolean;
   /** Minor-unit exponent of the default currency (2 for RUB). */
   minorUnits: number;
+  clients: Config["clients"];
+  signInServices: Config["features"]["signInServices"];
+  /** Null unless the request came through the proxy. */
+  readFront: BlobReadFront | null;
+  appOrigin: string;
 };
 
-/** Not configured until the native apps ship (roadmap Phase 10). */
-const UNSET_CLIENT_VERSIONS = {
-  minSupportedVersion: null,
-  latestVersion: null,
-  updateUrl: null,
-} as const;
+/**
+ * What a file part of the chat turn may be. A unit test checks the list
+ * against the turn's own schema and the upload policy.
+ */
+export const CHAT_ATTACHMENT_MEDIA_TYPES: readonly string[] = [
+  "image/jpeg",
+  "image/png",
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  PPTX_MIME_TYPE,
+  POTX_MIME_TYPE,
+  "text/markdown",
+  "text/plain",
+  "text/csv",
+  "text/tab-separated-values",
+];
 
-/** The public config: the billing constants as money, plus the signup flag. */
+const toReadFront = (
+  front: BlobReadFront | null
+): Config["media"]["readFront"] =>
+  front && {
+    storeBaseUrl: `https://${front.storeHost}`,
+    frontBaseUrl: front.frontUrl,
+  };
+
+/** The public config: the billing constants as money, plus what is set. */
 export const toConfigDto = ({
   isSignupEnabled,
   minorUnits,
+  clients,
+  signInServices,
+  readFront,
+  appOrigin,
 }: ConfigInput): Config => {
   const inDefaultCurrency = (majorUnits: number): Money => ({
     amountMinor: majorToMinorUnits(majorUnits, minorUnits),
@@ -35,8 +71,19 @@ export const toConfigDto = ({
   });
 
   return {
-    clients: { ios: UNSET_CLIENT_VERSIONS, android: UNSET_CLIENT_VERSIONS },
-    features: { signup: isSignupEnabled },
+    clients,
+    features: { signup: isSignupEnabled, signInServices },
+    media: { readFront: toReadFront(readFront) },
+    attachments: {
+      maxSizeBytes: MAX_ATTACHMENT_BYTES,
+      maxFilesPerMessage: null,
+      maxNameLength: MAX_ATTACHMENT_NAME_LENGTH,
+      mediaTypes: [...CHAT_ATTACHMENT_MEDIA_TYPES],
+    },
+    legal: {
+      offerUrl: `${appOrigin}/legal/offer`,
+      privacyUrl: `${appOrigin}/legal/privacy`,
+    },
     bonuses: {
       welcome: inDefaultCurrency(WELCOME_GRANT_MAJOR_UNITS),
       emailConfirm: inDefaultCurrency(EMAIL_CONFIRM_BONUS_MAJOR_UNITS),

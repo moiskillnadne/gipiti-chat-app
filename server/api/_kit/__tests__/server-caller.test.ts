@@ -21,6 +21,9 @@ vi.mock("@/server/modules/email/send-api-key-created", () => ({
 vi.mock("@/server/flags", () => ({
   isSignupEnabled: vi.fn(),
 }));
+vi.mock("@/server/modules/auth/external/configuration", () => ({
+  getAvailableExternalProviders: vi.fn().mockResolvedValue([]),
+}));
 vi.mock("@/server/modules/auth/cookie-session", () => ({
   getCookieSessionUserId: vi.fn(),
 }));

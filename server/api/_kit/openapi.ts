@@ -63,6 +63,46 @@ const BEARER_SECURITY_SCHEME = {
     "`Authorization: Bearer <accessToken>`. Access tokens live 15 minutes; renew them with `POST /auth/refresh`. An operation that lists this scheme also accepts the session cookie of the website, unless its description says otherwise; a native client sends the token.",
 } as const;
 
+type OperationObject = { responses?: Record<string, unknown> };
+
+type PathsDocument = {
+  paths?: Record<string, Record<string, OperationObject>>;
+  components?: Record<string, unknown>;
+};
+
+/** The one operation an outdated app may still call. */
+const UNBLOCKABLE_PATHS = new Set(["/config"]);
+
+const CLIENT_TOO_OLD_RESPONSE = {
+  description:
+    'Only for a request that carries `X-Client-Platform` (`ios` or `android`) and `X-Client-Version` (such as `1.4.0`) below `minSupportedVersion` of that platform in `GET /config`: `code` is `UPGRADE_REQUIRED` and `data` is `{ reason: "client_too_old", minSupportedVersion, updateUrl }` (`updateUrl` may be null). The app must ask the user to update; a retry cannot succeed.',
+  content: {
+    "application/json": { schema: errorBodySchemaOf([["UPGRADE_REQUIRED"]]) },
+  },
+} as const;
+
+/**
+ * The version check runs before any procedure, so no contract declares its
+ * 426: it is written into every operation it applies to here.
+ */
+const addClientTooOldResponse = (document: PathsDocument): void => {
+  for (const [path, operations] of Object.entries(document.paths ?? {})) {
+    if (UNBLOCKABLE_PATHS.has(path)) {
+      continue;
+    }
+    for (const operation of Object.values(operations)) {
+      operation.responses = {
+        ...operation.responses,
+        "426": { $ref: "#/components/responses/ClientTooOld" },
+      };
+    }
+  }
+  document.components = {
+    ...document.components,
+    responses: { ClientTooOld: CLIENT_TOO_OLD_RESPONSE },
+  };
+};
+
 /** The same value with object keys in alphabetical order, at every depth. */
 const sortKeysDeep = (value: JsonValue): JsonValue => {
   if (Array.isArray(value)) {
@@ -101,6 +141,8 @@ export const generateOpenApiDocument = async ({
     customErrorResponseBodySchema: (definedErrors) =>
       errorBodySchemaOf(definedErrors),
   });
+
+  addClientTooOldResponse(document as unknown as PathsDocument);
 
   // Through JSON, so `undefined` members are dropped the way they will be
   // when the document is written to the snapshot file.
