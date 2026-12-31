@@ -58,7 +58,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
     badge: "ByteDance · Новинка · Дешевле Seedance 2.6 · Видео",
     h1Top: "Seedance 2.6 Flash —",
     h1Gradient: "ролики со звуком по доступной цене",
-    sub: `Облегчённая версия Seedance 2.6 (Сиданс) уже в GIPITI — ролики 720p со звуком по описанию или из вашей картинки, на 5 или 10 секунд. Заметно дешевле старшей модели, поэтому удобно для проб и частых публикаций. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Seedance 2.6 Flash (Сиданс) — облегчённая версия Seedance 2.6 — уже в GIPITI: ролики 720p со звуком по описанию или из вашей картинки, на 5 или 10 секунд. Заметно дешевле старшей модели, поэтому удобно для проб и частых публикаций. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Seedance 2.6 Flash",
     metaTitle: "Seedance 2.6 Flash — недорогое видео со звуком | GIPITI",
     metaDescription:
@@ -197,7 +197,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
     badge: "ByteDance · Новинка · Видео",
     h1Top: "Seedance 2.6 —",
     h1Gradient: "новая видеомодель ByteDance",
-    sub: `Новая версия Seedance (Сиданс) уже в GIPITI — ролики 720p со звуком по описанию или из вашей картинки, на 5 или 10 секунд, в шести форматах. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Новая модель Seedance 2.6 (Сиданс) уже в GIPITI — ролики 720p со звуком по описанию или из вашей картинки, на 5 или 10 секунд, в шести форматах. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Seedance 2.6",
     metaTitle: "Seedance 2.6 — нейросеть для генерации видео | GIPITI",
     metaDescription:
@@ -341,7 +341,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
     badge: "ByteDance · Предыдущая версия · Видео",
     h1Top: "Seedance 2.5 Flash —",
     h1Gradient: "видео со звуком дешевле Seedance 2.5",
-    sub: `Предыдущая лёгкая видеомодель ByteDance, Seedance 2.5 Flash (Сиданс), осталась в GIPITI — ролики 720p со звуком по описанию или из вашей картинки, на 5 или 10 секунд. Дешевле старшей модели, поэтому удобно пробовать сцены. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Предыдущая лёгкая видеомодель ByteDance Seedance 2.5 Flash (Сиданс) осталась в GIPITI — ролики 720p со звуком по описанию или из вашей картинки, на 5 или 10 секунд. Дешевле старшей модели, поэтому удобно пробовать сцены. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Seedance 2.5 Flash",
     metaTitle: "Seedance 2.5 Flash — видео со звуком от ByteDance | GIPITI",
     metaDescription:
@@ -454,7 +454,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
     badge: "ByteDance · Предыдущая версия · Видео",
     h1Top: "Seedance 2.5 —",
     h1Gradient: "связные сцены со звуком",
-    sub: `Предыдущая версия Seedance (Сиданс) осталась в GIPITI — ролики со звуком по описанию или из вашего изображения, с точным контролем сцены и связным повествованием. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Seedance 2.5 (Сиданс) — предыдущая версия — остаётся в GIPITI — ролики со звуком по описанию или из вашего изображения, с точным контролем сцены и связным повествованием. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Seedance 2.5",
     metaTitle: "Seedance 2.5 — нейросеть для генерации видео | GIPITI",
     metaDescription:
@@ -545,7 +545,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
     badge: "ByteDance · Мультимодальная · Видео",
     h1Top: "Seedance 2.0 —",
     h1Gradient: "видео со звуком по тексту и картинке",
-    sub: `Мультимодальная видеомодель ByteDance, Seedance 2.0 (Сиданс), уже в GIPITI — ролики со звуком по описанию или из вашего изображения, с реалистичной физикой движения. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Мультимодальная видеомодель ByteDance Seedance 2.0 (Сиданс) уже в GIPITI — ролики со звуком по описанию или из вашего изображения, с реалистичной физикой движения. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Seedance 2.0",
     metaTitle: "Seedance 2.0 — нейросеть для генерации видео | GIPITI",
     metaDescription:
@@ -627,7 +627,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
     badge: "ByteDance · Быстро и дешевле · Видео",
     h1Top: "Seedance 2.0 Fast —",
     h1Gradient: "быстрая генерация видео",
-    sub: `Ускоренная версия Seedance 2.0 (Сиданс) уже в GIPITI — те же возможности по тексту и картинке, только быстрее и дешевле. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Seedance 2.0 Fast (Сиданс) — ускоренная версия Seedance 2.0 — уже в GIPITI: те же возможности по тексту и картинке, только быстрее и дешевле. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Seedance 2.0 Fast",
     metaTitle: "Seedance 2.0 Fast — быстрая генерация видео | GIPITI",
     metaDescription:

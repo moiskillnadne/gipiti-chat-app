@@ -52,7 +52,7 @@ export const googleLandings: ModelLanding[] = [
     badge: "Google · Новинка · Текст",
     h1Top: "Gemini 4 Neon —",
     h1Gradient: "быстрая нейросеть Google для кода и агентных задач",
-    sub: `Быстрая рассуждающая модель Google из линейки Gemini 4, Gemini 4 Neon (Джемини), уже в GIPITI — качественные ответы по коду, агентным сценариям и сложным задачам без долгого ожидания. Контекст на миллион токенов, фото, скриншоты и PDF. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Быстрая рассуждающая модель Google Gemini 4 Neon (Джемини) уже в GIPITI — качественные ответы по коду, агентным сценариям и сложным задачам без долгого ожидания. Контекст на миллион токенов, фото, скриншоты и PDF. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Gemini 4 Neon",
     metaTitle: "Gemini 4 Neon — быстрая нейросеть Google на русском | GIPITI",
     metaDescription:
@@ -165,7 +165,7 @@ export const googleLandings: ModelLanding[] = [
     badge: "Google · Новинка · Текст",
     h1Top: "Gemini Helium —",
     h1Gradient: "новая мультимодальная нейросеть Google для рассуждений и кода",
-    sub: `Преемница Gemini 4 Hydrogen, Gemini Helium (Джемини), уже в GIPITI — рассуждения, код и многошаговые задачи, фото и PDF, контекст на миллион токенов. Запросы стоят столько же, сколько к Hydrogen. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Gemini Helium (Джемини) — преемница Gemini 4 Hydrogen — уже в GIPITI: рассуждения, код и многошаговые задачи, фото и PDF, контекст на миллион токенов. Запросы стоят столько же, сколько к Hydrogen. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Gemini Helium",
     metaTitle: "Gemini Helium — новая нейросеть Google без VPN | GIPITI",
     metaDescription:
@@ -401,7 +401,7 @@ export const googleLandings: ModelLanding[] = [
     badge: "Google · Для разработки и безопасности · Текст",
     h1Top: "Gemini 4 Carbon —",
     h1Gradient: "нейросеть Google для сложной разработки и безопасности кода",
-    sub: `Рассуждающая модель Google для сложной разработки, долгих агентных сценариев и защиты от киберугроз, Gemini 4 Carbon (Джемини), уже в GIPITI — работает с большими кодовыми базами и документами, контекст на миллион токенов. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Gemini 4 Carbon (Джемини) уже в GIPITI — рассуждающая модель Google для сложной разработки, долгих агентных сценариев и защиты от киберугроз. Она работает с большими кодовыми базами и документами, контекст на миллион токенов. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Gemini 4 Carbon",
     metaTitle: "Gemini 4 Carbon — нейросеть Google для разработки | GIPITI",
     metaDescription:
@@ -519,7 +519,7 @@ export const googleLandings: ModelLanding[] = [
     badge: "Google · Новинка · Текст",
     h1Top: "Gemini 4 Argon —",
     h1Gradient: "нейросеть Google для кода и сложных задач",
-    sub: `Новая модель Google из линейки Gemini 4, Gemini 4 Argon (Джемини), уже в GIPITI — программирование, многошаговые задачи и глубокие рассуждения с контекстом на миллион токенов. Читает фото, скриншоты и PDF. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Новая модель Google Gemini 4 Argon (Джемини) уже в GIPITI — программирование, многошаговые задачи и глубокие рассуждения с контекстом на миллион токенов. Читает фото, скриншоты и PDF. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Gemini 4 Argon",
     metaTitle: "Gemini 4 Argon — нейросеть Google на русском | GIPITI",
     metaDescription:
@@ -638,7 +638,7 @@ export const googleLandings: ModelLanding[] = [
     badge: "Google · Флагман Gemini · Текст",
     h1Top: "Gemini 3.1 Pro —",
     h1Gradient: "нейросеть Google на русском",
-    sub: `Флагманская модель Google, Gemini 3.1 Pro (Джемини), уже в GIPITI — текст, изображения и документы в одном чате. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Флагманская модель Google Gemini 3.1 Pro (Джемини) уже в GIPITI — текст, изображения и документы в одном чате. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Gemini 3.1 Pro",
     metaTitle: "Gemini 3.1 Pro — нейросеть Google на русском без VPN | GIPITI",
     metaDescription: `Gemini 3.1 Pro (Джемини) — флагманская модель Google в GIPITI: текст, изображения и документы в одном чате. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
@@ -730,7 +730,7 @@ export const googleLandings: ModelLanding[] = [
     badge: "Google · Быстрая модель Flash · Текст",
     h1Top: "Gemini 3.8 Flash —",
     h1Gradient: "быстрая Flash-нейросеть Google",
-    sub: `Flash-модель Google поколения 3.8, Gemini 3.8 Flash (Джемини), уже в GIPITI — уровень старших моделей в коде и агентных задачах, но быстро и недорого. Читает документы и фото. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Flash-модель Google Gemini 3.8 Flash (Джемини) уже в GIPITI — уровень старших моделей в коде и агентных задачах, но быстро и недорого. Читает документы и фото. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Gemini 3.8 Flash",
     metaTitle:
       "Gemini 3.8 Flash — недорогая Flash-нейросеть Google без VPN | GIPITI",
@@ -820,7 +820,7 @@ export const googleLandings: ModelLanding[] = [
     badge: "Google · Быстрая модель · Текст",
     h1Top: "Gemini 3.7 Flash —",
     h1Gradient: "быстрая нейросеть Google на русском",
-    sub: `Быстрая модель Google, Gemini 3.7 Flash (Джемини), уже в GIPITI — уровень старших моделей в коде и агентных задачах при высокой скорости и низкой цене. Читает документы и фото. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Быстрая модель Google Gemini 3.7 Flash (Джемини) уже в GIPITI — уровень старших моделей в коде и агентных задачах при высокой скорости и низкой цене. Читает документы и фото. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Gemini 3.7 Flash",
     metaTitle:
       "Gemini 3.7 Flash — быстрая нейросеть Google на русском без VPN | GIPITI",
@@ -925,7 +925,7 @@ export const googleLandings: ModelLanding[] = [
     badge: "Google · Быстрая модель · Текст",
     h1Top: "Gemini 3.6 Flash —",
     h1Gradient: "быстрая нейросеть Google на русском",
-    sub: `Быстрая модель Google, Gemini 3.6 Flash (Джемини), уже в GIPITI — качество старших моделей на скорости Flash: код, рабочие задачи и мультимодальность. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Быстрая модель Google Gemini 3.6 Flash (Джемини) уже в GIPITI — качество старших моделей на скорости Flash: код, рабочие задачи и мультимодальность. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Gemini 3.6 Flash",
     metaTitle:
       "Gemini 3.6 Flash — быстрая нейросеть Google на русском без VPN | GIPITI",
@@ -1023,7 +1023,7 @@ export const googleLandings: ModelLanding[] = [
     badge: "Google · Быстрая и доступная · Текст",
     h1Top: "Gemini 3.5 Flash —",
     h1Gradient: "быстрая нейросеть Google",
-    sub: `Быстрая модель Google, Gemini 3.5 Flash (Джемини), уже в GIPITI — мгновенные ответы с рассуждениями по минимальной цене. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Быстрая модель Google Gemini 3.5 Flash (Джемини) уже в GIPITI — мгновенные ответы с рассуждениями по минимальной цене. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Gemini 3.5 Flash",
     metaTitle:
       "Gemini 3.5 Flash — быстрая нейросеть Google на русском | GIPITI",
@@ -1114,7 +1114,7 @@ export const googleLandings: ModelLanding[] = [
     // plain space leaves the dash orphaned on its own line in the hero H1.
     h1Top: "Gemini 3.5 Flash Lite\u00A0—",
     h1Gradient: "самая экономичная нейросеть Google",
-    sub: `Самая доступная модель Google, Gemini 3.5 Flash Lite (Джемини), уже в GIPITI — мгновенные ответы для простых и объёмных задач за копейки. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Самая доступная модель Google Gemini 3.5 Flash Lite (Джемини) уже в GIPITI — мгновенные ответы для простых и объёмных задач за копейки. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     // Short label on purpose: the full name wraps the hero CTA onto two lines.
     ctaMain: "Попробовать Flash Lite",
     metaTitle:

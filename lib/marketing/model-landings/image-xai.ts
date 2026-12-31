@@ -31,7 +31,7 @@ export const xaiImageLandings: ModelLanding[] = [
     badge: "xAI · Новое поколение · Изображения",
     h1Top: "Grok Imagine 2.0 —",
     h1Gradient: "новое поколение картинок от xAI",
-    sub: `Новая версия генератора изображений xAI, Grok Imagine 2.0 (Грок), уже в GIPITI — выше детализация, точнее следование описанию и семь форматов кадра. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Новый генератор изображений xAI Grok Imagine 2.0 (Грок) уже в GIPITI — выше детализация, точнее следование описанию и семь форматов кадра. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Grok Imagine 2.0",
     metaTitle: "Grok Imagine 2.0 — генерация изображений от xAI | GIPITI",
     metaDescription:
@@ -154,7 +154,7 @@ export const xaiImageLandings: ModelLanding[] = [
     badge: "xAI · Быстрые генерации · Изображения",
     h1Top: "Grok Imagine —",
     h1Gradient: "быстрая генерация картинок от xAI",
-    sub: `Модель xAI для изображений, Grok Imagine (Грок), уже в GIPITI — быстрые генерации по описанию и семь форматов кадра. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Модель xAI для изображений Grok Imagine (Грок) уже в GIPITI — быстрые генерации по описанию и семь форматов кадра. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Grok Imagine",
     metaTitle: "Grok Imagine — генерация изображений от xAI | GIPITI",
     metaDescription:

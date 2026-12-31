@@ -37,7 +37,7 @@ export const googleImageLandings: ModelLanding[] = [
     badge: "Google · Новинка · Изображения",
     h1Top: "Nano Banana 3 —",
     h1Gradient: "новая нейросеть Google для картинок",
-    sub: `Новое поколение Nano Banana (Нано Банана) уже в GIPITI — рисует по описанию на русском, правит ваши изображения и отдаёт кадр в 1K, 2K или 4K в десяти форматах. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Nano Banana 3 (Нано Банана) — новое поколение — уже в GIPITI: рисует по описанию на русском, правит ваши изображения и отдаёт кадр в 1K, 2K или 4K в десяти форматах. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Nano Banana 3",
     metaTitle: "Nano Banana 3 — нейросеть Google для картинок | GIPITI",
     metaDescription:
@@ -168,7 +168,7 @@ export const googleImageLandings: ModelLanding[] = [
     badge: "Google · Предыдущее поколение · Изображения",
     h1Top: "Nano Banana 2.1 —",
     h1Gradient: "нейросеть Google для картинок",
-    sub: `Предыдущее поколение Nano Banana (Нано Банана) осталось в GIPITI — рисует по описанию на русском, переносит товар в другую сцену и правит готовые изображения в качестве до 4K. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Nano Banana 2.1 (Нано Банана) — предыдущее поколение — остаётся в GIPITI: рисует по описанию на русском, переносит товар в другую сцену и правит готовые изображения в качестве до 4K. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Nano Banana 2.1",
     metaTitle: "Nano Banana 2.1 — нейросеть Google для картинок | GIPITI",
     metaDescription:
@@ -291,7 +291,7 @@ export const googleImageLandings: ModelLanding[] = [
     badge: "Google · Генерация и редактирование · Изображения",
     h1Top: "Nano Banana —",
     h1Gradient: "нейросеть для картинок на русском",
-    sub: `Самая популярная модель Google для изображений, Nano Banana (Нано Банана), уже в GIPITI — рисует по описанию и точно правит готовые картинки. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Самая популярная модель Google для изображений Nano Banana (Нано Банана) уже в GIPITI — рисует по описанию и точно правит готовые картинки. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Nano Banana",
     metaTitle: "Nano Banana — нейросеть для генерации изображений | GIPITI",
     metaDescription: `Nano Banana (Нано Банана) в GIPITI — генерация и редактирование изображений по описанию на русском: замена фона, стиля и деталей. Без VPN, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
@@ -417,7 +417,7 @@ export const googleImageLandings: ModelLanding[] = [
     badge: "Google · Максимум качества · Изображения",
     h1Top: "Nano Banana Pro —",
     h1Gradient: "точная генерация изображений",
-    sub: `Продвинутая модель Google для изображений, Nano Banana Pro (Нано Банана), уже в GIPITI — точно следует сложному описанию и аккуратно пишет текст прямо на картинке. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Продвинутая модель Google для изображений Nano Banana Pro (Нано Банана) уже в GIPITI — точно следует сложному описанию и аккуратно пишет текст прямо на картинке. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Nano Banana Pro",
     metaTitle: "Nano Banana Pro — генерация изображений с текстом | GIPITI",
     metaDescription:
@@ -544,7 +544,7 @@ export const googleImageLandings: ModelLanding[] = [
     badge: "Google · Самая недорогая · Изображения",
     h1Top: "Nano Banana Lite —",
     h1Gradient: "быстрая генерация картинок",
-    sub: `Самая лёгкая модель Google для изображений, Nano Banana Lite (Нано Банана), уже в GIPITI — быстрые картинки по минимальной цене, когда нужно перебрать десяток вариантов. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Самая лёгкая модель Google для изображений Nano Banana Lite (Нано Банана) уже в GIPITI — быстрые картинки по минимальной цене, когда нужно перебрать десяток вариантов. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Nano Banana Lite",
     metaTitle: "Nano Banana Lite — быстрая генерация изображений | GIPITI",
     metaDescription:

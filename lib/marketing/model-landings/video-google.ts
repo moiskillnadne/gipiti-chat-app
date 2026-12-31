@@ -40,7 +40,7 @@ export const googleVideoLandings: ModelLanding[] = [
     badge: "Google · Новинка · Видео",
     h1Top: "Gemini Omni 1.2 Flash —",
     h1Gradient: "языковая модель Google, которая отвечает видео",
-    sub: `Модель Google из семейства Gemini, Gemini Omni 1.2 Flash (Джемини), уже в GIPITI — вместо текста она отвечает видео: ролики на 4 или 8 секунд со звуком по описанию или из вашей картинки. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Модель Google Gemini Omni 1.2 Flash (Джемини) уже в GIPITI — вместо текста она отвечает видео: ролики на 4 или 8 секунд со звуком по описанию или из вашей картинки. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Gemini Omni 1.2 Flash",
     metaTitle: "Gemini Omni 1.2 Flash — нейросеть Google для видео | GIPITI",
     metaDescription:

@@ -52,7 +52,7 @@ export const catalogSections: CatalogSection[] = [
     typePage: {
       h1Top: "Нейросети для работы",
       h1Gradient: "с текстом на русском",
-      sub: "GPT-6.3 Astra и 6.2 Sol, Claude (Клод) Opus 5.6 и Fable 5.2, Gemini (Джемини) Helium и 4 Neon, Grok (Грок) 4.7, DeepSeek (Дипсик) V4.1, Kimi K3.1 Pro, Qwen 4 Max, Meta Muse, Mistral Large 4 и другие — пишите тексты, анализируйте документы и решайте рабочие задачи на русском языке. Без VPN, оплата российскими картами.",
+      sub: "GPT-6.3 Astra и 6.2 Sol, Claude Opus 5.6 (Клод) и Fable 5.2, Gemini Helium (Джемини) и Gemini 4 Neon, Grok 4.7 (Грок), DeepSeek V4.1 Flash (Дипсик), Kimi K3.1 Pro, Qwen 4 Max, Meta Muse, Mistral Large 4 и другие — пишите тексты, анализируйте документы и решайте рабочие задачи на русском языке. Без VPN, оплата российскими картами.",
       metaTitle:
         "Нейросети для работы с текстом — GPT-6, Claude, Gemini, Grok, Qwen | GIPITI",
       metaDescription:
@@ -68,7 +68,7 @@ export const catalogSections: CatalogSection[] = [
     typePage: {
       h1Top: "Нейросети для генерации",
       h1Gradient: "изображений на русском",
-      sub: "Nano Banana (Нано Банана) 3, GPT Image 2.6, Flux 3.1 Image, Seedream 5.5, MAI-Image 2.7, Meta Muse Image 2.0, Grok (Грок) Imagine 2.0 и Recraft — создавайте и редактируйте изображения по описанию на русском языке. Без VPN, оплата российскими картами.",
+      sub: "Nano Banana 3 (Нано Банана), GPT Image 2.6, Flux 3.1 Image, Seedream 5.5, MAI-Image 2.7, Meta Muse Image 2.0, Grok Imagine 2.0 (Грок) и Recraft — создавайте и редактируйте изображения по описанию на русском языке. Без VPN, оплата российскими картами.",
       metaTitle:
         "Нейросети для генерации изображений — Nano Banana, GPT Image, Flux, Seedream | GIPITI",
       metaDescription:
@@ -84,7 +84,7 @@ export const catalogSections: CatalogSection[] = [
     typePage: {
       h1Top: "Нейросети для генерации",
       h1Gradient: "видео на русском",
-      sub: "Veo 3.1, Gemini Omni 1.2 Flash, Kling (Клинг) 4.5 и 3.0, Seedance (Сиданс) 2.6, Wan 3.0, HappyWan, Meta Muse Video 2.0, Grok (Грок) Imagine Video 1.5 и Flux 3.1 Video — создавайте видеоролики по текстовому описанию или из готового изображения. Без VPN, оплата российскими картами.",
+      sub: "Veo 3.1, Gemini Omni 1.2 Flash, Kling 4.5 (Клинг) и 3.0, Seedance 2.6 (Сиданс), Wan 3.0, HappyWan, Meta Muse Video 2.0, Grok Imagine Video 1.5 (Грок) и Flux 3.1 Video — создавайте видеоролики по текстовому описанию или из готового изображения. Без VPN, оплата российскими картами.",
       metaTitle:
         "Нейросети для генерации видео — Veo 3.1, Kling 4.5, Seedance 2.6, Flux 3.1 | GIPITI",
       metaDescription:
@@ -100,7 +100,7 @@ export const catalogSections: CatalogSection[] = [
     typePage: {
       h1Top: "Нейросети для генерации",
       h1Gradient: "кода на русском",
-      sub: "Claude (Клод) Opus 5.6 и Sonnet 5.6, GPT-6.3 Astra, Grok (Грок) 4.7, GPT-Codex 5.3 и другие модели — пишите, отлаживайте и рефакторьте код, разбирайтесь в чужих проектах. Без VPN, оплата российскими картами.",
+      sub: "Claude Opus 5.6 (Клод) и Sonnet 5.6, GPT-6.3 Astra, Grok 4.7 (Грок), GPT-Codex 5.3 и другие модели — пишите, отлаживайте и рефакторьте код, разбирайтесь в чужих проектах. Без VPN, оплата российскими картами.",
       metaTitle:
         "Нейросети для генерации кода — Claude, GPT-6, Grok, GPT-Codex | GIPITI",
       metaDescription:

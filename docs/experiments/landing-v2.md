@@ -30,7 +30,8 @@ exposure. **The test does not start until every page is listed.**
   first exposure.
 - **2026-12-31**: search texts, changed in both versions alike by the owner's
   decision, so that search improvements are not held back by the test: the title,
-  description and Open Graph of `/`, the first paragraph of both home pages,
+  description and Open Graph of `/`, the first paragraph of both home pages
+  (worded differently in each version; the owner approved both),
   Russian spellings of model names on model and category pages, newer model names
   in the category titles and texts, and a new text on `/models/code`. Search
   traffic may shift from this date (the deploy): compare the halves with that in

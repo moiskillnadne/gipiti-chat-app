@@ -33,7 +33,7 @@ export const xaiVideoLandings: ModelLanding[] = [
     badge: "xAI · Лёгкая версия · Видео",
     h1Top: "Grok Imagine Video 1.5 Lite —",
     h1Gradient: "короткие ролики со звуком от xAI",
-    sub: `Лёгкая версия видеомодели xAI, Grok Imagine Video Lite (Грок), уже в GIPITI — ролики на 4, 8 или 12 секунд со звуком по описанию или из вашей картинки, в 480p или 720p. Дешевле Grok Imagine Video, поэтому удобно перебирать идеи. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Лёгкая видеомодель xAI Grok Imagine Video Lite (Грок) уже в GIPITI — ролики на 4, 8 или 12 секунд со звуком по описанию или из вашей картинки, в 480p или 720p. Дешевле Grok Imagine Video, поэтому удобно перебирать идеи. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Grok Imagine Video Lite",
     metaTitle: "Grok Imagine Video Lite — видео со звуком от xAI | GIPITI",
     metaDescription:
@@ -140,7 +140,7 @@ export const xaiVideoLandings: ModelLanding[] = [
     badge: "xAI · Версия 1.5 · Видео",
     h1Top: "Grok Imagine Video 1.5 —",
     h1Gradient: "ролики со звуком от xAI",
-    sub: `Видеомодель xAI Grok Imagine (Грок) в версии 1.5 уже в GIPITI — короткие ролики со звуком из вашей картинки, до 12 секунд. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Видеомодель xAI Grok Imagine Video 1.5 (Грок) уже в GIPITI — короткие ролики со звуком из вашей картинки, до 12 секунд. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Grok Imagine Video",
     metaTitle: "Grok Imagine Video 1.5 — видео со звуком от xAI | GIPITI",
     metaDescription:
