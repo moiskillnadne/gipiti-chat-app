@@ -60,7 +60,6 @@ describe("the lookup tools of a chat turn", () => {
     const tools = buildChatTools(
       {
         model: "sonnet-5.6",
-        session: { user: { id: "user-1" } } as never,
         chatId: "chat-1",
         userId: "user-1",
         imageUsageAccumulator: createImageUsageAccumulator(),
@@ -91,7 +90,6 @@ describe("the tool set and the search toggle", () => {
       buildChatTools(
         {
           model: "sonnet-5.6",
-          session: { user: { id: "user-1" } } as never,
           chatId: "chat-1",
           userId: "user-1",
           imageUsageAccumulator: createImageUsageAccumulator(),
@@ -123,7 +121,6 @@ describe("the tool set and the search toggle", () => {
     const tools = buildChatTools(
       {
         model: "sonnet-5.6",
-        session: { user: { id: "user-1" } } as never,
         chatId: "chat-1",
         userId: "user-1",
         imageUsageAccumulator: createImageUsageAccumulator(),

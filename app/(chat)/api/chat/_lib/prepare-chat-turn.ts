@@ -1,6 +1,5 @@
 import { geolocation } from "@vercel/functions";
 import { after } from "next/server";
-import type { Session } from "next-auth";
 import { hasClaudeThoughtTitles } from "@/lib/ai/claude-thought-titles";
 import { generateTitleFromUserMessage } from "@/lib/ai/generate-chat-title";
 import {
@@ -47,10 +46,17 @@ import { buildTurnHistory, findReplacedAnswerIds } from "./turn-history";
 import { createTurnSettlement } from "./turn-lifecycle";
 import { CHAT_TURN_MAX_DURATION_SECONDS } from "./turn-limit";
 import { acceptTurnProject, pickTurnProject } from "./turn-project";
+import { TurnRefusal } from "./turn-refusal";
 import {
   isStoredUserMessage,
   resolveUserMessageCreatedAt,
 } from "./turn-superseded";
+import {
+  assertStoredUserMessage,
+  storeSubmittedMessage,
+  type UserMessageRule,
+  userMessageRow,
+} from "./user-message-rule";
 
 const PLACEHOLDER_TITLE_MAX_LENGTH = 80;
 
@@ -143,11 +149,14 @@ function getSecondsSincePreviousMessage(
 }
 
 /**
- * Authorize and set up one chat turn: verify ownership of the chat (read by
+ * Authorize and set up one chat turn of `userId`: verify ownership of the chat (read by
  * `resolveTurnModel`, not again here), pin the turn model, validate the
  * settings against it, load the project/balance, save a new chat (with
  * background title, its model and its project), persist the user message, create the
  * resumable stream id, and build the sanitized message history.
+ *
+ * `turn.userMessageRule` (default `insert_or_resend`, the website) is
+ * described in `user-message-rule.ts`.
  *
  * Throws ChatSDKError("forbidden:chat") when the chat belongs to another user,
  * and ChatSDKError("conflict:chat") when the pin lost a race to a model of
@@ -160,9 +169,13 @@ function getSecondsSincePreviousMessage(
  */
 export async function prepareChatTurn(
   body: PostRequestBody,
-  session: Session,
+  userId: string,
   request: Request,
-  turn: { turnAbort: TurnAbort; turnModel: TurnModel }
+  turn: {
+    turnAbort: TurnAbort;
+    turnModel: TurnModel;
+    userMessageRule?: UserMessageRule;
+  }
 ): Promise<ChatTurnContext> {
   const {
     id,
@@ -176,11 +189,13 @@ export async function prepareChatTurn(
     webSearchEnabled = true,
   } = body;
 
-  const userId = session.user.id;
-
+  const userMessageRule = turn.userMessageRule ?? "insert_or_resend";
   const { existingChat } = turn.turnModel;
   if (existingChat && existingChat.userId !== userId) {
     throw new ChatSDKError("forbidden:chat");
+  }
+  if (userMessageRule === "existing_only" && !existingChat) {
+    throw new TurnRefusal("not_found:chat", "chat_not_found");
   }
 
   // The chat's model, not the request's: a chat answers on one model. The
@@ -254,6 +269,34 @@ export async function prepareChatTurn(
     turnProjectRead,
   ]);
 
+  // A new chat is saved with a placeholder title; the AI title comes later.
+  const firstTextPart = message.parts.find((p) => p.type === "text");
+  const newChatProjectId =
+    projectCandidate?.source === "new_chat" ? turnProject?.id : undefined;
+  const newChat = existingChat
+    ? null
+    : {
+        id,
+        userId,
+        title:
+          firstTextPart?.type === "text"
+            ? firstTextPart.text.substring(0, PLACEHOLDER_TITLE_MAX_LENGTH)
+            : "New Chat",
+        modelId: model,
+        ...(newChatProjectId ? { projectId: newChatProjectId } : {}),
+      };
+
+  // API v1 `submit`: the insert decides whether there is a turn at all, so it
+  // comes before every write and background job of the turn.
+  let submittedAt: Date | undefined;
+  if (userMessageRule === "insert_only") {
+    submittedAt = new Date();
+    await storeSubmittedMessage({
+      newChat,
+      row: userMessageRow(id, message, submittedAt),
+    });
+  }
+
   // Files and their tool belong to a chat of a project, not to a project
   // picked for one turn, and only to text chats. Read while the turn's own
   // writes run; never rejects.
@@ -289,24 +332,10 @@ export async function prepareChatTurn(
     ? readClaudeThoughtTitlesFlag(userId)
     : undefined;
 
-  if (!existingChat) {
-    // Save chat with a placeholder title; generate the AI title in background.
-    const textPart = message.parts.find((p) => p.type === "text");
-    const placeholderTitle =
-      textPart?.type === "text"
-        ? textPart.text.substring(0, PLACEHOLDER_TITLE_MAX_LENGTH)
-        : "New Chat";
-
-    const newChatProjectId =
-      projectCandidate?.source === "new_chat" ? turnProject?.id : undefined;
-
-    await saveChat({
-      id,
-      userId,
-      title: placeholderTitle,
-      modelId: model,
-      ...(newChatProjectId ? { projectId: newChatProjectId } : {}),
-    });
+  if (newChat) {
+    if (userMessageRule !== "insert_only") {
+      await saveChat(newChat);
+    }
 
     after(async () => {
       try {
@@ -323,27 +352,28 @@ export async function prepareChatTurn(
 
   // Independent data-prep writes/reads in parallel.
   const streamId = generateUUID();
-  const newMessageCreatedAt = new Date();
-  const [messagesFromDb] = await Promise.all([
-    getMessagesByChatId({ id }),
-    saveMessages({
-      messages: [
-        {
-          chatId: id,
-          id: message.id,
-          role: "user",
-          parts: message.parts,
-          attachments: [],
-          createdAt: newMessageCreatedAt,
-          modelId: null,
-        },
-      ],
-    }),
+  const newMessageCreatedAt = submittedAt ?? new Date();
+  const historyRead = getMessagesByChatId({ id });
+  const registerStream = () =>
     createStreamId({
       streamId,
       chatId: id,
       createdAt: newMessageCreatedAt,
-    }),
+    });
+  const [messagesFromDb] = await Promise.all([
+    historyRead,
+    userMessageRule === "insert_or_resend"
+      ? saveMessages({
+          messages: [userMessageRow(id, message, newMessageCreatedAt)],
+        })
+      : undefined,
+    // A refused regenerate must not become the chat's latest stream.
+    userMessageRule === "existing_only"
+      ? historyRead.then((stored) => {
+          assertStoredUserMessage(stored, message.id);
+          return registerStream();
+        })
+      : registerStream(),
   ]);
 
   // Regenerate re-sends a stored user message (the insert above is then a
@@ -439,7 +469,6 @@ export async function prepareChatTurn(
       : undefined;
 
   return {
-    session,
     userId,
     chatId: id,
     streamId,

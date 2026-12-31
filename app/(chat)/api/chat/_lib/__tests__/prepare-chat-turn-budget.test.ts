@@ -1,4 +1,3 @@
-import type { Session } from "next-auth";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { prepareChatTurn } from "@/app/(chat)/api/chat/_lib/prepare-chat-turn";
@@ -12,6 +11,7 @@ const { createTurnBudgetMock, pinTurnModelMock, readTitlesFlagMock } =
     readTitlesFlagMock: vi.fn(async () => true),
   }));
 
+vi.mock("server-only", () => ({}));
 vi.mock("@/server/http/read-chat-questions-flag", () => ({
   readChatQuestionsFlag: async () => false,
 }));
@@ -95,7 +95,7 @@ const prepare = (model: string, extra: Partial<PostRequestBody> = {}) => {
 
   return prepareChatTurn(
     body,
-    { user: { id: "user-1" } } as Session,
+    "user-1",
     new Request("http://localhost/api/chat"),
     { turnAbort: createTurnAbort(), turnModel: { existingChat: null } as never }
   );

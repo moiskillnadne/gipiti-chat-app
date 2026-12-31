@@ -1,11 +1,11 @@
 import { ChatSDKError } from "@/lib/errors";
-import { db } from "@/server/db/connection";
+import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { isForeignKeyViolationOf } from "@/server/db/foreign-key-violation";
 import { chat } from "@/server/db/schema";
 
 const PROJECT_CONSTRAINT = "Chat_project_id_Project_id_fk";
 
-type NewChat = {
+export type NewChat = {
   id: string;
   userId: string;
   title: string;
@@ -15,10 +15,13 @@ type NewChat = {
   projectId?: string;
 };
 
-const insertChat = ({ id, userId, title, modelId, projectId }: NewChat) => {
+export const insertChat = (
+  { id, userId, title, modelId, projectId }: NewChat,
+  executor: DatabaseExecutor = db
+) => {
   const createdAt = new Date();
 
-  return db.insert(chat).values({
+  return executor.insert(chat).values({
     id,
     createdAt,
     userId,
@@ -30,6 +33,14 @@ const insertChat = ({ id, userId, title, modelId, projectId }: NewChat) => {
   });
 };
 
+/** Whether an insert failed because the chat's project has been deleted. */
+export const isDeletedProjectError = (
+  newChat: NewChat,
+  error: unknown
+): boolean =>
+  Boolean(newChat.projectId) &&
+  isForeignKeyViolationOf(error, PROJECT_CONSTRAINT);
+
 /**
  * Saves a new chat. A project deleted after the caller read it does not refuse
  * the chat: it is saved without a project.
@@ -39,12 +50,7 @@ export async function saveChat(newChat: NewChat) {
     try {
       return await insertChat(newChat);
     } catch (error) {
-      if (
-        !(
-          newChat.projectId &&
-          isForeignKeyViolationOf(error, PROJECT_CONSTRAINT)
-        )
-      ) {
+      if (!isDeletedProjectError(newChat, error)) {
         throw error;
       }
       console.warn("Saving a chat without its deleted project", {

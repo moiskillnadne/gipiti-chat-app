@@ -1,6 +1,5 @@
 import { asSchema, generateText, stepCountIs, type Tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import type { Session } from "next-auth";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatMessage } from "@/lib/types";
@@ -112,7 +111,6 @@ const buildTools = (fileProjectId?: string, canAskQuestions?: boolean) =>
   buildChatTools(
     {
       model: MODEL_ID,
-      session: { user: { id: "user-1" }, expires: "" } as Session,
       chatId: CHAT_ID,
       userId: "user-1",
       imageUsageAccumulator: createImageUsageAccumulator(),
@@ -718,7 +716,6 @@ describe("prompt prefix of a chat with pictures", () => {
       const tool = buildChatTools(
         {
           model: MODEL_ID,
-          session: { user: { id: "user-1" }, expires: "" } as Session,
           chatId: CHAT_ID,
           userId: "user-1",
           imageUsageAccumulator: createImageUsageAccumulator(),
