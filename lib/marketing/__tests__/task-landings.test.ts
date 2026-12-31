@@ -8,6 +8,7 @@ import {
   chatModels,
   getMaxSourceImages,
   getModelById,
+  supportsAttachments,
   supportsToolCalling,
 } from "@/lib/ai/models";
 import { findSitePage } from "@/lib/experiments/site-pages";
@@ -90,6 +91,15 @@ describe("landings by task", () => {
       ).toBe(true);
     }
   });
+
+  it.each(taskLandings)(
+    "$id suggests only models that take files",
+    ({ id }) => {
+      for (const modelId of modelIdsOf(id)) {
+        expect(supportsAttachments(modelId), modelId).toBe(true);
+      }
+    }
+  );
 
   it("offers for photos only models that edit them", () => {
     for (const modelId of modelIdsOf("photo")) {
@@ -184,6 +194,17 @@ describe("prices of the landings by task", () => {
 
     expect(getTaskPriceNotes(cheap)).toContain(taskPageContent.welcomeClipNote);
     expect(getTaskPriceNotes(expensive)).not.toContain(
+      taskPageContent.welcomeClipNote
+    );
+  });
+
+  it.each([
+    ["the gate asks for more than the bonus", 95],
+    ["no rate is known", null],
+  ])("hides that note when %s", (_, usdRubRate) => {
+    const rows = getTaskPriceRows(["kling-clip"], usdRubRate);
+
+    expect(getTaskPriceNotes(rows)).not.toContain(
       taskPageContent.welcomeClipNote
     );
   });

@@ -1,6 +1,8 @@
 /** The price rows of a landing, at the rate the home page's calculator uses. */
 
+import { getMediaCostEstimateUsd } from "@/lib/ai/models";
 import { WELCOME_GRANT_MAJOR_UNITS } from "@/lib/billing/constants";
+import { majorToMinorUnits, usdToMinorUnits } from "@/lib/billing/money";
 import {
   formatPriceRub,
   getCalculatorItems,
@@ -14,7 +16,32 @@ export type TaskPriceRow = {
   id: TaskPriceId;
   label: string;
   price: string;
-  priceRub: number;
+  /** Whether the welcome bonus alone lets this generation start. */
+  isCoveredByWelcomeBonus: boolean;
+};
+
+const RUBLE_MINOR_UNITS = 2;
+
+/**
+ * The balance gate asks for the model's estimate, which has headroom over the
+ * typical price shown, so the bonus is compared with that amount.
+ */
+const canStartClipOnWelcomeBonus = (usdRubRate: number | null): boolean => {
+  const estimatedCostUsd = getMediaCostEstimateUsd("kling-4.5", {
+    duration: "5",
+    resolution: "480p",
+  });
+  if (usdRubRate === null || estimatedCostUsd === undefined) {
+    return false;
+  }
+
+  return (
+    usdToMinorUnits({
+      usdCost: estimatedCostUsd,
+      fxRate: usdRubRate,
+      minorUnits: RUBLE_MINOR_UNITS,
+    }) <= majorToMinorUnits(WELCOME_GRANT_MAJOR_UNITS, RUBLE_MINOR_UNITS)
+  );
 };
 
 export const getTaskPriceRows = (
@@ -32,7 +59,8 @@ export const getTaskPriceRows = (
     id,
     label: taskPageContent.priceLabels[id],
     price: `около ${formatPriceRub(pricesRub[id])}`,
-    priceRub: pricesRub[id],
+    isCoveredByWelcomeBonus:
+      id === "kling-clip" && canStartClipOnWelcomeBonus(usdRubRate),
   }));
 };
 
@@ -45,9 +73,7 @@ export const getTaskPriceNotes = (rows: readonly TaskPriceRow[]): string[] => {
 
   return [
     taskPageContent.priceNote,
-    ...(clip.priceRub <= WELCOME_GRANT_MAJOR_UNITS
-      ? [taskPageContent.welcomeClipNote]
-      : []),
+    ...(clip.isCoveredByWelcomeBonus ? [taskPageContent.welcomeClipNote] : []),
     taskPageContent.balanceNote,
   ];
 };
