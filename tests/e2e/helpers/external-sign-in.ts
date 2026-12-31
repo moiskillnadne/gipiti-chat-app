@@ -4,7 +4,12 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { type BrowserContext, expect, type Page } from "@playwright/test";
+import {
+  type BrowserContext,
+  expect,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { genSaltSync, hashSync } from "bcrypt-ts";
 import { eq, inArray, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -161,3 +166,18 @@ export const button = (page: Page, service: string) =>
   page.getByRole("link", { name: withService(texts.signInWith, service) });
 
 export const codeField = (page: Page) => page.getByLabel(texts.code.label);
+
+/**
+ * These pages are drawn by the server: what is typed or pressed before React
+ * has taken an element over is lost. React puts its props on a DOM node as it
+ * hydrates it.
+ */
+export const waitForHydration = async (locator: Locator): Promise<void> => {
+  await expect
+    .poll(() =>
+      locator.evaluate((element) =>
+        Object.keys(element).some((key) => key.startsWith("__reactProps"))
+      )
+    )
+    .toBe(true);
+};
