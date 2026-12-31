@@ -804,6 +804,18 @@
           }
         }
       },
+      "external": {
+        "exchange": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/auth/external/exchange"
+            }
+          }
+        }
+      },
       "sessions": {
         "list": {
           "~orpc": {

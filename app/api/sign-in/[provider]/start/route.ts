@@ -13,6 +13,12 @@ import {
 import { isDevelopmentEnvironment } from "@/server/env";
 import { getClientIp } from "@/server/http/client-ip";
 import {
+  type AppSignIn,
+  buildAppReturnUrl,
+  parseAppSignIn,
+  toAppSignInError,
+} from "@/server/modules/auth/external/app-sign-in";
+import {
   BROWSER_COOKIE_NAME,
   BROWSER_COOKIE_OPTIONS,
 } from "@/server/modules/auth/external/browser-cookie";
@@ -87,11 +93,80 @@ const isSpeculative = (headers: Headers): boolean => {
   );
 };
 
+/**
+ * A request of the app that cannot be read gets no redirect at all: there is
+ * no address to trust, and it must never turn into a website's sign-in.
+ */
+const badAppRequest = (): NextResponse =>
+  new NextResponse(null, {
+    status: 400,
+    headers: {
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+    },
+  });
+
+/** The mobile app's start, in the phone's browser. A web session is not read. */
+const startForApp = async (
+  request: NextRequest,
+  providerName: string
+): Promise<NextResponse> => {
+  const provider = parseProviderId(providerName);
+  const app: AppSignIn | null = parseAppSignIn(request.nextUrl.searchParams);
+  // `cross-site` is not refused here: a browser may say it of an address an
+  // app opened, and a foreign page gains nothing, since the code goes to the
+  // app on the phone and is of no use without the starter's verifier. It may
+  // restart a trip under way, since the new cookie replaces the old one:
+  // accepted, a nuisance only.
+  const destination = request.headers.get("sec-fetch-dest");
+  if (
+    !(provider && app) ||
+    (destination !== null && destination !== "document") ||
+    isSpeculative(request.headers)
+  ) {
+    return badAppRequest();
+  }
+
+  try {
+    const result = await startSignIn({
+      provider,
+      returnTo: null,
+      ip: getClientIp(request.headers),
+      app,
+    });
+    if (result.status !== "started") {
+      return redirectWithoutTrace(
+        buildAppReturnUrl(app.redirect, {
+          error: toAppSignInError(result.status),
+        })
+      );
+    }
+
+    const response = redirectWithoutTrace(result.authorizationUrl);
+    response.cookies.set(
+      BROWSER_COOKIE_NAME,
+      result.browserSecret,
+      BROWSER_COOKIE_OPTIONS
+    );
+
+    return withDeviceCookie(request, response);
+  } catch (error) {
+    logSignInFailure("start", provider, error);
+
+    return redirectWithoutTrace(
+      buildAppReturnUrl(app.redirect, { error: "unavailable" })
+    );
+  }
+};
+
 /** Sends the visitor to the service's consent screen. */
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ provider: string }> }
 ): Promise<NextResponse> {
+  if (request.nextUrl.searchParams.get("purpose") === "app") {
+    return startForApp(request, (await params).provider);
+  }
   // Another site must not start a sign-in in this browser.
   if (
     request.headers.get("sec-fetch-site") === "cross-site" ||

@@ -105,6 +105,11 @@ const VALID_BODY_BY_OPERATION: Record<string, unknown> = {
     client: { platform: "ios" },
   },
   "POST /auth/refresh": { refreshToken: "r".repeat(40) },
+  "POST /auth/external/exchange": {
+    code: "c".repeat(43),
+    codeVerifier: "v".repeat(43),
+    client: { platform: "ios" },
+  },
   "POST /auth/email-verification/verify": { code: "123456" },
   "POST /auth/password/forgot": { email: "user@example.test" },
   "POST /auth/password/reset": {

@@ -51,6 +51,17 @@ export const serviceAccountOf = ({
 }: Pick<SignInAttempt, "provider" | "providerUserId">): string | null =>
   provider && providerUserId ? `${provider}:${providerUserId}` : null;
 
+/**
+ * Whether codes of a purpose are sent here. A new purpose has to be decided
+ * before this compiles; `reserveCode` refuses any it does not name.
+ */
+const IS_SENT_HERE: Record<SignInAttempt["purpose"], boolean> = {
+  sign_in: true,
+  set_password: true,
+  link: false,
+  delete_account: false,
+};
+
 const toRefusal = ({ isUnavailable }: RateLimitResult): SendSignInCodeResult =>
   isUnavailable ? { status: "send_failed" } : { status: "too_many_letters" };
 
@@ -64,6 +75,9 @@ export const sendSignInCode = async ({
   email: string;
   ip: string | null;
 }): Promise<SendSignInCodeResult> => {
+  if (IS_SENT_HERE[attempt.purpose] === false) {
+    return { status: "send_failed" };
+  }
   if (attempt.codesSent >= MAX_CODES_PER_ATTEMPT) {
     return { status: "too_many_letters" };
   }

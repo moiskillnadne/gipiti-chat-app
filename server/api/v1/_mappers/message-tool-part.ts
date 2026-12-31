@@ -134,7 +134,9 @@ const buildOutput = (
 ): ToolOutputDto => {
   const refusalReason = readRefusal(output.refusalReason);
   if (refusalReason) {
-    return { refusalReason };
+    return output.isEmailBonusOffered === true
+      ? { refusalReason, isEmailBonusOffered: true }
+      : { refusalReason };
   }
   if (output.error === INTEGRATION_BALANCE_ERROR) {
     return { error: FAILED, refusalReason: "balance" };

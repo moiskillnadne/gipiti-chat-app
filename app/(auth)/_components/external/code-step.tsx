@@ -14,9 +14,15 @@ import { type CodeStepInput, useCodeStep } from "./use-code-step";
 type CodeStepProps = CodeStepInput & {
   /** An address the person typed can be changed; a service's cannot. */
   onChangeEmail?: () => void;
+  /** The app's trip offers no way into the website. */
+  isApp?: boolean;
 };
 
-export function CodeStep({ onChangeEmail, ...input }: CodeStepProps) {
+export function CodeStep({
+  onChangeEmail,
+  isApp = false,
+  ...input
+}: CodeStepProps) {
   const t = useTranslations("auth.external");
   const statusId = useId();
   const {
@@ -91,7 +97,7 @@ export function CodeStep({ onChangeEmail, ...input }: CodeStepProps) {
           )}
         </form>
       )}
-      {isCodeSpent && (
+      {isCodeSpent && !isApp && (
         <Link className={styles.link} href="/forgot-password">
           {tLogin("forgotPasswordLink")}
         </Link>
@@ -107,9 +113,11 @@ export function CodeStep({ onChangeEmail, ...input }: CodeStepProps) {
             {t("code.changeEmail")}
           </button>
         ) : (
-          <Link className={styles.link} href="/login" key="password">
-            {t("code.signInByPassword")}
-          </Link>
+          !isApp && (
+            <Link className={styles.link} href="/login" key="password">
+              {t("code.signInByPassword")}
+            </Link>
+          )
         ))}
     </>
   );

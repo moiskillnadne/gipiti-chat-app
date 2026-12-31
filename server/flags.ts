@@ -143,6 +143,13 @@ export const isYandexSignInEnabled = defineSignInFlag(
 
 export const isVkSignInEnabled = defineSignInFlag("isVkSignInEnabled", "VK ID");
 
+// The mobile app's trip through the two above. It stays off for everyone while
+// the app comes back to a custom scheme (`server/modules/auth/CLAUDE.md`).
+export const isAppExternalSignInEnabled = defineSignInFlag(
+  "isAppExternalSignInEnabled",
+  "Yandex ID or VK ID from the mobile app"
+);
+
 // The A/B test of the public site, split by `visitor.id`. It has no `identify`:
 // the proxy passes the entities with `.run`
 // (`server/experiments/evaluate-landing-flag.ts`).

@@ -1,4 +1,4 @@
-import { and, eq, gt, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
 
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { type SignInAttempt, signInAttempt } from "@/server/db/schema";
@@ -39,6 +39,7 @@ export const spendState = async ({
         eq(signInAttempt.stateHash, stateHash),
         eq(signInAttempt.browserHash, browserHash),
         eq(signInAttempt.provider, provider),
+        inArray(signInAttempt.purpose, ["sign_in", "link"]),
         isNull(signInAttempt.stateUsedAt),
         gt(signInAttempt.expiresAt, now)
       )

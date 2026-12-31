@@ -10,6 +10,7 @@ import {
   toRecord,
 } from "@/lib/messages/answer-steps/read-value";
 import { hideRepeatedImages } from "@/lib/messages/hide-repeated-images";
+import { replaceBalanceNotice } from "@/server/api/v1/_mappers/message-balance-notice";
 import {
   isDataPartType,
   toDataPart,
@@ -217,7 +218,7 @@ export const toMessageDto = (
   actionStates: ActionStates = new Map()
 ): MessageDto => {
   const isList = Array.isArray(row.parts);
-  const parts = readList(row.parts);
+  const parts = replaceBalanceNotice(readList(row.parts), row);
   const context = {
     role: row.role,
     imageUrls: getImageUrls(parts),
