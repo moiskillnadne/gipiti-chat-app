@@ -28,7 +28,7 @@ text of an error.
 | --- | --- | --- |
 | `text` | `text` (Markdown) | The message itself |
 | `reasoning` | `text` | A collapsed "thoughts" block |
-| `file` | `url`, `mediaType`, `filename?`, `size?` | A file the user attached (user messages only) |
+| `file` | `url`, `mediaType`, `filename?`, `name?`, `size?` | A file the user attached (user messages only). A turn that sends it again needs `name` |
 | `source-url` | `sourceId`, `url`, `title?` | A list of sources under the answer |
 | `tool-*` | `toolCallId`, `state`, `input`, `output?`, `errorText?` | See below |
 | `data-mediaGeneration` | `id`, `data` | A picture or video card: `data.mediaType`, `data.status` (`done`, `error`, `stopped`, `generating`), `data.url?`, `data.prompt?`, `data.modelId?`, `data.aspectRatio?`, `data.durationSeconds?`, `data.errorMessage?` (safe to show), `data.generationId?` (send as `previousGenerationId` to edit the picture) |
@@ -52,8 +52,8 @@ In a finished call, `output.error` (`failed`) means it did not work, and `output
 | `tool-extractUrl` | `urls[]` | `results[]`: `url`, `title?`, `success?` |
 | `tool-readProjectFile` | `file` (name or number) | `fileName` |
 | `tool-calculator` | `expression` | `result`, `formatted` (both strings) |
-| `tool-findIntegrationTools`, `tool-callIntegrationTool` | `service`, `tool` | Empty, or `status: awaiting_confirmation`: a change waits for the user, who confirms it on the website |
-| `tool-askUser` | `title?`, `questions[]`: `question`, `options[]` (`label`, `description?`), `isMultiple?` | `status: shown`. The user's answers are the next user message. Only the last message's questions are still open |
+| `tool-findIntegrationTools`, `tool-callIntegrationTool` | `service`, `tool` | Empty; for a change, `status`: `pending` (waits for the user, who confirms it on the website), `running`, `succeeded`, `failed`, `denied`, `expired`, `unknown` (sent, nobody knows how it ended) or `gone` (no longer kept). A part that came by stream says `awaiting_confirmation`: read it as `pending` |
+| `tool-askUser` | `title?`, `questions[]`: `question`, `options[]` (`label`, `description?`), `isMultiple?` | `status: shown`. The user's answers are the next user message. Only the last message's questions are still open, and not when it has `data-interrupted`. A call that never showed its questions is left out |
 | `tool-generateImage` | `prompt` | `imageUrl` |
 | `tool-generatePdf`, `...Docx`, `...Markdown`, `...Txt`, `...Csv`, `...Pptx` | `title` (the file's name, without extension) | `pdfUrl`, `docxUrl`, `markdownUrl`, `txtUrl`, `csvUrl` or `pptxUrl` |
 

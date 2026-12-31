@@ -10,7 +10,14 @@ import {
   toRecord,
 } from "@/lib/messages/answer-steps/read-value";
 import { hideRepeatedImages } from "@/lib/messages/hide-repeated-images";
-import { toToolPart } from "@/server/api/v1/_mappers/message-tool-part";
+import {
+  isDataPartType,
+  toDataPart,
+} from "@/server/api/v1/_mappers/message-data-part";
+import {
+  type ActionStates,
+  toToolPart,
+} from "@/server/api/v1/_mappers/message-tool-part";
 import {
   compact,
   readCount,
@@ -21,7 +28,6 @@ import {
 import type {
   MessageDto,
   MessagePartDto,
-  PartDataDto,
 } from "@/server/api/v1/_schemas/message";
 
 type Fields = Record<string, unknown>;
@@ -29,7 +35,11 @@ type Fields = Record<string, unknown>;
 /** `null` drops the part: the website shows nothing of it. */
 type PartResult = MessagePartDto | null;
 
-type MessageContext = { role: string; imageUrls: readonly string[] };
+type MessageContext = {
+  role: string;
+  imageUrls: readonly string[];
+  actionStates: ActionStates;
+};
 
 const MAX_TYPE_LENGTH = 100;
 
@@ -61,12 +71,16 @@ const toTextPart = (
   if (written === undefined) {
     return toUnknown(part.type);
   }
-  // What the screen cuts: reasoning written as tags, a repeated picture.
-  const visible = hideReasoning(written.replace("<has_function_call>", ""));
+  // What the screen cuts from an answer: reasoning written as tags, a
+  // repeated picture. A user's own text comes back whole.
   const text =
     role === "assistant"
-      ? hideRepeatedImages(visible, imageUrls, { isWriting: false })
-      : visible;
+      ? hideRepeatedImages(
+          hideReasoning(written.replace("<has_function_call>", "")),
+          imageUrls,
+          { isWriting: false }
+        )
+      : written;
 
   return text.trim() ? { type: "text", text } : null;
 };
@@ -93,6 +107,8 @@ const toFilePart = (part: Fields, { role }: MessageContext): PartResult => {
     url,
     mediaType,
     filename: readName(part.filename) ?? readName(part.name),
+    // A turn that sends the file again must carry `name`.
+    name: readName(part.name) ?? readName(part.filename),
     size: Number.isInteger(part.size) ? readCount(part.size) : undefined,
   });
 };
@@ -112,76 +128,6 @@ const toSourcePart = (part: Fields, { role }: MessageContext): PartResult => {
         title: readName(part.title),
       })
     : toUnknown(part.type);
-};
-
-const toMediaData = (data: Fields): PartDataDto | null => {
-  const mediaType = readName(data.mediaType);
-  const status = readName(data.status);
-  const documentId = readName(data.documentId);
-  if (!(mediaType && status && documentId)) {
-    return null;
-  }
-
-  return compact({
-    documentId,
-    mediaType,
-    status,
-    prompt: readString(data.prompt),
-    modelId: readName(data.modelId),
-    url: readWebAddress(data.url),
-    durationSeconds: readCount(data.durationSeconds),
-    errorMessage: readName(data.errorMessage),
-    aspectRatio: readName(data.aspectRatio),
-    generationId: readName(data.generationId),
-  });
-};
-
-const toImageFinishData = (data: Fields): PartDataDto | null => {
-  const imageUrl = readWebAddress(data.imageUrl);
-
-  return imageUrl
-    ? compact({
-        imageUrl,
-        responseId: readName(data.responseId),
-        userPrompt: readString(data.userPrompt),
-      })
-    : null;
-};
-
-const toVideoFinishData = (data: Fields): PartDataDto | null => {
-  const videoUrl = readWebAddress(data.videoUrl);
-
-  return videoUrl
-    ? compact({
-        videoUrl,
-        responseId: readName(data.responseId),
-        userPrompt: readString(data.userPrompt),
-        durationSeconds: readCount(data.durationSeconds),
-      })
-    : null;
-};
-
-const toInterruptedData = (data: Fields): PartDataDto => ({
-  // As the website reads an old or unknown reason: a stop by the user.
-  reason:
-    data.reason === "time_limit" || data.reason === "stalled"
-      ? data.reason
-      : "user",
-});
-
-const DATA_READERS: Record<string, (data: Fields) => PartDataDto | null> = {
-  "data-mediaGeneration": toMediaData,
-  "data-imageGenerationFinish": toImageFinishData,
-  "data-videoGenerationFinish": toVideoFinishData,
-  "data-interrupted": toInterruptedData,
-};
-
-const toDataPart = (part: Fields, type: string): MessagePartDto => {
-  const data = DATA_READERS[type](toRecord(part.data));
-
-  return data
-    ? compact({ type, id: readName(part.id), data })
-    : toUnknown(type);
 };
 
 const toPart = (stored: unknown, context: MessageContext): PartResult => {
@@ -205,11 +151,11 @@ const toPart = (stored: unknown, context: MessageContext): PartResult => {
   if (type === "source-url") {
     return toSourcePart(part, context);
   }
-  if (Object.hasOwn(DATA_READERS, type)) {
-    return toDataPart(part, type);
+  if (isDataPartType(type)) {
+    return toDataPart(part, type) ?? toUnknown(type);
   }
   if (type.startsWith("tool-")) {
-    const toolPart = toToolPart(part);
+    const toolPart = toToolPart(part, context.actionStates);
     if (toolPart === "hidden") {
       return null;
     }
@@ -265,10 +211,18 @@ type StoredMessage = {
   modelId: string | null;
 };
 
-export const toMessageDto = (row: StoredMessage): MessageDto => {
+export const toMessageDto = (
+  row: StoredMessage,
+  /** The states of the actions the page's parts name. */
+  actionStates: ActionStates = new Map()
+): MessageDto => {
   const isList = Array.isArray(row.parts);
   const parts = readList(row.parts);
-  const context = { role: row.role, imageUrls: getImageUrls(parts) };
+  const context = {
+    role: row.role,
+    imageUrls: getImageUrls(parts),
+    actionStates,
+  };
 
   return {
     id: row.id,

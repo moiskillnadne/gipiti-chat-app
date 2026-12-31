@@ -193,7 +193,9 @@ export const chatsRouter = {
             const last = result.messages.at(-1);
 
             return {
-              items: result.messages.map(toMessageDto),
+              items: result.messages.map((row) =>
+                toMessageDto(row, result.actionStates)
+              ),
               nextCursor:
                 result.hasMore && last
                   ? encodeCursor({

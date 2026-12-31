@@ -73,10 +73,22 @@ const toolOutputSchema = z.object({
       "Set when the call did not work. A short mark (`failed`), never the text of the error.",
   }),
   refusalReason: openEnum(["balance", "disabled", "limit"]).optional(),
-  status: openEnum(["shown", "awaiting_confirmation"]).optional().meta({
-    description:
-      "`awaiting_confirmation`: a change in a connected service waits for the user; it is confirmed on the website.",
-  }),
+  status: openEnum([
+    "shown",
+    "pending",
+    "running",
+    "succeeded",
+    "failed",
+    "denied",
+    "expired",
+    "unknown",
+    "gone",
+  ])
+    .optional()
+    .meta({
+      description:
+        "One of: shown, pending, running, succeeded, failed, denied, expired, unknown, gone; clients must accept other values. `shown`: questions were put to the user. The rest is what became of a change in a connected service: `pending` waits for the user, who confirms it on the website; `unknown`: sent, and nobody knows how it ended; `gone`: no longer kept.",
+    }),
   results: z
     .array(
       z.object({
@@ -129,6 +141,9 @@ export const messagePartSchema = z.object({
   url: z.string().optional(),
   mediaType: z.string().optional(),
   filename: z.string().optional(),
+  name: z.string().optional().meta({
+    description: "The file name again, under the key a turn requires.",
+  }),
   size: z.number().int().optional(),
   sourceId: z.string().optional(),
   title: z.string().optional(),
@@ -147,7 +162,8 @@ export type ToolOutputDto = z.infer<typeof toolOutputSchema>;
 export type PartDataDto = z.infer<typeof partDataSchema>;
 
 export const messageSchema = z.object({
-  id: z.uuid(),
+  // Not `uuid()`: some stored ids are not RFC 9562 ones.
+  id: z.guid(),
   role: openEnum(KNOWN_MESSAGE_ROLES),
   createdAt: z.string().meta({ description: "ISO 8601, UTC." }),
   modelId: z.string().nullable().meta({

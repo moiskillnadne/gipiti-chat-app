@@ -75,6 +75,7 @@ describe("GET /chats/{chatId}/messages", () => {
         makeRow({ not: "a list" }),
       ],
       hasMore: true,
+      actionStates: new Map(),
     });
 
     // Act
@@ -100,6 +101,30 @@ describe("GET /chats/{chatId}/messages", () => {
       chatId: CHAT_ID,
       limit: 2,
       after: null,
+    });
+  });
+
+  it("answers a message whose stored id is not an RFC 9562 one", async () => {
+    // Arrange: zod 3 accepted such an id when the message was saved.
+    const id = "11111111-1111-1111-1111-111111111111";
+    vi.mocked(listMessages).mockResolvedValue({
+      status: "ok",
+      messages: [{ ...makeRow([]), id }],
+      hasMore: true,
+      actionStates: new Map(),
+    });
+
+    // Act
+    const response = await call("GET", `/chats/${CHAT_ID}/messages`);
+    const body = await response.json();
+    await call("GET", `/chats/${CHAT_ID}/messages?cursor=${body.nextCursor}`);
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(body.items[0].id).toBe(id);
+    expect(vi.mocked(listMessages).mock.calls[1][0].after).toEqual({
+      createdAt: CREATED_AT_TEXT,
+      id,
     });
   });
 

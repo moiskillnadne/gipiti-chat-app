@@ -25,15 +25,21 @@ import {
   type ToolInputDto,
   type ToolOutputDto,
 } from "@/server/api/v1/_schemas/message";
+import type { ActionState } from "@/server/modules/integrations/action-view";
 
 const FAILED = "failed";
 
 type Fields = Record<string, unknown>;
 
+/** The state of each action of a connected service, by its id. */
+export type ActionStates = ReadonlyMap<string, ActionState>;
+
+type ToolPartResult = MessagePartDto | "hidden" | "unknown";
+
 type ToolView = {
   input: (input: Fields) => ToolInputDto;
   /** Called only for a finished call that neither failed nor was refused. */
-  output: (output: Fields) => ToolOutputDto;
+  output: (output: Fields, actionStates: ActionStates) => ToolOutputDto;
 };
 
 const readRefusal = (value: unknown): string | undefined =>
@@ -78,9 +84,12 @@ const searchView: ToolView = {
 const serviceView: ToolView = {
   input: ({ service, tool }) =>
     compact({ service: readName(service), tool: readName(tool) }),
-  // What a service returned is never shown; a proposed change only as waiting.
-  output: ({ actionId }) =>
-    typeof actionId === "string" ? { status: "awaiting_confirmation" } : {},
+  // What a service returned is never shown; a proposed change only as what
+  // became of it.
+  output: ({ actionId }, actionStates) =>
+    typeof actionId === "string"
+      ? { status: actionStates.get(actionId) ?? "gone" }
+      : {},
 };
 
 const TOOL_VIEWS: Record<string, ToolView> = {
@@ -118,7 +127,11 @@ const TOOL_VIEWS: Record<string, ToolView> = {
   "tool-generatePptx": fileView("pptxUrl"),
 };
 
-const buildOutput = (view: ToolView, output: Fields): ToolOutputDto => {
+const buildOutput = (
+  view: ToolView,
+  output: Fields,
+  actionStates: ActionStates
+): ToolOutputDto => {
   const refusalReason = readRefusal(output.refusalReason);
   if (refusalReason) {
     return { refusalReason };
@@ -126,24 +139,33 @@ const buildOutput = (view: ToolView, output: Fields): ToolOutputDto => {
   if (output.error === INTEGRATION_BALANCE_ERROR) {
     return { error: FAILED, refusalReason: "balance" };
   }
-  return output.error ? { error: FAILED } : view.output(output);
+  return output.error ? { error: FAILED } : view.output(output, actionStates);
 };
 
-/** The questions and options in full; null when they cannot be read. */
-const toQuestionPart = (part: Fields): MessagePartDto | null => {
-  const asked = askUserInputSchema.safeParse(part.input);
+/**
+ * The questions and options in full. As on the website, a call that never
+ * showed them is left out; `unknown` is for questions that cannot be read.
+ */
+const toQuestionPart = (part: Fields): ToolPartResult => {
   const toolCallId = readText(part.toolCallId);
-  if (!(asked.success && toolCallId && part.state === "output-available")) {
-    return null;
+  const state = KNOWN_TOOL_STATES.find((known) => known === part.state);
+  if (!(toolCallId && state)) {
+    return "unknown";
   }
+  if (state !== "output-available") {
+    return "hidden";
+  }
+  const asked = askUserInputSchema.safeParse(part.input);
 
-  return {
-    type: "tool-askUser",
-    toolCallId,
-    state: "output-available",
-    input: asked.data,
-    output: { status: "shown" },
-  };
+  return asked.success
+    ? {
+        type: "tool-askUser",
+        toolCallId,
+        state,
+        input: asked.data,
+        output: { status: "shown" },
+      }
+    : "unknown";
 };
 
 /**
@@ -151,11 +173,12 @@ const toQuestionPart = (part: Fields): MessagePartDto | null => {
  * state this API cannot describe.
  */
 export const toToolPart = (
-  part: Fields
-): MessagePartDto | "hidden" | "unknown" => {
+  part: Fields,
+  actionStates: ActionStates
+): ToolPartResult => {
   const type = readString(part.type) ?? "";
   if (type === "tool-askUser") {
-    return toQuestionPart(part) ?? "unknown";
+    return toQuestionPart(part);
   }
 
   const view = Object.hasOwn(TOOL_VIEWS, type) ? TOOL_VIEWS[type] : undefined;
@@ -177,7 +200,7 @@ export const toToolPart = (
     state,
     input: state === "input-streaming" ? {} : view.input(toRecord(part.input)),
     ...(state === "output-available"
-      ? { output: buildOutput(view, output) }
+      ? { output: buildOutput(view, output, actionStates) }
       : {}),
     ...(state === "output-error" ? { errorText: FAILED } : {}),
   };

@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 
+import { eq } from "drizzle-orm";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import { decodeCursor, encodeCursor } from "@/server/api/_kit/pagination";
 import { db } from "@/server/db/connection";
+import { integrationAction, message } from "@/server/db/schema";
 import {
   deleteUsers,
   seedChat,
@@ -125,6 +127,56 @@ describe("reading the messages of a chat against a real database", () => {
         })
       ).toEqual({ status: "chat_not_found" });
     }
+  });
+
+  it("reads the state of the user's own actions only", async () => {
+    // Arrange: a message naming an action of the caller, one of another user,
+    // a removed one and junk.
+    const { userId, chatId } = await seedTestChat();
+    const stranger = await seedTestChat();
+    const propose = async (owner: { userId: string; chatId: string }) => {
+      const [row] = await db
+        .insert(integrationAction)
+        .values({
+          userId: owner.userId,
+          chatId: owner.chatId,
+          provider: "linear",
+          toolName: "save_issue",
+          toolArguments: {},
+          status: "succeeded",
+          expiresAt: new Date(),
+        })
+        .returning({ id: integrationAction.id });
+
+      return row.id;
+    };
+    const own = await propose({ userId, chatId });
+    const parts = [own, await propose(stranger), randomUUID(), "not-an-id"].map(
+      (actionId) => ({
+        type: "tool-callIntegrationTool",
+        output: { actionId },
+      })
+    );
+    const messageId = await seedMessage({
+      chatId,
+      createdAt: "2026-01-02 10:00:00",
+      role: "assistant",
+    });
+    await db.update(message).set({ parts }).where(eq(message.id, messageId));
+
+    // Act
+    const page = await listMessages({
+      userId,
+      chatId,
+      limit: 10,
+      after: null,
+    });
+
+    // Assert
+    expect(page).toMatchObject({
+      status: "ok",
+      actionStates: new Map([[own, "succeeded"]]),
+    });
   });
 
   it("reads a page through the index of the chat's messages", async () => {

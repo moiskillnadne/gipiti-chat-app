@@ -159,6 +159,7 @@ const JUNK: unknown[] = [
   { type: "tool-webSearch", state: "output-available" },
   { type: "tool-webSearch", toolCallId: "1", state: "output-denied" },
   tool("askUser", { questions: "none" }, {}),
+  tool("askUser", {}, {}, "a-new-state"),
   { type: "hasOwnProperty" },
   { type: "tool-constructor", toolCallId: "1", state: "output-available" },
 ];
@@ -254,6 +255,7 @@ describe("a stored message as the app gets it", () => {
         type: "file",
         mediaType: "text/plain",
         filename: "a.txt",
+        name: "a.txt",
         url: URL,
         size: 3,
       },
@@ -298,5 +300,48 @@ describe("a stored message as the app gets it", () => {
       "text",
     ]);
     expect(parts[1].text?.trim()).toBe("Done");
+  });
+  it.each(["input-streaming", "input-available", "output-error"])(
+    "leaves out questions of a call in state %s",
+    (state) => {
+      const questions = [{ question: "Which?", options: [] }];
+
+      expect(
+        toParts([tool("askUser", { questions }, undefined, state)])
+      ).toEqual([]);
+    }
+  );
+
+  it("says what became of a change, or that it is gone", () => {
+    const proposal = (actionId: string) =>
+      tool(
+        "callIntegrationTool",
+        { service: "gmail", tool: "send_email" },
+        { status: "awaiting_confirmation", actionId }
+      );
+
+    const dto = toMessageDto(
+      {
+        id: "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+        role: "assistant",
+        parts: [proposal("kept"), proposal("removed")],
+        createdAt: new Date("2026-03-04T05:06:07.123Z"),
+        modelId: null,
+      },
+      new Map([["kept", "succeeded"]])
+    );
+
+    expect(dto.parts.map((part) => part.output)).toEqual([
+      { status: "succeeded" },
+      { status: "gone" },
+    ]);
+  });
+
+  it("gives a user's own text back whole", () => {
+    const text = "<has_function_call>\n<think>is this a tag?</think>";
+
+    expect(toParts([{ type: "text", text }], "user")).toEqual([
+      { type: "text", text },
+    ]);
   });
 });
