@@ -97,6 +97,9 @@ export const user = pgTable(
 
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    // Set once, when the account was deleted. The row stays, stripped of
+    // personal data, because payments hang on it.
+    deletedAt: timestamp("deleted_at"),
   },
   (table) => ({
     referralCodeIdx: uniqueIndex("user_referral_code_unique_idx").on(
@@ -247,6 +250,10 @@ export const signInAttempt = pgTable(
     // The PKCE code_verifier, sealed.
     sealedVerifier: text("sealed_verifier"),
     returnTo: text("return_to"),
+    // For a sign-in started by the mobile app, null otherwise: the app's return
+    // address (one of an allowlist) and its PKCE S256 challenge.
+    appRedirect: text("app_redirect"),
+    appChallenge: varchar("app_challenge", { length: 128 }),
     // The signed-in account for `link` and `set_password`; for `sign_in` the
     // account the attempt was resolved to.
     userId: uuid("user_id").references(() => user.id, { onDelete: "cascade" }),
@@ -510,6 +517,34 @@ export const stream = pgTable(
 );
 
 export type Stream = InferSelectModel<typeof stream>;
+
+// A user's report on a model answer. `chatId` and `messageId` have no foreign
+// keys on purpose: a report must outlive a deleted chat, and must never block
+// the deletion.
+export const messageReport = pgTable(
+  "MessageReport",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    chatId: uuid("chat_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    modelId: varchar("model_id", { length: 128 }),
+    reason: varchar("reason", { length: 32 }).notNull(),
+    comment: text("comment"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    // One report per user and message: a repeated one replaces the first.
+    userMessageIdx: uniqueIndex("message_report_user_message_idx").on(
+      table.userId,
+      table.messageId
+    ),
+  })
+);
+
+export type MessageReport = InferSelectModel<typeof messageReport>;
 
 // ============================================================================
 // SUBSCRIPTIONS & BILLING
