@@ -801,6 +801,7 @@
         "researching": "Исследую",
         "researched": "Нашёл ответ",
         "lookedItUp": "Уточнил",
+        "thought": "Подумал",
         "thoughtFor": "Думал {duration} с",
         "earlierSteps": "{count, plural, one {# предыдущий шаг} few {# предыдущих шага} many {# предыдущих шагов} other {# предыдущих шагов}}",
         "earlierStepsHint": "{count, plural, one {первая мысль или запрос} few {первые мысли и запросы} many {первые мысли и запросы} other {первые мысли и запросы}}",

@@ -64,6 +64,7 @@ export function Chat({
   const { attachments, setAttachments, uploadsPendingRef, onSelectModel } =
     useModelSwitch(id);
   const messageCountRef = useRef(initialMessages.length);
+  const messagesRef = useRef(initialMessages);
   // True once the server took the current request (an ok response or its
   // first stream part). A failure after that point means the turn is the
   // server's, so the user must not be told to send it again. A ref, not
@@ -166,6 +167,8 @@ export function Chat({
 
   const { onData, onFinish, settleTurn, applyMessageEffects } =
     useChatStreamEvents({
+      chatId: id,
+      messagesRef,
       hasStreamStartedRef,
       clearPending,
       lastGenerationIdRef,
@@ -210,6 +213,7 @@ export function Chat({
 
   stopRef.current = stop;
   messageCountRef.current = messages.length;
+  messagesRef.current = messages;
   useRefreshStaleEmptyChat(id, initialMessages.length, messages.length);
   errorControlsRef.current = {
     setMessages,

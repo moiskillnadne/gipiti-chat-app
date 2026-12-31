@@ -11,7 +11,12 @@ import {
   getChatHistoryKey,
   isProjectChatsKey,
 } from "@/client/shared/api/swr-keys";
+import type { ChatHistoryPages } from "@/components/chat-history-cache";
 import { decideReconnect, describeTurnEnd } from "@/components/chat-reconnect";
+import {
+  followChatTitle,
+  getFirstTurnPlaceholder,
+} from "@/components/follow-chat-title";
 import type { UseChatReconnectResult } from "@/components/use-chat-reconnect";
 import { useModel } from "@/contexts/model-context";
 import { findLastAssistantModelId } from "@/lib/chat/chat-model";
@@ -24,6 +29,9 @@ import type { ChatMessage, CustomUIDataTypes } from "@/lib/types";
 import type { AppUsage } from "@/lib/usage";
 
 type UseChatStreamEventsParams = {
+  chatId: string;
+  /** The messages on screen now. */
+  messagesRef: { current: ChatMessage[] };
   hasStreamStartedRef: { current: boolean };
   clearPending: () => void;
   lastGenerationIdRef: { current: string | undefined };
@@ -60,6 +68,8 @@ type UseChatStreamEvents = {
  * the end-of-turn work (history and balance refresh).
  */
 export const useChatStreamEvents = ({
+  chatId,
+  messagesRef,
   hasStreamStartedRef,
   clearPending,
   lastGenerationIdRef,
@@ -73,12 +83,29 @@ export const useChatStreamEvents = ({
 
   /** The turn is over (or a loop that held it ended): refresh what depends on it, once. */
   const settleTurn = useCallback(() => {
-    mutate(unstable_serialize(getChatHistoryKey));
-    mutate(isProjectChatsKey);
+    const refreshHistory = (): Promise<ChatHistoryPages> => {
+      mutate(isProjectChatsKey);
+      return mutate<ChatHistoryPages>(unstable_serialize(getChatHistoryKey));
+    };
+    const placeholderTitle = getFirstTurnPlaceholder(messagesRef.current);
+    refreshHistory()
+      .then((initialPages) =>
+        placeholderTitle === null
+          ? undefined
+          : followChatTitle({
+              chatId,
+              placeholderTitle,
+              initialPages,
+              refreshPages: refreshHistory,
+            })
+      )
+      .catch(() => {
+        // The list shows its own read errors; a late title is no reason for more.
+      });
     // Refresh balance/spend so the composer spend banner re-evaluates its
     // 50%/75% thresholds after this message's charge is recorded.
     mutate(BILLING_BALANCE_SWR_KEY);
-  }, [mutate]);
+  }, [chatId, messagesRef, mutate]);
 
   /** What a part of the answer sets besides the message itself. */
   const applyPartEffects = useCallback(

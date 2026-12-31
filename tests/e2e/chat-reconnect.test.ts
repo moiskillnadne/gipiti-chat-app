@@ -701,6 +701,43 @@ test.describe("A chat opened on a message with no answer", () => {
     await expect(page.getByTestId(ERROR_ROW_TEST_ID)).toHaveCount(0);
   });
 
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 375, height: 780 },
+  ]) {
+    test(`shows one block for a live answer at ${viewport.width} px`, async ({
+      page,
+    }) => {
+      const chatId = await openSeededChat(page);
+      await page.setViewportSize(viewport);
+      // The order of the real stream: the model comes before `start`.
+      await page.route(STREAM_API_URL, (route) =>
+        route.fulfill({
+          status: 200,
+          headers: SSE_HEADERS,
+          body: toSse(
+            [
+              { type: "data-modelId", data: "deepseek-v4.1-flash-1214" },
+              {
+                type: "data-turnId",
+                data: crypto.randomUUID(),
+                transient: true,
+              },
+              ...textChunks(crypto.randomUUID(), FULL_TEXT),
+              ...finishChunks,
+            ],
+            true
+          ),
+        })
+      );
+
+      await page.goto(`/chat/${chatId}`);
+
+      await expect(page.getByText(FULL_TEXT, { exact: true })).toBeVisible();
+      await expect(page.getByTestId("message-assistant")).toHaveCount(1);
+    });
+  }
+
   test("waits while the turn is pending, then shows the answer", async ({
     page,
   }) => {

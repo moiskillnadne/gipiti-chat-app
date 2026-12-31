@@ -13,6 +13,7 @@ import type { ProjectContextInput, RequestHints } from "@/lib/ai/prompts";
 import { calculateOptimalStepLimit } from "@/lib/ai/step-calculator";
 import { createImageUsageAccumulator } from "@/lib/ai/tools/generate-image";
 import { getAskedQuestions } from "@/lib/chat/ask-user";
+import { getPlaceholderTitle } from "@/lib/chat/placeholder-title";
 import { ChatSDKError } from "@/lib/errors";
 import { isInterruptedMessage } from "@/lib/messages/interrupted";
 import type { ChatMessage } from "@/lib/types";
@@ -59,8 +60,6 @@ import {
   type UserMessageRule,
   userMessageRow,
 } from "./user-message-rule";
-
-const PLACEHOLDER_TITLE_MAX_LENGTH = 80;
 
 type ChatPart = ChatMessage["parts"][number];
 
@@ -279,7 +278,6 @@ export async function prepareChatTurn(
   ]);
 
   // A new chat is saved with a placeholder title; the AI title comes later.
-  const firstTextPart = message.parts.find((p) => p.type === "text");
   const newChatProjectId =
     projectCandidate?.source === "new_chat" ? turnProject?.id : undefined;
   const newChat = existingChat
@@ -287,10 +285,7 @@ export async function prepareChatTurn(
     : {
         id,
         userId,
-        title:
-          firstTextPart?.type === "text"
-            ? firstTextPart.text.substring(0, PLACEHOLDER_TITLE_MAX_LENGTH)
-            : "New Chat",
+        title: getPlaceholderTitle(message.parts),
         modelId: model,
         ...(newChatProjectId ? { projectId: newChatProjectId } : {}),
       };

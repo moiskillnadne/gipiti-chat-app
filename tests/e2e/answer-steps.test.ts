@@ -256,6 +256,15 @@ test("shows the old card while the flag is off", async ({ page }) => {
   await expect(page.getByTestId("answer-steps")).toHaveCount(0);
 });
 
+test("the old card names no time for a stored answer", async ({ page }) => {
+  await openChat(page);
+
+  const answer = page.getByTestId("message-assistant");
+  await expect(answer).toContainText("2 источника");
+  // The votes are read after mount, so the card's timer has run by now.
+  await expect(answer).not.toContainText("0 с");
+});
+
 test.describe("with the flag on", () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await setFlag(page, baseURL ?? "");

@@ -26,6 +26,8 @@ const V1_CHATS_PATH = "/api/v1/chats";
 const LEGACY_HISTORY_PATH = "/api/history";
 const LEGACY_CHAT_PATH = "/api/chat";
 const SEED_PASSWORD = "TestPassword123!";
+/** Longer than all the looks of `followChatTitle` together. */
+const TITLE_WAIT_MS = 20_000;
 
 type SeededChat = { id: string; title: string };
 
@@ -68,6 +70,38 @@ async function seedAccountWithChats(
     }));
     await db.insert(chat).values(rows);
     return rows.map(({ id, title }) => ({ id, title }));
+  } finally {
+    await client.end();
+  }
+}
+
+async function storeNewChat({
+  email,
+  chatId,
+  title,
+}: {
+  email: string;
+  chatId: string;
+  title: string;
+}): Promise<void> {
+  const { client, db } = openDatabase();
+  try {
+    const [account] = await db
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.email, email));
+    await db
+      .insert(chat)
+      .values({ id: chatId, title, userId: account.id, createdAt: new Date() });
+  } finally {
+    await client.end();
+  }
+}
+
+async function renameChat(chatId: string, title: string): Promise<void> {
+  const { client, db } = openDatabase();
+  try {
+    await db.update(chat).set({ title }).where(eq(chat.id, chatId));
   } finally {
     await client.end();
   }
@@ -455,6 +489,51 @@ test.describe("Chat history on /api/v1", () => {
       nextPageGate.open();
       await page.unrouteAll({ behavior: "ignoreErrors" });
     }
+  });
+
+  test("shows the generated title of a new chat without a reload", async ({
+    page,
+  }) => {
+    const question = `Какая планета самая большая? ${randomUUID()}`;
+    const generatedTitle = `Самая большая планета ${randomUUID()}`;
+    let newChatId = "";
+    // The answer is faked; the chat is stored as the server stores it, with the
+    // question as its title.
+    await page.route("**/api/chat", async (route) => {
+      const body = route.request().postDataJSON() as { id: string };
+      newChatId = body.id;
+      await storeNewChat({ email, chatId: newChatId, title: question });
+      await route.fulfill({
+        status: 200,
+        headers: {
+          "content-type": "text/event-stream",
+          "x-vercel-ai-ui-message-stream": "v1",
+        },
+        body: [
+          { type: "start", messageId: randomUUID() },
+          { type: "start-step" },
+          { type: "text-start", id: "text-1" },
+          { type: "text-delta", id: "text-1", delta: "Юпитер" },
+          { type: "text-end", id: "text-1" },
+          { type: "finish-step" },
+          { type: "finish", finishReason: "stop" },
+        ]
+          .map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`)
+          .concat("data: [DONE]\n\n")
+          .join(""),
+      });
+    });
+    await openHistory(page, "/chat");
+    await page.getByTestId("multimodal-input").fill(question);
+    await page.getByTestId("send-button").click();
+    await expect(chatLinkOf(page, question)).toBeVisible();
+
+    // The title job ends after the answer, so after the first refresh.
+    await renameChat(newChatId, generatedTitle);
+
+    await expect(chatLinkOf(page, generatedTitle)).toBeVisible({
+      timeout: TITLE_WAIT_MS,
+    });
   });
 
   test("shows an error line when the first page fails, then the list", async ({
