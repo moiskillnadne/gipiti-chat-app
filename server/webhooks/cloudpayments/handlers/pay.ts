@@ -22,6 +22,7 @@ import {
 import { isSubscriptionPurchaseAllowed } from "@/server/modules/billing/tester-plans";
 import { parseProviderDate } from "@/server/modules/subscription/charge-dates";
 import { stopProviderCharges } from "@/server/modules/subscription/stop-provider-charges";
+import { isAccountDeleted } from "@/server/modules/users/queries/is-account-deleted";
 import { toLogSafeError } from "@/server/webhooks/cloudpayments/log-safe-error";
 import { toLogSafePayload } from "@/server/webhooks/cloudpayments/log-safe-payload";
 import { toLogSafeUserSubscription } from "@/server/webhooks/cloudpayments/log-safe-rows";
@@ -199,7 +200,11 @@ export async function handlePayWebhook(
       );
       // The first delivery may have failed to stop it, or the user cancelled
       // since.
-      if (SubscriptionId && isUnwanted(existingSubscription)) {
+      if (
+        SubscriptionId &&
+        (isUnwanted(existingSubscription) ||
+          (await isAccountDeleted(AccountId, db)))
+      ) {
         await stopUnwantedRecurrent(SubscriptionId, AccountId);
       }
       return Response.json({ code: 0 });
@@ -283,6 +288,14 @@ export async function handlePayWebhook(
       });
     }
 
+    if (outcome === "account_deleted") {
+      alertDeletedAccountCharge({
+        userId: AccountId,
+        transactionId,
+        recurrentId: SubscriptionId,
+      });
+    }
+
     if (SubscriptionId && shouldStopRecurrent) {
       await stopUnwantedRecurrent(SubscriptionId, AccountId);
     }
@@ -310,6 +323,28 @@ const findByExternalId = async (
     .limit(1);
 
   return row ?? null;
+};
+
+/** The money of a deleted account was taken: only a person can give it back. */
+const alertDeletedAccountCharge = ({
+  userId,
+  transactionId,
+  recurrentId,
+}: {
+  userId: string;
+  transactionId: string | null;
+  recurrentId?: string;
+}): void => {
+  console.error(
+    `[CloudPayments:Pay] CRITICAL charge of the deleted account ${userId} (transaction ${transactionId}). Nothing credited. Refund it manually.`
+  );
+  alertPaymentProblem({
+    problem: "deleted_account_charged",
+    title: "Оплата удалённого аккаунта не зачислена: верните деньги",
+    transactionId,
+    recurrentId,
+    userId,
+  });
 };
 
 /**
@@ -446,6 +481,11 @@ async function handlePayTopup({
       intent,
       externalTransactionId: transactionId,
     });
+
+    if (result === "account_deleted") {
+      alertDeletedAccountCharge({ userId: intent.userId, transactionId });
+      return Response.json({ code: 0 });
+    }
 
     if (result === null) {
       if (await alertSecondTopupPaymentById(intent.id, transactionId)) {
