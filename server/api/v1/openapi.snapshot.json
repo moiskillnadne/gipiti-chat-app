@@ -5364,7 +5364,7 @@
                     "features": {
                       "properties": {
                         "signInServices": {
-                          "description": "Services a visitor can sign in with now.",
+                          "description": "Services a mobile app can sign in with now: each is switched on, and so is signing in from the app.",
                           "items": {
                             "description": "One of: yandex, vk. Clients must accept other values.",
                             "type": "string"

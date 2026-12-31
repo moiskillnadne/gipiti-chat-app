@@ -7,7 +7,10 @@ import { v1Router } from "@/server/api/v1/router";
 import type { Subscription, User, UserSubscription } from "@/server/db/schema";
 import { isSignupEnabled } from "@/server/flags";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
-import { getAvailableExternalProviders } from "@/server/modules/auth/external/configuration";
+import {
+  getAvailableExternalProviders,
+  isAppSignInAvailable,
+} from "@/server/modules/auth/external/configuration";
 import { resolveBearerSession } from "@/server/modules/auth/sessions";
 import { getBalance } from "@/server/modules/billing/balance";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
@@ -30,6 +33,7 @@ vi.mock("@/server/flags", () => ({
 }));
 vi.mock("@/server/modules/auth/external/configuration", () => ({
   getAvailableExternalProviders: vi.fn().mockResolvedValue([]),
+  isAppSignInAvailable: vi.fn().mockResolvedValue(false),
 }));
 vi.mock("@/server/modules/auth/cookie-session", () => ({
   getCookieSessionUserId: vi.fn(),
@@ -379,6 +383,7 @@ describe("GET /config", () => {
   it("lists the sign-in services and the app versions that are set", async () => {
     // Arrange
     vi.mocked(getAvailableExternalProviders).mockResolvedValueOnce(["yandex"]);
+    vi.mocked(isAppSignInAvailable).mockResolvedValueOnce(true);
     vi.stubEnv("APP_ANDROID_LATEST_VERSION", "1.2.0");
 
     // Act
@@ -389,6 +394,17 @@ describe("GET /config", () => {
     expect(body.features.signInServices).toEqual(["yandex"]);
     expect(body.clients.android.latestVersion).toBe("1.2.0");
     expect(body.media.readFront).toBeNull();
+  });
+
+  it("names no service while signing in from the app is off", async () => {
+    // Arrange
+    vi.mocked(getAvailableExternalProviders).mockResolvedValueOnce(["yandex"]);
+
+    // Act
+    const body = await (await call("/config")).json();
+
+    // Assert
+    expect(body.features.signInServices).toEqual([]);
   });
 
   it.each([true, false])("reports the signup flag as %s", async (flag) => {
