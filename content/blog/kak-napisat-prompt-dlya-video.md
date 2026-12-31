@@ -9,7 +9,7 @@ tags:
   - видео по тексту
   - Kling
   - Seedance
-published: false
+published: true
 coverImage: /images/blog/video-prompt/cover.jpg
 ---
 

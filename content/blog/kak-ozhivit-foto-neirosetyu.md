@@ -8,7 +8,7 @@ tags:
   - оживить фото
   - видео из фото
   - промпты для видео
-published: false
+published: true
 coverImage: /images/blog/animate-photo/cover.jpg
 ---
 

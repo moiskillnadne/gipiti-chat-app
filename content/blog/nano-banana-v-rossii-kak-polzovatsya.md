@@ -9,7 +9,7 @@ tags:
   - Nano Banana
   - промпты для картинок
   - редактирование фото
-published: false
+published: true
 coverImage: /images/blog/nano-banana-prompts/cover.jpg
 ---
 

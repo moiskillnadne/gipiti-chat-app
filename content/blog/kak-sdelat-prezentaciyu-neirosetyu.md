@@ -9,7 +9,7 @@ tags:
   - PPTX
   - слайды
   - промпты
-published: false
+published: true
 coverImage: /images/blog/presentation/cover.jpg
 ---
 
