@@ -21,6 +21,7 @@ export const metaVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: MUSE_VIDEO_20_SLUG,
+    updatedAt: "2026-12-25",
     modelId: "muse-video-2.0",
     name: "Meta Muse Video 2.0",
     vendor: "Meta",

@@ -39,6 +39,7 @@ export const bflImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: FLUX_31_IMAGE_SLUG,
+    updatedAt: "2026-12-11",
     modelId: "flux-3.1-image",
     name: "Flux 3.1 Image",
     vendor: "Black Forest Labs",
@@ -169,6 +170,7 @@ export const bflImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: FLUX_3_IMAGE_KLEIN_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "flux-3-image-klein",
     name: "Flux 3 Image Klein",
     vendor: "Black Forest Labs",
@@ -299,6 +301,7 @@ export const bflImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: FLUX_3_IMAGE_SLUG,
+    updatedAt: "2026-12-11",
     modelId: "flux-3-image",
     name: "Flux 3 Image",
     vendor: "Black Forest Labs",
@@ -426,6 +429,7 @@ export const bflImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: FLUX_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "flux-2-max",
     name: "Flux 2 Max",
     vendor: "Black Forest Labs",

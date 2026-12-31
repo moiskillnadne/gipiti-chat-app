@@ -23,6 +23,7 @@ export const xaiImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: GROK_IMAGINE_20_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "grok-imagine-image-2.0",
     name: "Grok Imagine 2.0",
     vendor: "xAI",
@@ -145,6 +146,7 @@ export const xaiImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: GROK_IMAGINE_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "grok-imagine-image",
     name: "Grok Imagine",
     vendor: "xAI",

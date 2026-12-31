@@ -32,6 +32,7 @@ export const googleVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: GEMINI_OMNI_12_FLASH_SLUG,
+    updatedAt: "2026-12-25",
     modelId: "gemini-omni-1.2-flash",
     name: "Gemini Omni 1.2 Flash",
     vendor: "Google",
@@ -168,6 +169,7 @@ export const googleVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: VEO_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "veo-3.1",
     name: "Veo 3.1",
     vendor: "Google",

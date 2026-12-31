@@ -24,6 +24,7 @@ export const moonshotaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: KIMI_K31_PRO_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "kimi-k3.1-pro",
     name: "Kimi K3.1 Pro",
     vendor: "Moonshot AI",
@@ -142,6 +143,7 @@ export const moonshotaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: KIMI_K3_FAST_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "kimi-k3-fast",
     name: "Kimi K3 Fast",
     vendor: "Moonshot AI",

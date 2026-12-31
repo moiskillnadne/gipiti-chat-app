@@ -31,6 +31,7 @@ export const perplexityLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: SONAR_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "sonar",
     name: "Sonar",
     vendor: "Perplexity",

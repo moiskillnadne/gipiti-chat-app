@@ -22,6 +22,7 @@ export const bflVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: FLUX_31_VIDEO_SLUG,
+    updatedAt: "2026-12-11",
     modelId: "flux-3.1-video",
     name: "Flux 3.1 Video",
     vendor: "Black Forest Labs",
@@ -165,6 +166,7 @@ export const bflVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: FLUX_VIDEO_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "flux-3-video",
     name: "Flux 3 Video",
     vendor: "Black Forest Labs",

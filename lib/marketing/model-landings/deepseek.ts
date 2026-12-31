@@ -55,6 +55,7 @@ export const deepseekLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: DEEPSEEK_41_FLASH_1214_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "deepseek-v4.1-flash-1214",
     name: "DeepSeek V4.1 Flash 1214",
     vendor: "DeepSeek",
@@ -171,6 +172,7 @@ export const deepseekLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: DEEPSEEK_41_FLASH_1017_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "deepseek-v4.1-flash-1017",
     name: "DeepSeek V4.1 Flash 1017",
     vendor: "DeepSeek",
@@ -294,6 +296,7 @@ export const deepseekLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: DEEPSEEK_41_FLASH_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "deepseek-v4.1-flash",
     name: "DeepSeek V4.1 Flash",
     vendor: "DeepSeek",
@@ -398,6 +401,7 @@ export const deepseekLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: DEEPSEEK_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "deepseek-v4-pro",
     name: "DeepSeek V4 Pro",
     vendor: "DeepSeek",
@@ -495,6 +499,7 @@ export const deepseekLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: DEEPSEEK_FLASH_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "deepseek-v4-flash",
     name: "DeepSeek V4 Flash",
     vendor: "DeepSeek",

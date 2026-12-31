@@ -29,7 +29,6 @@ const PARITY_PAGES: ParityPage[] = [
     path: "/",
     isSameHeading: false,
     ownJsonLdTypes: ["FAQPage"],
-    oldLateJsonLdIds: ["json-ld", "site-json-ld", "faq-json-ld"],
   },
   // Models: the catalog and every slug under it.
   { page: "/models", path: "/models" },

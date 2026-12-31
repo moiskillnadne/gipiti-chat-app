@@ -18,6 +18,7 @@ export const zaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GLM_54_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "glm-5.4",
     name: "GLM-5.4",
     vendor: "Z.ai",
@@ -139,6 +140,7 @@ export const zaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GLM_53_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "glm-5.3",
     name: "GLM-5.3",
     vendor: "Z.ai",

@@ -43,6 +43,7 @@ export const openaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GPT62_SOL_SLUG,
+    updatedAt: "2026-12-13",
     modelId: "gpt-6.2-sol",
     name: "GPT-6.2 Sol",
     vendor: "OpenAI",
@@ -155,6 +156,7 @@ export const openaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GPT63_ASTRA_SLUG,
+    updatedAt: "2026-12-25",
     modelId: "gpt-6.3-astra",
     name: "GPT-6.3 Astra",
     vendor: "OpenAI",
@@ -267,6 +269,7 @@ export const openaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GPT62_ASTRA_SLUG,
+    updatedAt: "2026-12-13",
     modelId: "gpt-6.2-astra",
     name: "GPT-6.2 Astra",
     vendor: "OpenAI",
@@ -385,6 +388,7 @@ export const openaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GPT61_SOL_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gpt-6.1-sol",
     name: "GPT-6.1 Sol",
     vendor: "OpenAI",
@@ -475,6 +479,7 @@ export const openaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GPT61_TERRA_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "gpt-6.1-terra",
     name: "GPT-6.1 Terra",
     vendor: "OpenAI",
@@ -586,6 +591,7 @@ export const openaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GPT6_ASTRA_SLUG,
+    updatedAt: "2026-12-13",
     modelId: "gpt-6-astra",
     name: "GPT-6 Astra",
     vendor: "OpenAI",
@@ -679,6 +685,7 @@ export const openaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GPT6_SOL_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gpt-6-sol",
     name: "GPT-6 Sol",
     vendor: "OpenAI",
@@ -763,6 +770,7 @@ export const openaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GPT6_LUNA_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gpt-6-luna",
     name: "GPT-6 Luna",
     vendor: "OpenAI",
@@ -843,6 +851,7 @@ export const openaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: SOL_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gpt-5.6-sol",
     name: "GPT-5.6 Sol",
     vendor: "OpenAI",
@@ -927,6 +936,7 @@ export const openaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: TERRA_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gpt-5.6-terra",
     name: "GPT-5.6 Terra",
     vendor: "OpenAI",
@@ -1000,6 +1010,7 @@ export const openaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: LUNA_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gpt-5.6-luna",
     name: "GPT-5.6 Luna",
     vendor: "OpenAI",
@@ -1081,6 +1092,7 @@ export const openaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GPT55_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gpt-5.5",
     name: "GPT-5.5",
     vendor: "OpenAI",

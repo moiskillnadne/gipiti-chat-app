@@ -19,6 +19,7 @@ export const xiaomiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: MIMO_V26_PRO_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "mimo-v2.6-pro",
     name: "MiMo v2.6 Pro",
     vendor: "Xiaomi",

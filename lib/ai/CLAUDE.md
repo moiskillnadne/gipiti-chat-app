@@ -15,3 +15,4 @@
 - A failed `webSearch` / `extractUrl` reaches the owner through `lib/search/watch-search-health.ts`; only what `classify-search-failure.ts` lists is reported, so a new way of failing needs a case there. It gets the errors as `generateText` leaves them: an authentication error arrives renamed and without a status, and a helper that calls no tool as `ToolChoiceViolationError`.
 - Writes of generated files to Blob have a time limit (`lib/ai/media-upload.ts`). A failed models.dev fetch is not repeated for 5 minutes.
 - Recipes for adding a model, a tool, or changing the DB schema: `repo-recipes` skill (`.claude/skills/repo-recipes/SKILL.md`).
+- A model's landing (`lib/marketing/model-landings/`) needs `updatedAt: "YYYY-MM-DD"`; bump it whenever the page's copy changes (the sitemap and IndexNow read it).
