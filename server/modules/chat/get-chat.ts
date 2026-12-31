@@ -2,6 +2,7 @@ import {
   getChatOwnedByUser,
   type OwnedChat,
 } from "@/server/modules/chat/queries/get-chat-owned-by-user";
+import { withBoundModels } from "@/server/modules/chat/with-bound-models";
 
 export type GetChatResult =
   | { status: "ok"; chat: OwnedChat }
@@ -17,5 +18,10 @@ export const getChat = async ({
 }): Promise<GetChatResult> => {
   const chat = await getChatOwnedByUser({ chatId, userId });
 
-  return chat ? { status: "ok", chat } : { status: "chat_not_found" };
+  if (!chat) {
+    return { status: "chat_not_found" };
+  }
+  const [bound] = await withBoundModels([chat]);
+
+  return { status: "ok", chat: bound };
 };

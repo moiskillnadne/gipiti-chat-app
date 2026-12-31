@@ -3,6 +3,7 @@ import {
   type ChatPageRow,
   listChatsPage,
 } from "@/server/modules/chat/queries/list-chats-page";
+import { withBoundModels } from "@/server/modules/chat/with-bound-models";
 
 export type ListChatsResult = {
   chats: ChatPageRow[];
@@ -20,5 +21,5 @@ export const listChats = async (
 ): Promise<ListChatsResult> => {
   const page = await listChatsPage(args);
 
-  return { chats: page.rows, hasMore: page.hasMore };
+  return { chats: await withBoundModels(page.rows), hasMore: page.hasMore };
 };

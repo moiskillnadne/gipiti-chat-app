@@ -113,6 +113,7 @@ const makeChatRow = (id: string, createdAtText: string) => ({
   createdAtText,
   projectId: null,
   lastMessageAt: null,
+  modelId: null,
 });
 
 type ErrorBody = {
@@ -169,6 +170,7 @@ beforeEach(() => {
       createdAt: CREATED_AT,
       projectId: null,
       lastMessageAt: null,
+      modelId: null,
     },
   });
   vi.mocked(deleteChatForUser).mockResolvedValue({ status: "deleted" });
@@ -202,6 +204,7 @@ describe("GET /chats", () => {
           createdAt: "2026-03-04T05:06:07.123Z",
           projectId: null,
           lastMessageAt: null,
+          modelId: null,
         },
         {
           id: OTHER_CHAT_ID,
@@ -209,6 +212,7 @@ describe("GET /chats", () => {
           createdAt: "2026-03-04T05:06:07.123Z",
           projectId: null,
           lastMessageAt: null,
+          modelId: null,
         },
       ],
       nextCursor: null,
@@ -393,6 +397,7 @@ describe("GET /chats/{chatId}", () => {
       createdAt: "2026-03-04T05:06:07.123Z",
       projectId: null,
       lastMessageAt: null,
+      modelId: null,
     });
     expect(getChat).toHaveBeenCalledExactlyOnceWith({
       userId: USER_ID,
@@ -905,6 +910,7 @@ describe("PATCH /chats/{chatId}", () => {
     createdAt: CREATED_AT,
     projectId: PROJECT_ID,
     lastMessageAt: CREATED_AT,
+    modelId: null,
   };
 
   beforeEach(() => {
@@ -928,6 +934,7 @@ describe("PATCH /chats/{chatId}", () => {
         id: CHAT_ID,
         projectId: PROJECT_ID,
         lastMessageAt: CREATED_AT.toISOString(),
+        modelId: null,
       });
       expect(moveChat).toHaveBeenCalledExactlyOnceWith({
         userId: USER_ID,

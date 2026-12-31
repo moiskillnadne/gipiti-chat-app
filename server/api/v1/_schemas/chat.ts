@@ -24,6 +24,10 @@ export const chatSchema = z.object({
     description:
       "When the chat was last active, kept only for a chat of a project: `null` otherwise. ISO 8601, UTC.",
   }),
+  modelId: z.string().nullable().optional().meta({
+    description:
+      "The model the chat is bound to: its next turn runs on it. `null` when the next turn takes the model it names (nothing recorded yet, or the chat's model is retired).",
+  }),
 });
 
 export type ChatDto = z.infer<typeof chatSchema>;
@@ -59,12 +63,28 @@ export const chatConflictDataSchema = z.object({
   reason: openEnum(KNOWN_CHAT_CONFLICT_REASONS),
 });
 
-export const updateChatInputSchema = chatIdInputSchema.extend({
-  projectId: z.uuid().nullable().meta({
-    description:
-      "The project to move the chat to, or `null` to take it out of its project.",
-  }),
-});
+const MAX_TITLE_LENGTH = 200;
+
+export const updateChatInputSchema = chatIdInputSchema
+  .extend({
+    projectId: z.uuid().nullable().optional().meta({
+      description:
+        "The project to move the chat to, or `null` to take it out of its project. Left out: the chat stays where it is.",
+    }),
+    title: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_TITLE_LENGTH)
+      // Postgres refuses a NUL character in text, which would be a 500.
+      .refine((value) => !value.includes("\u0000"))
+      .optional()
+      .meta({ description: "The new title of the chat." }),
+  })
+  .refine(
+    ({ projectId, title }) => projectId !== undefined || title !== undefined,
+    { message: "Send `projectId`, `title` or both." }
+  );
 
 /**
  * The two DELETE routes that take a query use the `detailed` input structure:
