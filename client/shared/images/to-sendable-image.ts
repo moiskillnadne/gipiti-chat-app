@@ -1,7 +1,9 @@
+import { detectCameraType } from "@/client/shared/images/detect-camera-type";
 import {
   encodeImage,
   hasTransparency,
 } from "@/client/shared/images/encode-image";
+import { removeImageMetadata } from "@/client/shared/images/metadata/remove-image-metadata";
 import { readJpegSize } from "@/client/shared/images/read-jpeg-size";
 import { MAX_ATTACHMENT_BYTES } from "@/lib/attachments/attachment-limits";
 import { toSafeExtension } from "@/lib/attachments/safe-file-extension";
@@ -38,6 +40,7 @@ const HEIF_TYPES: ReadonlySet<string> = new Set([
 const CONVERTIBLE_TYPES: ReadonlySet<string> = new Set([
   "image/webp",
   "image/avif",
+  "image/tiff",
   ...HEIF_TYPES,
 ]);
 const TYPE_BY_EXTENSION: Readonly<Record<string, string>> = {
@@ -208,25 +211,48 @@ const convertOrKeep = async (
   }
 };
 
+/** The file under another type, with the same bytes, name and date. */
+const toRetypedFile = (file: File, type: string): File =>
+  new File([file], file.name, { type, lastModified: file.lastModified });
+
 let conversionQueue: Promise<unknown> = Promise.resolve();
 
-/**
- * Turns a WebP, AVIF or HEIC picture into a JPEG (or PNG, when transparent) that
- * the chat accepts, and re-encodes a large JPEG photo to a smaller one. Any
- * other file, and a picture the browser cannot convert, comes back as the same
- * object. Never rejects. Pictures are converted one at a time, so several large
- * photos do not exhaust a phone's memory.
- */
-export const toSendableImage = (file: File): Promise<File> => {
-  const sourceType = getConvertibleType(file);
+/** The queued conversion of a file that needs one, else `null`. */
+const queueConversion = (
+  file: File,
+  cameraType: string | null
+): Promise<File> | null => {
+  const sourceType = cameraType ?? getConvertibleType(file);
   if (!(sourceType || isLargeJpeg(file))) {
-    return Promise.resolve(file);
+    return null;
   }
+  // A failed conversion sends the source, so it must say what it really is.
+  const source = cameraType ? toRetypedFile(file, cameraType) : file;
   const conversion = conversionQueue.then(() =>
-    convertOrKeep(file, sourceType)
+    convertOrKeep(source, sourceType)
   );
   // The next picture waits for this one whether it succeeded or not.
   conversionQueue = Promise.allSettled([conversion]);
 
   return conversion;
+};
+
+/**
+ * Turns a WebP, AVIF, HEIC or TIFF picture into a JPEG (or PNG, when
+ * transparent) that the chat accepts, and re-encodes a large JPEG photo to a
+ * smaller one. HEIC, AVIF and TIFF are told by their first bytes too, and one
+ * that cannot be converted comes back under its real type, for the server to
+ * refuse. A file that is sent as it was picked (any other file, a picture that
+ * is not worth re-encoding or that the browser cannot convert) only loses its
+ * metadata, see `removeImageMetadata`; it comes back as the same object when
+ * there is none. Rejects only when that removal fails. Pictures are converted
+ * one at a time, so several large photos do not exhaust a phone's memory.
+ */
+export const toSendableImage = async (file: File): Promise<File> => {
+  const cameraType = await detectCameraType(file);
+  const conversion = queueConversion(file, cameraType);
+  const sent = conversion ? await conversion : file;
+
+  // What the canvas wrote has no metadata; the original still has its own.
+  return sent === file ? removeImageMetadata(file) : sent;
 };

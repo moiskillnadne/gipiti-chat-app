@@ -204,6 +204,16 @@ describe("getUploadErrorMessage", () => {
     expect(offline?.key).toBe("api.network");
   });
 
+  it("reports a picture that could not be read as a failed upload", () => {
+    // Act
+    const message = describeUpload(
+      new DOMException("gone", "NotReadableError")
+    );
+
+    // Assert
+    expect(message?.key).toBe("api.uploadFailed");
+  });
+
   it("returns nothing for a cancelled call", () => {
     // Act
     const message = describeUpload(new DOMException("aborted", "AbortError"));
