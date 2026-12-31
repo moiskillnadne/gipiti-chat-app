@@ -196,11 +196,21 @@ export const klingaiVideoLandings: ModelLanding[] = [
       "Kling 3.0 (Клинг) в GIPITI — кинематографичное видео со звуком по текстовому описанию, 5 или 10 секунд. Без VPN, на русском, оплата российскими картами.",
     heroMedia: {
       userMessage:
-        "Ролик: поезд идёт через осенний лес, камера летит рядом, шум колёс, 16:9",
+        "Красный поезд мчится по виадуку сквозь золотой осенний лес, камера летит рядом, листья взлетают из-под колёс, солнечные лучи в тумане, 16:9",
       aiIntro: "Готово — **ролик со звуком**, камера движется рядом с поездом:",
       aspect: "16:9",
-      resultCaption: "Поезд в осеннем лесу · пролёт камеры, шум колёс",
+      resultCaption: "Поезд в осеннем лесу · камера летит рядом",
       resultMeta: "5 секунд · 16:9 · режим pro · со звуком",
+      sample: {
+        src: "/images/model-landings/kling-3-0/autumn-train.webp",
+        alt: "Кадр из ролика: красный поезд на каменном виадуке среди золотого осеннего леса в тумане",
+        width: 1280,
+        height: 720,
+        video: {
+          src: "/videos/model-landings/kling-3-0/autumn-train.mp4",
+          type: "video/mp4",
+        },
+      },
     },
     benefits: [
       {
@@ -224,21 +234,53 @@ export const klingaiVideoLandings: ModelLanding[] = [
       {
         title: "Реклама и бренды",
         text: "Атмосферные ролики для кампаний — вместо съёмочной смены и локации.",
-        userMessage: "Кофе наливают в чашку крупным планом, пар, тёплый свет",
-        aiReply: "**Ролик** · наливают кофе, крупный план, пар",
+        userMessage:
+          "Крупный план: горячий кофе льётся в прозрачную чашку, всплеск, клубится пар, тёплый контровой свет, замедленная съёмка",
+        aiReply: "**Ролик** · всплеск кофе и пар",
+        sample: {
+          src: "/images/model-landings/kling-3-0/coffee-splash.webp",
+          alt: "Кадр из ролика: горячий кофе льётся в прозрачную чашку, всплеск и пар",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/kling-3-0/coffee-splash.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Кино и клипы",
         text: "Раскадровки и превизуализация сцен до начала съёмок.",
-        userMessage: "Сцена: герой идёт по пустой улице ночью, камера сзади",
+        userMessage:
+          "Герой в длинном пальто идёт по ночной улице под дождём, камера следует сзади, неоновые вывески отражаются в лужах, кинематографично",
         aiReply: "**Сцена** · ночная улица, камера следует сзади",
+        sample: {
+          src: "/images/model-landings/kling-3-0/night-walk.webp",
+          alt: "Кадр из ролика: человек в длинном пальто идёт по мокрой ночной улице среди неоновых вывесок",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/kling-3-0/night-walk.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Соцсети",
         text: "Короткие вертикальные ролики под ленту и сторис.",
         userMessage:
-          "Вертикальный ролик: капли дождя на стекле, вечерний город, 9:16",
+          "Капли дождя стекают по стеклу, за ним огни вечернего города, фокус медленно переходит с капель на огни, 9:16",
         aiReply: "**Ролик 9:16** · капли на стекле, огни города",
+        sample: {
+          src: "/images/model-landings/kling-3-0/rain-glass.webp",
+          alt: "Кадр из ролика: капли дождя на стекле и размытые огни вечернего города",
+          width: 720,
+          height: 1280,
+          video: {
+            src: "/videos/model-landings/kling-3-0/rain-glass.mp4",
+            type: "video/mp4",
+          },
+        },
       },
     ],
     faq: [
@@ -294,11 +336,21 @@ export const klingaiVideoLandings: ModelLanding[] = [
       "Kling 3.0 Image-to-Video (Клинг) в GIPITI — превращает изображение в видео со звуком по описанию на русском. Без VPN, оплата российскими картами.",
     heroMedia: {
       userMessage:
-        "Оживи это фото: пусть волосы развеваются, а камера медленно приближается 📎 portrait.jpg",
+        "Оживи это фото: ветер развевает волосы, девушка слегка улыбается, камера медленно приближается 📎 portrait.jpg",
       aiIntro: "Готово — **картинка ожила**, камера медленно наезжает:",
-      aspect: "9:16",
-      resultCaption: "Портрет ожил · лёгкое движение, наезд камеры",
+      aspect: "1:1",
+      resultCaption: "Портрет ожил · волосы на ветру, наезд камеры",
       resultMeta: "5 секунд · пропорции исходной картинки · со звуком",
+      sample: {
+        src: "/images/model-landings/kling-3-0-image-to-video/sea-portrait.webp",
+        alt: "Кадр из ролика: девушка с длинными рыжими волосами у моря на закате",
+        width: 960,
+        height: 960,
+        video: {
+          src: "/videos/model-landings/kling-3-0-image-to-video/sea-portrait.mp4",
+          type: "video/mp4",
+        },
+      },
     },
     benefits: [
       {
@@ -323,22 +375,52 @@ export const klingaiVideoLandings: ModelLanding[] = [
         title: "Фотографы и авторы",
         text: "Оживить кадр для соцсетей: лёгкое движение вместо статичного фото.",
         userMessage:
-          "Добавь движение облакам и лёгкий наезд камеры 📎 landscape.jpg",
-        aiReply: "**Пейзаж ожил** · облака плывут, лёгкий наезд",
+          "Добавь движение облакам, рябь на воде и лёгкий наезд камеры 📎 landscape.jpg",
+        aiReply: "**Пейзаж ожил** · рябь на воде и наезд камеры",
+        sample: {
+          src: "/images/model-landings/kling-3-0-image-to-video/lake-clouds.webp",
+          alt: "Кадр из ролика: горное озеро с сосной на скале под облаками, по воде идут круги",
+          width: 960,
+          height: 960,
+          video: {
+            src: "/videos/model-landings/kling-3-0-image-to-video/lake-clouds.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Магазины и бренды",
         text: "Карточка товара в движении — заметнее в ленте, чем обычное фото.",
         userMessage:
-          "Пусть товар медленно вращается на подставке 📎 product.png",
-        aiReply: "**Товар вращается** · мягкий свет, плавное движение",
+          "Подставка вращается, ваза открывает другую сторону рисунка, блики скользят по глазури 📎 product.png",
+        aiReply: "**Товар вращается** · виден рисунок со всех сторон",
+        sample: {
+          src: "/images/model-landings/kling-3-0-image-to-video/vase-spin.webp",
+          alt: "Кадр из ролика: расписная ваза с рыбами и цветами вращается на подставке",
+          width: 960,
+          height: 960,
+          video: {
+            src: "/videos/model-landings/kling-3-0-image-to-video/vase-spin.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Иллюстраторы",
         text: "Анимация собственных рисунков без покадровой работы.",
         userMessage:
-          "Оживи иллюстрацию: пусть огонь в камине мерцает 📎 art.png",
-        aiReply: "**Иллюстрация ожила** · мерцание огня в камине",
+          "Оживи иллюстрацию: огонь в камине пляшет и мерцает, кот дышит во сне, за окном падает снег 📎 art.png",
+        aiReply: "**Иллюстрация ожила** · огонь в камине и снег за окном",
+        sample: {
+          src: "/images/model-landings/kling-3-0-image-to-video/fireplace-art.webp",
+          alt: "Кадр из ролика: нарисованная комната с горящим камином, спящим в кресле котом и снегом за окном",
+          width: 960,
+          height: 960,
+          video: {
+            src: "/videos/model-landings/kling-3-0-image-to-video/fireplace-art.mp4",
+            type: "video/mp4",
+          },
+        },
       },
     ],
     faq: [
@@ -384,11 +466,21 @@ export const klingaiVideoLandings: ModelLanding[] = [
       "Kling 2.6 (Клинг) в GIPITI — видео с нативным звуком: речь, эффекты и эмбиент за один проход. Без VPN, на русском, оплата российскими картами.",
     heroMedia: {
       userMessage:
-        "Ролик: бариста здоровается и ставит чашку на стойку, слышно кофемашину, 16:9",
+        "Бариста с улыбкой здоровается и ставит чашку капучино на стойку, кофемашина выпускает пар, тёплое кафе, 16:9",
       aiIntro: "Готово — **реплика и звук кофемашины** в одном проходе:",
       aspect: "16:9",
-      resultCaption: "Бариста у стойки · реплика, шум кофемашины",
+      resultCaption: "Бариста за стойкой · чашка капучино",
       resultMeta: "5 секунд · 16:9 · нативный звук",
+      sample: {
+        src: "/images/model-landings/kling-2-6/barista-hello.webp",
+        alt: "Кадр из ролика: бариста за стойкой ставит чашку капучино перед гостем",
+        width: 1280,
+        height: 720,
+        video: {
+          src: "/videos/model-landings/kling-2-6/barista-hello.mp4",
+          type: "video/mp4",
+        },
+      },
     },
     benefits: [
       {
@@ -412,21 +504,53 @@ export const klingaiVideoLandings: ModelLanding[] = [
       {
         title: "Реклама и обучение",
         text: "Ролики с говорящим героем — без актёра, микрофона и студии.",
-        userMessage: "Девушка говорит в камеру: «Мы открылись!» — кафе на фоне",
-        aiReply: "**Ролик** · реплика «Мы открылись!», кафе на фоне",
+        userMessage:
+          "Девушка у входа в своё кафе радостно разводит руками и говорит: «Мы открылись!», вокруг шары и конфетти",
+        aiReply: "**Ролик** · реплика «Мы открылись!», шары и конфетти",
+        sample: {
+          src: "/images/model-landings/kling-2-6/we-are-open.webp",
+          alt: "Кадр из ролика: девушка в фартуке радостно разводит руками у входа в кафе с воздушными шарами",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/kling-2-6/we-are-open.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Соцсети",
         text: "Короткие сценки со звуком, которые работают без субтитров.",
-        userMessage: "Сценка: кот роняет чашку со стола, слышен звон",
-        aiReply: "**Сценка** · падение чашки, звон посуды",
+        userMessage:
+          "Крупный план: кот лапой толкает чашку к краю стола, чашка падает на пол и разбивается, кот смотрит вниз, звон",
+        aiReply: "**Сценка** · падение чашки, звон осколков",
+        sample: {
+          src: "/images/model-landings/kling-2-6/cat-cup.webp",
+          alt: "Кадр из ролика: кот смотрит на разбитую чашку, упавшую со стола",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/kling-2-6/cat-cup.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Игры и анимация",
         text: "Прототипы сцен с озвучкой для питчей и тестов.",
         userMessage:
-          "Рыцарь вынимает меч из ножен, металлический звук, крупный план",
+          "Рыцарь в сияющих доспехах вынимает меч из ножен, крупный план, металлический звук, факелы замка",
         aiReply: "**Сцена** · меч из ножен, металлический звук",
+        sample: {
+          src: "/images/model-landings/kling-2-6/knight-sword.webp",
+          alt: "Кадр из ролика: рыцарь в доспехах вынимает меч в зале с факелами",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/kling-2-6/knight-sword.mp4",
+            type: "video/mp4",
+          },
+        },
       },
     ],
     faq: [
@@ -472,11 +596,21 @@ export const klingaiVideoLandings: ModelLanding[] = [
       "Kling 2.5 Turbo (Клинг) в GIPITI — быстрая и доступная генерация видео по текстовому описанию, 5 или 10 секунд. Без VPN, оплата российскими картами.",
     heroMedia: {
       userMessage:
-        "Быстрый ролик для теста: капучино на столе, лёгкий пар, вид сверху, 1:1",
+        "Капучино с латте-артом на мраморном столе, вид сверху, клубится пар, рука ставит рядом круассан, 1:1",
       aiIntro: "Готово. Если направление верное — повторим в старшей модели:",
       aspect: "1:1",
-      resultCaption: "Капучино сверху · лёгкий пар, мягкий свет",
-      resultMeta: "5 секунд · 1:1 · режим std",
+      resultCaption: "Капучино и круассан · вид сверху, 1:1",
+      resultMeta: "5 секунд · 1:1 · режим pro",
+      sample: {
+        src: "/images/model-landings/kling-2-5-turbo/cappuccino-top.webp",
+        alt: "Кадр из ролика: вид сверху на капучино с латте-артом, рука кладёт рядом круассан",
+        width: 960,
+        height: 960,
+        video: {
+          src: "/videos/model-landings/kling-2-5-turbo/cappuccino-top.mp4",
+          type: "video/mp4",
+        },
+      },
     },
     benefits: [
       {
@@ -497,20 +631,53 @@ export const klingaiVideoLandings: ModelLanding[] = [
       {
         title: "Тесты и черновики",
         text: "Проверить идею сцены до того, как тратить бюджет на старшую модель.",
-        userMessage: "Проверь сцену: дрон летит над полем на закате",
-        aiReply: "**Черновик** · пролёт дрона над полем, закат",
+        userMessage:
+          "Дрон летит низко над полем подсолнухов на закате и поднимается к солнцу",
+        aiReply: "**Черновик** · пролёт над полем подсолнухов",
+        sample: {
+          src: "/images/model-landings/kling-2-5-turbo/sunflower-drone.webp",
+          alt: "Кадр из ролика: поле подсолнухов на закате",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/kling-2-5-turbo/sunflower-drone.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Контент каждый день",
         text: "Много коротких роликов под ленту — без ожидания и лишних затрат.",
-        userMessage: "Пять фоновых роликов с абстрактными градиентами, 9:16",
-        aiReply: "**Ролик 1 из 5** · абстрактный градиент, 9:16",
+        userMessage:
+          "Абстрактный фон: переливающиеся волны неонового градиента плавно перетекают друг в друга, 9:16",
+        aiReply: "**Фон 9:16** · переливы неонового градиента",
+        sample: {
+          src: "/images/model-landings/kling-2-5-turbo/neon-gradient.webp",
+          alt: "Кадр из ролика: переплетающиеся неоновые волны на тёмном фоне",
+          width: 720,
+          height: 1280,
+          video: {
+            src: "/videos/model-landings/kling-2-5-turbo/neon-gradient.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Первое знакомство",
         text: "Попробовать генерацию видео и понять, как формулировать запрос.",
-        userMessage: "Сделай ролик: цветок распускается ускоренной съёмкой",
-        aiReply: "**Ролик** · цветок распускается, таймлапс",
+        userMessage:
+          "Красный пион распускается ускоренной съёмкой на тёмном фоне, на лепестках капли росы",
+        aiReply: "**Ролик** · пион распускается, таймлапс",
+        sample: {
+          src: "/images/model-landings/kling-2-5-turbo/peony-bloom.webp",
+          alt: "Кадр из ролика: красный пион в каплях росы распускается на тёмном фоне",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/kling-2-5-turbo/peony-bloom.mp4",
+            type: "video/mp4",
+          },
+        },
       },
     ],
     faq: [

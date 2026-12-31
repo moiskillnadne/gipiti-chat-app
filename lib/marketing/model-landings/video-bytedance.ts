@@ -125,15 +125,15 @@ export const bytedanceVideoLandings: ModelLanding[] = [
         title: "Блоги и уютный контент",
         text: "Атмосферные вставки с домашними сценами — без съёмок.",
         userMessage:
-          "Рыжий кот дремлет на подоконнике, за окном идёт дождь, капли стекают по стеклу, слышно мурлыканье и шум дождя",
-        aiReply: "**Ролик** · кот дремлет под шум дождя",
+          "Рыжий котёнок на подоконнике ловит лапой капли дождя, поворачивает голову к камере и моргает, за окном огни города",
+        aiReply: "**Ролик** · котёнок ловит капли на стекле",
         sample: {
-          src: "/images/model-landings/seedance-2-6-flash/cat-rainy-window.webp",
-          alt: "Кадр из ролика: рыжий с белым кот дремлет, поджав лапы, на белом подоконнике у окна в пасмурный день",
+          src: "/images/model-landings/seedance-2-6-flash/kitten-rain.webp",
+          alt: "Кадр из ролика: рыжий котёнок на подоконнике трогает лапой стекло, за окном огни вечернего города",
           width: 1280,
           height: 720,
           video: {
-            src: "/videos/model-landings/seedance-2-6-flash/cat-rainy-window.mp4",
+            src: "/videos/model-landings/seedance-2-6-flash/kitten-rain.mp4",
             type: "video/mp4",
           },
         },
@@ -348,11 +348,21 @@ export const bytedanceVideoLandings: ModelLanding[] = [
       "Seedance 2.5 Flash (Сиданс) в GIPITI — более доступная версия Seedance 2.5: ролики 720p со звуком на 5 или 10 секунд по тексту или картинке. Без VPN, оплата картами РФ.",
     heroMedia: {
       userMessage:
-        "Ролик: рыбацкая лодка выходит из тумана на спокойное озеро, плеск воды, рассветный свет, 16:9",
-      aiIntro: "Готово — **плеск воды** и рассветный свет уже в ролике:",
+        "Деревянная рыбацкая лодка выходит из тумана на зеркальное озеро, рябь расходится по воде, золотой рассвет, 16:9",
+      aiIntro: "Готово — **золотой рассвет** на озере, ролик со звуком:",
       aspect: "16:9",
-      resultCaption: "Лодка выходит из тумана · рассвет, плеск воды",
+      resultCaption: "Лодка в тумане · рассвет на озере",
       resultMeta: "5 секунд · 720p · 16:9 · со звуком",
+      sample: {
+        src: "/images/model-landings/seedance-2-5-flash/misty-boat.webp",
+        alt: "Кадр из ролика: деревянная лодка выходит из тумана на озеро в рассветном свете",
+        width: 1280,
+        height: 720,
+        video: {
+          src: "/videos/model-landings/seedance-2-5-flash/misty-boat.mp4",
+          type: "video/mp4",
+        },
+      },
     },
     benefits: [
       {
@@ -382,21 +392,51 @@ export const bytedanceVideoLandings: ModelLanding[] = [
         text: "Короткие предметные ролики для карточки или рекламы: движение камеры и звук без съёмки.",
         userMessage:
           "Чашка чая на подоконнике, поднимается пар, за окном моросит дождь, камера медленно приближается",
-        aiReply: "**Ролик** · пар над чашкой, дождь за окном",
+        aiReply: "**Ролик** · чашка у окна, дождь за стеклом",
+        sample: {
+          src: "/images/model-landings/seedance-2-5-flash/tea-window.webp",
+          alt: "Кадр из ролика: белая чашка на подоконнике, за мокрым стеклом город",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/seedance-2-5-flash/tea-window.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Соцсети и Reels",
         text: "Вертикальные клипы под ленту — проверьте идею за пару запросов.",
         userMessage:
-          "Кондитер посыпает пудрой свежий круассан, замедленная съёмка, вертикальный кадр 9:16",
+          "Кондитер посыпает сахарной пудрой свежий круассан, замедленная съёмка, пудра искрится в луче света, 9:16",
         aiReply: "**Вертикальный ролик** · пудра на круассане, 9:16",
+        sample: {
+          src: "/images/model-landings/seedance-2-5-flash/sugar-croissant.webp",
+          alt: "Кадр из ролика: сахарная пудра сыплется на свежий круассан",
+          width: 720,
+          height: 1280,
+          video: {
+            src: "/videos/model-landings/seedance-2-5-flash/sugar-croissant.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Оживление иллюстраций",
         text: "Превратите одну картинку в короткую сцену: движение, атмосфера и звук.",
         userMessage:
-          "Оживи эту иллюстрацию: лисёнок крадётся по осеннему лесу, шуршат листья 📎 fox.png",
+          "Оживи эту иллюстрацию: лисёнок крадётся по осеннему лесу, листья кружатся и шуршат 📎 fox.png",
         aiReply: "**Кадр ожил** · лисёнок в осеннем лесу",
+        sample: {
+          src: "/images/model-landings/seedance-2-5-flash/fox-leaves.webp",
+          alt: "Кадр из ролика: нарисованный лисёнок крадётся по осеннему лесу",
+          width: 960,
+          height: 960,
+          video: {
+            src: "/videos/model-landings/seedance-2-5-flash/fox-leaves.mp4",
+            type: "video/mp4",
+          },
+        },
       },
     ],
     faq: [
@@ -461,11 +501,21 @@ export const bytedanceVideoLandings: ModelLanding[] = [
       "Seedance 2.5 (Сиданс) в GIPITI — предыдущая видеомодель ByteDance: ролики со звуком по тексту или из картинки, точный контроль сцены. Без VPN, оплата картами РФ.",
     heroMedia: {
       userMessage:
-        "Ролик: бариста готовит кофе, пар над чашкой, тёплый свет, 16:9",
+        "Бариста наливает молоко и рисует латте-арт, пар над чашкой, тёплый свет кофейни, 16:9",
       aiIntro: "Готово — **тёплый свет** и пар над чашкой:",
       aspect: "16:9",
-      resultCaption: "Бариста готовит кофе · пар, тёплый свет",
+      resultCaption: "Латте-арт крупным планом · тёплый свет",
       resultMeta: "5 секунд · 16:9 · со звуком",
+      sample: {
+        src: "/images/model-landings/seedance-2-5/latte-art.webp",
+        alt: "Кадр из ролика: бариста наливает молоко в чашку и рисует латте-арт",
+        width: 1280,
+        height: 720,
+        video: {
+          src: "/videos/model-landings/seedance-2-5/latte-art.mp4",
+          type: "video/mp4",
+        },
+      },
     },
     benefits: [
       {
@@ -482,20 +532,53 @@ export const bytedanceVideoLandings: ModelLanding[] = [
       {
         title: "Реклама и товары",
         text: "Продуктовые ролики с понятным сюжетом: распаковка, демонстрация, финальный кадр.",
-        userMessage: "Часы на столе, камера медленно приближается, мягкий свет",
-        aiReply: "**Ролик** · наезд камеры на часы, мягкий свет",
+        userMessage:
+          "Наручные часы без надписей на тёмном камне, камера медленно приближается, свет скользит по металлу и стеклу",
+        aiReply: "**Ролик** · наезд камеры на часы, скользящий свет",
+        sample: {
+          src: "/images/model-landings/seedance-2-5/watch-stone.webp",
+          alt: "Кадр из ролика: металлические наручные часы на тёмном камне крупным планом",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/seedance-2-5/watch-stone.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Соцсети и блоги",
         text: "Вертикальные ролики под сторис и клипы — сразу в нужном формате.",
-        userMessage: "Городская улица под дождём, неон, вертикальный кадр 9:16",
+        userMessage:
+          "Городская улица под дождём ночью, неоновые отражения, прохожий с прозрачным зонтом, 9:16",
         aiReply: "**Вертикальный ролик** · дождь и неон, 9:16",
+        sample: {
+          src: "/images/model-landings/seedance-2-5/neon-umbrella.webp",
+          alt: "Кадр из ролика: прохожий с прозрачным зонтом на ночной улице с неоновыми отражениями",
+          width: 720,
+          height: 1280,
+          video: {
+            src: "/videos/model-landings/seedance-2-5/neon-umbrella.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Авторы контента",
         text: "Оживить готовый кадр: добавить движение, атмосферу и звук.",
-        userMessage: "Оживи это фото: пусть волны набегают на берег 📎 sea.jpg",
+        userMessage:
+          "Оживи это фото: пусть волны набегают на берег и пена растекается по песку 📎 sea.jpg",
         aiReply: "**Кадр ожил** · волны набегают на берег",
+        sample: {
+          src: "/images/model-landings/seedance-2-5/sea-foam.webp",
+          alt: "Кадр из ролика: волна набегает пеной на песчаный берег бирюзового моря",
+          width: 960,
+          height: 960,
+          video: {
+            src: "/videos/model-landings/seedance-2-5/sea-foam.mp4",
+            type: "video/mp4",
+          },
+        },
       },
     ],
     faq: [
@@ -552,11 +635,21 @@ export const bytedanceVideoLandings: ModelLanding[] = [
       "Seedance 2.0 (Сиданс) в GIPITI — генерация видео со звуком по тексту или из изображения, реалистичная физика движения. Без VPN, на русском, оплата российскими картами.",
     heroMedia: {
       userMessage:
-        "Ролик: мяч падает на воду и поднимает брызги, замедленная съёмка, 16:9",
+        "Яркий мяч падает на воду и поднимает корону брызг, замедленная съёмка, солнечный бассейн, 16:9",
       aiIntro: "Готово — **замедленная съёмка** с брызгами:",
       aspect: "16:9",
-      resultCaption: "Мяч падает в воду · брызги, замедленная съёмка",
+      resultCaption: "Мяч и брызги · замедленная съёмка",
       resultMeta: "5 секунд · 16:9 · со звуком",
+      sample: {
+        src: "/images/model-landings/seedance-2-0/ball-splash.webp",
+        alt: "Кадр из ролика: жёлтый мяч падает в бассейн и поднимает корону брызг",
+        width: 1280,
+        height: 720,
+        video: {
+          src: "/videos/model-landings/seedance-2-0/ball-splash.mp4",
+          type: "video/mp4",
+        },
+      },
     },
     benefits: [
       {
@@ -573,21 +666,53 @@ export const bytedanceVideoLandings: ModelLanding[] = [
       {
         title: "Реклама и товары",
         text: "Динамичные ролики с предметами: разлив, всплеск, падение, распаковка.",
-        userMessage: "Молоко льётся в стакан крупным планом, замедленно",
-        aiReply: "**Ролик** · молоко льётся крупным планом, слоу-мо",
+        userMessage:
+          "Молоко льётся в стакан крупным планом, всплеск, замедленная съёмка, голубой фон",
+        aiReply: "**Ролик** · молоко крупным планом, слоу-мо",
+        sample: {
+          src: "/images/model-landings/seedance-2-0/milk-pour.webp",
+          alt: "Кадр из ролика: молоко льётся в стакан с короной брызг на голубом фоне",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/seedance-2-0/milk-pour.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Спорт и активности",
         text: "Сцены с движением, где важна достоверная механика тела и предметов.",
-        userMessage: "Бегун стартует с колодок, камера сбоку, утро",
+        userMessage:
+          "Спринтер стартует с колодок на красной беговой дорожке стадиона, камера сбоку, утреннее солнце",
         aiReply: "**Сцена** · старт с колодок, камера сбоку",
+        sample: {
+          src: "/images/model-landings/seedance-2-0/sprint-start.webp",
+          alt: "Кадр из ролика: спринтер стартует с колодок на красной дорожке стадиона",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/seedance-2-0/sprint-start.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Авторы контента",
         text: "Оживить готовый кадр или собрать ролик под ленту — из текста или картинки.",
         userMessage:
-          "Оживи это фото: пусть листья кружатся на ветру 📎 park.jpg",
+          "Оживи это фото: пусть листья кружатся на ветру, ветви качаются 📎 park.jpg",
         aiReply: "**Кадр ожил** · листья кружатся на ветру",
+        sample: {
+          src: "/images/model-landings/seedance-2-0/autumn-alley.webp",
+          alt: "Кадр из ролика: жёлтые листья кружатся на осенней аллее со скамейкой",
+          width: 960,
+          height: 960,
+          video: {
+            src: "/videos/model-landings/seedance-2-0/autumn-alley.mp4",
+            type: "video/mp4",
+          },
+        },
       },
     ],
     faq: [
@@ -633,11 +758,22 @@ export const bytedanceVideoLandings: ModelLanding[] = [
     metaDescription:
       "Seedance 2.0 Fast (Сиданс) в GIPITI — быстрая и недорогая генерация видео по тексту или из изображения. Без VPN, на русском, оплата российскими картами.",
     heroMedia: {
-      userMessage: "Проверь идею: бумажный самолётик летит через офис, 9:16",
+      userMessage:
+        "Бумажный самолётик летит через светлый офис, камера летит следом, люди оборачиваются, 9:16",
       aiIntro: "Черновик готов — если нравится, повторим в обычной версии:",
       aspect: "9:16",
-      resultCaption: "Бумажный самолётик в офисе · вертикальный кадр",
+      resultCaption: "Самолётик летит через офис · 9:16",
       resultMeta: "5 секунд · 9:16",
+      sample: {
+        src: "/images/model-landings/seedance-2-0-fast/paper-plane.webp",
+        alt: "Кадр из ролика: бумажный самолётик летит через светлый офис",
+        width: 720,
+        height: 1280,
+        video: {
+          src: "/videos/model-landings/seedance-2-0-fast/paper-plane.mp4",
+          type: "video/mp4",
+        },
+      },
     },
     benefits: [
       {
@@ -654,20 +790,53 @@ export const bytedanceVideoLandings: ModelLanding[] = [
       {
         title: "Черновики и тесты",
         text: "Проверить сцену и ракурс, прежде чем запускать старшую модель.",
-        userMessage: "Черновик: дрон облетает башню, вечер",
-        aiReply: "**Черновик** · облёт башни, вечерний свет",
+        userMessage:
+          "Дрон облетает старинную башню на закате, вокруг кружат птицы",
+        aiReply: "**Черновик** · облёт башни на закате",
+        sample: {
+          src: "/images/model-landings/seedance-2-0-fast/tower-orbit.webp",
+          alt: "Кадр из ролика: старинная башня на фоне закатного неба, вокруг летают птицы",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/seedance-2-0-fast/tower-orbit.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Соцсети каждый день",
         text: "Поток коротких роликов под ленту без заметных затрат.",
-        userMessage: "Три вертикальных ролика с городскими видами, 9:16",
-        aiReply: "**Ролик 1 из 3** · городской вид, 9:16",
+        userMessage:
+          "Город с высоты на рассвете: крыши, туман и первые лучи солнца, камера плавно поднимается, 9:16",
+        aiReply: "**Ролик 9:16** · крыши в тумане на рассвете",
+        sample: {
+          src: "/images/model-landings/seedance-2-0-fast/roofs-sunrise.webp",
+          alt: "Кадр из ролика: городские крыши в тумане на рассвете с высоты",
+          width: 720,
+          height: 1280,
+          video: {
+            src: "/videos/model-landings/seedance-2-0-fast/roofs-sunrise.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Первое знакомство",
         text: "Понять, как формулировать запрос к видеомодели, — на недорогих попытках.",
-        userMessage: "Сделай ролик: свеча горит в тёмной комнате",
+        userMessage:
+          "Свеча горит в тёмной комнате, пламя колышется, тёплые блики на старых книгах",
         aiReply: "**Ролик** · пламя свечи в темноте",
+        sample: {
+          src: "/images/model-landings/seedance-2-0-fast/candle-books.webp",
+          alt: "Кадр из ролика: горящая свеча и старинная книга в тёмной комнате",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/seedance-2-0-fast/candle-books.mp4",
+            type: "video/mp4",
+          },
+        },
       },
     ],
     faq: [

@@ -166,7 +166,7 @@ export const bflVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: FLUX_VIDEO_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "flux-3-video",
     name: "Flux 3 Video",
     vendor: "Black Forest Labs",
@@ -181,11 +181,21 @@ export const bflVideoLandings: ModelLanding[] = [
       "Flux 3 Video в GIPITI — генерация видео со звуком по тексту или из изображения от Black Forest Labs. Без VPN, на русском, оплата российскими картами.",
     heroMedia: {
       userMessage:
-        "Ролик: поезд идёт вдоль горного озера на рассвете, вид сбоку, 21:9",
+        "Длинный красный поезд быстро проносится слева направо вдоль бирюзового горного озера на рассвете, камера летит рядом, отражение в воде, 21:9",
       aiIntro: "Готово — **широкий кадр** на рассвете:",
       aspect: "16:9",
-      resultCaption: "Поезд вдоль горного озера · рассвет, вид сбоку",
+      resultCaption: "Поезд у горного озера · рассвет, 21:9",
       resultMeta: "5 секунд · 21:9 · со звуком",
+      sample: {
+        src: "/images/model-landings/flux-3-video/lake-train.webp",
+        alt: "Кадр из ролика: красный поезд мчится вдоль бирюзового горного озера на рассвете",
+        width: 1280,
+        height: 540,
+        video: {
+          src: "/videos/model-landings/flux-3-video/lake-train.mp4",
+          type: "video/mp4",
+        },
+      },
     },
     benefits: [
       {
@@ -211,21 +221,52 @@ export const bflVideoLandings: ModelLanding[] = [
         title: "Дизайнеры и арт-директора",
         text: "Атмосферные ролики с продуманным светом — для презентаций и мудбордов.",
         userMessage:
-          "Дым медленно поднимается над чашкой в тёмной комнате, луч света сбоку",
+          "Густой дым медленно поднимается над чашкой в тёмной комнате, боковой луч света, клубы закручиваются",
         aiReply: "**Сцена** · дым в луче света, тёмная комната",
+        sample: {
+          src: "/images/model-landings/flux-3-video/smoke-beam.webp",
+          alt: "Кадр из ролика: дым поднимается над белой чашкой в тёмной комнате",
+          width: 1280,
+          height: 704,
+          video: {
+            src: "/videos/model-landings/flux-3-video/smoke-beam.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Бренды и реклама",
         text: "Короткие имиджевые ролики без съёмочной группы и монтажа.",
-        userMessage: "Капля падает в воду крупным планом, замедленно, 16:9",
-        aiReply: "**Ролик** · капля в воде, слоу-мо",
+        userMessage:
+          "Крупная капля падает в воду, замедленная съёмка, корона брызг, цветной контровой свет, 16:9",
+        aiReply: "**Ролик** · корона брызг, слоу-мо",
+        sample: {
+          src: "/images/model-landings/flux-3-video/drop-crown.webp",
+          alt: "Кадр из ролика: корона брызг от капли на воде в синем и пурпурном свете",
+          width: 1280,
+          height: 704,
+          video: {
+            src: "/videos/model-landings/flux-3-video/drop-crown.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Авторы контента",
         text: "Оживить готовый кадр: движение, атмосфера и звук поверх вашей картинки.",
         userMessage:
-          "Оживи этот кадр: пусть туман плывёт между деревьями 📎 forest.jpg",
-        aiReply: "**Кадр ожил** · туман плывёт между деревьями",
+          "Оживи этот кадр: клубы тумана плывут между деревьями, взлетает стая птиц, камера идёт по тропе 📎 forest.jpg",
+        aiReply: "**Кадр ожил** · туман, лучи и стая птиц",
+        sample: {
+          src: "/images/model-landings/flux-3-video/misty-forest.webp",
+          alt: "Кадр из ролика: сосновый лес на рассвете, между стволами плывёт туман",
+          width: 960,
+          height: 960,
+          video: {
+            src: "/videos/model-landings/flux-3-video/misty-forest.mp4",
+            type: "video/mp4",
+          },
+        },
       },
     ],
     faq: [

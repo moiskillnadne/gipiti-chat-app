@@ -40,11 +40,21 @@ export const xaiVideoLandings: ModelLanding[] = [
       "Grok Imagine Video Lite (Грок) в GIPITI — лёгкая и более доступная версия видеомодели xAI: ролики со звуком на 4, 8 или 12 секунд по тексту или картинке. Без VPN, оплата картами РФ.",
     heroMedia: {
       userMessage:
-        "Ролик: рыжий кот осторожно идёт по заснеженной крыше, падают хлопья снега, мягкий вечерний свет, 16:9",
-      aiIntro: "Готово — **скрип снега** и тихий ветер уже в ролике:",
+        "Рыжий кот осторожно идёт по заснеженной крыше, крупные хлопья снега, тёплый свет окон вечернего города, 16:9",
+      aiIntro: "Готово — **снегопад над крышей**, ролик со звуком:",
       aspect: "16:9",
-      resultCaption: "Кот на заснеженной крыше · вечерний свет",
-      resultMeta: "8 секунд · 480p · 16:9 · со звуком",
+      resultCaption: "Кот на крыше · хлопья снега, вечерний свет",
+      resultMeta: "8 секунд · 720p · 16:9 · со звуком",
+      sample: {
+        src: "/images/model-landings/grok-imagine-video-lite/roof-cat.webp",
+        alt: "Кадр из ролика: рыжий кот идёт по заснеженной крыше, вдали освещённые окна",
+        width: 1280,
+        height: 720,
+        video: {
+          src: "/videos/model-landings/grok-imagine-video-lite/roof-cat.mp4",
+          type: "video/mp4",
+        },
+      },
     },
     benefits: [
       {
@@ -73,15 +83,35 @@ export const xaiVideoLandings: ModelLanding[] = [
         title: "Тест идей для клипов",
         text: "Быстро посмотреть, как сцена выглядит и звучит, прежде чем делать финальную версию.",
         userMessage:
-          "Чайка летит над маяком на закате, слышны ветер и шум волн, 16:9",
+          "Чайка летит над маяком на огненном закате, волны разбиваются о скалы, слышны ветер и прибой, 16:9",
         aiReply: "**Пробный ролик** · чайка над маяком",
+        sample: {
+          src: "/images/model-landings/grok-imagine-video-lite/seagull.webp",
+          alt: "Кадр из ролика: чайка летит над маяком на фоне огненного заката и прибоя",
+          width: 1280,
+          height: 720,
+          video: {
+            src: "/videos/model-landings/grok-imagine-video-lite/seagull.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Вертикальные клипы",
         text: "Короткие ролики под сторис и ленты в формате 9:16, с музыкой под настроение.",
         userMessage:
-          "Капли дождя стекают по окну кофейни, внутри тёплый свет, негромкие звуки кофейни, вертикальный кадр 9:16",
+          "Капли дождя стекают по окну кофейни, внутри тёплый свет гирлянд и чашка с паром, вертикальный кадр, без надписей",
         aiReply: "**Вертикальный ролик** · дождь за окном кофейни",
+        sample: {
+          src: "/images/model-landings/grok-imagine-video-lite/cafe-drops.webp",
+          alt: "Кадр из ролика: окно кофейни в каплях дождя, гирлянды и чашка с паром",
+          width: 720,
+          height: 1280,
+          video: {
+            src: "/videos/model-landings/grok-imagine-video-lite/cafe-drops.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Оживление картинок",
@@ -89,6 +119,16 @@ export const xaiVideoLandings: ModelLanding[] = [
         userMessage:
           "Оживи эту открытку: падает снег, на ёлке мигают гирлянды, слышен тихий звон 📎 card.jpg",
         aiReply: "**Открытка ожила** · снег и огоньки гирлянд",
+        sample: {
+          src: "/images/model-landings/grok-imagine-video-lite/fir-card.webp",
+          alt: "Кадр из ролика: открытка с украшенной ёлкой и заснеженным домиком, мигают огни",
+          width: 960,
+          height: 960,
+          video: {
+            src: "/videos/model-landings/grok-imagine-video-lite/fir-card.mp4",
+            type: "video/mp4",
+          },
+        },
       },
     ],
     faq: [
@@ -147,11 +187,21 @@ export const xaiVideoLandings: ModelLanding[] = [
       "Grok Imagine Video 1.5 (Грок) в GIPITI — оживление картинки в ролик со звуком до 12 секунд, семь форматов кадра. Без VPN, на русском, оплата картами РФ.",
     heroMedia: {
       userMessage:
-        "Оживи этот кадр: музыкант играет на саксофоне под дождём, неоновые вывески, 16:9 📎 sax.jpg",
+        "Оживи этот кадр: музыкант играет на саксофоне, льёт дождь, неоновые вывески мигают и отражаются в лужах 📎 sax.jpg",
       aiIntro: "Готово — **саксофон и шум дождя** уже в ролике:",
-      aspect: "16:9",
-      resultCaption: "Саксофонист под дождём · неон, ночная улица",
-      resultMeta: "8 секунд · 720p · 16:9 · со звуком",
+      aspect: "1:1",
+      resultCaption: "Саксофонист под дождём · неон и отражения",
+      resultMeta: "8 секунд · 720p · 1:1 · со звуком",
+      sample: {
+        src: "/images/model-landings/grok-imagine-video/sax-rain.webp",
+        alt: "Кадр из ролика: саксофонист под дождём на улице с неоновыми вывесками",
+        width: 960,
+        height: 960,
+        video: {
+          src: "/videos/model-landings/grok-imagine-video/sax-rain.mp4",
+          type: "video/mp4",
+        },
+      },
     },
     benefits: [
       {
@@ -180,22 +230,52 @@ export const xaiVideoLandings: ModelLanding[] = [
         title: "Соцсети и мемы",
         text: "Короткие ролики под ленту и Reels, когда шутка актуальна прямо сейчас.",
         userMessage:
-          "Оживи фото: кот-астронавт машет лапой с Луны, ретро-съёмка, 9:16 📎 cat.jpg",
-        aiReply: "**Ролик 9:16** · кот-астронавт машет с Луны",
+          "Оживи фото: кот-астронавт машет лапой с Луны, ретро-съёмка 📎 cat.jpg",
+        aiReply: "**Ролик 1:1** · кот-астронавт машет с Луны",
+        sample: {
+          src: "/images/model-landings/grok-imagine-video/moon-cat.webp",
+          alt: "Чёрно-белый кадр из ролика: кот в скафандре машет лапой на Луне, в небе Земля",
+          width: 960,
+          height: 960,
+          video: {
+            src: "/videos/model-landings/grok-imagine-video/moon-cat.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Говорящие персонажи",
         text: "Короткая реплика героя в кадре — голос и движение губ совпадают без ручного монтажа.",
         userMessage:
-          "Оживи портрет: мастер говорит в камеру «Сегодня сделаем табурет» 📎 master.jpg",
-        aiReply: "**Реплика в кадре** · голос и губы синхронны",
+          "Оживи портрет: мастер говорит в камеру «Сегодня сделаем табурет», жестикулирует и улыбается 📎 master.jpg",
+        aiReply: "**Реплика в кадре** · мастер говорит в камеру",
+        sample: {
+          src: "/images/model-landings/grok-imagine-video/carpenter.webp",
+          alt: "Кадр из ролика: пожилой столяр в фартуке жестикулирует в светлой мастерской",
+          width: 960,
+          height: 960,
+          video: {
+            src: "/videos/model-landings/grok-imagine-video/carpenter.mp4",
+            type: "video/mp4",
+          },
+        },
       },
       {
         title: "Оживление фото",
         text: "Превратить готовый кадр — товар, иллюстрацию, архивное фото — в живую сцену.",
         userMessage:
           "Оживи этот кадр: пусть ветер качает занавески и шумит листва 📎 room.jpg",
-        aiReply: "**Кадр ожил** · занавески и шум листвы",
+        aiReply: "**Кадр ожил** · занавеска на ветру",
+        sample: {
+          src: "/images/model-landings/grok-imagine-video/curtains.webp",
+          alt: "Кадр из ролика: белая занавеска развевается у открытой двери в солнечной комнате",
+          width: 960,
+          height: 960,
+          video: {
+            src: "/videos/model-landings/grok-imagine-video/curtains.mp4",
+            type: "video/mp4",
+          },
+        },
       },
     ],
     faq: [
