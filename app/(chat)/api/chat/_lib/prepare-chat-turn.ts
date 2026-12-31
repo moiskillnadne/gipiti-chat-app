@@ -348,7 +348,11 @@ export async function prepareChatTurn(
     after(async () => {
       try {
         const aiTitle = await generateTitleFromUserMessage({ message });
-        await updateChatTitle({ chatId: id, title: aiTitle });
+        await updateChatTitle({
+          chatId: id,
+          title: aiTitle,
+          placeholderTitle: newChat.title,
+        });
       } catch (error) {
         console.error("Background title generation failed:", error);
       }
