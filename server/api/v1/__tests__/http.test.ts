@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { chatModels, DEFAULT_CHAT_MODEL } from "@/lib/ai/models";
 import { createHandler } from "@/server/api/_kit/create-handler";
@@ -7,6 +7,7 @@ import { v1Router } from "@/server/api/v1/router";
 import type { Subscription, User, UserSubscription } from "@/server/db/schema";
 import { isSignupEnabled } from "@/server/flags";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
+import { getAvailableExternalProviders } from "@/server/modules/auth/external/configuration";
 import { resolveBearerSession } from "@/server/modules/auth/sessions";
 import { getBalance } from "@/server/modules/billing/balance";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
@@ -26,6 +27,9 @@ vi.mock("@/server/modules/email/send-api-key-created", () => ({
 }));
 vi.mock("@/server/flags", () => ({
   isSignupEnabled: vi.fn(),
+}));
+vi.mock("@/server/modules/auth/external/configuration", () => ({
+  getAvailableExternalProviders: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("@/server/modules/auth/cookie-session", () => ({
   getCookieSessionUserId: vi.fn(),
@@ -301,6 +305,47 @@ describe("the v1 handler", () => {
   });
 });
 
+describe("an outdated app", () => {
+  const OUTDATED = {
+    "x-client-platform": "ios",
+    "x-client-version": "1.0.0",
+  };
+
+  beforeEach(() => {
+    vi.stubEnv("APP_IOS_MIN_SUPPORTED_VERSION", "2.0.0");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each(["/models", "/me"])(
+    "gets 426 from %s before anyone is identified",
+    async (path) => {
+      // Arrange
+      signIn();
+
+      // Act
+      const response = await call(path, { headers: OUTDATED });
+
+      // Assert
+      expect(response.status).toBe(426);
+      expect((await response.json()).data.reason).toBe("client_too_old");
+      expect(response.headers.get("x-request-id")).toBeTruthy();
+      expect(getCookieSession).not.toHaveBeenCalled();
+      expect(getUserById).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["/config", "/openapi.json"])("still reads %s", async (path) => {
+    // Act
+    const response = await call(path, { headers: OUTDATED });
+
+    // Assert
+    expect(response.status).toBe(200);
+  });
+});
+
 describe("GET /config", () => {
   it("returns the billing settings as money in minor units, without a session", async () => {
     // Act
@@ -331,6 +376,21 @@ describe("GET /config", () => {
     });
   });
 
+  it("lists the sign-in services and the app versions that are set", async () => {
+    // Arrange
+    vi.mocked(getAvailableExternalProviders).mockResolvedValueOnce(["yandex"]);
+    vi.stubEnv("APP_ANDROID_LATEST_VERSION", "1.2.0");
+
+    // Act
+    const body = await (await call("/config")).json();
+    vi.unstubAllEnvs();
+
+    // Assert
+    expect(body.features.signInServices).toEqual(["yandex"]);
+    expect(body.clients.android.latestVersion).toBe("1.2.0");
+    expect(body.media.readFront).toBeNull();
+  });
+
   it.each([true, false])("reports the signup flag as %s", async (flag) => {
     // Arrange
     vi.mocked(isSignupEnabled).mockResolvedValue(flag);
@@ -339,7 +399,7 @@ describe("GET /config", () => {
     const body = await (await call("/config")).json();
 
     // Assert
-    expect(body.features).toEqual({ signup: flag });
+    expect(body.features).toEqual({ signup: flag, signInServices: [] });
   });
 });
 
@@ -382,22 +442,30 @@ describe("GET /models", () => {
     expect(sentTexts.every((text) => text.length > 0)).toBe(true);
   });
 
-  it("exposes only the five public fields of a model", async () => {
+  it("exposes only the public fields of a model", async () => {
     // Act
     const body = await (await call("/models")).json();
 
-    // Assert: no provider options, thinking or generation configs.
+    // Assert: no provider options, gateway ids, raw configs or prices.
     for (const item of body.items) {
       expect(Object.keys(item).sort()).toEqual([
         "capabilities",
         "description",
         "id",
+        "maxSourceImages",
+        "mediaSettings",
         "name",
+        "priceLevel",
         "provider",
+        "speedLevel",
+        "successorId",
+        "thinking",
+        "videoImageInput",
       ]);
       expect(Object.keys(item.capabilities).sort()).toEqual([
         "attachments",
         "imageGeneration",
+        "pdfInput",
         "reasoning",
         "toolCalling",
         "videoGeneration",
