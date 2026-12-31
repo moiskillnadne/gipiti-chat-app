@@ -1,5 +1,5 @@
 ---
-status: in progress
+status: done
 ---
 
 # Remove the location and other personal metadata from attached photos
@@ -64,3 +64,19 @@ One PR: code and tests, `review`, a check in the running app, then the owner's y
 ## Verification
 
 `pnpm check`; the same attach scenario as in the proof, with the stored file read by `exiftool`.
+
+## Known limits
+
+- Rare formats named `.jpg` (PSD, JPEG XL, camera RAW that does not start as TIFF) are not recognised
+  and go out as they are. Refusing every unknown file would also refuse ones that work today, such as a
+  GIF named `.jpg`. A HEIC named `.txt` is stored as text, as before.
+- The read of a file has no time limit of its own: a cloud file that never arrives stays "uploading".
+- Metadata inside PDF, DOCX and PPTX files (a photo in a document) is not touched.
+- An iPhone HDR photo sent as picked loses its HDR layer, which is a second picture after the first.
+- Pictures stored before the change keep what they had.
+
+## Checked
+
+In the local app on 2026-12-31, stored files read with `exiftool`: a JPEG and a PNG with GPS lost it and
+kept the rotation and the P3 profile, and Chromium and WebKit draw them as before. A HEIC renamed to
+`.jpg` is refused with a message in Chromium (415, no bytes sent) and converted in WebKit.

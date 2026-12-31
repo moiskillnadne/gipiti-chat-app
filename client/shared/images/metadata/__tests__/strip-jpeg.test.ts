@@ -101,11 +101,12 @@ describe("stripJpeg", () => {
   });
 
   it("keeps the whole scan when a stuffed byte is damaged", () => {
-    // Arrange: a scan with `FF 00` turned into the reserved `FF 45`
+    // Arrange: `FF 00` turned into the reserved `FF 45`; read as a segment, it
+    // would be two bytes long and what follows would be dropped as junk
     const picture = restartJpeg();
     const damaged = Buffer.concat([
       picture.subarray(0, -2),
-      Buffer.from([0xff, 0x45, 0x12, 0xff, 0xd3, 0x43, 0xff, 0xd9]),
+      Buffer.from([0xff, 0x45, 0x00, 0x02, 0x12, 0xff, 0xd3, 0x43, 0xff, 0xd9]),
     ]);
 
     // Act
