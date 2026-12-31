@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/server/env", () => mocks.env);
 vi.mock("@/server/integrations/indexnow/client", () => ({
+  INDEXNOW_KEY_PENDING_STATUS: 202,
   submitToIndexNow: mocks.submit,
 }));
 
@@ -22,13 +23,24 @@ describe("selectRecentlyModifiedUrls", () => {
     const urls = selectRecentlyModifiedUrls(
       [
         { url: "today", lastModified: new Date("2026-12-31") },
-        { url: "in-window", lastModified: "2026-12-29" },
-        { url: "too-old", lastModified: "2026-12-28" },
+        { url: "last-day", lastModified: "2026-12-28" },
+        { url: "too-old", lastModified: "2026-12-27" },
       ],
       NOW
     );
 
-    expect(urls).toEqual(["today", "in-window"]);
+    expect(urls).toEqual(["today", "last-day"]);
+  });
+
+  it("counts calendar days, so the hour of the run does not matter", () => {
+    const pages = [{ url: "page", lastModified: "2026-12-28" }];
+
+    expect(
+      selectRecentlyModifiedUrls(pages, new Date("2026-12-31T23:59:59Z"))
+    ).toEqual(["page"]);
+    expect(
+      selectRecentlyModifiedUrls(pages, new Date("2027-01-01T00:00:00Z"))
+    ).toEqual([]);
   });
 
   it("skips a page without a date and one dated ahead", () => {
@@ -44,7 +56,8 @@ describe("selectRecentlyModifiedUrls", () => {
 describe("submitRecentPages", () => {
   beforeEach(() => {
     mocks.env.isProductionDeployment = true;
-    mocks.submit.mockReset().mockResolvedValue(undefined);
+    mocks.submit.mockReset().mockResolvedValue(200);
+    vi.spyOn(console, "log").mockReturnValue(undefined);
   });
 
   it("submits the changed pages", async () => {
@@ -55,6 +68,21 @@ describe("submitRecentPages", () => {
 
     expect(mocks.submit).toHaveBeenCalledWith(["fresh"]);
     expect(run).toEqual({ outcome: "submitted", submittedCount: 1 });
+  });
+
+  it("tells apart an answer that leaves the key unchecked, and logs it", async () => {
+    mocks.submit.mockResolvedValue(202);
+
+    const run = await submitRecentPages(
+      [{ url: "fresh", lastModified: "2026-12-30" }],
+      NOW
+    );
+
+    expect(run).toEqual({ outcome: "key_pending", submittedCount: 1 });
+    expect(console.log).toHaveBeenCalledWith("[indexnow] accepted", {
+      status: 202,
+      submittedCount: 1,
+    });
   });
 
   it("makes no request when nothing changed", async () => {

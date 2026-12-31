@@ -10,8 +10,10 @@ const INDEXNOW_ENDPOINT = "https://yandex.com/indexnow";
 const INDEXNOW_HOST = "gipiti.ru";
 const INDEXNOW_TIMEOUT_MS = 10_000;
 
-/** 202: received, the key is still being checked (the first submissions). */
-const ACCEPTED_STATUSES: readonly number[] = [200, 202];
+/** Received, but Yandex has not checked the key yet. */
+export const INDEXNOW_KEY_PENDING_STATUS = 202;
+
+const ACCEPTED_STATUSES: readonly number[] = [200, INDEXNOW_KEY_PENDING_STATUS];
 
 export class IndexNowRejectedError extends Error {
   readonly status: number;
@@ -25,11 +27,12 @@ export class IndexNowRejectedError extends Error {
 
 /**
  * Tells Yandex that these pages of the site are new or changed. One request
- * takes up to 10 000 addresses, far above what the site has.
+ * takes up to 10 000 addresses, far above what the site has. Returns the status
+ * of an accepted request: 200, or 202 while the key is unchecked.
  */
 export const submitToIndexNow = async (
   urls: readonly string[]
-): Promise<void> => {
+): Promise<number> => {
   const status = await fetchWithDeadline({
     url: INDEXNOW_ENDPOINT,
     init: {
@@ -49,4 +52,6 @@ export const submitToIndexNow = async (
   if (!ACCEPTED_STATUSES.includes(status)) {
     throw new IndexNowRejectedError(status);
   }
+
+  return status;
 };

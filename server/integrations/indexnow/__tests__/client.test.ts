@@ -33,10 +33,10 @@ describe("submitToIndexNow", () => {
     });
   });
 
-  it("accepts 202, the answer while the key is being checked", async () => {
-    stubAnswer(202);
+  it.each([200, 202])("returns the accepted status %i", async (status) => {
+    stubAnswer(status);
 
-    await expect(submitToIndexNow(["a"])).resolves.toBeUndefined();
+    await expect(submitToIndexNow(["a"])).resolves.toBe(status);
   });
 
   it.each([400, 403, 422, 429, 500])("throws on %i", async (status) => {

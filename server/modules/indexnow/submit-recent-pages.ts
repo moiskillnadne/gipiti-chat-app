@@ -1,5 +1,8 @@
 import { isProductionDeployment } from "@/server/env";
-import { submitToIndexNow } from "@/server/integrations/indexnow/client";
+import {
+  INDEXNOW_KEY_PENDING_STATUS,
+  submitToIndexNow,
+} from "@/server/integrations/indexnow/client";
 
 /** The part of a sitemap entry that decides whether a page is submitted. */
 export type SitemapPage = {
@@ -8,16 +11,22 @@ export type SitemapPage = {
 };
 
 export type IndexNowRun = {
-  outcome: "submitted" | "nothing_new" | "not_production";
+  /** `key_pending`: taken, but Yandex has not checked the key yet. */
+  outcome: "submitted" | "key_pending" | "nothing_new" | "not_production";
   submittedCount: number;
 };
 
 /**
- * Nothing records what was already sent, so a changed page is sent again by
- * each daily run inside this window (about three times). That is accepted: it
- * needs no table, and one missed run loses nothing.
+ * In whole UTC calendar days: a page dated D is sent by the runs of D to D+3.
+ * Nothing records what was already sent, so it is sent by each of them (up to
+ * four times). That is accepted: it needs no table, and one missed run loses
+ * nothing.
  */
-const RECENT_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+const RECENT_WINDOW_DAYS = 3;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const toUtcDay = (date: Date): number => Math.floor(date.getTime() / DAY_MS);
 
 /**
  * The pages changed within the window. A page without a date is never taken,
@@ -32,8 +41,8 @@ export const selectRecentlyModifiedUrls = (
       if (!lastModified) {
         return false;
       }
-      const age = now.getTime() - new Date(lastModified).getTime();
-      return age >= 0 && age <= RECENT_WINDOW_MS;
+      const ageDays = toUtcDay(now) - toUtcDay(new Date(lastModified));
+      return ageDays >= 0 && ageDays <= RECENT_WINDOW_DAYS;
     })
     .map((page) => page.url);
 
@@ -51,7 +60,13 @@ export const submitRecentPages = async (
     return { outcome: "nothing_new", submittedCount: 0 };
   }
 
-  await submitToIndexNow(urls);
+  const status = await submitToIndexNow(urls);
+  // The one trace of the answer: a key that stays unchecked shows only here.
+  console.log("[indexnow] accepted", { status, submittedCount: urls.length });
 
-  return { outcome: "submitted", submittedCount: urls.length };
+  return {
+    outcome:
+      status === INDEXNOW_KEY_PENDING_STATUS ? "key_pending" : "submitted",
+    submittedCount: urls.length,
+  };
 };
