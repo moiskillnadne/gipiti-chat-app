@@ -70,9 +70,15 @@ The model never changes anything in a connected service by itself. For `output.s
 2. Show what will be done: `serviceName`, `toolName`, `arguments` (with `targetLabels` for the
    names behind ids), and `servicePrompt` when there is one.
 3. `POST /api/v1/me/integration-actions/{actionId}/decision` with `decision`: `approve` or `deny`.
-   With a `servicePrompt`, approve with `choice` and `promptId`.
+   With a `servicePrompt`, approve with `choice` (the `value` of one of `servicePrompt.choices`)
+   and `promptId` (`servicePrompt.id`).
 4. Show the `state` of the answer. It is still `pending` when the service asks its own question:
-   show the new `servicePrompt`.
+   show the new `servicePrompt`. While it is `running`, read the action again every few seconds.
+
+An approval makes the change inside the request and can take over 30 s. After a timeout or a lost
+answer, read the action before you show anything. A 403 `purchase_required` or
+`integrations_unavailable` on `approve` means the change cannot be approved now; it can still be
+declined.
 
 An app that ignores `actionId` keeps working.
 
