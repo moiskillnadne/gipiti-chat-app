@@ -28,6 +28,8 @@ export function ExternalStepScreen({
 }) {
   const t = useTranslations("auth.external");
   const [view, setView] = useState(() => toStepView(step));
+  // Kept like the step: the page renders again when the attempt may be spent.
+  const [isApp] = useState(() => step.status !== "none" && step.isApp === true);
 
   if (!view) {
     return null;
@@ -46,6 +48,7 @@ export function ExternalStepScreen({
         />
         <EmailStep
           initialEmail={view.email}
+          isApp={isApp}
           key="email"
           // Back from the code to correct the address.
           onSent={(email, resendInSeconds) =>
@@ -81,6 +84,7 @@ export function ExternalStepScreen({
           )}
         />
         <ConfirmStep
+          isApp={isApp}
           needsWipeWarning={view.needsWipeWarning}
           provider={provider}
         />
@@ -104,6 +108,7 @@ export function ExternalStepScreen({
       <CodeStep
         canResend={view.canResend}
         codeProblem={view.codeProblem}
+        isApp={isApp}
         key={view.email}
         needsWipeWarning={view.needsWipeWarning}
         onChangeEmail={

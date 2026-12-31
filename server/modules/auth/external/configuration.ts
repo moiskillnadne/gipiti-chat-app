@@ -1,4 +1,8 @@
-import { isVkSignInEnabled, isYandexSignInEnabled } from "@/server/flags";
+import {
+  isAppExternalSignInEnabled,
+  isVkSignInEnabled,
+  isYandexSignInEnabled,
+} from "@/server/flags";
 import type { ServiceCredentials } from "@/server/modules/auth/external/external-service";
 import {
   EXTERNAL_PROVIDER_IDS,
@@ -77,6 +81,23 @@ export const isExternalSignInAvailable = async (
   }
 
   return true;
+};
+
+/**
+ * Whether the mobile app may sign in through a service, besides the service's
+ * own switch. Never throws; a flag that cannot be read is off.
+ */
+export const isAppSignInAvailable = async (): Promise<boolean> => {
+  try {
+    return await isAppExternalSignInEnabled();
+  } catch (error) {
+    console.error("[external-sign-in] flag read failed", {
+      flag: "isAppExternalSignInEnabled",
+      errorName: error instanceof Error ? error.name : "unknown",
+    });
+
+    return false;
+  }
 };
 
 /** For the pages that show the buttons. Never throws. */

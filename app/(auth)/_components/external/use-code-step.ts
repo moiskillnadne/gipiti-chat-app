@@ -111,6 +111,10 @@ export const useCodeStep = (input: CodeStepInput) => {
         window.location.assign(outcome.redirectTo);
         return true;
       }
+      if (outcome.kind === "return") {
+        window.location.assign(outcome.redirectTo);
+        return true;
+      }
       if (outcome.kind === "leave") {
         leaveToLogin(outcome.code, provider);
         return true;
@@ -131,6 +135,10 @@ export const useCodeStep = (input: CodeStepInput) => {
     event.preventDefault();
     run("resending", async () => {
       const outcome = readSendResult(await resendSignInCode());
+      if (outcome.kind === "return") {
+        window.location.assign(outcome.redirectTo);
+        return true;
+      }
       if (outcome.kind === "leave") {
         leaveToLogin(outcome.code, provider);
         return true;

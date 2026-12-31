@@ -32,7 +32,13 @@ const userInfoSchema = z.object({
 });
 
 export const vkService: ExternalService = {
-  buildAuthorizationUrl: ({ clientId, redirectUri, state, codeChallenge }) =>
+  buildAuthorizationUrl: ({
+    clientId,
+    redirectUri,
+    state,
+    codeChallenge,
+    isConsentForced,
+  }) =>
     withQuery(getServiceAddresses("vk").authorize, {
       response_type: "code",
       client_id: clientId,
@@ -41,6 +47,9 @@ export const vkService: ExternalService = {
       state,
       code_challenge: codeChallenge,
       code_challenge_method: "s256",
+      // VK ID's `prompt`: the permission form is shown also to a person who
+      // agreed before.
+      ...(isConsentForced && { prompt: "consent" }),
     }),
 
   fetchProfile: async ({
