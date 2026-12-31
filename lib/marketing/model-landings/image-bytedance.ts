@@ -294,7 +294,7 @@ export const bytedanceImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: SEEDREAM_LITE_SLUG,
-    updatedAt: "2026-11-22",
+    updatedAt: "2026-12-31",
     modelId: "seedream-5.0-lite",
     name: "Seedream 5.0 Lite",
     vendor: "ByteDance",
@@ -308,14 +308,14 @@ export const bytedanceImageLandings: ModelLanding[] = [
     metaDescription: `Seedream 5.0 Lite в GIPITI — быстрая и недорогая модель ByteDance для генерации изображений по описанию на русском. Без VPN, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroMedia: {
       userMessage:
-        "Витрина пекарни утром: круассаны на подносе, пар от кофе, солнце сбоку, квадратный кадр",
+        "Витрина пекарни утром: золотистые круассаны на подносе, пар над чашкой кофе, тёплое солнце сбоку, аппетитный крупный план, квадратный кадр",
       aiIntro: "Готово. Могу поменять свет, ракурс или состав кадра:",
       aspect: "1:1",
-      resultCaption: "Витрина пекарни · круассаны, пар от кофе, боковой свет",
+      resultCaption: "Витрина пекарни · круассаны и кофе",
       resultMeta: "Формат 1:1",
       sample: {
-        src: "/images/model-landings/seedream-5-0-lite/bakery.webp",
-        alt: "Витрина пекарни утром: круассаны на подносе и чашка кофе с паром в боковом свете — изображение, созданное Seedream 5.0 Lite в GIPITI",
+        src: "/images/model-landings/seedream-5-0-lite/croissants.webp",
+        alt: "Румяные круассаны на деревянном подносе и чашка кофе с паром в тёплом утреннем свете пекарни",
         width: 1280,
         height: 1280,
       },
@@ -340,11 +340,11 @@ export const bytedanceImageLandings: ModelLanding[] = [
         title: "E-commerce и реклама",
         text: "Карточки товара и баннеры в нужном формате — быстро и в едином стиле.",
         userMessage:
-          "Баннер для акции: корзина овощей на деревянном столе, светлая кухня",
-        aiReply: "**Баннер** · корзина овощей на деревянном столе",
+          "Корзина свежих овощей с каплями воды на деревянном столе, солнечная светлая кухня, сочные цвета, кадр для баннера акции",
+        aiReply: "**Баннер** · корзина овощей в солнечной кухне",
         sample: {
-          src: "/images/model-landings/seedream-5-0-lite/vegetables.webp",
-          alt: "Корзина свежих овощей на деревянном столе в светлой кухне",
+          src: "/images/model-landings/seedream-5-0-lite/harvest-basket.webp",
+          alt: "Плетёная корзина свежих овощей в каплях воды на столе в залитой солнцем кухне",
           width: 900,
           height: 900,
         },
@@ -353,11 +353,11 @@ export const bytedanceImageLandings: ModelLanding[] = [
         title: "Контент-команды",
         text: "Иллюстрации к материалам, когда сцена сложнее, чем «просто картинка».",
         userMessage:
-          "Кадр: девушка у окна поезда с книгой, вечерний свет, вид сбоку",
-        aiReply: "**Кадр** · девушка у окна поезда, вечерний свет",
+          "Девушка с книгой у окна поезда, золотой закатный свет, за окном горы и озеро, кинематографичный кадр сбоку",
+        aiReply: "**Кадр** · девушка у окна поезда на закате",
         sample: {
-          src: "/images/model-landings/seedream-5-0-lite/girl-with-a-book.webp",
-          alt: "Девушка читает книгу у окна поезда на фоне закатного неба",
+          src: "/images/model-landings/seedream-5-0-lite/train-window.webp",
+          alt: "Девушка с книгой у окна поезда в закатном свете, за окном горы и озеро",
           width: 900,
           height: 900,
         },
@@ -365,11 +365,12 @@ export const bytedanceImageLandings: ModelLanding[] = [
       {
         title: "Дизайнеры",
         text: "Референсы и фоны под макет — с точной композицией и пропорциями.",
-        userMessage: "Абстрактный фон: волны в синих тонах, мягкое размытие",
-        aiReply: "**Фон** · синие волны, мягкое размытие",
+        userMessage:
+          "Абстрактный фон: объёмные шёлковые волны синего и бирюзового с золотыми бликами, мягкое размытие",
+        aiReply: "**Фон** · шёлковые синие волны",
         sample: {
-          src: "/images/model-landings/seedream-5-0-lite/waves.webp",
-          alt: "Абстрактный фон: плавные синие волны с мягким размытием",
+          src: "/images/model-landings/seedream-5-0-lite/silk-waves.webp",
+          alt: "Абстрактный фон из объёмных шёлковых волн синего и бирюзового цвета с золотыми искрами",
           width: 900,
           height: 900,
         },
@@ -407,7 +408,7 @@ export const bytedanceImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: SEEDREAM_45_SLUG,
-    updatedAt: "2026-11-22",
+    updatedAt: "2026-12-31",
     modelId: "seedream-4.5",
     name: "Seedream 4.5",
     vendor: "ByteDance",
@@ -425,11 +426,11 @@ export const bytedanceImageLandings: ModelLanding[] = [
         "Замени фон на этом фото на светлую студию, но оставь свет и тени как есть 📎 photo.jpg",
       aiIntro: "Фон заменён, свет и тени сохранены:",
       aspect: "1:1",
-      resultCaption: "Фон заменён · светлая студия, исходный свет",
+      resultCaption: "Светлая студия вместо комнаты",
       resultMeta: "Формат 1:1 · исходные детали сохранены",
       sample: {
-        src: "/images/model-landings/seedream-4-5/white-studio-portrait.webp",
-        alt: "Портрет мужчины в свитере на светлом студийном фоне после замены фона — изображение, созданное Seedream 4.5 в GIPITI",
+        src: "/images/model-landings/seedream-4-5/studio-portrait.webp",
+        alt: "Портрет улыбающейся женщины в горчичном свитере на светлом студийном фоне, тёплый свет сбоку",
         width: 1280,
         height: 1280,
       },
@@ -456,11 +457,12 @@ export const bytedanceImageLandings: ModelLanding[] = [
       {
         title: "Интернет-магазины",
         text: "Единый фон и свет для всех карточек товара — из разнородных фото.",
-        userMessage: "Поставь все эти товары на одинаковый белый фон 📎 📎 📎",
+        userMessage:
+          "Поставь все эти товары на одинаковый белый фон с мягкой тенью, сами товары не меняй 📎 📎 📎",
         aiReply: "**Фон унифицирован** · белая подложка, мягкая тень",
         sample: {
-          src: "/images/model-landings/seedream-4-5/white-background.webp",
-          alt: "Набор разноцветных кружек на общем белом фоне с мягкой тенью",
+          src: "/images/model-landings/seedream-4-5/products-white.webp",
+          alt: "Два баночных крема и флакон спрея на одном белом фоне с мягкими тенями",
           width: 900,
           height: 900,
         },
@@ -469,11 +471,11 @@ export const bytedanceImageLandings: ModelLanding[] = [
         title: "Бренды и упаковка",
         text: "Макеты с надписями: этикетки, вывески и постеры с читаемым текстом.",
         userMessage:
-          "Замени надпись на упаковке на «Новый вкус» и оставь дизайн 📎",
+          "Замени надпись на упаковке на «Новый вкус» и оставь весь дизайн 📎",
         aiReply: "**Надпись заменена** · дизайн упаковки сохранён",
         sample: {
-          src: "/images/model-landings/seedream-4-5/new-flavour.webp",
-          alt: "Упаковка чая с растительным узором и заменённой надписью «Новый вкус»",
+          src: "/images/model-landings/seedream-4-5/new-flavour-2.webp",
+          alt: "Оранжевая коробка сока с апельсинами и крупной надписью «Новый вкус»",
           width: 900,
           height: 900,
         },
@@ -485,8 +487,8 @@ export const bytedanceImageLandings: ModelLanding[] = [
           "Убери провода из кадра и оставь всё остальное как есть 📎",
         aiReply: "**Провода убраны** · стол и свет не тронуты",
         sample: {
-          src: "/images/model-landings/seedream-4-5/cables.webp",
-          alt: "Рабочий стол с монитором и лампой у окна после удаления проводов из кадра",
+          src: "/images/model-landings/seedream-4-5/clean-desk.webp",
+          alt: "Деревянный стол без проводов: латунная лампа, раскрытый блокнот и растение в тёплом свете",
           width: 900,
           height: 900,
         },

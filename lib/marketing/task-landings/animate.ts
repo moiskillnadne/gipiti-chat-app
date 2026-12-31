@@ -2,26 +2,65 @@ import { mediaHistoryFaq } from "@/lib/marketing/model-landings/media-shared";
 import { priceFaq, vpnFaq } from "@/lib/marketing/model-landings/shared";
 import { TASK_LANDING_PATHS } from "@/lib/marketing/task-landing-links";
 
-import { getTaskSample } from "./samples";
+import { getTaskSample, toRetiredTaskSample } from "./samples";
 import { BONUS_SENTENCE, MAX_FILE_MEGABYTES, signUpStep } from "./shared";
 import type { TaskLanding, TaskPair } from "./types";
 
 const perfume: TaskPair = {
   title: "Облёт камеры вокруг товара",
   source: getTaskSample("meta-muse-image-2-0", "perfume-marble-edit").sample,
-  result: getTaskSample("kling-4-5", "perfume-orbit"),
+  result: toRetiredTaskSample(
+    "kling-4-5",
+    {
+      src: "/images/model-landings/kling-4-5/perfume-orbit.webp",
+      alt: "Кадр из ролика: стеклянный флакон духов в каплях воды стоит на белом мраморе рядом с веточкой лаванды на тёмном фоне",
+      width: 640,
+      height: 640,
+      video: {
+        src: "/videos/model-landings/kling-4-5/perfume-orbit.mp4",
+        type: "video/mp4",
+      },
+    },
+    "Камера медленно объезжает флакон, блики скользят по стеклу"
+  ),
 };
 
 const poster: TaskPair = {
   title: "Ожившая афиша",
   source: getTaskSample("meta-muse-image-2-0", "cinema-poster").sample,
-  result: getTaskSample("meta-muse-video-2-0", "poster-alive"),
+  result: toRetiredTaskSample(
+    "meta-muse-video-2-0",
+    {
+      src: "/images/model-landings/meta-muse-video-2-0/poster-alive.webp",
+      alt: "Кадр из ролика: ретро-афиша «КИНО ПОД ЗВЁЗДАМИ», над двором горят гирлянды, зрители смотрят фильм на экране в луче проектора",
+      width: 720,
+      height: 960,
+      video: {
+        src: "/videos/model-landings/meta-muse-video-2-0/poster-alive.mp4",
+        type: "video/mp4",
+      },
+    },
+    "Оживи афишу: мерцают гирлянды, дрожит луч проектора"
+  ),
 };
 
 const cafe: TaskPair = {
   title: "Движение в интерьере",
   source: getTaskSample("meta-muse-image-2-0", "scandinavian-cafe").sample,
-  result: getTaskSample("seedance-2-6", "cafe-photo-alive"),
+  result: toRetiredTaskSample(
+    "seedance-2-6",
+    {
+      src: "/images/model-landings/seedance-2-6/cafe-photo-alive.webp",
+      alt: "Кадр из ролика: светлая кофейня с деревянными столиками и растениями, на полу солнечные блики, на переднем плане чашка кофе",
+      width: 1280,
+      height: 720,
+      video: {
+        src: "/videos/model-landings/seedance-2-6/cafe-photo-alive.mp4",
+        type: "video/mp4",
+      },
+    },
+    "Оживи фото: солнечные блики движутся по полу, за окном качаются деревья, над чашкой поднимается пар"
+  ),
 };
 
 export const animateTaskLanding: TaskLanding = {

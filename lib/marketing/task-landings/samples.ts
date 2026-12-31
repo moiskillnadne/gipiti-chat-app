@@ -30,6 +30,29 @@ const listSamples = (
   return [...hero, ...cards];
 };
 
+/**
+ * A render its model landing no longer shows, still paired here with the source
+ * picture it was made from. Throws when the landing is gone.
+ */
+export const toRetiredTaskSample = (
+  slug: string,
+  sample: TaskSample["sample"],
+  prompt: string
+): TaskSample => {
+  const landing = getModelLandingBySlug(slug);
+
+  if (!landing) {
+    throw new Error(`No model landing "${slug}"`);
+  }
+
+  return {
+    sample,
+    prompt,
+    modelName: landing.name,
+    modelHref: `/models/${landing.slug}`,
+  };
+};
+
 /** The render `{file}.webp` of the landing `slug`; throws when it is gone. */
 export const getTaskSample = (slug: string, file: string): TaskSample => {
   const landing = getModelLandingBySlug(slug);

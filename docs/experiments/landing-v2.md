@@ -36,6 +36,10 @@ exposure. **The test does not start until every page is listed.**
   in the category titles and texts, and a new text on `/models/code`. Search
   traffic may shift from this date (the deploy): compare the halves with that in
   mind.
+- **2026-12-31**: new examples (pictures, clips, their requests and captions) on
+  photo and video model landings, in the data both versions read. Veo 3.1 got
+  examples for the first time, so the new design also shows it on the video
+  section page and in the model lists.
 - Both footers, the old one and the new one, got the column «Задачи» with links
   to four landings by task (`/neiroset-dlya-foto`,
   `/neiroset-dlya-ozhivleniya-foto`, `/neiroset-dlya-video`,
