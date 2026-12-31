@@ -105,6 +105,13 @@ test.describe("Account deletion", () => {
       subscriptionPoolMinor: 0,
       topupPoolMinor,
     }));
+    // As a sign-up writes it: the sweep finds a deleted account by it.
+    await withDatabase(async (db) => {
+      await db
+        .update(user)
+        .set({ emailCanonical: email })
+        .where(eq(user.id, userId));
+    });
   };
 
   const readDeletedAt = async (): Promise<Date | null> => {

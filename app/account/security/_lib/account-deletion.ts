@@ -124,6 +124,28 @@ export const describeDeletionFailure = (error: unknown): DeletionFailure => {
   }
 };
 
+/**
+ * A dead session ends the visit. After a lost answer it may be the deletion
+ * that ended it, so the person is told that instead of being sent away.
+ */
+export const endDeadSession = async ({
+  isResultUnknown,
+  showEnded,
+  signOut,
+}: {
+  isResultUnknown: boolean;
+  showEnded: () => void;
+  /** Resolves to `false` when the session would not end. */
+  signOut: () => Promise<boolean>;
+}): Promise<boolean> => {
+  if (isResultUnknown) {
+    showEnded();
+    return true;
+  }
+
+  return await signOut();
+};
+
 export type CodeRequestFailure =
   /** A code was sent less than a minute ago. */
   | { kind: "wait"; seconds: number }

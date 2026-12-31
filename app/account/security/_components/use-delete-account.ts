@@ -8,6 +8,7 @@ import { signOutToLogin } from "@/components/sign-out-to-login";
 import {
   type DeletionFieldErrors,
   describeDeletionFailure,
+  endDeadSession,
   validateDeletion,
 } from "../_lib/account-deletion";
 import { useDeletionCode } from "./use-deletion-code";
@@ -22,16 +23,24 @@ export type DeletionOutcome = "deleted" | "ended" | "unknown";
 /** State outlives a closed dialog: the letter's timer and a lost answer. */
 export const useDeleteAccount = () => {
   const router = useRouter();
-  const { facts, load, setForfeit, setHasPassword } = useDeletionFacts();
+  const isResultUnknown = useRef(false);
+  const [outcome, setOutcome] = useState<DeletionOutcome | null>(null);
+  const onSessionLost = (): Promise<boolean> =>
+    endDeadSession({
+      isResultUnknown: isResultUnknown.current,
+      showEnded: () => setOutcome("ended"),
+      signOut: signOutToLogin,
+    });
+  const { facts, load, setForfeit, setHasPassword } = useDeletionFacts({
+    onSessionLost,
+  });
   const code = useDeletionCode({ onPasswordRequired: setHasPassword });
   const [password, setPassword] = useState("");
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<DeletionFieldErrors>({});
   const [formErrorKey, setFormErrorKey] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<DeletionOutcome | null>(null);
   const [isPending, setIsPending] = useState(false);
   const isRunning = useRef(false);
-  const isResultUnknown = useRef(false);
 
   const clearErrors = (): void => {
     setFieldErrors({});
@@ -59,11 +68,7 @@ export const useDeleteAccount = () => {
     const failure = describeDeletionFailure(error);
 
     if (failure.kind === "session_lost") {
-      if (isResultUnknown.current) {
-        setOutcome("ended");
-      } else {
-        await signOutToLogin();
-      }
+      await onSessionLost();
     } else if (failure.kind === "result_unknown") {
       isResultUnknown.current = true;
       await checkOutcome();

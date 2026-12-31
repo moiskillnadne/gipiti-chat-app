@@ -1,11 +1,12 @@
 import { ORPCError } from "@orpc/client";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { messages } from "@/lib/i18n/dictionary";
 
 import {
   describeCodeRequestFailure,
   describeDeletionFailure,
+  endDeadSession,
   toForfeit,
   validateDeletion,
 } from "../account-deletion";
@@ -131,6 +132,25 @@ describe("account deletion", () => {
       expect(texts[key.split(".").at(-1) ?? ""]).toBeTruthy();
     }
   });
+
+  it.each([
+    [true, 1, 0],
+    [false, 0, 1],
+  ])(
+    "ends a dead session, with a lost answer %s",
+    async (isResultUnknown, shownTimes, signOutTimes) => {
+      // Arrange
+      const showEnded = vi.fn();
+      const signOut = vi.fn(async (): Promise<boolean> => true);
+
+      // Act
+      await endDeadSession({ isResultUnknown, showEnded, signOut });
+
+      // Assert
+      expect(showEnded).toHaveBeenCalledTimes(shownTimes);
+      expect(signOut).toHaveBeenCalledTimes(signOutTimes);
+    }
+  );
 
   it("reads the wait of a letter asked for too soon", () => {
     expect(
