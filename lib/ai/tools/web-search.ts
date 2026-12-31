@@ -2,15 +2,15 @@ import { tool } from "ai";
 import type { Session } from "next-auth";
 import { z } from "zod";
 import {
-  SEARCH_COST_USD,
+  LOOKUP_COST_ESTIMATE_USD,
   SEARCH_RESULT_ESTIMATE_RESULTS,
   SEARCH_RESULT_ESTIMATE_TOKENS,
 } from "@/lib/billing/constants";
-import {
-  formatSearchResultsForLLM,
-  searchWithTavily,
-} from "@/lib/search/tavily-client";
+import { formatSearchResultsForLLM } from "@/lib/search/format-lookup-results";
 import { watchSearchFailure } from "@/lib/search/watch-search-health";
+import { describeLookupError } from "@/server/integrations/web-search/describe-lookup-error";
+import { lookupChargeUsd } from "@/server/integrations/web-search/lookup-charge-usd";
+import { searchWeb } from "@/server/integrations/web-search/search-web";
 import { chargeUsageSafe } from "@/server/modules/billing/charge-usage-safe";
 import { toLookupModelOutput } from "./lookup-model-output";
 import {
@@ -83,7 +83,7 @@ Formatting results in your reply:
         return SEARCH_DISABLED;
       }
       const reservation = await reserveLookup(gate, {
-        feeUsd: SEARCH_COST_USD.basic,
+        feeUsd: LOOKUP_COST_ESTIMATE_USD,
         resultTokens: Math.ceil(
           (SEARCH_RESULT_ESTIMATE_TOKENS * maxResults) /
             SEARCH_RESULT_ESTIMATE_RESULTS
@@ -95,9 +95,8 @@ Formatting results in your reply:
       let isSuccessful = false;
 
       try {
-        // All searches run at basic depth
-        const searchResult = await searchWithTavily(
-          { query, searchDepth: "basic", maxResults },
+        const { response: searchResult, costUsd } = await searchWeb(
+          { query, maxResults },
           options?.abortSignal
         );
 
@@ -106,9 +105,9 @@ Formatting results in your reply:
         await chargeUsageSafe(
           {
             userId: session.user.id,
-            usdCost: SEARCH_COST_USD.basic,
+            usdCost: lookupChargeUsd(costUsd),
             chatId,
-            modelId: "tavily-search",
+            modelId: "web-search",
             description: "Web search",
           },
           "web search"
@@ -127,7 +126,7 @@ Formatting results in your reply:
         if (options?.abortSignal?.aborted) {
           throw error;
         }
-        console.error("Web search error:", error);
+        console.error("Web search error:", describeLookupError(error));
         watchSearchFailure({ error, userId: session.user.id });
         // Never the error's own text: it may be a database's or a library's.
         return { error: SEARCH_FAILED };

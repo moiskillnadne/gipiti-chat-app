@@ -1,49 +1,65 @@
+import {
+  GatewayInternalServerError,
+  GatewayResponseError,
+} from "@ai-sdk/gateway";
 import { describe, expect, it } from "vitest";
 
-import { classifySearchFailure } from "@/lib/search/classify-search-failure";
 import {
-  SearchKeyMissingError,
-  SearchProviderError,
-  SearchQuotaExceededError,
-  SearchTransportError,
-} from "@/lib/search/search-types";
-import { OutboundTimeoutError } from "@/server/http/fetch-with-deadline";
+  classifySearchFailure,
+  pickTellingError,
+} from "@/lib/search/classify-search-failure";
+import { LookupError } from "@/server/integrations/web-search/lookup-error";
 
-const classifyStatus = (status: number) =>
-  classifySearchFailure(new SearchProviderError(status, "Tavily"));
+const withStatus = (statusCode: number) =>
+  new GatewayInternalServerError({ message: "failed", statusCode });
 
 describe("classifySearchFailure", () => {
-  it.each([401, 432, 433])("takes %i as a refused account", (status) => {
-    expect(classifyStatus(status)).toEqual({ kind: "refused", code: status });
-  });
-
-  it("takes a missing key as a refused account", () => {
-    expect(classifySearchFailure(new SearchKeyMissingError())).toEqual({
+  it.each([401, 402, 403] as const)("takes %i as refused", (code) => {
+    expect(classifySearchFailure(withStatus(code))).toEqual({
       kind: "refused",
-      code: "no_key",
+      code,
     });
   });
 
-  it.each([403, 429, 500, 502, 503, 504])(
+  it.each([400, 404, 408, 424, 429, 500, 502, 503])(
     "takes %i as unavailable",
-    (status) => {
-      expect(classifyStatus(status)).toEqual({
+    (code) => {
+      expect(classifySearchFailure(withStatus(code))).toEqual({
         kind: "unavailable",
-        code: status,
+        code,
       });
     }
   );
 
-  it.each([
-    ["timeout", new OutboundTimeoutError("Tavily /search", 1000)],
-    ["network", new SearchTransportError("network")],
-    ["unusable_answer", new SearchTransportError("unusable_answer")],
-  ])("takes a failure of kind %s as unavailable", (code, error) => {
-    expect(classifySearchFailure(error)).toEqual({ kind: "unavailable", code });
+  it.each([409, 413, 422])("ignores %i", (status) => {
+    expect(classifySearchFailure(withStatus(status))).toBeNull();
   });
 
-  it.each([400, 402, 404, 413, 422, 431, 434])("ignores %i", (status) => {
-    expect(classifyStatus(status)).toBeNull();
+  it("reads an error made of a successful answer as unreadable", () => {
+    const error = new GatewayResponseError({ statusCode: 200 });
+
+    expect(classifySearchFailure(error)).toEqual({
+      kind: "unavailable",
+      code: "unusable_answer",
+    });
+  });
+
+  it("counts a missing tool result of either lookup", () => {
+    const error = new LookupError("no_tool_result");
+    const failure = { kind: "unavailable", code: "no_tool_result" };
+
+    expect(classifySearchFailure(error)).toEqual(failure);
+    expect(classifySearchFailure(error, { isPageRead: true })).toEqual(failure);
+  });
+
+  it("counts a tool error of a search, not of a page read", () => {
+    const error = new LookupError("tool_error");
+
+    expect(classifySearchFailure(error)).toEqual({
+      kind: "unavailable",
+      code: "tool_error",
+    });
+    expect(classifySearchFailure(error, { isPageRead: true })).toBeNull();
   });
 
   it.each([
@@ -51,12 +67,24 @@ describe("classifySearchFailure", () => {
       "a refused query",
       new Error("Search query must be at least 3 characters"),
     ],
-    ["a refused url list", new Error("At least one URL is required")],
     ["a stop", new DOMException("user-stop", "AbortError")],
     ["a bug", new TypeError("x is not a function")],
-    ["a quota", new SearchQuotaExceededError(1, 1, new Date(0))],
     ["nothing", undefined],
   ])("ignores %s", (_case, error) => {
     expect(classifySearchFailure(error)).toBeNull();
+  });
+});
+
+describe("pickTellingError", () => {
+  const badPage = new LookupError("tool_error");
+  const busy = withStatus(503);
+  const refused = withStatus(402);
+
+  it.each([
+    ["a refusal over the rest", [badPage, busy, refused], refused],
+    ["an outage over a bad page", [badPage, busy], busy],
+    ["the first of errors that say nothing", [badPage], badPage],
+  ])("takes %s", (_case, errors, expected) => {
+    expect(pickTellingError(errors)).toBe(expected);
   });
 });

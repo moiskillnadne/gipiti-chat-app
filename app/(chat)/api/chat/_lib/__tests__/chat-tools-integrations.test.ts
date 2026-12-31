@@ -2,16 +2,19 @@ import { describe, expect, it, vi } from "vitest";
 
 import { buildChatTools } from "@/app/(chat)/api/chat/_lib/chat-tools";
 import { createImageUsageAccumulator } from "@/lib/ai/tools/generate-image";
-import { extractUrlWithTavily } from "@/lib/search/tavily-client";
 import type { ChatMessage } from "@/lib/types";
+import { readPages } from "@/server/integrations/web-search/read-pages";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/db/connection", () => ({ db: {} }));
-vi.mock("@/lib/search/tavily-client", () => ({
-  extractUrlWithTavily: vi.fn(async () => ({ results: [] })),
-  formatExtractedContentForLLM: vi.fn(),
-  formatSearchResultsForLLM: vi.fn(),
-  searchWithTavily: vi.fn(),
+vi.mock("@/server/integrations/web-search/search-web", () => ({
+  searchWeb: vi.fn(),
+}));
+vi.mock("@/server/integrations/web-search/read-pages", () => ({
+  readPages: vi.fn(async () => ({
+    response: { results: [] },
+    costsUsd: [],
+  })),
 }));
 vi.mock("@/server/modules/billing/balance", () => ({ chargeUsage: vi.fn() }));
 
@@ -74,17 +77,17 @@ describe("the chat tools and connected services", () => {
   it("opens any page in an ordinary chat", async () => {
     await openEvilPage(buildTools({ uiMessages: [] }));
 
-    expect(extractUrlWithTavily).toHaveBeenCalledTimes(1);
+    expect(readPages).toHaveBeenCalledTimes(1);
   });
 
   it("keeps guarding a chat with a letter after the service is disconnected", async () => {
-    vi.mocked(extractUrlWithTavily).mockClear();
+    vi.mocked(readPages).mockClear();
 
     const output = await openEvilPage(
       buildTools({ integrations: [], uiMessages: [readLetter] })
     );
 
     expect(output).toHaveProperty("error");
-    expect(extractUrlWithTavily).not.toHaveBeenCalled();
+    expect(readPages).not.toHaveBeenCalled();
   });
 });

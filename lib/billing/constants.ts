@@ -58,14 +58,10 @@ export const TOPUP_TESTER_MIN_MAJOR_UNITS = 1;
 // Preset chip amounts offered in the top-up dialog (MAJOR units).
 export const TOPUP_PRESETS_MAJOR_UNITS = [500, 1000, 2000, 5000] as const;
 
-// Flat provider cost (USD) for a single Tavily request, by search depth.
-// Charged to the balance like token usage (no separate quota).
-export const SEARCH_COST_USD = {
-  basic: 0.005,
-  advanced: 0.015,
-} as const;
-
-export type SearchDepth = keyof typeof SEARCH_COST_USD;
+// Expected provider cost (USD) of one web lookup: a search, or the read of one
+// page. The turn budget reserves it; a successful lookup is charged what the
+// gateway reports, or this when it does not say.
+export const LOOKUP_COST_ESTIMATE_USD = 0.0055;
 
 // Turns a user may have in flight at once, by kind. A slot is held from before
 // the balance gate until the turn's charge has been written, so one user's turns

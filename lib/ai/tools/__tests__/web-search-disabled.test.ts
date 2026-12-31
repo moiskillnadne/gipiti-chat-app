@@ -2,12 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SearchGate } from "@/lib/ai/tools/search-gate";
 import { webSearch } from "@/lib/ai/tools/web-search";
-import { searchWithTavily } from "@/lib/search/tavily-client";
+import { searchWeb } from "@/server/integrations/web-search/search-web";
 import { chargeUsage } from "@/server/modules/billing/balance";
 
-vi.mock("@/lib/search/tavily-client", () => ({
-  formatSearchResultsForLLM: vi.fn(),
-  searchWithTavily: vi.fn(),
+vi.mock("@/server/integrations/web-search/search-web", () => ({
+  searchWeb: vi.fn(),
 }));
 vi.mock("@/server/modules/billing/balance", () => ({ chargeUsage: vi.fn() }));
 
@@ -48,16 +47,16 @@ describe("webSearch and the user's search toggle", () => {
     expect(output).toMatchObject({ refusalReason: "disabled" });
     expect(output.error).toContain("turned web search off");
     expect(gate.reserveSearch).not.toHaveBeenCalled();
-    expect(searchWithTavily).not.toHaveBeenCalled();
+    expect(searchWeb).not.toHaveBeenCalled();
     expect(chargeUsage).not.toHaveBeenCalled();
   });
 
   it("searches and charges while on", async () => {
     // Arrange
     const gate = allowingGate();
-    vi.mocked(searchWithTavily).mockResolvedValueOnce({
-      query: "weather",
-      results: [],
+    vi.mocked(searchWeb).mockResolvedValueOnce({
+      response: { query: "weather", results: [] },
+      costUsd: 0.0048,
     } as never);
 
     // Act
@@ -66,7 +65,7 @@ describe("webSearch and the user's search toggle", () => {
     // Assert
     expect(output).toMatchObject({ query: "weather" });
     expect(gate.reserveSearch).toHaveBeenCalledOnce();
-    expect(searchWithTavily).toHaveBeenCalledOnce();
+    expect(searchWeb).toHaveBeenCalledOnce();
     expect(chargeUsage).toHaveBeenCalledOnce();
   });
 });

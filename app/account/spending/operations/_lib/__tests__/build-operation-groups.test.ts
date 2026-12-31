@@ -146,6 +146,29 @@ describe("toOperationRow", () => {
     });
   });
 
+  it.each([
+    ["web-search", "Web search", "Поиск в интернете"],
+    ["page-read", "URL extraction", null],
+    ["tavily-extract", "URL extraction", null],
+  ])("never shows the tool id %s", (modelId, description, title) => {
+    const row = toOperationRow(
+      transaction({
+        modelId,
+        modelName: modelId,
+        chatTitle: null,
+        description,
+      }),
+      context
+    );
+
+    expect(row.details).toBe("12:05");
+    expect(row.title).not.toContain(modelId);
+    expect(row.title).not.toBe("Списание");
+    if (title) {
+      expect(row.title).toBe(title);
+    }
+  });
+
   it("reads just «API» under the API filter when the key has no name", () => {
     // Act
     const row = toOperationRow(transaction({ chatTitle: null }), {

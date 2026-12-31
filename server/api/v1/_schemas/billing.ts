@@ -97,7 +97,7 @@ export const transactionSchema = z.object({
   }),
   modelId: z.string().nullable().meta({
     description:
-      "The model of a usage debit. Usually an id from `GET /models`; a web search or page extraction debit carries `tavily-search` or `tavily-extract`.",
+      "The model of a usage debit. Usually an id from `GET /models`; a web search or page extraction debit carries `web-search` or `page-read` (`tavily-search` or `tavily-extract` on older rows).",
   }),
   chatTitle: z.string().nullable().meta({
     description: "The title of the chat a usage debit belongs to, if any.",

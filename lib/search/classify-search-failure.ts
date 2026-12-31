@@ -1,49 +1,123 @@
-import { OutboundTimeoutError } from "@/server/http/fetch-with-deadline";
+import { GatewayAuthenticationError, GatewayError } from "@ai-sdk/gateway";
+import { APICallError, ToolChoiceViolationError } from "ai";
 
 import {
-  SearchKeyMissingError,
-  SearchProviderError,
-  SearchTransportError,
-} from "./search-types";
+  LookupError,
+  type LookupErrorCode,
+} from "@/server/integrations/web-search/lookup-error";
 
 export type SearchFailure =
-  /** Our key or plan is refused: nobody can search. */
-  | { kind: "refused"; code: number | "no_key" }
-  /** Probably on the provider's side; matters when it repeats. */
+  /** Our credential or balance is refused: nobody can search. */
+  | { kind: "refused"; code: 401 | 402 | 403 }
+  /** Probably not on our side; matters when it repeats. */
   | {
       kind: "unavailable";
-      code: number | "timeout" | "network" | "unusable_answer";
+      code:
+        | number
+        | "timeout"
+        | "network"
+        | "unusable_answer"
+        | LookupErrorCode;
     };
 
-/** 401: the key; 432: the key or plan limit; 433: the pay-as-you-go limit. */
-const REFUSED_STATUSES: ReadonlySet<number> = new Set([401, 432, 433]);
+/**
+ * 400 and 404: of our request only the query or the address changes, so when
+ * they repeat it is the gateway that changed (for one, a search provider
+ * dropping its no-training commitment).
+ */
+const UNAVAILABLE_STATUSES: ReadonlySet<number> = new Set([
+  400, 404, 408, 424, 429,
+]);
+
+/**
+ * A used-up balance or key budget, under whatever status it comes. Only at the
+ * start of the message: further on it may be the user's query echoed back.
+ */
+const SPENDING_REFUSAL =
+  /^(?:(?:api key|team|project) )?(?:budget exceeded|insufficient (?:funds|credits|balance))/i;
+
+/**
+ * `generateText` replaces the gateway's authentication error by one of another
+ * class with no status: `GatewayError` in production, else this same name.
+ */
+const AUTHENTICATION_ERROR_NAMES: ReadonlySet<string> = new Set([
+  "GatewayError",
+  "GatewayAuthenticationError",
+]);
+
+/** Whether this is the gateway's authentication error, rewritten or not. */
+export const isAuthenticationError = (error: Error): boolean =>
+  GatewayAuthenticationError.isInstance(error) ||
+  AUTHENTICATION_ERROR_NAMES.has(error.name);
+
+const classifyGatewayError = (error: GatewayError): SearchFailure | null => {
+  const { statusCode, cause, message } = error;
+
+  if (statusCode === 402 || SPENDING_REFUSAL.test(message)) {
+    return { kind: "refused", code: 402 };
+  }
+  if (statusCode === 401 || statusCode === 403) {
+    return { kind: "refused", code: statusCode };
+  }
+  // No answer at all arrives as a 500 caused by a call that has no status.
+  if (APICallError.isInstance(cause) && cause.statusCode === undefined) {
+    return { kind: "unavailable", code: "network" };
+  }
+  // An error made of a successful answer: its body could not be read.
+  if (statusCode < 400) {
+    return { kind: "unavailable", code: "unusable_answer" };
+  }
+
+  return statusCode >= 500 || UNAVAILABLE_STATUSES.has(statusCode)
+    ? { kind: "unavailable", code: statusCode }
+    : null;
+};
 
 /**
  * What a failed search or page reading says about the search service. An allow
- * list: `null` (a bad request, our own refusal of the input, anything else) is
- * never reported.
+ * list: `null` (our own refusal of the input, anything else) is never reported.
  */
-export const classifySearchFailure = (error: unknown): SearchFailure | null => {
-  if (error instanceof SearchKeyMissingError) {
-    return { kind: "refused", code: "no_key" };
+export const classifySearchFailure = (
+  error: unknown,
+  { isPageRead = false }: { isPageRead?: boolean } = {}
+): SearchFailure | null => {
+  if (error instanceof LookupError) {
+    // A page read's tool error may be about the address the user gave.
+    return error.code === "tool_error" && isPageRead
+      ? null
+      : { kind: "unavailable", code: error.code };
   }
-  if (error instanceof OutboundTimeoutError) {
-    return { kind: "unavailable", code: "timeout" };
+  // The helper answered without calling the tool it was told to call.
+  if (ToolChoiceViolationError.isInstance(error)) {
+    // A filtered answer is about this query, not about the service.
+    return error.finishReason === "content-filter"
+      ? null
+      : { kind: "unavailable", code: "no_tool_result" };
   }
-  if (error instanceof SearchTransportError) {
-    return { kind: "unavailable", code: error.kind };
-  }
-  if (!(error instanceof SearchProviderError)) {
+  if (!(error instanceof Error)) {
     return null;
   }
-  const { statusCode } = error;
-  if (REFUSED_STATUSES.has(statusCode)) {
-    return { kind: "refused", code: statusCode };
+  // The lookup's own deadline; a stop is an `AbortError`.
+  if (error.name === "TimeoutError") {
+    return { kind: "unavailable", code: "timeout" };
   }
-  // Tavily does not document 403, and it may be about one page only: it says
-  // something about the service only when it repeats.
-  if (statusCode === 403 || statusCode === 429 || statusCode >= 500) {
-    return { kind: "unavailable", code: statusCode };
+  if (isAuthenticationError(error)) {
+    return { kind: "refused", code: 401 };
   }
-  return null;
+
+  return GatewayError.isInstance(error) ? classifyGatewayError(error) : null;
+};
+
+/**
+ * Of the errors of several page reads, the one that says most about the
+ * service, so that a refusal is not hidden behind another page's error.
+ */
+export const pickTellingError = (errors: unknown[]): unknown => {
+  const kinds = errors.map(
+    (error) => classifySearchFailure(error, { isPageRead: true })?.kind
+  );
+  const refused = kinds.indexOf("refused");
+  const index = refused === -1 ? kinds.indexOf("unavailable") : refused;
+
+  return errors[Math.max(index, 0)];
 };

@@ -9,21 +9,23 @@ vi.mock("@/server/modules/billing/balance", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   chargeUsage: vi.fn(),
 }));
-vi.mock("@/lib/search/tavily-client", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  searchWithTavily: vi.fn(async () => ({
-    query: "news",
-    responseTime: 10,
-    cached: false,
-    results: [
-      {
-        title: "Заголовок",
-        url: "https://example.test/a",
-        content: "Текст статьи",
-        score: 0.9,
-        publishedDate: "2026-01-01",
-      },
-    ],
+vi.mock("@/server/integrations/web-search/search-web", () => ({
+  searchWeb: vi.fn(async () => ({
+    costUsd: 0.0048,
+    response: {
+      query: "news",
+      responseTime: 10,
+      cached: false,
+      results: [
+        {
+          title: "Заголовок",
+          url: "https://example.test/a",
+          content: "Текст статьи",
+          score: 0.9,
+          publishedDate: "2026-01-01",
+        },
+      ],
+    },
   })),
 }));
 vi.mock("@/server/integrations/redis/client", () => ({
