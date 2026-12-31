@@ -103,6 +103,18 @@ describe("turn claims", () => {
     expect(redis.keys.size).toBe(0);
   });
 
+  it("refuses a taken turn id when its holder cannot be read", async () => {
+    const { claim } = createTurnClaims({
+      client: {
+        ...fakeRedis().client,
+        set: () => Promise.resolve(null),
+        get: () => Promise.reject(new Error("down")),
+      },
+    });
+
+    expect(await claim(REF)).toBeNull();
+  });
+
   it("expires an unreleased claim in process", async () => {
     let now = 0;
     const { claim } = createTurnClaims({ client: null, now: () => now });

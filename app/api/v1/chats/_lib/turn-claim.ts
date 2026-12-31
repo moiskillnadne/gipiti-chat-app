@@ -40,9 +40,18 @@ const redisBackend = (client: RedisClaimClient): ClaimBackend => ({
       nx: true,
       px: TURN_CLAIM_TTL_MS,
     });
+    if (taken !== null) {
+      return true;
+    }
     // The client repeats a request whose answer was lost: "taken" may be by
-    // this very call.
-    return taken !== null || (await client.get(key)) === token;
+    // this very call. A failed read must not reach the fallback, which would
+    // let a duplicate run.
+    try {
+      return (await client.get(key)) === token;
+    } catch (error) {
+      console.error("[turn-claim] owner check failed, refusing", { error });
+      return false;
+    }
   },
   release: async (key, token) => {
     await client.eval(RELEASE_CLAIM_SCRIPT, [key], [token]);
