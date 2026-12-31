@@ -84,20 +84,22 @@ export const queueWithoutBlocking = async (
 /**
  * Queues the files of our store named by the messages that match `condition`.
  * Call it in the transaction that deletes those messages, before the delete.
- * Never fails the delete.
+ * Never fails the delete, unless `isStrict`: then a failure is the caller's, for
+ * a delete that must not go through leaving files nothing can find again.
  */
 export const queueBlobsOfMessages = async (
   condition: SQL | undefined,
   executor: DatabaseExecutor,
-  delayMs?: number
+  delayMs?: number,
+  { isStrict = false }: { isStrict?: boolean } = {}
 ): Promise<void> => {
   const storeHost = resolveOwnBlobHost();
   if (!storeHost) {
     return;
   }
 
-  await queueWithoutBlocking(executor, async (savepoint) => {
-    const rows = await savepoint
+  const queue = async (queueExecutor: DatabaseExecutor): Promise<void> => {
+    const rows = await queueExecutor
       .select({
         userId: chat.userId,
         parts: message.parts,
@@ -119,10 +121,12 @@ export const queueBlobsOfMessages = async (
           url,
         }))
       ),
-      savepoint,
+      queueExecutor,
       delayMs
     );
-  });
+  };
+
+  await (isStrict ? queue(executor) : queueWithoutBlocking(executor, queue));
 };
 
 export type ClaimedBlobDeletion = {

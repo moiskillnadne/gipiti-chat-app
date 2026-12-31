@@ -158,7 +158,7 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
     deleteSignInAttemptsMock.mockReset().mockResolvedValue(10);
     sweepDeletedAccountsMock
       .mockReset()
-      .mockResolvedValue({ sweptCount: 0, failedCount: 0 });
+      .mockResolvedValue({ sweptCount: 0, failedCount: 0, deferredCount: 0 });
     cleanupStaleUploadsMock
       .mockReset()
       .mockResolvedValue({ deleted: 6, skipped: 1 });

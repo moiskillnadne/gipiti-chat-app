@@ -5,6 +5,7 @@ import {
   badRequestError,
   forbiddenError,
   notFoundError,
+  tooManyRequestsError,
   unauthorizedError,
 } from "@/server/api/_kit/common-errors";
 import {
@@ -26,6 +27,7 @@ import {
   messageListInputSchema,
   messageListSchema,
 } from "@/server/api/v1/_schemas/message";
+import { reportMessageInputSchema } from "@/server/api/v1/_schemas/message-report";
 
 const CHATS_TAGS = ["chats"];
 
@@ -166,5 +168,24 @@ export const chatsContract = {
         tags: CHATS_TAGS,
       })
       .input(removeMessagesFromInputSchema),
+
+    report: oc
+      .errors({
+        ...unauthorizedError,
+        ...forbiddenError,
+        ...notFoundError,
+        ...tooManyRequestsError,
+      })
+      .route({
+        method: "POST",
+        path: "/chats/{chatId}/messages/{messageId}/report",
+        spec: callerAccess("required"),
+        successStatus: 204,
+        summary: "Report an answer of the model",
+        description:
+          "Reports an answer (a message of role `assistant`) of the caller's own chat. One report per message: a repeated one replaces the earlier. 404 when there is no such chat (or it is another account's), and the same 404 when the message does not exist, is not in that chat or is not an answer. 429 after too many reports in an hour.",
+        tags: CHATS_TAGS,
+      })
+      .input(reportMessageInputSchema),
   },
 };

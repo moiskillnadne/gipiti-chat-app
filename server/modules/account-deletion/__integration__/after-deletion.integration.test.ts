@@ -113,9 +113,27 @@ describe("after a deletion", () => {
 
     const result = await sweepDeletedAccounts();
 
-    expect(result).toEqual({ sweptCount: 1, failedCount: 0 });
+    expect(result).toEqual({
+      sweptCount: 1,
+      failedCount: 0,
+      deferredCount: 0,
+    });
     expect((await countRows(recent.userId)).Chat).toBe(0);
     expect((await countRows(old.userId)).Chat).toBe(1);
+  });
+
+  it("starts no account once its time is up", async () => {
+    const { userId } = await seedDeletedAccount();
+    await saveLateChat(userId);
+
+    const result = await sweepDeletedAccounts(new Date(), { timeBudgetMs: 0 });
+
+    expect(result).toEqual({
+      sweptCount: 0,
+      failedCount: 0,
+      deferredCount: 1,
+    });
+    expect((await countRows(userId)).Chat).toBe(1);
   });
 
   it("writes no access secret to a deleted account", async () => {

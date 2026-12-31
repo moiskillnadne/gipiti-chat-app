@@ -11,6 +11,7 @@ import { deleteAccount } from "@/server/modules/account-deletion/delete-account"
 import { eraseAccount } from "@/server/modules/account-deletion/erase-account";
 import { requestDeletionCode } from "@/server/modules/account-deletion/request-deletion-code";
 import { lockSubscriptionOfUser } from "@/server/modules/subscription/queries/lock-subscription-of-user";
+import { TEST_BLOB_TOKEN } from "@/server/modules/uploads/__integration__/fake-blob-store";
 import {
   closeDatabaseConnection,
   readBalance,
@@ -126,6 +127,36 @@ describe("the transaction of a deletion", () => {
     expect(await countRows(userId)).toEqual(before);
     expect((await readUser(userId)).deletedAt).toBeNull();
   }, 15_000);
+
+  it("erases nothing when a file of a message cannot be queued", async () => {
+    // Only the message names this file, and its queueing is what fails.
+    vi.stubEnv("BLOB_READ_WRITE_TOKEN", TEST_BLOB_TOKEN);
+    const { userId } = await seedAccountWithEverything();
+    await db
+      .update(userSubscription)
+      .set({ cancelAtPeriodEnd: true })
+      .where(eq(userSubscription.userId, userId));
+    const before = await countRows(userId);
+    await db.execute(
+      `CREATE OR REPLACE FUNCTION fail_queueing() RETURNS trigger AS $$
+       BEGIN RAISE EXCEPTION 'injected' USING ERRCODE = '57014'; END
+       $$ LANGUAGE plpgsql`
+    );
+    await db.execute(
+      `CREATE TRIGGER fail_queueing BEFORE INSERT ON "BlobDeletion"
+       FOR EACH ROW WHEN (NEW.url LIKE '%/attached.png')
+       EXECUTE FUNCTION fail_queueing()`
+    );
+
+    const result = await erase(userId).finally(async () => {
+      await db.execute("DROP FUNCTION fail_queueing() CASCADE");
+      vi.unstubAllEnvs();
+    });
+
+    expect(result).toEqual({ kind: "busy" });
+    expect(await countRows(userId)).toEqual(before);
+    expect((await readUser(userId)).deletedAt).toBeNull();
+  });
 
   it("makes the balance row of an account that has none", async () => {
     const { userId } = await seedAccountWithEverything();
