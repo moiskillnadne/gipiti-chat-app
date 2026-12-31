@@ -6,6 +6,7 @@
  * `auth`, which needs a request scope.
  */
 import { randomBytes, randomUUID } from "node:crypto";
+import { inspect } from "node:util";
 import { eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import {
@@ -44,6 +45,8 @@ vi.mock("@/server/modules/auth/next-auth", async (importOriginal) => ({
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "Str0ng!Passw0rd";
 const APP_REDIRECT = "gipiti://integration";
+/** The service's one-time code; long enough not to appear by chance. */
+const SERVICE_CODE = "service-code-7f3a9c";
 const MCP_URL = "https://gmailmcp.googleapis.com/mcp/v1";
 const SCOPES =
   "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose openid";
@@ -191,7 +194,7 @@ const locationOf = (response: Response): string =>
 /** What the browser hands the app after the consent screen. */
 const consent = async (
   state: string,
-  query: Record<string, string> = { code: "code-1" }
+  query: Record<string, string> = { code: SERVICE_CODE }
 ): Promise<string> => {
   const location = locationOf(await openCallback({ state, ...query }));
   const code = location.startsWith(`${APP_REDIRECT}?`)
@@ -209,6 +212,24 @@ const complete = (token: string | undefined, code: string): Promise<Answer> =>
     token,
     body: { code },
   });
+
+/** Everything warned and logged as an error so far, as one text. */
+const readLog = (): string =>
+  inspect(
+    [
+      ...vi.mocked(console.warn).mock.calls,
+      ...vi.mocked(console.error).mock.calls,
+    ],
+    { depth: 10, breakLength: Number.POSITIVE_INFINITY }
+  );
+
+/** What must never be logged: the state, its random part, the code, the seal. */
+const secretsOf = (state: string, sealed: string): string[] => [
+  state,
+  state.split(".").at(-1) ?? state,
+  SERVICE_CODE,
+  sealed,
+];
 
 const readConnections = () => db.select().from(integrationConnection);
 const readAttempts = () => db.select().from(integrationOAuthState);
@@ -283,8 +304,23 @@ describe("a connection started by the app", () => {
     expect(await readConnections()).toMatchObject([{ userId: account.userId }]);
   });
 
-  it("is finished once", async () => {
+  it("waits while the account has lost its access", async () => {
     const code = await consent(await startFromApp(account.token));
+    vi.mocked(INTEGRATION_FLAGS.gmail.run).mockResolvedValue(false);
+
+    const refused = await complete(account.token, code);
+
+    expect(refused.status).toBe(403);
+    expect(refused.body.data).toEqual({ reason: "integrations_unavailable" });
+    expect(await readAttempts()).toHaveLength(1);
+    expect(await readConnections()).toEqual([]);
+    vi.mocked(INTEGRATION_FLAGS.gmail.run).mockResolvedValue(true);
+    expect((await complete(account.token, code)).status).toBe(200);
+  });
+
+  it("is finished once", async () => {
+    const state = await startFromApp(account.token);
+    const code = await consent(state);
     await complete(account.token, code);
     const connected = await readConnections();
 
@@ -294,6 +330,11 @@ describe("a connection started by the app", () => {
     expect(repeated.body.data).toEqual({ reason: "invalid_return" });
     expect(google.tokenRequests).toHaveLength(1);
     expect(await readConnections()).toEqual(connected);
+    const log = readLog();
+    expect(log).toContain("unknown_state");
+    for (const secret of secretsOf(state, code)) {
+      expect(log).not.toContain(secret);
+    }
   });
 
   it("takes a repeated opening of the callback, and connects once", async () => {
@@ -320,17 +361,28 @@ describe("a connection started by the app", () => {
   });
 
   it.each([
-    ["declined", { error: "access_denied" }, SCOPES],
-    ["missing_permissions", { code: "code-1" }, "openid"],
-  ])("answers %s", async (reason, query, grantedScopes) => {
+    [
+      "declined",
+      "service_error",
+      { code: SERVICE_CODE, error: "access_denied" },
+      SCOPES,
+    ],
+    ["missing_permissions", "missing_scopes", { code: SERVICE_CODE }, "openid"],
+  ])("answers %s", async (reason, cause, query, grantedScopes) => {
     google.grantedScopes = grantedScopes;
-    const code = await consent(await startFromApp(account.token), query);
+    const state = await startFromApp(account.token);
+    const code = await consent(state, query);
 
     const answer = await complete(account.token, code);
 
     expect(answer.status).toBe(400);
     expect(answer.body.data).toEqual({ reason });
     expect(await readConnections()).toEqual([]);
+    const log = readLog();
+    expect(log).toContain(cause);
+    for (const secret of secretsOf(state, code)) {
+      expect(log).not.toContain(secret);
+    }
   });
 
   it("answers 502 when the service does not answer", async () => {
@@ -362,7 +414,8 @@ describe("a connection started by the app", () => {
   });
 
   it("refuses a made up and a damaged code", async () => {
-    const code = await consent(await startFromApp(account.token));
+    const state = await startFromApp(account.token);
+    const code = await consent(state);
     const damaged = `${code.slice(0, 40)}${code[40] === "A" ? "B" : "A"}${code.slice(41)}`;
 
     for (const forged of ["made-up", damaged]) {
@@ -372,6 +425,11 @@ describe("a connection started by the app", () => {
     }
     expect(await readAttempts()).toHaveLength(1);
     expect(await readConnections()).toEqual([]);
+    const log = readLog();
+    expect(log).toContain("unreadable_return");
+    for (const secret of [...secretsOf(state, code), damaged, "made-up"]) {
+      expect(log).not.toContain(secret);
+    }
   });
 });
 
@@ -387,7 +445,7 @@ describe("a website's attempt", () => {
     const sealed = new URL(
       buildAppReturnUrl(APP_REDIRECT, {
         state,
-        code: "code-1",
+        code: SERVICE_CODE,
         error: null,
         issuer: null,
       })
@@ -398,6 +456,11 @@ describe("a website's attempt", () => {
     expect(refused.body.data).toEqual({ reason: "invalid_return" });
     expect(google.tokenRequests).toHaveLength(0);
     expect(await readAttempts()).toHaveLength(1);
+    const log = readLog();
+    expect(log).toContain("wrong_kind");
+    for (const secret of secretsOf(state, sealed ?? "")) {
+      expect(log).not.toContain(secret);
+    }
     const finished = await openCallback({ state, code: "code-1" });
     expect(locationOf(finished)).toBe(
       `${ORIGIN}/account/integrations?connected=gmail`

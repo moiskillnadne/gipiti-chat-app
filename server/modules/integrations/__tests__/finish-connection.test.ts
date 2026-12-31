@@ -51,6 +51,39 @@ describe("finishConnection", () => {
     });
   });
 
+  it("does not take an app's attempt for the website", async () => {
+    // Arrange
+    const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+
+    // Act
+    const result = await finishConnection(
+      "user-1",
+      {
+        state: "app.integration.random",
+        code: "code-1",
+        error: null,
+        issuer: null,
+      },
+      new Set(["gmail"]),
+      "website"
+    );
+
+    // Assert
+    expect(result).toEqual({
+      kind: "failed",
+      provider: null,
+      reason: "expired",
+    });
+    expect(mocks.consumeState).not.toHaveBeenCalled();
+    expect(warn.mock.calls).toEqual([
+      [
+        "[integrations] could not finish a connection",
+        { provider: null, reason: "expired", cause: "wrong_kind" },
+      ],
+    ]);
+    warn.mockRestore();
+  });
+
   it("refuses a switched-off service before the code is exchanged", async () => {
     // Act
     const result = await finishConnection(
