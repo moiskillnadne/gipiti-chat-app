@@ -44,11 +44,12 @@ describe("followChatTitle", () => {
 
   const follow = async (
     initialPages: ChatHistoryPages,
-    refreshPages: () => Promise<ChatHistoryPages>
+    refreshPages: () => Promise<ChatHistoryPages>,
+    placeholderTitle = PLACEHOLDER
   ): Promise<void> => {
     const following = followChatTitle({
       chatId: CHAT_ID,
-      placeholderTitle: PLACEHOLDER,
+      placeholderTitle,
       initialPages,
       refreshPages,
     });
@@ -65,6 +66,18 @@ describe("followChatTitle", () => {
     await follow(pagesWithTitle(PLACEHOLDER), refreshPages);
 
     expect(refreshPages).toHaveBeenCalledTimes(2);
+  });
+
+  it("knows a placeholder whose cut left half an emoji", async () => {
+    const cutTitle = `${"а".repeat(79)}😀`.substring(0, 80);
+    const storedTitle = Buffer.from(cutTitle, "utf8").toString("utf8");
+    const refreshPages = vi
+      .fn<() => Promise<ChatHistoryPages>>()
+      .mockResolvedValue(pagesWithTitle(GENERATED));
+
+    await follow(pagesWithTitle(storedTitle), refreshPages, cutTitle);
+
+    expect(refreshPages).toHaveBeenCalledTimes(1);
   });
 
   it("asks nothing when the title is already generated", async () => {
