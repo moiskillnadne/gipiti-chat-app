@@ -60,6 +60,6 @@ export class ChatTransport extends DefaultChatTransport<ChatMessage> {
     options: Parameters<AiChatTransport<ChatMessage>["reconnectToStream"]>[0]
   ): Promise<ReadableStream<UIMessageChunk> | null> {
     const stream = await super.reconnectToStream(options);
-    return stream && stream.pipeThrough(createStartFirstTransform());
+    return stream?.pipeThrough(createStartFirstTransform()) ?? null;
   }
 }
