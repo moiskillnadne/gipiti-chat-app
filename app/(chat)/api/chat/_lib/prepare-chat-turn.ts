@@ -22,6 +22,7 @@ import { readChatQuestionsFlag } from "@/server/http/read-chat-questions-flag";
 import { readClaudeThoughtTitlesFlag } from "@/server/http/read-claude-thought-titles-flag";
 import { readEnabledIntegrations } from "@/server/http/read-enabled-integrations";
 import { scheduleMessageMemoryPass } from "@/server/http/schedule-memory-pass";
+import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safely";
 import { checkTurnBalance } from "@/server/modules/billing/turn-balance";
 import { createStreamId } from "@/server/modules/chat/queries/create-stream-id";
 import { getMessageOutlineByChatId } from "@/server/modules/chat/queries/get-message-outline-by-chat-id";
@@ -343,9 +344,17 @@ export async function prepareChatTurn(
     after(async () => {
       try {
         const aiTitle = await generateTitleFromUserMessage({ message });
-        await updateChatTitle({ chatId: id, title: aiTitle });
+        await updateChatTitle({
+          chatId: id,
+          title: aiTitle,
+          placeholderTitle: newChat.title,
+        });
       } catch (error) {
-        console.error("Background title generation failed:", error);
+        // Never the error itself: an AI SDK call error carries the user's message.
+        console.error("Background title generation failed:", {
+          chatId: id,
+          ...describeErrorSafely(error),
+        });
       }
     });
   }

@@ -29,6 +29,11 @@ const VOICE_TRANSCRIPTION_WINDOW = "10 m";
 const API_KEY_CREATE_LIMIT = 10;
 const API_KEY_CREATE_WINDOW = "1 h";
 
+// POST /api/v1/chats/{chatId}/messages/{messageId}/report: reports per user per
+// sliding window. Loose for a person, tight for a script.
+const MESSAGE_REPORT_LIMIT = 20;
+const MESSAGE_REPORT_WINDOW = "1 h";
+
 // Public API (/api/public/v1/*): requests per key and per account per sliding
 // window, and database lookups of well-formed keys that have no row, per
 // client address (it bounds lookups of unknown hashes, not guessing: a key has
@@ -90,6 +95,7 @@ let voiceTranscriptionRateLimiter: Ratelimit | null = null;
 let integrationConnectRateLimiter: Ratelimit | null = null;
 let integrationRequestRateLimiter: Ratelimit | null = null;
 let apiKeyCreateRateLimiter: Ratelimit | null = null;
+let messageReportRateLimiter: Ratelimit | null = null;
 let publicApiKeyRateLimiter: Ratelimit | null = null;
 let publicApiAccountRateLimiter: Ratelimit | null = null;
 let publicApiUnknownKeyIpRateLimiter: Ratelimit | null = null;
@@ -235,6 +241,16 @@ if (upstashClient) {
     ),
     analytics: true,
     prefix: "ratelimit:api-key-create",
+  });
+
+  messageReportRateLimiter = new Ratelimit({
+    redis: upstashClient,
+    limiter: Ratelimit.slidingWindow(
+      MESSAGE_REPORT_LIMIT,
+      MESSAGE_REPORT_WINDOW
+    ),
+    analytics: true,
+    prefix: "ratelimit:message-report",
   });
 
   publicApiKeyRateLimiter = new Ratelimit({
@@ -769,6 +785,21 @@ export const checkUploadStartRateLimit = (
     key: userId,
     policy: "fail-open",
     label: "upload start",
+  });
+
+/**
+ * Check if a user's reports on answers are rate limited. Allowed when the
+ * limiter cannot be checked: a report must not be lost to a broken limiter.
+ * @param userId The authenticated user reporting an answer
+ */
+export const checkMessageReportRateLimit = (
+  userId: string
+): Promise<RateLimitResult> =>
+  checkLimit({
+    limiter: messageReportRateLimiter,
+    key: userId,
+    policy: "fail-open",
+    label: "message report",
   });
 
 /**

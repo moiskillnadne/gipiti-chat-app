@@ -12,6 +12,7 @@ import {
 import { pickableChatModels } from "@/lib/ai/pickable-models";
 import { messages } from "@/lib/i18n/dictionary";
 import { createTranslator } from "@/lib/i18n/format";
+import { buildHomeList } from "@/lib/model-picker/home-list";
 import { toModelListDto } from "@/server/api/v1/_mappers/model";
 import { modelListSchema } from "@/server/api/v1/_schemas/model";
 
@@ -30,9 +31,40 @@ const CYRILLIC_OR_DIGIT = /[а-яё0-9]/i;
 describe("toModelListDto over the registry", () => {
   it("gives a valid DTO for every pickable model", () => {
     expect(() => modelListSchema.parse(list)).not.toThrow();
-    expect(list.items.map(({ id }) => id)).toEqual(
-      pickableChatModels.map(({ id }) => id)
+    expect(list.items.map(({ id }) => id).sort()).toEqual(
+      pickableChatModels.map(({ id }) => id).sort()
     );
+  });
+
+  it.each(["text", "image", "video"] as const)(
+    "ranks the popular %s models as the picker's first screen lists them",
+    (kind) => {
+      const ranked = list.items
+        .filter((model) => model.kind === kind && model.popularRank !== null)
+        .sort((a, b) => (a.popularRank as number) - (b.popularRank as number));
+
+      const homeRows = buildHomeList({
+        models: pickableChatModels,
+        kind,
+        selectedId: DEFAULT_CHAT_MODEL,
+      });
+
+      expect(ranked.map(({ id }) => id)).toEqual(
+        homeRows.map(({ model }) => model.id)
+      );
+      expect(ranked.map(({ popularRank }) => popularRank)).toEqual(
+        homeRows.map((_row, rank) => rank)
+      );
+    }
+  );
+
+  it("orders the items by tab, current models before old versions", () => {
+    const groups = list.items.map(
+      ({ kind, successorId }) =>
+        ["text", "image", "video"].indexOf(kind) * 2 + (successorId ? 1 : 0)
+    );
+
+    expect(groups).toEqual([...groups].sort((a, b) => a - b));
   });
 
   it("offers only thinking settings the turn keeps as they are", () => {

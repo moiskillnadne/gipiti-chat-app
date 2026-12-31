@@ -1,7 +1,7 @@
 # Alerts about money and crons
 
-`server/modules/alerts/` tells the owner when something with money or a cron breaks, or a connected
-service or web search fails for many.
+`server/modules/alerts/` tells the owner when something with money or a cron breaks, a connected
+service or web search fails for many, or a user reports an answer of the model.
 
 ## Where it goes
 
@@ -45,6 +45,7 @@ Besides the weekly heartbeat (below):
 | `integration-service-unavailable` | 5 failures of one connected service in 30 minutes: a timeout, HTTP 5xx, no usable answer, a refused Google client. One user's failures within a minute count once. Once in 6 hours per service |
 | `integration-access-lost` | 3 different connections of one service in an hour ended their access or got a 403. Once in 6 hours per service |
 | `search-account-refused` | AI Gateway refuses a web search or page reading with 401, 402 or 403, or says the balance or budget is used up, so they work for nobody. At the first failure; once in 6 hours per status |
+| `message-report` | A user reported an answer of the model (`POST /api/v1/chats/{chatId}/messages/{messageId}/report`). No money involved. A new report or a changed reason, not a repeat, and at most one message per user in an hour, so look for their other reports in the table. Ids, the reason, the model and whether there is a comment; the comment itself is only in the `MessageReport` table |
 | `search-unavailable` | 5 failures of web search or page reading in 30 minutes: the lookup's deadline, HTTP 400, 404, 408, 424, 429 or 5xx, a network failure, no usable answer, no tool call by the helper, a failed search tool (not a failed page read). One user's failures within a minute count once. Once in 6 hours |
 
 An empty search result and a "page not found" are not counted, because an ordinary miss looks the
