@@ -115,7 +115,9 @@ const startForApp = async (
   const app: AppSignIn | null = parseAppSignIn(request.nextUrl.searchParams);
   // `cross-site` is not refused here: a browser may say it of an address an
   // app opened, and a foreign page gains nothing, since the code goes to the
-  // app on the phone and is of no use without the starter's verifier.
+  // app on the phone and is of no use without the starter's verifier. It may
+  // restart a trip under way, since the new cookie replaces the old one:
+  // accepted, a nuisance only.
   const destination = request.headers.get("sec-fetch-dest");
   if (
     !(provider && app) ||
