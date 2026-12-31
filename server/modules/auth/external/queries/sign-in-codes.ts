@@ -2,6 +2,7 @@ import {
   and,
   eq,
   gt,
+  inArray,
   isNotNull,
   isNull,
   lt,
@@ -64,6 +65,8 @@ export const reserveCode = async ({
     .where(
       and(
         eq(signInAttempt.id, attemptId),
+        // The purposes these codes are for; any other keeps its own.
+        inArray(signInAttempt.purpose, ["sign_in", "set_password"]),
         isNull(signInAttempt.ticketHash),
         gt(signInAttempt.expiresAt, now),
         lt(signInAttempt.codesSent, MAX_CODES_PER_ATTEMPT),

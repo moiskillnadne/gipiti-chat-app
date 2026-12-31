@@ -19,6 +19,8 @@ export type CodeError =
 
 export type CodeOutcome =
   | { kind: "accepted"; redirectTo: string }
+  /** The mobile app's trip is over without a sign-in. */
+  | { kind: "return"; redirectTo: string }
   | { kind: "confirm" }
   /** The sign-in cannot go on: `/login` says why. */
   | { kind: "leave"; code: SignInResultCode }
@@ -29,6 +31,7 @@ export type SendOutcome =
   /** No letter left the server this time. */
   | { kind: "wait"; resendInSeconds: number }
   | { kind: "invalidEmail" }
+  | { kind: "return"; redirectTo: string }
   | { kind: "leave"; code: SignInResultCode }
   | { kind: "error"; error: "tooManyLetters" | "sendFailed" | "failed" };
 
@@ -44,6 +47,8 @@ export const readCodeResult = (result: SignInCodeActionResult): CodeOutcome => {
   switch (result.status) {
     case "signed_in":
       return { kind: "accepted", redirectTo: result.redirectTo };
+    case "app_return":
+      return { kind: "return", redirectTo: result.redirectTo };
     case "needs_confirmation":
       return { kind: "confirm" };
     case "signup_closed":
@@ -68,6 +73,8 @@ export const readSendResult = (
   switch (result.status) {
     case "sent":
       return { kind: "sent", resendInSeconds: result.resendInSeconds };
+    case "app_return":
+      return { kind: "return", redirectTo: result.redirectTo };
     case "wait":
       return { kind: "wait", resendInSeconds: result.resendInSeconds };
     case "invalid_email":

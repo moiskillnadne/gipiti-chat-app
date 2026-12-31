@@ -15,6 +15,8 @@ export function EmailStep(props: {
   provider: ExternalProviderId;
   initialEmail: string;
   shouldAutoFocus?: boolean;
+  /** The app's trip offers no way into the website. */
+  isApp?: boolean;
   onSent: (email: string, resendInSeconds: number) => void;
 }) {
   const t = useTranslations("auth.external");
@@ -60,9 +62,11 @@ export function EmailStep(props: {
         intro={t("consent.email")}
         testId="sign-in-consent"
       />
-      <Link className={styles.link} href="/login">
-        {t("email.backToLogin")}
-      </Link>
+      {!props.isApp && (
+        <Link className={styles.link} href="/login">
+          {t("email.backToLogin")}
+        </Link>
+      )}
     </>
   );
 }

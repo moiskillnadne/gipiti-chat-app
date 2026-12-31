@@ -1,14 +1,34 @@
 import type { Metadata } from "next";
 
-import { catalogModelCountFloor } from "@/lib/marketing/models-catalog";
+import { NEW_USER_BONUS_UP_TO_RU } from "@/lib/marketing/landing-content";
+import { DEFAULT_OG_IMAGE } from "@/lib/seo/open-graph";
+
+export const HOME_TITLE =
+  "GIPITI (Джипити) — ChatGPT и нейросети на русском без VPN";
+
+export const HOME_DESCRIPTION = `Джипити на русском онлайн, без VPN: ChatGPT, Gemini, Claude и Grok. Начать можно бесплатно — ${NEW_USER_BONUS_UP_TO_RU} бонусов, карта не нужна.`;
 
 /** Title, description and canonical of the home page, in both of its versions. */
 export const homeMetadata: Metadata = {
   title: {
-    absolute: "GIPITI (Джипити) — AI-чат с ChatGPT, Gemini, Claude и Grok",
+    absolute: HOME_TITLE,
   },
-  description: `GIPITI (Джипити) — AI-чат на русском: ChatGPT, Gemini, Claude, Grok и ещё ${catalogModelCountFloor}+ моделей. Работает в России, оплата в рублях.`,
+  description: HOME_DESCRIPTION,
   alternates: {
     canonical: "https://gipiti.ru",
+  },
+  openGraph: {
+    type: "website",
+    locale: "ru_RU",
+    siteName: "GIPITI",
+    title: HOME_TITLE,
+    description: HOME_DESCRIPTION,
+    url: "https://gipiti.ru",
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: HOME_TITLE,
+    description: HOME_DESCRIPTION,
   },
 };

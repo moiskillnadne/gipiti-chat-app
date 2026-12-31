@@ -19,6 +19,11 @@ import {
 } from "@/lib/auth/sign-in-result-cookie";
 import { UTM_COOKIE_NAME } from "@/lib/utm/constants";
 import { isDevelopmentEnvironment } from "@/server/env";
+import { findAppRedirectOfState } from "@/server/modules/auth/external/app-return";
+import {
+  buildAppReturnUrl,
+  toAppSignInError,
+} from "@/server/modules/auth/external/app-sign-in";
 import {
   BROWSER_COOKIE_NAME,
   BROWSER_COOKIE_OPTIONS,
@@ -93,10 +98,87 @@ const withoutBrowserCookie = (response: NextResponse): NextResponse => {
   return response;
 };
 
+/** The attribution and the invite have done their work. */
+const withoutSignUpCookies = (response: NextResponse): NextResponse => {
+  response.cookies.delete(UTM_COOKIE_NAME);
+  response.cookies.delete(REFERRAL_COOKIE_NAME);
+
+  return response;
+};
+
+/**
+ * The end of a trip the mobile app started: its address and nothing else. No
+ * web session, no cookie that signs in.
+ */
+const answerApp = (
+  result: CallbackResult,
+  appRedirect: string
+): NextResponse | null => {
+  if (result.status === "signed_in") {
+    const response = withoutBrowserCookie(
+      redirectWithoutTrace(
+        buildAppReturnUrl(appRedirect, { code: result.ticket })
+      )
+    );
+
+    return result.isNewAccount ? withoutSignUpCookies(response) : response;
+  }
+  if (result.status === "failed") {
+    return withoutBrowserCookie(
+      redirectWithoutTrace(
+        buildAppReturnUrl(appRedirect, {
+          error: toAppSignInError(result.code),
+        })
+      )
+    );
+  }
+
+  // The code step goes on in this browser, on the website's pages.
+  return null;
+};
+
+const toApp = (
+  appRedirect: string,
+  error: "expired" | "unavailable"
+): NextResponse =>
+  redirectWithoutTrace(buildAppReturnUrl(appRedirect, { error }));
+
+/**
+ * A return that was refused before its attempt was read (a repeated or expired
+ * `state`, a service switched off): the app is told when that `state` is of its
+ * trip. Any other stays on the website.
+ */
+const answerStrayApp = async (
+  request: NextRequest,
+  result: CallbackResult
+): Promise<NextResponse | null> => {
+  if (result.appRedirect) {
+    return null;
+  }
+  if (result.status !== "failed" && result.status !== "link_failed") {
+    return null;
+  }
+  const { code } = result;
+  if (code !== "expired" && code !== "unavailable") {
+    return null;
+  }
+  const appRedirect = await findAppRedirectOfState(
+    request.nextUrl.searchParams.get("state")
+  );
+
+  return appRedirect ? toApp(appRedirect, code) : null;
+};
+
 const answer = async (
   result: CallbackResult,
   provider: ExternalProviderId
 ): Promise<NextResponse> => {
+  const appResponse = result.appRedirect
+    ? answerApp(result, result.appRedirect)
+    : null;
+  if (appResponse) {
+    return appResponse;
+  }
   if (result.status === "failed") {
     return refuse(result.code, provider, result.returnTo);
   }
@@ -138,13 +220,7 @@ const answer = async (
     { outcome: "success", method: provider, isNewAccount }
   );
   withoutBrowserCookie(response);
-  if (isNewAccount) {
-    // The attribution and the invite have done their work.
-    response.cookies.delete(UTM_COOKIE_NAME);
-    response.cookies.delete(REFERRAL_COOKIE_NAME);
-  }
-
-  return response;
+  return isNewAccount ? withoutSignUpCookies(response) : response;
 };
 
 /**
@@ -176,7 +252,10 @@ export async function GET(
       }),
     });
 
-    return await answer(result, provider);
+    return (
+      (await answerStrayApp(request, result)) ??
+      (await answer(result, provider))
+    );
   } catch (error) {
     logSignInFailure("callback", provider, error);
 

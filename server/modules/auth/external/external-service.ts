@@ -15,6 +15,8 @@ export type AuthorizationRequest = {
   redirectUri: string;
   state: string;
   codeChallenge: string;
+  /** Ask the person again, though they have agreed before. */
+  isConsentForced?: boolean;
 };
 
 export type ProfileRequest = {
