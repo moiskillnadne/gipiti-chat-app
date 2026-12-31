@@ -56,7 +56,6 @@ describe("the image tool of a chat turn", () => {
     const tools = buildChatTools(
       {
         model: "sonnet-5.6",
-        session: { user: { id: "user-1" } } as never,
         chatId: "chat-1",
         userId: "user-1",
         imageUsageAccumulator: createImageUsageAccumulator(),

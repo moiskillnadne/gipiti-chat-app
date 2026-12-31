@@ -31,6 +31,7 @@ export const metaLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: MUSE_EMBER_11_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "muse-ember-1.1",
     name: "Meta Muse Ember 1.1",
     vendor: "Meta",
@@ -144,6 +145,7 @@ export const metaLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: MUSE_GLIMMER_15_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "muse-glimmer-1.5",
     name: "Meta Muse Glimmer 1.5",
     vendor: "Meta",
@@ -268,6 +270,7 @@ export const metaLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: MUSE_EMBER_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "muse-ember",
     name: "Muse Ember",
     vendor: "Meta",
@@ -393,6 +396,7 @@ export const metaLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: MUSE_WONDER_10_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "muse-wonder-1.0",
     name: "Muse Wonder 1.0",
     vendor: "Meta",
@@ -511,6 +515,7 @@ export const metaLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: MUSE_SPARK_13_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "muse-spark-1.3",
     name: "Muse Spark 1.3",
     vendor: "Meta",

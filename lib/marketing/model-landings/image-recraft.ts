@@ -31,6 +31,7 @@ export const recraftImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: RECRAFT_FLASH_V2_SLUG,
+    updatedAt: "2026-12-11",
     modelId: "recraft-v4.1-flash-v2",
     name: "Recraft V4.1 Flash V2",
     vendor: "Recraft",
@@ -159,6 +160,7 @@ export const recraftImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: RECRAFT_FLASH_SLUG,
+    updatedAt: "2026-12-11",
     modelId: "recraft-v4.1-flash",
     name: "Recraft V4.1 Flash",
     vendor: "Recraft",
@@ -294,6 +296,7 @@ export const recraftImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: RECRAFT_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "recraft-v4.1-pro",
     name: "Recraft v4.1 Pro",
     vendor: "Recraft",

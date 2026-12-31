@@ -21,6 +21,7 @@ export const metaImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: MUSE_IMAGE_20_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "muse-image-2.0",
     name: "Meta Muse Image 2.0",
     vendor: "Meta",

@@ -1,4 +1,3 @@
-import type { Session } from "next-auth";
 import { describe, expect, it, vi } from "vitest";
 
 import { prepareChatTurn } from "@/app/(chat)/api/chat/_lib/prepare-chat-turn";
@@ -18,6 +17,7 @@ const storedMessages = vi.hoisted(() =>
   }))
 );
 
+vi.mock("server-only", () => ({}));
 vi.mock("@/server/http/read-claude-thought-titles-flag", () => ({
   readClaudeThoughtTitlesFlag: async () => false,
 }));
@@ -94,7 +94,7 @@ const prepare = (messageId: string) =>
       selectedChatModel: "sonnet-5.6",
       previousGenerationId: "generation-1",
     } as PostRequestBody,
-    { user: { id: "user-1" } } as Session,
+    "user-1",
     new Request("http://localhost/api/chat"),
     {
       turnAbort: createTurnAbort(),

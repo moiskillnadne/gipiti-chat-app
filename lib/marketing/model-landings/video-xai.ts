@@ -25,6 +25,7 @@ export const xaiVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: GROK_IMAGINE_VIDEO_LITE_SLUG,
+    updatedAt: "2026-12-31",
     modelId: "grok-imagine-video-lite",
     name: "Grok Imagine Video Lite",
     vendor: "xAI",
@@ -32,11 +33,11 @@ export const xaiVideoLandings: ModelLanding[] = [
     badge: "xAI · Лёгкая версия · Видео",
     h1Top: "Grok Imagine Video 1.5 Lite —",
     h1Gradient: "короткие ролики со звуком от xAI",
-    sub: `Лёгкая версия видеомодели xAI уже в GIPITI — ролики на 4, 8 или 12 секунд со звуком по описанию или из вашей картинки, в 480p или 720p. Дешевле Grok Imagine Video, поэтому удобно перебирать идеи. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Лёгкая видеомодель xAI Grok Imagine Video Lite (Грок) уже в GIPITI — ролики на 4, 8 или 12 секунд со звуком по описанию или из вашей картинки, в 480p или 720p. Дешевле Grok Imagine Video, поэтому удобно перебирать идеи. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Grok Imagine Video Lite",
     metaTitle: "Grok Imagine Video Lite — видео со звуком от xAI | GIPITI",
     metaDescription:
-      "Grok Imagine Video Lite в GIPITI — лёгкая и более доступная версия видеомодели xAI: ролики со звуком на 4, 8 или 12 секунд по тексту или картинке. Без VPN, оплата картами РФ.",
+      "Grok Imagine Video Lite (Грок) в GIPITI — лёгкая и более доступная версия видеомодели xAI: ролики со звуком на 4, 8 или 12 секунд по тексту или картинке. Без VPN, оплата картами РФ.",
     heroMedia: {
       userMessage:
         "Ролик: рыжий кот осторожно идёт по заснеженной крыше, падают хлопья снега, мягкий вечерний свет, 16:9",
@@ -131,6 +132,7 @@ export const xaiVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: GROK_IMAGINE_VIDEO_SLUG,
+    updatedAt: "2026-12-31",
     modelId: "grok-imagine-video",
     name: "Grok Imagine Video",
     vendor: "xAI",
@@ -138,11 +140,11 @@ export const xaiVideoLandings: ModelLanding[] = [
     badge: "xAI · Версия 1.5 · Видео",
     h1Top: "Grok Imagine Video 1.5 —",
     h1Gradient: "ролики со звуком от xAI",
-    sub: `Видеомодель xAI в версии 1.5 уже в GIPITI — короткие ролики со звуком из вашей картинки, до 12 секунд. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Видеомодель xAI Grok Imagine Video 1.5 (Грок) уже в GIPITI — короткие ролики со звуком из вашей картинки, до 12 секунд. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Grok Imagine Video",
     metaTitle: "Grok Imagine Video 1.5 — видео со звуком от xAI | GIPITI",
     metaDescription:
-      "Grok Imagine Video 1.5 в GIPITI — оживление картинки в ролик со звуком до 12 секунд, семь форматов кадра. Без VPN, на русском, оплата картами РФ.",
+      "Grok Imagine Video 1.5 (Грок) в GIPITI — оживление картинки в ролик со звуком до 12 секунд, семь форматов кадра. Без VPN, на русском, оплата картами РФ.",
     heroMedia: {
       userMessage:
         "Оживи этот кадр: музыкант играет на саксофоне под дождём, неоновые вывески, 16:9 📎 sax.jpg",

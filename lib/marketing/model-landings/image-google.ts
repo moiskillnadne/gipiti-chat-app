@@ -29,6 +29,7 @@ export const googleImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: NANO_BANANA_3_SLUG,
+    updatedAt: "2026-12-31",
     modelId: "nano-banana-3",
     name: "Nano Banana 3",
     vendor: "Google",
@@ -36,11 +37,11 @@ export const googleImageLandings: ModelLanding[] = [
     badge: "Google · Новинка · Изображения",
     h1Top: "Nano Banana 3 —",
     h1Gradient: "новая нейросеть Google для картинок",
-    sub: `Новое поколение Nano Banana уже в GIPITI — рисует по описанию на русском, правит ваши изображения и отдаёт кадр в 1K, 2K или 4K в десяти форматах. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Nano Banana 3 (Нано Банана) — новое поколение — уже в GIPITI: рисует по описанию на русском, правит ваши изображения и отдаёт кадр в 1K, 2K или 4K в десяти форматах. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Nano Banana 3",
     metaTitle: "Nano Banana 3 — нейросеть Google для картинок | GIPITI",
     metaDescription:
-      "Nano Banana 3 в GIPITI — новая модель Google: генерация и редактирование изображений на русском в 1K, 2K и 4K, десять форматов кадра. Без VPN, оплата картами РФ.",
+      "Nano Banana 3 (Нано Банана) в GIPITI — новая модель Google: генерация и редактирование изображений на русском в 1K, 2K и 4K, десять форматов кадра. Без VPN, оплата картами РФ.",
     heroMedia: {
       userMessage:
         "Широкий кадр: деревянный домик на берегу горного озера на рассвете, туман над водой, 16:9",
@@ -159,6 +160,7 @@ export const googleImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: NANO_BANANA_21_SLUG,
+    updatedAt: "2026-12-31",
     modelId: "nano-banana-2.1",
     name: "Nano Banana 2.1",
     vendor: "Google",
@@ -166,11 +168,11 @@ export const googleImageLandings: ModelLanding[] = [
     badge: "Google · Предыдущее поколение · Изображения",
     h1Top: "Nano Banana 2.1 —",
     h1Gradient: "нейросеть Google для картинок",
-    sub: `Предыдущее поколение Nano Banana осталось в GIPITI — рисует по описанию на русском, переносит товар в другую сцену и правит готовые изображения в качестве до 4K. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Nano Banana 2.1 (Нано Банана) — предыдущее поколение — остаётся в GIPITI: рисует по описанию на русском, переносит товар в другую сцену и правит готовые изображения в качестве до 4K. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Nano Banana 2.1",
     metaTitle: "Nano Banana 2.1 — нейросеть Google для картинок | GIPITI",
     metaDescription:
-      "Nano Banana 2.1 в GIPITI — модель Google предыдущего поколения: генерация и редактирование изображений на русском в 1K, 2K и 4K, десять форматов. Без VPN, оплата картами РФ.",
+      "Nano Banana 2.1 (Нано Банана) в GIPITI — модель Google предыдущего поколения: генерация и редактирование изображений на русском в 1K, 2K и 4K, десять форматов. Без VPN, оплата картами РФ.",
     heroMedia: {
       userMessage:
         "Нарисуй мастерскую керамиста: гончарный круг, полки с вазами, солнечные лучи сквозь пыль, 16:9",
@@ -281,6 +283,7 @@ export const googleImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: NANO_BANANA_SLUG,
+    updatedAt: "2026-12-31",
     modelId: "gemini-3.1-flash-image",
     name: "Nano Banana",
     vendor: "Google",
@@ -288,10 +291,10 @@ export const googleImageLandings: ModelLanding[] = [
     badge: "Google · Генерация и редактирование · Изображения",
     h1Top: "Nano Banana —",
     h1Gradient: "нейросеть для картинок на русском",
-    sub: `Самая популярная модель Google для изображений уже в GIPITI — рисует по описанию и точно правит готовые картинки. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Самая популярная модель Google для изображений Nano Banana (Нано Банана) уже в GIPITI — рисует по описанию и точно правит готовые картинки. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Nano Banana",
     metaTitle: "Nano Banana — нейросеть для генерации изображений | GIPITI",
-    metaDescription: `Nano Banana в GIPITI — генерация и редактирование изображений по описанию на русском: замена фона, стиля и деталей. Без VPN, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    metaDescription: `Nano Banana (Нано Банана) в GIPITI — генерация и редактирование изображений по описанию на русском: замена фона, стиля и деталей. Без VPN, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroMedia: {
       userMessage:
         "Нарисуй рыжего кота в очках, который читает газету в кофейне, тёплый свет, 16:9",
@@ -406,6 +409,7 @@ export const googleImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: NANO_BANANA_PRO_SLUG,
+    updatedAt: "2026-12-31",
     modelId: "gemini-3-pro-image",
     name: "Nano Banana Pro",
     vendor: "Google",
@@ -413,11 +417,11 @@ export const googleImageLandings: ModelLanding[] = [
     badge: "Google · Максимум качества · Изображения",
     h1Top: "Nano Banana Pro —",
     h1Gradient: "точная генерация изображений",
-    sub: `Продвинутая модель Google для изображений уже в GIPITI — точно следует сложному описанию и аккуратно пишет текст прямо на картинке. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Продвинутая модель Google для изображений Nano Banana Pro (Нано Банана) уже в GIPITI — точно следует сложному описанию и аккуратно пишет текст прямо на картинке. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Nano Banana Pro",
     metaTitle: "Nano Banana Pro — генерация изображений с текстом | GIPITI",
     metaDescription:
-      "Nano Banana Pro в GIPITI — продвинутая модель Google для изображений: точное следование промпту, надписи на картинке и качество до 4K. Без VPN, оплата российскими картами.",
+      "Nano Banana Pro (Нано Банана) в GIPITI — продвинутая модель Google для изображений: точное следование промпту, надписи на картинке и качество до 4K. Без VPN, оплата российскими картами.",
     heroMedia: {
       userMessage:
         "Постер кофейни: чашка на деревянном столе, сверху крупная надпись «Утро начинается здесь», 1:1",
@@ -532,6 +536,7 @@ export const googleImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: NANO_BANANA_LITE_SLUG,
+    updatedAt: "2026-12-31",
     modelId: "gemini-3.1-flash-lite-image",
     name: "Nano Banana Lite",
     vendor: "Google",
@@ -539,11 +544,11 @@ export const googleImageLandings: ModelLanding[] = [
     badge: "Google · Самая недорогая · Изображения",
     h1Top: "Nano Banana Lite —",
     h1Gradient: "быстрая генерация картинок",
-    sub: `Самая лёгкая модель Google для изображений уже в GIPITI — быстрые картинки по минимальной цене, когда нужно перебрать десяток вариантов. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Самая лёгкая модель Google для изображений Nano Banana Lite (Нано Банана) уже в GIPITI — быстрые картинки по минимальной цене, когда нужно перебрать десяток вариантов. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Nano Banana Lite",
     metaTitle: "Nano Banana Lite — быстрая генерация изображений | GIPITI",
     metaDescription:
-      "Nano Banana Lite в GIPITI — самая недорогая модель Google для картинок: быстрые генерации и черновики в разрешении 1K. Без VPN, на русском, оплата российскими картами.",
+      "Nano Banana Lite (Нано Банана) в GIPITI — самая недорогая модель Google для картинок: быстрые генерации и черновики в разрешении 1K. Без VPN, на русском, оплата российскими картами.",
     heroMedia: {
       userMessage:
         "Набросай пять вариантов иконки приложения для заметок, минимализм, 1:1",

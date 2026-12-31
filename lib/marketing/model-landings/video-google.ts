@@ -32,6 +32,7 @@ export const googleVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: GEMINI_OMNI_12_FLASH_SLUG,
+    updatedAt: "2026-12-31",
     modelId: "gemini-omni-1.2-flash",
     name: "Gemini Omni 1.2 Flash",
     vendor: "Google",
@@ -39,11 +40,11 @@ export const googleVideoLandings: ModelLanding[] = [
     badge: "Google · Новинка · Видео",
     h1Top: "Gemini Omni 1.2 Flash —",
     h1Gradient: "языковая модель Google, которая отвечает видео",
-    sub: `Модель Google из семейства Gemini уже в GIPITI — вместо текста она отвечает видео: ролики на 4 или 8 секунд со звуком по описанию или из вашей картинки. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Модель Google Gemini Omni 1.2 Flash (Джемини) уже в GIPITI — вместо текста она отвечает видео: ролики на 4 или 8 секунд со звуком по описанию или из вашей картинки. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Gemini Omni 1.2 Flash",
     metaTitle: "Gemini Omni 1.2 Flash — нейросеть Google для видео | GIPITI",
     metaDescription:
-      "Gemini Omni 1.2 Flash в GIPITI — модель Google, которая отвечает видео со звуком по тексту или картинке: 4 или 8 секунд, 16:9 и 9:16. Без VPN, оплата картами РФ.",
+      "Gemini Omni 1.2 Flash (Джемини) в GIPITI — модель Google, которая отвечает видео со звуком по тексту или картинке: 4 или 8 секунд, 16:9 и 9:16. Без VPN, оплата картами РФ.",
     heroMedia: {
       userMessage:
         "Ролик на 4 секунды: маяк на скалистом берегу в сумерках, волны бьются о камни, луч света скользит по морю, шум прибоя, 16:9",
@@ -168,6 +169,7 @@ export const googleVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: VEO_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "veo-3.1",
     name: "Veo 3.1",
     vendor: "Google",

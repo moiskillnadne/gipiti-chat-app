@@ -34,8 +34,10 @@ const unauthorized = (
  * - a browser session on a state-changing request that does not show it was
  *   made by a page of this site (403). The check lives here, not in each
  *   procedure, so that no procedure can forget it.
+ *
+ * Raw v1 routes (the streaming ones) call it too.
  */
-const identifyCaller = async (
+export const identifyCaller = async (
   context: InitialContext
 ): Promise<Principal | null> => {
   const resolution = await resolvePrincipal(context);
