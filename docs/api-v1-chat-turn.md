@@ -11,6 +11,9 @@ Sign in with `Authorization: Bearer <access token>` (`POST /api/v1/auth/login`).
 One rule for every retry: make a `turnId` per user action, and repeat a request whose outcome you do
 not know with the SAME `turnId` (see "After a 500 or a lost answer").
 
+A native app names itself on every request: `X-Client-Platform: ios|android` and
+`X-Client-Version: 1.4.0` (see "An outdated app").
+
 | Request | Answer |
 | --- | --- |
 | `POST /api/v1/chats/{chatId}/turns` | 200, the answer as a stream |
@@ -164,6 +167,7 @@ again").
 | 409 | `message_already_sent` | This `message.id` is stored. Read `stream`, then messages |
 | 409 | `message_not_last` | `regenerate` of an older question. Reload the messages |
 | 409 | `chat_mode_conflict` | Use a model of the chat's kind, or a new chat |
+| 426 | `client_too_old` | Ask the user to update the app; see "An outdated app" |
 | 429 | `too_many_requests` | Wait and try again |
 | 429 | `too_many_turns` | An earlier answer is still being written |
 | 500 | none | See "After a 500 or a lost answer" below |
@@ -180,6 +184,25 @@ would answer `message_already_sent`. `kind` may get new values.
 **After 409** never send the same thing again on your own. Read `stream` with `afterMessageId`, then
 the chat's messages. If `message_already_sent` is followed by `not_stored`, the id is taken in
 another chat: send the message under a new `message.id`.
+
+### An outdated app
+
+All three routes, like the rest of the API except `GET /config` and `GET /openapi.json`, answer 426
+`UPGRADE_REQUIRED` to a request that carries both `X-Client-Platform` and `X-Client-Version` below
+`clients.{platform}.minSupportedVersion` of `GET /config`:
+
+```json
+{
+  "defined": false,
+  "code": "UPGRADE_REQUIRED",
+  "status": 426,
+  "message": "...",
+  "data": { "reason": "client_too_old", "minSupportedVersion": "1.4.0", "updateUrl": null }
+}
+```
+
+It comes before authentication, so nothing was stored, run or charged, and a repeat cannot succeed.
+Show the update screen (`updateUrl` is the store page, or null).
 
 ### After a 500 or a lost answer
 

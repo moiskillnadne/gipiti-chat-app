@@ -23,6 +23,7 @@ vi.mock("@/server/flags", () => ({
 }));
 vi.mock("@/server/modules/auth/external/configuration", () => ({
   getAvailableExternalProviders: vi.fn().mockResolvedValue([]),
+  isAppSignInAvailable: vi.fn().mockResolvedValue(false),
 }));
 vi.mock("@/server/modules/auth/cookie-session", () => ({
   getCookieSessionUserId: vi.fn(),

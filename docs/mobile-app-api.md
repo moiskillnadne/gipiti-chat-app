@@ -26,8 +26,9 @@ The base URL is the site's address plus `/api/v1` (`https://gipiti.ru/api/v1`).
 2. Sign in: `POST /auth/login`, or `POST /auth/register`. Yandex ID and VK ID go through the
    phone's browser and `POST /auth/external/exchange`; offer them only when
    `features.signInServices` of `/config` names them.
-3. An account made with a password gets its welcome money when the email is confirmed:
-   `POST /auth/email-verification/send`, then `/verify`.
+3. A new account, whichever way it was made, gets its welcome money when the email is confirmed.
+   If `emailVerified` of `GET /me` is false, offer it: `POST /auth/email-verification/send`, then
+   `/verify`. With `signupBonuses: "withheld"` no bonus will come, so promise nothing.
 4. `GET /me` (profile and balance), `GET /models` (what can be picked and what each model
    accepts), `GET /chats`.
 5. In a chat: `GET /chats/{chatId}/messages`, then `POST /chats/{chatId}/turns`. You make the
@@ -37,12 +38,14 @@ The base URL is the site's address plus `/api/v1` (`https://gipiti.ru/api/v1`).
 
 - The access token lives 15 minutes, the refresh token works once. Keep it in the device's secure
   storage.
-- **One refresh at a time.** Requests that get 401 meanwhile wait for its answer. A refresh token
-  used again later than 30 seconds counts as copied and ends the session.
-- 401 from `POST /auth/refresh` means sign in again; the reasons are in the OpenAPI document. Keep
-  what the user has typed.
-- After a 401 on any other request, refresh and repeat it. A turn refused with 401 did not run, so send
-  it again with the same `turnId`.
+- **One refresh at a time.** Requests that get 401 meanwhile wait for its answer. Save the new
+  refresh token before you use the new pair.
+- If the answer of a refresh is lost, repeat it at once with the same token: that works within 30
+  seconds, at most twice. Later the token counts as copied and the session ends.
+- A network error or a 5xx on a refresh is no reason to sign out. A 401 from it is: sign in again
+  (the reasons are in the OpenAPI document) and keep what the user has typed.
+- Refresh only after a 401 on a request that was sent WITH an access token, and repeat that request
+  once. A turn refused with 401 did not run, so repeat it with the same `turnId`.
 
 ## Not paying twice
 
@@ -67,9 +70,12 @@ A turn costs money, and a phone network repeats and loses requests. The full rul
 
 A photo or a document goes to the file store, not through the API:
 
-1. `POST /uploads` with the name, size and type;
-2. `PUT` the bytes to the address it gives, with its headers;
-3. `POST /uploads/{uploadId}/complete`, which gives the `url` to put into the message's file part.
+1. `POST /uploads` with `purpose` (required, `chat_attachment` for a message), the file name, its
+   size and type;
+2. `PUT` the bytes to `upload.url` with `upload.headers`. When the answer has `upload.fallbackUrl`,
+   a failed `PUT` may be sent there for the last attempt;
+3. `POST /uploads/{uploadId}/complete`. The message's file part takes `name`, `mediaType` and `url`
+   from this answer, not from what you sent.
 
 `attachments` of `/config` lists the sizes and types; convert a HEIC photo to JPEG before step 1.
 When `media.readFront` of `/config` is not null, read files through it, as its description says:

@@ -38,6 +38,8 @@ vi.mock("next/server", async () => {
 const ORIGIN = "http://localhost";
 const PASSWORD = "Str0ng!Passw0rd";
 const BALANCE_MINOR = 100_000;
+/** The first resume waits for the stopped turn to be charged and stored. */
+const STOPPED_TURN_TIMEOUT_MS = 10_000;
 // A stopped answer has no cost from the gateway: it is priced from the catalog
 // of models.dev, so the stand-in has an entry there.
 const PRICED_MODEL_ID = "openai/priced-model";
@@ -282,10 +284,11 @@ describe("the mobile app's sitting over API v1", () => {
       const stream = await resume(token, chatId, question.id);
       expect(stream).toContain('"state":"finished"');
       return stream;
-    });
+    }, STOPPED_TURN_TIMEOUT_MS);
     expect(resumed).toContain("data-appendMessage");
     expect(resumed).toContain("The first half");
     expect(resumed).toContain("data-interrupted");
+    expect(await countDebits(userId)).toBe(1);
 
     // Act and assert: sending the message again is refused and costs nothing.
     const resent = await sendTurn(token, chatId, turn("submit"));
@@ -298,7 +301,11 @@ describe("the mobile app's sitting over API v1", () => {
     const retry = turn("regenerate");
     const retried = await sendTurn(token, chatId, retry);
     expect(await readStream(retried)).toContain("The whole answer");
-    expect((await sendTurn(token, chatId, retry)).status).toBe(409);
+    const repeated = await sendTurn(token, chatId, retry);
+    expect(repeated.status).toBe(409);
+    expect(await repeated.json()).toMatchObject({
+      data: { reason: "turn_already_exists" },
+    });
     const messages = await vi.waitFor(async () => {
       const items = await readMessages(token, chatId);
       expect(items.map((item) => item.role)).toEqual(["assistant", "user"]);
@@ -306,6 +313,10 @@ describe("the mobile app's sitting over API v1", () => {
         expect.objectContaining({ type: "text", text: "The whole answer" })
       );
       return items;
+    });
+
+    await vi.waitFor(async () => {
+      expect(await countDebits(userId)).toBe(2);
     });
 
     // Act and assert: rename and report the answer.
@@ -327,10 +338,8 @@ describe("the mobile app's sitting over API v1", () => {
         .where(eq(messageReport.userId, userId))
     ).toHaveLength(1);
 
-    // Two model calls, two charges.
+    // Nothing since the retry called the model or charged.
     expect(model.doStreamCalls).toHaveLength(2);
-    await vi.waitFor(async () => {
-      expect(await countDebits(userId)).toBe(2);
-    });
+    expect(await countDebits(userId)).toBe(2);
   });
 });
