@@ -3,12 +3,12 @@ import type { Session } from "next-auth";
 import { z } from "zod";
 import {
   EXTRACT_CHARS_PER_TOKEN,
-  SEARCH_COST_USD,
+  LOOKUP_COST_ESTIMATE_USD,
 } from "@/lib/billing/constants";
-import {
-  extractUrlWithTavily,
-  formatExtractedContentForLLM,
-} from "@/lib/search/tavily-client";
+import { formatExtractedContentForLLM } from "@/lib/search/format-lookup-results";
+import { describeLookupError } from "@/server/integrations/web-search/describe-lookup-error";
+import { lookupChargeUsd } from "@/server/integrations/web-search/lookup-charge-usd";
+import { readPages } from "@/server/integrations/web-search/read-pages";
 import { chargeUsageSafe } from "@/server/modules/billing/charge-usage-safe";
 import { isOutboundUrlAllowed } from "../outbound-url-policy";
 import { toLookupModelOutput } from "./lookup-model-output";
@@ -67,7 +67,7 @@ Do NOT use this tool for:
         return URL_REFUSAL;
       }
       const reservation = await reserveLookup(gate, {
-        feeUsd: SEARCH_COST_USD.basic,
+        feeUsd: urls.length * LOOKUP_COST_ESTIMATE_USD,
         resultTokens: Math.ceil(
           (urls.length * maxContentLength) / EXTRACT_CHARS_PER_TOKEN
         ),
@@ -78,25 +78,30 @@ Do NOT use this tool for:
       let isSuccessful = false;
 
       try {
-        const extractResult = await extractUrlWithTavily(
+        const { response: extractResult, costsUsd } = await readPages(
           { urls, maxContentLength },
           options?.abortSignal
         );
 
-        // Charge the URL extraction's provider cost to the user's balance. A
+        // One debit for the pages that were read; the others are free. A
         // failed charge is reported and never takes the result away.
-        await chargeUsageSafe(
-          {
-            userId: session.user.id,
-            usdCost: SEARCH_COST_USD.basic,
-            chatId,
-            modelId: "tavily-extract",
-            description: "URL extraction",
-          },
-          "URL extraction"
-        );
+        if (costsUsd.length > 0) {
+          await chargeUsageSafe(
+            {
+              userId: session.user.id,
+              usdCost: costsUsd.reduce<number>(
+                (sum, costUsd) => sum + lookupChargeUsd(costUsd),
+                0
+              ),
+              chatId,
+              modelId: "page-read",
+              description: "URL extraction",
+            },
+            "URL extraction"
+          );
+        }
 
-        isSuccessful = true;
+        isSuccessful = costsUsd.length > 0;
         return {
           results: extractResult.results,
           successCount: extractResult.successCount,
@@ -109,7 +114,7 @@ Do NOT use this tool for:
         if (options?.abortSignal?.aborted) {
           throw error;
         }
-        console.error("URL extraction error:", error);
+        console.error("URL extraction error:", describeLookupError(error));
         // Never the error's own text: it may be a database's or a library's.
         return { error: EXTRACT_FAILED, results: [] };
       } finally {

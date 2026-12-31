@@ -35,6 +35,9 @@ const KIND_BY_DESCRIPTION: Record<string, string> = {
 
 /** Web search and page reading are told apart by a model id of their own. */
 const KIND_BY_TOOL_MODEL: Record<string, string> = {
+  "web-search": "search",
+  "page-read": "extract",
+  // Written before the gateway replaced Tavily; still in the history.
   "tavily-search": "search",
   "tavily-extract": "extract",
 };

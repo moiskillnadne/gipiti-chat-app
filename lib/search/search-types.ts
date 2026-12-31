@@ -1,5 +1,3 @@
-export type SearchDepth = "basic" | "advanced";
-
 export type WebSearchResult = {
   title: string;
   url: string;
@@ -14,31 +12,6 @@ export type WebSearchResponse = {
   results: WebSearchResult[];
   responseTime: number;
   cached: boolean;
-};
-
-export type TavilySearchParams = {
-  query: string;
-  searchDepth?: SearchDepth;
-  maxResults?: number;
-  includeRawContent?: boolean;
-  includeImages?: boolean;
-};
-
-export type TavilyApiResponse = {
-  query: string;
-  results: Array<{
-    title: string;
-    url: string;
-    content: string;
-    score: number;
-    published_date?: string;
-    raw_content?: string;
-  }>;
-  response_time: number;
-  images?: Array<{
-    url: string;
-    description?: string;
-  }>;
 };
 
 export type UrlExtractParams = {
@@ -62,65 +35,3 @@ export type UrlExtractResponse = {
   successCount: number;
   failedCount: number;
 };
-
-export type TavilyExtractApiResponse = {
-  results: Array<{
-    url: string;
-    raw_content: string;
-  }>;
-  failed_results?: Array<{
-    url: string;
-    error: string;
-  }>;
-};
-
-export type SearchQuotaInfo = {
-  limit: number;
-  used: number;
-  remaining: number;
-  resetAt: Date;
-  periodType: string;
-};
-
-export type SearchUsageRecord = {
-  userId: string;
-  chatId?: string;
-  query: string;
-  searchDepth: SearchDepth;
-  resultsCount: number;
-  responseTimeMs: number;
-  cached: boolean;
-};
-
-export class SearchQuotaExceededError extends Error {
-  quota: number;
-  used: number;
-  resetAt: Date;
-
-  constructor(quota: number, used: number, resetAt: Date) {
-    super(`Search quota exceeded: ${used}/${quota}`);
-    this.name = "SearchQuotaExceededError";
-    this.quota = quota;
-    this.used = used;
-    this.resetAt = resetAt;
-  }
-}
-
-export class SearchProviderError extends Error {
-  statusCode: number;
-  provider: string;
-
-  constructor(statusCode: number, provider: string) {
-    super(`Search provider error: ${provider} returned ${statusCode}`);
-    this.name = "SearchProviderError";
-    this.statusCode = statusCode;
-    this.provider = provider;
-  }
-}
-
-export class SearchCacheError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "SearchCacheError";
-  }
-}

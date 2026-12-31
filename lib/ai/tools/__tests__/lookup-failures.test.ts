@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { extractUrl } from "@/lib/ai/tools/extract-url";
 import { webSearch } from "@/lib/ai/tools/web-search";
+import {
+  exaResponse,
+  exaResults,
+  readPrompt,
+} from "@/server/integrations/web-search/__tests__/gateway-response";
 import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 import { chargeUsage } from "@/server/modules/billing/balance";
 
@@ -42,7 +47,7 @@ const hang = (): void => {
 describe.each(lookups)("%s when the provider fails", (_name, lookup, input) => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubEnv("TAVILY_API_KEY", "test-key");
+    vi.stubEnv("AI_GATEWAY_API_KEY", "test-key");
     vi.spyOn(console, "error").mockImplementation(() => {
       // The failure is logged on purpose.
     });
@@ -58,7 +63,8 @@ describe.each(lookups)("%s when the provider fails", (_name, lookup, input) => {
     vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
     hang();
 
-    const pending = run(lookup, input);
+    // The turn goes on: only the lookup's own limit may end the request.
+    const pending = run(lookup, input, new AbortController().signal);
     await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
     limit.abort(new DOMException("limit", "TimeoutError"));
 
@@ -69,8 +75,10 @@ describe.each(lookups)("%s when the provider fails", (_name, lookup, input) => {
   });
 
   it("keeps the result when the charge fails, and reports the loss", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      Response.json({ query: "news", results: [], response_time: 1 })
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) =>
+      exaResponse({
+        output: exaResults({ url: readPrompt(init), text: "Page text" }),
+      })
     );
     vi.mocked(chargeUsage).mockRejectedValue(new Error("connection lost"));
 
@@ -106,6 +114,100 @@ describe.each(lookups)("%s when the provider fails", (_name, lookup, input) => {
     stop.abort(new DOMException("user-stop", "AbortError"));
 
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(chargeUsage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a tool-error part", true],
+    ["an error object as the output", false],
+  ])("does not charge for %s", async (_case, isError) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      exaResponse({
+        output: { error: "api_error", message: "secret detail" },
+        isError,
+      })
+    );
+
+    const output = await run(lookup, input);
+
+    expect(output).toHaveProperty("error");
+    expect(JSON.stringify(output)).not.toContain("secret detail");
+    expect(chargeUsage).not.toHaveBeenCalled();
+  });
+});
+
+describe("the charge of a lookup", () => {
+  const urls = ["https://a.example", "https://b.example", "https://c.example"];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("AI_GATEWAY_API_KEY", "test-key");
+    vi.spyOn(console, "error").mockImplementation(() => {
+      // The failure is logged on purpose.
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {
+      // A missing cost is logged on purpose.
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ["what the gateway reports", { cost: "0.0048" }, 0.0048],
+    ["the estimate when it says nothing", {}, 0.0055],
+    ["the estimate when it says 0", { cost: "0" }, 0.0055],
+  ])("of a search is %s", async (_case, gateway, usdCost) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      exaResponse({ output: exaResults(), gateway })
+    );
+
+    await run(lookups[0][1], { query: "news" });
+
+    expect(chargeUsage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        usdCost,
+        modelId: "web-search",
+        description: "Web search",
+      })
+    );
+  });
+
+  it("of several pages is one debit for the pages that were read", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((_url, init) => {
+      const url = readPrompt(init);
+      const response =
+        url === urls[2]
+          ? exaResponse({ output: exaResults() })
+          : exaResponse({
+              output: exaResults({ url, text: "Page text" }),
+              gateway: url === urls[0] ? { cost: "0.004" } : {},
+            });
+      return Promise.resolve(response);
+    });
+
+    const output = await run(lookups[1][1], { urls });
+
+    expect(output).toMatchObject({ successCount: 2, failedCount: 1 });
+    expect(chargeUsage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        usdCost: 0.004 + 0.0055,
+        modelId: "page-read",
+        description: "URL extraction",
+      })
+    );
+  });
+
+  it("is nothing when no page was read", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      exaResponse({ output: exaResults() })
+    );
+
+    const output = await run(lookups[1][1], { urls });
+
+    expect(output).toMatchObject({ successCount: 0, failedCount: 3 });
     expect(chargeUsage).not.toHaveBeenCalled();
   });
 });
