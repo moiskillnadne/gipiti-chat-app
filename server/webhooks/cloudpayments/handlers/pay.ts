@@ -198,13 +198,18 @@ export async function handlePayWebhook(
       console.log(
         `[CloudPayments:Pay] Transaction ${transactionId} was already marked succeeded. Skipping.`
       );
+      const isDeleted = await isAccountDeleted(AccountId, db);
+      // The first delivery may have committed and then lost its alert.
+      if (isDeleted && existingTransactionIntent[0].metadata?.isNotCredited) {
+        alertDeletedAccountCharge({
+          userId: AccountId,
+          transactionId,
+          recurrentId: SubscriptionId,
+        });
+      }
       // The first delivery may have failed to stop it, or the user cancelled
       // since.
-      if (
-        SubscriptionId &&
-        (isUnwanted(existingSubscription) ||
-          (await isAccountDeleted(AccountId, db)))
-      ) {
+      if (SubscriptionId && (isDeleted || isUnwanted(existingSubscription))) {
         await stopUnwantedRecurrent(SubscriptionId, AccountId);
       }
       return Response.json({ code: 0 });
@@ -224,11 +229,16 @@ export async function handlePayWebhook(
     // Should be unreachable — the check webhook declines tester-only plans
     // for non-testers before money moves. Never activate; acknowledge with
     // code 0 to stop retry storms and reconcile manually from logs.
+    // A deleted account is no tester any more: its charge goes on to
+    // `applySubscriptionCharge`, which reports it and stops the recurrent.
     if (
-      !isSubscriptionPurchaseAllowed({
-        code: sub.code,
-        isTester: users[0].isTester,
-      })
+      !(
+        users[0].deletedAt ||
+        isSubscriptionPurchaseAllowed({
+          code: sub.code,
+          isTester: users[0].isTester,
+        })
+      )
     ) {
       await recordUncreditedPayment({
         userId: AccountId,
@@ -397,7 +407,10 @@ async function handlePayTopup({
     // conditional claim inside creditTopupForIntent.
     if (transactionId !== null) {
       const [existing] = await db
-        .select({ status: paymentIntent.status })
+        .select({
+          status: paymentIntent.status,
+          metadata: paymentIntent.metadata,
+        })
         .from(paymentIntent)
         .where(eq(paymentIntent.externalTransactionId, transactionId))
         .limit(1);
@@ -406,6 +419,13 @@ async function handlePayTopup({
         console.log(
           `[CloudPayments:Pay][Topup] Transaction ${transactionId} already succeeded. Skipping.`
         );
+        // The first delivery may have committed and then lost its alert.
+        if (
+          existing.metadata?.isNotCredited &&
+          (await isAccountDeleted(intent.userId, db))
+        ) {
+          alertDeletedAccountCharge({ userId: intent.userId, transactionId });
+        }
         return Response.json({ code: 0 });
       }
     }

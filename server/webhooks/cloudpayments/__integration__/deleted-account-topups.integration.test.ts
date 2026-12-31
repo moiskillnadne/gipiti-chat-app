@@ -65,7 +65,7 @@ describe("top-ups and refunds of a deleted account", () => {
     await closeDatabaseConnection();
   });
 
-  it("credits nothing for a top-up deleted between check and pay, and alerts once", async () => {
+  it("credits nothing for a top-up deleted between check and pay, and repeats the same alert", async () => {
     // Arrange
     const { userId, intent, payload } = await arrangeTopup();
     const checkCode = await deliver("check", payload);
@@ -89,13 +89,13 @@ describe("top-ups and refunds of a deleted account", () => {
       externalTransactionId: "200",
       metadata: { isNotCredited: true },
     });
-    expect(readAlerts()).toEqual([
-      expect.objectContaining({
-        problem: "deleted_account_charged",
-        transactionId: "200",
-        userId,
-      }),
-    ]);
+    // The parallel loser may or may not alert; the later repeat does.
+    const alerts = readAlerts();
+    expect(alerts.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(alerts.map(({ dedupeId }) => dedupeId))).toEqual(
+      new Set(["deleted_account_charged:200"])
+    );
+    expect(alerts[0]).toMatchObject({ transactionId: "200", userId });
   });
 
   it("decides a top-up under the balance lock", async () => {

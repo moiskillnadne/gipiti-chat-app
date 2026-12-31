@@ -4,6 +4,8 @@
  * recurrent is stopped. A live account is paid as before.
  */
 
+import { randomUUID } from "node:crypto";
+
 import { eq } from "drizzle-orm";
 import {
   afterAll,
@@ -103,7 +105,7 @@ describe("payments of a deleted account", () => {
     expect(codes).toEqual([13, 13, 13]);
   });
 
-  it("credits nothing for a purchase deleted between check and pay, and alerts once", async () => {
+  it("credits nothing for a purchase deleted between check and pay, and repeats the same alert", async () => {
     // Arrange
     const { userId, externalId, payload, checkPayload } =
       await arrangePurchase(plan);
@@ -130,17 +132,17 @@ describe("payments of a deleted account", () => {
       { status: "succeeded", metadata: { isNotCredited: true } },
     ]);
     expect(cancelled).toEqual([externalId, externalId]);
-    expect(readAlerts()).toEqual([
-      {
-        key: "payment-needs-reconciliation",
-        title: "Оплата удалённого аккаунта не зачислена: верните деньги",
-        dedupeId: "deleted_account_charged:100",
-        problem: "deleted_account_charged",
-        transactionId: "100",
-        recurrentId: externalId,
-        userId,
-      },
-    ]);
+    const alert = {
+      key: "payment-needs-reconciliation",
+      title: "Оплата удалённого аккаунта не зачислена: верните деньги",
+      dedupeId: "deleted_account_charged:100",
+      problem: "deleted_account_charged",
+      transactionId: "100",
+      recurrentId: externalId,
+      userId,
+    };
+    // One `dedupeId`, so the owner gets one message an hour.
+    expect(readAlerts()).toEqual([alert, alert]);
   });
 
   it("credits nothing for a monthly charge of a closed subscription", async () => {
@@ -176,6 +178,29 @@ describe("payments of a deleted account", () => {
     expect(await readSubscriptionRow(row.id)).toEqual(row);
     expect(cancelled).toEqual([externalId]);
     expect(readAlerts()).toHaveLength(1);
+  });
+
+  it("reports a test plan charge of a deleted tester and stops it", async () => {
+    // Arrange: the deletion has cleared `is_tester`.
+    const testPlan = await seedPricedPlan("tester_paid");
+    const userId = await seedUserWithBalance();
+    const externalId = `sc_${randomUUID()}`;
+    const cancelled = stubProvider();
+    await markDeleted(userId);
+
+    // Act
+    const code = await deliver(
+      "pay",
+      payPayload({ userId, plan: testPlan, externalId, transactionId: 600 })
+    );
+
+    // Assert
+    expect(code).toBe(0);
+    expect(await readMoney(userId)).toEqual(NOTHING);
+    expect(cancelled).toEqual([externalId]);
+    expect(readAlerts().map(({ problem }) => problem)).toEqual([
+      "deleted_account_charged",
+    ]);
   });
 
   it("tells the owner when the recurrent cannot be stopped", async () => {
