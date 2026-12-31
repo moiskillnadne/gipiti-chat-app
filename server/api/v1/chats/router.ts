@@ -13,6 +13,7 @@ import { listMessages } from "@/server/modules/chat/list-messages";
 import { moveChat } from "@/server/modules/chat/move-chat";
 import { removeMessagesFrom } from "@/server/modules/chat/remove-messages-from";
 import { setMessageVote } from "@/server/modules/chat/set-message-vote";
+import { reportMessage } from "@/server/modules/message-reports/report-message";
 
 export const chatsRouter = {
   list: v1.chats.list
@@ -228,6 +229,31 @@ export const chatsRouter = {
             return;
           case "chat_not_found":
             throw errors.NOT_FOUND();
+          default: {
+            const unhandled: never = result;
+            throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);
+          }
+        }
+      }),
+
+    report: v1.chats.messages.report
+      .use(requireAuth)
+      .handler(async ({ input, context, errors }) => {
+        const result = await reportMessage({
+          userId: context.principal.userId,
+          chatId: input.chatId,
+          messageId: input.messageId,
+          reason: input.reason,
+          comment: input.comment,
+        });
+
+        switch (result.status) {
+          case "reported":
+            return;
+          case "message_not_found":
+            throw errors.NOT_FOUND();
+          case "rate_limited":
+            throw errors.TOO_MANY_REQUESTS();
           default: {
             const unhandled: never = result;
             throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);
