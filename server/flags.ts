@@ -74,6 +74,19 @@ export const isTopupAltPaymentsEnabled = flag<boolean, UserEntities>({
   adapter: vercelAdapter(),
 });
 
+export const isAccountDeletionEnabled = flag<boolean, UserEntities>({
+  key: "isAccountDeletionEnabled",
+  description: "Controls whether a user can delete their account",
+  // Fail closed: the deletion destroys data for good.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
 export const isReferralProgramEnabled = flag<boolean, UserEntities>({
   key: "isReferralProgramEnabled",
   description: "Controls whether a user can invite friends for a bonus",

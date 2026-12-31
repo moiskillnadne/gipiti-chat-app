@@ -27,6 +27,12 @@
 - A password reset deletes all identities; a plain change keeps them. A right code replaces the account's other identity of the same service.
 - Linking from the account (`?purpose=link`) is bound to the session's token version at start and return. API v1 `me/signInMethods` lists and disconnects (never the last way in) and sets the first password on a mailed code. `changePassword` answers `no_password`, key creation `password_not_set`.
 
+## Deleting an account (`server/modules/account-deletion/`)
+
+- `POST /api/v1/me/deletion` (flag `isAccountDeletionEnabled`, fail-closed) is immediate and final. Order: the confirmed remainder (`expectedForfeitMinor`), proof (password under the login limits, or a mailed code of purpose `delete_account` for an account without one), `cancelSubscription` (502 and nothing changed when unconfirmed), revoke integrations (10 s), then `eraseAccount` in one transaction; its lock order is written on the function. After the response: the last letter and, 20 s later, a second sweep of the content.
+- The `User` row stays with `deleted_at`, a stub address and the bonus signals, because payments hang on it. A new table goes into `table-inventory.ts` (a test fails without it); one that holds the account's data also into `delete-account-content.ts`.
+- The User row is locked FOR NO KEY UPDATE, never FOR UPDATE.
+
 ## Gotchas
 
 22. **`normalizeEmail` is not `canonicalizeEmail`.** `normalizeEmail` (trim, lower-case) is what is stored in `User.email`, what login and the unique index use; it must never fold dots or tags, or a real user could not sign in. `canonicalizeEmail` folds them and exists only for the sign-up bonus decision (`User.email_canonical`, which migration `0062` backfilled with a SQL `CASE` that mirrors it: change both together, `server/db/__integration__/email-canonical-backfill.integration.test.ts` compares them). `email_canonical` is not unique, because accounts farmed before the rule share one.

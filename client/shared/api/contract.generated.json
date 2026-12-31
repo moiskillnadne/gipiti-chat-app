@@ -729,6 +729,28 @@
             }
           }
         }
+      },
+      "deletion": {
+        "requestCode": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/me/deletion/code"
+            }
+          }
+        },
+        "create": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/me/deletion"
+            }
+          }
+        }
       }
     },
     "auth": {
