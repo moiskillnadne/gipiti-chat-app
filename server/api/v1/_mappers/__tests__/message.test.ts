@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { INTEGRATION_BALANCE_ERROR } from "@/lib/ai/tools/integration-balance-error";
 import { toMessageDto } from "@/server/api/v1/_mappers/message";
+import type { ActionStates } from "@/server/api/v1/_mappers/message-tool-part";
 import { messageSchema } from "@/server/api/v1/_schemas/message";
 
 const URL = "https://files.example.com/a";
@@ -335,6 +336,50 @@ describe("a stored message as the app gets it", () => {
       { status: "succeeded" },
       { status: "gone" },
     ]);
+  });
+
+  const proposedChange = (actionId: string) =>
+    tool(
+      "callIntegrationTool",
+      { service: "gmail", tool: "send_email" },
+      { status: "awaiting_confirmation", actionId }
+    );
+
+  const toChangeOutput = (actionId: string, states: ActionStates) =>
+    toMessageDto(
+      {
+        id: "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+        role: "assistant",
+        parts: [proposedChange(actionId)],
+        createdAt: new Date("2026-03-04T05:06:07.123Z"),
+        modelId: null,
+      },
+      states
+    ).parts[0].output;
+
+  const ACTION_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
+  it("gives the id of a change that waits for the user", () => {
+    expect(
+      toChangeOutput(ACTION_ID, new Map([[ACTION_ID, "pending"]]))
+    ).toEqual({ status: "pending", actionId: ACTION_ID });
+  });
+
+  it.each([
+    "running",
+    "succeeded",
+    "failed",
+    "denied",
+    "expired",
+    "unknown",
+  ] as const)("gives no id of a change that is %s", (state) => {
+    expect(toChangeOutput(ACTION_ID, new Map([[ACTION_ID, state]]))).toEqual({
+      status: state,
+    });
+  });
+
+  it("gives no id of a change that the caller's states lack", () => {
+    expect(toChangeOutput(ACTION_ID, new Map())).toEqual({ status: "gone" });
   });
 
   it("gives a user's own text back whole", () => {

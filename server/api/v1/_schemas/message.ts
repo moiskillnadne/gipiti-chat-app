@@ -91,8 +91,12 @@ const toolOutputSchema = z.object({
     .optional()
     .meta({
       description:
-        "One of: shown, pending, running, succeeded, failed, denied, expired, unknown, gone; clients must accept other values. `shown`: questions were put to the user. The rest is what became of a change in a connected service: `pending` waits for the user, who confirms it on the website; `unknown`: sent, and nobody knows how it ended; `gone`: no longer kept.",
+        "One of: shown, pending, running, succeeded, failed, denied, expired, unknown, gone; clients must accept other values. `shown`: questions were put to the user. The rest is what became of a change in a connected service: `pending` waits for the user, who approves or declines it (see `actionId`); `unknown`: sent, and nobody knows how it ended; `gone`: no longer kept.",
     }),
+  actionId: z.guid().optional().meta({
+    description:
+      "Only for a change in a connected service that is `pending`: read it with `GET /me/integration-actions/{actionId}`, show what will be done and answer with `POST .../decision`. A turn's stream, also a message inside `data-appendMessage`, gives the id with `status: awaiting_confirmation`; such a change may already be decided or expired, so read its `state` first.",
+  }),
   results: z
     .array(
       z.object({
