@@ -5,6 +5,7 @@ import { unauthorizedError } from "@/server/api/_kit/common-errors";
 import { meSchema } from "@/server/api/v1/_schemas/me";
 import { meApiKeysContract } from "@/server/api/v1/me/api-keys/contract";
 import { meBillingContract } from "@/server/api/v1/me/billing/contract";
+import { meDeletionContract } from "@/server/api/v1/me/deletion/contract";
 import { meFavoritePromptsContract } from "@/server/api/v1/me/favorite-prompts/contract";
 import { meIntegrationsContract } from "@/server/api/v1/me/integrations/contract";
 import { meQuizzesContract } from "@/server/api/v1/me/quizzes/contract";
@@ -32,4 +33,5 @@ export const meContract = {
   integrations: meIntegrationsContract,
   referral: meReferralContract,
   signInMethods: meSignInMethodsContract,
+  deletion: meDeletionContract,
 };

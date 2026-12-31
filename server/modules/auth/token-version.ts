@@ -98,28 +98,38 @@ export const getTokenVersion = async (
  * Tells the cache that the account's version is now `version`. Called right
  * after the database update that bumped it, so that sessions issued under
  * the old version stop being accepted at once, not when the cached value
- * expires.
+ * expires. False when the write failed, for a caller that wants to try again.
  */
-export const rememberTokenVersion = async (
+export const tryRememberTokenVersion = async (
   userId: string,
   version: number
-): Promise<void> => {
+): Promise<boolean> => {
   const redis = getUpstashClient();
   if (!redis) {
-    return;
+    return true;
   }
 
   try {
     await redis.set(cacheKeyOf(userId), version, {
       ex: TOKEN_VERSION_CACHE_SECONDS,
     });
+    return true;
   } catch (error) {
     // The stale value lives until it expires; see TOKEN_VERSION_CACHE_SECONDS.
     console.error(
       `[token-version] could not cache version ${version} of user ${userId}:`,
       error
     );
+    return false;
   }
+};
+
+/** `tryRememberTokenVersion` for a caller that has nothing to do on failure. */
+export const rememberTokenVersion = async (
+  userId: string,
+  version: number
+): Promise<void> => {
+  await tryRememberTokenVersion(userId, version);
 };
 
 /**

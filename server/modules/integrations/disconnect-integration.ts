@@ -29,7 +29,11 @@ const mayRevoke = async ({
   return access === "ended";
 };
 
-const revokeAccess = async (
+/**
+ * Ends the access at the service, not our copy of it. Never throws. Also used
+ * by the account's deletion, after its rows are gone.
+ */
+export const revokeAccess = async (
   connection: IntegrationConnection
 ): Promise<void> => {
   try {

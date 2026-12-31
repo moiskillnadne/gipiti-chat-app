@@ -28,11 +28,13 @@ export const requestPasswordCode = async ({
         email: user.email,
         password: user.password,
         tokenVersion: user.tokenVersion,
+        deletedAt: user.deletedAt,
       })
       .from(user)
       .where(eq(user.id, userId))
       .for("no key update");
-    if (!account) {
+    // A request in flight must not mail a code to a deleted account's stub.
+    if (!account || account.deletedAt) {
       return { status: "no_account" } as const;
     }
     if (account.password !== null) {

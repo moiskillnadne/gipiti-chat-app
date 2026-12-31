@@ -75,6 +75,7 @@ export async function updateUserPassword({
         .where(
           and(
             eq(user.id, userId),
+            isNull(user.deletedAt),
             expectedTokenVersion === undefined
               ? undefined
               : eq(user.tokenVersion, expectedTokenVersion)

@@ -2,6 +2,7 @@ import { getProviderData } from "@flags-sdk/vercel";
 import { createFlagsDiscoveryEndpoint } from "flags/next";
 import {
   INTEGRATION_FLAGS,
+  isAccountDeletionEnabled,
   isAnswerStepsEnabled,
   isApiKeysEnabled,
   isAppExternalSignInEnabled,
@@ -17,6 +18,7 @@ import {
 
 export const GET = createFlagsDiscoveryEndpoint(async () =>
   getProviderData({
+    isAccountDeletionEnabled,
     isAnswerStepsEnabled,
     isApiKeysEnabled,
     isChatQuestionsEnabled,
