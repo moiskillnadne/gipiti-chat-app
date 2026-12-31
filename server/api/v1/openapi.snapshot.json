@@ -3989,6 +3989,14 @@
                                     "imageUrl": {
                                       "type": "string"
                                     },
+                                    "isEmailBonusOffered": {
+                                      "description": "Confirming the email would add a bonus.",
+                                      "type": "boolean"
+                                    },
+                                    "kind": {
+                                      "description": "One of: empty, cut; clients must accept other values. Of `data-balanceNotice`: the balance is over, or it cut the answer short.",
+                                      "type": "string"
+                                    },
                                     "mediaType": {
                                       "description": "One of: image, video. Clients must accept other values.",
                                       "type": "string"
@@ -4130,6 +4138,10 @@
                                     "imageUrl": {
                                       "type": "string"
                                     },
+                                    "isEmailBonusOffered": {
+                                      "description": "Confirming the email would add a bonus.",
+                                      "type": "boolean"
+                                    },
                                     "markdownUrl": {
                                       "type": "string"
                                     },
@@ -4201,7 +4213,7 @@
                                   "type": "string"
                                 },
                                 "type": {
-                                  "description": "One of: text, reasoning, file, source-url, tool-webSearch, tool-extractUrl, tool-readProjectFile, tool-calculator, tool-findIntegrationTools, tool-callIntegrationTool, tool-askUser, tool-generateImage, tool-generatePdf, tool-generateDocx, tool-generateMarkdown, tool-generateTxt, tool-generateCsv, tool-generatePptx, data-mediaGeneration, data-imageGenerationFinish, data-videoGenerationFinish, data-interrupted, unknown. Clients must accept other values.",
+                                  "description": "One of: text, reasoning, file, source-url, tool-webSearch, tool-extractUrl, tool-readProjectFile, tool-calculator, tool-findIntegrationTools, tool-callIntegrationTool, tool-askUser, tool-generateImage, tool-generatePdf, tool-generateDocx, tool-generateMarkdown, tool-generateTxt, tool-generateCsv, tool-generatePptx, data-mediaGeneration, data-imageGenerationFinish, data-videoGenerationFinish, data-interrupted, data-balanceNotice, unknown. Clients must accept other values.",
                                   "type": "string"
                                 },
                                 "url": {
