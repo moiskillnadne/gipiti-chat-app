@@ -69,11 +69,20 @@ const toInterruptedData = (data: Fields): PartDataDto => ({
       : "user",
 });
 
+const toNoticeData = (data: Fields): PartDataDto | null => {
+  const kind = readName(data.kind);
+
+  return kind
+    ? { kind, isEmailBonusOffered: data.isEmailBonusOffered === true }
+    : null;
+};
+
 const DATA_READERS: Record<string, (data: Fields) => PartDataDto | null> = {
   "data-mediaGeneration": toMediaData,
   "data-imageGenerationFinish": toImageFinishData,
   "data-videoGenerationFinish": toVideoFinishData,
   "data-interrupted": toInterruptedData,
+  "data-balanceNotice": toNoticeData,
 };
 
 /** True for a `data-*` type the app is told about. */

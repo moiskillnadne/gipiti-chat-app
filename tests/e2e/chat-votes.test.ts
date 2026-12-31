@@ -243,9 +243,15 @@ test.describe("Votes while the votes read is in flight", () => {
   test("keeps a vote when a revalidation reads the list before the vote commits", async ({
     page,
   }) => {
+    const firstRead = page.waitForResponse((response) =>
+      response.url().endsWith(`/api/v1/chats/${chatId}/votes`)
+    );
     await openChat(page, chatId);
     await expect(upvoteOfFirstAnswer(page)).toBeEnabled();
-    // SWR revalidates on focus at most once in five seconds.
+    // The button is drawn by the server, so the first read may still be on
+    // its way. For two seconds after its answer SWR starts no other, and it
+    // revalidates on focus at most once in five seconds from its mount.
+    await firstRead;
     await page.waitForTimeout(FOCUS_THROTTLE_MS);
 
     // Every read from now on answers with the list as it was before the vote.

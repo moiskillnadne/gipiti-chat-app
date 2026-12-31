@@ -4,6 +4,7 @@ import {
   INTEGRATION_FLAGS,
   isAnswerStepsEnabled,
   isApiKeysEnabled,
+  isAppExternalSignInEnabled,
   isChatQuestionsEnabled,
   isClaudeThoughtTitlesEnabled,
   isNewLandingEnabled,
@@ -24,6 +25,7 @@ export const GET = createFlagsDiscoveryEndpoint(async () =>
     isReferralProgramEnabled,
     isSignupEnabled,
     isTopupAltPaymentsEnabled,
+    isAppExternalSignInEnabled,
     isVkSignInEnabled,
     isYandexSignInEnabled,
     ...Object.fromEntries(

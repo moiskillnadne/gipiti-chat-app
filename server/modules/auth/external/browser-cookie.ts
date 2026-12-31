@@ -2,6 +2,7 @@ import { isDevelopmentEnvironment } from "@/server/env";
 import {
   ATTEMPT_TTL_MS,
   CODE_TTL_MS,
+  TICKET_TTL_MS,
 } from "@/server/modules/auth/external/attempt-policy";
 
 /**
@@ -36,3 +37,17 @@ export const renewedCookieMaxAge = (
 
   return Math.ceil(Math.max(CODE_TTL_MS, leftOfTheHour) / 1000);
 };
+
+/**
+ * Carries the end of the code step of a mobile app's attempt to the route that
+ * sends the browser to the app, so that the one-time code is never in an
+ * address of ours.
+ */
+export const APP_RETURN_COOKIE_NAME = isDevelopmentEnvironment
+  ? "gipiti_signin_app"
+  : "__Host-gipiti_signin_app";
+
+export const APP_RETURN_COOKIE_OPTIONS = {
+  ...BROWSER_COOKIE_OPTIONS,
+  maxAge: TICKET_TTL_MS / 1000,
+} as const;

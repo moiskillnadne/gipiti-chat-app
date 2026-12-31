@@ -22,6 +22,7 @@ import {
   unauthorizedWithReason,
 } from "@/server/api/v1/_schemas/auth-errors";
 import { emailVerificationContract } from "@/server/api/v1/auth/email-verification/contract";
+import { externalSignInContract } from "@/server/api/v1/auth/external/contract";
 import { passwordContract } from "@/server/api/v1/auth/password/contract";
 import { authSessionsContract } from "@/server/api/v1/auth/sessions/contract";
 
@@ -118,6 +119,7 @@ export const authContract = {
     tags: AUTH_TAGS,
   }),
 
+  external: externalSignInContract,
   sessions: authSessionsContract,
   emailVerification: emailVerificationContract,
   password: passwordContract,

@@ -33,6 +33,7 @@ text of an error.
 | `tool-*` | `toolCallId`, `state`, `input`, `output?`, `errorText?` | See below |
 | `data-mediaGeneration` | `id`, `data` | A picture or video card: `data.mediaType`, `data.status` (`done`, `error`, `stopped`, `generating`), `data.url?`, `data.prompt?`, `data.modelId?`, `data.aspectRatio?`, `data.durationSeconds?`, `data.errorMessage?` (safe to show), `data.generationId?` (send as `previousGenerationId` to edit the picture) |
 | `data-imageGenerationFinish`, `data-videoGenerationFinish` | `data` | Cards of older messages: `data.imageUrl` or `data.videoUrl`, `data.userPrompt?` |
+| `data-balanceNotice` | `data.kind` (`empty`: the balance is over; `cut`: it cut the answer short), `data.isEmailBonusOffered` | Your own text and screen. An `empty` notice is a whole message with only this part |
 | `data-interrupted` | `data.reason` (`user`, `time_limit`, `stalled`) | "The answer was stopped" |
 | `unknown` | `originalType` | A part this API cannot describe: show nothing, or "open the chat on the site" |
 
@@ -44,12 +45,14 @@ A picture or video stored as a card is not repeated as a `file` part.
 call without a result (the answer was cut off) stays `input-available`.
 
 In a finished call, `output.error` (`failed`) means it did not work, and `output.refusalReason`
-(`balance`, `disabled`, `limit`) means it was not run. Then there is nothing else in `output`.
+(`balance`, `disabled`, `limit`) means it was not run. Then there is nothing else in `output`,
+but `isEmailBonusOffered` on a refused picture. The text a model writes after such a refusal is its
+own and may mention topping up.
 
 | `type` | `input` | `output` |
 | --- | --- | --- |
 | `tool-webSearch` | `query` | `results[]`: `url`, `title` |
-| `tool-extractUrl` | `urls[]` | `results[]`: `url`, `title?`, `success?` |
+| `tool-extractUrl` | `urls[]` | `results[]`: `url`, `title?`, `success?`. `success: false`: this page was not read, do not list it; if no page was read, the step failed |
 | `tool-readProjectFile` | `file` (name or number) | `fileName` |
 | `tool-calculator` | `expression` | `result`, `formatted` (both strings) |
 | `tool-findIntegrationTools`, `tool-callIntegrationTool` | `service`, `tool` | Empty; for a change, `status`: `pending` (waits for the user, who confirms it on the website), `running`, `succeeded`, `failed`, `denied`, `expired`, `unknown` (sent, nobody knows how it ended) or `gone` (no longer kept). A part that came by stream says `awaiting_confirmation`: read it as `pending` |

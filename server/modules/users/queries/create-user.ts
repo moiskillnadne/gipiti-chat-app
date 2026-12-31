@@ -318,7 +318,8 @@ export function createUser(
 /**
  * Create an account for a sign-up through a sign-in service: no password, and
  * the same balance row, bonus decision and welcome grant as the website's.
- * `hooks` write the identity in the same transaction.
+ * `hooks` write the identity in the same transaction. With `signupPlatform`
+ * (the mobile app) no grant is credited here, as for an API sign-up.
  *
  * @throws DuplicateEmailError when the address already has an account
  */
@@ -326,7 +327,7 @@ export function createExternalUser(
   input: Required<
     Pick<NewAccountInput, "email" | "isEmailVerified" | "hooks" | "signals">
   > &
-    Pick<NewAccountInput, "utmData" | "registrationGeo">
+    Pick<NewAccountInput, "utmData" | "registrationGeo" | "signupPlatform">
 ): Promise<User> {
   return createAccount({ ...input, password: null });
 }
