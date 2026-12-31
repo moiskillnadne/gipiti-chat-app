@@ -100,6 +100,10 @@ Gmail, Linear and the others (`GET /me/integrations`). All calls take the access
 Complete only what a browser window the app opened itself has returned, and ignore any other
 `gipiti://integration` link (the server refuses such a `code` anyway).
 
+The start answers 403 `app_return_unavailable` while connecting from the app is not switched on for
+the account: show the same text as in the table below. A service with `connectMethod: token` is not
+affected.
+
 The same account must start and complete, within 10 minutes, once. If the person closes the window,
 nothing happened.
 
@@ -109,7 +113,8 @@ nothing happened.
 | 400 `missing_permissions` | Not every permission was ticked: start again and tick all. |
 | 400 `expired` | It took too long: start again. |
 | 400 `invalid_return` | This attempt cannot be used: start again. |
-| 403 | The account cannot connect services (`data.reason`, as at the start). |
+| 403 `app_return_unavailable` | Connecting in the app is not available yet: the service can be connected on the website. |
+| Any other 403 | The account cannot connect services (`data.reason`, as at the start). |
 | 502 | The service does not answer: start again later. |
 
 If the answer of the completion is lost, read `GET /me/integrations` first: it may have worked. A
