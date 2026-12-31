@@ -2,6 +2,7 @@ import {
   encodeImage,
   hasTransparency,
 } from "@/client/shared/images/encode-image";
+import { removeImageMetadata } from "@/client/shared/images/metadata/remove-image-metadata";
 import { readJpegSize } from "@/client/shared/images/read-jpeg-size";
 import { MAX_ATTACHMENT_BYTES } from "@/lib/attachments/attachment-limits";
 import { toSafeExtension } from "@/lib/attachments/safe-file-extension";
@@ -212,15 +213,17 @@ let conversionQueue: Promise<unknown> = Promise.resolve();
 
 /**
  * Turns a WebP, AVIF or HEIC picture into a JPEG (or PNG, when transparent) that
- * the chat accepts, and re-encodes a large JPEG photo to a smaller one. Any
- * other file, and a picture the browser cannot convert, comes back as the same
- * object. Never rejects. Pictures are converted one at a time, so several large
- * photos do not exhaust a phone's memory.
+ * the chat accepts, and re-encodes a large JPEG photo to a smaller one. A file
+ * that is sent as it was picked (any other file, a picture that is not worth
+ * re-encoding or that the browser cannot convert) only loses its metadata, see
+ * `removeImageMetadata`; it comes back as the same object when there is none.
+ * Never rejects. Pictures are converted one at a time, so several large photos
+ * do not exhaust a phone's memory.
  */
 export const toSendableImage = (file: File): Promise<File> => {
   const sourceType = getConvertibleType(file);
   if (!(sourceType || isLargeJpeg(file))) {
-    return Promise.resolve(file);
+    return removeImageMetadata(file);
   }
   const conversion = conversionQueue.then(() =>
     convertOrKeep(file, sourceType)
@@ -228,5 +231,8 @@ export const toSendableImage = (file: File): Promise<File> => {
   // The next picture waits for this one whether it succeeded or not.
   conversionQueue = Promise.allSettled([conversion]);
 
-  return conversion;
+  // What the canvas wrote has no metadata; the original still has its own.
+  return conversion.then((sent) =>
+    sent === file ? removeImageMetadata(file) : sent
+  );
 };
