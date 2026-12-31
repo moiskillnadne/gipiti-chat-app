@@ -42,7 +42,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: KLING_45_SLUG,
-    updatedAt: "2026-12-25",
+    updatedAt: "2026-12-31",
     modelId: "kling-4.5",
     name: "Kling 4.5",
     vendor: "Kling AI",
@@ -50,11 +50,11 @@ export const klingaiVideoLandings: ModelLanding[] = [
     badge: "Kling AI · Предварительная версия · Видео",
     h1Top: "Kling 4.5 —",
     h1Gradient: "видео со звуком в 480p и 1080p",
-    sub: `Новая модель Kling AI уже в GIPITI в предварительной версии — ролики со звуком по описанию или из вашей картинки, на 5 или 10 секунд: черновик в 480p или чистовик в 1080p. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Новая модель Kling AI, Kling 4.5 (Клинг), уже в GIPITI в предварительной версии — ролики со звуком по описанию или из вашей картинки, на 5 или 10 секунд: черновик в 480p или чистовик в 1080p. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Kling 4.5",
     metaTitle: "Kling 4.5 — нейросеть для видео в 1080p со звуком | GIPITI",
     metaDescription:
-      "Kling 4.5 (preview) в GIPITI — видео со звуком по тексту или из картинки: 5 или 10 секунд, 480p для черновика и 1080p для финала. Без VPN, оплата картами РФ.",
+      "Kling 4.5 (Клинг, preview) в GIPITI — видео со звуком по тексту или из картинки: 5 или 10 секунд, 480p для черновика и 1080p для финала. Без VPN, оплата картами РФ.",
     heroMedia: {
       userMessage:
         "Белая лошадь скачет по кромке зимнего поля, из-под копыт летит снег, низкое солнце, камера летит рядом, топот и дыхание лошади",
@@ -181,7 +181,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: KLING_30_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "kling-v3.0-t2v",
     name: "Kling 3.0",
     vendor: "Kling AI",
@@ -189,11 +189,11 @@ export const klingaiVideoLandings: ModelLanding[] = [
     badge: "Kling AI · Флагман линейки · Видео",
     h1Top: "Kling 3.0 —",
     h1Gradient: "кинематографичное видео по тексту",
-    sub: `Флагманская видеомодель Kling AI уже в GIPITI — кинематографичные ролики с озвучкой по текстовому описанию. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Флагманская видеомодель Kling AI, Kling 3.0 (Клинг), уже в GIPITI — кинематографичные ролики с озвучкой по текстовому описанию. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Kling 3.0",
     metaTitle: "Kling 3.0 — нейросеть для генерации видео по тексту | GIPITI",
     metaDescription:
-      "Kling 3.0 в GIPITI — кинематографичное видео со звуком по текстовому описанию, 5 или 10 секунд. Без VPN, на русском, оплата российскими картами.",
+      "Kling 3.0 (Клинг) в GIPITI — кинематографичное видео со звуком по текстовому описанию, 5 или 10 секунд. Без VPN, на русском, оплата российскими картами.",
     heroMedia: {
       userMessage:
         "Ролик: поезд идёт через осенний лес, камера летит рядом, шум колёс, 16:9",
@@ -279,7 +279,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: KLING_30_I2V_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "kling-v3.0-i2v",
     name: "Kling 3.0 Image-to-Video",
     vendor: "Kling AI",
@@ -287,11 +287,11 @@ export const klingaiVideoLandings: ModelLanding[] = [
     badge: "Kling AI · Из картинки в видео · Видео",
     h1Top: "Kling 3.0 Image-to-Video —",
     h1Gradient: "оживите своё изображение",
-    sub: `Модель Kling AI уже в GIPITI — превращает вашу картинку в короткое видео со звуком по текстовому описанию. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Модель Kling AI, Kling 3.0 Image-to-Video (Клинг), уже в GIPITI — превращает вашу картинку в короткое видео со звуком по текстовому описанию. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Kling 3.0 Image-to-Video",
     metaTitle: "Kling 3.0 Image-to-Video — видео из изображения | GIPITI",
     metaDescription:
-      "Kling 3.0 Image-to-Video в GIPITI — превращает изображение в видео со звуком по описанию на русском. Без VPN, оплата российскими картами.",
+      "Kling 3.0 Image-to-Video (Клинг) в GIPITI — превращает изображение в видео со звуком по описанию на русском. Без VPN, оплата российскими картами.",
     heroMedia: {
       userMessage:
         "Оживи это фото: пусть волосы развеваются, а камера медленно приближается 📎 portrait.jpg",
@@ -369,7 +369,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: KLING_26_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "kling-v2.6-t2v",
     name: "Kling 2.6",
     vendor: "Kling AI",
@@ -377,11 +377,11 @@ export const klingaiVideoLandings: ModelLanding[] = [
     badge: "Kling AI · Нативный звук · Видео",
     h1Top: "Kling 2.6 —",
     h1Gradient: "видео с речью и эффектами",
-    sub: `Модель Kling AI с нативным звуком уже в GIPITI — речь, звуковые эффекты и эмбиент генерируются вместе с видео. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Модель Kling AI с нативным звуком, Kling 2.6 (Клинг), уже в GIPITI — речь, звуковые эффекты и эмбиент генерируются вместе с видео. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Kling 2.6",
     metaTitle: "Kling 2.6 — генерация видео со звуком по тексту | GIPITI",
     metaDescription:
-      "Kling 2.6 в GIPITI — видео с нативным звуком: речь, эффекты и эмбиент за один проход. Без VPN, на русском, оплата российскими картами.",
+      "Kling 2.6 (Клинг) в GIPITI — видео с нативным звуком: речь, эффекты и эмбиент за один проход. Без VPN, на русском, оплата российскими картами.",
     heroMedia: {
       userMessage:
         "Ролик: бариста здоровается и ставит чашку на стойку, слышно кофемашину, 16:9",
@@ -457,7 +457,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: KLING_25_TURBO_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "kling-v2.5-turbo-t2v",
     name: "Kling 2.5 Turbo",
     vendor: "Kling AI",
@@ -465,11 +465,11 @@ export const klingaiVideoLandings: ModelLanding[] = [
     badge: "Kling AI · Быстро и недорого · Видео",
     h1Top: "Kling 2.5 Turbo —",
     h1Gradient: "быстрая генерация видео",
-    sub: `Быстрая и доступная видеомодель Kling AI уже в GIPITI — ролики по текстовому описанию, когда нужно много и недорого. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Быстрая и доступная видеомодель Kling AI, Kling 2.5 Turbo (Клинг), уже в GIPITI — ролики по текстовому описанию, когда нужно много и недорого. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Kling 2.5 Turbo",
     metaTitle: "Kling 2.5 Turbo — быстрая генерация видео по тексту | GIPITI",
     metaDescription:
-      "Kling 2.5 Turbo в GIPITI — быстрая и доступная генерация видео по текстовому описанию, 5 или 10 секунд. Без VPN, оплата российскими картами.",
+      "Kling 2.5 Turbo (Клинг) в GIPITI — быстрая и доступная генерация видео по текстовому описанию, 5 или 10 секунд. Без VPN, оплата российскими картами.",
     heroMedia: {
       userMessage:
         "Быстрый ролик для теста: капучино на столе, лёгкий пар, вид сверху, 1:1",

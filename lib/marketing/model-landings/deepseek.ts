@@ -55,7 +55,7 @@ export const deepseekLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: DEEPSEEK_41_FLASH_1214_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "deepseek-v4.1-flash-1214",
     name: "DeepSeek V4.1 Flash 1214",
     vendor: "DeepSeek",
@@ -63,11 +63,11 @@ export const deepseekLandings: ModelLanding[] = [
     badge: "DeepSeek · Обновление от декабря · Текст",
     h1Top: "DeepSeek V4.1 Flash 1214 —",
     h1Gradient: "декабрьское обновление быстрой модели DeepSeek",
-    sub: `Новая версия DeepSeek V4.1 Flash после 1017 уже в GIPITI — рассуждает перед ответом, читает фото и скриншоты и может вызывать несколько инструментов сразу. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Новая версия DeepSeek V4.1 Flash (Дипсик) после 1017 уже в GIPITI — рассуждает перед ответом, читает фото и скриншоты и может вызывать несколько инструментов сразу. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать V4.1 Flash 1214",
     metaTitle: "DeepSeek V4.1 Flash 1214 на русском без VPN | GIPITI",
     metaDescription:
-      "DeepSeek V4.1 Flash 1214 в GIPITI — декабрьское обновление версии 1017: рассуждения, фото, параллельные вызовы инструментов. Без VPN, оплата картами РФ.",
+      "DeepSeek V4.1 Flash 1214 (Дипсик) в GIPITI — декабрьское обновление версии 1017: рассуждения, фото, параллельные вызовы инструментов. Без VPN, оплата картами РФ.",
     heroChat: {
       userMessage:
         "Вот фото двух квитанций за воду — почему в этом месяце вышло дороже? 📷 kvitancii.jpg",
@@ -172,7 +172,7 @@ export const deepseekLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: DEEPSEEK_41_FLASH_1017_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "deepseek-v4.1-flash-1017",
     name: "DeepSeek V4.1 Flash 1017",
     vendor: "DeepSeek",
@@ -180,11 +180,11 @@ export const deepseekLandings: ModelLanding[] = [
     badge: "DeepSeek · Предыдущая версия · Текст",
     h1Top: "DeepSeek V4.1 Flash 1017 —",
     h1Gradient: "быстрая модель DeepSeek, версия от 17 октября",
-    sub: `Октябрьское обновление DeepSeek V4.1 Flash остаётся в GIPITI — рассуждения, код и разбор изображений. Новее — DeepSeek V4.1 Flash 1214. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Октябрьское обновление DeepSeek V4.1 Flash (Дипсик) остаётся в GIPITI — рассуждения, код и разбор изображений. Новее — DeepSeek V4.1 Flash 1214. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать V4.1 Flash 1017",
     metaTitle: "DeepSeek V4.1 Flash 1017 на русском без VPN | GIPITI",
     metaDescription:
-      "DeepSeek V4.1 Flash 1017 в GIPITI — октябрьское обновление быстрой модели DeepSeek: рассуждения, код и фото. Новее — версия 1214. Без VPN, оплата картами РФ.",
+      "DeepSeek V4.1 Flash 1017 (Дипсик) в GIPITI — октябрьское обновление быстрой модели DeepSeek: рассуждения, код и фото. Новее — версия 1214. Без VPN, оплата картами РФ.",
     heroChat: {
       userMessage:
         "Сборка падает после обновления зависимостей — вот скриншот лога 📷 build.png",
@@ -296,7 +296,7 @@ export const deepseekLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: DEEPSEEK_41_FLASH_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "deepseek-v4.1-flash",
     name: "DeepSeek V4.1 Flash",
     vendor: "DeepSeek",
@@ -304,12 +304,12 @@ export const deepseekLandings: ModelLanding[] = [
     badge: "DeepSeek · Быстрая модель · Текст",
     h1Top: "DeepSeek V4.1 Flash\u00A0—",
     h1Gradient: "быстрая нейросеть с пониманием фото",
-    sub: `Быстрая модель DeepSeek остаётся в GIPITI — рассуждения, работа с фото и скриншотами и низкая цена запроса. Новее — DeepSeek V4.1 Flash 1214. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Быстрая модель DeepSeek V4.1 Flash (Дипсик) остаётся в GIPITI — рассуждения, работа с фото и скриншотами и низкая цена запроса. Новее — DeepSeek V4.1 Flash 1214. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать V4.1 Flash",
     metaTitle:
       "DeepSeek V4.1 Flash — быстрая нейросеть DeepSeek на русском | GIPITI",
     metaDescription:
-      "DeepSeek V4.1 Flash в GIPITI — быстрая модель DeepSeek с рассуждениями и пониманием изображений по минимальной цене. Без VPN, на русском, оплата российскими картами.",
+      "DeepSeek V4.1 Flash (Дипсик) в GIPITI — быстрая модель DeepSeek с рассуждениями и пониманием изображений по минимальной цене. Без VPN, на русском, оплата российскими картами.",
     heroChat: {
       userMessage:
         "Вот скриншот ошибки из консоли — что сломалось и как починить? 📷 error.png",
@@ -401,7 +401,7 @@ export const deepseekLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: DEEPSEEK_SLUG,
-    updatedAt: "2026-11-22",
+    updatedAt: "2026-12-31",
     modelId: "deepseek-v4-pro",
     name: "DeepSeek V4 Pro",
     vendor: "DeepSeek",
@@ -409,11 +409,11 @@ export const deepseekLandings: ModelLanding[] = [
     badge: "DeepSeek · Флагман линейки · Текст",
     h1Top: "DeepSeek V4 Pro —",
     h1Gradient: "рассуждающая нейросеть на русском",
-    sub: `Флагман DeepSeek уже в GIPITI — глубокие рассуждения и контекст до миллиона токенов по разумной цене. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Флагман DeepSeek, DeepSeek V4 Pro (Дипсик), уже в GIPITI — глубокие рассуждения и контекст до миллиона токенов по разумной цене. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать DeepSeek V4 Pro",
     metaTitle:
       "DeepSeek V4 Pro — нейросеть DeepSeek на русском без VPN | GIPITI",
-    metaDescription: `DeepSeek V4 Pro в GIPITI — глубокие рассуждения и контекст до миллиона токенов по разумной цене. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    metaDescription: `DeepSeek V4 Pro (Дипсик) в GIPITI — глубокие рассуждения и контекст до миллиона токенов по разумной цене. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroChat: {
       userMessage:
         "Вставил модуль расчёта скидок целиком — почему итоговая цена иногда отрицательная?",
@@ -499,7 +499,7 @@ export const deepseekLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: DEEPSEEK_FLASH_SLUG,
-    updatedAt: "2026-11-22",
+    updatedAt: "2026-12-31",
     modelId: "deepseek-v4-flash",
     name: "DeepSeek V4 Flash",
     vendor: "DeepSeek",
@@ -507,11 +507,11 @@ export const deepseekLandings: ModelLanding[] = [
     badge: "DeepSeek · Быстрая и недорогая · Текст",
     h1Top: "DeepSeek V4 Flash —",
     h1Gradient: "быстрая нейросеть на русском",
-    sub: `Быстрая версия DeepSeek V4 уже в GIPITI — рассуждения и повседневные задачи по минимальной цене запроса. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Быстрая версия DeepSeek V4, DeepSeek V4 Flash (Дипсик), уже в GIPITI — рассуждения и повседневные задачи по минимальной цене запроса. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать DeepSeek V4 Flash",
     metaTitle: "DeepSeek V4 Flash — быстрая нейросеть DeepSeek | GIPITI",
     metaDescription:
-      "DeepSeek V4 Flash в GIPITI — быстрая и доступная версия DeepSeek V4 с рассуждениями для повседневных задач. Без VPN, на русском, оплата российскими картами.",
+      "DeepSeek V4 Flash (Дипсик) в GIPITI — быстрая и доступная версия DeepSeek V4 с рассуждениями для повседневных задач. Без VPN, на русском, оплата российскими картами.",
     heroChat: {
       userMessage:
         "Вставил переписку с подрядчиком — о чём договорились и что я должен сделать?",
