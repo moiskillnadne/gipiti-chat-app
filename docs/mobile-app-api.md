@@ -1,0 +1,106 @@
+# The GIPITI API for a mobile app
+
+Start here if you have never worked with this server. This page gives the order of calls and the
+rules that are easy to get wrong. The exact shapes are elsewhere:
+
+- `GET /api/v1/openapi.json`: every endpoint except the three of a chat turn, with its errors;
+- [the chat turn](api-v1-chat-turn.md): send, follow the stream, resume, stop;
+- [chats and messages](api-v1-chat-messages.md): what a stored message holds and how to show it.
+
+The base URL is the site's address plus `/api/v1` (`https://gipiti.ru/api/v1`).
+
+## Every request
+
+- `X-Client-Platform: ios|android` and `X-Client-Version: 1.4.0`. An app older than the minimum
+  gets 426 `client_too_old`: show the update screen, a repeat cannot succeed.
+- `Authorization: Bearer <access token>` once signed in.
+- An error is `{ defined, code, status, message, data? }`. Branch on `status` and `data.reason`;
+  `message` is in English and not for the user.
+- Send the `X-Request-Id` of an answer with a bug report.
+- Every set of values may grow: decode them as strings and ignore what you do not know.
+
+## Order of calls
+
+1. `GET /config`, no sign-in: minimum versions, which ways of signing in are on, file limits, the
+   links to the offer and the privacy policy, the read front (see "Files").
+2. Sign in: `POST /auth/login`, or `POST /auth/register`. Yandex ID and VK ID go through the
+   phone's browser and `POST /auth/external/exchange`; offer them only when
+   `features.signInServices` of `/config` names them.
+3. A new account, whichever way it was made, gets its welcome money when the email is confirmed.
+   If `emailVerified` of `GET /me` is false, offer it: `POST /auth/email-verification/send`, then
+   `/verify`. With `signupBonuses: "withheld"` no bonus will come, so promise nothing.
+4. `GET /me` (profile and balance), `GET /models` (what can be picked and what each model
+   accepts), `GET /chats`.
+5. In a chat: `GET /chats/{chatId}/messages`, then `POST /chats/{chatId}/turns`. You make the
+   `chatId`; the first turn creates the chat.
+
+## Tokens
+
+- The access token lives 15 minutes, the refresh token works once. Keep it in the device's secure
+  storage.
+- **One refresh at a time.** Requests that get 401 meanwhile wait for its answer. Save the new
+  refresh token before you use the new pair.
+- If the answer of a refresh is lost, repeat it at once with the same token: that works within 30
+  seconds, at most twice. Later the token counts as copied and the session ends.
+- A network error or a 5xx on a refresh is no reason to sign out. A 401 from it is: sign in again
+  (the reasons are in the OpenAPI document) and keep what the user has typed.
+- Refresh only after a 401 on a request that was sent WITH an access token, and repeat that request
+  once. A turn refused with 401 did not run, so repeat it with the same `turnId`.
+
+## Not paying twice
+
+A turn costs money, and a phone network repeats and loses requests. The full rules are in
+[the chat turn](api-v1-chat-turn.md); never break these:
+
+- One `turnId` per user action. A request whose outcome you do not know is repeated with the same
+  `turnId`, never a new one.
+- A lost connection is not a free or a failed turn: it may still be running. Read `stream` before
+  anything else.
+- Never send or `regenerate` on your own after an error. Offer a button, and block a double tap.
+- After a 409 read `stream` and the messages.
+
+## Balance
+
+- 402 on a turn: the balance is over. The message is stored, so after a top-up use `regenerate`.
+- `data-balanceNotice`, in the stream or in a stored message: show your own text.
+- Never show the `content` or `error` of a tool result: it is written for the model. See the chat
+  turn page.
+
+## Files
+
+A photo or a document goes to the file store, not through the API:
+
+1. `POST /uploads` with `purpose` (required, `chat_attachment` for a message), the file name, its
+   size and type;
+2. `PUT` the bytes to `upload.url` with `upload.headers`. When the answer has `upload.fallbackUrl`,
+   a failed `PUT` may be sent there for the last attempt;
+3. `POST /uploads/{uploadId}/complete`. The message's file part takes `name`, `mediaType` and `url`
+   from this answer, not from what you sent.
+
+`attachments` of `/config` lists the sizes and types; convert a HEIC photo to JPEG before step 1.
+When `media.readFront` of `/config` is not null, read files through it, as its description says:
+some mobile networks in Russia cannot reach the store.
+
+## Deleting an account
+
+The app stores require it. `/config` does not say whether it is on: while it is off for an account,
+both endpoints answer 403 `account_deletion_unavailable`.
+
+1. `GET /me/billing/balance`. **The whole remainder is forfeited and not returned**: show
+   `balance.total` and have the person confirm it.
+2. Proof: the password, or for an account without one a `code` from `POST /me/deletion/code`, which
+   emails it (409 `password_required` there means: ask for the password).
+3. `POST /me/deletion` with `password` or `code`. Send `balance.total.amountMinor` as
+   `expectedForfeitMinor` when it is above zero; otherwise (zero, a debt, `balance: null`) leave
+   the field out. 204: the account is gone and every session has ended, so drop the tokens.
+
+409 `balance_changed` carries the new amount in `data.balance`: show it and ask again. Nothing was
+deleted then. The other refusals are in the OpenAPI document; some of them may come after the
+renewal of a subscription was already cancelled.
+
+## Also there
+
+Rename, move and delete a chat (`PATCH`, `DELETE /chats/{chatId}`), edit a message (delete from it
+with `DELETE /chats/{chatId}/messages?fromMessageId=`, then `submit`), votes, projects, memory,
+voice dictation, and a report on an answer
+(`POST /chats/{chatId}/messages/{messageId}/report`), which the app stores require.
