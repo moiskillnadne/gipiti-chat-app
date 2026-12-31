@@ -1131,6 +1131,9 @@
             },
             "description": "401"
           },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          },
           "429": {
             "content": {
               "application/json": {
