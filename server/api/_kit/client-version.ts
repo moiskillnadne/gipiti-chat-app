@@ -61,21 +61,28 @@ const findOutdatedClient = (headers: Headers): ClientTooOldData | null => {
 };
 
 /**
- * The 426 an outdated app gets, in the v1 error envelope, or null when the
- * request may go on. It reads headers and the environment only, so a route
- * calls it before it identifies the caller.
+ * The 426 of an outdated app, or null when the request may go on. It reads
+ * headers and the environment only, so it goes before the caller is
+ * identified.
  */
-export const checkClientVersion = (request: Request): Response | null => {
-  const outdated = findOutdatedClient(request.headers);
+export const clientTooOldError = (
+  headers: Headers
+): ORPCError<string, unknown> | null => {
+  const outdated = findOutdatedClient(headers);
   if (!outdated) {
     return null;
   }
 
-  const error = new ORPCError("UPGRADE_REQUIRED", {
+  return new ORPCError("UPGRADE_REQUIRED", {
     status: UPGRADE_REQUIRED_STATUS,
     message: "This version of the app is no longer supported. Update it.",
     data: outdated,
   });
+};
 
-  return Response.json(error.toJSON(), { status: UPGRADE_REQUIRED_STATUS });
+/** The same refusal as an answer in the v1 error envelope. */
+export const checkClientVersion = (request: Request): Response | null => {
+  const error = clientTooOldError(request.headers);
+
+  return error && Response.json(error.toJSON(), { status: error.status });
 };

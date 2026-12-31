@@ -13362,7 +13362,7 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "Place in the popular group of its kind on the picker's first screen for a new chat, 0 first; null when not in it. The website then puts a selected model that is not in the group at its top, in place of the last one."
+                            "description": "Place in the popular group of its kind on the picker's first screen for a new chat, 0 first; null when not in it. The website then puts a selected model of that kind that is not in the group at its top, in place of the last one."
                           },
                           "priceLevel": {
                             "anyOf": [
