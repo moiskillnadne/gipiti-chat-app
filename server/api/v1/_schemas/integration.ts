@@ -42,6 +42,7 @@ export const KNOWN_INTEGRATION_ACTION_STATES = [
 export const KNOWN_INTEGRATION_FORBIDDEN_REASONS = [
   "integrations_unavailable",
   "purchase_required",
+  "app_return_unavailable",
   "cross_site_request",
 ] as const;
 

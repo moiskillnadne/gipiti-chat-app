@@ -1,8 +1,8 @@
 /**
  * A connection started by the mobile app, through the real route handlers
  * against a real database: start with an access token, the callback in a
- * browser without our session, completion with an access token. Google is
- * replaced at `fetch`, the flags at their `run`, and the website's session at
+ * browser without our session, completion with an access token. Google and
+ * MPStats are replaced at `fetch`, the flags at their `run`, and the website's session at
  * `auth`, which needs a request scope.
  */
 import { randomBytes, randomUUID } from "node:crypto";
@@ -28,7 +28,10 @@ import {
   user,
 } from "@/server/db/schema";
 import { generateHashedPassword } from "@/server/db/utils";
-import { INTEGRATION_FLAGS } from "@/server/flags";
+import {
+  INTEGRATION_FLAGS,
+  isAppIntegrationReturnEnabled,
+} from "@/server/flags";
 import { buildAppReturnUrl } from "@/server/modules/integrations/app-return";
 import {
   closeDatabaseConnection,
@@ -48,6 +51,7 @@ const APP_REDIRECT = "gipiti://integration";
 /** The service's one-time code; long enough not to appear by chance. */
 const SERVICE_CODE = "service-code-7f3a9c";
 const MCP_URL = "https://gmailmcp.googleapis.com/mcp/v1";
+const MPSTATS_URL = "https://mcp.mpstats.io/mcp";
 const SCOPES =
   "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose openid";
 
@@ -99,7 +103,7 @@ const answerMcp = (request: Request, body: string): Response => {
 const fakeFetch: typeof fetch = async (input, init) => {
   const request = new Request(input, init);
   const body = await request.text();
-  if (request.url === MCP_URL) {
+  if (request.url === MCP_URL || request.url === MPSTATS_URL) {
     return answerMcp(request, body);
   }
   if (request.url === "https://oauth2.googleapis.com/token") {
@@ -124,7 +128,7 @@ type Answer = {
 };
 
 const api = async (
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "DELETE",
   path: string,
   { token, body }: { token?: string; body?: unknown } = {}
 ): Promise<Answer> => {
@@ -239,6 +243,19 @@ const signInToWebsite = (userId: string): void => {
 };
 
 let account: Account;
+/** The accounts that may connect a service from the app. */
+let appAccounts: Set<string>;
+
+/** Answers the app's flag as Vercel does with accounts listed in it. */
+const spyOnAppFlag = () =>
+  vi
+    .spyOn(isAppIntegrationReturnEnabled, "run")
+    .mockImplementation(({ identify }) => {
+      const { user: named } = identify as { user: { id: string } };
+
+      return Promise.resolve(appAccounts.has(named.id));
+    });
+let appFlag: ReturnType<typeof spyOnAppFlag>;
 
 beforeEach(async () => {
   await resetMoneyTables();
@@ -254,6 +271,8 @@ beforeEach(async () => {
   vi.stubEnv("GOOGLE_MCP_CLIENT_ID", "client");
   vi.stubEnv("GOOGLE_MCP_CLIENT_SECRET", "secret");
   account = await signIn();
+  appAccounts = new Set([account.userId]);
+  appFlag = spyOnAppFlag();
 });
 
 afterEach(() => {
@@ -292,6 +311,7 @@ describe("a connection started by the app", () => {
 
   it("is not finished for another account and stays the owner's", async () => {
     const stranger = await signIn();
+    appAccounts.add(stranger.userId);
     const code = await consent(await startFromApp(account.token));
 
     const refused = await complete(stranger.token, code);
@@ -402,6 +422,7 @@ describe("a connection started by the app", () => {
       .set({ expiresAt: new Date(Date.now() - 1) })
       .where(eq(integrationOAuthState.userId, account.userId));
     const stranger = await signIn();
+    appAccounts.add(stranger.userId);
 
     expect((await complete(stranger.token, code)).body.data).toEqual({
       reason: "invalid_return",
@@ -500,5 +521,94 @@ describe("who may use the app's address", () => {
     }
     expect(await readAttempts()).toHaveLength(1);
     expect(await readConnections()).toEqual([]);
+  });
+});
+
+const UNAVAILABLE = { reason: "app_return_unavailable" };
+
+const startRaw = (token: string): Promise<Answer> =>
+  api("POST", AUTHORIZATION_PATH, {
+    token,
+    body: { appRedirect: APP_REDIRECT },
+  });
+
+describe("the flag of connecting from the app", () => {
+  it("is off where the flag cannot run, and nothing is stored or asked", async () => {
+    appFlag.mockRestore();
+    vi.mocked(globalThis.fetch).mockClear();
+
+    const started = await startRaw(account.token);
+    const completed = await complete(account.token, "any");
+
+    for (const answer of [started, completed]) {
+      expect(answer.status).toBe(403);
+      expect(answer.body.data).toEqual(UNAVAILABLE);
+    }
+    expect(await readAttempts()).toEqual([]);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("lets only a listed account connect", async () => {
+    const other = await signIn();
+    const code = await consent(await startFromApp(account.token));
+
+    const started = await startRaw(other.token);
+    const completed = await complete(other.token, code);
+
+    for (const answer of [started, completed]) {
+      expect(answer.status).toBe(403);
+      expect(answer.body.data).toEqual(UNAVAILABLE);
+    }
+    expect(await readAttempts()).toHaveLength(1);
+    expect((await complete(account.token, code)).status).toBe(200);
+  });
+
+  it("keeps the attempt while it is off again", async () => {
+    const code = await consent(await startFromApp(account.token));
+    appAccounts.clear();
+
+    const refused = await complete(account.token, code);
+
+    expect(refused.status).toBe(403);
+    expect(refused.body.data).toEqual(UNAVAILABLE);
+    expect(google.tokenRequests).toHaveLength(0);
+    expect(await readAttempts()).toHaveLength(1);
+    appAccounts.add(account.userId);
+    expect((await complete(account.token, code)).status).toBe(200);
+  });
+
+  it("is off when it cannot be read", async () => {
+    appFlag.mockRejectedValue(new Error("no flags"));
+
+    const started = await startRaw(account.token);
+    const completed = await complete(account.token, "any");
+
+    for (const answer of [started, completed]) {
+      expect(answer.status).toBe(403);
+      expect(answer.body.data).toEqual(UNAVAILABLE);
+    }
+    expect(await readAttempts()).toEqual([]);
+  });
+
+  it("is never asked on the website", async () => {
+    appAccounts.clear();
+    vi.mocked(INTEGRATION_FLAGS.mpstats.run).mockResolvedValue(true);
+    signInToWebsite(account.userId);
+
+    const listed = await api("GET", "/me/integrations");
+    const state = stateOf(await api("POST", AUTHORIZATION_PATH));
+    const returned = await openCallback({ state, code: SERVICE_CODE });
+    const byToken = await api("POST", "/me/integrations/mpstats/token", {
+      body: { token: "access-1" },
+    });
+    const disconnected = await api("DELETE", "/me/integrations/gmail");
+
+    expect(listed.status).toBe(200);
+    expect(locationOf(returned)).toBe(
+      `${ORIGIN}/account/integrations?connected=gmail`
+    );
+    expect(byToken.status).toBe(200);
+    expect(disconnected.status).toBe(204);
+    expect(appFlag).not.toHaveBeenCalled();
   });
 });

@@ -8,6 +8,7 @@ import {
   checkIntegrationConnectRateLimit,
   checkIntegrationRequestRateLimit,
 } from "@/server/http/rate-limit";
+import { readAppIntegrationReturn } from "@/server/http/read-app-integration-return";
 import { readEnabledIntegrations } from "@/server/http/read-enabled-integrations";
 import { isUuid } from "@/server/modules/api-keys/is-uuid";
 import { toAppStatePrefix } from "@/server/modules/integrations/app-return";
@@ -91,6 +92,11 @@ export const meIntegrationsRouter = {
             data: { reason: "invalid_app_redirect" },
           });
         }
+        if (!(await readAppIntegrationReturn(userId))) {
+          throw errors.FORBIDDEN({
+            data: { reason: "app_return_unavailable" },
+          });
+        }
         statePrefix = prefix;
       }
       const { enabledProviders, access } = await readAccess(userId);
@@ -132,6 +138,10 @@ export const meIntegrationsRouter = {
       // A browser session must not finish what the app started.
       if (sessionId === null) {
         throw errors.UNAUTHORIZED({ data: { reason: "bearer_required" } });
+      }
+      // Before the value is opened: the attempt stays for a later try.
+      if (!(await readAppIntegrationReturn(userId))) {
+        throw errors.FORBIDDEN({ data: { reason: "app_return_unavailable" } });
       }
       const { enabledProviders, access } = await readAccess(userId);
       if (access !== "available") {

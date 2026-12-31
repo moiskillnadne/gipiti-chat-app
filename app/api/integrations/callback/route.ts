@@ -28,6 +28,8 @@ const redirectWithoutTrace = (path: string): NextResponse => {
  *
  * An attempt of the app is only passed on to the app, sealed: this request may
  * come from anyone's browser, so no session is read and nothing is finished.
+ * With no user there is no flag to ask: `isAppIntegrationReturnEnabled` is
+ * checked at the completion, without which nothing is connected.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const params = request.nextUrl.searchParams;

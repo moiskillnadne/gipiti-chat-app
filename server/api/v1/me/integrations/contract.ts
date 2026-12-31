@@ -61,7 +61,7 @@ export const meIntegrationsContract = {
       spec: callerAccess("required"),
       summary: "Start connecting a service",
       description:
-        "Answers with the address of the service's consent screen, valid for 10 minutes and once. 404 for a service that is not offered here. A service that is already connected is connected anew. With `appRedirect` it needs an access token (401 `bearer_required` for a browser session) and an address the server knows (400 `invalid_app_redirect`).",
+        "Answers with the address of the service's consent screen, valid for 10 minutes and once. 404 for a service that is not offered here. A service that is already connected is connected anew. With `appRedirect` it needs an access token (401 `bearer_required` for a browser session) and an address the server knows (400 `invalid_app_redirect`); 403 `app_return_unavailable` while connecting from the app is not switched on for the account.",
       tags: TAGS,
     })
     .input(integrationAuthorizationInputSchema)
@@ -80,7 +80,7 @@ export const meIntegrationsContract = {
       spec: callerAccess("required"),
       summary: "Finish connecting a service from the app",
       description:
-        "For an authorization started with `appRedirect`; `code` is what the app was returned with. Needs the access token of the account that started it (401 `bearer_required` for a browser session). Works once, within the 10 minutes. 400 `declined` (the user refused at the service), `missing_permissions` (the user unticked one), `expired`, or `invalid_return` (used already, started by another account, or not a value of this server). 502 when the service does not answer. After a lost answer read `GET /me/integrations` first: it may have worked.",
+        "For an authorization started with `appRedirect`; `code` is what the app was returned with. Needs the access token of the account that started it (401 `bearer_required` for a browser session). 403 `app_return_unavailable` while connecting from the app is not switched on for the account; the attempt is kept. Works once, within the 10 minutes. 400 `declined` (the user refused at the service), `missing_permissions` (the user unticked one), `expired`, or `invalid_return` (used already, started by another account, or not a value of this server). 502 when the service does not answer. After a lost answer read `GET /me/integrations` first: it may have worked.",
       tags: TAGS,
     })
     .input(integrationCompletionInputSchema)
