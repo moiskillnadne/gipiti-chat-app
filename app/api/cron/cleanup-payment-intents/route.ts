@@ -4,6 +4,10 @@ import { withCron } from "@/server/cron/with-cron";
 import { db } from "@/server/db/connection";
 import { paymentIntent } from "@/server/db/schema";
 import { isProductionDeployment } from "@/server/env";
+import {
+  type SweepDeletedAccountsResult,
+  sweepDeletedAccounts,
+} from "@/server/modules/account-deletion/sweep-deleted-accounts";
 import { checkAnalyticsVolume } from "@/server/modules/analytics/check-analytics-volume";
 import { cleanupAnalyticsEvents } from "@/server/modules/analytics/cleanup-analytics-events";
 import { deleteExpiredSignInAttempts } from "@/server/modules/auth/external/queries/delete-expired-sign-in-attempts";
@@ -254,6 +258,21 @@ const deleteExpiredSignInAttemptsSafely = async (
   }
 };
 
+/**
+ * Takes what was saved for a deleted account after its deletion. Reports its
+ * own failure and answers null.
+ */
+const sweepDeletedAccountsSafely = async (
+  now: Date
+): Promise<SweepDeletedAccountsResult | null> => {
+  try {
+    return await sweepDeletedAccounts(now);
+  } catch (error) {
+    console.error(`${LOG_PREFIX} Deleted account sweep failed:`, error);
+    return null;
+  }
+};
+
 const cleanupPaymentIntents = async (): Promise<object> => {
   const now = new Date();
 
@@ -262,6 +281,7 @@ const cleanupPaymentIntents = async (): Promise<object> => {
   const deletedAuthRecords = await deleteDeadAuthRecordsSafely(now);
   const staleUploads = await cleanupStaleUploadsSafely(now);
   const deletedVoiceSessions = await deleteOldVoiceSessionsSafely(now);
+  const deletedAccounts = await sweepDeletedAccountsSafely(now);
   const queuedBlobs = await deleteQueuedBlobsSafely(now);
   const deletedAnalyticsEvents = await cleanupAnalyticsEventsSafely(now);
   const analyticsEventsLastDay = await checkAnalyticsVolumeSafely(now);
@@ -274,7 +294,9 @@ const cleanupPaymentIntents = async (): Promise<object> => {
       deletedAnalyticsEvents,
       analyticsEventsLastDay,
       deletedSignInAttempts,
+      deletedAccounts,
     ].filter((result) => result === null).length +
+    (deletedAccounts?.failedCount ?? 0) +
     countAlertableDeletions(queuedBlobs);
 
   console.log(
@@ -292,6 +314,7 @@ const cleanupPaymentIntents = async (): Promise<object> => {
     deletedAnalyticsEvents,
     analyticsEventsLastDay,
     deletedSignInAttempts,
+    sweptAccounts: deletedAccounts?.sweptCount ?? null,
     deletedFiles: queuedBlobs?.deletedCount ?? null,
     failedFileDeletions: queuedBlobs?.failedCount ?? null,
     ...(failedCount > 0 ? { failedCount } : {}),
@@ -327,6 +350,9 @@ const cleanupPaymentIntents = async (): Promise<object> => {
  * ops alert is raised when the last 24 hours brought more than 200 000.
  *
  * Seventh: expired `SignInAttempt` rows are deleted. Reported the same way.
+ *
+ * Eighth: what was saved for an account deleted in the last 48 hours is
+ * deleted again (`sweepDeletedAccounts`), before the queued files.
  */
 export const GET = withCron({
   name: "cleanup-payment-intents",

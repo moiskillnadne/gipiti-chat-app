@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TASK_LANDING_PATHS } from "@/lib/marketing/task-landing-links";
 import { proxy } from "@/proxy";
 import { isNewLandingEnabled, isSignupEnabled } from "@/server/flags";
 import { isSessionVersionCurrent } from "@/server/modules/auth/token-version";
@@ -808,4 +809,42 @@ describe("proxy and the home page test", () => {
       expect(new URL(location).origin).toBe(ORIGIN);
     }
   );
+});
+
+describe("proxy and the landings by task", () => {
+  it.each(Object.values(TASK_LANDING_PATHS))(
+    "serves %s as an ordinary public page, also to a signed-in visitor",
+    async (path) => {
+      // Act
+      const response = await proxy(
+        new NextRequest(`${ORIGIN}${path}`, {
+          headers: {
+            accept: "text/html",
+            cookie: `${SESSION_COOKIE}=encrypted`,
+            "user-agent": BROWSER_USER_AGENT,
+          },
+        })
+      );
+
+      // Assert
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+      expect(isNewLandingEnabled.run).not.toHaveBeenCalled();
+      expect(getToken).not.toHaveBeenCalled();
+    }
+  );
+
+  it("serves the Markdown view to an agent", async () => {
+    // Act
+    const response = await proxy(
+      new NextRequest(`${ORIGIN}${TASK_LANDING_PATHS.video}`, {
+        headers: { accept: "text/markdown" },
+      })
+    );
+
+    // Assert
+    expect(response.headers.get("x-middleware-rewrite")).toBe(
+      `${ORIGIN}/api/agent-markdown${TASK_LANDING_PATHS.video}`
+    );
+  });
 });

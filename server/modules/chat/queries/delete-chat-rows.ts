@@ -54,7 +54,14 @@ export const deleteChatRows = async (
  * very many chats cannot exceed the parameter limit.
  */
 export const deleteChatRowsOfUser = async (
-  { userId }: { userId: string },
+  {
+    userId,
+    isStrictQueueing = false,
+  }: {
+    userId: string;
+    /** A file that cannot be queued fails the delete (account deletion). */
+    isStrictQueueing?: boolean;
+  },
   executor: DatabaseExecutor = db
 ): Promise<number> => {
   await executor
@@ -69,7 +76,9 @@ export const deleteChatRowsOfUser = async (
     .from(chat)
     .where(eq(chat.userId, userId));
 
-  await queueBlobsOfMessages(eq(chat.userId, userId), executor);
+  await queueBlobsOfMessages(eq(chat.userId, userId), executor, undefined, {
+    isStrict: isStrictQueueing,
+  });
   await executor.delete(vote).where(inArray(vote.chatId, userChatIds));
   await executor.delete(message).where(inArray(message.chatId, userChatIds));
   await executor.delete(stream).where(inArray(stream.chatId, userChatIds));

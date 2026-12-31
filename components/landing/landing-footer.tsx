@@ -9,6 +9,10 @@ import {
   landingCatalogSectionLinks,
   landingRegisterLink,
 } from "@/lib/marketing/landing-nav-links";
+import {
+  taskLandingLinks,
+  taskLandingsLabel,
+} from "@/lib/marketing/task-landing-links";
 
 const companyLinks = [
   { label: "Блог", href: "/blog" },
@@ -20,7 +24,7 @@ const companyLinks = [
 export const LandingFooter = () => (
   <footer className="border-zinc-800 border-t px-4 py-12" data-section="footer">
     <div className="mx-auto max-w-6xl">
-      <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-5">
         {/* Brand column */}
         <div>
           <Link
@@ -72,6 +76,26 @@ export const LandingFooter = () => (
                 <Link
                   className="text-sm text-zinc-400 transition-colors hover:text-white"
                   href={link.href}
+                >
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* Tasks column */}
+        <div>
+          <h4 className="mb-4 font-medium text-sm text-white">
+            {taskLandingsLabel}
+          </h4>
+          <ul className="space-y-2.5">
+            {taskLandingLinks.map((link) => (
+              <li key={link.href}>
+                <Link
+                  className="text-sm text-zinc-400 transition-colors hover:text-white"
+                  href={link.href}
+                  prefetch={false}
                 >
                   {link.label}
                 </Link>

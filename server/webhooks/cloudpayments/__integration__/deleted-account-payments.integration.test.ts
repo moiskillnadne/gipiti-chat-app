@@ -240,10 +240,16 @@ describe("payments of a deleted account", () => {
     await markDeleted(userId);
 
     // Act
-    const code = await deliver(
-      "pay",
-      payPayload({ userId, plan, externalId, transactionId: 500, chargedAt })
-    );
+    const code = await deliver("pay", {
+      ...payPayload({
+        userId,
+        plan,
+        externalId,
+        transactionId: 500,
+        chargedAt,
+      }),
+      Token: "card-token",
+    });
 
     // Assert
     expect(code).toBe(0);
@@ -251,6 +257,8 @@ describe("payments of a deleted account", () => {
       "isNotCredited"
     );
     expect(cancelled).toEqual([externalId]);
+    // A deleted account keeps no card.
+    expect((await readSubscriptionRow(row.id)).cardToken).toBeNull();
     expect(readAlerts()).toEqual([]);
   });
 

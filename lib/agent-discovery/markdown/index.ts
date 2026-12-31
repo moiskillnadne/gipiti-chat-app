@@ -2,6 +2,7 @@ import {
   DEVELOPERS_DOCS_PATH,
   DEVELOPERS_PATH,
 } from "@/lib/marketing/developers-config";
+import { getTaskLandingByPath } from "@/lib/marketing/task-landings";
 import { buildBlogIndexMarkdown, buildBlogPostMarkdown } from "./blog";
 
 import {
@@ -11,6 +12,7 @@ import {
 import { buildHomeMarkdown } from "./home";
 import { buildModelsIndexMarkdown, buildModelsSlugMarkdown } from "./models";
 import { BLOG_PREFIX, isMarkdownNegotiablePath, MODELS_PREFIX } from "./paths";
+import { buildTaskMarkdown } from "./tasks";
 
 /**
  * Resolves a public page path to its Markdown representation. Path matching
@@ -35,6 +37,11 @@ export const getMarkdownForPath = async (
     return pathname === DEVELOPERS_PATH
       ? await buildDevelopersMarkdown()
       : await buildDevelopersDocsMarkdown();
+  }
+
+  const taskLanding = getTaskLandingByPath(pathname);
+  if (taskLanding) {
+    return buildTaskMarkdown(taskLanding);
   }
 
   if (pathname === "/models") {

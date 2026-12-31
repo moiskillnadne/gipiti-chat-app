@@ -1,7 +1,8 @@
 /**
  * Landings for the ByteDance image models: Seedream 5.5, 5.0 Pro, 5.0 Lite
- * and 4.5. Seedream 5.5 ships without a watermark (the app sends
- * bytedance.watermark=false) and has no 4K or PDF input.
+ * and 4.5. Seedream 5.5 adds no watermark of its own (the app sends
+ * bytedance.watermark=false; the GIPITI mark for non-subscribers still applies)
+ * and has no 4K or PDF input.
  */
 
 import { NEW_USER_BONUS_SHORT_RU } from "@/lib/marketing/landing-content";
@@ -31,7 +32,7 @@ export const bytedanceImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: SEEDREAM_55_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "seedream-5.5",
     name: "Seedream 5.5",
     vendor: "ByteDance",
@@ -39,7 +40,7 @@ export const bytedanceImageLandings: ModelLanding[] = [
     badge: "ByteDance · Надписи и правки · Изображения",
     h1Top: "Seedream 5.5 —",
     h1Gradient: "нейросеть ByteDance для афиш и правок",
-    sub: `Новая модель ByteDance для изображений уже в GIPITI — вписывает надписи в кадр, точно правит загруженные картинки и сохраняет облик объекта. Восемь форматов, результат без водяного знака. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Новая модель ByteDance для изображений уже в GIPITI — вписывает надписи в кадр, точно правит загруженные картинки и сохраняет облик объекта. Восемь форматов кадра. Без VPN, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Seedream 5.5",
     metaTitle: "Seedream 5.5 — нейросеть ByteDance для изображений | GIPITI",
     metaDescription:
@@ -130,7 +131,7 @@ export const bytedanceImageLandings: ModelLanding[] = [
       {
         question: "Есть ли на изображениях водяной знак?",
         answer:
-          "Нет. Результаты Seedream 5.5 в GIPITI приходят без водяного знака, их можно сразу скачивать и использовать в макетах.",
+          "Без активной подписки на картинках стоит знак GIPITI, с подпиской его нет.",
       },
       {
         question: "Чем Seedream 5.5 отличается от 5.0 Pro?",

@@ -12,6 +12,7 @@ import {
   DEVELOPERS_PATH,
   IS_DEVELOPERS_SECTION_ENABLED,
 } from "@/lib/marketing/developers-config";
+import { isTaskLandingPath } from "@/lib/marketing/task-landing-links";
 
 export const BLOG_PREFIX = "/blog/";
 export const MODELS_PREFIX = "/models/";
@@ -36,6 +37,10 @@ export const isMarkdownNegotiablePath = (
   }
 
   if (pathname === "/" || pathname === "/models" || pathname === "/blog") {
+    return true;
+  }
+
+  if (isTaskLandingPath(pathname)) {
     return true;
   }
 

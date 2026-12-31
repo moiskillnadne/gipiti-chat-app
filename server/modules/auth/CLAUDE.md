@@ -38,6 +38,13 @@
 - A new account is an account of the app (`signup_platform`): an unproven address waits for its welcome grant as after `/auth/register`; when our code proved it, the grant is written in the account's transaction.
 - `delete_account` is a purpose of `SignInAttempt` that no sign-in path accepts: `reserveCode`, `sendSignInCode` and the callback name the purposes they serve.
 
+## Deleting an account (`server/modules/account-deletion/`)
+
+- `POST /api/v1/me/deletion` (flag `isAccountDeletionEnabled`, fail-closed) is immediate and final. Order: the confirmed remainder (`expectedForfeitMinor`), proof (password under the login limits, or a mailed code of purpose `delete_account` for an account without one), `cancelSubscription` (502 and nothing changed when unconfirmed), then `eraseAccount` in one transaction (its lock order is written on the function; `lock_timeout` 5 s, `statement_timeout` 15 s, then 503 `try_later`), then the new token version and the revoking of integrations (10 s). A late refusal can follow a cancelled renewal only. After the response: the last letter and, 20 s later, a second sweep; `cleanup-payment-intents` sweeps the accounts of the last 48 hours again.
+- A query that writes an access secret by user id refuses a deleted account (`isNull(user.deletedAt)`), unless the token version already guards it with a value read before the deletion.
+- The `User` row stays with `deleted_at`, a stub address and the bonus signals, because payments hang on it. A new table goes into `table-inventory.ts` (a test fails without it); one that holds the account's data also into `delete-account-content.ts`.
+- The User row is locked FOR NO KEY UPDATE, never FOR UPDATE.
+
 ## Gotchas
 
 22. **`normalizeEmail` is not `canonicalizeEmail`.** `normalizeEmail` (trim, lower-case) is what is stored in `User.email`, what login and the unique index use; it must never fold dots or tags, or a real user could not sign in. `canonicalizeEmail` folds them and exists only for the sign-up bonus decision (`User.email_canonical`, which migration `0062` backfilled with a SQL `CASE` that mirrors it: change both together, `server/db/__integration__/email-canonical-backfill.integration.test.ts` compares them). `email_canonical` is not unique, because accounts farmed before the rule share one.
