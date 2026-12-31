@@ -15,6 +15,7 @@ import {
   user,
 } from "@/server/db/schema";
 import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
+import { isAccountDeleted } from "@/server/modules/users/queries/is-account-deleted";
 import { getMinorUnits } from "./currencies";
 import { assertEmailVerified } from "./email-verification";
 import { getCurrencyPricing } from "./fx";
@@ -439,6 +440,9 @@ export async function creditBalance(
  * transaction as the balance credit. A retry either blocks on the row lock
  * until the first delivery commits and then matches zero rows, or sees the
  * already-succeeded status — both return null without crediting twice.
+ *
+ * For a deleted account nothing is credited: the intent is kept as paid and
+ * marked `isNotCredited`, so that its refund takes nothing off the balance.
  */
 export async function creditTopupForIntent({
   intent,
@@ -446,7 +450,7 @@ export async function creditTopupForIntent({
 }: {
   intent: PaymentIntent;
   externalTransactionId: string | null;
-}): Promise<BalanceChangeResult | null> {
+}): Promise<BalanceChangeResult | "account_deleted" | null> {
   if (intent.amount <= 0) {
     throw new Error("Top-up amount must be positive");
   }
@@ -484,6 +488,15 @@ export async function creditTopupForIntent({
 
     if (!row) {
       throw new Error(`Balance not found for user ${intent.userId}`);
+    }
+
+    // Under the balance lock, which the deletion holds too.
+    if (await isAccountDeleted(intent.userId, tx)) {
+      await tx
+        .update(paymentIntent)
+        .set({ metadata: { ...intent.metadata, isNotCredited: true } })
+        .where(eq(paymentIntent.id, intent.id));
+      return "account_deleted";
     }
 
     const newTopup = row.topupAmount + intent.amount;
