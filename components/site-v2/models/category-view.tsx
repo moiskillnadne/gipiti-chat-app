@@ -6,6 +6,7 @@ import { CtaBand } from "@/components/site-v2/cta-band";
 import { PageHeading, SectionHeading } from "@/components/site-v2/headings";
 import shared from "@/components/site-v2/shared.module.css";
 import { SitePage } from "@/components/site-v2/site-page";
+import { getCategoryGuide } from "@/lib/marketing/category-guides";
 import { landingRegisterLink } from "@/lib/marketing/landing-nav-links";
 import {
   type CatalogSection,
@@ -24,6 +25,7 @@ import {
 } from "@/lib/marketing/models-page-content";
 
 import styles from "./catalog.module.css";
+import { CategoryGuideSection } from "./category-guide";
 import { HeroActions } from "./hero-actions";
 import { JsonLdScripts } from "./json-ld-scripts";
 import { ModelRows } from "./model-list";
@@ -63,6 +65,7 @@ export const CategoryView = ({
   section: CatalogSection;
 }): ReactElement => {
   const models = getModelsByCategory(section.id);
+  const guide = getCategoryGuide(section.id);
 
   return (
     <>
@@ -105,6 +108,7 @@ export const CategoryView = ({
           <SectionHeading title={section.heading} />
           <ModelRows initial={12} models={models} />
         </section>
+        {guide ? <CategoryGuideSection guide={guide} /> : null}
         <OtherSections current={section.id} />
         <div className={`${shared.wrap} ${styles.end}`}>
           <CtaBand

@@ -43,7 +43,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: FABLE_52_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "fable-5.2",
     name: "Claude Fable 5.2",
     vendor: "Anthropic",
@@ -51,11 +51,11 @@ export const anthropicLandings: ModelLanding[] = [
     badge: "Anthropic · Обновлённая премиальная модель · Текст",
     h1Top: "Claude Fable 5.2 —",
     h1Gradient: "обновлённая премиальная нейросеть Anthropic",
-    sub: `Новая версия премиальной модели Anthropic уже в GIPITI — агентное программирование, работа со знаниями и исследования с контекстом на миллион токенов. Запросы к ней на 20% дешевле, чем к Fable 5.1. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Новая премиальная модель Anthropic Claude Fable 5.2 (Клод) уже в GIPITI — агентное программирование, работа со знаниями и исследования с контекстом на миллион токенов. Запросы к ней на 20% дешевле, чем к Fable 5.1. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Claude Fable 5.2",
     metaTitle: "Claude Fable 5.2 — премиальная нейросеть Anthropic | GIPITI",
     metaDescription:
-      "Claude Fable 5.2 в GIPITI — премиальная модель Anthropic для агентного кода, работы со знаниями и исследований. Дешевле Fable 5.1. Без VPN, оплата картами РФ.",
+      "Claude Fable 5.2 (Клод) в GIPITI — премиальная модель Anthropic для агентного кода, работы со знаниями и исследований. Дешевле Fable 5.1. Без VPN, оплата картами РФ.",
     heroChat: {
       userMessage:
         "Сведи четыре исследования рынка в одну записку и отметь, где они противоречат друг другу 📄 research.pdf",
@@ -160,7 +160,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: FABLE_51_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "fable-5.1",
     name: "Claude Fable 5.1",
     vendor: "Anthropic",
@@ -168,10 +168,10 @@ export const anthropicLandings: ModelLanding[] = [
     badge: "Anthropic · Предыдущая Fable · Текст",
     h1Top: "Claude Fable 5.1 —",
     h1Gradient: "премиальная нейросеть Anthropic поколения 5.1",
-    sub: `Fable 5.1 остаётся в GIPITI — многочасовые задачи по коду, работа со знаниями и исследования. Новее неё — Fable 5.2, запросы к которой на 20% дешевле. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Claude Fable 5.1 (Клод) остаётся в GIPITI — многочасовые задачи по коду, работа со знаниями и исследования. Новее неё — Fable 5.2, запросы к которой на 20% дешевле. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Claude Fable 5.1",
     metaTitle: "Claude Fable 5.1 — нейросеть Anthropic без VPN | GIPITI",
-    metaDescription: `Claude Fable 5.1 в GIPITI — премиальная модель Anthropic: многочасовые агентные задачи по коду, знания и исследования. Новее — Fable 5.2, она дешевле. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    metaDescription: `Claude Fable 5.1 (Клод) в GIPITI — премиальная модель Anthropic: многочасовые агентные задачи по коду, знания и исследования. Новее — Fable 5.2, она дешевле. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroChat: {
       userMessage:
         "Разбери логи сборки за неделю: почему CI стал медленнее и что исправить? 📄 ci-logs.txt",
@@ -270,7 +270,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: OPUS_56_SLUG,
-    updatedAt: "2026-12-25",
+    updatedAt: "2026-12-31",
     modelId: "opus-5.6",
     name: "Claude Opus 5.6",
     vendor: "Anthropic",
@@ -278,10 +278,10 @@ export const anthropicLandings: ModelLanding[] = [
     badge: "Anthropic · Новейший Opus · Текст",
     h1Top: "Claude Opus 5.6 —",
     h1Gradient: "новейший Opus от Anthropic",
-    sub: `Новая модель линейки Opus уже в GIPITI — долгие агентные задачи по коду и работа со знаниями, а пишет она лаконичнее, чем Opus 5.5. Запросы стоят столько же. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Новый Claude Opus 5.6 (Клод) уже в GIPITI — долгие агентные задачи по коду и работа со знаниями, а пишет она лаконичнее, чем Opus 5.5. Запросы стоят столько же. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Claude Opus 5.6",
     metaTitle: "Claude Opus 5.6 — нейросеть Claude Opus без VPN | GIPITI",
-    metaDescription: `Claude Opus 5.6 — новейшая модель линейки Opus от Anthropic в GIPITI: долгие агентные задачи по коду, работа со знаниями, PDF и изображения. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    metaDescription: `Claude Opus 5.6 (Клод) — новейшая модель линейки Opus от Anthropic в GIPITI: долгие агентные задачи по коду, работа со знаниями, PDF и изображения. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroChat: {
       userMessage:
         "Сделай одной HTML-страницей анимацию, которая объясняет ребёнку смену времён года",
@@ -386,7 +386,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: OPUS_55_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "opus-5.5",
     name: "Claude Opus 5.5",
     vendor: "Anthropic",
@@ -394,10 +394,10 @@ export const anthropicLandings: ModelLanding[] = [
     badge: "Anthropic · Предыдущий Opus · Текст",
     h1Top: "Claude Opus 5.5 —",
     h1Gradient: "нейросеть Anthropic для длинных задач",
-    sub: `Opus 5.5 остаётся в GIPITI — длинные агентные задачи, сильный код и понятные отчёты о том, что сделано и что дальше. Новее неё — Opus 5.6 по той же цене. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Claude Opus 5.5 (Клод) остаётся в GIPITI — длинные агентные задачи, сильный код и понятные отчёты о том, что сделано и что дальше. Новее неё — Opus 5.6 по той же цене. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Claude Opus 5.5",
     metaTitle: "Claude Opus 5.5 — нейросеть Claude Opus без VPN | GIPITI",
-    metaDescription: `Claude Opus 5.5 — предыдущая версия Opus в GIPITI: длинные агентные задачи, код, документы и изображения. Новее — Opus 5.6 по той же цене. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    metaDescription: `Claude Opus 5.5 (Клод) — предыдущая версия Opus в GIPITI: длинные агентные задачи, код, документы и изображения. Новее — Opus 5.6 по той же цене. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroChat: {
       userMessage:
         "Вот выгрузка из CRM за полгода — почему упала повторная выручка и что делать? 📄 crm.csv",
@@ -490,7 +490,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: OPUS_5_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "opus-5",
     name: "Claude Opus 5",
     vendor: "Anthropic",
@@ -498,10 +498,10 @@ export const anthropicLandings: ModelLanding[] = [
     badge: "Anthropic · Предыдущий флагман Claude · Текст",
     h1Top: "Claude Opus 5 —",
     h1Gradient: "нейросеть Claude для сложных задач",
-    sub: `Предыдущий флагман Anthropic уже в GIPITI — глубокие рассуждения над длинными задачами, эталонная редактура и сильный код. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Предыдущий флагман Anthropic Claude Opus 5 (Клод) уже в GIPITI — глубокие рассуждения над длинными задачами, эталонная редактура и сильный код. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Claude Opus 5",
     metaTitle: "Claude Opus 5 — нейросеть Claude на русском без VPN | GIPITI",
-    metaDescription: `Claude Opus 5 — предыдущий флагман Anthropic в GIPITI: глубокие рассуждения, редактура и работа с большими документами. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    metaDescription: `Claude Opus 5 (Клод) — предыдущий флагман Anthropic в GIPITI: глубокие рассуждения, редактура и работа с большими документами. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroChat: {
       userMessage:
         "Прочитай отчёт и подготовь план выхода на новый рынок — с рисками и порядком шагов 📄 report.pdf",
@@ -585,7 +585,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: OPUS_48_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "opus-4.8",
     name: "Claude Opus 4.8",
     vendor: "Anthropic",
@@ -593,10 +593,10 @@ export const anthropicLandings: ModelLanding[] = [
     badge: "Anthropic · Мощная модель Claude · Текст",
     h1Top: "Claude Opus 4.8 —",
     h1Gradient: "мощная нейросеть Anthropic",
-    sub: `Проверенный Opus от Anthropic уже в GIPITI — глубокая аналитика, эталонная редактура и работа с большим контекстом. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Проверенный Claude Opus 4.8 (Клод) от Anthropic уже в GIPITI — глубокая аналитика, эталонная редактура и работа с большим контекстом. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Claude Opus 4.8",
     metaTitle: "Claude Opus 4.8 — нейросеть Claude на русском без VPN | GIPITI",
-    metaDescription: `Claude Opus 4.8 — мощная модель Anthropic в GIPITI: глубокая аналитика, редактура и большой контекст. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    metaDescription: `Claude Opus 4.8 (Клод) — мощная модель Anthropic в GIPITI: глубокая аналитика, редактура и большой контекст. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroChat: {
       userMessage:
         "Вот старая и новая редакции контракта — что изменилось и где подвох? 📄 v1.pdf 📄 v2.pdf",
@@ -675,7 +675,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: SONNET_56_SLUG,
-    updatedAt: "2026-12-25",
+    updatedAt: "2026-12-31",
     modelId: "sonnet-5.6",
     name: "Claude Sonnet 5.6",
     vendor: "Anthropic",
@@ -683,10 +683,10 @@ export const anthropicLandings: ModelLanding[] = [
     badge: "Anthropic · Новейший Sonnet · Текст",
     h1Top: "Claude Sonnet 5.6 —",
     h1Gradient: "нейросеть на каждый день для кода и документов",
-    sub: `Новый Sonnet уже в GIPITI — повседневный код и работа со знаниями, контекст на миллион токенов, фото и PDF. Запросы стоят столько же, сколько к Sonnet 5.5. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Новый Claude Sonnet 5.6 (Клод) уже в GIPITI — повседневный код и работа со знаниями, контекст на миллион токенов, фото и PDF. Запросы стоят столько же, сколько к Sonnet 5.5. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Claude Sonnet 5.6",
     metaTitle: "Claude Sonnet 5.6 — чат с нейросетью Claude без VPN | GIPITI",
-    metaDescription: `Claude Sonnet 5.6 — новейший Sonnet от Anthropic в GIPITI: повседневный код, документы, таблицы, разбор PDF и фото. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    metaDescription: `Claude Sonnet 5.6 (Клод) — новейший Sonnet от Anthropic в GIPITI: повседневный код, документы, таблицы, разбор PDF и фото. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroChat: {
       userMessage:
         "Вот протокол собрания жильцов — собери, что решили и что осталось открытым 📄 protokol.pdf",
@@ -787,7 +787,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: SONNET_55_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "sonnet-5.5",
     name: "Claude Sonnet 5.5",
     vendor: "Anthropic",
@@ -795,10 +795,10 @@ export const anthropicLandings: ModelLanding[] = [
     badge: "Anthropic · Для работы и кода · Текст",
     h1Top: "Claude Sonnet 5.5 —",
     h1Gradient: "нейросеть для работы, кода и документов",
-    sub: `Sonnet 5.5 в GIPITI — повседневный код, документы, презентации и таблицы с ясным, аккуратным текстом. Есть и более новая версия, Sonnet 5.6, по той же цене. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Claude Sonnet 5.5 (Клод) в GIPITI — повседневный код, документы, презентации и таблицы с ясным, аккуратным текстом. Есть и более новая версия, Sonnet 5.6, по той же цене. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Claude Sonnet 5.5",
     metaTitle: "Claude Sonnet 5.5 — чат с нейросетью Claude без VPN | GIPITI",
-    metaDescription: `Claude Sonnet 5.5 в GIPITI: код, документы, презентации и таблицы для повседневной работы. Есть более новый Sonnet 5.6 по той же цене. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    metaDescription: `Claude Sonnet 5.5 (Клод) в GIPITI: код, документы, презентации и таблицы для повседневной работы. Есть более новый Sonnet 5.6 по той же цене. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroChat: {
       userMessage:
         "Заказ не создаётся, если в корзине один товар. Найди причину и исправь 📄 cart.ts",
@@ -893,7 +893,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: SONNET_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "sonnet-5",
     name: "Claude Sonnet 5",
     vendor: "Anthropic",
@@ -901,11 +901,11 @@ export const anthropicLandings: ModelLanding[] = [
     badge: "Anthropic · Sonnet прошлого поколения · Текст",
     h1Top: "Claude Sonnet 5 —",
     h1Gradient: "нейросеть для работы и кода",
-    sub: `Сбалансированная модель Anthropic прошлого поколения уже в GIPITI — быстрые рассуждения, сильная генерация кода и повседневные задачи. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Сбалансированная модель Anthropic прошлого поколения Claude Sonnet 5 (Клод) уже в GIPITI — быстрые рассуждения, сильная генерация кода и повседневные задачи. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Claude Sonnet 5",
     metaTitle: "Claude Sonnet 5 — чат с нейросетью Claude без VPN | GIPITI",
     metaDescription:
-      "Claude Sonnet 5 — сбалансированная модель Anthropic в GIPITI: быстрые рассуждения, сильный код и повседневные задачи. Без VPN, на русском, оплата российскими картами.",
+      "Claude Sonnet 5 (Клод) — сбалансированная модель Anthropic в GIPITI: быстрые рассуждения, сильный код и повседневные задачи. Без VPN, на русском, оплата российскими картами.",
     heroChat: {
       userMessage:
         "Посмотри pull request — есть ли проблемы, которые я не заметил? 📄 diff.patch",
@@ -989,7 +989,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: SONNET_46_SLUG,
-    updatedAt: "2026-11-22",
+    updatedAt: "2026-12-31",
     modelId: "sonnet-4.6",
     name: "Claude Sonnet 4.6",
     vendor: "Anthropic",
@@ -997,11 +997,11 @@ export const anthropicLandings: ModelLanding[] = [
     badge: "Anthropic · Быстрая и привычная · Текст",
     h1Top: "Claude Sonnet 4.6 —",
     h1Gradient: "быстрый чат с Claude на русском",
-    sub: `Сбалансированная модель Anthropic уже в GIPITI — быстрые ответы, аккуратный текст и сильный код для повседневных задач. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Сбалансированная модель Anthropic Claude Sonnet 4.6 (Клод) уже в GIPITI — быстрые ответы, аккуратный текст и сильный код для повседневных задач. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Claude Sonnet 4.6",
     metaTitle: "Claude Sonnet 4.6 — чат с нейросетью Claude без VPN | GIPITI",
     metaDescription:
-      "Claude Sonnet 4.6 в GIPITI — сбалансированная модель Anthropic: быстрые рассуждения, текст и код для повседневных задач. Без VPN, на русском, оплата российскими картами.",
+      "Claude Sonnet 4.6 (Клод) в GIPITI — сбалансированная модель Anthropic: быстрые рассуждения, текст и код для повседневных задач. Без VPN, на русском, оплата российскими картами.",
     heroChat: {
       userMessage:
         "Напиши письмо клиенту: сроки сдвигаются на неделю, нужно сохранить доверие",
@@ -1078,7 +1078,7 @@ export const anthropicLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: HAIKU_55_SLUG,
-    updatedAt: "2026-12-22",
+    updatedAt: "2026-12-31",
     modelId: "haiku-5.5",
     name: "Claude Haiku 5.5",
     vendor: "Anthropic",
@@ -1086,10 +1086,10 @@ export const anthropicLandings: ModelLanding[] = [
     badge: "Anthropic · Новейший Haiku · Текст",
     h1Top: "Claude Haiku 5.5 —",
     h1Gradient: "быстрая и доступная нейросеть Claude",
-    sub: `Новейший Haiku уже в GIPITI — быстрые ответы с рассуждениями, работа с файлами и изображениями по самой низкой цене среди моделей Claude. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    sub: `Новейший Claude Haiku 5.5 (Клод) уже в GIPITI — быстрые ответы с рассуждениями, работа с файлами и изображениями по самой низкой цене среди моделей Claude. Без VPN, на русском, с оплатой российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     ctaMain: "Попробовать Claude Haiku 5.5",
     metaTitle: "Claude Haiku 5.5 — быстрая нейросеть Claude без VPN | GIPITI",
-    metaDescription: `Claude Haiku 5.5 — новейший Haiku от Anthropic в GIPITI: быстрые ответы, рассуждения, файлы и изображения по самой низкой цене среди моделей Claude. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
+    metaDescription: `Claude Haiku 5.5 (Клод) — новейший Haiku от Anthropic в GIPITI: быстрые ответы, рассуждения, файлы и изображения по самой низкой цене среди моделей Claude. Без VPN, на русском, оплата российскими картами. ${NEW_USER_BONUS_SHORT_RU}.`,
     heroChat: {
       userMessage:
         "Разбери 40 отзывов покупателей: что хвалят, на что жалуются? 📄 reviews.csv",
