@@ -27,6 +27,8 @@ export const KNOWN_MODEL_PROVIDERS = [
   "microsoft",
 ] as const;
 
+export const KNOWN_MODEL_KINDS = ["text", "image", "video"] as const;
+
 export const KNOWN_THINKING_LEVELS = [
   "auto",
   "quick",
@@ -102,6 +104,13 @@ export const modelSchema = z.object({
   name: z.string(),
   description: z.string(),
   provider: openEnum(KNOWN_MODEL_PROVIDERS).nullable(),
+  kind: openEnum(KNOWN_MODEL_KINDS).meta({
+    description: `The tab of the model picker. One of: ${KNOWN_MODEL_KINDS.join(", ")}. Clients must accept other values.`,
+  }),
+  popularRank: z.number().int().nonnegative().nullable().meta({
+    description:
+      "Place in the popular group of its kind on the picker's first screen for a new chat, 0 first; null when not in it. The website then puts a selected model that is not in the group at its top, in place of the last one.",
+  }),
   capabilities: modelCapabilitiesSchema,
   thinking: thinkingSchema.nullable(),
   mediaSettings: z.array(mediaSettingSchema).meta({
@@ -127,7 +136,10 @@ export const modelSchema = z.object({
 
 export const modelListSchema = z.object({
   defaultModelId: z.string(),
-  items: z.array(modelSchema),
+  items: z.array(modelSchema).meta({
+    description:
+      "In the order of the picker's full list: text, picture, then video models; within a kind the current ones by popularity, then the old versions (`successorId` set).",
+  }),
 });
 
 export type Model = z.infer<typeof modelSchema>;
