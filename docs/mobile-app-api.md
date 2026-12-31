@@ -81,6 +81,37 @@ A photo or a document goes to the file store, not through the API:
 When `media.readFront` of `/config` is not null, read files through it, as its description says:
 some mobile networks in Russia cannot reach the store.
 
+## Connecting a service
+
+Gmail, Linear and the others (`GET /me/integrations`). All calls take the access token.
+
+1. `GET /me/integrations`. `access.state` says whether the account may connect; `connectMethod`
+   says how. With `token`, show a field and call `POST /me/integrations/{provider}/token`. With
+   `consent`, go on.
+2. `POST /me/integrations/{provider}/authorization` with
+   `{ "appRedirect": "gipiti://integration" }`.
+3. Open `authorizationUrl` in the system's sign-in browser window (`ASWebAuthenticationSession`,
+   Custom Tabs), with `gipiti://integration` as the return address.
+4. The return carries `code` or `error`. `error=unavailable`: say that connecting failed and offer
+   to start again.
+5. `POST /me/integration-authorizations/completion` with `{ "code": ... }`. The service is
+   connected only now. 200 is the service as `GET /me/integrations` lists it.
+
+The same account must start and complete, within 10 minutes, once. If the person closes the window,
+nothing happened.
+
+| Answer of the completion | What the screen says |
+| --- | --- |
+| 400 `declined` | Access was not given. |
+| 400 `missing_permissions` | Not every permission was ticked: start again and tick all. |
+| 400 `expired` | It took too long: start again. |
+| 400 `invalid_return` | This attempt cannot be used: start again. |
+| 403 | The account cannot connect services (`data.reason`, as at the start). |
+| 502 | The service does not answer: start again later. |
+
+If the answer of the completion is lost, read `GET /me/integrations` first: it may have worked. A
+repeat answers `invalid_return`. After a 502 or a 400 the `code` is of no use: start anew.
+
 ## Deleting an account
 
 The app stores require it. `/config` does not say whether it is on: while it is off for an account,
