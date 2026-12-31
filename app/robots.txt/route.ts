@@ -19,6 +19,9 @@ const DISALLOWED_PATHS = [
   "/blog/preview",
 ] as const;
 
+/** A rule matches by prefix: `/account` alone would hide this public page. */
+const ALLOWED_PATHS = ["/", "/account-deletion"] as const;
+
 const PREAMBLE = [
   "# Content signals declare how this site's content may be reused.",
   "# They express a preference, not a licence grant, and do not replace the",
@@ -34,7 +37,7 @@ const robotsTxt = [
   "",
   "User-agent: *",
   `Content-Signal: ${CONTENT_SIGNALS}`,
-  "Allow: /",
+  ...ALLOWED_PATHS.map((path) => `Allow: ${path}`),
   ...DISALLOWED_PATHS.map((path) => `Disallow: ${path}`),
   "",
   `Sitemap: ${absoluteUrl("/sitemap.xml")}`,

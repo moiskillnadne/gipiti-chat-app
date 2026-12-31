@@ -73,6 +73,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
     ...getDevelopersSitemapEntries(baseUrl, IS_DEVELOPERS_SECTION_ENABLED),
     {
+      url: `${baseUrl}/account-deletion`,
+      changeFrequency: "yearly",
+      priority: 0.3,
+    },
+    {
       url: `${baseUrl}/legal/offer`,
       changeFrequency: "yearly",
       priority: 0.3,
