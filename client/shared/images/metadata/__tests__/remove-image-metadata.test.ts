@@ -93,7 +93,7 @@ describe("removeImageMetadata", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
-  it("returns an unreadable file and logs without its name", async () => {
+  it("rejects a recognised picture it cannot read, and logs without its name", async () => {
     // Arrange
     const file = toFile(readFixture("gps-rotated.jpg"), "secret-name.jpg");
     vi.spyOn(file, "arrayBuffer").mockRejectedValue(
@@ -101,10 +101,10 @@ describe("removeImageMetadata", () => {
     );
 
     // Act
-    const result = await removeImageMetadata(file);
+    const result = removeImageMetadata(file);
 
     // Assert
-    expect(result).toBe(file);
+    await expect(result).rejects.toMatchObject({ name: "NotReadableError" });
     expect(vi.mocked(clientLog.error).mock.calls).toEqual([
       [
         "Image metadata removal failed",
@@ -115,5 +115,22 @@ describe("removeImageMetadata", () => {
         },
       ],
     ]);
+  });
+
+  it("returns a file whose first bytes cannot be read", async () => {
+    // Arrange
+    const file = toFile(readFixture("gps-rotated.jpg"));
+    vi.spyOn(file, "slice").mockImplementation(() => {
+      throw new DOMException("gone", "NotReadableError");
+    });
+
+    // Act
+    const result = await removeImageMetadata(file);
+
+    // Assert
+    expect(result).toBe(file);
+    expect(vi.mocked(clientLog.error).mock.calls[0][1]).toMatchObject({
+      format: "unknown",
+    });
   });
 });

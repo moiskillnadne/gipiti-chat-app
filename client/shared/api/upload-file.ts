@@ -250,8 +250,8 @@ export const uploadFile = async (
 
 type BatchOptions = UploadFileOptions & {
   /**
-   * Turns a picked file into the one to send (e.g. converts a picture). It must
-   * not reject; if it does, that file ends as `failed` so no lane hangs.
+   * Turns a picked file into the one to send (e.g. converts a picture). A
+   * rejection ends that file as `failed`, and nothing of it is uploaded.
    */
   prepareFile?: (file: File) => Promise<File>;
   /**

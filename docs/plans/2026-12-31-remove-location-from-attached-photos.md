@@ -38,6 +38,10 @@ the metadata of a picture it re-encodes (WebP, AVIF, HEIC, a JPEG over 1.5 MB th
 ## Rules of the cut
 
 - The format is told by the first bytes, not by the declared type or the name.
+- A HEIC, HEIF, AVIF or TIFF file under another name or type (a `.jpg`, say) is told by its first
+  bytes and converted like any other. If that fails it is sent under its real type, which the server
+  refuses before any byte leaves.
+- A JPEG, PNG or WebP that cannot be cleaned is not sent at all.
 - Allow lists, not deny lists: an unknown block is dropped. JPEG keeps everything that is not APPn or a
   comment, plus JFIF, the ICC profile and Adobe's colour marker. PNG keeps critical chunks and the ones
   about colour, transparency, density and animation. WebP keeps image, alpha, animation and ICC chunks.

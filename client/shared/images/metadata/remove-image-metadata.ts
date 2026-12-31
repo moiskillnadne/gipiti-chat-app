@@ -42,8 +42,10 @@ const detectFormat = (header: Uint8Array): ImageFormat | null => {
 /**
  * The picture without the location, camera serial number and other metadata it
  * was saved with; the pixels are not re-encoded. The same object when it is not
- * a JPEG, PNG or WebP, has nothing to remove or is too large to be accepted.
- * Never rejects.
+ * a JPEG, PNG or WebP, has nothing to remove, is too large to be accepted or
+ * its first bytes cannot be read. Rejects when a picture of these formats
+ * cannot be cleaned (low memory, say): sending the original would send what
+ * had to be removed, and the upload may still be able to read it.
  */
 export const removeImageMetadata = async (file: File): Promise<File> => {
   let format: ImageFormat | null = null;
@@ -63,13 +65,17 @@ export const removeImageMetadata = async (file: File): Promise<File> => {
       lastModified: file.lastModified,
     });
   } catch (error) {
-    // Never the name or the content. The upload cannot read the file either.
+    // Never the name or the content.
     clientLog.error("Image metadata removal failed", {
       format: format ?? "unknown",
       sizeBytes: file.size,
       errorName: error instanceof Error ? error.name : "unknown",
     });
+    if (format) {
+      throw error;
+    }
 
+    // Not readable at all: the upload cannot read it either.
     return file;
   }
 };

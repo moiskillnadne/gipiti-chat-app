@@ -7,6 +7,9 @@ import {
 const MARKER_PREFIX = 0xff;
 const STUFFED_BYTE = 0x00;
 const TEMPORARY_MARKER = 0x01;
+/** `FF 02..BF` are reserved: inside a scan they are damaged data. */
+const FIRST_RESERVED_MARKER = 0x02;
+const LAST_RESERVED_MARKER = 0xbf;
 const FIRST_RESTART_MARKER = 0xd0;
 const LAST_RESTART_MARKER = 0xd7;
 const START_OF_IMAGE = 0xd8;
@@ -55,13 +58,19 @@ const isKeptSegment = (marker: number, payload: Uint8Array): boolean => {
   return signature !== undefined && hasSignature(payload, signature);
 };
 
+/** Whether `FF` followed by this byte belongs to the entropy-coded data. */
+const isScanData = (next: number): boolean =>
+  next === STUFFED_BYTE ||
+  isRestartMarker(next) ||
+  (next >= FIRST_RESERVED_MARKER && next <= LAST_RESERVED_MARKER);
+
 /** Where the entropy-coded data that starts at `start` ends. */
 const findScanEnd = (bytes: Uint8Array, start: number): number => {
   let position = bytes.indexOf(MARKER_PREFIX, start);
   while (position !== -1 && position + 1 < bytes.length) {
     const next = bytes[position + 1];
     const isFill = next === MARKER_PREFIX;
-    if (!(isFill || next === STUFFED_BYTE || isRestartMarker(next))) {
+    if (!(isFill || isScanData(next))) {
       return position;
     }
     position = bytes.indexOf(MARKER_PREFIX, position + (isFill ? 1 : 2));

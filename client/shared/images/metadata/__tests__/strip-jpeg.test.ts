@@ -100,6 +100,21 @@ describe("stripJpeg", () => {
     expect(await readPicture(output)).toEqual(await readPicture(input));
   });
 
+  it("keeps the whole scan when a stuffed byte is damaged", () => {
+    // Arrange: a scan with `FF 00` turned into the reserved `FF 45`
+    const picture = restartJpeg();
+    const damaged = Buffer.concat([
+      picture.subarray(0, -2),
+      Buffer.from([0xff, 0x45, 0x12, 0xff, 0xd3, 0x43, 0xff, 0xd9]),
+    ]);
+
+    // Act
+    const output = strip(stripJpeg, damaged);
+
+    // Assert
+    expect(output.subarray(-16)).toEqual(damaged.subarray(-16));
+  });
+
   it("keeps every part of an ICC profile", () => {
     // Arrange
     const first = segment(0xe2, Buffer.from("ICC_PROFILE\0\x01\x02aaa"));
