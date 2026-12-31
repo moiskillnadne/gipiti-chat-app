@@ -94,6 +94,34 @@ describe("the turn stream of API v1", () => {
     expect(output).not.toContain("/account");
   });
 
+  // The app answers a proposed change by this id (`docs/api-v1-chat-turn.md`).
+  it("keeps the id of a proposed change, live and in an appended message", async () => {
+    const actionId = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const result = { status: "awaiting_confirmation", actionId };
+    const live = event({
+      type: "tool-output-available",
+      toolCallId: "call-1",
+      output: result,
+    });
+    const stored = appendMessage({
+      id: "m",
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-callIntegrationTool",
+          toolCallId: "call-1",
+          state: "output-available",
+          output: result,
+        },
+      ],
+      metadata: { createdAt: "2027-03-01T10:00:00Z" },
+    });
+
+    const output = await run([live, stored]);
+
+    expect(output).toBe(`${live}${stored}`);
+  });
+
   it("passes on what it does not rewrite, an unfinished end too", async () => {
     expect(await run([answer, "data: {"])).toBe(`${answer}data: {`);
   });
