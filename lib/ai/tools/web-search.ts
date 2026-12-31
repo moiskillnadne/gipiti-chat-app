@@ -10,6 +10,7 @@ import {
   formatSearchResultsForLLM,
   searchWithTavily,
 } from "@/lib/search/tavily-client";
+import { watchSearchFailure } from "@/lib/search/watch-search-health";
 import { chargeUsageSafe } from "@/server/modules/billing/charge-usage-safe";
 import { toLookupModelOutput } from "./lookup-model-output";
 import {
@@ -127,6 +128,7 @@ Formatting results in your reply:
           throw error;
         }
         console.error("Web search error:", error);
+        watchSearchFailure({ error, userId: session.user.id });
         // Never the error's own text: it may be a database's or a library's.
         return { error: SEARCH_FAILED };
       } finally {

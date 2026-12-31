@@ -1,10 +1,9 @@
 import { waitUntil } from "@vercel/functions";
 
 import { isProductionDeployment } from "@/server/env";
-import { getUpstashClient } from "@/server/integrations/redis/client";
+import { countInWindow } from "@/server/modules/alerts/count-in-window";
 import type { OpsAlert } from "@/server/modules/alerts/ops-alert";
 import { sendOpsAlert } from "@/server/modules/alerts/send-ops-alert";
-import { withTimeLimit } from "@/server/modules/alerts/with-time-limit";
 import {
   getIntegrationProvider,
   type IntegrationProviderId,
@@ -14,9 +13,8 @@ import type { OAuthFailureCode } from "@/server/modules/integrations/oauth-clien
 
 /**
  * Tells the owner when a connected service breaks for many. Failures are
- * counted per service in fixed windows, in Redis so that all instances share
- * them, and in memory when Redis is missing or slow. The counting and the
- * alert run in the background: they never delay or change the answer.
+ * counted per service in fixed windows (`count-in-window.ts`). The counting and
+ * the alert run in the background: they never delay or change the answer.
  */
 
 /**
@@ -33,7 +31,6 @@ export const LOST_CONNECTION_LIMIT = 3;
 const LOST_CONNECTION_WINDOW_SECONDS = 60 * 60;
 /** A broken service stays broken for hours: do not repeat what is known. */
 const ALERT_QUIET_SECONDS = 6 * 60 * 60;
-const REDIS_TIME_LIMIT_MS = 1500;
 
 export type ServiceFailureCode = IntegrationFailureCode | OAuthFailureCode;
 
@@ -64,68 +61,6 @@ const ACCESS_LOST: Rule = {
   message: `У нескольких подключений закончился доступ или не хватает прав. ${WHAT_TO_DO}`,
 };
 
-const memory = new Map<string, { members: Set<string>; resetsAt: number }>();
-
-type Counted = {
-  /** Different members in the window, this one included. */
-  count: number;
-  isNew: boolean;
-};
-
-const countInMemory = (
-  key: string,
-  member: string,
-  windowSeconds: number
-): Counted => {
-  const now = Date.now();
-  const previous = memory.get(key);
-  const window =
-    previous && previous.resetsAt > now
-      ? previous
-      : { members: new Set<string>(), resetsAt: now + windowSeconds * 1000 };
-  const isNew = !window.members.has(member);
-  window.members.add(member);
-  memory.set(key, window);
-
-  return { count: window.members.size, isNew };
-};
-
-const countInRedis = async (
-  redis: NonNullable<ReturnType<typeof getUpstashClient>>,
-  key: string,
-  member: string,
-  windowSeconds: number
-): Promise<Counted> => {
-  const added = await redis.sadd(key, member);
-  // Every time, not only for the first: a set whose expiry once failed to be
-  // set would otherwise grow and alert for good.
-  await redis.expire(key, windowSeconds, "NX");
-
-  return { count: await redis.scard(key), isNew: added === 1 };
-};
-
-const countInWindow = async (
-  key: string,
-  member: string,
-  windowSeconds: number
-): Promise<Counted> => {
-  try {
-    const redis = getUpstashClient();
-    if (redis) {
-      return await withTimeLimit(
-        countInRedis(redis, key, member, windowSeconds),
-        REDIS_TIME_LIMIT_MS
-      );
-    }
-  } catch (error) {
-    console.warn("[integrations] Redis unavailable, counting in memory", {
-      errorName: error instanceof Error ? error.name : "unknown",
-    });
-  }
-
-  return countInMemory(key, member, windowSeconds);
-};
-
 const toAlert = (
   { key, windowSeconds, toTitle, message }: Rule,
   provider: IntegrationProviderId,
@@ -152,11 +87,12 @@ const countAndAlert = async (
   code: ServiceFailureCode
 ): Promise<void> => {
   try {
-    const { count, isNew } = await countInWindow(
-      `integration-health:${rule.key}:${provider}`,
+    const { count, isNew } = await countInWindow({
+      key: `integration-health:${rule.key}:${provider}`,
       member,
-      rule.windowSeconds
-    );
+      windowSeconds: rule.windowSeconds,
+      logPrefix: "[integrations]",
+    });
     // A repeat of a counted member says nothing new: without this, every
     // further failure would write another `[ops-alert]` line.
     if (isNew && count >= rule.limit) {

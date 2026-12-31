@@ -1,7 +1,12 @@
-import { fetchWithDeadline } from "@/server/http/fetch-with-deadline";
+import {
+  fetchWithDeadline,
+  OutboundTimeoutError,
+} from "@/server/http/fetch-with-deadline";
 
 import {
+  SearchKeyMissingError,
   SearchProviderError,
+  SearchTransportError,
   type TavilyApiResponse,
   type TavilyExtractApiResponse,
   type TavilySearchParams,
@@ -23,6 +28,18 @@ export const TAVILY_EXTRACT_TIMEOUT_MS = 30_000;
 
 export const EXTRACT_TITLE_MAX_CHARS = 200;
 
+const toRequestError = (error: unknown, signal?: AbortSignal): unknown => {
+  const isOwnKind =
+    signal?.aborted ||
+    error instanceof SearchProviderError ||
+    error instanceof OutboundTimeoutError ||
+    error instanceof SearchTransportError;
+
+  return isOwnKind
+    ? error
+    : new SearchTransportError("network", { cause: error });
+};
+
 const postToTavily = async <T>({
   url,
   body,
@@ -33,27 +50,39 @@ const postToTavily = async <T>({
   body: Record<string, unknown>;
   timeoutMs: number;
   signal?: AbortSignal;
-}): Promise<T> =>
-  await fetchWithDeadline({
-    url,
-    operation: `Tavily ${new URL(url).pathname}`,
-    timeoutMs,
-    signal,
-    init: {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
+}): Promise<T> => {
+  try {
+    return await fetchWithDeadline({
+      url,
+      operation: `Tavily ${new URL(url).pathname}`,
+      timeoutMs,
+      signal,
+      init: {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
       },
-      body: JSON.stringify(body),
-    },
-    read: async (response) => {
-      if (!response.ok) {
-        throw new SearchProviderError(response.status, "Tavily");
-      }
+      read: async (response) => {
+        if (!response.ok) {
+          throw new SearchProviderError(response.status, "Tavily");
+        }
 
-      return (await response.json()) as T;
-    },
-  });
+        try {
+          return (await response.json()) as T;
+        } catch (error) {
+          // Not JSON. A broken connection while reading is a network failure.
+          throw error instanceof SyntaxError
+            ? new SearchTransportError("unusable_answer", { cause: error })
+            : error;
+        }
+      },
+    });
+  } catch (error) {
+    throw toRequestError(error, signal);
+  }
+};
 
 function sanitizeSearchQuery(query: string): string {
   return query
@@ -92,7 +121,7 @@ export async function searchWithTavily(
   const apiKey = process.env.TAVILY_API_KEY;
 
   if (!apiKey) {
-    throw new Error("TAVILY_API_KEY environment variable is not set");
+    throw new SearchKeyMissingError();
   }
 
   const sanitizedQuery = sanitizeSearchQuery(params.query);
@@ -118,6 +147,10 @@ export async function searchWithTavily(
     timeoutMs: TAVILY_SEARCH_TIMEOUT_MS,
     signal,
   });
+
+  if (!Array.isArray(data?.results)) {
+    throw new SearchTransportError("unusable_answer");
+  }
 
   const responseTime = Date.now() - startTime;
 
@@ -151,7 +184,7 @@ export async function extractUrlWithTavily(
   const apiKey = process.env.TAVILY_API_KEY;
 
   if (!apiKey) {
-    throw new Error("TAVILY_API_KEY environment variable is not set");
+    throw new SearchKeyMissingError();
   }
 
   if (params.urls.length === 0) {
@@ -173,6 +206,10 @@ export async function extractUrlWithTavily(
   });
 
   const responseTime = Date.now() - startTime;
+
+  if (typeof data !== "object" || data === null) {
+    throw new SearchTransportError("unusable_answer");
+  }
 
   const results: UrlExtractResult[] = [];
   let successCount = 0;
