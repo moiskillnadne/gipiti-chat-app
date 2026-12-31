@@ -9,6 +9,8 @@ export type OwnedChat = {
   createdAt: Date;
   projectId: string | null;
   lastMessageAt: Date | null;
+  /** The stored model; `withBoundModels` gives the one the chat is bound to. */
+  modelId: string | null;
 };
 
 /**
@@ -40,6 +42,7 @@ export const getChatOwnedByUser = async (
       createdAt: chat.createdAt,
       projectId: chat.projectId,
       lastMessageAt: chat.lastMessageAt,
+      modelId: chat.modelId,
     })
     .from(chat)
     .where(and(eq(chat.id, chatId), eq(chat.userId, userId)))
