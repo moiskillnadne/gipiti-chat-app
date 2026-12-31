@@ -1,3 +1,4 @@
+import { HOME_DESCRIPTION, HOME_TITLE } from "@/lib/marketing/home-metadata";
 import {
   homeBenefits,
   homeFaqItems,
@@ -111,7 +112,9 @@ const buildLinks = (): string[] => [
 
 export const buildHomeMarkdown = (): string =>
   [
-    "# GIPITI (Джипити) — AI-чат с ChatGPT, Gemini, Claude и Grok",
+    `# ${HOME_TITLE}`,
+    "",
+    HOME_DESCRIPTION,
     "",
     INTRO,
     "",
