@@ -55,12 +55,32 @@ own and may mention topping up.
 | `tool-extractUrl` | `urls[]` | `results[]`: `url`, `title?`, `success?`. `success: false`: this page was not read, do not list it; if no page was read, the step failed |
 | `tool-readProjectFile` | `file` (name or number) | `fileName` |
 | `tool-calculator` | `expression` | `result`, `formatted` (both strings) |
-| `tool-findIntegrationTools`, `tool-callIntegrationTool` | `service`, `tool` | Empty; for a change, `status`: `pending` (waits for the user, who confirms it on the website), `running`, `succeeded`, `failed`, `denied`, `expired`, `unknown` (sent, nobody knows how it ended) or `gone` (no longer kept). A part that came by stream says `awaiting_confirmation`: read it as `pending` |
+| `tool-findIntegrationTools`, `tool-callIntegrationTool` | `service`, `tool` | Empty; for a change, `status`: `pending` (waits for the user), `running`, `succeeded`, `failed`, `denied`, `expired`, `unknown` (sent, nobody knows how it ended) or `gone` (no longer kept). `actionId` comes only with `pending`, see "A change that waits for the user". A part that came by stream says `awaiting_confirmation` and may be old: read its state by `actionId` |
 | `tool-askUser` | `title?`, `questions[]`: `question`, `options[]` (`label`, `description?`), `isMultiple?` | `status: shown`. The user's answers are the next user message. Only the last message's questions are still open, and not when it has `data-interrupted`. A call that never showed its questions is left out |
 | `tool-generateImage` | `prompt` | `imageUrl` |
 | `tool-generatePdf`, `...Docx`, `...Markdown`, `...Txt`, `...Csv`, `...Pptx` | `title` (the file's name, without extension) | `pdfUrl`, `docxUrl`, `markdownUrl`, `txtUrl`, `csvUrl` or `pptxUrl` |
 
 The extension of a made file follows from the type: `pdf`, `docx`, `md`, `txt`, `csv`, `pptx`.
+
+### A change that waits for the user
+
+The model never changes anything in a connected service by itself. For `output.status: pending`:
+
+1. `GET /api/v1/me/integration-actions/{actionId}`. Show buttons only when `state` is `pending`.
+2. Show what will be done: `serviceName`, `toolName`, `arguments` (with `targetLabels` for the
+   names behind ids), and `servicePrompt` when there is one.
+3. `POST /api/v1/me/integration-actions/{actionId}/decision` with `decision`: `approve` or `deny`.
+   With a `servicePrompt`, approve with `choice` (the `value` of one of `servicePrompt.choices`)
+   and `promptId` (`servicePrompt.id`).
+4. Show the `state` of the answer. It is still `pending` when the service asks its own question:
+   show the new `servicePrompt`. While it is `running`, read the action again every few seconds.
+
+An approval makes the change inside the request and can take over 30 s. After a timeout or a lost
+answer, read the action before you show anything. A 403 `purchase_required` or
+`integrations_unavailable` on `approve` means the change cannot be approved now; it can still be
+declined.
+
+An app that ignores `actionId` keeps working.
 
 ## A chat
 

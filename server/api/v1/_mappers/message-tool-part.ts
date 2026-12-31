@@ -85,11 +85,15 @@ const serviceView: ToolView = {
   input: ({ service, tool }) =>
     compact({ service: readName(service), tool: readName(tool) }),
   // What a service returned is never shown; a proposed change only as what
-  // became of it.
-  output: ({ actionId }, actionStates) =>
-    typeof actionId === "string"
-      ? { status: actionStates.get(actionId) ?? "gone" }
-      : {},
+  // became of it, with its id while the app can still answer it.
+  output: ({ actionId }, actionStates) => {
+    if (typeof actionId !== "string") {
+      return {};
+    }
+    const status = actionStates.get(actionId) ?? "gone";
+
+    return status === "pending" ? { status, actionId } : { status };
+  },
 };
 
 const TOOL_VIEWS: Record<string, ToolView> = {

@@ -108,7 +108,12 @@ unknown one as a plain step.
   other failed step.
 - `askUser` is a question card: show its questions and send the answers as an ordinary user message
   in the next turn.
-- A change in a connected service waits for a confirmation card; send the user to the website.
+- A change in a connected service waits for the user. Its `callIntegrationTool` result has
+  `status: awaiting_confirmation` and `actionId`, in `tool-output-available` and in a message sent
+  by `data-appendMessage`. The change may already be decided or expired, so read it with
+  `GET /api/v1/me/integration-actions/{actionId}` before you show the buttons, then show what will
+  be done and send the decision (see "A change that waits for the user" in
+  `api-v1-chat-messages.md`). An app that ignores `actionId` keeps working.
 
 ## Following a turn again
 
