@@ -1,4 +1,4 @@
-import { and, eq, gt, lt } from "drizzle-orm";
+import { and, eq, gt, lt, lte } from "drizzle-orm";
 import { db } from "@/server/db/connection";
 import { integrationOAuthState } from "@/server/db/schema";
 import type { IntegrationProviderId } from "@/server/modules/integrations/catalog";
@@ -47,4 +47,23 @@ export const consumeOAuthState = async (
     });
 
   return row ?? null;
+};
+
+/** Whether this user's attempt is still stored but its time is over. */
+export const isOAuthStateExpired = async (
+  stateHash: string,
+  userId: string
+): Promise<boolean> => {
+  const [row] = await db
+    .select({ stateHash: integrationOAuthState.stateHash })
+    .from(integrationOAuthState)
+    .where(
+      and(
+        eq(integrationOAuthState.stateHash, stateHash),
+        eq(integrationOAuthState.userId, userId),
+        lte(integrationOAuthState.expiresAt, new Date())
+      )
+    );
+
+  return row !== undefined;
 };

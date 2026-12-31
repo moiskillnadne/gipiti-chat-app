@@ -10174,6 +10174,256 @@
         ]
       }
     },
+    "/me/integration-authorizations/completion": {
+      "post": {
+        "description": "For an authorization started with `appRedirect`; `code` is what the app was returned with. Needs the access token of the account that started it (401 `bearer_required` for a browser session). Works once, within the 10 minutes. 400 `declined` (the user refused at the service), `missing_permissions` (the user unticked one), `expired`, or `invalid_return` (used already, started by another account, or not a value of this server). 502 when the service does not answer. After a lost answer read `GET /me/integrations` first: it may have worked.",
+        "operationId": "me.integrations.completeAuthorization",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "code": {
+                    "description": "The `code` of the address the app was returned to.",
+                    "maxLength": 10000,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "accessAfterDisconnect": {
+                      "description": "What disconnecting leaves at the service. `ended`: we revoke the access. `kept`: only our copy is deleted, the user revokes it at the service. `kept_until_other_disconnected`: it ends when the other service of the same vendor is disconnected too.",
+                      "type": "string"
+                    },
+                    "accountLabel": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The connected account (an email), when the service tells it."
+                    },
+                    "connectMethod": {
+                      "description": "`consent`: `POST .../authorization`, then the service's own screen. `token`: the user pastes a token, `POST .../token`.",
+                      "type": "string"
+                    },
+                    "connectedAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "description": "The product's name.",
+                      "type": "string"
+                    },
+                    "provider": {
+                      "description": "One of: gmail, google_calendar, linear, yougile, kaiten, planfix, bitrix24, mpstats, yandex_disk. Clients must accept other values.",
+                      "type": "string"
+                    },
+                    "status": {
+                      "description": "`needs_reauth`: the access has ended, the user has to connect the service again.",
+                      "type": "string"
+                    },
+                    "tokenPageUrl": {
+                      "anyOf": [
+                        {
+                          "format": "uri",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "With `token`: where the user takes the token."
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "name",
+                    "status",
+                    "accountLabel",
+                    "connectedAt",
+                    "connectMethod",
+                    "tokenPageUrl",
+                    "accessAfterDisconnect"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: FORBIDDEN. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "403"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UPSTREAM_ERROR. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "502"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Finish connecting a service from the app",
+        "tags": [
+          "me",
+          "integrations"
+        ]
+      }
+    },
     "/me/integration-requests": {
       "post": {
         "description": "Records which service the caller misses. Needs no payment. The same name again, in any letter case, is a 204 and adds nothing. 400 for a name with no letter or digit or a too long one, 429 after 10 requests in a day.",
@@ -10665,7 +10915,7 @@
     },
     "/me/integrations/{provider}/authorization": {
       "post": {
-        "description": "Answers with the address of the service's consent screen, valid for 10 minutes and once. 404 for a service that is not offered here. A service that is already connected is connected anew.",
+        "description": "Answers with the address of the service's consent screen, valid for 10 minutes and once. 404 for a service that is not offered here. A service that is already connected is connected anew. With `appRedirect` it needs an access token (401 `bearer_required` for a browser session) and an address the server knows (400 `invalid_app_redirect`).",
         "operationId": "me.integrations.authorize",
         "parameters": [
           {
@@ -10679,6 +10929,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "appRedirect": {
+                    "description": "For the mobile app, with an access token: `gipiti://integration`. The consent screen then returns to the app, which finishes with `POST /me/integration-authorizations/completion`. Leave it out on the website.",
+                    "maxLength": 200,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
         "responses": {
           "200": {
             "content": {
@@ -10686,7 +10953,7 @@
                 "schema": {
                   "properties": {
                     "authorizationUrl": {
-                      "description": "The service's consent screen. Open it in the browser that holds the session: the user comes back to `/account/integrations`.",
+                      "description": "The service's consent screen. Without `appRedirect`: open it in the browser that holds the session, the user comes back to `/account/integrations`. With it: open it in the system's sign-in browser window, the user comes back to that address.",
                       "format": "uri",
                       "type": "string"
                     }
@@ -10699,6 +10966,39 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
           },
           "401": {
             "content": {

@@ -215,7 +215,7 @@ describe("POST /me/integrations/{provider}/authorization", () => {
     const response = await authorize("linear");
 
     expect(response.status).toBe(200);
-    expect(startConnection).toHaveBeenCalledWith(USER_ID, "linear");
+    expect(startConnection).toHaveBeenCalledWith(USER_ID, "linear", undefined);
   });
 });
 

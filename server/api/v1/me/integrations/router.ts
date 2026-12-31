@@ -10,11 +10,14 @@ import {
 } from "@/server/http/rate-limit";
 import { readEnabledIntegrations } from "@/server/http/read-enabled-integrations";
 import { isUuid } from "@/server/modules/api-keys/is-uuid";
+import { toAppStatePrefix } from "@/server/modules/integrations/app-return";
 import {
   getIntegrationProvider,
+  type IntegrationProviderId,
   isIntegrationProviderId,
   isTokenProvider,
 } from "@/server/modules/integrations/catalog";
+import { completeAppConnection } from "@/server/modules/integrations/complete-app-connection";
 import { connectWithToken } from "@/server/modules/integrations/connect-with-token";
 import {
   decideIntegrationAction,
@@ -43,6 +46,21 @@ const FORBIDDEN_REASONS = {
   purchase_required: "purchase_required",
 } as const;
 
+/** A service just connected, as `GET /me/integrations` lists it. */
+const readConnected = async (
+  userId: string,
+  provider: IntegrationProviderId,
+  enabledProviders: ReadonlySet<IntegrationProviderId>
+) => {
+  const items = await listIntegrations(userId, enabledProviders);
+  const connected = items.find((item) => item.provider === provider);
+  if (!connected) {
+    throw new Error("A connected service is not listed");
+  }
+
+  return toIntegrationDto(connected);
+};
+
 export const meIntegrationsRouter = {
   list: v1.me.integrations.list
     .use(requireAuth)
@@ -60,7 +78,21 @@ export const meIntegrationsRouter = {
   authorize: v1.me.integrations.authorize
     .use(requireAuth)
     .handler(async ({ input, context, errors }) => {
-      const { userId } = context.principal;
+      const { userId, sessionId } = context.principal;
+      let statePrefix: string | undefined;
+      if (input.appRedirect !== undefined) {
+        // Only an access token can finish it, so only one may start it.
+        if (sessionId === null) {
+          throw errors.UNAUTHORIZED({ data: { reason: "bearer_required" } });
+        }
+        const prefix = toAppStatePrefix(input.appRedirect);
+        if (!prefix) {
+          throw errors.BAD_REQUEST({
+            data: { reason: "invalid_app_redirect" },
+          });
+        }
+        statePrefix = prefix;
+      }
       const { enabledProviders, access } = await readAccess(userId);
       if (access !== "available") {
         throw errors.FORBIDDEN({ data: { reason: FORBIDDEN_REASONS[access] } });
@@ -78,7 +110,7 @@ export const meIntegrationsRouter = {
         throw errors.TOO_MANY_REQUESTS();
       }
 
-      const result = await startConnection(userId, input.provider);
+      const result = await startConnection(userId, input.provider, statePrefix);
       switch (result.kind) {
         case "started":
           return { authorizationUrl: result.authorizationUrl };
@@ -91,6 +123,33 @@ export const meIntegrationsRouter = {
           throw new Error(`Unhandled result: ${JSON.stringify(unhandled)}`);
         }
       }
+    }),
+
+  completeAuthorization: v1.me.integrations.completeAuthorization
+    .use(requireAuth)
+    .handler(async ({ input, context, errors }) => {
+      const { userId, sessionId } = context.principal;
+      // A browser session must not finish what the app started.
+      if (sessionId === null) {
+        throw errors.UNAUTHORIZED({ data: { reason: "bearer_required" } });
+      }
+      const { enabledProviders, access } = await readAccess(userId);
+      if (access !== "available") {
+        throw errors.FORBIDDEN({ data: { reason: FORBIDDEN_REASONS[access] } });
+      }
+
+      const result = await completeAppConnection(
+        userId,
+        input.code,
+        enabledProviders
+      );
+      if (result.kind === "connected") {
+        return await readConnected(userId, result.provider, enabledProviders);
+      }
+      if (result.reason === "service_unavailable") {
+        throw errors.UPSTREAM_ERROR();
+      }
+      throw errors.BAD_REQUEST({ data: { reason: result.reason } });
     }),
 
   connectWithToken: v1.me.integrations.connectWithToken
@@ -134,15 +193,7 @@ export const meIntegrationsRouter = {
           throw new Error(`Unhandled result: ${unhandled}`);
         }
       }
-      const items = await listIntegrations(userId, enabledProviders);
-      const connected = items.find(
-        ({ provider }) => provider === input.provider
-      );
-      if (!connected) {
-        throw new Error("A connected service is not listed");
-      }
-
-      return toIntegrationDto(connected);
+      return await readConnected(userId, input.provider, enabledProviders);
     }),
 
   // Allowed while the feature is off: an access must always be endable.
