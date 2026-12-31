@@ -22,6 +22,7 @@ import {
 import { isSubscriptionPurchaseAllowed } from "@/server/modules/billing/tester-plans";
 import { parseProviderDate } from "@/server/modules/subscription/charge-dates";
 import { stopProviderCharges } from "@/server/modules/subscription/stop-provider-charges";
+import { isAccountDeleted } from "@/server/modules/users/queries/is-account-deleted";
 import { toLogSafeError } from "@/server/webhooks/cloudpayments/log-safe-error";
 import { toLogSafePayload } from "@/server/webhooks/cloudpayments/log-safe-payload";
 import { toLogSafeUserSubscription } from "@/server/webhooks/cloudpayments/log-safe-rows";
@@ -197,9 +198,18 @@ export async function handlePayWebhook(
       console.log(
         `[CloudPayments:Pay] Transaction ${transactionId} was already marked succeeded. Skipping.`
       );
+      const isDeleted = await isAccountDeleted(AccountId, db);
+      // The first delivery may have committed and then lost its alert.
+      if (isDeleted && existingTransactionIntent[0].metadata?.isNotCredited) {
+        alertDeletedAccountCharge({
+          userId: AccountId,
+          transactionId,
+          recurrentId: SubscriptionId,
+        });
+      }
       // The first delivery may have failed to stop it, or the user cancelled
       // since.
-      if (SubscriptionId && isUnwanted(existingSubscription)) {
+      if (SubscriptionId && (isDeleted || isUnwanted(existingSubscription))) {
         await stopUnwantedRecurrent(SubscriptionId, AccountId);
       }
       return Response.json({ code: 0 });
@@ -219,11 +229,16 @@ export async function handlePayWebhook(
     // Should be unreachable — the check webhook declines tester-only plans
     // for non-testers before money moves. Never activate; acknowledge with
     // code 0 to stop retry storms and reconcile manually from logs.
+    // A deleted account is no tester any more: its charge goes on to
+    // `applySubscriptionCharge`, which reports it and stops the recurrent.
     if (
-      !isSubscriptionPurchaseAllowed({
-        code: sub.code,
-        isTester: users[0].isTester,
-      })
+      !(
+        users[0].deletedAt ||
+        isSubscriptionPurchaseAllowed({
+          code: sub.code,
+          isTester: users[0].isTester,
+        })
+      )
     ) {
       await recordUncreditedPayment({
         userId: AccountId,
@@ -283,6 +298,14 @@ export async function handlePayWebhook(
       });
     }
 
+    if (outcome === "account_deleted") {
+      alertDeletedAccountCharge({
+        userId: AccountId,
+        transactionId,
+        recurrentId: SubscriptionId,
+      });
+    }
+
     if (SubscriptionId && shouldStopRecurrent) {
       await stopUnwantedRecurrent(SubscriptionId, AccountId);
     }
@@ -310,6 +333,28 @@ const findByExternalId = async (
     .limit(1);
 
   return row ?? null;
+};
+
+/** The money of a deleted account was taken: only a person can give it back. */
+const alertDeletedAccountCharge = ({
+  userId,
+  transactionId,
+  recurrentId,
+}: {
+  userId: string;
+  transactionId: string | null;
+  recurrentId?: string;
+}): void => {
+  console.error(
+    `[CloudPayments:Pay] CRITICAL charge of the deleted account ${userId} (transaction ${transactionId}). Nothing credited. Refund it manually.`
+  );
+  alertPaymentProblem({
+    problem: "deleted_account_charged",
+    title: "Оплата удалённого аккаунта не зачислена: верните деньги",
+    transactionId,
+    recurrentId,
+    userId,
+  });
 };
 
 /**
@@ -362,7 +407,10 @@ async function handlePayTopup({
     // conditional claim inside creditTopupForIntent.
     if (transactionId !== null) {
       const [existing] = await db
-        .select({ status: paymentIntent.status })
+        .select({
+          status: paymentIntent.status,
+          metadata: paymentIntent.metadata,
+        })
         .from(paymentIntent)
         .where(eq(paymentIntent.externalTransactionId, transactionId))
         .limit(1);
@@ -371,6 +419,13 @@ async function handlePayTopup({
         console.log(
           `[CloudPayments:Pay][Topup] Transaction ${transactionId} already succeeded. Skipping.`
         );
+        // The first delivery may have committed and then lost its alert.
+        if (
+          existing.metadata?.isNotCredited &&
+          (await isAccountDeleted(intent.userId, db))
+        ) {
+          alertDeletedAccountCharge({ userId: intent.userId, transactionId });
+        }
         return Response.json({ code: 0 });
       }
     }
@@ -446,6 +501,11 @@ async function handlePayTopup({
       intent,
       externalTransactionId: transactionId,
     });
+
+    if (result === "account_deleted") {
+      alertDeletedAccountCharge({ userId: intent.userId, transactionId });
+      return Response.json({ code: 0 });
+    }
 
     if (result === null) {
       if (await alertSecondTopupPaymentById(intent.id, transactionId)) {
