@@ -94,6 +94,19 @@ describe("toModelListDto over the registry", () => {
     }
   });
 
+  it("gives a chat model without tool calling no pictures to work from", () => {
+    const chatOnly = list.items.filter(
+      ({ capabilities }) =>
+        !(capabilities.toolCalling || capabilities.imageGeneration) &&
+        !capabilities.videoGeneration
+    );
+
+    expect(chatOnly.length).toBeGreaterThan(0);
+    for (const { maxSourceImages } of chatOnly) {
+      expect(maxSourceImages).toBe(0);
+    }
+  });
+
   it("rates text models only, and offers no PDF without attachments", () => {
     for (const model of list.items) {
       const isMedia =

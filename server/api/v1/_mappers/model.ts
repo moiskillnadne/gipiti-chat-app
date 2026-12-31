@@ -3,6 +3,7 @@ import {
   getMaxSourceImages,
   supportsAttachments,
   supportsPdfInput,
+  supportsToolCalling,
 } from "@/lib/ai/models";
 import {
   buildPickerRows,
@@ -15,11 +16,18 @@ import {
 } from "@/server/api/v1/_mappers/model-settings";
 import type { Model, ModelList } from "@/server/api/v1/_schemas/model";
 
-/** A video is made from one picture at most; the others are the model's own. */
+/**
+ * A video is made from one picture at most. A chat model edits pictures
+ * through a tool, so without tool calling it works from none.
+ */
 const toMaxSourceImages = (model: ChatModel): number => {
   const videoImageInput = model.videoGenConfig?.imageInput;
   if (!videoImageInput) {
-    return getMaxSourceImages(model.id);
+    const isEditImpossible = !(
+      model.capabilities?.imageGeneration || supportsToolCalling(model.id)
+    );
+
+    return isEditImpossible ? 0 : getMaxSourceImages(model.id);
   }
 
   return videoImageInput === "unsupported" ? 0 : 1;

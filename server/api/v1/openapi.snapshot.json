@@ -3042,6 +3042,17 @@
                             ],
                             "description": "When the chat was last active, kept only for a chat of a project: `null` otherwise. ISO 8601, UTC."
                           },
+                          "modelId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The model the chat is bound to: its next turn runs on it. `null` when the next turn takes the model it names (nothing recorded yet, or the chat's model is retired)."
+                          },
                           "projectId": {
                             "anyOf": [
                               {
@@ -3355,6 +3366,17 @@
                       ],
                       "description": "When the chat was last active, kept only for a chat of a project: `null` otherwise. ISO 8601, UTC."
                     },
+                    "modelId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The model the chat is bound to: its next turn runs on it. `null` when the next turn takes the model it names (nothing recorded yet, or the chat's model is retired)."
+                    },
                     "projectId": {
                       "anyOf": [
                         {
@@ -3465,7 +3487,7 @@
         ]
       },
       "patch": {
-        "description": "Puts the chat into the project `projectId`, or takes it out with `null`; the next message uses it. Moving it where it already is changes nothing. 409 `project_archived` for an archived project. 404 when there is no such chat or project, which is also the answer for one of another account.",
+        "description": "Takes `projectId`, `title` or both; both are changed together or not at all. `projectId` puts the chat into that project, or takes it out with `null`; the next message uses it. Moving it where it already is changes nothing. 409 `project_archived` for an archived project. 404 when there is no such chat or project, which is also the answer for one of another account.",
         "operationId": "chats.update",
         "parameters": [
           {
@@ -3493,17 +3515,20 @@
                         "type": "null"
                       }
                     ],
-                    "description": "The project to move the chat to, or `null` to take it out of its project."
+                    "description": "The project to move the chat to, or `null` to take it out of its project. Left out: the chat stays where it is."
+                  },
+                  "title": {
+                    "description": "The new title of the chat.",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
                   }
                 },
-                "required": [
-                  "projectId"
-                ],
                 "type": "object"
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
           "200": {
@@ -3529,6 +3554,17 @@
                         }
                       ],
                       "description": "When the chat was last active, kept only for a chat of a project: `null` otherwise. ISO 8601, UTC."
+                    },
+                    "modelId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The model the chat is bound to: its next turn runs on it. `null` when the next turn takes the model it names (nothing recorded yet, or the chat's model is retired)."
                     },
                     "projectId": {
                       "anyOf": [
@@ -3700,7 +3736,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Move a chat to a project",
+        "summary": "Rename a chat, or move it to a project",
         "tags": [
           "chats"
         ]
@@ -3858,6 +3894,474 @@
           }
         ],
         "summary": "Delete a message and every later one",
+        "tags": [
+          "chats"
+        ]
+      },
+      "get": {
+        "description": "One page of the chat's messages, newest first: reverse a page to read it in order, and pass its `nextCursor` to get older messages. Parts carry the names of AI SDK UI message parts, trimmed to what the website shows; a part it cannot describe is `unknown`. 400 `invalid_cursor` when `cursor` is not one this API gave out. 404 when there is no such chat, which is also the answer for a chat of another account.",
+        "operationId": "chats.messages.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chatId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "description": "How many items to return, 1 to 100. Defaults to 20.",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "The `nextCursor` of the previous page. Leave it out for the first page. Treat it as opaque.",
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "properties": {
+                          "createdAt": {
+                            "description": "ISO 8601, UTC.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "modelId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The model that wrote the message; `null` for a user's message and where none was recorded."
+                          },
+                          "parts": {
+                            "items": {
+                              "properties": {
+                                "data": {
+                                  "properties": {
+                                    "aspectRatio": {
+                                      "type": "string"
+                                    },
+                                    "documentId": {
+                                      "type": "string"
+                                    },
+                                    "durationSeconds": {
+                                      "type": "number"
+                                    },
+                                    "errorMessage": {
+                                      "type": "string"
+                                    },
+                                    "generationId": {
+                                      "description": "Send it as `previousGenerationId` to edit this picture.",
+                                      "type": "string"
+                                    },
+                                    "imageUrl": {
+                                      "type": "string"
+                                    },
+                                    "mediaType": {
+                                      "description": "One of: image, video. Clients must accept other values.",
+                                      "type": "string"
+                                    },
+                                    "modelId": {
+                                      "type": "string"
+                                    },
+                                    "prompt": {
+                                      "type": "string"
+                                    },
+                                    "reason": {
+                                      "description": "One of: user, time_limit, stalled. Clients must accept other values.",
+                                      "type": "string"
+                                    },
+                                    "responseId": {
+                                      "type": "string"
+                                    },
+                                    "status": {
+                                      "description": "One of: generating, done, error, stopped. Clients must accept other values.",
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    },
+                                    "userPrompt": {
+                                      "type": "string"
+                                    },
+                                    "videoUrl": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "errorText": {
+                                  "type": "string"
+                                },
+                                "filename": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "input": {
+                                  "properties": {
+                                    "expression": {
+                                      "type": "string"
+                                    },
+                                    "file": {
+                                      "type": "string"
+                                    },
+                                    "prompt": {
+                                      "type": "string"
+                                    },
+                                    "query": {
+                                      "type": "string"
+                                    },
+                                    "questions": {
+                                      "items": {
+                                        "properties": {
+                                          "isMultiple": {
+                                            "type": "boolean"
+                                          },
+                                          "options": {
+                                            "items": {
+                                              "properties": {
+                                                "description": {
+                                                  "type": "string"
+                                                },
+                                                "label": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "label"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            "type": "array"
+                                          },
+                                          "question": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "question",
+                                          "options"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "service": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    },
+                                    "tool": {
+                                      "type": "string"
+                                    },
+                                    "urls": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "mediaType": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "description": "The file name again, under the key a turn requires.",
+                                  "type": "string"
+                                },
+                                "originalType": {
+                                  "description": "Only for `unknown`: the stored type of a part this API cannot show.",
+                                  "type": "string"
+                                },
+                                "output": {
+                                  "properties": {
+                                    "csvUrl": {
+                                      "type": "string"
+                                    },
+                                    "docxUrl": {
+                                      "type": "string"
+                                    },
+                                    "error": {
+                                      "description": "Set when the call did not work. A short mark (`failed`), never the text of the error.",
+                                      "type": "string"
+                                    },
+                                    "fileName": {
+                                      "type": "string"
+                                    },
+                                    "formatted": {
+                                      "type": "string"
+                                    },
+                                    "imageUrl": {
+                                      "type": "string"
+                                    },
+                                    "markdownUrl": {
+                                      "type": "string"
+                                    },
+                                    "pdfUrl": {
+                                      "type": "string"
+                                    },
+                                    "pptxUrl": {
+                                      "type": "string"
+                                    },
+                                    "refusalReason": {
+                                      "description": "One of: balance, disabled, limit. Clients must accept other values.",
+                                      "type": "string"
+                                    },
+                                    "result": {
+                                      "type": "string"
+                                    },
+                                    "results": {
+                                      "items": {
+                                        "properties": {
+                                          "success": {
+                                            "type": "boolean"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          },
+                                          "url": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "url"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "status": {
+                                      "description": "One of: shown, pending, running, succeeded, failed, denied, expired, unknown, gone; clients must accept other values. `shown`: questions were put to the user. The rest is what became of a change in a connected service: `pending` waits for the user, who confirms it on the website; `unknown`: sent, and nobody knows how it ended; `gone`: no longer kept.",
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    },
+                                    "txtUrl": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "size": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "sourceId": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "description": "One of: input-streaming, input-available, output-available, output-error. Clients must accept other values.",
+                                  "type": "string"
+                                },
+                                "text": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "toolCallId": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "description": "One of: text, reasoning, file, source-url, tool-webSearch, tool-extractUrl, tool-readProjectFile, tool-calculator, tool-findIntegrationTools, tool-callIntegrationTool, tool-askUser, tool-generateImage, tool-generatePdf, tool-generateDocx, tool-generateMarkdown, tool-generateTxt, tool-generateCsv, tool-generatePptx, data-mediaGeneration, data-imageGenerationFinish, data-videoGenerationFinish, data-interrupted, unknown. Clients must accept other values.",
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "type"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "role": {
+                            "description": "One of: user, assistant, system. Clients must accept other values.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "role",
+                          "createdAt",
+                          "modelId",
+                          "parts"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Pass it as `cursor` to get the next page. `null` on the last page."
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: BAD_REQUEST. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "400"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: NOT_FOUND. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "404"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The messages of a chat, newest first",
         "tags": [
           "chats"
         ]
@@ -4206,7 +4710,14 @@
                           "type": "integer"
                         },
                         "mediaTypes": {
-                          "description": "The media types a file part of a chat message may have.",
+                          "description": "The media types a file part of a chat message may have: the type after the upload, as `POST /uploads/{uploadId}/complete` answers it.",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "textExtensions": {
+                          "description": "Lower-case extensions, with the dot, of text and code files. Such a file is accepted as text whatever media type the device reports for it, unless that is one of the other types of `mediaTypes`.",
                           "items": {
                             "type": "string"
                           },
@@ -4217,7 +4728,8 @@
                         "maxSizeBytes",
                         "maxFilesPerMessage",
                         "maxNameLength",
-                        "mediaTypes"
+                        "mediaTypes",
+                        "textExtensions"
                       ],
                       "type": "object"
                     },
@@ -7397,7 +7909,7 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "The model of a usage debit. Usually an id from `GET /models`; a web search or page extraction debit carries `tavily-search` or `tavily-extract`."
+                            "description": "The model of a usage debit. Usually an id from `GET /models`; a web search or page extraction debit carries `web-search` or `page-read` (`tavily-search` or `tavily-extract` on older rows)."
                           },
                           "modelName": {
                             "anyOf": [
@@ -12766,7 +13278,7 @@
                             "type": "string"
                           },
                           "maxSourceImages": {
-                            "description": "How many attached pictures the model works from: in a message to a picture or video model, or in an edit asked of a chat model. 0: none.",
+                            "description": "How many pictures the model works from. A picture model takes the attached pictures of the message: with a limit of 1 the last one, else the first N. A video model takes the first one. A chat model takes the first N of those an edit asked in the chat works from. 0: none (a chat model with 0 may still read an attached picture if `attachments` is true).",
                             "maximum": 9007199254740991,
                             "minimum": 0,
                             "type": "integer"
@@ -15208,6 +15720,17 @@
                               }
                             ],
                             "description": "When the chat was last active, kept only for a chat of a project: `null` otherwise. ISO 8601, UTC."
+                          },
+                          "modelId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The model the chat is bound to: its next turn runs on it. `null` when the next turn takes the model it names (nothing recorded yet, or the chat's model is retired)."
                           },
                           "projectId": {
                             "anyOf": [

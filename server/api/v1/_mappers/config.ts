@@ -1,3 +1,4 @@
+import { TEXT_ATTACHMENT_EXTENSIONS } from "@/lib/ai/text-attachments";
 import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENT_NAME_LENGTH,
@@ -79,6 +80,7 @@ export const toConfigDto = ({
       maxFilesPerMessage: null,
       maxNameLength: MAX_ATTACHMENT_NAME_LENGTH,
       mediaTypes: [...CHAT_ATTACHMENT_MEDIA_TYPES],
+      textExtensions: [...TEXT_ATTACHMENT_EXTENSIONS],
     },
     legal: {
       offerUrl: `${appOrigin}/legal/offer`,

@@ -31,6 +31,7 @@ export type ChatPageRow = {
   createdAtText: string;
   projectId: string | null;
   lastMessageAt: Date | null;
+  modelId: string | null;
 };
 
 export type ChatPage = { rows: ChatPageRow[]; hasMore: boolean };
@@ -99,6 +100,7 @@ export const buildChatPageQuery = (
       createdAtText: sql<string>`to_char(${chat.createdAt}, ${CREATED_AT_TEXT_FORMAT})`,
       projectId: chat.projectId,
       lastMessageAt: chat.lastMessageAt,
+      modelId: chat.modelId,
     })
     .from(chat)
     .where(

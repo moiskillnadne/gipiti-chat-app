@@ -110,7 +110,7 @@ export const modelSchema = z.object({
   }),
   maxSourceImages: z.number().int().nonnegative().meta({
     description:
-      "How many attached pictures the model works from: in a message to a picture or video model, or in an edit asked of a chat model. 0: none.",
+      "How many pictures the model works from. A picture model takes the attached pictures of the message: with a limit of 1 the last one, else the first N. A video model takes the first one. A chat model takes the first N of those an edit asked in the chat works from. 0: none (a chat model with 0 may still read an attached picture if `attachments` is true).",
   }),
   videoImageInput: openEnum(KNOWN_VIDEO_IMAGE_INPUTS).nullable(),
   speedLevel: meterLevelSchema.meta({

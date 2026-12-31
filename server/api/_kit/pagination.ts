@@ -116,7 +116,8 @@ const isTimestampText = (text: string): boolean => {
 const cursorPositionSchema = z
   .object({
     createdAt: z.string().refine(isTimestampText),
-    id: z.uuid(),
+    // `guid`: some stored ids are not RFC 9562 ones.
+    id: z.guid(),
   })
   .strict();
 

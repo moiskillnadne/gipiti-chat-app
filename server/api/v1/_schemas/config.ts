@@ -32,7 +32,12 @@ const attachmentLimitsSchema = z.object({
   }),
   maxNameLength: z.number().int().positive(),
   mediaTypes: z.array(z.string()).meta({
-    description: "The media types a file part of a chat message may have.",
+    description:
+      "The media types a file part of a chat message may have: the type after the upload, as `POST /uploads/{uploadId}/complete` answers it.",
+  }),
+  textExtensions: z.array(z.string()).meta({
+    description:
+      "Lower-case extensions, with the dot, of text and code files. Such a file is accepted as text whatever media type the device reports for it, unless that is one of the other types of `mediaTypes`.",
   }),
 });
 

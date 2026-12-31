@@ -7,7 +7,7 @@ import {
 import {
   formatExtractedContentForLLM,
   formatSearchResultsForLLM,
-} from "@/lib/search/tavily-client";
+} from "@/lib/search/format-lookup-results";
 
 vi.mock("server-only", () => ({}));
 

@@ -10,6 +10,8 @@ import { resolveUploadMediaType } from "@/server/modules/uploads/upload-policy";
 
 vi.mock("server-only", () => ({}));
 
+const TEXT_MEDIA_TYPE = /^text\//;
+
 const NO_RELEASE = {
   minSupportedVersion: null,
   latestVersion: null,
@@ -59,6 +61,22 @@ describe("toConfigDto", () => {
     expect([...CHAT_ATTACHMENT_MEDIA_TYPES].sort()).toEqual(
       [...filePart.shape.mediaType.options].sort()
     );
+  });
+
+  it("lists extensions the upload takes as text whatever the device says", () => {
+    const { textExtensions } = toConfigDto(input).attachments;
+
+    expect(textExtensions).toContain(".md");
+    for (const extension of textExtensions) {
+      const mediaType = resolveUploadMediaType({
+        purpose: "chat_attachment",
+        filename: `file${extension}`,
+        declaredMediaType: "video/mp2t",
+      });
+
+      expect(CHAT_ATTACHMENT_MEDIA_TYPES, extension).toContain(mediaType);
+      expect(mediaType, extension).toMatch(TEXT_MEDIA_TYPE);
+    }
   });
 
   it("lists only types a chat attachment can be uploaded with", () => {

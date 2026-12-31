@@ -3,10 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { buildChatTools } from "@/app/(chat)/api/chat/_lib/chat-tools";
 import { createImageUsageAccumulator } from "@/lib/ai/tools/generate-image";
-import {
-  extractUrlWithTavily,
-  searchWithTavily,
-} from "@/lib/search/tavily-client";
+import { readPages } from "@/server/integrations/web-search/read-pages";
+import { searchWeb } from "@/server/integrations/web-search/search-web";
 
 // Every module behind `buildChatTools` that opens a database or a provider.
 vi.mock("@/server/modules/billing/can-get-email-bonus", () => ({
@@ -22,11 +20,11 @@ vi.mock(
   "@/server/modules/projects/file-text/read-project-file-content",
   () => ({ readProjectFileContent: vi.fn() })
 );
-vi.mock("@/lib/search/tavily-client", () => ({
-  extractUrlWithTavily: vi.fn(),
-  formatExtractedContentForLLM: vi.fn(),
-  formatSearchResultsForLLM: vi.fn(),
-  searchWithTavily: vi.fn(),
+vi.mock("@/server/integrations/web-search/search-web", () => ({
+  searchWeb: vi.fn(),
+}));
+vi.mock("@/server/integrations/web-search/read-pages", () => ({
+  readPages: vi.fn(),
 }));
 vi.mock("@/server/modules/billing/balance", () => ({ chargeUsage: vi.fn() }));
 vi.mock("@/lib/ai/media-upload", () => ({ uploadGeneratedImage: vi.fn() }));
@@ -80,8 +78,8 @@ describe("the lookup tools of a chat turn", () => {
     // Assert
     expect(reserveSearch).toHaveBeenCalledOnce();
     expect(output.refusalReason).toBe("balance");
-    expect(searchWithTavily).not.toHaveBeenCalled();
-    expect(extractUrlWithTavily).not.toHaveBeenCalled();
+    expect(searchWeb).not.toHaveBeenCalled();
+    expect(readPages).not.toHaveBeenCalled();
   });
 });
 
@@ -141,6 +139,6 @@ describe("the tool set and the search toggle", () => {
 
     // Assert
     expect(output.refusalReason).toBe("disabled");
-    expect(searchWithTavily).not.toHaveBeenCalled();
+    expect(searchWeb).not.toHaveBeenCalled();
   });
 });
