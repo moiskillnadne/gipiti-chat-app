@@ -6,6 +6,9 @@
  */
 
 export const SEARCH_MODEL_IDS: ReadonlySet<string> = new Set([
+  "web-search",
+  "page-read",
+  // Written before the gateway replaced Tavily; still in the history.
   "tavily-search",
   "tavily-extract",
 ]);
