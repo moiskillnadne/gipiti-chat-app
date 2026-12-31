@@ -17,7 +17,7 @@ import type { BalanceNotice } from "@/lib/types";
 export const BALANCE_NOTICE_PART = "data-balanceNotice";
 
 /** Every cut answer stored from the deploy of the marker on has one. */
-export const LEGACY_CUT_NOTICES_BEFORE = new Date("2027-02-01T00:00:00Z");
+export const LEGACY_CUT_NOTICES_BEFORE = new Date("2027-01-01T00:00:00Z");
 
 export type BalanceNoticePart = {
   type: typeof BALANCE_NOTICE_PART;
