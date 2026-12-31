@@ -22,6 +22,10 @@ import {
   chatListBadRequestWithReason,
   chatMoveConflictWithReason,
 } from "@/server/api/v1/_schemas/chat-errors";
+import {
+  messageListInputSchema,
+  messageListSchema,
+} from "@/server/api/v1/_schemas/message";
 
 const CHATS_TAGS = ["chats"];
 
@@ -132,6 +136,23 @@ export const chatsContract = {
   },
 
   messages: {
+    list: oc
+      .errors({
+        ...unauthorizedError,
+        ...notFoundError,
+        ...chatListBadRequestWithReason,
+      })
+      .route({
+        method: "GET",
+        path: "/chats/{chatId}/messages",
+        spec: callerAccess("required"),
+        summary: "The messages of a chat, newest first",
+        description: `One page of the chat's messages, newest first: reverse a page to read it in order, and pass its \`nextCursor\` to get older messages. Parts carry the names of AI SDK UI message parts, trimmed to what the website shows; a part it cannot describe is \`unknown\`. 400 \`invalid_cursor\` when \`cursor\` is not one this API gave out. ${OWNERSHIP_NOTE}`,
+        tags: CHATS_TAGS,
+      })
+      .input(messageListInputSchema)
+      .output(messageListSchema),
+
     removeFrom: oc
       .errors({ ...unauthorizedError, ...forbiddenError, ...notFoundError })
       .route({

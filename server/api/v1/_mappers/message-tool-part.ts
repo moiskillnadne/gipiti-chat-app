@@ -1,0 +1,184 @@
+/**
+ * A stored tool call as the app gets it: only what the website's screen shows
+ * (`lib/messages/answer-steps/build-tool-step.ts`, `components/message.tsx`).
+ * Every field is picked by name, so a new field of a tool's input or output
+ * stays on the server until it is added here.
+ */
+
+import { INTEGRATION_BALANCE_ERROR } from "@/lib/ai/tools/integration-balance-error";
+import { askUserInputSchema } from "@/lib/chat/ask-user";
+import {
+  readList,
+  readText,
+  toRecord,
+} from "@/lib/messages/answer-steps/read-value";
+import {
+  compact,
+  readBoolean,
+  readName,
+  readString,
+  readWebAddress,
+} from "@/server/api/v1/_mappers/message-values";
+import {
+  KNOWN_TOOL_STATES,
+  type MessagePartDto,
+  type ToolInputDto,
+  type ToolOutputDto,
+} from "@/server/api/v1/_schemas/message";
+
+const FAILED = "failed";
+
+type Fields = Record<string, unknown>;
+
+type ToolView = {
+  input: (input: Fields) => ToolInputDto;
+  /** Called only for a finished call that neither failed nor was refused. */
+  output: (output: Fields) => ToolOutputDto;
+};
+
+const readRefusal = (value: unknown): string | undefined =>
+  value === "balance" || value === "disabled" || value === "limit"
+    ? value
+    : undefined;
+
+const readResults = (value: unknown): ToolOutputDto["results"] =>
+  readList(value).flatMap((item) => {
+    const { url, title, success } = toRecord(item);
+    const address = readWebAddress(url);
+
+    return address
+      ? [
+          compact({
+            url: address,
+            title: readName(title),
+            success: readBoolean(success),
+          }),
+        ]
+      : [];
+  });
+
+/** The card of a made file: its address, and `failed` when there is none. */
+const fileView = (urlKey: "imageUrl" | `${string}Url`): ToolView => ({
+  input: ({ title, prompt }) =>
+    compact({ title: readName(title), prompt: readName(prompt) }),
+  output: (output) => {
+    const url = readWebAddress(output[urlKey]);
+
+    return url
+      ? compact({ [urlKey]: url, title: readName(output.title) })
+      : { error: FAILED };
+  },
+});
+
+const searchView: ToolView = {
+  input: ({ query }) => compact({ query: readName(query) }),
+  output: ({ results }) => ({ results: readResults(results) }),
+};
+
+const serviceView: ToolView = {
+  input: ({ service, tool }) =>
+    compact({ service: readName(service), tool: readName(tool) }),
+  // What a service returned is never shown; a proposed change only as waiting.
+  output: ({ actionId }) =>
+    typeof actionId === "string" ? { status: "awaiting_confirmation" } : {},
+};
+
+const TOOL_VIEWS: Record<string, ToolView> = {
+  "tool-webSearch": searchView,
+  "tool-extractUrl": {
+    input: ({ urls }) => ({
+      urls: readList(urls).flatMap((url) => readWebAddress(url) ?? []),
+    }),
+    output: ({ results }) => ({ results: readResults(results) }),
+  },
+  "tool-readProjectFile": {
+    input: ({ file }) =>
+      compact({
+        file: typeof file === "number" ? String(file) : readName(file),
+      }),
+    output: ({ fileName }) => compact({ fileName: readName(fileName) }),
+  },
+  "tool-calculator": {
+    input: ({ expression }) => compact({ expression: readName(expression) }),
+    output: ({ result, formatted }) =>
+      compact({
+        result:
+          typeof result === "number" ? String(result) : readString(result),
+        formatted: readString(formatted),
+      }),
+  },
+  "tool-findIntegrationTools": serviceView,
+  "tool-callIntegrationTool": serviceView,
+  "tool-generateImage": fileView("imageUrl"),
+  "tool-generatePdf": fileView("pdfUrl"),
+  "tool-generateDocx": fileView("docxUrl"),
+  "tool-generateMarkdown": fileView("markdownUrl"),
+  "tool-generateTxt": fileView("txtUrl"),
+  "tool-generateCsv": fileView("csvUrl"),
+  "tool-generatePptx": fileView("pptxUrl"),
+};
+
+const buildOutput = (view: ToolView, output: Fields): ToolOutputDto => {
+  const refusalReason = readRefusal(output.refusalReason);
+  if (refusalReason) {
+    return { refusalReason };
+  }
+  if (output.error === INTEGRATION_BALANCE_ERROR) {
+    return { error: FAILED, refusalReason: "balance" };
+  }
+  return output.error ? { error: FAILED } : view.output(output);
+};
+
+/** The questions and options in full; null when they cannot be read. */
+const toQuestionPart = (part: Fields): MessagePartDto | null => {
+  const asked = askUserInputSchema.safeParse(part.input);
+  const toolCallId = readText(part.toolCallId);
+  if (!(asked.success && toolCallId && part.state === "output-available")) {
+    return null;
+  }
+
+  return {
+    type: "tool-askUser",
+    toolCallId,
+    state: "output-available",
+    input: asked.data,
+    output: { status: "shown" },
+  };
+};
+
+/**
+ * `hidden` for a call the website shows nothing of, `unknown` for a tool or a
+ * state this API cannot describe.
+ */
+export const toToolPart = (
+  part: Fields
+): MessagePartDto | "hidden" | "unknown" => {
+  const type = readString(part.type) ?? "";
+  if (type === "tool-askUser") {
+    return toQuestionPart(part) ?? "unknown";
+  }
+
+  const view = Object.hasOwn(TOOL_VIEWS, type) ? TOOL_VIEWS[type] : undefined;
+  const toolCallId = readText(part.toolCallId);
+  const state = KNOWN_TOOL_STATES.find((known) => known === part.state);
+  if (!(view && toolCallId && state)) {
+    return "unknown";
+  }
+
+  const output = toRecord(part.output);
+  // The model is about to call again: no card.
+  if (state === "output-available" && output.needsFix === true) {
+    return "hidden";
+  }
+
+  return {
+    type,
+    toolCallId,
+    state,
+    input: state === "input-streaming" ? {} : view.input(toRecord(part.input)),
+    ...(state === "output-available"
+      ? { output: buildOutput(view, output) }
+      : {}),
+    ...(state === "output-error" ? { errorText: FAILED } : {}),
+  };
+};
