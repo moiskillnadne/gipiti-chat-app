@@ -27,6 +27,15 @@
 - A password reset deletes all identities; a plain change keeps them. A right code replaces the account's other identity of the same service.
 - Linking from the account (`?purpose=link`) is bound to the session's token version at start and return. API v1 `me/signInMethods` lists and disconnects (never the last way in) and sets the first password on a mailed code. `changePassword` answers `no_password`, key creation `password_not_set`.
 
+### Yandex and VK from the mobile app
+
+- The app opens the phone's browser at `/api/sign-in/<provider>/start?purpose=app&app_redirect=&app_challenge=&platform=ios|android` and gets back `gipiti://sign-in?code=` or `?error=cancelled|unavailable|expired|rate_limited`; `POST /api/v1/auth/external/exchange` trades code and PKCE verifier for a token pair. `app_redirect` is compared whole with an allowlist in `external/app-sign-in.ts`; a bad parameter is a plain 400, never a website sign-in.
+- **A custom scheme can be claimed by another app on the phone.** PKCE protects a code in flight (it is useless without the verifier), but not a person who starts the trip inside a hostile app: that app holds its own verifier. Verified links (Universal Links, App Links) are to replace the scheme before the app reaches the stores.
+- An attempt of the app (`app_redirect` set) never opens a web session, also in a browser already signed in to the site. Its ticket works only at the exchange and a website's only at `external-identity`: one UPDATE each, told apart by `app_redirect`; a swapped ticket is refused and not spent, a wrong verifier spends it.
+- The platform is kept in `return_to` as `app:ios` / `app:android` (no column of its own). From the code page the browser goes through `GET /api/sign-in/app-return/callback` (a 303 to the app, reading a short `__Host-` cookie), so the code is in no address of ours.
+- A new account is an account of the app (`signup_platform`): an unproven address waits for its welcome grant as after `/auth/register`; when our code proved it, the grant is written in the account's transaction.
+- `delete_account` is a purpose of `SignInAttempt` that no sign-in path accepts: `reserveCode`, `sendSignInCode` and the callback name the purposes they serve.
+
 ## Gotchas
 
 22. **`normalizeEmail` is not `canonicalizeEmail`.** `normalizeEmail` (trim, lower-case) is what is stored in `User.email`, what login and the unique index use; it must never fold dots or tags, or a real user could not sign in. `canonicalizeEmail` folds them and exists only for the sign-up bonus decision (`User.email_canonical`, which migration `0062` backfilled with a SQL `CASE` that mirrors it: change both together, `server/db/__integration__/email-canonical-backfill.integration.test.ts` compares them). `email_canonical` is not unique, because accounts farmed before the rule share one.

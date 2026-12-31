@@ -51,10 +51,16 @@ export const serviceAccountOf = ({
 }: Pick<SignInAttempt, "provider" | "providerUserId">): string | null =>
   provider && providerUserId ? `${provider}:${providerUserId}` : null;
 
-/** The purposes whose codes are sent here; an attempt of any other is refused. */
-const LIMIT_PURPOSES: Partial<
-  Record<SignInAttempt["purpose"], "sign-in" | "first-password">
-> = { sign_in: "sign-in", set_password: "first-password" };
+/**
+ * Whether codes of a purpose are sent here. A new purpose has to be decided
+ * before this compiles; `reserveCode` refuses any it does not name.
+ */
+const IS_SENT_HERE: Record<SignInAttempt["purpose"], boolean> = {
+  sign_in: true,
+  set_password: true,
+  link: false,
+  delete_account: false,
+};
 
 const toRefusal = ({ isUnavailable }: RateLimitResult): SendSignInCodeResult =>
   isUnavailable ? { status: "send_failed" } : { status: "too_many_letters" };
@@ -69,8 +75,7 @@ export const sendSignInCode = async ({
   email: string;
   ip: string | null;
 }): Promise<SendSignInCodeResult> => {
-  const purpose = LIMIT_PURPOSES[attempt.purpose];
-  if (!purpose) {
+  if (IS_SENT_HERE[attempt.purpose] === false) {
     return { status: "send_failed" };
   }
   if (attempt.codesSent >= MAX_CODES_PER_ATTEMPT) {
@@ -92,6 +97,8 @@ export const sendSignInCode = async ({
     return toRefusal(senderLimit);
   }
 
+  const purpose =
+    attempt.purpose === "set_password" ? "first-password" : "sign-in";
   // After the sender's limits, so that someone past them cannot hold a
   // mailbox's minute for ever.
   const pause = await takeSignInCodeMailboxPause(email, purpose);

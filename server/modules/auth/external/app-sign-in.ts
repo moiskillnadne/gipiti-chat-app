@@ -31,8 +31,12 @@ export type AppSignIn = {
   platform: SignupPlatform;
 };
 
-/** Where a browser is sent once the code step of an app's attempt is over. */
-export const APP_RETURN_PATH = "/api/sign-in/app-return";
+/**
+ * Where a browser is sent once the code step of an app's attempt is over. The
+ * path ends in `/callback` so that the `no-referrer` rule of
+ * `lib/http/security-headers.ts` covers it.
+ */
+export const APP_RETURN_PATH = "/api/sign-in/app-return/callback";
 
 export type AppSignInError =
   | "cancelled"

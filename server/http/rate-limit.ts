@@ -1187,7 +1187,7 @@ export const checkSignInExchangeRateLimit = (
   ip
     ? checkLimit({
         limiter: signInExchangeIpRateLimiter,
-        key: toRateLimitIpKey(ip),
+        key: toSignInLimitKey(toRateLimitIpKey(ip)),
         policy: "fail-closed",
         label: "sign-in exchange",
       })

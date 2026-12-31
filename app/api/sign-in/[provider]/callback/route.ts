@@ -19,6 +19,11 @@ import {
 } from "@/lib/auth/sign-in-result-cookie";
 import { UTM_COOKIE_NAME } from "@/lib/utm/constants";
 import { isDevelopmentEnvironment } from "@/server/env";
+import { findAppSignInOfBrowser } from "@/server/modules/auth/external/app-return";
+import {
+  buildAppReturnUrl,
+  toAppSignInError,
+} from "@/server/modules/auth/external/app-sign-in";
 import {
   BROWSER_COOKIE_NAME,
   BROWSER_COOKIE_OPTIONS,
@@ -93,10 +98,67 @@ const withoutBrowserCookie = (response: NextResponse): NextResponse => {
   return response;
 };
 
+/**
+ * The end of a trip the mobile app started: its address and nothing else. No
+ * web session, no cookie that signs in.
+ */
+const answerApp = (
+  result: CallbackResult,
+  appRedirect: string
+): NextResponse | null => {
+  if (result.status === "signed_in") {
+    return withoutBrowserCookie(
+      redirectWithoutTrace(
+        buildAppReturnUrl(appRedirect, { code: result.ticket })
+      )
+    );
+  }
+  if (result.status === "failed") {
+    return withoutBrowserCookie(
+      redirectWithoutTrace(
+        buildAppReturnUrl(appRedirect, {
+          error: toAppSignInError(result.code),
+        })
+      )
+    );
+  }
+
+  // The code step goes on in this browser, on the website's pages.
+  return null;
+};
+
+/** A return that matched no live attempt, in a browser of the app's trip. */
+const answerExpiredApp = async (
+  request: NextRequest,
+  result: CallbackResult
+): Promise<NextResponse | null> => {
+  const isExpired =
+    (result.status === "failed" || result.status === "link_failed") &&
+    result.code === "expired";
+  if (!isExpired) {
+    return null;
+  }
+  const found = await findAppSignInOfBrowser(
+    request.cookies.get(BROWSER_COOKIE_NAME)?.value
+  );
+
+  return found
+    ? redirectWithoutTrace(
+        buildAppReturnUrl(found.redirect, { error: "expired" })
+      )
+    : null;
+};
+
 const answer = async (
   result: CallbackResult,
   provider: ExternalProviderId
 ): Promise<NextResponse> => {
+  const appResponse = result.appRedirect
+    ? answerApp(result, result.appRedirect)
+    : null;
+  if (appResponse) {
+    return appResponse;
+  }
   if (result.status === "failed") {
     return refuse(result.code, provider, result.returnTo);
   }
@@ -176,7 +238,10 @@ export async function GET(
       }),
     });
 
-    return await answer(result, provider);
+    return (
+      (await answerExpiredApp(request, result)) ??
+      (await answer(result, provider))
+    );
   } catch (error) {
     logSignInFailure("callback", provider, error);
 

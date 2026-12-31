@@ -704,6 +704,463 @@
         ]
       }
     },
+    "/auth/external/exchange": {
+      "post": {
+        "description": "The app opens the phone's browser at `/api/sign-in/{yandex|vk}/start?purpose=app&app_redirect=gipiti://sign-in&app_challenge=...&platform=ios|android`, where `app_challenge` is the PKCE S256 challenge (43 base64url characters) of a verifier it keeps. The browser comes back to `gipiti://sign-in?code=...`, or `?error=cancelled|unavailable|expired|rate_limited`.\n\nExchanges that code with the verifier for the same answer as `POST /auth/login`. The code lives 2 minutes and one try spends it. Every bad code is 401 `invalid_code`: start again. No credentials are needed to call it.",
+        "operationId": "auth.external.exchange",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "client": {
+                    "properties": {
+                      "appVersion": {
+                        "maxLength": 32,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "deviceName": {
+                        "description": "Shown in the list of sessions, for example \"Anna's iPhone\".",
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "platform": {
+                        "enum": [
+                          "ios",
+                          "android"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "platform"
+                    ],
+                    "type": "object"
+                  },
+                  "code": {
+                    "description": "The `code` of the address the browser returned to.",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "codeVerifier": {
+                    "description": "The PKCE verifier of the `app_challenge` sent at the start.",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "codeVerifier",
+                  "client"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "tokens": {
+                      "properties": {
+                        "accessToken": {
+                          "description": "Sent as `Authorization: Bearer <accessToken>`. Treat it as opaque.",
+                          "type": "string"
+                        },
+                        "accessTokenExpiresAt": {
+                          "description": "ISO 8601, UTC. Refresh a little before this moment.",
+                          "type": "string"
+                        },
+                        "refreshToken": {
+                          "description": "Trades for a new pair at `POST /auth/refresh`, once. Keep it in the device's secure storage.",
+                          "type": "string"
+                        },
+                        "refreshTokenExpiresAt": {
+                          "description": "ISO 8601, UTC.",
+                          "type": "string"
+                        },
+                        "tokenType": {
+                          "description": "One of: Bearer. Clients must accept other values.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "tokenType",
+                        "accessToken",
+                        "accessTokenExpiresAt",
+                        "refreshToken",
+                        "refreshTokenExpiresAt"
+                      ],
+                      "type": "object"
+                    },
+                    "user": {
+                      "properties": {
+                        "balance": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "subscription": {
+                                  "description": "Credited on each renewal; spent first; reset on renewal.",
+                                  "properties": {
+                                    "amountMinor": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "currencyCode": {
+                                      "maxLength": 3,
+                                      "minLength": 3,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currencyCode"
+                                  ],
+                                  "type": "object"
+                                },
+                                "topup": {
+                                  "description": "Top-ups and bonuses; never resets.",
+                                  "properties": {
+                                    "amountMinor": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "currencyCode": {
+                                      "maxLength": 3,
+                                      "minLength": 3,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currencyCode"
+                                  ],
+                                  "type": "object"
+                                },
+                                "total": {
+                                  "properties": {
+                                    "amountMinor": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "currencyCode": {
+                                      "maxLength": 3,
+                                      "minLength": 3,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currencyCode"
+                                  ],
+                                  "type": "object"
+                                }
+                              },
+                              "required": [
+                                "subscription",
+                                "topup",
+                                "total"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Null until the account has a balance row."
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "emailVerified": {
+                          "type": "boolean"
+                        },
+                        "features": {
+                          "properties": {
+                            "topup": {
+                              "description": "One-time balance top-up is offered to this user (the balance is in RUB). Always equal to `topup` being non-null.",
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "topup"
+                          ],
+                          "type": "object"
+                        },
+                        "firstPaymentBonus": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "max": {
+                                  "description": "The most each side gets.",
+                                  "properties": {
+                                    "amountMinor": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "currencyCode": {
+                                      "maxLength": 3,
+                                      "minLength": 3,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currencyCode"
+                                  ],
+                                  "type": "object"
+                                },
+                                "minPayment": {
+                                  "description": "The smallest first payment that earns a bonus.",
+                                  "properties": {
+                                    "amountMinor": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "currencyCode": {
+                                      "maxLength": 3,
+                                      "minLength": 3,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currencyCode"
+                                  ],
+                                  "type": "object"
+                                },
+                                "percent": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "percent",
+                                "max",
+                                "minPayment"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set while the next payment can still earn the invited friend's bonus: the account came through an invite link and has no qualifying payment yet. Absent in older servers: treat as null."
+                        },
+                        "hasActiveSubscription": {
+                          "description": "A login-time style flag: true when a subscription has status `active` and its period end is still in the future. It can differ from `state` of `GET /me/subscription` between the period end and the renewal. Use `state` to decide what to show; a top-up does not depend on it.",
+                          "type": "boolean"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "isTester": {
+                          "type": "boolean"
+                        },
+                        "signupBonuses": {
+                          "description": "Whether the new-user bonuses (welcome, email confirmation, quiz) are credited to this account: `available`, or `withheld` when the sign-up repeated a mailbox, device or address that already received them. The reason is not exposed. Absent in older servers: treat as `available`.",
+                          "type": "string"
+                        },
+                        "topup": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "max": {
+                                  "properties": {
+                                    "amountMinor": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "currencyCode": {
+                                      "maxLength": 3,
+                                      "minLength": 3,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currencyCode"
+                                  ],
+                                  "type": "object"
+                                },
+                                "min": {
+                                  "properties": {
+                                    "amountMinor": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "currencyCode": {
+                                      "maxLength": 3,
+                                      "minLength": 3,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currencyCode"
+                                  ],
+                                  "type": "object"
+                                }
+                              },
+                              "required": [
+                                "min",
+                                "max"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The smallest and the largest one-time top-up this user may make, in the currency the payment widget charges. The amount must be a whole number of major units (750 RUB is accepted, 750.50 is refused). Null when the balance is in another currency, where a top-up is refused. A top-up is offered when this is not null, with or without a subscription. A tester's minimum is lower."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "email",
+                        "emailVerified",
+                        "isTester",
+                        "hasActiveSubscription",
+                        "balance",
+                        "topup",
+                        "features"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "user",
+                    "tokens"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: TOO_MANY_REQUESTS. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "429"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: SERVICE_UNAVAILABLE. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "503"
+          }
+        },
+        "security": [],
+        "summary": "Finish a sign-in with Yandex ID or VK ID",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/auth/login": {
       "post": {
         "description": "For clients that are not the website: opens a session and answers with an access token and a refresh token. No credentials are needed to call it.\n\n401 `invalid_credentials` for a wrong password and for an unknown email alike. 429 when there were too many attempts for this account or from this address; 503 when that limit cannot be checked, in which case retry after a moment.",
