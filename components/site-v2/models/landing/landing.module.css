@@ -163,6 +163,12 @@
   object-fit: cover;
 }
 
+span.blank {
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+}
+
 .others b {
   display: block;
   font-weight: 600;

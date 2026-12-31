@@ -28,6 +28,13 @@ exposure. **The test does not start until every page is listed.**
   below counts `/login/confirm` and `/login/email` as `other` in its `entry_*`
   rows; a visitor reaches them after `/login` or `/register`, so they are not a
   first exposure.
+- Both footers, the old one and the new one, got the column «Задачи» with links
+  to four landings by task (`/neiroset-dlya-foto`,
+  `/neiroset-dlya-ozhivleniya-foto`, `/neiroset-dlya-video`,
+  `/neiroset-dlya-prezentaciy`), at once, with the deploy of **2026-12-31**. The
+  landings have one version, in the new design, for everyone: they are not in
+  `SITE_PAGES`, report no exposure and are not switched by the flag. A visitor
+  who enters through one and goes on to a page of the test is exposed there.
 
 ## How it works
 
