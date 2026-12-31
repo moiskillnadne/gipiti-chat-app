@@ -40,6 +40,10 @@ exposure. **The test does not start until every page is listed.**
   photo and video model landings, in the data both versions read. Veo 3.1 got
   examples for the first time, so the new design also shows it on the video
   section page and in the model lists.
+- **2026-12-31**: part two of the new examples, in the same data: clips for the
+  video model landings that had none and new pairs on
+  `/neiroset-dlya-ozhivleniya-foto`. More video models now have a picture in the
+  new design's section page and model lists.
 - Both footers, the old one and the new one, got the column «Задачи» with links
   to four landings by task (`/neiroset-dlya-foto`,
   `/neiroset-dlya-ozhivleniya-foto`, `/neiroset-dlya-video`,

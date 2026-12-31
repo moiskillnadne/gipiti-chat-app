@@ -2,64 +2,64 @@ import { mediaHistoryFaq } from "@/lib/marketing/model-landings/media-shared";
 import { priceFaq, vpnFaq } from "@/lib/marketing/model-landings/shared";
 import { TASK_LANDING_PATHS } from "@/lib/marketing/task-landing-links";
 
-import { getTaskSample, toRetiredTaskSample } from "./samples";
+import { getTaskSample, toPairResult } from "./samples";
 import { BONUS_SENTENCE, MAX_FILE_MEGABYTES, signUpStep } from "./shared";
 import type { TaskLanding, TaskPair } from "./types";
 
 const perfume: TaskPair = {
   title: "Облёт камеры вокруг товара",
   source: getTaskSample("meta-muse-image-2-0", "perfume-marble-edit").sample,
-  result: toRetiredTaskSample(
+  result: toPairResult(
     "kling-4-5",
     {
-      src: "/images/model-landings/kling-4-5/perfume-orbit.webp",
-      alt: "Кадр из ролика: стеклянный флакон духов в каплях воды стоит на белом мраморе рядом с веточкой лаванды на тёмном фоне",
-      width: 640,
-      height: 640,
+      src: "/images/model-landings/kling-4-5/pair-perfume.webp",
+      alt: "Кадр из ролика: флакон духов в каплях воды на белом мраморе рядом с веточкой лаванды, по стеклу бегут блики",
+      width: 960,
+      height: 960,
       video: {
-        src: "/videos/model-landings/kling-4-5/perfume-orbit.mp4",
+        src: "/videos/model-landings/kling-4-5/pair-perfume.mp4",
         type: "video/mp4",
       },
     },
-    "Камера медленно объезжает флакон, блики скользят по стеклу"
+    "Камера по дуге облетает флакон, блики вспыхивают на стекле, капли искрятся, лаванда колышется"
   ),
 };
 
 const poster: TaskPair = {
   title: "Ожившая афиша",
   source: getTaskSample("meta-muse-image-2-0", "cinema-poster").sample,
-  result: toRetiredTaskSample(
+  result: toPairResult(
     "meta-muse-video-2-0",
     {
-      src: "/images/model-landings/meta-muse-video-2-0/poster-alive.webp",
-      alt: "Кадр из ролика: ретро-афиша «КИНО ПОД ЗВЁЗДАМИ», над двором горят гирлянды, зрители смотрят фильм на экране в луче проектора",
+      src: "/images/model-landings/meta-muse-video-2-0/pair-poster.webp",
+      alt: "Кадр из ролика: ретро-афиша «КИНО ПОД ЗВЁЗДАМИ» с горящими гирляндами и лучом проектора",
       width: 720,
       height: 960,
       video: {
-        src: "/videos/model-landings/meta-muse-video-2-0/poster-alive.mp4",
+        src: "/videos/model-landings/meta-muse-video-2-0/pair-poster.mp4",
         type: "video/mp4",
       },
     },
-    "Оживи афишу: мерцают гирлянды, дрожит луч проектора"
+    "Оживи афишу: лампочки гирлянд вспыхивают по очереди, луч проектора мерцает, надписи не меняются"
   ),
 };
 
 const cafe: TaskPair = {
   title: "Движение в интерьере",
   source: getTaskSample("meta-muse-image-2-0", "scandinavian-cafe").sample,
-  result: toRetiredTaskSample(
+  result: toPairResult(
     "seedance-2-6",
     {
-      src: "/images/model-landings/seedance-2-6/cafe-photo-alive.webp",
-      alt: "Кадр из ролика: светлая кофейня с деревянными столиками и растениями, на полу солнечные блики, на переднем плане чашка кофе",
+      src: "/images/model-landings/seedance-2-6/pair-cafe.webp",
+      alt: "Кадр из ролика: светлая кофейня с деревянными столиками и растениями, камера идёт вперёд",
       width: 1280,
       height: 720,
       video: {
-        src: "/videos/model-landings/seedance-2-6/cafe-photo-alive.mp4",
+        src: "/videos/model-landings/seedance-2-6/pair-cafe.mp4",
         type: "video/mp4",
       },
     },
-    "Оживи фото: солнечные блики движутся по полу, за окном качаются деревья, над чашкой поднимается пар"
+    "Оживи фото: солнечные блики скользят по полу, за окном качаются деревья, камера медленно идёт вперёд"
   ),
 };
 

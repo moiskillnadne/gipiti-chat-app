@@ -1,6 +1,7 @@
 /**
  * The pictures and clips of these pages are those of the model landings, with
  * the request and the model they were made by, so no example is retold here.
+ * The exception is a clip made from the source picture of a pair on this page.
  */
 
 import { getModelLandingBySlug } from "@/lib/marketing/model-landings";
@@ -31,10 +32,10 @@ const listSamples = (
 };
 
 /**
- * A render its model landing no longer shows, still paired here with the source
- * picture it was made from. Throws when the landing is gone.
+ * A clip shown only on a task page, credited to the model of the landing
+ * `slug`. Throws when the landing is gone.
  */
-export const toRetiredTaskSample = (
+export const toPairResult = (
   slug: string,
   sample: TaskSample["sample"],
   prompt: string
