@@ -1,4 +1,4 @@
-import { rememberTokenVersion } from "@/server/modules/auth/token-version";
+import { tryRememberTokenVersion } from "@/server/modules/auth/token-version";
 import { getBalance } from "@/server/modules/billing/balance";
 import {
   type ForfeitAmount,
@@ -18,16 +18,43 @@ export type DeleteAccountResult =
   | { kind: "limiter_unavailable" }
   /** CloudPayments did not confirm that the charges are over. */
   | { kind: "subscription_not_cancelled" }
+  /** The database was too busy; nothing of ours changed. */
+  | { kind: "busy" }
   /** More would be forfeited than the person confirmed; nothing changed. */
   | { kind: "balance_changed"; current: ForfeitAmount }
   /** Gone already, or signed out everywhere since the proof. */
   | { kind: "account_changed" };
 
 /**
- * Deletes the caller's account for good. The order matters: the confirmed
+ * Deletes the caller's account for good. A refusal that comes late (409 or
+ * 502 from under the lock, or `busy`) can follow a cancelled renewal, and
+ * nothing else. The order matters: the confirmed
  * remainder (checked again under the balance lock), the proof, then the charges at CloudPayments (nothing is changed when it does not confirm),
  * then the connected services, then everything of ours in one transaction.
  */
+/** Waits before the next try to tell Redis, in milliseconds. */
+const CACHE_RETRY_DELAYS_MS = [200, 1000];
+
+/**
+ * A lost write would let an old web session live until the cached version
+ * expires. API sessions do not depend on it: their rows are gone.
+ */
+const rememberNewVersion = async (
+  userId: string,
+  version: number
+): Promise<void> => {
+  if (await tryRememberTokenVersion(userId, version)) {
+    return;
+  }
+  for (const delay of CACHE_RETRY_DELAYS_MS) {
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    if (await tryRememberTokenVersion(userId, version)) {
+      return;
+    }
+  }
+  console.error("[account-deletion] new token version not cached", { userId });
+};
+
 export const deleteAccount = async ({
   userId,
   proof,
@@ -62,8 +89,6 @@ export const deleteAccount = async ({
   if (cancelled.kind !== "cancelled" && cancelled.kind !== "not_found") {
     return { kind: "subscription_not_cancelled" };
   }
-  await revokeIntegrations(userId);
-
   const erased = await eraseAccount({
     userId,
     tokenVersion: owner.tokenVersion,
@@ -72,7 +97,8 @@ export const deleteAccount = async ({
   if (erased.kind !== "erased") {
     return erased;
   }
-  await rememberTokenVersion(userId, erased.tokenVersion);
+  await rememberNewVersion(userId, erased.tokenVersion);
+  await revokeIntegrations(userId, erased.connections);
   console.log("[account-deletion] deleted", { userId });
 
   return { kind: "deleted", email: erased.email };

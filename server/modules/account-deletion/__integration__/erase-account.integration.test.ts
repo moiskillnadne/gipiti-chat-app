@@ -104,6 +104,29 @@ describe("the transaction of a deletion", () => {
     ).toBe(true);
   });
 
+  it("gives up, with nothing written, when a lock stays taken", async () => {
+    const { userId } = await seedAccountWithEverything();
+    await db
+      .update(userSubscription)
+      .set({ cancelAtPeriodEnd: true })
+      .where(eq(userSubscription.userId, userId));
+    const before = await countRows(userId);
+    let result: unknown;
+
+    await db.transaction(async (tx) => {
+      await tx
+        .select()
+        .from(balance)
+        .where(eq(balance.userId, userId))
+        .for("update");
+      result = await erase(userId);
+    });
+
+    expect(result).toEqual({ kind: "busy" });
+    expect(await countRows(userId)).toEqual(before);
+    expect((await readUser(userId)).deletedAt).toBeNull();
+  }, 15_000);
+
   it("makes the balance row of an account that has none", async () => {
     const { userId } = await seedAccountWithEverything();
     await db.delete(balance).where(eq(balance.userId, userId));

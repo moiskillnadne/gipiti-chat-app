@@ -4,9 +4,9 @@ import type { DatabaseExecutor } from "@/server/db/connection";
 import { referral } from "@/server/db/schema";
 
 /**
- * Settles what a deleted account could still be paid: nothing is credited to it
- * or mailed to its stub address. A friend of a deleted account who has paid
- * still earns the inviter's bonus. Locks every referral row of the account
+ * Settles what hangs on a deleted account: clause 17.4 of the offer pays no
+ * inviter's bonus when the inviter's OR the invited friend's account is deleted,
+ * and nothing is credited to a deleted friend or mailed to a stub address. Locks every referral row of the account
  * first, the order `reconcileReferral` takes them in before any balance.
  */
 export const settleReferralsOfDeletedAccount = async (
@@ -30,7 +30,10 @@ export const settleReferralsOfDeletedAccount = async (
     })
     .where(
       and(
-        eq(referral.referrerUserId, userId),
+        or(
+          eq(referral.friendUserId, userId),
+          eq(referral.referrerUserId, userId)
+        ),
         isNull(referral.referrerSettledAt)
       )
     );
