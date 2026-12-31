@@ -58,6 +58,10 @@ const MEMORY_PASS_WINDOW = "1 d";
 // addresses; the daily one by mailbox holds many service accounts.
 const SIGN_IN_START_IP_LIMIT = 30;
 const SIGN_IN_START_WINDOW = "10 m";
+// Exchanges of the mobile app's one-time code, per address. A code cannot be
+// guessed; this bounds the load. Twice the start limit, so that the people
+// behind one mobile carrier's address do not meet it.
+const SIGN_IN_EXCHANGE_IP_LIMIT = 60;
 const SIGN_IN_CODE_WINDOW = "1 h";
 const SIGN_IN_CODE_SEND_EMAIL_LIMIT = 5;
 const SIGN_IN_CODE_SEND_IP_LIMIT = 20;
@@ -93,6 +97,7 @@ let memoryPassRateLimiter: Ratelimit | null = null;
 let journalRateLimiter: Ratelimit | null = null;
 let journalBrowserRateLimiter: Ratelimit | null = null;
 let signInStartIpRateLimiter: Ratelimit | null = null;
+let signInExchangeIpRateLimiter: Ratelimit | null = null;
 let signInCodeSendEmailRateLimiter: Ratelimit | null = null;
 let signInCodeSendIpRateLimiter: Ratelimit | null = null;
 let signInCodeCheckEmailRateLimiter: Ratelimit | null = null;
@@ -296,6 +301,14 @@ if (upstashClient) {
       SIGN_IN_START_WINDOW
     ),
     prefix: "ratelimit:signin-start-ip",
+  });
+  signInExchangeIpRateLimiter = new Ratelimit({
+    redis: upstashClient,
+    limiter: Ratelimit.slidingWindow(
+      SIGN_IN_EXCHANGE_IP_LIMIT,
+      SIGN_IN_START_WINDOW
+    ),
+    prefix: "ratelimit:signin-exchange-ip",
   });
 
   // No `analytics` here: its statistics keep the keys without any expiry.
@@ -1161,3 +1174,21 @@ export const checkServiceLinkedNoticeRateLimit = (
       label: "sign-in link notice",
     },
   ]);
+
+/**
+ * Check if an exchange of the mobile app's one-time code is rate limited.
+ * Refuses in production when the limiter cannot be checked. Without an address
+ * there is nothing to key on, and the exchange is allowed.
+ * @param ip From `getClientIp`
+ */
+export const checkSignInExchangeRateLimit = (
+  ip: string | null
+): Promise<RateLimitResult> =>
+  ip
+    ? checkLimit({
+        limiter: signInExchangeIpRateLimiter,
+        key: toRateLimitIpKey(ip),
+        policy: "fail-closed",
+        label: "sign-in exchange",
+      })
+    : Promise.resolve({ success: true });

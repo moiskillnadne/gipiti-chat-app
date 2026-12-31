@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull } from "drizzle-orm";
 
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { signInAttempt, type User, user } from "@/server/db/schema";
@@ -42,10 +42,29 @@ export type TicketAccount = Pick<
   "id" | "email" | "emailVerified" | "isTester" | "tokenVersion"
 >;
 
+/** What an UPDATE that spends a ticket must still find true. */
+const isLiveTicket = (ticketHash: string, now: Date) => [
+  eq(signInAttempt.ticketHash, ticketHash),
+  isNull(signInAttempt.ticketUsedAt),
+  gt(signInAttempt.ticketExpiresAt, now),
+  gt(signInAttempt.expiresAt, now),
+  eq(user.id, signInAttempt.userId),
+  eq(user.tokenVersion, signInAttempt.accountTokenVersion),
+];
+
+const ticketAccountColumns = {
+  id: user.id,
+  email: user.email,
+  emailVerified: user.emailVerified,
+  isTester: user.isTester,
+  tokenVersion: user.tokenVersion,
+};
+
 /**
- * Spends a ticket, once, in one UPDATE, and only while the account still has
- * the token version the ticket was made under: a password reset or a takeover
- * in between leaves it opening nothing.
+ * Spends a ticket of the website, once, in one UPDATE, and only while the
+ * account still has the token version the ticket was made under: a password
+ * reset or a takeover in between leaves it opening nothing. A ticket of the
+ * mobile app is left alone.
  */
 export const spendTicket = async (
   ticketHash: string,
@@ -56,21 +75,31 @@ export const spendTicket = async (
     .set({ ticketUsedAt: now })
     .from(user)
     .where(
+      and(...isLiveTicket(ticketHash, now), isNull(signInAttempt.appRedirect))
+    )
+    .returning(ticketAccountColumns);
+
+  return account ?? null;
+};
+
+/** The same for a ticket of the mobile app, with the challenge to prove. */
+export const spendAppTicket = async (
+  ticketHash: string,
+  now: Date
+): Promise<(TicketAccount & { appChallenge: string | null }) | null> => {
+  const [account] = await db
+    .update(signInAttempt)
+    .set({ ticketUsedAt: now })
+    .from(user)
+    .where(
       and(
-        eq(signInAttempt.ticketHash, ticketHash),
-        isNull(signInAttempt.ticketUsedAt),
-        gt(signInAttempt.ticketExpiresAt, now),
-        gt(signInAttempt.expiresAt, now),
-        eq(user.id, signInAttempt.userId),
-        eq(user.tokenVersion, signInAttempt.accountTokenVersion)
+        ...isLiveTicket(ticketHash, now),
+        isNotNull(signInAttempt.appRedirect)
       )
     )
     .returning({
-      id: user.id,
-      email: user.email,
-      emailVerified: user.emailVerified,
-      isTester: user.isTester,
-      tokenVersion: user.tokenVersion,
+      ...ticketAccountColumns,
+      appChallenge: signInAttempt.appChallenge,
     });
 
   return account ?? null;

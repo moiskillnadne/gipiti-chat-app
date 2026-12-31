@@ -4,6 +4,10 @@ import type {
 } from "@/lib/auth/external-sign-in-paths";
 import type { SignInAttempt } from "@/server/db/schema";
 import {
+  isAppAttempt,
+  readAppAttempt,
+} from "@/server/modules/auth/external/app-sign-in";
+import {
   getServiceCredentials,
   getSignInRedirectUri,
   isExternalSignInAvailable,
@@ -61,6 +65,11 @@ export type CallbackResult = (ReturnResolution | LinkResolution) & {
   returnTo: string | null;
   /** The new cookie value, set when the code step goes on. */
   browserSecret: string | null;
+  /**
+   * Set for an attempt of the mobile app: the return goes there, and no web
+   * session may be opened.
+   */
+  appRedirect?: string;
 };
 
 const failed = (
@@ -80,14 +89,20 @@ const settled = (resolution: LinkResolution): CallbackResult => ({
   browserSecret: null,
 });
 
-/** A refusal as the page the attempt came from can say it. */
+/** A refusal as the page or the app the attempt came from can say it. */
 const refused = (
-  { purpose, returnTo }: SignInAttempt,
+  attempt: SignInAttempt,
   code: "cancelled" | "unavailable"
-): CallbackResult =>
-  purpose === "link"
+): CallbackResult => {
+  const app = readAppAttempt(attempt);
+  if (app) {
+    return { ...failed(code), appRedirect: app.redirect };
+  }
+
+  return attempt.purpose === "link"
     ? settled({ status: "link_failed", code })
-    : failed(code, returnTo);
+    : failed(code, attempt.returnTo);
+};
 
 /**
  * A return that belongs to no live attempt. A signed-in person is told on
@@ -132,8 +147,15 @@ export const finishCallback = async ({
     newBrowserHash: hashToken(newBrowserSecret),
     now: new Date(),
   });
-  if (!attempt || attempt.purpose === "set_password") {
+  // A trip to a service is for these two; any other purpose is not one.
+  if (attempt?.purpose !== "sign_in" && attempt?.purpose !== "link") {
     return expired(session);
+  }
+  // Checked again at the return. An attempt of the app whose address is not
+  // ours ends here: it must not go on as a website's.
+  const app = readAppAttempt(attempt);
+  if (isAppAttempt(attempt) && !app) {
+    return failed("unavailable");
   }
 
   if (error && !DECLINED_ERRORS.has(error)) {
@@ -184,16 +206,28 @@ export const finishCallback = async ({
   }
 
   await saveServiceProfile(attempt.id, profile);
-  const resolution = await resolveReturn({
-    attempt: { ...attempt, ...profile },
-    key,
-    context,
-  });
+  let resolution: ReturnResolution;
+  try {
+    resolution = await resolveReturn({
+      attempt: { ...attempt, ...profile },
+      key,
+      context,
+    });
+  } catch (failure) {
+    if (!app) {
+      throw failure;
+    }
+    // The app is still told: the web's error page would leave it waiting.
+    logSignInFailure("callback", provider, failure);
+
+    return refused(attempt, "unavailable");
+  }
 
   return {
     ...resolution,
-    returnTo: attempt.returnTo,
+    returnTo: app ? null : attempt.returnTo,
     browserSecret:
       resolution.status === "code_needed" ? newBrowserSecret : null,
+    ...(app && { appRedirect: app.redirect }),
   };
 };

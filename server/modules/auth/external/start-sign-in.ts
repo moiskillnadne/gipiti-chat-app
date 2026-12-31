@@ -4,6 +4,10 @@ import {
 } from "@/lib/auth/safe-redirect-path";
 import { checkSignInStartRateLimit } from "@/server/http/rate-limit";
 import {
+  type AppSignIn,
+  toStoredAppSignIn,
+} from "@/server/modules/auth/external/app-sign-in";
+import {
   ATTEMPT_TTL_MS,
   MAX_RETURN_TO_LENGTH,
 } from "@/server/modules/auth/external/attempt-policy";
@@ -46,12 +50,15 @@ export const startSignIn = async ({
   returnTo,
   ip,
   linkTo = null,
+  app = null,
 }: {
   provider: ExternalProviderId;
   returnTo: string | null;
   ip: string | null;
   /** The signed-in session that asked to link the service to its account. */
   linkTo?: SessionClaims | null;
+  /** The mobile app that asked to sign in; never together with `linkTo`. */
+  app?: AppSignIn | null;
 }): Promise<StartSignInResult> => {
   const credentials = (await isExternalSignInAvailable(provider))
     ? getServiceCredentials(provider)
@@ -78,7 +85,9 @@ export const startSignIn = async ({
     stateHash,
     browserHash: hashToken(browserSecret),
     sealedVerifier: sealVerifier(codeVerifier, stateHash),
-    returnTo: toStoredReturnPath(returnTo),
+    ...(app
+      ? toStoredAppSignIn(app)
+      : { returnTo: toStoredReturnPath(returnTo) }),
     expiresAt: new Date(Date.now() + ATTEMPT_TTL_MS),
   });
 

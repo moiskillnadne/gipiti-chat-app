@@ -51,6 +51,11 @@ export const serviceAccountOf = ({
 }: Pick<SignInAttempt, "provider" | "providerUserId">): string | null =>
   provider && providerUserId ? `${provider}:${providerUserId}` : null;
 
+/** The purposes whose codes are sent here; an attempt of any other is refused. */
+const LIMIT_PURPOSES: Partial<
+  Record<SignInAttempt["purpose"], "sign-in" | "first-password">
+> = { sign_in: "sign-in", set_password: "first-password" };
+
 const toRefusal = ({ isUnavailable }: RateLimitResult): SendSignInCodeResult =>
   isUnavailable ? { status: "send_failed" } : { status: "too_many_letters" };
 
@@ -64,6 +69,10 @@ export const sendSignInCode = async ({
   email: string;
   ip: string | null;
 }): Promise<SendSignInCodeResult> => {
+  const purpose = LIMIT_PURPOSES[attempt.purpose];
+  if (!purpose) {
+    return { status: "send_failed" };
+  }
   if (attempt.codesSent >= MAX_CODES_PER_ATTEMPT) {
     return { status: "too_many_letters" };
   }
@@ -83,8 +92,6 @@ export const sendSignInCode = async ({
     return toRefusal(senderLimit);
   }
 
-  const purpose =
-    attempt.purpose === "set_password" ? "first-password" : "sign-in";
   // After the sender's limits, so that someone past them cannot hold a
   // mailbox's minute for ever.
   const pause = await takeSignInCodeMailboxPause(email, purpose);
