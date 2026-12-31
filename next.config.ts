@@ -157,6 +157,8 @@ const nextConfig: NextConfig = {
     // The blog reads Markdown files from the repo at build and on ISR
     // revalidation — ship them with the relevant functions.
     "/sitemap.xml": ["./content/blog/**/*.md"],
+    // The IndexNow cron builds the same sitemap at run time.
+    "/api/cron/indexnow": ["./content/blog/**/*.md"],
     "/blog": ["./content/blog/**/*.md"],
     // The new version of the blog (the A/B test) reads the same files.
     "/site-v2/blog": ["./content/blog/**/*.md"],

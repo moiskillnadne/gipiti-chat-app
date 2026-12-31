@@ -8,4 +8,6 @@ Every route is wrapped in `withCron` (`server/cron/with-cron.ts`): the secret ch
 
 `ops-heartbeat` (Mondays 06:00 UTC) sends one «Оповещения работают» message, so a dead alert channel is noticed; it answers 500 when the message cannot be delivered. Run it by hand with `vercel crons run /api/cron/ops-heartbeat`.
 
+`indexnow` (daily, 07:00 UTC) submits to Yandex's IndexNow (`server/integrations/indexnow/`) the sitemap addresses whose `lastModified` is at most 3 days old; on production only. It keeps no state, so a page is sent about three times. An empty selection makes no request; an answer other than 200 or 202 is a 500. Pages without a date are never sent, and a date that reaches production more than 3 days late is missed. The route reads `content/blog/` at run time (`outputFileTracingIncludes`). The key is public: `public/<key>.txt`.
+
 `reset-quotas` and `cleanup-cancelled` run each row in its own transaction; a failed row stays as it was for the next run and is counted in `failedCount` of the answer.
