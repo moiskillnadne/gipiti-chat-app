@@ -4,13 +4,18 @@ import type { SignInMethodsDto } from "@/client/shared/api/types";
 import { getTranslations } from "@/lib/i18n/translate";
 import { createServerCaller } from "@/server/api/_kit/server-caller";
 import { withLoginRedirect } from "@/server/http/with-login-redirect";
+import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { SectionHeader } from "../_components/section-header";
 import { requireAccountAccess } from "../_lib/require-account-access";
 import { DataGroup } from "./_components/data-group";
+import { DeleteAccountRow } from "./_components/delete-account-row";
 import { DocumentsGroup } from "./_components/documents-group";
 import { SignInArea } from "./_components/sign-in-area";
 import { SignOutRow } from "./_components/sign-out-row";
+import { checkAccountDeletionFlag } from "./_lib/check-account-deletion-flag";
 import { parseReturnNotice } from "./_lib/return-notice";
+
+const DEFAULT_MINOR_UNITS = 2;
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("account.security");
@@ -39,12 +44,17 @@ export default async function AccountSecurityPage({
 }) {
   await requireAccountAccess();
   // Read from the database: the session's `emailVerified` is a sign-in snapshot.
-  const [me, methods, params, t] = await Promise.all([
+  const [me, methods, params, t, isDeletionEnabled] = await Promise.all([
     withLoginRedirect(() => createServerCaller().me.get()),
     loadSignInMethods(),
     searchParams,
     getTranslations("account.security"),
+    checkAccountDeletionFlag(),
   ]);
+  const minorUnits =
+    isDeletionEnabled && me.balance
+      ? await getMinorUnits(me.balance.total.currencyCode)
+      : DEFAULT_MINOR_UNITS;
 
   return (
     <div className="flex flex-col gap-6">
@@ -58,6 +68,9 @@ export default async function AccountSecurityPage({
       <DataGroup />
       <DocumentsGroup />
       <SignOutRow />
+      {isDeletionEnabled && (
+        <DeleteAccountRow email={me.email} minorUnits={minorUnits} />
+      )}
     </div>
   );
 }
