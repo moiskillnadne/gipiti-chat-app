@@ -5,8 +5,12 @@ import {
   supportsPdfInput,
   supportsToolCalling,
 } from "@/lib/ai/models";
+import { buildHomeList } from "@/lib/model-picker/home-list";
 import {
-  buildPickerRows,
+  buildMainList,
+  buildOldList,
+  getModelKind,
+  type ModelKind,
   type PickerModelRow,
 } from "@/lib/model-picker/picker-rows";
 import {
@@ -15,6 +19,28 @@ import {
   toThinkingDto,
 } from "@/server/api/v1/_mappers/model-settings";
 import type { Model, ModelList } from "@/server/api/v1/_schemas/model";
+
+const PICKER_KINDS: readonly ModelKind[] = ["text", "image", "video"];
+
+/** The order of the picker's full list: per tab, current models, then old. */
+const toPickerOrder = (models: ChatModel[]): PickerModelRow[] =>
+  PICKER_KINDS.flatMap((kind) => [
+    ...buildMainList({ models, kind, sort: "popular" }),
+    ...buildOldList({ models, kind, sort: "popular" }),
+  ]);
+
+/** Model id to its place among the popular ones of a new chat. */
+const toPopularRanks = (
+  models: ChatModel[],
+  defaultModelId: string
+): ReadonlyMap<string, number> =>
+  new Map(
+    PICKER_KINDS.flatMap((kind) =>
+      buildHomeList({ models, kind, selectedId: defaultModelId }).map(
+        ({ model }, rank): [string, number] => [model.id, rank]
+      )
+    )
+  );
 
 /**
  * A video is made from one picture at most. A chat model edits pictures
@@ -42,7 +68,11 @@ const toMaxSourceImages = (model: ChatModel): number => {
  * (`grok47.name`); the web resolves them in the browser. An API client has no
  * dictionary, so they are resolved here.
  */
-const toModelDto = (row: PickerModelRow, texts: ModelTexts): Model => {
+const toModelDto = (
+  row: PickerModelRow,
+  popularRank: number | null,
+  texts: ModelTexts
+): Model => {
   const { model, successor, speedLevel, priceLevel } = row;
 
   return {
@@ -50,6 +80,8 @@ const toModelDto = (row: PickerModelRow, texts: ModelTexts): Model => {
     name: texts.model(model.name),
     description: texts.model(model.description),
     provider: model.provider ?? null,
+    kind: getModelKind(model.id),
+    popularRank,
     capabilities: {
       reasoning: model.capabilities?.reasoning ?? false,
       attachments: model.capabilities?.attachments ?? false,
@@ -78,7 +110,13 @@ export const toModelListDto = ({
   models: ChatModel[];
   defaultModelId: string;
   texts: ModelTexts;
-}): ModelList => ({
-  defaultModelId,
-  items: buildPickerRows(models).map((row) => toModelDto(row, texts)),
-});
+}): ModelList => {
+  const popularRanks = toPopularRanks(models, defaultModelId);
+
+  return {
+    defaultModelId,
+    items: toPickerOrder(models).map((row) =>
+      toModelDto(row, popularRanks.get(row.model.id) ?? null, texts)
+    ),
+  };
+};

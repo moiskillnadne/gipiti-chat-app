@@ -5364,7 +5364,7 @@
                     "features": {
                       "properties": {
                         "signInServices": {
-                          "description": "Services a visitor can sign in with now.",
+                          "description": "Services a mobile app can sign in with now: each is switched on, and so is signing in from the app.",
                           "items": {
                             "description": "One of: yandex, vk. Clients must accept other values.",
                             "type": "string"
@@ -13709,6 +13709,7 @@
                       "type": "string"
                     },
                     "items": {
+                      "description": "In the order of the picker's full list: text, picture, then video models; within a kind the current ones by popularity, then the old versions (`successorId` set).",
                       "items": {
                         "properties": {
                           "capabilities": {
@@ -13747,6 +13748,10 @@
                             "type": "string"
                           },
                           "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "description": "The tab of the model picker. One of: text, image, video. Clients must accept other values.",
                             "type": "string"
                           },
                           "maxSourceImages": {
@@ -13817,6 +13822,19 @@
                           },
                           "name": {
                             "type": "string"
+                          },
+                          "popularRank": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Place in the popular group of its kind on the picker's first screen for a new chat, 0 first; null when not in it. The website then puts a selected model of that kind that is not in the group at its top, in place of the last one."
                           },
                           "priceLevel": {
                             "anyOf": [
@@ -13969,6 +13987,8 @@
                           "name",
                           "description",
                           "provider",
+                          "kind",
+                          "popularRank",
                           "capabilities",
                           "thinking",
                           "mediaSettings",
