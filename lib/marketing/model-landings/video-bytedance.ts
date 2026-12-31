@@ -264,15 +264,15 @@ export const bytedanceVideoLandings: ModelLanding[] = [
         title: "Кафе и малый бизнес",
         text: "Обычное фото заведения становится живым кадром для соцсетей.",
         userMessage:
-          "Оживи фото: солнечные блики движутся по полу, за окном качаются деревья, над чашкой поднимается пар 📎 cafe.jpg",
-        aiReply: "**Фото ожило** · блики, листва и пар над чашкой",
+          "Оживи фото: солнечные блики бегут по столу, над чашкой пар, за окном качаются деревья и едет велосипедист 📎 cafe.jpg",
+        aiReply: "**Фото ожило** · пар над чашкой и жизнь за окном",
         sample: {
-          src: "/images/model-landings/seedance-2-6/cafe-photo-alive.webp",
-          alt: "Кадр из ролика: светлая кофейня с деревянными столиками и растениями, на полу солнечные блики, на переднем плане чашка кофе",
-          width: 1280,
-          height: 720,
+          src: "/images/model-landings/seedance-2-6/cafe-alive.webp",
+          alt: "Кадр из ролика: чашка кофе и круассан на столике у окна кафе, за окном зелёная улица",
+          width: 960,
+          height: 960,
           video: {
-            src: "/videos/model-landings/seedance-2-6/cafe-photo-alive.mp4",
+            src: "/videos/model-landings/seedance-2-6/cafe-alive.mp4",
             type: "video/mp4",
           },
         },

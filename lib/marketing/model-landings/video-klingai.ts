@@ -134,15 +134,15 @@ export const klingaiVideoLandings: ModelLanding[] = [
         title: "Интернет-магазины",
         text: "Из фото товара получается короткий ролик с облётом камеры.",
         userMessage:
-          "Камера медленно объезжает флакон, блики скользят по стеклу 📎 perfume.jpg",
-        aiReply: "**Черновик 480p** · облёт флакона, 1:1",
+          "Камера быстро облетает флакон, блики на гранях, вокруг взлетают золотые искры и лепестки 📎 perfume.jpg",
+        aiReply: "**Ролик 1080p** · облёт флакона, 1:1",
         sample: {
-          src: "/images/model-landings/kling-4-5/perfume-orbit.webp",
-          alt: "Кадр из ролика: стеклянный флакон духов в каплях воды стоит на белом мраморе рядом с веточкой лаванды на тёмном фоне",
-          width: 640,
-          height: 640,
+          src: "/images/model-landings/kling-4-5/perfume-orbit-2.webp",
+          alt: "Кадр из ролика: гранёный флакон духов с янтарной жидкостью на чёрной отражающей поверхности",
+          width: 960,
+          height: 960,
           video: {
-            src: "/videos/model-landings/kling-4-5/perfume-orbit.mp4",
+            src: "/videos/model-landings/kling-4-5/perfume-orbit-2.mp4",
             type: "video/mp4",
           },
         },

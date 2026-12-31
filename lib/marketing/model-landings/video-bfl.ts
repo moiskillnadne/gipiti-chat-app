@@ -22,7 +22,7 @@ export const bflVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: FLUX_31_VIDEO_SLUG,
-    updatedAt: "2026-12-11",
+    updatedAt: "2026-12-31",
     modelId: "flux-3.1-video",
     name: "Flux 3.1 Video",
     vendor: "Black Forest Labs",
@@ -114,15 +114,15 @@ export const bflVideoLandings: ModelLanding[] = [
         title: "Авторы контента",
         text: "Фоновые видео и вставки с природой — со звуком, без поиска по стокам.",
         userMessage:
-          "Волны накатывают на галечный пляж на рассвете, пена скользит по мокрым камням, крики чаек, 16:9",
-        aiReply: "**Ролик** · прибой на галечном пляже",
+          "Гигантская бирюзовая волна на закате, сёрфер мчится внутри трубы, брызги искрятся золотом, 16:9",
+        aiReply: "**Ролик** · сёрфер в трубе волны",
         sample: {
-          src: "/images/model-landings/flux-3-1-video/pebble-beach-waves.webp",
-          alt: "Кадр из ролика: пенные волны накатывают на галечный пляж в розоватом свете рассвета",
+          src: "/images/model-landings/flux-3-1-video/surfer-wave.webp",
+          alt: "Кадр из ролика: сёрфер мчится внутри бирюзовой волны в закатном свете",
           width: 1280,
           height: 704,
           video: {
-            src: "/videos/model-landings/flux-3-1-video/pebble-beach-waves.mp4",
+            src: "/videos/model-landings/flux-3-1-video/surfer-wave.mp4",
             type: "video/mp4",
           },
         },

@@ -21,7 +21,7 @@ export const metaVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: MUSE_VIDEO_20_SLUG,
-    updatedAt: "2026-12-25",
+    updatedAt: "2026-12-31",
     modelId: "muse-video-2.0",
     name: "Meta Muse Video 2.0",
     vendor: "Meta",
@@ -113,15 +113,15 @@ export const metaVideoLandings: ModelLanding[] = [
         title: "Афиши и анонсы",
         text: "Готовая афиша оживает — в ленте такую заметят скорее.",
         userMessage:
-          "Оживи афишу: мерцают гирлянды, дрожит луч проектора 📎 poster.png",
-        aiReply: "**Афиша ожила, 3:4** · гирлянды, луч проектора, наезд камеры",
+          "Оживи афишу: вспыхивают лампочки, луч проектора проходит по афише, сыплется конфетти 📎 poster.png",
+        aiReply: "**Афиша ожила, 3:4** · лампочки, луч проектора, конфетти",
         sample: {
-          src: "/images/model-landings/meta-muse-video-2-0/poster-alive.webp",
-          alt: "Кадр из ролика: ретро-афиша «КИНО ПОД ЗВЁЗДАМИ», над двором горят гирлянды, зрители смотрят фильм на экране в луче проектора",
+          src: "/images/model-landings/meta-muse-video-2-0/poster-lights.webp",
+          alt: "Кадр из ролика: винтажная афиша с кинопроектором, рамка из лампочек и луч света",
           width: 720,
           height: 960,
           video: {
-            src: "/videos/model-landings/meta-muse-video-2-0/poster-alive.mp4",
+            src: "/videos/model-landings/meta-muse-video-2-0/poster-lights.mp4",
             type: "video/mp4",
           },
         },
