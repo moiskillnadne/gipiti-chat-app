@@ -1,0 +1,170 @@
+# API v1: the chat turn
+
+For the author of a client that is not the website. Sending a message, following the answer,
+stopping it. Messages, chats, models and uploads are in the OpenAPI document
+(`GET /api/v1/openapi.json`); these three routes stream or are tied to a stream, so they are not in
+it.
+
+Sign in with `Authorization: Bearer <access token>` (`POST /api/v1/auth/login`). Every answer is
+`Cache-Control: no-store`. Ids (`chatId`, `turnId`, `message.id`) are UUIDs that you make.
+
+| Request | Answer |
+| --- | --- |
+| `POST /api/v1/chats/{chatId}/turns` | 200, the answer as a stream |
+| `GET /api/v1/chats/{chatId}/stream?afterMessageId=` | 200 stream, or 204 |
+| `POST /api/v1/chats/{chatId}/turns/{turnId}/stop` | 204 |
+
+A turn can take up to 800 s. Set no shorter total timeout on the two streaming requests; the server
+sends a keep-alive every 15 s while it is quiet.
+
+## Sending a turn
+
+```json
+{
+  "turnId": "uuid, new for every send",
+  "trigger": "submit",
+  "message": {
+    "id": "uuid",
+    "role": "user",
+    "parts": [{ "type": "text", "text": "Hello" }]
+  },
+  "modelId": "id from GET /models",
+  "settings": {
+    "thinking": { "type": "effort", "value": "high" },
+    "image": { "aspectRatio": "1:1", "quality": "high" },
+    "video": { "aspectRatio": "16:9", "duration": "5", "resolution": "720p", "mode": "std" }
+  },
+  "webSearch": true,
+  "projectId": "uuid",
+  "previousGenerationId": "string"
+}
+```
+
+- `turnId`, `trigger`, `message` and `modelId` are required. A field the server does not know is
+  ignored.
+- The first turn with a new `chatId` creates the chat. There is no "create chat" call.
+- `projectId` puts a chat being created into that project; it is ignored for an existing chat.
+- A chat answers on one model. A later turn may name another model of the same kind: the chat keeps
+  its own, and `data-modelId` says which answered. A model of another kind (text against image or
+  video) is 409 `chat_mode_conflict`.
+- `webSearch` is on unless you send `false`.
+- A file part is `{ "type": "file", "mediaType", "name", "filename"?, "size"?, "url" }`. Only a URL
+  that the v1 upload calls returned is accepted.
+- A text part holds at most 50 000 characters.
+
+`trigger`:
+
+- `submit` sends a new message. The server stores it once: the same `message.id` again is 409.
+- `regenerate` asks again for a message the chat already holds (the "retry" button, or a retry
+  after a failure). It creates nothing: an unknown message is 404. Send the message as it was. The
+  new answer replaces the old answer of that message.
+
+To edit a message: `DELETE /api/v1/chats/{chatId}/messages?fromMessageId={id}`, then `submit` with
+a new `turnId` (the same `message.id` is fine once it is deleted).
+
+## The stream
+
+Server-sent events in the AI SDK UI message stream format (`useChat` of `@ai-sdk/react` reads it):
+`data: {json}` lines, ended by `data: [DONE]`.
+
+The usual parts: `start` (holds the assistant `messageId`), `start-step`, `finish-step`,
+`text-start|delta|end`, `reasoning-start|delta|end`, `finish`, `abort`, `error`.
+
+Data parts to handle:
+
+| Part | Meaning |
+| --- | --- |
+| `data-modelId` | The model that answers. Comes first |
+| `data-turnId` (transient) | The running turn: what "stop" must name. Also in a resumed stream |
+| `data-keepalive` (transient) | Nothing. Ignore it |
+| `data-usage` | Token usage and cost of a text turn |
+| `data-mediaGeneration` | The card of an image or video: `documentId`, `mediaType`, `status` (`generating`, `done`, `error`, `stopped`), `url`, `errorMessage`. A part with the same `id` replaces the earlier one |
+| `data-interrupted` | The answer was cut off: `reason` is `user`, `deadline` or `stalled` |
+| `data-resumeState` (transient) | Only from `GET .../stream`, see below |
+| `data-appendMessage` (transient) | Only from `GET .../stream`: `data` is a JSON string of a whole stored assistant message. Put it in the list, replacing one with the same id |
+
+`error` carries `errorText`, a code such as `chat_stream:failed`, `chat_stream:rate_limited`,
+`chat_stream:unavailable`, `chat_stream:too_large`, `chat_stream:context_too_long`; show your own
+text for it.
+
+Tool parts (`tool-input-start`, `tool-input-available`, `tool-output-available`,
+`tool-output-error`): `webSearch`, `extractUrl`, `readProjectFile`, `generateImage`,
+`generatePdf`, `generateDocx`, `generatePptx`, `generateMarkdown`, `generateTxt`, `generateCsv`,
+`calculator`, `askUser`, `findIntegrationTools`, `callIntegrationTool`. Expect new names: show an
+unknown one as a plain step.
+
+- `askUser` is a question card: show its questions and send the answers as an ordinary user message
+  in the next turn.
+- A change in a connected service waits for a confirmation card; send the user to the website.
+
+## Following a turn again
+
+After a dropped connection, a return from the background or a 409, call
+`GET /api/v1/chats/{chatId}/stream?afterMessageId={id of the message you sent}`. Do not send the
+message again.
+
+The turn keeps running without the connection. The answer is either the live stream from its start
+(replace what you have of that answer), or `data-resumeState`:
+
+| `state` | Do |
+| --- | --- |
+| `finished` | Take the `data-appendMessage` parts that follow |
+| `pending` | The turn may still be running. Ask again after a few seconds |
+| `abandoned` | It is over without an answer. Offer "retry" (`regenerate`) |
+| `not_stored` | The message was never saved. Sending it again with `submit` is safe |
+| `outdated` | The chat moved on from another device. Reload its messages; never retry |
+
+Without `afterMessageId` the route answers only a live stream, and 204 when there is nothing to
+resume. A chat that does not exist is 404 without `afterMessageId` and `not_stored` with it.
+
+## Stop
+
+`POST /api/v1/chats/{chatId}/turns/{turnId}/stop`, no body, 204. It asks the server to stop; keep
+reading the stream, which ends with `abort` and `data-interrupted`. What was generated is saved and
+charged; a stopped image or video is not charged. A stop sent before the chat is saved is accepted.
+Closing the connection does not stop a turn.
+
+## Errors
+
+```json
+{ "defined": false, "code": "CONFLICT", "status": 409, "message": "...", "data": { "reason": "..." } }
+```
+
+| Status | `data.reason` | Do |
+| --- | --- | --- |
+| 400 | `invalid_request` | A bug in the client |
+| 400 | `message_too_long` | Ask the user to shorten the text |
+| 401 | `not_authenticated`, `invalid_token`, `unsupported_authorization` | Refresh the token, or sign in |
+| 402 | `insufficient_balance` | See below. `data.isEmailBonusOffered: true` when confirming the email would add a bonus |
+| 403 | `cross_site_request` | Cookie callers only |
+| 404 | `chat_not_found` | The chat is deleted or is not this user's |
+| 404 | `message_not_found` | `regenerate` of a message the chat does not hold. Reload its messages |
+| 405 | `method_not_allowed` | A bug in the client |
+| 409 | `turn_already_exists` | This `turnId` already runs or ran. Read `stream`, then messages |
+| 409 | `message_already_sent` | This `message.id` is stored. Read `stream`, then messages |
+| 409 | `chat_mode_conflict` | Use a model of the chat's kind, or a new chat |
+| 429 | `too_many_requests` | Wait and try again |
+| 429 | `too_many_turns` | An earlier answer is still being written |
+| 500 | none | Read `stream`; if the state is `abandoned` or the message is stored without an answer, `regenerate` |
+
+A refusal (4xx) means no model was called and nothing was charged.
+
+**After 402** the user's message is stored, with a notice from the assistant under it. After the
+top-up, send it with `regenerate` and a new `turnId`; `submit` would answer `message_already_sent`.
+
+**After 409** never send the same thing again on your own. Read `stream` with `afterMessageId`, then
+the chat's messages.
+
+**After a lost answer to the POST** (no status at all): read `stream` with `afterMessageId`. Only
+`not_stored` allows `submit` again, with the same `message.id` and a new `turnId`.
+
+## What protects from a double charge
+
+- A `submit` runs only when the server inserted the message. A repeat is refused before any model
+  call, whatever its `turnId`.
+- A `turnId` runs once: it is claimed (Redis, 24 h) and given back only when the turn ended without
+  a model call.
+- Left open: while Redis fails, claims are kept per server instance, so the same `regenerate` sent
+  twice to two instances could run twice (`submit` stays protected). A server that dies mid-turn
+  keeps the `turnId` taken: retry with a new one, after `abandoned`.
+- A `regenerate` with a new `turnId` is a new paid answer. Make a new one only on a user's action.
