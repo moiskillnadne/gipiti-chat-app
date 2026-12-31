@@ -53,13 +53,21 @@ export const useDeletionCode = ({
     }
   };
 
+  const clearError = (): void => setErrorKey(null);
+
   return {
     isSent,
     digits,
     setDigits,
     clearDigits: (): void => setDigits(emptyDigits()),
+    /** What was typed and what was said about the letter. */
+    reset: (): void => {
+      setDigits(emptyDigits());
+      clearError();
+    },
     resendAt,
     errorKey,
+    clearError,
     isSending,
     request,
   };

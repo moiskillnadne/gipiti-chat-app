@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
 
 import { expect, type Page, test } from "@playwright/test";
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull, like, lt } from "drizzle-orm";
 import { encryptOverrides } from "flags";
-import { balance, subscription, user } from "@/server/db/schema";
+import { balance, user } from "@/server/db/schema";
 import {
-  PLAN_CODE_PREFIX,
   SEED_PASSWORD,
   seedAccount,
   signIn,
@@ -19,6 +18,26 @@ const LOGIN_URL_REGEX = /\/login/;
 const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 const DIALOG = "[role=dialog]";
 const PHONE = { width: 390, height: 844 };
+const EMAIL_PREFIX = "e2e-billing-del-";
+const STALE_AFTER_MS = 60 * 60 * 1000;
+
+/**
+ * What a killed run left deleted: its address is a stub that the shared sweep
+ * does not match, and the canonical one still says whose it was.
+ */
+const sweepDeletedLeftovers = async (): Promise<void> => {
+  await withDatabase(async (db) => {
+    await db
+      .delete(user)
+      .where(
+        and(
+          isNotNull(user.deletedAt),
+          like(user.emailCanonical, `${EMAIL_PREFIX}%`),
+          lt(user.createdAt, new Date(Date.now() - STALE_AFTER_MS))
+        )
+      );
+  });
+};
 
 const openSecurity = async (
   page: Page,
@@ -60,20 +79,23 @@ test.describe("Account deletion", () => {
 
   test.beforeAll(async () => {
     await sweepStaleLeftovers();
+    await sweepDeletedLeftovers();
   });
 
   test.beforeEach(async ({ page }) => {
-    email = `e2e-billing-del-${randomUUID().slice(0, 8)}@example.com`;
+    userId = "";
+    email = `${EMAIL_PREFIX}${randomUUID().slice(0, 8)}@example.com`;
     await page.setViewportSize(PHONE);
   });
 
-  // By id: a deleted account no longer has its address.
+  // By id: a deleted account no longer has its address. None after a failed
+  // seed, whose own error must stay the one reported.
   test.afterEach(async () => {
+    if (!userId) {
+      return;
+    }
     await withDatabase(async (db) => {
       await db.delete(user).where(eq(user.id, userId));
-      await db
-        .delete(subscription)
-        .where(eq(subscription.code, `${PLAN_CODE_PREFIX}${userId}`));
     });
   });
 
@@ -199,6 +221,55 @@ test.describe("Account deletion", () => {
     await submit(page);
 
     await expect(dialog).toContainText("Банк не подтвердил отмену подписки");
+    await expect(dialog).toContainText("Продление уже могло быть отключено");
+  });
+
+  test("says that a busy server may have stopped the renewal", async ({
+    page,
+  }) => {
+    await seed(0);
+    await openSecurity(page, email);
+    const dialog = await openDialog(page);
+    await page.route("**/api/v1/me/deletion", (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          defined: true,
+          code: "SERVICE_UNAVAILABLE",
+          status: 503,
+          message: "The service is temporarily unavailable.",
+          data: { reason: "try_later" },
+        }),
+      })
+    );
+    await dialog.getByLabel("Пароль", { exact: true }).fill(SEED_PASSWORD);
+
+    await submit(page);
+
+    await expect(dialog).toContainText("Аккаунт не удалён: сервер был занят");
+    await expect(dialog).toContainText("Продление подписки уже могло");
+  });
+
+  test("leads to the login when the session is over", async ({ page }) => {
+    await seed();
+    await openSecurity(page, email);
+    await page.route("**/api/v1/me/billing/balance", (route) =>
+      route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({
+          defined: true,
+          code: "UNAUTHORIZED",
+          status: 401,
+          message: "Authentication failed.",
+        }),
+      })
+    );
+
+    await page.getByRole("button", { name: "Удалить аккаунт" }).click();
+
+    await expect(page).toHaveURL(LOGIN_URL_REGEX);
   });
 
   test("an account without a password confirms with a code", async ({
@@ -218,10 +289,14 @@ test.describe("Account deletion", () => {
 
     await dialog.getByRole("button", { name: "Получить код" }).click();
     await expect(dialog).toContainText(`Мы отправили код на ${email}`);
+    const firstCell = dialog.locator("[data-code-field] input").first();
+    await expect(firstCell).toBeFocused();
     await submit(page);
     await expect(dialog).toContainText("Введите шесть цифр");
-    await dialog.locator("[data-code-field] input").first().focus();
-    await page.keyboard.type("123456");
+    await expect(firstCell).toBeFocused();
+    await page.keyboard.type("1");
+    await expect(dialog).not.toContainText("Введите шесть цифр");
+    await page.keyboard.type("23456");
     await submit(page);
 
     await expect(dialog).toContainText("Код не подошёл");

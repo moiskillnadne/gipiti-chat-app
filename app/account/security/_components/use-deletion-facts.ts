@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 
+import { getApiErrorCode } from "@/client/shared/api/errors";
 import { api } from "@/client/shared/api/orpc-client";
 import type { MoneyDto } from "@/client/shared/api/types";
+import { signOutToLogin } from "@/components/sign-out-to-login";
 import { toForfeit } from "../_lib/account-deletion";
 
 /** What the warning needs to know, read each time the dialog opens. */
@@ -28,6 +30,13 @@ export const useDeletionFacts = () => {
         hasPassword,
       });
     } catch (error) {
+      // No session: retrying cannot help. Stays loading while the page leaves.
+      if (
+        getApiErrorCode(error) === "UNAUTHORIZED" &&
+        (await signOutToLogin())
+      ) {
+        return;
+      }
       console.error("[account-deletion] facts not loaded", error);
       setFacts({ status: "failed" });
     }

@@ -52,8 +52,11 @@ export type DeletionFailure =
   | { kind: "field"; field: "password" | "code"; messageKey: string }
   /** More would be lost than the person agreed to. */
   | { kind: "balance_changed"; current: MoneyDto }
-  /** The API refused, and said so: nothing was deleted. */
-  | { kind: "form"; messageKey: string }
+  /**
+   * The API refused, and said so: nothing was deleted. With
+   * `mayHaveStoppedRenewal` the subscription may no longer renew.
+   */
+  | { kind: "form"; messageKey: string; mayHaveStoppedRenewal?: boolean }
   | { kind: "session_lost" }
   /** No answer that can be trusted: deleted or not, nobody knows. */
   | { kind: "result_unknown" };
@@ -101,10 +104,20 @@ export const describeDeletionFailure = (error: unknown): DeletionFailure => {
     case "TOO_MANY_REQUESTS":
       return { kind: "form", messageKey: `${TEXTS}.tooManyAttempts` };
     case "SERVICE_UNAVAILABLE":
-      return { kind: "form", messageKey: `${TEXTS}.tryLater` };
+      return getApiErrorReason(error) === "try_later"
+        ? {
+            kind: "form",
+            messageKey: `${TEXTS}.busy`,
+            mayHaveStoppedRenewal: true,
+          }
+        : { kind: "form", messageKey: `${TEXTS}.tryLater` };
     case "UPSTREAM_ERROR":
       return getApiErrorReason(error) === "subscription_not_cancelled"
-        ? { kind: "form", messageKey: `${TEXTS}.subscriptionNotCancelled` }
+        ? {
+            kind: "form",
+            messageKey: `${TEXTS}.subscriptionNotCancelled`,
+            mayHaveStoppedRenewal: true,
+          }
         : { kind: "result_unknown" };
     default:
       return { kind: "result_unknown" };

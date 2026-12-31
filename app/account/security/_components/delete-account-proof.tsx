@@ -13,7 +13,13 @@ const ignoreComplete = (): void => {
   // Nothing to do until the form is sent.
 };
 
-function Resend({ code }: { code: DeletionCodeState }) {
+function Resend({
+  code,
+  onResend,
+}: {
+  code: DeletionCodeState;
+  onResend: () => void;
+}) {
   const t = useTranslations("account.security.deletion");
   const tCode = useTranslations("auth.external.code");
   const seconds = useCountdown(code.resendAt);
@@ -30,7 +36,7 @@ function Resend({ code }: { code: DeletionCodeState }) {
     <button
       aria-disabled={code.isSending}
       className="min-h-11 self-start text-[15px] underline underline-offset-4"
-      onClick={code.request}
+      onClick={onResend}
       type="button"
     >
       {tCode("resend")}
@@ -100,7 +106,7 @@ export function DeleteAccountProof({
           digits={code.digits}
           disabled={false}
           onComplete={ignoreComplete}
-          setDigits={code.setDigits}
+          setDigits={state.typeCode}
           status={fieldErrors.code ? "error" : "idle"}
         />
       </fieldset>
@@ -109,7 +115,7 @@ export function DeleteAccountProof({
           {tRoot(fieldErrors.code)}
         </p>
       )}
-      <Resend code={code} />
+      <Resend code={code} onResend={state.requestCode} />
     </>
   );
 }

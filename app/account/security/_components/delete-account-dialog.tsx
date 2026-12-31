@@ -1,10 +1,15 @@
 "use client";
 
-import { type FormEvent, type RefObject, useId, useRef } from "react";
+import {
+  type FormEvent,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+} from "react";
 
 import { ResponsiveDialog } from "@/components/projects/sheets/responsive-dialog";
 import { signOutToLogin } from "@/components/sign-out-to-login";
-import { buttonVariants } from "@/components/ui/button";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { buildActionClass } from "../../_components/access-links";
@@ -18,6 +23,9 @@ const FIELD_SELECTORS = {
   code: "[data-code-field] input",
 } as const;
 
+/** The last press before the loss; the shape is the other buttons' own. */
+const DANGER_CLASS =
+  "border-danger-ink bg-danger-ink text-white hover:bg-danger-ink/90";
 const FOOTER_CLASS =
   "min-h-12 flex-1 aria-disabled:cursor-progress aria-disabled:opacity-50 md:min-h-11 md:flex-none";
 
@@ -55,10 +63,25 @@ export function DeleteAccountDialog({
   const formRef = useRef<HTMLFormElement>(null);
   const { facts, outcome, isPending } = state;
   const isOver = outcome === "deleted" || outcome === "ended";
-  const errorKey = state.formErrorKey ?? state.code.errorKey;
+  const errorKey = state.code.errorKey ?? state.formErrorKey;
   const isBusy =
     isPending || state.code.isSending || facts.status === "loading";
   const labelKey = toSubmitLabelKey(state);
+  const hasCodeField =
+    !outcome &&
+    facts.status === "ready" &&
+    !facts.hasPassword &&
+    state.code.isSent;
+  const { resendAt } = state.code;
+
+  // Also after another letter: the link that sent it is gone by then.
+  useEffect(() => {
+    if (hasCodeField && resendAt) {
+      formRef.current
+        ?.querySelector<HTMLInputElement>(FIELD_SELECTORS.code)
+        ?.focus();
+    }
+  }, [hasCodeField, resendAt]);
 
   const close = (): void => {
     // Closing mid-request would lose the answer.
@@ -86,7 +109,7 @@ export function DeleteAccountDialog({
     } else if (facts.status === "failed") {
       await state.reload();
     } else if (labelKey === "getCode") {
-      await state.code.request();
+      await state.requestCode();
     } else {
       const invalid = await state.submit();
       if (invalid) {
@@ -103,9 +126,8 @@ export function DeleteAccountDialog({
         <button
           aria-disabled={isBusy}
           className={cn(
-            labelKey === "submit"
-              ? buttonVariants({ variant: "destructive" })
-              : buildActionClass(true),
+            buildActionClass(true),
+            labelKey === "submit" && DANGER_CLASS,
             FOOTER_CLASS
           )}
           form={formId}

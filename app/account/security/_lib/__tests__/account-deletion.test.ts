@@ -76,6 +76,26 @@ describe("account deletion", () => {
   });
 
   it.each([
+    [apiError("SERVICE_UNAVAILABLE", { reason: "try_later" }), "busy", true],
+    [apiError("SERVICE_UNAVAILABLE"), "tryLater", undefined],
+    [
+      apiError("UPSTREAM_ERROR", { reason: "subscription_not_cancelled" }),
+      "subscriptionNotCancelled",
+      true,
+    ],
+  ])("tells %o apart by its reason", (error, text, mayHaveStoppedRenewal) => {
+    // Act
+    const failure = describeDeletionFailure(error);
+
+    // Assert
+    expect(failure).toEqual({
+      kind: "form",
+      messageKey: `account.security.deletion.${text}`,
+      ...(mayHaveStoppedRenewal && { mayHaveStoppedRenewal }),
+    });
+  });
+
+  it.each([
     new TypeError("fetch failed"),
     apiError("INTERNAL_SERVER_ERROR"),
     apiError("GATEWAY_TIMEOUT"),
@@ -90,6 +110,7 @@ describe("account deletion", () => {
       apiError("UPSTREAM_ERROR", { reason: "subscription_not_cancelled" }),
       apiError("TOO_MANY_REQUESTS"),
       apiError("SERVICE_UNAVAILABLE"),
+      apiError("SERVICE_UNAVAILABLE", { reason: "try_later" }),
       apiError("FORBIDDEN", { reason: "account_deletion_unavailable" }),
       apiError("FORBIDDEN", { reason: "invalid_password" }),
       apiError("FORBIDDEN", { reason: "invalid_code" }),

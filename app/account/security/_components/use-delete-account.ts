@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { type SetStateAction, useRef, useState } from "react";
 import { getApiErrorCode } from "@/client/shared/api/errors";
 import { api } from "@/client/shared/api/orpc-client";
 import { signOutToLogin } from "@/components/sign-out-to-login";
@@ -20,6 +21,7 @@ export type DeletionOutcome = "deleted" | "ended" | "unknown";
 
 /** State outlives a closed dialog: the letter's timer and a lost answer. */
 export const useDeleteAccount = () => {
+  const router = useRouter();
   const { facts, load, setForfeit, setHasPassword } = useDeletionFacts();
   const code = useDeletionCode({ onPasswordRequired: setHasPassword });
   const [password, setPassword] = useState("");
@@ -34,6 +36,7 @@ export const useDeleteAccount = () => {
   const clearErrors = (): void => {
     setFieldErrors({});
     setFormErrorKey(null);
+    code.clearError();
   };
 
   /** Asks whether the session is still alive, after a lost answer. */
@@ -68,6 +71,8 @@ export const useDeleteAccount = () => {
       setForfeit(failure.current);
       setIsConfirmed(false);
       setFormErrorKey("account.security.deletion.balanceChanged");
+      // The column beside the dialog shows the old balance and renewal.
+      router.refresh();
       return "confirm";
     } else if (failure.kind === "field") {
       setFieldErrors({ [failure.field]: failure.messageKey });
@@ -77,6 +82,9 @@ export const useDeleteAccount = () => {
       return failure.field;
     } else {
       setFormErrorKey(failure.messageKey);
+      if (failure.mayHaveStoppedRenewal) {
+        router.refresh();
+      }
     }
 
     return null;
@@ -145,6 +153,16 @@ export const useDeleteAccount = () => {
     isPending,
     submit,
     reload: load,
+    requestCode: async (): Promise<void> => {
+      clearErrors();
+      await code.request();
+    },
+    typeCode: (next: SetStateAction<string[]>): void => {
+      code.setDigits(next);
+      code.clearError();
+      setFieldErrors((current) => ({ ...current, code: undefined }));
+      setFormErrorKey(null);
+    },
     recheck: (): Promise<void> => run(checkOutcome),
     changePassword: (value: string): void => {
       setPassword(value);
@@ -159,6 +177,7 @@ export const useDeleteAccount = () => {
     forget: (): void => {
       setPassword("");
       setIsConfirmed(false);
+      code.reset();
       clearErrors();
     },
   };
