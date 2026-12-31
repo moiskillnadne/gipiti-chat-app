@@ -8,7 +8,7 @@
 .footer > div {
   display: grid;
   max-width: 1184px;
-  grid-template-columns: 2fr 1fr 1fr 1fr;
+  grid-template-columns: 1.8fr 1fr 1fr 1fr 1fr;
   gap: 32px;
   margin: 0 auto;
   padding: 44px 32px;
@@ -43,15 +43,22 @@
   text-decoration: underline;
 }
 
-@media (max-width: 760px) {
+/* Five columns are too narrow here: the text about us takes its own row. */
+@media (max-width: 1000px) {
   .footer > div {
-    grid-template-columns: 1.5fr 1fr 1.2fr;
-    gap: 20px 12px;
-    padding: 32px 16px;
-    font-size: 14px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .about {
     grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .footer > div {
+    grid-template-columns: 1fr 1fr;
+    gap: 20px 12px;
+    padding: 32px 16px;
+    font-size: 14px;
   }
 }

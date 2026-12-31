@@ -7,6 +7,10 @@ import {
   IS_DEVELOPERS_SECTION_ENABLED,
 } from "@/lib/marketing/developers-config";
 import { landingV2Footer } from "@/lib/marketing/landing-v2-content";
+import {
+  taskLandingLinks,
+  taskLandingsLabel,
+} from "@/lib/marketing/task-landing-links";
 
 import styles from "./footer.module.css";
 
@@ -65,6 +69,7 @@ export const SiteFooter = ({
         label={landingV2Footer.modelsLabel}
         links={landingV2Footer.modelLinks}
       />
+      <LinkColumn label={taskLandingsLabel} links={taskLandingLinks} />
       <LinkColumn
         label={landingV2Footer.serviceLabel}
         links={toServiceLinks(pricingHref)}
