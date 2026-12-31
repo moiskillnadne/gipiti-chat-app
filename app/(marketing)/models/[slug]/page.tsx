@@ -5,9 +5,11 @@ import { LandingFooter } from "@/components/landing/landing-footer";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { ModelLandingView } from "@/components/models/landing/model-landing-view";
 import { ModelCard } from "@/components/models/model-card";
+import { ModelsCategoryGuide } from "@/components/models/models-category-guide";
 import { ModelsCta } from "@/components/models/models-cta";
 import { ModelsTypeCrossLinks } from "@/components/models/models-type-cross-links";
 import { ModelsTypeHero } from "@/components/models/models-type-hero";
+import { getCategoryGuide } from "@/lib/marketing/category-guides";
 import { toJsonLdString } from "@/lib/marketing/json-ld";
 import { getModelLandingBySlug } from "@/lib/marketing/model-landings";
 import type { ModelLanding } from "@/lib/marketing/model-landings/types";
@@ -52,6 +54,7 @@ export const generateMetadata = async ({
 
 const ModelsCategoryPage = ({ section }: { section: CatalogSection }) => {
   const models = getModelsByCategory(section.id);
+  const guide = getCategoryGuide(section.id);
 
   return (
     <>
@@ -84,6 +87,7 @@ const ModelsCategoryPage = ({ section }: { section: CatalogSection }) => {
               ))}
             </div>
           </div>
+          {guide ? <ModelsCategoryGuide guide={guide} /> : null}
           <ModelsTypeCrossLinks currentCategory={section.id} />
           <ModelsCta />
         </main>
