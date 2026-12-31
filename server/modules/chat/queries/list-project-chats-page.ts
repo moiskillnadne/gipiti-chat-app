@@ -14,6 +14,7 @@ import {
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { chat } from "@/server/db/schema";
 import type { ChatPagePosition } from "@/server/modules/chat/queries/list-chats-page";
+import { withBoundModels } from "@/server/modules/chat/with-bound-models";
 
 const TEXT_FORMAT = "YYYY-MM-DD HH24:MI:SS.US";
 
@@ -29,6 +30,8 @@ export type ProjectChatPageRow = {
   createdAt: Date;
   projectId: string | null;
   lastMessageAt: Date | null;
+  /** The model the chat is bound to. */
+  modelId?: string | null;
   /** The database's text for `last_message_at`, with its microseconds. */
   positionText: string;
 };
@@ -73,6 +76,7 @@ export const buildProjectChatPageQuery = (
       createdAt: chat.createdAt,
       projectId: chat.projectId,
       lastMessageAt: chat.lastMessageAt,
+      modelId: chat.modelId,
       positionText: sql<string>`coalesce(to_char(${chat.lastMessageAt}, ${TEXT_FORMAT}), ${NO_MESSAGE_TIME_TEXT})`,
     })
     .from(chat)
@@ -93,5 +97,7 @@ export const listProjectChatsPage = async (
   const rows = await buildProjectChatPageQuery(args, executor);
   const hasMore = rows.length > args.limit;
 
-  return { rows: hasMore ? rows.slice(0, args.limit) : rows, hasMore };
+  const page = hasMore ? rows.slice(0, args.limit) : rows;
+
+  return { rows: await withBoundModels(page), hasMore };
 };
