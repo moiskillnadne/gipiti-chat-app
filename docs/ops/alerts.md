@@ -47,6 +47,9 @@ Besides the weekly heartbeat (below):
 | `search-account-refused` | AI Gateway refuses a web search or page reading with 401, 402 or 403, or says the balance or budget is used up, so they work for nobody. At the first failure; once in 6 hours per status |
 | `search-unavailable` | 5 failures of web search or page reading in 30 minutes: the lookup's deadline, HTTP 400, 404, 408, 424, 429 or 5xx, a network failure, no usable answer, no tool call by the helper, a failed search tool (not a failed page read). One user's failures within a minute count once. Once in 6 hours |
 
+An empty search result and a "page not found" are not counted, because an ordinary miss looks the
+same.
+
 Refused `check` notifications, `fail` notifications, invalid signatures and ordinary user errors
 send nothing. A cron that Vercel kills for running too long, or never starts, sends nothing.
 

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { describeLookupError } from "@/server/integrations/web-search/describe-lookup-error";
 import { LookupError } from "@/server/integrations/web-search/lookup-error";
 import { runGatewayLookup } from "@/server/integrations/web-search/run-gateway-lookup";
 import { exaResponse, exaResults } from "./gateway-response";
@@ -93,6 +94,32 @@ describe("runGatewayLookup", () => {
       code: "tool_error",
     });
   });
+
+  it.each([true, false])(
+    "keeps the kind and status of a tool error, not its message (%s)",
+    async (isError) => {
+      answerWith(() =>
+        exaResponse({
+          output: {
+            error: "rate_limit",
+            statusCode: 429,
+            message: "secret detail",
+          },
+          isError,
+        })
+      );
+
+      const error = await run().catch((reason: unknown) => reason);
+
+      expect(describeLookupError(error)).toEqual({
+        errorName: "LookupError",
+        code: "tool_error",
+        toolError: "rate_limit",
+        statusCode: 429,
+      });
+      expect(JSON.stringify(error)).not.toContain("secret detail");
+    }
+  );
 
   it("fails when the tool gave no result", async () => {
     answerWith(() =>

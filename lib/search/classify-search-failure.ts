@@ -21,16 +21,20 @@ export type SearchFailure =
     };
 
 /**
- * 400 and 404: our request never changes, so it is the gateway that did (for
- * one, a search provider dropping its no-training commitment).
+ * 400 and 404: of our request only the query or the address changes, so when
+ * they repeat it is the gateway that changed (for one, a search provider
+ * dropping its no-training commitment).
  */
 const UNAVAILABLE_STATUSES: ReadonlySet<number> = new Set([
   400, 404, 408, 424, 429,
 ]);
 
-/** A used-up balance or key budget, under whatever status it comes. */
+/**
+ * A used-up balance or key budget, under whatever status it comes. Only at the
+ * start of the message: further on it may be the user's query echoed back.
+ */
 const SPENDING_REFUSAL =
-  /budget exceeded|insufficient (funds|credits|balance)/i;
+  /^(?:(?:api key|team|project) )?(?:budget exceeded|insufficient (?:funds|credits|balance))/i;
 
 /**
  * `generateText` replaces the gateway's authentication error by one of another
@@ -40,6 +44,11 @@ const AUTHENTICATION_ERROR_NAMES: ReadonlySet<string> = new Set([
   "GatewayError",
   "GatewayAuthenticationError",
 ]);
+
+/** Whether this is the gateway's authentication error, rewritten or not. */
+export const isAuthenticationError = (error: Error): boolean =>
+  GatewayAuthenticationError.isInstance(error) ||
+  AUTHENTICATION_ERROR_NAMES.has(error.name);
 
 const classifyGatewayError = (error: GatewayError): SearchFailure | null => {
   const { statusCode, cause, message } = error;
@@ -80,7 +89,10 @@ export const classifySearchFailure = (
   }
   // The helper answered without calling the tool it was told to call.
   if (ToolChoiceViolationError.isInstance(error)) {
-    return { kind: "unavailable", code: "no_tool_result" };
+    // A filtered answer is about this query, not about the service.
+    return error.finishReason === "content-filter"
+      ? null
+      : { kind: "unavailable", code: "no_tool_result" };
   }
   if (!(error instanceof Error)) {
     return null;
@@ -89,10 +101,7 @@ export const classifySearchFailure = (
   if (error.name === "TimeoutError") {
     return { kind: "unavailable", code: "timeout" };
   }
-  if (
-    GatewayAuthenticationError.isInstance(error) ||
-    AUTHENTICATION_ERROR_NAMES.has(error.name)
-  ) {
+  if (isAuthenticationError(error)) {
     return { kind: "refused", code: 401 };
   }
 

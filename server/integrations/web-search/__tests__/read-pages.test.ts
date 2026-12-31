@@ -1,5 +1,7 @@
+import { GatewayInternalServerError } from "@ai-sdk/gateway";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LookupError } from "@/server/integrations/web-search/lookup-error";
 import {
   EXTRACT_TITLE_MAX_CHARS,
   readPages,
@@ -104,6 +106,20 @@ describe("readPages", () => {
     answer({});
 
     await expect(read(["https://a.example"])).rejects.toThrow("down");
+  });
+
+  it("throws the refusal, not the first page's own error", async () => {
+    const refusal = new GatewayInternalServerError({
+      message: "failed",
+      statusCode: 402,
+    });
+    vi.mocked(runGatewayLookup)
+      .mockRejectedValueOnce(new LookupError("tool_error"))
+      .mockRejectedValueOnce(refusal);
+
+    await expect(read(["https://a.example", "https://b.example"])).rejects.toBe(
+      refusal
+    );
   });
 
   it("throws for a stopped turn, even with a page already read", async () => {

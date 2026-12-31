@@ -104,6 +104,66 @@ describe("a lookup the gateway fails", () => {
     });
   });
 
+  const usage = { inputTokens: { total: 1 }, outputTokens: { total: 1 } };
+
+  it.each([
+    ["an empty object", {}],
+    ["an error object", { error: { message: "failed" } }],
+    [
+      "an answer without usage",
+      { content: [], finishReason: { unified: "stop" } },
+    ],
+    [
+      "a tool result without its call",
+      {
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "lost",
+            toolName: "exa_search",
+            result: { results: [] },
+            providerExecuted: true,
+          },
+        ],
+        finishReason: { unified: "stop" },
+        usage,
+        warnings: [],
+      },
+    ],
+  ])("is unavailable for a 200 with %s", async (_case, body) => {
+    answer(() => Response.json(body));
+
+    await expect(failureOf()).resolves.toMatchObject({ kind: "unavailable" });
+  });
+
+  it("says nothing about the service for a filtered answer", async () => {
+    answer(() =>
+      Response.json({
+        content: [],
+        finishReason: { unified: "content-filter" },
+        usage,
+        warnings: [],
+      })
+    );
+
+    await expect(failureOf()).resolves.toBeNull();
+  });
+
+  it("ignores a spending phrase echoed from the query", async () => {
+    answer(() =>
+      errorBody(
+        400,
+        "invalid_request_error",
+        "Invalid query: why was my budget exceeded and insufficient funds"
+      )
+    );
+
+    await expect(failureOf()).resolves.toEqual({
+      kind: "unavailable",
+      code: 400,
+    });
+  });
+
   it("is unavailable for a network failure", async () => {
     answer(() => {
       throw new TypeError("fetch failed", { cause: new Error("ECONNRESET") });

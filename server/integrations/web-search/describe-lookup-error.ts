@@ -6,15 +6,22 @@ import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safe
  */
 export const describeLookupError = (
   error: unknown
-): { errorName: string; code?: string; statusCode?: number } => {
-  const { code, statusCode } = (error ?? {}) as {
+): {
+  errorName: string;
+  code?: string;
+  toolError?: string;
+  statusCode?: number;
+} => {
+  const { code, toolError, statusCode } = (error ?? {}) as {
     code?: unknown;
+    toolError?: unknown;
     statusCode?: unknown;
   };
 
   return {
     errorName: describeErrorSafely(error).errorName,
     ...(typeof code === "string" ? { code } : {}),
+    ...(typeof toolError === "string" ? { toolError } : {}),
     ...(typeof statusCode === "number" ? { statusCode } : {}),
   };
 };
