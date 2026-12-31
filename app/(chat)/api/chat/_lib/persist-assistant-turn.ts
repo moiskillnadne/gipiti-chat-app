@@ -5,6 +5,10 @@ import {
   finalizeMediaGenerationParts,
 } from "@/lib/messages/interrupted";
 import type { ChatMessage, TurnStopReason } from "@/lib/types";
+import {
+  readCurrentCutNotice,
+  toBalanceNoticePart,
+} from "@/server/api/v1/_mappers/message-balance-notice";
 import type { DBMessage } from "@/server/db/schema";
 import { getMessageCreatedAt } from "@/server/modules/chat/queries/get-message-created-at";
 import { saveMessages } from "@/server/modules/chat/queries/save-messages";
@@ -162,6 +166,22 @@ async function saveAnswer(
 }
 
 /**
+ * Stores, beside the text of the notice, that it is one: the website ignores
+ * the part, and API v1 answers it in place of the text.
+ */
+async function markCutNotice(message: ChatMessage): Promise<ChatMessage> {
+  const lastText = message.parts.findLast((part) => part.type === "text");
+  const notice =
+    message.role === "assistant" && lastText
+      ? await readCurrentCutNotice(lastText.text)
+      : null;
+
+  return notice
+    ? { ...message, parts: [...message.parts, toBalanceNoticePart(notice)] }
+    : message;
+}
+
+/**
  * Stream-level onEnd: persist the assistant's messages and the chat's last
  * usage context. Text turns get text-part validation (a reasoning-only message
  * gets a synthesized fallback); image/video turns carry no message text since
@@ -225,7 +245,11 @@ export async function persistAssistantTurn(
     return message;
   });
 
-  const rows = validatedMessages.map((message) => ({
+  const markedMessages = ctx.isAnswerCutByBalance
+    ? await Promise.all(validatedMessages.map(markCutNotice))
+    : validatedMessages;
+
+  const rows = markedMessages.map((message) => ({
     id: message.id,
     role: message.role,
     parts: message.parts,

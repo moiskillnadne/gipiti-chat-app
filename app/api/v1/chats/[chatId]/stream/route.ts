@@ -2,6 +2,7 @@ import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { z } from "zod";
 import { resumeTurn } from "@/app/(chat)/api/chat/_lib/resume-turn";
 import { requireUserId } from "../../_lib/caller";
+import { toV1TurnStream } from "../../_lib/notice-stream";
 import { requestIdOf } from "../../_lib/request-id";
 import {
   apiError,
@@ -54,7 +55,7 @@ export async function GET(
     });
     if (result.status === "stream") {
       return streamResponse(
-        result.stream,
+        toV1TurnStream(result.stream),
         UI_MESSAGE_STREAM_HEADERS,
         context.requestId
       );
