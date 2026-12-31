@@ -42,6 +42,7 @@ export const alibabaLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: QWEN_4_35B_A3B_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "qwen4-35b-a3b",
     name: "Qwen 4 35B A3B",
     vendor: "Alibaba",
@@ -155,6 +156,7 @@ export const alibabaLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: QWEN_4_MAX_SLUG,
+    updatedAt: "2026-12-11",
     modelId: "qwen4-max",
     name: "Qwen 4 Max",
     vendor: "Alibaba",
@@ -271,6 +273,7 @@ export const alibabaLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: QWEN_38_MAX_PRIME_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "qwen3.8-max-prime",
     name: "Qwen 3.8 Max Prime",
     vendor: "Alibaba",
@@ -386,6 +389,7 @@ export const alibabaLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: QWEN_38_MAX_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "qwen3.8-max",
     name: "Qwen 3.8 Max",
     vendor: "Alibaba",
@@ -468,6 +472,7 @@ export const alibabaLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: QWEN_38_FLASH_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "qwen3.8-flash",
     name: "Qwen 3.8 Flash",
     vendor: "Alibaba",
@@ -591,6 +596,7 @@ export const alibabaLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: QWEN_37_FLASH_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "qwen3.7-flash",
     name: "Qwen 3.7 Flash",
     vendor: "Alibaba",

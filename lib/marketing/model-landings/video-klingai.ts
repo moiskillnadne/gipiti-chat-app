@@ -42,6 +42,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: KLING_45_SLUG,
+    updatedAt: "2026-12-25",
     modelId: "kling-4.5",
     name: "Kling 4.5",
     vendor: "Kling AI",
@@ -180,6 +181,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: KLING_30_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "kling-v3.0-t2v",
     name: "Kling 3.0",
     vendor: "Kling AI",
@@ -277,6 +279,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: KLING_30_I2V_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "kling-v3.0-i2v",
     name: "Kling 3.0 Image-to-Video",
     vendor: "Kling AI",
@@ -366,6 +369,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: KLING_26_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "kling-v2.6-t2v",
     name: "Kling 2.6",
     vendor: "Kling AI",
@@ -453,6 +457,7 @@ export const klingaiVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: KLING_25_TURBO_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "kling-v2.5-turbo-t2v",
     name: "Kling 2.5 Turbo",
     vendor: "Kling AI",

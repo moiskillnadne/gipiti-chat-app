@@ -29,6 +29,7 @@ export const xaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GROK_47_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "grok-4.7",
     name: "Grok 4.7",
     vendor: "xAI",
@@ -133,6 +134,7 @@ export const xaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GROK_46_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "grok-4.6",
     name: "Grok 4.6",
     vendor: "xAI",
@@ -221,6 +223,7 @@ export const xaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GROK_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "grok-4.5",
     name: "Grok 4.5",
     vendor: "xAI",
@@ -313,6 +316,7 @@ export const xaiLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: GROK_43_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "grok-4.3",
     name: "Grok 4.3",
     vendor: "xAI",

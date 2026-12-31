@@ -29,6 +29,7 @@ export const googleImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: NANO_BANANA_3_SLUG,
+    updatedAt: "2026-12-11",
     modelId: "nano-banana-3",
     name: "Nano Banana 3",
     vendor: "Google",
@@ -159,6 +160,7 @@ export const googleImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: NANO_BANANA_21_SLUG,
+    updatedAt: "2026-12-11",
     modelId: "nano-banana-2.1",
     name: "Nano Banana 2.1",
     vendor: "Google",
@@ -281,6 +283,7 @@ export const googleImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: NANO_BANANA_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gemini-3.1-flash-image",
     name: "Nano Banana",
     vendor: "Google",
@@ -406,6 +409,7 @@ export const googleImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: NANO_BANANA_PRO_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gemini-3-pro-image",
     name: "Nano Banana Pro",
     vendor: "Google",
@@ -532,6 +536,7 @@ export const googleImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: NANO_BANANA_LITE_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "gemini-3.1-flash-lite-image",
     name: "Nano Banana Lite",
     vendor: "Google",

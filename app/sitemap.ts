@@ -4,7 +4,16 @@ import { getSitemapEntries } from "@/lib/blog/posts";
 import { IS_DEVELOPERS_SECTION_ENABLED } from "@/lib/marketing/developers-config";
 import { getDevelopersSitemapEntries } from "@/lib/marketing/developers-sitemap";
 import { modelLandings } from "@/lib/marketing/model-landings";
-import { catalogSections } from "@/lib/marketing/models-catalog";
+import { getLatestLandingDate } from "@/lib/marketing/model-sitemap-dates";
+import {
+  catalogModels,
+  catalogSections,
+  getModelsByCategory,
+} from "@/lib/marketing/models-catalog";
+
+/** `{ lastModified }` for a page with a known date, nothing for the others. */
+const toLastModified = (date: string | undefined): { lastModified?: Date } =>
+  date ? { lastModified: new Date(date) } : {};
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = "https://gipiti.ru";
@@ -39,16 +48,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
     {
       url: `${baseUrl}/models`,
+      ...toLastModified(getLatestLandingDate(catalogModels)),
       changeFrequency: "weekly",
       priority: 0.9,
     },
     ...catalogSections.map((section) => ({
       url: `${baseUrl}/models/${section.slug}`,
+      ...toLastModified(getLatestLandingDate(getModelsByCategory(section.id))),
       changeFrequency: "weekly" as const,
       priority: 0.8,
     })),
     ...modelLandings.map((landing) => ({
       url: `${baseUrl}/models/${landing.slug}`,
+      lastModified: new Date(landing.updatedAt),
       changeFrequency: "weekly" as const,
       priority: 0.8,
     })),

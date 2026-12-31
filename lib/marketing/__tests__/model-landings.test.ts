@@ -16,6 +16,8 @@ const landingBySlug = new Map(
 const sectionSlugs = new Set(catalogSections.map((section) => section.slug));
 const modelById = new Map(chatModels.map((model) => [model.id, model]));
 
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 // Resolved from the repo root so the test keeps working when it moves.
 const PUBLIC_DIR = join(process.cwd(), "public");
 
@@ -232,5 +234,27 @@ describe("model landings", () => {
         `${landing.slug} repeats a FAQ question`
       ).toBe(questions.length);
     }
+  });
+});
+
+describe("model landing dates", () => {
+  it("gives every landing a real date that is not in the future", () => {
+    const today = new Date().toISOString().slice(0, 10);
+    // Dates are written in Moscow time, ahead of UTC.
+    const tomorrow = new Date(Date.parse(today) + 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+
+    const invalid = modelLandings.filter(({ updatedAt }) => {
+      const parsed = new Date(updatedAt);
+      return (
+        !ISO_DATE_PATTERN.test(updatedAt) ||
+        Number.isNaN(parsed.getTime()) ||
+        parsed.toISOString().slice(0, 10) !== updatedAt ||
+        updatedAt > tomorrow
+      );
+    });
+
+    expect(invalid.map((landing) => landing.slug)).toEqual([]);
   });
 });

@@ -24,6 +24,7 @@ export const mistralLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: MISTRAL_5_FLASH_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "mistral-5-flash",
     name: "Mistral 5 Flash",
     vendor: "Mistral AI",
@@ -142,6 +143,7 @@ export const mistralLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: MISTRAL_5_NANO_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "mistral-5-nano",
     name: "Mistral 5 Nano",
     vendor: "Mistral AI",
@@ -255,6 +257,7 @@ export const mistralLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: MISTRAL_LARGE_4_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "mistral-large-4",
     name: "Mistral Large 4",
     vendor: "Mistral AI",

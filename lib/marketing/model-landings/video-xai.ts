@@ -25,6 +25,7 @@ export const xaiVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: GROK_IMAGINE_VIDEO_LITE_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "grok-imagine-video-lite",
     name: "Grok Imagine Video Lite",
     vendor: "xAI",
@@ -131,6 +132,7 @@ export const xaiVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: GROK_IMAGINE_VIDEO_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "grok-imagine-video",
     name: "Grok Imagine Video",
     vendor: "xAI",

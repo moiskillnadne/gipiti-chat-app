@@ -20,6 +20,7 @@ export const minimaxLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: MINIMAX_M4_SLUG,
+    updatedAt: "2026-12-11",
     modelId: "minimax-m4",
     name: "MiniMax M4",
     vendor: "MiniMax",
@@ -141,6 +142,7 @@ export const minimaxLandings: ModelLanding[] = [
   {
     kind: "text",
     slug: MINIMAX_M31_FLASH_SLUG,
+    updatedAt: "2026-12-11",
     modelId: "minimax-m3.1-flash",
     name: "MiniMax M3.1 Flash",
     vendor: "MiniMax",

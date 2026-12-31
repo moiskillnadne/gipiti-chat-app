@@ -50,6 +50,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: SEEDANCE_26_FLASH_SLUG,
+    updatedAt: "2026-12-25",
     modelId: "seedance-2.6-flash",
     name: "Seedance 2.6 Flash",
     vendor: "ByteDance",
@@ -188,6 +189,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: SEEDANCE_26_SLUG,
+    updatedAt: "2026-12-25",
     modelId: "seedance-2.6",
     name: "Seedance 2.6",
     vendor: "ByteDance",
@@ -331,6 +333,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: SEEDANCE_25_FLASH_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "seedance-2.5-flash",
     name: "Seedance 2.5 Flash",
     vendor: "ByteDance",
@@ -443,6 +446,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: SEEDANCE_25_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "seedance-2.5",
     name: "Seedance 2.5",
     vendor: "ByteDance",
@@ -533,6 +537,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: SEEDANCE_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "seedance-2.0",
     name: "Seedance 2.0",
     vendor: "ByteDance",
@@ -614,6 +619,7 @@ export const bytedanceVideoLandings: ModelLanding[] = [
   {
     kind: "video",
     slug: SEEDANCE_FAST_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "seedance-2.0-fast",
     name: "Seedance 2.0 Fast",
     vendor: "ByteDance",

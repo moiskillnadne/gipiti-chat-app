@@ -31,6 +31,7 @@ export const bytedanceImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: SEEDREAM_55_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "seedream-5.5",
     name: "Seedream 5.5",
     vendor: "ByteDance",
@@ -169,6 +170,7 @@ export const bytedanceImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: SEEDREAM_PRO_SLUG,
+    updatedAt: "2026-12-22",
     modelId: "seedream-5.0-pro",
     name: "Seedream 5.0 Pro",
     vendor: "ByteDance",
@@ -291,6 +293,7 @@ export const bytedanceImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: SEEDREAM_LITE_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "seedream-5.0-lite",
     name: "Seedream 5.0 Lite",
     vendor: "ByteDance",
@@ -403,6 +406,7 @@ export const bytedanceImageLandings: ModelLanding[] = [
   {
     kind: "image",
     slug: SEEDREAM_45_SLUG,
+    updatedAt: "2026-11-22",
     modelId: "seedream-4.5",
     name: "Seedream 4.5",
     vendor: "ByteDance",
