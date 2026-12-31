@@ -34,7 +34,10 @@ export const useDeleteAccount = () => {
   const { facts, load, setForfeit, setHasPassword } = useDeletionFacts({
     onSessionLost,
   });
-  const code = useDeletionCode({ onPasswordRequired: setHasPassword });
+  const code = useDeletionCode({
+    onPasswordRequired: setHasPassword,
+    onSessionLost,
+  });
   const [password, setPassword] = useState("");
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<DeletionFieldErrors>({});

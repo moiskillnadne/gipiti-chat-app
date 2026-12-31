@@ -310,6 +310,74 @@ test.describe("Account deletion", () => {
     expect(await readDeletedAt()).toBeNull();
   });
 
+  test("shows no boxes for a letter that did not leave", async ({ page }) => {
+    await seed(0);
+    await openSecurity(page, email);
+    await withDatabase(async (db) => {
+      await db.update(user).set({ password: null }).where(eq(user.id, userId));
+    });
+    let requests = 0;
+    await page.route("**/api/v1/me/deletion/code", (route) => {
+      requests += 1;
+      const [status, code, data] =
+        requests === 1
+          ? [503, "SERVICE_UNAVAILABLE", undefined]
+          : [429, "TOO_MANY_REQUESTS", { retryAfterSeconds: 40 }];
+
+      return route.fulfill({
+        status,
+        contentType: "application/json",
+        body: JSON.stringify({
+          defined: true,
+          code,
+          status,
+          message: "Refused.",
+          data,
+        }),
+      });
+    });
+    const dialog = await openDialog(page);
+    const getCode = dialog.getByRole("button", { name: "Получить код" });
+    const boxes = dialog.locator("[data-code-field] input");
+
+    await getCode.click();
+    await expect(dialog).toContainText("Письмо не отправилось");
+    await getCode.click();
+    await expect(dialog).toContainText("Попробовать снова можно через");
+    await expect(boxes).toHaveCount(0);
+
+    await page.keyboard.press("Escape");
+    await openDialog(page);
+    await getCode.click();
+    await expect(dialog).toContainText("Если код у вас уже есть");
+    await expect(dialog).not.toContainText("Мы отправили код");
+    await expect(boxes).toHaveCount(6);
+  });
+
+  test("leads out after a reopening finds the session over", async ({
+    page,
+  }) => {
+    await seed(0);
+    await openSecurity(page, email);
+    const dialog = await openDialog(page);
+    // Deleted, the answer lost, and the question about it lost as well.
+    await page.route("**/api/v1/me/deletion", async (route) => {
+      await route.fetch();
+      await route.abort("failed");
+    });
+    await page.route("**/api/v1/me", (route) => route.abort("failed"));
+    await dialog.getByLabel("Пароль", { exact: true }).fill(SEED_PASSWORD);
+    await submit(page);
+    await expect(page.getByRole("dialog")).toContainText("Не удалось узнать");
+
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Удалить аккаунт" }).click();
+    const ended = page.getByRole("dialog", { name: "Сеанс завершён" });
+    await ended.getByRole("button", { name: "Перейти ко входу" }).click();
+
+    await expect(page).toHaveURL(LOGIN_URL_REGEX);
+  });
+
   test("claims nothing after a lost answer", async ({ page }) => {
     await seed(0);
     await openSecurity(page, email);

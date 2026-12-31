@@ -2,6 +2,7 @@
 
 import { OtpInputs } from "@/app/subscription/verify-email/_components/otp-inputs";
 import { useTranslations } from "@/lib/i18n/translate";
+import { hasCodeStep } from "../_lib/deletion-letter";
 import { CODE_LENGTH, formatCountdown } from "../_lib/set-password";
 import { PasswordField } from "./password-field";
 import { useCountdown } from "./use-countdown";
@@ -41,6 +42,31 @@ function Resend({
     >
       {tCode("resend")}
     </button>
+  );
+}
+
+/** Before there is a code: what will happen, or that the letter did not go. */
+function CodeIntro({
+  email,
+  code,
+}: {
+  email: string;
+  code: DeletionCodeState;
+}) {
+  const t = useTranslations("account.security.deletion");
+  const seconds = useCountdown(code.resendAt);
+
+  return (
+    <>
+      <p className="text-[15px] text-ink-2 [overflow-wrap:anywhere]">
+        {t("codeIntro", { email })}
+      </p>
+      {code.letter === "failed" && seconds > 0 && (
+        <p className="text-danger-ink text-sm">
+          {t("notSentWait", { time: formatCountdown(seconds) })}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -85,18 +111,14 @@ export function DeleteAccountProof({
     );
   }
 
-  if (!code.isSent) {
-    return (
-      <p className="text-[15px] text-ink-2 [overflow-wrap:anywhere]">
-        {t("codeIntro", { email })}
-      </p>
-    );
+  if (!hasCodeStep(code.letter)) {
+    return <CodeIntro code={code} email={email} />;
   }
 
   return (
     <>
       <p className="text-[15px] text-ink-2 [overflow-wrap:anywhere]">
-        {t("codeSent", { email })}
+        {code.letter === "sent" ? t("codeSent", { email }) : t("codeMaybe")}
       </p>
       <fieldset className="flex min-w-0 flex-col [&>div]:mt-0!" data-code-field>
         <legend className="mb-2 text-sm">{t("code")}</legend>

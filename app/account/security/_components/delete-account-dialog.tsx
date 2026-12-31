@@ -13,6 +13,7 @@ import { signOutToLogin } from "@/components/sign-out-to-login";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { buildActionClass } from "../../_components/access-links";
+import { hasCodeStep } from "../_lib/deletion-letter";
 import { DeleteAccountProof } from "./delete-account-proof";
 import { DeleteAccountWarning } from "./delete-account-warning";
 import type { DeleteAccountState } from "./use-delete-account";
@@ -37,7 +38,11 @@ const toSubmitLabelKey = ({ facts, code, outcome }: DeleteAccountState) => {
   if (facts.status === "failed") {
     return "retry";
   }
-  if (facts.status === "ready" && !facts.hasPassword && !code.isSent) {
+  if (
+    facts.status === "ready" &&
+    !facts.hasPassword &&
+    !hasCodeStep(code.letter)
+  ) {
     return "getCode";
   }
 
@@ -64,14 +69,15 @@ export function DeleteAccountDialog({
   const { facts, outcome, isPending } = state;
   const isOver = outcome === "deleted" || outcome === "ended";
   const errorKey = state.code.errorKey ?? state.formErrorKey;
-  const isBusy =
-    isPending || state.code.isSending || facts.status === "loading";
+  // With an outcome to show, what is still loading holds nothing up.
+  const isLoading = !outcome && facts.status === "loading";
+  const isBusy = isPending || state.code.isSending || isLoading;
   const labelKey = toSubmitLabelKey(state);
   const hasCodeField =
     !outcome &&
     facts.status === "ready" &&
     !facts.hasPassword &&
-    state.code.isSent;
+    hasCodeStep(state.code.letter);
   const { resendAt } = state.code;
 
   // Also after another letter: the link that sent it is gone by then.
