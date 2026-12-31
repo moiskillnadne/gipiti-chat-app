@@ -79,7 +79,7 @@ describe("reportMessage", () => {
     expect(scheduleOpsAlert).toHaveBeenCalledWith(
       expect.objectContaining({
         key: "message-report",
-        dedupeId: "report-1:hate",
+        dedupeId: "user-1",
         details: {
           reportId: "report-1",
           userId: "user-1",

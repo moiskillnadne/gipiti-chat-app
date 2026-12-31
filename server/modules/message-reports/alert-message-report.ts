@@ -23,8 +23,9 @@ export const alertMessageReport = ({
     key: "message-report",
     title: "Жалоба на ответ модели",
     message:
-      "Денег не касается. Комментарий пользователя, если он есть, лежит в таблице MessageReport.",
+      "Денег не касается. Комментарий пользователя, если он есть, лежит в таблице MessageReport. Там же могут быть и другие жалобы этого пользователя: о нём приходит не больше одного сообщения в час.",
     details: { reportId, ...details },
-    dedupeId: `${reportId}:${details.reason}`,
+    // Per user, so that one person cannot use up the hour's alerts of this kind.
+    dedupeId: details.userId,
   });
 };
