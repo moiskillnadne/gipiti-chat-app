@@ -136,6 +136,16 @@
         }
       },
       "messages": {
+        "list": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "GET",
+              "path": "/chats/{chatId}/messages"
+            }
+          }
+        },
         "removeFrom": {
           "~orpc": {
             "errorMap": {},

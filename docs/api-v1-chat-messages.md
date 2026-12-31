@@ -1,0 +1,73 @@
+# Reading chats and messages (API v1)
+
+For the author of the mobile app. The exact shapes are in `GET /api/v1/openapi.json`; this page
+says what they mean. Every request needs `Authorization: Bearer <access token>`.
+
+## Messages of a chat
+
+`GET /api/v1/chats/{chatId}/messages?limit&cursor`
+
+- `limit` 1 to 100, default 20. The answer is `{ items, nextCursor }`.
+- **Newest first.** Reverse a page to show it in order; pass `nextCursor` as `cursor` to load older
+  messages; `null` means there are none. A question never comes after its own answer.
+- 404: no such chat, or another account's. 400 `data.reason: invalid_cursor`: a cursor this API
+  did not give.
+- A message: `id`, `role` (`user` | `assistant` | `system`), `createdAt` (ISO 8601, UTC),
+  `modelId` (or `null`), `parts`.
+- Every set of values below may grow. Decode `role`, `type`, `state`, `status`, `reason` as plain
+  strings and ignore what you do not know.
+
+## Parts
+
+A part is one flat object. `type` says which other fields are set. The names are those of AI SDK
+UI message parts, so stored parts can be handed to `useChat` next to parts that came by stream.
+They are trimmed to what the website shows: never provider metadata, full tool results, or the
+text of an error.
+
+| `type` | Fields | How to show it |
+| --- | --- | --- |
+| `text` | `text` (Markdown) | The message itself |
+| `reasoning` | `text` | A collapsed "thoughts" block |
+| `file` | `url`, `mediaType`, `filename?`, `name?`, `size?` | A file the user attached (user messages only). A turn that sends it again needs `name` |
+| `source-url` | `sourceId`, `url`, `title?` | A list of sources under the answer |
+| `tool-*` | `toolCallId`, `state`, `input`, `output?`, `errorText?` | See below |
+| `data-mediaGeneration` | `id`, `data` | A picture or video card: `data.mediaType`, `data.status` (`done`, `error`, `stopped`, `generating`), `data.url?`, `data.prompt?`, `data.modelId?`, `data.aspectRatio?`, `data.durationSeconds?`, `data.errorMessage?` (safe to show), `data.generationId?` (send as `previousGenerationId` to edit the picture) |
+| `data-imageGenerationFinish`, `data-videoGenerationFinish` | `data` | Cards of older messages: `data.imageUrl` or `data.videoUrl`, `data.userPrompt?` |
+| `data-interrupted` | `data.reason` (`user`, `time_limit`, `stalled`) | "The answer was stopped" |
+| `unknown` | `originalType` | A part this API cannot describe: show nothing, or "open the chat on the site" |
+
+A picture or video stored as a card is not repeated as a `file` part.
+
+### Tools
+
+`state` is `input-streaming`, `input-available`, `output-available` or `output-error`. A stored
+call without a result (the answer was cut off) stays `input-available`.
+
+In a finished call, `output.error` (`failed`) means it did not work, and `output.refusalReason`
+(`balance`, `disabled`, `limit`) means it was not run. Then there is nothing else in `output`.
+
+| `type` | `input` | `output` |
+| --- | --- | --- |
+| `tool-webSearch` | `query` | `results[]`: `url`, `title` |
+| `tool-extractUrl` | `urls[]` | `results[]`: `url`, `title?`, `success?` |
+| `tool-readProjectFile` | `file` (name or number) | `fileName` |
+| `tool-calculator` | `expression` | `result`, `formatted` (both strings) |
+| `tool-findIntegrationTools`, `tool-callIntegrationTool` | `service`, `tool` | Empty; for a change, `status`: `pending` (waits for the user, who confirms it on the website), `running`, `succeeded`, `failed`, `denied`, `expired`, `unknown` (sent, nobody knows how it ended) or `gone` (no longer kept). A part that came by stream says `awaiting_confirmation`: read it as `pending` |
+| `tool-askUser` | `title?`, `questions[]`: `question`, `options[]` (`label`, `description?`), `isMultiple?` | `status: shown`. The user's answers are the next user message. Only the last message's questions are still open, and not when it has `data-interrupted`. A call that never showed its questions is left out |
+| `tool-generateImage` | `prompt` | `imageUrl` |
+| `tool-generatePdf`, `...Docx`, `...Markdown`, `...Txt`, `...Csv`, `...Pptx` | `title` (the file's name, without extension) | `pdfUrl`, `docxUrl`, `markdownUrl`, `txtUrl`, `csvUrl` or `pptxUrl` |
+
+The extension of a made file follows from the type: `pdf`, `docx`, `md`, `txt`, `csv`, `pptx`.
+
+## A chat
+
+`GET /chats`, `GET /chats/{chatId}`, `PATCH /chats/{chatId}` and `GET /projects/{projectId}/chats`
+carry `modelId`: the model the chat is bound to, so the next turn runs on it. `null` means the
+next turn takes the model it names.
+
+## Rename or move
+
+`PATCH /api/v1/chats/{chatId}` takes `title` (1 to 200 characters after trimming), `projectId`
+(`null` takes the chat out of its project), or both. Both are changed together or not at all.
+The title of a new chat is written by the server a few seconds after its first message and
+replaces a title set before that.

@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/server/db/connection";
 import { chat, project } from "@/server/db/schema";
 import type { OwnedChat } from "@/server/modules/chat/queries/get-chat-owned-by-user";
+import { withBoundModels } from "@/server/modules/chat/with-bound-models";
 
 export type MoveChatResult =
   | { status: "ok"; chat: OwnedChat; hasChangedProject: boolean }
@@ -11,6 +12,13 @@ export type MoveChatResult =
   /** No such project, or it is another user's. */
   | { status: "project_not_found" }
   | { status: "project_archived" };
+
+export type MoveChatArgs = {
+  userId: string;
+  chatId: string;
+  projectId?: string | null;
+  title?: string;
+};
 
 /** The newest message of the chat, else its own creation time. */
 const LAST_ACTIVITY = sql`coalesce(
@@ -24,10 +32,13 @@ const chatColumns = {
   createdAt: chat.createdAt,
   projectId: chat.projectId,
   lastMessageAt: chat.lastMessageAt,
+  modelId: chat.modelId,
 };
 
 /**
- * Moves a chat of the user into a project of theirs, or out of its project.
+ * Changes a chat of the user: its title, and the project it is in (`null`
+ * takes it out). What is left `undefined` stays as it is; both changes are
+ * made together or not at all.
  *
  * Lock order: the target project, then the chat. It is the order a project's
  * deletion takes them in (the project row, then `ON DELETE SET NULL` on its
@@ -40,15 +51,12 @@ const chatColumns = {
  * - `FOR UPDATE` on the chat also holds back a new message (its foreign key
  *   locks the chat), so no message is missed by `last_message_at`.
  */
-export const moveChat = async ({
+const changeChat = async ({
   userId,
   chatId,
   projectId,
-}: {
-  userId: string;
-  chatId: string;
-  projectId: string | null;
-}): Promise<MoveChatResult> => {
+  title,
+}: MoveChatArgs): Promise<MoveChatResult> => {
   // Postgres returns a uuid in lower case; a client may send it in upper case.
   const targetId = projectId?.toLowerCase() ?? null;
 
@@ -73,22 +81,40 @@ export const moveChat = async ({
     if (!current) {
       return { status: "chat_not_found" };
     }
-    if (current.projectId === targetId) {
-      return { status: "ok", chat: current, hasChangedProject: false };
-    }
-    if (target?.archivedAt) {
+    const hasChangedProject =
+      projectId !== undefined && current.projectId !== targetId;
+    if (hasChangedProject && target?.archivedAt) {
       return { status: "project_archived" };
     }
+    if (!hasChangedProject && title === undefined) {
+      return { status: "ok", chat: current, hasChangedProject };
+    }
 
-    const [moved] = await tx
+    const [changed] = await tx
       .update(chat)
       .set({
-        projectId: targetId,
-        lastMessageAt: targetId ? LAST_ACTIVITY : null,
+        ...(title === undefined ? {} : { title }),
+        ...(hasChangedProject
+          ? {
+              projectId: targetId,
+              lastMessageAt: targetId ? LAST_ACTIVITY : null,
+            }
+          : {}),
       })
       .where(isOwnChat)
       .returning(chatColumns);
 
-    return { status: "ok", chat: moved, hasChangedProject: true };
+    return { status: "ok", chat: changed, hasChangedProject };
   });
+};
+
+export const moveChat = async (args: MoveChatArgs): Promise<MoveChatResult> => {
+  const result = await changeChat(args);
+  if (result.status !== "ok") {
+    return result;
+  }
+  // Read after the commit, so no lock is held for it.
+  const [bound] = await withBoundModels([result.chat]);
+
+  return { ...result, chat: bound };
 };

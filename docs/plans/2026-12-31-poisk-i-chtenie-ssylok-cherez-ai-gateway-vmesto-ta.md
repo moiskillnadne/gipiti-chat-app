@@ -1,6 +1,6 @@
 ---
 date: 2026-12-31
-status: accepted
+status: done
 branch: feat/exa-gateway-search
 session: 9fd366bb-2cc4-4238-a47c-2f75ab0028ea
 ---
