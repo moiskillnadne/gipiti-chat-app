@@ -9,7 +9,7 @@ export const configContract = {
       method: "GET",
       path: "/config",
       spec: callerAccess("none"),
-      summary: "Settings that are the same for every caller",
+      summary: "Settings a client reads before signing in",
       tags: ["config"],
     })
     .output(configSchema),

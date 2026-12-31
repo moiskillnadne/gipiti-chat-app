@@ -1,16 +1,31 @@
 import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import { toConfigDto } from "@/server/api/v1/_mappers/config";
 import { v1 } from "@/server/api/v1/implementer";
+import { readClientReleaseSettings } from "@/server/env";
 import { isSignupEnabled } from "@/server/flags";
+import { getBlobReadFront } from "@/server/integrations/blob/blob-read-front";
+import { getAvailableExternalProviders } from "@/server/modules/auth/external/configuration";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
+import { getAppOrigin } from "@/server/modules/integrations/integration-config";
 
 export const configRouter = {
-  get: v1.config.get.handler(async () => {
-    const [isSignupOn, minorUnits] = await Promise.all([
+  get: v1.config.get.handler(async ({ context }) => {
+    const [isSignupOn, minorUnits, signInServices] = await Promise.all([
       isSignupEnabled(),
       getMinorUnits(DEFAULT_CURRENCY_CODE),
+      getAvailableExternalProviders(),
     ]);
 
-    return toConfigDto({ isSignupEnabled: isSignupOn, minorUnits });
+    return toConfigDto({
+      isSignupEnabled: isSignupOn,
+      minorUnits,
+      signInServices,
+      clients: {
+        ios: readClientReleaseSettings("ios"),
+        android: readClientReleaseSettings("android"),
+      },
+      readFront: getBlobReadFront(context.request.headers),
+      appOrigin: getAppOrigin(),
+    });
   }),
 };
