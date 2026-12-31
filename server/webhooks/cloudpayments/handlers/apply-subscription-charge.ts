@@ -240,8 +240,13 @@ const applyToSubscription = async (
     await executor
       .update(userSubscription)
       .set({
-        cardToken: charge.cardToken ?? row.cardToken,
-        cardMask: charge.cardMask ?? row.cardMask,
+        // A deleted account keeps no card.
+        ...(isDeleted
+          ? {}
+          : {
+              cardToken: charge.cardToken ?? row.cardToken,
+              cardMask: charge.cardMask ?? row.cardMask,
+            }),
         lastPaymentAmount: charge.amountMinor,
         updatedAt: now,
       })

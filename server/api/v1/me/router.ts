@@ -2,6 +2,7 @@ import { requireAuth } from "@/server/api/_kit/middleware";
 import { v1 } from "@/server/api/v1/implementer";
 import { meApiKeysRouter } from "@/server/api/v1/me/api-keys/router";
 import { meBillingRouter } from "@/server/api/v1/me/billing/router";
+import { meDeletionRouter } from "@/server/api/v1/me/deletion/router";
 import { meFavoritePromptsRouter } from "@/server/api/v1/me/favorite-prompts/router";
 import { meIntegrationsRouter } from "@/server/api/v1/me/integrations/router";
 import { loadMe } from "@/server/api/v1/me/load-me";
@@ -30,4 +31,5 @@ export const meRouter = {
   integrations: meIntegrationsRouter,
   referral: meReferralRouter,
   signInMethods: meSignInMethodsRouter,
+  deletion: meDeletionRouter,
 };

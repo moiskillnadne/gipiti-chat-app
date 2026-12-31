@@ -77,6 +77,14 @@ vi.mock("@/server/modules/analytics/check-analytics-volume", () => ({
   checkAnalyticsVolume: checkAnalyticsVolumeMock,
 }));
 
+// The sweep of deleted accounts has its own integration test.
+const { sweepDeletedAccountsMock } = vi.hoisted(() => ({
+  sweepDeletedAccountsMock: vi.fn(),
+}));
+vi.mock("@/server/modules/account-deletion/sweep-deleted-accounts", () => ({
+  sweepDeletedAccounts: sweepDeletedAccountsMock,
+}));
+
 // Minimal Drizzle stand-in: `update().set().where().returning()` resolves to
 // the rows the UPDATE would return, `delete().where().returning()` to the rows
 // the DELETE would return. Which rows match is covered by the integration test.
@@ -148,6 +156,9 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
       .mockReset()
       .mockResolvedValue({ sessions: 4, refreshTokens: 5 });
     deleteSignInAttemptsMock.mockReset().mockResolvedValue(10);
+    sweepDeletedAccountsMock
+      .mockReset()
+      .mockResolvedValue({ sweptCount: 0, failedCount: 0, deferredCount: 0 });
     cleanupStaleUploadsMock
       .mockReset()
       .mockResolvedValue({ deleted: 6, skipped: 1 });
@@ -258,6 +269,7 @@ describe("GET /api/cron/cleanup-payment-intents", () => {
       deletedAnalyticsEvents: 8,
       analyticsEventsLastDay: 9,
       deletedSignInAttempts: 10,
+      sweptAccounts: 0,
       deletedFiles: 0,
       failedFileDeletions: 0,
       timestamp: expect.any(String),

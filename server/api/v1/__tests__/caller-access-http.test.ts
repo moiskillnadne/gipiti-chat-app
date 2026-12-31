@@ -141,6 +141,7 @@ const VALID_BODY_BY_OPERATION: Record<string, unknown> = {
   "POST /memory/facts": { text: "Likes short answers" },
   "PATCH /memory/facts/{factId}": { text: "Likes short answers" },
   "POST /me/api-keys": { name: "Cursor", password: "Str0ng!Passw0rd" },
+  "POST /me/deletion": { password: "Str0ng!Passw0rd" },
   "PATCH /me/api-keys/{keyId}": { name: "Renamed" },
   "POST /me/integration-actions/{actionId}/decision": { decision: "deny" },
   "POST /me/integration-requests": { serviceName: "amoCRM" },

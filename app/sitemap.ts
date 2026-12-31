@@ -10,6 +10,7 @@ import {
   catalogSections,
   getModelsByCategory,
 } from "@/lib/marketing/models-catalog";
+import { taskLandings } from "@/lib/marketing/task-landings";
 
 /** `{ lastModified }` for a page with a known date, nothing for the others. */
 const toLastModified = (date: string | undefined): { lastModified?: Date } =>
@@ -60,6 +61,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
     ...modelLandings.map((landing) => ({
       url: `${baseUrl}/models/${landing.slug}`,
+      lastModified: new Date(landing.updatedAt),
+      changeFrequency: "weekly" as const,
+      priority: 0.8,
+    })),
+    ...taskLandings.map((landing) => ({
+      url: `${baseUrl}${landing.path}`,
       lastModified: new Date(landing.updatedAt),
       changeFrequency: "weekly" as const,
       priority: 0.8,
