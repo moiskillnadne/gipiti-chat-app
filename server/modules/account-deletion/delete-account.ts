@@ -25,13 +25,6 @@ export type DeleteAccountResult =
   /** Gone already, or signed out everywhere since the proof. */
   | { kind: "account_changed" };
 
-/**
- * Deletes the caller's account for good. A refusal that comes late (409 or
- * 502 from under the lock, or `busy`) can follow a cancelled renewal, and
- * nothing else. The order matters: the confirmed
- * remainder (checked again under the balance lock), the proof, then the charges at CloudPayments (nothing is changed when it does not confirm),
- * then the connected services, then everything of ours in one transaction.
- */
 /** Waits before the next try to tell Redis, in milliseconds. */
 const CACHE_RETRY_DELAYS_MS = [200, 1000];
 
@@ -55,6 +48,14 @@ const rememberNewVersion = async (
   console.error("[account-deletion] new token version not cached", { userId });
 };
 
+/**
+ * Deletes the caller's account for good. In order: the confirmed remainder, the
+ * proof, the charges at CloudPayments (nothing is changed when it does not
+ * confirm), everything of ours in one transaction (which checks the remainder
+ * again under the balance lock), and after the commit the new token version and
+ * the connected services. A refusal that comes late (409 or 502 from under the
+ * lock, or `busy`) can follow a cancelled renewal, and nothing else.
+ */
 export const deleteAccount = async ({
   userId,
   proof,

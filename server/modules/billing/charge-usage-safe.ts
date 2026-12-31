@@ -1,6 +1,7 @@
 import { isRolledBackByServer } from "@/server/db/server-rejected-error";
 import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safely";
 import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
+import { withTimeLimit } from "@/server/modules/alerts/with-time-limit";
 import { chargeUsage } from "./balance";
 
 type ChargeUsageArgs = Parameters<typeof chargeUsage>[0];
@@ -44,19 +45,28 @@ const attemptCharge = async (
   }
 };
 
+/** The alert waits no longer than this for the answer. */
+const DELETED_READ_LIMIT_MS = 1500;
+
+const readIsDeleted = async (userId: string): Promise<boolean> => {
+  // Loaded here: this module is imported by the chat tools, which must not
+  // need the database just to be loaded.
+  const [{ db }, { isAccountDeleted }] = await Promise.all([
+    import("@/server/db/connection"),
+    import("@/server/modules/users/queries/is-account-deleted"),
+  ]);
+
+  return await isAccountDeleted(userId, db);
+};
+
 /**
  * A turn that outlived its account fails on the deleted chat, and there is
- * nobody to charge by hand. False when that cannot be read.
+ * nobody to charge by hand. False, so the alert goes out, when that cannot be
+ * read in time.
  */
 const isChargeOfDeletedAccount = async (userId: string): Promise<boolean> => {
   try {
-    // Loaded here: this module is imported by the chat tools, which must not
-    // need the database just to be loaded.
-    const [{ db }, { isAccountDeleted }] = await Promise.all([
-      import("@/server/db/connection"),
-      import("@/server/modules/users/queries/is-account-deleted"),
-    ]);
-    return await isAccountDeleted(userId, db);
+    return await withTimeLimit(readIsDeleted(userId), DELETED_READ_LIMIT_MS);
   } catch {
     return false;
   }

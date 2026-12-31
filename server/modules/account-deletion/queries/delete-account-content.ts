@@ -38,7 +38,7 @@ export const deleteAccountContent = async (
   // Facts and chat states go with their memory.
   await executor.delete(memory).where(eq(memory.userId, userId));
   // Votes, messages and streams too; the files of the messages are queued.
-  await deleteChatRowsOfUser({ userId }, executor);
+  await deleteChatRowsOfUser({ userId, isStrictQueueing: true }, executor);
   await queueAccountBlobs(userId, executor);
   await executor.delete(projectFile).where(eq(projectFile.userId, userId));
   await executor.delete(project).where(eq(project.userId, userId));
