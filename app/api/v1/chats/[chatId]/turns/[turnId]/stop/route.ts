@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { stopTurn } from "@/app/(chat)/api/chat/_lib/stop-turn";
-import { requestIdOf, requireUserId } from "../../../../_lib/caller";
+import { requireUserId } from "../../../../_lib/caller";
+import { requestIdOf } from "../../../../_lib/request-id";
 import {
   apiError,
   methodNotAllowed,
@@ -39,7 +40,9 @@ export async function POST(
     }
 
     const refusal = await stopTurn({ userId, ...parsed.data });
-    return refusal ? turnErrorResponse(refusal, context) : noContentResponse();
+    return refusal
+      ? turnErrorResponse(refusal, context)
+      : noContentResponse(context.requestId);
   } catch (error) {
     return turnErrorResponse(error, context);
   }

@@ -1,7 +1,8 @@
 import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { z } from "zod";
 import { resumeTurn } from "@/app/(chat)/api/chat/_lib/resume-turn";
-import { requestIdOf, requireUserId } from "../../_lib/caller";
+import { requireUserId } from "../../_lib/caller";
+import { requestIdOf } from "../../_lib/request-id";
 import {
   apiError,
   methodNotAllowed,
@@ -52,12 +53,16 @@ export async function GET(
       afterMessageId: query.data.afterMessageId,
     });
     if (result.status === "stream") {
-      return streamResponse(result.stream, UI_MESSAGE_STREAM_HEADERS);
+      return streamResponse(
+        result.stream,
+        UI_MESSAGE_STREAM_HEADERS,
+        context.requestId
+      );
     }
     if (result.status === "refused") {
       return turnErrorResponse(result.error, context);
     }
-    return noContentResponse();
+    return noContentResponse(context.requestId);
   } catch (error) {
     return turnErrorResponse(error, context);
   }

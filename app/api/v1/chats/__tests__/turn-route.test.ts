@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   scheduleMessageMemoryPass: vi.fn(),
   runTextChat: vi.fn<(ctx: ObservedTurnContext) => Promise<void>>(),
   requestChatStop: vi.fn(),
+  pinChatModel: vi.fn(),
 }));
 
 // Safety net: nothing below may reach a real database.
@@ -89,6 +90,12 @@ vi.mock("@/server/modules/billing/can-get-email-bonus", () => ({
 }));
 vi.mock("@/lib/ai/generate-chat-title", () => ({
   generateTitleFromUserMessage: vi.fn(),
+}));
+vi.mock("@/server/modules/chat/queries/get-last-assistant-model-id", () => ({
+  getLastAssistantModelId: vi.fn().mockResolvedValue(null),
+}));
+vi.mock("@/server/modules/chat/queries/pin-chat-model", () => ({
+  pinChatModel: mocks.pinChatModel,
 }));
 vi.mock("@/server/modules/chat/queries/get-chat-by-id", () => ({
   getChatById: mocks.getChatById,
@@ -266,6 +273,8 @@ describe("POST /api/v1/chats/{chatId}/turns: who may call", () => {
 
     expect(answered.headers.get("cache-control")).toBe("no-store");
     expect(refused.headers.get("cache-control")).toBe("no-store");
+    expect(answered.headers.get("x-request-id")).toBeTruthy();
+    expect(refused.headers.get("x-request-id")).toBeTruthy();
   });
 
   it.each([
@@ -421,6 +430,7 @@ describe("POST /api/v1/chats/{chatId}/turns: one turn, one charge", () => {
 
   it("regenerates a stored message without creating anything", async () => {
     mocks.getChatById.mockResolvedValue(ownChat);
+    mocks.getMessageOutlineByChatId.mockResolvedValue([storedMessage]);
     mocks.getMessagesByChatId.mockResolvedValue([storedMessage]);
 
     expect(await postTurn({ trigger: "regenerate" })).toEqual({ status: 200 });
@@ -428,6 +438,39 @@ describe("POST /api/v1/chats/{chatId}/turns: one turn, one charge", () => {
     expect(mocks.insertNewMessage).not.toHaveBeenCalled();
     expect(mocks.saveMessages).not.toHaveBeenCalled();
     expect(mocks.createStreamId).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses to regenerate a question that is not the last one", async () => {
+    const turnId = crypto.randomUUID();
+    const later = { ...storedMessage, id: crypto.randomUUID() };
+    mocks.getChatById.mockResolvedValue({ ...ownChat, modelId: null });
+    mocks.getMessageOutlineByChatId.mockResolvedValue([storedMessage, later]);
+    mocks.getMessagesByChatId.mockResolvedValue([storedMessage, later]);
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      // The second one too: the turn id was given back.
+      expect(await postTurn({ turnId, trigger: "regenerate" })).toMatchObject({
+        status: 409,
+        reason: "message_not_last",
+      });
+    }
+    expect(mocks.pinChatModel).not.toHaveBeenCalled();
+    expect(mocks.createStreamId).not.toHaveBeenCalled();
+    expect(mocks.incrementProjectUsage).not.toHaveBeenCalled();
+    expect(mocks.scheduleMessageMemoryPass).not.toHaveBeenCalled();
+    expect(mocks.runTextChat).not.toHaveBeenCalled();
+  });
+
+  it("refuses when a later question arrives while the turn is prepared", async () => {
+    const later = { ...storedMessage, id: crypto.randomUUID() };
+    mocks.getChatById.mockResolvedValue(ownChat);
+    mocks.getMessageOutlineByChatId.mockResolvedValue([storedMessage]);
+    mocks.getMessagesByChatId.mockResolvedValue([storedMessage, later]);
+
+    expect(await postTurn({ trigger: "regenerate" })).toMatchObject({
+      reason: "message_not_last",
+    });
+    expect(mocks.createStreamId).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -457,7 +500,10 @@ describe("GET /api/v1/chats/{chatId}/stream", () => {
   it("answers 204 when there is nothing to resume", async () => {
     mocks.getChatById.mockResolvedValue(ownChat);
 
-    expect((await getStream()).status).toBe(204);
+    const response = await getStream();
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get("x-request-id")).toBeTruthy();
   });
 
   it("answers 404 for another user's chat", async () => {

@@ -2,7 +2,8 @@ import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { runChatTurn } from "@/app/(chat)/api/chat/_lib/run-chat-turn";
 import { TurnRefusal } from "@/app/(chat)/api/chat/_lib/turn-refusal";
 import { recordUserActivity } from "@/server/http/record-user-activity";
-import { requestIdOf, requireUserId } from "../../_lib/caller";
+import { requireUserId } from "../../_lib/caller";
+import { requestIdOf } from "../../_lib/request-id";
 import { methodNotAllowed, streamResponse } from "../../_lib/responses";
 import { parseTurnRequest } from "../../_lib/turn-body";
 import { claimTurn } from "../../_lib/turn-claim";
@@ -50,7 +51,11 @@ export async function POST(
       return turnErrorResponse(result.error, context);
     }
 
-    return streamResponse(result.stream, UI_MESSAGE_STREAM_HEADERS);
+    return streamResponse(
+      result.stream,
+      UI_MESSAGE_STREAM_HEADERS,
+      context.requestId
+    );
   } catch (error) {
     return turnErrorResponse(error, context);
   }

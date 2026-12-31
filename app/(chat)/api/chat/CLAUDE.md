@@ -25,7 +25,7 @@ Raw routes (`turns`, `stream`, `turns/[turnId]/stop`); the contract for clients 
 
 Money rules, v1 only (the website still treats a repeated `message.id` as a regenerate):
 - `submit` is decided by the insert (`_lib/user-message-rule.ts`, `insert_only`), never by a read before it. Nothing lasting may come before it in `prepareChatTurn`: no stream row, title job, memory pass or usage count. A new chat and its first message are one transaction, so a refusal leaves no empty chat.
-- `regenerate` (`existing_only`) creates nothing, and registers its stream only after the message was found.
+- `regenerate` (`existing_only`) creates nothing and answers only the chat's last question (`message_not_last`: its answer would land under a later one). Checked before the pin, and again on the history before the stream is registered.
 - A `turnId` is claimed before the turn (`app/api/v1/chats/_lib/turn-claim.ts`) and released through `onNoModelCall`. A new way for a turn to end before the model is called must call it.
 - A refusal that needs its own `data.reason` is a `TurnRefusal` (`_lib/turn-refusal.ts`).
 

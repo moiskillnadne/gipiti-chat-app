@@ -55,6 +55,8 @@ test.describe("v1 chat paths", () => {
       expect((await signedOut.json()).data.reason).toBe("not_authenticated");
       expect(wrongMethod.status()).toBe(405);
       expect((await wrongMethod.json()).data.reason).toBe("method_not_allowed");
+      expect(signedOut.headers()["x-request-id"]).toBeTruthy();
+      expect(wrongMethod.headers()["x-request-id"]).toBeTruthy();
     });
   }
 });

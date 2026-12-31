@@ -19,6 +19,7 @@ const fakeRedis = () => {
       keys.set(key, value);
       return Promise.resolve("OK");
     },
+    get: (key) => Promise.resolve(keys.get(key) ?? null),
     eval: (_script, [key], [token]) => {
       if (keys.get(key) === token) {
         keys.delete(key);
@@ -62,6 +63,46 @@ describe("turn claims", () => {
     expect(redis.keys.get(key)).toBe("another-holder");
   });
 
+  it("keeps a claim whose answer was lost and repeated", async () => {
+    const redis = fakeRedis();
+    // The first SET is stored, then sent again and answered "taken".
+    const { claim } = createTurnClaims({
+      client: {
+        ...redis.client,
+        set: async (key, value, options) => {
+          await redis.client.set(key, value, options);
+          return redis.client.set(key, value, options);
+        },
+      },
+    });
+
+    const held = await claim(REF);
+
+    expect(held).not.toBeNull();
+    expect(await claim(REF)).toBeNull();
+    await held?.release();
+    expect(redis.keys.size).toBe(0);
+  });
+
+  it("releases in Redis a claim taken in process after a failure", async () => {
+    const redis = fakeRedis();
+    // Redis stores the claim, but the answer never arrives.
+    const { claim } = createTurnClaims({
+      client: {
+        ...redis.client,
+        set: async (key, value, options) => {
+          await redis.client.set(key, value, options);
+          throw new Error("lost");
+        },
+      },
+    });
+    const held = await claim(REF);
+
+    await held?.release();
+
+    expect(redis.keys.size).toBe(0);
+  });
+
   it("expires an unreleased claim in process", async () => {
     let now = 0;
     const { claim } = createTurnClaims({ client: null, now: () => now });
@@ -75,6 +116,7 @@ describe("turn claims", () => {
   it("claims in process when Redis fails, and never rejects on release", async () => {
     const failing: RedisClaimClient = {
       set: () => Promise.reject(new Error("down")),
+      get: () => Promise.reject(new Error("down")),
       eval: () => Promise.reject(new Error("down")),
     };
     const { claim } = createTurnClaims({ client: failing });

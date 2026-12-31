@@ -23,6 +23,7 @@ import { readEnabledIntegrations } from "@/server/http/read-enabled-integrations
 import { scheduleMessageMemoryPass } from "@/server/http/schedule-memory-pass";
 import { checkTurnBalance } from "@/server/modules/billing/turn-balance";
 import { createStreamId } from "@/server/modules/chat/queries/create-stream-id";
+import { getMessageOutlineByChatId } from "@/server/modules/chat/queries/get-message-outline-by-chat-id";
 import { getMessagesByChatId } from "@/server/modules/chat/queries/get-messages-by-chat-id";
 import { saveChat } from "@/server/modules/chat/queries/save-chat";
 import { saveMessages } from "@/server/modules/chat/queries/save-messages";
@@ -52,7 +53,7 @@ import {
   resolveUserMessageCreatedAt,
 } from "./turn-superseded";
 import {
-  assertStoredUserMessage,
+  assertAnswerableUserMessage,
   storeSubmittedMessage,
   type UserMessageRule,
   userMessageRow,
@@ -194,8 +195,15 @@ export async function prepareChatTurn(
   if (existingChat && existingChat.userId !== userId) {
     throw new ChatSDKError("forbidden:chat");
   }
-  if (userMessageRule === "existing_only" && !existingChat) {
-    throw new TurnRefusal("not_found:chat", "chat_not_found");
+  if (userMessageRule === "existing_only") {
+    if (!existingChat) {
+      throw new TurnRefusal("not_found:chat", "chat_not_found");
+    }
+    // Before the pin and everything else the turn writes.
+    assertAnswerableUserMessage(
+      await getMessageOutlineByChatId({ chatId: id }),
+      message.id
+    );
   }
 
   // The chat's model, not the request's: a chat answers on one model. The
@@ -367,10 +375,11 @@ export async function prepareChatTurn(
           messages: [userMessageRow(id, message, newMessageCreatedAt)],
         })
       : undefined,
-    // A refused regenerate must not become the chat's latest stream.
+    // Checked again on the history: the message may have gone or been followed
+    // since. A refused regenerate must not become the chat's latest stream.
     userMessageRule === "existing_only"
       ? historyRead.then((stored) => {
-          assertStoredUserMessage(stored, message.id);
+          assertAnswerableUserMessage(stored, message.id);
           return registerStream();
         })
       : registerStream(),

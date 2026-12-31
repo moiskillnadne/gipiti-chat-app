@@ -6,7 +6,7 @@ stopping it. Messages, chats, models and uploads are in the OpenAPI document
 it.
 
 Sign in with `Authorization: Bearer <access token>` (`POST /api/v1/auth/login`). Every answer is
-`Cache-Control: no-store`. Ids (`chatId`, `turnId`, `message.id`) are UUIDs that you make.
+`Cache-Control: no-store` and carries `X-Request-Id` (send it with a bug report). Ids (`chatId`, `turnId`, `message.id`) are UUIDs that you make.
 
 | Request | Answer |
 | --- | --- |
@@ -55,9 +55,11 @@ sends a keep-alive every 15 s while it is quiet.
 `trigger`:
 
 - `submit` sends a new message. The server stores it once: the same `message.id` again is 409.
-- `regenerate` asks again for a message the chat already holds (the "retry" button, or a retry
-  after a failure). It creates nothing: an unknown message is 404. Send the message as it was. The
-  new answer replaces the old answer of that message.
+- `regenerate` asks again for the chat's last question (the "retry" button, or a retry after a
+  failure). It creates nothing: an unknown message is 404 `message_not_found`, one with a later
+  question after it is 409 `message_not_last`. Send the message as it was. The new answer replaces
+  the old one, except when the new turn fails (or ends empty or cut by the balance) and when the old
+  answer has a confirmation card: then both stay. Reload the messages to see which are stored.
 
 To edit a message: `DELETE /api/v1/chats/{chatId}/messages?fromMessageId={id}`, then `submit` with
 a new `turnId` (the same `message.id` is fine once it is deleted).
@@ -103,8 +105,13 @@ After a dropped connection, a return from the background or a 409, call
 `GET /api/v1/chats/{chatId}/stream?afterMessageId={id of the message you sent}`. Do not send the
 message again.
 
-The turn keeps running without the connection. The answer is either the live stream from its start
-(replace what you have of that answer), or `data-resumeState`:
+Usually the turn keeps running without the connection. Not always: when the server cannot keep a
+resumable stream for it, a lost connection stops the turn. A text turn is then charged for what it
+made, and the stored answer carries `data-interrupted`. So never take a lost connection for a free
+one.
+
+The answer is either the live stream from its start (replace what you have of that answer), or
+`data-resumeState`:
 
 | `state` | Do |
 | --- | --- |
@@ -121,7 +128,8 @@ resume. A chat that does not exist is 404 without `afterMessageId` and `not_stor
 
 `POST /api/v1/chats/{chatId}/turns/{turnId}/stop`, no body, 204. It asks the server to stop; keep
 reading the stream, which ends with `abort` and `data-interrupted`. What was generated is saved and
-charged; a stopped image or video is not charged. A stop sent before the chat is saved is accepted.
+charged. A stopped image or video is free only when the stop lands before the model's provider has
+returned it; after that it is saved and charged. A stop sent before the chat is saved is accepted.
 Closing the connection does not stop a turn.
 
 ## Errors
@@ -142,10 +150,12 @@ Closing the connection does not stop a turn.
 | 405 | `method_not_allowed` | A bug in the client |
 | 409 | `turn_already_exists` | This `turnId` already runs or ran. Read `stream`, then messages |
 | 409 | `message_already_sent` | This `message.id` is stored. Read `stream`, then messages |
+| 409 | `message_not_last` | `regenerate` of an older question. Reload the messages |
 | 409 | `chat_mode_conflict` | Use a model of the chat's kind, or a new chat |
 | 429 | `too_many_requests` | Wait and try again |
 | 429 | `too_many_turns` | An earlier answer is still being written |
-| 500 | none | Read `stream`; if the state is `abandoned` or the message is stored without an answer, `regenerate` |
+| 500 | none | No answer is coming. See "After a 500" below |
+| 502, 504, or any body not in this envelope | | The server may still be working. Handle it as a lost answer |
 
 A refusal (4xx) means no model was called and nothing was charged.
 
@@ -153,10 +163,18 @@ A refusal (4xx) means no model was called and nothing was charged.
 top-up, send it with `regenerate` and a new `turnId`; `submit` would answer `message_already_sent`.
 
 **After 409** never send the same thing again on your own. Read `stream` with `afterMessageId`, then
-the chat's messages.
+the chat's messages. If `message_already_sent` is followed by `not_stored`, the id is taken in
+another chat: send the message under a new `message.id`.
 
-**After a lost answer to the POST** (no status at all): read `stream` with `afterMessageId`. Only
-`not_stored` allows `submit` again, with the same `message.id` and a new `turnId`.
+**After a lost answer to the POST** (no status at all, a 502, a 504, or any body that is not the
+envelope above): read `stream` with `afterMessageId`. `pending` means wait and ask again; never
+start a new turn at once. Only `not_stored` allows `submit` again, with the same `message.id` and a
+new `turnId`.
+
+**After a 500** in the envelope above the turn is over. Read `stream` with `afterMessageId`:
+`not_stored` allows `submit` again. Otherwise the message is stored, and the state may read
+`pending` for up to about 14 minutes although nothing runs. Do not wait for it: offer "retry",
+which sends `regenerate` with a new `turnId`.
 
 ## What protects from a double charge
 
@@ -164,7 +182,8 @@ the chat's messages.
   call, whatever its `turnId`.
 - A `turnId` runs once: it is claimed (Redis, 24 h) and given back only when the turn ended without
   a model call.
+- Two `regenerate` with different `turnId` are two paid answers. Block a double tap on "retry", make
+  a `turnId` per user action, and repeat a request whose answer was lost with the SAME `turnId`.
 - Left open: while Redis fails, claims are kept per server instance, so the same `regenerate` sent
   twice to two instances could run twice (`submit` stays protected). A server that dies mid-turn
   keeps the `turnId` taken: retry with a new one, after `abandoned`.
-- A `regenerate` with a new `turnId` is a new paid answer. Make a new one only on a user's action.

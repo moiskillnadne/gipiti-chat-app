@@ -69,7 +69,7 @@ export const turnErrorResponse = (
   context: TurnErrorContext
 ): Response => {
   if (error instanceof ORPCError) {
-    return errorResponse(toApiError(error));
+    return errorResponse(toApiError(error), context.requestId);
   }
 
   const refusal =
@@ -79,7 +79,7 @@ export const turnErrorResponse = (
       : null;
   if (!refusal) {
     console.error("[api:v1] chat request failed:", error, context);
-    return errorResponse(toApiError(error));
+    return errorResponse(toApiError(error), context.requestId);
   }
 
   const { code, status, message } = API_ERROR_BY_TYPE[refusal.type];
@@ -91,5 +91,8 @@ export const turnErrorResponse = (
       chatId: context.chatId,
     });
   }
-  return errorResponse(apiError(code, status, message, refusal.data));
+  return errorResponse(
+    apiError(code, status, message, refusal.data),
+    context.requestId
+  );
 };

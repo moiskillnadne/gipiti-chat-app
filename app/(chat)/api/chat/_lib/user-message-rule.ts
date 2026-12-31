@@ -13,7 +13,8 @@ import { TurnRefusal } from "./turn-refusal";
  * What a turn may do with the user message of its request:
  * - `insert_or_resend` (the website): store it; a stored id is a regenerate;
  * - `insert_only` (API v1 `submit`): the insert decides, a stored id is refused;
- * - `existing_only` (API v1 `regenerate`): it must be stored; nothing is created.
+ * - `existing_only` (API v1 `regenerate`): it must be the chat's last stored
+ *   question; nothing is created.
  */
 export type UserMessageRule =
   | "insert_or_resend"
@@ -77,15 +78,23 @@ export const storeSubmittedMessage = async ({
     : new TurnRefusal("conflict:chat", "turn_already_exists");
 };
 
-/** Throws 404 `message_not_found` unless the chat holds this user message. */
-export const assertStoredUserMessage = (
+/**
+ * Throws unless the message can be answered again: 404 `message_not_found`
+ * when the chat does not hold this user message, 409 `message_not_last` when a
+ * later question is stored (its answer would land after that one). The
+ * messages must be in creation order.
+ */
+export const assertAnswerableUserMessage = (
   storedMessages: { id: string; role: string }[],
   messageId: string
 ): void => {
-  const isHeld = storedMessages.some(
+  const index = storedMessages.findIndex(
     (stored) => stored.id === messageId && stored.role === "user"
   );
-  if (!isHeld) {
+  if (index === -1) {
     throw new TurnRefusal("not_found:chat", "message_not_found");
+  }
+  if (storedMessages.slice(index + 1).some((later) => later.role === "user")) {
+    throw new TurnRefusal("conflict:chat", "message_not_last");
   }
 };

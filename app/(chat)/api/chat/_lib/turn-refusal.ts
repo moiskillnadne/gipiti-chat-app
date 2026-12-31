@@ -4,6 +4,7 @@ import { ChatSDKError, type ErrorCode } from "@/lib/errors";
 export type TurnRefusalReason =
   | "chat_not_found"
   | "message_not_found"
+  | "message_not_last"
   | "message_already_sent"
   | "turn_already_exists"
   | "too_many_requests"

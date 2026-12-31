@@ -11,13 +11,14 @@ end
 return 0
 `;
 
-/** The two Upstash commands a claim needs. */
+/** The Upstash commands a claim needs. */
 export type RedisClaimClient = {
   set: (
     key: string,
     value: string,
     options: { nx: true; px: number }
   ) => Promise<unknown>;
+  get: (key: string) => Promise<unknown>;
   eval: (script: string, keys: string[], args: string[]) => Promise<unknown>;
 };
 
@@ -34,9 +35,15 @@ type ClaimBackend = {
 type TurnRef = { userId: string; chatId: string; turnId: string };
 
 const redisBackend = (client: RedisClaimClient): ClaimBackend => ({
-  take: async (key, token) =>
-    (await client.set(key, token, { nx: true, px: TURN_CLAIM_TTL_MS })) !==
-    null,
+  take: async (key, token) => {
+    const taken = await client.set(key, token, {
+      nx: true,
+      px: TURN_CLAIM_TTL_MS,
+    });
+    // The client repeats a request whose answer was lost: "taken" may be by
+    // this very call.
+    return taken !== null || (await client.get(key)) === token;
+  },
   release: async (key, token) => {
     await client.eval(RELEASE_CLAIM_SCRIPT, [key], [token]);
   },
@@ -113,16 +120,24 @@ export const createTurnClaims = ({
       return null;
     }
 
+    const releaseOn = async (backend: ClaimBackend): Promise<void> => {
+      try {
+        await backend.release(key, token);
+      } catch (error) {
+        console.error("[turn-claim] release failed", {
+          userId,
+          chatId,
+          error,
+        });
+      }
+    };
+
     return {
       release: async () => {
-        try {
-          await holder.release(key, token);
-        } catch (error) {
-          console.error("[turn-claim] release failed", {
-            userId,
-            chatId,
-            error,
-          });
+        await releaseOn(holder);
+        // A failed claim may still have reached Redis.
+        if (holder !== primary) {
+          await releaseOn(primary);
         }
       },
     };
