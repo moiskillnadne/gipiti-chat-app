@@ -468,6 +468,8 @@ export const vote = pgTable(
   (table) => {
     return {
       pk: primaryKey({ columns: [table.chatId, table.messageId] }),
+      // Serves the cascade from a deleted message.
+      messageIdIdx: index("vote_v2_message_id_idx").on(table.messageId),
     };
   }
 );
@@ -513,6 +515,7 @@ export const stream = pgTable(
       columns: [table.chatId],
       foreignColumns: [chat.id],
     }).onDelete("cascade"),
+    chatIdIdx: index("stream_chat_id_idx").on(table.chatId),
   })
 );
 
@@ -885,6 +888,13 @@ export const transaction = pgTable(
     apiKeyCreatedIdx: index("transaction_api_key_created_idx")
       .on(table.apiKeyId, table.createdAt)
       .where(sql`${table.apiKeyId} IS NOT NULL`),
+    // Serve `ON DELETE SET NULL` from a deleted chat or message.
+    chatIdIdx: index("transaction_chat_id_idx")
+      .on(table.chatId)
+      .where(sql`${table.chatId} IS NOT NULL`),
+    messageIdIdx: index("transaction_message_id_idx")
+      .on(table.messageId)
+      .where(sql`${table.messageId} IS NOT NULL`),
   })
 );
 
