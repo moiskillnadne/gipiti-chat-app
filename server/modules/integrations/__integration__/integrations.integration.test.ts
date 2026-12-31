@@ -466,7 +466,8 @@ const connectGmail = async (ownerId: string) => {
   const result = await finishConnection(
     ownerId,
     callback(await openConsent(ownerId)),
-    ENABLED_PROVIDERS
+    ENABLED_PROVIDERS,
+    "website"
   );
   const connection = await getConnectionOfUser(ownerId, "gmail");
   if (result.kind !== "connected" || !connection) {
@@ -614,19 +615,34 @@ describe("connecting a service", () => {
     const state = await openConsent(userId);
 
     expect(
-      await finishConnection(otherUserId, callback(state), ENABLED_PROVIDERS)
+      await finishConnection(
+        otherUserId,
+        callback(state),
+        ENABLED_PROVIDERS,
+        "website"
+      )
     ).toMatchObject({
       reason: "expired",
     });
     expect(await getConnectionOfUser(otherUserId, "gmail")).toBeNull();
 
     expect(
-      await finishConnection(userId, callback(state), ENABLED_PROVIDERS)
+      await finishConnection(
+        userId,
+        callback(state),
+        ENABLED_PROVIDERS,
+        "website"
+      )
     ).toMatchObject({
       kind: "connected",
     });
     expect(
-      await finishConnection(userId, callback(state), ENABLED_PROVIDERS)
+      await finishConnection(
+        userId,
+        callback(state),
+        ENABLED_PROVIDERS,
+        "website"
+      )
     ).toMatchObject({
       reason: "expired",
     });
@@ -639,7 +655,12 @@ describe("connecting a service", () => {
       .set({ expiresAt: new Date(Date.now() - 1) });
 
     expect(
-      await finishConnection(userId, callback(state), ENABLED_PROVIDERS)
+      await finishConnection(
+        userId,
+        callback(state),
+        ENABLED_PROVIDERS,
+        "website"
+      )
     ).toMatchObject({
       reason: "expired",
     });
@@ -652,7 +673,8 @@ describe("connecting a service", () => {
     const result = await finishConnection(
       userId,
       callback(await openConsent(userId)),
-      ENABLED_PROVIDERS
+      ENABLED_PROVIDERS,
+      "website"
     );
 
     expect(result).toMatchObject({ reason: "missing_permissions" });
@@ -692,7 +714,8 @@ describe("a takeover while a connection is in flight", () => {
     const result = await finishConnection(
       ownerId,
       callback(state),
-      ENABLED_PROVIDERS
+      ENABLED_PROVIDERS,
+      "website"
     );
 
     expect(result).toEqual({

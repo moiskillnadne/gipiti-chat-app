@@ -345,10 +345,11 @@ const resourceParam = ({
 
 /** Everything needed to send the user to the service's consent screen. */
 export const beginOAuthFlow = async (
-  provider: OAuthProvider
+  provider: OAuthProvider,
+  statePrefix = ""
 ): Promise<{ authorizationUrl: string; state: string; flow: OAuthFlow }> => {
   const { server, client } = await resolveClient(provider);
-  const state = randomToken();
+  const state = `${statePrefix}${randomToken()}`;
   const codeVerifier = randomToken();
   const isGoogle = provider.auth.kind === "google";
   const scopes = isGoogle

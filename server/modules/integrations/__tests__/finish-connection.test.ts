@@ -56,7 +56,8 @@ describe("finishConnection", () => {
     const result = await finishConnection(
       "user-1",
       { state: "abc", code: "code-1", error: null, issuer: null },
-      new Set(["linear"])
+      new Set(["linear"]),
+      "website"
     );
 
     // Assert
@@ -77,7 +78,8 @@ describe("finishConnection with an issuer that has a path", () => {
     finishConnection(
       "user-1",
       { state: "abc", code: "code-1", error: null, issuer: answeredIssuer },
-      new Set(["kaiten"])
+      new Set(["kaiten"]),
+      "website"
     );
 
   beforeEach(() => {
@@ -171,7 +173,8 @@ describe("finishConnection logs every failure once", () => {
     await finishConnection(
       "user-1",
       { ...callback, ...params },
-      new Set([enabled])
+      new Set([enabled]),
+      "website"
     );
     const lines = { warn: [...warn.mock.calls], error: [...error.mock.calls] };
     warn.mockRestore();
@@ -312,7 +315,8 @@ describe("finishConnection counts the service's failures", () => {
     finishConnection(
       "user-1",
       { state: "abc", code, error, issuer: null },
-      new Set(["kaiten"])
+      new Set(["kaiten"]),
+      "website"
     );
 
   beforeEach(() => {

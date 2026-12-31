@@ -22,10 +22,14 @@ export type StartConnectionResult =
   | { kind: "not_configured" }
   | { kind: "service_unavailable" };
 
-/** Prepares the consent screen of a service and remembers who was sent there. */
+/**
+ * Prepares the consent screen of a service and remembers who was sent there.
+ * `statePrefix` marks an attempt of the app (`toAppStatePrefix`).
+ */
 export const startConnection = async (
   userId: string,
-  providerId: IntegrationProviderId
+  providerId: IntegrationProviderId,
+  statePrefix?: string
 ): Promise<StartConnectionResult> => {
   const provider = getIntegrationProvider(providerId);
   // A service connected by a token has no consent screen.
@@ -34,7 +38,10 @@ export const startConnection = async (
   }
 
   try {
-    const { authorizationUrl, state, flow } = await beginOAuthFlow(provider);
+    const { authorizationUrl, state, flow } = await beginOAuthFlow(
+      provider,
+      statePrefix
+    );
     const stateHash = hashState(state);
     await insertOAuthState({
       stateHash,
