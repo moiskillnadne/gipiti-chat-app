@@ -9,6 +9,7 @@ import {
   extractUrlWithTavily,
   formatExtractedContentForLLM,
 } from "@/lib/search/tavily-client";
+import { watchSearchFailure } from "@/lib/search/watch-search-health";
 import { chargeUsageSafe } from "@/server/modules/billing/charge-usage-safe";
 import { isOutboundUrlAllowed } from "../outbound-url-policy";
 import { toLookupModelOutput } from "./lookup-model-output";
@@ -110,6 +111,7 @@ Do NOT use this tool for:
           throw error;
         }
         console.error("URL extraction error:", error);
+        watchSearchFailure({ error, userId: session.user.id });
         // Never the error's own text: it may be a database's or a library's.
         return { error: EXTRACT_FAILED, results: [] };
       } finally {

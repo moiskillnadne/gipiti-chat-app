@@ -118,6 +118,24 @@ export class SearchProviderError extends Error {
   }
 }
 
+export class SearchKeyMissingError extends Error {
+  constructor() {
+    super("TAVILY_API_KEY environment variable is not set");
+    this.name = "SearchKeyMissingError";
+  }
+}
+
+/** The provider was not reached, or its answer could not be read. */
+export class SearchTransportError extends Error {
+  kind: "network" | "unusable_answer";
+
+  constructor(kind: "network" | "unusable_answer", options?: ErrorOptions) {
+    super(`Search provider transport error: ${kind}`, options);
+    this.name = "SearchTransportError";
+    this.kind = kind;
+  }
+}
+
 export class SearchCacheError extends Error {
   constructor(message: string) {
     super(message);
