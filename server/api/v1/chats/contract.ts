@@ -71,9 +71,9 @@ export const chatsContract = {
       method: "PATCH",
       path: "/chats/{chatId}",
       spec: callerAccess("required"),
-      summary: "Move a chat to a project",
+      summary: "Rename a chat, or move it to a project",
       description:
-        "Puts the chat into the project `projectId`, or takes it out with `null`; the next message uses it. Moving it where it already is changes nothing. 409 `project_archived` for an archived project. 404 when there is no such chat or project, which is also the answer for one of another account.",
+        "Takes `projectId`, `title` or both; both are changed together or not at all. `projectId` puts the chat into that project, or takes it out with `null`; the next message uses it. Moving it where it already is changes nothing. 409 `project_archived` for an archived project. 404 when there is no such chat or project, which is also the answer for one of another account.",
       tags: CHATS_TAGS,
     })
     .input(updateChatInputSchema)

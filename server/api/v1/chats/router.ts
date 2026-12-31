@@ -72,6 +72,7 @@ export const chatsRouter = {
         userId: context.principal.userId,
         chatId: input.chatId,
         projectId: input.projectId,
+        title: input.title,
       });
 
       switch (result.status) {

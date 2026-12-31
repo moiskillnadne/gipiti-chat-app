@@ -2965,6 +2965,17 @@
                             ],
                             "description": "When the chat was last active, kept only for a chat of a project: `null` otherwise. ISO 8601, UTC."
                           },
+                          "modelId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The model the chat is bound to: its next turn runs on it. `null` when the next turn takes the model it names (nothing recorded yet, or the chat's model is retired)."
+                          },
                           "projectId": {
                             "anyOf": [
                               {
@@ -3272,6 +3283,17 @@
                       ],
                       "description": "When the chat was last active, kept only for a chat of a project: `null` otherwise. ISO 8601, UTC."
                     },
+                    "modelId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The model the chat is bound to: its next turn runs on it. `null` when the next turn takes the model it names (nothing recorded yet, or the chat's model is retired)."
+                    },
                     "projectId": {
                       "anyOf": [
                         {
@@ -3379,7 +3401,7 @@
         ]
       },
       "patch": {
-        "description": "Puts the chat into the project `projectId`, or takes it out with `null`; the next message uses it. Moving it where it already is changes nothing. 409 `project_archived` for an archived project. 404 when there is no such chat or project, which is also the answer for one of another account.",
+        "description": "Takes `projectId`, `title` or both; both are changed together or not at all. `projectId` puts the chat into that project, or takes it out with `null`; the next message uses it. Moving it where it already is changes nothing. 409 `project_archived` for an archived project. 404 when there is no such chat or project, which is also the answer for one of another account.",
         "operationId": "chats.update",
         "parameters": [
           {
@@ -3407,17 +3429,20 @@
                         "type": "null"
                       }
                     ],
-                    "description": "The project to move the chat to, or `null` to take it out of its project."
+                    "description": "The project to move the chat to, or `null` to take it out of its project. Left out: the chat stays where it is."
+                  },
+                  "title": {
+                    "description": "The new title of the chat.",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
                   }
                 },
-                "required": [
-                  "projectId"
-                ],
                 "type": "object"
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
           "200": {
@@ -3443,6 +3468,17 @@
                         }
                       ],
                       "description": "When the chat was last active, kept only for a chat of a project: `null` otherwise. ISO 8601, UTC."
+                    },
+                    "modelId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The model the chat is bound to: its next turn runs on it. `null` when the next turn takes the model it names (nothing recorded yet, or the chat's model is retired)."
                     },
                     "projectId": {
                       "anyOf": [
@@ -3611,7 +3647,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Move a chat to a project",
+        "summary": "Rename a chat, or move it to a project",
         "tags": [
           "chats"
         ]
@@ -15119,6 +15155,17 @@
                               }
                             ],
                             "description": "When the chat was last active, kept only for a chat of a project: `null` otherwise. ISO 8601, UTC."
+                          },
+                          "modelId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The model the chat is bound to: its next turn runs on it. `null` when the next turn takes the model it names (nothing recorded yet, or the chat's model is retired)."
                           },
                           "projectId": {
                             "anyOf": [
