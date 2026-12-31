@@ -14,8 +14,8 @@ import {
 } from "./classify-search-failure";
 
 /**
- * Tells the owner when web search stops working: at once when the provider
- * refuses our account, after several failures when it only does not answer.
+ * Tells the owner when web search stops working: at once when
+ * AI Gateway refuses us, after several failures when a lookup only fails.
  * Everything runs in the background: the tool's answer is never delayed or
  * changed.
  */
@@ -37,16 +37,16 @@ const NOBODY_CAN_SEARCH =
   "Поиск и чтение страниц в чате не работают ни у кого. За неудачные запросы деньги с пользователей не списываются.";
 
 const toRefusedAlert = (code: RefusedCode): OpsAlert => {
-  const isLimit = code === 432 || code === 433;
+  const isMoney = code === 402;
 
   return {
     key: "search-account-refused",
-    title: isLimit
-      ? "Поиск в чате не работает: кончился лимит Tavily"
-      : "Поиск в чате не работает: Tavily не принимает ключ",
-    message: isLimit
-      ? `${NOBODY_CAN_SEARCH} Поднимите лимит или тариф: https://app.tavily.com/billing`
-      : `${NOBODY_CAN_SEARCH} Проверьте ключ TAVILY_API_KEY в Vercel.`,
+    title: isMoney
+      ? "Поиск в чате не работает: AI Gateway отказывает из-за баланса"
+      : "Поиск в чате не работает: AI Gateway не принимает наш доступ",
+    message: isMoney
+      ? `${NOBODY_CAN_SEARCH} Пополните баланс AI Gateway в Vercel. Если там задан лимит расходов, проверьте и его.`
+      : `${NOBODY_CAN_SEARCH} Проверьте доступ к AI Gateway в Vercel.`,
     details: { code },
     dedupeId: String(code),
     dedupeSeconds: ALERT_QUIET_SECONDS,
@@ -60,7 +60,7 @@ const toUnavailableAlert = (
   key: "search-unavailable",
   title: "Поиск в чате часто не отвечает",
   message:
-    "Вероятно, сбой на стороне Tavily. За неудачные запросы деньги с пользователей не списываются. Посмотрите логи Vercel по «Web search error» и «URL extraction error».",
+    "Поиск идёт через AI Gateway (Exa), вероятно, сбой там. За неудачные запросы деньги с пользователей не списываются. Посмотрите логи Vercel по «Web search error» и «URL extraction error».",
   details: {
     count,
     windowMinutes: SEARCH_FAILURE_WINDOW_SECONDS / 60,
@@ -96,13 +96,15 @@ const countAndAlert = async (
 export const watchSearchFailure = ({
   error,
   userId,
+  isPageRead = false,
 }: {
   error: unknown;
   /** Only tells users apart in the count; it never gets into an alert. */
   userId: string;
+  isPageRead?: boolean;
 }): void => {
   try {
-    const failure = classifySearchFailure(error);
+    const failure = classifySearchFailure(error, { isPageRead });
     if (!failure) {
       return;
     }

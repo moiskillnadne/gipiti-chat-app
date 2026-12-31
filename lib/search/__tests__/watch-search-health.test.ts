@@ -20,22 +20,26 @@ vi.mock("@/server/modules/alerts/send-ops-alert", () => ({
 /** The counters live in module state: a fresh module per test. */
 const load = async () => {
   vi.resetModules();
-  const [watcher, types] = await Promise.all([
+  const [watcher, gateway, lookups] = await Promise.all([
     import("@/lib/search/watch-search-health"),
     // The classifier tells errors by class: take those of the fresh modules.
-    import("@/lib/search/search-types"),
+    import("@ai-sdk/gateway"),
+    import("@/server/integrations/web-search/lookup-error"),
   ]);
+  const toError = (status: number) =>
+    new gateway.GatewayInternalServerError({
+      message: "failed",
+      statusCode: status,
+    });
   return {
     ...watcher,
     failWith: (status: number, userId = "user-1") =>
+      watcher.watchSearchFailure({ error: toError(status), userId }),
+    failTool: (isPageRead: boolean, userId = "user-1") =>
       watcher.watchSearchFailure({
-        error: new types.SearchProviderError(status, "Tavily"),
+        error: new lookups.LookupError("tool_error"),
         userId,
-      }),
-    missingKey: () =>
-      watcher.watchSearchFailure({
-        error: new types.SearchKeyMissingError(),
-        userId: "user-1",
+        isPageRead,
       }),
   };
 };
@@ -58,9 +62,9 @@ afterEach(() => {
 
 describe("a refused account", () => {
   it.each([
-    [432, "кончился лимит", "https://app.tavily.com/billing"],
-    [433, "кончился лимит", "https://app.tavily.com/billing"],
-    [401, "не принимает ключ", "TAVILY_API_KEY"],
+    [402, "из-за баланса", "Пополните баланс AI Gateway в Vercel"],
+    [401, "не принимает наш доступ", "Проверьте доступ к AI Gateway"],
+    [403, "не принимает наш доступ", "Проверьте доступ к AI Gateway"],
   ])("alerts at the first %i", async (status, title, advice) => {
     const { failWith } = await load();
 
@@ -74,20 +78,6 @@ describe("a refused account", () => {
       dedupeId: String(status),
       dedupeSeconds: 21_600,
     });
-  });
-
-  it("alerts for a missing key", async () => {
-    const { missingKey } = await load();
-
-    missingKey();
-
-    expect(mocks.scheduleOpsAlert).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        dedupeId: "no_key",
-        details: { code: "no_key" },
-        message: expect.stringContaining("TAVILY_API_KEY"),
-      })
-    );
   });
 });
 
@@ -113,10 +103,10 @@ describe("an unavailable search", () => {
     });
   });
 
-  it("does not alert at one 403", async () => {
+  it("does not alert at one 400", async () => {
     const { failWith } = await load();
 
-    failWith(403);
+    failWith(400);
     await settle();
 
     expect(mocks.scheduleOpsAlert).not.toHaveBeenCalled();
@@ -157,12 +147,20 @@ describe("an unavailable search", () => {
 });
 
 describe("watchSearchFailure", () => {
+  it("counts a tool error of a search", async () => {
+    const { failTool } = await load();
+
+    failTool(false);
+
+    expect(mocks.waitUntil).toHaveBeenCalledOnce();
+  });
+
   it("never reports an ignored failure", async () => {
-    const { failWith, watchSearchFailure } = await load();
+    const { failWith, failTool, watchSearchFailure } = await load();
 
     for (let index = 0; index < 10; index++) {
-      failWith(400, `user-${index}`);
       failWith(422, `user-${index}`);
+      failTool(true, `user-${index}`);
       watchSearchFailure({
         error: new Error("Search query must be at least 3 characters"),
         userId: `user-${index}`,
@@ -176,7 +174,7 @@ describe("watchSearchFailure", () => {
   it("puts nothing personal into an alert", async () => {
     const { failWith } = await load();
 
-    failWith(432, "person@example.com");
+    failWith(402, "person@example.com");
     for (let index = 0; index < 5; index++) {
       failWith(500, `person-${index}@example.com`);
     }
@@ -197,10 +195,10 @@ describe("watchSearchFailure", () => {
     mocks.waitUntil.mockImplementation(() => {
       throw new Error("no request scope");
     });
-    const { failWith, missingKey } = await load();
+    const { failWith } = await load();
 
     expect(() => {
-      missingKey();
+      failWith(401);
       failWith(500);
     }).not.toThrow();
     expect(console.warn).toHaveBeenCalledTimes(2);

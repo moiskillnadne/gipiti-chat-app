@@ -7661,7 +7661,7 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "The model of a usage debit. Usually an id from `GET /models`; a web search or page extraction debit carries `tavily-search` or `tavily-extract`."
+                            "description": "The model of a usage debit. Usually an id from `GET /models`; a web search or page extraction debit carries `web-search` or `page-read` (`tavily-search` or `tavily-extract` on older rows)."
                           },
                           "modelName": {
                             "anyOf": [
