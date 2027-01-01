@@ -7,6 +7,7 @@ import { hashToken } from "@/server/modules/auth/reset-token";
 
 const mocks = vi.hoisted(() => ({
   isExternalSignInAvailable: vi.fn(),
+  isAppSignInAvailable: vi.fn(),
   spendState: vi.fn(),
   saveServiceProfile: vi.fn(),
   fetchProfile: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock("@/server/modules/auth/external/link-service", () => ({
 
 vi.mock("@/server/modules/auth/external/configuration", () => ({
   isExternalSignInAvailable: mocks.isExternalSignInAvailable,
+  isAppSignInAvailable: mocks.isAppSignInAvailable,
   getServiceCredentials: () => ({ clientId: "client" }),
   getSignInRedirectUri: () => "https://gipiti.ru/api/sign-in/vk/callback",
 }));
@@ -239,4 +241,31 @@ describe("finishCallback, where a refused visitor was going", () => {
 
     expect(result).toMatchObject({ status: "failed", returnTo: null });
   });
+});
+
+describe("finishCallback of the app's attempt", () => {
+  it.each([
+    ["android", "https://gipiti.ru/app/sign-in"],
+    ["ios", "gipiti://sign-in"],
+  ])(
+    "asks the flag of the %s attempt and ends in the app when it is off",
+    async (platform, appRedirect) => {
+      mocks.spendState.mockResolvedValue({
+        id: "attempt-1",
+        purpose: "sign_in",
+        appRedirect,
+        appChallenge: "c".repeat(43),
+        returnTo: `app:${platform}`,
+      });
+      mocks.isAppSignInAvailable.mockResolvedValue(false);
+
+      const result = await finishCallback(input);
+
+      expect(mocks.isAppSignInAvailable).toHaveBeenCalledExactlyOnceWith(
+        platform
+      );
+      expect(result).toMatchObject({ code: "unavailable", appRedirect });
+      expect(mocks.fetchProfile).not.toHaveBeenCalled();
+    }
+  );
 });

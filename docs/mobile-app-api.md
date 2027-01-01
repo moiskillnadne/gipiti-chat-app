@@ -25,7 +25,12 @@ The base URL is the site's address plus `/api/v1` (`https://gipiti.ru/api/v1`).
    links to the offer and the privacy policy, the read front (see "Files").
 2. Sign in: `POST /auth/login`, or `POST /auth/register`. Yandex ID and VK ID go through the
    phone's browser and `POST /auth/external/exchange`; offer them only when
-   `features.signInServices` of `/config` names them. When `features.referralCodes` is true, the
+   `features.signInServices` of `/config` names them. It is filled by the `X-Client-Platform`
+   header of that request (without it, or with an unknown value, it is empty). The address the
+   browser returns to (`app_redirect`) is `https://gipiti.ru/app/sign-in` for Android and
+   `gipiti://sign-in` for iOS; no other value is taken. An Android app gets its address through an
+   `intent://` link to its package (a page with a button; straight from the service, Chrome is redirected), never by
+   a request to it, so it must handle that deep link however it arrives. When `features.referralCodes` is true, the
    sign-up form may offer a field for an invitation code (see "Invitation code").
 3. A new account, whichever way it was made, gets its welcome money when the email is confirmed.
    If `emailVerified` of `GET /me` is false, offer it: `POST /auth/email-verification/send`, then

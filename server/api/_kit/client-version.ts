@@ -21,6 +21,13 @@ export type ClientTooOldData = {
 const isClientPlatform = (value: string | null): value is ClientPlatform =>
   value === "ios" || value === "android";
 
+/** The platform an app says it is; null for the website and unknown values. */
+export const readClientPlatform = (headers: Headers): ClientPlatform | null => {
+  const platform = headers.get(CLIENT_PLATFORM_HEADER);
+
+  return isClientPlatform(platform) ? platform : null;
+};
+
 /** Number by number, so 1.10 is newer than 1.9; a missing number is 0. */
 export const isVersionOlder = (
   version: readonly number[],
@@ -44,9 +51,9 @@ export const isVersionOlder = (
  * version at or above it.
  */
 const findOutdatedClient = (headers: Headers): ClientTooOldData | null => {
-  const platform = headers.get(CLIENT_PLATFORM_HEADER);
+  const platform = readClientPlatform(headers);
   const version = parseClientVersion(headers.get(CLIENT_VERSION_HEADER) ?? "");
-  if (!(isClientPlatform(platform) && version)) {
+  if (!(platform && version)) {
     return null;
   }
 

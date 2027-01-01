@@ -1,6 +1,5 @@
 import {
   type AppSignInError,
-  buildAppReturnUrl,
   isAppSignInError,
   readAppAttempt,
 } from "@/server/modules/auth/external/app-sign-in";
@@ -14,6 +13,9 @@ import { hashToken } from "@/server/modules/auth/reset-token";
 const SEPARATOR = ".";
 
 export type AppReturn = { code: string } | { error: AppSignInError };
+
+/** A result and the address the app of the attempt named. */
+export type AppReturnTarget = { redirect: string; result: AppReturn };
 
 /** The value of the cookie that carries the result to the route. */
 export const serializeAppReturn = (result: AppReturn): string =>
@@ -83,18 +85,21 @@ export const findAppSignInOfBrowser = async (
 };
 
 /**
- * The app's address of the trip a returned `state` belongs to. Never by the
- * browser cookie: a later trip replaces it, and a stray return of a website's
- * trip must not end in the app.
+ * For a return that was refused: the app's address of the trip its `state`
+ * belongs to, and that `state` is spent. Never by the browser cookie: a later
+ * trip replaces it, and a stray return of a website's trip must not end in the
+ * app, nor be spent.
  */
-export const findAppRedirectOfState = async (
+export const endStrayAppTrip = async (
   state: string | null
 ): Promise<string | null> => {
   if (!isSecretShaped(state)) {
     return null;
   }
-  const { findAppAttemptByState } = await loadQueries();
-  const attempt = await findAppAttemptByState(hashToken(state));
+  const { findAppAttemptByState, spendAppState } = await loadQueries();
+  const stateHash = hashToken(state);
+  await spendAppState(stateHash, new Date());
+  const attempt = await findAppAttemptByState(stateHash);
 
   return (attempt && readAppAttempt(attempt)?.redirect) ?? null;
 };
@@ -106,19 +111,19 @@ export const findAppRedirectOfState = async (
 const resolveGone = async (
   browserSecret: string | undefined,
   found: AppSignInOfBrowser
-): Promise<string | null> => {
+): Promise<AppReturnTarget | null> => {
   const { findStepAttempt } = await import(
     "@/server/modules/auth/external/sign-in-step"
   );
 
   return (await findStepAttempt(browserSecret))
     ? null
-    : buildAppReturnUrl(found.redirect, { error: found.goneError });
+    : { redirect: found.redirect, result: { error: found.goneError } };
 };
 
 /**
- * The app's address for this browser, only when its attempt is the app's and,
- * for a code, the code is that attempt's own.
+ * What the app of this browser's attempt is told: only when the attempt is the
+ * app's and, for a code, the code is that attempt's own.
  */
 export const resolveAppReturn = async ({
   browserSecret,
@@ -126,7 +131,7 @@ export const resolveAppReturn = async ({
 }: {
   browserSecret: string | undefined;
   value: string | undefined;
-}): Promise<string | null> => {
+}): Promise<AppReturnTarget | null> => {
   const found = await findAppSignInOfBrowser(browserSecret);
   if (!found) {
     return null;
@@ -136,12 +141,12 @@ export const resolveAppReturn = async ({
   }
   const [kind, payload = ""] = value.split(SEPARATOR);
   if (kind === "error" && isAppSignInError(payload)) {
-    return buildAppReturnUrl(found.redirect, { error: payload });
+    return { redirect: found.redirect, result: { error: payload } };
   }
 
   return kind === "code" &&
     isSecretShaped(payload) &&
     hashToken(payload) === found.ticketHash
-    ? buildAppReturnUrl(found.redirect, { code: payload })
+    ? { redirect: found.redirect, result: { code: payload } }
     : null;
 };

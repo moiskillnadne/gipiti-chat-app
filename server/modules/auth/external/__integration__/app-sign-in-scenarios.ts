@@ -29,12 +29,36 @@ export const yandex = { params: Promise.resolve({ provider: "yandex" }) };
 export const service = { id: "", email: null as string | null };
 export const letters: string[] = [];
 
-/** The override cookie with the app's flag off; the service stays on. */
-export const appFlagOffCookie = async (): Promise<string> =>
+/** The override cookie with these app flags; the service stays on. */
+export const appFlagsCookie = async ({
+  isAndroidOn,
+  isIosOn,
+}: {
+  isAndroidOn: boolean;
+  isIosOn: boolean;
+}): Promise<string> =>
   await encryptOverrides(
-    { isYandexSignInEnabled: true, isAppExternalSignInEnabled: false },
+    {
+      isYandexSignInEnabled: true,
+      isAppExternalSignInEnabled: isAndroidOn,
+      isIosAppExternalSignInEnabled: isIosOn,
+    },
     FLAGS_SECRET
   );
+
+/** The override cookie with the service off and the app's flags on. */
+export const serviceOffCookie = async (): Promise<string> =>
+  await encryptOverrides(
+    {
+      isYandexSignInEnabled: false,
+      isAppExternalSignInEnabled: true,
+      isIosAppExternalSignInEnabled: true,
+    },
+    FLAGS_SECRET
+  );
+
+export const appFlagOffCookie = async (): Promise<string> =>
+  await appFlagsCookie({ isAndroidOn: false, isIosOn: false });
 
 export const setUpYandex = async (): Promise<void> => {
   await seedCurrency();
@@ -45,10 +69,10 @@ export const setUpYandex = async (): Promise<void> => {
     "INTEGRATIONS_ENCRYPTION_KEY",
     Buffer.alloc(32, 1).toString("base64")
   );
-  flagCookie.value = await encryptOverrides(
-    { isYandexSignInEnabled: true, isAppExternalSignInEnabled: true },
-    FLAGS_SECRET
-  );
+  flagCookie.value = await appFlagsCookie({
+    isAndroidOn: true,
+    isIosOn: true,
+  });
 };
 
 export const stubOutside = (): void => {
@@ -75,9 +99,14 @@ export const stubOutside = (): void => {
   });
 };
 
-export const get = (path: string, cookies: Record<string, string> = {}) =>
+export const get = (
+  path: string,
+  cookies: Record<string, string> = {},
+  headers: Record<string, string> = {}
+) =>
   new NextRequest(`${ORIGIN}${path}`, {
     headers: {
+      ...headers,
       cookie: Object.entries(cookies)
         .map(([name, value]) => `${name}=${value}`)
         .join("; "),
@@ -110,7 +139,8 @@ export const startPath = (
 export const walk = async (
   email: string | null,
   id = randomUUID(),
-  toStartPath: (verifier: string) => string = startPath
+  toStartPath: (verifier: string) => string = startPath,
+  browserHeaders: Record<string, string> = {}
 ) => {
   stubOutside();
   Object.assign(service, { id, email });
@@ -119,9 +149,11 @@ export const walk = async (
   const browser = cookieOf(started, BROWSER_COOKIE_NAME);
   const state = locationOf(started).searchParams.get("state") ?? "";
   const returned = await callback(
-    get(`/api/sign-in/yandex/callback?state=${state}&code=c`, {
-      [BROWSER_COOKIE_NAME]: browser,
-    }),
+    get(
+      `/api/sign-in/yandex/callback?state=${state}&code=c`,
+      { [BROWSER_COOKIE_NAME]: browser },
+      browserHeaders
+    ),
     yandex
   );
 

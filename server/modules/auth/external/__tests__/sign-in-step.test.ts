@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   findOpenSignInByBrowser: vi.fn(),
   getUserByEmail: vi.fn(),
   isExternalSignInAvailable: vi.fn(),
+  isAppSignInAvailable: vi.fn(),
 }));
 
 vi.mock("@/server/modules/auth/external/queries/sign-in-attempts", () => ({
@@ -16,6 +17,7 @@ vi.mock("@/server/modules/users/queries/get-by-email", () => ({
 }));
 vi.mock("@/server/modules/auth/external/configuration", () => ({
   isExternalSignInAvailable: mocks.isExternalSignInAvailable,
+  isAppSignInAvailable: mocks.isAppSignInAvailable,
 }));
 vi.mock("@/server/modules/auth/external/sign-in-code", () => ({
   secondsUntilNextCode: () => 0,
@@ -96,5 +98,34 @@ describe("loadSignInStep", () => {
 
     mocks.isExternalSignInAvailable.mockResolvedValue(false);
     expect(await loadSignInStep(BROWSER)).toEqual({ status: "none" });
+  });
+});
+
+describe("loadSignInStep of the app's attempt", () => {
+  const appChallenge = "c".repeat(43);
+
+  it.each([
+    ["android", "https://gipiti.ru/app/sign-in"],
+    ["ios", "gipiti://sign-in"],
+  ])("asks the flag of the %s attempt", async (platform, appRedirect) => {
+    attemptWith({ appRedirect, appChallenge, returnTo: `app:${platform}` });
+    mocks.isAppSignInAvailable.mockResolvedValue(false);
+
+    expect(await loadSignInStep(BROWSER)).toEqual({ status: "none" });
+    expect(mocks.isAppSignInAvailable).toHaveBeenCalledExactlyOnceWith(
+      platform
+    );
+  });
+
+  it("asks with no platform for a pair that is no longer allowed", async () => {
+    attemptWith({
+      appRedirect: "gipiti://sign-in",
+      appChallenge,
+      returnTo: "app:android",
+    });
+    mocks.isAppSignInAvailable.mockResolvedValue(false);
+
+    expect(await loadSignInStep(BROWSER)).toEqual({ status: "none" });
+    expect(mocks.isAppSignInAvailable).toHaveBeenCalledExactlyOnceWith(null);
   });
 });

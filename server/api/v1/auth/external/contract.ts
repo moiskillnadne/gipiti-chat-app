@@ -24,7 +24,7 @@ export const externalSignInContract = {
       spec: callerAccess("none"),
       summary: "Finish a sign-in with Yandex ID or VK ID",
       description: [
-        "The app opens the phone's browser at `/api/sign-in/{yandex|vk}/start?purpose=app&app_redirect=gipiti://sign-in&app_challenge=...&platform=ios|android`, where `app_challenge` is the PKCE S256 challenge (43 base64url characters) of a verifier it keeps. The browser comes back to `gipiti://sign-in?code=...`, or `?error=cancelled|unavailable|expired|rate_limited`.",
+        "The app opens the phone's browser at `/api/sign-in/{yandex|vk}/start?purpose=app&app_redirect=...&app_challenge=...&platform=ios|android`, where `app_redirect` is `https://gipiti.ru/app/sign-in` for Android and `gipiti://sign-in` for iOS (no other value is taken) and `app_challenge` is the PKCE S256 challenge (43 base64url characters) of a verifier it keeps. The app is handed `<app_redirect>?code=...`, or `?error=cancelled|unavailable|expired|rate_limited`; for Android through an `intent://` link to its package, so that no request goes to that address.",
         "",
         "Exchanges that code with the verifier for the same answer as `POST /auth/login`. The code lives 2 minutes and one try spends it. Every bad code is 401 `invalid_code`: start again. No credentials are needed to call it.",
       ].join("\n"),

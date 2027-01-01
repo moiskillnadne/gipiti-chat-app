@@ -49,7 +49,19 @@ const CONTENT_SECURITY_POLICY = [
 
 type ResponseHeader = { key: string; value: string };
 
-type HeaderRule = { source: string; headers: ResponseHeader[] };
+type HeaderRule = {
+  source: string;
+  has?: { type: "query"; key: string; value: string }[];
+  headers: ResponseHeader[];
+};
+
+const SIGN_IN_PAGE_HEADER_LIST: ResponseHeader[] = [
+  { key: "Referrer-Policy", value: "no-referrer" },
+  {
+    key: "Content-Security-Policy",
+    value: SIGN_IN_PAGE_CONTENT_SECURITY_POLICY,
+  },
+];
 
 /**
  * The Blob read front hands on files of the store, which sends its own, stricter
@@ -73,17 +85,23 @@ export const SECURITY_HEADER_RULES: HeaderRule[] = [
   // first one would otherwise replace what the routes themselves set.
   {
     source: SIGN_IN_PAGE_PATH,
-    headers: [
-      { key: "Referrer-Policy", value: "no-referrer" },
-      {
-        key: "Content-Security-Policy",
-        value: SIGN_IN_PAGE_CONTENT_SECURITY_POLICY,
-      },
-    ],
+    headers: SIGN_IN_PAGE_HEADER_LIST,
   },
   {
     source: "/api/sign-in/:provider/:step(start|callback)",
     headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+  },
+  // The app's trip may answer these with the page of `/app/sign-in`. The
+  // website's sign-in only redirects from them, and a redirect has no document
+  // for a policy to act on; its start is told apart by the query.
+  {
+    source: "/api/sign-in/:provider/callback",
+    headers: SIGN_IN_PAGE_HEADER_LIST,
+  },
+  {
+    source: "/api/sign-in/:provider/start",
+    has: [{ type: "query", key: "purpose", value: "app" }],
+    headers: SIGN_IN_PAGE_HEADER_LIST,
   },
   {
     source: "/api/integrations/callback",

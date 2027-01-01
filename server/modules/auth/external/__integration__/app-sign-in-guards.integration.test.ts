@@ -17,6 +17,7 @@ import {
 import { GET as callback } from "@/app/api/sign-in/[provider]/callback/route";
 import { GET as start } from "@/app/api/sign-in/[provider]/start/route";
 import { GET as appReturn } from "@/app/api/sign-in/app-return/callback/route";
+import { ANDROID_SIGN_IN_URL } from "@/lib/app-links/android-app";
 import { db } from "@/server/db/connection";
 import { signInAttempt } from "@/server/db/schema";
 import { BROWSER_COOKIE_NAME } from "@/server/modules/auth/external/browser-cookie";
@@ -26,6 +27,7 @@ import { hashToken } from "@/server/modules/auth/reset-token";
 import { closeDatabaseConnection } from "@/tests/integration/helpers";
 import {
   appFlagOffCookie,
+  appFlagsCookie,
   codeOf,
   cookieOf,
   DEADLINE_MS,
@@ -110,6 +112,29 @@ describe("the flag of the app's sign-in", () => {
     expect(whereTo(trip.response)).toBe("app?error=unavailable");
     expect(trip.response.headers.getSetCookie()).toEqual([]);
   });
+
+  it.each([
+    ["ios", "gipiti://sign-in", { isAndroidOn: true, isIosOn: false }],
+    ["android", ANDROID_SIGN_IN_URL, { isAndroidOn: false, isIosOn: true }],
+  ])(
+    "of the other platform does not open a trip of %s",
+    async (platform, redirect, flags) => {
+      flagCookie.value = await appFlagsCookie(flags);
+
+      const response = await start(
+        get(startPath(createSecret(), redirect, platform)),
+        yandex
+      );
+
+      // Android is told by the page with the button, iOS by its scheme.
+      const told =
+        platform === "android"
+          ? await response.text()
+          : response.headers.get("location");
+      expect(told).toContain("?error=unavailable");
+      expect(response.headers.getSetCookie()).toEqual([]);
+    }
+  );
 
   it("is asked again at the return, and leaves the website alone", async () => {
     stubOutside();

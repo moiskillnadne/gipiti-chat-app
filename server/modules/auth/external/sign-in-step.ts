@@ -1,5 +1,8 @@
 import type { SignInAttempt } from "@/server/db/schema";
-import { isAppAttempt } from "@/server/modules/auth/external/app-sign-in";
+import {
+  isAppAttempt,
+  readAppAttempt,
+} from "@/server/modules/auth/external/app-sign-in";
 import {
   MAX_CODE_CHECKS,
   MAX_CODES_PER_ATTEMPT,
@@ -34,7 +37,11 @@ export const findStepAttempt = async (
   if (!attempt?.provider) {
     return null;
   }
-  if (isAppAttempt(attempt) && !(await isAppSignInAvailable())) {
+  // An attempt of the app that cannot be read has no platform: it is off.
+  if (
+    isAppAttempt(attempt) &&
+    !(await isAppSignInAvailable(readAppAttempt(attempt)?.platform ?? null))
+  ) {
     return null;
   }
 

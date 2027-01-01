@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const flags = vi.hoisted(() => ({
+  isAppExternalSignInEnabled: vi.fn(),
+  isIosAppExternalSignInEnabled: vi.fn(),
   isYandexSignInEnabled: vi.fn(),
   isVkSignInEnabled: vi.fn(),
 }));
@@ -68,4 +70,37 @@ describe("getAvailableExternalProviders", () => {
 
     expect(await getAvailableExternalProviders()).toEqual([]);
   });
+});
+
+describe("isAppSignInAvailable", () => {
+  it.each([
+    { isAndroidOn: false, isIosOn: false },
+    { isAndroidOn: true, isIosOn: false },
+    { isAndroidOn: false, isIosOn: true },
+    { isAndroidOn: true, isIosOn: true },
+  ])(
+    "asks each platform its own flag: android $isAndroidOn, ios $isIosOn",
+    async ({ isAndroidOn, isIosOn }) => {
+      flags.isAppExternalSignInEnabled.mockResolvedValue(isAndroidOn);
+      flags.isIosAppExternalSignInEnabled.mockResolvedValue(isIosOn);
+      const { isAppSignInAvailable } = await load();
+
+      expect(await isAppSignInAvailable("android")).toBe(isAndroidOn);
+      expect(await isAppSignInAvailable("ios")).toBe(isIosOn);
+      expect(await isAppSignInAvailable(null)).toBe(false);
+    }
+  );
+
+  it.each([
+    ["android", "isAppExternalSignInEnabled"],
+    ["ios", "isIosAppExternalSignInEnabled"],
+  ] as const)(
+    "is off for %s when its flag cannot be read",
+    async (platform, key) => {
+      flags[key].mockRejectedValue(new Error("flags are down"));
+      const { isAppSignInAvailable } = await load();
+
+      expect(await isAppSignInAvailable(platform)).toBe(false);
+    }
+  );
 });

@@ -1,6 +1,7 @@
 import { withAppRelease } from "@/lib/app-release/client-settings";
 import { getAppRelease } from "@/lib/app-release/get-app-release";
 import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
+import { readClientPlatform } from "@/server/api/_kit/client-version";
 import { toConfigDto } from "@/server/api/v1/_mappers/config";
 import { v1 } from "@/server/api/v1/implementer";
 import { readClientReleaseSettings } from "@/server/env";
@@ -33,7 +34,8 @@ export const configRouter = {
       isReferralProgramEnabled.run({ identify: {} }),
       getMinorUnits(DEFAULT_CURRENCY_CODE),
       getAvailableExternalProviders(),
-      isAppSignInAvailable(),
+      // The header only decides what is shown: it opens nothing.
+      isAppSignInAvailable(readClientPlatform(context.request.headers)),
       // With no release there is nothing to ask the flag about.
       release ? isAppPageOnForEveryone() : false,
     ]);

@@ -6,15 +6,17 @@ import type { SignupPlatform } from "@/server/modules/users/signup-platform";
 // Sign-in started by the mobile app: what it may ask for, how the attempt
 // remembers it and where its browser is sent back.
 
-type AppPlatform = Extract<SignupPlatform, "ios" | "android">;
+export type AppPlatform = Extract<SignupPlatform, "ios" | "android">;
 
 /**
- * The only addresses a browser is sent to, by platform; compared whole, never
- * by prefix. The https one opens only in the app signed with our key.
+ * The only address an app may name, by platform; compared whole, never by
+ * prefix. Android names the verified https link, but its result is handed over
+ * as `intent://` (`app-return-answer.ts`). iOS has only the custom scheme,
+ * which any app can claim, so its flag stays off (`configuration.ts`).
  */
 const APP_REDIRECTS: Record<AppPlatform, readonly string[]> = {
   ios: ["gipiti://sign-in"],
-  android: ["gipiti://sign-in", ANDROID_SIGN_IN_URL],
+  android: [ANDROID_SIGN_IN_URL],
 };
 
 /** 32 bytes of SHA-256 in base64url: the S256 method, no other. */
@@ -32,7 +34,7 @@ const STORED_PLATFORMS: Record<string, AppPlatform> = {
 export type AppSignIn = {
   redirect: string;
   challenge: string;
-  platform: SignupPlatform;
+  platform: AppPlatform;
 };
 
 /**
@@ -120,9 +122,3 @@ export const toAppSignInError = (code: SignInResultCode): AppSignInError =>
   code === "cancelled" || code === "expired" || code === "rate_limited"
     ? code
     : "unavailable";
-
-/** `redirect` must come from `parseAppSignIn` or `readAppAttempt`. */
-export const buildAppReturnUrl = (
-  redirect: string,
-  result: { code: string } | { error: AppSignInError }
-): string => `${redirect}?${new URLSearchParams(result).toString()}`;

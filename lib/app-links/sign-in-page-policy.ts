@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
-// The style and the policy of the page `/app/sign-in`. The site-wide rules of
+// The style and the policy of the page that returns a browser to the Android
+// app: `/app/sign-in` and the return steps of its sign-in. The site-wide rules of
 // `next.config.ts` replace what a route sets, so `lib/http/security-headers.ts`
 // repeats this policy: relative imports only.
 

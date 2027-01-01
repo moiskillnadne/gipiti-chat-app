@@ -40,6 +40,32 @@ describe("SECURITY_HEADER_RULES", () => {
   });
 
   it.each([
+    ["/api/sign-in/:provider/callback", undefined],
+    [
+      "/api/sign-in/:provider/start",
+      [{ type: "query", key: "purpose", value: "app" }],
+    ],
+  ])(
+    "should give %s, which may answer the app with its page, the page's policy",
+    (source, has) => {
+      const index = SECURITY_HEADER_RULES.findIndex(
+        (rule) => rule.source === source
+      );
+
+      // A later rule wins over the site's.
+      expect(index).toBeGreaterThan(1);
+      expect(SECURITY_HEADER_RULES[index]?.has).toEqual(has);
+      expect(SECURITY_HEADER_RULES[index]?.headers).toEqual([
+        { key: "Referrer-Policy", value: "no-referrer" },
+        {
+          key: "Content-Security-Policy",
+          value: SIGN_IN_PAGE_CONTENT_SECURITY_POLICY,
+        },
+      ]);
+    }
+  );
+
+  it.each([
     "https://metrika.yandex.ru",
     "https://metrika.yandex.com",
     "https://metrica.yandex.com",

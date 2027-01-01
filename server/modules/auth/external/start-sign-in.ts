@@ -64,7 +64,7 @@ export const startSignIn = async ({
   const credentials = (await isExternalSignInAvailable(provider))
     ? getServiceCredentials(provider)
     : null;
-  if (!credentials || (app && !(await isAppSignInAvailable()))) {
+  if (!credentials || (app && !(await isAppSignInAvailable(app.platform)))) {
     return { status: "unavailable" };
   }
   if (!(await checkSignInStartRateLimit(ip)).success) {
