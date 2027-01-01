@@ -41,7 +41,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     id: "dataCollected",
     blocks: [
       ...paragraphs("intro"),
-      list(...numbered("d", 12)),
+      list(...numbered("d", 14)),
       { type: "subheading", key: "signInTitle" },
       ...paragraphs(...numbered("signIn", 4)),
       { type: "subheading", key: "appTitle" },
@@ -104,7 +104,18 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
   },
   {
     id: "retention",
-    blocks: paragraphs("p1", "p6", "p7", "p8", "p9", "p3", "p4", "p5", "p2"),
+    blocks: paragraphs(
+      "p1",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p3",
+      "p4",
+      "p5",
+      "p10",
+      "p2"
+    ),
   },
   { id: "changes", blocks: paragraphs("p1", "p2") },
 ];
