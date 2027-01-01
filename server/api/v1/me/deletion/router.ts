@@ -2,18 +2,11 @@ import { after } from "next/server";
 
 import { requireAuth } from "@/server/api/_kit/middleware";
 import { v1 } from "@/server/api/v1/implementer";
-import { isAccountDeletionEnabled } from "@/server/flags";
 import { getClientIp } from "@/server/http/client-ip";
+import { readAccountDeletionFlag } from "@/server/http/read-account-deletion-flag";
 import { finishDeletion } from "@/server/modules/account-deletion/after-deletion";
 import { deleteAccount } from "@/server/modules/account-deletion/delete-account";
 import { requestDeletionCode } from "@/server/modules/account-deletion/request-deletion-code";
-
-/**
- * The flag for this user, evaluated explicitly: a bearer caller has no
- * cookie for the flag SDK to read.
- */
-const isDeletionEnabledFor = (userId: string): Promise<boolean> =>
-  isAccountDeletionEnabled.run({ identify: { user: { id: userId } } });
 
 /** The last letter and the second sweep, after the response. */
 const finishAfterResponse = (
@@ -37,7 +30,7 @@ export const meDeletionRouter = {
     .use(requireAuth)
     .handler(async ({ context, errors }) => {
       const { userId } = context.principal;
-      if (!(await isDeletionEnabledFor(userId))) {
+      if (!(await readAccountDeletionFlag(userId))) {
         throw errors.FORBIDDEN({
           data: { reason: "account_deletion_unavailable" },
         });
@@ -76,7 +69,7 @@ export const meDeletionRouter = {
     .use(requireAuth)
     .handler(async ({ input, context, errors }) => {
       const { userId } = context.principal;
-      if (!(await isDeletionEnabledFor(userId))) {
+      if (!(await readAccountDeletionFlag(userId))) {
         throw errors.FORBIDDEN({
           data: { reason: "account_deletion_unavailable" },
         });
