@@ -1,8 +1,10 @@
 import {
   isAppExternalSignInEnabled,
+  isIosAppExternalSignInEnabled,
   isVkSignInEnabled,
   isYandexSignInEnabled,
 } from "@/server/flags";
+import type { AppPlatform } from "@/server/modules/auth/external/app-sign-in";
 import type { ServiceCredentials } from "@/server/modules/auth/external/external-service";
 import {
   EXTERNAL_PROVIDER_IDS,
@@ -83,16 +85,38 @@ export const isExternalSignInAvailable = async (
   return true;
 };
 
+const APP_FLAGS: Record<
+  AppPlatform,
+  { key: string; isEnabled: () => Promise<boolean> }
+> = {
+  android: {
+    key: "isAppExternalSignInEnabled",
+    isEnabled: () => isAppExternalSignInEnabled(),
+  },
+  ios: {
+    key: "isIosAppExternalSignInEnabled",
+    isEnabled: () => isIosAppExternalSignInEnabled(),
+  },
+};
+
 /**
- * Whether the mobile app may sign in through a service, besides the service's
- * own switch. Never throws; a flag that cannot be read is off.
+ * Whether the app of this platform may sign in through a service, besides the
+ * service's own switch. Ask with the platform of the attempt; only `/config`,
+ * which opens nothing, asks with the one of a request header. Never throws; an
+ * unknown platform and a flag that cannot be read are off.
  */
-export const isAppSignInAvailable = async (): Promise<boolean> => {
+export const isAppSignInAvailable = async (
+  platform: AppPlatform | null
+): Promise<boolean> => {
+  if (!platform) {
+    return false;
+  }
+  const { key, isEnabled } = APP_FLAGS[platform];
   try {
-    return await isAppExternalSignInEnabled();
+    return await isEnabled();
   } catch (error) {
     console.error("[external-sign-in] flag read failed", {
-      flag: "isAppExternalSignInEnabled",
+      flag: key,
       errorName: error instanceof Error ? error.name : "unknown",
     });
 

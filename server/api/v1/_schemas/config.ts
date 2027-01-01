@@ -54,7 +54,7 @@ export const configSchema = z.object({
     }),
     signInServices: z.array(openEnum(KNOWN_SIGN_IN_SERVICES)).meta({
       description:
-        "Services a mobile app can sign in with now: each is switched on, and so is signing in from the app.",
+        "Services a mobile app can sign in with now: each is switched on, and so is signing in from the app of the platform named by the `X-Client-Platform` request header. Empty without that header or with an unknown value.",
     }),
   }),
   media: z.object({ readFront: readFrontSchema }),

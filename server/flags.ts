@@ -143,11 +143,19 @@ export const isYandexSignInEnabled = defineSignInFlag(
 
 export const isVkSignInEnabled = defineSignInFlag("isVkSignInEnabled", "VK ID");
 
-// The mobile app's trip through the two above. It stays off for everyone while
-// the app comes back to a custom scheme (`server/modules/auth/CLAUDE.md`).
+// The Android app's trip through the two above. It returns by a verified https
+// link, and the flag is meant for everyone: the app reads `/config` and starts a
+// trip without our cookies, so a rule for one visitor or account shows nothing.
 export const isAppExternalSignInEnabled = defineSignInFlag(
   "isAppExternalSignInEnabled",
-  "Yandex ID or VK ID from the mobile app"
+  "Yandex ID or VK ID from the Android app"
+);
+
+// The same for the iOS app. It stays off until Universal Links exist: iOS has
+// only a custom scheme, which any app can claim (`server/modules/auth/CLAUDE.md`).
+export const isIosAppExternalSignInEnabled = defineSignInFlag(
+  "isIosAppExternalSignInEnabled",
+  "Yandex ID or VK ID from the iOS app"
 );
 
 // Connecting a service from the mobile app. It stays off for everyone but

@@ -440,6 +440,35 @@ describe("GET /config", () => {
     expect(body.features.signInServices).toEqual([]);
   });
 
+  it.each<[string, Record<string, string>, "android" | "ios" | null]>([
+    ["the Android app", { "x-client-platform": "android" }, "android"],
+    ["the iOS app", { "x-client-platform": "ios" }, "ios"],
+    ["an unknown platform", { "x-client-platform": "web" }, null],
+    ["no header", {}, null],
+  ])(
+    "asks whether %s may sign in, by the header alone",
+    async (_name, headers, platform) => {
+      // Arrange
+      vi.mocked(getAvailableExternalProviders).mockResolvedValueOnce([
+        "yandex",
+      ]);
+      vi.mocked(isAppSignInAvailable).mockImplementationOnce((asked) =>
+        Promise.resolve(asked !== null)
+      );
+
+      // Act
+      const response = await call("/config", {
+        headers: { "user-agent": "Android", ...headers },
+      });
+      const body = await response.json();
+
+      // Assert
+      expect(isAppSignInAvailable).toHaveBeenLastCalledWith(platform);
+      expect(body.features.signInServices).toEqual(platform ? ["yandex"] : []);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+  );
+
   it.each([true, false])("reports the signup flag as %s", async (flag) => {
     // Arrange
     vi.mocked(isSignupEnabled).mockResolvedValue(flag);

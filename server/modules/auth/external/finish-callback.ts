@@ -158,7 +158,7 @@ export const finishCallback = async ({
   if (isAppAttempt(attempt) && !app) {
     return failed("unavailable");
   }
-  if (app && !(await isAppSignInAvailable())) {
+  if (app && !(await isAppSignInAvailable(app.platform))) {
     return refused(attempt, "unavailable");
   }
 

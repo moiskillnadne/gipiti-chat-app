@@ -8,9 +8,20 @@ import {
 
 const CHALLENGE = "a".repeat(43);
 
+const LINK = "https://gipiti.ru/app/sign-in";
+const SCHEME = "gipiti://sign-in";
+
+/** Every pair of a platform and an address, and whether it is allowed. */
+const PAIRS = [
+  { platform: "android", redirect: LINK, isAllowed: true },
+  { platform: "android", redirect: SCHEME, isAllowed: false },
+  { platform: "ios", redirect: SCHEME, isAllowed: true },
+  { platform: "ios", redirect: LINK, isAllowed: false },
+];
+
 const query = (change: Record<string, string> = {}): URLSearchParams =>
   new URLSearchParams({
-    app_redirect: "gipiti://sign-in",
+    app_redirect: LINK,
     app_challenge: CHALLENGE,
     platform: "android",
     ...change,
@@ -19,54 +30,60 @@ const query = (change: Record<string, string> = {}): URLSearchParams =>
 describe("parseAppSignIn", () => {
   it("reads a whole request", () => {
     expect(parseAppSignIn(query())).toEqual({
-      redirect: "gipiti://sign-in",
+      redirect: LINK,
       challenge: CHALLENGE,
       platform: "android",
     });
   });
 
   it.each<Record<string, string>>([
-    { app_redirect: "gipiti://sign-in/" },
-    { app_redirect: "GIPITI://sign-in" },
-    { app_redirect: "gipiti://sign-in.evil" },
+    { app_redirect: "gipiti://sign-in/", platform: "ios" },
+    { app_redirect: "GIPITI://sign-in", platform: "ios" },
+    { app_redirect: "gipiti://sign-in.evil", platform: "ios" },
     { app_challenge: "a".repeat(42) },
     { app_challenge: "a".repeat(44) },
     { app_challenge: `${"a".repeat(42)}=` },
     { platform: "web" },
-    { app_redirect: "https://gipiti.ru/app/sign-in/" },
-    { app_redirect: "https://gipiti.ru/app/sign-in?a=1" },
+    { app_redirect: `${LINK}/` },
+    { app_redirect: `${LINK}?a=1` },
     { app_redirect: "https://gipiti.ru.evil.test/app/sign-in" },
     { app_redirect: "http://gipiti.ru/app/sign-in" },
     { app_redirect: "https://www.gipiti.ru/app/sign-in" },
-    { app_redirect: "https://gipiti.ru/app/sign-in", platform: "ios" },
   ])("refuses %o", (change) => {
     expect(parseAppSignIn(query(change))).toBeNull();
   });
 
-  it("takes the verified link for Android", () => {
-    const appRedirect = "https://gipiti.ru/app/sign-in";
+  it.each(PAIRS)(
+    "$platform with $redirect is allowed: $isAllowed",
+    ({ platform, redirect, isAllowed }) => {
+      const parsed = parseAppSignIn(
+        query({ platform, app_redirect: redirect })
+      );
 
-    expect(parseAppSignIn(query({ app_redirect: appRedirect }))?.redirect).toBe(
-      appRedirect
-    );
-  });
-
-  it("keeps the scheme for both platforms", () => {
-    expect(parseAppSignIn(query({ platform: "ios" }))?.platform).toBe("ios");
-    expect(parseAppSignIn(query())?.platform).toBe("android");
-  });
+      expect(parsed?.redirect ?? null).toBe(isAllowed ? redirect : null);
+    }
+  );
 });
 
 describe("readAppAttempt", () => {
   const stored = {
-    appRedirect: "gipiti://sign-in",
+    appRedirect: SCHEME,
     appChallenge: CHALLENGE,
     returnTo: "app:ios",
   };
 
-  it("reads what the start stored", () => {
-    expect(readAppAttempt(stored)?.platform).toBe("ios");
-  });
+  it.each(PAIRS)(
+    "reads a stored $platform attempt with $redirect: $isAllowed",
+    ({ platform, redirect, isAllowed }) => {
+      const read = readAppAttempt({
+        appRedirect: redirect,
+        appChallenge: CHALLENGE,
+        returnTo: `app:${platform}`,
+      });
+
+      expect(read?.platform ?? null).toBe(isAllowed ? platform : null);
+    }
+  );
 
   it.each([
     { appRedirect: null },
@@ -74,23 +91,8 @@ describe("readAppAttempt", () => {
     { appChallenge: null },
     { returnTo: "/chat" },
     { returnTo: "app:web" },
-    { appRedirect: "https://gipiti.ru/app/sign-in", returnTo: "app:ios" },
   ])("refuses %o", (change) => {
     expect(readAppAttempt({ ...stored, ...change })).toBeNull();
-  });
-});
-
-describe("readAppAttempt of the verified link", () => {
-  it("reads it for Android", () => {
-    const appRedirect = "https://gipiti.ru/app/sign-in";
-
-    expect(
-      readAppAttempt({
-        appRedirect,
-        appChallenge: CHALLENGE,
-        returnTo: "app:android",
-      })?.redirect
-    ).toBe(appRedirect);
   });
 });
 
