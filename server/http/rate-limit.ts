@@ -1149,6 +1149,22 @@ export const checkSignInCodeMailboxSendRateLimit = (
   ]);
 
 /**
+ * Whether this mailbox has room for one more letter; counts nothing. For a
+ * caller that counts with `checkSignInCodeMailboxSendRateLimit` only once the
+ * letter has left. Refuses in production when it cannot be checked.
+ */
+export const peekSignInCodeMailboxSendRateLimit = (
+  email: string,
+  purpose: SignInCodePurpose = "sign-in"
+): Promise<RateLimitResult> =>
+  peekLimit({
+    limiter: signInCodeSendEmailRateLimiter,
+    key: toSignInLimitKey(toMailboxKey(email, purpose)),
+    policy: "fail-closed",
+    label: "sign-in code send (email)",
+  });
+
+/**
  * Check if this sender may try one more code. A new code resets the code's own
  * counter, not this one. Refuses in production when it cannot be checked.
  */

@@ -31,6 +31,15 @@ vi.mock("@upstash/ratelimit", () => ({
       this.prefix = prefix;
       this.tokens = limiter;
     }
+    getRemaining(key: string) {
+      const uses = asked.filter((one) => one === `${this.prefix} ${key}`);
+
+      return Promise.resolve({
+        remaining: refused.has(this.prefix)
+          ? 0
+          : Math.max(0, this.tokens - uses.length),
+      });
+    }
     limit(key: string) {
       asked.push(`${this.prefix} ${key}`);
       const uses = asked.filter((one) => one === `${this.prefix} ${key}`);
@@ -189,5 +198,29 @@ describe("the limits of sign-in codes", () => {
     vi.stubEnv("AUTH_SECRET", "another-secret");
 
     expect(hashed("ivan@mail.ru")).not.toBe(before);
+  });
+});
+
+describe("looking at a mailbox's hour", () => {
+  it("counts nothing and sees what was counted", async () => {
+    const {
+      checkSignInCodeMailboxSendRateLimit,
+      peekSignInCodeMailboxSendRateLimit,
+    } = await load();
+    const look = () =>
+      peekSignInCodeMailboxSendRateLimit("ivan@mail.ru", "first-password");
+
+    for (let index = 0; index < 6; index += 1) {
+      expect((await look()).success).toBe(true);
+    }
+    expect(asked).toEqual([]);
+    for (let index = 0; index < 5; index += 1) {
+      await checkSignInCodeMailboxSendRateLimit(
+        "ivan@mail.ru",
+        "first-password"
+      );
+    }
+
+    expect((await look()).success).toBe(false);
   });
 });
