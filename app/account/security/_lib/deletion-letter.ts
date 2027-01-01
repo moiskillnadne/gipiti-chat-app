@@ -9,6 +9,12 @@ import { getApiErrorCode } from "@/client/shared/api/errors";
  * - `sent`: a send succeeded here;
  * - `failed`: the first send of this opening failed;
  * - `unknown`: anything unclear, so a code may exist.
+ *
+ * Which refusals leave an earlier code alive (`requestDeletionCode`): the
+ * minute's wait, which says its seconds, does. A 429 without seconds does when
+ * the attempt's or the sender's limit refused, but not when the mailbox's did:
+ * that one answers after the new code replaced the old one, and drops it. The
+ * two look the same here, and so does a lost answer, so neither keeps `sent`.
  */
 export type DeletionLetter = "none" | "sent" | "failed" | "unknown";
 
@@ -65,9 +71,9 @@ export const toDeletionLetter = (
       }
       return "unknown";
     case "refused":
-      return letter === "none" ? "unknown" : letter;
+      return letter === "failed" ? "failed" : "unknown";
     case "lost":
-      return letter === "sent" ? "sent" : "unknown";
+      return "unknown";
     // The failure was this opening's.
     case "closed":
       return letter === "failed" ? "none" : letter;
