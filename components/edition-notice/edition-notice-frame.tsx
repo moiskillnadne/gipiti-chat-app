@@ -7,6 +7,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -78,6 +79,7 @@ export const EditionNoticeFrame = ({
   const [isClosed, setIsClosed] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const textId = useId();
+  const keptScrollRef = useRef(0);
   const notice = isClosed ? null : texts;
 
   // A page the router kept from before the notice was closed elsewhere.
@@ -86,6 +88,14 @@ export const EditionNoticeFrame = ({
       setIsClosed(true);
     }
   }, []);
+
+  // The window takes over the scrolling from the content: same place for the
+  // reader. `instant`, because the root element scrolls smoothly.
+  useLayoutEffect(() => {
+    if (isClosed && keptScrollRef.current > 0) {
+      window.scrollTo({ top: keptScrollRef.current, behavior: "instant" });
+    }
+  }, [isClosed]);
 
   const close = (event: MouseEvent<HTMLButtonElement>): void => {
     // biome-ignore lint/suspicious/noDocumentCookie: the server must see it on the very next navigation
@@ -96,6 +106,7 @@ export const EditionNoticeFrame = ({
     if (event.detail === 0) {
       focusFirstVisible(contentRef.current);
     }
+    keptScrollRef.current = contentRef.current?.scrollTop ?? 0;
     setIsClosed(true);
   };
 
