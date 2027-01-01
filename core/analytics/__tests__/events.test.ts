@@ -25,6 +25,8 @@ const validSamples = {
   landing_prompt_submitted: { task: "text", isEdited: true },
   landing_example_used: { example: "coursework" },
   landing_calculator_used: {},
+  app_page_viewed: { variant: "android", isFromApp: false },
+  app_download_clicked: { file: "arm64", placement: "hero" },
   faq_opened: { page: "home", question: "payment" },
   signup_started: {},
   sign_in_provider_clicked: { provider: "yandex" },
