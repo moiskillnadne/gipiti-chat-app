@@ -11,6 +11,7 @@ import {
   takeSignInCodeMailboxPause,
 } from "@/server/http/rate-limit";
 import {
+  dropUnsentDeletionCode,
   openDeletionAttempt,
   reserveDeletionCode,
 } from "@/server/modules/account-deletion/queries/deletion-attempts";
@@ -19,7 +20,6 @@ import {
   CODE_RESEND_COOLDOWN_MS,
   MAX_CODES_PER_ATTEMPT,
 } from "@/server/modules/auth/external/attempt-policy";
-import { dropCode } from "@/server/modules/auth/external/queries/sign-in-codes";
 import { secondsUntilNextCode } from "@/server/modules/auth/external/sign-in-code";
 import { hashToken } from "@/server/modules/auth/reset-token";
 
@@ -93,7 +93,7 @@ const sendCode = async ({
     MAILBOX_BUCKET
   );
   if (!mailboxLimit.success) {
-    await dropCode(attempt.id, codeHash);
+    await dropUnsentDeletionCode(attempt.id, codeHash);
     return toRefusal(mailboxLimit);
   }
 
@@ -103,7 +103,7 @@ const sendCode = async ({
   );
   const { success } = await sendAccountDeletionCodeEmail({ email, code });
   if (!success) {
-    await dropCode(attempt.id, codeHash);
+    await dropUnsentDeletionCode(attempt.id, codeHash);
     return { status: "send_failed" };
   }
 
