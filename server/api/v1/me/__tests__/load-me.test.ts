@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { loadMe } from "@/server/api/v1/me/load-me";
+import { loadMe, ME_FLAG_TIMEOUT_MS } from "@/server/api/v1/me/load-me";
 import { isAccountDeletionEnabled } from "@/server/flags";
+import { readAccountDeletionFlag } from "@/server/http/read-account-deletion-flag";
 import { getUserById } from "@/server/modules/users/queries/get-by-id";
 
 vi.mock("server-only", () => ({}));
@@ -39,6 +40,7 @@ describe("features.accountDeletion of GET /me", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -74,5 +76,53 @@ describe("features.accountDeletion of GET /me", () => {
         { flag: "isAccountDeletionEnabled", errorName: "TypeError" },
       ],
     ]);
+  });
+
+  it("is false at the cap, with one log line and nothing left behind", async () => {
+    // Arrange
+    vi.useFakeTimers();
+    let failLate: (error: Error) => void = () => {
+      // Replaced by the promise below.
+    };
+    vi.mocked(isAccountDeletionEnabled.run).mockReturnValue(
+      new Promise<boolean>((_resolve, reject) => {
+        failLate = reject;
+      })
+    );
+    const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+
+    // Act
+    const pending = loadMe(USER_ID);
+    await vi.advanceTimersByTimeAsync(ME_FLAG_TIMEOUT_MS);
+    const me = await pending;
+    failLate(new Error("too late"));
+    await vi.runAllTimersAsync();
+
+    // Assert
+    expect(me?.features.accountDeletion).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(warn.mock.calls).toEqual([
+      [
+        "[account-deletion] could not read the flag",
+        { flag: "isAccountDeletionEnabled", errorName: "FlagTimeoutError" },
+      ],
+    ]);
+  });
+
+  it("waits longer than the cap when none is given, as deletion does", async () => {
+    // Arrange
+    vi.useFakeTimers();
+    vi.mocked(isAccountDeletionEnabled.run).mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        setTimeout(() => resolve(true), ME_FLAG_TIMEOUT_MS * 3);
+      })
+    );
+
+    // Act
+    const pending = readAccountDeletionFlag(USER_ID);
+    await vi.advanceTimersByTimeAsync(ME_FLAG_TIMEOUT_MS * 3);
+
+    // Assert
+    expect(await pending).toBe(true);
   });
 });

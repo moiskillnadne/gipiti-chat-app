@@ -10,6 +10,12 @@ import { getActiveUserSubscription } from "@/server/modules/subscription/queries
 import { getUserById } from "@/server/modules/users/queries/get-by-id";
 
 /**
+ * Signing in answers with the account too, and must not wait for a slow flag
+ * service. The deletion calls wait, so that it cannot refuse a real deletion.
+ */
+export const ME_FLAG_TIMEOUT_MS = 1000;
+
+/**
  * The account as `/me` shows it, or null when it does not exist.
  *
  * Read from the database on every call: a session holds a snapshot taken at
@@ -29,7 +35,7 @@ export const loadMe = async (userId: string): Promise<Me | null> => {
     getBalance(userId),
     getMinorUnits(DEFAULT_CURRENCY_CODE),
     hasFirstPaymentBonus(userId),
-    readAccountDeletionFlag(userId),
+    readAccountDeletionFlag(userId, { timeoutMs: ME_FLAG_TIMEOUT_MS }),
   ]);
 
   if (!user) {
