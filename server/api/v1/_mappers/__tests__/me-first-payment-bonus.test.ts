@@ -26,6 +26,7 @@ const bonusOf = ({
       : null,
     topupBounds: null,
     hasFirstPaymentBonus,
+    isAccountDeletionEnabled: false,
   }).firstPaymentBonus;
 
 describe("firstPaymentBonus of GET /me", () => {

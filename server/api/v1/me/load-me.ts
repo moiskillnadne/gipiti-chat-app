@@ -1,6 +1,7 @@
 import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import { toMeDto } from "@/server/api/v1/_mappers/me";
 import type { Me } from "@/server/api/v1/_schemas/me";
+import { readAccountDeletionFlag } from "@/server/http/read-account-deletion-flag";
 import { getBalance } from "@/server/modules/billing/balance";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { getTopupBounds } from "@/server/modules/billing/topup-bounds";
@@ -15,14 +16,21 @@ import { getUserById } from "@/server/modules/users/queries/get-by-id";
  * login.
  */
 export const loadMe = async (userId: string): Promise<Me | null> => {
-  const [user, activeSubscription, balance, minorUnits, isBonusAhead] =
-    await Promise.all([
-      getUserById(userId),
-      getActiveUserSubscription({ userId }),
-      getBalance(userId),
-      getMinorUnits(DEFAULT_CURRENCY_CODE),
-      hasFirstPaymentBonus(userId),
-    ]);
+  const [
+    user,
+    activeSubscription,
+    balance,
+    minorUnits,
+    isBonusAhead,
+    isAccountDeletionEnabled,
+  ] = await Promise.all([
+    getUserById(userId),
+    getActiveUserSubscription({ userId }),
+    getBalance(userId),
+    getMinorUnits(DEFAULT_CURRENCY_CODE),
+    hasFirstPaymentBonus(userId),
+    readAccountDeletionFlag(userId),
+  ]);
 
   if (!user) {
     return null;
@@ -40,5 +48,6 @@ export const loadMe = async (userId: string): Promise<Me | null> => {
     balance,
     topupBounds,
     hasFirstPaymentBonus: isBonusAhead,
+    isAccountDeletionEnabled,
   });
 };
