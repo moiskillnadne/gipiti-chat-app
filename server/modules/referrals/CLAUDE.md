@@ -11,7 +11,14 @@ new edition, published 7 days ahead.
   `REFERRAL_*` amount, store the terms in the row or choose them by `paid_at`.
 - `recordReferral` writes the one `Referral` row of an invited account at sign-up. A blocked row
   (`blocked_reason`) is never paid. A failure there cannot be retried (the code is stored nowhere
-  else), so `registerUser` alerts the owner. Logs never name both accounts on one line.
+  else), so sign-up alerts the owner. Logs never name both accounts on one line.
+- A code comes from two places. The website's is a cookie the visitor did not type: `registerUser`
+  takes it as `referralCode`, and one that does not invite never stops a sign-up. The mobile app's is
+  typed (`referralCode` of `POST /auth/register`, trimmed and lower-cased): `registerInvitedUser`
+  refuses one that does not invite before any account is written (`referral_code_invalid`), after
+  the sign-up limit and before the existing-account lookup, so a bad code is answered the same for a
+  taken and a free email. A failed lookup is logged without the code. An API sign-up has no device
+  id.
 - `reconcileReferral` is the only writer of a row's money fields. It derives them from the friend's
   `PaymentIntent` and `refund` rows under `FOR UPDATE`, so a repeat changes nothing. Its lock order
   (row, inviter advisory lock, friend's balance, inviter's balance) must hold for any new caller.
@@ -29,11 +36,14 @@ new edition, published 7 days ahead.
   skipped one is only logged, and one cut off with the function after the commit is lost.
 - `User.referral_code` is filled by the database default. The API shows it only inside the owner's
   link (`GET /me/referral`).
-- Who may invite is one query, `queries/find-eligible-referrer.ts`, shared by sign-up and by the
-  link page.
-- `isReferralProgramEnabled` (default off) hides the program: the account section, `GET /me/referral`
-  and the link page, which asks the **inviter's** flag. Recording a referral, the friend's
-  `firstPaymentBonus` of `GET /me` and every promised bonus ignore it.
+- Who may invite is one query, `queries/find-eligible-referrer.ts`, shared by `recordReferral` and
+  by `is-inviting-referral-code.ts` ("does this code invite now", the inviter's flag included), which
+  the link page and the typed code ask.
+- `isReferralProgramEnabled` (default off) hides the program: the account section, `GET /me/referral`,
+  the link page and a typed code, both of which ask the **inviter's** flag, and
+  `features.referralCodes` of `GET /config`, which asks it without a user. Recording a referral (so a
+  website sign-up's cookie), the friend's `firstPaymentBonus` of `GET /me` and every promised bonus
+  ignore it.
 - Nothing shown to an inviter may identify a friend (no id, email, name or payment amount), and the
   link page never says who invited. Days go out without a time of day. Our code hands `/i/<code>` to
   analytics and client logs as `/i` (`maskInviteCode`); a failed lookup logs no query values.

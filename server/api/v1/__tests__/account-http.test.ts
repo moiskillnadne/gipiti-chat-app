@@ -11,7 +11,10 @@ import {
   getCookieSessionUserId,
   renewCookieSession,
 } from "@/server/modules/auth/cookie-session";
-import { registerUser } from "@/server/modules/auth/register-user";
+import {
+  registerInvitedUser,
+  registerUser,
+} from "@/server/modules/auth/register-user";
 import { requestPasswordReset } from "@/server/modules/auth/request-password-reset";
 import { resetPassword } from "@/server/modules/auth/reset-password";
 import { sendVerificationCode } from "@/server/modules/auth/send-verification-code";
@@ -51,6 +54,7 @@ vi.mock("@/server/modules/auth/cookie-session", () => ({
   renewCookieSession: vi.fn(),
 }));
 vi.mock("@/server/modules/auth/register-user", () => ({
+  registerInvitedUser: vi.fn(),
   registerUser: vi.fn(),
 }));
 vi.mock("@/server/modules/auth/request-password-reset", () => ({
@@ -255,6 +259,51 @@ describe("POST /auth/register", () => {
     );
   });
 
+  it("registers with a typed invitation code", async () => {
+    // Arrange
+    vi.mocked(registerInvitedUser).mockResolvedValue({
+      status: "registered",
+      account: accountAt(TOKEN_VERSION),
+    });
+
+    // Act
+    const response = await post("/auth/register", {
+      body: { ...registerBody, referralCode: "0a1b2c3d4e" },
+    });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect(registerInvitedUser).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        invitationCode: "0a1b2c3d4e",
+        signupPlatform: "ios",
+      })
+    );
+    expect(registerUser).not.toHaveBeenCalled();
+  });
+
+  it("opens no session for a code that does not invite", async () => {
+    // Arrange
+    vi.mocked(registerInvitedUser).mockResolvedValue({
+      status: "invalid_referral_code",
+    });
+
+    // Act: a wrong form passes the schema and gets the same refusal.
+    const response = await post("/auth/register", {
+      body: { ...registerBody, referralCode: "not a code" },
+    });
+    const body = await response.json();
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(body).toMatchObject({
+      defined: true,
+      code: "BAD_REQUEST",
+      data: { reason: "referral_code_invalid" },
+    });
+    expect(issueTokenPair).not.toHaveBeenCalled();
+  });
+
   type RefusedRegistration = {
     status: Exclude<
       Awaited<ReturnType<typeof registerUser>>,
@@ -377,6 +426,10 @@ describe("POST /auth/register", () => {
     ["a malformed email", { ...registerBody, email: "not-an-email" }],
     ["no client", { email: EMAIL, password: PASSWORD }],
     ["the platform web", { ...registerBody, client: { platform: "web" } }],
+    [
+      "an invitation code that is too long",
+      { ...registerBody, referralCode: "a".repeat(65) },
+    ],
     [
       "a UTM value that is too long",
       { ...registerBody, utm: { source: "s".repeat(256) } },

@@ -5,7 +5,7 @@ import { createHandler } from "@/server/api/_kit/create-handler";
 import { KNOWN_MODEL_PROVIDERS } from "@/server/api/v1/_schemas/model";
 import { v1Router } from "@/server/api/v1/router";
 import type { Subscription, User, UserSubscription } from "@/server/db/schema";
-import { isSignupEnabled } from "@/server/flags";
+import { isReferralProgramEnabled, isSignupEnabled } from "@/server/flags";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 import {
   getAvailableExternalProviders,
@@ -29,6 +29,7 @@ vi.mock("@/server/modules/email/send-api-key-created", () => ({
   sendApiKeyCreatedEmail: vi.fn(),
 }));
 vi.mock("@/server/flags", () => ({
+  isReferralProgramEnabled: { run: vi.fn() },
   isSignupEnabled: vi.fn(),
 }));
 vi.mock("@/server/modules/auth/external/configuration", () => ({
@@ -150,6 +151,7 @@ beforeEach(() => {
   getCookieSession.mockResolvedValue(null);
   vi.mocked(resolveBearerSession).mockResolvedValue(null);
   vi.mocked(isSignupEnabled).mockResolvedValue(true);
+  vi.mocked(isReferralProgramEnabled.run).mockResolvedValue(false);
   vi.mocked(getMinorUnits).mockResolvedValue(2);
   vi.mocked(listActiveSubscriptionsWithPrices).mockResolvedValue([
     catalogEntry("basic_monthly"),
@@ -415,8 +417,29 @@ describe("GET /config", () => {
     const body = await (await call("/config")).json();
 
     // Assert
-    expect(body.features).toEqual({ signup: flag, signInServices: [] });
+    expect(body.features).toEqual({
+      signup: flag,
+      referralCodes: false,
+      signInServices: [],
+    });
   });
+
+  it.each([true, false])(
+    "reports the invite program as %s, asked without a user",
+    async (flag) => {
+      // Arrange
+      vi.mocked(isReferralProgramEnabled.run).mockResolvedValueOnce(flag);
+
+      // Act
+      const body = await (await call("/config")).json();
+
+      // Assert
+      expect(body.features.referralCodes).toBe(flag);
+      expect(isReferralProgramEnabled.run).toHaveBeenCalledWith({
+        identify: {},
+      });
+    }
+  );
 });
 
 describe("GET /models", () => {

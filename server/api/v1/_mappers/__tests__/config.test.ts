@@ -20,6 +20,7 @@ const NO_RELEASE = {
 
 const input = {
   isSignupEnabled: true,
+  isReferralProgramOn: false,
   minorUnits: 2,
   clients: { ios: NO_RELEASE, android: NO_RELEASE },
   signInServices: ["yandex"],

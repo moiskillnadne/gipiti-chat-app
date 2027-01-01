@@ -1,3 +1,4 @@
+import { ChatSDKError } from "@/lib/errors";
 import type { UtmData } from "@/lib/utm/constants";
 import type { User } from "@/server/db/schema";
 import { isSignupEnabled } from "@/server/flags";
@@ -10,6 +11,7 @@ import { isDisposableEmail } from "@/server/modules/auth/disposable-email-domain
 import { isAcceptablePassword } from "@/server/modules/auth/password-policy";
 import type { RegistrationGeo } from "@/server/modules/auth/registration-geo";
 import type { SignupSignals } from "@/server/modules/auth/signup-bonus-policy";
+import { isInvitingReferralCode } from "@/server/modules/referrals/is-inviting-referral-code";
 import { recordReferral } from "@/server/modules/referrals/record-referral";
 import {
   type AccountCreationHooks,
@@ -41,7 +43,11 @@ export type RegisterUserInput = {
    * platform at all, as opposed to none, defers the grant.
    */
   signupPlatform?: SignupPlatform;
-  /** The code of the referral link the visitor came through (website only). */
+  /**
+   * The code of the referral link the visitor came through, from the website's
+   * cookie. The visitor did not type it, so a code that does not invite never
+   * stops the sign-up; see `registerInvitedUser` for a code that was typed.
+   */
   referralCode?: string | null;
 };
 
@@ -55,6 +61,20 @@ export type RegisterUserResult =
   | { status: "limiter_unavailable" }
   | { status: "disposable_email" }
   | { status: "user_exists" };
+
+/**
+ * A sign-up with a code the person typed (API only). The code can be given
+ * only here, so one that does not invite stops the sign-up before any account
+ * is written.
+ */
+export type RegisterInvitedUserInput = Omit<
+  RegisterUserInput,
+  "referralCode"
+> & { invitationCode: string };
+
+export type RegisterInvitedUserResult =
+  | RegisterUserResult
+  | { status: "invalid_referral_code" };
 
 /**
  * The signals the bonus decision reads. The address key is dropped when the
@@ -118,14 +138,14 @@ type SignupRefusal =
   | { status: "user_exists" };
 
 /**
- * The checks of every sign-up, in this order: the sign-up flag, the password
- * rule (null: an account without one), the per-address limit, the
- * throwaway-mailbox list, an existing account. Null when the sign-up may go on.
+ * The refusals that say nothing about the accounts we have, in this order: the
+ * sign-up flag, the password rule (null: an account without one), the
+ * per-address limit, the throwaway-mailbox list.
  */
-const refuseSignup = async (
+const refuseSignupRequest = async (
   { email, ip }: Pick<RegisterUserInput, "email" | "ip">,
   password: string | null
-): Promise<SignupRefusal | null> => {
+): Promise<Exclude<SignupRefusal, { status: "user_exists" }> | null> => {
   // Sign-up can be switched off remotely.
   if (!(await isSignupEnabled())) {
     return { status: "signup_disabled" };
@@ -143,13 +163,47 @@ const refuseSignup = async (
     return { status: "rate_limited" };
   }
 
-  if (isDisposableEmail(email)) {
-    return { status: "disposable_email" };
-  }
+  return isDisposableEmail(email) ? { status: "disposable_email" } : null;
+};
 
+const refuseTakenEmail = async (
+  email: string
+): Promise<{ status: "user_exists" } | null> => {
   const existingUser = await getUserByEmail(email);
 
   return existingUser ? { status: "user_exists" } : null;
+};
+
+/**
+ * The checks of every sign-up: `refuseSignupRequest`, then an existing account.
+ * Null when the sign-up may go on.
+ */
+const refuseSignup = async (
+  input: Pick<RegisterUserInput, "email" | "ip">,
+  password: string | null
+): Promise<SignupRefusal | null> =>
+  (await refuseSignupRequest(input, password)) ??
+  (await refuseTakenEmail(input.email));
+
+/**
+ * `isInvitingReferralCode` with a failure that can be logged. A failed query's
+ * message and params list the code, so the error goes no further.
+ *
+ * @throws ChatSDKError when the code cannot be checked
+ */
+const checkTypedCode = async (referralCode: string): Promise<boolean> => {
+  try {
+    return await isInvitingReferralCode(referralCode);
+  } catch (error) {
+    console.error(
+      "[referral] could not check a typed code",
+      describeErrorSafely(error)
+    );
+    throw new ChatSDKError(
+      "bad_request:database",
+      "Failed to check a referral code"
+    );
+  }
 };
 
 const collectSignals = ({
@@ -187,13 +241,8 @@ const createRegisteredAccount = async (
   }
 };
 
-/**
- * Creates an account with a password; see `refuseSignup` for the checks.
- *
- * @throws whatever `createUser` throws, except a lost race for the email,
- * which is reported as `user_exists`
- */
-export const registerUser = async (
+/** The account of a sign-up with a password, once nothing refuses it. */
+const createPasswordAccount = (
   input: RegisterUserInput
 ): Promise<RegisterUserResult> => {
   const {
@@ -204,14 +253,9 @@ export const registerUser = async (
     signupPlatform,
     referralCode = null,
   } = input;
-  const refusal = await refuseSignup(input, password);
-  if (refusal) {
-    return refusal;
-  }
-
   const signals = collectSignals(input);
 
-  return await createRegisteredAccount(
+  return createRegisteredAccount(
     () =>
       signupPlatform === undefined
         ? createUser(email, password, utm, geo, signals)
@@ -224,6 +268,49 @@ export const registerUser = async (
             signals,
           }),
     referralCode
+  );
+};
+
+/**
+ * Creates an account with a password; see `refuseSignup` for the checks.
+ *
+ * @throws whatever `createUser` throws, except a lost race for the email,
+ * which is reported as `user_exists`
+ */
+export const registerUser = async (
+  input: RegisterUserInput
+): Promise<RegisterUserResult> => {
+  const refusal = await refuseSignup(input, input.password);
+
+  return refusal ?? (await createPasswordAccount(input));
+};
+
+/**
+ * `registerUser` for a typed invitation code; spaces around it and its case
+ * are forgiven. The code is checked after the sign-up limit, which so also
+ * bounds the guessing of codes, and before the existing-account lookup: a bad
+ * code is answered the same for a taken and a free email.
+ *
+ * @throws as `registerUser`, and ChatSDKError when the code cannot be checked:
+ * no account is written then
+ */
+export const registerInvitedUser = async ({
+  invitationCode,
+  ...input
+}: RegisterInvitedUserInput): Promise<RegisterInvitedUserResult> => {
+  const refusal = await refuseSignupRequest(input, input.password);
+  if (refusal) {
+    return refusal;
+  }
+
+  const referralCode = invitationCode.trim().toLowerCase();
+  if (!(await checkTypedCode(referralCode))) {
+    return { status: "invalid_referral_code" };
+  }
+
+  return (
+    (await refuseTakenEmail(input.email)) ??
+    (await createPasswordAccount({ ...input, referralCode }))
   );
 };
 

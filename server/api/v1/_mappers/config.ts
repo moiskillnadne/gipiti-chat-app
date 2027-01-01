@@ -23,6 +23,8 @@ import type { Money } from "@/server/api/v1/_schemas/money";
 
 type ConfigInput = {
   isSignupEnabled: boolean;
+  /** The invite program for a visitor nobody knows yet. */
+  isReferralProgramOn: boolean;
   /** Minor-unit exponent of the default currency (2 for RUB). */
   minorUnits: number;
   clients: Config["clients"];
@@ -60,6 +62,7 @@ const toReadFront = (
 /** The public config: the billing constants as money, plus what is set. */
 export const toConfigDto = ({
   isSignupEnabled,
+  isReferralProgramOn,
   minorUnits,
   clients,
   signInServices,
@@ -73,7 +76,11 @@ export const toConfigDto = ({
 
   return {
     clients,
-    features: { signup: isSignupEnabled, signInServices },
+    features: {
+      signup: isSignupEnabled,
+      referralCodes: isReferralProgramOn,
+      signInServices,
+    },
     media: { readFront: toReadFront(readFront) },
     attachments: {
       maxSizeBytes: MAX_ATTACHMENT_BYTES,

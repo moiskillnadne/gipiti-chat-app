@@ -51,6 +51,8 @@ export const authContract = {
         "If a call failed and the next one answers 409 `email_taken`, the first one did create the account: sign in with `POST /auth/login`.",
         "",
         "403 `signup_disabled` when registration is switched off. 409 `email_taken`. 400 `weak_password` or `disposable_email` (throwaway mailboxes are refused). 429 when too many accounts were created from this address; 503 when that limit cannot be checked.",
+        "",
+        "An invitation code can be given here only (`referralCode`, shown when `features.referralCodes` of `GET /config` is true). 400 `referral_code_invalid` when it does not invite: no account is created, so the person can correct the code or leave the field out and send the request again. The code is checked before the email is looked up, so with such a code a taken email gets this answer too; with a good code it is 409 `email_taken`.",
       ].join("\n"),
       tags: AUTH_TAGS,
     })

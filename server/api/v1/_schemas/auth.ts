@@ -114,6 +114,7 @@ export const authSessionIdInputSchema = z.object({ sessionId: z.uuid() });
 const MAX_LANGUAGE_LENGTH = 35;
 const MAX_UTM_VALUE_LENGTH = 255;
 const MAX_RESET_TOKEN_LENGTH = 200;
+const MAX_REFERRAL_CODE_LENGTH = 64;
 const VERIFICATION_CODE_PATTERN = /^\d{6}$/;
 
 const utmValueSchema = z.string().max(MAX_UTM_VALUE_LENGTH).optional();
@@ -137,6 +138,10 @@ export const registerInputSchema = z.object({
     description: "The device language as a BCP 47 tag, for example `ru-RU`.",
   }),
   utm: utmSchema.optional(),
+  referralCode: z.string().max(MAX_REFERRAL_CODE_LENGTH).optional().meta({
+    description:
+      "An invitation code the person typed: the last part of an invite link `/i/<code>`. Leave the field out when there is none. Spaces around it and letter case are ignored. A code that does not invite, a wrong form included, is 400 `referral_code_invalid` and no account is created.",
+  }),
   client: clientInfoSchema,
 });
 
@@ -203,6 +208,7 @@ export const KNOWN_BAD_REQUEST_REASONS = [
   "invalid_code",
   "expired_code",
   "invalid_token",
+  "referral_code_invalid",
 ] as const;
 
 export const badRequestReasonDataSchema = z.object({

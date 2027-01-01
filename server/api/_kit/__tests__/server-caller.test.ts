@@ -19,6 +19,7 @@ vi.mock("@/server/modules/email/send-api-key-created", () => ({
   sendApiKeyCreatedEmail: vi.fn(),
 }));
 vi.mock("@/server/flags", () => ({
+  isReferralProgramEnabled: { run: vi.fn().mockResolvedValue(false) },
   isSignupEnabled: vi.fn(),
 }));
 vi.mock("@/server/modules/auth/external/configuration", () => ({
