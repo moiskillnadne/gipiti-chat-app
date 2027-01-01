@@ -6,6 +6,7 @@ import {
   Plug,
   ReceiptText,
   RefreshCw,
+  Smartphone,
   UserPlus,
   UserRound,
 } from "lucide-react";
@@ -48,6 +49,8 @@ export type AccountSectionContext = {
   integrations: IntegrationsRowData | null;
   /** The invite program is on for this user. */
   isInviteEnabled: boolean;
+  /** This user may open `/app`, and there is a release. */
+  isAppPageOffered: boolean;
   now: Date;
   /** Scoped to the `account` namespace. */
   t: TranslateFn;
@@ -62,6 +65,7 @@ type AccountSection = {
     | "integrations"
     | "apiKeys"
     | "security"
+    | "app"
     | "help";
   /** The folder under `/account` whose row is highlighted; null for none. */
   segment: string | null;
@@ -265,6 +269,15 @@ const ACCOUNT_SECTIONS: readonly AccountSection[] = [
     href: () => "/account/security",
     isAvailable: () => true,
     value: () => null,
+  },
+  {
+    id: "app",
+    segment: null,
+    icon: Smartphone,
+    group: 3,
+    href: () => "/app",
+    isAvailable: ({ isAppPageOffered }) => isAppPageOffered,
+    value: ({ t }) => ({ text: t("values.appAndroid") }),
   },
   {
     id: "help",

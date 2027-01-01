@@ -62,6 +62,22 @@ export const analyticsEventSchemas = {
   landing_example_used: z.strictObject({ example: identifier }),
   landing_calculator_used: z.strictObject({}),
   faq_opened: z.strictObject({ page: identifier, question: identifier }),
+  // The page of the Android app: which of its versions was shown.
+  app_page_viewed: z.strictObject({
+    variant: z.enum([
+      "desktop",
+      "android",
+      "ios",
+      "in_app",
+      "update",
+      "unavailable",
+    ]),
+    isFromApp: z.boolean(),
+  }),
+  app_download_clicked: z.strictObject({
+    file: z.enum(["arm64", "armv7"]),
+    placement: z.enum(["hero", "steps", "retry"]),
+  }),
   signup_started: z.strictObject({}),
   account_section_opened: z.strictObject({
     section: z.enum([
@@ -72,6 +88,7 @@ export const analyticsEventSchemas = {
       "integrations",
       "api_keys",
       "security",
+      "app",
       "help",
     ]),
   }),

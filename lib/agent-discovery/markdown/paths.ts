@@ -36,7 +36,14 @@ export const isMarkdownNegotiablePath = (
     return isDevelopersSectionEnabled;
   }
 
-  if (pathname === "/" || pathname === "/models" || pathname === "/blog") {
+  // `/app` has its view only while the page is on for everyone; the builder
+  // answers null otherwise.
+  if (
+    pathname === "/" ||
+    pathname === "/models" ||
+    pathname === "/blog" ||
+    pathname === "/app"
+  ) {
     return true;
   }
 

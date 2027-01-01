@@ -118,7 +118,6 @@ const mockTurns = async (page: Page): Promise<TurnBody[]> => {
       return;
     }
     const body: TurnBody = route.request().postDataJSON();
-    bodies.push(body);
     await withDatabase((db) =>
       db
         .insert(chat)
@@ -132,6 +131,9 @@ const mockTurns = async (page: Page): Promise<TurnBody[]> => {
         })
         .onConflictDoNothing()
     );
+    // Recorded only once the row is written: a test that ends on the count lets
+    // `afterEach` delete the user, and a later insert would fail on its key.
+    bodies.push(body);
     await route.fulfill({
       status: 200,
       headers: {

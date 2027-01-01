@@ -33,6 +33,7 @@ const rowsFor = (context: Partial<AccountSectionContext>) =>
     memory: { memories: null },
     integrations: null,
     isInviteEnabled: false,
+    isAppPageOffered: false,
     now: new Date("2026-12-26T09:00:00.000Z"),
     t,
     ...context,
@@ -54,6 +55,18 @@ describe("buildAccountSectionGroups", () => {
       ["memory"],
       ["security", "help"],
     ]);
+  });
+
+  it("shows the app's row between sign-in and help when the page is offered", () => {
+    // Act
+    const group = rowsFor({ isAppPageOffered: true }).at(-1) ?? [];
+
+    // Assert
+    expect(group.map(({ id }) => id)).toEqual(["security", "app", "help"]);
+    expect(group[1]).toMatchObject({
+      href: "/app",
+      value: { text: "для Android" },
+    });
   });
 
   it("shows API keys in their own group when they are on", () => {

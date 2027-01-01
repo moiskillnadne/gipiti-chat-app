@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 
+import { APP_RELEASE_STORE_PREFIX } from "@/lib/app-release/release-schema";
 import type { DatabaseExecutor } from "@/server/db/connection";
 import { blobDeletion } from "@/server/db/schema";
 import {
@@ -44,6 +45,13 @@ export type StoreBlob = {
 };
 
 export type StorePage = { blobs: StoreBlob[]; cursor?: string };
+
+/**
+ * The Android app's releases: nothing in the database refers to them, the code
+ * does (`lib/app-release/`).
+ */
+const isAppReleaseFile = ({ url }: StoreBlob): boolean =>
+  new URL(url).pathname.startsWith(`/${APP_RELEASE_STORE_PREFIX}`);
 
 /**
  * The ways the end of a raw URL can be read: as written, shorter by each of
@@ -200,7 +208,8 @@ export const findOrphanBlobs = async ({
   let cursor: string | undefined;
   do {
     const page = await listPage(cursor);
-    blobs.push(...page.blobs);
+    // Left out of the counts too, so the shares stay those of the other files.
+    blobs.push(...page.blobs.filter((blob) => !isAppReleaseFile(blob)));
     cursor = page.cursor;
   } while (cursor);
 

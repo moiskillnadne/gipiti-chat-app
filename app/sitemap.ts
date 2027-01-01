@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { getAppRelease } from "@/lib/app-release/get-app-release";
 import { IS_BLOG_INDEX_ENABLED } from "@/lib/blog/config";
 import { getSitemapEntries } from "@/lib/blog/posts";
 import { IS_DEVELOPERS_SECTION_ENABLED } from "@/lib/marketing/developers-config";
@@ -11,6 +12,29 @@ import {
   getModelsByCategory,
 } from "@/lib/marketing/models-catalog";
 import { taskLandings } from "@/lib/marketing/task-landings";
+import { isAppPageOnForEveryone } from "@/server/flags";
+
+/** The flag may be turned without a deploy. */
+export const revalidate = 3600;
+
+/** Listed only once everyone can open it. */
+const getAppPageEntries = async (
+  baseUrl: string
+): Promise<MetadataRoute.Sitemap> => {
+  const release = getAppRelease();
+  if (!(release && (await isAppPageOnForEveryone()))) {
+    return [];
+  }
+
+  return [
+    {
+      url: `${baseUrl}/app`,
+      lastModified: new Date(release.date),
+      changeFrequency: "monthly",
+      priority: 0.6,
+    },
+  ];
+};
 
 /** `{ lastModified }` for a page with a known date, nothing for the others. */
 const toLastModified = (date: string | undefined): { lastModified?: Date } =>
@@ -71,6 +95,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly" as const,
       priority: 0.8,
     })),
+    ...(await getAppPageEntries(baseUrl)),
     ...getDevelopersSitemapEntries(baseUrl, IS_DEVELOPERS_SECTION_ENABLED),
     {
       url: `${baseUrl}/account-deletion`,
