@@ -18,6 +18,12 @@ describe("ANDROID_CERTIFICATE_FINGERPRINTS", () => {
 
     expect(malformed).toEqual([]);
   });
+
+  it("lists each certificate once", () => {
+    expect(new Set(ANDROID_CERTIFICATE_FINGERPRINTS).size).toBe(
+      ANDROID_CERTIFICATE_FINGERPRINTS.length
+    );
+  });
 });
 
 describe("buildAssetLinks", () => {
@@ -46,8 +52,15 @@ describe("GET /.well-known/assetlinks.json", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("application/json");
     expect(response.headers.getSetCookie()).toEqual([]);
-    expect(await response.json()).toEqual(
-      buildAssetLinks(ANDROID_CERTIFICATE_FINGERPRINTS)
-    );
+    expect(await response.json()).toEqual([
+      {
+        relation: ["delegate_permission/common.handle_all_urls"],
+        target: {
+          namespace: "android_app",
+          package_name: "ru.gipiti.app",
+          sha256_cert_fingerprints: ANDROID_CERTIFICATE_FINGERPRINTS,
+        },
+      },
+    ]);
   });
 });

@@ -13,9 +13,12 @@ export const ANDROID_SIGN_IN_URL = "https://gipiti.ru/app/sign-in";
  * signed with. A fingerprint is public. To add one, take the `SHA256:` line of
  * `keytool -list -v -keystore <file> -alias <alias>` (or of the store's console
  * when the store signs) and paste it as it is: 32 upper-case hex pairs joined
- * by colons, `14:6D:…:C5`. With an empty list no phone verifies the link.
+ * by colons, `14:6D:…:C5`. A phone verifies the link only for an app signed with
+ * a listed certificate.
  */
-export const ANDROID_CERTIFICATE_FINGERPRINTS: readonly string[] = [];
+export const ANDROID_CERTIFICATE_FINGERPRINTS: readonly string[] = [
+  "B4:74:B1:54:A1:11:5E:FF:4C:C5:58:B6:11:4B:F5:59:7B:31:D3:05:90:2E:3A:65:1C:60:E9:63:37:86:C6:23",
+];
 
 type AssetLinkStatement = {
   relation: string[];
