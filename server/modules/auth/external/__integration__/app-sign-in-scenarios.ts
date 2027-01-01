@@ -46,6 +46,17 @@ export const appFlagsCookie = async ({
     FLAGS_SECRET
   );
 
+/** The override cookie with the service off and the app's flags on. */
+export const serviceOffCookie = async (): Promise<string> =>
+  await encryptOverrides(
+    {
+      isYandexSignInEnabled: false,
+      isAppExternalSignInEnabled: true,
+      isIosAppExternalSignInEnabled: true,
+    },
+    FLAGS_SECRET
+  );
+
 export const appFlagOffCookie = async (): Promise<string> =>
   await appFlagsCookie({ isAndroidOn: false, isIosOn: false });
 

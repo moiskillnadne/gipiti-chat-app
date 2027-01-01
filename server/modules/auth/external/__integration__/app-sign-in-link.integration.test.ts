@@ -37,6 +37,7 @@ import {
   locationOf,
   ORIGIN,
   service,
+  serviceOffCookie,
   setUpYandex,
   startPath,
   stubOutside,
@@ -263,12 +264,13 @@ describe("a sign-in from the Android app", () => {
     }
   );
 
-  it.each([
-    ["in a browser without its cookie", false],
-    ["while the app's flag is off", true],
+  it.each<[string, () => Promise<string> | null]>([
+    ["in a browser without its cookie", () => null],
+    ["while the app's flag is off", appFlagOffCookie],
+    ["while the service is off", serviceOffCookie],
   ])(
     "opens nothing with the right cookie after a return %s",
-    async (_case, isSwitchedOff) => {
+    async (_case, switchOff) => {
       stubOutside();
       const email = uniqueEmail();
       Object.assign(service, { id: randomUUID(), email });
@@ -277,11 +279,10 @@ describe("a sign-in from the Android app", () => {
         [BROWSER_COOKIE_NAME]: cookieOf(started, BROWSER_COOKIE_NAME),
       };
       const state = locationOf(started).searchParams.get("state") ?? "";
-      flagCookie.value = isSwitchedOff ? await appFlagOffCookie() : flagsOn;
-      await callback(
-        get(returnPath(state), isSwitchedOff ? cookies : {}),
-        yandex
-      );
+      // A switch is tried in the trip's own browser: only it can refuse then.
+      const offCookie = await switchOff();
+      flagCookie.value = offCookie ?? flagsOn;
+      await callback(get(returnPath(state), offCookie ? cookies : {}), yandex);
       flagCookie.value = flagsOn;
       vi.mocked(globalThis.fetch).mockClear();
 
