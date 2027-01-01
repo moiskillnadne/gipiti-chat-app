@@ -7,6 +7,11 @@ import { defineConfig, devices } from "@playwright/test";
 import { config } from "dotenv";
 
 import {
+  EDITION_NOTICE,
+  EDITION_NOTICE_COOKIE,
+} from "./lib/legal/edition-notice";
+
+import {
   DOUBLE_CREDENTIALS,
   DOUBLE_ENCRYPTION_KEY,
   DOUBLE_HEALTH_PATH,
@@ -64,6 +69,26 @@ export default defineConfig({
   use: {
     /* Base URL to use in actions like `await page.goto('/')`. */
     baseURL,
+
+    /*
+     * The notice about a new edition of the legal texts starts closed, so that
+     * it takes no room in the specs; `edition-notice.test.ts` opens it.
+     */
+    storageState: {
+      cookies: [
+        {
+          name: EDITION_NOTICE_COOKIE,
+          value: EDITION_NOTICE.id,
+          domain: "localhost",
+          path: "/",
+          expires: -1,
+          httpOnly: false,
+          secure: false,
+          sameSite: "Lax",
+        },
+      ],
+      origins: [],
+    },
 
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: "retain-on-failure",
