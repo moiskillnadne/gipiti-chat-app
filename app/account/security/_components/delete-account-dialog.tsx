@@ -3,6 +3,7 @@
 import {
   type FormEvent,
   type RefObject,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -80,16 +81,26 @@ export function DeleteAccountDialog({
     hasCodeStep(state.code.letter);
   const { resendAt } = state.code;
 
-  // Whenever the boxes appear, and after another letter: what was pressed for
-  // them is gone by then.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `resendAt` changes with each letter.
+  const focusCode = useCallback((): void => {
+    formRef.current
+      ?.querySelector<HTMLInputElement>(FIELD_SELECTORS.code)
+      ?.focus();
+  }, []);
+
+  // Whenever the boxes appear: what was pressed for them is gone by then.
   useEffect(() => {
     if (hasCodeField) {
-      formRef.current
-        ?.querySelector<HTMLInputElement>(FIELD_SELECTORS.code)
-        ?.focus();
+      focusCode();
     }
-  }, [hasCodeField, resendAt]);
+  }, [hasCodeField, focusCode]);
+
+  // After another letter, whose link is gone too. A failed send sets 0 and
+  // leaves the link, and the focus on it.
+  useEffect(() => {
+    if (resendAt) {
+      focusCode();
+    }
+  }, [resendAt, focusCode]);
 
   const close = (): void => {
     // Closing mid-request would lose the answer.
