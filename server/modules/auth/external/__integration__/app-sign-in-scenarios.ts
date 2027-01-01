@@ -88,9 +88,14 @@ export const stubOutside = (): void => {
   });
 };
 
-export const get = (path: string, cookies: Record<string, string> = {}) =>
+export const get = (
+  path: string,
+  cookies: Record<string, string> = {},
+  headers: Record<string, string> = {}
+) =>
   new NextRequest(`${ORIGIN}${path}`, {
     headers: {
+      ...headers,
       cookie: Object.entries(cookies)
         .map(([name, value]) => `${name}=${value}`)
         .join("; "),
@@ -123,7 +128,8 @@ export const startPath = (
 export const walk = async (
   email: string | null,
   id = randomUUID(),
-  toStartPath: (verifier: string) => string = startPath
+  toStartPath: (verifier: string) => string = startPath,
+  browserHeaders: Record<string, string> = {}
 ) => {
   stubOutside();
   Object.assign(service, { id, email });
@@ -132,9 +138,11 @@ export const walk = async (
   const browser = cookieOf(started, BROWSER_COOKIE_NAME);
   const state = locationOf(started).searchParams.get("state") ?? "";
   const returned = await callback(
-    get(`/api/sign-in/yandex/callback?state=${state}&code=c`, {
-      [BROWSER_COOKIE_NAME]: browser,
-    }),
+    get(
+      `/api/sign-in/yandex/callback?state=${state}&code=c`,
+      { [BROWSER_COOKIE_NAME]: browser },
+      browserHeaders
+    ),
     yandex
   );
 

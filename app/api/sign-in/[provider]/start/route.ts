@@ -12,9 +12,10 @@ import {
 } from "@/lib/auth/external-sign-in-paths";
 import { isDevelopmentEnvironment } from "@/server/env";
 import { getClientIp } from "@/server/http/client-ip";
+import type { AppReturn } from "@/server/modules/auth/external/app-return";
+import { answerAppReturn } from "@/server/modules/auth/external/app-return-answer";
 import {
   type AppSignIn,
-  buildAppReturnUrl,
   parseAppSignIn,
   toAppSignInError,
 } from "@/server/modules/auth/external/app-sign-in";
@@ -106,6 +107,21 @@ const badAppRequest = (): NextResponse =>
     },
   });
 
+/** A start that cannot go on, as the app is told. */
+const refuseApp = (
+  request: NextRequest,
+  redirect: string,
+  result: AppReturn
+): NextResponse => {
+  const { body, ...init } = answerAppReturn({
+    redirect,
+    result,
+    requestHeaders: request.headers,
+  });
+
+  return new NextResponse(body, init);
+};
+
 /** The mobile app's start, in the phone's browser. A web session is not read. */
 const startForApp = async (
   request: NextRequest,
@@ -135,11 +151,9 @@ const startForApp = async (
       app,
     });
     if (result.status !== "started") {
-      return redirectWithoutTrace(
-        buildAppReturnUrl(app.redirect, {
-          error: toAppSignInError(result.status),
-        })
-      );
+      return refuseApp(request, app.redirect, {
+        error: toAppSignInError(result.status),
+      });
     }
 
     const response = redirectWithoutTrace(result.authorizationUrl);
@@ -153,9 +167,7 @@ const startForApp = async (
   } catch (error) {
     logSignInFailure("start", provider, error);
 
-    return redirectWithoutTrace(
-      buildAppReturnUrl(app.redirect, { error: "unavailable" })
-    );
+    return refuseApp(request, app.redirect, { error: "unavailable" });
   }
 };
 

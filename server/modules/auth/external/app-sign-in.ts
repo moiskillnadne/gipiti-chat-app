@@ -9,9 +9,9 @@ import type { SignupPlatform } from "@/server/modules/users/signup-platform";
 export type AppPlatform = Extract<SignupPlatform, "ios" | "android">;
 
 /**
- * The only address a browser is sent to, by platform; compared whole, never by
- * prefix. Android has the verified https link alone, which Android opens by
- * itself only in the app signed with our key. iOS has only the custom scheme,
+ * The only address an app may name, by platform; compared whole, never by
+ * prefix. Android names the verified https link, but its result is handed over
+ * as `intent://` (`app-return-answer.ts`). iOS has only the custom scheme,
  * which any app can claim, so its flag stays off (`configuration.ts`).
  */
 const APP_REDIRECTS: Record<AppPlatform, readonly string[]> = {
@@ -122,9 +122,3 @@ export const toAppSignInError = (code: SignInResultCode): AppSignInError =>
   code === "cancelled" || code === "expired" || code === "rate_limited"
     ? code
     : "unavailable";
-
-/** `redirect` must come from `parseAppSignIn` or `readAppAttempt`. */
-export const buildAppReturnUrl = (
-  redirect: string,
-  result: { code: string } | { error: AppSignInError }
-): string => `${redirect}?${new URLSearchParams(result).toString()}`;

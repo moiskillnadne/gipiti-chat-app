@@ -2,6 +2,11 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { resolveAppReturn } from "@/server/modules/auth/external/app-return";
 import {
+  type AppReturnAnswer,
+  answerAppReturn,
+  answerSignInPage,
+} from "@/server/modules/auth/external/app-return-answer";
+import {
   APP_RETURN_COOKIE_NAME,
   APP_RETURN_COOKIE_OPTIONS,
   BROWSER_COOKIE_NAME,
@@ -18,23 +23,29 @@ const redirectWithoutTrace = (target: string): NextResponse => {
   return response;
 };
 
+const toResponse = ({ body, ...init }: AppReturnAnswer): NextResponse =>
+  new NextResponse(body, init);
+
 /**
  * Where the code page of the website sends the browser of the mobile app's
- * attempt: a 303 to the app. It answers only for such an attempt; anyone else
- * goes to `/login`.
+ * attempt: back to the app. It answers only for such an attempt. A browser
+ * with no attempt at all (a reload after the result has gone) reads where a
+ * sign-in starts; anyone else goes to `/login`.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const value = request.cookies.get(APP_RETURN_COOKIE_NAME)?.value;
-    const target = await resolveAppReturn({
-      browserSecret: request.cookies.get(BROWSER_COOKIE_NAME)?.value,
-      value,
-    });
+    const browserSecret = request.cookies.get(BROWSER_COOKIE_NAME)?.value;
+    const target = await resolveAppReturn({ browserSecret, value });
     if (!target) {
-      return redirectWithoutTrace("/login");
+      return browserSecret
+        ? redirectWithoutTrace("/login")
+        : toResponse(answerSignInPage(null));
     }
 
-    const response = redirectWithoutTrace(target);
+    const response = toResponse(
+      answerAppReturn({ ...target, requestHeaders: request.headers })
+    );
     if (!value) {
       return response;
     }

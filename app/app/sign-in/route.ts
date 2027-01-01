@@ -1,22 +1,21 @@
 import type { NextRequest } from "next/server";
 
-import { renderSignInPage } from "@/app/app/sign-in/render-page";
-import { SIGN_IN_PAGE_CONTENT_SECURITY_POLICY } from "@/lib/app-links/sign-in-page-policy";
+import {
+  readAppReturnQuery,
+  renderSignInPage,
+  SIGN_IN_PAGE_HEADERS,
+} from "@/server/modules/auth/external/app-return-page";
 
 /**
- * Where a sign-in of the Android app returns on a phone that did not verify
- * the link: a page that sends the person back to the app. A route handler, not
- * a page, so that no script of the site sees the address with its one-time
- * code. It reads no session and logs nothing.
+ * A fallback page at the address the Android app names: the server sends no
+ * code here, but an address that was typed or kept gets a sensible answer. A
+ * route handler, not a page, so that no script of the site sees the address. It
+ * reads no session and logs nothing.
  */
 export function GET(request: NextRequest): Response {
-  return new Response(renderSignInPage(request.nextUrl.searchParams), {
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-store",
-      "Referrer-Policy": "no-referrer",
-      "X-Robots-Tag": "noindex, nofollow",
-      "Content-Security-Policy": SIGN_IN_PAGE_CONTENT_SECURITY_POLICY,
-    },
+  const result = readAppReturnQuery(request.nextUrl.searchParams);
+
+  return new Response(renderSignInPage(result), {
+    headers: SIGN_IN_PAGE_HEADERS,
   });
 }

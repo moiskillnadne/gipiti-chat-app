@@ -126,9 +126,12 @@ describe("the flag of the app's sign-in", () => {
         yandex
       );
 
-      expect(response.headers.get("location")).toBe(
-        `${redirect}?error=unavailable`
-      );
+      // Android is told by the page with the button, iOS by its scheme.
+      const told =
+        platform === "android"
+          ? await response.text()
+          : response.headers.get("location");
+      expect(told).toContain("?error=unavailable");
       expect(response.headers.getSetCookie()).toEqual([]);
     }
   );

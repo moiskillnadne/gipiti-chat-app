@@ -19,11 +19,12 @@ import {
 } from "@/lib/auth/sign-in-result-cookie";
 import { UTM_COOKIE_NAME } from "@/lib/utm/constants";
 import { isDevelopmentEnvironment } from "@/server/env";
-import { findAppRedirectOfState } from "@/server/modules/auth/external/app-return";
 import {
-  buildAppReturnUrl,
-  toAppSignInError,
-} from "@/server/modules/auth/external/app-sign-in";
+  type AppReturn,
+  findAppRedirectOfState,
+} from "@/server/modules/auth/external/app-return";
+import { answerAppReturn } from "@/server/modules/auth/external/app-return-answer";
+import { toAppSignInError } from "@/server/modules/auth/external/app-sign-in";
 import {
   BROWSER_COOKIE_NAME,
   BROWSER_COOKIE_OPTIONS,
@@ -106,42 +107,45 @@ const withoutSignUpCookies = (response: NextResponse): NextResponse => {
   return response;
 };
 
+const toApp = (
+  request: NextRequest,
+  redirect: string,
+  result: AppReturn
+): NextResponse => {
+  const { body, ...init } = answerAppReturn({
+    redirect,
+    result,
+    requestHeaders: request.headers,
+  });
+
+  return new NextResponse(body, init);
+};
+
 /**
- * The end of a trip the mobile app started: its address and nothing else. No
+ * The end of a trip the mobile app started: the result and nothing else. No
  * web session, no cookie that signs in.
  */
 const answerApp = (
+  request: NextRequest,
   result: CallbackResult,
   appRedirect: string
 ): NextResponse | null => {
   if (result.status === "signed_in") {
     const response = withoutBrowserCookie(
-      redirectWithoutTrace(
-        buildAppReturnUrl(appRedirect, { code: result.ticket })
-      )
+      toApp(request, appRedirect, { code: result.ticket })
     );
 
     return result.isNewAccount ? withoutSignUpCookies(response) : response;
   }
   if (result.status === "failed") {
     return withoutBrowserCookie(
-      redirectWithoutTrace(
-        buildAppReturnUrl(appRedirect, {
-          error: toAppSignInError(result.code),
-        })
-      )
+      toApp(request, appRedirect, { error: toAppSignInError(result.code) })
     );
   }
 
   // The code step goes on in this browser, on the website's pages.
   return null;
 };
-
-const toApp = (
-  appRedirect: string,
-  error: "expired" | "unavailable"
-): NextResponse =>
-  redirectWithoutTrace(buildAppReturnUrl(appRedirect, { error }));
 
 /**
  * A return that was refused before its attempt was read (a repeated or expired
@@ -166,15 +170,16 @@ const answerStrayApp = async (
     request.nextUrl.searchParams.get("state")
   );
 
-  return appRedirect ? toApp(appRedirect, code) : null;
+  return appRedirect ? toApp(request, appRedirect, { error: code }) : null;
 };
 
 const answer = async (
+  request: NextRequest,
   result: CallbackResult,
   provider: ExternalProviderId
 ): Promise<NextResponse> => {
   const appResponse = result.appRedirect
-    ? answerApp(result, result.appRedirect)
+    ? answerApp(request, result, result.appRedirect)
     : null;
   if (appResponse) {
     return appResponse;
@@ -254,7 +259,7 @@ export async function GET(
 
     return (
       (await answerStrayApp(request, result)) ??
-      (await answer(result, provider))
+      (await answer(request, result, provider))
     );
   } catch (error) {
     logSignInFailure("callback", provider, error);
