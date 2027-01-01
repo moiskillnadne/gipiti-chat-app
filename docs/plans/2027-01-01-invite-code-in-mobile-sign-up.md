@@ -1,6 +1,6 @@
 ---
 date: 2027-01-01
-status: accepted
+status: done
 branch: feat/api-referral-code
 ---
 

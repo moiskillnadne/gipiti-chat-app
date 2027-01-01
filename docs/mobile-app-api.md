@@ -25,7 +25,8 @@ The base URL is the site's address plus `/api/v1` (`https://gipiti.ru/api/v1`).
    links to the offer and the privacy policy, the read front (see "Files").
 2. Sign in: `POST /auth/login`, or `POST /auth/register`. Yandex ID and VK ID go through the
    phone's browser and `POST /auth/external/exchange`; offer them only when
-   `features.signInServices` of `/config` names them.
+   `features.signInServices` of `/config` names them. When `features.referralCodes` is true, the
+   sign-up form may offer a field for an invitation code (see "Invitation code").
 3. A new account, whichever way it was made, gets its welcome money when the email is confirmed.
    If `emailVerified` of `GET /me` is false, offer it: `POST /auth/email-verification/send`, then
    `/verify`. With `signupBonuses: "withheld"` no bonus will come, so promise nothing.
@@ -33,6 +34,17 @@ The base URL is the site's address plus `/api/v1` (`https://gipiti.ru/api/v1`).
    accepts), `GET /chats`.
 5. In a chat: `GET /chats/{chatId}/messages`, then `POST /chats/{chatId}/turns`. You make the
    `chatId`; the first turn creates the chat.
+
+## Invitation code
+
+A friend's invite link is `/i/<code>` on the site. The app sends that code as `referralCode` of
+`POST /auth/register`; it can be given at sign-up only.
+
+- Leave the field out when the person typed nothing: an empty string is refused like a wrong code.
+- 400 `referral_code_invalid`: the code does not invite (unknown, mistyped, or its owner cannot
+  invite now). No account was created. Keep what was typed and let the person correct the code or
+  remove it, then send the request again. Every such attempt counts towards the sign-up limit (429).
+- The Yandex ID and VK ID sign-up takes no code from the app.
 
 ## Tokens
 
