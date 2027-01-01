@@ -43,9 +43,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         : toResponse(answerSignInPage(null));
     }
 
-    const response = toResponse(
-      answerAppReturn({ ...target, requestHeaders: request.headers })
-    );
+    const response = toResponse(answerAppReturn(target));
     if (!value) {
       return response;
     }

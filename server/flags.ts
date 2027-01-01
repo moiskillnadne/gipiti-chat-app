@@ -143,9 +143,10 @@ export const isYandexSignInEnabled = defineSignInFlag(
 
 export const isVkSignInEnabled = defineSignInFlag("isVkSignInEnabled", "VK ID");
 
-// The Android app's trip through the two above. It returns by a verified https
-// link, and the flag is meant for everyone: the app reads `/config` and starts a
-// trip without our cookies, so a rule for one visitor or account shows nothing.
+// The Android app's trip through the two above. Its result reaches the app only
+// as an `intent://` link to its package. The app reads `/config` without our
+// cookies, so a rule for one visitor or account shows it nothing: the flag is on
+// for everyone or nobody, and only after the trip has been tried on a phone.
 export const isAppExternalSignInEnabled = defineSignInFlag(
   "isAppExternalSignInEnabled",
   "Yandex ID or VK ID from the Android app"

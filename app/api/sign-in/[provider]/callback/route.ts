@@ -21,7 +21,7 @@ import { UTM_COOKIE_NAME } from "@/lib/utm/constants";
 import { isDevelopmentEnvironment } from "@/server/env";
 import {
   type AppReturn,
-  findAppRedirectOfState,
+  endStrayAppTrip,
 } from "@/server/modules/auth/external/app-return";
 import { answerAppReturn } from "@/server/modules/auth/external/app-return-answer";
 import { toAppSignInError } from "@/server/modules/auth/external/app-sign-in";
@@ -115,7 +115,7 @@ const toApp = (
   const { body, ...init } = answerAppReturn({
     redirect,
     result,
-    requestHeaders: request.headers,
+    serviceReturnHeaders: request.headers,
   });
 
   return new NextResponse(body, init);
@@ -149,8 +149,8 @@ const answerApp = (
 
 /**
  * A return that was refused before its attempt was read (a repeated or expired
- * `state`, a service switched off): the app is told when that `state` is of its
- * trip. Any other stays on the website.
+ * `state`, another browser, a service switched off): when that `state` is of an
+ * app's trip, the trip ends and the app is told. Any other stays on the website.
  */
 const answerStrayApp = async (
   request: NextRequest,
@@ -166,7 +166,7 @@ const answerStrayApp = async (
   if (code !== "expired" && code !== "unavailable") {
     return null;
   }
-  const appRedirect = await findAppRedirectOfState(
+  const appRedirect = await endStrayAppTrip(
     request.nextUrl.searchParams.get("state")
   );
 

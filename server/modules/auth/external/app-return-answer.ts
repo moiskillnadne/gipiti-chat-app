@@ -6,7 +6,10 @@ import {
   toAppIntentUrl,
 } from "@/server/modules/auth/external/app-return-page";
 
-// How every step of an app's trip answers with its result.
+// How every step of an app's trip answers with its result. A browser that
+// refuses an `intent://` redirect leaves the person with nothing and the result
+// gone, so only the service's callback, which follows a press at the service,
+// tries one.
 
 /** The parts of a response; the routes make their own from them. */
 export type AppReturnAnswer = {
@@ -54,17 +57,18 @@ export const answerSignInPage = (
 export const answerAppReturn = ({
   redirect,
   result,
-  requestHeaders,
+  serviceReturnHeaders,
 }: {
   redirect: string;
   result: AppReturn;
-  requestHeaders: Headers;
+  /** Only of the service's callback: the one step that may redirect Android. */
+  serviceReturnHeaders?: Headers;
 }): AppReturnAnswer => {
   if (redirect !== ANDROID_SIGN_IN_URL) {
     return redirectTo(`${redirect}?${new URLSearchParams(result).toString()}`);
   }
 
-  return isChromeOnAndroid(requestHeaders)
+  return serviceReturnHeaders && isChromeOnAndroid(serviceReturnHeaders)
     ? redirectTo(toAppIntentUrl(result))
     : answerSignInPage(result);
 };

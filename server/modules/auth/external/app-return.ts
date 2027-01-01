@@ -85,18 +85,21 @@ export const findAppSignInOfBrowser = async (
 };
 
 /**
- * The app's address of the trip a returned `state` belongs to. Never by the
- * browser cookie: a later trip replaces it, and a stray return of a website's
- * trip must not end in the app.
+ * For a return that was refused: the app's address of the trip its `state`
+ * belongs to, and that `state` is spent. Never by the browser cookie: a later
+ * trip replaces it, and a stray return of a website's trip must not end in the
+ * app, nor be spent.
  */
-export const findAppRedirectOfState = async (
+export const endStrayAppTrip = async (
   state: string | null
 ): Promise<string | null> => {
   if (!isSecretShaped(state)) {
     return null;
   }
-  const { findAppAttemptByState } = await loadQueries();
-  const attempt = await findAppAttemptByState(hashToken(state));
+  const { findAppAttemptByState, spendAppState } = await loadQueries();
+  const stateHash = hashToken(state);
+  await spendAppState(stateHash, new Date());
+  const attempt = await findAppAttemptByState(stateHash);
 
   return (attempt && readAppAttempt(attempt)?.redirect) ?? null;
 };

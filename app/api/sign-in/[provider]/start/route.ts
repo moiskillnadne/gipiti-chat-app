@@ -108,16 +108,8 @@ const badAppRequest = (): NextResponse =>
   });
 
 /** A start that cannot go on, as the app is told. */
-const refuseApp = (
-  request: NextRequest,
-  redirect: string,
-  result: AppReturn
-): NextResponse => {
-  const { body, ...init } = answerAppReturn({
-    redirect,
-    result,
-    requestHeaders: request.headers,
-  });
+const refuseApp = (redirect: string, result: AppReturn): NextResponse => {
+  const { body, ...init } = answerAppReturn({ redirect, result });
 
   return new NextResponse(body, init);
 };
@@ -151,7 +143,7 @@ const startForApp = async (
       app,
     });
     if (result.status !== "started") {
-      return refuseApp(request, app.redirect, {
+      return refuseApp(app.redirect, {
         error: toAppSignInError(result.status),
       });
     }
@@ -167,7 +159,7 @@ const startForApp = async (
   } catch (error) {
     logSignInFailure("start", provider, error);
 
-    return refuseApp(request, app.redirect, { error: "unavailable" });
+    return refuseApp(app.redirect, { error: "unavailable" });
   }
 };
 

@@ -20,8 +20,12 @@ const hints = (brands: string, platform = '"Android"'): Headers =>
 const intent = (query: string): string =>
   `intent://gipiti.ru/app/sign-in?${query}#Intent;scheme=https;package=ru.gipiti.app;end`;
 
-const answerAndroid = (requestHeaders: Headers, result: AppReturn) =>
-  answerAppReturn({ redirect: ANDROID_SIGN_IN_URL, result, requestHeaders });
+const answerAndroid = (serviceReturnHeaders: Headers, result: AppReturn) =>
+  answerAppReturn({
+    redirect: ANDROID_SIGN_IN_URL,
+    result,
+    serviceReturnHeaders,
+  });
 
 describe("answerAppReturn for Android", () => {
   it.each<[AppReturn, string]>([
@@ -76,12 +80,24 @@ describe("answerAppReturn for Android", () => {
   });
 });
 
+describe("answerAppReturn for Android away from the service's callback", () => {
+  it("gives Google Chrome the page too", () => {
+    const answer = answerAppReturn({
+      redirect: ANDROID_SIGN_IN_URL,
+      result: { code: CODE },
+    });
+
+    expect(answer.status).toBe(200);
+    expect(answer.body).toContain(`href="${intent(`code=${CODE}`)}"`);
+  });
+});
+
 describe("answerAppReturn for iOS", () => {
   it("keeps the scheme, whatever the browser says", () => {
     const answer = answerAppReturn({
       redirect: "gipiti://sign-in",
       result: { code: CODE },
-      requestHeaders: hints(CHROME_BRANDS),
+      serviceReturnHeaders: hints(CHROME_BRANDS),
     });
 
     expect(answer.status).toBe(303);
