@@ -1,3 +1,8 @@
+import {
+  SIGN_IN_PAGE_CONTENT_SECURITY_POLICY,
+  SIGN_IN_PAGE_PATH,
+} from "../app-links/sign-in-page-policy";
+
 /**
  * Response headers for every page and API route (`next.config.ts`).
  *
@@ -66,6 +71,16 @@ export const SECURITY_HEADER_RULES: HeaderRule[] = [
   },
   // The addresses of these hold one-time codes. A later rule wins, and the
   // first one would otherwise replace what the routes themselves set.
+  {
+    source: SIGN_IN_PAGE_PATH,
+    headers: [
+      { key: "Referrer-Policy", value: "no-referrer" },
+      {
+        key: "Content-Security-Policy",
+        value: SIGN_IN_PAGE_CONTENT_SECURITY_POLICY,
+      },
+    ],
+  },
   {
     source: "/api/sign-in/:provider/:step(start|callback)",
     headers: [{ key: "Referrer-Policy", value: "no-referrer" }],

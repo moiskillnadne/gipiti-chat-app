@@ -94,20 +94,28 @@ export const cookieOf = (response: Response, name: string): string =>
 export const locationOf = (response: Response): URL =>
   new URL(response.headers.get("location") ?? "");
 
-export const startPath = (verifier: string, redirect = APP_URL): string =>
+export const startPath = (
+  verifier: string,
+  redirect = APP_URL,
+  platform = "ios"
+): string =>
   `/api/sign-in/yandex/start?${new URLSearchParams({
     purpose: "app",
     app_redirect: redirect,
     app_challenge: toCodeChallenge(verifier),
-    platform: "ios",
+    platform,
   })}`;
 
 /** Start, consent, return. */
-export const walk = async (email: string | null, id = randomUUID()) => {
+export const walk = async (
+  email: string | null,
+  id = randomUUID(),
+  toStartPath: (verifier: string) => string = startPath
+) => {
   stubOutside();
   Object.assign(service, { id, email });
   const verifier = createSecret();
-  const started = await start(get(startPath(verifier)), yandex);
+  const started = await start(get(toStartPath(verifier)), yandex);
   const browser = cookieOf(started, BROWSER_COOKIE_NAME);
   const state = locationOf(started).searchParams.get("state") ?? "";
   const returned = await callback(

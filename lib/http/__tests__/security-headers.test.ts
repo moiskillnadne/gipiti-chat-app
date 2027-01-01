@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { SIGN_IN_PAGE_CONTENT_SECURITY_POLICY } from "@/lib/app-links/sign-in-page-policy";
 import { SECURITY_HEADER_RULES } from "@/lib/http/security-headers";
 
 const headers = SECURITY_HEADER_RULES.flatMap((rule) => rule.headers);
@@ -20,6 +21,22 @@ describe("SECURITY_HEADER_RULES", () => {
       source: "/api/sign-in/:provider/:step(start|callback)",
       headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
     });
+  });
+
+  it("should give the app's sign-in page its own policy after the site's", () => {
+    const index = SECURITY_HEADER_RULES.findIndex(
+      (rule) => rule.source === "/app/sign-in"
+    );
+
+    // A later rule wins.
+    expect(index).toBeGreaterThan(1);
+    expect(SECURITY_HEADER_RULES[index]?.headers).toEqual([
+      { key: "Referrer-Policy", value: "no-referrer" },
+      {
+        key: "Content-Security-Policy",
+        value: SIGN_IN_PAGE_CONTENT_SECURITY_POLICY,
+      },
+    ]);
   });
 
   it.each([
