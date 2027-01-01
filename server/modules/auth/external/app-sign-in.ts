@@ -1,3 +1,4 @@
+import { ANDROID_SIGN_IN_URL } from "@/lib/app-links/android-app";
 import type { SignInResultCode } from "@/lib/auth/external-sign-in-paths";
 import type { SignInAttempt } from "@/server/db/schema";
 import type { SignupPlatform } from "@/server/modules/users/signup-platform";
@@ -5,8 +6,16 @@ import type { SignupPlatform } from "@/server/modules/users/signup-platform";
 // Sign-in started by the mobile app: what it may ask for, how the attempt
 // remembers it and where its browser is sent back.
 
-/** The only addresses a browser is sent to; compared whole, never by prefix. */
-const APP_REDIRECTS: readonly string[] = ["gipiti://sign-in"];
+type AppPlatform = Extract<SignupPlatform, "ios" | "android">;
+
+/**
+ * The only addresses a browser is sent to, by platform; compared whole, never
+ * by prefix. The https one opens only in the app signed with our key.
+ */
+const APP_REDIRECTS: Record<AppPlatform, readonly string[]> = {
+  ios: ["gipiti://sign-in"],
+  android: ["gipiti://sign-in", ANDROID_SIGN_IN_URL],
+};
 
 /** 32 bytes of SHA-256 in base64url: the S256 method, no other. */
 const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -15,7 +24,7 @@ const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
  * `SignInAttempt` has no column for the platform. An attempt of the app has no
  * page to return to, so `return_to` holds it, in a form no website path has.
  */
-const STORED_PLATFORMS: Record<string, SignupPlatform> = {
+const STORED_PLATFORMS: Record<string, AppPlatform> = {
   "app:ios": "ios",
   "app:android": "android",
 };
@@ -33,17 +42,25 @@ export type AppSignIn = {
  */
 export const APP_RETURN_PATH = "/api/sign-in/app-return/callback";
 
-export type AppSignInError =
-  | "cancelled"
-  | "unavailable"
-  | "expired"
-  | "rate_limited";
+const APP_SIGN_IN_ERRORS = [
+  "cancelled",
+  "unavailable",
+  "expired",
+  "rate_limited",
+] as const;
 
-const toPlatform = (value: string | null): SignupPlatform | null =>
+export type AppSignInError = (typeof APP_SIGN_IN_ERRORS)[number];
+
+export const isAppSignInError = (value: string): value is AppSignInError =>
+  (APP_SIGN_IN_ERRORS as readonly string[]).includes(value);
+
+const toPlatform = (value: string | null): AppPlatform | null =>
   value === "ios" || value === "android" ? value : null;
 
-const isAllowedRedirect = (value: string | null): value is string =>
-  value !== null && APP_REDIRECTS.includes(value);
+const isAllowedRedirect = (
+  value: string | null,
+  platform: AppPlatform
+): value is string => value !== null && APP_REDIRECTS[platform].includes(value);
 
 /** What the app asked for at the start, or null when any part of it is wrong. */
 export const parseAppSignIn = (query: URLSearchParams): AppSignIn | null => {
@@ -51,10 +68,10 @@ export const parseAppSignIn = (query: URLSearchParams): AppSignIn | null => {
   const challenge = query.get("app_challenge");
   const platform = toPlatform(query.get("platform"));
 
-  return isAllowedRedirect(redirect) &&
+  return platform &&
+    isAllowedRedirect(redirect, platform) &&
     challenge !== null &&
-    CHALLENGE_PATTERN.test(challenge) &&
-    platform
+    CHALLENGE_PATTERN.test(challenge)
     ? { redirect, challenge, platform }
     : null;
 };
@@ -93,7 +110,7 @@ export const readAppAttempt = ({
 >): AppSignIn | null => {
   const platform = STORED_PLATFORMS[returnTo ?? ""];
 
-  return isAllowedRedirect(appRedirect) && appChallenge && platform
+  return platform && isAllowedRedirect(appRedirect, platform) && appChallenge
     ? { redirect: appRedirect, challenge: appChallenge, platform }
     : null;
 };
