@@ -310,6 +310,39 @@ test.describe("Account deletion", () => {
     expect(await readDeletedAt()).toBeNull();
   });
 
+  test("shows the boxes to a person who already has a code", async ({
+    page,
+  }) => {
+    await seed(0);
+    await openSecurity(page, email);
+    await withDatabase(async (db) => {
+      await db.update(user).set({ password: null }).where(eq(user.id, userId));
+    });
+    let letters = 0;
+    await page.route("**/api/v1/me/deletion/code", (route) => {
+      letters += 1;
+
+      return route.fulfill({ status: 204 });
+    });
+    const dialog = await openDialog(page);
+    const boxes = dialog.locator("[data-code-field] input");
+
+    await dialog
+      .getByRole("button", { name: "У меня уже есть код" })
+      .press("Enter");
+
+    await expect(dialog).toContainText("Если код у вас уже есть");
+    await expect(boxes.first()).toBeFocused();
+    await expect(
+      dialog.getByRole("button", { name: "Отправить снова" })
+    ).toBeVisible();
+    expect(letters).toBe(0);
+
+    await page.keyboard.press("Escape");
+    await openDialog(page);
+    await expect(boxes).toHaveCount(6);
+  });
+
   test("shows no boxes for a letter that did not leave", async ({ page }) => {
     await seed(0);
     await openSecurity(page, email);

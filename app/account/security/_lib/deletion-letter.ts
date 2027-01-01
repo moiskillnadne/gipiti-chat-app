@@ -23,6 +23,7 @@ export type DeletionLetter = "none" | "sent" | "failed" | "unknown";
  * - `wait`: 429 with the seconds until the next letter;
  * - `refused`: 429 without them;
  * - `lost`: no answer that says whether a letter left;
+ * - `have_code`: the person says they already hold a code;
  * - `closed`: the dialog was closed.
  */
 export type DeletionLetterEvent =
@@ -31,6 +32,7 @@ export type DeletionLetterEvent =
   | "wait"
   | "refused"
   | "lost"
+  | "have_code"
   | "closed";
 
 /** What a failed request for the letter says of it; null when nothing. */
@@ -74,6 +76,9 @@ export const toDeletionLetter = (
       return letter === "failed" ? "failed" : "unknown";
     case "lost":
       return "unknown";
+    // Shows the boxes; whether a letter left is still not known here.
+    case "have_code":
+      return mayHoldCode ? letter : "unknown";
     // The failure was this opening's.
     case "closed":
       return letter === "failed" ? "none" : letter;

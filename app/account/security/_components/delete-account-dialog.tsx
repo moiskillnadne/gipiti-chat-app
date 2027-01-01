@@ -80,9 +80,11 @@ export function DeleteAccountDialog({
     hasCodeStep(state.code.letter);
   const { resendAt } = state.code;
 
-  // Also after another letter: the link that sent it is gone by then.
+  // Whenever the boxes appear, and after another letter: what was pressed for
+  // them is gone by then.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `resendAt` changes with each letter.
   useEffect(() => {
-    if (hasCodeField && resendAt) {
+    if (hasCodeField) {
       formRef.current
         ?.querySelector<HTMLInputElement>(FIELD_SELECTORS.code)
         ?.focus();
