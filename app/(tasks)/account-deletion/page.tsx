@@ -1,7 +1,12 @@
+import { ChevronLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactElement } from "react";
 
+import { PageHeading } from "@/components/site-v2/headings";
+import styles from "@/components/site-v2/legal/legal.module.css";
+import shared from "@/components/site-v2/shared.module.css";
+import { SitePage } from "@/components/site-v2/site-page";
 import { getTranslations, type TranslateFn } from "@/lib/i18n/server-translate";
 import { canonicalUrl } from "@/lib/seo/site";
 
@@ -36,64 +41,56 @@ const renderSection = (
 
   return (
     <section key={id}>
-      <h2 className="mb-3 font-semibold text-lg text-white">
-        {t(`sections.${id}.title`)}
-      </h2>
-      <div className="space-y-3">
-        {list === "steps" && (
-          <ol className="list-decimal space-y-2 pl-5">{items}</ol>
-        )}
-        {list === "items" && (
-          <ul className="list-disc space-y-2 pl-5">{items}</ul>
-        )}
+      <h2 className={styles.articleTitle}>{t(`sections.${id}.title`)}</h2>
+      <div className={styles.text}>
+        {list === "steps" && <ol>{items}</ol>}
+        {list === "items" && <ul>{items}</ul>}
         {list === "paragraphs" && items}
       </div>
     </section>
   );
 };
 
-/** Public: the app stores ask for an address that explains account deletion. */
+/**
+ * Public: the app stores ask for an address that explains account deletion. One
+ * version for everyone, in the look of the new public site.
+ */
 export default async function AccountDeletionPage(): Promise<ReactElement> {
   const t = await getTranslations("accountDeletion");
   const email = t("supportEmail");
-  const linkClassName = "text-white underline underline-offset-4";
 
   return (
-    <div className="min-h-dvh bg-zinc-950 px-4 py-12 text-zinc-300 md:py-16">
-      <main className="mx-auto max-w-2xl break-words leading-relaxed">
-        <Link className={linkClassName} href="/">
+    <SitePage>
+      <div className={`${shared.wrap} ${styles.body}`}>
+        <Link className={styles.back} href="/" prefetch={false}>
+          <ChevronLeft aria-hidden="true" size={18} />
           {t("home")}
         </Link>
-        <h1 className="mt-6 mb-4 font-bold text-2xl text-white md:text-3xl">
-          {t("title")}
-        </h1>
-        <p className="mb-8">{t("intro")}</p>
+        <div className={styles.head}>
+          <PageHeading lead={t("intro")} title={t("title")} />
+        </div>
 
-        <div className="space-y-8">
+        <div className={styles.article}>
           {ACCOUNT_DELETION_SECTIONS.map((section) =>
             renderSection(t, section)
           )}
-        </div>
 
-        <footer className="mt-10 space-y-2 border-zinc-800 border-t pt-6">
-          <p>
-            {t("supportTitle")}:{" "}
-            <a className={linkClassName} href={`mailto:${email}`}>
-              {email}
-            </a>
-          </p>
-          <p>
-            <Link className={linkClassName} href="/legal/privacy">
+          <div className={styles.links}>
+            <p>
+              {t("supportTitle")}:{" "}
+              <a className={shared.textLink} href={`mailto:${email}`}>
+                {email}
+              </a>
+            </p>
+            <Link className={shared.textLink} href="/legal/privacy">
               {t("privacyLink")}
             </Link>
-          </p>
-          <p>
-            <Link className={linkClassName} href="/legal/offer">
+            <Link className={shared.textLink} href="/legal/offer">
               {t("offerLink")}
             </Link>
-          </p>
-        </footer>
-      </main>
-    </div>
+          </div>
+        </div>
+      </div>
+    </SitePage>
   );
 }
