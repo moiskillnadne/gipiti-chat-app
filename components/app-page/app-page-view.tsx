@@ -6,13 +6,14 @@ import type { AppPageVariant } from "@/lib/app-release/device";
 import type { AppRelease } from "@/lib/app-release/release-schema";
 import { useTranslations } from "@/lib/i18n/translate";
 
-import { AndroidView, UpdateView } from "./android-view";
+import { AndroidView } from "./android-view";
 import { DesktopView } from "./desktop-view";
 import { DeviceSwitch } from "./device-switch";
 import { DownloadProvider } from "./download-state";
 import { IosView } from "./ios-view";
 import { type AppPageFacts, useAppPageFacts } from "./page-model";
 import { UnavailableView } from "./unavailable-view";
+import { UpdateView } from "./update-view";
 
 const renderVariant = (
   variant: AppPageVariant,
