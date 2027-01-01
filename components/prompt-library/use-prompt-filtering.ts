@@ -11,7 +11,6 @@ import {
 import type { PromptFilter } from "./prompt-filter-tabs";
 
 const PAGE_SIZE = 30;
-const SCROLL_OFFSET = 120;
 
 type PromptFiltering = {
   query: string;
@@ -94,13 +93,12 @@ export const usePromptFiltering = (
   const goToPage = (next: number) => {
     setPage(next);
     const grid = document.querySelector("[data-prompt-grid]");
-    if (grid) {
-      const top = grid.getBoundingClientRect().top + window.scrollY;
-      window.scrollTo({
-        top: top - SCROLL_OFFSET,
-        behavior: resolveScrollBehavior("smooth", shouldReduceMotion),
-      });
-    }
+    // The browser picks the scroller: the window, or the area under the notice
+    // about a new edition. The grid's `scroll-mt` keeps room above it.
+    grid?.scrollIntoView({
+      block: "start",
+      behavior: resolveScrollBehavior("smooth", shouldReduceMotion),
+    });
   };
 
   return {
