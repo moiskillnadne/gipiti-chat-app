@@ -9,6 +9,12 @@ import { getApiErrorCode } from "@/client/shared/api/errors";
  * - `sent`: a send succeeded here;
  * - `failed`: the first send of this opening failed;
  * - `unknown`: anything unclear, so a code may exist.
+ *
+ * Which refusals leave an earlier code alive (`requestDeletionCode`): every
+ * 429, with seconds or without, is given before a new code is reserved, so it
+ * drops none. A lost answer says nothing: the new code may have replaced the
+ * old one. A 429 without seconds does not keep `sent` either: a request from
+ * another tab may have replaced the code and failed since.
  */
 export type DeletionLetter = "none" | "sent" | "failed" | "unknown";
 
@@ -17,6 +23,7 @@ export type DeletionLetter = "none" | "sent" | "failed" | "unknown";
  * - `wait`: 429 with the seconds until the next letter;
  * - `refused`: 429 without them;
  * - `lost`: no answer that says whether a letter left;
+ * - `have_code`: the person says they already hold a code;
  * - `closed`: the dialog was closed.
  */
 export type DeletionLetterEvent =
@@ -25,6 +32,7 @@ export type DeletionLetterEvent =
   | "wait"
   | "refused"
   | "lost"
+  | "have_code"
   | "closed";
 
 /** What a failed request for the letter says of it; null when nothing. */
@@ -65,9 +73,12 @@ export const toDeletionLetter = (
       }
       return "unknown";
     case "refused":
-      return letter === "none" ? "unknown" : letter;
+      return letter === "failed" ? "failed" : "unknown";
     case "lost":
-      return letter === "sent" ? "sent" : "unknown";
+      return "unknown";
+    // Shows the boxes; whether a letter left is still not known here.
+    case "have_code":
+      return mayHoldCode ? letter : "unknown";
     // The failure was this opening's.
     case "closed":
       return letter === "failed" ? "none" : letter;

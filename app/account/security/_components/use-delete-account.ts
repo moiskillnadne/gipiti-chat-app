@@ -165,6 +165,10 @@ export const useDeleteAccount = () => {
       clearErrors();
       await code.request();
     },
+    showCodeBoxes: (): void => {
+      clearErrors();
+      code.showBoxes();
+    },
     typeCode: (next: SetStateAction<string[]>): void => {
       code.setDigits(next);
       code.clearError();
