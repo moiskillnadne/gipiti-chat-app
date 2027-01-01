@@ -28,7 +28,9 @@ The base URL is the site's address plus `/api/v1` (`https://gipiti.ru/api/v1`).
    `features.signInServices` of `/config` names them. It is filled by the `X-Client-Platform`
    header of that request (without it, or with an unknown value, it is empty). The address the
    browser returns to (`app_redirect`) is `https://gipiti.ru/app/sign-in` for Android and
-   `gipiti://sign-in` for iOS; no other value is taken. When `features.referralCodes` is true, the
+   `gipiti://sign-in` for iOS; no other value is taken. An Android app gets its address through an
+   `intent://` link to its package (a redirect in Chrome, a page with a button elsewhere), never by
+   a request to it, so it must handle that deep link however it arrives. When `features.referralCodes` is true, the
    sign-up form may offer a field for an invitation code (see "Invitation code").
 3. A new account, whichever way it was made, gets its welcome money when the email is confirmed.
    If `emailVerified` of `GET /me` is false, offer it: `POST /auth/email-verification/send`, then
