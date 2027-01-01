@@ -33,8 +33,27 @@ describe("parseAppSignIn", () => {
     { app_challenge: "a".repeat(44) },
     { app_challenge: `${"a".repeat(42)}=` },
     { platform: "web" },
+    { app_redirect: "https://gipiti.ru/app/sign-in/" },
+    { app_redirect: "https://gipiti.ru/app/sign-in?a=1" },
+    { app_redirect: "https://gipiti.ru.evil.test/app/sign-in" },
+    { app_redirect: "http://gipiti.ru/app/sign-in" },
+    { app_redirect: "https://www.gipiti.ru/app/sign-in" },
+    { app_redirect: "https://gipiti.ru/app/sign-in", platform: "ios" },
   ])("refuses %o", (change) => {
     expect(parseAppSignIn(query(change))).toBeNull();
+  });
+
+  it("takes the verified link for Android", () => {
+    const appRedirect = "https://gipiti.ru/app/sign-in";
+
+    expect(parseAppSignIn(query({ app_redirect: appRedirect }))?.redirect).toBe(
+      appRedirect
+    );
+  });
+
+  it("keeps the scheme for both platforms", () => {
+    expect(parseAppSignIn(query({ platform: "ios" }))?.platform).toBe("ios");
+    expect(parseAppSignIn(query())?.platform).toBe("android");
   });
 });
 
@@ -55,8 +74,23 @@ describe("readAppAttempt", () => {
     { appChallenge: null },
     { returnTo: "/chat" },
     { returnTo: "app:web" },
+    { appRedirect: "https://gipiti.ru/app/sign-in", returnTo: "app:ios" },
   ])("refuses %o", (change) => {
     expect(readAppAttempt({ ...stored, ...change })).toBeNull();
+  });
+});
+
+describe("readAppAttempt of the verified link", () => {
+  it("reads it for Android", () => {
+    const appRedirect = "https://gipiti.ru/app/sign-in";
+
+    expect(
+      readAppAttempt({
+        appRedirect,
+        appChallenge: CHALLENGE,
+        returnTo: "app:android",
+      })?.redirect
+    ).toBe(appRedirect);
   });
 });
 

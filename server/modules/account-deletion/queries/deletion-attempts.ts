@@ -110,3 +110,27 @@ export const reserveDeletionCode = async ({
 
   return reserved.length > 0;
 };
+
+/**
+ * Kills a code whose letter did not leave and takes the letter off the
+ * attempt's count; the wait before the next stays. Call it once for each
+ * reservation. The count is taken back even when a later request has replaced
+ * the code meanwhile, whose own code stays.
+ */
+export const dropUnsentDeletionCode = async (
+  attemptId: string,
+  codeHash: string
+): Promise<void> => {
+  await db
+    .update(signInAttempt)
+    .set({
+      codeHash: sql`NULLIF(${signInAttempt.codeHash}, ${codeHash})`,
+      codesSent: sql`GREATEST(${signInAttempt.codesSent} - 1, 0)`,
+    })
+    .where(
+      and(
+        eq(signInAttempt.id, attemptId),
+        eq(signInAttempt.purpose, "delete_account")
+      )
+    );
+};

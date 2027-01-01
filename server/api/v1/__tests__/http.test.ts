@@ -39,6 +39,7 @@ vi.mock("@/server/modules/email/send-api-key-created", () => ({
 }));
 vi.mock("@/server/flags", () => ({
   isAppPageOnForEveryone: vi.fn().mockResolvedValue(false),
+  isAccountDeletionEnabled: { run: vi.fn().mockResolvedValue(false) },
   isReferralProgramEnabled: { run: vi.fn() },
   isSignupEnabled: vi.fn(),
 }));
@@ -746,7 +747,7 @@ describe("GET /me", () => {
       },
       signupBonuses: "available",
       firstPaymentBonus: null,
-      features: { topup: true },
+      features: { topup: true, accountDeletion: false },
     });
     expect(getActiveUserSubscription).toHaveBeenCalledWith({
       userId: USER_ID,
@@ -778,7 +779,7 @@ describe("GET /me", () => {
     // Assert
     expect(body.balance).toBeNull();
     expect(body.hasActiveSubscription).toBe(false);
-    expect(body.features).toEqual({ topup: true });
+    expect(body.features).toEqual({ topup: true, accountDeletion: false });
   });
 
   it("offers the public top-up bounds to an account without a balance row", async () => {
@@ -810,7 +811,7 @@ describe("GET /me", () => {
 
     // Assert
     expect(body.topup).toBeNull();
-    expect(body.features).toEqual({ topup: false });
+    expect(body.features).toEqual({ topup: false, accountDeletion: false });
   });
 
   it("answers 401 when the account behind the session no longer exists", async () => {

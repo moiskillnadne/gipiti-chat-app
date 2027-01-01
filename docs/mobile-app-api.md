@@ -137,8 +137,10 @@ repeat answers `invalid_return`. After a 502 or a 400 the `code` is of no use: s
 
 ## Deleting an account
 
-The app stores require it. `/config` does not say whether it is on: while it is off for an account,
-both endpoints answer 403 `account_deletion_unavailable`.
+The app stores require it. Show it only while `features.accountDeletion` of `GET /me` is true
+(absent: treat as false). While it is off for an account, both endpoints below answer 403
+`account_deletion_unavailable`. The field does not say which proof is needed: `hasPassword` of
+`GET /me/sign-in-methods` does.
 
 1. `GET /me/billing/balance`. **The whole remainder is forfeited and not returned**: show
    `balance.total` and have the person confirm it.

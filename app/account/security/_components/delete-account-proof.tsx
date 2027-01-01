@@ -1,5 +1,7 @@
 "use client";
 
+import { useId } from "react";
+
 import { OtpInputs } from "@/app/subscription/verify-email/_components/otp-inputs";
 import { useTranslations } from "@/lib/i18n/translate";
 import { hasCodeStep } from "../_lib/deletion-letter";
@@ -49,9 +51,11 @@ function Resend({
 function CodeIntro({
   email,
   code,
+  onHaveCode,
 }: {
   email: string;
   code: DeletionCodeState;
+  onHaveCode: () => void;
 }) {
   const t = useTranslations("account.security.deletion");
   const seconds = useCountdown(code.resendAt);
@@ -66,6 +70,14 @@ function CodeIntro({
           {t("notSentWait", { time: formatCountdown(seconds) })}
         </p>
       )}
+      <button
+        aria-disabled={code.isSending}
+        className="min-h-11 self-start text-[15px] underline underline-offset-4"
+        onClick={onHaveCode}
+        type="button"
+      >
+        {t("haveCode")}
+      </button>
     </>
   );
 }
@@ -84,6 +96,7 @@ export function DeleteAccountProof({
   const tCode = useTranslations("auth.external.code");
   const tRoot = useTranslations();
   const { code, fieldErrors } = state;
+  const introId = useId();
 
   if (hasPassword) {
     return (
@@ -112,15 +125,24 @@ export function DeleteAccountProof({
   }
 
   if (!hasCodeStep(code.letter)) {
-    return <CodeIntro code={code} email={email} />;
+    return (
+      <CodeIntro code={code} email={email} onHaveCode={state.showCodeBoxes} />
+    );
   }
 
   return (
     <>
-      <p className="text-[15px] text-ink-2 [overflow-wrap:anywhere]">
+      <p
+        className="text-[15px] text-ink-2 [overflow-wrap:anywhere]"
+        id={introId}
+      >
         {code.letter === "sent" ? t("codeSent", { email }) : t("codeMaybe")}
       </p>
-      <fieldset className="flex min-w-0 flex-col [&>div]:mt-0!" data-code-field>
+      <fieldset
+        aria-describedby={introId}
+        className="flex min-w-0 flex-col [&>div]:mt-0!"
+        data-code-field
+      >
         <legend className="mb-2 text-sm">{t("code")}</legend>
         <OtpInputs
           codeLength={CODE_LENGTH}

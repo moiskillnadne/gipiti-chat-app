@@ -44,6 +44,10 @@ export const meSchema = z.object({
       description:
         "One-time balance top-up is offered to this user (the balance is in RUB). Always equal to `topup` being non-null.",
     }),
+    accountDeletion: z.boolean().optional().meta({
+      description:
+        "Account deletion (`POST /me/deletion`) is offered to this user; while false, it and `POST /me/deletion/code` answer 403 `account_deletion_unavailable`. It does not say whether a password or an emailed code will be needed: `hasPassword` of `GET /me/sign-in-methods` does. Absent in older servers: treat as false.",
+    }),
   }),
 });
 

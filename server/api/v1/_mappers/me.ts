@@ -12,6 +12,7 @@ type MeInput = {
   topupBounds: TopupBounds | null;
   /** The account came through a link and has not paid yet. */
   hasFirstPaymentBonus: boolean;
+  isAccountDeletionEnabled: boolean;
 };
 
 export const toBalanceDto = (
@@ -32,6 +33,7 @@ export const toMeDto = ({
   balance,
   topupBounds,
   hasFirstPaymentBonus,
+  isAccountDeletionEnabled,
 }: MeInput): Me => ({
   id: user.id,
   email: user.email,
@@ -57,5 +59,8 @@ export const toMeDto = ({
     hasFirstPaymentBonus && balance?.currencyCode === DEFAULT_CURRENCY_CODE
       ? buildReferralTerms()
       : null,
-  features: { topup: topupBounds !== null },
+  features: {
+    topup: topupBounds !== null,
+    accountDeletion: isAccountDeletionEnabled,
+  },
 });

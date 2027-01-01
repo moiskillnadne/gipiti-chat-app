@@ -115,6 +115,30 @@ describe("account deletion over HTTP", () => {
     }
   );
 
+  it.each(["/me/deletion", "/me/deletion/code"])(
+    "refuses %s when the flag cannot be read",
+    async (path) => {
+      vi.mocked(isAccountDeletionEnabled.run).mockRejectedValue(
+        new TypeError("no flags")
+      );
+      const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+
+      const answer = await post(
+        path,
+        path === "/me/deletion" ? PROOF : undefined
+      );
+
+      expect(answer).toMatchObject({
+        status: 403,
+        reason: "account_deletion_unavailable",
+      });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(deleteAccount).not.toHaveBeenCalled();
+      expect(requestDeletionCode).not.toHaveBeenCalled();
+      warn.mockRestore();
+    }
+  );
+
   it.each([
     ["deleted", { kind: "deleted", email: "a@b.test" }, 204, undefined],
     ["invalid_password", { kind: "invalid_password" }, 403, "invalid_password"],

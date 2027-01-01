@@ -71,6 +71,14 @@ export const useDeletionCode = ({
 
   const clearError = (): void => setErrorKey(null);
 
+  /** Shows the boxes without asking for a letter. */
+  const showBoxes = (): void => {
+    if (!isSending) {
+      clearError();
+      note("have_code");
+    }
+  };
+
   return {
     letter,
     digits,
@@ -87,6 +95,7 @@ export const useDeletionCode = ({
     clearError,
     isSending,
     request,
+    showBoxes,
   };
 };
 

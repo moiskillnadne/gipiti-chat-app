@@ -310,6 +310,83 @@ test.describe("Account deletion", () => {
     expect(await readDeletedAt()).toBeNull();
   });
 
+  test("shows the boxes to a person who already has a code", async ({
+    page,
+  }) => {
+    await seed(0);
+    await openSecurity(page, email);
+    await withDatabase(async (db) => {
+      await db.update(user).set({ password: null }).where(eq(user.id, userId));
+    });
+    let letters = 0;
+    await page.route("**/api/v1/me/deletion/code", (route) => {
+      letters += 1;
+
+      return route.fulfill({ status: 204 });
+    });
+    const dialog = await openDialog(page);
+    const boxes = dialog.locator("[data-code-field] input");
+
+    await dialog
+      .getByRole("button", { name: "У меня уже есть код" })
+      .press("Enter");
+
+    await expect(dialog).toContainText("Если код у вас уже есть");
+    await expect(boxes.first()).toBeFocused();
+    await expect(
+      dialog.getByRole("button", { name: "Отправить снова" })
+    ).toBeVisible();
+    expect(letters).toBe(0);
+
+    await page.keyboard.press("Escape");
+    await openDialog(page);
+    await expect(boxes).toHaveCount(6);
+  });
+
+  test("keeps the focus on the link after a failed resend", async ({
+    page,
+  }) => {
+    await seed(0);
+    await openSecurity(page, email);
+    await withDatabase(async (db) => {
+      await db.update(user).set({ password: null }).where(eq(user.id, userId));
+    });
+    let requests = 0;
+    // A short wait first, so that a failure has a timer to clear.
+    await page.route("**/api/v1/me/deletion/code", (route) => {
+      requests += 1;
+      const [status, code, data] =
+        requests === 1
+          ? [429, "TOO_MANY_REQUESTS", { retryAfterSeconds: 2 }]
+          : [503, "SERVICE_UNAVAILABLE", undefined];
+
+      return route.fulfill({
+        status,
+        contentType: "application/json",
+        body: JSON.stringify({
+          defined: true,
+          code,
+          status,
+          message: "Refused.",
+          data,
+        }),
+      });
+    });
+    const dialog = await openDialog(page);
+    const resend = dialog.getByRole("button", { name: "Отправить снова" });
+
+    await dialog.getByRole("button", { name: "У меня уже есть код" }).click();
+    await resend.press("Enter");
+    await expect(
+      dialog.locator("[data-code-field] input").first()
+    ).toBeFocused();
+
+    await resend.press("Enter");
+
+    await expect(dialog).toContainText("Письмо не отправилось");
+    await expect(resend).toBeFocused();
+  });
+
   test("shows no boxes for a letter that did not leave", async ({ page }) => {
     await seed(0);
     await openSecurity(page, email);
