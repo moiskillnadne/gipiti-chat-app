@@ -1,6 +1,7 @@
 import {
   type AppSignInError,
   buildAppReturnUrl,
+  isAppSignInError,
   readAppAttempt,
 } from "@/server/modules/auth/external/app-sign-in";
 import { isSecretShaped } from "@/server/modules/auth/external/secrets";
@@ -11,12 +12,6 @@ import { hashToken } from "@/server/modules/auth/reset-token";
 // code page, or can no longer go on.
 
 const SEPARATOR = ".";
-const APP_ERRORS: readonly string[] = [
-  "cancelled",
-  "unavailable",
-  "expired",
-  "rate_limited",
-] satisfies AppSignInError[];
 
 export type AppReturn = { code: string } | { error: AppSignInError };
 
@@ -47,9 +42,6 @@ export const toCodeStepAppReturn = (
 
   return error ? { error } : null;
 };
-
-const isAppError = (value: string): value is AppSignInError =>
-  APP_ERRORS.includes(value);
 
 // Loaded on first use: the database stays out of the way of the website's
 // return and code page, which import this module.
@@ -143,7 +135,7 @@ export const resolveAppReturn = async ({
     return await resolveGone(browserSecret, found);
   }
   const [kind, payload = ""] = value.split(SEPARATOR);
-  if (kind === "error" && isAppError(payload)) {
+  if (kind === "error" && isAppSignInError(payload)) {
     return buildAppReturnUrl(found.redirect, { error: payload });
   }
 

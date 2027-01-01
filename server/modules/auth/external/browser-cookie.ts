@@ -40,8 +40,9 @@ export const renewedCookieMaxAge = (
 
 /**
  * Carries the end of the code step of a mobile app's attempt to the route that
- * sends the browser to the app, so that the one-time code is never in an
- * address of ours.
+ * sends the browser to the app, so that the only address of ours that can hold
+ * the one-time code is `/app/sign-in`, which for that reason has no script or
+ * analytics and is `no-store` and `no-referrer`.
  */
 export const APP_RETURN_COOKIE_NAME = isDevelopmentEnvironment
   ? "gipiti_signin_app"
