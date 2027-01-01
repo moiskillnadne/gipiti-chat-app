@@ -2432,7 +2432,7 @@
     },
     "/auth/register": {
       "post": {
-        "description": "For clients that are not the website: creates the account and signs it in. No credentials are needed to call it.\n\nThe welcome grant is **not** credited here. It is credited, together with the email-confirmation bonus, when the email is verified (`POST /auth/email-verification/send`, then `/verify`); the amounts are in `GET /config`.\n\nIf a call failed and the next one answers 409 `email_taken`, the first one did create the account: sign in with `POST /auth/login`.\n\n403 `signup_disabled` when registration is switched off. 409 `email_taken`. 400 `weak_password` or `disposable_email` (throwaway mailboxes are refused). 429 when too many accounts were created from this address; 503 when that limit cannot be checked.\n\nAn invitation code can be given here only (`referralCode`, shown when `features.referralCodes` of `GET /config` is true). 400 `referral_code_invalid` when it does not invite: no account is created, so the person can correct the code or leave the field out and send the request again.",
+        "description": "For clients that are not the website: creates the account and signs it in. No credentials are needed to call it.\n\nThe welcome grant is **not** credited here. It is credited, together with the email-confirmation bonus, when the email is verified (`POST /auth/email-verification/send`, then `/verify`); the amounts are in `GET /config`.\n\nIf a call failed and the next one answers 409 `email_taken`, the first one did create the account: sign in with `POST /auth/login`.\n\n403 `signup_disabled` when registration is switched off. 409 `email_taken`. 400 `weak_password` or `disposable_email` (throwaway mailboxes are refused). 429 when too many accounts were created from this address; 503 when that limit cannot be checked.\n\nAn invitation code can be given here only (`referralCode`, shown when `features.referralCodes` of `GET /config` is true). 400 `referral_code_invalid` when it does not invite: no account is created, so the person can correct the code or leave the field out and send the request again. The code is checked before the email is looked up, so a taken email gets this answer too.",
         "operationId": "auth.register",
         "requestBody": {
           "content": {
@@ -2482,7 +2482,7 @@
                     "type": "string"
                   },
                   "referralCode": {
-                    "description": "An invitation code the person typed: the last part of an invite link `/i/<code>`. Leave the field out when there is none. A code that does not invite, a wrong form included, is 400 `referral_code_invalid` and no account is created.",
+                    "description": "An invitation code the person typed: the last part of an invite link `/i/<code>`. Leave the field out when there is none. Spaces around it and letter case are ignored. A code that does not invite, a wrong form included, is 400 `referral_code_invalid` and no account is created.",
                     "maxLength": 64,
                     "type": "string"
                   },

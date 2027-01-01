@@ -14,10 +14,11 @@ new edition, published 7 days ahead.
   else), so sign-up alerts the owner. Logs never name both accounts on one line.
 - A code comes from two places. The website's is a cookie the visitor did not type: `registerUser`
   takes it as `referralCode`, and one that does not invite never stops a sign-up. The mobile app's is
-  typed (`referralCode` of `POST /auth/register`): `registerInvitedUser` refuses one that does not
-  invite before any account is written (`referral_code_invalid`), after every other refusal, so the
-  sign-up limit bounds guessing. It has no device cookie, so of the repeat checks only the mailbox
-  one works against inviting oneself.
+  typed (`referralCode` of `POST /auth/register`, trimmed and lower-cased): `registerInvitedUser`
+  refuses one that does not invite before any account is written (`referral_code_invalid`), after
+  the sign-up limit and before the existing-account lookup, so a bad code is answered the same for a
+  taken and a free email. A failed lookup is logged without the code. An API sign-up has no device
+  id.
 - `reconcileReferral` is the only writer of a row's money fields. It derives them from the friend's
   `PaymentIntent` and `refund` rows under `FOR UPDATE`, so a repeat changes nothing. Its lock order
   (row, inviter advisory lock, friend's balance, inviter's balance) must hold for any new caller.

@@ -1,4 +1,7 @@
+import { inspect } from "node:util";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ChatSDKError } from "@/lib/errors";
 
 import type { User } from "@/server/db/schema";
 import { isSignupEnabled } from "@/server/flags";
@@ -424,10 +427,6 @@ describe("registerInvitedUser", () => {
       () =>
         vi.mocked(checkRegisterRateLimit).mockResolvedValue({ success: false }),
     ],
-    [
-      "the email has an account",
-      () => vi.mocked(getUserByEmail).mockResolvedValue(createdUser),
-    ],
   ])("does not try the code when %s", async (_case, arrange) => {
     // Arrange
     arrange();
@@ -438,6 +437,82 @@ describe("registerInvitedUser", () => {
     // Assert
     expect(result.status).not.toBe("registered");
     expect(isInvitingReferralCode).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, User | null]>([
+    ["taken", createdUser],
+    ["free", null],
+  ])(
+    "answers a bad code the same when the email is %s",
+    async (_case, found) => {
+      // Arrange
+      vi.mocked(getUserByEmail).mockResolvedValue(found);
+      vi.mocked(isInvitingReferralCode).mockResolvedValue(false);
+
+      // Act
+      const result = await registerInvitedUser(invited);
+
+      // Assert
+      expect(result).toEqual({ status: "invalid_referral_code" });
+      expect(getUserByEmail).not.toHaveBeenCalled();
+    }
+  );
+
+  it("says the email is taken only after a code that invites", async () => {
+    // Arrange
+    vi.mocked(getUserByEmail).mockResolvedValue(createdUser);
+
+    // Act
+    const result = await registerInvitedUser(invited);
+
+    // Assert
+    expect(result).toEqual({ status: "user_exists" });
+    expect(createUserWithDeferredWelcomeGrant).not.toHaveBeenCalled();
+    expect(recordReferral).not.toHaveBeenCalled();
+  });
+
+  it("checks and records a typed code trimmed and in lower case", async () => {
+    // Act
+    await registerInvitedUser({
+      ...invited,
+      invitationCode: ` ${invitationCode.toUpperCase()} `,
+    });
+
+    // Assert
+    expect(isInvitingReferralCode).toHaveBeenCalledWith(invitationCode);
+    expect(recordReferral).toHaveBeenCalledWith({
+      friendUserId: createdUser.id,
+      referralCode: invitationCode,
+    });
+  });
+
+  it("keeps the code out of the log and the error of a failed lookup", async () => {
+    // Arrange
+    const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
+    vi.mocked(isInvitingReferralCode).mockRejectedValue(
+      Object.assign(
+        new Error(`Failed query: select ... params: ${invitationCode}`, {
+          cause: Object.assign(new Error(invitationCode), { code: "57014" }),
+        }),
+        { params: [invitationCode] }
+      )
+    );
+
+    // Act
+    const failure: unknown = await registerInvitedUser(invited).catch(
+      (error: unknown) => error
+    );
+
+    // Assert
+    expect(failure).toBeInstanceOf(ChatSDKError);
+    expect(inspect(failure, { depth: null })).not.toContain(invitationCode);
+    expect(logged).toHaveBeenCalled();
+    expect(inspect(logged.mock.calls, { depth: null })).not.toContain(
+      invitationCode
+    );
+    expect(createUser).not.toHaveBeenCalled();
+    expect(createUserWithDeferredWelcomeGrant).not.toHaveBeenCalled();
+    logged.mockRestore();
   });
 
   it("does not ask whether the website's cookie code invites", async () => {

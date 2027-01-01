@@ -162,6 +162,37 @@ describe("sign-up through the API with an invitation code", () => {
     }
   );
 
+  it("answers a bad code the same for a taken and a free email", async () => {
+    // Arrange
+    const takenEmail = uniqueEmail();
+    await register(takenEmail);
+
+    // Act
+    const taken = await register(takenEmail, "ffffffffff");
+    const free = await register(uniqueEmail(), "ffffffffff");
+
+    // Assert
+    expect(taken.status).toBe(400);
+    expect(taken).toEqual(free);
+  });
+
+  it("accepts a code typed in upper case with spaces around it", async () => {
+    // Arrange
+    const inviter = await seedReferrer();
+
+    // Act
+    const answer = await register(
+      uniqueEmail(),
+      ` ${inviter.code.toUpperCase()} `
+    );
+
+    // Assert
+    expect(answer.status).toBe(201);
+    expect(await readReferrals()).toEqual([
+      expect.objectContaining({ referrerUserId: inviter.id }),
+    ]);
+  });
+
   it("creates the account of the inviter's own mailbox with a blocked row", async () => {
     // Arrange
     const inviter = await seedReferrer();

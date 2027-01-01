@@ -140,7 +140,7 @@ export const registerInputSchema = z.object({
   utm: utmSchema.optional(),
   referralCode: z.string().max(MAX_REFERRAL_CODE_LENGTH).optional().meta({
     description:
-      "An invitation code the person typed: the last part of an invite link `/i/<code>`. Leave the field out when there is none. A code that does not invite, a wrong form included, is 400 `referral_code_invalid` and no account is created.",
+      "An invitation code the person typed: the last part of an invite link `/i/<code>`. Leave the field out when there is none. Spaces around it and letter case are ignored. A code that does not invite, a wrong form included, is 400 `referral_code_invalid` and no account is created.",
   }),
   client: clientInfoSchema,
 });

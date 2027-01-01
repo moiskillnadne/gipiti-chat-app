@@ -40,9 +40,12 @@ The base URL is the site's address plus `/api/v1` (`https://gipiti.ru/api/v1`).
 A friend's invite link is `/i/<code>` on the site. The app sends that code as `referralCode` of
 `POST /auth/register`; it can be given at sign-up only.
 
+- When the person pastes a whole link, the app takes its last part itself. Send at most 64
+  characters. Spaces around the code and letter case are ignored.
+
 - Leave the field out when the person typed nothing: an empty string is refused like a wrong code.
 - 400 `referral_code_invalid`: the code does not invite (unknown, mistyped, or its owner cannot
-  invite now). No account was created. Keep what was typed and let the person correct the code or
+  invite now). No account was created. A taken email gets this answer too. Keep what was typed and let the person correct the code or
   remove it, then send the request again. Every such attempt counts towards the sign-up limit (429).
 - The Yandex ID and VK ID sign-up takes no code from the app.
 

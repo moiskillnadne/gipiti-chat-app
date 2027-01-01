@@ -1,3 +1,4 @@
+import { ChatSDKError } from "@/lib/errors";
 import type { UtmData } from "@/lib/utm/constants";
 import type { User } from "@/server/db/schema";
 import { isSignupEnabled } from "@/server/flags";
@@ -137,14 +138,14 @@ type SignupRefusal =
   | { status: "user_exists" };
 
 /**
- * The checks of every sign-up, in this order: the sign-up flag, the password
- * rule (null: an account without one), the per-address limit, the
- * throwaway-mailbox list, an existing account. Null when the sign-up may go on.
+ * The refusals that say nothing about the accounts we have, in this order: the
+ * sign-up flag, the password rule (null: an account without one), the
+ * per-address limit, the throwaway-mailbox list.
  */
-const refuseSignup = async (
+const refuseSignupRequest = async (
   { email, ip }: Pick<RegisterUserInput, "email" | "ip">,
   password: string | null
-): Promise<SignupRefusal | null> => {
+): Promise<Exclude<SignupRefusal, { status: "user_exists" }> | null> => {
   // Sign-up can be switched off remotely.
   if (!(await isSignupEnabled())) {
     return { status: "signup_disabled" };
@@ -162,13 +163,47 @@ const refuseSignup = async (
     return { status: "rate_limited" };
   }
 
-  if (isDisposableEmail(email)) {
-    return { status: "disposable_email" };
-  }
+  return isDisposableEmail(email) ? { status: "disposable_email" } : null;
+};
 
+const refuseTakenEmail = async (
+  email: string
+): Promise<{ status: "user_exists" } | null> => {
   const existingUser = await getUserByEmail(email);
 
   return existingUser ? { status: "user_exists" } : null;
+};
+
+/**
+ * The checks of every sign-up: `refuseSignupRequest`, then an existing account.
+ * Null when the sign-up may go on.
+ */
+const refuseSignup = async (
+  input: Pick<RegisterUserInput, "email" | "ip">,
+  password: string | null
+): Promise<SignupRefusal | null> =>
+  (await refuseSignupRequest(input, password)) ??
+  (await refuseTakenEmail(input.email));
+
+/**
+ * `isInvitingReferralCode` with a failure that can be logged. A failed query's
+ * message and params list the code, so the error goes no further.
+ *
+ * @throws ChatSDKError when the code cannot be checked
+ */
+const checkTypedCode = async (referralCode: string): Promise<boolean> => {
+  try {
+    return await isInvitingReferralCode(referralCode);
+  } catch (error) {
+    console.error(
+      "[referral] could not check a typed code",
+      describeErrorSafely(error)
+    );
+    throw new ChatSDKError(
+      "bad_request:database",
+      "Failed to check a referral code"
+    );
+  }
 };
 
 const collectSignals = ({
@@ -251,29 +286,32 @@ export const registerUser = async (
 };
 
 /**
- * `registerUser` for a typed invitation code. The code is checked after every
- * other refusal, so the sign-up limit also bounds the guessing of codes.
+ * `registerUser` for a typed invitation code; spaces around it and its case
+ * are forgiven. The code is checked after the sign-up limit, which so also
+ * bounds the guessing of codes, and before the existing-account lookup: a bad
+ * code is answered the same for a taken and a free email.
  *
- * @throws as `registerUser`, and whatever the code's lookup throws: no account
- * is written then
+ * @throws as `registerUser`, and ChatSDKError when the code cannot be checked:
+ * no account is written then
  */
 export const registerInvitedUser = async ({
   invitationCode,
   ...input
 }: RegisterInvitedUserInput): Promise<RegisterInvitedUserResult> => {
-  const refusal = await refuseSignup(input, input.password);
+  const refusal = await refuseSignupRequest(input, input.password);
   if (refusal) {
     return refusal;
   }
 
-  if (!(await isInvitingReferralCode(invitationCode))) {
+  const referralCode = invitationCode.trim().toLowerCase();
+  if (!(await checkTypedCode(referralCode))) {
     return { status: "invalid_referral_code" };
   }
 
-  return await createPasswordAccount({
-    ...input,
-    referralCode: invitationCode,
-  });
+  return (
+    (await refuseTakenEmail(input.email)) ??
+    (await createPasswordAccount({ ...input, referralCode }))
+  );
 };
 
 export type RegisterExternalUserInput = SignupDetails & {
