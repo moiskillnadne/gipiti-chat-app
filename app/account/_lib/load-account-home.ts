@@ -8,8 +8,10 @@ import {
   type BalanceSummary,
   loadBalanceSummary,
 } from "@/app/account/_lib/load-balance-page-data";
+import { getAppRelease } from "@/lib/app-release/get-app-release";
 import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import { ONBOARDING_QUIZ_KEY } from "@/lib/quiz/types";
+import { readAppPageFlag } from "@/server/flags";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { getQuizResponse } from "@/server/modules/quiz/queries/get-quiz-response";
 import type {
@@ -35,6 +37,8 @@ export type AccountHomeData = BalanceSummary & {
   memory: MemoryRowData;
   integrations: IntegrationsRowData | null;
   isInviteEnabled: boolean;
+  /** The row of the Android app is shown. */
+  isAppPageOffered: boolean;
   hasAlternativePaymentMethods: boolean;
 };
 
@@ -70,6 +74,7 @@ export const loadAccountHome = async (
     memory,
     integrations,
     isInviteEnabled,
+    isAppPageOn,
   ] = await Promise.all([
     loadBalanceSummary(),
     loadIsQuizCompleted(userId),
@@ -79,6 +84,7 @@ export const loadAccountHome = async (
     loadMemoryRow(),
     loadIntegrationsRow(),
     checkReferralFlag(),
+    readAppPageFlag(),
   ]);
   const { balance, topup } = summary;
   const currencyCode = balance?.total.currencyCode ?? DEFAULT_CURRENCY_CODE;
@@ -98,6 +104,7 @@ export const loadAccountHome = async (
     memory,
     integrations,
     isInviteEnabled,
+    isAppPageOffered: isAppPageOn && getAppRelease() !== null,
     hasAlternativePaymentMethods,
   };
 };

@@ -77,6 +77,7 @@ export async function AccountColumn() {
     memory: data.memory,
     integrations: data.integrations,
     isInviteEnabled: data.isInviteEnabled,
+    isAppPageOffered: data.isAppPageOffered,
     now,
     t,
   }).map((rows) =>

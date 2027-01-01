@@ -3,6 +3,7 @@ import {
   DEVELOPERS_PATH,
 } from "@/lib/marketing/developers-config";
 import { getTaskLandingByPath } from "@/lib/marketing/task-landings";
+import { buildAppPageMarkdown } from "./app";
 import { buildBlogIndexMarkdown, buildBlogPostMarkdown } from "./blog";
 
 import {
@@ -37,6 +38,10 @@ export const getMarkdownForPath = async (
     return pathname === DEVELOPERS_PATH
       ? await buildDevelopersMarkdown()
       : await buildDevelopersDocsMarkdown();
+  }
+
+  if (pathname === "/app") {
+    return await buildAppPageMarkdown();
   }
 
   const taskLanding = getTaskLandingByPath(pathname);

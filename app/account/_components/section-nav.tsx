@@ -32,6 +32,7 @@ const EVENT_SECTIONS: Record<
   integrations: "integrations",
   apiKeys: "api_keys",
   security: "security",
+  app: "app",
   help: "help",
 };
 
