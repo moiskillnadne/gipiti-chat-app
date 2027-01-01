@@ -13,4 +13,12 @@ describe("robots.txt", () => {
       expect(body).toContain(`\nDisallow: ${path}\n`);
     }
   );
+
+  it("lets crawlers read the account deletion page", async () => {
+    // Act
+    const body = await GET().text();
+
+    // Assert
+    expect(body).toContain("\nAllow: /account-deletion\n");
+  });
 });
