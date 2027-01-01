@@ -42,10 +42,10 @@ A friend's invite link is `/i/<code>` on the site. The app sends that code as `r
 
 - When the person pastes a whole link, the app takes its last part itself. Send at most 64
   characters. Spaces around the code and letter case are ignored.
-
 - Leave the field out when the person typed nothing: an empty string is refused like a wrong code.
 - 400 `referral_code_invalid`: the code does not invite (unknown, mistyped, or its owner cannot
-  invite now). No account was created. A taken email gets this answer too. Keep what was typed and let the person correct the code or
+  invite now). No account was created. With such a code a taken email gets this answer too; with a
+  good code it is 409 `email_taken`. Keep what was typed and let the person correct the code or
   remove it, then send the request again. Every such attempt counts towards the sign-up limit (429).
 - The Yandex ID and VK ID sign-up takes no code from the app.
 
