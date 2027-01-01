@@ -61,6 +61,7 @@ Playwright runs in six shards (`playwright.yml`); the one check to require is `b
 - `app/(chat)` — the authenticated app (chat, projects, prompt library) and its APIs under `app/(chat)/api/*`
 - `app/(auth)` — login/register/reset pages and their server actions, the NextAuth route (the config itself is `server/modules/auth/next-auth.ts`), manage-subscription + payment hook
 - `app/(site-v2)/site-v2` — the new versions of the public pages, seen only under the public addresses (test `site_v2`)
+- `app/(app-page)` — `/app`, the page of the Android app, and its downloads; outside the A/B test
 - `app/(marketing)` — public landing, `/models` catalog + per-model landings (data in `lib/marketing/`), blog (`content/blog/*.md`), the developers section (`developers/`)
 - `app/subscription` — email verification only (`verify-email/`); the other addresses under it redirect to the account
 - `app/account` — the account area
@@ -98,6 +99,7 @@ change lives elsewhere (a screen, a route, a hook).
 | Public site A/B test (proxy, flag, preview, exposure, the new pages) | `lib/experiments/CLAUDE.md`, `docs/experiments/landing-v2.md` |
 | Analytics | `core/analytics/CLAUDE.md`, `client/shared/analytics/CLAUDE.md`, `components/analytics/CLAUDE.md` |
 | Developers section (marketing) | `app/(marketing)/developers/CLAUDE.md` |
+| Android app: release, `/app`, downloads | `lib/app-release/CLAUDE.md` |
 | Blog, article renderer | `components/blog/CLAUDE.md` |
 | Agent discovery, markdown views | `lib/agent-discovery/CLAUDE.md` |
 | Cron jobs | `app/api/cron/CLAUDE.md` |

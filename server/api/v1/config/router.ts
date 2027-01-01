@@ -1,8 +1,14 @@
+import { withAppRelease } from "@/lib/app-release/client-settings";
+import { getAppRelease } from "@/lib/app-release/get-app-release";
 import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import { toConfigDto } from "@/server/api/v1/_mappers/config";
 import { v1 } from "@/server/api/v1/implementer";
 import { readClientReleaseSettings } from "@/server/env";
-import { isReferralProgramEnabled, isSignupEnabled } from "@/server/flags";
+import {
+  isAppPageOnForEveryone,
+  isReferralProgramEnabled,
+  isSignupEnabled,
+} from "@/server/flags";
 import { getBlobReadFront } from "@/server/integrations/blob/blob-read-front";
 import {
   getAvailableExternalProviders,
@@ -13,15 +19,24 @@ import { getAppOrigin } from "@/server/modules/integrations/integration-config";
 
 export const configRouter = {
   get: v1.config.get.handler(async ({ context }) => {
-    const [isSignupOn, isReferralOn, minorUnits, providers, isAppSignInOn] =
-      await Promise.all([
-        isSignupEnabled(),
-        // No user: the field is shown on the sign-up screen.
-        isReferralProgramEnabled.run({ identify: {} }),
-        getMinorUnits(DEFAULT_CURRENCY_CODE),
-        getAvailableExternalProviders(),
-        isAppSignInAvailable(),
-      ]);
+    const release = getAppRelease();
+    const [
+      isSignupOn,
+      isReferralOn,
+      minorUnits,
+      providers,
+      isAppSignInOn,
+      isAppPageOn,
+    ] = await Promise.all([
+      isSignupEnabled(),
+      // No user: the field is shown on the sign-up screen.
+      isReferralProgramEnabled.run({ identify: {} }),
+      getMinorUnits(DEFAULT_CURRENCY_CODE),
+      getAvailableExternalProviders(),
+      isAppSignInAvailable(),
+      // With no release there is nothing to ask the flag about.
+      release ? isAppPageOnForEveryone() : false,
+    ]);
 
     return toConfigDto({
       isSignupEnabled: isSignupOn,
@@ -31,7 +46,10 @@ export const configRouter = {
       signInServices: isAppSignInOn ? providers : [],
       clients: {
         ios: readClientReleaseSettings("ios"),
-        android: readClientReleaseSettings("android"),
+        android: withAppRelease(
+          readClientReleaseSettings("android"),
+          isAppPageOn ? release : null
+        ),
       },
       readFront: getBlobReadFront(context.request.headers),
       appOrigin: getAppOrigin(),

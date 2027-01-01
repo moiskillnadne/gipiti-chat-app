@@ -226,6 +226,57 @@ export const isClaudeThoughtTitlesEnabled = flag<boolean, UserEntities>({
   adapter: vercelAdapter(),
 });
 
+// The page of the Android app (`/app`), its downloads and the links to them.
+export const isAppPageEnabled = flag<boolean, UserEntities>({
+  key: "isAppPageEnabled",
+  description: "Shows the page of the Android app and gives out its file",
+  // Fail closed: allowlist the owner first, then roll out.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
+/** For the visitor of this request. A flag that cannot be read counts as off. */
+export const readAppPageFlag = async (): Promise<boolean> => {
+  try {
+    return await isAppPageEnabled();
+  } catch (error) {
+    console.error(
+      "[app-page] Could not evaluate the isAppPageEnabled flag",
+      error
+    );
+
+    return false;
+  }
+};
+
+/**
+ * For what no particular user asks: `/config`, the sitemap, the Markdown view.
+ * It is given a request of its own, without headers, so that a cached answer
+ * stays cached: without one the library reads `next/headers`.
+ */
+export const isAppPageOnForEveryone = async (): Promise<boolean> => {
+  try {
+    return await isAppPageEnabled.run({
+      identify: {},
+      request: { headers: {}, cookies: {} } as NonNullable<
+        Parameters<typeof isAppPageEnabled.run>[0]["request"]
+      >,
+    });
+  } catch (error) {
+    console.error(
+      "[app-page] Could not evaluate the isAppPageEnabled flag",
+      error
+    );
+
+    return false;
+  }
+};
+
 const defineIntegrationFlag = (key: string, serviceName: string) =>
   flag<boolean, UserEntities>({
     key,

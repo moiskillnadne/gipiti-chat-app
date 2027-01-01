@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { chatModels, DEFAULT_CHAT_MODEL } from "@/lib/ai/models";
+import { getAppRelease } from "@/lib/app-release/get-app-release";
+import { SAMPLE_RELEASE } from "@/lib/app-release/sample-release";
 import { createHandler } from "@/server/api/_kit/create-handler";
 import { KNOWN_MODEL_PROVIDERS } from "@/server/api/v1/_schemas/model";
 import { v1Router } from "@/server/api/v1/router";
 import type { Subscription, User, UserSubscription } from "@/server/db/schema";
-import { isReferralProgramEnabled, isSignupEnabled } from "@/server/flags";
+import {
+  isAppPageOnForEveryone,
+  isReferralProgramEnabled,
+  isSignupEnabled,
+} from "@/server/flags";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 import {
   getAvailableExternalProviders,
@@ -24,11 +30,15 @@ import { getUserById } from "@/server/modules/users/queries/get-by-id";
 // The handler, the router, the middlewares, the mappers and the model
 // registry are real. Only what reaches outside the process is replaced.
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/app-release/get-app-release", () => ({
+  getAppRelease: vi.fn(() => null),
+}));
 vi.mock("@/server/db/connection", () => ({ db: {} }));
 vi.mock("@/server/modules/email/send-api-key-created", () => ({
   sendApiKeyCreatedEmail: vi.fn(),
 }));
 vi.mock("@/server/flags", () => ({
+  isAppPageOnForEveryone: vi.fn().mockResolvedValue(false),
   isReferralProgramEnabled: { run: vi.fn() },
   isSignupEnabled: vi.fn(),
 }));
@@ -397,6 +407,26 @@ describe("GET /config", () => {
     expect(body.clients.android.latestVersion).toBe("1.2.0");
     expect(body.media.readFront).toBeNull();
   });
+
+  it.each([
+    ["on for everyone", true, "1.0.0", "https://gipiti.ru/app?from=app"],
+    ["not on for everyone", false, "0.9.0", null],
+  ])(
+    "takes the Android app's version from the release only when the page is %s",
+    async (_name, isOn, latestVersion, updateUrl) => {
+      // Arrange
+      vi.mocked(getAppRelease).mockReturnValueOnce(SAMPLE_RELEASE);
+      vi.mocked(isAppPageOnForEveryone).mockResolvedValueOnce(isOn);
+      vi.stubEnv("APP_ANDROID_LATEST_VERSION", "0.9.0");
+
+      // Act
+      const body = await (await call("/config")).json();
+      vi.unstubAllEnvs();
+
+      // Assert
+      expect(body.clients.android).toMatchObject({ latestVersion, updateUrl });
+    }
+  );
 
   it("names no service while signing in from the app is off", async () => {
     // Arrange
