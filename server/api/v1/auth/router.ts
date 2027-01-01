@@ -9,7 +9,10 @@ import { v1 } from "@/server/api/v1/implementer";
 import { loadMe } from "@/server/api/v1/me/load-me";
 import { getClientIp } from "@/server/http/client-ip";
 import { authenticateCredentials } from "@/server/modules/auth/authenticate-credentials";
-import { registerUser } from "@/server/modules/auth/register-user";
+import {
+  registerInvitedUser,
+  registerUser,
+} from "@/server/modules/auth/register-user";
 import {
   getRegistrationGeoFromHeaders,
   sanitizeLanguage,
@@ -53,7 +56,7 @@ export const authRouter = {
       Promise.resolve(request.headers)
     );
 
-    const result = await registerUser({
+    const signup = {
       email: input.email,
       password: input.password,
       ip,
@@ -65,7 +68,15 @@ export const authRouter = {
       // An account created here gets its welcome grant when the email is
       // verified, not now; see `registerUser`.
       signupPlatform: input.client.platform,
-    });
+    };
+    // A typed code that does not invite stops the sign-up.
+    const result =
+      input.referralCode === undefined
+        ? await registerUser(signup)
+        : await registerInvitedUser({
+            ...signup,
+            invitationCode: input.referralCode,
+          });
 
     switch (result.status) {
       case "registered":
@@ -76,6 +87,10 @@ export const authRouter = {
         throw errors.BAD_REQUEST({ data: { reason: "weak_password" } });
       case "disposable_email":
         throw errors.BAD_REQUEST({ data: { reason: "disposable_email" } });
+      case "invalid_referral_code":
+        throw errors.BAD_REQUEST({
+          data: { reason: "referral_code_invalid" },
+        });
       case "user_exists":
         throw errors.CONFLICT({ data: { reason: "email_taken" } });
       case "rate_limited":

@@ -49,6 +49,9 @@ export const configSchema = z.object({
   }),
   features: z.object({
     signup: z.boolean().meta({ description: "New accounts can be created." }),
+    referralCodes: z.boolean().meta({
+      description: "An invitation code can be given at sign-up.",
+    }),
     signInServices: z.array(openEnum(KNOWN_SIGN_IN_SERVICES)).meta({
       description:
         "Services a mobile app can sign in with now: each is switched on, and so is signing in from the app.",

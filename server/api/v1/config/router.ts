@@ -2,7 +2,7 @@ import { DEFAULT_CURRENCY_CODE } from "@/lib/billing/constants";
 import { toConfigDto } from "@/server/api/v1/_mappers/config";
 import { v1 } from "@/server/api/v1/implementer";
 import { readClientReleaseSettings } from "@/server/env";
-import { isSignupEnabled } from "@/server/flags";
+import { isReferralProgramEnabled, isSignupEnabled } from "@/server/flags";
 import { getBlobReadFront } from "@/server/integrations/blob/blob-read-front";
 import {
   getAvailableExternalProviders,
@@ -13,9 +13,11 @@ import { getAppOrigin } from "@/server/modules/integrations/integration-config";
 
 export const configRouter = {
   get: v1.config.get.handler(async ({ context }) => {
-    const [isSignupOn, minorUnits, providers, isAppSignInOn] =
+    const [isSignupOn, isReferralOn, minorUnits, providers, isAppSignInOn] =
       await Promise.all([
         isSignupEnabled(),
+        // No user: the field is shown on the sign-up screen.
+        isReferralProgramEnabled.run({ identify: {} }),
         getMinorUnits(DEFAULT_CURRENCY_CODE),
         getAvailableExternalProviders(),
         isAppSignInAvailable(),
@@ -23,6 +25,7 @@ export const configRouter = {
 
     return toConfigDto({
       isSignupEnabled: isSignupOn,
+      isReferralProgramOn: isReferralOn,
       minorUnits,
       // Only apps read this: a service is named when an app can use it.
       signInServices: isAppSignInOn ? providers : [],
