@@ -170,6 +170,8 @@ export default defineConfig({
         /* Auth.js reads an empty `VERCEL` as "do not trust the host". */
         ...("VERCEL" in withoutVercel && { AUTH_TRUST_HOST: "true" }),
         NEXT_PUBLIC_APP_URL: baseURL,
+        /* A release that does not exist, for `tests/e2e/app-page.test.ts`. */
+        APP_RELEASE_SAMPLE: "1",
         SIGN_IN_SERVICE_DOUBLE_ORIGIN: signInDoubleOrigin,
         YANDEX_ID_CLIENT_ID: DOUBLE_CREDENTIALS.yandexClientId,
         YANDEX_ID_CLIENT_SECRET: DOUBLE_CREDENTIALS.yandexClientSecret,

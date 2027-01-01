@@ -27,6 +27,8 @@ export const DesktopView = ({
     <>
       <DesktopHead facts={facts} />
       <div className={shared.wrap}>
+        {/* For the outline alone: the drawing has no heading here. */}
+        <h2 className="sr-only">{t("stepsTitle")}</h2>
         <StepList
           facts={{ fileName: facts.mainFile.name, size: facts.size }}
           highlighted="scan"

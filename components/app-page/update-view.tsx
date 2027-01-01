@@ -28,8 +28,9 @@ export const UpdateView = ({
       <div className={shared.wrap}>
         <div className={styles.column}>
           <PhoneHead title={t("updateTitle", { version: facts.version })} />
+          <DownloadStatusBlock />
           <DownloadSwap
-            after={<DownloadStatusBlock />}
+            after={null}
             before={
               <>
                 <p className={styles.lead}>{t("updateLead")}</p>

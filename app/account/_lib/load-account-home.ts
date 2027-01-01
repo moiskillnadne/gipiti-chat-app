@@ -84,7 +84,8 @@ export const loadAccountHome = async (
     loadMemoryRow(),
     loadIntegrationsRow(),
     checkReferralFlag(),
-    readAppPageFlag(),
+    // With no release there is nothing to ask the flag about.
+    getAppRelease() ? readAppPageFlag() : false,
   ]);
   const { balance, topup } = summary;
   const currencyCode = balance?.total.currencyCode ?? DEFAULT_CURRENCY_CODE;
@@ -104,7 +105,7 @@ export const loadAccountHome = async (
     memory,
     integrations,
     isInviteEnabled,
-    isAppPageOffered: isAppPageOn && getAppRelease() !== null,
+    isAppPageOffered: isAppPageOn,
     hasAlternativePaymentMethods,
   };
 };

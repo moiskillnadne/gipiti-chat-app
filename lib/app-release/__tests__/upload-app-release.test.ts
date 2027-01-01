@@ -18,12 +18,13 @@ const NAME = "gipiti-1.2.0.apk";
 let folder = "";
 
 const writeManifest = async (
-  file: Record<string, unknown> = {}
+  file: Record<string, unknown> = {},
+  channel = "site"
 ): Promise<void> => {
   const manifest = {
     version: "1.2.0",
     code: 7,
-    channel: "release",
+    channel,
     files: [
       {
         name: NAME,
@@ -81,6 +82,13 @@ describe("uploadAppRelease", () => {
     await writeManifest(file);
 
     await expect(uploadAppRelease(folder)).rejects.toThrow(NAME);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("takes no build of another channel", async () => {
+    await writeManifest({}, "check");
+
+    await expect(uploadAppRelease(folder)).rejects.toThrow("channel");
     expect(put).not.toHaveBeenCalled();
   });
 

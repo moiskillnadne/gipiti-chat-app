@@ -19,10 +19,6 @@ import {
 const FLAG_COOKIE_NAME = "vercel-flag-overrides";
 const PAGE_PATH = "/app";
 
-// The sample release is switched on in the server's environment; without it
-// there is no release, and `/app` is 404 whatever the flag says.
-const HAS_SAMPLE_RELEASE = process.env.APP_RELEASE_SAMPLE === "1";
-
 const ANDROID_USER_AGENT = devices["Pixel 7"].userAgent;
 
 const VARIANTS = [
@@ -110,9 +106,8 @@ test.describe("The page of the Android app with the flag off", () => {
   });
 });
 
+// The server runs with the sample release (`playwright.config.ts`).
 test.describe("The page of the Android app with the flag on", () => {
-  test.skip(!HAS_SAMPLE_RELEASE, "needs APP_RELEASE_SAMPLE=1");
-
   test.beforeEach(async ({ context, baseURL }) => {
     await setFlag(context, true, baseURL as string);
   });
@@ -160,10 +155,15 @@ test.describe("The page of the Android app with the flag on", () => {
 
       // Waits for hydration: the click before it would only download.
       await page.waitForLoadState("networkidle");
+      // On the page before there is anything to say, or it is not announced.
+      const liveRegion = page.locator("main output");
+      await expect(liveRegion).toBeAttached();
+      await expect(liveRegion).toBeEmpty();
       await page.getByRole("link", { name: "Скачать для Android" }).click();
       await firstDownload;
 
-      await expect(page.getByText("Файл скачивается")).toBeVisible();
+      await expect(liveRegion).toContainText("Файл скачивается");
+      await expect(liveRegion).toBeFocused();
       const secondDownload = page.waitForEvent("download");
       await page.getByRole("link", { name: "Скачать ещё раз" }).click();
       expect((await secondDownload).suggestedFilename()).toBe(

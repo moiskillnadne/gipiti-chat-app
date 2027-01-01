@@ -24,7 +24,6 @@ export const QrCode = ({
     width={164}
   >
     <title>{label}</title>
-    <title>{label}</title>
     <path d={QR_PATH} fill="var(--ink)" />
   </svg>
 );

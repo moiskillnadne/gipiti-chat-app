@@ -70,10 +70,10 @@ export const AndroidView = ({
       <div className={shared.wrap}>
         <div className={styles.column}>
           <PhoneHead title={t("title")} />
+          <DownloadStatusBlock />
           <DownloadSwap
             after={
               <>
-                <DownloadStatusBlock />
                 <h2 className={styles.stepsHeading}>{t("nextTitle")}</h2>
                 <StepList
                   facts={stepFacts}

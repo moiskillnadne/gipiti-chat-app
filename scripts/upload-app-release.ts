@@ -27,7 +27,8 @@ const MANIFEST_NAME = "release.json";
 const manifestSchema = z.object({
   version: appVersionSchema,
   code: z.number().int().positive(),
-  channel: z.string().min(1),
+  // A build made to be checked has another channel and is never given out.
+  channel: z.literal("site"),
   files: z.array(builtFileSchema).min(1),
 });
 

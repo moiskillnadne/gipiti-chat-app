@@ -44,7 +44,7 @@ export const buildAppPageJsonLd = (release: AppRelease) => {
     applicationCategory: "UtilitiesApplication",
     softwareVersion: release.version,
     datePublished: release.date,
-    downloadUrl: `${PAGE_URL}/android`,
+    ...(!release.isDownloadPaused && { downloadUrl: `${PAGE_URL}/android` }),
     ...(mainFile && {
       operatingSystem: `Android ${toAndroidVersion(mainFile.minSdk)}+`,
       fileSize: `${toMegabytes(mainFile.bytes)}MB`,

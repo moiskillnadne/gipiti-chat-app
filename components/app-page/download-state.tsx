@@ -6,6 +6,8 @@ import {
   type ReactElement,
   type ReactNode,
   useContext,
+  useEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -87,31 +89,53 @@ export type DownloadStatusTexts = {
   again: string;
 };
 
-/** «Файл скачивается», with the same file once more. */
+/**
+ * «Файл скачивается», with the same file once more. The live region is always
+ * on the page and is filled by the click, or it would not be announced; it takes
+ * the focus of the link that the click removes.
+ */
 export const DownloadStatus = ({
   texts,
 }: {
   texts: DownloadStatusTexts;
 }): ReactElement => {
-  const startedAbi = useContext(DownloadContext)?.startedAbi ?? "arm64-v8a";
+  const startedAbi = useContext(DownloadContext)?.startedAbi;
+  const regionRef = useRef<HTMLOutputElement>(null);
+  const isStarted = Boolean(startedAbi);
+
+  useEffect(() => {
+    if (isStarted) {
+      regionRef.current?.focus();
+    }
+  }, [isStarted]);
 
   return (
     <>
-      <output className={styles.status}>
-        <span className={styles.statusIcon}>
-          <Download aria-hidden="true" size={18} />
-        </span>
-        <span>
-          <b>{texts.title}</b>
-          <span className={styles.hint}>{texts.hint}</span>
-        </span>
+      <output
+        className={startedAbi ? styles.status : undefined}
+        ref={regionRef}
+        tabIndex={-1}
+      >
+        {startedAbi && (
+          <>
+            <span className={styles.statusIcon}>
+              <Download aria-hidden="true" size={18} />
+            </span>
+            <span>
+              <b>{texts.title}</b>
+              <span className={styles.hint}>{texts.hint}</span>
+            </span>
+          </>
+        )}
       </output>
-      <p className={styles.retry}>
-        {texts.notStarted}{" "}
-        <DownloadLink abi={startedAbi} placement="retry">
-          {texts.again}
-        </DownloadLink>
-      </p>
+      {startedAbi && (
+        <p className={styles.retry}>
+          {texts.notStarted}{" "}
+          <DownloadLink abi={startedAbi} placement="retry">
+            {texts.again}
+          </DownloadLink>
+        </p>
+      )}
     </>
   );
 };
