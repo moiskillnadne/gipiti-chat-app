@@ -232,4 +232,17 @@ describe("useTopupFlow", () => {
 
     expect(openPaymentWidget).not.toHaveBeenCalled();
   });
+
+  it.each(["Insufficient funds", WIDGET_CANCELLED_REASON])(
+    "keeps waiting when onFail says %s after the success",
+    async (reason) => {
+      const { result } = renderFlow();
+      await result.current.submit();
+
+      reportSuccess();
+      (widgetCallbacks().onFail as (value: string) => void)(reason);
+
+      expect(result.current.stage.name).toBe("processing");
+    }
+  );
 });

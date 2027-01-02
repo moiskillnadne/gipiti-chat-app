@@ -3,8 +3,12 @@ import type {
   ResumeDialogData,
 } from "@/app/account/subscription/_components/manage-types";
 import type { BalanceDto, SubscriptionDto } from "@/client/shared/api/types";
+import type { TranslateFn } from "@/lib/i18n/translate";
 import { formatRuDate, formatRuDayMonth } from "@/lib/utils/format-billing";
 import { isPaidPeriodOver } from "./cancel-texts";
+import { formatDay, formatDayList } from "./discount-texts";
+import { periodText } from "./period-text";
+import { formatPlanPrice } from "./plan-price";
 
 /** The strings the cancel and resume dialogs are opened with. */
 export const buildManageDialogData = ({
@@ -12,7 +16,9 @@ export const buildManageDialogData = ({
   balance,
   priceText,
   formatAmount,
+  minorUnits,
   now,
+  t,
 }: {
   subscription: SubscriptionDto;
   balance: BalanceDto | null;
@@ -20,7 +26,10 @@ export const buildManageDialogData = ({
   priceText: string;
   /** How the page shows an amount of the balance. */
   formatAmount: (amountMinor: number) => string;
+  minorUnits: number;
   now: Date;
+  /** Scoped to `account.subscription.discount`. */
+  t: TranslateFn;
 }): { cancelData: CancelDialogData; resumeData: ResumeDialogData } => {
   const periodEnd = new Date(subscription.currentPeriodEnd);
   const periodEndFull = formatRuDate(periodEnd);
@@ -31,6 +40,14 @@ export const buildManageDialogData = ({
   const isRenewalOverdue =
     subscription.state === "active" && periodEnd.getTime() <= now.getTime();
 
+  const isPeriodOver =
+    isRenewalOverdue ||
+    isPaidPeriodOver({ state: subscription.state, periodEnd, now });
+  const { discount, discountOffer, price } = subscription;
+  const discountPrice = discount
+    ? formatPlanPrice(discount.price, minorUnits)
+    : null;
+
   return {
     cancelData: {
       dateFull: periodEndFull,
@@ -38,11 +55,40 @@ export const buildManageDialogData = ({
       subAmount: formatAmount(balance?.subscription.amountMinor ?? 0),
       topupAmount: topupMinor > 0 ? formatAmount(topupMinor) : null,
       cardMask,
-      isPeriodOver:
-        isRenewalOverdue ||
-        isPaidPeriodOver({ state: subscription.state, periodEnd, now }),
+      isPeriodOver,
       isRenewalOverdue,
+      // Nothing to keep once the period is over: there is no resume then.
+      discountText:
+        discount && discountPrice && !isPeriodOver
+          ? t("cancelLine", {
+              count: discount.chargesLeft,
+              price: discountPrice,
+              date: formatRuDayMonth(periodEnd),
+            })
+          : null,
+      offer:
+        discountOffer && !isPeriodOver
+          ? {
+              ...discountOffer,
+              billingPeriod: subscription.billingPeriod,
+              minorUnits,
+            }
+          : null,
     },
-    resumeData: { dateFull: periodEndFull, priceText, cardMask },
+    resumeData: {
+      dateFull: periodEndFull,
+      priceText: discountPrice ?? priceText,
+      cardMask,
+      discountText:
+        discount && price
+          ? t("resumeDialog", {
+              count: discount.chargesLeft,
+              dates: formatDayList(discount.chargeDates),
+              date: formatDay(discount.fullPriceDate),
+              full: formatPlanPrice(price, minorUnits),
+              period: periodText(subscription.billingPeriod),
+            })
+          : null,
+    },
   };
 };

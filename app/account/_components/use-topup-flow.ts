@@ -357,11 +357,15 @@ export const useTopupFlow = ({
               return;
             }
             trackWidgetFailure("topup", reason, source);
+            // A payment reported as paid is never taken back.
+            if (isPaid) {
+              return;
+            }
             resolvedRef.current = true;
             if (reason === WIDGET_CANCELLED_REASON && !isCancelDeclined) {
               // Only closed. The flow stays current, so a later `onSuccess`
               // is still followed.
-              if (!(isPaid || isDeclined)) {
+              if (!isDeclined) {
                 setStage({ name: "amount", isSubmitting: false });
               }
               return;

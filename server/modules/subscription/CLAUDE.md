@@ -11,6 +11,8 @@ Resume (`resume-subscription.ts`) creates a recurrent only when the old one is k
 
 ## Retention discount (`discount/`)
 
+The offer is behind `isRetentionDiscountEnabled`, which hides the offer and refuses a new acceptance, nothing else. `get-subscription-summary.ts` carries the discount that still has charges ahead (`pending` or `active`; none for `restoring`, `finished` or an ended subscription) and gives a null next amount while it is `pending`. Its dates (`readDiscountSchedule`) count from the next billing date, or the period end once cancelled, and end a short month on its last day, which `billing-periods` does not do (it sets paid periods).
+
 The next 3 charges of a subscription at 70% of the catalog price (floored to a whole rouble), one `SubscriptionDiscount` row per account. The pool always gets the catalog price (see "Payments" for what the charges write). Status: `pending` (accepted, the provider has not confirmed), `active`, `restoring` (no charges left, the amount is going back), `finished`.
 
 - **`changeRecurrentAmount` is the only caller of `updateSubscription`.** The provider brings a cancelled or ended recurrent back on any `update`, so it reads our row and the recurrent first, sends the amount with a `CustomerReceipt` for it (never `StartDate` or interval), and looks at our row again afterwards, stopping the recurrent if the row no longer wants it. `cancel-subscription.ts` therefore reads the recurrent once more after its write when there is a discount row (`ensure-recurrent-stopped.ts`).

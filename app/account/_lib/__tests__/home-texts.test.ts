@@ -9,6 +9,7 @@ import { createTranslator } from "@/lib/i18n/format";
 import messages from "@/messages/ru.json" with { type: "json" };
 
 const t = createTranslator(messages, "account");
+const tDiscount = createTranslator(messages, "account.subscription.discount");
 const tBalance = createTranslator(messages, "auth.subscription.balance");
 const NBSP = /\u00A0/g;
 const plain = (text: string | null | undefined): string =>
@@ -143,12 +144,73 @@ describe("buildCancelledNotice", () => {
         messages,
         "auth.subscription.balance.banner.cancelled"
       ),
+      discount: null,
+      tDiscount,
     });
 
     // Assert
     expect(plain(notice.title)).toContain("1 января 2030");
     expect(plain(notice.body)).toContain("528,80 ₽");
     expect(plain(notice.body)).toContain("1 000,00 ₽");
+  });
+});
+
+describe("a retention discount on the account home", () => {
+  const discount = (status: "pending" | "active") => ({
+    status,
+    price: rub(69_900),
+    chargesLeft: 2,
+    totalCharges: 3,
+    chargeDates: ["2027-01-15T09:00:00.000Z", "2027-02-15T09:00:00.000Z"],
+    fullPriceDate: "2027-03-15T09:00:00.000Z",
+  });
+
+  const pastDueWith = (status: "pending" | "active") =>
+    buildPastDue({
+      subscription: {
+        cardMask: null,
+        price: rub(99_900),
+        nextPayment: null,
+        discount: discount(status),
+      } as unknown as SubscriptionDto,
+      minorUnits: 2,
+      now: NOW,
+      t,
+    });
+
+  it("says in the cancelled notice what a resume keeps", () => {
+    const notice = buildCancelledNotice({
+      periodEnd: new Date("2027-01-14T09:00:00.000Z"),
+      subscriptionMinor: 0,
+      topupMinor: 0,
+      currencyCode: "RUB",
+      minorUnits: 2,
+      tCancelled: createTranslator(
+        messages,
+        "auth.subscription.balance.banner.cancelled"
+      ),
+      discount: discount("active"),
+      tDiscount,
+    });
+
+    expect(plain(notice.body)).toContain(
+      "Возобновите до 14 января, и оставшиеся 2 списания будут по 699 ₽."
+    );
+  });
+
+  it("names the discounted charge that failed", () => {
+    const text = pastDueWith("active");
+
+    expect(plain(text.title)).toBe("Не удалось списать 699 ₽");
+    expect(plain(text.body)).toContain(
+      "по полной цене 999 ₽, и скидка на этом закончится."
+    );
+  });
+
+  it("claims neither price while the discount is pending", () => {
+    expect(plain(pastDueWith("pending").title)).toBe(
+      "Не удалось списать 699 или 999 ₽"
+    );
   });
 });
 

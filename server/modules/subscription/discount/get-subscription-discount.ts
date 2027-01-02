@@ -1,31 +1,40 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/server/db/connection";
-import {
-  type SubscriptionDiscountStatus,
-  userSubscription,
-} from "@/server/db/schema";
+import { userSubscription } from "@/server/db/schema";
 import { priceForCurrency } from "@/server/modules/billing/subscriptions";
 
 import { findDiscountOfSubscription } from "./find-discount";
+import { readDiscountSchedule } from "./get-discount-offer";
 
 export type SubscriptionDiscountView = {
-  status: Exclude<SubscriptionDiscountStatus, "finished">;
+  /** `pending`: the provider has not confirmed which amount it will charge. */
+  status: "pending" | "active";
   currencyCode: string;
   discountedPriceMinor: number;
   fullPriceMinor: number;
   totalCharges: number;
   chargesLeft: number;
+  /** When each charge that is left is due, the next one first. */
+  chargeDates: Date[];
+  /** The first charge at the full price again. */
+  fullPriceDate: Date;
 };
 
 /**
- * The discount of one subscription row. Null when it has none, when the
- * discount is finished or when the row is closed.
+ * The discount still ahead of one subscription row. Null when it has none, when
+ * no discounted charge is left (`restoring`, `finished`) or when the row is
+ * closed. A cancelled subscription counts from its period end, where a resume
+ * starts.
  */
 export const getSubscriptionDiscount = async (
   userSubscriptionId: string
 ): Promise<SubscriptionDiscountView | null> => {
   const discount = await findDiscountOfSubscription(userSubscriptionId);
-  if (!discount || discount.status === "finished") {
+  if (discount?.status !== "pending" && discount?.status !== "active") {
+    return null;
+  }
+  const chargesLeft = discount.totalCharges - discount.usedCharges;
+  if (chargesLeft <= 0) {
     return null;
   }
 
@@ -46,12 +55,24 @@ export const getSubscriptionDiscount = async (
     return null;
   }
 
+  const schedule = await readDiscountSchedule({
+    planId: row.subscriptionId,
+    firstCharge: row.cancelAtPeriodEnd
+      ? row.currentPeriodEnd
+      : (row.nextBillingDate ?? row.currentPeriodEnd),
+    chargeCount: chargesLeft,
+  });
+  if (!schedule) {
+    return null;
+  }
+
   return {
     status: discount.status,
     currencyCode: row.currencyCode,
     discountedPriceMinor: discount.discountedPriceMinor,
     fullPriceMinor,
     totalCharges: discount.totalCharges,
-    chargesLeft: discount.totalCharges - discount.usedCharges,
+    chargesLeft,
+    ...schedule,
   };
 };

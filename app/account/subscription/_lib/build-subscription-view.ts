@@ -4,6 +4,16 @@ import {
   toBillingPeriodKey,
 } from "@/app/account/subscription/_lib/billing-period";
 import { isPaidPeriodOver } from "@/app/account/subscription/_lib/cancel-texts";
+import {
+  buildDiscountResumeNote,
+  buildDiscountRow,
+  type DiscountRow,
+  scopeDiscountTexts,
+} from "@/app/account/subscription/_lib/discount-texts";
+import {
+  formatPlanAmount,
+  formatPlanPrice,
+} from "@/app/account/subscription/_lib/plan-price";
 import type { BalanceDto, SubscriptionDto } from "@/client/shared/api/types";
 import type { TranslateFn } from "@/lib/i18n/translate";
 import {
@@ -25,6 +35,8 @@ export type SubscriptionView = {
   plan: { name: string; description: string };
   cardText: string;
   pool: { amountText: string; description: string | null };
+  /** The discount that still has charges ahead. */
+  discount: DiscountRow | null;
   action: "cancel" | "resume";
   /** What the action under it will mean. */
   note: string;
@@ -47,12 +59,46 @@ type Texts = Pick<SubscriptionView, "headline" | "note"> & {
   poolDescription: string | null;
 };
 
-const buildActiveTexts = ({
-  subscription,
-  minorUnits,
-  now,
-  t,
-}: ViewInput): Texts => {
+/** What the next charge will be, or only that the period will go on. */
+const buildChargeText = (
+  { subscription, minorUnits, t }: ViewInput,
+  time: string
+): string => {
+  const { discount, price, cardMask } = subscription;
+
+  if (discount) {
+    // With no card or no full price, neither amount can be announced.
+    if (!(price && cardMask)) {
+      return t("active.chargeUnknown", { time });
+    }
+    const isPending = discount.status === "pending";
+    const format = isPending ? formatPlanAmount : formatPlanPrice;
+
+    return t(isPending ? "discount.chargePending" : "discount.charge", {
+      time,
+      price: format(discount.price, minorUnits),
+      full: formatPlanPrice(price, minorUnits),
+    });
+  }
+
+  const money = subscription.nextPayment?.amount ?? price;
+  if (!money) {
+    return t("active.chargeUnknown", { time });
+  }
+  const amount = formatExactMoney(
+    money.amountMinor,
+    money.currencyCode,
+    minorUnits
+  );
+
+  // Without a card (a tester's plan) no charge is announced.
+  return cardMask
+    ? t("active.charge", { time, amount })
+    : t("active.noCard", { amount });
+};
+
+const buildActiveTexts = (input: ViewInput): Texts => {
+  const { subscription, now, t } = input;
   const periodEnd = new Date(subscription.currentPeriodEnd);
   const noRefunds = t("noRefunds");
 
@@ -72,19 +118,7 @@ const buildActiveTexts = ({
     ? new Date(subscription.nextPayment.date)
     : periodEnd;
   const renewal = nextDate.getTime() > now.getTime() ? nextDate : periodEnd;
-  const money = subscription.nextPayment?.amount ?? subscription.price;
-  const amount = money
-    ? formatExactMoney(money.amountMinor, money.currencyCode, minorUnits)
-    : null;
-  const time = formatRuTime(renewal);
-
-  let body = t("active.chargeUnknown", { time });
-  if (amount) {
-    // Without a card (a tester's plan) no charge is announced.
-    body = subscription.cardMask
-      ? t("active.charge", { time, amount })
-      : t("active.noCard", { amount });
-  }
+  const body = buildChargeText(input, formatRuTime(renewal));
 
   const date = formatRuDayMonth(periodEnd);
 
@@ -119,13 +153,23 @@ const buildCancelledTexts = ({
         })
       : tManage("banner.bodyNoTopup", { subAmount });
 
+  const { discount, currentPeriodEnd } = subscription;
+  const resumeNote = discount
+    ? buildDiscountResumeNote({
+        discount,
+        periodEnd: currentPeriodEnd,
+        minorUnits,
+        t: scopeDiscountTexts(t, "discount"),
+      })
+    : t("cancelled.note");
+
   return {
     headline: {
       title: t("cancelled.title", { date: formatRuDayMonth(periodEnd) }),
       body: `${t("cancelled.body", { date: formatRuDateTime(periodEnd) })} ${burnText}`,
     },
     poolDescription: t("poolBurns", { date: formatRuDayMonth(periodEnd) }),
-    note: `${t("cancelled.note")} ${t("noRefunds")}`,
+    note: `${resumeNote} ${t("noRefunds")}`,
   };
 };
 
@@ -184,6 +228,13 @@ export const buildSubscriptionView = (input: ViewInput): SubscriptionView => {
       ),
       description: poolDescription,
     },
+    discount: buildDiscountRow({
+      subscription,
+      isCancelled: state === "cancelled",
+      minorUnits,
+      now: input.now,
+      t: scopeDiscountTexts(t, "discount"),
+    }),
     action: state === "cancelled" ? "resume" : "cancel",
   };
 };

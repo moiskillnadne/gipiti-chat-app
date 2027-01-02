@@ -8,6 +8,7 @@ import {
   isClaudeThoughtTitlesEnabled,
   isPaywallEnabled,
   isReferralProgramEnabled,
+  isRetentionDiscountEnabled,
   isTopupAltPaymentsEnabled,
 } from "@/server/flags";
 
@@ -24,6 +25,7 @@ const USER_TARGETED_FLAGS: Readonly<Record<string, () => Promise<boolean>>> = {
   isClaudeThoughtTitlesEnabled,
   isPaywallEnabled,
   isReferralProgramEnabled,
+  isRetentionDiscountEnabled,
   isTopupAltPaymentsEnabled,
   ...Object.fromEntries(
     Object.values(INTEGRATION_FLAGS).map((integrationFlag) => [

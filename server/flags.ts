@@ -263,6 +263,22 @@ export const isPaywallEnabled = flag<boolean, UserEntities>({
   adapter: vercelAdapter(),
 });
 
+// The offer of a discount in the window that cancels a subscription. It hides
+// the offer and refuses a new acceptance, and nothing else: a discount already
+// taken is shown and charged whatever the value.
+export const isRetentionDiscountEnabled = flag<boolean, UserEntities>({
+  key: "isRetentionDiscountEnabled",
+  description: "Offers a discount to a user who is cancelling a subscription",
+  // Fail closed: allowlist the owner first, then roll out.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
 // The page of the Android app (`/app`), its downloads and the links to them.
 export const isAppPageEnabled = flag<boolean, UserEntities>({
   key: "isAppPageEnabled",

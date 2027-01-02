@@ -1,4 +1,4 @@
-import { CreditCard, Gem, Wallet } from "lucide-react";
+import { BadgePercent, CreditCard, Gem, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { buildManageDialogData } from "@/app/account/subscription/_lib/build-manage-dialog-data";
 import type { BalanceDto, SubscriptionDto } from "@/client/shared/api/types";
@@ -54,7 +54,9 @@ export async function ManagedSubscription({
       ? format(subscription.price.amountMinor)
       : "—",
     formatAmount: format,
+    minorUnits,
     now,
+    t: await getTranslations("account.subscription.discount"),
   });
 
   return (
@@ -91,6 +93,14 @@ export async function ManagedSubscription({
           label={t("plan")}
           value={view.plan.name}
         />
+        {view.discount && (
+          <SettingsRow
+            description={view.discount.description ?? undefined}
+            icon={<BadgePercent />}
+            label={view.discount.label}
+            value={view.discount.value}
+          />
+        )}
         <SettingsRow
           icon={<CreditCard />}
           label={t("card")}
