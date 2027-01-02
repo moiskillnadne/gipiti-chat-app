@@ -7,7 +7,7 @@ import { buildAnswerSteps } from "../build-answer-steps";
 import { groupSteps } from "../group-steps";
 import type { AnswerStepsMessage } from "../message-keys";
 import { getStepLabel } from "../step-label";
-import { getStepLiveText } from "../step-live-text";
+import { getLiveText, getStepLiveText } from "../step-live-text";
 import { build, search, tool } from "./fixtures";
 
 const texts: Record<string, Record<string, string>> = ru.chat.answerSteps;
@@ -190,6 +190,43 @@ describe("past chats beside other steps", () => {
     expect([...byStep.values()][0].chats).toEqual([
       { id: "a", title: null, lastMessageAt: null },
     ]);
+  });
+});
+
+describe("the line while a call is still arriving", () => {
+  const live = (parts: Parameters<typeof build>[0]): string =>
+    toText(getLiveText(build(parts, { isStreaming: true })));
+  const arriving = (name: "searchChats" | "readChat") =>
+    tool(name, {}, undefined, "input-streaming");
+
+  it("keeps the search until the chat to read is known", () => {
+    expect(live([found(["a"]), arriving("readChat")])).toBe(
+      "Ищу в прошлых чатах: rent"
+    );
+    expect(live([found(["a"]), tool("readChat", { chatId: "a" })])).toBe(
+      "Читаю чат: Chat a"
+    );
+  });
+
+  it("names no chat only for a known one without a known title", () => {
+    expect(live([found(["a"]), tool("readChat", { chatId: "z" })])).toBe(
+      "Читаю прошлый чат"
+    );
+  });
+
+  it("shows no search before its query has arrived", () => {
+    expect(live([arriving("searchChats")])).toBe("Думаю…");
+    expect(live([found(["a"]), arriving("searchChats")])).toBe(
+      "Ищу в прошлых чатах: rent"
+    );
+  });
+
+  it("still says nothing was found after a call over the limit", () => {
+    const empty = [found([]), found([]), found([])];
+
+    expect(line([...empty, refused("searchChats", "limit")])).toBe(
+      "В прошлых чатах ничего не нашёл"
+    );
   });
 });
 

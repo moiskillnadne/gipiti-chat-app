@@ -88,26 +88,36 @@ export type ServiceStep = StepBase & {
   action: string | null;
 };
 
-export type ChatSearchStep = StepBase & {
-  kind: "chatSearch";
-  query: string | null;
-  scope: ChatSearchScope;
-  /** Empty unless `status` is `done`. */
-  chats: PastChat[];
+/** A look into past chats, as far as both tools share it. */
+type ChatLookup = {
+  /** The call's input is still arriving: what it is about is not known. */
+  isInputPending: boolean;
+  /** Not run: the answer had used up its calls. */
+  isOverLimit: boolean;
 };
 
-export type ChatReadStep = StepBase & {
-  kind: "chatRead";
-  scope: ChatSearchScope;
-  chatId: string | null;
-  /** From the result, else from an earlier search of the same message. */
-  title: string | null;
-  lastMessageAt: string | null;
-  /** The chat was deleted after it was read. */
-  isDeleted: boolean;
-  /** It asked for a page the chat does not have. */
-  isWrongPage: boolean;
-};
+export type ChatSearchStep = StepBase &
+  ChatLookup & {
+    kind: "chatSearch";
+    query: string | null;
+    scope: ChatSearchScope;
+    /** Empty unless `status` is `done`. */
+    chats: PastChat[];
+  };
+
+export type ChatReadStep = StepBase &
+  ChatLookup & {
+    kind: "chatRead";
+    scope: ChatSearchScope;
+    chatId: string | null;
+    /** From the result, else from an earlier search of the same message. */
+    title: string | null;
+    lastMessageAt: string | null;
+    /** The chat was deleted after it was read. */
+    isDeleted: boolean;
+    /** It asked for a page the chat does not have. */
+    isWrongPage: boolean;
+  };
 
 /** A tool without a view of its own. It is never dropped silently. */
 export type UnknownToolStep = StepBase & { kind: "tool"; toolName: string };

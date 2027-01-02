@@ -34,7 +34,8 @@ export const getChatSummary = (steps: readonly AnswerStep[]): ChatSummary => {
     hasFoundNothing:
       !hasChats &&
       done.length > 0 &&
-      !chatSteps.some((step) => step.status === "failed"),
+      // A call over the limit is no failure: the searches before it ran.
+      !chatSteps.some((step) => step.status === "failed" && !step.isOverLimit),
     isReadUnpaid:
       !hasRead &&
       chatSteps.some(

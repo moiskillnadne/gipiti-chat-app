@@ -52,16 +52,20 @@ type AnswerChatsPlace = {
   /** A turn is being recovered. */
   isBusy: boolean;
   isNewestMessage: boolean;
+  /** The app gave up on this answer: an error row with a retry is under it. */
+  isAnswerLost: boolean;
 };
 
 /**
- * Only under a finished answer. While a lost turn is recovered its message does
- * not load, yet is half written.
+ * Only under a finished answer, also a stopped one. While a lost turn is
+ * recovered, and once the app gave up on it, its message does not load, yet is
+ * half written.
  */
 export const canShowAnswerChats = ({
   isAssistant,
   isLoading,
   isBusy,
   isNewestMessage,
+  isAnswerLost,
 }: AnswerChatsPlace): boolean =>
-  isAssistant && !isLoading && !(isBusy && isNewestMessage);
+  isAssistant && !isLoading && !isAnswerLost && !(isBusy && isNewestMessage);

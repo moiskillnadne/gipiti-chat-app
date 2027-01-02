@@ -102,6 +102,10 @@ export const getStepLiveText = (step: AnswerStep): AnswerStepsMessage => {
   }
 };
 
+const isInputPending = (step: AnswerStep): boolean =>
+  (step.kind === "chatSearch" || step.kind === "chatRead") &&
+  step.isInputPending;
+
 /**
  * The line while the model works: the latest active step, else "Думаю…". While
  * a title is still arriving, the title before it stays. A finished last title
@@ -112,6 +116,11 @@ export const getLiveText = (
 ): AnswerStepsMessage => {
   const index = steps.findLastIndex((step) => step.status === "active");
   const activeStep = steps[index];
+  // Until the call says what it is about, the line stays as it was.
+  if (activeStep && isInputPending(activeStep)) {
+    const known = steps.slice(0, index).findLast((s) => !isInputPending(s));
+    return known ? getStepLiveText(known) : THINKING_MESSAGE;
+  }
   if (!activeStep) {
     const lastStep = steps.at(-1);
     return lastStep?.kind === "thought" && lastStep.isTitle

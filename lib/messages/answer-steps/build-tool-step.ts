@@ -164,6 +164,11 @@ export const buildToolStep = ({
     status === "done" && (typeof rawOutput !== "object" || rawOutput === null);
   const lookupStatus: AnswerStepStatus = isBroken ? "failed" : status;
 
+  const chatLookup = {
+    isInputPending: state === "input-streaming",
+    isOverLimit: output.refusalReason === "limit",
+  };
+
   switch (part.type) {
     case "tool-webSearch":
       return {
@@ -199,6 +204,7 @@ export const buildToolStep = ({
     case "tool-searchChats":
       return {
         ...base,
+        ...chatLookup,
         status: lookupStatus,
         kind: "chatSearch",
         query: readText(input.query),
@@ -210,6 +216,7 @@ export const buildToolStep = ({
       const isDeleted = output.isDeleted === true;
       return {
         ...base,
+        ...chatLookup,
         status: lookupStatus,
         kind: "chatRead",
         scope: readChatScope(output.scope) ?? chatScope,

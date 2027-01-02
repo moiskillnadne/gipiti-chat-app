@@ -96,6 +96,7 @@ describe("where the list of chats is shown", () => {
     isLoading: false,
     isBusy: false,
     isNewestMessage: true,
+    isAnswerLost: false,
   };
 
   it.each([
@@ -107,6 +108,7 @@ describe("where the list of chats is shown", () => {
       { isBusy: true, isNewestMessage: false },
       true,
     ],
+    ["an answer the app gave up on", { isAnswerLost: true }, false],
     ["a message of the user", { isAssistant: false }, false],
   ])("%s", (_name, change, expected) => {
     expect(canShowAnswerChats({ ...place, ...change })).toBe(expected);

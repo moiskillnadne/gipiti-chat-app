@@ -154,6 +154,7 @@ const PurePreviewMessage = ({
   isLastAssistantMessage,
   isNewestMessage,
   isTurnBroken,
+  isAnswerLost,
   streamStartedAtMs,
   onStop,
 }: {
@@ -171,6 +172,8 @@ const PurePreviewMessage = ({
   isNewestMessage: boolean;
   /** The last turn failed or its connection was lost; compact line only. */
   isTurnBroken: boolean;
+  /** The error row under this answer says it did not arrive. */
+  isAnswerLost: boolean;
   streamStartedAtMs: number | null;
   onStop: () => void;
 }) => {
@@ -621,6 +624,7 @@ const PurePreviewMessage = ({
               isLoading,
               isBusy,
               isNewestMessage,
+              isAnswerLost,
             }) && (
               <AnswerChatList
                 isAnimated={hasStreamedRef.current}
