@@ -117,7 +117,8 @@ export const setSubscription = (
 
 /**
  * Takes back an unsubscribe that a link has made within the last hour, and
- * nothing else; checked under the same lock as the write.
+ * nothing else; checked under the same lock as the write. Already subscribed is
+ * `ok`, so that a repeat after a lost answer is not shown as a failure.
  */
 export const restoreSubscription = ({
   userId,
@@ -129,7 +130,7 @@ export const restoreSubscription = ({
   changeSubscription(
     { userId, isSubscribed: true, source: "email_link", textVersion },
     (latest) =>
-      isRecentLinkWithdrawal(latest, new Date())
+      latest?.isGranted || isRecentLinkWithdrawal(latest, new Date())
         ? null
         : "no_recent_unsubscribe"
   );
