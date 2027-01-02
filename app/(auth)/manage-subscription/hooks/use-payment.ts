@@ -3,8 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { track } from "@/client/shared/analytics/analytics";
 import {
+  trackCheckoutAbandoned,
+  trackCheckoutStarted,
+  trackCheckoutWidgetOpened,
   trackPaymentSucceeded,
   trackPaymentUnconfirmed,
   trackPollFailure,
@@ -19,12 +21,13 @@ import {
   startPaymentIntent,
 } from "@/client/shared/api/payment-intent";
 import type { PaymentIntentStatusDto } from "@/client/shared/api/types";
+import type { CheckoutSource } from "@/core/analytics/events";
 import { clientLog } from "@/lib/client-logger";
 import { useTranslations } from "@/lib/i18n/translate";
 import { loadCloudPaymentsScript } from "@/lib/payments/cloudpayments-widget";
 import { openPaymentWidget } from "@/lib/payments/open-payment-widget";
 import { toast } from "../../../../components/toast";
-import { followPayment } from "../utils/follow-payment";
+import { followPayment, readOutcomeAfterWidget } from "../utils/follow-payment";
 import {
   decideRecovery,
   decideStoredStatus,
@@ -54,13 +57,33 @@ const POLL_DEADLINE_MS = 30_000;
 /** Pauses of the success sequence, so the "activating" step is seen. */
 const SUCCESS_STEP_DELAY_MS = 500;
 
-export type UsePaymentOptions = {
-  successRedirectUrl?: string;
+type PaymentSuccessHandling =
+  /** Where the page goes after a paid subscription. */
+  | { successRedirectUrl: string; onSucceeded?: never }
+  /** The caller stays where it is and shows the success itself. */
+  | {
+      onSucceeded: (status: PaymentIntentStatusDto) => void;
+      successRedirectUrl?: never;
+    };
+
+export type UsePaymentOptions = PaymentSuccessHandling & {
+  /** The screen that takes the payment. */
+  source: CheckoutSource;
+  /** Off for a screen that shows every outcome itself. */
+  hasToasts?: boolean;
 };
 
 export type UsePaymentReturn = {
   state: PaymentState;
   subscribe: (planCode: PlanType) => Promise<void>;
+  /** Asks once about an unconfirmed payment. */
+  recheck: () => Promise<void>;
+  /**
+   * Stops the wait for a payment the widget reported: the state becomes
+   * `unconfirmed`. False when there is no such wait to stop.
+   */
+  stopWaiting: () => boolean;
+  /** The screen is closed or starts over. */
   reset: () => void;
 };
 
@@ -69,8 +92,8 @@ const pause = (milliseconds: number): Promise<void> =>
     setTimeout(resolve, milliseconds);
   });
 
-export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
-  const { successRedirectUrl = "/chat" } = options;
+export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
+  const { source, hasToasts = true } = options;
   const t = useTranslations("auth.subscription");
   const tErrors = useTranslations("errors");
   const router = useRouter();
@@ -83,30 +106,95 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
 
   const [state, dispatch] = useReducer(paymentReducer, initialPaymentState);
 
-  // Guards: one poll at a time, and no recovery while one runs or is polling.
-  const isPollingRef = useRef(false);
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+
+  // Guards: one follow at a time, and no recovery while one runs or is polling.
+  // The follow (or the success that ends it) holds its controller here.
+  const followControllerRef = useRef<AbortController | null>(null);
+  const checkControllerRef = useRef<AbortController | null>(null);
+  const isCompletingRef = useRef(false);
+  const isCreatingRef = useRef(false);
   const isRecoveringRef = useRef(false);
+  // Grows when the screen is closed or left: what was started before it shows
+  // nothing and opens no widget.
+  const generationRef = useRef(0);
+  const followedIntentRef = useRef<string | null>(null);
+  /** The intent the widget reported as paid. */
+  const paidIntentRef = useRef<string | null>(null);
   // Aborts the polling when the page is left
   const unmountControllerRef = useRef<AbortController | null>(null);
+
+  /** Drops whatever is under way; the stored payment stays. */
+  const abandon = useCallback(() => {
+    generationRef.current += 1;
+    followControllerRef.current?.abort();
+    followControllerRef.current = null;
+    checkControllerRef.current?.abort();
+    checkControllerRef.current = null;
+    isCreatingRef.current = false;
+    paidIntentRef.current = null;
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     unmountControllerRef.current = controller;
 
-    return () => controller.abort();
-  }, []);
+    return () => {
+      controller.abort();
+      abandon();
+    };
+  }, [abandon]);
 
-  const handleSessionUpdate = useCallback(async () => {
-    // The empty payload makes it a POST, which is what tells the server to
-    // re-read the claims from the database; it carries no claims itself.
-    await updateSession({});
-    router.replace(successRedirectUrl);
-  }, [updateSession, router, successRedirectUrl]);
+  const failPayment = useCallback(
+    (message: string, type: "PAYMENT_FAILED" | "CREATE_FAILED") => {
+      dispatch({ type, error: message });
+      if (hasToasts) {
+        toast({ type: "error", description: message });
+      }
+    },
+    [hasToasts]
+  );
 
-  const failPayment = useCallback((message: string) => {
-    dispatch({ type: "PAYMENT_FAILED", error: message });
-    toast({ type: "error", description: message });
-  }, []);
+  /** The normal end of a paid subscription. */
+  const completePayment = useCallback(
+    async (intentId: string, status: PaymentIntentStatusDto) => {
+      const generation = generationRef.current;
+      const isShown = (): boolean => generationRef.current === generation;
+
+      trackPaymentSucceeded("subscription", status, source);
+      dispatch({ type: "SET_STATUS", status: "activating" });
+      await pause(SUCCESS_STEP_DELAY_MS);
+
+      if (isShown()) {
+        dispatch({ type: "PAYMENT_SUCCEEDED" });
+        if (hasToasts) {
+          toast({ type: "success", description: t("success") });
+        }
+      }
+      clearStoredPaymentOf(intentId);
+
+      await pause(SUCCESS_STEP_DELAY_MS);
+      try {
+        // The empty payload makes it a POST, which is what tells the server to
+        // re-read the claims from the database; it carries no claims itself.
+        await updateSession({});
+      } catch (error) {
+        // The subscription is paid whatever happens to the session.
+        clientLog.error("[Payment] Could not refresh the session", {
+          message: error instanceof Error ? error.name : "unknown",
+        });
+      }
+
+      const { onSucceeded, successRedirectUrl } = optionsRef.current;
+      if (onSucceeded) {
+        onSucceeded(status);
+        return;
+      }
+      router.replace(successRedirectUrl);
+    },
+    [source, hasToasts, t, updateSession, router]
+  );
 
   /**
    * Follows one payment to its end and shows the outcome. The expiry is the
@@ -115,19 +203,27 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
    */
   const followIntent = useCallback(
     async (intentId: string, expiresAt: string, abortSignal?: AbortSignal) => {
-      if (isPollingRef.current) {
+      if (followControllerRef.current) {
         clientLog.info("[Payment] Polling already in progress, skipping");
         return;
       }
-      isPollingRef.current = true;
+      const controller = new AbortController();
+      const outerSignal = abortSignal ?? unmountControllerRef.current?.signal;
+      const forwardAbort = (): void => controller.abort();
+      if (outerSignal?.aborted) {
+        controller.abort();
+      }
+      outerSignal?.addEventListener("abort", forwardAbort, { once: true });
+      followControllerRef.current = controller;
+      followedIntentRef.current = intentId;
 
       try {
         dispatch({ type: "SET_STATUS", status: "verifying" });
-        // The last answer is kept for the analytics event (amount, currency).
+        // The last answer is kept for the success (amount, currency).
         const lastRead: { status: PaymentIntentStatusDto | null } = {
           status: null,
         };
-        const outcome = await followPayment({
+        const followed = await followPayment({
           fetchStatus: async (id, signal) => {
             lastRead.status = await fetchPaymentIntentStatus(id, signal);
             return lastRead.status;
@@ -136,11 +232,17 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
           expiresAt,
           deadlineMs: POLL_DEADLINE_MS,
           pollIntervalMs: PAYMENT_POLL_INTERVAL_MS,
-          signal: abortSignal ?? unmountControllerRef.current?.signal,
+          signal: controller.signal,
           onStatus: (status) => {
             const known = readPaymentStatus(status);
-            // `failed` is not final here: see `followPayment`.
-            if (known && known !== "failed") {
+            // `failed` is not final here: see `followPayment`. `expired` is
+            // shown by the outcome, which may read it as unconfirmed.
+            if (
+              known &&
+              known !== "failed" &&
+              known !== "expired" &&
+              !controller.signal.aborted
+            ) {
               dispatch({ type: "SET_STATUS", status: known });
             }
           },
@@ -149,40 +251,48 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
               code: getApiErrorCode(error),
             }),
         });
+        // Stopped, closed or left while the answer came: drop it.
+        if (controller.signal.aborted) {
+          return;
+        }
+        const outcome = readOutcomeAfterWidget(
+          followed,
+          paidIntentRef.current === intentId
+        );
 
         switch (outcome.kind) {
           case "succeeded": {
             if (lastRead.status) {
-              trackPaymentSucceeded("subscription", lastRead.status);
+              isCompletingRef.current = true;
+              await completePayment(intentId, lastRead.status);
             }
-            dispatch({ type: "SET_STATUS", status: "activating" });
-            await pause(SUCCESS_STEP_DELAY_MS);
-
-            dispatch({ type: "PAYMENT_SUCCEEDED" });
-            toast({ type: "success", description: t("success") });
-            clearStoredPaymentOf(intentId);
-
-            await pause(SUCCESS_STEP_DELAY_MS);
-            await handleSessionUpdate();
             return;
           }
           case "failed": {
-            trackPollFailure("subscription", outcome.failureCode, "failed");
-            failPayment(t(getPaymentFailureTextKey(outcome.failureCode)));
+            trackPollFailure(
+              "subscription",
+              outcome.failureCode,
+              "failed",
+              source
+            );
+            failPayment(
+              t(getPaymentFailureTextKey(outcome.failureCode)),
+              "PAYMENT_FAILED"
+            );
             clearStoredPaymentOf(intentId);
             return;
           }
           case "expired": {
-            trackPollFailure("subscription", null, "expired");
+            trackPollFailure("subscription", null, "expired", source);
             dispatch({ type: "SET_STATUS", status: "expired" });
-            failPayment(t("error"));
+            failPayment(t("error"), "PAYMENT_FAILED");
             clearStoredPaymentOf(intentId);
             return;
           }
           case "timed_out": {
-            trackPaymentUnconfirmed("subscription", intentId);
-            // Show the error with a retry option
-            dispatch({ type: "PAYMENT_FAILED", error: t("error") });
+            // The entry stays: recovery still has to find the payment.
+            trackPaymentUnconfirmed("subscription", intentId, source);
+            dispatch({ type: "PAYMENT_UNCONFIRMED" });
             return;
           }
           case "aborted": {
@@ -194,10 +304,14 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
           }
         }
       } finally {
-        isPollingRef.current = false;
+        outerSignal?.removeEventListener("abort", forwardAbort);
+        if (followControllerRef.current === controller) {
+          followControllerRef.current = null;
+          isCompletingRef.current = false;
+        }
       }
     },
-    [t, handleSessionUpdate, failPayment]
+    [t, source, completePayment, failPayment]
   );
 
   // Store the latest function to avoid useEffect re-triggers
@@ -207,7 +321,7 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
     // Replaced on every render below.
   });
   failPaymentRef.current = (failureCode) =>
-    failPayment(t(getPaymentFailureTextKey(failureCode)));
+    failPayment(t(getPaymentFailureTextKey(failureCode)), "PAYMENT_FAILED");
 
   // Follow a payment started earlier: when the page opens (reload, redirect
   // back from a bank) and whenever the tab becomes visible again.
@@ -218,8 +332,12 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
     const abortController = new AbortController();
     const { signal } = abortController;
 
+    const isBusy = (): boolean =>
+      followControllerRef.current !== null ||
+      checkControllerRef.current !== null;
+
     const recover = async (trigger: RecoveryTrigger) => {
-      if (isRecoveringRef.current || isPollingRef.current) {
+      if (isRecoveringRef.current || isBusy()) {
         return;
       }
       isRecoveringRef.current = true;
@@ -239,6 +357,7 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
           return;
         }
         const { intentId, expiresAt } = decision.intent;
+        const generation = generationRef.current;
 
         try {
           const data = await fetchPaymentIntentStatus(intentId, signal);
@@ -265,7 +384,11 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
           });
         }
 
-        dispatch({ type: "START_PAYMENT" });
+        // A recheck or a follow began, or the screen was closed, meanwhile.
+        if (isBusy() || generationRef.current !== generation) {
+          return;
+        }
+        dispatch({ type: "FOLLOW_STARTED" });
         await followIntentRef.current(intentId, expiresAt, signal);
       } finally {
         isRecoveringRef.current = false;
@@ -297,7 +420,15 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
 
   const subscribe = useCallback(
     async (planCode: PlanType) => {
-      track("checkout_started", { kind: "subscription", planCode });
+      // One click, one intent: a second call while it is being made is dropped.
+      if (isCreatingRef.current) {
+        return;
+      }
+      isCreatingRef.current = true;
+      const generation = generationRef.current;
+      const isAbandoned = (): boolean => generationRef.current !== generation;
+
+      trackCheckoutStarted("subscription", source, { planCode });
       try {
         dispatch({ type: "START_PAYMENT" });
 
@@ -309,6 +440,11 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
           { kind: "subscription", planCode },
           createIdempotencyKey()
         );
+
+        // Closed while the intent was being made: nothing is opened.
+        if (isAbandoned()) {
+          return;
+        }
 
         // Kept for redirect recovery, keyed by the intent id.
         storePaymentIntent(intent.id, intent.expiresAt);
@@ -323,18 +459,25 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
           callbacks: {
             onSuccess: async () => {
               hasWidgetReportedOutcome = true;
+              // Paid after the screen was closed: recovery finds it.
+              if (isAbandoned()) {
+                return;
+              }
+              paidIntentRef.current = intent.id;
               // Again: after a declined card the progress screen was closed.
-              dispatch({ type: "START_PAYMENT" });
+              dispatch({ type: "WIDGET_SUCCEEDED" });
               await followIntent(intent.id, intent.expiresAt);
             },
             onFail: (reason) => {
               hasWidgetReportedOutcome = true;
               // `reason` is free text: it is logged, never tracked.
-              trackWidgetFailure("subscription", reason);
+              trackWidgetFailure("subscription", reason, source);
               // The entry stays: the widget offers another attempt, which may
               // leave for a bank app.
               clientLog.error("[CloudPayments] Payment failed", { reason });
-              failPayment(t("error"));
+              if (!isAbandoned()) {
+                failPayment(t("error"), "PAYMENT_FAILED");
+              }
             },
             onComplete: (paymentResult) => {
               // Widget closed - reset UI state but DON'T clear localStorage
@@ -342,42 +485,120 @@ export function usePayment(options: UsePaymentOptions = {}): UsePaymentReturn {
               // payment completes. localStorage is needed for recovery when user returns.
               if (!paymentResult?.success) {
                 if (!hasWidgetReportedOutcome) {
-                  track("checkout_abandoned", { kind: "subscription" });
+                  trackCheckoutAbandoned("subscription", source);
                 }
-                dispatch({ type: "WIDGET_CLOSED" });
+                if (!isAbandoned()) {
+                  dispatch({ type: "WIDGET_CLOSED" });
+                }
               }
             },
           },
         });
 
-        track("checkout_widget_opened", { kind: "subscription" });
+        trackCheckoutWidgetOpened("subscription", source);
 
         // Mark that widget.pay() was called - this is the checkpoint for session recovery.
         // A reload before it leaves an entry recovery ignores.
         storeWidgetOpened();
+        dispatch({ type: "WIDGET_OPENED" });
       } catch (error) {
         clientLog.error("[Payment] Could not start a subscription payment", {
           code: getApiErrorCode(error),
         });
+        if (isAbandoned()) {
+          return;
+        }
         const message = getPaymentIntentErrorMessage(error);
         if (message === null) {
           dispatch({ type: "WIDGET_CLOSED" });
           return;
         }
-        failPayment(tErrors(message.key, message.values));
+        failPayment(tErrors(message.key, message.values), "CREATE_FAILED");
+      } finally {
+        if (!isAbandoned()) {
+          isCreatingRef.current = false;
+        }
       }
     },
-    [t, tErrors, followIntent, failPayment]
+    [source, t, tErrors, followIntent, failPayment]
   );
 
-  const reset = useCallback(() => {
-    dispatch({ type: "RESET" });
-    clearPaymentSession();
+  const recheck = useCallback(async () => {
+    const intentId = followedIntentRef.current;
+    const isBusy =
+      followControllerRef.current !== null ||
+      checkControllerRef.current !== null;
+    if (state.phase !== "unconfirmed" || !intentId || isBusy) {
+      return;
+    }
+    const controller = new AbortController();
+    checkControllerRef.current = controller;
+    dispatch({ type: "CHECK_STARTED" });
+
+    try {
+      const status = await fetchPaymentIntentStatus(
+        intentId,
+        controller.signal
+      );
+      if (controller.signal.aborted) {
+        return;
+      }
+      if (status.status === "succeeded") {
+        followControllerRef.current = controller;
+        isCompletingRef.current = true;
+        dispatch({ type: "FOLLOW_STARTED" });
+        await completePayment(intentId, status);
+        return;
+      }
+    } catch (error) {
+      if (controller.signal.aborted) {
+        return;
+      }
+      clientLog.info("[Payment] Could not check the payment", {
+        code: getApiErrorCode(error),
+      });
+    } finally {
+      if (checkControllerRef.current === controller) {
+        checkControllerRef.current = null;
+      }
+      if (followControllerRef.current === controller) {
+        followControllerRef.current = null;
+        isCompletingRef.current = false;
+      }
+    }
+    dispatch({ type: "CHECK_FINISHED" });
+  }, [state.phase, completePayment]);
+
+  const stopWaiting = useCallback((): boolean => {
+    const controller = followControllerRef.current;
+    const isPaidInWidget =
+      paidIntentRef.current !== null &&
+      paidIntentRef.current === followedIntentRef.current;
+    if (!(controller && isPaidInWidget) || isCompletingRef.current) {
+      return false;
+    }
+    controller.abort();
+    followControllerRef.current = null;
+    dispatch({ type: "PAYMENT_UNCONFIRMED" });
+
+    return true;
   }, []);
+
+  const reset = useCallback(() => {
+    // Only a declined payment is forgotten. An unconfirmed or awaited one must
+    // be found again, and a failed create has stored nothing of its own.
+    if (state.phase === "declined") {
+      clearPaymentSession();
+    }
+    abandon();
+    dispatch({ type: "RESET" });
+  }, [state.phase, abandon]);
 
   return {
     state,
     subscribe,
+    recheck,
+    stopWaiting,
     reset,
   };
 }

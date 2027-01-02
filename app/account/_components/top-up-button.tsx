@@ -39,6 +39,7 @@ export function TopUpButton({
     isOpenRef.current = isOpen;
   });
   useTopupRecovery({
+    source: "account",
     isDialogOpen: isOpen,
     onRecovered: (recovered) => {
       // A second guard: the hook already drops a result for an open dialog.

@@ -1,6 +1,7 @@
 import { trackPaymentSucceeded } from "@/client/shared/analytics/track-payment";
 import { fetchPaymentIntentStatus } from "@/client/shared/api/payment-intent";
 import type { PaymentIntentStatusDto } from "@/client/shared/api/types";
+import type { CheckoutSource } from "@/core/analytics/events";
 
 /** The part of a payment's state the dialog reads. */
 type TopupStatusReading = Pick<PaymentIntentStatusDto, "status" | "balance">;
@@ -130,13 +131,14 @@ export const stageFromPollResult = (
  */
 export const checkStatusOnce = async (
   intentId: string,
+  source: CheckoutSource,
   signal?: AbortSignal
 ): Promise<PollResult> => {
   try {
     const data = await fetchPaymentIntentStatus(intentId, signal);
     const result = readStatusResponse(data);
     if (result?.kind === "succeeded") {
-      trackPaymentSucceeded("topup", data);
+      trackPaymentSucceeded("topup", data, source);
     }
     return result ?? { kind: "unconfirmed", cause: "timeout" };
   } catch {

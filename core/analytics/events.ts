@@ -19,6 +19,13 @@ const identifier = z
   .regex(/^[a-z][a-z0-9_]*$/);
 
 const checkoutKind = z.enum(["subscription", "topup"]);
+const checkoutSource = z.enum(["paywall", "purchase_page", "account"]);
+/** Which screen started the payment. Optional: tabs opened before it send none. */
+export type CheckoutSource = z.infer<typeof checkoutSource>;
+const checkoutProps = {
+  kind: checkoutKind,
+  source: checkoutSource.optional(),
+};
 const paywallSurface = z.enum(["quota_dialog", "spend_banner"]);
 const memoryScope = z.enum(["account", "project"]);
 const signInProvider = z.enum(["yandex", "vk"]);
@@ -177,20 +184,20 @@ export const analyticsEventSchemas = {
     cta: z.enum(["top_up", "confirm_email"]).optional(),
   }),
   checkout_started: z.strictObject({
-    kind: checkoutKind,
+    ...checkoutProps,
     planCode: z.string().max(64).optional(),
     amountMinor: z.number().int().optional(),
   }),
-  checkout_widget_opened: z.strictObject({ kind: checkoutKind }),
-  checkout_abandoned: z.strictObject({ kind: checkoutKind }),
+  checkout_widget_opened: z.strictObject(checkoutProps),
+  checkout_abandoned: z.strictObject(checkoutProps),
   payment_failed: z.strictObject({
-    kind: checkoutKind,
+    ...checkoutProps,
     stage: z.enum(["widget", "poll"]),
     failureCode: identifier.optional(),
   }),
-  payment_unconfirmed: z.strictObject({ kind: checkoutKind }),
+  payment_unconfirmed: z.strictObject(checkoutProps),
   payment_succeeded: z.strictObject({
-    kind: checkoutKind,
+    ...checkoutProps,
     amountMinor: z.number().int(),
     currencyCode: z.string().length(3),
   }),

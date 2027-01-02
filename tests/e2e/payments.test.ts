@@ -51,6 +51,9 @@ const BUY_BUTTON_NAME = "Купить";
 const ALREADY_SUBSCRIBED_TEXT = "У вас уже есть подписка";
 const TOO_MANY_ATTEMPTS_TEXT = "Слишком много попыток оплаты";
 const TOPUP_SUCCESS_TITLE = "Баланс пополнен";
+const UNCONFIRMED_TITLE = "Оплата ещё не подтверждена";
+const RECHECK_BUTTON_NAME = "Проверить оплату";
+const STILL_PENDING_TEXT = "Подтверждения пока нет";
 
 type SeededAccount = { userId: string; email: string };
 
@@ -481,6 +484,36 @@ test.describe("Payments on /api/v1/payment-intents", () => {
     await settleWidget(page, "success");
 
     await page.waitForURL(ACCOUNT_URL_REGEX);
+  });
+
+  test("a payment with no confirmation stays unconfirmed and is kept after the close", async ({
+    page,
+  }) => {
+    await seedAccount(email);
+    await installFakeWidget(page);
+    await signIn(page, email);
+    await page.goto("/manage-subscription");
+
+    const { body } = await clickBuy(page);
+    await expect.poll(async () => (await readWidgetCalls(page)).length).toBe(1);
+    // The widget reports a payment the server has already given up on.
+    await answerIntentStatus(page, body.id, "expired");
+    await settleWidget(page, "success");
+
+    const dialog = page.getByRole("dialog");
+    await expect(
+      dialog.getByRole("heading", { name: UNCONFIRMED_TITLE })
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: BUY_BUTTON_NAME })
+    ).toHaveCount(0);
+
+    await dialog.getByRole("button", { name: RECHECK_BUTTON_NAME }).click();
+    await expect(dialog.getByText(STILL_PENDING_TEXT)).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Закрыть" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await readStoredIntentId(page)).toBe(body.id);
   });
 
   test("every click sends its own idempotency key", async ({ page }) => {
