@@ -73,20 +73,37 @@ describe("sendLifecycleEmail", () => {
     }
   );
 
-  it.each([
-    ["rate_limit_exceeded", 429, true, false],
-    ["daily_quota_exceeded", 429, true, false],
-    ["internal_server_error", 500, true, false],
-    ["application_error", null, true, false],
-    ["application_error", 502, true, false],
-    ["application_error", 400, false, false],
-    ["concurrent_idempotent_requests", 409, true, false],
-    ["invalid_idempotent_request", 409, false, true],
-    ["validation_error", 422, false, false],
-    ["invalid_parameter", 422, false, false],
-  ] as const)(
-    "reports %s (%s)",
-    async (name, statusCode, isRetryable, isSentBefore) => {
+  // Name, status, may go out later, whose failure, sent before.
+  const FAILURES = (
+    [
+      ["rate_limit_exceeded", 429, true, "letter", false],
+      ["daily_quota_exceeded", 429, true, "account", false],
+      ["monthly_quota_exceeded", 429, true, "account", false],
+      ["validation_error", 401, true, "account", false],
+      ["restricted_api_key", 401, true, "account", false],
+      ["suspended_api_key", 403, true, "account", false],
+      ["validation_error", 403, true, "account", false],
+      ["service_unavailable", 503, true, "letter", false],
+      ["internal_server_error", 500, true, "letter", false],
+      ["application_error", null, true, "letter", false],
+      ["application_error", 502, true, "letter", false],
+      ["application_error", 400, false, "letter", false],
+      ["validation_error", 422, false, "letter", false],
+      ["invalid_parameter", 422, false, "letter", false],
+      ["concurrent_idempotent_requests", 409, true, "letter", false],
+      ["invalid_idempotent_request", 409, false, "letter", true],
+    ] as const
+  ).map(([name, statusCode, isRetryable, scope, isSentBefore]) => ({
+    name,
+    statusCode,
+    isRetryable,
+    scope,
+    isSentBefore,
+  }));
+
+  it.each(FAILURES)(
+    "reports $name ($statusCode)",
+    async ({ name, statusCode, isRetryable, scope, isSentBefore }) => {
       vi.spyOn(console, "error").mockImplementation(vi.fn());
       answer({
         data: null,
@@ -99,6 +116,7 @@ describe("sendLifecycleEmail", () => {
         status: "failed",
         errorName: name,
         isRetryable,
+        scope,
         isSentBefore,
       });
     }

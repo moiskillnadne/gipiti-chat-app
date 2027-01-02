@@ -1,6 +1,6 @@
+import type { EmailKind } from "@/server/db/schema";
 import { emailConfig, resend } from "@/server/integrations/resend/client";
 import type { RenderedEmail } from "./layout/render-email";
-import type { LifecycleEmailKind } from "./lifecycle/types";
 import { maskEmail } from "./mask-email";
 
 export type SendLifecycleEmailParams = {
@@ -11,7 +11,7 @@ export type SendLifecycleEmailParams = {
 } & (
   | { kind: "welcome" }
   | {
-      kind: Exclude<LifecycleEmailKind, "welcome">;
+      kind: Exclude<EmailKind, "welcome">;
       /** The API route that unsubscribes on a POST, not the page. */
       oneClickUnsubscribeUrl: string;
     }
@@ -23,36 +23,46 @@ export type SendLifecycleEmailResult =
       status: "failed";
       errorName: string;
       isRetryable: boolean;
+      /**
+       * `account`: our key, domain or quota. No other letter would go out
+       * either, so the caller stops its run.
+       */
+      scope: "account" | "letter";
       /** The key was used before: this letter has gone out already. */
       isSentBefore: boolean;
     };
 
-/**
- * Failures that say nothing about the letter itself: it may go out later. A
- * wrong key is one of them, or a bad setting would drop letters for good.
- */
-const RETRYABLE_ERRORS = new Set([
-  "rate_limit_exceeded",
+/** The key, or what it may do: a wrong key answers 401 or 403. */
+const ACCOUNT_STATUSES = new Set([401, 403]);
+const QUOTA_ERRORS = new Set([
   "daily_quota_exceeded",
   "monthly_quota_exceeded",
-  "internal_server_error",
-  "concurrent_idempotent_requests",
-  "missing_api_key",
-  "invalid_api_key",
-  "restricted_api_key",
 ]);
 
+/** A 409 has two meanings, so these two go by name. */
+const IN_FLIGHT_ERROR = "concurrent_idempotent_requests";
 /** The same key with another body: the first letter is the one that counts. */
 const SENT_BEFORE_ERROR = "invalid_idempotent_request";
 
 /**
- * The SDK reports a timeout, a network failure and an unreadable answer alike,
- * as `application_error`; only the status tells them apart.
+ * The status decides, as one name stands for several causes. Without a status
+ * no answer came (a timeout or a network failure).
  */
 const isRetryableError = (name: string, statusCode: number | null): boolean =>
-  RETRYABLE_ERRORS.has(name) ||
-  (name === "application_error" &&
-    (statusCode === null || statusCode === 429 || statusCode >= 500));
+  name === IN_FLIGHT_ERROR ||
+  statusCode === null ||
+  ACCOUNT_STATUSES.has(statusCode) ||
+  statusCode === 429 ||
+  statusCode >= 500;
+
+const getErrorScope = (
+  name: string,
+  statusCode: number | null
+): "account" | "letter" =>
+  QUOTA_ERRORS.has(name) ||
+  (statusCode !== null && ACCOUNT_STATUSES.has(statusCode))
+    ? "account"
+    : "letter";
 
 const getUnsubscribeHeaders = (
   params: SendLifecycleEmailParams
@@ -98,6 +108,7 @@ export const sendLifecycleEmail = async (
       status: "failed",
       errorName: name,
       isRetryable: isRetryableError(name, statusCode),
+      scope: getErrorScope(name, statusCode),
       isSentBefore: name === SENT_BEFORE_ERROR,
     };
   } catch (error) {
@@ -110,6 +121,7 @@ export const sendLifecycleEmail = async (
       status: "failed",
       errorName,
       isRetryable: true,
+      scope: "letter",
       isSentBefore: false,
     };
   }
