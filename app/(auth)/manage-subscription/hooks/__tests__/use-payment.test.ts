@@ -652,4 +652,76 @@ describe("usePayment", () => {
     expect(openPaymentWidget).not.toHaveBeenCalled();
     expect(toast).not.toHaveBeenCalled();
   });
+
+  it("shows a declined payment without a toast when failure toasts are off", async () => {
+    const { result } = await renderSubscribed({
+      ...redirecting,
+      hasFailureToasts: false,
+    });
+
+    report(widgetCallbacks(), "fail");
+
+    expect(result.current.state.phase).toBe("declined");
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it("keeps the success toast when failure toasts are off", async () => {
+    await renderSubscribed({ ...redirecting, hasFailureToasts: false });
+    vi.mocked(fetchPaymentIntentStatus).mockResolvedValue(answer("succeeded"));
+
+    report(widgetCallbacks(), "success");
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(toast).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "success" })
+    );
+  });
+
+  it("is never declined by a failure that follows the widget's success", async () => {
+    const { result } = await renderSubscribed();
+
+    report(widgetCallbacks(), "success");
+    report(widgetCallbacks(), "fail");
+
+    expect(result.current.state).toMatchObject({
+      phase: "waiting",
+      isPaidInWidget: true,
+    });
+    expect(toast).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(result.current.state.phase).toBe("unconfirmed");
+  });
+
+  it("remembers a payment reported after the screen was closed", async () => {
+    const { result } = await renderSubscribed();
+    result.current.reset();
+
+    report(widgetCallbacks(), "success");
+
+    expect(entries.get("payment_paid_intent_id")).toBe(INTENT_ID);
+  });
+
+  it("ends a paid payment unconfirmed, never declined, after a reload", async () => {
+    storeOpened(INTENT_ID);
+    entries.set("payment_paid_intent_id", INTENT_ID);
+    vi.mocked(fetchPaymentIntentStatus).mockResolvedValue(answer("failed"));
+
+    const { result } = renderHook(() => usePayment(redirecting));
+    await vi.advanceTimersByTimeAsync(31_000);
+
+    expect(result.current.state.phase).toBe("unconfirmed");
+    expect(toast).not.toHaveBeenCalled();
+    expect(entries.get(STORED_KEY)).toBe(INTENT_ID);
+  });
+
+  it("follows a paid payment that still reads pending after a reload", async () => {
+    storeOpened(INTENT_ID);
+    entries.set("payment_paid_intent_id", INTENT_ID);
+
+    const { result } = renderHook(() => usePayment(redirecting));
+    await vi.advanceTimersByTimeAsync(31_000);
+
+    expect(result.current.state.phase).toBe("unconfirmed");
+  });
 });

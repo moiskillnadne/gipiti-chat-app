@@ -41,6 +41,8 @@ import {
   clearPaymentSession,
   clearStoredPaymentOf,
   getStoredPaymentIntent,
+  isStoredPaymentReportedPaid,
+  markStoredPaymentPaid,
   removeStaleLegacyPaymentSession,
   storePaymentIntent,
   storeWidgetOpened,
@@ -76,6 +78,8 @@ export type UsePaymentOptions = PaymentSuccessHandling & {
   source: CheckoutSource;
   /** Off for a screen that shows every outcome itself. */
   hasToasts?: boolean;
+  /** Off for a screen that shows failures itself; follows `hasToasts`. */
+  hasFailureToasts?: boolean;
   /**
    * Off: a widget the user only closed goes back to idle instead of being
    * reported as a declined payment.
@@ -103,7 +107,12 @@ const pause = (milliseconds: number): Promise<void> =>
   });
 
 export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
-  const { source, hasToasts = true, isCancelDeclined = true } = options;
+  const {
+    source,
+    hasToasts = true,
+    hasFailureToasts = hasToasts,
+    isCancelDeclined = true,
+  } = options;
   const t = useTranslations("auth.subscription");
   const tErrors = useTranslations("errors");
   const router = useRouter();
@@ -172,11 +181,11 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
   const failPayment = useCallback(
     (message: string, type: "PAYMENT_FAILED" | "CREATE_FAILED") => {
       dispatch({ type, error: message });
-      if (hasToasts) {
+      if (hasFailureToasts) {
         toast({ type: "error", description: message });
       }
     },
-    [hasToasts]
+    [hasFailureToasts]
   );
 
   /** The normal end of a paid subscription. */
@@ -407,7 +416,11 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
           }
           // Unless it is followed, the entry stays: it dies by its own expiry,
           // and a payment finished in a bank app is picked up later.
-          const action = decideStoredStatus(data.status, trigger);
+          const action = decideStoredStatus(
+            data.status,
+            trigger,
+            isStoredPaymentReportedPaid(intentId)
+          );
           if (action === "report_declined") {
             failPaymentRef.current(data.failureCode);
           }
@@ -428,6 +441,10 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
           });
         }
 
+        // Reported as paid before the reload: it cannot end as declined.
+        if (isStoredPaymentReportedPaid(intentId)) {
+          paidIntentRef.current = intentId;
+        }
         dispatch({ type: "FOLLOW_STARTED" });
         await followIntentRef.current(intentId, expiresAt, signal);
       } finally {
@@ -519,6 +536,8 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
           callbacks: {
             onSuccess: async () => {
               hasWidgetReportedOutcome = true;
+              // Kept across a reload, also when this screen is already gone.
+              markStoredPaymentPaid(intent.id);
               // Paid after the screen was closed: recovery finds it.
               if (isAbandoned()) {
                 return;
@@ -536,6 +555,10 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
               hasWidgetReportedOutcome = true;
               // `reason` is free text: it is logged, never tracked.
               trackWidgetFailure("subscription", reason, source);
+              // A payment reported as paid is never taken back.
+              if (paidIntentRef.current === intent.id) {
+                return;
+              }
               if (reason === WIDGET_CANCELLED_REASON && !isCancelDeclined) {
                 // Only closed. A later `onSuccess` is still followed.
                 closeWidget();

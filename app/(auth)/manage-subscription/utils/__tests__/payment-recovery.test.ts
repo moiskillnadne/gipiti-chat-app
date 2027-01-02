@@ -187,4 +187,14 @@ describe("decideStoredStatus", () => {
     // Act and Assert
     expect(decideStoredStatus(status, trigger)).toBe(expected);
   });
+
+  it.each([
+    ["pending", "mount", "follow"],
+    ["failed", "mount", "follow"],
+    ["pending", "visibility", "wait"],
+    ["failed", "visibility", "wait"],
+  ] as const)("for a paid %s on %s is %s", (status, trigger, expected) => {
+    // Act and Assert
+    expect(decideStoredStatus(status, trigger, true)).toBe(expected);
+  });
 });

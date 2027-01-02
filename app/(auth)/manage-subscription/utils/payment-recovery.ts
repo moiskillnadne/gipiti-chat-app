@@ -80,14 +80,20 @@ export type StoredStatusAction =
   | "follow";
 
 /**
+ * A payment the widget reported as paid is always followed after a reload, so
+ * it ends as succeeded or unconfirmed. Otherwise:
  * `failed` is not final: another attempt in the same widget, or in a bank app,
  * may still succeed, so the tab coming back stays silent. After a reload the
  * widget is gone, and the person is told what happened to the card.
  */
 export const decideStoredStatus = (
   status: string,
-  trigger: RecoveryTrigger
+  trigger: RecoveryTrigger,
+  isReportedPaid = false
 ): StoredStatusAction => {
+  if (isReportedPaid && trigger === "mount") {
+    return "follow";
+  }
   if (status === "failed") {
     return trigger === "mount" ? "report_declined" : "wait";
   }

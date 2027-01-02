@@ -54,6 +54,16 @@ const TOPUP_SUCCESS_TITLE = "Баланс пополнен";
 const UNCONFIRMED_TITLE = "Оплата ещё не подтверждена";
 const RECHECK_BUTTON_NAME = "Проверить оплату";
 const STILL_PENDING_TEXT = "Подтверждения пока нет";
+const DECLINED_TITLE = "Платёж не прошёл";
+const CREATE_FAILED_TITLE = "Не удалось начать оплату";
+const SUBSCRIPTION_ERROR_TEXT = "Не удалось активировать подписку";
+const RETRY_BUTTON_NAME = "Попробовать снова";
+/** What the real widget hands `onFail` when it is closed without paying. */
+const WIDGET_CANCEL_REASON = "User has cancelled";
+/** The follow after a reload gives up after 30 s. */
+const UNCONFIRMED_TIMEOUT_MS = 60_000;
+/** Long enough for a toast to be drawn, when there is one. */
+const TOAST_SETTLE_MS = 1000;
 
 type SeededAccount = { userId: string; email: string };
 
@@ -74,7 +84,7 @@ type FakeWidgetWindow = Window & {
   } | null;
 };
 
-type WidgetOutcome = "success" | "fail" | "close";
+type WidgetOutcome = "success" | "fail" | "close" | "cancel";
 
 /**
  * Stands in for the CloudPayments script. `pay` records its arguments and
@@ -267,7 +277,8 @@ const settleWidget = async (
   page: Page,
   outcome: WidgetOutcome
 ): Promise<void> => {
-  await page.evaluate((nextOutcome: WidgetOutcome) => {
+  const script = { nextOutcome: outcome, cancelReason: WIDGET_CANCEL_REASON };
+  await page.evaluate(({ nextOutcome, cancelReason }) => {
     const widgetWindow = window as unknown as FakeWidgetWindow;
     const { __widgetCallbacks: callbacks, __widgetOptions: options } =
       widgetWindow;
@@ -278,10 +289,13 @@ const settleWidget = async (
       callbacks.onSuccess?.(options);
     } else if (nextOutcome === "fail") {
       callbacks.onFail?.("declined", options);
+    } else if (nextOutcome === "cancel") {
+      callbacks.onFail?.(cancelReason, options);
+      callbacks.onComplete?.({ success: false }, options);
     } else {
       callbacks.onComplete?.({ success: false }, options);
     }
-  }, outcome);
+  }, script);
 };
 
 const isCreateRequest = (request: Request): boolean =>
@@ -415,6 +429,51 @@ const storeOpenedPayment = (page: Page, intentId: string): Promise<void> =>
 
 const readStoredIntentId = (page: Page): Promise<string | null> =>
   page.evaluate(() => localStorage.getItem("payment_intent_id"));
+
+/** Answers the create of a top-up and every status read of it, so no real intent is made. */
+const answerTopupIntent = async (page: Page, status: string): Promise<void> => {
+  const intent = fakeTopupIntent(randomUUID());
+  await page.route(`**${V1_INTENTS_PATH}`, (route: Route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 201,
+          contentType: "application/json",
+          body: JSON.stringify(intent),
+        })
+      : route.fallback()
+  );
+  await answerIntentStatus(page, intent.id, status);
+};
+
+/** Answers every create with the 429 of the rate limit. */
+const refuseCreate = async (page: Page): Promise<void> => {
+  await page.route(`**${V1_INTENTS_PATH}`, (route: Route) => {
+    if (route.request().method() !== "POST") {
+      return route.fallback();
+    }
+
+    return route.fulfill({
+      status: 429,
+      contentType: "application/json",
+      body: JSON.stringify({
+        defined: true,
+        code: "TOO_MANY_REQUESTS",
+        status: 429,
+        message: "Too many requests. Try again later.",
+        data: { retryAfterSeconds: 60 },
+      }),
+    });
+  });
+};
+
+/**
+ * Counted once, after a toast had time to appear: a retrying assertion would
+ * pass as soon as the toast fades out.
+ */
+const expectNoToast = async (page: Page): Promise<void> => {
+  await page.waitForTimeout(TOAST_SETTLE_MS);
+  expect(await page.getByTestId("toast").count()).toBe(0);
+};
 
 const formattedTotal = (totalMinor: number): string =>
   new Intl.NumberFormat("ru-RU", {
@@ -706,5 +765,150 @@ test.describe("Payments on /api/v1/payment-intents", () => {
 
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(await readStoredIntentId(page)).toBe(intentId);
+  });
+  /** A subscribed account on `/account` with the top-up widget open. */
+  const openTopupWidget = async (page: Page): Promise<void> => {
+    account = await seedAccount(email);
+    await seedActiveSubscription(account.userId, planId);
+    await installFakeWidget(page);
+    await answerTopupIntent(page, "pending");
+    await signIn(page, email);
+    await page.goto("/account");
+    await submitTopup(page, TOPUP_AMOUNT_MAJOR);
+    await expect.poll(async () => (await readWidgetCalls(page)).length).toBe(1);
+  };
+
+  /** An account on `/manage-subscription` with the subscription widget open. */
+  const openSubscriptionWidget = async (page: Page): Promise<StartedIntent> => {
+    await seedAccount(email);
+    await installFakeWidget(page);
+    await signIn(page, email);
+    await page.goto("/manage-subscription");
+    const started = await clickBuy(page);
+    await expect.poll(async () => (await readWidgetCalls(page)).length).toBe(1);
+
+    return started;
+  };
+
+  test("a top-up whose widget is only closed returns to the amount form", async ({
+    page,
+  }) => {
+    await openTopupWidget(page);
+
+    await settleWidget(page, "cancel");
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByPlaceholder("Сумма")).toBeVisible({
+      timeout: TIMEOUTS.formSubmission,
+    });
+    await expect(dialog.getByText(DECLINED_TITLE)).toHaveCount(0);
+  });
+
+  test("a declined top-up says so and offers to try again", async ({
+    page,
+  }) => {
+    await openTopupWidget(page);
+
+    await settleWidget(page, "fail");
+
+    const dialog = page.getByRole("dialog");
+    await expect(
+      dialog.getByRole("heading", { name: DECLINED_TITLE, level: 4 })
+    ).toBeVisible({ timeout: TIMEOUTS.formSubmission });
+    await dialog.getByRole("button", { name: RETRY_BUTTON_NAME }).click();
+    await expect(dialog.getByPlaceholder("Сумма")).toBeVisible();
+  });
+
+  test("a top-up reported as paid is never shown as declined", async ({
+    page,
+  }) => {
+    await openTopupWidget(page);
+
+    await settleWidget(page, "success");
+    await settleWidget(page, "fail");
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "Не ждать" })).toBeVisible({
+      timeout: TIMEOUTS.formSubmission,
+    });
+    await expect(dialog.getByText(DECLINED_TITLE)).toHaveCount(0);
+  });
+
+  test("a subscription widget that is only closed leaves the page as it was", async ({
+    page,
+  }) => {
+    await openSubscriptionWidget(page);
+
+    await settleWidget(page, "cancel");
+
+    await expect(
+      page.getByRole("button", { name: BUY_BUTTON_NAME })
+    ).toBeEnabled({ timeout: TIMEOUTS.formSubmission });
+    await expectNoToast(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("a declined subscription payment stays on screen until it is retried", async ({
+    page,
+  }) => {
+    await openSubscriptionWidget(page);
+
+    await settleWidget(page, "fail");
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText(DECLINED_TITLE)).toBeVisible({
+      timeout: TIMEOUTS.formSubmission,
+    });
+    await expect(dialog.getByText(SUBSCRIPTION_ERROR_TEXT)).toBeVisible();
+    await expectNoToast(page);
+
+    await dialog.getByRole("button", { name: RETRY_BUTTON_NAME }).click();
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: BUY_BUTTON_NAME })
+    ).toBeEnabled();
+  });
+
+  test("a subscription payment that cannot be started says why in the dialog", async ({
+    page,
+  }) => {
+    await seedAccount(email);
+    await installFakeWidget(page);
+    await refuseCreate(page);
+    await signIn(page, email);
+    await page.goto("/manage-subscription");
+
+    await clickBuy(page);
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText(CREATE_FAILED_TITLE)).toBeVisible({
+      timeout: TIMEOUTS.formSubmission,
+    });
+    await expect(dialog.getByText(TOO_MANY_ATTEMPTS_TEXT)).toBeVisible();
+    await expect(dialog.getByText(DECLINED_TITLE)).toHaveCount(0);
+    await expectNoToast(page);
+    await dialog.getByRole("button", { name: RETRY_BUTTON_NAME }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("a paid subscription stays unconfirmed after a reload, never declined", async ({
+    page,
+  }) => {
+    const { body } = await openSubscriptionWidget(page);
+    // A late or out-of-order `fail` notification: the server reads `failed`.
+    await answerIntentStatus(page, body.id, "failed");
+    await settleWidget(page, "success");
+
+    await page.reload();
+
+    const dialog = page.getByRole("dialog");
+    await expect(
+      dialog.getByRole("heading", { name: UNCONFIRMED_TITLE })
+    ).toBeVisible({ timeout: UNCONFIRMED_TIMEOUT_MS });
+    await expect(dialog.getByText(DECLINED_TITLE)).toHaveCount(0);
+    await expect(
+      dialog.getByRole("button", { name: BUY_BUTTON_NAME })
+    ).toHaveCount(0);
   });
 });
