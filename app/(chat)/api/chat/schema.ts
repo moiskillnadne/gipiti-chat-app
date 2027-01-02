@@ -85,13 +85,13 @@ const videoGenSettingSchema = z.object({
 });
 
 export const postRequestBodySchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   // Per-send id the client uses to stop exactly this turn (regenerate and edit
   // re-send the same user message, so the message id cannot tell turns apart).
   // Optional so older clients keep working: the server then uses message.id.
-  turnId: z.string().uuid().optional(),
+  turnId: z.guid().optional(),
   message: z.object({
-    id: z.string().uuid(),
+    id: z.guid(),
     role: z.enum(["user"]),
     parts: partsSchema,
   }),
@@ -101,10 +101,10 @@ export const postRequestBodySchema = z.object({
   videoGenSetting: videoGenSettingSchema.optional(),
   previousGenerationId: z.string().optional(),
   // Sent only by tabs opened before 2026-12-26; keep it for them.
-  selectedProjectId: z.string().uuid().optional(),
+  selectedProjectId: z.guid().optional(),
   // The project a new chat is created in; ignored for an existing chat.
   // `selectedProjectId` applies to one turn and binds nothing.
-  projectId: z.string().uuid().optional(),
+  projectId: z.guid().optional(),
   webSearchEnabled: z.boolean().optional(),
 });
 

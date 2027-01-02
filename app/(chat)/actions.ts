@@ -52,7 +52,7 @@ export async function deleteTrailingMessages({ id }: { id: string }) {
 
   recordLegacyHit("action deleteTrailingMessages");
 
-  const messageId = z.string().uuid().safeParse(id);
+  const messageId = z.guid().safeParse(id);
 
   if (!messageId.success) {
     throw new ChatSDKError("bad_request:chat");

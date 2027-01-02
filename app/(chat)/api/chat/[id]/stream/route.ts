@@ -79,7 +79,7 @@ export async function GET(
   const parsedAfterMessageId =
     rawAfterMessageId === null
       ? undefined
-      : z.string().uuid().safeParse(rawAfterMessageId);
+      : z.guid().safeParse(rawAfterMessageId);
   if (parsedAfterMessageId && !parsedAfterMessageId.success) {
     return new ChatSDKError("bad_request:api").toResponse();
   }
