@@ -4,6 +4,11 @@ import { useCallback, useEffect } from "react";
 import { useLocalStorage } from "usehooks-ts";
 import { track } from "@/client/shared/analytics/analytics";
 import { trackOnce } from "@/client/shared/analytics/track-once";
+import {
+  usePaywallActions,
+  usePaywallBanner,
+} from "@/components/paywall/paywall-context";
+import { isBalanceOver } from "@/components/paywall/paywall-rules";
 import { useBillingBalance } from "@/hooks/use-billing-balance";
 
 const NOTICE_THRESHOLD = 50;
@@ -23,11 +28,24 @@ const INITIAL_DISMISS_STATE: DismissState = { epoch: "", dismissed: [] };
 
 const DISMISS_STORAGE_KEY = "spend-banner-dismissed";
 
+/** The banner of an account that may see the payment window. */
+export type SpendBannerOffer = {
+  /** "999 ₽" */
+  price: string;
+  /** "в месяц" */
+  per: string;
+  /** Nothing is left: the banner says so and cannot be closed. */
+  isOver: boolean;
+  open: () => void;
+};
+
 export type SpendBanner = {
   isVisible: boolean;
   threshold: SpendThreshold | null;
   percent: number;
   dismiss: () => void;
+  /** Null for today's banner. */
+  offer: SpendBannerOffer | null;
 };
 
 const resolveThreshold = (percent: number): SpendThreshold | null => {
@@ -75,7 +93,20 @@ export const useSpendBanner = (): SpendBanner => {
     threshold !== null &&
     epochKey === dismissState.epoch &&
     dismissState.dismissed.includes(threshold);
-  const isVisible = threshold !== null && !isDismissed;
+  const paywall = usePaywallBanner();
+  const actions = usePaywallActions();
+  const total = data?.balance?.total.amountMinor;
+  const isOver =
+    paywall !== null && total !== undefined && isBalanceOver(total);
+  const isVisible =
+    !paywall?.isHidden && (isOver || (threshold !== null && !isDismissed));
+
+  // The window leaves a banner already on screen where it is.
+  useEffect(() => {
+    actions?.reportBanner(isVisible);
+
+    return () => actions?.reportBanner(false);
+  }, [actions, isVisible]);
 
   // Once per tab session for an epoch and threshold, not on every chat page
   // that mounts the composer.
@@ -104,5 +135,15 @@ export const useSpendBanner = (): SpendBanner => {
     });
   }, [threshold, epochKey, setDismissState]);
 
-  return { isVisible, threshold, percent, dismiss };
+  const offer: SpendBannerOffer | null =
+    paywall && actions
+      ? {
+          price: paywall.price,
+          per: paywall.per,
+          isOver,
+          open: actions.openFromBanner,
+        }
+      : null;
+
+  return { isVisible, threshold, percent, dismiss, offer };
 };

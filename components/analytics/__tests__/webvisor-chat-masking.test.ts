@@ -24,6 +24,9 @@ vi.mock("@/app/account/_components/sidebar-account-link", () => ({
 vi.mock("@/components/app-sidebar", () => ({
   AppSidebar: () => "chat titles",
 }));
+vi.mock("@/components/paywall/paywall-provider", () => ({
+  PaywallProvider: passThrough,
+}));
 vi.mock("@/contexts/blob-read-context", () => ({
   BlobReadProvider: passThrough,
 }));

@@ -7,6 +7,7 @@ import { WebvisorMask } from "@/components/analytics/webvisor-mask";
 import { AppSidebar } from "@/components/app-sidebar";
 import { EditionNoticeFrame } from "@/components/edition-notice/edition-notice-frame";
 import { loadEditionNotice } from "@/components/edition-notice/load-edition-notice";
+import { PaywallProvider } from "@/components/paywall/paywall-provider";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AnswerStepsProvider } from "@/contexts/answer-steps-context";
 import { BlobReadProvider } from "@/contexts/blob-read-context";
@@ -86,26 +87,28 @@ export default async function Layout({
           <ProjectProvider>
             <ChatMovesProvider>
               <WebSearchProvider initialEnabled={initialWebSearchEnabled}>
-                <SidebarProvider
-                  className="ym-hide-content"
-                  defaultOpen={!isCollapsed}
-                >
-                  <AppSidebar
-                    user={session?.user}
-                    userNav={
-                      session?.user ? (
-                        <SidebarAccountLink user={session.user} />
-                      ) : null
-                    }
-                  />
-                  <SidebarInset>
-                    <EditionNoticeFrame layout="screen" texts={editionNotice}>
-                      <AnswerStepsProvider isEnabled={isAnswerSteps}>
-                        {children}
-                      </AnswerStepsProvider>
-                    </EditionNoticeFrame>
-                  </SidebarInset>
-                </SidebarProvider>
+                <PaywallProvider>
+                  <SidebarProvider
+                    className="ym-hide-content"
+                    defaultOpen={!isCollapsed}
+                  >
+                    <AppSidebar
+                      user={session?.user}
+                      userNav={
+                        session?.user ? (
+                          <SidebarAccountLink user={session.user} />
+                        ) : null
+                      }
+                    />
+                    <SidebarInset>
+                      <EditionNoticeFrame layout="screen" texts={editionNotice}>
+                        <AnswerStepsProvider isEnabled={isAnswerSteps}>
+                          {children}
+                        </AnswerStepsProvider>
+                      </EditionNoticeFrame>
+                    </SidebarInset>
+                  </SidebarProvider>
+                </PaywallProvider>
               </WebSearchProvider>
             </ChatMovesProvider>
           </ProjectProvider>

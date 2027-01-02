@@ -76,6 +76,7 @@ const validSamples = {
   questions_dismissed: { questionCount: 1 },
   answer_steps_opened: { isWorking: true },
   paywall_shown: { surface: "quota_dialog", threshold: 0.5 },
+  paywall_dismissed: { trigger: "visit", showNumber: 2 },
   retention_offer_shown: {},
   retention_offer_accepted: {},
   subscription_cancelled: { hadOffer: true },
@@ -127,6 +128,24 @@ describe("analytics event catalogue", () => {
     const clicked = analyticsEventSchemas.paywall_cta_clicked.safeParse({
       surface: "quota_dialog",
       cta: "confirm_email",
+    });
+
+    expect(shown.success).toBe(true);
+    expect(clicked.success).toBe(true);
+  });
+
+  it("accepts the events of the payment window", () => {
+    const shown = analyticsEventSchemas.paywall_shown.safeParse({
+      surface: "window",
+      trigger: "threshold_50",
+      showNumber: 1,
+      spentPercent: 63,
+    });
+    const clicked = analyticsEventSchemas.paywall_cta_clicked.safeParse({
+      surface: "window",
+      cta: "subscribe",
+      trigger: "banner",
+      showNumber: 3,
     });
 
     expect(shown.success).toBe(true);

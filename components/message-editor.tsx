@@ -20,6 +20,7 @@ import { useTranslations } from "@/lib/i18n/translate";
 import type { ChatMessage } from "@/lib/types";
 import { getTextFromMessage } from "@/lib/utils";
 import { canEditProceedAfterDeleteError } from "./message-edit-errors";
+import { useReportPaywallBusy } from "./paywall/paywall-context";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
 
@@ -48,6 +49,8 @@ export function MessageEditor({
     getTextFromMessage(message)
   );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // The payment window must not open over an edit.
+  useReportPaywallBusy(true);
 
   const adjustHeight = useCallback(() => {
     if (textareaRef.current) {

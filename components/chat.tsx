@@ -9,6 +9,8 @@ import { api } from "@/client/shared/api/orpc-client";
 import { getChatVotesKey } from "@/client/shared/api/swr-keys";
 import { ChatHeader } from "@/components/chat-header";
 import { withStreamLiveness } from "@/components/chat-stream-liveness";
+import { usePaywallActions } from "@/components/paywall/paywall-context";
+import { usePaywallChat } from "@/components/paywall/use-paywall-chat";
 import { useChatSession } from "@/components/projects/chat/chat-session-context";
 import { QuestionsContext } from "@/components/questions/questions-context";
 import { usePendingQuestions } from "@/components/questions/use-pending-questions";
@@ -106,6 +108,8 @@ export function Chat({
   const reconnectBridgeRef = useRef<ReconnectBridge | null>(null);
   // The user message the reconnect request asks about (read by the transport).
   const afterMessageIdRef = useRef<string | null>(null);
+  // The payment window takes the refusal of an account that may see it.
+  const paywall = usePaywallActions();
   const {
     handleError,
     inlineError,
@@ -125,12 +129,24 @@ export function Chat({
     recover,
     onSendUndone: releaseModelLock,
     onQuotaExceeded: (offer) => {
-      track("paywall_shown", {
-        surface: "quota_dialog",
-        ...(offer.isEmailBonusOffered && { offer: "email_bonus" as const }),
+      const showOldDialog = (): void => {
+        track("paywall_shown", {
+          surface: "quota_dialog",
+          ...(offer.isEmailBonusOffered && { offer: "email_bonus" as const }),
+        });
+        setIsEmailBonusOffered(offer.isEmailBonusOffered);
+        setShowQuotaExceededDialog(true);
+      };
+      const questionId = messagesRef.current.findLast(
+        (message) => message.role === "user"
+      )?.id;
+      const isTaken = paywall?.openForRefusal({
+        question: questionId ? { chatId: id, questionId } : null,
+        showOldDialog,
       });
-      setIsEmailBonusOffered(offer.isEmailBonusOffered);
-      setShowQuotaExceededDialog(true);
+      if (!isTaken) {
+        showOldDialog();
+      }
       const notice = offer.isEmailBonusOffered
         ? t("errors.quotaExceededEmailBonusAssistant", {
             amount: formatEmailBonusAmount(),
@@ -276,6 +292,17 @@ export function Chat({
     isReplacingAnswers,
     onRetryStart: clearInlineError,
     focusComposer,
+  });
+
+  usePaywallChat({
+    chatId: id,
+    messages,
+    initialMessages,
+    isAnswering:
+      status === "submitted" ||
+      status === "streaming" ||
+      reconnect.activeSource !== null,
+    retry,
   });
 
   const reportMessageSent = useMessageSentReporter();
