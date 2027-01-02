@@ -724,4 +724,42 @@ describe("usePayment", () => {
 
     expect(result.current.state.phase).toBe("unconfirmed");
   });
+
+  it("follows a payment made in another tab when it returns to a declined screen", async () => {
+    storeOpened(INTENT_ID);
+    vi.mocked(fetchPaymentIntentStatus).mockResolvedValue(answer("failed"));
+    const { result } = renderHook(() => usePayment(redirecting));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(result.current.state.phase).toBe("declined");
+    entries.set("payment_paid_intent_id", INTENT_ID);
+
+    await returnToTab();
+
+    expect(result.current.state.phase).toBe("waiting");
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(result.current.state.phase).toBe("unconfirmed");
+
+    // Closed: the next return to the tab does not bring it back.
+    result.current.reset();
+    await returnToTab();
+    expect(result.current.state.phase).toBe("idle");
+  });
+
+  it("does not report a dismissed decline after a reload, yet follows a late success", async () => {
+    vi.mocked(fetchPaymentIntentStatus).mockResolvedValue(answer("failed"));
+    const first = await renderSubscribed();
+    report(widgetCallbacks(), "fail");
+
+    first.result.current.reset();
+    const reloaded = renderHook(() => usePayment(redirecting));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(reloaded.result.current.state.phase).toBe("idle");
+    expect(entries.get(STORED_KEY)).toBe(INTENT_ID);
+
+    vi.mocked(fetchPaymentIntentStatus).mockResolvedValue(answer("succeeded"));
+    await returnToTab();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(reloaded.result.current.state.phase).toBe("succeeded");
+  });
 });

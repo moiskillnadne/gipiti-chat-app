@@ -79,23 +79,40 @@ export type StoredStatusAction =
   | "report_declined"
   | "follow";
 
+/** What this browser and this screen know about the stored payment. */
+type StoredPaymentFacts = {
+  /** The widget reported it as paid, in this tab or another. */
+  isReportedPaid?: boolean;
+  /** This screen says right now that a payment was declined. */
+  isShowingDeclined?: boolean;
+  /** The user has already closed the screen that said so. */
+  isDeclineDismissed?: boolean;
+};
+
 /**
- * A payment the widget reported as paid is always followed after a reload, so
- * it ends as succeeded or unconfirmed. Otherwise:
+ * A payment the widget reported as paid is followed after a reload, and also
+ * when the tab returns to a screen that still says declined, so that it ends as
+ * succeeded or unconfirmed. Otherwise:
  * `failed` is not final: another attempt in the same widget, or in a bank app,
  * may still succeed, so the tab coming back stays silent. After a reload the
- * widget is gone, and the person is told what happened to the card.
+ * widget is gone, and the person is told once what happened to the card.
  */
 export const decideStoredStatus = (
   status: string,
   trigger: RecoveryTrigger,
-  isReportedPaid = false
+  {
+    isReportedPaid = false,
+    isShowingDeclined = false,
+    isDeclineDismissed = false,
+  }: StoredPaymentFacts = {}
 ): StoredStatusAction => {
-  if (isReportedPaid && trigger === "mount") {
+  if (isReportedPaid && (trigger === "mount" || isShowingDeclined)) {
     return "follow";
   }
   if (status === "failed") {
-    return trigger === "mount" ? "report_declined" : "wait";
+    return trigger === "mount" && !isDeclineDismissed
+      ? "report_declined"
+      : "wait";
   }
 
   return status === "pending" ? "wait" : "follow";

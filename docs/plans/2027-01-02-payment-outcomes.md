@@ -26,10 +26,14 @@ payment the widget reported as paid is never shown as declined.
 3. The purchase page shows `declined` and `create_failed` in the overlay, with no failure toast.
 4. `onFail` after `onSuccess` changes nothing on screen, in both hooks.
 5. The paid intent is kept in `localStorage`, so recovery never reports it declined.
+6. A declined screen follows a payment another tab reported, when the tab becomes visible.
+7. A dismissed decline is kept in `localStorage` and is not reported again on reload.
 
 ## Risks
 
-- A declined stored payment is shown again on every reload until its intent expires.
+- A declined stored payment is shown again on reload until the user dismisses it.
+- If the other tab's payment already succeeded, its entry is gone and this tab keeps the declined
+  screen; the server refuses a second subscription (`already_subscribed`).
 - The overlay takes no focus on purpose: the CloudPayments widget may still be open above it.
 
 ## Verification

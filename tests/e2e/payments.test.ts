@@ -911,4 +911,55 @@ test.describe("Payments on /api/v1/payment-intents", () => {
       dialog.getByRole("button", { name: BUY_BUTTON_NAME })
     ).toHaveCount(0);
   });
+
+  /** A reloaded page that reports the decline of a stored payment. */
+  const openStoredDecline = async (page: Page): Promise<string> => {
+    await seedAccount(email);
+    const intentId = randomUUID();
+    await answerIntentStatus(page, intentId, "failed");
+    await signIn(page, email);
+    await storeOpenedPayment(page, intentId);
+    await page.goto("/manage-subscription");
+    await expect(
+      page.getByRole("dialog").getByText(DECLINED_TITLE)
+    ).toBeVisible({ timeout: TIMEOUTS.formSubmission });
+
+    return intentId;
+  };
+
+  test("a decline is taken down when another tab has since paid", async ({
+    page,
+  }) => {
+    const intentId = await openStoredDecline(page);
+
+    // What the other tab leaves, then the return to this one.
+    await page.evaluate((id) => {
+      localStorage.setItem("payment_paid_intent_id", id);
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, intentId);
+
+    await expect(page.getByRole("dialog")).toContainText("Проверка платежа");
+    await expect(page.getByText(DECLINED_TITLE)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: RETRY_BUTTON_NAME })
+    ).toHaveCount(0);
+  });
+
+  test("a dismissed decline does not come back after a reload", async ({
+    page,
+  }) => {
+    const intentId = await openStoredDecline(page);
+    await page.getByRole("button", { name: RETRY_BUTTON_NAME }).click();
+
+    const statusRead = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === `${V1_INTENTS_PATH}/${intentId}`
+    );
+    await page.reload();
+    await statusRead;
+    await page.waitForTimeout(TOAST_SETTLE_MS);
+
+    expect(await page.getByRole("dialog").count()).toBe(0);
+    expect(await readStoredIntentId(page)).toBe(intentId);
+  });
 });

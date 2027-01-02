@@ -8,6 +8,7 @@ const INTENT_ID_KEY = "payment_intent_id";
 const EXPIRES_AT_KEY = "payment_intent_expires_at";
 const WIDGET_OPENED_KEY = "payment_widget_opened";
 const PAID_INTENT_ID_KEY = "payment_paid_intent_id";
+const DISMISSED_INTENT_ID_KEY = "payment_dismissed_intent_id";
 
 /**
  * What an old tab (before the payments moved to `/api/v1`) keeps, keyed by the
@@ -98,6 +99,7 @@ export function clearPaymentSession(): void {
   localStorage.removeItem(EXPIRES_AT_KEY);
   localStorage.removeItem(WIDGET_OPENED_KEY);
   localStorage.removeItem(PAID_INTENT_ID_KEY);
+  localStorage.removeItem(DISMISSED_INTENT_ID_KEY);
 }
 
 /** The widget reported this intent as paid. */
@@ -108,6 +110,15 @@ export function markStoredPaymentPaid(intentId: string): void {
 /** True when the widget reported this intent as paid, before a reload too. */
 export function isStoredPaymentReportedPaid(intentId: string): boolean {
   return localStorage.getItem(PAID_INTENT_ID_KEY) === intentId;
+}
+
+/** The user has seen this intent's decline and closed the screen. */
+export function markStoredDeclineDismissed(intentId: string): void {
+  localStorage.setItem(DISMISSED_INTENT_ID_KEY, intentId);
+}
+
+export function isStoredDeclineDismissed(intentId: string): boolean {
+  return localStorage.getItem(DISMISSED_INTENT_ID_KEY) === intentId;
 }
 
 /**

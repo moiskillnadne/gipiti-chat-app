@@ -4,7 +4,9 @@ import {
   clearPaymentSession,
   clearStoredPaymentOf,
   isLegacyEntryStale,
+  isStoredDeclineDismissed,
   isStoredPaymentReportedPaid,
+  markStoredDeclineDismissed,
   markStoredPaymentPaid,
   removeStaleLegacyPaymentSession,
   storePaymentIntent,
@@ -156,6 +158,21 @@ describe("the stored payment", () => {
     // Assert
     expect(isPaid).toBe(true);
     expect(isStoredPaymentReportedPaid(INTENT_ID)).toBe(false);
+    expect(entries.size).toBe(0);
+  });
+
+  it("forgets a dismissed decline when the payment is cleared", () => {
+    // Arrange
+    storePaymentIntent(INTENT_ID, FUTURE);
+
+    // Act
+    markStoredDeclineDismissed(INTENT_ID);
+    const isDismissed = isStoredDeclineDismissed(INTENT_ID);
+    clearPaymentSession();
+
+    // Assert
+    expect(isDismissed).toBe(true);
+    expect(isStoredDeclineDismissed(INTENT_ID)).toBe(false);
     expect(entries.size).toBe(0);
   });
 });

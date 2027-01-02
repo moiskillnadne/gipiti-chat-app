@@ -195,6 +195,38 @@ describe("decideStoredStatus", () => {
     ["failed", "visibility", "wait"],
   ] as const)("for a paid %s on %s is %s", (status, trigger, expected) => {
     // Act and Assert
-    expect(decideStoredStatus(status, trigger, true)).toBe(expected);
+    expect(
+      decideStoredStatus(status, trigger, {
+        isReportedPaid: true,
+        isDeclineDismissed: true,
+      })
+    ).toBe(expected);
+  });
+
+  it.each(["pending", "failed"])(
+    "follows a paid %s when the tab returns to a declined screen",
+    (status) => {
+      // Act and Assert
+      expect(
+        decideStoredStatus(status, "visibility", {
+          isReportedPaid: true,
+          isShowingDeclined: true,
+        })
+      ).toBe("follow");
+    }
+  );
+
+  it("does not follow an unpaid payment for a declined screen", () => {
+    // Act and Assert
+    expect(
+      decideStoredStatus("failed", "visibility", { isShowingDeclined: true })
+    ).toBe("wait");
+  });
+
+  it("does not report a dismissed decline again", () => {
+    // Act and Assert
+    expect(
+      decideStoredStatus("failed", "mount", { isDeclineDismissed: true })
+    ).toBe("wait");
   });
 });

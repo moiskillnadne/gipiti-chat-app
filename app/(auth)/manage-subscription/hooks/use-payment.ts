@@ -41,7 +41,9 @@ import {
   clearPaymentSession,
   clearStoredPaymentOf,
   getStoredPaymentIntent,
+  isStoredDeclineDismissed,
   isStoredPaymentReportedPaid,
+  markStoredDeclineDismissed,
   markStoredPaymentPaid,
   removeStaleLegacyPaymentSession,
   storePaymentIntent,
@@ -141,6 +143,10 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
   const followedIntentRef = useRef<string | null>(null);
   /** The intent the widget reported as paid. */
   const paidIntentRef = useRef<string | null>(null);
+  /** The intent whose decline was last put on screen. */
+  const declinedIntentRef = useRef<string | null>(null);
+  const phaseRef = useRef(state.phase);
+  phaseRef.current = state.phase;
   // Aborted when the page is left. React may also run the effect below again on
   // a screen that stays (a click replayed during hydration in development, Fast
   // Refresh), so this says "gone" only until the next setup, and it never
@@ -416,12 +422,13 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
           }
           // Unless it is followed, the entry stays: it dies by its own expiry,
           // and a payment finished in a bank app is picked up later.
-          const action = decideStoredStatus(
-            data.status,
-            trigger,
-            isStoredPaymentReportedPaid(intentId)
-          );
+          const action = decideStoredStatus(data.status, trigger, {
+            isReportedPaid: isStoredPaymentReportedPaid(intentId),
+            isShowingDeclined: phaseRef.current === "declined",
+            isDeclineDismissed: isStoredDeclineDismissed(intentId),
+          });
           if (action === "report_declined") {
+            declinedIntentRef.current = intentId;
             failPaymentRef.current(data.failureCode);
           }
           if (action !== "follow") {
@@ -568,6 +575,7 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
               // leave for a bank app.
               clientLog.error("[CloudPayments] Payment failed", { reason });
               if (!isAbandoned()) {
+                declinedIntentRef.current = intent.id;
                 failPayment(t("error"), "PAYMENT_FAILED");
               }
             },
@@ -687,6 +695,10 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
 
   // The stored payment stays: it may still be paid, or be another tab's.
   const reset = useCallback(() => {
+    // A closed decline is not brought up again after a reload.
+    if (phaseRef.current === "declined" && declinedIntentRef.current) {
+      markStoredDeclineDismissed(declinedIntentRef.current);
+    }
     abandon();
     dispatch({ type: "RESET" });
   }, [abandon]);
