@@ -84,3 +84,38 @@ describe("poolForPayment", () => {
     expect(poolForPayment("subscription")).toBe("subscription");
   });
 });
+
+describe("planRefundDebit of a payment that credited more than it took", () => {
+  const plan = (refundAmount: number, previouslyRefundedAmount: number) =>
+    planRefundDebit({
+      refundAmount,
+      previouslyRefundedAmount,
+      poolBalance: 99_900,
+      paymentAmount: 69_900,
+      creditedAmount: 99_900,
+    });
+
+  it("takes the whole credit back with a full refund", () => {
+    expect(plan(69_900, 0)).toEqual({
+      debitAmount: 99_900,
+      isFullyRefunded: true,
+    });
+  });
+
+  it("loses nothing over several partial refunds", () => {
+    // Arrange
+    const parts = [10_000, 33_333, 26_567];
+
+    // Act
+    let refunded = 0;
+    let debited = 0;
+    for (const part of parts) {
+      debited += plan(part, refunded).debitAmount;
+      refunded += part;
+    }
+
+    // Assert
+    expect(refunded).toBe(69_900);
+    expect(debited).toBe(99_900);
+  });
+});
