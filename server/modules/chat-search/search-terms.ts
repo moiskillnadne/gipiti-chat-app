@@ -5,13 +5,15 @@ import {
 
 export type SearchTerm = {
   word: string;
-  /** For `ILIKE`; null for a word too short to be looked for inside others. */
-  pattern: string | null;
+  /**
+   * Looked for literally inside the lower-cased text; null for a word too
+   * short to be looked for inside others.
+   */
+  piece: string | null;
 };
 
 const EDGE_PUNCTUATION_PATTERN = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
 const SPACES_PATTERN = /\s+/;
-const LIKE_WILDCARD_PATTERN = /[\\%_]/g;
 const MIN_SUBSTRING_CHARS = 3;
 const LONG_WORD_PATTERN = /^\p{L}{6,}$/u;
 const ENDING_CHARS = 2;
@@ -21,13 +23,8 @@ const ENDING_CHARS = 2;
  * forms of one word different stems («ресторане» and «ресторан»). A code or a
  * number is looked for whole.
  */
-const toPattern = (word: string): string => {
-  const piece = LONG_WORD_PATTERN.test(word)
-    ? word.slice(0, -ENDING_CHARS)
-    : word;
-
-  return `%${piece.replace(LIKE_WILDCARD_PATTERN, "\\$&")}%`;
-};
+const toPiece = (word: string): string =>
+  LONG_WORD_PATTERN.test(word) ? word.slice(0, -ENDING_CHARS) : word;
 
 /**
  * The words of a query. A word keeps its inner punctuation, so a code or a
@@ -55,9 +52,9 @@ export const toSearchTerms = (query: string): SearchTerm[] => {
 
   return terms.map((word) => ({
     word,
-    pattern:
+    piece:
       word.length >= MIN_SUBSTRING_CHARS || terms.length === 1
-        ? toPattern(word)
+        ? toPiece(word)
         : null,
   }));
 };

@@ -79,9 +79,13 @@ const latestChats = async (
 
 /**
  * Chats that hold words of the query in the title, in the text of a message or
- * in the name of an attached file. A word is matched as a Russian (or English)
- * word form, or as a piece of the text, for codes and numbers. A chat with at
+ * in the name of an attached file. A word is matched as a piece of the text, for
+ * codes and numbers, or as a Russian (or English) word form. A chat with at
  * least half as many of the words as the best one is kept.
+ *
+ * `strpos` on a text lowered once is far cheaper than `to_tsvector`, so the
+ * vector is built only for a text that holds the stem of a word and not the
+ * word itself.
  */
 const matchingChats = async (
   target: ChatSearchTarget,
@@ -90,23 +94,27 @@ const matchingChats = async (
 ): Promise<FoundChat[]> => {
   const words = sql.join(
     terms.map(
-      ({ word, pattern }, index) =>
-        sql`(${index}::int, ${word}::text, ${pattern}::text)`
+      ({ word, piece }, index) =>
+        sql`(${index}::int, ${word}::text, ${piece}::text)`
     ),
     sql`, `
   );
 
   const rows = await tx.execute<FoundRow>(sql`
     WITH words AS (
-      SELECT word.ordinal, word.term, word.pattern,
-        plainto_tsquery('russian', word.term) AS query
-      FROM (VALUES ${words}) AS word(ordinal, term, pattern)
+      SELECT word.ordinal, word.term, word.piece,
+        plainto_tsquery('russian', word.term) AS query,
+        (tsvector_to_array(to_tsvector('russian', word.term)))[1] AS lexeme
+      FROM (VALUES ${words}) AS word(ordinal, term, piece)
     ),
     searched AS (
       -- Words like "the" or "что" are skipped, unless there is nothing else.
-      SELECT * FROM words
-      WHERE numnode(words.query) > 0
-        OR NOT EXISTS (SELECT 1 FROM words AS other WHERE numnode(other.query) > 0)
+      SELECT words.*,
+        -- A stem may differ from its word in the last letter.
+        left(words.lexeme, greatest(3, length(words.lexeme) - 1)) AS stem
+      FROM words
+      WHERE words.lexeme IS NOT NULL
+        OR NOT EXISTS (SELECT 1 FROM words AS other WHERE other.lexeme IS NOT NULL)
     ),
     readable AS (
       SELECT ${chat.id} AS id, ${chat.title} AS title
@@ -115,10 +123,12 @@ const matchingChats = async (
     ),
     pieces AS (
       SELECT readable.id AS chat_id, readable.title AS body,
+        NULL::uuid AS message_id, NULL::bigint AS position,
         NULL::timestamp AS at, TRUE AS is_title
       FROM readable
       UNION ALL
-      SELECT ${message.chatId}, piece.body, ${message.createdAt}, FALSE
+      SELECT ${message.chatId}, piece.body, ${message.id}, piece.position,
+        ${message.createdAt}, FALSE
       FROM readable
       JOIN ${message} ON ${message.chatId} = readable.id
         AND ${message.role} IN ('user', 'assistant')
@@ -126,17 +136,32 @@ const matchingChats = async (
       WHERE piece.body <> ''
     ),
     hits AS (
-      SELECT indexed.chat_id, indexed.body, indexed.at, indexed.is_title,
-        searched.ordinal, searched.term
+      SELECT indexed.chat_id, indexed.message_id, indexed.position, indexed.at,
+        indexed.is_title, searched.ordinal,
+        CASE WHEN NOT indexed.is_title THEN substr(
+          indexed.body,
+          greatest(1, coalesce(
+            -- The word as written, else its beginning (another word form).
+            nullif(strpos(indexed.lowered, searched.term), 0),
+            nullif(strpos(indexed.lowered, searched.stem), 0),
+            1
+          ) - ${SNIPPET_LEAD_CHARS}::int),
+          ${SNIPPET_CHARS}::int
+        ) END AS snippet
       FROM (
-        -- OFFSET 0: the vector of a text is built once, not once per word.
-        SELECT pieces.*,
-          to_tsvector('russian', left(pieces.body, ${MAX_INDEXED_CHARS}::int)) AS vector
-        FROM pieces
+        -- OFFSET 0: each text is lowered, and its vector built, only once.
+        SELECT lowered.*,
+          CASE WHEN EXISTS (
+            SELECT 1 FROM searched
+            WHERE strpos(lowered.lowered, searched.stem) > 0
+              AND coalesce(strpos(lowered.lowered, searched.piece), 0) = 0
+          ) THEN to_tsvector('russian', left(lowered.body, ${MAX_INDEXED_CHARS}::int))
+          END AS vector
+        FROM (SELECT pieces.*, lower(pieces.body) AS lowered FROM pieces OFFSET 0) AS lowered
         OFFSET 0
       ) AS indexed
-      JOIN searched ON indexed.vector @@ searched.query
-        OR indexed.body ILIKE searched.pattern
+      JOIN searched ON strpos(indexed.lowered, searched.piece) > 0
+        OR indexed.vector @@ searched.query
     ),
     counted AS (
       SELECT chat_id, count(DISTINCT ordinal) AS matched,
@@ -153,36 +178,20 @@ const matchingChats = async (
       LIMIT ${MAX_FOUND_CHATS}
     ),
     best_pieces AS (
-      SELECT hits.chat_id, hits.body, hits.at,
-        min(hits.term) AS term,
+      SELECT hits.chat_id, min(hits.snippet) AS snippet,
         row_number() OVER (
           PARTITION BY hits.chat_id
-          ORDER BY count(DISTINCT hits.ordinal) DESC, hits.at DESC, hits.body
+          ORDER BY count(DISTINCT hits.ordinal) DESC, hits.at DESC, hits.position
         ) AS place
       FROM hits
       JOIN ranked ON ranked.chat_id = hits.chat_id
       WHERE NOT hits.is_title
-      GROUP BY hits.chat_id, hits.body, hits.at
+      GROUP BY hits.chat_id, hits.message_id, hits.position, hits.at
     )
     SELECT readable.id, readable.title,
       ${toIsoUtc(sql`ranked.last_at`)} AS last_message_at,
       (
-        SELECT json_agg(
-          substr(
-            best_pieces.body,
-            greatest(1, coalesce(
-              -- The word as written, else its beginning (another word form).
-              nullif(strpos(lower(best_pieces.body), best_pieces.term), 0),
-              nullif(strpos(
-                lower(best_pieces.body),
-                left(best_pieces.term, greatest(4, length(best_pieces.term) - 3))
-              ), 0),
-              1
-            ) - ${SNIPPET_LEAD_CHARS}::int),
-            ${SNIPPET_CHARS}::int
-          )
-          ORDER BY best_pieces.place
-        )
+        SELECT json_agg(best_pieces.snippet ORDER BY best_pieces.place)
         FROM best_pieces
         WHERE best_pieces.chat_id = ranked.chat_id
           AND best_pieces.place <= ${MAX_SNIPPETS_PER_CHAT}
