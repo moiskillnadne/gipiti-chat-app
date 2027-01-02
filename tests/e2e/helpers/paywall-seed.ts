@@ -187,10 +187,10 @@ export const waitForWidget = (page: Page): Promise<unknown> =>
     Boolean((window as unknown as FakeWidgetWindow).__widgetCallbacks)
   );
 
-/** What the widget does after `pay`: reports a payment, or is closed. */
+/** What the widget does after `pay`: reports a payment or a decline, or is closed. */
 export const settleWidget = (
   page: Page,
-  outcome: "success" | "cancel"
+  outcome: "success" | "cancel" | "decline"
 ): Promise<void> =>
   page.evaluate((nextOutcome) => {
     const { __widgetCallbacks: callbacks, __widgetOptions: options } =
@@ -199,7 +199,9 @@ export const settleWidget = (
       callbacks?.onSuccess?.(options);
       return;
     }
-    callbacks?.onFail?.("User has cancelled", options);
+    const reason =
+      nextOutcome === "cancel" ? "User has cancelled" : "Declined by the bank";
+    callbacks?.onFail?.(reason, options);
     callbacks?.onComplete?.({ success: false }, options);
   }, outcome);
 
@@ -207,7 +209,7 @@ export const settleWidget = (
 export const answerIntentStatus = (
   page: Page | BrowserContext,
   kind: "subscription" | "topup",
-  status: "succeeded" | "expired" | "pending",
+  status: "succeeded" | "expired" | "pending" | "failed",
   amountMinor: number
 ): Promise<unknown> =>
   page.route("**/api/v1/payment-intents/*", (route: Route) => {

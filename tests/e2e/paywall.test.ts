@@ -528,6 +528,13 @@ for (const kind of ["subscription", "topup"] as const) {
     await waitForHeldPayment(page);
     await page.reload();
 
+    // A payment still being confirmed does not bring the window up by itself.
+    await expect(
+      page.getByRole("button", { name: EMPTY_BANNER_LINK })
+    ).toBeVisible();
+    await page.waitForTimeout(3000);
+    await expect(paywall(page)).toHaveCount(0);
+
     await openByBanner(page);
     await expectUnconfirmed(page);
     expect(made()).toBe(1);
@@ -586,6 +593,46 @@ for (const [kind, title] of [
     await expect(
       paywall(page).getByRole("button", { name: "Вернуться к чату" })
     ).toBeVisible();
+  });
+}
+
+for (const button of ["Закрыть", "Попробовать снова"]) {
+  test(`a decline left by «${button}» does not come back after a reload`, async ({
+    page,
+  }) => {
+    await openByRefusal(page);
+    await answerIntentStatus(page, "subscription", "failed", 99_900);
+    await startPayment(page, "subscription");
+    await settleWidget(page, "decline");
+    await expect(paywall(page).getByText("Банк отклонил оплату")).toBeVisible();
+
+    await paywall(page).getByRole("button", { name: button }).last().click();
+    if (button === "Попробовать снова") {
+      await expect(
+        paywall(page).getByRole("button", { name: SUBSCRIBE_BUTTON })
+      ).toBeVisible();
+    }
+    // What `usePayment` reads after a reload not to report it again.
+    const [dismissed, intent] = await page.evaluate(() => [
+      localStorage.getItem("payment_dismissed_intent_id"),
+      localStorage.getItem("payment_intent_id"),
+    ]);
+    expect(intent).not.toBeNull();
+    expect(dismissed).toBe(intent);
+    await page.reload();
+
+    await expect(
+      page.getByRole("button", { name: EMPTY_BANNER_LINK })
+    ).toBeVisible();
+    await page.waitForTimeout(3000);
+    await expect(paywall(page)).toHaveCount(0);
+    await openByBanner(page);
+    await expect(
+      paywall(page).getByRole("button", { name: SUBSCRIBE_BUTTON })
+    ).toBeVisible();
+    await expect(paywall(page).getByText("Банк отклонил оплату")).toHaveCount(
+      0
+    );
   });
 }
 
