@@ -27,7 +27,7 @@ const renderTip = (
   { kind, facts, now, isAppPageShown }: LetterInput,
   appUrl: string
 ): RenderedEmail => {
-  const { userId, consentedAt, balance, lastMessageAt } = facts;
+  const { userId, consentedAt, balance, lastWroteAt } = facts;
   if (!consentedAt) {
     throw new Error("A tip needs a consent in force");
   }
@@ -49,8 +49,12 @@ const renderTip = (
       now,
     });
   }
-  if (kind === "win_back" && lastMessageAt) {
-    return getWinBackEmail({ ...context, lastMessageAt, isAppPageShown });
+  if (kind === "win_back" && lastWroteAt) {
+    return getWinBackEmail({
+      ...context,
+      lastMessageAt: lastWroteAt,
+      isAppPageShown,
+    });
   }
   throw new Error(`Nothing to write the letter ${kind} from`);
 };

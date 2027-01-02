@@ -18,9 +18,6 @@ export const moscowDaysSince = (date: Date, now: Date): number =>
 export const moscowHour = (date: Date): number =>
   new Date(date.getTime() + MOSCOW_OFFSET_MS).getUTCHours();
 
-export const startOfMoscowDay = (date: Date): Date =>
-  new Date(moscowDay(date) * DAY_MS - MOSCOW_OFFSET_MS);
-
 export const startOfUtcDay = (date: Date): Date =>
   new Date(Math.floor(date.getTime() / DAY_MS) * DAY_MS);
 

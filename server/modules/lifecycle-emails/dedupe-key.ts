@@ -7,7 +7,7 @@ import type { LetterFacts } from "@/server/modules/lifecycle-emails/letter-facts
  */
 export const dedupeKey = (
   kind: EmailKind,
-  { userId, lowBalanceSince, lastMessageAt }: LetterFacts
+  { userId, lowBalanceSince, lastWroteAt }: LetterFacts
 ): string => {
   const base = `${kind}:${userId}`;
   if (kind === "low_balance") {
@@ -15,6 +15,6 @@ export const dedupeKey = (
   }
 
   return kind === "win_back"
-    ? `${base}:${lastMessageAt?.toISOString().slice(0, 10)}`
+    ? `${base}:${lastWroteAt?.toISOString().slice(0, 10)}`
     : base;
 };

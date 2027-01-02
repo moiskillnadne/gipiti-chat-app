@@ -8,6 +8,8 @@ export type RunState = {
   hasSent: boolean;
   /** Refused as letters, in a row: ours to judge by what comes next. */
   suspects: EmailSend[];
+  /** Calls with no answer or a 5xx, in a row. */
+  outageFailures: number;
   sent: Partial<Record<EmailKind, number>>;
   failedCount: number;
   /** A letter 2-4, which shows prices, was due. */
@@ -25,6 +27,7 @@ export const createRunState = (
   isStopped: false,
   hasSent: false,
   suspects: [],
+  outageFailures: 0,
   sent: {},
   failedCount: 0,
   hasPriceLetter: false,

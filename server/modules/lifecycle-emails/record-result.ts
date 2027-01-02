@@ -6,12 +6,15 @@ import {
 } from "@/server/modules/lifecycle-emails/alerts";
 import {
   MAX_ATTEMPTS,
+  OUTAGE_FAILURES_TO_STOP,
   PERMANENT_FAILURES_TO_STOP,
 } from "@/server/modules/lifecycle-emails/config";
 import { updateSend } from "@/server/modules/lifecycle-emails/queries/sends";
 import type { RunState } from "@/server/modules/lifecycle-emails/run-state";
 
 const RATE_LIMIT_ERROR = "rate_limit_exceeded";
+/** An answer that another call with this key is still being handled. */
+const IN_FLIGHT_ERROR = "concurrent_idempotent_requests";
 /** Marks the error of a row refused as a letter and not given up yet. */
 export const HELD_PREFIX = "held:";
 const ERROR_CODE_LENGTH = 64;
@@ -110,9 +113,17 @@ const recordFailure = async (
     return;
   }
   if (!failure.isRetryable) {
+    state.outageFailures = 0;
     await holdRefusedLetter(state, send, previousError, errorName);
 
     return;
+  }
+  // What is left and may be retried: no answer, or a 5xx.
+  state.outageFailures =
+    errorName === IN_FLIGHT_ERROR ? 0 : state.outageFailures + 1;
+  if (state.outageFailures >= OUTAGE_FAILURES_TO_STOP) {
+    state.isStopped = true;
+    console.warn("[lifecycle-emails] run stopped, Resend is not answering");
   }
   if (send.attempts >= MAX_ATTEMPTS) {
     await giveUp(state, send, errorName);
@@ -135,6 +146,7 @@ export const recordResult = async (
     return;
   }
   state.hasSent = true;
+  state.outageFailures = 0;
   await recordSent(state, send, { resendId: result.id, sentAt: new Date() });
   await giveUpSuspects(state);
 };

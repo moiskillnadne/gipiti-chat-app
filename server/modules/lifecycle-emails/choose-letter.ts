@@ -38,13 +38,7 @@ const isOlderThanDays = (
 
 /** What letter 4 waits for, and letter 3 when it comes in its place. */
 const isLowBalanceMoment = (
-  {
-    lowBalanceSince,
-    balance,
-    nextRenewalAt,
-    lastMessageAt,
-    sends,
-  }: LetterFacts,
+  { lowBalanceSince, balance, nextRenewalAt, lastWroteAt, sends }: LetterFacts,
   now: Date
 ): boolean => {
   if (!lowBalanceSince || balance?.currencyCode !== LETTERS_CURRENCY) {
@@ -62,8 +56,8 @@ const isLowBalanceMoment = (
     nextRenewalAt !== null &&
     moscowDay(nextRenewalAt) - moscowDay(now) <= RENEWAL_SOON_DAYS;
   const isActive =
-    lastMessageAt !== null &&
-    moscowDaysSince(lastMessageAt, now) <= ACTIVE_WITHIN_DAYS;
+    lastWroteAt !== null &&
+    moscowDaysSince(lastWroteAt, now) <= ACTIVE_WITHIN_DAYS;
 
   return !isAnswered && !isRenewingSoon && isActive;
 };
@@ -93,18 +87,14 @@ const isSavingDue = ({ sends }: LetterFacts, now: Date): boolean => {
 };
 
 const isWinBackDue = (
-  { sends, lastMessageAt, balance }: LetterFacts,
+  { sends, lastWroteAt, balance }: LetterFacts,
   now: Date
 ): boolean => {
-  if (
-    !lastMessageAt ||
-    moscowDaysSince(lastMessageAt, now) < WIN_BACK_AFTER_DAYS
-  ) {
+  if (!lastWroteAt || moscowDaysSince(lastWroteAt, now) < WIN_BACK_AFTER_DAYS) {
     return false;
   }
   const previous = latestOf(sends, "win_back");
-  const isSentThisBreak =
-    previous !== undefined && previous.at >= lastMessageAt;
+  const isSentThisBreak = previous !== undefined && previous.at >= lastWroteAt;
 
   return (
     !isSentThisBreak &&
@@ -159,9 +149,13 @@ export const chooseLetter = (facts: LetterFacts, now: Date): TipKind | null => {
   return isWinBackDue(facts, now) ? "win_back" : null;
 };
 
-/** Letter 1: not yet tried for an account whose series has started. */
+/**
+ * Letter 1: not yet tried for an account whose series has started. Not to an
+ * address that is dead or has called us spam.
+ */
 export const isWelcomeDue = (facts: LetterFacts): boolean =>
   facts.isEligible &&
   facts.isFlagOn &&
+  !facts.isStopped &&
   facts.seriesStartedAt !== null &&
   !latestOf(facts.sends, "welcome");

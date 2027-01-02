@@ -60,6 +60,7 @@ export const findPendingWelcomes = (
       and(
         isNotNull(emailState.seriesStartedAt),
         isNull(emailSend.id),
+        isNull(emailState.stoppedAt),
         eq(user.emailVerified, true),
         isNull(user.deletedAt),
         isNull(user.signupBonusWithheldReason)
@@ -68,7 +69,11 @@ export const findPendingWelcomes = (
     .orderBy(asc(emailState.seriesStartedAt))
     .limit(limit);
 
-/** Accounts with a consent in force that letters 2-5 may go to. */
+/**
+ * Accounts with a consent in force that letters 2-5 may go to: those with a low
+ * balance first, the rest in a new order each run, so that a run cut short by
+ * time does not always leave out the same ones.
+ */
 export const findSubscribers = async (): Promise<string[]> => {
   const latest = db
     .selectDistinctOn([emailConsent.userId], {
@@ -91,7 +96,8 @@ export const findSubscribers = async (): Promise<string[]> => {
         isNull(user.signupBonusWithheldReason),
         isNull(emailState.stoppedAt)
       )
-    );
+    )
+    .orderBy(sql`${emailState.lowBalanceSince} is null`, sql`random()`);
 
   return rows.map(({ userId }) => userId);
 };

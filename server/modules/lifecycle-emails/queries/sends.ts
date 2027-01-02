@@ -29,16 +29,21 @@ export const findClaimedSends = (): Promise<EmailSend[]> =>
     .orderBy(asc(emailSend.createdAt));
 
 /**
- * Letters that went out, or may have, since the start of the day. The row of
- * the letter about to go is not counted.
+ * Letters that went out, or may have, since the start of the day: all of them
+ * and letters 2-5 among them. The row of the letter about to go is not counted.
  */
 export const countLettersSince = async (
   dayStart: Date,
   ownKey: string,
   executor: DatabaseExecutor
-): Promise<number> => {
+): Promise<{ all: number; tips: number }> => {
   const [row] = await executor
-    .select({ value: count() })
+    .select({
+      all: count(),
+      tips: sql<number>`count(*) filter (where ${emailSend.kind} <> 'welcome')`.mapWith(
+        Number
+      ),
+    })
     .from(emailSend)
     .where(
       and(
@@ -56,7 +61,7 @@ export const countLettersSince = async (
       )
     );
 
-  return row?.value ?? 0;
+  return { all: row?.all ?? 0, tips: row?.tips ?? 0 };
 };
 
 /** Whether Resend has refused for its quota since the given moment. */

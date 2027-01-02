@@ -10,13 +10,14 @@ import {
 } from "vitest";
 
 import { db } from "@/server/db/connection";
-import { balance, emailSend, user } from "@/server/db/schema";
-import { isAppPageEnabled, isLifecycleEmailsEnabled } from "@/server/flags";
+import { balance, emailSend, transaction, user } from "@/server/db/schema";
+import { isAppPageEnabled } from "@/server/flags";
 import { setSubscription } from "@/server/modules/email-preferences/set-subscription";
 import { runLifecycleEmails } from "@/server/modules/lifecycle-emails/run-lifecycle-emails";
 import {
   closeDatabaseConnection,
   resetMoneyTables,
+  seedCurrency,
 } from "@/tests/integration/helpers";
 import {
   daysAgo,
@@ -26,6 +27,23 @@ import {
   stubResend,
   TIPS_TIME,
 } from "./letters-fixtures";
+
+// The job trusts only an answer of a connected flag service, which is outside
+// the process: its client stands in here, our own modules are not replaced.
+const evaluateFlag = vi.hoisted(() => vi.fn());
+vi.mock("@vercel/flags-core", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  flagsClient: { evaluate: evaluateFlag },
+}));
+
+const stubLettersFlag = (
+  read: () => Promise<boolean> = () => Promise.resolve(true)
+): void => {
+  evaluateFlag.mockReset().mockImplementation(async () => ({
+    value: await read(),
+    metrics: { connectionState: "connected" },
+  }));
+};
 
 const DAY_MS = 86_400_000;
 const minutesLater = (minutes: number): void => {
@@ -46,7 +64,7 @@ describe("the job of the letters against a real database", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(TIPS_TIME);
     vi.stubEnv("RESEND_BASE_URL", "http://127.0.0.1:4599");
-    vi.spyOn(isLifecycleEmailsEnabled, "run").mockResolvedValue(true);
+    stubLettersFlag();
     vi.spyOn(isAppPageEnabled, "run").mockResolvedValue(false);
     for (const level of ["log", "info", "warn", "error"] as const) {
       vi.spyOn(console, level).mockReturnValue(undefined);
@@ -100,9 +118,7 @@ describe("the job of the letters against a real database", () => {
   it("writes nothing with the flag unreadable", async () => {
     const userId = await newAccount();
     await newAccount();
-    vi.mocked(isLifecycleEmailsEnabled.run).mockRejectedValue(
-      new Error("no such flag")
-    );
+    stubLettersFlag(() => Promise.reject(new Error("no such flag")));
     const requests = stubResend();
 
     const result = await runLifecycleEmails();
@@ -110,7 +126,7 @@ describe("the job of the letters against a real database", () => {
     expect(result).toMatchObject({ decided: 0, failedCount: 0 });
     expect(requests).toEqual([]);
     await expect(readState(userId)).resolves.toBeUndefined();
-    expect(isLifecycleEmailsEnabled.run).toHaveBeenCalledTimes(1);
+    expect(evaluateFlag).toHaveBeenCalledTimes(1);
     expect(alertKeys()).toEqual([]);
   });
 
@@ -119,7 +135,7 @@ describe("the job of the letters against a real database", () => {
     const withheld = await seedAccount({
       user: { signupBonusWithheldReason: "device" },
     });
-    vi.mocked(isLifecycleEmailsEnabled.run).mockResolvedValue(false);
+    stubLettersFlag(() => Promise.resolve(false));
     const requests = stubResend();
 
     await runLifecycleEmails();
@@ -164,22 +180,130 @@ describe("the job of the letters against a real database", () => {
     ]);
   });
 
-  it("gives a letter up after 5 attempts", async () => {
+  it("gives a letter up after 5 attempts, each after a longer wait", async () => {
     const userId = await newAccount();
     const requests = stubResend(() => ({
       status: 500,
       name: "internal_server_error",
     }));
+    const callsAt: number[] = [];
 
-    for (let run = 0; run < 7; run += 1) {
+    for (let minute = 0; minute <= 600; minute += 10) {
+      vi.setSystemTime(new Date(TIPS_TIME.getTime() + minute * 60_000));
+      const before = requests.length;
       await runLifecycleEmails();
-      minutesLater(10);
+      if (requests.length > before) {
+        callsAt.push(minute);
+      }
     }
 
-    expect(requests).toHaveLength(5);
+    expect(callsAt).toEqual([0, 10, 40, 160, 520]);
     await expect(readSends(userId)).resolves.toMatchObject([
       { status: "failed", attempts: 5, errorCode: "internal_server_error" },
     ]);
+  }, 60_000);
+
+  it("stops after 3 calls with no answer and loses nothing to 40 minutes of it", async () => {
+    await Promise.all(Array.from({ length: 5 }, newAccount));
+    let isDown = true;
+    const requests = stubResend(() =>
+      isDown ? { status: 503, name: "application_error" } : "ok"
+    );
+
+    await runLifecycleEmails();
+    expect(requests).toHaveLength(3);
+
+    for (let minute = 10; minute <= 100; minute += 10) {
+      vi.setSystemTime(new Date(TIPS_TIME.getTime() + minute * 60_000));
+      isDown = minute < 40;
+      await runLifecycleEmails();
+    }
+
+    const sends = await readSends();
+    expect(sends.map(({ status }) => status)).toEqual(
+      new Array(5).fill("sent")
+    );
+  }, 60_000);
+
+  it("counts the day in UTC, the day of Resend's quota", async () => {
+    await Promise.all(Array.from({ length: 50 }, newAccount));
+    const requests = stubResend();
+    await runLifecycleEmails();
+    const late = await newAccount();
+
+    // 00:05 in Moscow is still the same UTC day.
+    vi.setSystemTime(new Date("2027-03-20T21:05:00Z"));
+    await runLifecycleEmails();
+    expect(requests).toHaveLength(50);
+
+    vi.setSystemTime(new Date("2027-03-21T00:05:00Z"));
+    await runLifecycleEmails();
+
+    expect(requests.at(-1)?.idempotencyKey).toBe(`welcome:${late}`);
+    expect(requests).toHaveLength(51);
+  }, 120_000);
+
+  it("keeps room for welcomes: letters 2-5 stop at 35 a day", async () => {
+    await Promise.all(Array.from({ length: 37 }, subscriber));
+    const requests = stubResend();
+
+    await runLifecycleEmails();
+    expect(requests).toHaveLength(35);
+
+    await newAccount();
+    minutesLater(10);
+    await runLifecycleEmails();
+
+    expect(requests).toHaveLength(36);
+  }, 120_000);
+
+  it("sends no welcome to a stopped address", async () => {
+    await seedAccount({
+      state: { seriesStartedAt: TIPS_TIME, stoppedAt: TIPS_TIME },
+    });
+    const requests = stubResend();
+
+    await runLifecycleEmails();
+
+    expect(requests).toEqual([]);
+  });
+
+  it("counts a charged turn of a deleted chat as writing, not an API call", async () => {
+    await seedCurrency();
+    const history = {
+      state: {},
+      isSubscribed: true,
+      balanceMinor: 2000,
+      lastMessageAt: daysAgo(40),
+    };
+    const chatting = await seedAccount(history);
+    const apiOnly = await seedAccount(history);
+    const charge = {
+      type: "usage_debit" as const,
+      currencyCode: "RUB",
+      pool: "topup" as const,
+      amount: -100,
+      subscriptionBalanceAfter: 0,
+      topupBalanceAfter: 2000,
+      createdAt: daysAgo(1),
+    };
+    await db.insert(transaction).values([
+      { ...charge, userId: chatting },
+      {
+        ...charge,
+        userId: apiOnly,
+        referenceType: "gateway_generation",
+        referenceId: "generation-1",
+      },
+    ]);
+    const requests = stubResend();
+
+    await runLifecycleEmails();
+
+    // The low balance is answered only where the user wrote lately.
+    expect(requests.map(({ idempotencyKey }) => idempotencyKey).sort()).toEqual(
+      [`models:${apiOnly}`, `saving:${chatting}`].sort()
+    );
   });
 
   it("stops at 50 letters a day and sends the rest the next day", async () => {
@@ -300,7 +424,7 @@ describe("the job of the letters against a real database", () => {
     async (_name, change) => {
       const userId = await subscriber();
       // The flag is read between the choice and the send.
-      vi.mocked(isLifecycleEmailsEnabled.run).mockImplementation(async () => {
+      stubLettersFlag(async () => {
         await change(userId);
         return true;
       });

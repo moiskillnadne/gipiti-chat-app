@@ -5,7 +5,9 @@ import { alertOutdatedPrices } from "@/server/modules/lifecycle-emails/alerts";
 import {
   buildQueue,
   expireUnfinished,
+  findDueTips,
 } from "@/server/modules/lifecycle-emails/build-queue";
+import { CHOICE_DEADLINE_MS } from "@/server/modules/lifecycle-emails/config";
 import { decideWelcomes } from "@/server/modules/lifecycle-emails/decide-welcome";
 import { isDeliveryAllowed } from "@/server/modules/lifecycle-emails/delivery-mode";
 import {
@@ -42,7 +44,13 @@ const runLive = async (): Promise<LifecycleRunResult> => {
 
   // Resend's daily quota comes back at midnight UTC: do not ask before.
   if (!(await hasQuotaRefusalSince(startOfUtcDay(now)))) {
-    await sendLetters(await buildQueue(now, readFlag), state, readFlag);
+    const { first, held } = await buildQueue(now);
+    await sendLetters(first, state, readFlag);
+    const choiceDeadline = now.getTime() + CHOICE_DEADLINE_MS;
+    const tips = state.isStopped
+      ? []
+      : await findDueTips(now, readFlag, choiceDeadline);
+    await sendLetters([...tips, ...held], state, readFlag);
     if (!state.isStopped && state.hasSent) {
       await giveUpSuspects(state);
     }

@@ -24,6 +24,6 @@ export type LetterFacts = {
   balance: { currencyCode: string; totalMinor: number } | null;
   /** The next charge of a subscription that will renew. */
   nextRenewalAt: Date | null;
-  /** The latest chat message the user wrote. */
-  lastMessageAt: Date | null;
+  /** The latest chat turn: a message still there or a charge for one. */
+  lastWroteAt: Date | null;
 };

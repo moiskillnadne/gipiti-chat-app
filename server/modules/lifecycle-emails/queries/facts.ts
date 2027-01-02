@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import {
@@ -6,8 +6,10 @@ import {
   chat,
   emailSend,
   message,
+  transaction,
   userSubscription,
 } from "@/server/db/schema";
+import { GENERATION_REFERENCE_TYPE } from "@/server/modules/billing/usage-debit-kind";
 import { isEligibleForLetters } from "@/server/modules/email-preferences/eligibility";
 import { findLettersAccount } from "@/server/modules/email-preferences/queries/account";
 import { findLatestConsent } from "@/server/modules/email-preferences/queries/consents";
@@ -42,13 +44,43 @@ export const lastUserMessageQuery = (
     .where(eq(chat.userId, userId));
 };
 
-export const findLastUserMessageAt = async (
+/**
+ * The latest charge for a chat turn, which stays when its chat is deleted.
+ * `UserActivityDay` would not do: a visit writes it too. A charge of the public
+ * API has its gateway reference even after its key is gone.
+ */
+export const lastChatChargeQuery = (
+  userId: string,
+  executor: DatabaseExecutor = db
+) =>
+  executor
+    .select({ at: transaction.createdAt })
+    .from(transaction)
+    .where(
+      and(
+        eq(transaction.userId, userId),
+        eq(transaction.type, "usage_debit"),
+        isNull(transaction.apiKeyId),
+        sql`${transaction.referenceType} is distinct from ${GENERATION_REFERENCE_TYPE}`
+      )
+    )
+    .orderBy(desc(transaction.createdAt))
+    .limit(1);
+
+/** When the user last wrote in the chat. */
+export const findLastWroteAt = async (
   userId: string,
   executor: DatabaseExecutor = db
 ): Promise<Date | null> => {
-  const [row] = await lastUserMessageQuery(userId, executor);
+  const [written] = await lastUserMessageQuery(userId, executor);
+  const [charged] = await lastChatChargeQuery(userId, executor);
+  const times = [written?.at, charged?.at].filter(
+    (at): at is Date => at instanceof Date
+  );
 
-  return row?.at ?? null;
+  return times.length > 0
+    ? new Date(Math.max(...times.map((at) => at.getTime())))
+    : null;
 };
 
 const findNextRenewalAt = async (
@@ -115,6 +147,6 @@ export const loadAccountFacts = async (
         }
       : null,
     nextRenewalAt: await findNextRenewalAt(userId, executor),
-    lastMessageAt: await findLastUserMessageAt(userId, executor),
+    lastWroteAt: await findLastWroteAt(userId, executor),
   };
 };

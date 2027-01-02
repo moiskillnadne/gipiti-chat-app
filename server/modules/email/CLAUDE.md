@@ -9,15 +9,17 @@
 
 ## The job that sends (`server/modules/lifecycle-emails/`)
 
-`/api/cron/lifecycle-emails`, every 10 minutes: welcome decisions (`EmailState`), the low-balance mark, unfinished sends, then the queue. Letters 2-5 are chosen only by runs that start 11:00-11:59 Moscow; all gaps are Moscow calendar days. `choose-letter.ts` is pure: change a rule there and in its table test.
+`/api/cron/lifecycle-emails`, every 10 minutes: welcome decisions (`EmailState`), the low-balance mark, welcomes and unfinished sends, then letters 2-5. Letters 2-5 are chosen only by runs that start 11:00-11:59 Moscow; all gaps are Moscow calendar days. `choose-letter.ts` is pure: change a rule there and in its table test.
 
 - Only production sends; elsewhere a dry run that writes nothing, unless `RESEND_BASE_URL` points at this machine (a preview has production rows and a real key).
+- At most 50 letters 1-5 per UTC day (Resend counts its quota of sent and received mail in it, and codes need the rest), letters 2-5 at most 35 of them.
+- "Last wrote" is the later of the last user message and the last chat charge: deleting a chat deletes messages, and `UserActivityDay` counts visits.
 - The flag unreadable (also: not created yet) writes no `EmailState` and raises no alert.
 - The last check and the claim are one transaction under the `User` row lock; the call follows it. The whole run holds a transaction advisory lock (a session lock is lost behind Neon's pooler), so a run must end within Neon's idle-in-transaction limit of 5 minutes.
-- `attempts` is counted before a call and taken back only after a clear refusal. `attempts = 0`: safe to send at any age, and `created_at` moves to the next call. Otherwise a retry stops after 24 h (Resend forgets the key).
+- `attempts` is counted before a call and taken back only after a clear refusal. `attempts = 0`: safe to send at any age, and `created_at` moves to the next call. Otherwise a retry waits 10 min, 30 min, 2 h, 6 h and stops after 24 h (Resend forgets the key). Three calls in a row with no answer or a 5xx stop the run.
 - A `failed` row counts as a passed letter.
 - A letter refused by itself is not given up until another goes out (a malformed key looks the same): `error_code` `held:<name>`. Three in a row stop the run.
-- `/api/webhooks/resend` stops letters 2-5 on a complaint, a permanent bounce or a suppression (`handle-delivery-event.ts`).
+- `/api/webhooks/resend` stops letters 2-5 on a complaint, a permanent bounce or a suppression (`handle-delivery-event.ts`); a stopped account gets no welcome either.
 
 ## Consents and links (`server/modules/email-preferences/`)
 

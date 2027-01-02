@@ -36,7 +36,7 @@ const facts = (overrides: Partial<LetterFacts> = {}): LetterFacts => ({
   lowBalanceSince: null,
   balance: { currencyCode: "RUB", totalMinor: 10_000 },
   nextRenewalAt: null,
-  lastMessageAt: ago(1),
+  lastWroteAt: ago(1),
   ...overrides,
 });
 
@@ -52,7 +52,7 @@ const low = (overrides: Partial<LetterFacts> = {}): LetterFacts =>
 /** Silent for 18 days, letters 2 and 3 long sent. */
 const away = (overrides: Partial<LetterFacts> = {}): LetterFacts =>
   facts({
-    lastMessageAt: ago(18, "23:59"),
+    lastWroteAt: ago(18, "23:59"),
     sends: [sent("models", 60), sent("saving", 50)],
     ...overrides,
   });
@@ -136,7 +136,7 @@ const CASES: [string, LetterFacts, TipKind | null][] = [
   ],
   [
     "letter 3: not early for a silent account",
-    low({ sends: [sent("welcome", 2)], lastMessageAt: ago(15) }),
+    low({ sends: [sent("welcome", 2)], lastWroteAt: ago(15) }),
     null,
   ],
   [
@@ -184,13 +184,9 @@ const CASES: [string, LetterFacts, TipKind | null][] = [
     low({ nextRenewalAt: ago(-4) }),
     "low_balance",
   ],
-  [
-    "letter 4: wrote 14 days ago",
-    low({ lastMessageAt: ago(14) }),
-    "low_balance",
-  ],
-  ["letter 4: wrote 15 days ago", low({ lastMessageAt: ago(15) }), null],
-  ["letter 4: never wrote", low({ lastMessageAt: null }), null],
+  ["letter 4: wrote 14 days ago", low({ lastWroteAt: ago(14) }), "low_balance"],
+  ["letter 4: wrote 15 days ago", low({ lastWroteAt: ago(15) }), null],
+  ["letter 4: never wrote", low({ lastWroteAt: null }), null],
   [
     "letter 4: not in rubles",
     low({ balance: { currencyCode: "USD", totalMinor: 10 } }),
@@ -208,12 +204,12 @@ const CASES: [string, LetterFacts, TipKind | null][] = [
   ],
   // Letter 5
   ["letter 5: 18 days without a message", away(), "win_back"],
-  ["letter 5: 17 days", away({ lastMessageAt: ago(17, "00:01") }), null],
-  ["letter 5: never wrote", away({ lastMessageAt: null }), null],
+  ["letter 5: 17 days", away({ lastWroteAt: ago(17, "00:01") }), null],
+  ["letter 5: never wrote", away({ lastWroteAt: null }), null],
   [
     "letter 5: one per break",
     away({
-      lastMessageAt: ago(200),
+      lastWroteAt: ago(200),
       sends: [...away().sends, sent("win_back", 120)],
     }),
     null,
@@ -253,6 +249,7 @@ describe("isWelcomeDue", () => {
     ["a started series", {}, true],
     ["no series", { seriesStartedAt: null }, false],
     ["the flag off", { isFlagOn: false }, false],
+    ["a complaint or a dead address", { isStopped: true }, false],
     ["an account that may get no letters", { isEligible: false }, false],
     ["a welcome tried already", { sends: [sent("welcome", 9)] }, false],
     ["no consent, which it does not need", { consentedAt: null }, true],
@@ -267,7 +264,7 @@ describe("dedupeKey", () => {
   it("names the episode of letter 4 and the break of letter 5", () => {
     const accountFacts = facts({
       lowBalanceSince: new Date("2027-03-01T10:00:00Z"),
-      lastMessageAt: new Date("2027-02-01T10:00:00Z"),
+      lastWroteAt: new Date("2027-02-01T10:00:00Z"),
     });
 
     expect(dedupeKey("saving", accountFacts)).toBe("saving:user-1");

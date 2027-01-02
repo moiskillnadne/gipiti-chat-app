@@ -6,9 +6,12 @@ import {
   chooseLetter,
   isWelcomeDue,
 } from "@/server/modules/lifecycle-emails/choose-letter";
-import { DAILY_LETTER_LIMIT } from "@/server/modules/lifecycle-emails/config";
+import {
+  DAILY_LETTER_LIMIT,
+  DAILY_TIP_LIMIT,
+} from "@/server/modules/lifecycle-emails/config";
 import { dedupeKey } from "@/server/modules/lifecycle-emails/dedupe-key";
-import { startOfMoscowDay } from "@/server/modules/lifecycle-emails/moscow-time";
+import { startOfUtcDay } from "@/server/modules/lifecycle-emails/moscow-time";
 import { loadAccountFacts } from "@/server/modules/lifecycle-emails/queries/facts";
 import {
   countLettersSince,
@@ -65,8 +68,10 @@ export const claimLetter = async ({
 
       return null;
     }
-    const sentToday = await countLettersSince(startOfMoscowDay(now), key, tx);
-    if (sentToday >= DAILY_LETTER_LIMIT) {
+    const today = await countLettersSince(startOfUtcDay(now), key, tx);
+    const isTipLimitReached =
+      kind !== "welcome" && today.tips >= DAILY_TIP_LIMIT;
+    if (today.all >= DAILY_LETTER_LIMIT || isTipLimitReached) {
       return null;
     }
     const params = renderLetter({
