@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import {
   currency,
   subscription,
+  subscriptionDiscount,
   subscriptionPrice,
   transaction,
   userSubscription,
@@ -20,6 +21,7 @@ import {
   textOf,
   withDatabase,
 } from "./helpers/billing-seed";
+import { setFlags } from "./helpers/external-sign-in";
 
 const PAGE_PATH = "/account/subscription";
 const PAYMENTS_PATH = "/api/v1/me/billing/payments";
@@ -28,6 +30,10 @@ const CATALOG_PLAN_CODE = "basic_monthly";
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1280, height: 860 };
 const CANCEL_ROW = "Отменить подписку";
+const DISCOUNT_PATH = "/api/v1/me/subscription/discount";
+const CANCEL_PATH = "/api/subscription";
+/** 70% of the e2e plan's 990 ₽, floored to a whole rouble. */
+const DISCOUNTED_MINOR = 69_300;
 
 const openPage = async (page: Page, email: string): Promise<void> => {
   await signIn(page, email);
@@ -464,6 +470,232 @@ test.describe("Account subscription", () => {
     await expect(paymentRows(page).nth(20)).toBeFocused();
     const amounts = await paymentRows(page).allInnerTexts();
     expect(new Set(amounts).size).toBe(23);
+  });
+
+  test.describe("the retention offer", () => {
+    const take = (page: Page) =>
+      page.getByRole("button", { name: "Взять скидку" });
+
+    const answerDiscount = (page: Page, outcome: string) =>
+      page.route(
+        (url) => url.pathname === DISCOUNT_PATH,
+        (route) => route.fulfill({ json: { outcome, subscription: null } })
+      );
+
+    /** A subscriber with a recurrent, which is what gives the right. */
+    const seedWithRecurrent = async (): Promise<string> => {
+      const userId = await seedPaid();
+      await patchSubscription(userId, {
+        externalSubscriptionId: `sc_e2e_${userId}`,
+      });
+
+      return userId;
+    };
+
+    const seedDiscount = async (
+      userId: string,
+      status: "pending" | "active"
+    ): Promise<void> => {
+      await withDatabase(async (db) => {
+        const [row] = await db
+          .select({ id: userSubscription.id })
+          .from(userSubscription)
+          .where(eq(userSubscription.userId, userId));
+        await db.insert(subscriptionDiscount).values({
+          userId,
+          userSubscriptionId: row.id,
+          discountedPriceMinor: DISCOUNTED_MINOR,
+          totalCharges: 3,
+          status,
+        });
+      });
+    };
+
+    const openOffer = async (
+      page: Page,
+      baseURL: string | undefined,
+      isFlagOn = true
+    ): Promise<void> => {
+      await setFlags(
+        page.context(),
+        { isRetentionDiscountEnabled: isFlagOn },
+        baseURL ?? ""
+      );
+      await openPage(page, email);
+      await cancelRow(page).click();
+    };
+
+    test("with the right the window has two cards, the cancel first", async ({
+      page,
+      baseURL,
+    }) => {
+      await seedWithRecurrent();
+      await openOffer(page, baseURL);
+
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByRole("heading", { level: 3 })).toHaveText([
+        "Отменить",
+        "Остаться со скидкой 30%",
+      ]);
+      await expect(dialog).toContainText("вместо 990 ₽");
+      await expect(dialog).toContainText("Скидка даётся один раз на аккаунт");
+      await expect(take(page)).toBeInViewport();
+
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(cancelRow(page)).toBeFocused();
+    });
+
+    for (const [reason, isFlagOn, hasRecurrent] of [
+      ["the flag off", false, true],
+      ["no right", true, false],
+    ] as const) {
+      test(`with ${reason} the window is the usual one`, async ({
+        page,
+        baseURL,
+      }) => {
+        await (hasRecurrent ? seedWithRecurrent() : seedPaid());
+        await openOffer(page, baseURL, isFlagOn);
+
+        const dialog = page.getByRole("dialog");
+        await expect(
+          dialog.getByRole("button", { name: "Оставить подписку" })
+        ).toBeVisible();
+        await expect(take(page)).toHaveCount(0);
+      });
+    }
+
+    test("a refusal says that nothing has changed", async ({
+      page,
+      baseURL,
+    }) => {
+      await seedWithRecurrent();
+      await answerDiscount(page, "declined");
+      await openOffer(page, baseURL);
+
+      await take(page).click();
+
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText(
+        "Не удалось включить скидку. Ничего не изменилось: 15 марта спишется 990 ₽."
+      );
+      await dialog.getByRole("button", { name: "Понятно" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    });
+
+    test("with no answer the request can be repeated", async ({
+      page,
+      baseURL,
+    }) => {
+      await seedWithRecurrent();
+      let isAnswering = false;
+      await page.route(
+        (url) => url.pathname === DISCOUNT_PATH,
+        async (route) => {
+          if (!isAnswering) {
+            await route.abort();
+            return;
+          }
+          await route.fulfill({
+            json: { outcome: "accepted", subscription: null },
+          });
+        }
+      );
+      await openOffer(page, baseURL);
+
+      await take(page).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText("Повторить безопасно");
+
+      isAnswering = true;
+      await dialog.getByRole("button", { name: "Повторить" }).click();
+      await expect(dialog).toContainText("Так же будет");
+      await expect(dialog).toContainText("693 ₽ вместо 990 ₽");
+    });
+
+    test("the window cannot be left while the discount is switched on", async ({
+      page,
+      baseURL,
+    }) => {
+      await seedWithRecurrent();
+      let release = (): void => {
+        // Replaced by the promise below.
+      };
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(
+        (url) => url.pathname === DISCOUNT_PATH,
+        async (route) => {
+          await held;
+          await route.fulfill({
+            json: { outcome: "declined", subscription: null },
+          });
+        }
+      );
+      await openOffer(page, baseURL);
+
+      await take(page).click();
+      const dialog = page.getByRole("dialog");
+      await expect(
+        dialog.getByRole("button", { name: "Включаем скидку…" })
+      ).toBeDisabled();
+      await expect(
+        dialog.getByRole("button", { name: "Отменить подписку" })
+      ).toBeDisabled();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toContainText("Включаем скидку…");
+
+      release();
+      await expect(dialog).toContainText("Ничего не изменилось");
+    });
+
+    test("cancelling from the window goes on to the survey", async ({
+      page,
+      baseURL,
+    }) => {
+      await seedWithRecurrent();
+      await page.route(
+        (url) => url.pathname === CANCEL_PATH,
+        (route) => route.fulfill({ json: { outcome: "scheduled" } })
+      );
+      await openOffer(page, baseURL);
+
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Отменить подписку" }).click();
+      await expect(dialog).toContainText("Почему решили отменить?");
+      await dialog.getByRole("button", { name: "Пропустить" }).click();
+      await expect(dialog).toContainText("Возобновить можно в любой момент");
+      await dialog.getByRole("button", { name: "Понятно" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    });
+
+    test("a discount not yet confirmed names both prices", async ({ page }) => {
+      await seedDiscount(await seedWithRecurrent(), "pending");
+      await openPage(page, email);
+
+      const body = await content(page);
+      expect(body).toContain("спишется 693 или 990 ₽");
+      expect(body).toContain("проверяем…");
+    });
+
+    test("a discount is on the page and in the cancel window", async ({
+      page,
+    }) => {
+      await seedDiscount(await seedWithRecurrent(), "active");
+      await openPage(page, email);
+
+      const body = await content(page);
+      expect(body).toContain("спишется 693 ₽ вместо 990 ₽");
+      expect(body).toContain("Скидка 30%");
+      expect(body).toContain("3 списания");
+
+      await cancelRow(page).click();
+      await expect(page.getByRole("dialog")).toContainText(
+        "Скидка: осталось 3 списания по 693 ₽."
+      );
+      await expect(take(page)).toHaveCount(0);
+    });
   });
 
   test("a balance not in RUB has no button to buy", async ({ page }) => {
