@@ -21,6 +21,7 @@ import {
 } from "@/server/modules/billing/subscriptions";
 import { isSubscriptionPurchaseAllowed } from "@/server/modules/billing/tester-plans";
 import { parseProviderDate } from "@/server/modules/subscription/charge-dates";
+import { findDiscountedCharge } from "@/server/modules/subscription/discount/find-discount";
 import { stopProviderCharges } from "@/server/modules/subscription/stop-provider-charges";
 import { isAccountDeleted } from "@/server/modules/users/queries/is-account-deleted";
 import { toLogSafeError } from "@/server/webhooks/cloudpayments/log-safe-error";
@@ -33,6 +34,7 @@ import {
 } from "@/server/webhooks/cloudpayments/second-topup-payment";
 
 import {
+  alertExtraDiscountCharge,
   applySubscriptionCharge,
   isUnwanted,
 } from "./apply-subscription-charge";
@@ -173,14 +175,29 @@ export async function handlePayWebhook(
   // catalog price.
   const amountMinor = majorToMinorUnits(amountValue, RUB_MINOR_UNITS);
 
-  if (amountMinor !== price) {
-    console.error(
-      `[CloudPayments:Pay] Amount mismatch for plan ${planName}. Expected ${price}, Received ${amountMinor}`
-    );
-    return Response.json({ code: 13 });
-  }
+  // What goes on the balance: the catalog price, whatever the card paid.
+  let creditedMinor = price;
 
   try {
+    if (amountMinor !== price) {
+      const discounted = await findDiscountedCharge({
+        userId: AccountId,
+        externalSubscriptionId: SubscriptionId,
+        amountMinor,
+      });
+
+      if (discounted?.row.currencyCode !== balanceSummary.currencyCode) {
+        console.error(
+          `[CloudPayments:Pay] Amount mismatch for plan ${planName}. Expected ${price}, Received ${amountMinor}`
+        );
+        return Response.json({ code: 13 });
+      }
+
+      sub = discounted.plan;
+      planName = sub.code;
+      creditedMinor = discounted.fullPriceMinor;
+    }
+
     const existingTransactionIntent =
       transactionId === null
         ? []
@@ -264,26 +281,36 @@ export async function handlePayWebhook(
       : null;
     const now = new Date();
 
-    const { outcome, shouldStopRecurrent } = await applySubscriptionCharge(
-      {
-        userId: AccountId,
-        plan: sub,
-        currencyCode: balanceSummary.currencyCode,
-        // Equal to the catalog price, checked above.
-        amountMinor,
-        transactionId,
-        sessionId,
-        externalSubscriptionId: SubscriptionId ?? null,
-        cardToken: Token ?? null,
-        cardMask,
-        chargedAt: parseProviderDate(DateTime, now),
-      },
-      now
-    );
+    const { outcome, shouldStopRecurrent, isBeyondDiscount } =
+      await applySubscriptionCharge(
+        {
+          userId: AccountId,
+          plan: sub,
+          currencyCode: balanceSummary.currencyCode,
+          // The catalog price or the discounted one, checked above.
+          amountMinor,
+          creditedMinor,
+          transactionId,
+          sessionId,
+          externalSubscriptionId: SubscriptionId ?? null,
+          cardToken: Token ?? null,
+          cardMask,
+          chargedAt: parseProviderDate(DateTime, now),
+        },
+        now
+      );
 
     console.log(
       `[CloudPayments:Pay] Transaction ${transactionId} of user ${AccountId}: ${outcome}`
     );
+
+    if (isBeyondDiscount) {
+      alertExtraDiscountCharge({
+        userId: AccountId,
+        transactionId,
+        recurrentId: SubscriptionId,
+      });
+    }
 
     if (outcome === "superseded") {
       console.error(
