@@ -50,6 +50,10 @@ export type FakeProvider = {
   updateMode: UpdateMode;
   /** Runs while an `update` is on its way. */
   onUpdate?: () => Promise<unknown>;
+  /** Runs while a `create` is on its way. */
+  onCreate?: () => Promise<unknown>;
+  /** Runs once a `cancel` is applied, before it answers. */
+  onCancel?: () => Promise<unknown>;
   /** Runs once a `get` has read the recurrent, before it answers. */
   onGet?: () => Promise<unknown>;
   creates: Record<string, unknown>[];
@@ -91,6 +95,7 @@ export const startProvider = (): FakeProvider => {
     }
     if (url.endsWith("/subscriptions/create")) {
       provider.creates.push(body);
+      await provider.onCreate?.();
       const created = makeRecurrent({
         Id: `sc_new_${provider.creates.length}_${body.AccountId}`,
         AccountId: body.AccountId,
@@ -118,6 +123,7 @@ export const startProvider = (): FakeProvider => {
     if (url.endsWith("/subscriptions/cancel")) {
       provider.cancelled.push(recurrent.Id);
       recurrent.Status = "Cancelled";
+      await provider.onCancel?.();
       return answer(null);
     }
     if (url.endsWith("/subscriptions/update")) {

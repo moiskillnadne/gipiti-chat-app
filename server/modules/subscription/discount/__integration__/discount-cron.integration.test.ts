@@ -19,6 +19,7 @@ import {
 } from "@/server/db/schema";
 import { acceptDiscount } from "@/server/modules/subscription/discount/accept-discount";
 import { reconcileDiscounts } from "@/server/modules/subscription/discount/reconcile-discounts";
+import { resumeSubscription } from "@/server/modules/subscription/resume-subscription";
 import {
   closeDatabaseConnection,
   resetMoneyTables,
@@ -223,9 +224,10 @@ describe("the hourly job of the retention discount", () => {
       const updates = provider.updates.length;
 
       // Act
-      await reconcileDiscounts();
+      const result = await reconcileDiscounts();
 
       // Assert
+      expect(result.failedCount).toBe(isKept ? 1 : 0);
       expect((await readDiscount(userId)) !== undefined).toBe(isKept);
       expect(provider.updates).toHaveLength(updates);
     }
@@ -323,9 +325,9 @@ describe("the hourly job of the retention discount", () => {
   it.each([
     ["never charged", 0, null, "Active"],
     ["charged a minute ago", 1, 60 * 1000, "Active"],
-    ["charged long ago", 1, 48 * HOUR_MS, "Cancelled"],
+    ["charged long ago", 1, 48 * HOUR_MS, "Active"],
   ] as const)(
-    "of a recurrent it knows nothing of, %s",
+    "only alerts about a recurrent it knows nothing of, %s",
     async (_case, count, age, status) => {
       // Arrange
       const { userId } = await arrangePending();
@@ -348,6 +350,189 @@ describe("the hourly job of the retention discount", () => {
       // Assert
       expect(recurrentOf("sc_unknown").Status).toBe(status);
       expect(alertsOf("discount-stray-recurrent")).toHaveLength(1);
+    }
+  );
+
+  it("leaves a recorded recurrent charged a minute ago to its pay", async () => {
+    // Arrange
+    const { userId } = await arrangePending();
+    await seedPaymentIntent({
+      userId,
+      kind: "subscription",
+      amount: 99_900,
+      status: "succeeded",
+      externalSubscriptionId: "sc_recorded",
+    });
+    provider.recurrents.set(
+      "sc_recorded",
+      makeRecurrent({
+        Id: "sc_recorded",
+        AccountId: userId,
+        SuccessfulTransactionsNumber: 1,
+        LastTransactionDateIso: new Date().toISOString().slice(0, 19),
+      })
+    );
+
+    // Act
+    await reconcileDiscounts();
+
+    // Assert
+    expect(recurrentOf("sc_recorded").Status).toBe("Active");
+    expect(alertsOf("discount-stray-recurrent")).toHaveLength(1);
+  });
+
+  it("finishes nothing on a refund that closes the row after the update", async () => {
+    // Arrange: the refund has stopped the recurrent, the update brings it back
+    // and looks at a row the refund has not closed yet.
+    const subscriber = await arrangeSubscriber(provider, plan);
+    const { userId, externalId } = subscriber;
+    await acceptDiscount(userId);
+    const charge = chargeOf(DISCOUNTED, 3);
+    await pay(subscriber, plan, charge);
+    await setDiscount(userId, { status: "restoring", usedCharges: 3 });
+    let stopped!: () => void;
+    let resume!: () => void;
+    const isStopped = new Promise<void>((resolve) => {
+      stopped = resolve;
+    });
+    const isUpdateDone = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    let refunded: Promise<number> | undefined;
+    provider.onUpdate = async () => {
+      provider.onUpdate = undefined;
+      provider.onCancel = async () => {
+        provider.onCancel = undefined;
+        stopped();
+        await isUpdateDone;
+      };
+      refunded = deliver("refund", {
+        AccountId: userId,
+        Amount: DISCOUNTED_MINOR / 100,
+        TransactionId: 7002,
+        PaymentTransactionId: charge.transactionId,
+      });
+      await isStopped;
+    };
+
+    // Act
+    await reconcileDiscounts();
+    resume();
+    await refunded;
+    const between = {
+      recurrent: recurrentOf(externalId).Status,
+      discount: (await readDiscount(userId)).status,
+    };
+    await reconcileDiscounts();
+
+    // Assert
+    expect(between).toEqual({ recurrent: "Active", discount: "restoring" });
+    expect(recurrentOf(externalId).Status).toBe("Cancelled");
+    expect((await readDiscount(userId)).status).toBe("finished");
+  });
+
+  it("does not stop a recurrent a resume kept while it was being read", async () => {
+    // Arrange
+    const subscriber = await arrangePending();
+    await setRow(subscriber, { cancelAtPeriodEnd: true });
+    provider.onGet = async () => {
+      provider.onGet = undefined;
+      await resumeSubscription(subscriber.userId);
+    };
+
+    // Act
+    await reconcileDiscounts();
+
+    // Assert
+    expect(recurrentOf(subscriber.externalId).Status).toBe("Active");
+    expect((await readDiscount(subscriber.userId)).status).toBe("pending");
+  });
+
+  it("keeps the discount a resume is using", async () => {
+    // Arrange: the old recurrent is over and a run comes during the create.
+    const subscriber = await arrangePending();
+    await setRow(subscriber, {
+      cancelAtPeriodEnd: true,
+      cardToken: "token",
+    });
+    recurrentOf(subscriber.externalId).Status = "Cancelled";
+    provider.onCreate = async () => {
+      await reconcileDiscounts();
+    };
+
+    // Act
+    const result = await resumeSubscription(subscriber.userId);
+
+    // Assert
+    expect(result.outcome).toBe("resumed");
+    expect(provider.creates).toEqual([
+      expect.objectContaining({ Amount: DISCOUNTED }),
+    ]);
+    expect((await readDiscount(subscriber.userId)).status).toBe("active");
+  });
+
+  it("claims the discount before a resume creates its recurrent", async () => {
+    // Arrange
+    const subscriber = await arrangePending();
+    const { userId } = subscriber;
+    await setRow(subscriber, { cancelAtPeriodEnd: true, cardToken: "token" });
+    recurrentOf(subscriber.externalId).Status = "Cancelled";
+    const before = (await readDiscount(userId)).updatedAt;
+    let during: Date | undefined;
+    provider.onCreate = async () => {
+      during = (await readDiscount(userId)).updatedAt;
+    };
+
+    // Act
+    await resumeSubscription(userId);
+
+    // Assert
+    expect(during?.getTime()).toBeGreaterThan(before.getTime());
+  });
+
+  it("brings a resumed recurrent to the full price when the row is gone", async () => {
+    // Arrange
+    const subscriber = await arrangePending();
+    const { userId } = subscriber;
+    await setRow(subscriber, { cancelAtPeriodEnd: true, cardToken: "token" });
+    recurrentOf(subscriber.externalId).Status = "Cancelled";
+    provider.onCreate = async () => {
+      await db
+        .delete(subscriptionDiscount)
+        .where(eq(subscriptionDiscount.userId, userId));
+    };
+
+    // Act
+    await resumeSubscription(userId);
+
+    // Assert
+    const charging = [...provider.recurrents.values()].filter(
+      ({ Status }) => Status === "Active"
+    );
+    expect(charging).toEqual([expect.objectContaining({ Amount: FULL })]);
+  });
+
+  it.each(["pending", "restoring"] as const)(
+    "breaks nothing when two runs meet a %s discount",
+    async (status) => {
+      // Arrange
+      const { userId } =
+        status === "pending"
+          ? await arrangePending()
+          : await arrangeRestoring();
+
+      // Act
+      const results = await Promise.all([
+        reconcileDiscounts(),
+        reconcileDiscounts(),
+      ]);
+      await reconcileDiscounts();
+
+      // Assert
+      expect(results.map(({ failedCount }) => failedCount)).toEqual([0, 0]);
+      expect((await readDiscount(userId)).status).toBe(
+        status === "pending" ? "active" : "finished"
+      );
     }
   );
 
