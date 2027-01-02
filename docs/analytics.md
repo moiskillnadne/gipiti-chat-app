@@ -82,6 +82,9 @@ sinks. Call sites never name a tool.
 | `memory_cleared` | `scope` | the same hook, after the memory was cleared |
 | `memory_switched` | `scope`, `isEnabled` | the same hook, after the switch was saved |
 | `answer_steps_opened` | `isWorking` (opened while the model still works, or after), never the texts or addresses | `useStepsWindow` (`components/answer-steps/use-steps-window.ts`), once per opening of the window «Ход ответа» (`chat.answerSteps`) |
+| `retention_offer_shown` | none | the window that cancels a subscription (`app/account/subscription/`), once per opening with the discount offer in it |
+| `retention_offer_accepted` | none | the same window, only when `POST /me/subscription/discount` answered `accepted` |
+| `subscription_cancelled` | `hadOffer` (the window offered the discount) | the same window, after every successful cancel |
 | `paywall_shown` | `surface` (`quota_dialog` / `spend_banner`), `threshold?`, `offer?` (`email_bonus`: the dialog offers the bonus for confirming the email) | `onQuotaExceeded` in `components/chat.tsx`; `hooks/use-spend-banner.ts` (through `trackOnce`, key epoch + threshold) |
 | `paywall_cta_clicked` | `surface`, `cta?` (`top_up` / `confirm_email`, sent by the quota dialog) | the quota dialog buttons in `components/quota-dialog.tsx` (before the navigation or the sending of the code); the link in `components/composer/balance-spend-banner.tsx` |
 | `checkout_started` | `kind` (`subscription` / `topup`), `source?` (`paywall` / `purchase_page` / `account`: the screen that takes the payment; on all six checkout and payment events, absent only from tabs opened before it was added), `planCode?`, `amountMinor?` | start of `subscribe` in `use-payment.ts`; start of `submit` in `use-topup-flow.ts` |

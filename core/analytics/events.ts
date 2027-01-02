@@ -179,6 +179,10 @@ export const analyticsEventSchemas = {
     threshold: z.number().optional(),
     offer: z.enum(["email_bonus"]).optional(),
   }),
+  // The offer of a discount in the window that cancels a subscription.
+  retention_offer_shown: z.strictObject({}),
+  retention_offer_accepted: z.strictObject({}),
+  subscription_cancelled: z.strictObject({ hadOffer: z.boolean() }),
   paywall_cta_clicked: z.strictObject({
     surface: paywallSurface,
     cta: z.enum(["top_up", "confirm_email"]).optional(),
