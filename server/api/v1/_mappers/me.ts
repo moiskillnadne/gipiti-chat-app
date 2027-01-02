@@ -27,6 +27,20 @@ export const toBalanceDto = (
   };
 };
 
+export const toTopupBoundsDto = (bounds: TopupBounds | null): Me["topup"] =>
+  bounds
+    ? {
+        min: {
+          amountMinor: bounds.minMinor,
+          currencyCode: bounds.currencyCode,
+        },
+        max: {
+          amountMinor: bounds.maxMinor,
+          currencyCode: bounds.currencyCode,
+        },
+      }
+    : null;
+
 export const toMeDto = ({
   user,
   hasActiveSubscription,
@@ -41,18 +55,7 @@ export const toMeDto = ({
   isTester: user.isTester,
   hasActiveSubscription,
   balance: balance ? toBalanceDto(balance) : null,
-  topup: topupBounds
-    ? {
-        min: {
-          amountMinor: topupBounds.minMinor,
-          currencyCode: topupBounds.currencyCode,
-        },
-        max: {
-          amountMinor: topupBounds.maxMinor,
-          currencyCode: topupBounds.currencyCode,
-        },
-      }
-    : null,
+  topup: toTopupBoundsDto(topupBounds),
   signupBonuses: user.signupBonusWithheldReason ? "withheld" : "available",
   // Only a ruble balance is paid the bonus.
   firstPaymentBonus:

@@ -64,6 +64,9 @@ export const BILLING_BALANCE_SWR_KEY = [
   "balance",
 ] as const;
 
+/** Whether the account may see the payment window in the chat. */
+export const PAYWALL_SWR_KEY = ["v1", "me", "paywall"] as const;
+
 /** How many transactions one page of the usage table holds. */
 export const TRANSACTION_PAGE_SIZE = 20;
 

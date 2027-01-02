@@ -7,6 +7,7 @@ const flagMocks = vi.hoisted(() => ({
   isClaudeThoughtTitlesEnabled: vi.fn(),
   isChatQuestionsEnabled: vi.fn(),
   isChatSearchEnabled: vi.fn(),
+  isPaywallEnabled: vi.fn(),
   isReferralProgramEnabled: vi.fn(),
   isTopupAltPaymentsEnabled: vi.fn(),
   gmail: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock("@/server/flags", () => ({
   isClaudeThoughtTitlesEnabled: flagMocks.isClaudeThoughtTitlesEnabled,
   isChatQuestionsEnabled: flagMocks.isChatQuestionsEnabled,
   isChatSearchEnabled: flagMocks.isChatSearchEnabled,
+  isPaywallEnabled: flagMocks.isPaywallEnabled,
   isReferralProgramEnabled: flagMocks.isReferralProgramEnabled,
   isTopupAltPaymentsEnabled: flagMocks.isTopupAltPaymentsEnabled,
   INTEGRATION_FLAGS: {
@@ -37,6 +39,7 @@ describe("readAnalyticsFlags", () => {
     flagMocks.isClaudeThoughtTitlesEnabled.mockResolvedValue(false);
     flagMocks.isChatQuestionsEnabled.mockResolvedValue(true);
     flagMocks.isChatSearchEnabled.mockResolvedValue(false);
+    flagMocks.isPaywallEnabled.mockResolvedValue(true);
     flagMocks.isReferralProgramEnabled.mockResolvedValue(false);
     flagMocks.gmail.mockResolvedValue(false);
     flagMocks.linear.mockResolvedValue(true);
@@ -54,6 +57,7 @@ describe("readAnalyticsFlags", () => {
       isChatSearchEnabled: false,
       isGmailIntegrationEnabled: false,
       isLinearIntegrationEnabled: true,
+      isPaywallEnabled: true,
       isReferralProgramEnabled: false,
       isTopupAltPaymentsEnabled: false,
     });
@@ -72,6 +76,7 @@ describe("readAnalyticsFlags", () => {
       isChatSearchEnabled: false,
       isGmailIntegrationEnabled: false,
       isLinearIntegrationEnabled: true,
+      isPaywallEnabled: true,
       isReferralProgramEnabled: false,
     });
     expect(console.error).toHaveBeenCalledWith(
