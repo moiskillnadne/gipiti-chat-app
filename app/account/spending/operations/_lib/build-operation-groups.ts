@@ -1,3 +1,4 @@
+import { formatPlanPrice } from "@/app/account/subscription/_lib/plan-price";
 import type { MoneyDto, TransactionDto } from "@/client/shared/api/types";
 import type { TranslateFn } from "@/lib/i18n/translate";
 import { formatExactMoney } from "../../../_lib/format-exact-money";
@@ -116,14 +117,29 @@ const describePoolReset = (
     };
   }
 
+  const creditedMinor = amount.amountMinor + (burnedAmount?.amountMinor ?? 0);
+  const { chargedAmount } = transaction;
+  // A discounted charge puts more on the balance than the card paid.
+  const discounted =
+    chargedAmount && chargedAmount.amountMinor < creditedMinor
+      ? t("discounted", {
+          charged: formatPlanPrice(chargedAmount, context.minorUnits),
+          credited: formatPlanPrice(
+            { ...amount, amountMinor: creditedMinor },
+            context.minorUnits
+          ),
+        })
+      : null;
+
   return {
     title: t(`types.${type}`),
     details: [
+      discounted,
       burnedAmount
         ? t("burned", { amount: formatAmount(burnedAmount, context) })
         : null,
     ],
-    shownMinor: amount.amountMinor + (burnedAmount?.amountMinor ?? 0),
+    shownMinor: creditedMinor,
   };
 };
 

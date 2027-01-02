@@ -152,3 +152,81 @@ describe("buildSubscriptionView", () => {
     expect(view.headline.body).not.toContain("останутся");
   });
 });
+
+describe("buildSubscriptionView with a discount", () => {
+  const discount = {
+    status: "active",
+    price: rub(69_900),
+    chargesLeft: 3,
+    totalCharges: 3,
+    chargeDates: [
+      PERIOD_END,
+      "2027-02-14T09:30:00.000Z",
+      "2027-03-14T09:30:00.000Z",
+    ],
+    fullPriceDate: "2027-04-14T09:30:00.000Z",
+  };
+  const pending = { ...discount, status: "pending" };
+  const unknownAmount = { date: PERIOD_END, amount: null };
+
+  it("announces the discounted charge and the full grant", () => {
+    const view = viewOf("active", { discount });
+
+    expect(view.headline.body).toBe(
+      "В этот день в 12:30 МСК спишется 699 ₽ вместо 999 ₽, а на баланс придут все 999 ₽."
+    );
+    expect(view.discount).toEqual({
+      label: "Скидка 30%",
+      value: "3 списания",
+      description: "По 699 ₽, с 14 апреля снова 999 ₽",
+    });
+  });
+
+  it("names both prices while the discount is pending", () => {
+    const view = viewOf("active", {
+      discount: pending,
+      nextPayment: unknownAmount,
+    });
+
+    expect(view.headline.body).toContain("спишется 699 или 999 ₽.");
+    expect(view.discount.value).toBe("проверяем…");
+  });
+
+  it("states no price without a card while pending", () => {
+    const view = viewOf("active", {
+      discount: pending,
+      nextPayment: unknownAmount,
+      cardMask: null,
+    });
+
+    expect(view.headline.body).not.toContain("999");
+  });
+
+  it("keeps the discount of a cancelled subscription until the period ends", () => {
+    const view = viewOf("cancelled", {
+      discount: { ...pending, chargesLeft: 2 },
+      nextPayment: null,
+    });
+
+    expect(view.discount.description).toBe(
+      "Сохранится, если возобновить до 14 января"
+    );
+    expect(view.note).toContain(
+      "Возобновите до 14 января, и оставшиеся 2 списания будут по 699 ₽."
+    );
+  });
+
+  it("names no date while a charge is overdue", () => {
+    const view = viewOf(
+      "past_due",
+      { discount },
+      new Date("2027-01-16T00:00:00.000Z")
+    );
+
+    expect(view.discount.description).toBe("По 699 ₽");
+  });
+
+  it("has no row without a discount", () => {
+    expect(viewOf("active").discount).toBeNull();
+  });
+});

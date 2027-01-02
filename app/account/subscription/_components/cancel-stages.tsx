@@ -1,5 +1,6 @@
 "use client";
 
+import { BadgePercent } from "lucide-react";
 import { useState } from "react";
 import styles from "@/app/account/_components/manage.module.css";
 import { pickCancelDoneKeys } from "@/app/account/subscription/_lib/cancel-texts";
@@ -87,6 +88,12 @@ export function CancelConfirmStage({
             <span>{t("rowTopup", { amount: data.topupAmount })}</span>
           </div>
         )}
+        {data.discountText && (
+          <div className={styles.conseqRow}>
+            <BadgePercent aria-hidden />
+            <span>{data.discountText}</span>
+          </div>
+        )}
         {data.cardMask && (
           <div className={styles.conseqRow}>
             <CardIcon />
@@ -124,11 +131,14 @@ export function CancelConfirmStage({
 }
 
 type CancelSurveyStageProps = {
+  /** Off in a window that already has the title. */
+  hasHeading?: boolean;
   isSubmitting: boolean;
   onSubmit: (reason: string | null, otherText: string) => void;
 };
 
 export function CancelSurveyStage({
+  hasHeading = true,
   isSubmitting,
   onSubmit,
 }: CancelSurveyStageProps) {
@@ -141,9 +151,11 @@ export function CancelSurveyStage({
 
   return (
     <>
-      <div className={tu.head}>
-        <h3 className={tu.title}>{t("surveyTitle")}</h3>
-      </div>
+      {hasHeading && (
+        <div className={tu.head}>
+          <h3 className={tu.title}>{t("surveyTitle")}</h3>
+        </div>
+      )}
       <p className={styles.surveyNote}>{t("surveyNote")}</p>
 
       <div className={styles.opts}>
@@ -195,12 +207,15 @@ export function CancelSurveyStage({
 }
 
 type CancelDoneStageProps = {
+  /** Off in a window that already has the title. */
+  hasHeading?: boolean;
   data: CancelDialogData;
   outcome: CancelOutcome | null;
   onDone: () => void;
 };
 
 export function CancelDoneStage({
+  hasHeading = true,
   data,
   outcome,
   onDone,
@@ -218,7 +233,7 @@ export function CancelDoneStage({
       <div className={`${tu.orb} ${styles.orbCalm}`}>
         <CheckIcon />
       </div>
-      <h4 className={tu.resultTitle}>{t("doneTitle")}</h4>
+      {hasHeading && <h4 className={tu.resultTitle}>{t("doneTitle")}</h4>}
       <p className={tu.resultText}>
         {t(bodyKey, {
           date: data.dateFull,

@@ -37,6 +37,26 @@ const transaction = (overrides: Partial<TransactionDto>): TransactionDto => ({
 });
 
 describe("toOperationRow", () => {
+  it.each([
+    [69_900, "списано 699 ₽, зачислено 999 ₽, 12:05"],
+    [99_900, "12:05"],
+  ])("words a renewal that charged %i", (chargedMinor, expected) => {
+    const row = toOperationRow(
+      transaction({
+        type: "subscription_renewal",
+        pool: "subscription",
+        amount: { amountMinor: 99_900, currencyCode: "RUB" },
+        modelId: null,
+        chatTitle: null,
+        description: null,
+        chargedAmount: { amountMinor: chargedMinor, currencyCode: "RUB" },
+      }),
+      context
+    );
+
+    expect(row.details.replaceAll(/\s/g, " ")).toBe(expected);
+  });
+
   it("shows a chat debit with its kind, model and time", () => {
     // Act
     const row = toOperationRow(transaction({}), context);

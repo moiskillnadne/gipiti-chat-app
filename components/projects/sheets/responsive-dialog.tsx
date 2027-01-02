@@ -7,6 +7,7 @@ import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { SheetHeader } from "@/components/ui/bottom-sheet/sheet-header";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useTranslations } from "@/lib/i18n/translate";
+import { cn } from "@/lib/utils";
 
 import { useIsNarrow } from "../hooks/use-is-narrow";
 
@@ -19,8 +20,10 @@ type ResponsiveDialogProps = {
   returnFocusRef: RefObject<HTMLElement | null>;
   initialFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
-  /** The pinned actions under the scrolling content. */
-  footer: ReactNode;
+  /** The pinned actions under the scrolling content, if there are any. */
+  footer?: ReactNode;
+  /** A width other than 560px from 768px. */
+  desktopClassName?: string;
 };
 
 /**
@@ -35,6 +38,7 @@ export function ResponsiveDialog({
   initialFocusRef,
   children,
   footer,
+  desktopClassName,
 }: ResponsiveDialogProps) {
   const t = useTranslations("projects.redesign");
   const isNarrow = useIsNarrow();
@@ -68,7 +72,12 @@ export function ResponsiveDialog({
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
             {children}
           </div>
-          <div className="flex gap-2.5 px-4 pt-2 pb-[var(--sheet-bottom-space)]">
+          <div
+            className={cn(
+              "flex gap-2.5 px-4 pb-[var(--sheet-bottom-space)]",
+              footer && "pt-2"
+            )}
+          >
             {footer}
           </div>
         </div>
@@ -80,7 +89,10 @@ export function ResponsiveDialog({
     <Dialog onOpenChange={handleOpenChange} open>
       <DialogContent
         aria-describedby={undefined}
-        className="w-[min(560px,calc(100vw-2rem))] rounded-[20px] bg-paper"
+        className={cn(
+          "w-[min(560px,calc(100vw-2rem))] rounded-[20px] bg-paper",
+          desktopClassName
+        )}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           returnFocusRef.current?.focus();
@@ -109,7 +121,11 @@ export function ResponsiveDialog({
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-1">
           {children}
         </div>
-        <div className="flex justify-end gap-2.5 px-6 pt-4 pb-6">{footer}</div>
+        <div
+          className={cn("flex justify-end gap-2.5 px-6 pb-6", footer && "pt-4")}
+        >
+          {footer}
+        </div>
       </DialogContent>
     </Dialog>
   );
