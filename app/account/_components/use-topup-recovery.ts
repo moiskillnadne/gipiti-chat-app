@@ -14,6 +14,9 @@ import { checkStatusOnce } from "./top-up-poll-outcome";
 /** On mount the payment is asked about this many times, about 10 s in total. */
 export const MOUNT_CHECK_ATTEMPTS = 5;
 
+/** How often a payment under a reminder is asked about, on a visible tab. */
+export const REMINDER_CHECK_INTERVAL_MS = 10_000;
+
 const waitForPoll = (signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
     const timer = setTimeout(resolve, PAYMENT_POLL_INTERVAL_MS);
@@ -41,12 +44,16 @@ type RecoveryOptions = {
   onRecovered: (recovered: RecoveredTopup) => void;
   /** A payment still not credited; see `runTopupRecoveryCheck`. */
   onUnconfirmed?: (unconfirmed: UnconfirmedTopup) => void;
+  /** A reminder shown is stale; see `runTopupRecoveryCheck`. */
+  onNothingToRemind?: () => void;
+  /** A reminder is on screen: keep asking, so that it does not go stale. */
+  isReminding?: boolean;
 };
 
 /**
  * Finds a top-up the dialog no longer follows (the page was reloaded or a bank
  * app opened a new tab) and reports it once it is credited, or as unconfirmed
- * to `onUnconfirmed`. Checked on mount,
+ * to `onUnconfirmed`. Checked every 10 s while `isReminding`, on mount,
  * each time the tab becomes visible and when the dialog closes. The dialog
  * refreshes the page itself when the reported payment opens it.
  */
@@ -55,10 +62,13 @@ export const useTopupRecovery = ({
   isDialogOpen,
   onRecovered,
   onUnconfirmed,
+  onNothingToRemind,
+  isReminding = false,
 }: RecoveryOptions): void => {
   const isDialogOpenRef = useRef(isDialogOpen);
   const onRecoveredRef = useRef(onRecovered);
   const onUnconfirmedRef = useRef(onUnconfirmed);
+  const onNothingToRemindRef = useRef(onNothingToRemind);
   const runCheckRef = useRef<((attempts: number) => void) | null>(null);
   const wasDialogOpenRef = useRef(isDialogOpen);
 
@@ -67,6 +77,7 @@ export const useTopupRecovery = ({
     isDialogOpenRef.current = isDialogOpen;
     onRecoveredRef.current = onRecovered;
     onUnconfirmedRef.current = onUnconfirmed;
+    onNothingToRemindRef.current = onNothingToRemind;
   });
 
   useEffect(() => {
@@ -88,6 +99,7 @@ export const useTopupRecovery = ({
         now: () => new Date(),
         onRecovered: (recovered) => onRecoveredRef.current(recovered),
         onUnconfirmed: (unconfirmed) => onUnconfirmedRef.current?.(unconfirmed),
+        onNothingToRemind: () => onNothingToRemindRef.current?.(),
       })
         .catch(logRecoveryFailure)
         .finally(() => {
@@ -111,6 +123,19 @@ export const useTopupRecovery = ({
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [source]);
+
+  useEffect(() => {
+    if (!isReminding) {
+      return;
+    }
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        runCheckRef.current?.(1);
+      }
+    }, REMINDER_CHECK_INTERVAL_MS);
+
+    return () => clearInterval(timer);
+  }, [isReminding]);
 
   // A dialog that sat on "processing" without the widget's success is closed
   // by the user: ask once more, the payment may have been credited meanwhile.

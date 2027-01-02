@@ -43,6 +43,7 @@ const setup = (
   }
   const onRecovered = vi.fn();
   const onUnconfirmed = vi.fn();
+  const onNothingToRemind = vi.fn();
   const run = () =>
     runTopupRecoveryCheck({
       attempts: overrides.attempts ?? 5,
@@ -53,9 +54,16 @@ const setup = (
       now: () => overrides.now ?? NOW,
       onRecovered,
       onUnconfirmed,
+      onNothingToRemind,
     });
 
-  return { checkStatus, onRecovered, onUnconfirmed, run };
+  return {
+    checkStatus,
+    onRecovered,
+    onUnconfirmed,
+    onNothingToRemind,
+    run,
+  };
 };
 
 describe("runTopupRecoveryCheck", () => {
@@ -191,14 +199,49 @@ describe("runTopupRecoveryCheck", () => {
     expect(getStoredTopup()).toEqual(ENTRY);
   });
 
-  it("does not report a payment whose last answer never came", async () => {
+  it("reports a payment answered earlier though the last attempt failed", async () => {
     const { onUnconfirmed, run } = setup([PENDING, UNREACHABLE], {
       attempts: 2,
     });
 
     await run();
 
+    expect(onUnconfirmed).toHaveBeenCalledOnce();
+  });
+
+  it("says neither for a server never reached, so a card stays", async () => {
+    const { onUnconfirmed, onNothingToRemind, run } = setup(
+      [UNREACHABLE, UNREACHABLE],
+      { attempts: 2 }
+    );
+
+    await run();
+
     expect(onUnconfirmed).not.toHaveBeenCalled();
+    expect(onNothingToRemind).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["cleared elsewhere", () => localStorage.removeItem("topup_intent_id")],
+    ["muted elsewhere", () => muteStoredTopupOf(ENTRY.intentId)],
+  ])("withdraws the reminder of a payment %s", async (_, change) => {
+    change();
+    const { onUnconfirmed, onNothingToRemind, run } = setup([PENDING], {
+      attempts: 1,
+    });
+
+    await run();
+
+    expect(onNothingToRemind).toHaveBeenCalled();
+    expect(onUnconfirmed).not.toHaveBeenCalled();
+  });
+
+  it("withdraws the reminder of an entry that expired while shown", async () => {
+    const { onNothingToRemind, run } = setup([PENDING], { now: LONG_AFTER });
+
+    await run();
+
+    expect(onNothingToRemind).toHaveBeenCalledOnce();
   });
 
   it("does not report a muted payment but still recovers it", async () => {
@@ -242,7 +285,9 @@ describe("runTopupRecoveryCheck", () => {
       ...ENTRY,
       intentId: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
     };
-    const { checkStatus, onUnconfirmed, run } = setup([], { attempts: 1 });
+    const { checkStatus, onUnconfirmed, onNothingToRemind, run } = setup([], {
+      attempts: 1,
+    });
     checkStatus.mockImplementationOnce(() => {
       storeTopup(newer);
       return Promise.resolve(PENDING);
@@ -251,6 +296,7 @@ describe("runTopupRecoveryCheck", () => {
     await run();
 
     expect(onUnconfirmed).not.toHaveBeenCalled();
+    expect(onNothingToRemind).toHaveBeenCalledOnce();
     expect(getStoredTopup()).toEqual(newer);
   });
 });

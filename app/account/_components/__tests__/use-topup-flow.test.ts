@@ -96,10 +96,17 @@ describe("useTopupFlow", () => {
       removeItem: (key: string) => entries.delete(key),
     };
     vi.stubGlobal("localStorage", storage);
-    vi.stubGlobal("window", {
-      localStorage: storage,
-      sessionStorage: storage,
-    });
+    vi.stubGlobal(
+      "window",
+      Object.assign(new EventTarget(), {
+        localStorage: storage,
+        sessionStorage: storage,
+      })
+    );
+    vi.stubGlobal(
+      "document",
+      Object.assign(new EventTarget(), { visibilityState: "visible" })
+    );
     vi.mocked(startPaymentIntent).mockResolvedValue({
       id: INTENT_ID,
       expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
@@ -247,37 +254,24 @@ describe("useTopupFlow", () => {
     }
   );
 
-  it.each<[string, () => void]>([
-    ["onSuccess", reportSuccess],
-    [
-      "onFail with a decline",
-      () =>
-        (widgetCallbacks().onFail as (value: string) => void)(
-          "Insufficient funds"
-        ),
-    ],
-    [
-      "onFail with a cancel",
-      () =>
-        (widgetCallbacks().onFail as (value: string) => void)(
-          WIDGET_CANCELLED_REASON
-        ),
-    ],
-    [
-      "onComplete",
-      () =>
-        (widgetCallbacks().onComplete as (value: object) => void)({
-          success: false,
-        }),
-    ],
-  ])("mutes the reminder on %s, also for an abandoned flow", async (_, say) => {
+  it("mutes the reminder on a success, also for an abandoned flow", async () => {
     const { result } = renderFlow();
     await result.current.submit();
     expect(entries.get(QUIET_KEY)).toBeUndefined();
 
     result.current.reset();
-    say();
+    reportSuccess();
 
     expect(entries.get(QUIET_KEY)).toBe(INTENT_ID);
+  });
+
+  it("mutes a cancelled widget only provisionally", async () => {
+    const { result } = renderFlow();
+    await result.current.submit();
+
+    cancelWidget();
+
+    expect(entries.get(QUIET_KEY)).toBeUndefined();
+    expect(entries.get(`${QUIET_KEY}_provisional`)).toBe(INTENT_ID);
   });
 });
