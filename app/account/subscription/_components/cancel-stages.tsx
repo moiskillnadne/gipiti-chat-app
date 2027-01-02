@@ -159,7 +159,10 @@ export function CancelSurveyStage({
           <h3 className={tu.title}>{t("surveyTitle")}</h3>
         </div>
       )}
-      <p className={styles.surveyNote}>{t("surveyNote")}</p>
+      {/* The note is pulled up to the heading; without one it would be cut. */}
+      <p className={`${styles.surveyNote} ${hasHeading ? "" : "mt-0!"}`}>
+        {t("surveyNote")}
+      </p>
 
       <div className={styles.opts}>
         {SURVEY_OPTIONS.map((option, index) => (

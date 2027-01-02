@@ -733,18 +733,32 @@ test.describe("Account subscription", () => {
       const release = await holdAnswer(page, DISCOUNT_PATH, {
         json: { outcome: "accepted", subscription: null },
       });
+      const sent: string[] = [];
+      page.on("request", (request) => {
+        const { pathname } = new URL(request.url());
+        if (pathname === DISCOUNT_PATH || pathname === CANCEL_PATH) {
+          sent.push(pathname);
+        }
+      });
       await openOffer(page, baseURL);
 
       await take(page).focus();
       await page.keyboard.press("Enter");
       const dialog = page.getByRole("dialog");
-      await expect(
-        dialog.getByRole("button", { name: "Включаем скидку…" })
-      ).toBeFocused();
+      const waiting = dialog.getByRole("button", { name: "Включаем скидку…" });
+      await expect(waiting).toBeFocused();
+      // The buttons can still be pressed while they wait: nothing more is sent.
+      await page.keyboard.press("Enter");
+      await dialog
+        .getByRole("button", { name: "Отменить подписку" })
+        // Playwright itself would wait for an `aria-disabled` button.
+        .click({ force: true });
+      await waiting.focus();
       await tabAround(page);
 
       release();
       await expect(dialog).toContainText("Так же будет");
+      expect(sent).toEqual([DISCOUNT_PATH]);
       expect(await hasFocusInDialog(page)).toBe(true);
       await tabAround(page);
     });
