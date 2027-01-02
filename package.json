@@ -146,7 +146,12 @@
       "picomatch@4": "^4.0.4",
       "rollup@4": "^4.59.0",
       "source-map-js@1": "^1.2.2",
-      "vite@7": "^7.3.8"
+      "vite@7": "^7.3.8",
+      "lodash-es@4": "^4.18.1",
+      "mdast-util-to-hast@13": "^13.2.1",
+      "svgo@3": "^3.3.5",
+      "trpc-cli>@trpc/server": "^11.8.0",
+      "ultracite>vitest": "$vitest"
     }
   }
 }
