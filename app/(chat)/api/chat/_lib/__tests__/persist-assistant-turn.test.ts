@@ -15,6 +15,7 @@ const {
   updateChatLastContextByIdMock: vi.fn(),
 }));
 
+vi.mock("server-only", () => ({}));
 vi.mock("@/server/modules/uploads/queue-unsaved-message-blobs", () => ({
   queueUnsavedMessageBlobs: vi.fn(),
 }));

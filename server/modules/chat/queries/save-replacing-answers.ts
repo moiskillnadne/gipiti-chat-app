@@ -1,6 +1,6 @@
 import { and, eq, gt, inArray, notInArray, sql } from "drizzle-orm";
 
-import { db } from "@/server/db/connection";
+import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { chat, type DBMessage, message, vote } from "@/server/db/schema";
 import {
   insertMessages,
@@ -21,20 +21,24 @@ export const saveReplacingAnswers = async ({
   questionId,
   messages,
   replacedIds,
+  prepareRows,
 }: {
   chatId: string;
   questionId: string;
   messages: DBMessage[];
   replacedIds: string[];
+  /** Runs first in the transaction and gives the rows to store. */
+  prepareRows?: (tx: DatabaseExecutor) => Promise<DBMessage[]>;
 }): Promise<void> => {
   await db.transaction(async (tx) => {
+    const rows = prepareRows ? await prepareRows(tx) : messages;
     // The same lock order as the other deletes of a chat's messages.
     await tx
       .select({ id: chat.id })
       .from(chat)
       .where(eq(chat.id, chatId))
       .for("update");
-    await insertMessages(messages, tx);
+    await insertMessages(rows, tx);
 
     // A subquery, so the time keeps every digit the database stores.
     const askedAt = tx

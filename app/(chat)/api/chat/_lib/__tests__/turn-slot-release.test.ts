@@ -30,6 +30,7 @@ const {
   saveDocumentMock: vi.fn(),
 }));
 
+vi.mock("server-only", () => ({}));
 vi.mock("@/server/modules/billing/can-get-email-bonus", () => ({
   canGetEmailBonus: vi.fn(async () => false),
 }));
