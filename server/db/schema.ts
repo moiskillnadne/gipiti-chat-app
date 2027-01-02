@@ -1252,6 +1252,10 @@ export const memory = pgTable(
       onDelete: "cascade",
     }),
     isEnabled: boolean("is_enabled").notNull().default(true),
+    // Search across past chats: read only on the account memory (no projectId).
+    isChatSearchEnabled: boolean("is_chat_search_enabled")
+      .notNull()
+      .default(true),
     // Set when the memory is enabled again or cleared: nothing older is read.
     readFrom: timestamp("read_from"),
     // Changes with every write of facts by the user, and with nothing else.
