@@ -227,11 +227,25 @@ describe("the hourly job of the retention discount", () => {
       const result = await reconcileDiscounts();
 
       // Assert
-      expect(result.failedCount).toBe(isKept ? 1 : 0);
+      expect(result.failedCount).toBe(0);
       expect((await readDiscount(userId)) !== undefined).toBe(isKept);
       expect(provider.updates).toHaveLength(updates);
     }
   );
+
+  it("counts a refusal of a pending discount with charges used", async () => {
+    // Arrange
+    const { userId } = await arrangePending();
+    await setDiscount(userId, { usedCharges: 1 });
+    provider.updateMode = "refuse";
+
+    // Act
+    const result = await reconcileDiscounts();
+
+    // Assert
+    expect(result.failedCount).toBe(1);
+    expect((await readDiscount(userId)).status).toBe("pending");
+  });
 
   it("stops a recurrent that charges for a cancelled subscription and keeps the discount", async () => {
     // Arrange

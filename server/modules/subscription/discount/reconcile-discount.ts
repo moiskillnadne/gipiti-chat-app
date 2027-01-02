@@ -174,7 +174,10 @@ const settlePending = async (live: LiveDiscount): Promise<void> => {
   const recurrent = await readRecurrent(externalSubscriptionId);
 
   if (!canStillCharge(recurrent)) {
-    await forget(live);
+    // With charges used the row is settled when the subscription closes.
+    if (discount.usedCharges === 0) {
+      await forget(live);
+    }
     return;
   }
   if (recurrent.Amount === live.discountedAmount) {

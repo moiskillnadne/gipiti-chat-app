@@ -89,18 +89,25 @@ const readOurRecurrents = async (
   };
 };
 
+const NOT_HELD_MESSAGE =
+  "Речь о деньгах: у пользователя есть автосписание, которого не держит ни одна живая подписка. Проверьте его в кабинете CloudPayments.";
+
+/** We cannot tell an unknown recurrent from one just paid for. */
+const UNKNOWN_MESSAGE =
+  "Речь о деньгах: проверьте автосписание в кабинете CloudPayments. Если пользователь только что оплатил, уведомление об оплате может быть ещё в пути, и тогда отключать ничего не нужно.";
+
 const alertStray = (
   userId: string,
   recurrentId: string,
-  title: string
+  title: string,
+  message: string = NOT_HELD_MESSAGE
 ): void => {
   console.error(`[Subscription:Discount] ${title}`, { userId, recurrentId });
   scheduleOpsAlert({
     key: "discount-stray-recurrent",
     dedupeId: recurrentId,
     title,
-    message:
-      "Речь о деньгах: у пользователя есть автосписание, которого не держит ни одна живая подписка. Проверьте его в кабинете CloudPayments.",
+    message,
     details: { userId, recurrentId },
   });
 };
@@ -129,11 +136,21 @@ export const stopStrayRecurrents = async (userId: string): Promise<void> => {
     if (held.has(recurrent.Id)) {
       continue;
     }
-    if (!known.has(recurrent.Id) || isJustCharged(recurrent)) {
+    if (!known.has(recurrent.Id)) {
       alertStray(
         userId,
         recurrent.Id,
-        "Лишнее автосписание: проверьте и отключите вручную"
+        "Автосписание, которого нет в наших записях: проверьте",
+        UNKNOWN_MESSAGE
+      );
+      continue;
+    }
+    if (isJustCharged(recurrent)) {
+      alertStray(
+        userId,
+        recurrent.Id,
+        "Лишнее автосписание с недавним списанием: проверьте",
+        UNKNOWN_MESSAGE
       );
       continue;
     }
