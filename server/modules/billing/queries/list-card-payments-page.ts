@@ -75,6 +75,7 @@ export const buildCardPaymentPageQuery = (
       currencyCode: transaction.currencyCode,
       amount: transaction.amount,
       subscriptionBalanceAfter: transaction.subscriptionBalanceAfter,
+      metadata: transaction.metadata,
       createdAt: transaction.createdAt,
       createdAtText: createdAtText(transaction.createdAt),
     })

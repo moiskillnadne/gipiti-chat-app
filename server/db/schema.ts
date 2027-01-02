@@ -799,6 +799,8 @@ export const paymentIntent = pgTable(
       billingPeriod?: string;
       /** A charge recorded but not put on the balance: a refund debits nothing. */
       isNotCredited?: boolean;
+      /** What the charge put on the balance, when the card paid less. */
+      creditedMinor?: number;
       /** The pool reset `recurrent` made for this payment before `pay` did. */
       poolResetId?: string;
       clientIp?: string;
@@ -912,6 +914,10 @@ export const transaction = pgTable(
       shortfallAmount?: number;
       debtAmount?: number;
       repaidAmount?: number;
+      /** A pool reset: what the card paid, when it is not what was credited. */
+      chargedMinor?: number;
+      /** A discounted charge with none left: not counted. */
+      isBeyondDiscount?: boolean;
       inputTokens?: number;
       cacheReadTokens?: number;
       cacheWriteTokens?: number;
