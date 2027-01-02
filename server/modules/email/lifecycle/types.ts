@@ -1,10 +1,3 @@
-export type LifecycleEmailKind =
-  | "welcome"
-  | "models"
-  | "saving"
-  | "low_balance"
-  | "win_back";
-
 /** What every letter needs from its caller. */
 export type LetterContext = {
   /** The site's address, without a slash at the end. */

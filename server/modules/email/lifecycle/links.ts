@@ -1,9 +1,9 @@
-import type { LifecycleEmailKind } from "./types";
+import type { EmailKind } from "@/server/db/schema";
 
 type SiteUrlParams = {
   appUrl: string;
   path: string;
-  kind: LifecycleEmailKind;
+  kind: EmailKind;
   query?: Record<string, string>;
 };
 
@@ -67,7 +67,7 @@ export const CHAT_REQUESTS = {
 export const buildChatUrl = (
   appUrl: string,
   request: ChatRequest,
-  kind: LifecycleEmailKind
+  kind: EmailKind
 ): string =>
   buildSiteUrl({
     appUrl,
