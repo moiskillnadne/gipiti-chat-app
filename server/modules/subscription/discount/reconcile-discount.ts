@@ -4,17 +4,20 @@ import { minorToMajorUnits } from "@/lib/billing/money";
 import { db } from "@/server/db/connection";
 import {
   type SubscriptionDiscount,
+  subscriptionDiscount,
   type UserSubscription,
   userSubscription,
 } from "@/server/db/schema";
 import { getSubscription } from "@/server/integrations/cloudpayments/cloudpayments";
 import type { CloudPaymentsSubscription } from "@/server/integrations/cloudpayments/cloudpayments-types";
+import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { priceForCurrency } from "@/server/modules/billing/subscriptions";
 
 import { changeRecurrentAmount } from "./change-recurrent-amount";
-import { canStillCharge, stopRecurrent } from "./recurrent-charges";
+import { canStillCharge, isWanted, stopRecurrent } from "./recurrent-charges";
 import { stopStrayRecurrents } from "./stop-stray-recurrents";
+import { underUserLock } from "./under-user-lock";
 import {
   activatePendingDiscount,
   deletePendingDiscount,
@@ -67,16 +70,73 @@ const isHeldByAnotherLiveRow = async (
   return other !== undefined;
 };
 
-/** The subscription is closed or cancelled: its recurrent must not charge. */
-const ensureNotCharging = async (row: UserSubscription): Promise<void> => {
+/** The discount and its subscription as they are now. */
+const readCurrent = async ({
+  discount,
+}: UnfinishedDiscount): Promise<UnfinishedDiscount | undefined> =>
+  await underUserLock(discount.userId, async (tx) => {
+    const [current] = await tx
+      .select({ discount: subscriptionDiscount, row: userSubscription })
+      .from(subscriptionDiscount)
+      .innerJoin(
+        userSubscription,
+        eq(subscriptionDiscount.userSubscriptionId, userSubscription.id)
+      )
+      .where(eq(subscriptionDiscount.id, discount.id))
+      .limit(1);
+
+    return current;
+  });
+
+const readRowNow = async (
+  row: UserSubscription
+): Promise<UserSubscription | undefined> =>
+  await underUserLock(row.userId, async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(userSubscription)
+      .where(eq(userSubscription.id, row.id))
+      .limit(1);
+
+    return current;
+  });
+
+/**
+ * The subscription is closed or cancelled: its recurrent must not charge.
+ * False when the row turned out to want it after all.
+ */
+const ensureNotCharging = async (row: UserSubscription): Promise<boolean> => {
   const externalId = row.externalSubscriptionId;
   if (!externalId || (await isHeldByAnotherLiveRow(row, externalId))) {
-    return;
+    return true;
+  }
+  if (!canStillCharge(await readRecurrent(externalId))) {
+    return true;
+  }
+  // A resume may have kept this recurrent while it was being read.
+  if (isWanted(await readRowNow(row), externalId)) {
+    return false;
   }
 
-  if (canStillCharge(await readRecurrent(externalId))) {
-    await stopRecurrent(externalId);
+  await stopRecurrent(externalId);
+
+  if (isWanted(await readRowNow(row), externalId)) {
+    console.error("[Subscription:Discount] stopped a recurrent wanted again", {
+      userId: row.userId,
+      externalSubscriptionId: externalId,
+    });
+    scheduleOpsAlert({
+      key: "discount-stopped-wanted-recurrent",
+      dedupeId: externalId,
+      title: "Отключили автосписание возобновлённой подписки",
+      message:
+        "Речь о деньгах: подписку возобновили, пока мы отключали её автосписание. Проверьте его в кабинете CloudPayments.",
+      details: { userId: row.userId, recurrentId: externalId },
+    });
+    return false;
   }
+
+  return true;
 };
 
 const change = async (
@@ -90,10 +150,22 @@ const change = async (
     amountMinor,
   });
 
-/** An account that has had no discounted charge keeps its one discount. */
-const forget = async (discount: SubscriptionDiscount): Promise<void> => {
-  if (discount.usedCharges === 0) {
-    await deletePendingDiscount(discount);
+/**
+ * An account that has had no discounted charge keeps its one discount. Throws
+ * when the row stays, so that the run counts it.
+ */
+const forget = async ({
+  discount,
+  externalSubscriptionId,
+}: LiveDiscount): Promise<void> => {
+  const isForgotten =
+    discount.usedCharges === 0 &&
+    (await deletePendingDiscount(discount, externalSubscriptionId));
+
+  if (!isForgotten) {
+    throw new Error(
+      `Pending discount kept, ${discount.usedCharges} charges used`
+    );
   }
 };
 
@@ -102,7 +174,7 @@ const settlePending = async (live: LiveDiscount): Promise<void> => {
   const recurrent = await readRecurrent(externalSubscriptionId);
 
   if (!canStillCharge(recurrent)) {
-    await forget(discount);
+    await forget(live);
     return;
   }
   if (recurrent.Amount === live.discountedAmount) {
@@ -122,7 +194,7 @@ const settlePending = async (live: LiveDiscount): Promise<void> => {
   if (result === "refused") {
     const fresh = await readRecurrent(externalSubscriptionId);
     if (fresh.Amount === live.fullAmount) {
-      await forget(discount);
+      await forget(live);
       return;
     }
   }
@@ -188,16 +260,22 @@ const readLiveDiscount = async ({
  * something was left undone.
  */
 export const reconcileDiscount = async (
-  unfinished: UnfinishedDiscount,
+  listed: UnfinishedDiscount,
   now: Date
 ): Promise<void> => {
+  await stopStrayRecurrents(listed.discount.userId);
+
+  // The run is long and the list old: act on what is there now.
+  const unfinished = await readCurrent(listed);
+  if (!unfinished || unfinished.discount.status === "finished") {
+    return;
+  }
   const { discount, row } = unfinished;
 
-  await stopStrayRecurrents(discount.userId);
-
   if (row.status === "cancelled" || row.status === "expired") {
-    await ensureNotCharging(row);
-    await setDiscountStatus(discount, "finished");
+    if (await ensureNotCharging(row)) {
+      await setDiscountStatus(discount, "finished");
+    }
     return;
   }
   // The discount stays, also `pending`: a resume gives it.
