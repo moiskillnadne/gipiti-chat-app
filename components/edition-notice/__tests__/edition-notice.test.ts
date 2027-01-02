@@ -43,6 +43,7 @@ describe("the notice about a new edition", () => {
     expect(markup).toMatch(OFFER_LINK);
     expect(markup).toMatch(PRIVACY_LINK);
     expect(markup).toContain("действуют с 9 января 2027 г.");
+    expect(markup).toContain("о поиске по прошлым чатам — с 10 января.");
   });
 
   it("is not told again once closed", async () => {
