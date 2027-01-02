@@ -326,7 +326,7 @@ describe("taking an unsubscribe back by a link", () => {
 
   const REFUSED = { kind: "refused", reason: "no_recent_unsubscribe" };
 
-  it("works just after the unsubscribe, and once", async () => {
+  it("works just after the unsubscribe, and a repeat changes nothing", async () => {
     const userId = await seedAccount();
     await grant(userId);
 
@@ -335,7 +335,7 @@ describe("taking an unsubscribe back by a link", () => {
 
     expect(unsubscribed).toMatchObject({ canResubscribe: true });
     await expect(resubscribe(userId)).resolves.toMatchObject({ kind: "done" });
-    await expect(resubscribe(userId)).resolves.toEqual(REFUSED);
+    await expect(resubscribe(userId)).resolves.toMatchObject({ kind: "done" });
     const consents = await readConsents(userId);
     expect(consents.map((row) => row.isGranted)).toEqual([true, false, true]);
   });
@@ -375,5 +375,18 @@ describe("taking an unsubscribe back by a link", () => {
 
     await expect(resubscribe(userId)).resolves.toEqual(REFUSED);
     await expect(readConsents(userId)).resolves.toEqual([]);
+  });
+
+  it("is refused after a stop, also for a repeat", async () => {
+    const userId = await seedAccount();
+    await grant(userId);
+    await withdraw(userId);
+    await resubscribe(userId);
+    await stopEmails({ userId, reason: "bounce" });
+
+    await expect(resubscribe(userId)).resolves.toEqual({
+      kind: "refused",
+      reason: "email_preferences_unavailable",
+    });
   });
 });

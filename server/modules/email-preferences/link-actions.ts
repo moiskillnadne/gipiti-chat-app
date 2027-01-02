@@ -139,7 +139,8 @@ export const unsubscribeByLink = async (
 
 /**
  * "Вернуть советы", on the page that has just unsubscribed. Refused with
- * `no_recent_unsubscribe` unless a link unsubscribed within the last hour.
+ * `no_recent_unsubscribe` unless a link unsubscribed within the last hour or
+ * the account is subscribed already.
  */
 export const resubscribeByLink = async (
   token: string,
