@@ -3,11 +3,7 @@ import { emailConfig, resend } from "@/server/integrations/resend/client";
 import { maskEmail } from "@/server/modules/email/mask-email";
 import { setEmailVerificationCode } from "@/server/modules/users/queries/set-email-verification-code";
 import { hashToken } from "../auth/reset-token";
-import {
-  getEmailVerificationHtml,
-  getEmailVerificationSubject,
-  getEmailVerificationText,
-} from "./templates/email-verification";
+import { getEmailVerificationEmail } from "./templates/email-verification";
 
 type SendVerificationEmailParams = {
   email: string;
@@ -65,21 +61,15 @@ export async function sendVerificationEmail({
       expiresAt,
     });
 
-    const subject = getEmailVerificationSubject();
-
-    const html = getEmailVerificationHtml({
+    const { subject, html, text } = getEmailVerificationEmail({
       code,
-      email,
-    });
-
-    const text = getEmailVerificationText({
-      code,
-      email,
+      appUrl: emailConfig.appUrl,
     });
 
     // Send email via Resend
     const response = await resend.emails.send({
-      from: emailConfig.from,
+      from: `${emailConfig.appName} <${emailConfig.from}>`,
+      replyTo: emailConfig.supportEmail,
       to: email,
       subject,
       html,
