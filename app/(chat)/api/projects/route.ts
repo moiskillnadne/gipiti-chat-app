@@ -24,7 +24,7 @@ const createSchema = z.object({
 });
 
 const updateSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string().min(1).max(128).optional(),
   description: z.string().max(280).nullable().optional(),
   swatch: z.enum(SWATCH_VALUES).nullable().optional(),

@@ -24,7 +24,7 @@ export async function parseRequestBody(
     return { ok: true, body };
   } catch (error) {
     if (error instanceof z.ZodError) {
-      const textLengthError = error.errors.find(
+      const textLengthError = error.issues.find(
         (err) => err.path.includes("text") && err.code === "too_big"
       );
 

@@ -71,7 +71,7 @@ const parsePrice = (value: unknown): number | null => {
 };
 
 const tierSchema = z.object({
-  cost: z.unknown(),
+  cost: z.unknown().optional(),
   min: z.number().optional(),
 });
 

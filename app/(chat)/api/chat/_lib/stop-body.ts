@@ -7,8 +7,8 @@ import { z } from "zod";
  */
 export const stopBodySchema = z
   .object({
-    turnId: z.string().uuid().optional(),
-    messageId: z.string().uuid().optional(),
+    turnId: z.guid().optional(),
+    messageId: z.guid().optional(),
   })
   .refine((body) => body.turnId !== undefined || body.messageId !== undefined)
   .transform((body) => ({ turnId: (body.turnId ?? body.messageId) as string }));

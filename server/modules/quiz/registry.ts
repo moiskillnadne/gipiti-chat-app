@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ONBOARDING_QUIZ_BONUS_MAJOR_UNITS } from "@/lib/billing/constants";
-import { ONBOARDING_QUIZ_KEY } from "@/lib/quiz/types";
+import { ONBOARDING_QUIZ_KEY, type QuizAnswers } from "@/lib/quiz/types";
 import { boundedList } from "@/lib/validation/bounded-list";
 
 // Server-side definition of each reward quiz: how much it grants and how its
@@ -8,7 +8,7 @@ import { boundedList } from "@/lib/validation/bounded-list";
 // structure/i18n on the client.
 export type QuizDefinition = {
   bonusMajorUnits: number;
-  schema: z.ZodTypeAny;
+  schema: z.ZodType<QuizAnswers>;
 };
 
 // Several choices: at least one, and no more than there are options.
