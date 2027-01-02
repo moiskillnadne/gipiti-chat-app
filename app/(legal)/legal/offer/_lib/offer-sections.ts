@@ -20,7 +20,7 @@ export const OFFER_SECTIONS: OfferSection[] = [
   { id: "payment", parts: clauses(8) },
   { id: "subscription", parts: clauses(7) },
   { id: "api", parts: clauses(9) },
-  { id: "refund", parts: clauses(5) },
+  { id: "refund", parts: clauses(6) },
   { id: "rules", parts: clauses(4) },
   {
     id: "rights",
