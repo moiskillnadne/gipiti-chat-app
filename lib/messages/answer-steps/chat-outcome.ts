@@ -8,7 +8,9 @@ export type ChatSummary = {
   isProject: boolean;
   /** A search found chats, or a chat was read. */
   hasChats: boolean;
-  /** A search ran, and nothing was found or read in the whole answer. */
+  /** A search or a read ran to its end. */
+  hasRun: boolean;
+  /** Nothing was found or read in the whole answer, and nothing failed. */
   hasFoundNothing: boolean;
   /** A read was refused for the balance and no chat was read at all. */
   isReadUnpaid: boolean;
@@ -28,7 +30,11 @@ export const getChatSummary = (steps: readonly AnswerStep[]): ChatSummary => {
   return {
     isProject: chatSteps.some((step) => step.scope === "project"),
     hasChats,
-    hasFoundNothing: !hasChats && done.length > 0,
+    hasRun: done.length > 0,
+    hasFoundNothing:
+      !hasChats &&
+      done.length > 0 &&
+      !chatSteps.some((step) => step.status === "failed"),
     isReadUnpaid:
       !hasRead &&
       chatSteps.some(
@@ -37,13 +43,13 @@ export const getChatSummary = (steps: readonly AnswerStep[]): ChatSummary => {
   };
 };
 
-/** Why no look into past chats gave anything, if there was one. */
+/** Why no look into past chats ran, if there was one and none did. */
 export const getChatWarningKey = (
   steps: readonly AnswerStep[]
 ): AnswerStepsMessageKey | null => {
   const chatSteps = steps.filter(isChatStep);
-  const { isProject } = getChatSummary(chatSteps);
-  if (chatSteps.length === 0) {
+  const { isProject, hasRun } = getChatSummary(chatSteps);
+  if (chatSteps.length === 0 || hasRun) {
     return null;
   }
   if (chatSteps.every((step) => step.refusalReason === "disabled")) {

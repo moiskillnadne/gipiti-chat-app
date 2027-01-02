@@ -201,27 +201,29 @@ export const getAnswerOutcome = (
 
   const chats = getChatSummary(steps);
 
+  const searchedChats = (): Headline =>
+    normal(
+      chats.isProject ? "outcome.projectChatsSearched" : "outcome.chatsSearched"
+    );
+
   const getChatsHeadline = (): Headline | null => {
     if (chats.isReadUnpaid) {
       return warning("outcome.noBalanceForChat");
     }
-    return chats.hasChats
-      ? normal(
-          chats.isProject
-            ? "outcome.projectChatsSearched"
-            : "outcome.chatsSearched"
-        )
-      : null;
+    return chats.hasChats ? searchedChats() : null;
   };
 
-  const getNotFoundHeadline = (): Headline | null =>
-    chats.hasFoundNothing
-      ? normal(
-          chats.isProject
-            ? "outcome.projectChatsNotFound"
-            : "outcome.chatsNotFound"
-        )
-      : null;
+  /** A search that found nothing, unless a failure keeps that unknown. */
+  const getEmptySearchHeadline = (): Headline | null => {
+    if (chats.hasFoundNothing) {
+      return normal(
+        chats.isProject
+          ? "outcome.projectChatsNotFound"
+          : "outcome.chatsNotFound"
+      );
+    }
+    return chats.hasRun ? searchedChats() : null;
+  };
 
   const getChatWarning = (): Headline | null => {
     const key = getChatWarningKey(steps);
@@ -231,7 +233,7 @@ export const getAnswerOutcome = (
   const getHeadline = (): Headline => {
     if (hasSearched) {
       // A refused read is then said by the second line.
-      if ((chats.hasChats && !chats.isReadUnpaid) || chats.hasFoundNothing) {
+      if ((chats.hasRun && !chats.isReadUnpaid) || chats.hasFoundNothing) {
         return getCombinedHeadline(chats, sites.length);
       }
       return sites.length > 0
@@ -241,9 +243,9 @@ export const getAnswerOutcome = (
     const headline =
       getChatsHeadline() ??
       getSearchWarning(searches, countPages(done) > 0) ??
-      getDoneHeadline(done) ??
-      getNotFoundHeadline() ??
       getChatWarning() ??
+      getDoneHeadline(done) ??
+      getEmptySearchHeadline() ??
       getMissedHeadline(steps);
     if (headline) {
       return headline;
@@ -261,14 +263,22 @@ export const getAnswerOutcome = (
   const hasBalanceRefusal = steps.some(
     (step) => step.refusalReason === "balance"
   );
+
+  /** What the headline about the internet leaves unsaid. */
+  const getSecondLine = (): AnswerStepsMessage | null => {
+    const chatKey = hasSearched ? getChatWarningKey(steps) : null;
+    if (chatKey) {
+      return { key: chatKey };
+    }
+    return hasBalanceRefusal && !BALANCE_KEYS.has(headline.message.key)
+      ? { key: "outcome.noBalanceForSome" }
+      : null;
+  };
   const [first] = steps;
 
   return {
     ...headline,
-    warning:
-      hasBalanceRefusal && !BALANCE_KEYS.has(headline.message.key)
-        ? { key: "outcome.noBalanceForSome" }
-        : null,
+    warning: getSecondLine(),
     hasDetails: !(
       steps.length === 1 &&
       first.kind === "calculation" &&

@@ -58,6 +58,10 @@ describe("the list of read chats", () => {
     expect(markup).not.toContain("href=");
   });
 
+  it("names a chat without a title", () => {
+    expect(render([read("a", { title: "" })])).toContain("Чат без названия");
+  });
+
   it("names the project's chats", () => {
     expect(render([read("a", { scope: "project" })])).toContain(
       "Из чатов этого проекта"

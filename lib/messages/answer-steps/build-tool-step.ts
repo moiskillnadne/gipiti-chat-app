@@ -159,16 +159,16 @@ export const buildToolStep = ({
     isActive,
   });
   const base = { key: `tool-${callId ?? index}`, status, refusalReason };
+  // A result that is not an object holds nothing that was found.
+  const isBroken =
+    status === "done" && (typeof rawOutput !== "object" || rawOutput === null);
+  const lookupStatus: AnswerStepStatus = isBroken ? "failed" : status;
 
   switch (part.type) {
-    case "tool-webSearch": {
-      // A result that is not an object holds nothing that was found.
-      const isBroken =
-        status === "done" &&
-        (typeof rawOutput !== "object" || rawOutput === null);
+    case "tool-webSearch":
       return {
         ...base,
-        status: isBroken ? "failed" : status,
+        status: lookupStatus,
         kind: "search",
         query: readText(input.query),
         isFirstSearch,
@@ -177,7 +177,6 @@ export const buildToolStep = ({
             ? toSites(readList(output.results).map((r) => toRecord(r).url))
             : [],
       };
-    }
     case "tool-extractUrl":
       return buildPageStep({
         base,
@@ -200,6 +199,7 @@ export const buildToolStep = ({
     case "tool-searchChats":
       return {
         ...base,
+        status: lookupStatus,
         kind: "chatSearch",
         query: readText(input.query),
         scope: readChatScope(output.scope) ?? chatScope,
@@ -210,6 +210,7 @@ export const buildToolStep = ({
       const isDeleted = output.isDeleted === true;
       return {
         ...base,
+        status: lookupStatus,
         kind: "chatRead",
         scope: readChatScope(output.scope) ?? chatScope,
         chatId,

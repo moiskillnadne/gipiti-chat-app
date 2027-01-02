@@ -11,6 +11,7 @@ import { useMediaDownload } from "@/hooks/use-media-download";
 import { getModelById } from "@/lib/ai/models";
 import { downloadFromUrl } from "@/lib/download";
 import { useTranslations } from "@/lib/i18n/translate";
+import { canShowAnswerChats } from "@/lib/messages/answer-chats";
 import { groupToolRuns } from "@/lib/messages/group-tool-runs";
 import { isHiddenDocumentResult } from "@/lib/messages/hidden-document-result";
 import {
@@ -615,7 +616,12 @@ const PurePreviewMessage = ({
               </p>
             )}
 
-            {message.role === "assistant" && !isLoading && (
+            {canShowAnswerChats({
+              isAssistant: message.role === "assistant",
+              isLoading,
+              isBusy,
+              isNewestMessage,
+            }) && (
               <AnswerChatList
                 isAnimated={hasStreamedRef.current}
                 parts={message.parts}

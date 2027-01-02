@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { getAnswerChats } from "@/lib/messages/answer-chats";
+import {
+  canShowAnswerChats,
+  getAnswerChats,
+} from "@/lib/messages/answer-chats";
 import { formatChatDate } from "@/lib/messages/format-chat-date";
 import { hasPrivateToolData } from "@/lib/messages/integration-data";
 import type { ChatMessage } from "@/lib/types";
@@ -84,6 +87,29 @@ describe("the past chats an answer read", () => {
     const messages = [{ parts: [read(page("a", "A"))] }] as ChatMessage[];
 
     expect(hasPrivateToolData(messages)).toBe(true);
+  });
+});
+
+describe("where the list of chats is shown", () => {
+  const place = {
+    isAssistant: true,
+    isLoading: false,
+    isBusy: false,
+    isNewestMessage: true,
+  };
+
+  it.each([
+    ["a finished answer", {}, true],
+    ["an answer being written", { isLoading: true }, false],
+    ["a half-written answer being recovered", { isBusy: true }, false],
+    [
+      "history during a recovery",
+      { isBusy: true, isNewestMessage: false },
+      true,
+    ],
+    ["a message of the user", { isAssistant: false }, false],
+  ])("%s", (_name, change, expected) => {
+    expect(canShowAnswerChats({ ...place, ...change })).toBe(expected);
   });
 });
 

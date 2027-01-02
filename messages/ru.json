@@ -927,7 +927,7 @@
         "chatRead": "Прочитал чат «{title}»",
         "chatReadNoName": "Прочитал прошлый чат",
         "projectChatReadNoName": "Прочитал чат проекта",
-        "chatReadDeleted": "Прочитал чат, который потом удалён",
+        "chatReadDeleted": "Прочитал чат, его потом удалили",
         "chatReadFailed": "Не удалось прочитать чат «{title}»",
         "chatReadFailedNoName": "Не удалось прочитать чат",
         "chatReadNoBalance": "Пропустил чат «{title}»: не хватает баланса",
@@ -1043,7 +1043,8 @@
       "many": "Из прошлых чатов",
       "project": "Из чатов этого проекта",
       "more": "Ещё {count, plural, one {# чат} few {# чата} many {# чатов} other {# чата}}",
-      "deleted": "Удалённый чат"
+      "deleted": "Удалённый чат",
+      "untitled": "Чат без названия"
     }
   },
   "metadata": {

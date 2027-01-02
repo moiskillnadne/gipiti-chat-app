@@ -35,7 +35,7 @@ function ChatRow({ chat, now }: { chat: AnswerChat; now: Date }) {
       <Icon aria-hidden="true" className="size-[18px] flex-none text-ink-2" />
       <span className="min-w-0 flex-1 md:flex md:items-baseline md:gap-3">
         <span className="line-clamp-2 text-[15px] leading-5 [overflow-wrap:anywhere] md:line-clamp-1 md:flex-1">
-          {chat.isDeleted ? t("deleted") : chat.title}
+          {chat.isDeleted ? t("deleted") : (chat.title ?? t("untitled"))}
         </span>
         {date && (
           <span className="block text-[13px] text-ink-3 leading-[18px] md:flex-none">

@@ -45,3 +45,23 @@ export const getAnswerChats = (parts: ChatMessage["parts"]): AnswerChats => {
 
   return { chats: [...chats.values()], scope };
 };
+
+type AnswerChatsPlace = {
+  isAssistant: boolean;
+  isLoading: boolean;
+  /** A turn is being recovered. */
+  isBusy: boolean;
+  isNewestMessage: boolean;
+};
+
+/**
+ * Only under a finished answer. While a lost turn is recovered its message does
+ * not load, yet is half written.
+ */
+export const canShowAnswerChats = ({
+  isAssistant,
+  isLoading,
+  isBusy,
+  isNewestMessage,
+}: AnswerChatsPlace): boolean =>
+  isAssistant && !isLoading && !(isBusy && isNewestMessage);

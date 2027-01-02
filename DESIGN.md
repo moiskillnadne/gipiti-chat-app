@@ -164,7 +164,7 @@ The home page has its own steps (`landing-v2/*.module.css`): h1 `clamp(35px,4.7v
 | Form in a sheet or a dialog | `projects/sheets/responsive-dialog.tsx` | the footer stays, the content scrolls |
 | Confirmation | `account/_components/confirm-dialog.tsx` | stays open while it works and if it fails |
 | Popover, dropdown | `composer/popover-class-name.ts`, `menu-row.tsx`; `ui/dropdown-menu.tsx` as in `projects/list/row-actions.tsx` | dropdown items are 44 px |
-| Switch | `ui/switch-track.tsx`; `memory/memory-switch.tsx` | the whole row or a 44 px button is the switch. See D5 |
+| Switch | `ui/switch-track.tsx`; `memory/memory-switch-row.tsx` | the whole row or a 44 px button is the switch. See D5 |
 | Segments, answers to choose | `ui/sliding-segments.tsx`, `spending/_components/source-filter.tsx`; `questions/question-option.tsx` | |
 | Notice | `account/_components/home-notice.tsx`, `past-due-block.tsx` | warn, neutral; danger with a button |
 | Toast | `components/toast.tsx`; `memory/undo-toast.tsx` for «Вернуть» | the first at the top, the second at the bottom |
@@ -280,7 +280,7 @@ changed by the decision: bring one in line when you redraw it, not in passing.
   is for what can be undone. Found today: ink for deleting a project or a file.
 - **D4. A confirmation on a phone** is a bottom sheet, with the buttons under the thumb; on a desktop a centred
   dialog. Found today: `ConfirmDialog` is a centred window on a phone too.
-- **D5. A switch that is on** has the citrus thumb, as in `memory/memory-switch.tsx`. Found today: a white thumb in the
+- **D5. A switch that is on** has the citrus thumb, as in `memory/memory-switch-row.tsx`. Found today: a white thumb in the
   composer.
 - **D6. The second part of the balance** is called «Пополнения и бонусы» everywhere. Found today: «Дополнительно» in
   the top-up, the cancellation and the quiz.

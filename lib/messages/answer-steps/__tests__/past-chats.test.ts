@@ -134,6 +134,65 @@ describe("the line after a look into past chats", () => {
   });
 });
 
+describe("past chats beside other steps", () => {
+  const sum = () =>
+    tool("calculator", { expression: "1+1" }, { expression: "1+1", result: 2 });
+
+  it.each([
+    ["disabled", "Поиск в прошлых чатах выключен"],
+    ["balance", "Не хватило баланса прочитать чат"],
+  ] as const)("keeps a %s refusal over a calculation", (reason, expected) => {
+    expect(line([refused("searchChats", reason), sum()])).toBe(expected);
+  });
+
+  it("keeps a failure over a calculation", () => {
+    expect(line([broken("searchChats"), sum()])).toBe(
+      "Не удалось поискать в прошлых чатах"
+    );
+  });
+
+  it.each([
+    [refused("searchChats", "disabled"), "Поиск в прошлых чатах выключен"],
+    [refused("searchChats", "balance"), "Не хватило баланса прочитать чат"],
+    [broken("searchChats"), "Не удалось поискать в прошлых чатах"],
+  ])("adds a second line to a web search", (chatPart, expected) => {
+    const outcome = getAnswerOutcome(
+      build([chatPart, search("law", ["a.ru"])])
+    );
+
+    expect(toText(outcome?.message)).toBe("Искал в интернете · 1 сайт");
+    expect(toText(outcome?.warning)).toBe(expected);
+    expect(outcome?.sites).toHaveLength(1);
+  });
+
+  it("does not say nothing was found after a failed read", () => {
+    expect(line([found([]), broken("readChat")])).toBe("Искал в прошлых чатах");
+  });
+
+  it.each(["searchChats", "readChat"])(
+    "takes a %s result that is no object as a failure",
+    (name) => {
+      const [step] = build([tool(name, { query: "a", chatId: "a" }, "text")]);
+
+      expect(step.status).toBe("failed");
+    }
+  );
+
+  it("keeps a found chat without a title", () => {
+    const untitled = tool(
+      "searchChats",
+      { query: "rent" },
+      { scope: "account", chats: [{ id: "a", title: "" }] }
+    );
+
+    const byStep = assignChats(build([untitled]));
+
+    expect([...byStep.values()][0].chats).toEqual([
+      { id: "a", title: null, lastMessageAt: null },
+    ]);
+  });
+});
+
 describe("the steps of a look into past chats", () => {
   it("takes the title of a running read from the search before it", () => {
     const steps = build([found(["a"]), tool("readChat", { chatId: "a" })], {

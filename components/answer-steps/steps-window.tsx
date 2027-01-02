@@ -12,6 +12,7 @@ import type { AnswerStep } from "@/lib/messages/answer-steps/types";
 import { cn } from "@/lib/utils";
 
 import type { AnswerState } from "./get-line-state";
+import { ChatLinkFollowContext } from "./step-chat-list";
 import type { StepsWindowState } from "./use-steps-window";
 import { WindowBody } from "./window-body";
 
@@ -73,7 +74,10 @@ export function StepsWindow({
             onButtonClick={() => onOpenChange(false)}
             title={t("window.title")}
           />
-          {body}
+          {/* The sheet covers the page a chat link leads to. */}
+          <ChatLinkFollowContext.Provider value={() => onOpenChange(false)}>
+            {body}
+          </ChatLinkFollowContext.Provider>
         </div>
       </BottomSheet>
     );

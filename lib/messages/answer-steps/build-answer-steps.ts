@@ -139,7 +139,9 @@ export const buildAnswerSteps = (
     }
     if (step.kind === "chatSearch") {
       for (const chat of step.chats) {
-        chatTitles.set(chat.id, chat.title);
+        if (chat.title) {
+          chatTitles.set(chat.id, chat.title);
+        }
       }
     }
     // A call id may repeat between the steps of a turn; the first keeps its key.

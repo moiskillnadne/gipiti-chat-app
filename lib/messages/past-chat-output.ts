@@ -6,7 +6,8 @@ export type { ChatSearchScope } from "@/server/modules/chat-search/types";
 
 export type PastChat = {
   id: string;
-  title: string;
+  /** Null for a chat without one. */
+  title: string | null;
   lastMessageAt: string | null;
 };
 
@@ -20,7 +21,7 @@ export const readFoundChats = (value: unknown): PastChat[] =>
     const id = readText(chat.id);
     const title = readText(chat.title);
 
-    return id && title
+    return id
       ? [{ id, title, lastMessageAt: readText(chat.lastMessageAt) }]
       : [];
   });
