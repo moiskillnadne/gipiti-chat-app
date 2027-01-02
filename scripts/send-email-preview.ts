@@ -13,12 +13,11 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 
 import { config } from "dotenv";
-
+import type { EmailKind } from "@/server/db/schema";
 import type { RenderedEmail } from "@/server/modules/email/layout/render-email";
 import { getLowBalanceEmail } from "@/server/modules/email/lifecycle/low-balance";
 import { getModelsEmail } from "@/server/modules/email/lifecycle/models";
 import { getSavingEmail } from "@/server/modules/email/lifecycle/saving";
-import type { LifecycleEmailKind } from "@/server/modules/email/lifecycle/types";
 import { getWelcomeEmail } from "@/server/modules/email/lifecycle/welcome";
 import { getWinBackEmail } from "@/server/modules/email/lifecycle/win-back";
 import { getEmailVerificationEmail } from "@/server/modules/email/templates/email-verification";
@@ -26,7 +25,7 @@ import { getEmailVerificationEmail } from "@/server/modules/email/templates/emai
 type Preview = {
   name: string;
   /** Null for the code letter, which is not one of the lifecycle letters. */
-  kind: LifecycleEmailKind | null;
+  kind: EmailKind | null;
   email: RenderedEmail;
 };
 
@@ -122,6 +121,7 @@ const isConfirmed = async (address: string): Promise<boolean> => {
 
 const sendPreviews = async (
   address: string,
+  appUrl: string,
   previews: Preview[]
 ): Promise<void> => {
   config({ path: ".env.local" });
@@ -157,7 +157,7 @@ const sendPreviews = async (
         : {
             ...common,
             kind,
-            oneClickUnsubscribeUrl: `${emailConfig.appUrl}/api/email/unsubscribe?token=preview`,
+            oneClickUnsubscribeUrl: `${appUrl}/api/email/unsubscribe?token=preview`,
           }
     );
     console.log(
@@ -197,7 +197,7 @@ const main = async (): Promise<void> => {
     return;
   }
 
-  await sendPreviews(values.to, previews);
+  await sendPreviews(values.to, values["app-url"], previews);
 };
 
 main().catch((error: unknown) => {
