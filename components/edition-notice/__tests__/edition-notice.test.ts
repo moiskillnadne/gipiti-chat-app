@@ -44,7 +44,7 @@ describe("the notice about a new edition", () => {
     expect(markup).toMatch(PRIVACY_LINK);
     expect(markup).toContain("Изменения оферты действуют с 9 января,");
     expect(markup).toContain(
-      "о поиске по чатам — с 10 января, пункты 6.7 и 8.6 — с 11 января 2027 г."
+      "о поиске по чатам — с 10 января, пункты 6.7 и 8.6 и изменения пунктов 5.7 и 6.3 — с 11 января 2027 г."
     );
   });
 
