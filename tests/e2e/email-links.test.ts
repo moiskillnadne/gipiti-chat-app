@@ -146,6 +146,21 @@ test.describe("the unsubscribe link", () => {
   });
 });
 
+test("does not offer to take back an old unsubscribe", async ({ page }) => {
+  const reader = await seedReader();
+  userId = reader.userId;
+
+  await page.goto(
+    `/email/open?token=${createLinkToken({ userId, purpose: "unsubscribe" })}`
+  );
+
+  await expect(heading(page, texts.unsubscribed.title)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: texts.unsubscribed.action })
+  ).toHaveCount(0);
+  await shoot(page, "unsubscribed-no-return");
+});
+
 test("the welcome letter's link subscribes only by the button", async ({
   page,
 }) => {

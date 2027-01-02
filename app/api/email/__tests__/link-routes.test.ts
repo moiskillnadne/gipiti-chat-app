@@ -10,6 +10,7 @@ import { GET as openGet } from "@/app/email/open/route";
 
 const actions = vi.hoisted(() => ({
   readLinkPurpose: vi.fn(),
+  readLink: vi.fn(),
   unsubscribeByLink: vi.fn(),
   resubscribeByLink: vi.fn(),
   subscribeByLink: vi.fn(),
@@ -176,6 +177,41 @@ describe("POST /api/email/link", () => {
     expect(response.status).toBe(403);
     expect(actions.unsubscribeByLink).not.toHaveBeenCalled();
   });
+
+  it("passes on whether the unsubscribe can be taken back", async () => {
+    actions.unsubscribeByLink.mockResolvedValue({
+      ...DONE,
+      canResubscribe: true,
+    });
+
+    const response = await linkPost(pagePost({ action: "unsubscribe" }));
+
+    await expect(response.json()).resolves.toMatchObject({
+      canResubscribe: true,
+    });
+  });
+
+  it.each([
+    [true, 200],
+    [false, 500],
+  ])(
+    "answers a late «Вернуть советы» by the state (subscribed: %s)",
+    async (isSubscribed, status) => {
+      actions.resubscribeByLink.mockResolvedValue({
+        kind: "refused",
+        reason: "no_recent_unsubscribe",
+      });
+      actions.readLink.mockResolvedValue({
+        maskedEmail: DONE.maskedEmail,
+        isSubscribed,
+        canResubscribe: false,
+      });
+
+      const response = await linkPost(pagePost({ action: "resubscribe" }));
+
+      expect(response.status).toBe(status);
+    }
+  );
 
   it("refuses an unknown action", async () => {
     const response = await linkPost(pagePost({ action: "delete" }));

@@ -15,8 +15,10 @@ import { hasSameOriginProof } from "@/server/api/_kit/guards/csrf";
 import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safely";
 import {
   type LinkActionResult,
+  readLink,
   resubscribeByLink,
   subscribeByLink,
+  type UnsubscribeResult,
   unsubscribeByLink,
 } from "@/server/modules/email-preferences/link-actions";
 
@@ -28,7 +30,10 @@ const STATUS_BY_KIND: Record<LinkActionResponse["kind"], number> = {
 
 const ACTION_RUNNERS: Record<
   LinkAction,
-  (token: string, textVersion: string) => Promise<LinkActionResult>
+  (
+    token: string,
+    textVersion: string
+  ) => Promise<LinkActionResult | UnsubscribeResult>
 > = {
   unsubscribe: (token) => unsubscribeByLink(token, "email_link"),
   resubscribe: resubscribeByLink,
@@ -41,6 +46,18 @@ const readField = (form: FormData | null, name: string): string => {
   return typeof value === "string" ? value : "";
 };
 
+/**
+ * «Вернуть советы» is refused once it has worked, as on a second press or in
+ * another tab. For the person that is no failure: they are subscribed.
+ */
+const readRestored = async (token: string): Promise<LinkActionResponse> => {
+  const view = await readLink({ token, purpose: "unsubscribe" });
+
+  return view?.isSubscribed
+    ? { kind: "done", maskedEmail: view.maskedEmail }
+    : { kind: "failed" };
+};
+
 const runAction = async (
   action: LinkAction,
   token: string,
@@ -49,7 +66,9 @@ const runAction = async (
   try {
     const result = await ACTION_RUNNERS[action](token, textVersion);
     if (result.kind === "refused") {
-      return { kind: "failed" };
+      return result.reason === "no_recent_unsubscribe"
+        ? await readRestored(token)
+        : { kind: "failed" };
     }
 
     return result;

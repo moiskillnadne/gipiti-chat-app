@@ -20,14 +20,17 @@ const CHAT_PATH = "/chat";
 export function UnsubscribeView({
   initialState,
   initialEmail,
+  initialCanResubscribe,
 }: {
   initialState: UnsubscribeState;
   /** Masked; empty when the server could not read it. */
   initialEmail: string;
+  initialCanResubscribe: boolean;
 }): ReactElement {
   const t = useTranslations("emailPreferences.page");
   const [state, setState] = useState(initialState);
   const [email, setEmail] = useState(initialEmail);
+  const [canResubscribe, setCanResubscribe] = useState(initialCanResubscribe);
   const [isSaving, setIsSaving] = useState(false);
   const [hasSaveFailed, setHasSaveFailed] = useState(false);
 
@@ -36,6 +39,7 @@ export function UnsubscribeView({
     const result = await postLinkAction("unsubscribe");
     if (result.kind === "done") {
       setEmail(result.maskedEmail);
+      setCanResubscribe(result.canResubscribe === true);
       setState("unsubscribed");
       return;
     }
@@ -86,16 +90,20 @@ export function UnsubscribeView({
             text={t("unsubscribed.text", { email })}
             title={t("unsubscribed.title")}
           >
-            <p className="mb-2 text-base text-ink-2">
-              {t("unsubscribed.question")}
-            </p>
-            <ConsentButton
-              hasFailed={hasSaveFailed}
-              isSaving={isSaving}
-              label={t("unsubscribed.action")}
-              onClick={resubscribe}
-              variant="white"
-            />
+            {canResubscribe && (
+              <div className="flex flex-col" data-js-only>
+                <p className="mb-2 text-base text-ink-2">
+                  {t("unsubscribed.question")}
+                </p>
+                <ConsentButton
+                  hasFailed={hasSaveFailed}
+                  isSaving={isSaving}
+                  label={t("unsubscribed.action")}
+                  onClick={resubscribe}
+                  variant="white"
+                />
+              </div>
+            )}
           </LinkCard>
         );
       case "resubscribed":

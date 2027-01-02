@@ -8,7 +8,8 @@ export const LINK_ACTIONS = [
 export type LinkAction = (typeof LINK_ACTIONS)[number];
 
 export type LinkActionResponse =
-  | { kind: "done"; maskedEmail: string }
+  /** `canResubscribe` comes with an unsubscribe: offer to take it back. */
+  | { kind: "done"; maskedEmail: string; canResubscribe?: boolean }
   /** The link does not work: no token, a wrong one, or no account behind it. */
   | { kind: "bad_link" }
   | { kind: "failed" };

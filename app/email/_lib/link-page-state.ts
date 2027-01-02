@@ -3,7 +3,7 @@
  * account's state. `"unreadable"`: the read failed, so the POST will tell.
  */
 export type LinkViewRead =
-  | { maskedEmail: string; isSubscribed: boolean }
+  | { maskedEmail: string; isSubscribed: boolean; canResubscribe: boolean }
   | "unreadable"
   | null;
 

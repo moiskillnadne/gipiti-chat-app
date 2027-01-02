@@ -43,7 +43,9 @@ export function LinkCard({
       <p className="mt-3 text-base text-ink-2 leading-[1.5] [overflow-wrap:anywhere]">
         {text}
       </p>
-      {children && <div className="mt-6 flex w-full flex-col">{children}</div>}
+      {Boolean(children) && (
+        <div className="mt-6 flex w-full flex-col">{children}</div>
+      )}
     </div>
   );
 }

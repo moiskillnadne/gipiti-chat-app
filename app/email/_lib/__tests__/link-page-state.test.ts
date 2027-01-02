@@ -5,7 +5,11 @@ import {
   getUnsubscribeState,
 } from "@/app/email/_lib/link-page-state";
 
-const SUBSCRIBED = { maskedEmail: "a•••@example.ru", isSubscribed: true };
+const SUBSCRIBED = {
+  maskedEmail: "a•••@example.ru",
+  isSubscribed: true,
+  canResubscribe: false,
+};
 const UNSUBSCRIBED = { ...SUBSCRIBED, isSubscribed: false };
 const FRESH = { isHandled: false, hasFailed: false };
 

@@ -43,6 +43,9 @@ const confirmAddress = async (page: Page): Promise<void> => {
   const reader = await seedReader({ isEmailVerified: false, hasState: false });
   userId = reader.userId;
   await signIn(page, reader.email);
+  // The dev server compiles the route on its first request, which can take
+  // longer than the success screen waits for the checkbox.
+  await page.request.get("/api/v1/me/email-preferences");
   await seedVerificationCode(userId);
   await page.goto("/subscription/verify-email");
   for (const [index, digit] of [...VERIFICATION_CODE].entries()) {
