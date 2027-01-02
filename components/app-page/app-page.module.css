@@ -375,8 +375,11 @@
   line-height: 1.5;
 }
 
+/* A line of its own, and broken inside only where the column is narrower than the name. */
 .noBreak {
-  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* Pictures of the system's windows, drawn roughly. */

@@ -103,7 +103,7 @@ const StepWindow = ({
   );
 };
 
-/** The file's name must not break at its hyphen. */
+/** The file's name breaks at its hyphen only when it does not fit on a line of its own. */
 const StepText = ({
   id,
   fileName,
