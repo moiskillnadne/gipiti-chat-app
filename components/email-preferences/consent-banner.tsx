@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, X } from "lucide-react";
-import type { ReactElement } from "react";
+import { type ReactElement, type Ref, useCallback, useRef } from "react";
 
 import { useTranslations } from "@/lib/i18n/translate";
 
@@ -10,7 +10,7 @@ import type { ConsentBannerControls } from "./use-consent-banner";
 
 const ACTION_CLASS =
   "inline-flex min-h-11 max-w-full items-center text-left font-medium text-[15px] text-ink underline decoration-rule-strong underline-offset-[3px] [overflow-wrap:anywhere] hover:decoration-ink aria-disabled:no-underline";
-const TITLE_CLASS = "font-medium text-[15px] leading-[1.45]";
+const TITLE_CLASS = "font-medium text-[15px] leading-[1.45] outline-none";
 const TEXT_CLASS = "mt-0.5 text-[13px] text-ink-2 leading-[1.45]";
 
 type ConsentBannerProps = Pick<
@@ -22,13 +22,18 @@ function Question({
   phase,
   email,
   accept,
-}: Omit<ConsentBannerProps, "close">): ReactElement {
+  titleRef,
+}: Omit<ConsentBannerProps, "close"> & {
+  titleRef: Ref<HTMLParagraphElement>;
+}): ReactElement {
   const t = useTranslations("emailPreferences.banner");
   const isSaving = phase === "saving";
 
   return (
     <>
-      <p className={`${TITLE_CLASS} text-ink`}>{t("title")}</p>
+      <p className={`${TITLE_CLASS} text-ink`} ref={titleRef} tabIndex={-1}>
+        {t("title")}
+      </p>
       <p className={TEXT_CLASS}>{t("description")}</p>
       <button
         aria-disabled={isSaving}
@@ -42,7 +47,13 @@ function Question({
   );
 }
 
-function Done({ email }: { email: string }): ReactElement {
+function Done({
+  email,
+  titleRef,
+}: {
+  email: string;
+  titleRef: Ref<HTMLSpanElement>;
+}): ReactElement {
   const t = useTranslations("emailPreferences.banner");
 
   return (
@@ -51,6 +62,8 @@ function Done({ email }: { email: string }): ReactElement {
       <span className="min-w-0">
         <span
           className={`${TITLE_CLASS} block text-ink [overflow-wrap:anywhere]`}
+          ref={titleRef}
+          tabIndex={-1}
         >
           {t("doneTitle", { email })}
         </span>
@@ -60,12 +73,23 @@ function Done({ email }: { email: string }): ReactElement {
   );
 }
 
-function Failed({ accept }: { accept: () => void }): ReactElement {
+function Failed({
+  accept,
+  titleRef,
+}: {
+  accept: () => void;
+  titleRef: Ref<HTMLParagraphElement>;
+}): ReactElement {
   const t = useTranslations("emailPreferences.banner");
 
   return (
     <>
-      <p className={`${TITLE_CLASS} text-danger-ink`} role="alert">
+      <p
+        className={`${TITLE_CLASS} text-danger-ink`}
+        ref={titleRef}
+        role="alert"
+        tabIndex={-1}
+      >
         {t("errorTitle")}
       </p>
       <p className={TEXT_CLASS}>{t("errorText")}</p>
@@ -88,11 +112,29 @@ export function ConsentBanner({
 }: ConsentBannerProps): ReactElement {
   const t = useTranslations("emailPreferences.banner");
   const view = phase === "saving" ? "question" : phase;
+  const bannerRef = useRef<HTMLDivElement>(null);
+  const hasPressedRef = useRef(false);
+
+  const press = (): void => {
+    hasPressedRef.current = true;
+    accept();
+  };
+  // The pressed button leaves with its text: the focus goes to the new title,
+  // which opens no keyboard, unless the person has moved on meanwhile.
+  const focusNewTitle = useCallback((title: HTMLElement | null): void => {
+    const focused = document.activeElement;
+    const isFocusFree =
+      focused === document.body || bannerRef.current?.contains(focused);
+    if (title && hasPressedRef.current && isFocusFree) {
+      title.focus();
+    }
+  }, []);
 
   return (
     <div
       className="flex items-start gap-1 rounded-t-[26px] border border-rule border-b-0 bg-paper-2 py-2 pr-1 pl-4 md:rounded-t-[20px]"
       data-testid="email-consent-banner"
+      ref={bannerRef}
     >
       <AnimatePresence initial={false} mode="wait">
         <motion.div
@@ -103,10 +145,17 @@ export function ConsentBanner({
           key={view}
         >
           {view === "question" && (
-            <Question accept={accept} email={email} phase={phase} />
+            <Question
+              accept={press}
+              email={email}
+              phase={phase}
+              titleRef={focusNewTitle}
+            />
           )}
-          {view === "done" && <Done email={email} />}
-          {view === "error" && <Failed accept={accept} />}
+          {view === "done" && <Done email={email} titleRef={focusNewTitle} />}
+          {view === "error" && (
+            <Failed accept={press} titleRef={focusNewTitle} />
+          )}
         </motion.div>
       </AnimatePresence>
       <button

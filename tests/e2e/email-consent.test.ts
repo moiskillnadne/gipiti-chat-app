@@ -135,6 +135,7 @@ test.describe("banner of a new chat", () => {
 
     await expect(question).toContainText("Будем присылать на");
     await expect(question).toContainText(banner.doneNote);
+    await expect(question.getByText("Будем присылать на")).toBeFocused();
     await shoot(page, "banner-done");
     expect(await readConsent(userId)).toEqual({
       isGranted: true,
@@ -152,10 +153,11 @@ test.describe("banner of a new chat", () => {
     await question.getByRole("button", { name: SUBSCRIBE_NAME }).click();
 
     await expect(question.getByRole("alert")).toHaveText(banner.errorTitle);
+    await expect(question.getByRole("alert")).toBeFocused();
     await shoot(page, "banner-error");
     await page.unroute(PREFERENCES_ROUTE);
     await question.getByRole("button", { name: banner.retry }).click();
-    await expect(question).toContainText("Будем присылать на");
+    await expect(question.getByText("Будем присылать на")).toBeFocused();
   });
 
   test("is closed for good", async ({ page }) => {

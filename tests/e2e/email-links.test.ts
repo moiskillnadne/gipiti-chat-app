@@ -81,6 +81,23 @@ test.describe("the unsubscribe link", () => {
     await expect(heading(page, texts.unsubscribed.title)).toBeVisible();
   });
 
+  test("keeps the focus on a button that failed", async ({ page }) => {
+    const token = await seedSubscriber();
+    await page.goto(`/email/open?token=${token}`);
+    const takeBack = page.getByRole("button", {
+      name: texts.unsubscribed.action,
+    });
+    await expect(takeBack).toBeVisible();
+    await page.route(LINK_ROUTE, (route) =>
+      route.fulfill({ status: 500, json: { kind: "failed" } })
+    );
+
+    await takeBack.click();
+
+    await expect(page.getByText(texts.saveFailed)).toBeVisible();
+    await expect(takeBack).toBeFocused();
+  });
+
   test("does not unsubscribe again on «Back»", async ({ page }) => {
     const token = await seedSubscriber();
     await page.goto(`/email/open?token=${token}`);

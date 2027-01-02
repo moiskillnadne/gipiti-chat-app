@@ -34,19 +34,18 @@ export function SubscribeView({
   const subscribe = async (): Promise<void> => {
     setIsSaving(true);
     setHasFailed(false);
-    setHasPressed(true);
     const result = await postLinkAction("subscribe", {
       fingerprint,
       textVersion: CONSENT_TEXT_VERSIONS.subscribe_page,
     });
     setIsSaving(false);
-    if (result.kind === "done") {
-      setState("subscribed");
-    } else if (result.kind === "bad_link") {
-      setState("bad_link");
-    } else {
+    if (result.kind === "failed") {
       setHasFailed(true);
+      return;
     }
+    // With the change of the card, never before: a failed press keeps focus.
+    setHasPressed(true);
+    setState(result.kind === "done" ? "subscribed" : "bad_link");
   };
 
   const renderState = (): ReactElement => {

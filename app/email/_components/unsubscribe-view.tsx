@@ -36,7 +36,10 @@ export function UnsubscribeView({
   const [isSaving, setIsSaving] = useState(false);
   const [hasSaveFailed, setHasSaveFailed] = useState(false);
 
-  /** Set by the first press: from then on a new state takes the focus. */
+  /**
+   * Set when a press changes the card, never before: the new title takes the
+   * focus, and a button that only failed keeps it.
+   */
   const [hasPressed, setHasPressed] = useState(false);
 
   const unsubscribe = useCallback(
@@ -74,19 +77,17 @@ export function UnsubscribeView({
   const resubscribe = async (): Promise<void> => {
     setIsSaving(true);
     setHasSaveFailed(false);
-    setHasPressed(true);
     const result = await postLinkAction("resubscribe", {
       fingerprint,
       textVersion: CONSENT_TEXT_VERSIONS.resubscribe,
     });
     setIsSaving(false);
-    if (result.kind === "done") {
-      setState("resubscribed");
-    } else if (result.kind === "bad_link") {
-      setState("bad_link");
-    } else {
+    if (result.kind === "failed") {
       setHasSaveFailed(true);
+      return;
     }
+    setHasPressed(true);
+    setState(result.kind === "done" ? "resubscribed" : "bad_link");
   };
 
   const renderState = (): ReactElement => {
