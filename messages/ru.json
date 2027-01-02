@@ -835,7 +835,13 @@
           "skipped": "Пропустил",
           "lookedAtService": "Обратился к",
           "lookingAtService": "Обращаюсь к",
-          "serviceFailed": "Не удалось обратиться к"
+          "serviceFailed": "Не удалось обратиться к",
+          "searchedChats": "Искал в прошлых чатах",
+          "searchingChats": "Ищу в прошлых чатах —",
+          "chatsSearchFailed": "Не удалось поискать в прошлых чатах:",
+          "readChat": "Прочитал чат",
+          "readingChat": "Читаю чат —",
+          "chatNotRead": "Чат не прочитан:"
         }
       }
     },
@@ -856,7 +862,14 @@
         "calculation": "Считаю…",
         "service": "Обращаюсь к сервису {service}",
         "serviceNoName": "Обращаюсь к сервису…",
-        "tool": "Использую инструмент «{tool}»"
+        "tool": "Использую инструмент «{tool}»",
+        "chatSearch": "Ищу в прошлых чатах: {query}",
+        "chatSearchNoQuery": "Ищу в прошлых чатах…",
+        "projectChatSearch": "Ищу в чатах проекта: {query}",
+        "projectChatSearchNoQuery": "Ищу в чатах проекта…",
+        "chatRead": "Читаю чат: {title}",
+        "chatReadNoName": "Читаю прошлый чат",
+        "projectChatReadNoName": "Читаю чат проекта"
       },
       "row": {
         "searched": "Искал «{query}»",
@@ -901,7 +914,29 @@
         "serviceUnfinishedNoName": "Не дождался ответа сервиса",
         "toolUsed": "Использовал инструмент «{tool}»",
         "toolFailed": "Не удалось использовать инструмент «{tool}»",
-        "toolUnfinished": "Не закончил работу с инструментом «{tool}»"
+        "toolUnfinished": "Не закончил работу с инструментом «{tool}»",
+        "chatSearched": "Искал в прошлых чатах: «{query}»",
+        "chatSearchedNoQuery": "Искал в прошлых чатах",
+        "chatSearchFailed": "Не удалось поискать в прошлых чатах",
+        "chatSearchOff": "Пропустил поиск в прошлых чатах: поиск выключен",
+        "chatSearchNoBalance": "Пропустил поиск в прошлых чатах: не хватает баланса",
+        "chatSearchUnfinished": "Не закончил поиск в прошлых чатах",
+        "projectChatSearched": "Искал в чатах проекта: «{query}»",
+        "projectChatSearchedNoQuery": "Искал в чатах проекта",
+        "projectChatSearchFailed": "Не удалось поискать в чатах проекта",
+        "projectChatSearchOff": "Пропустил поиск в чатах проекта: поиск выключен",
+        "projectChatSearchNoBalance": "Пропустил поиск в чатах проекта: не хватает баланса",
+        "projectChatSearchUnfinished": "Не закончил поиск в чатах проекта",
+        "chatRead": "Прочитал чат «{title}»",
+        "chatReadNoName": "Прочитал прошлый чат",
+        "projectChatReadNoName": "Прочитал чат проекта",
+        "chatReadDeleted": "Прочитал чат, его потом удалили",
+        "chatReadFailed": "Не удалось прочитать чат «{title}»",
+        "chatReadFailedNoName": "Не удалось прочитать чат",
+        "chatReadNoBalance": "Пропустил чат «{title}»: не хватает баланса",
+        "chatReadNoBalanceNoName": "Пропустил чат: не хватает баланса",
+        "chatReadUnfinished": "Не дочитал чат «{title}»",
+        "chatReadUnfinishedNoName": "Не дочитал чат"
       },
       "group": {
         "searches": "Искал {count, plural, one {# раз} few {# раза} many {# раз} other {# раза}}",
@@ -910,7 +945,10 @@
         "sameFile": "Читал файл «{name}» {count, plural, one {# раз} few {# раза} many {# раз} other {# раза}}",
         "calculations": "Посчитал {count, plural, one {# раз} few {# раза} many {# раз} other {# раза}}",
         "service": "Обращался к сервису {service} {count, plural, one {# раз} few {# раза} many {# раз} other {# раза}}",
-        "tool": "Использовал инструмент «{tool}» {count, plural, one {# раз} few {# раза} many {# раз} other {# раза}}"
+        "tool": "Использовал инструмент «{tool}» {count, plural, one {# раз} few {# раза} many {# раз} other {# раза}}",
+        "chats": "Прочитал {count, plural, one {# чат} few {# чата} many {# чатов} other {# чата}}",
+        "chatSearches": "Искал в прошлых чатах {count, plural, one {# раз} few {# раза} many {# раз} other {# раза}}",
+        "projectChatSearches": "Искал в чатах проекта {count, plural, one {# раз} few {# раза} many {# раз} other {# раза}}"
       },
       "outcome": {
         "searched": "Искал в интернете",
@@ -942,7 +980,20 @@
         "serviceFailed": "Не удалось обратиться к сервису",
         "toolFailed": "Не удалось использовать инструмент",
         "searchUnfinished": "Не закончил поиск",
-        "unfinished": "Не успел закончить"
+        "unfinished": "Не успел закончить",
+        "chatsSearched": "Искал в прошлых чатах",
+        "chatsAndWeb": "Искал в чатах и в интернете",
+        "chatsAndSites": "Искал в чатах и в интернете · {count, plural, one {# сайт} few {# сайта} many {# сайтов} other {# сайта}}",
+        "chatsNotFound": "В прошлых чатах ничего не нашёл",
+        "chatsOff": "Поиск в прошлых чатах выключен",
+        "chatsFailed": "Не удалось поискать в прошлых чатах",
+        "projectChatsSearched": "Искал в чатах проекта",
+        "projectChatsAndWeb": "Искал в чатах проекта и в интернете",
+        "projectChatsAndSites": "Искал в чатах проекта и в интернете · {count, plural, one {# сайт} few {# сайта} many {# сайтов} other {# сайта}}",
+        "projectChatsNotFound": "В чатах проекта ничего не нашёл",
+        "projectChatsOff": "Поиск в чатах проекта выключен",
+        "projectChatsFailed": "Не удалось поискать в чатах проекта",
+        "noBalanceForChat": "Не хватило баланса прочитать чат"
       },
       "window": {
         "title": "Ход ответа",
@@ -954,7 +1005,8 @@
         "moreSites": "Ещё {count, plural, one {# сайт} few {# сайта} many {# сайтов} other {# сайта}}",
         "sitesAbove": "Ещё {count, plural, one {# сайт} few {# сайта} many {# сайтов} other {# сайта}} уже есть выше",
         "showThought": "Показать всю мысль",
-        "collapseThought": "Свернуть мысль"
+        "collapseThought": "Свернуть мысль",
+        "chatsAbove": "Ещё {count, plural, one {# чат} few {# чата} many {# чатов} other {# чата}} уже есть выше"
       },
       "a11y": {
         "preparing": "Модель готовит ответ",
@@ -988,6 +1040,14 @@
       "internal": "Не удалось обработать запрос из-за ошибки на сервере. Попробуйте ещё раз через минуту.",
       "emptyAnswerFallback": "Ответ не был сформирован. Попробуйте отправить запрос ещё раз.",
       "imageReadyFallback": "Изображение создано."
+    },
+    "pastChats": {
+      "one": "Из прошлого чата",
+      "many": "Из прошлых чатов",
+      "project": "Из чатов этого проекта",
+      "more": "Ещё {count, plural, one {# чат} few {# чата} many {# чатов} other {# чата}}",
+      "deleted": "Удалённый чат",
+      "untitled": "Чат без названия"
     }
   },
   "metadata": {
@@ -1947,7 +2007,14 @@
     "clearConfirm": "Очистить",
     "loadFailed": "Не удалось загрузить память.",
     "retry": "Повторить",
-    "factsKept": "Факты, записанные в память проекта, останутся."
+    "factsKept": "Факты, записанные в память проекта, останутся.",
+    "chatSearchLabel": "Искать в прошлых чатах",
+    "chatSearchOn": "Когда вы вспоминаете прошлый разговор, модель находит его и учитывает в ответе.",
+    "chatSearchOff": "Модель видит только текущий чат. Записанное ниже по-прежнему учитывается.",
+    "chatSearchNote": "Сам поиск бесплатный. Найденный текст оплачивается как обычная часть запроса.",
+    "projectChatSearchLabel": "Поиск в чатах проекта",
+    "projectChatSearchOn": "Включён в общей памяти",
+    "projectChatSearchOff": "Выключен в общей памяти"
   },
   "promptLibrary": {
     "managePrompts": "Библиотека промптов",

@@ -69,6 +69,30 @@ export const getStepLiveText = (step: AnswerStep): AnswerStepsMessage => {
         : { key: "live.fileNoName" };
     case "calculation":
       return { key: "live.calculation" };
+    case "chatSearch": {
+      const isProject = step.scope === "project";
+      if (!step.query) {
+        return {
+          key: isProject
+            ? "live.projectChatSearchNoQuery"
+            : "live.chatSearchNoQuery",
+        };
+      }
+      return {
+        key: isProject ? "live.projectChatSearch" : "live.chatSearch",
+        values: { query: step.query },
+      };
+    }
+    case "chatRead":
+      if (step.title) {
+        return { key: "live.chatRead", values: { title: step.title } };
+      }
+      return {
+        key:
+          step.scope === "project"
+            ? "live.projectChatReadNoName"
+            : "live.chatReadNoName",
+      };
     case "service":
       return step.serviceName
         ? { key: "live.service", values: { service: step.serviceName } }
@@ -77,6 +101,10 @@ export const getStepLiveText = (step: AnswerStep): AnswerStepsMessage => {
       return { key: "live.tool", values: { tool: step.toolName } };
   }
 };
+
+const isInputPending = (step: AnswerStep): boolean =>
+  (step.kind === "chatSearch" || step.kind === "chatRead") &&
+  step.isInputPending;
 
 /**
  * The line while the model works: the latest active step, else "Думаю…". While
@@ -88,6 +116,11 @@ export const getLiveText = (
 ): AnswerStepsMessage => {
   const index = steps.findLastIndex((step) => step.status === "active");
   const activeStep = steps[index];
+  // Until the call says what it is about, the line says what it did without it:
+  // a call still running beside it, else what came before.
+  if (activeStep && isInputPending(activeStep)) {
+    return getLiveText(steps.slice(0, index));
+  }
   if (!activeStep) {
     const lastStep = steps.at(-1);
     return lastStep?.kind === "thought" && lastStep.isTitle

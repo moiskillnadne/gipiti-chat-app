@@ -212,6 +212,18 @@ describe("the search over a mixed set of chats", () => {
     expect(found.filter((id) => !topicIds.has(id))).toEqual([]);
   });
 
+  it("weighs the words of a topic above «делали»", async () => {
+    const { owner, ids: seeded } = await seedChats([
+      ...repeat(20, "сайт для кафе"),
+      "что вы делали на выходных",
+      ...repeat(40, "как ухаживать за фикусом"),
+    ]);
+
+    const found = await search(owner, "делали сайт для кафе");
+
+    expect(seeded.slice(0, 20)).toContain(found[0]);
+  });
+
   it.each([
     ["список", "списка"],
     ["ошибка", "ошибок"],

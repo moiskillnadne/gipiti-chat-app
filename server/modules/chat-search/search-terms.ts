@@ -64,7 +64,8 @@ const toSearchTerm = (word: string): SearchTerm => {
  * The words of a query, lower-cased, with «ё» as «е» (the texts are folded the
  * same way). A word keeps its inner punctuation, so a code or a number stays
  * whole, and a trailing «+» or «#» (C++, C#). A word of letters and hyphens
- * is also looked for by its parts («бизнес-план», written apart); a query of punctuation alone is one word as it is.
+ * is also looked for by its parts («бизнес-план», written apart); a query of
+ * punctuation alone is one word as it is.
  */
 export const toSearchTerms = (query: string): SearchTerm[] => {
   const text = query

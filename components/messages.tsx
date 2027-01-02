@@ -159,6 +159,11 @@ function PureMessages({
                 return (
                   <PreviewMessage
                     chatId={chatId}
+                    // A send that was taken back has no row: the older
+                    // answer it leaves last is whole.
+                    isAnswerLost={
+                      inlineError !== null && index === messages.length - 1
+                    }
                     isBusy={isReconnecting}
                     isLastAssistantMessage={index === lastAssistantMessageIndex}
                     isLoading={isLoading}

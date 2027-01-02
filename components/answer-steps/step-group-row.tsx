@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
 import { useTranslations } from "@/lib/i18n/translate";
+import type { StepChats } from "@/lib/messages/answer-steps/assign-chats";
 import type { StepSites } from "@/lib/messages/answer-steps/assign-sites";
 import type { StepGroup } from "@/lib/messages/answer-steps/group-steps";
 import { cn } from "@/lib/utils";
@@ -16,8 +17,10 @@ import { StepRow } from "./step-row";
 export function StepGroupRow({
   group,
   sites,
+  chats,
 }: {
   group: StepGroup;
+  chats: ReadonlyMap<string, StepChats>;
   sites: ReadonlyMap<string, StepSites>;
 }) {
   const t = useTranslations("chat.answerSteps");
@@ -40,7 +43,12 @@ export function StepGroupRow({
       {isExpanded && (
         <ol className="mt-4 flex flex-col">
           {group.steps.map((step) => (
-            <StepRow key={step.key} sites={sites.get(step.key)} step={step} />
+            <StepRow
+              chats={chats.get(step.key)}
+              key={step.key}
+              sites={sites.get(step.key)}
+              step={step}
+            />
           ))}
         </ol>
       )}

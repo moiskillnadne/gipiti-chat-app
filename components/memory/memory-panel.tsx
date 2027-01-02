@@ -14,6 +14,7 @@ import { useIsNarrow } from "@/components/projects/hooks/use-is-narrow";
 import { useTranslations } from "@/lib/i18n/translate";
 
 import { AddFactForm } from "./add-fact-form";
+import { ChatSearchRow } from "./chat-search-row";
 import { ClearMemoryDialog } from "./clear-memory-dialog";
 import { EmptyMemory } from "./empty-memory";
 import { InlineFactEditor, SheetFactEditor } from "./fact-editor";
@@ -65,6 +66,7 @@ export function MemoryPanel({
   // The fact as the editor was opened on it, kept if it leaves the memory.
   const [edited, setEdited] = useState<Edited | null>(null);
   const [isSwitching, setIsSwitching] = useState(false);
+  const [isSwitchingSearch, setIsSwitchingSearch] = useState(false);
   const [isClearOpen, setIsClearOpen] = useState(false);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const editedRef = useRef<string | null>(null);
@@ -133,6 +135,12 @@ export function MemoryPanel({
     setIsSwitching(false);
   };
 
+  const toggleSearch = async (isOn: boolean): Promise<void> => {
+    setIsSwitchingSearch(true);
+    await actions.setChatSearchEnabled(isOn);
+    setIsSwitchingSearch(false);
+  };
+
   const clear = async (): Promise<void> => {
     await actions.clear();
     setEdited(null);
@@ -144,31 +152,47 @@ export function MemoryPanel({
 
   return (
     <>
-      <SettingsGroup>
-        <MemorySwitch
-          isOn={memory.isEnabled}
-          isPending={isSwitching}
-          isProject={projectId !== null}
-          onChange={toggle}
-        />
-        {projectId === null && projectCount > 0 ? (
-          <SettingsRow
-            action={{ href: MEMORY_PROJECTS_HREF }}
-            icon={<Folder />}
-            label={t("projectsTitle")}
-            value={t("projectCount", { count: projectCount })}
+      {/* The note belongs to the card, closer to it than the next block. */}
+      <div className="flex flex-col gap-2">
+        <SettingsGroup>
+          <MemorySwitch
+            isOn={memory.isEnabled}
+            isPending={isSwitching}
+            isProject={projectId !== null}
+            onChange={toggle}
           />
+          {memory.isChatSearchEnabled === undefined ? null : (
+            <ChatSearchRow
+              isOn={memory.isChatSearchEnabled}
+              isPending={isSwitchingSearch}
+              isProject={projectId !== null}
+              onChange={toggleSearch}
+            />
+          )}
+          {projectId === null && projectCount > 0 ? (
+            <SettingsRow
+              action={{ href: MEMORY_PROJECTS_HREF }}
+              icon={<Folder />}
+              label={t("projectsTitle")}
+              value={t("projectCount", { count: projectCount })}
+            />
+          ) : null}
+          {projectId && accountFactCount > 0 ? (
+            <SettingsRow
+              action={{ href: getMemoryHref(null) }}
+              icon={<Brain />}
+              label={t("alsoAccount", {
+                facts: t("factCount", { count: accountFactCount }),
+              })}
+            />
+          ) : null}
+        </SettingsGroup>
+        {projectId === null && memory.isChatSearchEnabled !== undefined ? (
+          <p className="px-4 text-[13px] text-ink-3 leading-[1.45]">
+            {t("chatSearchNote")}
+          </p>
         ) : null}
-        {projectId && accountFactCount > 0 ? (
-          <SettingsRow
-            action={{ href: getMemoryHref(null) }}
-            icon={<Brain />}
-            label={t("alsoAccount", {
-              facts: t("factCount", { count: accountFactCount }),
-            })}
-          />
-        ) : null}
-      </SettingsGroup>
+      </div>
       <AddFactForm
         factCount={facts.length}
         limit={memory.limit}

@@ -3,6 +3,8 @@ import { getStepLiveText } from "./step-live-text";
 import type {
   AnswerStep,
   CalculationStep,
+  ChatReadStep,
+  ChatSearchStep,
   PageStep,
   SearchStep,
   ThoughtStep,
@@ -59,6 +61,59 @@ const getPageLabel = (
   return toLabel(keys[status], "domain", domain);
 };
 
+const getChatSearchLabel = (
+  { query, scope, refusalReason }: ChatSearchStep,
+  status: FinishedStatus
+): AnswerStepsMessage => {
+  const isProject = scope === "project";
+  if (status === "done") {
+    const keys: [AnswerStepsMessageKey, AnswerStepsMessageKey] = isProject
+      ? ["row.projectChatSearched", "row.projectChatSearchedNoQuery"]
+      : ["row.chatSearched", "row.chatSearchedNoQuery"];
+    return toLabel(keys, "query", query);
+  }
+  const keys: Record<Exclude<FinishedStatus, "done">, AnswerStepsMessageKey> = {
+    failed: isProject ? "row.projectChatSearchFailed" : "row.chatSearchFailed",
+    refused:
+      refusalReason === "disabled"
+        ? isProject
+          ? "row.projectChatSearchOff"
+          : "row.chatSearchOff"
+        : isProject
+          ? "row.projectChatSearchNoBalance"
+          : "row.chatSearchNoBalance",
+    unfinished: isProject
+      ? "row.projectChatSearchUnfinished"
+      : "row.chatSearchUnfinished",
+  };
+  return { key: keys[status] };
+};
+
+const getChatReadLabel = (
+  { title, scope, isDeleted, refusalReason }: ChatReadStep,
+  status: FinishedStatus
+): AnswerStepsMessage => {
+  if (refusalReason === "disabled" && status === "refused") {
+    return {
+      key:
+        scope === "project" ? "row.projectChatSearchOff" : "row.chatSearchOff",
+    };
+  }
+  if (isDeleted) {
+    return { key: "row.chatReadDeleted" };
+  }
+  const keys: LabelKeys = {
+    done: [
+      "row.chatRead",
+      scope === "project" ? "row.projectChatReadNoName" : "row.chatReadNoName",
+    ],
+    failed: ["row.chatReadFailed", "row.chatReadFailedNoName"],
+    refused: ["row.chatReadNoBalance", "row.chatReadNoBalanceNoName"],
+    unfinished: ["row.chatReadUnfinished", "row.chatReadUnfinishedNoName"],
+  };
+  return toLabel(keys[status], "title", title);
+};
+
 const getCalculationLabel = (
   { expression, result }: CalculationStep,
   status: FinishedStatus
@@ -91,6 +146,10 @@ const getActionLabel = (
       return getPageLabel(step, status);
     case "calculation":
       return getCalculationLabel(step, status);
+    case "chatSearch":
+      return getChatSearchLabel(step, status);
+    case "chatRead":
+      return getChatReadLabel(step, status);
     case "file": {
       const keys: LabelKeys = {
         done: ["row.fileRead", "row.fileReadNoName"],

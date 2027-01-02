@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useContext, useMemo, useRef } from "react";
+
+import { ProjectContext } from "@/contexts/project-context";
 
 import { hasClaudeThoughtTitles } from "@/lib/ai/claude-thought-titles";
 import { getAnswerOutcome } from "@/lib/messages/answer-steps/answer-outcome";
@@ -43,10 +45,17 @@ export function AnswerSteps({
   isPlaceholder = false,
 }: AnswerStepsProps) {
   const areThoughtTitles = modelId ? hasClaudeThoughtTitles(modelId) : false;
+  // For a look into past chats that has no result to say it yet.
+  const isInProject = !!useContext(ProjectContext)?.currentProjectId;
+  const chatScope = isInProject ? "project" : "account";
   const steps = useMemo(
     () =>
-      buildAnswerSteps(runParts, { isStreaming: isLoading, areThoughtTitles }),
-    [runParts, isLoading, areThoughtTitles]
+      buildAnswerSteps(runParts, {
+        isStreaming: isLoading,
+        areThoughtTitles,
+        chatScope,
+      }),
+    [runParts, isLoading, areThoughtTitles, chatScope]
   );
   const outcome = useMemo(() => getAnswerOutcome(steps), [steps]);
   const activity = getLineActivity({ parts, runParts, isLoading });
