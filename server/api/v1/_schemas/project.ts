@@ -104,15 +104,22 @@ const descriptionField = z
   .refine(hasNoNul, NUL_MESSAGE)
   .nullable();
 const swatchField = z.enum(KNOWN_PROJECT_SWATCHES).nullable();
-const contextEntriesField = z
-  .array(
-    z
-      .string()
-      .min(1)
-      .max(MAX_CONTEXT_ENTRY_LENGTH)
-      .refine(hasNoNul, NUL_MESSAGE)
-  )
-  .max(MAX_CONTEXT_ENTRIES);
+// A longer list is refused without its elements being read.
+const contextEntriesField = z.preprocess(
+  (entries) =>
+    Array.isArray(entries) && entries.length > MAX_CONTEXT_ENTRIES
+      ? null
+      : entries,
+  z
+    .array(
+      z
+        .string()
+        .min(1)
+        .max(MAX_CONTEXT_ENTRY_LENGTH)
+        .refine(hasNoNul, NUL_MESSAGE)
+    )
+    .max(MAX_CONTEXT_ENTRIES)
+);
 const instructionsField = z
   .string()
   .max(MAX_INSTRUCTIONS_LENGTH)

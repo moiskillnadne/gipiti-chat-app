@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ONBOARDING_QUIZ_BONUS_MAJOR_UNITS } from "@/lib/billing/constants";
 import { ONBOARDING_QUIZ_KEY } from "@/lib/quiz/types";
+import { boundedList } from "@/lib/validation/bounded-list";
 
 // Server-side definition of each reward quiz: how much it grants and how its
 // answers are validated. Adding a future quiz = one more entry here plus its
@@ -10,13 +11,17 @@ export type QuizDefinition = {
   schema: z.ZodTypeAny;
 };
 
+// Several choices: at least one, and no more than there are options.
+const choices = <Value extends string>(options: [Value, ...Value[]]) =>
+  boundedList(z.enum(options), { minLength: 1, maxLength: options.length });
+
 const onboardingAnswersSchema = z
   .object({
     sphere: z.enum(["it", "marketing", "student", "other"]),
     sphere_other: z.string().trim().min(1).max(500).optional(),
-    purpose: z.array(z.enum(["work", "study", "personal", "explore"])).min(1),
-    create: z.array(z.enum(["text", "image", "code", "video"])).min(1),
-    models: z.array(z.enum(["gpt", "claude", "gemini", "grok", "none"])).min(1),
+    purpose: choices(["work", "study", "personal", "explore"]),
+    create: choices(["text", "image", "code", "video"]),
+    models: choices(["gpt", "claude", "gemini", "grok", "none"]),
     level: z.number().int().min(1).max(5),
     contacts: z.string().trim().min(1).max(500),
   })
