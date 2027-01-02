@@ -129,7 +129,7 @@ describe("checkStatusOnce", () => {
   it("returns a confirmed success with the new balance", async () => {
     mockedFetchStatus.mockResolvedValue(statusAnswer("succeeded", 7000));
 
-    await expect(checkStatusOnce("intent-1")).resolves.toEqual({
+    await expect(checkStatusOnce("intent-1", "account")).resolves.toEqual({
       kind: "succeeded",
       balanceTotalMinor: 7000,
     });
@@ -138,7 +138,7 @@ describe("checkStatusOnce", () => {
   it("reports a failed status as unconfirmed, never as a decline", async () => {
     mockedFetchStatus.mockResolvedValue(statusAnswer("failed"));
 
-    await expect(checkStatusOnce("intent-1")).resolves.toEqual({
+    await expect(checkStatusOnce("intent-1", "account")).resolves.toEqual({
       kind: "unconfirmed",
       cause: "timeout",
     });
@@ -147,7 +147,7 @@ describe("checkStatusOnce", () => {
   it("reports a still pending payment as a timeout", async () => {
     mockedFetchStatus.mockResolvedValue(statusAnswer("pending"));
 
-    await expect(checkStatusOnce("intent-1")).resolves.toEqual({
+    await expect(checkStatusOnce("intent-1", "account")).resolves.toEqual({
       kind: "unconfirmed",
       cause: "timeout",
     });
@@ -156,7 +156,7 @@ describe("checkStatusOnce", () => {
   it("reports a network error as an unreachable server", async () => {
     mockedFetchStatus.mockRejectedValue(new TypeError("offline"));
 
-    await expect(checkStatusOnce("intent-1")).resolves.toEqual({
+    await expect(checkStatusOnce("intent-1", "account")).resolves.toEqual({
       kind: "unconfirmed",
       cause: "unreachable",
     });
@@ -165,7 +165,7 @@ describe("checkStatusOnce", () => {
   it("reports an error answer as an unreachable server", async () => {
     mockedFetchStatus.mockRejectedValue(new ORPCError("TOO_MANY_REQUESTS"));
 
-    await expect(checkStatusOnce("intent-1")).resolves.toEqual({
+    await expect(checkStatusOnce("intent-1", "account")).resolves.toEqual({
       kind: "unconfirmed",
       cause: "unreachable",
     });

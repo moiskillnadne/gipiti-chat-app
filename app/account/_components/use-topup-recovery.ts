@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { PAYMENT_POLL_INTERVAL_MS } from "@/client/shared/api/payment-intent";
+import type { CheckoutSource } from "@/core/analytics/events";
 import { clientLog } from "@/lib/client-logger";
 import {
   type RecoveredTopup,
@@ -32,6 +33,8 @@ const logRecoveryFailure = (error: unknown): void => {
 };
 
 type RecoveryOptions = {
+  /** The screen a recovered payment is reported under. */
+  source: CheckoutSource;
   /** The dialog follows its own payment while open: no recovery then. */
   isDialogOpen: boolean;
   onRecovered: (recovered: RecoveredTopup) => void;
@@ -44,6 +47,7 @@ type RecoveryOptions = {
  * refreshes the page itself when the reported payment opens it.
  */
 export const useTopupRecovery = ({
+  source,
   isDialogOpen,
   onRecovered,
 }: RecoveryOptions): void => {
@@ -71,7 +75,8 @@ export const useTopupRecovery = ({
         attempts,
         signal: controller.signal,
         isDialogOpen: () => isDialogOpenRef.current,
-        checkStatus: checkStatusOnce,
+        checkStatus: (intentId, signal) =>
+          checkStatusOnce(intentId, source, signal),
         wait: waitForPoll,
         now: () => new Date(),
         onRecovered: (recovered) => onRecoveredRef.current(recovered),
@@ -97,7 +102,7 @@ export const useTopupRecovery = ({
       controller.abort();
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, []);
+  }, [source]);
 
   // A dialog that sat on "processing" without the widget's success is closed
   // by the user: ask once more, the payment may have been credited meanwhile.

@@ -130,6 +130,26 @@ describe("analytics event catalogue", () => {
     expect(clicked.success).toBe(true);
   });
 
+  it.each([
+    "checkout_started",
+    "checkout_widget_opened",
+    "checkout_abandoned",
+    "payment_failed",
+    "payment_unconfirmed",
+    "payment_succeeded",
+  ] as const)("%s accepts a known source and none at all", (name) => {
+    const schema = analyticsEventSchemas[name];
+    const sample = validSamples[name];
+
+    expect(schema.safeParse(sample).success).toBe(true);
+    for (const source of ["paywall", "purchase_page", "account"]) {
+      expect(schema.safeParse({ ...sample, source }).success).toBe(true);
+    }
+    expect(schema.safeParse({ ...sample, source: "elsewhere" }).success).toBe(
+      false
+    );
+  });
+
   it("has a valid sample for every event", () => {
     expect(Object.keys(validSamples).sort()).toEqual(
       [...ANALYTICS_EVENT_NAMES].sort()
