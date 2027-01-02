@@ -18,8 +18,15 @@ vi.mock("@/server/modules/subscription/discount/find-discount", () => ({
 vi.mock("@/server/modules/alerts/send-ops-alert", () => ({
   scheduleOpsAlert: vi.fn(),
 }));
+vi.mock("@/server/modules/subscription/discount/under-user-lock", () => ({
+  underUserLock: (
+    _userId: string,
+    work: (executor: unknown) => unknown
+  ): unknown => work({}),
+}));
 vi.mock("@/server/modules/subscription/discount/write-discount", () => ({
   activatePendingDiscount: vi.fn(),
+  bumpAttempt: vi.fn(async (discount: unknown) => discount),
   setDiscountStatus: vi.fn(),
 }));
 vi.mock("@/server/db/connection", () => ({

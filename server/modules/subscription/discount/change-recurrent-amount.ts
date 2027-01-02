@@ -17,6 +17,7 @@ import { getMinorUnits } from "@/server/modules/billing/currencies";
 import { stopProviderCharges } from "@/server/modules/subscription/stop-provider-charges";
 import { getUserById } from "@/server/modules/users/queries/get-by-id";
 
+import { isWanted } from "./recurrent-charges";
 import { underUserLock } from "./under-user-lock";
 
 const LOG_PREFIX = "[Subscription:Discount]";
@@ -40,17 +41,6 @@ export type ChangeRecurrentAmountInput = {
   externalSubscriptionId: string;
   amountMinor: number;
 };
-
-/** Whether the row still wants this recurrent to charge. */
-const isWanted = (
-  row: UserSubscription | undefined,
-  externalSubscriptionId: string
-): row is UserSubscription =>
-  row !== undefined &&
-  row.status !== "cancelled" &&
-  row.status !== "expired" &&
-  !row.cancelAtPeriodEnd &&
-  row.externalSubscriptionId === externalSubscriptionId;
 
 const readRow = async (
   userSubscriptionId: string

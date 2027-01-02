@@ -7,7 +7,12 @@ import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 
 import { changeRecurrentAmount } from "./change-recurrent-amount";
 import { findDiscountOfUser } from "./find-discount";
-import { activatePendingDiscount, setDiscountStatus } from "./write-discount";
+import { underUserLock } from "./under-user-lock";
+import {
+  activatePendingDiscount,
+  bumpAttempt,
+  setDiscountStatus,
+} from "./write-discount";
 
 export type ResumePrice = {
   /** What the resumed recurrent has to charge. */
@@ -75,6 +80,38 @@ const correctAmount = async ({
   }
 };
 
+const returnToFullPrice = async (
+  row: UserSubscription,
+  externalSubscriptionId: string,
+  fullPriceMinor: number
+): Promise<void> => {
+  const result = await changeRecurrentAmount({
+    userId: row.userId,
+    userSubscriptionId: row.id,
+    externalSubscriptionId,
+    amountMinor: fullPriceMinor,
+  });
+  if (result !== "applied") {
+    throw new Error(`Full amount not set without a discount: ${result}`);
+  }
+};
+
+/**
+ * Read the discount and, when the resume is going to use it, claim the row
+ * under the lock: an accept or the cron that read it earlier must not delete it
+ * while a recurrent with the discounted price is being made.
+ */
+const claimForResume = async (
+  row: UserSubscription
+): Promise<SubscriptionDiscount | null> =>
+  await underUserLock(row.userId, async (tx) => {
+    const discount = await findDiscountOfUser(row.userId, tx);
+
+    return discount && hasChargesLeft(discount, row.id)
+      ? await bumpAttempt(discount, new Date(), tx)
+      : discount;
+  });
+
 export const readResumePrice = async ({
   row,
   fullPriceMinor,
@@ -84,7 +121,7 @@ export const readResumePrice = async ({
   fullPriceMinor: number;
   minorUnits: number;
 }): Promise<ResumePrice> => {
-  const discount = await findDiscountOfUser(row.userId);
+  const discount = await claimForResume(row);
   const isDiscounted = hasChargesLeft(discount, row.id);
   const amountMinor =
     discount && isDiscounted ? discount.discountedPriceMinor : fullPriceMinor;
@@ -112,6 +149,10 @@ export const readResumePrice = async ({
           });
         } else if (isDiscounted) {
           await activatePendingDiscount(row.userId, discount.id);
+        }
+        // With no row, `check` and `pay` would decline the discounted charge.
+        if (isDiscounted && !(await findDiscountOfUser(row.userId))) {
+          await returnToFullPrice(row, externalSubscriptionId, fullPriceMinor);
         }
       } catch (error) {
         console.error("[Subscription:Discount] resume not settled", {

@@ -1,5 +1,17 @@
+import type { UserSubscription } from "@/server/db/schema";
 import type { CloudPaymentsSubscription } from "@/server/integrations/cloudpayments/cloudpayments-types";
 import { stopProviderCharges } from "@/server/modules/subscription/stop-provider-charges";
+
+/** Whether the row still wants this recurrent to charge. */
+export const isWanted = (
+  row: UserSubscription | undefined,
+  externalSubscriptionId: string
+): row is UserSubscription =>
+  row !== undefined &&
+  row.status !== "cancelled" &&
+  row.status !== "expired" &&
+  !row.cancelAtPeriodEnd &&
+  row.externalSubscriptionId === externalSubscriptionId;
 
 /** A `PastDue` recurrent retries the card, so it counts as charging too. */
 export const canStillCharge = ({

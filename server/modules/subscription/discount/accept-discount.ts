@@ -1,4 +1,3 @@
-import { eq } from "drizzle-orm";
 import {
   type SubscriptionDiscount,
   subscriptionDiscount,
@@ -12,6 +11,7 @@ import { readDiscountTerms } from "./read-discount-terms";
 import { underUserLock } from "./under-user-lock";
 import {
   activatePendingDiscount,
+  bumpAttempt,
   deletePendingDiscount,
 } from "./write-discount";
 
@@ -60,15 +60,7 @@ const claimDiscount = async (
     const { externalSubscriptionId } = terms.row;
 
     if (existing) {
-      // Strictly later than the attempt before, even within one millisecond.
-      const updatedAt = new Date(
-        Math.max(now.getTime(), existing.updatedAt.getTime() + 1)
-      );
-      const [bumped] = await tx
-        .update(subscriptionDiscount)
-        .set({ updatedAt })
-        .where(eq(subscriptionDiscount.id, existing.id))
-        .returning();
+      const bumped = await bumpAttempt(existing, now, tx);
 
       return { discount: bumped, externalSubscriptionId, isInserted: false };
     }
