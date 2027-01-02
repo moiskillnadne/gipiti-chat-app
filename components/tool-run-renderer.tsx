@@ -70,6 +70,12 @@ type StepDescriptor = {
     | "createdDocument"
     | "updatedDocument"
     | "requestedSuggestions"
+    | "searchedChats"
+    | "searchingChats"
+    | "chatsSearchFailed"
+    | "readChat"
+    | "readingChat"
+    | "chatNotRead"
     | "skipped";
   body: React.ReactNode;
   /**
@@ -334,6 +340,41 @@ const buildStep = ({
         body: (
           <>
             {fileName && <StepQuery>{fileName}</StepQuery>}
+            {refusedNote}
+          </>
+        ),
+      };
+    }
+    case "tool-searchChats": {
+      const query: string = toolPart.input?.query ?? "";
+      const ranVerbKey = isActive ? "searchingChats" : "searchedChats";
+      const failedVerbKey = hasFailed ? "chatsSearchFailed" : ranVerbKey;
+      return {
+        key,
+        kind: "searched",
+        isActive,
+        hasSources: 0,
+        verbKey: isRefused ? "skipped" : failedVerbKey,
+        body: (
+          <>
+            {query && <StepQuery>{query}</StepQuery>}
+            {refusedNote}
+          </>
+        ),
+      };
+    }
+    case "tool-readChat": {
+      const title: string = toolPart.output?.title ?? "";
+      const ranVerbKey = isActive ? "readingChat" : "readChat";
+      return {
+        key,
+        kind: "readFile",
+        isActive,
+        hasSources: 0,
+        verbKey: hasFailed ? "chatNotRead" : ranVerbKey,
+        body: (
+          <>
+            {title && <StepQuery>{title}</StepQuery>}
             {refusedNote}
           </>
         ),

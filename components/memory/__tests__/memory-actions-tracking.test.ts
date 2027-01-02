@@ -8,7 +8,8 @@ import { undoToast } from "@/components/memory/hooks/memory-stores";
 import { useMemoryActions } from "@/components/memory/hooks/use-memory-actions";
 
 // Every hook the actions call is mocked, so they run as a plain function.
-vi.mock("swr", () => ({ useSWRConfig: () => ({ mutate: vi.fn() }) }));
+const cacheWrites = vi.hoisted(() => vi.fn());
+vi.mock("swr", () => ({ useSWRConfig: () => ({ mutate: cacheWrites }) }));
 vi.mock("@/lib/i18n/translate", () => ({
   useTranslations: () => (key: string) => key,
 }));
@@ -180,5 +181,49 @@ describe("the analytics of memory actions", () => {
     await useMemoryActions(null, memory, vi.fn()).setEnabled(true);
 
     expect(track).not.toHaveBeenCalled();
+  });
+
+  it("writes the search setting for the account, also from a project", async () => {
+    await useMemoryActions("project-1", memory, vi.fn()).setChatSearchEnabled(
+      false
+    );
+
+    expect(api.memory.update).toHaveBeenCalledExactlyOnceWith({
+      query: {},
+      body: { isChatSearchEnabled: false },
+    });
+  });
+
+  it("reads the memory again only after the last of two switches", async () => {
+    vi.mocked(api.memory.update).mockResolvedValue(memory);
+    const onChanged = vi.fn();
+    const actions = useMemoryActions(null, memory, onChanged);
+
+    await Promise.all([
+      actions.setEnabled(false),
+      actions.setChatSearchEnabled(false),
+    ]);
+
+    expect(api.memory.update).toHaveBeenCalledTimes(2);
+    expect(onChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it("puts the search setting back after a failure, and only it", async () => {
+    vi.mocked(api.memory.update).mockRejectedValue(new TypeError("offline"));
+
+    await useMemoryActions(null, memory, vi.fn()).setChatSearchEnabled(false);
+
+    const shown = cacheWrites.mock.calls.reduce<MemoryDto>(
+      (current, [, change]) =>
+        typeof change === "function" ? change(current) : current,
+      { ...memory, isEnabled: false, isChatSearchEnabled: true }
+    );
+    expect(shown.isChatSearchEnabled).toBe(true);
+    expect(shown.isEnabled).toBe(false);
+    expect(
+      cacheWrites.mock.calls.filter(
+        ([, change]) => typeof change === "function"
+      )
+    ).toHaveLength(2);
   });
 });

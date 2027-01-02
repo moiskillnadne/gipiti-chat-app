@@ -1,3 +1,11 @@
+import type { SubscriptionDto } from "@/client/shared/api/types";
+
+/** The discount the window may offer, and what its texts are written with. */
+export type CancelOffer = NonNullable<SubscriptionDto["discountOffer"]> & {
+  billingPeriod: string;
+  minorUnits: number;
+};
+
 /** Server-formatted strings handed to the cancel flow dialog. */
 export type CancelDialogData = {
   /** Full period-end date, e.g. "1 июня 2026 г." */
@@ -16,13 +24,19 @@ export type CancelDialogData = {
   isPeriodOver: boolean;
   /** An `active` subscription whose period ended with no renewal. */
   isRenewalOverdue: boolean;
+  /** What a cancel during a discount keeps; null without one. */
+  discountText: string | null;
+  /** With an offer the window has two cards; without one it is as ever. */
+  offer: CancelOffer | null;
 };
 
 /** Server-formatted strings handed to the resume dialog. */
 export type ResumeDialogData = {
+  /** The discount a resume keeps; null without one. */
+  discountText: string | null;
   /** Full period-end date — the next charge date after resuming. */
   dateFull: string;
-  /** Formatted plan price, e.g. "1 999 ₽". */
+  /** What the next charge will be, e.g. "1 999 ₽". */
   priceText: string;
   cardMask: string | null;
 };

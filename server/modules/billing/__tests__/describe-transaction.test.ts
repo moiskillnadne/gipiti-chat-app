@@ -96,3 +96,20 @@ describe("describeTransaction", () => {
     ).toEqual(NOTHING);
   });
 });
+
+describe("describeTransaction of a discounted renewal", () => {
+  it("reads what the card paid, not what was credited", () => {
+    // Act
+    const facts = describeTransaction(
+      row({
+        amount: 99_900,
+        subscriptionBalanceAfter: 99_900,
+        metadata: { chargedMinor: 69_900 },
+        isCardCharge: true,
+      })
+    );
+
+    // Assert
+    expect(facts.chargedMinor).toBe(69_900);
+  });
+});

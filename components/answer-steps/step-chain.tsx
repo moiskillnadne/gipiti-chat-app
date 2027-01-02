@@ -4,6 +4,7 @@ import { AnimatePresence } from "framer-motion";
 import { useMemo } from "react";
 
 import { useTranslations } from "@/lib/i18n/translate";
+import { assignChats } from "@/lib/messages/answer-steps/assign-chats";
 import { assignSites } from "@/lib/messages/answer-steps/assign-sites";
 import { groupSteps } from "@/lib/messages/answer-steps/group-steps";
 import { THINKING_MESSAGE } from "@/lib/messages/answer-steps/step-live-text";
@@ -24,6 +25,7 @@ export function StepChain({
   const t = useTranslations("chat.answerSteps");
   const items = useMemo(() => groupSteps(steps), [steps]);
   const { byStep } = useMemo(() => assignSites(steps), [steps]);
+  const chatsByStep = useMemo(() => assignChats(steps), [steps]);
   // Between two steps the model thinks: the window says so where it happens.
   const isBetweenSteps =
     isWorking && !steps.some((step) => step.status === "active");
@@ -34,9 +36,15 @@ export function StepChain({
       <AnimatePresence initial={false}>
         {items.map((item) =>
           item.type === "group" ? (
-            <StepGroupRow group={item} key={item.key} sites={byStep} />
+            <StepGroupRow
+              chats={chatsByStep}
+              group={item}
+              key={item.key}
+              sites={byStep}
+            />
           ) : (
             <StepRow
+              chats={chatsByStep.get(item.step.key)}
               key={item.step.key}
               sites={byStep.get(item.step.key)}
               step={item.step}

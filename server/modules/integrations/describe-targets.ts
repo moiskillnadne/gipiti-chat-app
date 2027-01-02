@@ -53,7 +53,7 @@ const entitySchema = z.object({
   id: z.string(),
   // Some entities have a `type` of their own; `entityName` is then the kind.
   entityName: z.string().nullish(),
-  type: z.unknown(),
+  type: z.unknown().optional(),
   identifier: z.string().nullish(),
   title: z.string().nullish(),
   name: z.string().nullish(),

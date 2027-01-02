@@ -23,16 +23,25 @@ export type CardPayment = {
  * What the card was charged for a card-payment transaction row.
  *
  * For subscription rows `Transaction.amount` is the pool-reset delta
- * (`price − previousSubscriptionAmount`), not the card charge. The charge
- * equals `subscriptionBalanceAfter` because the pool is reset exactly to the
- * plan price. Top-up rows credit the pool 1:1, so `amount` is the charge.
+ * (`price − previousSubscriptionAmount`), not the card charge. The pool is
+ * reset exactly to the plan price, so the charge equals
+ * `subscriptionBalanceAfter` unless the row says the card paid something else
+ * (`metadata.chargedMinor`, a discounted charge). Top-up rows credit the pool
+ * 1:1, so `amount` is the charge.
  */
 export const chargedMinorOf = (row: {
   type: string;
   amount: number;
   subscriptionBalanceAfter: number;
-}): number =>
-  row.type === "topup_purchase" ? row.amount : row.subscriptionBalanceAfter;
+  metadata?: { chargedMinor?: unknown } | null;
+}): number => {
+  if (row.type === "topup_purchase") {
+    return row.amount;
+  }
+  const charged = row.metadata?.chargedMinor;
+
+  return typeof charged === "number" ? charged : row.subscriptionBalanceAfter;
+};
 
 /**
  * Recent card charges (subscription purchases/renewals and top-ups) for the
@@ -56,6 +65,7 @@ export async function getCardPayments({
       type: transaction.type,
       amount: transaction.amount,
       subscriptionBalanceAfter: transaction.subscriptionBalanceAfter,
+      metadata: transaction.metadata,
       createdAt: transaction.createdAt,
     })
     .from(transaction)

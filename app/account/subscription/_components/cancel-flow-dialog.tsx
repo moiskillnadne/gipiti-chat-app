@@ -1,7 +1,11 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { parseCancelOutcome } from "@/app/account/subscription/_lib/cancel-texts";
+import {
+  requestCancel,
+  sendCancellationFeedback,
+} from "@/app/account/subscription/_lib/cancel-requests";
+import { track } from "@/client/shared/analytics/analytics";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useTranslations } from "@/lib/i18n/translate";
@@ -69,14 +73,10 @@ export function CancelFlowDialog({
   const handleConfirm = useCallback(async () => {
     setStage({ name: "confirm", isSubmitting: true, hasError: false });
     try {
-      const res = await fetch("/api/subscription", { method: "DELETE" });
-      if (!res.ok) {
-        throw new Error(`Cancel request failed with status ${res.status}`);
-      }
+      const cancelOutcome = await requestCancel();
       markSucceeded();
-      // The cancel went through: an unreadable body must not read as a failure.
-      const body: unknown = await res.json().catch(() => null);
-      setOutcome(parseCancelOutcome(body));
+      track("subscription_cancelled", { hadOffer: false });
+      setOutcome(cancelOutcome);
       setStage({ name: "survey", isSubmitting: false });
     } catch {
       setStage({ name: "confirm", isSubmitting: false, hasError: true });
@@ -85,24 +85,8 @@ export function CancelFlowDialog({
 
   const handleSurveySubmit = useCallback(
     async (reason: string | null, otherText: string) => {
-      const additionalFeedback = otherText.trim();
-      if (!reason && additionalFeedback.length === 0) {
-        setStage({ name: "done" });
-        return;
-      }
       setStage({ name: "survey", isSubmitting: true });
-      try {
-        await fetch("/api/subscription/cancellation-feedback", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...(reason ? { reason } : {}),
-            ...(additionalFeedback ? { additionalFeedback } : {}),
-          }),
-        });
-      } catch {
-        // The survey is best-effort — never block the flow on it.
-      }
+      await sendCancellationFeedback(reason, otherText);
       setStage({ name: "done" });
     },
     []

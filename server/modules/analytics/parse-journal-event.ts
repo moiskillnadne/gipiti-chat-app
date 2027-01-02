@@ -78,7 +78,7 @@ const contextSchema = z
 const envelopeSchema = z.object({
   id: z.uuid(),
   name: z.string(),
-  props: z.unknown(),
+  props: z.unknown().optional(),
   context: contextSchema,
   path: storedPath,
   sessionId: z.uuid().nullable().catch(null),

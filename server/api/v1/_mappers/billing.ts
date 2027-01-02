@@ -1,6 +1,7 @@
 import type {
   CardPaymentDto,
   ChatSpendDto,
+  DiscountOfferDto,
   SpendingDaysDto,
   SpendingDto,
   SubscriptionDto,
@@ -14,6 +15,7 @@ import type { MonthlySpendingDays } from "@/server/modules/billing/get-monthly-s
 import type { CardPaymentPageRow } from "@/server/modules/billing/queries/list-card-payments-page";
 import type { TransactionPageRow } from "@/server/modules/billing/queries/list-transactions-page";
 import type { ChatSpendRow } from "@/server/modules/billing/spend";
+import type { DiscountOffer } from "@/server/modules/subscription/discount/get-discount-offer";
 import type { SubscriptionSummary } from "@/server/modules/subscription/get-subscription-summary";
 
 /** Translates a model registry name key (`modelList` namespace). */
@@ -121,9 +123,32 @@ export const toCardPaymentDto = (row: CardPaymentPageRow): CardPaymentDto => ({
   createdAt: row.createdAt.toISOString(),
 });
 
+const toIsoDates = (dates: Date[]): string[] =>
+  dates.map((date) => date.toISOString());
+
+const toDiscountOfferDto = (offer: DiscountOffer): DiscountOfferDto => ({
+  price: toMoney(offer.discountedPriceMinor, offer.currencyCode),
+  fullPrice: toMoney(offer.fullPriceMinor, offer.currencyCode),
+  totalCharges: offer.totalCharges,
+  chargeDates: toIsoDates(offer.chargeDates),
+  fullPriceDate: offer.fullPriceDate.toISOString(),
+});
+
+const toDiscountDto = (
+  discount: NonNullable<SubscriptionSummary["discount"]>
+): NonNullable<SubscriptionDto["discount"]> => ({
+  status: discount.status,
+  price: toMoney(discount.discountedPriceMinor, discount.currencyCode),
+  chargesLeft: discount.chargesLeft,
+  totalCharges: discount.totalCharges,
+  chargeDates: toIsoDates(discount.chargeDates),
+  fullPriceDate: discount.fullPriceDate.toISOString(),
+});
+
 /** Leaves out the payment provider's ids and the card token. */
 export const toSubscriptionDto = (
-  summary: SubscriptionSummary
+  summary: SubscriptionSummary,
+  offer: DiscountOffer | null = null
 ): SubscriptionDto => ({
   planCode: summary.planCode,
   displayName: summary.displayName,
@@ -148,4 +173,6 @@ export const toSubscriptionDto = (
       }
     : null,
   cardMask: summary.cardMask,
+  discount: summary.discount ? toDiscountDto(summary.discount) : null,
+  discountOffer: offer ? toDiscountOfferDto(offer) : null,
 });

@@ -9,7 +9,11 @@ export type DescribableTransaction = {
   amount: number;
   subscriptionBalanceAfter: number;
   referenceId: string | null;
-  metadata: { refundedAmount?: unknown; repaidAmount?: unknown } | null;
+  metadata: {
+    refundedAmount?: unknown;
+    repaidAmount?: unknown;
+    chargedMinor?: unknown;
+  } | null;
   /** The row passes `isRealCardCharge`. */
   isCardCharge: boolean;
 };

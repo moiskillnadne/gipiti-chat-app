@@ -18,6 +18,10 @@ import {
   getActiveStatusSubscription,
   priceForCurrency,
 } from "@/server/modules/billing/subscriptions";
+import {
+  type ResumePrice,
+  readResumePrice,
+} from "@/server/modules/subscription/discount/resume-discount";
 import { resolveRecurrentInterval } from "@/server/modules/subscription/recurrent-interval";
 import { getUserById } from "@/server/modules/users/queries/get-by-id";
 
@@ -95,17 +99,18 @@ async function listRecurrents(
 
 /**
  * A recurrent an earlier create made without us hearing the answer: active,
- * never charged, with the same price and about the same first charge date.
+ * never charged, with one of the prices and about the same first charge date.
  */
 const findCreatedRecurrent = (
   recurrents: readonly CloudPaymentsSubscription[],
-  { startDate, amount, currency }: CreateSubscriptionParams
+  { startDate, currency }: CreateSubscriptionParams,
+  { possibleAmounts }: ResumePrice
 ): CloudPaymentsSubscription | undefined =>
   recurrents.find(
     (recurrent) =>
       recurrent.Status === "Active" &&
       recurrent.SuccessfulTransactionsNumber === 0 &&
-      recurrent.Amount === amount &&
+      possibleAmounts.includes(recurrent.Amount) &&
       recurrent.Currency === currency &&
       Math.abs(
         parseProviderDate(recurrent.StartDateIso) - parseProviderDate(startDate)
@@ -137,9 +142,11 @@ async function readRecurrentState(
 /** The recurrent is there after all: keep it and drop the cancellation flags. */
 async function adoptRecurrent(
   rowId: string,
-  externalSubscriptionId: string
+  { Id: externalSubscriptionId, Amount }: CloudPaymentsSubscription,
+  price: ResumePrice
 ): Promise<ResumeResult> {
   await attachRecurrent(rowId, externalSubscriptionId);
+  await price.settle(externalSubscriptionId, Amount);
   console.log("Subscription resumed with an existing recurrent:", {
     rowId,
     externalSubscriptionId,
@@ -153,7 +160,8 @@ async function adoptRecurrent(
  */
 async function createRecurrent(
   row: { id: string; externalSubscriptionId: string | null },
-  params: CreateSubscriptionParams
+  params: CreateSubscriptionParams,
+  price: ResumePrice
 ): Promise<ResumeResult> {
   let response: Awaited<ReturnType<typeof createSubscription>>;
   try {
@@ -163,9 +171,10 @@ async function createRecurrent(
     });
   } catch (error) {
     const recurrents = await listRecurrents(params.accountId);
-    const created = recurrents && findCreatedRecurrent(recurrents, params);
+    const created =
+      recurrents && findCreatedRecurrent(recurrents, params, price);
     if (created) {
-      return await adoptRecurrent(row.id, created.Id);
+      return await adoptRecurrent(row.id, created, price);
     }
     // One fixed text, for an alert.
     console.error("resume: recurrent state unknown", {
@@ -205,6 +214,7 @@ async function createRecurrent(
   });
 
   await attachRecurrent(row.id, response.Model.Id);
+  await price.settle(response.Model.Id, params.amount);
 
   return { outcome: "resumed" };
 }
@@ -299,12 +309,19 @@ export async function resumeSubscription(
   // CloudPayments expects a UTC datetime without timezone suffix.
   const startDate = row.currentPeriodEnd.toISOString().slice(0, 19);
 
+  // The catalog price, or the discounted one while such charges are left.
+  const price = await readResumePrice({
+    row,
+    fullPriceMinor: priceMinor,
+    minorUnits,
+  });
+
   const params: CreateSubscriptionParams = {
     token: row.cardToken,
     accountId: userId,
     description: `Подписка ${catalog.displayName ?? catalog.code}`,
     email: userRecord.email,
-    amount: minorToMajorUnits(priceMinor, minorUnits),
+    amount: minorToMajorUnits(price.amountMinor, minorUnits),
     currency: row.currencyCode,
     requireConfirmation: false,
     startDate,
@@ -317,11 +334,11 @@ export async function resumeSubscription(
     if (!recurrents) {
       return { outcome: "cp_failed" };
     }
-    const created = findCreatedRecurrent(recurrents, params);
+    const created = findCreatedRecurrent(recurrents, params, price);
 
     return created
-      ? await adoptRecurrent(row.id, created.Id)
-      : await createRecurrent(row, params);
+      ? await adoptRecurrent(row.id, created, price)
+      : await createRecurrent(row, params, price);
   } catch (error) {
     console.error("Failed to resume subscription:", error);
     return { outcome: "cp_failed" };

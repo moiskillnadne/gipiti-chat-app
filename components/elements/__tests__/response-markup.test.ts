@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { type ComponentProps, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -88,6 +89,24 @@ describe("Response keeps the formatting of a message", () => {
 
     expect(markup).toContain(expected);
     expect(markup).toContain('style="height:');
+  });
+
+  it("should draw the classes that keep a formula inside its box", () => {
+    // Arrange: a KaTeX update may rename them, and the rules would then match nothing
+    const styles = readFileSync("app/globals.css", "utf8");
+    const selected = [...styles.matchAll(/\.katex \.([\w-]+)/g)].map(
+      ([, name]) => name
+    );
+
+    // Act
+    const markup = render("$$\na \\\\[-1em] b \\tag{1}\n$$");
+    const drawn = [...markup.matchAll(/class="([^"]*)"/g)].flatMap(
+      ([, names]) => names.split(" ")
+    );
+
+    // Assert
+    expect(selected.length).toBeGreaterThan(0);
+    expect(drawn).toEqual(expect.arrayContaining(selected));
   });
 
   it("should not let a formula draw a box bigger than the limit", () => {
