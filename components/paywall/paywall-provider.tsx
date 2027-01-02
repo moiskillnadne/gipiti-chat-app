@@ -183,6 +183,7 @@ export function PaywallProvider({ children }: { children: ReactNode }) {
       setWaitingQuestion: setWaitingQuestionId,
       holdBanner: triggers.holdBanner,
       releaseBanner: triggers.releaseBanner,
+      reportBanner: triggers.reportBanner,
     }),
     [
       reportAnswerEnd,
@@ -192,6 +193,7 @@ export function PaywallProvider({ children }: { children: ReactNode }) {
       registerChat,
       triggers.holdBanner,
       triggers.releaseBanner,
+      triggers.reportBanner,
     ]
   );
 

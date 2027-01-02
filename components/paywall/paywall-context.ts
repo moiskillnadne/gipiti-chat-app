@@ -7,6 +7,8 @@ import type { PaywallQuestion } from "./paywall-types";
 export type PaywallActions = {
   /** An answer has stopped running: a window may be due. */
   holdBanner: () => void;
+  /** The banner over the composer says whether it is on screen. */
+  reportBanner: (isShown: boolean) => void;
   /** The answer that ended leads to no window. */
   releaseBanner: () => void;
   /** An answer has just ended in the open chat. */

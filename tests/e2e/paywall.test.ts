@@ -28,6 +28,7 @@ const EMAIL_PREFIX = "e2e-paywall-";
 const INPUT_TEST_ID = "multimodal-input";
 const QUESTION = "Напиши короткое письмо";
 const ANSWER = "Вот письмо";
+const ANSWER_DELAY_MS = 1500;
 const CUT_NOTICE = messages.chat.errors.answerCutByBalanceAssistant;
 
 const SUBSCRIBE_BUTTON = /Оформить за 999\s₽ в месяц/;
@@ -90,7 +91,8 @@ const fulfillWithAnswer = (route: Route, ...texts: string[]): Promise<void> => {
       { type: "text-end", id: `text-${index}` },
     ]),
     { type: "finish-step" },
-    { type: "finish" },
+    // Without a reason the client takes the stream for cut and reconnects.
+    { type: "finish", finishReason: "stop" },
   ];
 
   return route.fulfill({
@@ -158,7 +160,11 @@ test("an answer that passes a threshold shows it after a moment", async ({
   await expect(page.getByTestId(INPUT_TEST_ID)).toBeVisible();
   // The answer's charge, which the stubbed model does not make.
   await setBalanceLeft(account.userId, 2000);
-  await page.route("**/api/chat", (route) => fulfillWithAnswer(route));
+  // A model takes a while: a window does not open within 3 s of a key.
+  await page.route("**/api/chat", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, ANSWER_DELAY_MS));
+    await fulfillWithAnswer(route);
+  });
 
   await send(page);
 
@@ -166,6 +172,50 @@ test("an answer that passes a threshold shows it after a moment", async ({
   await expect(
     paywall(page).getByText("Потрачено 80% баланса").first()
   ).toBeVisible();
+});
+
+test("a banner on screen stays there while an answer ends", async ({
+  page,
+}) => {
+  await seedSpender(email, 4000);
+  await signIn(page, email);
+  await closeWindow(page);
+  await expect(page.getByRole("button", { name: BANNER_LINK })).toBeVisible();
+  // A window could still be due: none this visit, and 75% not shown yet.
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith("gipiti:paywall:")) {
+        const memory = JSON.parse(localStorage.getItem(key) as string);
+        localStorage.setItem(
+          key,
+          JSON.stringify({ ...memory, lastShownVisit: null })
+        );
+      }
+    }
+  });
+  // Notes every moment the banner is gone from the page.
+  await page.evaluate((linkStart) => {
+    const watched = window as unknown as { __isBannerLost: boolean };
+    watched.__isBannerLost = false;
+    new MutationObserver(() => {
+      const isThere = [...document.querySelectorAll("button")].some((button) =>
+        button.textContent?.startsWith(linkStart)
+      );
+      watched.__isBannerLost ||= !isThere;
+    }).observe(document.body, { childList: true, subtree: true });
+  }, "Подписка");
+  await page.route("**/api/chat", (route) => fulfillWithAnswer(route));
+
+  await send(page);
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  // Longer than the wait for the last parts and the balance.
+  await page.waitForTimeout(1500);
+
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __isBannerLost: boolean }).__isBannerLost
+    )
+  ).toBe(false);
 });
 
 test("an answer the balance cut opens it", async ({ page }) => {
@@ -507,10 +557,13 @@ test("a top-up made in the account ends the window for the chat behind it", asyn
   await settleWidget(page, "success");
   await page.getByRole("button", { name: "Готово" }).click();
   await page.getByRole("link", { name: "В чат", exact: true }).click();
-
   await expect(page.getByTestId(INPUT_TEST_ID)).toBeVisible();
+
+  // The money is spent: a refusal opens the window of whoever is eligible.
+  await setBalanceLeft(account.userId, 0);
   await send(page);
-  await expect(page.getByRole("button", { name: BANNER_LINK })).toHaveCount(0);
+
+  await expect(page.getByRole("alertdialog")).toBeVisible();
   await expect(paywall(page)).toHaveCount(0);
 });
 

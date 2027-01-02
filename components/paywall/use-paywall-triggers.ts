@@ -25,6 +25,7 @@ export type PaywallTriggers = {
   isBusy: () => boolean;
   holdBanner: () => void;
   releaseBanner: () => void;
+  reportBanner: (isShown: boolean) => void;
   reportAnswerEnd: (input: {
     question: PaywallQuestion | null;
     isCut: boolean;
@@ -56,6 +57,7 @@ export const usePaywallTriggers = ({
   const busySourcesRef = useRef(new Set<string>());
   const lastKeyAtRef = useRef(0);
   const lastWriteAtRef = useRef(0);
+  const isBannerShownRef = useRef(false);
   /** This visit's own window has not been shown yet. */
   const isVisitPendingRef = useRef(false);
   /** False once the chat is left: what comes back then shows nothing. */
@@ -158,12 +160,17 @@ export const usePaywallTriggers = ({
     );
   });
 
+  const reportBanner = useStableCallback((isShown: boolean) => {
+    isBannerShownRef.current = isShown;
+  });
+
   /**
-   * Holds the banner back, but only while a window can still be due: else it
-   * would blink after every answer.
+   * Keeps the banner from appearing while a window can still be due. One that
+   * is on screen already stays: hiding it would make the composer jump after
+   * every answer.
    */
   const holdBanner = useStableCallback(() => {
-    if (!(userId && isEligible)) {
+    if (!(userId && isEligible) || isBannerShownRef.current) {
       return;
     }
     const memory = memoryStore.read(userId);
@@ -260,6 +267,7 @@ export const usePaywallTriggers = ({
     isBusy,
     holdBanner,
     releaseBanner,
+    reportBanner,
     reportAnswerEnd,
     setBusy,
   };

@@ -101,6 +101,13 @@ export const useSpendBanner = (): SpendBanner => {
   const isVisible =
     !paywall?.isHidden && (isOver || (threshold !== null && !isDismissed));
 
+  // The window leaves a banner already on screen where it is.
+  useEffect(() => {
+    actions?.reportBanner(isVisible);
+
+    return () => actions?.reportBanner(false);
+  }, [actions, isVisible]);
+
   // Once per tab session for an epoch and threshold, not on every chat page
   // that mounts the composer.
   useEffect(() => {
