@@ -335,6 +335,13 @@ describe("readOutcomeAfterWidget", () => {
     });
   });
 
+  it("reads a failure after a reported payment as unconfirmed", () => {
+    const failed = { kind: "failed", failureCode: "declined" } as const;
+
+    expect(readOutcomeAfterWidget(failed, true)).toEqual({ kind: "timed_out" });
+    expect(readOutcomeAfterWidget(failed, false)).toEqual(failed);
+  });
+
   it("leaves every other outcome as it is", () => {
     expect(readOutcomeAfterWidget({ kind: "expired" }, false)).toEqual({
       kind: "expired",

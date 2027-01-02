@@ -7,6 +7,7 @@ import {
   trackCheckoutWidgetOpened,
   trackPaymentSucceeded,
   trackWidgetFailure,
+  WIDGET_CANCELLED_REASON,
 } from "@/client/shared/analytics/track-payment";
 import { isAbortError } from "@/client/shared/api/errors";
 import { getPaymentIntentErrorMessage } from "@/client/shared/api/payment-error-message";
@@ -57,6 +58,11 @@ export type UseTopupFlowOptions = {
   hasFirstPaymentBonus: boolean;
   /** A payment found after a bank app: the flow starts on its success stage. */
   recoveredTopup?: RecoveredTopup | null;
+  /**
+   * Off: a widget the user only closed goes back to the amount stage instead
+   * of being reported as a declined payment.
+   */
+  isCancelDeclined?: boolean;
   /** The balance may have changed: the caller reads it again. */
   onBalanceChanged: () => void;
 };
@@ -110,6 +116,7 @@ export const useTopupFlow = ({
   hasAlternativePaymentMethods,
   hasFirstPaymentBonus,
   recoveredTopup = null,
+  isCancelDeclined = true,
   onBalanceChanged,
 }: UseTopupFlowOptions): TopupFlow => {
   const t = useTranslations("auth.subscription.balance.topup");
@@ -298,6 +305,10 @@ export const useTopupFlow = ({
       const isCurrentFlow = (): boolean =>
         flowIntentIdRef.current === intent.id;
 
+      // What this widget has reported: closing it undoes neither.
+      let isPaid = false;
+      let isDeclined = false;
+
       openPaymentWidget({
         cloudpayments: intent.cloudpayments,
         hasAlternativeMethods: hasAlternativePaymentMethods,
@@ -309,6 +320,7 @@ export const useTopupFlow = ({
               balanceChangedRef.current();
               return;
             }
+            isPaid = true;
             resolvedRef.current = true;
             // Should the widget report success after an earlier onFail, do not
             // leave the declined screen up: show the waiting screen again.
@@ -336,6 +348,15 @@ export const useTopupFlow = ({
             }
             trackWidgetFailure("topup", reason, source);
             resolvedRef.current = true;
+            if (reason === WIDGET_CANCELLED_REASON && !isCancelDeclined) {
+              // Only closed. The flow stays current, so a later `onSuccess`
+              // is still followed.
+              if (!(isPaid || isDeclined)) {
+                setStage({ name: "amount", isSubmitting: false });
+              }
+              return;
+            }
+            isDeclined = true;
             // The entry stays: the user may pick another method in the same
             // widget and leave for a bank app.
             setStage({ name: "declined", amountMajor });
@@ -391,6 +412,7 @@ export const useTopupFlow = ({
     bonus,
     minorUnits,
     hasAlternativePaymentMethods,
+    isCancelDeclined,
     t,
     tErrors,
     pollStatus,

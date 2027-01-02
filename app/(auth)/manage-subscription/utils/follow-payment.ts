@@ -39,14 +39,15 @@ type FollowPaymentInput = {
 };
 
 /**
- * A payment the widget reported as paid cannot "expire": the money may be
- * taken and a late notification still settles it, so it is only unconfirmed.
+ * A payment the widget reported as paid can neither "expire" nor "fail": the
+ * money may be taken and a late notification still settles it, so it is only
+ * unconfirmed. Saying it failed would invite paying twice.
  */
 export const readOutcomeAfterWidget = (
   outcome: FollowOutcome,
   isPaidInWidget: boolean
 ): FollowOutcome =>
-  isPaidInWidget && outcome.kind === "expired"
+  isPaidInWidget && (outcome.kind === "expired" || outcome.kind === "failed")
     ? { kind: "timed_out" }
     : outcome;
 

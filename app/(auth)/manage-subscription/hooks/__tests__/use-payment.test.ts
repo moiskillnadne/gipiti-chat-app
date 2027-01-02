@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/app/(auth)/_components/external/__tests__/hook-harness";
 import { track } from "@/client/shared/analytics/analytics";
+import { WIDGET_CANCELLED_REASON } from "@/client/shared/analytics/track-payment";
 import {
   fetchPaymentIntentStatus,
   startPaymentIntent,
@@ -50,6 +51,7 @@ vi.mock("@/lib/client-logger", () => ({
 }));
 
 const INTENT_ID = "7f0c1b9e-3d1a-4c55-9a52-0d6f3b1c2e44";
+const OTHER_INTENT_ID = "2a9d4e51-6b0f-4d8a-8f53-1c7e9b3a5d20";
 const STORED_KEY = "payment_intent_id";
 
 type Callbacks = Parameters<typeof openPaymentWidget>[0]["callbacks"] & object;
@@ -75,10 +77,13 @@ const stubBrowser = (): void => {
   });
 };
 
-const intent = (): PaymentIntentDto =>
+const inMinutes = (minutes: number): string =>
+  new Date(Date.now() + minutes * 60 * 1000).toISOString();
+
+const intent = (expiresAt = inMinutes(30)): PaymentIntentDto =>
   ({
     id: INTENT_ID,
-    expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+    expiresAt,
     cloudpayments: {},
   }) as unknown as PaymentIntentDto;
 
@@ -100,6 +105,50 @@ const report = (callbacks: Callbacks, name: "success" | "fail"): void => {
   }
   (callbacks.onFail as (reason: string) => void)("Insufficient funds");
 };
+
+/** The user closes the widget: CloudPayments may call both of these. */
+const cancelWidget = (callbacks: Callbacks): void => {
+  (callbacks.onFail as (reason: string) => void)(WIDGET_CANCELLED_REASON);
+};
+
+const completeWidget = (callbacks: Callbacks): void => {
+  (callbacks.onComplete as (result: { success: boolean }) => void)({
+    success: false,
+  });
+};
+
+/** What a tab that opened the widget of `intentId` left behind. */
+const storeOpened = (intentId: string): void => {
+  entries.set(STORED_KEY, intentId);
+  entries.set("payment_intent_expires_at", inMinutes(30));
+  entries.set("payment_widget_opened", new Date().toISOString());
+};
+
+const returnToTab = async (): Promise<void> => {
+  const calls = vi.mocked(document.addEventListener).mock.calls;
+  (calls.at(-1)?.[1] as () => void)();
+  await vi.advanceTimersByTimeAsync(0);
+};
+
+/** A status read that is answered only when the spec says so. */
+const holdRead = () => {
+  const held = {} as {
+    answer: (status: PaymentIntentStatusDto) => void;
+    fail: (error: Error) => void;
+  };
+  vi.mocked(fetchPaymentIntentStatus).mockImplementationOnce(
+    () =>
+      new Promise((resolve, reject) => {
+        held.answer = resolve;
+        held.fail = reject;
+      })
+  );
+
+  return held;
+};
+
+const readIds = (): string[] =>
+  vi.mocked(fetchPaymentIntentStatus).mock.calls.map((call) => call[0]);
 
 const redirecting: UsePaymentOptions = {
   source: "purchase_page",
@@ -314,5 +363,222 @@ describe("usePayment", () => {
     for (const props of trackedProps()) {
       expect(props.source).toBe("purchase_page");
     }
+  });
+
+  it("follows a stored payment on mount", async () => {
+    storeOpened(INTENT_ID);
+    vi.mocked(fetchPaymentIntentStatus).mockResolvedValue(answer("succeeded"));
+
+    renderHook(() => usePayment(redirecting));
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/account");
+    expect(entries.get(STORED_KEY)).toBeUndefined();
+  });
+
+  it("follows a stored payment when the tab returns", async () => {
+    storeOpened(INTENT_ID);
+    const { result } = renderHook(() => usePayment(redirecting));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(result.current.state.phase).toBe("idle");
+    vi.mocked(fetchPaymentIntentStatus).mockResolvedValue(answer("succeeded"));
+
+    await returnToTab();
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(result.current.state.phase).toBe("succeeded");
+  });
+
+  it.each(["answered", "failed"])(
+    "shows nothing of an old payment whose read %s after a new checkout",
+    async (ending) => {
+      storeOpened(OTHER_INTENT_ID);
+      const held = holdRead();
+      const { result } = await renderSubscribed();
+
+      if (ending === "answered") {
+        held.answer(answer("failed"));
+      } else {
+        held.fail(new Error("network"));
+      }
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(result.current.state.phase).toBe("waiting");
+      expect(toast).not.toHaveBeenCalled();
+      expect(readIds()).toEqual([OTHER_INTENT_ID]);
+    }
+  );
+
+  it("drops a follow of an old payment at a new checkout", async () => {
+    storeOpened(OTHER_INTENT_ID);
+    vi.mocked(fetchPaymentIntentStatus).mockResolvedValue(answer("processing"));
+    const { result } = renderHook(() => usePayment(redirecting));
+    await vi.advanceTimersByTimeAsync(0);
+    vi.mocked(fetchPaymentIntentStatus).mockResolvedValue(answer("pending"));
+
+    await result.current.subscribe("basic_monthly");
+    await followToTimeout();
+    vi.mocked(fetchPaymentIntentStatus).mockClear();
+    await result.current.recheck();
+
+    expect(result.current.state.phase).toBe("unconfirmed");
+    expect(readIds()).toEqual([INTENT_ID]);
+  });
+
+  it("follows the paid payment although another one is being followed", async () => {
+    const { result } = await renderSubscribed();
+    // Another tab stored its own payment; its status cannot be read.
+    storeOpened(OTHER_INTENT_ID);
+    vi.mocked(fetchPaymentIntentStatus).mockRejectedValue(new Error("network"));
+    await returnToTab();
+    vi.mocked(fetchPaymentIntentStatus).mockClear();
+    vi.mocked(fetchPaymentIntentStatus).mockResolvedValue(answer("succeeded"));
+
+    report(widgetCallbacks(), "success");
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(readIds()).toEqual([INTENT_ID]);
+    expect(result.current.state.phase).toBe("succeeded");
+  });
+
+  it("shows nothing when a payment nobody reported stays pending", async () => {
+    const { result } = await renderSubscribed();
+    vi.mocked(fetchPaymentIntentStatus).mockRejectedValueOnce(
+      new Error("network")
+    );
+
+    // Back from an SMS with the widget still open.
+    await returnToTab();
+    await vi.advanceTimersByTimeAsync(31_000);
+
+    expect(result.current.state.phase).toBe("idle");
+    expect(trackedNames()).not.toContain("payment_unconfirmed");
+    expect(entries.get(STORED_KEY)).toBe(INTENT_ID);
+  });
+
+  it("is unconfirmed when a followed payment could never be read", async () => {
+    storeOpened(INTENT_ID);
+    vi.mocked(fetchPaymentIntentStatus).mockRejectedValue(new Error("network"));
+
+    const { result } = renderHook(() => usePayment(redirecting));
+    await vi.advanceTimersByTimeAsync(31_000);
+
+    expect(result.current.state.phase).toBe("unconfirmed");
+  });
+
+  it("keeps the stored payment when a declined screen is closed", async () => {
+    const { result } = await renderSubscribed();
+    report(widgetCallbacks(), "fail");
+    expect(result.current.state.phase).toBe("declined");
+
+    result.current.reset();
+
+    expect(entries.get(STORED_KEY)).toBe(INTENT_ID);
+  });
+
+  it("is unconfirmed, not declined, when a reported payment reads failed", async () => {
+    vi.mocked(startPaymentIntent).mockResolvedValue(intent(inMinutes(0.05)));
+    const { result } = await renderSubscribed();
+    vi.mocked(fetchPaymentIntentStatus).mockResolvedValue(answer("failed"));
+
+    report(widgetCallbacks(), "success");
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(result.current.state.phase).toBe("unconfirmed");
+    expect(entries.get(STORED_KEY)).toBe(INTENT_ID);
+  });
+
+  it("does not redirect a user who has left the page", async () => {
+    const { unmount } = await renderSubscribed();
+    vi.mocked(fetchPaymentIntentStatus).mockResolvedValue(answer("succeeded"));
+    report(widgetCallbacks(), "success");
+    await vi.advanceTimersByTimeAsync(0);
+
+    unmount();
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(update).toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("still calls back when the screen is closed as the success is finished", async () => {
+    const onSucceeded = vi.fn();
+    const { result } = await renderSubscribed({
+      source: "paywall",
+      onSucceeded,
+    });
+    vi.mocked(fetchPaymentIntentStatus).mockResolvedValue(answer("succeeded"));
+    report(widgetCallbacks(), "success");
+    await vi.advanceTimersByTimeAsync(0);
+
+    result.current.reset();
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(onSucceeded).toHaveBeenCalledTimes(1);
+    expect(result.current.state.phase).toBe("idle");
+  });
+
+  it("shows nothing for a success reported after the screen was closed", async () => {
+    const { result } = await renderSubscribed();
+    const callbacks = widgetCallbacks();
+
+    result.current.reset();
+    report(callbacks, "success");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(result.current.state.phase).toBe("idle");
+    expect(entries.get(STORED_KEY)).toBe(INTENT_ID);
+  });
+
+  it("keeps the wait on screen when the widget closes after the success", async () => {
+    const { result } = await renderSubscribed();
+
+    report(widgetCallbacks(), "success");
+    completeWidget(widgetCallbacks());
+
+    expect(result.current.state).toMatchObject({
+      phase: "waiting",
+      isLoading: true,
+    });
+  });
+
+  it.each([
+    ["a closed widget", completeWidget],
+    ["a declined card", (callbacks: Callbacks) => report(callbacks, "fail")],
+  ])("follows a success reported after %s", async (_name, first) => {
+    const { result } = await renderSubscribed();
+
+    first(widgetCallbacks());
+    report(widgetCallbacks(), "success");
+
+    expect(result.current.state).toMatchObject({
+      phase: "waiting",
+      isPaidInWidget: true,
+    });
+  });
+
+  it("calls a cancelled widget a decline by default", async () => {
+    const { result } = await renderSubscribed();
+
+    cancelWidget(widgetCallbacks());
+
+    expect(result.current.state.phase).toBe("declined");
+    expect(toast).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes back to idle on a cancel when it is not a decline, then follows a success", async () => {
+    const { result } = await renderSubscribed({
+      ...redirecting,
+      isCancelDeclined: false,
+    });
+
+    cancelWidget(widgetCallbacks());
+    completeWidget(widgetCallbacks());
+
+    expect(result.current.state).toMatchObject({ phase: "idle", error: null });
+    expect(toast).not.toHaveBeenCalled();
+
+    report(widgetCallbacks(), "success");
+    expect(result.current.state.phase).toBe("waiting");
   });
 });

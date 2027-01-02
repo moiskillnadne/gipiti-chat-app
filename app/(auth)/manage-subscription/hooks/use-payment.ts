@@ -11,6 +11,7 @@ import {
   trackPaymentUnconfirmed,
   trackPollFailure,
   trackWidgetFailure,
+  WIDGET_CANCELLED_REASON,
 } from "@/client/shared/analytics/track-payment";
 import { getApiErrorCode, isAbortError } from "@/client/shared/api/errors";
 import { getPaymentIntentErrorMessage } from "@/client/shared/api/payment-error-message";
@@ -62,6 +63,10 @@ type PaymentSuccessHandling =
   | { successRedirectUrl: string; onSucceeded?: never }
   /** The caller stays where it is and shows the success itself. */
   | {
+      /**
+       * Also fires when the screen was closed while the success was being
+       * finished: use it to refresh data, not to show a screen.
+       */
       onSucceeded: (status: PaymentIntentStatusDto) => void;
       successRedirectUrl?: never;
     };
@@ -71,6 +76,11 @@ export type UsePaymentOptions = PaymentSuccessHandling & {
   source: CheckoutSource;
   /** Off for a screen that shows every outcome itself. */
   hasToasts?: boolean;
+  /**
+   * Off: a widget the user only closed goes back to idle instead of being
+   * reported as a declined payment.
+   */
+  isCancelDeclined?: boolean;
 };
 
 export type UsePaymentReturn = {
@@ -93,7 +103,7 @@ const pause = (milliseconds: number): Promise<void> =>
   });
 
 export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
-  const { source, hasToasts = true } = options;
+  const { source, hasToasts = true, isCancelDeclined = true } = options;
   const t = useTranslations("auth.subscription");
   const tErrors = useTranslations("errors");
   const router = useRouter();
@@ -125,16 +135,22 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
   // Aborts the polling when the page is left
   const unmountControllerRef = useRef<AbortController | null>(null);
 
-  /** Drops whatever is under way; the stored payment stays. */
-  const abandon = useCallback(() => {
-    generationRef.current += 1;
+  /** Stops a running follow or recheck; a success being finished runs on. */
+  const stopFollowing = useCallback(() => {
     followControllerRef.current?.abort();
     followControllerRef.current = null;
     checkControllerRef.current?.abort();
     checkControllerRef.current = null;
+    isCompletingRef.current = false;
+  }, []);
+
+  /** Drops whatever is under way; the stored payment stays. */
+  const abandon = useCallback(() => {
+    generationRef.current += 1;
+    stopFollowing();
     isCreatingRef.current = false;
     paidIntentRef.current = null;
-  }, []);
+  }, [stopFollowing]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -191,7 +207,10 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
         onSucceeded(status);
         return;
       }
-      router.replace(successRedirectUrl);
+      // Someone who has left the page is not pulled away from where they are.
+      if (!unmountControllerRef.current?.signal.aborted) {
+        router.replace(successRedirectUrl);
+      }
     },
     [source, hasToasts, t, updateSession, router]
   );
@@ -290,6 +309,15 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
             return;
           }
           case "timed_out": {
+            // Nobody reported a payment and the server still waits for one:
+            // there is nothing to tell.
+            if (
+              paidIntentRef.current !== intentId &&
+              lastRead.status?.status === "pending"
+            ) {
+              dispatch({ type: "RESET" });
+              return;
+            }
             // The entry stays: recovery still has to find the payment.
             trackPaymentUnconfirmed("subscription", intentId, source);
             dispatch({ type: "PAYMENT_UNCONFIRMED" });
@@ -333,6 +361,7 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
     const { signal } = abortController;
 
     const isBusy = (): boolean =>
+      isCreatingRef.current ||
       followControllerRef.current !== null ||
       checkControllerRef.current !== null;
 
@@ -358,9 +387,16 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
         }
         const { intentId, expiresAt } = decision.intent;
         const generation = generationRef.current;
+        // A checkout, a recheck or a follow began, or the screen was closed,
+        // while the payment was being read: the answer is nobody's any more.
+        const isOvertaken = (): boolean =>
+          isBusy() || generationRef.current !== generation;
 
         try {
           const data = await fetchPaymentIntentStatus(intentId, signal);
+          if (isOvertaken()) {
+            return;
+          }
           // Unless it is followed, the entry stays: it dies by its own expiry,
           // and a payment finished in a bank app is picked up later.
           const action = decideStoredStatus(data.status, trigger);
@@ -371,7 +407,7 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
             return;
           }
         } catch (error) {
-          if (isAbortError(error)) {
+          if (isAbortError(error) || isOvertaken()) {
             return;
           }
           if (getApiErrorCode(error) === "NOT_FOUND") {
@@ -384,10 +420,6 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
           });
         }
 
-        // A recheck or a follow began, or the screen was closed, meanwhile.
-        if (isBusy() || generationRef.current !== generation) {
-          return;
-        }
         dispatch({ type: "FOLLOW_STARTED" });
         await followIntentRef.current(intentId, expiresAt, signal);
       } finally {
@@ -424,6 +456,8 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
       if (isCreatingRef.current) {
         return;
       }
+      // A new checkout: nothing of an earlier payment may reach its screen.
+      abandon();
       isCreatingRef.current = true;
       const generation = generationRef.current;
       const isAbandoned = (): boolean => generationRef.current !== generation;
@@ -464,6 +498,10 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
                 return;
               }
               paidIntentRef.current = intent.id;
+              // A follow of an earlier payment must not swallow this one.
+              if (followedIntentRef.current !== intent.id) {
+                stopFollowing();
+              }
               // Again: after a declined card the progress screen was closed.
               dispatch({ type: "WIDGET_SUCCEEDED" });
               await followIntent(intent.id, intent.expiresAt);
@@ -472,6 +510,13 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
               hasWidgetReportedOutcome = true;
               // `reason` is free text: it is logged, never tracked.
               trackWidgetFailure("subscription", reason, source);
+              if (reason === WIDGET_CANCELLED_REASON && !isCancelDeclined) {
+                // Only closed. A later `onSuccess` is still followed.
+                if (!isAbandoned() && paidIntentRef.current !== intent.id) {
+                  dispatch({ type: "WIDGET_CLOSED" });
+                }
+                return;
+              }
               // The entry stays: the widget offers another attempt, which may
               // leave for a bank app.
               clientLog.error("[CloudPayments] Payment failed", { reason });
@@ -487,7 +532,8 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
                 if (!hasWidgetReportedOutcome) {
                   trackCheckoutAbandoned("subscription", source);
                 }
-                if (!isAbandoned()) {
+                // A wait for a reported payment stays on screen.
+                if (!isAbandoned() && paidIntentRef.current !== intent.id) {
                   dispatch({ type: "WIDGET_CLOSED" });
                 }
               }
@@ -520,7 +566,16 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
         }
       }
     },
-    [source, t, tErrors, followIntent, failPayment]
+    [
+      source,
+      isCancelDeclined,
+      t,
+      tErrors,
+      followIntent,
+      failPayment,
+      abandon,
+      stopFollowing,
+    ]
   );
 
   const recheck = useCallback(async () => {
@@ -584,15 +639,11 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
     return true;
   }, []);
 
+  // The stored payment stays: it may still be paid, or be another tab's.
   const reset = useCallback(() => {
-    // Only a declined payment is forgotten. An unconfirmed or awaited one must
-    // be found again, and a failed create has stored nothing of its own.
-    if (state.phase === "declined") {
-      clearPaymentSession();
-    }
     abandon();
     dispatch({ type: "RESET" });
-  }, [state.phase, abandon]);
+  }, [abandon]);
 
   return {
     state,

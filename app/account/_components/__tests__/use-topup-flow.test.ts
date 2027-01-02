@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/app/(auth)/_components/external/__tests__/hook-harness";
 import { track } from "@/client/shared/analytics/analytics";
+import { WIDGET_CANCELLED_REASON } from "@/client/shared/analytics/track-payment";
 import {
   fetchPaymentIntentStatus,
   startPaymentIntent,
@@ -44,7 +45,7 @@ type Callbacks = Parameters<typeof openPaymentWidget>[0]["callbacks"] & object;
 const entries = new Map<string, string>();
 const onBalanceChanged = vi.fn();
 
-const renderFlow = () =>
+const renderFlow = (options: { isCancelDeclined?: boolean } = {}) =>
   renderHook(() =>
     useTopupFlow({
       source: "paywall",
@@ -55,6 +56,7 @@ const renderFlow = () =>
       hasAlternativePaymentMethods: false,
       hasFirstPaymentBonus: false,
       onBalanceChanged,
+      ...options,
     })
   );
 
@@ -66,10 +68,20 @@ const answer = (status: string): PaymentIntentStatusDto =>
     balance: { total: { amountMinor: 75_000, currencyCode: "RUB" } },
   }) as unknown as PaymentIntentStatusDto;
 
+const widgetCallbacks = (): Callbacks =>
+  vi.mocked(openPaymentWidget).mock.calls.at(-1)?.[0].callbacks as Callbacks;
+
 const reportSuccess = (): void => {
-  const callbacks = vi.mocked(openPaymentWidget).mock.calls.at(-1)?.[0]
-    .callbacks as Callbacks;
-  (callbacks.onSuccess as () => void)();
+  (widgetCallbacks().onSuccess as () => void)();
+};
+
+/** The user closes the widget: CloudPayments may call both of these. */
+const cancelWidget = (): void => {
+  const callbacks = widgetCallbacks();
+  (callbacks.onFail as (reason: string) => void)(WIDGET_CANCELLED_REASON);
+  (callbacks.onComplete as (result: { success: boolean }) => void)({
+    success: false,
+  });
 };
 
 describe("useTopupFlow", () => {
@@ -169,5 +181,33 @@ describe("useTopupFlow", () => {
     for (const eventProps of props) {
       expect(eventProps.source).toBe("paywall");
     }
+  });
+
+  it("calls a cancelled widget a decline by default", async () => {
+    const { result } = renderFlow();
+    await result.current.submit();
+
+    cancelWidget();
+
+    expect(result.current.stage.name).toBe("declined");
+  });
+
+  it("goes back to the amount on a cancel when it is not a decline, then follows a success", async () => {
+    const { result } = renderFlow({ isCancelDeclined: false });
+    await result.current.submit();
+    vi.mocked(track).mockClear();
+
+    cancelWidget();
+
+    expect(result.current.stage).toMatchObject({
+      name: "amount",
+      isSubmitting: false,
+    });
+    expect(vi.mocked(track).mock.calls.map((call) => call[0])).toEqual([
+      "checkout_abandoned",
+    ]);
+
+    reportSuccess();
+    expect(result.current.stage.name).toBe("processing");
   });
 });
