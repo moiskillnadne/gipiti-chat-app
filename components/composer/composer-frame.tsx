@@ -3,6 +3,8 @@
 import { motion } from "framer-motion";
 import type { ReactNode, RefObject } from "react";
 
+import { ConsentBanner } from "@/components/email-preferences/consent-banner";
+import { useConsentBanner } from "@/components/email-preferences/use-consent-banner";
 import { useSpendBanner } from "@/hooks/use-spend-banner";
 import { ALL_ATTACH_ACCEPT } from "@/lib/attachments/attachment-accept";
 import { cn } from "@/lib/utils";
@@ -36,7 +38,8 @@ type ComposerFrameProps = {
 };
 
 /**
- * The composer's shell: the balance notice joined to its top edge, the form
+ * The composer's shell: the balance notice (or, in an empty new chat, the
+ * question about the letters) joined to its top edge, the form
  * that takes dropped files, and the one file input of every source.
  */
 export function ComposerFrame({
@@ -52,7 +55,11 @@ export function ComposerFrame({
   children,
 }: ComposerFrameProps) {
   const spendBanner = useSpendBanner();
-  const topRadius = spendBanner.isVisible ? 0 : PHONE_RADIUS_PX;
+  const consentBanner = useConsentBanner({
+    isSpendBannerVisible: spendBanner.isVisible,
+  });
+  const hasBanner = spendBanner.isVisible || consentBanner.isVisible;
+  const topRadius = hasBanner ? 0 : PHONE_RADIUS_PX;
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: holds the focus on the text, takes no action
@@ -80,13 +87,22 @@ export function ComposerFrame({
         />
       )}
 
+      {consentBanner.isVisible && (
+        <ConsentBanner
+          accept={consentBanner.accept}
+          close={consentBanner.close}
+          email={consentBanner.email}
+          phase={consentBanner.phase}
+        />
+      )}
+
       <motion.form
         {...composerMotion}
         className={cn(
           "relative w-full overflow-visible rounded-[26px] border border-rule bg-card shadow-md transition-[border-color,box-shadow,background-color] duration-fast ease-canon md:rounded-[20px]",
           "focus-within:border-rule-strong focus-within:shadow-lg",
           GRID_CLASS,
-          spendBanner.isVisible && "rounded-t-none md:rounded-t-none",
+          hasBanner && "rounded-t-none md:rounded-t-none",
           files.isDragging &&
             "border-citrus-deep bg-citrus-soft shadow-[0_0_0_4px_var(--citrus-soft),var(--shadow-lg)]"
         )}
