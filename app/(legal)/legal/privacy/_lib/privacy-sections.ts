@@ -53,7 +53,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     blocks: [
       ...paragraphs("intro"),
       list(...numbered("p", 9)),
-      ...paragraphs("memoryNote"),
+      ...paragraphs("memoryNote", "chatSearchNote"),
     ],
   },
   {
@@ -65,7 +65,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     blocks: [
       ...paragraphs("p1"),
       list("t1", "t2", "t4", "t5", "t6", "t7", "t8", "t9", "t3"),
-      ...paragraphs("models", "p2", "referral"),
+      ...paragraphs("models", "chatSearch", "p2", "referral"),
     ],
   },
   {
