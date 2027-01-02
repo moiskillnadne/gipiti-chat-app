@@ -45,7 +45,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
       { type: "subheading", key: "signInTitle" },
       ...paragraphs(...numbered("signIn", 4)),
       { type: "subheading", key: "appTitle" },
-      ...paragraphs(...numbered("app", 4)),
+      ...paragraphs(...numbered("app", 7)),
     ],
   },
   {
@@ -64,7 +64,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     id: "thirdParty",
     blocks: [
       ...paragraphs("p1"),
-      list("t1", "t2", "t4", "t5", "t6", "t7", "t8", "t3"),
+      list("t1", "t2", "t4", "t5", "t6", "t7", "t8", "t9", "t3"),
       ...paragraphs("models", "p2", "referral"),
     ],
   },
@@ -114,6 +114,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
       "p4",
       "p5",
       "p10",
+      "p11",
       "p2"
     ),
   },
