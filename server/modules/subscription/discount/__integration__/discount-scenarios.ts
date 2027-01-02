@@ -26,7 +26,16 @@ export const DISCOUNTED = DISCOUNTED_MINOR / 100;
 
 const HOUR_MS = 60 * 60 * 1000;
 
-type Recurrent = { Id: string; Amount: number; Status: string };
+export type Recurrent = {
+  Id: string;
+  AccountId: string;
+  Amount: number;
+  Status: string;
+  Currency: string;
+  StartDateIso: string;
+  SuccessfulTransactionsNumber: number;
+  LastTransactionDateIso: string | null;
+};
 
 /**
  * What the next `update` does: `timeout` applies it and loses the answer,
@@ -41,6 +50,15 @@ export type FakeProvider = {
   updateMode: UpdateMode;
   /** Runs while an `update` is on its way. */
   onUpdate?: () => Promise<unknown>;
+  /** Runs once a `get` has read the recurrent, before it answers. */
+  onGet?: () => Promise<unknown>;
+  creates: Record<string, unknown>[];
+  /** Ids read with `get`. */
+  reads: string[];
+  /** These recurrents (or accounts, for `find`) do not answer. */
+  silent: Set<string>;
+  /** `lost` makes the recurrent and loses the answer. */
+  createMode: "ok" | "lost";
 };
 
 const answer = (Model: unknown, Success = true): Response =>
@@ -52,18 +70,50 @@ export const startProvider = (): FakeProvider => {
     updates: [],
     cancelled: [],
     updateMode: "ok",
+    creates: [],
+    reads: [],
+    silent: new Set(),
+    createMode: "ok",
   };
 
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     const body = JSON.parse(String(init?.body));
+    if (provider.silent.has(body.Id ?? body.accountId)) {
+      throw new Error("provider timeout");
+    }
+    if (url.endsWith("/subscriptions/find")) {
+      return answer(
+        [...provider.recurrents.values()].filter(
+          ({ AccountId }) => AccountId === body.accountId
+        )
+      );
+    }
+    if (url.endsWith("/subscriptions/create")) {
+      provider.creates.push(body);
+      const created = makeRecurrent({
+        Id: `sc_new_${provider.creates.length}_${body.AccountId}`,
+        AccountId: body.AccountId,
+        Amount: body.Amount,
+        StartDateIso: body.StartDate,
+      });
+      provider.recurrents.set(created.Id, created);
+      if (provider.createMode === "lost") {
+        throw new Error("provider timeout");
+      }
+      return answer({ ...created });
+    }
+
     const recurrent = provider.recurrents.get(body.Id);
     if (!recurrent) {
       return answer(null, false);
     }
 
     if (url.endsWith("/subscriptions/get")) {
-      return answer({ ...recurrent });
+      provider.reads.push(recurrent.Id);
+      const snapshot = { ...recurrent };
+      await provider.onGet?.();
+      return answer(snapshot);
     }
     if (url.endsWith("/subscriptions/cancel")) {
       provider.cancelled.push(recurrent.Id);
@@ -94,6 +144,18 @@ export const startProvider = (): FakeProvider => {
   return provider;
 };
 
+export const makeRecurrent = (
+  values: Pick<Recurrent, "Id" | "AccountId"> & Partial<Recurrent>
+): Recurrent => ({
+  Amount: FULL,
+  Status: "Active",
+  Currency: "RUB",
+  StartDateIso: new Date().toISOString().slice(0, 19),
+  SuccessfulTransactionsNumber: 0,
+  LastTransactionDateIso: null,
+  ...values,
+});
+
 export type Subscriber = {
   userId: string;
   externalId: string;
@@ -107,11 +169,10 @@ export const arrangeSubscriber = async (
   const userId = await seedUserWithBalance();
   const row = await seedSubscriptionRow({ userId, planId: plan.id });
   const externalId = row.externalSubscriptionId as string;
-  provider.recurrents.set(externalId, {
-    Id: externalId,
-    Amount: FULL,
-    Status: "Active",
-  });
+  provider.recurrents.set(
+    externalId,
+    makeRecurrent({ Id: externalId, AccountId: userId })
+  );
 
   return { userId, externalId, row };
 };

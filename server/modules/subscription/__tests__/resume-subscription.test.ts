@@ -7,12 +7,20 @@ import {
   getSubscription,
 } from "@/server/integrations/cloudpayments/cloudpayments";
 import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
+import { findDiscountOfUser } from "@/server/modules/subscription/discount/find-discount";
 import { resumeSubscription } from "@/server/modules/subscription/resume-subscription";
 
 const updates = vi.hoisted((): Record<string, unknown>[] => []);
 
+vi.mock("@/server/modules/subscription/discount/find-discount", () => ({
+  findDiscountOfUser: vi.fn(async () => null),
+}));
 vi.mock("@/server/modules/alerts/send-ops-alert", () => ({
   scheduleOpsAlert: vi.fn(),
+}));
+vi.mock("@/server/modules/subscription/discount/write-discount", () => ({
+  activatePendingDiscount: vi.fn(),
+  setDiscountStatus: vi.fn(),
 }));
 vi.mock("@/server/db/connection", () => ({
   db: {
@@ -243,5 +251,36 @@ describe("resumeSubscription after a provider that did not answer", () => {
       externalSubscriptionId: "sc_lost",
       cancelAtPeriodEnd: false,
     });
+  });
+});
+
+describe("resumeSubscription with discounted charges left", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getSubscription).mockResolvedValue(cancelledRecurrent);
+    vi.mocked(findSubscriptions).mockResolvedValue(found([]));
+    vi.mocked(createSubscription).mockResolvedValue({
+      Success: true,
+      Message: null,
+      Model: { Id: "sc_new" },
+    } as never);
+  });
+
+  it("creates the recurrent at the discounted price", async () => {
+    vi.mocked(findDiscountOfUser).mockResolvedValueOnce({
+      id: "discount-1",
+      userId: "user-1",
+      userSubscriptionId: "row-1",
+      discountedPriceMinor: 69_300,
+      totalCharges: 3,
+      usedCharges: 1,
+      status: "active",
+    } as never);
+
+    await resumeSubscription("user-1");
+
+    expect(createSubscription).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 693 })
+    );
   });
 });
