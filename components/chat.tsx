@@ -129,13 +129,23 @@ export function Chat({
     recover,
     onSendUndone: releaseModelLock,
     onQuotaExceeded: (offer) => {
-      if (!paywall?.openForRefusal(id)) {
+      const showOldDialog = (): void => {
         track("paywall_shown", {
           surface: "quota_dialog",
           ...(offer.isEmailBonusOffered && { offer: "email_bonus" as const }),
         });
         setIsEmailBonusOffered(offer.isEmailBonusOffered);
         setShowQuotaExceededDialog(true);
+      };
+      const questionId = messagesRef.current.findLast(
+        (message) => message.role === "user"
+      )?.id;
+      const isTaken = paywall?.openForRefusal({
+        question: questionId ? { chatId: id, questionId } : null,
+        showOldDialog,
+      });
+      if (!isTaken) {
+        showOldDialog();
       }
       const notice = offer.isEmailBonusOffered
         ? t("errors.quotaExceededEmailBonusAssistant", {

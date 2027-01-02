@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import {
   type PlanOffer,
@@ -62,11 +63,19 @@ export const usePaywallData = ({
   isRequested: boolean;
 }): PaywallData => {
   const { mutate } = useSWRConfig();
-  const { data: paywall } = useSWR<PaywallDto>(
+  const { data: cached } = useSWR<PaywallDto>(
     userId ? PAYWALL_SWR_KEY : null,
     () => api.me.paywall.get(),
-    { ...QUIET_READ, revalidateIfStale: false }
+    // Every answer counts as new, also one that says what the last one said.
+    { ...QUIET_READ, compare: Object.is }
   );
+  // What the cache held when the layout appeared may be from before a payment
+  // made on another screen: until the server answers again, nobody is eligible.
+  const staleRef = useRef<{ value: PaywallDto | undefined } | null>(null);
+  if (userId && staleRef.current === null) {
+    staleRef.current = { value: cached };
+  }
+  const paywall = cached === staleRef.current?.value ? undefined : cached;
   const isActive = isRequested || paywall?.isEligible === true;
   const { data: balance } = useSWR<BillingBalanceDto>(
     isActive ? BILLING_BALANCE_SWR_KEY : null,
@@ -78,6 +87,19 @@ export const usePaywallData = ({
     () => api.plans.list(),
     QUIET_READ
   );
+  // A new epoch is a new credit, perhaps a payment made in another tab.
+  const epochKey = balance?.spend?.epochKey;
+  const epochRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!epochKey) {
+      return;
+    }
+    if (epochRef.current && epochRef.current !== epochKey) {
+      mutate(PAYWALL_SWR_KEY);
+    }
+    epochRef.current = epochKey;
+  }, [epochKey, mutate]);
+
   const offer = plans.data ? pickOfferedPlan(plans.data.items) : undefined;
 
   const refreshBalance = useStableCallback(async () => {

@@ -6,7 +6,11 @@ import type { BillingBalanceDto } from "@/client/shared/api/types";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 import type { PaywallMemoryStore } from "./paywall-memory";
 import { markShown, type PaywallTrigger } from "./paywall-rules";
-import type { PaywallOpening, PaywallPreview } from "./paywall-types";
+import type {
+  PaywallOpening,
+  PaywallPreview,
+  PaywallQuestion,
+} from "./paywall-types";
 
 const PREVIEW_TRIGGERS: Record<PaywallPreview, PaywallTrigger> = {
   "50": "threshold_50",
@@ -23,7 +27,7 @@ export type PaywallOpeningState = {
   isRequested: boolean;
   request: () => void;
   /** A new opening: remembered and reported. */
-  open: (trigger: PaywallTrigger, questionChatId?: string | null) => void;
+  open: (trigger: PaywallTrigger, question?: PaywallQuestion | null) => void;
   /** A tester's look at one state: nothing is remembered or reported. */
   openPreview: (preview: PaywallPreview) => void;
   /** The same window again, to show where a payment stands. */
@@ -54,16 +58,14 @@ export const usePaywallOpening = ({
   };
 
   const open = useStableCallback(
-    (trigger: PaywallTrigger, questionChatId: string | null = null) => {
+    (trigger: PaywallTrigger, question: PaywallQuestion | null = null) => {
       if (!userId) {
         return;
       }
       if (isOpenRef.current) {
         // A refusal while the window is open: it now speaks of the refusal.
         if (trigger === "balance_empty") {
-          setOpening(
-            (current) => current && { ...current, trigger, questionChatId }
-          );
+          setOpening((current) => current && { ...current, trigger, question });
         }
         return;
       }
@@ -85,7 +87,7 @@ export const usePaywallOpening = ({
         trigger,
         showNumber: marked.showCount,
         preview: null,
-        questionChatId,
+        question,
       });
     }
   );
@@ -95,7 +97,7 @@ export const usePaywallOpening = ({
       trigger: PREVIEW_TRIGGERS[preview],
       showNumber: 0,
       preview,
-      questionChatId: null,
+      question: null,
     });
   });
 
@@ -105,7 +107,7 @@ export const usePaywallOpening = ({
         trigger: "banner",
         showNumber: userId ? memoryStore.read(userId).showCount : 0,
         preview: null,
-        questionChatId: null,
+        question: null,
       }
     );
   });

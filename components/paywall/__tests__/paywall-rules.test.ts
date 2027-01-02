@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   decideAfterAnswer,
   EMPTY_PAYWALL_MEMORY,
+  findWaitingQuestionId,
   getHeadingKind,
   isAnswerCutByBalance,
   isBalanceOver,
   isVisitWindowDue,
   markShown,
   type PaywallMemory,
+  readQuestionState,
   touchActivity,
   VISIT_PAUSE_MS,
   VISIT_WINDOW_GAP_MS,
@@ -169,6 +171,67 @@ describe("an answer cut by the balance", () => {
       isAnswerCutByBalance({ ...answer("Обрезан"), role: "user" }, notices)
     ).toBe(false);
     expect(isAnswerCutByBalance(undefined, notices)).toBe(false);
+  });
+});
+
+describe("the question that still waits", () => {
+  const notices = ["Отказ", "Обрезан"];
+  const message = (id: string, role: string, text: string) => ({
+    id,
+    role,
+    parts: [{ type: "text", text }],
+  });
+  const question = message("q1", "user", "Вопрос");
+
+  it.each([
+    ["alone", []],
+    ["refused", [message("a1", "assistant", "Отказ")]],
+    ["cut", [message("a1", "assistant", "Обрезан")]],
+  ])("is the last one while it is %s", (_, answers) => {
+    expect(findWaitingQuestionId([question, ...answers], notices)).toBe("q1");
+  });
+
+  it("is gone once answered", () => {
+    const answered = [question, message("a1", "assistant", "Ответ")];
+
+    expect(findWaitingQuestionId(answered, notices)).toBeNull();
+  });
+
+  it("is the newer one when another was asked", () => {
+    const messages = [
+      question,
+      message("a1", "assistant", "Отказ"),
+      message("q2", "user", "Ещё вопрос"),
+      message("a2", "assistant", "Ответ"),
+    ];
+
+    expect(findWaitingQuestionId(messages, notices)).toBeNull();
+    expect(findWaitingQuestionId([], notices)).toBeNull();
+  });
+});
+
+describe("the refused question, when the payment is over", () => {
+  const question = { chatId: "chat", questionId: "q1" };
+  const read = (activeChatId: string, waitingQuestionId: string | null) =>
+    readQuestionState({ question, activeChatId, waitingQuestionId });
+
+  it("waits while it is the open chat's unanswered last one", () => {
+    expect(read("chat", "q1")).toEqual({
+      isElsewhere: false,
+      isWaiting: true,
+    });
+  });
+
+  it("is not offered again once answered or followed by another", () => {
+    expect(read("chat", null).isWaiting).toBe(false);
+    expect(read("chat", "q2").isWaiting).toBe(false);
+  });
+
+  it("is elsewhere from another chat", () => {
+    expect(read("other", "q1")).toEqual({
+      isElsewhere: true,
+      isWaiting: false,
+    });
   });
 });
 

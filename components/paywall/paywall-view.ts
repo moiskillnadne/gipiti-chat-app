@@ -146,23 +146,23 @@ const fromStored = ({
 /**
  * Whether the top-up flow has just shown that the widget reported its payment.
  * `useTopupFlow` does not say so: it writes «processing» when the widget opens
- * and writes it anew when the widget reports success.
+ * and writes it anew when the widget reports success, whatever it showed in
+ * between (a widget closed first, or a declined card).
  */
 export const isTopupReported = (
+  /** The intent last seen in «processing». */
+  lastProcessingId: string | undefined,
   previous: TopupStage,
   next: TopupStage
 ): boolean => {
   if (next.name === "unconfirmed") {
     return true;
   }
-  if (next.name !== "processing" || previous === next) {
-    return false;
-  }
 
-  // A declined card, then another method in the same widget.
   return (
-    previous.name === "declined" ||
-    (previous.name === "processing" && previous.intentId === next.intentId)
+    next.name === "processing" &&
+    previous !== next &&
+    next.intentId === lastProcessingId
   );
 };
 

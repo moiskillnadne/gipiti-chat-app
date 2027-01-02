@@ -135,19 +135,27 @@ describe("the report of a top-up", () => {
     intentId: "intent",
     amountMajor: 500,
   } as const;
-  const amount = { name: "amount", isSubmitting: true } as const;
+  const amount = { name: "amount", isSubmitting: false } as const;
 
   it("is not the widget opening", () => {
-    expect(isTopupReported(amount, processing)).toBe(false);
-    expect(isTopupReported(processing, processing)).toBe(false);
+    const creating = { name: "amount", isSubmitting: true } as const;
+
+    expect(isTopupReported(undefined, creating, processing)).toBe(false);
+    // The opening of a second payment, after an abandoned one.
+    expect(isTopupReported("earlier", creating, processing)).toBe(false);
+    expect(isTopupReported("intent", processing, processing)).toBe(false);
   });
 
-  it("is processing written anew", () => {
-    expect(isTopupReported(processing, { ...processing })).toBe(true);
-    expect(
-      isTopupReported({ name: "declined", amountMajor: 500 }, processing)
-    ).toBe(true);
-  });
+  it.each([
+    ["processing", processing],
+    ["a closed widget", amount],
+    ["a declined card", { name: "declined", amountMajor: 500 }],
+  ] as const)(
+    "is the same payment processing again after %s",
+    (_, previous) => {
+      expect(isTopupReported("intent", previous, { ...processing })).toBe(true);
+    }
+  );
 
   it("is certain once the payment is unconfirmed", () => {
     const unconfirmed = {
@@ -158,6 +166,6 @@ describe("the report of a top-up", () => {
       hasRechecked: false,
     } as const;
 
-    expect(isTopupReported(processing, unconfirmed)).toBe(true);
+    expect(isTopupReported("intent", processing, unconfirmed)).toBe(true);
   });
 });

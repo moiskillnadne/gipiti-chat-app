@@ -1,21 +1,35 @@
 "use client";
 
 import { createContext, useContext, useEffect, useId } from "react";
+import type { PaywallQuestion } from "./paywall-types";
 
 /** What the chat tells the window. One identity for the life of the layout. */
 export type PaywallActions = {
+  /** An answer has stopped running: a window may be due. */
+  holdBanner: () => void;
+  /** The answer that ended leads to no window. */
+  releaseBanner: () => void;
   /** An answer has just ended in the open chat. */
-  reportAnswerEnd: (input: { chatId: string; isCut: boolean }) => void;
+  reportAnswerEnd: (input: {
+    question: PaywallQuestion | null;
+    isCut: boolean;
+  }) => void;
   /**
    * The balance refused a request. True: the window takes it, and today's
    * dialog stays closed.
    */
-  openForRefusal: (chatId: string) => boolean;
+  openForRefusal: (input: {
+    question: PaywallQuestion | null;
+    /** For a window that turns out not to load. */
+    showOldDialog: () => void;
+  }) => boolean;
   openFromBanner: () => void;
   /** The user is doing something the window must not interrupt. */
   setBusy: (sourceId: string, isBusy: boolean) => void;
   /** The open chat and how to send its question again. Returns the undo. */
   registerChat: (chatId: string, retry: () => void) => () => void;
+  /** The question of the open chat that has no answer yet, or null. */
+  setWaitingQuestion: (questionId: string | null) => void;
 };
 
 /** What the banner over the composer says to an account that may see the window. */

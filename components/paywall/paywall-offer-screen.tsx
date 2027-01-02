@@ -141,7 +141,12 @@ export function PaywallOfferActions({
         </button>
       )}
       {topupMin && (
-        <button className={OUTLINE_BUTTON} onClick={onTopup} type="button">
+        <button
+          className={OUTLINE_BUTTON}
+          disabled={isSubmitting}
+          onClick={onTopup}
+          type="button"
+        >
           {t("offer.topup", { amount: topupMin })}
         </button>
       )}

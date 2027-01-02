@@ -17,6 +17,8 @@ type PaywallShellProps = {
   screen: string;
   /** Set on the second level: a back arrow takes the place of the cross. */
   onBack: (() => void) | null;
+  /** The arrow is there and does nothing: a payment is being created. */
+  isBackDisabled?: boolean;
   onClose: () => void;
   children: ReactNode;
   /** Pinned under the content, never scrolled away. */
@@ -44,6 +46,7 @@ export function PaywallShell({
   title,
   screen,
   onBack,
+  isBackDisabled = false,
   onClose,
   children,
   footer,
@@ -85,7 +88,15 @@ export function PaywallShell({
           <SheetHeader
             buttonLabel={onBack ? t("back") : t("close")}
             isDeeper={onBack !== null}
-            onButtonClick={onBack ?? onClose}
+            onButtonClick={
+              onBack
+                ? () => {
+                    if (!isBackDisabled) {
+                      onBack();
+                    }
+                  }
+                : onClose
+            }
             title={title}
           />
           {content}
@@ -108,7 +119,8 @@ export function PaywallShell({
           {onBack && (
             <button
               aria-label={t("back")}
-              className={`${HEADER_BUTTON} -ml-3`}
+              className={`${HEADER_BUTTON} -ml-3 disabled:opacity-40`}
+              disabled={isBackDisabled}
               onClick={onBack}
               type="button"
             >

@@ -147,6 +147,50 @@ export const isAnswerCutByBalance = (
   return lastText !== undefined && notices.includes(lastText);
 };
 
+/**
+ * The user's last question while it has no answer: nothing follows it but the
+ * notices that the balance refused or cut it.
+ */
+export const findWaitingQuestionId = (
+  messages: ReadonlyArray<MessageLike & { id: string }>,
+  notices: readonly string[]
+): string | null => {
+  const index = messages.findLastIndex((message) => message.role === "user");
+  if (index === -1) {
+    return null;
+  }
+  const isUnanswered = messages
+    .slice(index + 1)
+    .every((message) => isAnswerCutByBalance(message, notices));
+
+  return isUnanswered ? messages[index].id : null;
+};
+
+/**
+ * Where the refused question is now. Elsewhere: its chat is not the open one.
+ * Waiting: still the open chat's last question, with no answer. Neither once it
+ * was answered: sending it again would replace that answer and charge for it.
+ */
+export const readQuestionState = ({
+  question,
+  activeChatId,
+  waitingQuestionId,
+}: {
+  question: { chatId: string; questionId: string } | null;
+  activeChatId: string | null;
+  waitingQuestionId: string | null;
+}): { isElsewhere: boolean; isWaiting: boolean } => {
+  const isElsewhere = question !== null && question.chatId !== activeChatId;
+
+  return {
+    isElsewhere,
+    isWaiting:
+      question !== null &&
+      !isElsewhere &&
+      question.questionId === waitingQuestionId,
+  };
+};
+
 /** Too little is left to send even a text message. */
 export const isBalanceOver = (totalMinor: number): boolean =>
   totalMinor < MIN_TEXT_TURN_BALANCE_MINOR;

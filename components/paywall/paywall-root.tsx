@@ -20,7 +20,11 @@ import {
   PaywallUnconfirmed,
   PaywallUnconfirmedActions,
 } from "./paywall-result-screens";
-import { getHeadingKind, isBalanceOver } from "./paywall-rules";
+import {
+  getHeadingKind,
+  isBalanceOver,
+  readQuestionState,
+} from "./paywall-rules";
 import { PaywallShell } from "./paywall-shell";
 import { buildHeading, formatRubPrice } from "./paywall-texts";
 import {
@@ -38,7 +42,10 @@ export type PaywallRootProps = {
   isOpen: boolean;
   /** The chat on screen, whose question may be sent again. */
   activeChatId: string | null;
-  onReopen: () => void;
+  /** That chat's question with no answer yet. */
+  waitingQuestionId: string | null;
+  /** False: the user is busy, ask again. */
+  onReopen: () => boolean;
   onClose: () => void;
   onGetAnswer: () => void;
 };
@@ -73,6 +80,7 @@ export function PaywallRoot({
   opening,
   isOpen,
   activeChatId,
+  waitingQuestionId,
   onReopen,
   onClose,
   onGetAnswer,
@@ -91,8 +99,13 @@ export function PaywallRoot({
   const { view } = payments;
 
   const { percent, totalMinor } = readBalance(data, opening);
-  const questionChatId = opening?.questionChatId ?? null;
-  const hasQuestion = questionChatId !== null;
+  const question = opening?.question ?? null;
+  const { isElsewhere, isWaiting } = readQuestionState({
+    question,
+    activeChatId,
+    waitingQuestionId,
+  });
+  const hasQuestion = isElsewhere || isWaiting;
   const trigger = opening?.trigger ?? "banner";
   const kind =
     totalMinor === null ? null : getHeadingKind({ trigger, totalMinor });
@@ -145,9 +158,7 @@ export function PaywallRoot({
     }
   };
 
-  const isElsewhere = hasQuestion && questionChatId !== activeChatId;
-  const canGetAnswer =
-    trigger === "balance_empty" && hasQuestion && !isElsewhere;
+  const canGetAnswer = trigger === "balance_empty" && isWaiting;
   const getAnswer = (): void => {
     close();
     onGetAnswer();
@@ -235,6 +246,7 @@ export function PaywallRoot({
           )}
         </>
       }
+      isBackDisabled={view.name === "topup" && view.isSubmitting}
       isOpen={isOpen}
       onBack={view.name === "topup" ? () => payments.setLevel("offer") : null}
       onClose={close}

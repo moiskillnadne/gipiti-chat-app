@@ -26,8 +26,19 @@ see it): `server/modules/paywall/CLAUDE.md`. Plan:
 - While it is held, the window shows «not confirmed» for both kinds of payment. `subscribe` and
   `submitTopup` read it again before making an intent.
 - `useTopupFlow` does not say that the widget reported: `isTopupReported` reads it from
-  «processing» being written anew. A change to how that hook sets its stage must keep
+  the same intent entering «processing» again. A change to how that hook sets its stage must keep
   `tests/e2e/paywall.test.ts` green.
+
+## When it must stay out of the way
+
+- A cached `GET /me/paywall` of before the layout appeared counts as unknown (a payment on
+  another screen), and it is read again when the balance's epoch changes.
+- By itself a shut window reopens only for a recovered «declined» or success, and never while
+  the user is busy. A payment still being confirmed is shown when the user opens the window.
+- «Получить ответ» is offered only while the refused question is the chat's last one with no
+  answer: sending an answered one again would replace the answer and charge for it.
+- A window whose code does not load makes the provider act as for an account that is not
+  eligible, and the refusal that met it opens today's dialog.
 
 ## Rules
 

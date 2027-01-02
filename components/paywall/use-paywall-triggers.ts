@@ -11,6 +11,7 @@ import {
   type PaywallTrigger,
   touchActivity,
 } from "./paywall-rules";
+import type { PaywallQuestion } from "./paywall-types";
 
 const AFTER_ANSWER_DELAY_MS = 2000;
 const AFTER_VISIT_DELAY_MS = 1000;
@@ -20,7 +21,14 @@ const ACTIVITY_WRITE_INTERVAL_MS = 60 * 1000;
 export type PaywallTriggers = {
   /** A window is due and waits out its delay. */
   isPending: boolean;
-  reportAnswerEnd: (input: { chatId: string; isCut: boolean }) => void;
+  /** Whether the user is in the middle of something right now. */
+  isBusy: () => boolean;
+  holdBanner: () => void;
+  releaseBanner: () => void;
+  reportAnswerEnd: (input: {
+    question: PaywallQuestion | null;
+    isCut: boolean;
+  }) => void;
   setBusy: (sourceId: string, isBusy: boolean) => void;
 };
 
@@ -40,7 +48,7 @@ export const usePaywallTriggers = ({
   isEligible: boolean;
   memoryStore: PaywallMemoryStore;
   isOpenRef: { readonly current: boolean };
-  open: (trigger: PaywallTrigger, questionChatId?: string | null) => void;
+  open: (trigger: PaywallTrigger, question?: PaywallQuestion | null) => void;
   refreshBalance: () => Promise<BillingBalanceDto | undefined>;
 }): PaywallTriggers => {
   const [isPending, setIsPending] = useState(false);
@@ -50,6 +58,25 @@ export const usePaywallTriggers = ({
   const lastWriteAtRef = useRef(0);
   /** This visit's own window has not been shown yet. */
   const isVisitPendingRef = useRef(false);
+  /** False once the chat is left: what comes back then shows nothing. */
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+
+    return () => {
+      isMountedRef.current = false;
+      clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const isBusy = useStableCallback((): boolean =>
+    isUserBusy({
+      busySources: busySourcesRef.current,
+      lastKeyAt: lastKeyAtRef.current,
+      now: Date.now(),
+    })
+  );
 
   const cancelPending = useStableCallback(() => {
     clearTimeout(timerRef.current);
@@ -67,12 +94,7 @@ export const usePaywallTriggers = ({
       timerRef.current = setTimeout(() => {
         setIsPending(false);
         const trigger = decide();
-        const isBusy = isUserBusy({
-          busySources: busySourcesRef.current,
-          lastKeyAt: lastKeyAtRef.current,
-          now: Date.now(),
-        });
-        if (!trigger || isBusy) {
+        if (!trigger || isBusy()) {
           return;
         }
         isVisitPendingRef.current = false;
@@ -81,15 +103,18 @@ export const usePaywallTriggers = ({
     }
   );
 
-  const touch = useStableCallback((): void => {
+  /** True when this activity began a new visit. */
+  const touch = useStableCallback((): boolean => {
     if (!(userId && isEligible)) {
-      return;
+      return false;
     }
     const now = Date.now();
     lastWriteAtRef.current = now;
     const { memory, isNewVisit } = touchActivity(memoryStore.read(userId), now);
     memoryStore.write(userId, memory);
     isVisitPendingRef.current ||= isNewVisit;
+
+    return isNewVisit;
   });
 
   const checkVisit = useStableCallback(async (): Promise<void> => {
@@ -97,6 +122,9 @@ export const usePaywallTriggers = ({
       return;
     }
     const fresh = await refreshBalance();
+    if (!isMountedRef.current) {
+      return;
+    }
     openAfter(AFTER_VISIT_DELAY_MS, () =>
       isVisitPendingRef.current &&
       isVisitWindowDue({
@@ -111,7 +139,11 @@ export const usePaywallTriggers = ({
 
   const checkAnswer = useStableCallback(async (): Promise<void> => {
     const fresh = await refreshBalance();
+    if (!isMountedRef.current) {
+      return;
+    }
     if (!(userId && fresh?.spend)) {
+      setIsPending(false);
       return;
     }
     const { spentPercent, epochKey } = fresh.spend;
@@ -126,9 +158,39 @@ export const usePaywallTriggers = ({
     );
   });
 
+  /**
+   * Holds the banner back, but only while a window can still be due: else it
+   * would blink after every answer.
+   */
+  const holdBanner = useStableCallback(() => {
+    if (!(userId && isEligible)) {
+      return;
+    }
+    const memory = memoryStore.read(userId);
+    const couldBeDue = decideAfterAnswer({
+      memory,
+      percent: 100,
+      epoch: memory.epoch,
+      isVisitPending: isVisitPendingRef.current,
+      now: Date.now(),
+    });
+    if (couldBeDue) {
+      setIsPending(true);
+    }
+  });
+
+  const releaseBanner = useStableCallback(() => setIsPending(false));
+
   const reportAnswerEnd = useStableCallback(
-    ({ chatId, isCut }: { chatId: string; isCut: boolean }) => {
+    ({
+      question,
+      isCut,
+    }: {
+      question: PaywallQuestion | null;
+      isCut: boolean;
+    }) => {
       if (!isEligible) {
+        setIsPending(false);
         return;
       }
       touch();
@@ -136,15 +198,15 @@ export const usePaywallTriggers = ({
         cancelPending();
         // The heading says what is left: read it again under the window.
         refreshBalance();
-        open("balance_empty", chatId);
+        open("balance_empty", question);
         return;
       }
       checkAnswer();
     }
   );
 
-  const setBusy = useStableCallback((sourceId: string, isBusy: boolean) => {
-    if (isBusy) {
+  const setBusy = useStableCallback((sourceId: string, isOn: boolean) => {
+    if (isOn) {
       busySourcesRef.current.add(sourceId);
     } else {
       busySourcesRef.current.delete(sourceId);
@@ -164,8 +226,13 @@ export const usePaywallTriggers = ({
       if (event.type === "keydown") {
         lastKeyAtRef.current = now;
       }
-      if (now - lastWriteAtRef.current >= ACTIVITY_WRITE_INTERVAL_MS) {
-        arrive();
+      // Only a return after a long pause is a visit: a click in the middle of
+      // one reads no balance and opens nothing.
+      if (
+        now - lastWriteAtRef.current >= ACTIVITY_WRITE_INTERVAL_MS &&
+        touch()
+      ) {
+        checkVisit();
       }
     };
     const handleVisibility = (): void => {
@@ -184,8 +251,16 @@ export const usePaywallTriggers = ({
       window.removeEventListener("keydown", noteActivity, true);
       window.removeEventListener("pointerdown", noteActivity, true);
       clearTimeout(timerRef.current);
+      setIsPending(false);
     };
   }, [userId, isEligible, touch, checkVisit]);
 
-  return { isPending, reportAnswerEnd, setBusy };
+  return {
+    isPending,
+    isBusy,
+    holdBanner,
+    releaseBanner,
+    reportAnswerEnd,
+    setBusy,
+  };
 };

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { PaymentPhase } from "@/app/(auth)/manage-subscription/hooks/payment-reducer";
 import { usePayment } from "@/app/(auth)/manage-subscription/hooks/use-payment";
 import {
   clearStoredPaymentOf,
@@ -51,14 +52,17 @@ const FLOW_OPTIONS = {
   isCancelDeclined: false,
 } as const;
 
-/** Screens a payment recovered by itself may replace while the window is shut. */
+/** While the user is busy the window waits this long before asking again. */
+const REOPEN_RETRY_MS = 3000;
+
+/** Screens whose outcome may open a shut window by itself. */
 const RESTING_VIEWS: ReadonlySet<PaywallView["name"]> = new Set([
   "offer",
   "topup",
   "unconfirmed",
+  "processing",
 ]);
 const RECOVERED_VIEWS: ReadonlySet<PaywallView["name"]> = new Set([
-  "processing",
   "declined",
   "success",
 ]);
@@ -106,12 +110,18 @@ export const usePaywallPayments = ({
   isOpen: boolean;
   /** The balance and who may see the window have changed. */
   onPaid: () => void;
-  /** A payment of before shows up while the window is shut. */
-  onRecovered: () => void;
+  /**
+   * The end of a payment shows up while the window is shut. False: the user is
+   * busy, ask again.
+   */
+  onRecovered: () => boolean;
 }) => {
   const [level, setLevel] = useState<PaywallLevel>("offer");
   const [success, setSuccess] = useState<PaywallSuccess | null>(null);
   const [stored, setStored] = useState(() => readStoredUnconfirmed(userId));
+  /** The intent this window made last, and its widget reports on. */
+  const ownIntentRef = useRef<string | undefined>(undefined);
+  const phaseRef = useRef<PaymentPhase>("idle");
   /** The top-up the widget reported: its success screen carries no id. */
   const reportedTopupRef = useRef<string | undefined>(undefined);
 
@@ -176,11 +186,16 @@ export const usePaywallPayments = ({
     ...FLOW_OPTIONS,
     hasToasts: false,
     onSucceeded: (status) => {
-      setSuccess(toSubscriptionSuccess(status));
+      // Closed while the success was being finished: refresh, show nothing.
+      if (phaseRef.current !== "idle") {
+        setSuccess(toSubscriptionSuccess(status));
+      }
       settle(status.id);
       onPaid();
     },
   });
+
+  phaseRef.current = payment.state.phase;
 
   const topupMin = paywall?.topup?.min.amountMinor;
   const minAmountMajor =
@@ -231,8 +246,9 @@ export const usePaywallPayments = ({
   // Kept from the report on, so that neither a reload nor another tab offers
   // to pay again.
   useEffect(() => {
+    // Another tab may have stored its own since: the window's comes first.
     const intentId = isSubscriptionHeld
-      ? getStoredPaymentIntent()?.intentId
+      ? (ownIntentRef.current ?? getStoredPaymentIntent()?.intentId)
       : undefined;
     if (intentId) {
       holdPayment(userId, "subscription", intentId);
@@ -240,6 +256,7 @@ export const usePaywallPayments = ({
   }, [userId, isSubscriptionHeld]);
 
   const previousStageRef = useRef(flow.stage);
+  const lastProcessingRef = useRef<string | undefined>(undefined);
   const isTopupPaid = flow.stage.name === "success";
   const settleRef = useRef(settle);
   settleRef.current = settle;
@@ -250,13 +267,14 @@ export const usePaywallPayments = ({
     const previous = previousStageRef.current;
     const stage = flow.stage;
     previousStageRef.current = stage;
-    if (
-      (stage.name === "processing" || stage.name === "unconfirmed") &&
-      isTopupReported(previous, stage)
-    ) {
+    if (!(stage.name === "processing" || stage.name === "unconfirmed")) {
+      return;
+    }
+    if (isTopupReported(lastProcessingRef.current, previous, stage)) {
       reportedTopupRef.current = stage.intentId;
       holdPayment(userId, "topup", stage.intentId);
     }
+    lastProcessingRef.current = stage.intentId;
   }, [userId, flow.stage]);
 
   useEffect(() => {
@@ -266,9 +284,11 @@ export const usePaywallPayments = ({
     }
   }, [isTopupPaid]);
 
+  const [isReopenDue, setIsReopenDue] = useState(false);
   const previousViewRef = useRef(view.name);
   const onRecoveredRef = useRef(onRecovered);
   onRecoveredRef.current = onRecovered;
+
   useEffect(() => {
     const previous = previousViewRef.current;
     previousViewRef.current = view.name;
@@ -277,9 +297,28 @@ export const usePaywallPayments = ({
       RESTING_VIEWS.has(previous) &&
       RECOVERED_VIEWS.has(view.name)
     ) {
-      onRecoveredRef.current();
+      setIsReopenDue(true);
     }
   }, [view.name, isOpen]);
+
+  useEffect(() => {
+    if (!isReopenDue) {
+      return;
+    }
+    if (isOpen || !RECOVERED_VIEWS.has(view.name)) {
+      setIsReopenDue(false);
+      return;
+    }
+    const attempt = (): void => {
+      if (onRecoveredRef.current()) {
+        setIsReopenDue(false);
+      }
+    };
+    attempt();
+    const timer = setInterval(attempt, REOPEN_RETRY_MS);
+
+    return () => clearInterval(timer);
+  }, [isReopenDue, isOpen, view.name]);
 
   const recheckStored = async (): Promise<void> => {
     if (!stored || stored.isChecking) {
@@ -345,7 +384,11 @@ export const usePaywallPayments = ({
     }
     flow.reset();
     setSuccess(null);
-    payment.subscribe(planCode);
+    ownIntentRef.current = undefined;
+    payment.subscribe(planCode).then(() => {
+      // The hook does not say which intent it made; it has just stored it.
+      ownIntentRef.current = getStoredPaymentIntent()?.intentId;
+    });
   };
 
   const submitTopup = (): void => {
@@ -359,6 +402,7 @@ export const usePaywallPayments = ({
 
   /** Drops whatever the flows show and goes back to the first level. */
   const startOver = (): void => {
+    ownIntentRef.current = undefined;
     payment.reset();
     flow.reset();
     setSuccess(null);

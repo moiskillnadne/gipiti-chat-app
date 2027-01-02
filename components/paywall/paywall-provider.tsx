@@ -33,16 +33,21 @@ const PRELOAD_PERCENT = 50;
 
 const loadRoot = () => import("./paywall-root");
 
-/** Stands in for a window whose code did not arrive: the chat goes on. */
-function PaywallUnavailable({ onClose }: PaywallRootProps) {
+type LazyRootProps = PaywallRootProps & {
+  /** The window's code did not arrive. */
+  onUnavailable: () => void;
+};
+
+/** Stands in for such a window: the chat goes on as without one. */
+function PaywallUnavailable({ onUnavailable }: LazyRootProps) {
   useEffect(() => {
-    onClose();
-  }, [onClose]);
+    onUnavailable();
+  }, [onUnavailable]);
 
   return null;
 }
 
-const LazyPaywallRoot = dynamic<PaywallRootProps>(
+const LazyPaywallRoot = dynamic<LazyRootProps>(
   () =>
     loadRoot()
       .then((module) => module.PaywallRoot)
@@ -67,8 +72,10 @@ export function PaywallProvider({ children }: { children: ReactNode }) {
   const userId = session?.user?.id;
   const [memoryStore] = useState(() => createPaywallMemoryStore());
   const [isWanted, setIsWanted] = useState(false);
+  /** The window cannot be shown: the account is served as not eligible. */
+  const [isUnavailable, setIsUnavailable] = useState(false);
   const data = usePaywallData({ userId, isRequested: isWanted });
-  const isEligible = data.paywall?.isEligible === true;
+  const isEligible = !isUnavailable && data.paywall?.isEligible === true;
   const windowState = usePaywallOpening({
     userId,
     memoryStore,
@@ -110,12 +117,38 @@ export function PaywallProvider({ children }: { children: ReactNode }) {
   const chatRef = useRef<ActiveChat | null>(null);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
 
-  const openForRefusal = useStableCallback((chatId: string): boolean => {
-    if (!isEligible) {
+  /** What a refusal falls back to if the window turns out not to load. */
+  const oldDialogRef = useRef<(() => void) | null>(null);
+  const openForRefusal = useStableCallback(
+    ({
+      question,
+      showOldDialog,
+    }: Parameters<PaywallActions["openForRefusal"]>[0]): boolean => {
+      if (!isEligible) {
+        return false;
+      }
+      oldDialogRef.current = showOldDialog;
+      open("balance_empty", question);
+      data.refreshBalance();
+
+      return true;
+    }
+  );
+  const handleUnavailable = useStableCallback(() => {
+    setIsUnavailable(true);
+    close();
+    oldDialogRef.current?.();
+    oldDialogRef.current = null;
+  });
+  const [waitingQuestionId, setWaitingQuestionId] = useState<string | null>(
+    null
+  );
+  // Typing and an open dialog keep a recovered payment from opening the window.
+  const reopenWhenFree = useStableCallback((): boolean => {
+    if (triggers.isBusy()) {
       return false;
     }
-    open("balance_empty", chatId);
-    data.refreshBalance();
+    reopen();
 
     return true;
   });
@@ -147,6 +180,9 @@ export function PaywallProvider({ children }: { children: ReactNode }) {
       openFromBanner,
       setBusy: triggers.setBusy,
       registerChat,
+      setWaitingQuestion: setWaitingQuestionId,
+      holdBanner: triggers.holdBanner,
+      releaseBanner: triggers.releaseBanner,
     }),
     [
       reportAnswerEnd,
@@ -154,6 +190,8 @@ export function PaywallProvider({ children }: { children: ReactNode }) {
       openFromBanner,
       triggers.setBusy,
       registerChat,
+      triggers.holdBanner,
+      triggers.releaseBanner,
     ]
   );
 
@@ -174,12 +212,12 @@ export function PaywallProvider({ children }: { children: ReactNode }) {
       <PaywallBannerContext.Provider value={banner}>
         {children}
       </PaywallBannerContext.Provider>
-      {data.paywall?.isPreviewAllowed && (
+      {!isUnavailable && data.paywall?.isPreviewAllowed && (
         <Suspense fallback={null}>
           <PaywallPreviewParam onPreview={openPreview} />
         </Suspense>
       )}
-      {isRequested && userId && (
+      {!isUnavailable && isRequested && userId && (
         <LazyPaywallRoot
           activeChatId={activeChatId}
           data={data}
@@ -187,9 +225,11 @@ export function PaywallProvider({ children }: { children: ReactNode }) {
           key={userId}
           onClose={close}
           onGetAnswer={getAnswer}
-          onReopen={reopen}
+          onReopen={reopenWhenFree}
+          onUnavailable={handleUnavailable}
           opening={windowState.opening}
           userId={userId}
+          waitingQuestionId={waitingQuestionId}
         />
       )}
     </PaywallActionsContext.Provider>
