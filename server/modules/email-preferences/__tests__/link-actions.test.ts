@@ -15,7 +15,11 @@ import {
 } from "@/server/modules/email-preferences/links";
 import { findLettersAccount } from "@/server/modules/email-preferences/queries/account";
 import { findLatestConsent } from "@/server/modules/email-preferences/queries/consents";
-import { setSubscription } from "@/server/modules/email-preferences/set-subscription";
+import { findEmailState } from "@/server/modules/email-preferences/queries/email-state";
+import {
+  restoreSubscription,
+  setSubscription,
+} from "@/server/modules/email-preferences/set-subscription";
 
 vi.mock("@/server/integrations/resend/client", () => ({
   emailConfig: { appUrl: "https://gipiti.test" },
@@ -29,7 +33,11 @@ vi.mock("@/server/modules/email-preferences/queries/account", () => ({
 vi.mock("@/server/modules/email-preferences/queries/consents", () => ({
   findLatestConsent: vi.fn(),
 }));
+vi.mock("@/server/modules/email-preferences/queries/email-state", () => ({
+  findEmailState: vi.fn(),
+}));
 vi.mock("@/server/modules/email-preferences/set-subscription", () => ({
+  restoreSubscription: vi.fn(),
   setSubscription: vi.fn(),
 }));
 
@@ -54,6 +62,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(findLettersAccount).mockResolvedValue(ACCOUNT);
   vi.mocked(setSubscription).mockResolvedValue({ kind: "ok" });
+  vi.mocked(restoreSubscription).mockResolvedValue({ kind: "ok" });
 });
 
 describe("the links of a letter", () => {
@@ -84,7 +93,11 @@ describe("readLink", () => {
       purpose: "unsubscribe",
     });
 
-    expect(view).toEqual({ maskedEmail: MASKED, isSubscribed: false });
+    expect(view).toEqual({
+      maskedEmail: MASKED,
+      isSubscribed: false,
+      canResubscribe: false,
+    });
     expect(findLatestConsent).toHaveBeenCalledWith(USER_ID);
   });
 
@@ -113,11 +126,60 @@ describe("readLink", () => {
   });
 });
 
+const withdrawal = (
+  source: "account" | "one_click",
+  ageMs: number
+): Awaited<ReturnType<typeof findLatestConsent>> => ({
+  id: 1,
+  userId: USER_ID,
+  isGranted: false,
+  email: ACCOUNT.email,
+  source,
+  textVersion: null,
+  createdAt: new Date(Date.now() - ageMs),
+});
+
+describe("canResubscribe", () => {
+  const read = async (): Promise<boolean | undefined> =>
+    (await readLink({ token: unsubscribeToken, purpose: "unsubscribe" }))
+      ?.canResubscribe;
+
+  it("is true just after an unsubscribe by a link", async () => {
+    vi.mocked(findLatestConsent).mockResolvedValue(withdrawal("one_click", 0));
+
+    await expect(read()).resolves.toBe(true);
+  });
+
+  it.each([
+    ["withdrawn in the account", withdrawal("account", 0)],
+    ["withdrawn by a link an hour ago", withdrawal("one_click", 3_600_000)],
+  ])("is false when %s", async (_name, consent) => {
+    vi.mocked(findLatestConsent).mockResolvedValue(consent);
+
+    await expect(read()).resolves.toBe(false);
+  });
+
+  it("is false when the letters are stopped since", async () => {
+    vi.mocked(findLatestConsent).mockResolvedValue(withdrawal("one_click", 0));
+    vi.mocked(findEmailState).mockResolvedValue({
+      stoppedAt: new Date(),
+    } as Awaited<ReturnType<typeof findEmailState>>);
+
+    await expect(read()).resolves.toBe(false);
+  });
+});
+
 describe("acting on a link", () => {
   it("unsubscribes with the source of the request", async () => {
+    vi.mocked(findLatestConsent).mockResolvedValue(withdrawal("one_click", 0));
+
     const result = await unsubscribeByLink(unsubscribeToken, "one_click");
 
-    expect(result).toEqual({ kind: "done", maskedEmail: MASKED });
+    expect(result).toEqual({
+      kind: "done",
+      maskedEmail: MASKED,
+      canResubscribe: true,
+    });
     expect(setSubscription).toHaveBeenCalledWith({
       userId: USER_ID,
       isSubscribed: false,
@@ -125,11 +187,19 @@ describe("acting on a link", () => {
     });
   });
 
-  it.each([
-    ["resubscribeByLink", resubscribeByLink, unsubscribeToken],
-    ["subscribeByLink", subscribeByLink, subscribeToken],
-  ])("%s grants with the version shown", async (_name, act, token) => {
-    const result = await act(token, "shown-version");
+  it("takes an unsubscribe back with the version shown", async () => {
+    const result = await resubscribeByLink(unsubscribeToken, "shown-version");
+
+    expect(result).toEqual({ kind: "done", maskedEmail: MASKED });
+    expect(restoreSubscription).toHaveBeenCalledWith({
+      userId: USER_ID,
+      textVersion: "shown-version",
+    });
+    expect(setSubscription).not.toHaveBeenCalled();
+  });
+
+  it("subscribes with the version shown", async () => {
+    const result = await subscribeByLink(subscribeToken, "shown-version");
 
     expect(result).toEqual({ kind: "done", maskedEmail: MASKED });
     expect(setSubscription).toHaveBeenCalledWith({
@@ -150,17 +220,18 @@ describe("acting on a link", () => {
   ])("%s refuses a token of the other purpose", async (_name, act) => {
     await expect(act()).resolves.toEqual({ kind: "bad_link" });
     expect(setSubscription).not.toHaveBeenCalled();
+    expect(restoreSubscription).not.toHaveBeenCalled();
   });
 
   it("passes a refusal on", async () => {
-    vi.mocked(setSubscription).mockResolvedValue({
+    vi.mocked(restoreSubscription).mockResolvedValue({
       kind: "refused",
-      reason: "email_preferences_unavailable",
+      reason: "no_recent_unsubscribe",
     });
 
-    await expect(subscribeByLink(subscribeToken, "v")).resolves.toEqual({
+    await expect(resubscribeByLink(unsubscribeToken, "v")).resolves.toEqual({
       kind: "refused",
-      reason: "email_preferences_unavailable",
+      reason: "no_recent_unsubscribe",
     });
   });
 });
