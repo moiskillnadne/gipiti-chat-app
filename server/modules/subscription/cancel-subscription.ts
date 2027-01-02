@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, lte, or } from "drizzle-orm";
 import { type DatabaseExecutor, db } from "@/server/db/connection";
 import { type UserSubscription, userSubscription } from "@/server/db/schema";
 import type { CloudPaymentsSubscriptionStatus } from "@/server/integrations/cloudpayments/cloudpayments-types";
+import { ensureDiscountedRecurrentStopped } from "@/server/modules/subscription/discount/ensure-recurrent-stopped";
 import { lockSubscriptionOfUser } from "@/server/modules/subscription/queries/lock-subscription-of-user";
 import {
   type ProviderResult,
@@ -291,6 +292,7 @@ export async function cancelSubscription({
     // Before the main row: a main row that becomes `active` must find no other.
     await closeLeftoverSubscriptions(found.others, now);
     const outcome = await applyCancellation(row, now);
+    await ensureDiscountedRecurrentStopped(userId, [row, ...found.others]);
 
     console.log(`${LOG_PREFIX} cancelled`, {
       userId,
