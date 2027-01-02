@@ -250,6 +250,62 @@ describe("the search across past chats against a real database", () => {
     expect(ranked[0].lastMessageAt).toBe("2026-04-01T10:00:00.000Z");
   });
 
+  it("puts the chat with an exact code ahead of many with common words", async () => {
+    const userId = await seedTestUser();
+    const exact = await addChat(userId, { said: "счёт INV-88421 оплачен" });
+    for (let index = 0; index < 8; index += 1) {
+      await addChat(userId, {
+        said: "какой номер и когда оплата заказа",
+        at: "2026-05-01T10:00:00.000Z",
+      });
+    }
+
+    const found = await searchPastChats(
+      target(userId),
+      "номер заказа INV-88421"
+    );
+
+    expect(found).toHaveLength(8);
+    expect(found[0].id).toBe(exact);
+    expect(found[0].snippets).toEqual(["счёт INV-88421 оплачен"]);
+  });
+
+  it.each([
+    ["мой отчёт готов", "отчет"],
+    ["мой отчет готов", "отчёт"],
+    ["выставили счёт", "счет"],
+    ["выставили счет", "счёт"],
+    ["нарядили ёлку", "елка"],
+    ["нарядили елку", "ёлка"],
+    ["ЁЛКА во дворе", "елка"],
+    ["всё ещё в пути", "ее в пути"],
+  ])("finds %j by %j and shows the text as written", async (said, query) => {
+    const userId = await seedTestUser();
+    const chatId = await addChat(userId, { said });
+
+    const found = await searchPastChats(target(userId), query);
+
+    expect(found.map(({ id }) => id)).toEqual([chatId]);
+    expect(found[0].snippets).toEqual([said]);
+  });
+
+  it("matches the forms of a short word as words, not as pieces", async () => {
+    const userId = await seedTestUser();
+    const forms = await addChat(userId, { said: "купили корм котам" });
+    await addChat(userId, { said: "который час и котировки" });
+
+    expect(await foundIds(target(userId), "котов")).toEqual([forms]);
+  });
+
+  it("takes a page number too large for the database", async () => {
+    const userId = await seedTestUser();
+    const chatId = await addChat(userId, { said: "text" });
+
+    await expect(
+      readPastChat(target(userId), { chatId, page: 1e12 })
+    ).resolves.toEqual({ status: "page_out_of_range", pageCount: 1 });
+  });
+
   it("gives at most two snippets of 300 characters around the match", async () => {
     const userId = await seedTestUser();
     const chatId = await addChat(userId);

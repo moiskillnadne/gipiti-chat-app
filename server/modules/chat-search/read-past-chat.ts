@@ -19,6 +19,9 @@ export type ReadPastChatResult =
   | { status: "chat_not_found" }
   | { status: "page_out_of_range"; pageCount: number };
 
+/** A larger page number is no `int`, and out of range all the same. */
+const MAX_INT = 2_147_483_647;
+
 const UUID_PATTERN =
   /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
@@ -53,7 +56,10 @@ export const readPastChat = async (
       return { status: "chat_not_found" };
     }
 
-    const requested = page === undefined ? sql`NULL::int` : sql`${page}::int`;
+    const requested =
+      page === undefined
+        ? sql`NULL::int`
+        : sql`${Math.min(page, MAX_INT)}::int`;
     const [row] = await tx.execute<PageRow>(sql`
       WITH lines AS (
         SELECT ${message.id} AS id, ${message.role} AS role,

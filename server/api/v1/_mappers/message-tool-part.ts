@@ -106,8 +106,11 @@ const chatSearchView: ToolView = {
 };
 
 const chatReadView: ToolView = {
+  // A refused input is stored as the model sent it; the schema takes integers.
   input: ({ page }) =>
-    compact({ page: typeof page === "number" ? page : undefined }),
+    compact({
+      page: Number.isSafeInteger(page) ? (page as number) : undefined,
+    }),
   output: ({ chatId, title, lastMessageAt, isDeleted }) =>
     compact({
       chatId: readString(chatId),

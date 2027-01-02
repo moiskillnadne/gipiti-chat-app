@@ -99,8 +99,12 @@ text for it.
 Tool parts (`tool-input-start`, `tool-input-available`, `tool-output-available`,
 `tool-output-error`): `webSearch`, `extractUrl`, `readProjectFile`, `generateImage`,
 `generatePdf`, `generateDocx`, `generatePptx`, `generateMarkdown`, `generateTxt`, `generateCsv`,
-`calculator`, `askUser`, `findIntegrationTools`, `callIntegrationTool`. Expect new names: show an
-unknown one as a plain step.
+`calculator`, `askUser`, `findIntegrationTools`, `callIntegrationTool`, `searchChats`, `readChat`.
+Expect new names: show an unknown one as a plain step.
+
+The stream carries the whole result of a tool, unlike the stored messages, which
+`api-v1-chat-messages.md` trims: of `searchChats` and `readChat` also snippets and the text of past
+chats. They are the same user's chats; show no more of them than a stored message has.
 
 - Never show the `content` or `error` of any tool result. Those are written for the model and may
   tell it to send the user to the website to top up. A refused call has a `refusalReason` in its
