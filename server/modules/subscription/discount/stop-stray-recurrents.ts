@@ -1,5 +1,5 @@
 import { and, eq, isNotNull } from "drizzle-orm";
-import { db } from "@/server/db/connection";
+import { type DatabaseExecutor, db } from "@/server/db/connection";
 import {
   paymentIntent,
   transaction,
@@ -10,60 +10,41 @@ import type { CloudPaymentsSubscription } from "@/server/integrations/cloudpayme
 import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 
 import { canStillCharge, stopRecurrent } from "./recurrent-charges";
+import { underUserLock } from "./under-user-lock";
 
-/** A recurrent this recently charged may not be in our tables yet. */
+/** A recurrent this recently charged may have a `pay` still on the way. */
 const TOO_NEW_MS = 60 * 60 * 1000;
 const TIME_ZONE_PATTERN = /(Z|[+-]\d{2}:?\d{2})$/;
 
-/**
- * Whether a recurrent we know nothing of may have just been made by a purchase
- * or a resume.
- */
-const mayBeNew = (recurrent: CloudPaymentsSubscription): boolean => {
-  const last = recurrent.LastTransactionDateIso;
-  if (recurrent.SuccessfulTransactionsNumber === 0 || !last) {
-    return true;
+const isJustCharged = ({
+  LastTransactionDateIso: last,
+}: CloudPaymentsSubscription): boolean => {
+  if (!last) {
+    return false;
   }
   const charged = Date.parse(TIME_ZONE_PATTERN.test(last) ? last : `${last}Z`);
 
   return !(Date.now() - charged >= TOO_NEW_MS);
 };
 
-/** The recurrents our rows hold now, and every one they ever named. */
-const readOurRecurrents = async (
-  userId: string
-): Promise<{ held: Set<string>; known: Set<string> }> => {
-  const [rows, intents, renewals] = await Promise.all([
-    db
-      .select({
-        id: userSubscription.externalSubscriptionId,
-        status: userSubscription.status,
-      })
-      .from(userSubscription)
-      .where(eq(userSubscription.userId, userId)),
-    db
-      .select({ id: paymentIntent.externalSubscriptionId })
-      .from(paymentIntent)
-      .where(
-        and(
-          eq(paymentIntent.userId, userId),
-          isNotNull(paymentIntent.externalSubscriptionId)
-        )
-      ),
-    db
-      .select({ id: transaction.referenceId })
-      .from(transaction)
-      .where(
-        and(
-          eq(transaction.userId, userId),
-          eq(transaction.type, "subscription_renewal")
-        )
-      ),
-  ]);
-  const idsOf = (list: { id: string | null }[]): string[] =>
-    list.flatMap(({ id }) => (id ? [id] : []));
+const idsOf = (list: { id: string | null }[]): string[] =>
+  list.flatMap(({ id }) => (id ? [id] : []));
+
+/** The recurrents on the account's rows, and which of them a live row holds. */
+const readRows = async (
+  userId: string,
+  executor: DatabaseExecutor
+): Promise<{ named: string[]; held: Set<string> }> => {
+  const rows = await executor
+    .select({
+      id: userSubscription.externalSubscriptionId,
+      status: userSubscription.status,
+    })
+    .from(userSubscription)
+    .where(eq(userSubscription.userId, userId));
 
   return {
+    named: idsOf(rows),
     held: new Set(
       idsOf(
         rows.filter(
@@ -71,7 +52,40 @@ const readOurRecurrents = async (
         )
       )
     ),
-    known: new Set(idsOf([...rows, ...intents, ...renewals])),
+  };
+};
+
+/**
+ * The recurrents our rows hold now, and every one we ever recorded. The rows
+ * are read last: a `pay` committing between the reads must not leave its
+ * recurrent known and not held.
+ */
+const readOurRecurrents = async (
+  userId: string
+): Promise<{ held: Set<string>; known: Set<string> }> => {
+  const intents = await db
+    .select({ id: paymentIntent.externalSubscriptionId })
+    .from(paymentIntent)
+    .where(
+      and(
+        eq(paymentIntent.userId, userId),
+        isNotNull(paymentIntent.externalSubscriptionId)
+      )
+    );
+  const renewals = await db
+    .select({ id: transaction.referenceId })
+    .from(transaction)
+    .where(
+      and(
+        eq(transaction.userId, userId),
+        eq(transaction.type, "subscription_renewal")
+      )
+    );
+  const { named, held } = await readRows(userId, db);
+
+  return {
+    held,
+    known: new Set([...named, ...idsOf(intents), ...idsOf(renewals)]),
   };
 };
 
@@ -94,8 +108,8 @@ const alertStray = (
 /**
  * Stop the account's recurrents that still charge while no live subscription of
  * ours holds them: a change of amount may have brought back a cancelled one and
- * the process died before it looked again. Throws when the provider did not
- * tell or did not stop.
+ * the process died before it looked again. Only one we recorded is ever
+ * stopped. Throws when the provider did not tell or did not stop.
  */
 export const stopStrayRecurrents = async (userId: string): Promise<void> => {
   const listed = await findSubscriptions(userId);
@@ -115,12 +129,20 @@ export const stopStrayRecurrents = async (userId: string): Promise<void> => {
     if (held.has(recurrent.Id)) {
       continue;
     }
-    if (!known.has(recurrent.Id) && mayBeNew(recurrent)) {
+    if (!known.has(recurrent.Id) || isJustCharged(recurrent)) {
       alertStray(
         userId,
         recurrent.Id,
-        "Неизвестное автосписание: проверьте его"
+        "Лишнее автосписание: проверьте и отключите вручную"
       );
+      continue;
+    }
+    // Earlier stops take time: look again right before this one.
+    const current = await underUserLock(
+      userId,
+      async (tx) => await readRows(userId, tx)
+    );
+    if (current.held.has(recurrent.Id)) {
       continue;
     }
 
