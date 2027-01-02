@@ -5,6 +5,7 @@ import {
   isApiKeysEnabled,
   isChatQuestionsEnabled,
   isClaudeThoughtTitlesEnabled,
+  isPaywallEnabled,
   isReferralProgramEnabled,
   isTopupAltPaymentsEnabled,
 } from "@/server/flags";
@@ -19,6 +20,7 @@ const USER_TARGETED_FLAGS: Readonly<Record<string, () => Promise<boolean>>> = {
   isApiKeysEnabled,
   isChatQuestionsEnabled,
   isClaudeThoughtTitlesEnabled,
+  isPaywallEnabled,
   isReferralProgramEnabled,
   isTopupAltPaymentsEnabled,
   ...Object.fromEntries(
