@@ -6,6 +6,8 @@ export type ChatRefusalLogContext = {
   status: number;
   userId?: string;
   chatId?: string;
+  /** The mobile app of a v1 request, `android 1.0.1`; the website sends none. */
+  client?: string | null;
 };
 
 /**
@@ -17,11 +19,13 @@ export const buildChatRefusalLogContext = ({
   status,
   userId,
   chatId,
+  client,
 }: ChatRefusalLogContext): ChatRefusalLogContext => ({
   code,
   status,
   userId,
   chatId,
+  ...(client !== undefined && { client }),
 });
 
 /** The chat id of a raw, unvalidated body, only when it looks like a UUID. */

@@ -51,6 +51,12 @@ const JOURNAL_REQUEST_WINDOW = "1 m";
 // second of use; a chat turn or a tab switch costs one or two.
 const JOURNAL_BROWSER_LIMIT = 60;
 
+// POST /api/v1/app-errors: the app's error reports per client address. An SDK
+// sends what piled up offline one by one, and carriers share addresses; the
+// rest of a flood is not worth the free plan of the error tracker.
+const APP_ERRORS_REQUEST_LIMIT = 60;
+const APP_ERRORS_REQUEST_WINDOW = "1 m";
+
 /** A new email verification code can be asked for once in this many seconds. */
 export const VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 
@@ -102,6 +108,7 @@ let publicApiUnknownKeyIpRateLimiter: Ratelimit | null = null;
 let memoryPassRateLimiter: Ratelimit | null = null;
 let journalRateLimiter: Ratelimit | null = null;
 let journalBrowserRateLimiter: Ratelimit | null = null;
+let appErrorsRateLimiter: Ratelimit | null = null;
 let signInStartIpRateLimiter: Ratelimit | null = null;
 let signInExchangeIpRateLimiter: Ratelimit | null = null;
 let signInCodeSendEmailRateLimiter: Ratelimit | null = null;
@@ -282,6 +289,15 @@ if (upstashClient) {
     ),
     analytics: true,
     prefix: "ratelimit:public-api-bad-key-ip",
+  });
+
+  appErrorsRateLimiter = new Ratelimit({
+    redis: upstashClient,
+    limiter: Ratelimit.slidingWindow(
+      APP_ERRORS_REQUEST_LIMIT,
+      APP_ERRORS_REQUEST_WINDOW
+    ),
+    prefix: "ratelimit:app-errors",
   });
 
   // No `analytics`: it would add Redis commands to every page's events.
@@ -1002,6 +1018,24 @@ export const checkJournalBrowserRateLimit = (
         key: anonymousId,
         policy: "fail-open",
         label: "journal (browser)",
+      });
+
+/**
+ * Check if error reports of the app from this address are rate limited. Lets
+ * them through when the limiter cannot be checked and when the address is
+ * unknown: a crash must not be lost to a broken limiter.
+ * @param ip From `getClientIp`
+ */
+export const checkAppErrorsRateLimit = (
+  ip: string | null
+): Promise<RateLimitResult> =>
+  ip === null
+    ? Promise.resolve({ success: true })
+    : checkLimit({
+        limiter: appErrorsRateLimiter,
+        key: toRateLimitIpKey(ip),
+        policy: "fail-open",
+        label: "app errors",
       });
 
 /**

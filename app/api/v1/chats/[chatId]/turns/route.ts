@@ -1,6 +1,7 @@
 import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { runChatTurn } from "@/app/(chat)/api/chat/_lib/run-chat-turn";
 import { TurnRefusal } from "@/app/(chat)/api/chat/_lib/turn-refusal";
+import { describeClientApp } from "@/server/api/_kit/client-version";
 import { recordUserActivity } from "@/server/http/record-user-activity";
 import { requireUserId } from "../../_lib/caller";
 import { toV1TurnStream } from "../../_lib/notice-stream";
@@ -25,6 +26,7 @@ export async function POST(
   const { chatId } = await params;
   const context: TurnErrorContext = {
     requestId: requestIdOf(request),
+    client: describeClientApp(request.headers),
     chatId,
   };
 

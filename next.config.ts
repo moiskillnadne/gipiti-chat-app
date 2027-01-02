@@ -2,6 +2,7 @@ import createWithVercelToolbar from "@vercel/toolbar/plugins/next";
 import type { NextConfig } from "next";
 import { blobFrontRewrites } from "./lib/blob/blob-front-routing";
 import { SECURITY_HEADER_RULES } from "./lib/http/security-headers";
+import { TRAILING_SLASH_REDIRECT } from "./lib/http/trailing-slash-redirect";
 import {
   publicApiHostRedirects,
   publicApiHostRewrites,
@@ -28,12 +29,15 @@ const HTML_PAGE_SOURCE = "/((?!api/|_next/|images/|videos/).*)";
 
 const nextConfig: NextConfig = {
   cacheComponents: false,
+  // Replaced by `TRAILING_SLASH_REDIRECT`, the first of `redirects()`.
+  skipTrailingSlashRedirect: true,
   // `www.gipiti.ru` used to serve a full 200 mirror of the site, so every page
   // existed on two hostnames and only the ones with a hardcoded canonical were
   // protected from being treated as duplicates. Collapse the apex host at the
   // edge so `www` is never a crawlable surface.
   redirects() {
     return Promise.resolve([
+      TRAILING_SLASH_REDIRECT,
       // The API host serves only the public API; the rest goes to the site.
       // Inert until DNS points api.gipiti.ru here.
       ...publicApiHostRedirects(),

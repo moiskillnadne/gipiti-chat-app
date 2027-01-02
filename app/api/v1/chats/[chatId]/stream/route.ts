@@ -1,6 +1,7 @@
 import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { z } from "zod";
 import { resumeTurn } from "@/app/(chat)/api/chat/_lib/resume-turn";
+import { describeClientApp } from "@/server/api/_kit/client-version";
 import { requireUserId } from "../../_lib/caller";
 import { toV1TurnStream } from "../../_lib/notice-stream";
 import { requestIdOf } from "../../_lib/request-id";
@@ -31,6 +32,7 @@ export async function GET(
   const { chatId } = await params;
   const context: TurnErrorContext = {
     requestId: requestIdOf(request),
+    client: describeClientApp(request.headers),
     chatId,
   };
 

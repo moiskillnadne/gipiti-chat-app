@@ -1,4 +1,9 @@
-import { JOURNAL_MAX_EVENT_AGE_MS } from "@/server/modules/analytics/journal-config";
+import { isAppEventName } from "@/core/analytics/events";
+import type { ClientPlatform } from "@/server/env";
+import {
+  JOURNAL_MAX_APP_EVENT_AGE_MS,
+  JOURNAL_MAX_EVENT_AGE_MS,
+} from "@/server/modules/analytics/journal-config";
 import { parseJournalEvent } from "@/server/modules/analytics/parse-journal-event";
 import {
   insertAnalyticsEvents,
@@ -17,6 +22,8 @@ export type JournalOrigin = {
   userId: string | null;
   country: string | null;
   receivedAt: Date;
+  /** From the request's headers, never from the body; null for the website. */
+  app: { platform: ClientPlatform; version: string | null } | null;
 };
 
 /**
@@ -26,24 +33,29 @@ export type JournalOrigin = {
 const toCreatedAt = (
   receivedAt: Date,
   sentAt: number,
-  occurredAt: number
+  occurredAt: number,
+  maxAgeMs: number
 ): Date => {
-  const age = Math.min(
-    Math.max(sentAt - occurredAt, 0),
-    JOURNAL_MAX_EVENT_AGE_MS
-  );
+  const age = Math.min(Math.max(sentAt - occurredAt, 0), maxAgeMs);
 
   return new Date(receivedAt.getTime() - age);
 };
 
-/** The rows of a batch; events the catalogue refuses are counted and dropped. */
+/**
+ * The rows of a batch; events the catalogue refuses are counted and dropped,
+ * and so are the app's events from the website and the website's from the app.
+ */
 export const toAnalyticsEventRows = (
   { sentAt, events }: JournalBatch,
-  { anonymousId, userId, country, receivedAt }: JournalOrigin
+  { anonymousId, userId, country, receivedAt, app }: JournalOrigin
 ): { rows: NewAnalyticsEvent[]; droppedCount: number } => {
   const parsedEvents = events
     .map(parseJournalEvent)
-    .filter((event) => event !== null);
+    .filter((event) => event !== null)
+    .filter(({ name }) => isAppEventName(name) === (app !== null));
+  const maxAgeMs = app
+    ? JOURNAL_MAX_APP_EVENT_AGE_MS
+    : JOURNAL_MAX_EVENT_AGE_MS;
   const rows = parsedEvents.map(
     ({ id, name, props, context, path, sessionId, occurredAt }) => ({
       id,
@@ -53,8 +65,8 @@ export const toAnalyticsEventRows = (
       sessionId,
       path,
       props,
-      context: { ...context, country },
-      createdAt: toCreatedAt(receivedAt, sentAt, occurredAt),
+      context: { ...context, country, ...(app && { app }) },
+      createdAt: toCreatedAt(receivedAt, sentAt, occurredAt, maxAgeMs),
     })
   );
 

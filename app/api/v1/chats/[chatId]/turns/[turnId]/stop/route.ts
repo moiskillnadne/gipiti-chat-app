@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { stopTurn } from "@/app/(chat)/api/chat/_lib/stop-turn";
+import { describeClientApp } from "@/server/api/_kit/client-version";
 import { requireUserId } from "../../../../_lib/caller";
 import { requestIdOf } from "../../../../_lib/request-id";
 import {
@@ -26,6 +27,7 @@ export async function POST(
   const rawParams = await params;
   const context: TurnErrorContext = {
     requestId: requestIdOf(request),
+    client: describeClientApp(request.headers),
     chatId: rawParams.chatId,
   };
 

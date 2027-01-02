@@ -91,6 +91,21 @@ sinks. Call sites never name a tool.
 | `payment_unconfirmed` | `kind` | the subscription poll ended `timed_out` (30 s without a confirmation); the payment may still succeed through a late webhook, so it is not a failure. Once per intent and browser (`trackOnce`, `scope: "browser"`) |
 | `payment_succeeded` | `kind`, `amountMinor`, `currencyCode` | poll `succeeded` in `use-payment.ts` (also redirect recovery) and in the top-up poll, `checkStatusOnce` (recheck, dropped-flow recovery); once per intent id and browser (`trackOnce`, `scope: "browser"`: a bank app returning into a new tab does not report twice) |
 
+### The mobile app's events
+
+Sent by the mobile app alone, to the same journal, never to
+Metrika. The journal takes them only with a valid `X-Client-Platform`, and
+takes no other names with it, so no report of the site or of its A/B test counts
+them. Props hold no text, address, file name or link.
+
+| Event | Props |
+|---|---|
+| `app_opened` | `isFirstOpen` |
+| `app_auth_started`, `app_auth_completed` | `flow` (`login` / `signup`), `method` (`email` / `yandex` / `vk`) |
+| `app_auth_failed` | `flow`, `method`, `reason` (a snake_case code) |
+| `app_message_sent` | `modelId`, `mode` (`text` / `image` / `video`), `isFirstInChat`, `hasAttachments` |
+| `app_answer_failed` | `code` (a snake_case code), `mode` |
+
 `payment_succeeded` on the client means "the browser saw the payment succeed".
 The exact money facts stay in `Transaction`; the funnel counts payments from
 there, not from this event.
@@ -137,7 +152,7 @@ unless the test hook exists.
 
 The endpoint takes at most 20 events and 16 KB, answers 204, and drops without
 an error: unknown names, bad props, bots (by user agent), a batch with neither
-a valid `gipiti_aid` nor a session, and batches past a limit (300 a minute per
+a valid `gipiti_aid` (or the app's install id) nor a session, and batches past a limit (300 a minute per
 address, 60 a minute per browser id; both fail-open). The account comes from the session, the browser
 id from the `gipiti_aid` cookie (httpOnly, 400 days), `country` from the same
 header as the sign-up geo (for a visitor behind our proxy it describes the
@@ -147,6 +162,13 @@ stored (in `context.utm`, free text; a value with `@` is dropped).
 `referrerHost` is read from `document.referrer` when a session starts on a page
 load that is not a reload or a back/forward. `created_at` is the
 server's receive time minus how long the event waited (0 to 60 s).
+
+A request of the mobile app (a valid `X-Client-Platform`) differs: it is not
+judged by its user agent (Android sends `okhttp`), its platform and version go
+from the headers into `context.app` (never from the body),
+`X-Client-Install-Id` (a uuid of the installation) is the browser id when there
+is no cookie, and an event may be up to 24 hours old, because the app queues
+them without a network.
 
 `AnalyticsEvent` keeps 12 months; the `cleanup-payment-intents` cron deletes
 older rows in batches and raises an ops alert when the last 24 hours brought

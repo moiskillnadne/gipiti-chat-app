@@ -1,6 +1,7 @@
 import { ORPCError, os } from "@orpc/server";
 import { unstable_rethrow } from "next/navigation";
 
+import { describeClientApp } from "@/server/api/_kit/client-version";
 import type { InitialContext } from "@/server/api/_kit/context";
 import { isExpectedApiError, toApiError } from "@/server/api/_kit/errors";
 import {
@@ -111,7 +112,9 @@ export const handleErrors = base.middleware(
       const apiError = toApiError(error);
 
       if (!isExpectedApiError(apiError)) {
-        console.error(`[api:v1] request ${context.requestId} failed:`, error);
+        console.error(`[api:v1] request ${context.requestId} failed:`, error, {
+          client: describeClientApp(context.request.headers),
+        });
       }
 
       throw apiError;

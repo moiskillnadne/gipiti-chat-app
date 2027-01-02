@@ -8,6 +8,8 @@ import { z } from "zod/v4";
  * - Props are flat: only string, number and boolean values.
  * - No personal data in props: no email, message text or file names.
  * - Every schema is strict, so a stray key is a bug, not silent data.
+ * - `app_*` names are the mobile app's, except the two events of the website's
+ *   page about it (`app_page_viewed`, `app_download_clicked`).
  */
 
 const identifier = z
@@ -21,6 +23,11 @@ const paywallSurface = z.enum(["quota_dialog", "spend_banner"]);
 const memoryScope = z.enum(["account", "project"]);
 const signInProvider = z.enum(["yandex", "vk"]);
 const signInMethod = z.enum(["email", ...signInProvider.options]);
+const appAuthProps = {
+  flow: z.enum(["login", "signup"]),
+  method: signInMethod,
+};
+const chatMode = z.enum(["text", "image", "video"]);
 
 export const analyticsEventSchemas = {
   page_viewed: z.strictObject({ viewId: z.uuid().optional() }),
@@ -78,6 +85,19 @@ export const analyticsEventSchemas = {
     file: z.enum(["arm64", "armv7"]),
     placement: z.enum(["hero", "steps", "retry"]),
   }),
+  // The mobile app's own events. The journal takes them from the app alone, so
+  // that no report of the site or of its A/B test counts them.
+  app_opened: z.strictObject({ isFirstOpen: z.boolean() }),
+  app_auth_started: z.strictObject(appAuthProps),
+  app_auth_completed: z.strictObject(appAuthProps),
+  app_auth_failed: z.strictObject({ ...appAuthProps, reason: identifier }),
+  app_message_sent: z.strictObject({
+    modelId: z.string().max(128),
+    mode: chatMode,
+    isFirstInChat: z.boolean(),
+    hasAttachments: z.boolean(),
+  }),
+  app_answer_failed: z.strictObject({ code: identifier, mode: chatMode }),
   signup_started: z.strictObject({}),
   account_section_opened: z.strictObject({
     section: z.enum([
@@ -133,7 +153,7 @@ export const analyticsEventSchemas = {
   }),
   message_sent: z.strictObject({
     modelId: z.string().max(128),
-    mode: z.enum(["text", "image", "video"]),
+    mode: chatMode,
     isFirstInChat: z.boolean(),
     hasAttachments: z.boolean(),
   }),
@@ -187,3 +207,13 @@ export type AnalyticsEventProps<Name extends AnalyticsEventName> = z.infer<
 export const ANALYTICS_EVENT_NAMES = Object.keys(
   analyticsEventSchemas
 ) as AnalyticsEventName[];
+
+/** The website's events whose names start like the mobile app's own. */
+const SITE_EVENTS_ABOUT_APP: ReadonlySet<string> = new Set([
+  "app_page_viewed",
+  "app_download_clicked",
+]);
+
+/** Whether the mobile app sends the event; every other one is the website's. */
+export const isAppEventName = (name: AnalyticsEventName): boolean =>
+  name.startsWith("app_") && !SITE_EVENTS_ABOUT_APP.has(name);
