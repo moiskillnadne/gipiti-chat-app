@@ -2,9 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createHandler } from "@/server/api/_kit/create-handler";
 import { v1Router } from "@/server/api/v1/router";
+import { readChatSearchFlag } from "@/server/http/read-chat-search-flag";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 import { resolveBearerSession } from "@/server/modules/auth/sessions";
 import { addFact } from "@/server/modules/memory/add-fact";
+import {
+  isChatSearchEnabledForUser,
+  setChatSearchEnabled,
+} from "@/server/modules/memory/chat-search-setting";
 import { clearMemory } from "@/server/modules/memory/clear-memory";
 import { deleteFact } from "@/server/modules/memory/delete-fact";
 import { getMemory } from "@/server/modules/memory/get-memory";
@@ -47,6 +52,13 @@ vi.mock("@/server/modules/auth/send-verification-code", () => ({
 }));
 vi.mock("@/server/modules/auth/verify-email-code", () => ({
   verifyEmailCode: vi.fn(),
+}));
+vi.mock("@/server/http/read-chat-search-flag", () => ({
+  readChatSearchFlag: vi.fn(),
+}));
+vi.mock("@/server/modules/memory/chat-search-setting", () => ({
+  isChatSearchEnabledForUser: vi.fn(),
+  setChatSearchEnabled: vi.fn(),
 }));
 vi.mock("@/server/modules/memory/add-fact", () => ({ addFact: vi.fn() }));
 vi.mock("@/server/modules/memory/clear-memory", () => ({
@@ -445,4 +457,57 @@ describe("DELETE /memory/facts", () => {
       expect(clearMemory).not.toHaveBeenCalled();
     }
   );
+});
+
+describe("the account's search of past chats on /memory", () => {
+  beforeEach(() => {
+    vi.mocked(readChatSearchFlag).mockResolvedValue(true);
+    vi.mocked(isChatSearchEnabledForUser).mockResolvedValue(false);
+  });
+
+  it.each(["/memory", `/memory?projectId=${PROJECT_ID}`])(
+    "reports the account's setting on GET %s",
+    async (path) => {
+      const response = await call("GET", path);
+
+      expect(await response.json()).toMatchObject({
+        isChatSearchEnabled: false,
+      });
+      expect(isChatSearchEnabledForUser).toHaveBeenCalledWith(USER_ID);
+    }
+  );
+
+  it("writes the setting alone, leaving remembering as it is", async () => {
+    const response = await call("PATCH", "/memory", {
+      body: { isChatSearchEnabled: false },
+    });
+
+    expect(response.status).toBe(200);
+    expect(setChatSearchEnabled).toHaveBeenCalledExactlyOnceWith(
+      USER_ID,
+      false
+    );
+    expect(setMemoryEnabledForUser).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["with a projectId", `/memory?projectId=${PROJECT_ID}`, true],
+    ["with the flag off", "/memory", false],
+  ])("refuses the setting %s and writes nothing", async (_name, path, isOn) => {
+    vi.mocked(readChatSearchFlag).mockResolvedValue(isOn);
+
+    const response = await call("PATCH", path, {
+      body: { isEnabled: false, isChatSearchEnabled: false },
+    });
+
+    expect(response.status).toBe(400);
+    expect(setChatSearchEnabled).not.toHaveBeenCalled();
+    expect(setMemoryEnabledForUser).not.toHaveBeenCalled();
+  });
+
+  it("refuses a body with neither setting", async () => {
+    const response = await call("PATCH", "/memory", { body: {} });
+
+    expect(response.status).toBe(400);
+  });
 });

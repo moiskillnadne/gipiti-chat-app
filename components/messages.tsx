@@ -10,7 +10,7 @@ import { useMessages } from "@/hooks/use-messages";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 import { resolveScrollBehavior } from "@/lib/dom/scroll-behavior";
 import { whenIdle } from "@/lib/dom/when-idle";
-import { hasIntegrationData } from "@/lib/messages/integration-data";
+import { hasPrivateToolData } from "@/lib/messages/integration-data";
 import type { ChatMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { AnswerStatus } from "./answer-steps/answer-status";
@@ -140,7 +140,7 @@ function PureMessages({
           >
             {messages.length === 0 && <Greeting />}
 
-            <ExternalImagesProvider areBlocked={hasIntegrationData(messages)}>
+            <ExternalImagesProvider areBlocked={hasPrivateToolData(messages)}>
               {messages.map((message, index) => {
                 const isLoading =
                   status === "streaming" && messages.length - 1 === index;

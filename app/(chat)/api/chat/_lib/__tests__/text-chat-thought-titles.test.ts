@@ -18,6 +18,7 @@ const { modelHolder, retries } = vi.hoisted(() => ({
 
 // The app allows no retries today; one test raises the limit to see what a
 // retried request would carry.
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/ai/sdk-retries", () => ({
   get CHAT_TURN_MAX_RETRIES() {
     return retries.max;

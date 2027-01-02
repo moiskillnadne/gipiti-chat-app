@@ -6,6 +6,7 @@ const flagMocks = vi.hoisted(() => ({
   isApiKeysEnabled: vi.fn(),
   isClaudeThoughtTitlesEnabled: vi.fn(),
   isChatQuestionsEnabled: vi.fn(),
+  isChatSearchEnabled: vi.fn(),
   isPaywallEnabled: vi.fn(),
   isReferralProgramEnabled: vi.fn(),
   isTopupAltPaymentsEnabled: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock("@/server/flags", () => ({
   isApiKeysEnabled: flagMocks.isApiKeysEnabled,
   isClaudeThoughtTitlesEnabled: flagMocks.isClaudeThoughtTitlesEnabled,
   isChatQuestionsEnabled: flagMocks.isChatQuestionsEnabled,
+  isChatSearchEnabled: flagMocks.isChatSearchEnabled,
   isPaywallEnabled: flagMocks.isPaywallEnabled,
   isReferralProgramEnabled: flagMocks.isReferralProgramEnabled,
   isTopupAltPaymentsEnabled: flagMocks.isTopupAltPaymentsEnabled,
@@ -36,6 +38,7 @@ describe("readAnalyticsFlags", () => {
     flagMocks.isApiKeysEnabled.mockResolvedValue(true);
     flagMocks.isClaudeThoughtTitlesEnabled.mockResolvedValue(false);
     flagMocks.isChatQuestionsEnabled.mockResolvedValue(true);
+    flagMocks.isChatSearchEnabled.mockResolvedValue(false);
     flagMocks.isPaywallEnabled.mockResolvedValue(true);
     flagMocks.isReferralProgramEnabled.mockResolvedValue(false);
     flagMocks.gmail.mockResolvedValue(false);
@@ -51,6 +54,7 @@ describe("readAnalyticsFlags", () => {
       isApiKeysEnabled: true,
       isClaudeThoughtTitlesEnabled: false,
       isChatQuestionsEnabled: true,
+      isChatSearchEnabled: false,
       isGmailIntegrationEnabled: false,
       isLinearIntegrationEnabled: true,
       isPaywallEnabled: true,
@@ -69,6 +73,7 @@ describe("readAnalyticsFlags", () => {
       isApiKeysEnabled: true,
       isClaudeThoughtTitlesEnabled: false,
       isChatQuestionsEnabled: true,
+      isChatSearchEnabled: false,
       isGmailIntegrationEnabled: false,
       isLinearIntegrationEnabled: true,
       isPaywallEnabled: true,

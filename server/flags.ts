@@ -207,6 +207,20 @@ export const isChatQuestionsEnabled = flag<boolean, UserEntities>({
   adapter: vercelAdapter(),
 });
 
+export const isChatSearchEnabled = flag<boolean, UserEntities>({
+  key: "isChatSearchEnabled",
+  description:
+    "Controls whether the chat model can search and read the user's past chats",
+  // Fail closed: allowlist the owner first, then roll out.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
 export const isAnswerStepsEnabled = flag<boolean, UserEntities>({
   key: "isAnswerStepsEnabled",
   description:

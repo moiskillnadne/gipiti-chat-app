@@ -26,6 +26,8 @@ export const KNOWN_PART_TYPES = [
   "tool-findIntegrationTools",
   "tool-callIntegrationTool",
   "tool-askUser",
+  "tool-searchChats",
+  "tool-readChat",
   "tool-generateImage",
   "tool-generatePdf",
   "tool-generateDocx",
@@ -58,6 +60,7 @@ const askedQuestionSchema = z.object({
 
 const toolInputSchema = z.object({
   query: z.string().optional(),
+  page: z.number().int().optional(),
   urls: z.array(z.string()).optional(),
   file: z.string().optional(),
   expression: z.string().optional(),
@@ -107,6 +110,29 @@ const toolOutputSchema = z.object({
     )
     .optional(),
   fileName: z.string().optional(),
+  scope: openEnum(["account", "project"]).optional().meta({
+    description:
+      "One of: account, project; clients must accept other values. Which past chats were looked into: those outside projects, or the project's.",
+  }),
+  chats: z
+    .array(
+      z.object({
+        id: z.string(),
+        title: z.string().optional(),
+        lastMessageAt: z.string().optional(),
+      })
+    )
+    .optional()
+    .meta({ description: "The past chats a search found." }),
+  chatId: z.string().optional().meta({
+    description: "The past chat that was read.",
+  }),
+  lastMessageAt: z.string().optional().meta({
+    description: "ISO 8601, UTC: the last message of the chat that was read.",
+  }),
+  isDeleted: z.boolean().optional().meta({
+    description: "The chat that was read has been deleted since.",
+  }),
   result: z.string().optional(),
   formatted: z.string().optional(),
   title: z.string().optional(),
