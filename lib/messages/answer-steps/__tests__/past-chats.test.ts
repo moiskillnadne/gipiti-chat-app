@@ -199,13 +199,32 @@ describe("the line while a call is still arriving", () => {
   const arriving = (name: "searchChats" | "readChat") =>
     tool(name, {}, undefined, "input-streaming");
 
-  it("keeps the search until the chat to read is known", () => {
-    expect(live([found(["a"]), arriving("readChat")])).toBe(
-      "Ищу в прошлых чатах: rent"
-    );
-    expect(live([found(["a"]), tool("readChat", { chatId: "a" })])).toBe(
+  it("goes from the search to thinking to the chat, never back", () => {
+    const running = tool("searchChats", { query: "rent" });
+    const done = found(["a"]);
+
+    expect([
+      live([running]),
+      live([done]),
+      live([done, arriving("readChat")]),
+      live([done, tool("readChat", { chatId: "a" })]),
+    ]).toEqual([
+      "Ищу в прошлых чатах: rent",
+      "Думаю…",
+      "Думаю…",
+      "Читаю чат: Chat a",
+    ]);
+  });
+
+  it("keeps a call that still runs beside the arriving one", () => {
+    const running = tool("readChat", { chatId: "a" });
+
+    expect(live([found(["a"]), running, arriving("readChat")])).toBe(
       "Читаю чат: Chat a"
     );
+    expect(
+      live([found(["a"]), running, readOk("b"), arriving("searchChats")])
+    ).toBe("Читаю чат: Chat a");
   });
 
   it("names no chat only for a known one without a known title", () => {
@@ -216,9 +235,7 @@ describe("the line while a call is still arriving", () => {
 
   it("shows no search before its query has arrived", () => {
     expect(live([arriving("searchChats")])).toBe("Думаю…");
-    expect(live([found(["a"]), arriving("searchChats")])).toBe(
-      "Ищу в прошлых чатах: rent"
-    );
+    expect(live([found(["a"]), arriving("searchChats")])).toBe("Думаю…");
   });
 
   it("still says nothing was found after a call over the limit", () => {

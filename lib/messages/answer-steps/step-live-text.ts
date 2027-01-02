@@ -116,10 +116,10 @@ export const getLiveText = (
 ): AnswerStepsMessage => {
   const index = steps.findLastIndex((step) => step.status === "active");
   const activeStep = steps[index];
-  // Until the call says what it is about, the line stays as it was.
+  // Until the call says what it is about, the line says what it did without it:
+  // a call still running beside it, else what came before.
   if (activeStep && isInputPending(activeStep)) {
-    const known = steps.slice(0, index).findLast((s) => !isInputPending(s));
-    return known ? getStepLiveText(known) : THINKING_MESSAGE;
+    return getLiveText(steps.slice(0, index));
   }
   if (!activeStep) {
     const lastStep = steps.at(-1);
