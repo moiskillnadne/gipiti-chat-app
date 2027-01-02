@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { requestDiscount } from "@/app/account/subscription/_lib/accept-discount-request";
 import {
   requestCancel,
@@ -37,6 +37,20 @@ export const useRetentionFlow = () => {
   const [stage, setStage] = useState<RetentionStage>(CHOICE);
   const [outcome, setOutcome] = useState<CancelOutcome | null>(null);
   const [isSlow, setIsSlow] = useState(false);
+  // The buttons stay pressable while they wait, so a second press ends here.
+  const isInFlightRef = useRef(false);
+
+  const runAlone = async (request: () => Promise<void>): Promise<void> => {
+    if (isInFlightRef.current) {
+      return;
+    }
+    isInFlightRef.current = true;
+    try {
+      await request();
+    } finally {
+      isInFlightRef.current = false;
+    }
+  };
 
   const isAccepting =
     (stage.name === "choice" && stage.busy === "accept") ||
@@ -108,9 +122,10 @@ export const useRetentionFlow = () => {
     outcome,
     isSlow,
     isLocked,
-    accept,
-    cancel,
-    submitSurvey,
+    accept: () => runAlone(accept),
+    cancel: () => runAlone(cancel),
+    submitSurvey: (reason: string | null, otherText: string) =>
+      runAlone(() => submitSurvey(reason, otherText)),
     refreshIfPending,
   };
 };

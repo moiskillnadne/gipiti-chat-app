@@ -1,6 +1,6 @@
 "use client";
 
-import type { RefObject } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 import {
   buildAcceptedLines,
   buildRefusedText,
@@ -32,6 +32,17 @@ export function RetentionDialog({
   const tCancel = useTranslations("auth.subscription.manage.cancel");
   const flow = useRetentionFlow();
   const { stage, isLocked } = flow;
+  const stageRef = useRef<HTMLDivElement>(null);
+  const shownStageRef = useRef(stage.name);
+
+  // What had the focus is gone with its stage: the new one takes it, and a
+  // screen reader reads its title.
+  useLayoutEffect(() => {
+    if (shownStageRef.current !== stage.name) {
+      shownStageRef.current = stage.name;
+      stageRef.current?.focus();
+    }
+  }, [stage.name]);
 
   const close = (): void => {
     if (isLocked) {
@@ -55,8 +66,6 @@ export function RetentionDialog({
     stage.name === "accepted" ||
     stage.name === "refused" ||
     stage.name === "no_answer";
-  const stageNews = stage.name === "choice" ? "" : title;
-  const announcement = flow.isSlow ? t("slow") : stageNews;
   let lines: string[] = [];
   if (stage.name === "accepted") {
     lines = buildAcceptedLines(offer, stage.discount, t);
@@ -85,15 +94,23 @@ export function RetentionDialog({
           />
         ) : undefined
       }
+      isFocusKept
       isLocked={isLocked}
       onClose={close}
       returnFocusRef={returnFocusRef}
       title={title}
     >
-      <div className="flex flex-col gap-3">
+      {/* biome-ignore lint/a11y/useSemanticElements: a fieldset is for form fields */}
+      <div
+        aria-label={title}
+        className="flex flex-col gap-3 outline-none"
+        ref={stageRef}
+        role="group"
+        tabIndex={-1}
+      >
         {/* Always in the page, so that what comes into it is announced. */}
         <span aria-live="polite" className="sr-only">
-          {announcement}
+          {flow.isSlow ? t("slow") : ""}
         </span>
         {stage.name === "choice" && (
           <RetentionChoice
@@ -114,6 +131,7 @@ export function RetentionDialog({
         {stage.name === "survey" && (
           <CancelSurveyStage
             hasHeading={false}
+            isFocusKept
             isSubmitting={stage.isSubmitting}
             onSubmit={flow.submitSurvey}
           />

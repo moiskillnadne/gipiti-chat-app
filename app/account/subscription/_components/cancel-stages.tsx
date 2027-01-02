@@ -133,12 +133,15 @@ export function CancelConfirmStage({
 type CancelSurveyStageProps = {
   /** Off in a window that already has the title. */
   hasHeading?: boolean;
+  /** The buttons stay focusable while the answer is sent. */
+  isFocusKept?: boolean;
   isSubmitting: boolean;
   onSubmit: (reason: string | null, otherText: string) => void;
 };
 
 export function CancelSurveyStage({
   hasHeading = true,
+  isFocusKept = false,
   isSubmitting,
   onSubmit,
 }: CancelSurveyStageProps) {
@@ -184,8 +187,9 @@ export function CancelSurveyStage({
 
       <div className={styles.actions}>
         <button
-          className={`${dash.btn} ${dash.btnPrimary} ${styles.actionGrow}`}
-          disabled={selectedOption === null || isSubmitting}
+          aria-disabled={isFocusKept ? isSubmitting : undefined}
+          className={`${dash.btn} ${dash.btnPrimary} ${styles.actionGrow} aria-disabled:opacity-60`}
+          disabled={selectedOption === null || (isSubmitting && !isFocusKept)}
           onClick={() =>
             selectedOption && onSubmit(selectedOption.code, otherText)
           }
@@ -194,8 +198,9 @@ export function CancelSurveyStage({
           {t("send")}
         </button>
         <button
-          className={`${dash.btn} ${dash.btnGhost}`}
-          disabled={isSubmitting}
+          aria-disabled={isFocusKept ? isSubmitting : undefined}
+          className={`${dash.btn} ${dash.btnGhost} aria-disabled:opacity-60`}
+          disabled={isSubmitting && !isFocusKept}
           onClick={() => onSubmit(null, "")}
           type="button"
         >

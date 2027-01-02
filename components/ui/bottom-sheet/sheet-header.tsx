@@ -14,6 +14,8 @@ type SheetHeaderProps = {
   backTarget?: string;
   /** The sheet cannot be left now. */
   isDisabled?: boolean;
+  /** A disabled button stays focusable, so that the focus is not dropped. */
+  isFocusKept?: boolean;
 };
 
 /** Grip, round button and centred title; the whole header drags the sheet. */
@@ -24,6 +26,7 @@ export function SheetHeader({
   onButtonClick,
   backTarget,
   isDisabled = false,
+  isFocusKept = false,
 }: SheetHeaderProps) {
   const startSheetDrag = useSheetDragStart();
   const Icon = isDeeper ? ChevronLeft : X;
@@ -37,9 +40,10 @@ export function SheetHeader({
       <div className="relative flex h-11 w-full items-center justify-center">
         <button
           aria-label={buttonLabel}
-          className="absolute top-0 left-0 flex size-11 items-center justify-center rounded-full border border-rule bg-white text-ink [-webkit-tap-highlight-color:transparent] disabled:opacity-40"
+          className="absolute top-0 left-0 flex size-11 items-center justify-center rounded-full border border-rule bg-white text-ink [-webkit-tap-highlight-color:transparent] disabled:opacity-40 aria-disabled:opacity-40"
           data-picker-back={backTarget}
-          disabled={isDisabled}
+          aria-disabled={isFocusKept ? isDisabled : undefined}
+          disabled={isDisabled && !isFocusKept}
           onClick={onButtonClick}
           // The button is not a handle: a press on it must not start a drag.
           onPointerDown={(event) => event.stopPropagation()}

@@ -8,7 +8,7 @@ import type { RetentionStage } from "./use-retention-flow";
 const buttonClass = (isPrimary: boolean): string =>
   cn(
     buildActionClass(isPrimary),
-    "h-12 flex-1 cursor-pointer text-[15px] disabled:cursor-default disabled:opacity-60"
+    "h-12 flex-1 cursor-pointer text-[15px] aria-disabled:cursor-default aria-disabled:opacity-60"
   );
 
 /** The buttons under an answer about the discount. */
@@ -37,16 +37,16 @@ export function RetentionFooter({
   return (
     <>
       <button
+        aria-disabled={stage.isRetrying}
         className={buttonClass(false)}
-        disabled={stage.isRetrying}
         onClick={onClose}
         type="button"
       >
         {t("done")}
       </button>
       <button
+        aria-disabled={stage.isRetrying}
         className={buttonClass(true)}
-        disabled={stage.isRetrying}
         onClick={onRetry}
         type="button"
       >

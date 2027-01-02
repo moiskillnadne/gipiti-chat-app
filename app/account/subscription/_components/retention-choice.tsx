@@ -1,7 +1,7 @@
 "use client";
 
 import { BadgePercent, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { buildOfferCard } from "@/app/account/subscription/_lib/offer-texts";
 import { useTranslations } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
@@ -11,7 +11,7 @@ import type { CancelDialogData, CancelOffer } from "./manage-types";
 /** Both buttons look the same: neither choice is preselected. */
 const BUTTON_CLASS = cn(
   buildActionClass(false),
-  "mt-auto h-12 w-full cursor-pointer text-[15px] disabled:cursor-default disabled:opacity-60"
+  "mt-auto h-12 w-full cursor-pointer text-[15px] aria-disabled:cursor-default aria-disabled:opacity-60"
 );
 
 function OptionCard({
@@ -60,6 +60,14 @@ export function RetentionChoice({
   const t = useTranslations("account.subscription.discount");
   const tCancel = useTranslations("auth.subscription.manage.cancel");
   const card = buildOfferCard(offer, t);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  // Wherever the focus went meanwhile, a failed cancel brings it back.
+  useEffect(() => {
+    if (hasCancelError) {
+      cancelRef.current?.focus();
+    }
+  }, [hasCancelError]);
   const cancelLines = [
     t("cancelNoCharges"),
     t("cancelAccess", { date: data.dateShort }),
@@ -82,9 +90,11 @@ export function RetentionChoice({
           </p>
         )}
         <button
+          // Not `disabled`: the pressed button would drop the focus.
+          aria-disabled={busy !== null}
           className={BUTTON_CLASS}
-          disabled={busy !== null}
           onClick={onCancel}
+          ref={cancelRef}
           type="button"
         >
           {busy === "cancel" ? tCancel("cancelling") : t("cancelButton")}
@@ -96,8 +106,8 @@ export function RetentionChoice({
         title={card.title}
       >
         <button
+          aria-disabled={busy !== null}
           className={BUTTON_CLASS}
-          disabled={busy !== null}
           onClick={onAccept}
           type="button"
         >

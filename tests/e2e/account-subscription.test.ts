@@ -688,6 +688,101 @@ test.describe("Account subscription", () => {
       await expect(dialog).toContainText("Не удалось включить скидку.");
     });
 
+    /** Tabs around and says whether the focus was ever outside the window. */
+    const tabAround = async (page: Page): Promise<void> => {
+      for (let press = 0; press < 6; press += 1) {
+        await page.keyboard.press("Tab");
+        expect(await hasFocusInDialog(page)).toBe(true);
+      }
+    };
+
+    const hasFocusInDialog = (page: Page): Promise<boolean> =>
+      page.evaluate(() =>
+        Boolean(document.activeElement?.closest('[role="dialog"]'))
+      );
+
+    /** Holds the requests to `path` until the returned function is called. */
+    const holdAnswer = async (
+      page: Page,
+      path: string,
+      answer: { status?: number; json: object }
+    ): Promise<() => void> => {
+      let release = (): void => {
+        // Replaced by the promise below.
+      };
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(
+        (url) => url.pathname === path,
+        async (route) => {
+          await held;
+          await route.fulfill(answer);
+        }
+      );
+
+      return () => release();
+    };
+
+    test("the focus stays in the window while and after taking", async ({
+      page,
+      baseURL,
+    }) => {
+      await page.setViewportSize(DESKTOP);
+      await seedWithRecurrent();
+      const release = await holdAnswer(page, DISCOUNT_PATH, {
+        json: { outcome: "accepted", subscription: null },
+      });
+      await openOffer(page, baseURL);
+
+      await take(page).focus();
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog");
+      await expect(
+        dialog.getByRole("button", { name: "Включаем скидку…" })
+      ).toBeFocused();
+      await tabAround(page);
+
+      release();
+      await expect(dialog).toContainText("Так же будет");
+      expect(await hasFocusInDialog(page)).toBe(true);
+      await tabAround(page);
+    });
+
+    test("the focus stays in the window while and after cancelling", async ({
+      page,
+      baseURL,
+    }) => {
+      await seedWithRecurrent();
+      const fail = await holdAnswer(page, CANCEL_PATH, {
+        status: 502,
+        json: { error: "refused" },
+      });
+      await openOffer(page, baseURL);
+      const dialog = page.getByRole("dialog");
+      const cancel = dialog.getByRole("button", { name: "Отменить подписку" });
+
+      await cancel.focus();
+      await page.keyboard.press("Enter");
+      await expect(
+        dialog.getByRole("button", { name: "Отменяем…" })
+      ).toBeFocused();
+      await tabAround(page);
+      fail();
+      await expect(dialog.getByRole("alert")).toBeVisible();
+      await expect(cancel).toBeFocused();
+
+      await page.unrouteAll();
+      const succeed = await holdAnswer(page, CANCEL_PATH, {
+        json: { outcome: "scheduled" },
+      });
+      await page.keyboard.press("Enter");
+      await tabAround(page);
+      succeed();
+      await expect(dialog).toContainText("Почему решили отменить?");
+      expect(await hasFocusInDialog(page)).toBe(true);
+    });
+
     test("cancelling from the window goes on to the survey", async ({
       page,
       baseURL,

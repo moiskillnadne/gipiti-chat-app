@@ -16,6 +16,11 @@ type ResponsiveDialogProps = {
   onClose: () => void;
   /** Cannot be closed now: the close controls are off. */
   isLocked?: boolean;
+  /**
+   * The close button of a locked dialog stays focusable. `onClose` must then
+   * ignore a press while locked.
+   */
+  isFocusKept?: boolean;
   /** Focus goes back here on close. */
   returnFocusRef: RefObject<HTMLElement | null>;
   initialFocusRef?: RefObject<HTMLElement | null>;
@@ -34,6 +39,7 @@ export function ResponsiveDialog({
   title,
   onClose,
   isLocked = false,
+  isFocusKept = false,
   returnFocusRef,
   initialFocusRef,
   children,
@@ -67,6 +73,7 @@ export function ResponsiveDialog({
             buttonLabel={t("close")}
             isDeeper={false}
             isDisabled={isLocked}
+            isFocusKept={isFocusKept}
             onButtonClick={onClose}
             title={title}
           />
@@ -110,9 +117,10 @@ export function ResponsiveDialog({
             {title}
           </DialogTitle>
           <button
+            aria-disabled={isFocusKept ? isLocked : undefined}
             aria-label={t("close")}
-            className="flex size-10 items-center justify-center rounded-[12px] text-ink hover:bg-paper-2 disabled:opacity-40"
-            disabled={isLocked}
+            className="flex size-10 items-center justify-center rounded-[12px] text-ink hover:bg-paper-2 disabled:opacity-40 aria-disabled:opacity-40"
+            disabled={isLocked && !isFocusKept}
             onClick={onClose}
             type="button"
           >
