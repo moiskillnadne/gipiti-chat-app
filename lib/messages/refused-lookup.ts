@@ -3,8 +3,9 @@ import type { ChatMessage } from "@/lib/types";
 export type LookupRefusalReason = "balance" | "disabled";
 
 /**
- * Why the server did not run a search, page read or file read: the balance did not cover
- * it, or the user had web search off. Null for any other part.
+ * Why the server did not run a search, page read, file read or a look into past
+ * chats: the balance did not cover it, or the user had that search off. Null for
+ * any other part, and for a call over the limit of one answer.
  */
 export const getLookupRefusalReason = (
   part: ChatMessage["parts"][number]
@@ -12,7 +13,9 @@ export const getLookupRefusalReason = (
   if (
     part.type !== "tool-webSearch" &&
     part.type !== "tool-extractUrl" &&
-    part.type !== "tool-readProjectFile"
+    part.type !== "tool-readProjectFile" &&
+    part.type !== "tool-searchChats" &&
+    part.type !== "tool-readChat"
   ) {
     return null;
   }

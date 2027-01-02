@@ -4,6 +4,8 @@ import {
   Calculator,
   FileText,
   Globe,
+  MessageSquareText,
+  MessagesSquare,
   Plug,
   Search,
   TriangleAlert,
@@ -22,6 +24,8 @@ const ICONS = {
   calculation: Calculator,
   service: Plug,
   tool: Wrench,
+  chatSearch: MessagesSquare,
+  chatRead: MessageSquareText,
 } as const;
 
 /** A dot for a thought, the tool's icon for an action. */

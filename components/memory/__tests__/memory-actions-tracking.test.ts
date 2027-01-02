@@ -181,4 +181,29 @@ describe("the analytics of memory actions", () => {
 
     expect(track).not.toHaveBeenCalled();
   });
+
+  it("writes the search setting for the account, also from a project", async () => {
+    await useMemoryActions("project-1", memory, vi.fn()).setChatSearchEnabled(
+      false
+    );
+
+    expect(api.memory.update).toHaveBeenCalledExactlyOnceWith({
+      query: {},
+      body: { isChatSearchEnabled: false },
+    });
+  });
+
+  it("reads the memory again only after the last of two switches", async () => {
+    vi.mocked(api.memory.update).mockResolvedValue(memory);
+    const onChanged = vi.fn();
+    const actions = useMemoryActions(null, memory, onChanged);
+
+    await Promise.all([
+      actions.setEnabled(false),
+      actions.setChatSearchEnabled(false),
+    ]);
+
+    expect(api.memory.update).toHaveBeenCalledTimes(2);
+    expect(onChanged).toHaveBeenCalledTimes(2);
+  });
 });

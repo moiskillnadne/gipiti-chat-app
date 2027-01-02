@@ -1,3 +1,7 @@
+import type {
+  ChatSearchScope,
+  PastChat,
+} from "@/lib/messages/past-chat-output";
 import type { LookupRefusalReason } from "@/lib/messages/refused-lookup";
 
 /**
@@ -84,6 +88,27 @@ export type ServiceStep = StepBase & {
   action: string | null;
 };
 
+export type ChatSearchStep = StepBase & {
+  kind: "chatSearch";
+  query: string | null;
+  scope: ChatSearchScope;
+  /** Empty unless `status` is `done`. */
+  chats: PastChat[];
+};
+
+export type ChatReadStep = StepBase & {
+  kind: "chatRead";
+  scope: ChatSearchScope;
+  chatId: string | null;
+  /** From the result, else from an earlier search of the same message. */
+  title: string | null;
+  lastMessageAt: string | null;
+  /** The chat was deleted after it was read. */
+  isDeleted: boolean;
+  /** It asked for a page the chat does not have. */
+  isWrongPage: boolean;
+};
+
 /** A tool without a view of its own. It is never dropped silently. */
 export type UnknownToolStep = StepBase & { kind: "tool"; toolName: string };
 
@@ -94,6 +119,8 @@ export type AnswerStep =
   | FileStep
   | CalculationStep
   | ServiceStep
+  | ChatSearchStep
+  | ChatReadStep
   | UnknownToolStep;
 
 export type AnswerStepKind = AnswerStep["kind"];

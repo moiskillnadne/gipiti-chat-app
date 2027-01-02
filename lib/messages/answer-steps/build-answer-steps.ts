@@ -1,4 +1,5 @@
 import type { RunGroupPart } from "@/lib/messages/group-tool-runs";
+import type { ChatSearchScope } from "@/lib/messages/past-chat-output";
 import { isToolStepActive } from "@/lib/messages/tool-step-activity";
 import { buildToolStep } from "./build-tool-step";
 import type { AnswerStep, ThoughtStep } from "./types";
@@ -12,6 +13,8 @@ export type BuildAnswerStepsOptions = {
    * with `hasClaudeThoughtTitles(modelId)`.
    */
   areThoughtTitles: boolean;
+  /** "project" in a chat of a project; a result's own `scope` wins. */
+  chatScope?: ChatSearchScope;
 };
 
 type ReasoningInput = {
@@ -56,14 +59,37 @@ const buildThoughtSteps = ({
   }));
 };
 
+/** A read of a page that is not there is no failure once the chat was read. */
+const dropWrongPages = (steps: AnswerStep[]): AnswerStep[] => {
+  const readChatIds = new Set(
+    steps.flatMap((step) =>
+      step.kind === "chatRead" && step.status === "done" ? [step.chatId] : []
+    )
+  );
+
+  return steps.filter(
+    (step) =>
+      !(
+        step.kind === "chatRead" &&
+        step.isWrongPage &&
+        readChatIds.has(step.chatId)
+      )
+  );
+};
+
 /** The steps of a `run-group` of `groupToolRuns`, in order. */
 export const buildAnswerSteps = (
   parts: RunGroupPart["parts"],
-  { isStreaming, areThoughtTitles }: BuildAnswerStepsOptions
+  {
+    isStreaming,
+    areThoughtTitles,
+    chatScope = "account",
+  }: BuildAnswerStepsOptions
 ): AnswerStep[] => {
   const steps: AnswerStep[] = [];
   const keyCounts = new Map<string, number>();
   const searchedAddresses = new Set<string>();
+  const chatTitles = new Map<string, string>();
   let thoughtCount = 0;
   let searchCount = 0;
   for (const [index, part] of parts.entries()) {
@@ -99,6 +125,8 @@ export const buildAnswerSteps = (
       }),
       isFirstSearch: searchCount === 0,
       searchedAddresses,
+      chatTitles,
+      chatScope,
     });
     if (!step) {
       continue;
@@ -109,6 +137,11 @@ export const buildAnswerSteps = (
         searchedAddresses.add(normalizeAddress(site.url));
       }
     }
+    if (step.kind === "chatSearch") {
+      for (const chat of step.chats) {
+        chatTitles.set(chat.id, chat.title);
+      }
+    }
     // A call id may repeat between the steps of a turn; the first keeps its key.
     const occurrence = (keyCounts.get(step.key) ?? 0) + 1;
     keyCounts.set(step.key, occurrence);
@@ -117,5 +150,5 @@ export const buildAnswerSteps = (
     );
   }
 
-  return steps;
+  return dropWrongPages(steps);
 };

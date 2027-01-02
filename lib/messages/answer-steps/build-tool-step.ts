@@ -1,6 +1,11 @@
 import { INTEGRATION_BALANCE_ERROR } from "@/lib/ai/tools/integration-balance-error";
 import { formatToolName } from "@/lib/messages/format-tool-name";
 import {
+  type ChatSearchScope,
+  readChatScope,
+  readFoundChats,
+} from "@/lib/messages/past-chat-output";
+import {
   getLookupRefusalReason,
   type LookupRefusalReason,
 } from "@/lib/messages/refused-lookup";
@@ -25,6 +30,10 @@ export type BuildToolStepInput = {
   isFirstSearch: boolean;
   /** Normalised addresses that earlier searches of the message found. */
   searchedAddresses: ReadonlySet<string>;
+  /** Titles of the chats that earlier searches of the message found, by id. */
+  chatTitles: ReadonlyMap<string, string>;
+  /** What the client knows of the chat, for a call without a result yet. */
+  chatScope: ChatSearchScope;
 };
 
 type ToolState = {
@@ -126,6 +135,8 @@ export const buildToolStep = ({
   isActive,
   isFirstSearch,
   searchedAddresses,
+  chatTitles,
+  chatScope,
 }: BuildToolStepInput): AnswerStep | null => {
   if (!(part.type.startsWith(TOOL_PART_PREFIX) && "state" in part)) {
     return null;
@@ -184,6 +195,30 @@ export const buildToolStep = ({
         fileName:
           readText(output.fileName) ??
           (requested && !FILE_NUMBER.test(requested) ? requested : null),
+      };
+    }
+    case "tool-searchChats":
+      return {
+        ...base,
+        kind: "chatSearch",
+        query: readText(input.query),
+        scope: readChatScope(output.scope) ?? chatScope,
+        chats: status === "done" ? readFoundChats(output.chats) : [],
+      };
+    case "tool-readChat": {
+      const chatId = readText(output.chatId) ?? readText(input.chatId);
+      const isDeleted = output.isDeleted === true;
+      return {
+        ...base,
+        kind: "chatRead",
+        scope: readChatScope(output.scope) ?? chatScope,
+        chatId,
+        title: isDeleted
+          ? null
+          : (readText(output.title) ?? chatTitles.get(chatId ?? "") ?? null),
+        lastMessageAt: readText(output.lastMessageAt),
+        isDeleted,
+        isWrongPage: typeof output.pageCount === "number" && !!output.error,
       };
     }
     case "tool-calculator": {

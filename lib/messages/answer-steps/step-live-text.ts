@@ -69,6 +69,30 @@ export const getStepLiveText = (step: AnswerStep): AnswerStepsMessage => {
         : { key: "live.fileNoName" };
     case "calculation":
       return { key: "live.calculation" };
+    case "chatSearch": {
+      const isProject = step.scope === "project";
+      if (!step.query) {
+        return {
+          key: isProject
+            ? "live.projectChatSearchNoQuery"
+            : "live.chatSearchNoQuery",
+        };
+      }
+      return {
+        key: isProject ? "live.projectChatSearch" : "live.chatSearch",
+        values: { query: step.query },
+      };
+    }
+    case "chatRead":
+      if (step.title) {
+        return { key: "live.chatRead", values: { title: step.title } };
+      }
+      return {
+        key:
+          step.scope === "project"
+            ? "live.projectChatReadNoName"
+            : "live.chatReadNoName",
+      };
     case "service":
       return step.serviceName
         ? { key: "live.service", values: { service: step.serviceName } }

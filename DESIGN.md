@@ -221,6 +221,10 @@ framer-motion. An imperative `animate()` and `filter` are not covered: ask `useR
 - **Chain.** A dot for a thought, the tool's icon for an action, a thread from the first mark to the last. A long thought
   is six lines and «Показать всю мысль». Sites are chips under the query that found them first. A failed step is
   `danger-ink`, a refused one `warn-ink`.
+- **Past chats.** The line says «Искал в прошлых чатах» (in a project «…в чатах проекта»), the window lists the found
+  chats as links, each once. Under a finished answer `answer-chat-list.tsx` lists the chats that were read: a card of
+  rows with title and date, three shown and the rest behind «Ещё N чата», a deleted one without a link. It slides in
+  (240 ms, 8 px) only under an answer seen being written.
 
 ## 8. Texts (`messages/ru.json`)
 
