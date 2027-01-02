@@ -1,3 +1,4 @@
+import { isEligibleForLetters } from "@/server/modules/email-preferences/eligibility";
 import {
   type LinkPurpose,
   verifyLinkToken,
@@ -8,17 +9,37 @@ import {
   type LettersAccount,
 } from "@/server/modules/email-preferences/queries/account";
 import { findLatestConsent } from "@/server/modules/email-preferences/queries/consents";
+import { findEmailState } from "@/server/modules/email-preferences/queries/email-state";
+import { isRecentLinkWithdrawal } from "@/server/modules/email-preferences/resubscribe-window";
 import {
+  restoreSubscription,
   type SubscriptionRefusal,
   setSubscription,
 } from "@/server/modules/email-preferences/set-subscription";
 
-export type LinkView = { maskedEmail: string; isSubscribed: boolean };
+export type LinkView = {
+  maskedEmail: string;
+  isSubscribed: boolean;
+  /** `resubscribeByLink` would work now: offer the button only then. */
+  canResubscribe: boolean;
+};
+
+type BadLink = {
+  /** Not our token, one of the other purpose, or the account is gone. */
+  kind: "bad_link";
+};
 
 export type LinkActionResult =
   | { kind: "done"; maskedEmail: string }
-  /** Not our token, one of the other purpose, or the account is gone. */
-  | { kind: "bad_link" }
+  | BadLink
+  | {
+      kind: "refused";
+      reason: SubscriptionRefusal | "no_recent_unsubscribe";
+    };
+
+export type UnsubscribeResult =
+  | { kind: "done"; maskedEmail: string; canResubscribe: boolean }
+  | BadLink
   | { kind: "refused"; reason: SubscriptionRefusal };
 
 /** The purpose of a token we made, or null. Reads nothing. */
@@ -41,6 +62,24 @@ const findLinkAccount = async (
     : null;
 };
 
+const readResubscribable = async (
+  userId: string,
+  account: LettersAccount
+): Promise<{ isSubscribed: boolean; canResubscribe: boolean }> => {
+  const [consent, state] = await Promise.all([
+    findLatestConsent(userId),
+    findEmailState(userId),
+  ]);
+
+  return {
+    isSubscribed: consent?.isGranted ?? false,
+    canResubscribe:
+      isRecentLinkWithdrawal(consent, new Date()) &&
+      isEligibleForLetters(account) &&
+      !state?.stoppedAt,
+  };
+};
+
 /** What the page of a link may show. Changes nothing. */
 export const readLink = async ({
   token,
@@ -54,71 +93,91 @@ export const readLink = async ({
     return null;
   }
 
-  const consent = await findLatestConsent(found.userId);
+  const { isSubscribed, canResubscribe } = await readResubscribable(
+    found.userId,
+    found.account
+  );
 
   return {
     maskedEmail: maskAddress(found.account.email),
-    isSubscribed: consent?.isGranted ?? false,
+    isSubscribed,
+    // Only an unsubscribe link takes an unsubscribe back.
+    canResubscribe: purpose === "unsubscribe" && canResubscribe,
   };
 };
 
-const changeByLink = async ({
-  token,
-  purpose,
-  ...change
-}: {
-  token: string;
-  purpose: LinkPurpose;
-  isSubscribed: boolean;
-  source: "email_link" | "one_click";
-  textVersion?: string;
-}): Promise<LinkActionResult> => {
-  const found = await findLinkAccount(token, purpose);
+/** From the page (`email_link`) or a mail program's POST (`one_click`). */
+export const unsubscribeByLink = async (
+  token: string,
+  source: "email_link" | "one_click"
+): Promise<UnsubscribeResult> => {
+  const found = await findLinkAccount(token, "unsubscribe");
   if (!found) {
     return { kind: "bad_link" };
   }
 
-  const result = await setSubscription({ userId: found.userId, ...change });
+  const result = await setSubscription({
+    userId: found.userId,
+    isSubscribed: false,
+    source,
+  });
+  if (result.kind !== "ok") {
+    return result;
+  }
+
+  const { canResubscribe } = await readResubscribable(
+    found.userId,
+    found.account
+  );
+
+  return {
+    kind: "done",
+    maskedEmail: maskAddress(found.account.email),
+    canResubscribe,
+  };
+};
+
+/**
+ * "Вернуть советы", on the page that has just unsubscribed. Refused with
+ * `no_recent_unsubscribe` unless a link unsubscribed within the last hour.
+ */
+export const resubscribeByLink = async (
+  token: string,
+  textVersion: string
+): Promise<LinkActionResult> => {
+  const found = await findLinkAccount(token, "unsubscribe");
+  if (!found) {
+    return { kind: "bad_link" };
+  }
+
+  const result = await restoreSubscription({
+    userId: found.userId,
+    textVersion,
+  });
 
   return result.kind === "ok"
     ? { kind: "done", maskedEmail: maskAddress(found.account.email) }
     : result;
 };
 
-/** From the page (`email_link`) or a mail program's POST (`one_click`). */
-export const unsubscribeByLink = (
-  token: string,
-  source: "email_link" | "one_click"
-): Promise<LinkActionResult> =>
-  changeByLink({
-    token,
-    purpose: "unsubscribe",
-    isSubscribed: false,
-    source,
-  });
-
-/** "Вернуть советы", on the page that has just unsubscribed. */
-export const resubscribeByLink = (
-  token: string,
-  textVersion: string
-): Promise<LinkActionResult> =>
-  changeByLink({
-    token,
-    purpose: "unsubscribe",
-    isSubscribed: true,
-    source: "email_link",
-    textVersion,
-  });
-
 /** The button of the page the welcome letter opens. */
-export const subscribeByLink = (
+export const subscribeByLink = async (
   token: string,
   textVersion: string
-): Promise<LinkActionResult> =>
-  changeByLink({
-    token,
-    purpose: "subscribe",
+): Promise<LinkActionResult> => {
+  const found = await findLinkAccount(token, "subscribe");
+  if (!found) {
+    return { kind: "bad_link" };
+  }
+
+  const result = await setSubscription({
+    userId: found.userId,
     isSubscribed: true,
     source: "email_link",
     textVersion,
   });
+
+  return result.kind === "ok"
+    ? { kind: "done", maskedEmail: maskAddress(found.account.email) }
+    : result;
+};
