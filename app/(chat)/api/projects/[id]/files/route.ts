@@ -94,7 +94,7 @@ export async function POST(
     const mediaType = resolveMediaType(file, filename);
     const validated = FileSchema.safeParse({ file, mediaType });
     if (!validated.success) {
-      const errorMessage = validated.error.errors
+      const errorMessage = validated.error.issues
         .map((e) => e.message)
         .join(", ");
       return NextResponse.json({ error: errorMessage }, { status: 400 });

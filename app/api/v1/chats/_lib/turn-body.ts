@@ -12,7 +12,7 @@ const { shape } = postRequestBodySchema;
  * ids are the website's; a field it does not know is ignored.
  */
 const turnBodySchema = z.object({
-  turnId: z.string().uuid(),
+  turnId: z.guid(),
   trigger: z.enum(["submit", "regenerate"]),
   message: shape.message,
   modelId: shape.selectedChatModel,
@@ -39,7 +39,7 @@ const invalidRequest = (reason: "invalid_request" | "message_too_long") =>
   apiError("BAD_REQUEST", 400, "The request is not valid.", { reason });
 
 const isTooLongText = (error: z.ZodError): boolean =>
-  error.errors.some(
+  error.issues.some(
     (issue) => issue.path.includes("text") && issue.code === "too_big"
   );
 
@@ -48,7 +48,7 @@ export const parseTurnRequest = async (
   request: Request,
   chatId: string
 ): Promise<TurnCommand> => {
-  const parsedChatId = z.string().uuid().safeParse(chatId);
+  const parsedChatId = z.guid().safeParse(chatId);
   let json: unknown;
   try {
     json = await request.json();

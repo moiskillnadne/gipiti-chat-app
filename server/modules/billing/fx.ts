@@ -26,7 +26,7 @@ const WATCHED_CURRENCY = "RUB";
 
 const answerSchema = z.object({
   result: z.string(),
-  rates: z.record(z.unknown()).optional(),
+  rates: z.record(z.string(), z.unknown()).optional(),
 });
 const rateSchema = z.number().finite().positive();
 
