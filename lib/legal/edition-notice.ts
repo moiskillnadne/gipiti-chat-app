@@ -6,9 +6,9 @@
  */
 export const EDITION_NOTICE = {
   /** The date of the edition: closing one edition's notice keeps the next. */
-  id: "2027-01-01",
-  /** The notice is shown up to and including 2027-02-02, Moscow time. */
-  hiddenFrom: "2027-02-03T00:00:00+03:00",
+  id: "2027-01-02",
+  /** The notice is shown up to and including 2027-02-03, Moscow time. */
+  hiddenFrom: "2027-02-04T00:00:00+03:00",
 } as const;
 
 /** Holds the id of the last edition whose notice was closed in this browser. */
