@@ -290,7 +290,9 @@ describe("the search across past chats against a real database", () => {
     const right = await addChat(userId, { said: wanted });
     await seedMany(userId, other);
 
-    expect(await foundIds(target(userId), query)).toEqual([right]);
+    const [first] = await searchPastChats(target(userId), query);
+
+    expect(first.id).toBe(right);
   });
 
   it.each([
@@ -312,7 +314,7 @@ describe("the search across past chats against a real database", () => {
     expect(found[0].snippets).toEqual([wanted]);
   });
 
-  it("ranks by the rarity of the words and drops chats far below", async () => {
+  it("ranks by the rarity of the words and cuts nothing off", async () => {
     const userId = await seedTestUser();
     const both = await addChat(userId, { said: "смета на крышу из сланца" });
     const rare = await addChat(userId, { said: "сланец, цена сланца" });
@@ -320,7 +322,8 @@ describe("the search across past chats against a real database", () => {
 
     const found = await searchPastChats(target(userId), "смета сланца");
 
-    expect(found.map(({ id }) => id)).toEqual([both, rare]);
+    expect(found.slice(0, 2).map(({ id }) => id)).toEqual([both, rare]);
+    expect(found).toHaveLength(8);
   });
 
   it("shows the form that was found and the rarest word of a text", async () => {

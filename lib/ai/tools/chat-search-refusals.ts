@@ -5,7 +5,7 @@ import {
 
 /** The `error` texts of the two tools of the search across past chats. */
 export const CHAT_SEARCH_DISABLED =
-  "Nothing was searched or read: the user has switched off the search of past chats. Tell them, in the language of their request, that searching past chats is switched off and can be switched on at /account/memory. Do not call this tool again in this answer.";
+  "Nothing was searched or read: the user has switched off the search of past chats. Tell them, in the language of their request, that searching past chats is switched off and can be switched on in the «Память» section, and include this link as is: [раздел «Память»](/account/memory). Do not call this tool again in this answer.";
 
 export const CHAT_SEARCH_LIMIT = `The search was not run: at most ${MAX_CHAT_SEARCHES_PER_TURN} searches are allowed in one answer. Answer with what you already have.`;
 

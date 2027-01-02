@@ -27,16 +27,68 @@ const WORD_START = String.raw`\m`;
 const NOT_AFTER_WORD = "(?<![[:alnum:]])";
 const NOT_BEFORE_WORD = "(?![[:alnum:]])";
 
-/** The share of a word the stemmer drops, beside any other word. */
-const STOP_WORD_WEIGHT = 0.1;
-
 const TITLE_BONUS = 0.1;
 
-/** Chats below this share of the best score are left out. */
-const MIN_SCORE_SHARE = 0.5;
+/** Stems this long that differ by one letter are one word («ресторан»). */
+const MIN_LONG_STEM = 5;
+
+/**
+ * Stems of words that speak of a talk, not of what was talked about:
+ * «обсуждали», «обсудили», «говорили», «разговаривали», «разговор», «беседа»,
+ * «чат», «переписка», «помнишь», «напомни», «вспомни», «прошлый», «раньше»,
+ * «решили», «найди», «вчера», «недавно», «давно», «покажи», «поищи»,
+ * «посмотри», «подскажи», «пожалуйста», «спрашивал», «по поводу», «насчёт»,
+ * «касательно».
+ */
+const TALK_LEXEMES = [
+  "обсужда",
+  "обсуд",
+  "говор",
+  "разговарива",
+  "разговор",
+  "бесед",
+  "чат",
+  "переписк",
+  "помн",
+  "напомн",
+  "вспомн",
+  "прошл",
+  "раньш",
+  "реш",
+  "найд",
+  "вчер",
+  "недавн",
+  "давн",
+  "покаж",
+  "поищ",
+  "посмотр",
+  "подскаж",
+  "пожалуйст",
+  "спрашива",
+  "повод",
+  "насчет",
+  "касательн",
+];
 
 /** Lower case with «ё» as «е»; as long as the text, so positions hold. */
 const foldedText = (text: SQL): SQL => sql`translate(lower(${text}), 'ё', 'е')`;
+
+/** «списо»к and «списк»а: the stem without the vowel that comes and goes. */
+const withoutFleetingVowel = (lexeme: SQL): SQL =>
+  sql`regexp_replace(${lexeme}, '[ое]([^аеиоуыэюя])$', ${String.raw`\1`})`;
+
+/** Whether a word of a text (`begun`, its stem `told`) is the one searched. */
+const isSameWord = sql`told.lexeme IN (searched.lexeme, searched.term, searched.base)
+  OR begun.word = searched.lexeme
+  OR ${withoutFleetingVowel(sql`told.lexeme`)} = searched.lexeme
+  OR (
+    least(length(told.lexeme), length(searched.lexeme)) >= ${MIN_LONG_STEM}::int
+    AND abs(length(told.lexeme) - length(searched.lexeme)) = 1
+    AND (
+      starts_with(told.lexeme, searched.lexeme)
+      OR starts_with(searched.lexeme, told.lexeme)
+    )
+  )`;
 
 type FoundRow = {
   id: string;
@@ -96,14 +148,19 @@ const latestChats = async (
  * in the name of an attached file; «ё» and «е» are one letter.
  *
  * A text holds a word when it matches the word as written (`search-terms.ts`),
- * or when one of its words that begins with the word's stem is, for the
- * stemmer, the same word. Only those words are given to the stemmer, and only
- * for a stem of three letters or more: a shorter one says too little.
+ * or when the stemmer ties one of its words to it: the two have one stem, or
+ * the stem of one is the other word («кредит», «кредита»), or their stems
+ * differ by a fleeting vowel («список», «списка») or by one letter of a long
+ * stem. Only words that begin like the query word are given to the stemmer,
+ * and only for a stem of three letters or more: a shorter one says too little.
+ * A shared beginning alone is never a match («деньги» is not «день»).
  *
  * A word weighs the more, the fewer of the readable chats hold it, so a rare
  * code or name counts for more than a year or a common word. A chat's score is
- * the sum over the words it holds, a little more for one in its title; chats
- * below half of the best score are left out.
+ * the sum over the words it holds, a little more for one in its title. Words
+ * that say nothing of the topic (dropped by the stemmer, or used to speak of a
+ * talk) are summed apart and only order chats the topic words leave equal.
+ * Nothing is cut off but by the limit of chats.
  */
 const matchingChats = async (
   target: ChatSearchTarget,
@@ -120,21 +177,23 @@ const matchingChats = async (
 
   const rows = await tx.execute<FoundRow>(sql`
     WITH words AS (
-      SELECT word.ordinal, word.needle, word.pattern, word.is_letters,
-        plainto_tsquery('russian', word.term) AS query,
+      SELECT word.ordinal, word.term, word.needle, word.pattern, word.is_letters,
         (tsvector_to_array(to_tsvector('russian', word.term)))[1] AS lexeme
       FROM (VALUES ${words}) AS word(ordinal, term, needle, pattern, is_letters)
     ),
     searched AS (
       SELECT words.*,
-        -- A stem may differ from its word in the last letter.
+        -- What the words to be judged begin with: short of a fleeting vowel
+        -- and of a letter more.
         CASE WHEN words.is_letters AND length(words.lexeme) >= 3
-          THEN left(words.lexeme, greatest(3, length(words.lexeme) - 1))
+          THEN left(words.lexeme, greatest(3, length(words.lexeme) - 2))
         END AS stem,
+        ${withoutFleetingVowel(sql`words.lexeme`)} AS base,
         -- The stemmer drops words like "the" or "что".
-        CASE WHEN words.lexeme IS NULL
-          THEN ${STOP_WORD_WEIGHT}::float8 ELSE 1
-        END AS value
+        words.lexeme IS NULL
+          OR words.lexeme = ANY(
+            string_to_array(${TALK_LEXEMES.join(" ")}, ' ')
+          ) AS is_filler
       FROM words
     ),
     readable AS (
@@ -183,7 +242,12 @@ const matchingChats = async (
                 'g'
               ) AS matched
             ) AS begun
-            WHERE to_tsvector('russian', begun.word) @@ searched.query
+            CROSS JOIN LATERAL (
+              SELECT (tsvector_to_array(to_tsvector('russian', begun.word)))[1]
+                AS lexeme
+              OFFSET 0
+            ) AS told
+            WHERE ${isSameWord}
             LIMIT 1
           )
         END AS pattern
@@ -192,13 +256,15 @@ const matchingChats = async (
       WHERE found.pattern IS NOT NULL
     ),
     weights AS (
-      SELECT searched.ordinal,
-        searched.value * ln(
+      SELECT searched.ordinal, searched.is_filler,
+        -- Squared, as in classic text search: one rare word must outweigh
+        -- a couple of fairly common ones.
+        power(ln(
           1 + (SELECT count(*) FROM readable)::float8 / count(DISTINCT hits.chat_id)
-        ) AS weight
+        ), 2) AS weight
       FROM hits
       JOIN searched ON searched.ordinal = hits.ordinal
-      GROUP BY searched.ordinal, searched.value
+      GROUP BY searched.ordinal, searched.is_filler
     ),
     held AS (
       SELECT chat_id, ordinal, bool_or(is_title) AS is_in_title
@@ -207,28 +273,33 @@ const matchingChats = async (
     ),
     scored AS (
       SELECT held.chat_id,
-        sum(weights.weight * CASE WHEN held.is_in_title
-          THEN 1 + ${TITLE_BONUS}::float8 ELSE 1 END) AS score
+        coalesce(sum(weights.weight * CASE WHEN held.is_in_title
+          THEN 1 + ${TITLE_BONUS}::float8 ELSE 1 END)
+          FILTER (WHERE NOT weights.is_filler), 0) AS score,
+        coalesce(sum(weights.weight)
+          FILTER (WHERE weights.is_filler), 0) AS filler_score
       FROM held
       JOIN weights ON weights.ordinal = held.ordinal
       GROUP BY held.chat_id
     ),
     ranked AS (
-      SELECT scored.chat_id, scored.score,
+      SELECT scored.chat_id, scored.score, scored.filler_score,
         ${lastMessageAtOf(sql`scored.chat_id`)} AS last_at
       FROM scored
-      WHERE scored.score >= (SELECT max(score) FROM scored) * ${MIN_SCORE_SHARE}::float8
-      ORDER BY score DESC, last_at DESC NULLS LAST, chat_id
+      ORDER BY score DESC, filler_score DESC, last_at DESC NULLS LAST, chat_id
       LIMIT ${MAX_FOUND_CHATS}
     ),
     best_pieces AS (
       SELECT hits.chat_id, hits.message_id, hits.position,
-        -- Of the rarest word in the text, which the snippet shows.
-        (array_agg(hits.pattern ORDER BY weights.weight DESC, hits.ordinal))[1]
+        -- Of the rarest topic word in the text, which the snippet shows.
+        (array_agg(hits.pattern
+          ORDER BY weights.is_filler, weights.weight DESC, hits.ordinal))[1]
           AS pattern,
         row_number() OVER (
           PARTITION BY hits.chat_id
-          ORDER BY sum(weights.weight) DESC, hits.at DESC, hits.position
+          ORDER BY
+            coalesce(sum(weights.weight) FILTER (WHERE NOT weights.is_filler), 0) DESC,
+            sum(weights.weight) DESC, hits.at DESC, hits.position
         ) AS place
       FROM hits
       JOIN ranked ON ranked.chat_id = hits.chat_id
@@ -259,7 +330,8 @@ const matchingChats = async (
       ) AS snippets
     FROM ranked
     JOIN readable ON readable.id = ranked.chat_id
-    ORDER BY ranked.score DESC, ranked.last_at DESC NULLS LAST, ranked.chat_id`);
+    ORDER BY ranked.score DESC, ranked.filler_score DESC,
+      ranked.last_at DESC NULLS LAST, ranked.chat_id`);
 
   return rows.map(toFoundChat);
 };
