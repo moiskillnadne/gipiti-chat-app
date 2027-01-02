@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { isOneClickLimited } from "@/app/api/email/_lib/one-click-limit";
+import { isOneClickLimited } from "@/app/api/email/_lib/limits";
 import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safely";
 import { unsubscribeByLink } from "@/server/modules/email-preferences/link-actions";
 

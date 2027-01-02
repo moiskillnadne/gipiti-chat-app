@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 
 import { useTranslations } from "@/lib/i18n/translate";
 
-import { getLinkButtonClass } from "./link-card";
+import { getLinkButtonClass } from "./link-button-class";
 
 /** The one button that gives a consent, with its saving and failed states. */
 export function ConsentButton({

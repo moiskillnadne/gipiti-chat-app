@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { isLinkActionLimited } from "@/app/api/email/_lib/limits";
 import {
   LINK_ACTIONS,
   type LinkAction,
@@ -11,10 +12,12 @@ import {
   LINK_HANDLED_COOKIE_NAME,
   setLinkCookie,
 } from "@/app/email/_lib/link-cookie";
+import { getTokenFingerprint } from "@/app/email/_lib/token-fingerprint";
 import { hasSameOriginProof } from "@/server/api/_kit/guards/csrf";
 import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safely";
 import {
   type LinkActionResult,
+  readLink,
   resubscribeByLink,
   subscribeByLink,
   type UnsubscribeResult,
@@ -64,17 +67,39 @@ const runAction = async (
   }
 };
 
+/**
+ * The page's automatic unsubscribe, sent again after the link was acted on, as
+ * by "Back": answered with what is in force, writing nothing.
+ */
+const readCurrent = async (token: string): Promise<LinkActionResponse> => {
+  try {
+    const view = await readLink({ token, purpose: "unsubscribe" });
+
+    return view ? { kind: "done", ...view } : { kind: "bad_link" };
+  } catch (error) {
+    console.error(
+      "[email-link] could not read the link:",
+      describeErrorSafely(error)
+    );
+
+    return { kind: "failed" };
+  }
+};
+
 /** A form sent without JavaScript goes back to its page; a script reads JSON. */
 const answer = (
   request: NextRequest,
   action: LinkAction,
-  result: LinkActionResponse
+  result: LinkActionResponse,
+  refusalStatus?: number
 ): NextResponse => {
   const isScript = request.headers.get("accept")?.includes("application/json");
   const page =
     action === "subscribe" ? "/email/subscribe" : "/email/unsubscribe";
   const response = isScript
-    ? NextResponse.json(result, { status: STATUS_BY_KIND[result.kind] })
+    ? NextResponse.json(result, {
+        status: refusalStatus ?? STATUS_BY_KIND[result.kind],
+      })
     : new NextResponse(null, {
         status: 303,
         headers: {
@@ -111,7 +136,25 @@ export const POST = async (request: NextRequest): Promise<NextResponse> => {
   }
 
   const token = request.cookies.get(LINK_COOKIE_NAME)?.value ?? "";
-  const result = await runAction(action, token, readField(form, "textVersion"));
+  // Without a token the module answers that the link does not work.
+  if (token) {
+    // Another link was opened since the page was shown: its account is not
+    // the one the person read about.
+    if (readField(form, "fingerprint") !== getTokenFingerprint(token)) {
+      return answer(request, action, { kind: "failed" }, 409);
+    }
+    if (await isLinkActionLimited(token)) {
+      return answer(request, action, { kind: "failed" }, 429);
+    }
+  }
+
+  const isReplay =
+    action === "unsubscribe" &&
+    readField(form, "automatic") === "1" &&
+    request.cookies.has(LINK_HANDLED_COOKIE_NAME);
+  const result = isReplay
+    ? await readCurrent(token)
+    : await runAction(action, token, readField(form, "textVersion"));
 
   return answer(request, action, result);
 };

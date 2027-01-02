@@ -1,7 +1,6 @@
 "use client";
 
 import { Mail, MailCheck, MailX, TriangleAlert } from "lucide-react";
-import Link from "next/link";
 import { type ReactElement, useCallback, useEffect, useState } from "react";
 
 import { CONSENT_TEXT_VERSIONS } from "@/lib/email-preferences/consent-text";
@@ -12,7 +11,8 @@ import type { UnsubscribeState } from "../_lib/link-page-state";
 import { BadLinkCard } from "./bad-link-card";
 import { ConsentButton } from "./consent-button";
 import { FadingState } from "./fading-state";
-import { getLinkButtonClass, LinkCard } from "./link-card";
+import { getLinkButtonClass } from "./link-button-class";
+import { LinkCard } from "./link-card";
 
 const CHAT_PATH = "/chat";
 
@@ -21,11 +21,13 @@ export function UnsubscribeView({
   initialState,
   initialEmail,
   initialCanResubscribe,
+  fingerprint,
 }: {
   initialState: UnsubscribeState;
   /** Masked; empty when the server could not read it. */
   initialEmail: string;
   initialCanResubscribe: boolean;
+  fingerprint: string;
 }): ReactElement {
   const t = useTranslations("emailPreferences.page");
   const [state, setState] = useState(initialState);
@@ -34,33 +36,49 @@ export function UnsubscribeView({
   const [isSaving, setIsSaving] = useState(false);
   const [hasSaveFailed, setHasSaveFailed] = useState(false);
 
-  const unsubscribe = useCallback(async (): Promise<void> => {
-    setState("unsubscribing");
-    const result = await postLinkAction("unsubscribe");
-    if (result.kind === "done") {
-      setEmail(result.maskedEmail);
-      setCanResubscribe(result.canResubscribe === true);
-      setState("unsubscribed");
-      return;
-    }
-    setState(result.kind);
-  }, []);
+  /** Set by the first press: from then on a new state takes the focus. */
+  const [hasPressed, setHasPressed] = useState(false);
+
+  const unsubscribe = useCallback(
+    async (isAutomatic: boolean): Promise<void> => {
+      setState("unsubscribing");
+      const result = await postLinkAction("unsubscribe", {
+        fingerprint,
+        isAutomatic,
+      });
+      if (result.kind === "done") {
+        setEmail(result.maskedEmail);
+        setCanResubscribe(result.canResubscribe === true);
+        setState(result.isSubscribed ? "resubscribed" : "unsubscribed");
+        return;
+      }
+      setState(result.kind);
+    },
+    [fingerprint]
+  );
 
   // The GET of the page changes nothing; the POST leaves once it has loaded.
-  // A repeat, as in React's development double run, changes nothing either.
+  // A repeat writes nothing: React's development double run, or a page the
+  // browser brought back after the link was already acted on.
   useEffect(() => {
     if (initialState === "unsubscribing") {
-      unsubscribe();
+      unsubscribe(true);
     }
   }, [initialState, unsubscribe]);
+
+  const retry = (): void => {
+    setHasPressed(true);
+    unsubscribe(false);
+  };
 
   const resubscribe = async (): Promise<void> => {
     setIsSaving(true);
     setHasSaveFailed(false);
-    const result = await postLinkAction(
-      "resubscribe",
-      CONSENT_TEXT_VERSIONS.resubscribe
-    );
+    setHasPressed(true);
+    const result = await postLinkAction("resubscribe", {
+      fingerprint,
+      textVersion: CONSENT_TEXT_VERSIONS.resubscribe,
+    });
     setIsSaving(false);
     if (result.kind === "done") {
       setState("resubscribed");
@@ -78,6 +96,7 @@ export function UnsubscribeView({
           <div data-js-only>
             <LinkCard
               icon={Mail}
+              shouldFocusTitle={hasPressed}
               text={t("unsubscribing.text")}
               title={t("unsubscribing.title")}
             />
@@ -87,6 +106,7 @@ export function UnsubscribeView({
         return (
           <LinkCard
             icon={MailX}
+            shouldFocusTitle={hasPressed}
             text={t("unsubscribed.text", { email })}
             title={t("unsubscribed.title")}
           >
@@ -110,12 +130,13 @@ export function UnsubscribeView({
         return (
           <LinkCard
             icon={MailCheck}
+            shouldFocusTitle={hasPressed}
             text={t("resubscribed.text", { email })}
             title={t("resubscribed.title")}
           >
-            <Link className={getLinkButtonClass("white")} href={CHAT_PATH}>
+            <a className={getLinkButtonClass("white")} href={CHAT_PATH}>
               {t("resubscribed.action")}
-            </Link>
+            </a>
           </LinkCard>
         );
       case "failed":
@@ -123,12 +144,13 @@ export function UnsubscribeView({
           <LinkCard
             icon={TriangleAlert}
             isWarning
+            shouldFocusTitle={hasPressed}
             text={t("failed.text")}
             title={t("failed.title")}
           >
             <button
               className={getLinkButtonClass("ink")}
-              onClick={unsubscribe}
+              onClick={retry}
               type="button"
             >
               {t("failed.action")}
@@ -139,7 +161,7 @@ export function UnsubscribeView({
           </LinkCard>
         );
       default:
-        return <BadLinkCard />;
+        return <BadLinkCard shouldFocusTitle={hasPressed} />;
     }
   };
 

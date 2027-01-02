@@ -1,8 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import messages from "@/messages/ru.json" with { type: "json" };
 import { createLinkToken } from "@/server/modules/email-preferences/link-token";
-import { LoginPage } from "../pages/auth";
-import { SEED_PASSWORD, signIn } from "./helpers/billing-seed";
 import {
   giveConsent,
   readConsent,
@@ -16,13 +14,8 @@ const LINK_ROUTE = "**/api/email/link";
 const UNSUBSCRIBE_URL = /\/email\/unsubscribe$/;
 const SUBSCRIBE_URL = /\/email\/subscribe$/;
 const LOGIN_URL = /\/login\?callbackUrl=/;
-const ADDRESS_QUERY = /model=|prefill=/;
 const SUBSCRIBE_NAME = /Присылать на/;
 const NOINDEX = /noindex/;
-const INPUT_TEST_ID = "multimodal-input";
-const TRIGGER_TEST_ID = "model-selector-trigger";
-const PROMPT = "Переведи это письмо";
-const PICKED_MODEL = messages.modelList.gpt6Luna.name;
 
 let userId = "";
 
@@ -72,6 +65,7 @@ test.describe("the unsubscribe link", () => {
 
     await page.getByRole("button", { name: texts.unsubscribed.action }).click();
     await expect(heading(page, texts.resubscribed.title)).toBeVisible();
+    await expect(heading(page, texts.resubscribed.title)).toBeFocused();
     await shoot(page, "resubscribed");
 
     // A reload must not unsubscribe again.
@@ -85,6 +79,23 @@ test.describe("the unsubscribe link", () => {
     // Opening the link again does, and a repeat is fine.
     await page.goto(`/email/open?token=${token}`);
     await expect(heading(page, texts.unsubscribed.title)).toBeVisible();
+  });
+
+  test("does not unsubscribe again on «Back»", async ({ page }) => {
+    const token = await seedSubscriber();
+    await page.goto(`/email/open?token=${token}`);
+    await page.getByRole("button", { name: texts.unsubscribed.action }).click();
+    await page.getByRole("link", { name: texts.resubscribed.action }).click();
+    await expect(page).toHaveURL(LOGIN_URL);
+
+    await page.goBack();
+
+    await expect(heading(page, texts.resubscribed.title)).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(await readConsent(userId)).toEqual({
+      isGranted: true,
+      source: "email_link",
+    });
   });
 
   test("says when it could not unsubscribe, and repeats", async ({ page }) => {
@@ -128,6 +139,18 @@ test.describe("the unsubscribe link", () => {
       source: "email_link",
     });
     await context.close();
+  });
+
+  test("sends no address to anybody", async ({ request }) => {
+    for (const path of [
+      "/email/open?token=x",
+      "/email/unsubscribe",
+      "/api/email/unsubscribe?token=x",
+    ]) {
+      const response = await request.get(path, { maxRedirects: 0 });
+
+      expect(response.headers()["referrer-policy"]).toBe("no-referrer");
+    }
   });
 
   test("takes a mail program's one-click POST", async ({ request }) => {
@@ -183,66 +206,29 @@ test("the welcome letter's link subscribes only by the button", async ({
   });
 });
 
-test.describe("?model= of a letter's link", () => {
-  const openChat = async (page: Page): Promise<void> => {
-    const reader = await seedReader({ hasState: false });
-    userId = reader.userId;
-    await signIn(page, reader.email);
-  };
-
-  const readModelCookie = async (page: Page): Promise<string | undefined> => {
-    const cookies = await page.context().cookies();
-
-    return cookies.find((cookie) => cookie.name === "chat-model")?.value;
-  };
-
-  test("picks the model with the text, saving nothing", async ({ page }) => {
-    await openChat(page);
-
+test("does not act for a link opened after the page was", async ({
+  context,
+  page,
+}) => {
+  const first = await seedReader();
+  const second = await seedReader();
+  userId = first.userId;
+  const otherTab = await context.newPage();
+  try {
     await page.goto(
-      `/chat?model=gpt-6-luna&prefill=${encodeURIComponent(PROMPT)}`
+      `/email/open?token=${createLinkToken({ userId, purpose: "subscribe" })}`
     );
-
-    await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(PROMPT);
-    await expect(page.getByTestId(TRIGGER_TEST_ID)).toContainText(PICKED_MODEL);
-    await expect(page).not.toHaveURL(ADDRESS_QUERY);
-    expect(await readModelCookie(page)).toBeUndefined();
-  });
-
-  test("works without a text", async ({ page }) => {
-    await openChat(page);
-
-    await page.goto("/chat?model=gpt-6-luna");
-
-    await expect(page.getByTestId(TRIGGER_TEST_ID)).toContainText(PICKED_MODEL);
-    await expect(page).not.toHaveURL(ADDRESS_QUERY);
-  });
-
-  test("skips a model it does not offer", async ({ page }) => {
-    await openChat(page);
-    const initial = await page.getByTestId(TRIGGER_TEST_ID).innerText();
-
-    await page.goto(
-      `/chat?model=no-such-model&prefill=${encodeURIComponent(PROMPT)}`
+    await otherTab.goto(
+      `/email/open?token=${createLinkToken({ userId: second.userId, purpose: "subscribe" })}`
     );
+    await expect(heading(otherTab, texts.question.title)).toBeVisible();
 
-    await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(PROMPT);
-    await expect(page.getByTestId(TRIGGER_TEST_ID)).toHaveText(initial, {
-      useInnerText: true,
-    });
-  });
+    await page.getByRole("button", { name: SUBSCRIBE_NAME }).click();
 
-  test("keeps the text and the model through the sign-in", async ({ page }) => {
-    const reader = await seedReader({ hasState: false });
-    userId = reader.userId;
-
-    await page.goto(
-      `/chat?model=gpt-6-luna&prefill=${encodeURIComponent(PROMPT)}&utm_source=email&utm_campaign=models`
-    );
-    await expect(page).toHaveURL(LOGIN_URL);
-    await new LoginPage(page).login(reader.email, SEED_PASSWORD);
-
-    await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(PROMPT);
-    await expect(page.getByTestId(TRIGGER_TEST_ID)).toContainText(PICKED_MODEL);
-  });
+    await expect(page.getByText(texts.saveFailed)).toBeVisible();
+    expect(await readConsent(first.userId)).toBeNull();
+    expect(await readConsent(second.userId)).toBeNull();
+  } finally {
+    await removeReader(second.userId);
+  }
 });

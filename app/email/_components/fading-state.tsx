@@ -11,18 +11,20 @@ export function FadingState({
   stateKey: string;
   children: ReactNode;
 }): ReactElement {
+  // The live region stays; what is animated is replaced inside it.
   return (
-    <AnimatePresence initial={false} mode="wait">
-      <motion.div
-        animate={{ opacity: 1 }}
-        aria-live="polite"
-        exit={{ opacity: 0 }}
-        initial={{ opacity: 0 }}
-        key={stateKey}
-        transition={{ duration: 0.1 }}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <div aria-live="polite">
+      <AnimatePresence initial={false} mode="wait">
+        <motion.div
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          initial={{ opacity: 0 }}
+          key={stateKey}
+          transition={{ duration: 0.1 }}
+        >
+          {children}
+        </motion.div>
+      </AnimatePresence>
+    </div>
   );
 }

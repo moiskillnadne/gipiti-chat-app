@@ -6,18 +6,23 @@ import {
   GET as oneClickGet,
   POST as oneClickPost,
 } from "@/app/api/email/unsubscribe/route";
+import { getTokenFingerprint } from "@/app/email/_lib/token-fingerprint";
 import { GET as openGet } from "@/app/email/open/route";
 
 const actions = vi.hoisted(() => ({
   readLinkPurpose: vi.fn(),
+  readLink: vi.fn(),
   unsubscribeByLink: vi.fn(),
   resubscribeByLink: vi.fn(),
   subscribeByLink: vi.fn(),
 }));
-const isOneClickLimited = vi.hoisted(() => vi.fn());
+const limits = vi.hoisted(() => ({
+  isOneClickLimited: vi.fn(),
+  isLinkActionLimited: vi.fn(),
+}));
 
 vi.mock("@/server/modules/email-preferences/link-actions", () => actions);
-vi.mock("@/app/api/email/_lib/one-click-limit", () => ({ isOneClickLimited }));
+vi.mock("@/app/api/email/_lib/limits", () => limits);
 
 const ORIGIN = "https://gipiti.test";
 const DONE = { kind: "done", maskedEmail: "a•••@example.ru" };
@@ -34,14 +39,18 @@ const pagePost = (
       "sec-fetch-site": "same-origin",
       ...headers,
     },
-    body: new URLSearchParams(fields),
+    body: new URLSearchParams({
+      fingerprint: getTokenFingerprint("token"),
+      ...fields,
+    }),
   });
 
 beforeEach(() => {
   vi.resetAllMocks();
   vi.spyOn(console, "error").mockReturnValue();
   actions.unsubscribeByLink.mockResolvedValue(DONE);
-  isOneClickLimited.mockResolvedValue(false);
+  limits.isOneClickLimited.mockResolvedValue(false);
+  limits.isLinkActionLimited.mockResolvedValue(false);
 });
 
 describe("GET /email/open", () => {
@@ -122,7 +131,7 @@ describe("POST /api/email/unsubscribe", () => {
   });
 
   it("answers 429 past the limit, writing nothing", async () => {
-    isOneClickLimited.mockResolvedValue(true);
+    limits.isOneClickLimited.mockResolvedValue(true);
 
     expect((await oneClickPost(post())).status).toBe(429);
     expect(actions.unsubscribeByLink).not.toHaveBeenCalled();
@@ -188,6 +197,87 @@ describe("POST /api/email/link", () => {
     await expect(response.json()).resolves.toMatchObject({
       canResubscribe: true,
     });
+  });
+
+  it("refuses a page rendered for another token", async () => {
+    const response = await linkPost(
+      pagePost({
+        action: "subscribe",
+        fingerprint: getTokenFingerprint("token-of-another-account"),
+      })
+    );
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({ kind: "failed" });
+    expect(actions.subscribeByLink).not.toHaveBeenCalled();
+  });
+
+  it("refuses a form without the fingerprint, back to its page", async () => {
+    const response = await linkPost(
+      pagePost(
+        { action: "unsubscribe", fingerprint: "" },
+        { accept: "text/html" }
+      )
+    );
+
+    expect(response.headers.get("location")).toBe(
+      "/email/unsubscribe?failed=1"
+    );
+    expect(actions.unsubscribeByLink).not.toHaveBeenCalled();
+  });
+
+  it("says the link does not work when its cookie is gone", async () => {
+    actions.unsubscribeByLink.mockResolvedValue({ kind: "bad_link" });
+
+    const response = await linkPost(
+      pagePost({ action: "unsubscribe" }, { cookie: "" })
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it("answers 429 past the account's limit, writing nothing", async () => {
+    limits.isLinkActionLimited.mockResolvedValue(true);
+
+    const response = await linkPost(pagePost({ action: "unsubscribe" }));
+
+    expect(response.status).toBe(429);
+    expect(actions.unsubscribeByLink).not.toHaveBeenCalled();
+  });
+
+  const HANDLED = {
+    cookie: "gipiti_email_link=token; gipiti_email_link_handled=1",
+  };
+
+  it("writes nothing for a repeat of the page's own unsubscribe", async () => {
+    actions.readLink.mockResolvedValue({
+      maskedEmail: DONE.maskedEmail,
+      isSubscribed: true,
+      canResubscribe: false,
+    });
+
+    const response = await linkPost(
+      pagePost({ action: "unsubscribe", automatic: "1" }, HANDLED)
+    );
+
+    await expect(response.json()).resolves.toMatchObject({
+      kind: "done",
+      isSubscribed: true,
+    });
+    expect(actions.unsubscribeByLink).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the person's own press", { action: "unsubscribe" }, HANDLED],
+    [
+      "the first automatic post",
+      { action: "unsubscribe", automatic: "1" },
+      undefined,
+    ],
+  ])("unsubscribes on %s", async (_name, fields, headers) => {
+    await linkPost(pagePost(fields, headers));
+
+    expect(actions.unsubscribeByLink).toHaveBeenCalledOnce();
   });
 
   it("refuses an unknown action", async () => {

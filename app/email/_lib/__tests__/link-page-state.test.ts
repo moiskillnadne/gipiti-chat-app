@@ -61,7 +61,11 @@ describe("getSubscribeState", () => {
     expect(getSubscribeState(SUBSCRIBED)).toBe("subscribed");
   });
 
-  it.each([null, "unreadable" as const])("has no question for %s", (view) => {
-    expect(getSubscribeState(view)).toBe("bad_link");
+  it("blames the link only when there is nothing behind it", () => {
+    expect(getSubscribeState(null)).toBe("bad_link");
+  });
+
+  it("does not blame the link for a read that failed", () => {
+    expect(getSubscribeState("unreadable")).toBe("failed");
   });
 });

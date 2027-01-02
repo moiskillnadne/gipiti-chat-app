@@ -1,7 +1,6 @@
 "use client";
 
-import { Mail, MailCheck } from "lucide-react";
-import Link from "next/link";
+import { Mail, MailCheck, TriangleAlert } from "lucide-react";
 import { type ReactElement, useState } from "react";
 
 import { CONSENT_TEXT_VERSIONS } from "@/lib/email-preferences/consent-text";
@@ -12,29 +11,34 @@ import type { SubscribeState } from "../_lib/link-page-state";
 import { BadLinkCard } from "./bad-link-card";
 import { ConsentButton } from "./consent-button";
 import { FadingState } from "./fading-state";
-import { getLinkButtonClass, LinkCard } from "./link-card";
+import { getLinkButtonClass } from "./link-button-class";
+import { LinkCard } from "./link-card";
 
 /** The question of the welcome letter: only the button subscribes. */
 export function SubscribeView({
   initialState,
   email,
+  fingerprint,
 }: {
   initialState: SubscribeState;
   /** Masked. */
   email: string;
+  fingerprint: string;
 }): ReactElement {
   const t = useTranslations("emailPreferences.page");
   const [state, setState] = useState(initialState);
   const [isSaving, setIsSaving] = useState(false);
   const [hasFailed, setHasFailed] = useState(false);
+  const [hasPressed, setHasPressed] = useState(false);
 
   const subscribe = async (): Promise<void> => {
     setIsSaving(true);
     setHasFailed(false);
-    const result = await postLinkAction(
-      "subscribe",
-      CONSENT_TEXT_VERSIONS.subscribe_page
-    );
+    setHasPressed(true);
+    const result = await postLinkAction("subscribe", {
+      fingerprint,
+      textVersion: CONSENT_TEXT_VERSIONS.subscribe_page,
+    });
     setIsSaving(false);
     if (result.kind === "done") {
       setState("subscribed");
@@ -67,17 +71,38 @@ export function SubscribeView({
       return (
         <LinkCard
           icon={MailCheck}
+          shouldFocusTitle={hasPressed}
           text={t("subscribed.text", { email })}
           title={t("subscribed.title")}
         >
-          <Link className={getLinkButtonClass("white")} href="/chat">
+          <a className={getLinkButtonClass("white")} href="/chat">
             {t("subscribed.action")}
-          </Link>
+          </a>
         </LinkCard>
       );
     }
 
-    return <BadLinkCard />;
+    // The server could not read the account: a reload reads it again.
+    if (state === "failed") {
+      return (
+        <LinkCard
+          icon={TriangleAlert}
+          isWarning
+          text={t("saveFailed")}
+          title={t("question.title")}
+        >
+          <button
+            className={getLinkButtonClass("ink")}
+            onClick={() => window.location.reload()}
+            type="button"
+          >
+            {t("failed.action")}
+          </button>
+        </LinkCard>
+      );
+    }
+
+    return <BadLinkCard shouldFocusTitle={hasPressed} />;
   };
 
   return <FadingState stateKey={state}>{renderState()}</FadingState>;

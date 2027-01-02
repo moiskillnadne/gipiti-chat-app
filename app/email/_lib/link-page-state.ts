@@ -14,7 +14,7 @@ export type UnsubscribeState =
   | "failed"
   | "bad_link";
 
-export type SubscribeState = "question" | "subscribed" | "bad_link";
+export type SubscribeState = "question" | "subscribed" | "failed" | "bad_link";
 
 /** The state the unsubscribe page is rendered in, before any POST. */
 export const getUnsubscribeState = ({
@@ -44,8 +44,12 @@ export const getUnsubscribeState = ({
 };
 
 export const getSubscribeState = (view: LinkViewRead): SubscribeState => {
-  if (view === null || view === "unreadable") {
+  if (view === null) {
     return "bad_link";
+  }
+  // Our fault, not the link's.
+  if (view === "unreadable") {
+    return "failed";
   }
 
   return view.isSubscribed ? "subscribed" : "question";

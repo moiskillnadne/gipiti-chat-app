@@ -63,6 +63,14 @@ export const useConsentBanner = ({
   const save = useSaveEmailSubscription();
   const { mutate } = useSWRConfig();
   const [phase, setPhase] = useState<ConsentBannerPhase>("question");
+  // Decided once for the mounted chat: closing the notice must not make the
+  // question jump in under the typing. It then waits for the next new chat.
+  // Read in the browser only; a server render has no `data` to show it with.
+  const [isEditionNoticeShown] = useState(
+    () =>
+      typeof document !== "undefined" &&
+      isEditionNoticeDue(readBrowserCookie(EDITION_NOTICE_COOKIE), new Date())
+  );
 
   const isVisible = isConsentBannerShown({
     phase,
@@ -71,10 +79,7 @@ export const useConsentBanner = ({
     isBalanceRead: balance.data !== undefined || balance.error !== undefined,
     isSpendBannerVisible,
     isPaywallOpen: paywall?.isHidden === true,
-    // Read in the browser only: `data` is never there in a server render.
-    isEditionNoticeShown:
-      data !== undefined &&
-      isEditionNoticeDue(readBrowserCookie(EDITION_NOTICE_COOKIE), new Date()),
+    isEditionNoticeShown,
   });
 
   const accept = useCallback((): void => {

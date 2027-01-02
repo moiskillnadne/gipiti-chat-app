@@ -15,6 +15,8 @@ import type { ComposerExpansion } from "./use-composer-expansion";
 import type { useComposerFiles } from "./use-composer-files";
 
 const PHONE_RADIUS_PX = 26;
+/** A mouse or a trackpad: focusing the text opens no on-screen keyboard. */
+const FINE_POINTER_QUERY = "(pointer: fine)";
 
 /**
  * Below `md` the form is a grid: «+», the text and the main button in one row
@@ -59,6 +61,13 @@ export function ComposerFrame({
     isSpendBannerVisible: spendBanner.isVisible,
   });
   const hasBanner = spendBanner.isVisible || consentBanner.isVisible;
+  // The close button goes with the question; on touch the focus is left alone.
+  const closeConsentBanner = (): void => {
+    consentBanner.close();
+    if (window.matchMedia(FINE_POINTER_QUERY).matches) {
+      formRef.current?.querySelector("textarea")?.focus();
+    }
+  };
   const topRadius = hasBanner ? 0 : PHONE_RADIUS_PX;
 
   return (
@@ -90,7 +99,7 @@ export function ComposerFrame({
       {consentBanner.isVisible && (
         <ConsentBanner
           accept={consentBanner.accept}
-          close={consentBanner.close}
+          close={closeConsentBanner}
           email={consentBanner.email}
           phase={consentBanner.phase}
         />
