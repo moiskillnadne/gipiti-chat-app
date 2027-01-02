@@ -636,6 +636,254 @@ for (const button of ["Закрыть", "Попробовать снова"]) {
   });
 }
 
+const DECLINED_TEXT = /Банк отклонил оплату|Платёж не прошёл/;
+
+/** Tab `other` is left with a declined payment of its own on screen. */
+const openDeclinedTab = async (
+  page: Page,
+  kind: "subscription" | "topup"
+): Promise<Page> => {
+  const other = await page.context().newPage();
+  await installFakeWidget(other);
+  await other.goto("/chat");
+  await openByBanner(other);
+  await startPayment(other, kind);
+  await settleWidget(other, "decline");
+  await expect(paywall(other).getByText(DECLINED_TEXT).first()).toBeVisible();
+
+  return other;
+};
+
+const waitForNoMarker = (page: Page): Promise<unknown> =>
+  page.waitForFunction(
+    () =>
+      !Object.keys(localStorage).some((key) =>
+        key.startsWith("gipiti:paywall-payment:")
+      )
+  );
+
+for (const declined of ["subscription", "topup"] as const) {
+  for (const paid of ["subscription", "topup"] as const) {
+    for (const isClosed of [true, false]) {
+      const state = isClosed ? "closed" : "left open";
+      test(`a ${declined} decline overtaken by a ${paid} payment stays gone, window ${state}`, async ({
+        page,
+      }) => {
+        await openByRefusal(page);
+        const other = await openDeclinedTab(page, declined);
+
+        // Both tabs: the other one asks about the payment once its hold goes.
+        await answerIntentStatus(page.context(), paid, "pending", 50_000);
+        await startPayment(page, paid);
+        await settleWidget(page, "success");
+        await waitForHeldPayment(page);
+        await expectUnconfirmed(other);
+        if (isClosed) {
+          await closeWindow(other);
+        }
+
+        await answerIntentStatus(page.context(), paid, "succeeded", 50_000);
+        await waitForNoMarker(other);
+
+        // Longer than the wait before a shut window asks to open again.
+        await other.waitForTimeout(4000);
+        await expect(other.getByText(DECLINED_TEXT)).toHaveCount(0);
+        if (isClosed) {
+          await expect(paywall(other)).toHaveCount(0);
+        } else {
+          await expect(
+            paywall(other).getByText(
+              paid === "topup" ? "Баланс пополнен" : "Подписка оформлена"
+            )
+          ).toBeVisible();
+          await expect(
+            paywall(other).getByRole("button", { name: ANY_PAY_BUTTON })
+          ).toHaveCount(0);
+        }
+      });
+    }
+  }
+
+  test(`a ${declined} decline does not return when the other payment's hold ends unpaid`, async ({
+    page,
+  }) => {
+    await openByRefusal(page);
+    const other = await openDeclinedTab(page, declined);
+
+    await answerIntentStatus(page, "topup", "pending", 50_000);
+    await startPayment(page, "topup");
+    await settleWidget(page, "success");
+    await waitForHeldPayment(page);
+    await expectUnconfirmed(other);
+    // The hold runs out, as after its 45 minutes.
+    await page.evaluate(() => {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith("gipiti:paywall-payment:")) {
+          localStorage.removeItem(key);
+        }
+      }
+    });
+
+    await expect(
+      paywall(other).getByRole("button", { name: SUBSCRIBE_BUTTON })
+    ).toBeVisible();
+    await expect(other.getByText(DECLINED_TEXT)).toHaveCount(0);
+  });
+}
+
+test("a hold that goes while its status cannot be read stays unconfirmed", async ({
+  page,
+}) => {
+  await openByRefusal(page);
+  const other = await openDeclinedTab(page, "topup");
+  await answerIntentStatus(page, "topup", "pending", 50_000);
+  await other.route("**/api/v1/payment-intents/*", (route) => route.abort());
+  await startPayment(page, "topup");
+  await settleWidget(page, "success");
+  await waitForHeldPayment(page);
+  await expectUnconfirmed(other);
+
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith("gipiti:paywall-payment:")) {
+        localStorage.removeItem(key);
+      }
+    }
+  });
+
+  await expect(
+    paywall(other).getByText("Подтверждения пока нет")
+  ).toBeVisible();
+  await expectUnconfirmed(other);
+});
+
+/** This account's marker key, and a value that holds a reported payment. */
+const buildHold = (
+  page: Page,
+  kind: "subscription" | "topup"
+): Promise<{ key: string; value: string }> =>
+  page.evaluate((paidKind) => {
+    const memoryKey = Object.keys(localStorage).find((key) =>
+      key.startsWith("gipiti:paywall:")
+    ) as string;
+
+    return {
+      key: memoryKey.replace("gipiti:paywall:", "gipiti:paywall-payment:"),
+      value: JSON.stringify({
+        kind: paidKind,
+        intentId: crypto.randomUUID(),
+        expiresAt: Date.now() + 60_000,
+      }),
+    };
+  }, kind);
+
+test("a hold that ran out is asked about before the window offers to pay", async ({
+  page,
+}) => {
+  await openByRefusal(page);
+  await closeWindow(page);
+  const hold = await buildHold(page, "topup");
+  const other = await page.context().newPage();
+  await other.goto("/chat");
+  await expect(
+    other.getByRole("button", { name: EMPTY_BANNER_LINK })
+  ).toBeVisible();
+  await page.evaluate(
+    ({ key, value }) => localStorage.setItem(key, value),
+    hold
+  );
+  await openByBanner(other);
+  await expectUnconfirmed(other);
+  await closeWindow(other);
+
+  // Its 45 minutes pass: written by the tab itself, so no event tells it.
+  await other.evaluate(({ key, value }) => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({ ...JSON.parse(value), expiresAt: Date.now() - 1 })
+    );
+  }, hold);
+  await answerIntentStatus(other, "topup", "succeeded", 50_000);
+  await openByBanner(other);
+
+  await expect(paywall(other).getByText("Баланс пополнен")).toBeVisible();
+});
+
+test("a hold that came and went before a render is still asked about", async ({
+  page,
+}) => {
+  await openByRefusal(page);
+  const hold = await buildHold(page, "topup");
+  await answerIntentStatus(page, "topup", "succeeded", 50_000);
+
+  // Both events at once, as a tab back from the background gets them.
+  await page.evaluate(({ key, value }) => {
+    for (const [oldValue, newValue] of [
+      [null, value],
+      [value, null],
+    ]) {
+      window.dispatchEvent(
+        new StorageEvent("storage", { key, oldValue, newValue })
+      );
+    }
+  }, hold);
+
+  await expect(paywall(page).getByText("Баланс пополнен")).toBeVisible();
+});
+
+for (const kind of ["subscription", "topup"] as const) {
+  test(`a payment held elsewhere stops the ${kind} this tab is creating`, async ({
+    page,
+  }) => {
+    await openByRefusal(page);
+    const other = await page.context().newPage();
+    await other.goto("/chat");
+    let releaseIntent = (): void => {
+      // Set by the promise below.
+    };
+    const isReleased = new Promise<void>((resolve) => {
+      releaseIntent = resolve;
+    });
+    await page.route(`**${INTENTS_PATH}`, async (route) => {
+      await isReleased;
+      await route.continue();
+    });
+    if (kind === "topup") {
+      await paywall(page).getByRole("button", { name: TOPUP_BUTTON }).click();
+    }
+    const intent = page.waitForRequest(
+      (request) =>
+        request.method() === "POST" && request.url().endsWith(INTENTS_PATH)
+    );
+    await paywall(page)
+      .getByRole("button", {
+        name: kind === "topup" ? PAY_BUTTON : SUBSCRIBE_BUTTON,
+      })
+      .click();
+    await intent;
+
+    const hold = await buildHold(page, "topup");
+    await other.evaluate(
+      ({ key, value }) => localStorage.setItem(key, value),
+      hold
+    );
+    await expectUnconfirmed(page);
+    const answered = page.waitForResponse((response) =>
+      response.url().endsWith(INTENTS_PATH)
+    );
+    releaseIntent();
+    await answered;
+    // The widget would open right after the intent.
+    await page.waitForTimeout(1000);
+
+    expect(
+      await page.evaluate(
+        () => (window as { __widgetCallbacks?: unknown }).__widgetCallbacks
+      )
+    ).toBeFalsy();
+  });
+}
+
 test("a payment reported after its widget was closed is held too", async ({
   page,
 }) => {

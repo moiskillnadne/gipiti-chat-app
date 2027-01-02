@@ -2,9 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPaywallMemoryStore } from "../paywall-memory";
 import {
   clearPaymentMarker,
+  dropSettledHold,
+  findReleasedHold,
   holdPayment,
   markPaymentStarted,
   PAYMENT_MARKER_LIFETIME_MS,
+  readHeldValue,
   readPaymentMarker,
 } from "../paywall-payment-marker";
 import { EMPTY_PAYWALL_MEMORY } from "../paywall-rules";
@@ -131,5 +134,44 @@ describe("the marker of a payment", () => {
     markPaymentStarted("first", "topup", now);
 
     expect(readPaymentMarker("first", now)).toBeNull();
+  });
+});
+
+describe("a marker value from another tab", () => {
+  it("names the payment it holds", () => {
+    const marker = { kind: "topup", expiresAt: 1, intentId: "reported" };
+
+    expect(readHeldValue(JSON.stringify(marker))).toEqual({
+      intentId: "reported",
+      kind: "topup",
+    });
+  });
+
+  it("holds nothing when it only says a checkout began, is gone or broken", () => {
+    const started = { kind: "topup", expiresAt: 1 };
+
+    expect(readHeldValue(JSON.stringify(started))).toBeNull();
+    expect(readHeldValue(null)).toBeNull();
+    expect(readHeldValue("{")).toBeNull();
+  });
+});
+
+describe("a hold a tab was showing", () => {
+  const shownHold = { intentId: "reported", kind: "topup" } as const;
+
+  it("is released once the marker holds it no longer", () => {
+    expect(findReleasedHold(shownHold, undefined)).toBe(shownHold);
+    expect(findReleasedHold(shownHold, "another")).toBe(shownHold);
+  });
+
+  it("is not while the marker holds it, or when none was shown", () => {
+    expect(findReleasedHold(shownHold, "reported")).toBeNull();
+    expect(findReleasedHold(null, undefined)).toBeNull();
+  });
+
+  it("is no longer unanswered once that payment has settled", () => {
+    expect(dropSettledHold(shownHold, "reported")).toBeNull();
+    expect(dropSettledHold(shownHold, "another")).toBe(shownHold);
+    expect(dropSettledHold(shownHold, undefined)).toBe(shownHold);
   });
 });

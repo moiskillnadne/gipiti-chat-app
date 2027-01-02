@@ -115,6 +115,34 @@ export const clearPaymentMarker = (
   }
 };
 
+/** A reported payment nobody has seen settle. */
+export type HeldPayment = { intentId: string; kind: PaywallPaymentKind };
+
+/** The payment a stored value holds, as a `storage` event carries it. */
+export const readHeldValue = (raw: string | null): HeldPayment | null => {
+  const marker = raw === null ? null : parseMarker(raw);
+
+  return marker?.intentId
+    ? { intentId: marker.intentId, kind: marker.kind }
+    : null;
+};
+
+/**
+ * The payment a tab was showing and the marker holds no longer (settled,
+ * replaced or run out): how it ended has to be asked.
+ */
+export const findReleasedHold = <Shown extends HeldPayment>(
+  shown: Shown | null,
+  heldIntentId: string | undefined
+): Shown | null => (shown && shown.intentId !== heldIntentId ? shown : null);
+
+/** What is still unanswered once `settledIntentId` is known to be over. */
+export const dropSettledHold = <Released extends HeldPayment>(
+  released: Released | null,
+  settledIntentId: string | undefined
+): Released | null =>
+  released?.intentId === settledIntentId ? null : released;
+
 /** Another tab may write the marker: tells when it did. */
 export const isPaymentMarkerKey = (
   userId: string,
