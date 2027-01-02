@@ -35,7 +35,11 @@ import {
   type TopupStage,
   unconfirmedStage,
 } from "./top-up-poll-outcome";
-import { clearStoredTopupOf, storeTopup } from "./top-up-recovery";
+import {
+  clearStoredTopupOf,
+  muteStoredTopupOf,
+  storeTopup,
+} from "./top-up-recovery";
 import { type TopupAmount, useTopupAmount } from "./use-topup-amount";
 import { useTopupBonus } from "./use-topup-bonus";
 
@@ -323,7 +327,11 @@ export const useTopupFlow = ({
         cloudpayments: intent.cloudpayments,
         hasAlternativeMethods: hasAlternativePaymentMethods,
         callbacks: {
+          // Any word from the widget mutes the account's reminder: it is
+          // only for a page that never heard back. After a success it must not
+          // invite to pay again; a decline or a close has been seen.
           onSuccess: () => {
+            muteStoredTopupOf(intent.id);
             if (!isCurrentFlow()) {
               // Paid in a widget the screen stopped following: the webhook
               // credits it; read the new balance.
@@ -353,6 +361,7 @@ export const useTopupFlow = ({
           },
           onFail: (reason) => {
             // The widget itself reports a declined charge.
+            muteStoredTopupOf(intent.id);
             if (!isCurrentFlow()) {
               return;
             }
@@ -376,6 +385,7 @@ export const useTopupFlow = ({
             setStage({ name: "declined", amountMajor });
           },
           onComplete: (paymentResult) => {
+            muteStoredTopupOf(intent.id);
             // The user closed the widget without paying — return to the
             // amount stage. The pending intent expires server-side.
             if (

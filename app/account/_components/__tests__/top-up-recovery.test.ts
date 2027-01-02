@@ -4,6 +4,8 @@ import {
   clearStoredTopupOf,
   decideTopupRecovery,
   getStoredTopup,
+  isTopupMuted,
+  muteStoredTopupOf,
   parseStoredTopup,
   storeTopup,
   TOPUP_RECOVERY_GRACE_MS,
@@ -131,5 +133,40 @@ describe("a localStorage that throws", () => {
   it("does not throw on store or clear", () => {
     expect(() => storeTopup(ENTRY)).not.toThrow();
     expect(() => clearStoredTopupOf(INTENT_ID)).not.toThrow();
+  });
+});
+
+describe("muting the reminder", () => {
+  beforeEach(() => {
+    stubLocalStorage();
+    storeTopup(ENTRY);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("mutes the stored payment and keeps its entry", () => {
+    muteStoredTopupOf(INTENT_ID);
+
+    expect(isTopupMuted(INTENT_ID)).toBe(true);
+    expect(getStoredTopup()).toEqual(ENTRY);
+  });
+
+  it("does nothing for a payment that is not the stored one", () => {
+    muteStoredTopupOf(OTHER_INTENT_ID);
+
+    expect(isTopupMuted(OTHER_INTENT_ID)).toBe(false);
+    expect(isTopupMuted(INTENT_ID)).toBe(false);
+  });
+
+  it("is forgotten when a payment is stored again or cleared", () => {
+    muteStoredTopupOf(INTENT_ID);
+    storeTopup(ENTRY);
+    expect(isTopupMuted(INTENT_ID)).toBe(false);
+
+    muteStoredTopupOf(INTENT_ID);
+    clearStoredTopupOf(INTENT_ID);
+    expect(isTopupMuted(INTENT_ID)).toBe(false);
   });
 });

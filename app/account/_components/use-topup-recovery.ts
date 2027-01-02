@@ -7,6 +7,7 @@ import { clientLog } from "@/lib/client-logger";
 import {
   type RecoveredTopup,
   runTopupRecoveryCheck,
+  type UnconfirmedTopup,
 } from "./run-topup-recovery-check";
 import { checkStatusOnce } from "./top-up-poll-outcome";
 
@@ -38,11 +39,14 @@ type RecoveryOptions = {
   /** The dialog follows its own payment while open: no recovery then. */
   isDialogOpen: boolean;
   onRecovered: (recovered: RecoveredTopup) => void;
+  /** A payment still not credited; see `runTopupRecoveryCheck`. */
+  onUnconfirmed?: (unconfirmed: UnconfirmedTopup) => void;
 };
 
 /**
  * Finds a top-up the dialog no longer follows (the page was reloaded or a bank
- * app opened a new tab) and reports it once it is credited. Checked on mount,
+ * app opened a new tab) and reports it once it is credited, or as unconfirmed
+ * to `onUnconfirmed`. Checked on mount,
  * each time the tab becomes visible and when the dialog closes. The dialog
  * refreshes the page itself when the reported payment opens it.
  */
@@ -50,9 +54,11 @@ export const useTopupRecovery = ({
   source,
   isDialogOpen,
   onRecovered,
+  onUnconfirmed,
 }: RecoveryOptions): void => {
   const isDialogOpenRef = useRef(isDialogOpen);
   const onRecoveredRef = useRef(onRecovered);
+  const onUnconfirmedRef = useRef(onUnconfirmed);
   const runCheckRef = useRef<((attempts: number) => void) | null>(null);
   const wasDialogOpenRef = useRef(isDialogOpen);
 
@@ -60,6 +66,7 @@ export const useTopupRecovery = ({
   useLayoutEffect(() => {
     isDialogOpenRef.current = isDialogOpen;
     onRecoveredRef.current = onRecovered;
+    onUnconfirmedRef.current = onUnconfirmed;
   });
 
   useEffect(() => {
@@ -80,6 +87,7 @@ export const useTopupRecovery = ({
         wait: waitForPoll,
         now: () => new Date(),
         onRecovered: (recovered) => onRecoveredRef.current(recovered),
+        onUnconfirmed: (unconfirmed) => onUnconfirmedRef.current?.(unconfirmed),
       })
         .catch(logRecoveryFailure)
         .finally(() => {

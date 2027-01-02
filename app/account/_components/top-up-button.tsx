@@ -2,8 +2,13 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { PlusIcon } from "@/components/billing/icons";
-import type { RecoveredTopup } from "./run-topup-recovery-check";
+import type {
+  RecoveredTopup,
+  UnconfirmedTopup,
+} from "./run-topup-recovery-check";
 import { TopUpDialog } from "./top-up-dialog";
+import { muteStoredTopupOf } from "./top-up-recovery";
+import { TopUpUnpaidNotice } from "./top-up-unpaid-notice";
 import { useTopupRecovery } from "./use-topup-recovery";
 
 type TopUpButtonProps = {
@@ -20,7 +25,8 @@ type TopUpButtonProps = {
 };
 
 /**
- * Entry point for one-time top-ups; a top-up needs no subscription.
+ * Entry point for one-time top-ups; a top-up needs no subscription. Above the
+ * button stands the reminder of a payment left unconfirmed.
  */
 export function TopUpButton({
   minAmountMajor,
@@ -34,6 +40,9 @@ export function TopUpButton({
   const [recoveredTopup, setRecoveredTopup] = useState<RecoveredTopup | null>(
     null
   );
+  const [unpaidTopup, setUnpaidTopup] = useState<UnconfirmedTopup | null>(null);
+  const [retryAmountMajor, setRetryAmountMajor] = useState<number | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const isOpenRef = useRef(isOpen);
   useLayoutEffect(() => {
     isOpenRef.current = isOpen;
@@ -47,23 +56,48 @@ export function TopUpButton({
         return;
       }
       setRecoveredTopup(recovered);
+      setUnpaidTopup(null);
       setIsOpen(true);
     },
+    onUnconfirmed: setUnpaidTopup,
   });
+  const openDialog = (amountMajor: number | null): void => {
+    setRetryAmountMajor(amountMajor);
+    setUnpaidTopup(null);
+    setIsOpen(true);
+  };
+  const hideUnpaid = (intentId: string): void => {
+    muteStoredTopupOf(intentId);
+    setUnpaidTopup(null);
+    // The pressed button leaves with the card.
+    buttonRef.current?.focus();
+  };
   const handleOpenChange = (open: boolean): void => {
     if (!open) {
       setRecoveredTopup(null);
+      setRetryAmountMajor(null);
     }
     setIsOpen(open);
   };
 
   return (
     <>
+      {/* Mounted before the card, so that its arrival is announced. */}
+      <div aria-live="polite" className={unpaidTopup ? undefined : "sr-only"}>
+        {unpaidTopup && (
+          <TopUpUnpaidNotice
+            amountMajor={unpaidTopup.amountMajor}
+            onHide={() => hideUnpaid(unpaidTopup.intentId)}
+            onRetry={() => openDialog(unpaidTopup.amountMajor)}
+          />
+        )}
+      </div>
       <button
         // Without it the icon's title is read as part of a custom label.
         aria-label={label}
         className={className}
-        onClick={() => setIsOpen(true)}
+        onClick={() => openDialog(null)}
+        ref={buttonRef}
         type="button"
       >
         <PlusIcon />
@@ -72,11 +106,13 @@ export function TopUpButton({
       <TopUpDialog
         hasAlternativePaymentMethods={hasAlternativePaymentMethods}
         hasFirstPaymentBonus={hasFirstPaymentBonus}
+        initialAmountMajor={retryAmountMajor}
         isOpen={isOpen}
         minAmountMajor={minAmountMajor}
         minorUnits={minorUnits}
         onOpenChange={handleOpenChange}
         recoveredTopup={recoveredTopup}
+        returnFocusRef={buttonRef}
       />
     </>
   );

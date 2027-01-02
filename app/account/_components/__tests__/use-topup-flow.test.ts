@@ -40,6 +40,7 @@ vi.mock("@/lib/client-logger", () => ({
 
 const INTENT_ID = "7f0c1b9e-3d1a-4c55-9a52-0d6f3b1c2e44";
 const STORED_KEY = "topup_intent_id";
+const QUIET_KEY = "topup_intent_quiet";
 
 type Callbacks = Parameters<typeof openPaymentWidget>[0]["callbacks"] & object;
 
@@ -245,4 +246,38 @@ describe("useTopupFlow", () => {
       expect(result.current.stage.name).toBe("processing");
     }
   );
+
+  it.each<[string, () => void]>([
+    ["onSuccess", reportSuccess],
+    [
+      "onFail with a decline",
+      () =>
+        (widgetCallbacks().onFail as (value: string) => void)(
+          "Insufficient funds"
+        ),
+    ],
+    [
+      "onFail with a cancel",
+      () =>
+        (widgetCallbacks().onFail as (value: string) => void)(
+          WIDGET_CANCELLED_REASON
+        ),
+    ],
+    [
+      "onComplete",
+      () =>
+        (widgetCallbacks().onComplete as (value: object) => void)({
+          success: false,
+        }),
+    ],
+  ])("mutes the reminder on %s, also for an abandoned flow", async (_, say) => {
+    const { result } = renderFlow();
+    await result.current.submit();
+    expect(entries.get(QUIET_KEY)).toBeUndefined();
+
+    result.current.reset();
+    say();
+
+    expect(entries.get(QUIET_KEY)).toBe(INTENT_ID);
+  });
 });

@@ -1,5 +1,6 @@
 import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 const TONE_CLASS = {
@@ -7,17 +8,20 @@ const TONE_CLASS = {
   neutral: "border border-rule bg-card",
 } as const;
 
-/** A short notice of the account home, with an optional link under it. */
+/** A short notice of the account home, with an optional action under it. */
 export function HomeNotice({
   title,
   body,
   action,
   tone,
+  children,
 }: {
   title: string;
   body?: string;
   action?: { href: string; label: string };
   tone: keyof typeof TONE_CLASS;
+  /** What acts on the notice beyond a link, e.g. buttons. */
+  children?: ReactNode;
 }) {
   return (
     <section className={cn("flex gap-3 rounded-[16px] p-4", TONE_CLASS[tone])}>
@@ -33,6 +37,7 @@ export function HomeNotice({
             {action.label}
           </Link>
         )}
+        {children}
       </div>
     </section>
   );

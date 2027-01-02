@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback } from "react";
+import { type RefObject, useCallback, useEffect } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useTranslations } from "@/lib/i18n/translate";
@@ -32,6 +32,10 @@ type TopUpDialogProps = {
   hasFirstPaymentBonus: boolean;
   /** A payment found after a bank app: the dialog opens on its success screen. */
   recoveredTopup?: RecoveredTopup | null;
+  /** The amount in MAJOR units the dialog opens with; nothing is submitted. */
+  initialAmountMajor?: number | null;
+  /** Takes the focus when the dialog closes: it has no Radix trigger. */
+  returnFocusRef: RefObject<HTMLButtonElement | null>;
 };
 
 export function TopUpDialog({
@@ -42,6 +46,8 @@ export function TopUpDialog({
   hasAlternativePaymentMethods,
   hasFirstPaymentBonus,
   recoveredTopup = null,
+  initialAmountMajor = null,
+  returnFocusRef,
 }: TopUpDialogProps) {
   const router = useRouter();
   const isMobile = useIsMobile();
@@ -72,6 +78,18 @@ export function TopUpDialog({
     // Re-render the server page so the balance behind the dialog is current.
     onBalanceChanged: () => router.refresh(),
   });
+
+  const { set: setAmount } = amount;
+  useEffect(() => {
+    if (isOpen && initialAmountMajor !== null) {
+      setAmount(initialAmountMajor);
+    }
+  }, [isOpen, initialAmountMajor, setAmount]);
+
+  const handleCloseAutoFocus = (event: Event): void => {
+    event.preventDefault();
+    returnFocusRef.current?.focus();
+  };
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
@@ -110,7 +128,11 @@ export function TopUpDialog({
 
   return (
     <Dialog onOpenChange={handleOpenChange} open={isOpen}>
-      <DialogContent aria-describedby={undefined} className={contentClass}>
+      <DialogContent
+        aria-describedby={undefined}
+        className={contentClass}
+        onCloseAutoFocus={handleCloseAutoFocus}
+      >
         <DialogTitle className="sr-only">{stageTitle}</DialogTitle>
         <div className={`${styles.body} ${isMobile ? styles.bodySheet : ""}`}>
           {stage.name === "amount" && (
