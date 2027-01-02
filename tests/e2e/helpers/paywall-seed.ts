@@ -96,6 +96,29 @@ export const setBalanceLeft = (
       .where(eq(balance.userId, userId));
   });
 
+/** What the webhook writes for a paid top-up: the account has now paid by card. */
+export const creditCardTopup = (
+  userId: string,
+  amountMinor: number
+): Promise<void> =>
+  withDatabase(async (db) => {
+    await db
+      .update(balance)
+      .set({ topupAmount: amountMinor })
+      .where(eq(balance.userId, userId));
+    await db.insert(transaction).values({
+      userId,
+      type: "topup_purchase",
+      currencyCode: "RUB",
+      pool: "topup",
+      amount: amountMinor,
+      subscriptionBalanceAfter: 0,
+      topupBalanceAfter: amountMinor,
+      referenceType: "payment_intent",
+      referenceId: "e2e-intent",
+    });
+  });
+
 export const ensureCatalogPlan = (): Promise<string> =>
   withDatabase(async (db) => {
     await db

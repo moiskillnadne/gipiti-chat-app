@@ -4,9 +4,15 @@ import { expect, type Page, type Route, test } from "@playwright/test";
 import { eq, like } from "drizzle-orm";
 import messages from "@/messages/ru.json" with { type: "json" };
 import { user } from "@/server/db/schema";
-import { NBSP_REGEX, signIn, withDatabase } from "./helpers/billing-seed";
+import {
+  NBSP_REGEX,
+  seedAccount,
+  signIn,
+  withDatabase,
+} from "./helpers/billing-seed";
 import {
   answerIntentStatus,
+  creditCardTopup,
   ensureCatalogPlan,
   installFakeWidget,
   seedActiveSubscription,
@@ -31,6 +37,11 @@ const PAY_BUTTON = /Перейти к оплате · 500\s₽/;
 const EMPTY_BANNER_LINK = /^Подписка .* или пополнение$/;
 const ANY_PAY_BUTTON = /Оформить за|Пополнить один раз|Перейти к оплате/;
 const INTENTS_PATH = "/api/v1/payment-intents";
+const ACCOUNT_LINK = /Открыть личный кабинет/;
+const ACCOUNT_PAY_BUTTON = /Перейти к оплате/;
+const SCRIPT_URL = /\/_next\/static\/.*\.js/;
+const WINDOW_MODULE =
+  '"[project]/components/paywall/paywall-root.tsx [app-client] (ecmascript)", ((__turbopack_context__';
 const APPROVED_TEXT =
   "Каждый месяц с карты спишется 999 ₽. Отменить можно в любой момент. Остаток подписки не переносится на следующий месяц. Бонусы не сгорят. Оформляя подписку, вы принимаете оферту и соглашаетесь на эти списания до отмены. Карты банков РФ, оплата через CloudPayments. Политика конфиденциальности, реквизиты.";
 
@@ -426,6 +437,44 @@ for (const [kind, title] of [
   });
 }
 
+test("a payment reported after its widget was closed is held too", async ({
+  page,
+}) => {
+  const made = countIntents(page);
+  await openByRefusal(page);
+  await answerIntentStatus(page, "topup", "pending", 50_000);
+
+  await startPayment(page, "topup");
+  await settleWidget(page, "cancel");
+  await settleWidget(page, "success");
+  await waitForHeldPayment(page);
+  await page.reload();
+
+  await openByBanner(page);
+  await expectUnconfirmed(page);
+  expect(made()).toBe(1);
+});
+
+test("nothing switches levels while a payment is being created", async ({
+  page,
+}) => {
+  await openByRefusal(page);
+  // The answer never comes.
+  await page.route(`**${INTENTS_PATH}`, () => {});
+  const topup = paywall(page).getByRole("button", { name: TOPUP_BUTTON });
+
+  await paywall(page).getByRole("button", { name: SUBSCRIBE_BUTTON }).click();
+  await expect(topup).toBeDisabled();
+
+  await closeWindow(page);
+  await openByBanner(page);
+  await topup.click();
+  await paywall(page).getByRole("button", { name: PAY_BUTTON }).click();
+  await expect(
+    paywall(page).getByRole("button", { name: "Назад" })
+  ).toBeDisabled();
+});
+
 test("a subscriber sees the banner as it was", async ({ page }) => {
   const account = await seedSpender(email, 4000);
   await seedActiveSubscription(account.userId, planId);
@@ -436,6 +485,60 @@ test("a subscriber sees the banner as it was", async ({ page }) => {
   ).toBeVisible();
   await page.waitForTimeout(3000);
   await expect(paywall(page)).toHaveCount(0);
+});
+
+test("a top-up made in the account ends the window for the chat behind it", async ({
+  page,
+}) => {
+  const account = await seedSpender(email, 4000);
+  await signIn(page, email);
+  await closeWindow(page);
+  await expect(page.getByRole("button", { name: BANNER_LINK })).toBeVisible();
+
+  // By links, without a page load: what the chat read is still in the cache.
+  await page.getByRole("button", { name: "Показать боковую панель" }).click();
+  await page.getByRole("link", { name: ACCOUNT_LINK }).click();
+  await page.getByRole("button", { name: "Пополнить", exact: true }).click();
+  await answerIntentStatus(page, "topup", "succeeded", 75_000);
+  await page.getByRole("button", { name: ACCOUNT_PAY_BUTTON }).click();
+  await waitForWidget(page);
+  await creditCardTopup(account.userId, 75_000);
+  await settleWidget(page, "success");
+  await page.getByRole("button", { name: "Готово" }).click();
+  await page.getByRole("link", { name: "В чат", exact: true }).click();
+
+  await expect(page.getByTestId(INPUT_TEST_ID)).toBeVisible();
+  await send(page);
+  await expect(page.getByRole("button", { name: BANNER_LINK })).toHaveCount(0);
+  await expect(paywall(page)).toHaveCount(0);
+});
+
+test("a window whose code does not load leaves the chat as it was", async ({
+  page,
+}) => {
+  // The chunk is told by the module it defines: its name says nothing.
+  let isBlocked = false;
+  await page.route(SCRIPT_URL, async (route: Route) => {
+    const response = await route.fetch();
+    if ((await response.text()).includes(WINDOW_MODULE)) {
+      isBlocked = true;
+      return route.abort();
+    }
+
+    return route.fulfill({ response });
+  });
+  await seedAccount({ email, subscriptionPoolMinor: 0, topupPoolMinor: 0 });
+  await signIn(page, email);
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await send(page);
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Закрыть" }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  await expect(paywall(page)).toHaveCount(0);
+  expect(isBlocked).toBe(true);
 });
 
 test("with the flag off a refused request opens the dialog of today", async ({
