@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { majorToMinorUnits } from "@/lib/billing/money";
 import { db } from "@/server/db/connection";
 import {
@@ -186,16 +186,18 @@ export async function handlePayWebhook(
         amountMinor,
       });
 
-      if (discounted?.row.currencyCode !== balanceSummary.currencyCode) {
+      if (discounted?.row.currencyCode === balanceSummary.currencyCode) {
+        sub = discounted.plan;
+        planName = sub.code;
+        creditedMinor = discounted.fullPriceMinor;
+        // A repeat of a charge applied before the row moved to another
+        // recurrent goes on to the check of its transaction below.
+      } else if (!(await isAppliedPayment(AccountId, transactionId))) {
         console.error(
           `[CloudPayments:Pay] Amount mismatch for plan ${planName}. Expected ${price}, Received ${amountMinor}`
         );
         return Response.json({ code: 13 });
       }
-
-      sub = discounted.plan;
-      planName = sub.code;
-      creditedMinor = discounted.fullPriceMinor;
     }
 
     const existingTransactionIntent =
@@ -348,6 +350,30 @@ export async function handlePayWebhook(
     return Response.json({ code: 13 });
   }
 }
+
+/** Whether this transaction of this account is already on record as paid. */
+const isAppliedPayment = async (
+  userId: string,
+  transactionId: string | null
+): Promise<boolean> => {
+  if (transactionId === null) {
+    return false;
+  }
+
+  const [intent] = await db
+    .select({ id: paymentIntent.id })
+    .from(paymentIntent)
+    .where(
+      and(
+        eq(paymentIntent.externalTransactionId, transactionId),
+        eq(paymentIntent.userId, userId),
+        eq(paymentIntent.status, "succeeded")
+      )
+    )
+    .limit(1);
+
+  return intent !== undefined;
+};
 
 const findByExternalId = async (
   externalSubscriptionId: string
