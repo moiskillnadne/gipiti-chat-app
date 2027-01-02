@@ -11539,6 +11539,154 @@
         ]
       }
     },
+    "/me/paywall": {
+      "get": {
+        "description": "Read from the database on every call. With the feature off for the account every flag is false and `topup` is null. Carries no prices and no payment links.",
+        "operationId": "me.paywall.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "hasAlternativePaymentMethods": {
+                      "description": "A top-up may also be paid by methods other than a card.",
+                      "type": "boolean"
+                    },
+                    "hasFirstPaymentBonus": {
+                      "description": "The invited friend's bonus for the first payment is ahead.",
+                      "type": "boolean"
+                    },
+                    "isEligible": {
+                      "description": "The account may be shown the payment window: the feature is on for it, it has never paid by card (refunds taken off), it holds no subscription and its balance is in RUB.",
+                      "type": "boolean"
+                    },
+                    "isEmailBonusOffered": {
+                      "description": "Confirming the email would pay this account the bonus.",
+                      "type": "boolean"
+                    },
+                    "isPreviewAllowed": {
+                      "description": "A tester may open the window by hand although the account is not eligible.",
+                      "type": "boolean"
+                    },
+                    "topup": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "max": {
+                              "properties": {
+                                "amountMinor": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "currencyCode": {
+                                  "maxLength": 3,
+                                  "minLength": 3,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "amountMinor",
+                                "currencyCode"
+                              ],
+                              "type": "object"
+                            },
+                            "min": {
+                              "properties": {
+                                "amountMinor": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "type": "integer"
+                                },
+                                "currencyCode": {
+                                  "maxLength": 3,
+                                  "minLength": 3,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "amountMinor",
+                                "currencyCode"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "min",
+                            "max"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "As `topup` of `GET /me`."
+                    }
+                  },
+                  "required": [
+                    "isEligible",
+                    "isPreviewAllowed",
+                    "isEmailBonusOffered",
+                    "hasFirstPaymentBonus",
+                    "hasAlternativePaymentMethods",
+                    "topup"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "Declared for this status: UNAUTHORIZED. Other codes may appear.",
+                      "type": "string"
+                    },
+                    "data": {},
+                    "defined": {
+                      "description": "True when the procedure declares this error.",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "defined",
+                    "code",
+                    "status",
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "401"
+          },
+          "426": {
+            "$ref": "#/components/responses/ClientTooOld"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Whether the caller may be shown the payment window",
+        "tags": [
+          "me"
+        ]
+      }
+    },
     "/me/quizzes/{quizKey}": {
       "get": {
         "description": "Needs an access token or a browser session. 404 when there is no quiz with this key.",
