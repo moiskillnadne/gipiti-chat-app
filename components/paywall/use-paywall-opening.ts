@@ -5,6 +5,7 @@ import { track } from "@/client/shared/analytics/analytics";
 import type { BillingBalanceDto } from "@/client/shared/api/types";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 import type { PaywallMemoryStore } from "./paywall-memory";
+import { readPaymentMarker } from "./paywall-payment-marker";
 import { markShown, type PaywallTrigger } from "./paywall-rules";
 import type {
   PaywallOpening,
@@ -26,7 +27,7 @@ export type PaywallOpeningState = {
   /** The window's code has to be on the page. */
   isRequested: boolean;
   request: () => void;
-  /** A new opening: remembered and reported. */
+  /** A new opening: remembered, and reported unless a payment is held. */
   open: (trigger: PaywallTrigger, question?: PaywallQuestion | null) => void;
   /** A tester's look at one state: nothing is remembered or reported. */
   openPreview: (preview: PaywallPreview) => void;
@@ -71,21 +72,26 @@ export const usePaywallOpening = ({
       }
       const memory = memoryStore.read(userId);
       const percent = balance?.spend?.spentPercent ?? 0;
+      // It opens on that payment, not on a price.
+      const isHeld = Boolean(readPaymentMarker(userId)?.intentId);
       const marked = markShown(memory, {
+        isCounted: !isHeld,
         percent,
         epoch: balance?.spend?.epochKey ?? memory.epoch,
         now: Date.now(),
       });
       memoryStore.write(userId, marked);
-      track("paywall_shown", {
-        surface: "window",
-        trigger,
-        showNumber: marked.showCount,
-        spentPercent: percent,
-      });
+      if (!isHeld) {
+        track("paywall_shown", {
+          surface: "window",
+          trigger,
+          showNumber: marked.showCount,
+          spentPercent: percent,
+        });
+      }
       show({
         trigger,
-        showNumber: marked.showCount,
+        showNumber: isHeld ? 0 : marked.showCount,
         preview: null,
         question,
       });
@@ -102,14 +108,11 @@ export const usePaywallOpening = ({
   });
 
   const reopen = useStableCallback(() => {
-    show(
-      opening ?? {
-        trigger: "banner",
-        showNumber: userId ? memoryStore.read(userId).showCount : 0,
-        preview: null,
-        question: null,
-      }
-    );
+    // Only a recovered payment reopens it: no events for this one.
+    show({
+      ...(opening ?? { trigger: "banner", preview: null, question: null }),
+      showNumber: 0,
+    });
   });
 
   const close = useStableCallback(() => {

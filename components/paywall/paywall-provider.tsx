@@ -86,6 +86,7 @@ export function PaywallProvider({ children }: { children: ReactNode }) {
   const triggers = usePaywallTriggers({
     userId,
     isEligible,
+    isEligibilityKnown: isUnavailable || data.paywall !== undefined,
     memoryStore,
     isOpenRef,
     open,
@@ -176,6 +177,7 @@ export function PaywallProvider({ children }: { children: ReactNode }) {
   const actions = useMemo<PaywallActions>(
     () => ({
       reportAnswerEnd,
+      reportRequestStart: triggers.reportRequestStart,
       openForRefusal,
       openFromBanner,
       setBusy: triggers.setBusy,
@@ -187,6 +189,7 @@ export function PaywallProvider({ children }: { children: ReactNode }) {
     }),
     [
       reportAnswerEnd,
+      triggers.reportRequestStart,
       openForRefusal,
       openFromBanner,
       triggers.setBusy,

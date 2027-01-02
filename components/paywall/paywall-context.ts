@@ -16,6 +16,8 @@ export type PaywallActions = {
     question: PaywallQuestion | null;
     isCut: boolean;
   }) => void;
+  /** A request has started in the open chat. */
+  reportRequestStart: () => void;
   /**
    * The balance refused a request. True: the window takes it, and today's
    * dialog stays closed.

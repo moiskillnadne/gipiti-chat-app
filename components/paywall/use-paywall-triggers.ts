@@ -3,7 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { BillingBalanceDto } from "@/client/shared/api/types";
 import { useStableCallback } from "@/hooks/use-stable-callback";
-import { isUserBusy } from "./paywall-busy";
+import {
+  type BusyReason,
+  getBusyReason,
+  getTypingWaitMs,
+  hasOpenOverlay,
+} from "./paywall-busy";
 import type { PaywallMemoryStore } from "./paywall-memory";
 import {
   decideAfterAnswer,
@@ -18,6 +23,8 @@ const AFTER_VISIT_DELAY_MS = 1000;
 /** A key or a pointer is written down at most this often. */
 const ACTIVITY_WRITE_INTERVAL_MS = 60 * 1000;
 
+type EndedAnswer = { question: PaywallQuestion | null; isCut: boolean };
+
 export type PaywallTriggers = {
   /** A window is due and waits out its delay. */
   isPending: boolean;
@@ -26,10 +33,9 @@ export type PaywallTriggers = {
   holdBanner: () => void;
   releaseBanner: () => void;
   reportBanner: (isShown: boolean) => void;
-  reportAnswerEnd: (input: {
-    question: PaywallQuestion | null;
-    isCut: boolean;
-  }) => void;
+  reportAnswerEnd: (answer: EndedAnswer) => void;
+  /** A new request is running: what the one before led to is dropped. */
+  reportRequestStart: () => void;
   setBusy: (sourceId: string, isBusy: boolean) => void;
 };
 
@@ -40,6 +46,7 @@ export type PaywallTriggers = {
 export const usePaywallTriggers = ({
   userId,
   isEligible,
+  isEligibilityKnown,
   memoryStore,
   isOpenRef,
   open,
@@ -47,6 +54,8 @@ export const usePaywallTriggers = ({
 }: {
   userId: string | undefined;
   isEligible: boolean;
+  /** False until it is known who may see the window. */
+  isEligibilityKnown: boolean;
   memoryStore: PaywallMemoryStore;
   isOpenRef: { readonly current: boolean };
   open: (trigger: PaywallTrigger, question?: PaywallQuestion | null) => void;
@@ -60,6 +69,10 @@ export const usePaywallTriggers = ({
   const isBannerShownRef = useRef(false);
   /** This visit's own window has not been shown yet. */
   const isVisitPendingRef = useRef(false);
+  /** An answer that ended before it was known who may see the window. */
+  const keptAnswerRef = useRef<EndedAnswer | null>(null);
+  /** Counts requests, to drop what was decided for an earlier one. */
+  const requestCountRef = useRef(0);
   /** False once the chat is left: what comes back then shows nothing. */
   const isMountedRef = useRef(true);
 
@@ -72,13 +85,16 @@ export const usePaywallTriggers = ({
     };
   }, []);
 
-  const isBusy = useStableCallback((): boolean =>
-    isUserBusy({
+  const readBusyReason = useStableCallback((): BusyReason | null =>
+    getBusyReason({
       busySources: busySourcesRef.current,
+      hasOverlay: hasOpenOverlay(),
       lastKeyAt: lastKeyAtRef.current,
       now: Date.now(),
     })
   );
+
+  const isBusy = useStableCallback((): boolean => readBusyReason() !== null);
 
   const cancelPending = useStableCallback(() => {
     clearTimeout(timerRef.current);
@@ -93,15 +109,32 @@ export const usePaywallTriggers = ({
         return;
       }
       setIsPending(true);
-      timerRef.current = setTimeout(() => {
-        setIsPending(false);
+      let waitStartedAt: number | null = null;
+      const attempt = (): void => {
         const trigger = decide();
-        if (!trigger || isBusy()) {
+        const reason = trigger && readBusyReason();
+        if (reason) {
+          const now = Date.now();
+          waitStartedAt ??= now;
+          const waitMs = getTypingWaitMs({
+            reason,
+            lastKeyAt: lastKeyAtRef.current,
+            now,
+            waitStartedAt,
+          });
+          if (waitMs !== null) {
+            timerRef.current = setTimeout(attempt, waitMs);
+            return;
+          }
+        }
+        setIsPending(false);
+        if (!trigger || reason) {
           return;
         }
         isVisitPendingRef.current = false;
         open(trigger);
-      }, delayMs);
+      };
+      timerRef.current = setTimeout(attempt, delayMs);
     }
   );
 
@@ -123,8 +156,9 @@ export const usePaywallTriggers = ({
     if (!(userId && isVisitPendingRef.current)) {
       return;
     }
+    const requestCount = requestCountRef.current;
     const fresh = await refreshBalance();
-    if (!isMountedRef.current) {
+    if (!isMountedRef.current || requestCount !== requestCountRef.current) {
       return;
     }
     openAfter(AFTER_VISIT_DELAY_MS, () =>
@@ -140,8 +174,9 @@ export const usePaywallTriggers = ({
   });
 
   const checkAnswer = useStableCallback(async (): Promise<void> => {
+    const requestCount = requestCountRef.current;
     const fresh = await refreshBalance();
-    if (!isMountedRef.current) {
+    if (!isMountedRef.current || requestCount !== requestCountRef.current) {
       return;
     }
     if (!(userId && fresh?.spend)) {
@@ -188,29 +223,36 @@ export const usePaywallTriggers = ({
 
   const releaseBanner = useStableCallback(() => setIsPending(false));
 
-  const reportAnswerEnd = useStableCallback(
-    ({
-      question,
-      isCut,
-    }: {
-      question: PaywallQuestion | null;
-      isCut: boolean;
-    }) => {
-      if (!isEligible) {
-        setIsPending(false);
-        return;
-      }
-      touch();
-      if (isCut) {
-        cancelPending();
-        // The heading says what is left: read it again under the window.
-        refreshBalance();
-        open("balance_empty", question);
-        return;
-      }
-      checkAnswer();
+  const followAnswer = useStableCallback(({ question, isCut }: EndedAnswer) => {
+    touch();
+    if (isCut) {
+      cancelPending();
+      // The heading says what is left: read it again under the window.
+      refreshBalance();
+      open("balance_empty", question);
+      return;
     }
-  );
+    checkAnswer();
+  });
+
+  const reportAnswerEnd = useStableCallback((answer: EndedAnswer) => {
+    if (isEligible) {
+      followAnswer(answer);
+      return;
+    }
+    if (!isEligibilityKnown) {
+      keptAnswerRef.current = answer;
+    }
+    setIsPending(false);
+  });
+
+  const reportRequestStart = useStableCallback(() => {
+    requestCountRef.current += 1;
+    keptAnswerRef.current = null;
+    // The key that sent the request is not typing.
+    lastKeyAtRef.current = 0;
+    cancelPending();
+  });
 
   const setBusy = useStableCallback((sourceId: string, isOn: boolean) => {
     if (isOn) {
@@ -248,7 +290,15 @@ export const usePaywallTriggers = ({
       }
     };
 
-    arrive();
+    // The answer that has already ended goes first: a threshold it passed
+    // wins over the visit's window.
+    const kept = keptAnswerRef.current;
+    keptAnswerRef.current = null;
+    if (kept) {
+      followAnswer(kept);
+    } else {
+      arrive();
+    }
     document.addEventListener("visibilitychange", handleVisibility);
     window.addEventListener("keydown", noteActivity, true);
     window.addEventListener("pointerdown", noteActivity, true);
@@ -260,7 +310,13 @@ export const usePaywallTriggers = ({
       clearTimeout(timerRef.current);
       setIsPending(false);
     };
-  }, [userId, isEligible, touch, checkVisit]);
+  }, [userId, isEligible, touch, checkVisit, followAnswer]);
+
+  useEffect(() => {
+    if (isEligibilityKnown && !isEligible) {
+      keptAnswerRef.current = null;
+    }
+  }, [isEligibilityKnown, isEligible]);
 
   return {
     isPending,
@@ -269,6 +325,7 @@ export const usePaywallTriggers = ({
     releaseBanner,
     reportBanner,
     reportAnswerEnd,
+    reportRequestStart,
     setBusy,
   };
 };

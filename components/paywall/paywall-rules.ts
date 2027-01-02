@@ -108,10 +108,18 @@ export const decideAfterAnswer = ({
     : null;
 };
 
-/** Any window marks every threshold already passed as shown. */
+/**
+ * Any window marks every threshold already passed as shown. One that only
+ * shows a held payment offers nothing, so it is not counted.
+ */
 export const markShown = (
   memory: PaywallMemory,
-  { percent, epoch, now }: { percent: number; epoch: string; now: number }
+  {
+    percent,
+    epoch,
+    now,
+    isCounted = true,
+  }: { percent: number; epoch: string; now: number; isCounted?: boolean }
 ): PaywallMemory => {
   const shown = memory.epoch === epoch ? memory.shownThresholds : [];
   const passed = THRESHOLDS.filter((threshold) => percent >= threshold);
@@ -122,7 +130,7 @@ export const markShown = (
     shownThresholds: [...new Set([...shown, ...passed])],
     lastShownAt: now,
     lastShownVisit: memory.visitStartedAt,
-    showCount: memory.showCount + 1,
+    showCount: memory.showCount + (isCounted ? 1 : 0),
   };
 };
 

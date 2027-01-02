@@ -13,6 +13,11 @@ see it): `server/modules/paywall/CLAUDE.md`. Plan:
   `paywall-memory.ts` keeps it per account in `localStorage`, with the tab's memory as fallback.
 - `use-paywall-triggers.ts`: after an answer (2 s), a new visit (1 s), at once for a cut answer
   or a refused request. Only these two ignore "the user is busy" and "one window a visit".
+- An answer may end before `GET /me/paywall` has answered: it is kept and handled first once the
+  account turns out eligible. A new request drops it, cancels a waiting window and forgets the
+  last key (the Enter that sent it is not typing).
+- A window held off by a recent key alone waits the pause out, 10 s in all; a draft, dictation,
+  an answer or an overlay drops it.
 - `paywall-root.tsx` and everything under it loads on demand (`next/dynamic`): do not import it,
   or the payment hooks, from a file of the chat bundle.
 - `use-paywall-payments.ts` drives `usePayment` and `useTopupFlow`; `paywall-view.ts` picks the
@@ -50,5 +55,6 @@ see it): `server/modules/paywall/CLAUDE.md`. Plan:
   sheet or menu is found in the DOM by its role (`paywall-busy.ts`).
 - The preview (`?paywall=50|75|empty`, testers) writes no memory and sends no `paywall_*`
   events; its payments and their events are real.
-- A window opened to show a recovered payment sends no `paywall_shown`.
+- A window that opens on a held or recovered payment shows no price: no `paywall_*` events, and
+  `showNumber` stays. A held one still takes the visit and the passed thresholds (`markShown`).
 - e2e: `tests/e2e/paywall.test.ts` (seed in `tests/e2e/helpers/paywall-seed.ts`).

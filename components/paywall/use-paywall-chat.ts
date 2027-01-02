@@ -58,6 +58,9 @@ export const usePaywallChat = ({
   useEffect(() => {
     const wasAnswering = wasAnsweringRef.current;
     wasAnsweringRef.current = isAnswering;
+    if (isAnswering && !wasAnswering) {
+      actions?.reportRequestStart();
+    }
     if (!(actions && wasAnswering) || isAnswering) {
       return;
     }

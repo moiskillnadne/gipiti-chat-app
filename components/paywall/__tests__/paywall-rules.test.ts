@@ -83,6 +83,19 @@ describe("the window after an answer", () => {
     ).toBeNull();
   });
 
+  it("does not count a window that only shows a held payment", () => {
+    const memory = markShown(visitMemory({ showCount: 2 }), {
+      percent: 80,
+      epoch: "credit-1",
+      now: NOW,
+      isCounted: false,
+    });
+
+    expect(memory.showCount).toBe(2);
+    // It still takes the visit: no second window on the next answer.
+    expect(decide(memory, 80)).toBeNull();
+  });
+
   it("shows one window a visit", () => {
     const memory = markShown(visitMemory(), {
       percent: 55,

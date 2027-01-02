@@ -4,6 +4,7 @@ import { expect, type Page, type Route, test } from "@playwright/test";
 import { eq, like } from "drizzle-orm";
 import messages from "@/messages/ru.json" with { type: "json" };
 import { user } from "@/server/db/schema";
+import { installAnalyticsLog, readAnalyticsLog } from "./helpers/analytics-log";
 import {
   NBSP_REGEX,
   seedAccount,
@@ -37,6 +38,7 @@ const TOPUP_BUTTON = /Пополнить один раз, от 500\s₽/;
 const PAY_BUTTON = /Перейти к оплате · 500\s₽/;
 const EMPTY_BANNER_LINK = /^Подписка .* или пополнение$/;
 const ANY_PAY_BUTTON = /Оформить за|Пополнить один раз|Перейти к оплате/;
+const PAYWALL_PATH = "/api/v1/me/paywall";
 const INTENTS_PATH = "/api/v1/payment-intents";
 const ACCOUNT_LINK = /Открыть личный кабинет/;
 const ACCOUNT_PAY_BUTTON = /Перейти к оплате/;
@@ -105,6 +107,26 @@ const fulfillWithAnswer = (route: Route, ...texts: string[]): Promise<void> => {
   });
 };
 
+/** Resolves once the account has learnt whether it may see the window. */
+const waitForEligibility = (page: Page): Promise<unknown> =>
+  page.waitForResponse((response) => response.url().includes(PAYWALL_PATH));
+
+/** The events of the window itself: the banner reports showings of its own. */
+const countWindowEvents = async (
+  page: Page
+): Promise<{ shown: number; dismissed: number }> => {
+  const log = await readAnalyticsLog(page);
+
+  return {
+    shown: log.filter(
+      (entry) =>
+        entry.name === "paywall_shown" &&
+        (entry.props as { surface?: string }).surface === "window"
+    ).length,
+    dismissed: log.filter((entry) => entry.name === "paywall_dismissed").length,
+  };
+};
+
 /** Signs in with an empty balance and gets the refusal's window. */
 const openByRefusal = async (page: Page): Promise<void> => {
   await seedSpender(email, 0);
@@ -156,11 +178,13 @@ test("an answer that passes a threshold shows it after a moment", async ({
   page,
 }) => {
   const account = await seedSpender(email, 10_000);
+  const eligibility = waitForEligibility(page);
   await signIn(page, email);
   await expect(page.getByTestId(INPUT_TEST_ID)).toBeVisible();
+  await eligibility;
   // The answer's charge, which the stubbed model does not make.
   await setBalanceLeft(account.userId, 2000);
-  // A model takes a while: a window does not open within 3 s of a key.
+  // A model takes a while.
   await page.route("**/api/chat", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, ANSWER_DELAY_MS));
     await fulfillWithAnswer(route);
@@ -169,6 +193,55 @@ test("an answer that passes a threshold shows it after a moment", async ({
   await send(page);
 
   await expect(page.getByText(ANSWER)).toBeVisible();
+  await expect(
+    paywall(page).getByText("Потрачено 80% баланса").first()
+  ).toBeVisible();
+});
+
+test("an answer that comes at once after Enter shows it too", async ({
+  page,
+}) => {
+  const account = await seedSpender(email, 10_000);
+  const eligibility = waitForEligibility(page);
+  await signIn(page, email);
+  await expect(page.getByTestId(INPUT_TEST_ID)).toBeVisible();
+  await eligibility;
+  await setBalanceLeft(account.userId, 2000);
+  await page.route("**/api/chat", (route) => fulfillWithAnswer(route));
+
+  await send(page);
+
+  await expect(
+    paywall(page).getByText("Потрачено 80% баланса").first()
+  ).toBeVisible();
+});
+
+test("an answer that ends before eligibility is known still counts", async ({
+  page,
+}) => {
+  const account = await seedSpender(email, 10_000);
+  let releaseEligibility = (): void => {
+    // Set by the promise below.
+  };
+  const isReleased = new Promise<void>((resolve) => {
+    releaseEligibility = resolve;
+  });
+  await page.route(`**${PAYWALL_PATH}`, async (route) => {
+    await isReleased;
+    await route.continue();
+  });
+  await page.route("**/api/chat", (route) => fulfillWithAnswer(route));
+  await signIn(page, email);
+  await expect(page.getByTestId(INPUT_TEST_ID)).toBeVisible();
+  await setBalanceLeft(account.userId, 2000);
+
+  await send(page);
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  // Longer than the chat waits before it reports the end of an answer.
+  await page.waitForTimeout(1000);
+  releaseEligibility();
+
+  // The threshold's heading, not the one of a visit's window.
   await expect(
     paywall(page).getByText("Потрачено 80% баланса").first()
   ).toBeVisible();
@@ -362,7 +435,11 @@ for (const kind of ["subscription", "topup"] as const) {
     page,
   }) => {
     const made = countIntents(page);
+    await installAnalyticsLog(page);
     await openByRefusal(page);
+    // The visit's window and the refusal's.
+    const events = await countWindowEvents(page);
+    expect(events.shown).toBe(2);
     // A tab that was there before the payment.
     const other = await page.context().newPage();
     await other.goto("/chat");
@@ -403,6 +480,9 @@ for (const kind of ["subscription", "topup"] as const) {
     await expect(
       paywall(page).getByText("Подтверждения пока нет")
     ).toBeVisible();
+    await closeWindow(page);
+    // None of the openings on the held payment showed a price.
+    expect(await countWindowEvents(page)).toEqual(events);
 
     // In the tab that was open before.
     if (await paywall(other).isVisible()) {
