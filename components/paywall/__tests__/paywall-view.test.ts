@@ -3,7 +3,11 @@ import {
   initialPaymentState,
   type PaymentPhase,
 } from "@/app/(auth)/manage-subscription/hooks/payment-reducer";
-import { derivePaywallView, type PaywallViewInput } from "../paywall-view";
+import {
+  derivePaywallView,
+  isTopupReported,
+  type PaywallViewInput,
+} from "../paywall-view";
 
 const input = (
   overrides: Partial<PaywallViewInput> = {}
@@ -103,5 +107,57 @@ describe("the screen of the window", () => {
         input({ stored, subscription: subscription("waiting") })
       ).name
     ).toBe("processing");
+  });
+});
+
+describe("a kept unconfirmed payment", () => {
+  it.each(["offer", "topup"] as const)(
+    "takes the place of the %s level",
+    (level) => {
+      expect(derivePaywallView(input({ stored, level })).name).toBe(
+        "unconfirmed"
+      );
+    }
+  );
+
+  it("is not replaced by a screen that offers to pay again", () => {
+    const view = derivePaywallView(
+      input({ stored, subscription: subscription("declined") })
+    );
+
+    expect(view.name).toBe("unconfirmed");
+  });
+});
+
+describe("the report of a top-up", () => {
+  const processing = {
+    name: "processing",
+    intentId: "intent",
+    amountMajor: 500,
+  } as const;
+  const amount = { name: "amount", isSubmitting: true } as const;
+
+  it("is not the widget opening", () => {
+    expect(isTopupReported(amount, processing)).toBe(false);
+    expect(isTopupReported(processing, processing)).toBe(false);
+  });
+
+  it("is processing written anew", () => {
+    expect(isTopupReported(processing, { ...processing })).toBe(true);
+    expect(
+      isTopupReported({ name: "declined", amountMajor: 500 }, processing)
+    ).toBe(true);
+  });
+
+  it("is certain once the payment is unconfirmed", () => {
+    const unconfirmed = {
+      ...processing,
+      name: "unconfirmed",
+      cause: "timeout",
+      isChecking: false,
+      hasRechecked: false,
+    } as const;
+
+    expect(isTopupReported(processing, unconfirmed)).toBe(true);
   });
 });

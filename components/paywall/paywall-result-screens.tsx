@@ -186,10 +186,7 @@ export function PaywallSuccessScreen({
   const t = useTranslations("paywall.payment.success");
   const tBonus = useTranslations("referralBonus");
   const isSubscription = view.kind === "subscription";
-  const { sign: _sign, ...figure } = splitMoney(
-    view.amountMinor,
-    RUB_MINOR_UNITS
-  );
+  const { whole, frac } = splitMoney(view.amountMinor, RUB_MINOR_UNITS);
 
   return (
     <Result
@@ -199,10 +196,12 @@ export function PaywallSuccessScreen({
     >
       {isSubscription && (
         <MoneyFigure
-          {...figure}
+          // A round price shows no kopecks, as everywhere in the window.
+          frac={Number(frac) === 0 ? "" : frac}
           sign="+"
           size="section"
           symbol={currencySymbol("RUB")}
+          whole={whole}
         />
       )}
       <p>

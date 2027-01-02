@@ -110,7 +110,7 @@ export function PaywallRoot({
 
   /** The props every event of this opening carries; none in the preview. */
   const eventProps =
-    opening && opening.preview === null
+    opening && opening.preview === null && opening.showNumber > 0
       ? { trigger: opening.trigger, showNumber: opening.showNumber }
       : null;
 
@@ -124,13 +124,18 @@ export function PaywallRoot({
     }
   };
 
-  const close = (): void => {
-    const isDismissed = view.name === "offer" || view.name === "topup";
-    if (isDismissed && eventProps && eventProps.showNumber > 0) {
-      track("paywall_dismissed", eventProps);
-    }
+  /** The window goes away without the user having turned it down. */
+  const leave = (): void => {
     payments.leave();
     onClose();
+  };
+
+  const close = (): void => {
+    const isDismissed = view.name === "offer" || view.name === "topup";
+    if (isDismissed && eventProps) {
+      track("paywall_dismissed", eventProps);
+    }
+    leave();
   };
 
   const stopWaiting = (): void => {
@@ -241,7 +246,7 @@ export function PaywallRoot({
           {subtitle && <PaywallSubtitle text={subtitle} />}
           {isEmailBonusShown && (
             <PaywallEmailBonusRow
-              onLeave={close}
+              onLeave={leave}
               onPress={() => trackCta("confirm_email")}
             />
           )}

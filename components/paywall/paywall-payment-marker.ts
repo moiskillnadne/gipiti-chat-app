@@ -1,8 +1,8 @@
 /**
- * What the browser keeps about a payment started in the window: enough to
- * mount the payment flows again after a reload, and to show an unconfirmed
- * payment again instead of a live pay button. The flows keep their own
- * entries for recovery; this one belongs to the window.
+ * What the browser keeps about a payment started in the window, shared by its
+ * tabs: enough to mount the payment flows again after a reload, and to show a
+ * reported payment that is not confirmed yet instead of a live pay button. The
+ * flows keep their own entries for recovery; this one belongs to the window.
  */
 
 const KEY_PREFIX = "gipiti:paywall-payment:";
@@ -15,8 +15,11 @@ export type PaywallPaymentKind = "subscription" | "topup";
 export type PaywallPaymentMarker = {
   kind: PaywallPaymentKind;
   expiresAt: number;
-  /** Set once the payment is shown as «not confirmed yet». */
-  unconfirmedIntentId?: string;
+  /**
+   * Set from the moment the widget reports the payment until it is settled:
+   * no other payment may be made meanwhile.
+   */
+  intentId?: string;
 };
 
 const parseMarker = (raw: string): PaywallPaymentMarker | null => {
@@ -51,10 +54,7 @@ export const readPaymentMarker = (
   }
 };
 
-export const writePaymentMarker = (
-  userId: string,
-  marker: PaywallPaymentMarker
-): void => {
+const writeMarker = (userId: string, marker: PaywallPaymentMarker): void => {
   try {
     window.localStorage.setItem(
       `${KEY_PREFIX}${userId}`,
@@ -65,10 +65,58 @@ export const writePaymentMarker = (
   }
 };
 
-export const clearPaymentMarker = (userId: string): void => {
+/** A checkout begins. A reported payment already held stays. */
+export const markPaymentStarted = (
+  userId: string,
+  kind: PaywallPaymentKind,
+  now: number = Date.now()
+): void => {
+  if (readPaymentMarker(userId, now)?.intentId) {
+    return;
+  }
+  writeMarker(userId, { kind, expiresAt: now + PAYMENT_MARKER_LIFETIME_MS });
+};
+
+/** The widget reported this payment: hold every other one off until it ends. */
+export const holdPayment = (
+  userId: string,
+  kind: PaywallPaymentKind,
+  intentId: string,
+  now: number = Date.now()
+): void => {
+  const marker = readPaymentMarker(userId, now);
+  writeMarker(userId, {
+    kind,
+    intentId,
+    // The same payment shown again does not live longer for it.
+    expiresAt:
+      marker?.intentId === intentId
+        ? marker.expiresAt
+        : now + PAYMENT_MARKER_LIFETIME_MS,
+  });
+};
+
+/**
+ * Drops the marker. A reported payment is dropped only by whoever saw that one
+ * settle (`settledIntentId`).
+ */
+export const clearPaymentMarker = (
+  userId: string,
+  settledIntentId?: string
+): void => {
+  const heldIntentId = readPaymentMarker(userId)?.intentId;
+  if (heldIntentId && heldIntentId !== settledIntentId) {
+    return;
+  }
   try {
     window.localStorage.removeItem(`${KEY_PREFIX}${userId}`);
   } catch {
     // Nothing to clear when storage is unavailable.
   }
 };
+
+/** Another tab may write the marker: tells when it did. */
+export const isPaymentMarkerKey = (
+  userId: string,
+  key: string | null
+): boolean => key === null || key === `${KEY_PREFIX}${userId}`;

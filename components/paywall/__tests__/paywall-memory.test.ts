@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPaywallMemoryStore } from "../paywall-memory";
 import {
   clearPaymentMarker,
+  holdPayment,
+  markPaymentStarted,
+  PAYMENT_MARKER_LIFETIME_MS,
   readPaymentMarker,
-  writePaymentMarker,
 } from "../paywall-payment-marker";
 import { EMPTY_PAYWALL_MEMORY } from "../paywall-rules";
 
@@ -76,27 +78,58 @@ describe("the memory of the windows", () => {
 });
 
 describe("the marker of a payment", () => {
+  const now = Date.now();
+  const expiresAt = now + PAYMENT_MARKER_LIFETIME_MS;
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("is kept until it expires or is cleared", () => {
+  const stubStorage = (): void => {
     vi.stubGlobal("window", { localStorage: createStorage() });
-    const marker = { kind: "topup", expiresAt: 1000 } as const;
+  };
 
-    writePaymentMarker("first", marker);
+  it("is kept until it expires or is cleared", () => {
+    stubStorage();
 
-    expect(readPaymentMarker("first", 999)).toEqual(marker);
-    expect(readPaymentMarker("first", 1000)).toBeNull();
+    markPaymentStarted("first", "topup", now);
+
+    expect(readPaymentMarker("first", expiresAt - 1)).toEqual({
+      kind: "topup",
+      expiresAt,
+    });
+    expect(readPaymentMarker("first", expiresAt)).toBeNull();
     clearPaymentMarker("first");
-    expect(readPaymentMarker("first", 999)).toBeNull();
+    expect(readPaymentMarker("first", now)).toBeNull();
+  });
+
+  it("holds a reported payment against a new checkout and a stray clear", () => {
+    stubStorage();
+    holdPayment("first", "subscription", "reported", now);
+
+    markPaymentStarted("first", "topup", now + 1);
+    clearPaymentMarker("first");
+    clearPaymentMarker("first", "another");
+
+    expect(readPaymentMarker("first", now + 1)?.intentId).toBe("reported");
+    clearPaymentMarker("first", "reported");
+    expect(readPaymentMarker("first", now + 1)).toBeNull();
+  });
+
+  it("does not live longer for being shown again", () => {
+    stubStorage();
+    holdPayment("first", "topup", "reported", now);
+
+    holdPayment("first", "topup", "reported", now + 1000);
+
+    expect(readPaymentMarker("first", now + 1000)?.expiresAt).toBe(expiresAt);
   });
 
   it("is nothing when the storage is blocked", () => {
     vi.stubGlobal("window", {});
 
-    writePaymentMarker("first", { kind: "topup", expiresAt: 1000 });
+    markPaymentStarted("first", "topup", now);
 
-    expect(readPaymentMarker("first", 1)).toBeNull();
+    expect(readPaymentMarker("first", now)).toBeNull();
   });
 });

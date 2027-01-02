@@ -16,6 +16,7 @@ import type {
   PaymentIntentStatusDto,
   PaywallDto,
 } from "@/client/shared/api/types";
+import { useStableCallback } from "@/hooks/use-stable-callback";
 import {
   RUB_MINOR_UNITS,
   TOPUP_MIN_MAJOR_UNITS,
@@ -24,13 +25,15 @@ import { majorToMinorUnits, minorToMajorUnits } from "@/lib/billing/money";
 import { clientLog } from "@/lib/client-logger";
 import {
   clearPaymentMarker,
-  PAYMENT_MARKER_LIFETIME_MS,
+  holdPayment,
+  isPaymentMarkerKey,
+  markPaymentStarted,
   type PaywallPaymentKind,
   readPaymentMarker,
-  writePaymentMarker,
 } from "./paywall-payment-marker";
 import {
   derivePaywallView,
+  isTopupReported,
   type PaywallLevel,
   type PaywallSuccess,
   type PaywallView,
@@ -75,21 +78,14 @@ const toSubscriptionSuccess = (
 const readStoredUnconfirmed = (userId: string): StoredUnconfirmed | null => {
   const marker = readPaymentMarker(userId);
 
-  return marker?.unconfirmedIntentId
+  return marker?.intentId
     ? {
-        intentId: marker.unconfirmedIntentId,
+        intentId: marker.intentId,
         kind: marker.kind,
         isChecking: false,
         hasRechecked: false,
       }
     : null;
-};
-
-const markPayment = (userId: string, kind: PaywallPaymentKind): void => {
-  writePaymentMarker(userId, {
-    kind,
-    expiresAt: Date.now() + PAYMENT_MARKER_LIFETIME_MS,
-  });
 };
 
 /**
@@ -116,16 +112,72 @@ export const usePaywallPayments = ({
   const [level, setLevel] = useState<PaywallLevel>("offer");
   const [success, setSuccess] = useState<PaywallSuccess | null>(null);
   const [stored, setStored] = useState(() => readStoredUnconfirmed(userId));
+  /** The top-up the widget reported: its success screen carries no id. */
+  const reportedTopupRef = useRef<string | undefined>(undefined);
+
+  /** The marker as it is now: this tab's or another's payment may be held. */
+  const readStored = useStableCallback((): StoredUnconfirmed | null => {
+    const fresh = readStoredUnconfirmed(userId);
+    setStored((current) =>
+      current && current.intentId === fresh?.intentId ? current : fresh
+    );
+
+    return fresh;
+  });
+
+  useEffect(() => {
+    if (isOpen) {
+      readStored();
+    }
+  }, [isOpen, readStored]);
+
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent): void => {
+      if (isPaymentMarkerKey(userId, event.key)) {
+        readStored();
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [userId, readStored]);
+
+  /** A payment is over for good: its hold goes. */
+  const settle = (intentId: string | undefined): void => {
+    clearPaymentMarker(userId, intentId);
+    setStored(readStoredUnconfirmed(userId));
+  };
   const [recoveredTopup, setRecoveredTopup] = useState<RecoveredTopup | null>(
     null
   );
+
+  /**
+   * A recovered top-up names no intent, and may not be the held one: ask about
+   * the held one itself before letting go of it.
+   */
+  const settleHeldTopup = async (): Promise<void> => {
+    const held = readStoredUnconfirmed(userId);
+    if (held?.kind !== "topup") {
+      return;
+    }
+    try {
+      const status = await fetchPaymentIntentStatus(held.intentId);
+      if (status.status === "succeeded") {
+        settle(held.intentId);
+      }
+    } catch (error) {
+      clientLog.info("[Paywall] Could not check the payment", {
+        message: error instanceof Error ? error.name : "unknown",
+      });
+    }
+  };
 
   const payment = usePayment({
     ...FLOW_OPTIONS,
     hasToasts: false,
     onSucceeded: (status) => {
       setSuccess(toSubscriptionSuccess(status));
-      clearPaymentMarker(userId);
+      settle(status.id);
       onPaid();
     },
   });
@@ -154,7 +206,7 @@ export const usePaywallPayments = ({
     isDialogOpen: isOpen,
     onRecovered: (recovered) => {
       setRecoveredTopup(recovered);
-      setStored(null);
+      settleHeldTopup();
       onPaid();
     },
   });
@@ -171,34 +223,48 @@ export const usePaywallPayments = ({
     stored,
   });
 
-  const topupIntentId =
-    flow.stage.name === "unconfirmed" ? flow.stage.intentId : null;
-  const isSubscriptionUnconfirmed = payment.state.phase === "unconfirmed";
+  /** The subscription intent the widget reported and nobody confirmed yet. */
+  const isSubscriptionHeld =
+    payment.state.phase === "unconfirmed" ||
+    (payment.state.phase === "waiting" && payment.state.isPaidInWidget);
 
-  // Kept, so that a reload does not bring a live pay button back.
+  // Kept from the report on, so that neither a reload nor another tab offers
+  // to pay again.
   useEffect(() => {
-    const intentId = isSubscriptionUnconfirmed
+    const intentId = isSubscriptionHeld
       ? getStoredPaymentIntent()?.intentId
-      : topupIntentId;
-    if (!intentId) {
-      return;
+      : undefined;
+    if (intentId) {
+      holdPayment(userId, "subscription", intentId);
     }
-    writePaymentMarker(userId, {
-      kind: isSubscriptionUnconfirmed ? "subscription" : "topup",
-      expiresAt: Date.now() + PAYMENT_MARKER_LIFETIME_MS,
-      unconfirmedIntentId: intentId,
-    });
-  }, [userId, isSubscriptionUnconfirmed, topupIntentId]);
+  }, [userId, isSubscriptionHeld]);
 
+  const previousStageRef = useRef(flow.stage);
   const isTopupPaid = flow.stage.name === "success";
+  const settleRef = useRef(settle);
+  settleRef.current = settle;
   const onPaidRef = useRef(onPaid);
   onPaidRef.current = onPaid;
+
+  useEffect(() => {
+    const previous = previousStageRef.current;
+    const stage = flow.stage;
+    previousStageRef.current = stage;
+    if (
+      (stage.name === "processing" || stage.name === "unconfirmed") &&
+      isTopupReported(previous, stage)
+    ) {
+      reportedTopupRef.current = stage.intentId;
+      holdPayment(userId, "topup", stage.intentId);
+    }
+  }, [userId, flow.stage]);
+
   useEffect(() => {
     if (isTopupPaid) {
-      clearPaymentMarker(userId);
+      settleRef.current(reportedTopupRef.current);
       onPaidRef.current();
     }
-  }, [userId, isTopupPaid]);
+  }, [isTopupPaid]);
 
   const previousViewRef = useRef(view.name);
   const onRecoveredRef = useRef(onRecovered);
@@ -234,8 +300,7 @@ export const usePaywallPayments = ({
                 nextChargeAt: null,
               }
         );
-        setStored(null);
-        clearPaymentMarker(userId);
+        settle(stored.intentId);
         clearStoredPaymentOf(stored.intentId);
         clearStoredTopupOf(stored.intentId);
         onPaid();
@@ -259,15 +324,34 @@ export const usePaywallPayments = ({
     }
   };
 
+  /**
+   * True: a reported payment is unresolved, here or in another tab, so no
+   * intent is made and its screen is shown instead.
+   */
+  const isPaymentHeld = (kind: PaywallPaymentKind): boolean => {
+    if (readStored()) {
+      payment.reset();
+      flow.reset();
+      return true;
+    }
+    markPaymentStarted(userId, kind);
+
+    return false;
+  };
+
   const subscribe = (planCode: string): void => {
-    markPayment(userId, "subscription");
+    if (isPaymentHeld("subscription")) {
+      return;
+    }
     flow.reset();
     setSuccess(null);
     payment.subscribe(planCode);
   };
 
   const submitTopup = (): void => {
-    markPayment(userId, "topup");
+    if (isPaymentHeld("topup")) {
+      return;
+    }
     payment.reset();
     setSuccess(null);
     flow.submit();
@@ -280,6 +364,7 @@ export const usePaywallPayments = ({
     setSuccess(null);
     setRecoveredTopup(null);
     setLevel("offer");
+    readStored();
   };
 
   /**

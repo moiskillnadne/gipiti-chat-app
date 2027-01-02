@@ -14,7 +14,10 @@ export type PaywallSuccess = {
   nextChargeAt: string | null;
 };
 
-/** An unconfirmed payment of before a reload, which the flows do not show. */
+/**
+ * A reported payment that is not confirmed, as the browser keeps it: of
+ * before a reload or of another tab.
+ */
 export type StoredUnconfirmed = {
   intentId: string;
   kind: PaywallPaymentKind;
@@ -141,12 +144,40 @@ const fromStored = ({
 };
 
 /**
- * The screen of the window. A payment under way comes before an unconfirmed
- * one of before a reload, and both before the offer.
+ * Whether the top-up flow has just shown that the widget reported its payment.
+ * `useTopupFlow` does not say so: it writes «processing» when the widget opens
+ * and writes it anew when the widget reports success.
+ */
+export const isTopupReported = (
+  previous: TopupStage,
+  next: TopupStage
+): boolean => {
+  if (next.name === "unconfirmed") {
+    return true;
+  }
+  if (next.name !== "processing" || previous === next) {
+    return false;
+  }
+
+  // A declined card, then another method in the same widget.
+  return (
+    previous.name === "declined" ||
+    (previous.name === "processing" && previous.intentId === next.intentId)
+  );
+};
+
+/**
+ * The screen of the window. A payment under way comes before a kept
+ * unconfirmed one, and both before the offer. A kept one also hides a
+ * «declined» screen, which would offer to pay again.
  */
 export const derivePaywallView = (input: PaywallViewInput): PaywallView => {
+  const flowView = fromSubscription(input) ?? fromTopup(input);
+  const kept = fromStored(input);
   const paying =
-    fromSubscription(input) ?? fromTopup(input) ?? fromStored(input);
+    flowView && !(flowView.name === "declined" && input.stored)
+      ? flowView
+      : (kept ?? flowView);
   if (paying) {
     return paying;
   }
