@@ -5,6 +5,7 @@ import { TrackedLink } from "@/components/analytics/tracked-link";
 
 import { isLandingSectionLink } from "@/lib/marketing/landing-links";
 import {
+  appPageLink,
   footerProductLinks,
   landingCatalogSectionLinks,
   landingRegisterLink,
@@ -20,6 +21,10 @@ const companyLinks = [
   { label: "Конфиденциальность", href: "/legal/privacy" },
   { label: "Поддержка", href: "/legal/support" },
 ];
+
+/** The home page's own sections and the app's page are not prefetched. */
+const isPrefetched = (href: string): boolean =>
+  !(isLandingSectionLink(href) || href === appPageLink.href);
 
 export const LandingFooter = () => (
   <footer className="border-zinc-800 border-t px-4 py-12" data-section="footer">
@@ -58,7 +63,7 @@ export const LandingFooter = () => (
                 <Link
                   className="text-sm text-zinc-400 transition-colors hover:text-white"
                   href={link.href}
-                  prefetch={isLandingSectionLink(link.href) ? false : undefined}
+                  prefetch={isPrefetched(link.href) ? undefined : false}
                 >
                   {link.label}
                 </Link>
