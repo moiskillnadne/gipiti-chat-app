@@ -5772,7 +5772,7 @@
     },
     "/journal": {
       "post": {
-        "description": "The website's own analytics: at most 20 events and 16 KB per request. Events the server does not know are dropped without an error, as is a batch from a bot or past the rate limit. The account comes from the session, the anonymous browser id from the `gipiti_aid` cookie; a batch with neither is dropped. No IP address and no query string is stored, except the three UTM values in the context. 413 for a larger body.",
+        "description": "The analytics of the website and of the mobile app: at most 20 events and 16 KB per request. Events the server does not know are dropped without an error, as is a batch from a bot or past the rate limit. The account comes from the session, the anonymous browser id from the `gipiti_aid` cookie; a batch with neither is dropped. The app sends `X-Client-Platform` (`ios` or `android`) and `X-Client-Version`, which are stored with each event, and `X-Client-Install-Id`, a random uuid of the installation that stands in for the cookie; its events may be up to 24 hours old (a browser's: 60 seconds). The `app_*` names other than `app_page_viewed` and `app_download_clicked` are taken from the app only, and the app may send no others. No IP address and no query string is stored, except the three UTM values in the context. 413 for a larger body.",
         "operationId": "journal.write",
         "requestBody": {
           "content": {

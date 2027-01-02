@@ -28,6 +28,35 @@ export const readClientPlatform = (headers: Headers): ClientPlatform | null => {
   return isClientPlatform(platform) ? platform : null;
 };
 
+/** An app that says which it is; the version is null when it is not one. */
+export type ClientApp = {
+  platform: ClientPlatform;
+  version: string | null;
+};
+
+export const readClientApp = (headers: Headers): ClientApp | null => {
+  const platform = readClientPlatform(headers);
+  if (!platform) {
+    return null;
+  }
+  const version = headers.get(CLIENT_VERSION_HEADER) ?? "";
+
+  return {
+    platform,
+    version: parseClientVersion(version) ? version : null,
+  };
+};
+
+/**
+ * `android 1.0.1`, for a log line; null for the website and for headers that
+ * are not a platform and a version, which are never echoed.
+ */
+export const describeClientApp = (headers: Headers): string | null => {
+  const app = readClientApp(headers);
+
+  return app?.version ? `${app.platform} ${app.version}` : null;
+};
+
 /** Number by number, so 1.10 is newer than 1.9; a missing number is 0. */
 export const isVersionOlder = (
   version: readonly number[],

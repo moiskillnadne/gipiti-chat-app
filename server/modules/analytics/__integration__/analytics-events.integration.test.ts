@@ -31,7 +31,7 @@ const record = (
 ) =>
   recordAnalyticsEvents(
     { sentAt: 0, events },
-    { anonymousId, userId, country: "RU", receivedAt: NOW }
+    { anonymousId, userId, country: "RU", receivedAt: NOW, app: null }
   );
 
 const event = (id: string = randomUUID()) => ({
@@ -93,6 +93,34 @@ describe("the analytics store", () => {
     await db.delete(user).where(eq(user.id, account.id));
 
     expect(await countEvents()).toBe(1);
+  });
+
+  it("stores the app's event with its platform and version", async () => {
+    const installId = randomUUID();
+    const app = { platform: "android" as const, version: "1.0.1" };
+
+    await recordAnalyticsEvents(
+      {
+        sentAt: 0,
+        events: [
+          { ...event(), name: "app_opened", props: { isFirstOpen: true } },
+        ],
+      },
+      {
+        anonymousId: installId,
+        userId: null,
+        country: null,
+        receivedAt: NOW,
+        app,
+      }
+    );
+
+    const [row] = await db.select().from(analyticsEvent);
+    expect(row).toMatchObject({
+      name: "app_opened",
+      anonymousId: installId,
+      context: expect.objectContaining({ app }),
+    });
   });
 
   it("stores the sign-up's anonymous id, or null", async () => {

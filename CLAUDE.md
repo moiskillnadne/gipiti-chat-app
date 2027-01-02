@@ -149,6 +149,8 @@ See `.env.example` (`AUTH_SECRET`, `AI_GATEWAY_API_KEY`, `AI_GATEWAY_STT_API_KEY
 
 Optional fronts on our proxy for visitors in Russia: `BLOB_UPLOAD_FRONT_URL`, `BLOB_READ_FRONT_URL`, `VOICE_GATEWAY_FRONT_URL`.
 
+`APP_ERRORS_SENTRY_DSN` (optional) is where `/api/v1/app-errors` sends the app's error reports; unset, 404.
+
 `OPS_ALERT_TELEGRAM_BOT_TOKEN` and `OPS_ALERT_TELEGRAM_CHAT_ID` (both optional, production only) send the owner's alerts to Telegram; without them they go by e-mail.
 
 ## Common Gotchas

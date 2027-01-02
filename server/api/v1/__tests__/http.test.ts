@@ -257,7 +257,8 @@ describe("the v1 handler", () => {
     expect(bodyText).not.toContain("ep-secret-host");
     expect(consoleErrorSpy).toHaveBeenCalledWith(
       expect.stringContaining(response.headers.get("x-request-id") ?? "none"),
-      failure
+      failure,
+      { client: null }
     );
   });
 

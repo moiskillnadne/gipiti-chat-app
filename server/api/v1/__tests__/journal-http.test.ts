@@ -327,3 +327,136 @@ describe("journal input schema", () => {
     expect(result?.issues).toHaveLength(1);
   });
 });
+
+const INSTALL_ID = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+const APP_HEADERS = {
+  "user-agent": "okhttp/4.12.0",
+  "x-client-platform": "android",
+  "x-client-version": "1.0.1",
+  "x-client-install-id": INSTALL_ID,
+  cookie: "",
+  "sec-fetch-site": "",
+};
+
+const appEvent = (overrides: Record<string, unknown> = {}) => ({
+  id: EVENT_ID,
+  name: "app_opened",
+  props: { isFirstOpen: true },
+  occurredAt: 10_000,
+  ...overrides,
+});
+
+describe("POST /journal from the mobile app", () => {
+  it("stores the event under the install id, with the platform and version", async () => {
+    // Act
+    const response = await send(
+      { sentAt: 10_000, events: [appEvent()] },
+      APP_HEADERS
+    );
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(storedRows()?.[0]).toMatchObject({
+      name: "app_opened",
+      anonymousId: INSTALL_ID,
+      userId: null,
+      path: null,
+      context: { app: { platform: "android", version: "1.0.1" } },
+    });
+    expect(checkJournalBrowserRateLimit).toHaveBeenCalledWith(INSTALL_ID);
+  });
+
+  it("keeps the browser's cookie over the install id", async () => {
+    await send(
+      { sentAt: 10_000, events: [appEvent()] },
+      { ...APP_HEADERS, cookie: `gipiti_aid=${ANONYMOUS_ID}` }
+    );
+
+    expect(storedRows()?.[0].anonymousId).toBe(ANONYMOUS_ID);
+  });
+
+  it("never echoes a version that is not one", async () => {
+    await send(
+      { sentAt: 10_000, events: [appEvent()] },
+      { ...APP_HEADERS, "x-client-version": "me@example.test" }
+    );
+
+    expect(storedRows()?.[0].context).toMatchObject({
+      app: { platform: "android", version: null },
+    });
+  });
+
+  it.each([
+    ["without a platform", { "x-client-platform": "" }],
+    ["with an unknown platform", { "x-client-platform": "windows" }],
+  ])("takes no install id %s", async (_label, headers) => {
+    await send(
+      { sentAt: 10_000, events: [appEvent()] },
+      { ...APP_HEADERS, "user-agent": BROWSER_UA, ...headers }
+    );
+
+    expect(insertAnalyticsEvents).not.toHaveBeenCalled();
+  });
+
+  it("drops a batch whose install id is not a uuid", async () => {
+    await send(
+      { sentAt: 10_000, events: [appEvent()] },
+      { ...APP_HEADERS, "x-client-install-id": "phone" }
+    );
+
+    expect(insertAnalyticsEvents).not.toHaveBeenCalled();
+  });
+
+  it("does not take the app's identity from the body", async () => {
+    const context = { app: { platform: "ios", version: "9" } };
+
+    await send({ sentAt: 10_000, events: [event({ context })] });
+
+    expect(storedRows()?.[0].context).not.toHaveProperty("app");
+  });
+
+  it("takes only the app's events from the app", async () => {
+    await send(
+      {
+        sentAt: 10_000,
+        events: [
+          event({ id: SESSION_ID }),
+          appEvent({
+            id: USER_ID,
+            name: "app_page_viewed",
+            props: { variant: "in_app", isFromApp: true },
+          }),
+          appEvent(),
+        ],
+      },
+      APP_HEADERS
+    );
+
+    expect(storedRows()?.map(({ name }) => name)).toEqual(["app_opened"]);
+  });
+
+  it("drops the app's events from the website", async () => {
+    await send({ sentAt: 10_000, events: [appEvent()] });
+
+    expect(insertAnalyticsEvents).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an hour", 3_600_000, 3_600_000],
+    ["two days, as 24 hours", 172_800_000, 86_400_000],
+  ])("keeps the age of an event queued for %s", async (_label, waited, age) => {
+    const before = Date.now();
+
+    await send(
+      {
+        sentAt: 200_000_000,
+        events: [appEvent({ occurredAt: 200_000_000 - waited })],
+      },
+      APP_HEADERS
+    );
+
+    const createdAt = storedRows()?.[0].createdAt?.getTime() ?? 0;
+    expect(createdAt).toBeGreaterThanOrEqual(before - age);
+    expect(createdAt).toBeLessThanOrEqual(Date.now() - age);
+  });
+});

@@ -11,6 +11,7 @@ const ORIGIN = {
   userId: null,
   country: null,
   receivedAt: RECEIVED_AT,
+  app: null,
 };
 
 const event = (occurredAt: number, props: object = {}) => ({

@@ -14,6 +14,8 @@ export type TurnErrorContext = {
   requestId: string;
   userId?: string;
   chatId?: string;
+  /** `android 1.0.1`, or null for a caller that is not the app. */
+  client: string | null;
 };
 
 type Refusal = {
@@ -89,6 +91,7 @@ export const turnErrorResponse = (
       status,
       userId: context.userId,
       chatId: context.chatId,
+      client: context.client,
     });
   }
   return errorResponse(

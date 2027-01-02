@@ -185,7 +185,8 @@ describe("createServerCaller is read-only", () => {
         message: expect.stringContaining(
           '"projects.create" is a POST procedure'
         ),
-      })
+      }),
+      { client: null }
     );
   });
 

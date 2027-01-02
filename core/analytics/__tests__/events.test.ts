@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ANALYTICS_EVENT_NAMES,
   analyticsEventSchemas,
+  isAppEventName,
 } from "@/core/analytics/events";
 
 const SNAKE_CASE_PATTERN = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/;
@@ -28,6 +29,17 @@ const validSamples = {
   app_page_viewed: { variant: "android", isFromApp: false },
   app_download_clicked: { file: "arm64", placement: "hero" },
   faq_opened: { page: "home", question: "payment" },
+  app_opened: { isFirstOpen: true },
+  app_auth_started: { flow: "signup", method: "vk" },
+  app_auth_completed: { flow: "login", method: "email" },
+  app_auth_failed: { flow: "login", method: "yandex", reason: "cancelled" },
+  app_message_sent: {
+    modelId: "gpt-6-luna",
+    mode: "text",
+    isFirstInChat: true,
+    hasAttachments: false,
+  },
+  app_answer_failed: { code: "quota_exceeded", mode: "image" },
   signup_started: {},
   sign_in_provider_clicked: { provider: "yandex" },
   account_section_opened: { section: "spending" },
@@ -147,5 +159,20 @@ describe("analytics event catalogue", () => {
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe("isAppEventName", () => {
+  it("names the app's events, not those of the website's page about it", () => {
+    const names = ANALYTICS_EVENT_NAMES.filter(isAppEventName);
+
+    expect(names.sort()).toEqual([
+      "app_answer_failed",
+      "app_auth_completed",
+      "app_auth_failed",
+      "app_auth_started",
+      "app_message_sent",
+      "app_opened",
+    ]);
   });
 });

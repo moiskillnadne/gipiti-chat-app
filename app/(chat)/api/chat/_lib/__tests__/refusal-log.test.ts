@@ -23,6 +23,18 @@ describe("buildChatRefusalLogContext", () => {
   });
 });
 
+describe("buildChatRefusalLogContext for the app", () => {
+  it("keeps the client, also when there is none", () => {
+    const context = buildChatRefusalLogContext({
+      code: "rate_limit:chat",
+      status: 429,
+      client: null,
+    });
+
+    expect(context).toHaveProperty("client", null);
+  });
+});
+
 describe("readRawChatId", () => {
   it("returns a UUID-shaped id", () => {
     expect(readRawChatId({ id: CHAT_ID, message: { text: "hi" } })).toBe(
