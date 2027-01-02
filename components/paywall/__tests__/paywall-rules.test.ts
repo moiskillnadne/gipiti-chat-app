@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canOpenKeptCut,
   decideAfterAnswer,
   EMPTY_PAYWALL_MEMORY,
   findWaitingQuestionId,
@@ -264,5 +265,28 @@ describe("the heading", () => {
     ["balance_empty", 320, "short"],
   ] as const)("for %s with %i left is %s", (trigger, totalMinor, kind) => {
     expect(getHeadingKind({ trigger, totalMinor })).toBe(kind);
+  });
+});
+
+describe("a cut answer that waited for eligibility", () => {
+  const canOpen = (
+    overrides: Partial<Parameters<typeof canOpenKeptCut>[0]> = {}
+  ): boolean =>
+    canOpenKeptCut({
+      questionChatId: "chat-1",
+      openChatId: "chat-1",
+      isBusy: false,
+      ...overrides,
+    });
+
+  it("opens over its own chat when the user is free", () => {
+    expect(canOpen()).toBe(true);
+    expect(canOpen({ questionChatId: null })).toBe(true);
+  });
+
+  it("stays away from another chat and from a busy user", () => {
+    expect(canOpen({ openChatId: "chat-2" })).toBe(false);
+    expect(canOpen({ openChatId: null })).toBe(false);
+    expect(canOpen({ isBusy: true })).toBe(false);
   });
 });

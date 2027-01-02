@@ -103,6 +103,7 @@ export const usePaywallPayments = ({
   isOpen,
   onPaid,
   onRecovered,
+  onResultWaiting,
 }: {
   userId: string;
   paywall: PaywallDto | undefined;
@@ -115,6 +116,8 @@ export const usePaywallPayments = ({
    * busy, ask again.
    */
   onRecovered: () => boolean;
+  /** Whether such an outcome is still waiting to be shown. */
+  onResultWaiting: (isWaiting: boolean) => void;
 }) => {
   const [level, setLevel] = useState<PaywallLevel>("offer");
   const [success, setSuccess] = useState<PaywallSuccess | null>(null);
@@ -300,6 +303,12 @@ export const usePaywallPayments = ({
       setIsReopenDue(true);
     }
   }, [view.name, isOpen]);
+
+  useEffect(() => {
+    onResultWaiting(isReopenDue);
+
+    return () => onResultWaiting(false);
+  }, [isReopenDue, onResultWaiting]);
 
   useEffect(() => {
     if (!isReopenDue) {

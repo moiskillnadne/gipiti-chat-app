@@ -15,7 +15,8 @@ see it): `server/modules/paywall/CLAUDE.md`. Plan:
   or a refused request. Only these two ignore "the user is busy" and "one window a visit".
 - An answer may end before `GET /me/paywall` has answered: it is kept and handled first once the
   account turns out eligible. A new request drops it, cancels a waiting window and forgets the
-  last key (the Enter that sent it is not typing).
+  last key (the Enter that sent it is not typing). A kept cut answer no longer opens at once: it
+  reads the balance first, and stays quiet over another chat or a busy user (`canOpenKeptCut`).
 - A window held off by a recent key alone waits the pause out, 10 s in all; a draft, dictation,
   an answer or an overlay drops it.
 - `paywall-root.tsx` and everything under it loads on demand (`next/dynamic`): do not import it,
@@ -57,4 +58,5 @@ see it): `server/modules/paywall/CLAUDE.md`. Plan:
   events; its payments and their events are real.
 - A window that opens on a held or recovered payment shows no price: no `paywall_*` events, and
   `showNumber` stays. A held one still takes the visit and the passed thresholds (`markShown`).
+  A recovered result that still waits for the window counts as one, however it is opened.
 - e2e: `tests/e2e/paywall.test.ts` (seed in `tests/e2e/helpers/paywall-seed.ts`).

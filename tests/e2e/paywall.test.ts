@@ -247,6 +247,28 @@ test("an answer that ends before eligibility is known still counts", async ({
   ).toBeVisible();
 });
 
+test("editing a sent message holds the window off", async ({ page }) => {
+  const account = await seedSpender(email, 10_000);
+  const eligibility = waitForEligibility(page);
+  await signIn(page, email);
+  await expect(page.getByTestId(INPUT_TEST_ID)).toBeVisible();
+  await eligibility;
+  await setBalanceLeft(account.userId, 2000);
+  await page.route("**/api/chat", (route) => fulfillWithAnswer(route));
+
+  await send(page);
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  // Before the window's delay is over, and with no key pressed.
+  const question = page.getByTestId("message-user");
+  await question.hover();
+  await question.getByRole("button", { name: "Редактировать" }).click();
+  await expect(page.getByTestId("message-editor")).toBeVisible();
+
+  // Longer than the delay and the pause after a key.
+  await page.waitForTimeout(5000);
+  await expect(paywall(page)).toHaveCount(0);
+});
+
 test("a banner on screen stays there while an answer ends", async ({
   page,
 }) => {

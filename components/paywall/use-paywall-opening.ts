@@ -27,8 +27,17 @@ export type PaywallOpeningState = {
   /** The window's code has to be on the page. */
   isRequested: boolean;
   request: () => void;
-  /** A new opening: remembered, and reported unless a payment is held. */
-  open: (trigger: PaywallTrigger, question?: PaywallQuestion | null) => void;
+  /**
+   * A new opening: remembered, and reported unless it shows a payment. Pass a
+   * balance just read that may not be rendered yet.
+   */
+  open: (
+    trigger: PaywallTrigger,
+    question?: PaywallQuestion | null,
+    freshBalance?: BillingBalanceDto
+  ) => void;
+  /** A recovered payment's result waits for the window to open. */
+  reportResultWaiting: (isWaiting: boolean) => void;
   /** A tester's look at one state: nothing is remembered or reported. */
   openPreview: (preview: PaywallPreview) => void;
   /** The same window again, to show where a payment stands. */
@@ -50,6 +59,7 @@ export const usePaywallOpening = ({
   const [isOpen, setIsOpen] = useState(false);
   const [isRequested, setIsRequested] = useState(false);
   const isOpenRef = useRef(false);
+  const isResultWaitingRef = useRef(false);
 
   const show = (next: PaywallOpening): void => {
     isOpenRef.current = true;
@@ -59,7 +69,11 @@ export const usePaywallOpening = ({
   };
 
   const open = useStableCallback(
-    (trigger: PaywallTrigger, question: PaywallQuestion | null = null) => {
+    (
+      trigger: PaywallTrigger,
+      question: PaywallQuestion | null = null,
+      freshBalance: BillingBalanceDto | undefined = balance
+    ) => {
       if (!userId) {
         return;
       }
@@ -71,17 +85,19 @@ export const usePaywallOpening = ({
         return;
       }
       const memory = memoryStore.read(userId);
-      const percent = balance?.spend?.spentPercent ?? 0;
-      // It opens on that payment, not on a price.
-      const isHeld = Boolean(readPaymentMarker(userId)?.intentId);
+      const percent = freshBalance?.spend?.spentPercent ?? 0;
+      // It opens on a payment, held or just recovered, not on a price.
+      const isOnPayment =
+        isResultWaitingRef.current ||
+        Boolean(readPaymentMarker(userId)?.intentId);
       const marked = markShown(memory, {
-        isCounted: !isHeld,
+        isCounted: !isOnPayment,
         percent,
-        epoch: balance?.spend?.epochKey ?? memory.epoch,
+        epoch: freshBalance?.spend?.epochKey ?? memory.epoch,
         now: Date.now(),
       });
       memoryStore.write(userId, marked);
-      if (!isHeld) {
+      if (!isOnPayment) {
         track("paywall_shown", {
           surface: "window",
           trigger,
@@ -91,7 +107,7 @@ export const usePaywallOpening = ({
       }
       show({
         trigger,
-        showNumber: isHeld ? 0 : marked.showCount,
+        showNumber: isOnPayment ? 0 : marked.showCount,
         preview: null,
         question,
       });
@@ -121,6 +137,9 @@ export const usePaywallOpening = ({
   });
 
   const request = useStableCallback(() => setIsRequested(true));
+  const reportResultWaiting = useStableCallback((isWaiting: boolean) => {
+    isResultWaitingRef.current = isWaiting;
+  });
 
   return {
     opening,
@@ -130,6 +149,7 @@ export const usePaywallOpening = ({
     request,
     open,
     openPreview,
+    reportResultWaiting,
     reopen,
     close,
   };

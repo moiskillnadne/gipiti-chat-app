@@ -11,6 +11,7 @@ import {
 } from "./paywall-busy";
 import type { PaywallMemoryStore } from "./paywall-memory";
 import {
+  canOpenKeptCut,
   decideAfterAnswer,
   isVisitWindowDue,
   type PaywallTrigger,
@@ -51,6 +52,7 @@ export const usePaywallTriggers = ({
   isOpenRef,
   open,
   refreshBalance,
+  getOpenChatId,
 }: {
   userId: string | undefined;
   isEligible: boolean;
@@ -58,8 +60,13 @@ export const usePaywallTriggers = ({
   isEligibilityKnown: boolean;
   memoryStore: PaywallMemoryStore;
   isOpenRef: { readonly current: boolean };
-  open: (trigger: PaywallTrigger, question?: PaywallQuestion | null) => void;
+  open: (
+    trigger: PaywallTrigger,
+    question?: PaywallQuestion | null,
+    freshBalance?: BillingBalanceDto
+  ) => void;
   refreshBalance: () => Promise<BillingBalanceDto | undefined>;
+  getOpenChatId: () => string | null;
 }): PaywallTriggers => {
   const [isPending, setIsPending] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -235,6 +242,29 @@ export const usePaywallTriggers = ({
     checkAnswer();
   });
 
+  /**
+   * A cut answer that has waited: by now the user may have moved on, and the
+   * balance the heading speaks of may not be here yet.
+   */
+  const followKeptCut = useStableCallback(
+    async (question: PaywallQuestion | null): Promise<void> => {
+      touch();
+      const requestCount = requestCountRef.current;
+      const fresh = await refreshBalance();
+      if (!isMountedRef.current || requestCount !== requestCountRef.current) {
+        return;
+      }
+      const canOpen = canOpenKeptCut({
+        questionChatId: question?.chatId ?? null,
+        openChatId: getOpenChatId(),
+        isBusy: isBusy(),
+      });
+      if (fresh?.spend && canOpen) {
+        open("balance_empty", question, fresh);
+      }
+    }
+  );
+
   const reportAnswerEnd = useStableCallback((answer: EndedAnswer) => {
     if (isEligible) {
       followAnswer(answer);
@@ -294,7 +324,9 @@ export const usePaywallTriggers = ({
     // wins over the visit's window.
     const kept = keptAnswerRef.current;
     keptAnswerRef.current = null;
-    if (kept) {
+    if (kept?.isCut) {
+      followKeptCut(kept.question);
+    } else if (kept) {
       followAnswer(kept);
     } else {
       arrive();
@@ -310,7 +342,7 @@ export const usePaywallTriggers = ({
       clearTimeout(timerRef.current);
       setIsPending(false);
     };
-  }, [userId, isEligible, touch, checkVisit, followAnswer]);
+  }, [userId, isEligible, touch, checkVisit, followAnswer, followKeptCut]);
 
   useEffect(() => {
     if (isEligibilityKnown && !isEligible) {

@@ -46,6 +46,8 @@ export type PaywallRootProps = {
   waitingQuestionId: string | null;
   /** False: the user is busy, ask again. */
   onReopen: () => boolean;
+  /** A recovered payment's result waits to be shown, or no longer does. */
+  onResultWaiting: (isWaiting: boolean) => void;
   onClose: () => void;
   onGetAnswer: () => void;
 };
@@ -82,6 +84,7 @@ export function PaywallRoot({
   activeChatId,
   waitingQuestionId,
   onReopen,
+  onResultWaiting,
   onClose,
   onGetAnswer,
 }: PaywallRootProps) {
@@ -95,6 +98,7 @@ export function PaywallRoot({
     isOpen,
     onPaid: data.refreshAfterPayment,
     onRecovered: onReopen,
+    onResultWaiting,
   });
   const { view } = payments;
 

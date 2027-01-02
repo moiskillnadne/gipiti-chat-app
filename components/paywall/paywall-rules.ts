@@ -225,3 +225,19 @@ export const getHeadingKind = ({
 
   return trigger === "visit" ? "visit" : "spent";
 };
+
+/**
+ * Whether a cut answer that waited to learn who may see the window still opens
+ * it: by then the user may be in another chat, or busy.
+ */
+export const canOpenKeptCut = ({
+  questionChatId,
+  openChatId,
+  isBusy,
+}: {
+  /** Null when the answer had no question. */
+  questionChatId: string | null;
+  openChatId: string | null;
+  isBusy: boolean;
+}): boolean =>
+  !isBusy && (questionChatId === null || questionChatId === openChatId);

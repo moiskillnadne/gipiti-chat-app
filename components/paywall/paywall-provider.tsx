@@ -83,6 +83,10 @@ export function PaywallProvider({ children }: { children: ReactNode }) {
   });
   const { isOpen, isOpenRef, isRequested, request, open, reopen, close } =
     windowState;
+  const chatRef = useRef<ActiveChat | null>(null);
+  const getOpenChatId = useStableCallback(
+    () => chatRef.current?.chatId ?? null
+  );
   const triggers = usePaywallTriggers({
     userId,
     isEligible,
@@ -91,6 +95,7 @@ export function PaywallProvider({ children }: { children: ReactNode }) {
     isOpenRef,
     open,
     refreshBalance: data.refreshBalance,
+    getOpenChatId,
   });
 
   useEffect(() => {
@@ -115,7 +120,6 @@ export function PaywallProvider({ children }: { children: ReactNode }) {
     }
   }, [isEligible, percent]);
 
-  const chatRef = useRef<ActiveChat | null>(null);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
 
   /** What a refusal falls back to if the window turns out not to load. */
@@ -231,6 +235,7 @@ export function PaywallProvider({ children }: { children: ReactNode }) {
           onClose={close}
           onGetAnswer={getAnswer}
           onReopen={reopenWhenFree}
+          onResultWaiting={windowState.reportResultWaiting}
           onUnavailable={handleUnavailable}
           opening={windowState.opening}
           userId={userId}
