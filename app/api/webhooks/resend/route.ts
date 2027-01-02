@@ -5,8 +5,13 @@ import {
   resend,
   resendWebhookSecret,
 } from "@/server/integrations/resend/client";
+import { describeErrorSafely } from "@/server/modules/alerts/describe-error-safely";
 import { extractEmailAddress } from "@/server/modules/email/extract-email-address";
 import { forwardEmail } from "@/server/modules/email/forward-email";
+import {
+  type DeliveryEvent,
+  handleDeliveryEvent,
+} from "@/server/modules/lifecycle-emails/handle-delivery-event";
 
 type EmailReceivedEvent = {
   type: "email.received";
@@ -123,6 +128,19 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
 
   if (event.type !== "email.received") {
+    try {
+      await handleDeliveryEvent(event as DeliveryEvent);
+    } catch (error) {
+      // 500, so that Svix delivers the event again.
+      console.error(
+        "[ResendWebhook] Failed to handle a delivery event",
+        describeErrorSafely(error)
+      );
+      return NextResponse.json(
+        { error: "Internal server error" },
+        { status: 500 }
+      );
+    }
     return NextResponse.json({ received: true });
   }
 

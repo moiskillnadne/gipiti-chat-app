@@ -6,6 +6,9 @@ import {
   apiKey,
   cancellationFeedback,
   document,
+  emailConsent,
+  emailSend,
+  emailState,
   memory,
   messageReport,
   project,
@@ -62,4 +65,7 @@ export const deleteAccountContent = async (
     .delete(cancellationFeedback)
     .where(eq(cancellationFeedback.userId, userId));
   await executor.delete(messageReport).where(eq(messageReport.userId, userId));
+  await executor.delete(emailState).where(eq(emailState.userId, userId));
+  await executor.delete(emailConsent).where(eq(emailConsent.userId, userId));
+  await executor.delete(emailSend).where(eq(emailSend.userId, userId));
 };

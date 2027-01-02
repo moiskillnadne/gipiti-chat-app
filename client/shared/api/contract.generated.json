@@ -730,6 +730,38 @@
           }
         }
       },
+      "emailPreferences": {
+        "get": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "GET",
+              "path": "/me/email-preferences"
+            }
+          }
+        },
+        "update": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "PUT",
+              "path": "/me/email-preferences"
+            }
+          }
+        },
+        "dismissBanner": {
+          "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+              "method": "POST",
+              "path": "/me/email-preferences/banner-dismissal"
+            }
+          }
+        }
+      },
       "signInMethods": {
         "list": {
           "~orpc": {

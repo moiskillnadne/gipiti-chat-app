@@ -47,6 +47,10 @@ Besides the weekly heartbeat (below):
 | `search-account-refused` | AI Gateway refuses a web search or page reading with 401, 402 or 403, or says the balance or budget is used up, so they work for nobody. At the first failure; once in 6 hours per status |
 | `message-report` | A user reported an answer of the model (`POST /api/v1/chats/{chatId}/messages/{messageId}/report`). No money involved. A new report or a changed reason, not a repeat, and at most one message per user in an hour, so look for their other reports in the table. Ids, the reason, the model and whether there is a comment; the comment itself is only in the `MessageReport` table |
 | `search-unavailable` | 5 failures of web search or page reading in 30 minutes: the lookup's deadline, HTTP 400, 404, 408, 424, 429 or 5xx, a network failure, no usable answer, no tool call by the helper, a failed search tool (not a failed page read). One user's failures within a minute count once. Once in 6 hours |
+| `lifecycle-emails-quota` | Resend refused a letter of GIPITI's for the daily or monthly quota: no letters until the next UTC day, and codes may not go out either. Once a day |
+| `lifecycle-emails-account` | Resend refused a letter for the key, the domain or the account. The run stops |
+| `lifecycle-emails-refused` | Resend refused 3 letters in a row as invalid (a key of a wrong shape looks like this). The run stops, the letters are tried again |
+| `lifecycle-emails-prices` | A letter with prices was due and the prices in the letters are older than 90 days. At most once in 7 days |
 
 An empty search result and a "page not found" are not counted, because an ordinary miss looks the
 same.
