@@ -581,4 +581,40 @@ describe("usePayment", () => {
     report(widgetCallbacks(), "success");
     expect(result.current.state.phase).toBe("waiting");
   });
+
+  it("shows nothing when a declined card is all a follow finds", async () => {
+    const { result } = await renderSubscribed();
+    report(widgetCallbacks(), "fail");
+    vi.mocked(fetchPaymentIntentStatus).mockRejectedValueOnce(
+      new Error("network")
+    );
+    vi.mocked(fetchPaymentIntentStatus).mockResolvedValue(answer("failed"));
+
+    await returnToTab();
+    await vi.advanceTimersByTimeAsync(31_000);
+
+    expect(result.current.state.phase).toBe("idle");
+    expect(trackedNames()).not.toContain("payment_unconfirmed");
+    expect(entries.get(STORED_KEY)).toBe(INTENT_ID);
+  });
+
+  it.each([
+    ["a cancel", cancelWidget],
+    ["a completion without success", completeWidget],
+  ])("stops a recovery follow on %s of the widget", async (_name, close) => {
+    const { result } = await renderSubscribed({
+      ...redirecting,
+      isCancelDeclined: false,
+    });
+    vi.mocked(fetchPaymentIntentStatus).mockRejectedValueOnce(
+      new Error("network")
+    );
+    await returnToTab();
+
+    close(widgetCallbacks());
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(result.current.state.phase).toBe("idle");
+    expect(entries.get(STORED_KEY)).toBe(INTENT_ID);
+  });
 });

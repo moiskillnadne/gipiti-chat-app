@@ -309,11 +309,12 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
             return;
           }
           case "timed_out": {
-            // Nobody reported a payment and the server still waits for one:
-            // there is nothing to tell.
+            // Nobody reported a payment and the server has seen none (a
+            // declined card is no payment): there is nothing to tell.
+            const lastStatus = lastRead.status?.status;
             if (
               paidIntentRef.current !== intentId &&
-              lastRead.status?.status === "pending"
+              (lastStatus === "pending" || lastStatus === "failed")
             ) {
               dispatch({ type: "RESET" });
               return;
@@ -487,6 +488,21 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
         // abandonment, and `onComplete` also runs after both.
         let hasWidgetReportedOutcome = false;
 
+        /**
+         * The widget was closed with no payment reported: a recovery follow of
+         * this intent would put the wait back, so it stops too.
+         */
+        const closeWidget = (): void => {
+          const isPaid = paidIntentRef.current === intent.id;
+          if (isAbandoned() || isPaid || isCompletingRef.current) {
+            return;
+          }
+          if (followedIntentRef.current === intent.id) {
+            stopFollowing();
+          }
+          dispatch({ type: "WIDGET_CLOSED" });
+        };
+
         openPaymentWidget({
           cloudpayments: intent.cloudpayments,
           returnUrl: buildReturnUrl(intent.id),
@@ -512,9 +528,7 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
               trackWidgetFailure("subscription", reason, source);
               if (reason === WIDGET_CANCELLED_REASON && !isCancelDeclined) {
                 // Only closed. A later `onSuccess` is still followed.
-                if (!isAbandoned() && paidIntentRef.current !== intent.id) {
-                  dispatch({ type: "WIDGET_CLOSED" });
-                }
+                closeWidget();
                 return;
               }
               // The entry stays: the widget offers another attempt, which may
@@ -533,9 +547,7 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
                   trackCheckoutAbandoned("subscription", source);
                 }
                 // A wait for a reported payment stays on screen.
-                if (!isAbandoned() && paidIntentRef.current !== intent.id) {
-                  dispatch({ type: "WIDGET_CLOSED" });
-                }
+                closeWidget();
               }
             },
           },
