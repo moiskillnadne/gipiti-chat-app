@@ -26,11 +26,13 @@ import { majorToMinorUnits, minorToMajorUnits } from "@/lib/billing/money";
 import { clientLog } from "@/lib/client-logger";
 import {
   clearPaymentMarker,
+  dropSettledHold,
+  findReleasedHold,
   holdPayment,
-  isHeldMarkerValue,
   isPaymentMarkerKey,
   markPaymentStarted,
   type PaywallPaymentKind,
+  readHeldValue,
   readPaymentMarker,
 } from "./paywall-payment-marker";
 import {
@@ -150,26 +152,11 @@ export const usePaywallPayments = ({
   const isOpenRef = useRef(isOpen);
   isOpenRef.current = isOpen;
 
-  /** The marker as it is now: this tab's or another's payment may be held. */
-  const readStored = useStableCallback((): StoredUnconfirmed | null => {
-    const fresh = readStoredUnconfirmed(userId) ?? releasedRef.current;
-    setStored((current) =>
-      current && current.intentId === fresh?.intentId ? current : fresh
-    );
-
-    return fresh;
-  });
-
-  useEffect(() => {
-    if (isOpen) {
-      readStored();
-    }
-  }, [isOpen, readStored]);
-
   /** A payment is over for good: its hold goes. */
   const settle = (intentId: string | undefined): void => {
     clearPaymentMarker(userId, intentId);
-    setStored(readStoredUnconfirmed(userId));
+    releasedRef.current = dropSettledHold(releasedRef.current, intentId);
+    setStored(readStoredUnconfirmed(userId) ?? releasedRef.current);
   };
   const [recoveredTopup, setRecoveredTopup] = useState<RecoveredTopup | null>(
     null
@@ -266,6 +253,10 @@ export const usePaywallPayments = ({
       setStored({ ...released, isChecking: true });
       try {
         const status = await fetchPaymentIntentStatus(released.intentId);
+        // Settled by another path while the answer came.
+        if (releasedRef.current?.intentId !== released.intentId) {
+          return;
+        }
         if (status.status === "succeeded") {
           // A shut window only has the account's data to read again.
           if (isOpenRef.current) {
@@ -280,31 +271,74 @@ export const usePaywallPayments = ({
         clientLog.info("[Paywall] Could not check the payment", {
           message: error instanceof Error ? error.name : "unknown",
         });
-        setStored({ ...released, isChecking: false, hasRechecked: true });
+        if (releasedRef.current?.intentId === released.intentId) {
+          setStored({ ...released, isChecking: false, hasRechecked: true });
+        }
       }
     }
   );
+
+  /**
+   * The marker as it is now: this tab's or another's payment may be held. A
+   * hold that `shown` names and the marker has lost is asked about first.
+   */
+  const readStored = useStableCallback(
+    (shown: StoredUnconfirmed | null = stored): StoredUnconfirmed | null => {
+      const held = readStoredUnconfirmed(userId);
+      // This tab's own flows follow their payment themselves.
+      const isFollowedHere =
+        ["waiting", "unconfirmed", "succeeded"].includes(payment.state.phase) ||
+        ["processing", "unconfirmed", "success"].includes(flow.stage.name);
+      const released = isFollowedHere
+        ? null
+        : findReleasedHold(shown, held?.intentId);
+      if (released) {
+        if (releasedRef.current?.intentId !== released.intentId) {
+          askReleased(released);
+        }
+        return held ?? released;
+      }
+      const fresh = held ?? releasedRef.current;
+      setStored((current) =>
+        current && current.intentId === fresh?.intentId ? current : fresh
+      );
+
+      return fresh;
+    }
+  );
+
+  useEffect(() => {
+    if (isOpen) {
+      readStored();
+    }
+  }, [isOpen, readStored]);
+
+  /** Another tab reported a payment: no second one may go on being made here. */
+  const stopCreating = useStableCallback((): void => {
+    if (payment.state.phase === "creating") {
+      payment.reset();
+      setLevel("offer");
+    }
+    if (flow.stage.name === "amount" && flow.stage.isSubmitting) {
+      flow.retry();
+      setLevel("offer");
+    }
+  });
 
   const handleStorage = useStableCallback((event: StorageEvent): void => {
     if (!isPaymentMarkerKey(userId, event.key)) {
       return;
     }
-    // From the event itself: a tab in the background may get it after the
-    // hold is already over.
-    if (isHeldMarkerValue(event.newValue)) {
+    // Both values come from the event: a tab in the background may get «held»
+    // and «gone» before it renders either.
+    if (readHeldValue(event.newValue)) {
       dropDecline();
+      stopCreating();
     }
-    // A hold shown from the marker alone: this tab's own flows follow theirs.
-    const isFollowedHere =
-      payment.state.phase === "unconfirmed" ||
-      payment.state.phase === "waiting" ||
-      flow.stage.name !== "amount";
-    const held = readStoredUnconfirmed(userId);
-    if (stored && !isFollowedHere && held?.intentId !== stored.intentId) {
-      askReleased(stored);
-      return;
-    }
-    readStored();
+    const before = readHeldValue(event.oldValue);
+    readStored(
+      before ? { ...before, isChecking: false, hasRechecked: false } : stored
+    );
   });
 
   useEffect(() => {

@@ -29,6 +29,8 @@ see it): `server/modules/paywall/CLAUDE.md`. Plan:
 - `paywall-payment-marker.ts` is one record per account, shared by the tabs. It holds the intent
   from the moment the widget reports the payment (not from its opening: a widget closed without
   paying blocks nothing) until someone sees that intent succeed, or 45 minutes pass.
+- A hold another tab reports stops the payment this one is still creating. The released intent is
+  read from the event's `oldValue`, so it is not lost when no render comes between the events.
 - When a hold shown from the marker goes, the tab asks about that intent once: paid shows the
   success (only the data is read again if the window is shut), not paid the offer, no answer
   keeps «not confirmed». Never straight back to a pay button.
