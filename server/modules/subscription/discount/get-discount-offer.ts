@@ -18,6 +18,48 @@ export type DiscountOffer = {
   fullPriceDate: Date;
 };
 
+type DiscountSchedule = Pick<DiscountOffer, "chargeDates" | "fullPriceDate">;
+
+/**
+ * The dates of `chargeCount` discounted charges from `firstCharge`, and of the
+ * charge at the full price after them. Each is counted from the first date, so
+ * a short month does not shift the later ones.
+ */
+export const readDiscountSchedule = async ({
+  planId,
+  firstCharge,
+  chargeCount,
+}: {
+  planId: string;
+  firstCharge: Date;
+  chargeCount: number;
+}): Promise<DiscountSchedule | null> => {
+  const [plan] = await db
+    .select()
+    .from(subscription)
+    .where(eq(subscription.id, planId))
+    .limit(1);
+  if (!plan) {
+    return null;
+  }
+
+  const dateAfter = (periods: number): Date =>
+    periods === 0
+      ? firstCharge
+      : calculateNextBillingDate(
+          firstCharge,
+          plan.billingPeriod,
+          plan.billingPeriodCount * periods
+        );
+
+  return {
+    chargeDates: Array.from({ length: chargeCount }, (_, index) =>
+      dateAfter(index)
+    ),
+    fullPriceDate: dateAfter(chargeCount),
+  };
+};
+
 /** The discount a cancelling user may be offered, or null. */
 export const getDiscountOffer = async (
   userId: string,
@@ -33,33 +75,20 @@ export const getDiscountOffer = async (
     return null;
   }
 
-  const [plan] = await db
-    .select()
-    .from(subscription)
-    .where(eq(subscription.id, terms.row.subscriptionId))
-    .limit(1);
-  if (!plan) {
+  const schedule = await readDiscountSchedule({
+    planId: terms.row.subscriptionId,
+    firstCharge,
+    chargeCount: DISCOUNT_TOTAL_CHARGES,
+  });
+  if (!schedule) {
     return null;
   }
-
-  // Counted from the first date, so a short month does not shift the later ones.
-  const dateAfter = (periods: number): Date =>
-    periods === 0
-      ? firstCharge
-      : calculateNextBillingDate(
-          firstCharge,
-          plan.billingPeriod,
-          plan.billingPeriodCount * periods
-        );
 
   return {
     currencyCode: terms.row.currencyCode,
     discountedPriceMinor: terms.discountedPriceMinor,
     fullPriceMinor: terms.fullPriceMinor,
     totalCharges: DISCOUNT_TOTAL_CHARGES,
-    chargeDates: Array.from({ length: DISCOUNT_TOTAL_CHARGES }, (_, index) =>
-      dateAfter(index)
-    ),
-    fullPriceDate: dateAfter(DISCOUNT_TOTAL_CHARGES),
+    ...schedule,
   };
 };

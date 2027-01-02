@@ -296,6 +296,56 @@ export const cardPaymentListInputSchema = pageQuerySchema;
 
 export const cardPaymentListSchema = pageOutputSchema(cardPaymentSchema);
 
+export const KNOWN_SUBSCRIPTION_DISCOUNT_STATUSES = [
+  "pending",
+  "active",
+] as const;
+
+/** What `POST /me/subscription/discount` came to. */
+export const KNOWN_DISCOUNT_OUTCOMES = [
+  "accepted",
+  "already_accepted",
+  "not_eligible",
+  "declined",
+  "unknown",
+] as const;
+
+const discountChargeDates = z.array(isoDate);
+
+export const discountOfferSchema = z.object({
+  price: moneySchema.meta({ description: "One discounted charge." }),
+  fullPrice: moneySchema.meta({
+    description:
+      "The plan price: what each discounted charge still puts on the balance, and what is charged after them.",
+  }),
+  totalCharges: z.number().int().min(1),
+  chargeDates: discountChargeDates.meta({
+    description: "When each discounted charge is due, the first one first.",
+  }),
+  fullPriceDate: isoDate.meta({
+    description: "The first charge at the full price again. ISO 8601, UTC.",
+  }),
+});
+
+export type DiscountOfferDto = z.infer<typeof discountOfferSchema>;
+
+export const subscriptionDiscountSchema = z.object({
+  status: openEnum(KNOWN_SUBSCRIPTION_DISCOUNT_STATUSES).meta({
+    description:
+      "`active`: the next charges are at `price`. `pending`: the payment provider has not confirmed the discount yet, so the next charge is either `price` or the full one. One of: pending, active. Clients must accept other values.",
+  }),
+  price: moneySchema.meta({ description: "One discounted charge." }),
+  chargesLeft: z.number().int().min(1),
+  totalCharges: z.number().int().min(1),
+  chargeDates: discountChargeDates.meta({
+    description:
+      "When each charge that is left is due, the next one first. For a cancelled subscription they count from `currentPeriodEnd`, where a resume starts.",
+  }),
+  fullPriceDate: isoDate.meta({
+    description: "The first charge at the full price again. ISO 8601, UTC.",
+  }),
+});
+
 export const subscriptionSchema = z.object({
   planCode: z.string().meta({ description: "For example `basic_monthly`." }),
   displayName: z.string().nullable(),
@@ -323,11 +373,19 @@ export const subscriptionSchema = z.object({
     .nullable()
     .meta({
       description:
-        "The next charge. For `past_due` it is the next retry and `amount` is null. Null when `state` is `cancelled` or `none`.",
+        "The next charge. `amount` is the discounted price while `discount` has charges left. For `past_due` it is the next retry and `amount` is null; `amount` is also null while `discount.status` is `pending`, when it is not known which price will be charged. Null when `state` is `cancelled` or `none`.",
     }),
   cardMask: z.string().nullable().meta({
     description:
       "The masked card number of the payment method, if one is stored.",
+  }),
+  discount: subscriptionDiscountSchema.nullable().meta({
+    description:
+      "The discount taken instead of cancelling, while it has charges left. Null otherwise.",
+  }),
+  discountOffer: discountOfferSchema.nullable().meta({
+    description:
+      "The discount that may be offered to a user who is cancelling, taken with `POST /me/subscription/discount`. Null when there is none to offer, or when that could not be learned in time. Computed by `GET /me/subscription` and that POST only; null in every other answer.",
   }),
 });
 
@@ -336,5 +394,15 @@ export type SubscriptionDto = z.infer<typeof subscriptionSchema>;
 export const meSubscriptionSchema = z.object({
   subscription: subscriptionSchema.nullable().meta({
     description: "Null when the account never had a subscription.",
+  }),
+});
+
+export const acceptDiscountSchema = z.object({
+  outcome: openEnum(KNOWN_DISCOUNT_OUTCOMES).meta({
+    description:
+      "`accepted` and `already_accepted`: the discount is on. `not_eligible` and `declined`: nothing changed. `unknown`: the payment provider did not answer; nothing was charged, and sending the request again is safe. One of: accepted, already_accepted, not_eligible, declined, unknown. Clients must accept other values.",
+  }),
+  subscription: subscriptionSchema.nullable().meta({
+    description: "The subscription as it is after the request.",
   }),
 });

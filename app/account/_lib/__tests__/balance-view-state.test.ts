@@ -14,6 +14,8 @@ const activeSubscription: SubscriptionDto = {
   cancelAtPeriodEnd: false,
   cancelledAt: null,
   price: { amountMinor: 99_000, currencyCode: "RUB" },
+  discount: null,
+  discountOffer: null,
   nextPayment: {
     date: "2026-12-01T09:00:00.000Z",
     amount: { amountMinor: 99_000, currencyCode: "RUB" },

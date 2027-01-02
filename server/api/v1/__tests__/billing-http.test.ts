@@ -87,6 +87,18 @@ vi.mock("@/server/modules/billing/list-transactions", () => ({
 vi.mock("@/server/modules/subscription/get-subscription-summary", () => ({
   getSubscriptionSummary: vi.fn(),
 }));
+vi.mock("@/server/http/read-retention-discount-flag", () => ({
+  readRetentionDiscountFlag: vi.fn().mockResolvedValue(false),
+}));
+vi.mock("@/server/modules/subscription/discount/accept-discount", () => ({
+  acceptDiscount: vi.fn(),
+}));
+vi.mock("@/server/modules/subscription/discount/find-discount", () => ({
+  findDiscountOfUser: vi.fn(),
+}));
+vi.mock("@/server/modules/subscription/discount/get-discount-offer", () => ({
+  getDiscountOffer: vi.fn(),
+}));
 
 const ORIGIN = "https://gipiti.test";
 const PREFIX = "/api/v1";
@@ -124,6 +136,7 @@ const makeSubscriptionSummary = (overrides = {}) => ({
     amountMinor: 99_000,
   },
   cardMask: "Visa ****4242",
+  discount: null,
   ...overrides,
 });
 
@@ -350,6 +363,8 @@ describe("GET /me/subscription", () => {
           amount: { amountMinor: 99_000, currencyCode: "RUB" },
         },
         cardMask: "Visa ****4242",
+        discount: null,
+        discountOffer: null,
       },
     });
     expect(readKeys(body.subscription)).toEqual([
@@ -359,6 +374,8 @@ describe("GET /me/subscription", () => {
       "cardMask",
       "currentPeriodEnd",
       "currentPeriodStart",
+      "discount",
+      "discountOffer",
       "displayName",
       "nextPayment",
       "planCode",
