@@ -2,7 +2,7 @@ import { countFiles, countPages } from "./count-done-steps";
 import type { AnswerStepsMessage } from "./message-keys";
 import type { AnswerStep } from "./types";
 
-/** Up to this many steps, none is folded. */
+/** Up to this many steps, only reads of past chats are folded. */
 export const MAX_UNGROUPED_STEPS = 8;
 
 export type StepGroup = {
@@ -31,6 +31,13 @@ const getFoldKey = (step: AnswerStep): string | null => {
   return step.kind === "tool" ? `tool-${step.toolName}` : step.kind;
 };
 
+const countChats = (steps: readonly AnswerStep[]): number =>
+  new Set(
+    steps.flatMap((step) =>
+      step.kind === "chatRead" ? [step.chatId ?? step.key] : []
+    )
+  ).size;
+
 const getGroupLabel = (steps: AnswerStep[]): AnswerStepsMessage => {
   const [first] = steps;
   const count = steps.length;
@@ -46,6 +53,20 @@ const getGroupLabel = (steps: AnswerStep[]): AnswerStepsMessage => {
         ? { key: "group.sameFile", values: { name: first.fileName, count } }
         : { key: "group.files", values: { count: fileCount } };
     }
+    case "chatSearch":
+      return {
+        key:
+          first.scope === "project"
+            ? "group.projectChatSearches"
+            : "group.chatSearches",
+        values: { count },
+      };
+    case "chatRead": {
+      const chatCount = countChats(steps);
+      return chatCount === 1 && first.title
+        ? { key: "row.chatRead", values: { title: first.title } }
+        : { key: "group.chats", values: { count: chatCount } };
+    }
     case "service":
       return {
         key: "group.service",
@@ -60,10 +81,7 @@ const getGroupLabel = (steps: AnswerStep[]): AnswerStepsMessage => {
 
 /** The chain of the window: single steps and folded runs of equal ones. */
 export const groupSteps = (steps: readonly AnswerStep[]): ChainItem[] => {
-  if (steps.length <= MAX_UNGROUPED_STEPS) {
-    return steps.map((step) => ({ type: "step", step }));
-  }
-
+  const isShort = steps.length <= MAX_UNGROUPED_STEPS;
   const runs: { foldKey: string | null; steps: AnswerStep[] }[] = [];
   // Parallel calls finish in any order. Steps after a running one of their kind
   // are not folded yet: its end would change the group's first step, so its key.
@@ -72,7 +90,9 @@ export const groupSteps = (steps: readonly AnswerStep[]): ChainItem[] => {
     if (step.kind !== runningKind) {
       runningKind = step.status === "active" ? step.kind : null;
     }
-    const foldKey = step.kind === runningKind ? null : getFoldKey(step);
+    const isFoldable =
+      step.kind !== runningKind && (!isShort || step.kind === "chatRead");
+    const foldKey = isFoldable ? getFoldKey(step) : null;
     const lastRun = runs.at(-1);
     if (foldKey !== null && lastRun?.foldKey === foldKey) {
       lastRun.steps.push(step);
