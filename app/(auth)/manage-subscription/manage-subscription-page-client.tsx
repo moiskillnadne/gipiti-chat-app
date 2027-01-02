@@ -71,7 +71,8 @@ function ManageSubscriptionContent({
   const tLegal = useTranslations("legal");
   const tSupport = useTranslations("legal.support");
 
-  const { state, subscribe, reset } = usePayment({
+  const { state, subscribe, recheck, reset } = usePayment({
+    source: "purchase_page",
     successRedirectUrl: "/account",
   });
 
@@ -201,7 +202,11 @@ function ManageSubscriptionContent({
 
       <PaymentLoadingOverlay
         error={state.error}
-        isOpen={state.isLoading}
+        hasRechecked={state.hasRechecked}
+        isChecking={state.isChecking}
+        isOpen={state.isLoading || state.phase === "unconfirmed"}
+        onClose={reset}
+        onRecheck={recheck}
         onRetry={reset}
         status={state.status}
       />

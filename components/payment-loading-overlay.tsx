@@ -1,16 +1,31 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, Info, XCircle } from "lucide-react";
+import Link from "next/link";
+import type { PaymentViewStatus } from "@/app/(auth)/manage-subscription/hooks/payment-reducer";
 import { Loader } from "@/components/elements/loader";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useTranslations } from "@/lib/i18n/translate";
 import type { PaymentStatus } from "@/lib/types";
 
 type PaymentLoadingOverlayProps = {
   isOpen: boolean;
-  status: PaymentStatus | null;
+  status: PaymentViewStatus | null;
   error?: string | null;
   onRetry?: () => void;
+} & UnconfirmedActions;
+
+type UnconfirmedActions = {
+  isChecking: boolean;
+  hasRechecked: boolean;
+  onRecheck: () => void;
+  onClose: () => void;
 };
 
 const statusMessageKeys: Record<PaymentStatus, string> = {
@@ -23,16 +38,76 @@ const statusMessageKeys: Record<PaymentStatus, string> = {
   expired: "expired",
 };
 
+/**
+ * No confirmation yet: the money may be taken. Never says it was not, and has
+ * no «pay again» action. The texts are the top-up's where they fit.
+ */
+function PaymentUnconfirmed({
+  isChecking,
+  hasRechecked,
+  onRecheck,
+  onClose,
+}: UnconfirmedActions) {
+  const t = useTranslations("auth.subscription.balance.topup.unconfirmed");
+  const tSubscription = useTranslations("auth.subscription.unconfirmed");
+
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose();
+        }
+      }}
+      open
+    >
+      <DialogContent className="max-w-sm items-center gap-3 overflow-y-auto p-6 text-center">
+        <Info aria-hidden="true" className="mx-auto size-8 text-ink-2" />
+        <DialogTitle className="font-medium text-lg">{t("title")}</DialogTitle>
+        <DialogDescription>{tSubscription("body")}</DialogDescription>
+        <p className="text-muted-foreground text-sm">{t("advice")}</p>
+        <p className="text-muted-foreground text-sm">
+          {t("supportLead")}{" "}
+          <Link className="underline" href="/legal/support">
+            {t("supportLink")}
+          </Link>
+          .
+        </p>
+        {hasRechecked && !isChecking && (
+          <output className="text-sm">{t("stillPending")}</output>
+        )}
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+          {/* Not `disabled`: that would drop the focus to the body mid-check. */}
+          <Button
+            aria-busy={isChecking}
+            aria-disabled={isChecking}
+            className="aria-disabled:pointer-events-none aria-disabled:opacity-40"
+            onClick={isChecking ? undefined : onRecheck}
+            variant="outline"
+          >
+            {isChecking ? t("checking") : t("recheck")}
+          </Button>
+          <Button onClick={onClose}>{t("close")}</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function PaymentLoadingOverlay({
   isOpen,
   status,
   error,
   onRetry,
+  ...unconfirmedActions
 }: PaymentLoadingOverlayProps) {
   const t = useTranslations("auth.subscription");
 
   if (!isOpen || !status) {
     return null;
+  }
+
+  if (status === "unconfirmed") {
+    return <PaymentUnconfirmed {...unconfirmedActions} />;
   }
 
   const messageKey = statusMessageKeys[status];
