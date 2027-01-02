@@ -8,7 +8,10 @@
 computed from it; never type them into a text. With `null` there is nothing: `/app` is 404.
 
 Who sees it: the flag `isAppPageEnabled` (a listed user, then everyone). The sitemap, the Markdown view and
-`/config` ask for no user, so they follow only once it is on for everyone. The footers do not link to `/app`.
+`/config` ask for no user, so they follow only once it is on for everyone.
+
+The footers of both versions of the public site link to `/app` («Приложение»). The link has no flag, because
+those pages are cached: it may be live only while `/app` is open to everyone.
 
 **Publish**
 1. Build the app; the folder holds `release.json` (`{version, code, channel, files: [{name, abi, bytes,
@@ -33,6 +36,9 @@ and run it again.
   404, `/config` goes back to the `APP_ANDROID_*` variables.
 - For good: `PUBLISHED_RELEASE = null` or the previous release. A phone that installed the file keeps it.
 - The switch without a deploy: turn the flag off.
+- The footers keep the link. While the download is paused it leads to the page that says so. With `null` or
+  the flag off it leads to the 404 page: if that is for longer than a moment, remove the link from both footers
+  in one PR and note the date in `docs/experiments/landing-v2.md`.
 
 **Stopping old versions.** `/config` takes `updateUrl` from the release, the 426 answer does not: it reads the
 variable. So set `APP_ANDROID_UPDATE_URL=https://gipiti.ru/app?from=app` **before** anybody raises

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  appPageLink,
   buildFooterProductLinks,
   buildLandingNavLinks,
   landingCatalogSectionLinks,
@@ -47,5 +48,22 @@ describe("developers links", () => {
     const footerHrefs = buildFooterProductLinks(true).map((link) => link.href);
 
     expect(footerHrefs).toContain("/developers");
+  });
+});
+
+describe("the link to the app's page", () => {
+  it("is last in the footer's column, with and without the developers section", () => {
+    for (const isDevelopersSectionEnabled of [true, false]) {
+      const links = buildFooterProductLinks(isDevelopersSectionEnabled);
+
+      expect(links.at(-1)).toEqual(appPageLink);
+      expect(links.filter((link) => link.href === "/app")).toHaveLength(1);
+    }
+  });
+
+  it("is in no menu", () => {
+    const hrefs = buildLandingNavLinks(true).map((link) => link.href);
+
+    expect(hrefs).not.toContain(appPageLink.href);
   });
 });
