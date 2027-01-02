@@ -27,6 +27,7 @@ import { clientLog } from "@/lib/client-logger";
 import {
   clearPaymentMarker,
   holdPayment,
+  isHeldMarkerValue,
   isPaymentMarkerKey,
   markPaymentStarted,
   type PaywallPaymentKind,
@@ -79,6 +80,20 @@ const toSubscriptionSuccess = (
     null,
 });
 
+/** A payment this window did not follow, as its status says it was paid. */
+const toStoredSuccess = (
+  kind: PaywallPaymentKind,
+  status: PaymentIntentStatusDto
+): PaywallSuccess =>
+  kind === "subscription"
+    ? toSubscriptionSuccess(status)
+    : {
+        kind,
+        amountMinor: status.amount.amountMinor,
+        balanceMinor: status.balance?.total.amountMinor ?? null,
+        nextChargeAt: null,
+      };
+
 const readStoredUnconfirmed = (userId: string): StoredUnconfirmed | null => {
   const marker = readPaymentMarker(userId);
 
@@ -127,10 +142,17 @@ export const usePaywallPayments = ({
   const phaseRef = useRef<PaymentPhase>("idle");
   /** The top-up the widget reported: its success screen carries no id. */
   const reportedTopupRef = useRef<string | undefined>(undefined);
+  /**
+   * A hold another tab has let go of, while this one does not know how its
+   * payment ended: it still counts as held.
+   */
+  const releasedRef = useRef<StoredUnconfirmed | null>(null);
+  const isOpenRef = useRef(isOpen);
+  isOpenRef.current = isOpen;
 
   /** The marker as it is now: this tab's or another's payment may be held. */
   const readStored = useStableCallback((): StoredUnconfirmed | null => {
-    const fresh = readStoredUnconfirmed(userId);
+    const fresh = readStoredUnconfirmed(userId) ?? releasedRef.current;
     setStored((current) =>
       current && current.intentId === fresh?.intentId ? current : fresh
     );
@@ -143,17 +165,6 @@ export const usePaywallPayments = ({
       readStored();
     }
   }, [isOpen, readStored]);
-
-  useEffect(() => {
-    const handleStorage = (event: StorageEvent): void => {
-      if (isPaymentMarkerKey(userId, event.key)) {
-        readStored();
-      }
-    };
-    window.addEventListener("storage", handleStorage);
-
-    return () => window.removeEventListener("storage", handleStorage);
-  }, [userId, readStored]);
 
   /** A payment is over for good: its hold goes. */
   const settle = (intentId: string | undefined): void => {
@@ -228,6 +239,89 @@ export const usePaywallPayments = ({
       onPaid();
     },
   });
+
+  /**
+   * A reported payment overtakes a declined attempt: that decline is never
+   * shown again, as it would invite a second payment.
+   */
+  const dropDecline = useStableCallback((): void => {
+    const isSubscriptionDeclined = payment.state.phase === "declined";
+    const isTopupDeclined = flow.stage.name === "declined";
+    if (!(isSubscriptionDeclined || isTopupDeclined)) {
+      return;
+    }
+    if (isSubscriptionDeclined) {
+      payment.reset();
+    }
+    if (isTopupDeclined) {
+      flow.retry();
+    }
+    setLevel("offer");
+  });
+
+  /** Asks how the payment of a released hold ended. */
+  const askReleased = useStableCallback(
+    async (released: StoredUnconfirmed): Promise<void> => {
+      releasedRef.current = released;
+      setStored({ ...released, isChecking: true });
+      try {
+        const status = await fetchPaymentIntentStatus(released.intentId);
+        if (status.status === "succeeded") {
+          // A shut window only has the account's data to read again.
+          if (isOpenRef.current) {
+            trackPaymentSucceeded(released.kind, status, "paywall");
+            setSuccess(toStoredSuccess(released.kind, status));
+          }
+          onPaid();
+        }
+        releasedRef.current = null;
+        setStored(readStoredUnconfirmed(userId));
+      } catch (error) {
+        clientLog.info("[Paywall] Could not check the payment", {
+          message: error instanceof Error ? error.name : "unknown",
+        });
+        setStored({ ...released, isChecking: false, hasRechecked: true });
+      }
+    }
+  );
+
+  const handleStorage = useStableCallback((event: StorageEvent): void => {
+    if (!isPaymentMarkerKey(userId, event.key)) {
+      return;
+    }
+    // From the event itself: a tab in the background may get it after the
+    // hold is already over.
+    if (isHeldMarkerValue(event.newValue)) {
+      dropDecline();
+    }
+    // A hold shown from the marker alone: this tab's own flows follow theirs.
+    const isFollowedHere =
+      payment.state.phase === "unconfirmed" ||
+      payment.state.phase === "waiting" ||
+      flow.stage.name !== "amount";
+    const held = readStoredUnconfirmed(userId);
+    if (stored && !isFollowedHere && held?.intentId !== stored.intentId) {
+      askReleased(stored);
+      return;
+    }
+    readStored();
+  });
+
+  useEffect(() => {
+    window.addEventListener("storage", handleStorage);
+
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [handleStorage]);
+
+  // A decline that comes while a payment is already held.
+  const isDeclineOvertaken =
+    stored !== null &&
+    (payment.state.phase === "declined" || flow.stage.name === "declined");
+  useEffect(() => {
+    if (isDeclineOvertaken) {
+      dropDecline();
+    }
+  }, [isDeclineOvertaken, dropDecline]);
 
   const view = derivePaywallView({
     level,
@@ -338,16 +432,7 @@ export const usePaywallPayments = ({
       const status = await fetchPaymentIntentStatus(stored.intentId);
       if (status.status === "succeeded") {
         trackPaymentSucceeded(stored.kind, status, "paywall");
-        setSuccess(
-          stored.kind === "subscription"
-            ? toSubscriptionSuccess(status)
-            : {
-                kind: "topup",
-                amountMinor: status.amount.amountMinor,
-                balanceMinor: status.balance?.total.amountMinor ?? null,
-                nextChargeAt: null,
-              }
-        );
+        setSuccess(toStoredSuccess(stored.kind, status));
         settle(stored.intentId);
         clearStoredPaymentOf(stored.intentId);
         clearStoredTopupOf(stored.intentId);
@@ -367,6 +452,8 @@ export const usePaywallPayments = ({
       await payment.recheck();
     } else if (flow.stage.name === "unconfirmed") {
       await flow.recheck();
+    } else if (stored && releasedRef.current?.intentId === stored.intentId) {
+      await askReleased(stored);
     } else {
       await recheckStored();
     }

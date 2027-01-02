@@ -115,6 +115,10 @@ export const clearPaymentMarker = (
   }
 };
 
+/** Whether a stored value, as a `storage` event carries it, holds a payment. */
+export const isHeldMarkerValue = (raw: string | null): boolean =>
+  raw !== null && Boolean(parseMarker(raw)?.intentId);
+
 /** Another tab may write the marker: tells when it did. */
 export const isPaymentMarkerKey = (
   userId: string,

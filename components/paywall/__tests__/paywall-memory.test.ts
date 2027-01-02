@@ -3,6 +3,7 @@ import { createPaywallMemoryStore } from "../paywall-memory";
 import {
   clearPaymentMarker,
   holdPayment,
+  isHeldMarkerValue,
   markPaymentStarted,
   PAYMENT_MARKER_LIFETIME_MS,
   readPaymentMarker,
@@ -131,5 +132,21 @@ describe("the marker of a payment", () => {
     markPaymentStarted("first", "topup", now);
 
     expect(readPaymentMarker("first", now)).toBeNull();
+  });
+});
+
+describe("a marker value from another tab", () => {
+  it("is held once it names the reported intent", () => {
+    const marker = { kind: "topup", expiresAt: 1, intentId: "reported" };
+
+    expect(isHeldMarkerValue(JSON.stringify(marker))).toBe(true);
+  });
+
+  it("holds nothing when it only says a checkout began, is gone or broken", () => {
+    const started = { kind: "topup", expiresAt: 1 };
+
+    expect(isHeldMarkerValue(JSON.stringify(started))).toBe(false);
+    expect(isHeldMarkerValue(null)).toBe(false);
+    expect(isHeldMarkerValue("{")).toBe(false);
   });
 });

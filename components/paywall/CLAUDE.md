@@ -29,6 +29,11 @@ see it): `server/modules/paywall/CLAUDE.md`. Plan:
 - `paywall-payment-marker.ts` is one record per account, shared by the tabs. It holds the intent
   from the moment the widget reports the payment (not from its opening: a widget closed without
   paying blocks nothing) until someone sees that intent succeed, or 45 minutes pass.
+- When a hold shown from the marker goes, the tab asks about that intent once: paid shows the
+  success (only the data is read again if the window is shut), not paid the offer, no answer
+  keeps «not confirmed». Never straight back to a pay button.
+- A tab whose own attempt was declined drops that decline for good once it learns of a held
+  payment (`dropDecline`): it must not come back, with its «try again», when that one succeeds.
 - While it is held, the window shows «not confirmed» for both kinds of payment. `subscribe` and
   `submitTopup` read it again before making an intent.
 - `useTopupFlow` does not say that the widget reported: `isTopupReported` reads it from
