@@ -459,8 +459,9 @@ test("nothing switches levels while a payment is being created", async ({
   page,
 }) => {
   await openByRefusal(page);
-  // The answer never comes.
-  await page.route(`**${INTENTS_PATH}`, () => {});
+  await page.route(`**${INTENTS_PATH}`, () => {
+    // Left unanswered: the payment stays «being created».
+  });
   const topup = paywall(page).getByRole("button", { name: TOPUP_BUTTON });
 
   await paywall(page).getByRole("button", { name: SUBSCRIBE_BUTTON }).click();
