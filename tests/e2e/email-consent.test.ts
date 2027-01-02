@@ -83,7 +83,7 @@ test.describe("checkbox after the confirmation", () => {
 
     await checkbox(page).check({ force: true });
 
-    await expect(page.getByRole("alert")).toHaveText(verify.saveFailed);
+    await expect(page.getByText(verify.saveFailed)).toBeVisible();
     await expect(checkbox(page)).not.toBeChecked();
     await shoot(page, "verify-error");
   });

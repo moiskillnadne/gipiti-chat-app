@@ -80,6 +80,10 @@ export function VerifyEmailClient({
   const lastResendStatus =
     useRef<ResendVerificationActionState["status"]>("idle");
 
+  // `update` changes with every session it reads, and it is a dependency of the
+  // effect below: without this the screen would ask for the session every second.
+  const isSessionRefreshed = useRef(false);
+
   // Reported on its own effect: the one below re-runs when `t` or `update`
   // change, and the ref keeps a repeat run from reporting a result twice.
   const lastTrackedVerifyState = useRef<VerifyEmailActionState | null>(null);
@@ -138,6 +142,10 @@ export function VerifyEmailClient({
         // Best-effort JWT refresh so the dashboard sees the verified state.
         // The empty payload makes it a POST, which is what tells the server
         // to re-read the claims from the database; it carries no claims.
+        if (isSessionRefreshed.current) {
+          return;
+        }
+        isSessionRefreshed.current = true;
         update({}).catch(() => {
           // Ignored — the next navigation re-reads the session from the cookie.
         });

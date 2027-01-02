@@ -212,7 +212,9 @@ test.describe("?model= of a letter's link", () => {
     );
 
     await expect(page.getByTestId(INPUT_TEST_ID)).toHaveValue(PROMPT);
-    await expect(page.getByTestId(TRIGGER_TEST_ID)).toHaveText(initial);
+    await expect(page.getByTestId(TRIGGER_TEST_ID)).toHaveText(initial, {
+      useInnerText: true,
+    });
   });
 
   test("keeps the text and the model through the sign-in", async ({ page }) => {
