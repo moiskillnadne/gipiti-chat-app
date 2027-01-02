@@ -165,6 +165,7 @@ The home page has its own steps (`landing-v2/*.module.css`): h1 `clamp(35px,4.7v
 | Confirmation | `account/_components/confirm-dialog.tsx` | stays open while it works and if it fails |
 | Popover, dropdown | `composer/popover-class-name.ts`, `menu-row.tsx`; `ui/dropdown-menu.tsx` as in `projects/list/row-actions.tsx` | dropdown items are 44 px |
 | Switch | `ui/switch-track.tsx`; `memory/memory-switch-row.tsx` | the whole row or a 44 px button is the switch. See D5 |
+| Tick with an explanation | new kind, for a consent | the whole frame is the `<label>` of a checkbox, at least 44 high, `rule`, radius 16, 14 × 16 inside; box 24, radius 7: empty with a 1.5 `ink-3` border, chosen `ink` with a `citrus` tick; label 16, explanation 13 `ink-3`; never chosen by default |
 | Segments, answers to choose | `ui/sliding-segments.tsx`, `spending/_components/source-filter.tsx`; `questions/question-option.tsx` | |
 | Notice | `account/_components/home-notice.tsx`, `past-due-block.tsx` | warn, neutral; danger with a button |
 | Toast | `components/toast.tsx`; `memory/undo-toast.tsx` for «Вернуть» | the first at the top, the second at the bottom |
@@ -289,3 +290,26 @@ changed by the decision: bring one in line when you redraw it, not in passing.
   (decided 2026-12-30): the model speaks of its own steps as «я» («Ищу», «Уточняю», «Искал»), in the line and the window
   of thoughts and steps. Found today:
   «Проверяю…» in integrations and the chat.
+
+## 10. Письма (`server/modules/email/layout/`)
+
+HTML letters, one layout for a phone and a computer. Tables `role="presentation"`, inline styles only: no `<style>`,
+media queries, web fonts, SVG, forms or scripts. Width up to 600, padding 24 top, 16 sides, 28 bottom; light colour
+scheme. The system font stack, not Rubik. The preheader is the first thing in `<body>`, hidden and padded so that the
+letter's text (or a code) does not show in the list of letters. Every letter has a text version with the same words and
+full links. Every value is escaped.
+
+Colours: paper `#fafaf9` (page, text on the button), card `#ffffff`, ink `#14161a`, introduction `#3d4147`, small text
+`#696d74`, line `#e3e2dd`, quiet `#f1f0ec` (tip number, request of a model card). No yellow.
+
+| Block | Look |
+| --- | --- |
+| Header | logo on a white circle 44, 10 px, «GIPITI» 18/24 500 |
+| Heading, introduction | 30/36 300; 16/24 `#3d4147` |
+| Group title, note | 14/20 and 13/19 `#696d74` |
+| Card, row | radius 16, 1 px line; row 16/21 with 13/18 under it, «›» when it leads somewhere |
+| Button | one per letter, full width, ink, radius 12, 48 high |
+| Sum, code | 56/60 300 with kopecks 28; 42/50 300, split in threes by a no-break space |
+| Footer | 13/20 `#696d74`: why the letter came, unsubscribe where it applies, the legal line |
+
+Anything tapped is at least 44 high. Pictures are JPEG or PNG at full addresses; a changed one gets a new name.

@@ -106,6 +106,7 @@ change lives elsewhere (a screen, a route, a hook).
 | Agent discovery, markdown views | `lib/agent-discovery/CLAUDE.md` |
 | Cron jobs | `app/api/cron/CLAUDE.md` |
 | Alerts to the owner (money and cron failures) | `server/modules/alerts/CLAUDE.md`, `docs/ops/alerts.md` |
+| Letters | `server/modules/email/CLAUDE.md` |
 | Moving files, what moved, legacy routes | `docs/moving-files.md` |
 
 Recipes for adding a model, a tool, or changing the DB schema: `repo-recipes` skill (`.claude/skills/repo-recipes/SKILL.md`).
