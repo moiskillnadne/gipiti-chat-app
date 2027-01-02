@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/app/(auth)/_components/external/__tests__/hook-harness";
+import { checkStatusWithDeadline } from "../check-status-with-deadline";
 import {
   getStoredTopup,
   muteStoredTopupOf,
@@ -7,6 +8,9 @@ import {
 } from "../top-up-recovery";
 import { resolveTopupRetry, useUnpaidTopup } from "../use-unpaid-topup";
 
+vi.mock("@/app/account/_components/check-status-with-deadline", () => ({
+  checkStatusWithDeadline: vi.fn(),
+}));
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   ...(
@@ -24,16 +28,28 @@ const NOW = new Date("2030-01-01T12:10:00.000Z");
 
 let view: EventTarget;
 
-const renderCard = () =>
-  renderHook(() =>
+const renderCard = (isDialogOpenRef = { current: false }) => {
+  const onPaid = vi.fn();
+  const onPay = vi.fn();
+  const rendered = renderHook(() =>
     useUnpaidTopup({
       buttonRef: { current: null },
       regionRef: { current: null },
-      isDialogOpenRef: { current: false },
-      onPaid: vi.fn(),
-      onPay: vi.fn(),
+      isDialogOpenRef,
+      onPaid,
+      onPay,
     })
   );
+
+  return { ...rendered, onPaid, onPay };
+};
+
+const answerSucceeded = (during?: () => void): void => {
+  vi.mocked(checkStatusWithDeadline).mockImplementation(() => {
+    during?.();
+    return Promise.resolve({ kind: "succeeded", balanceTotalMinor: 75_000 });
+  });
+};
 
 describe("the unconfirmed top-up card", () => {
   beforeEach(() => {
@@ -89,7 +105,41 @@ describe("the unconfirmed top-up card", () => {
       kind: "paid",
       recovered: { amountMajor: 500, balanceTotalMinor: 75_000 },
     });
+    // Kept until the success is shown.
+    expect(getStoredTopup()).toEqual(ENTRY);
+  });
+
+  it("takes the entry as it shows the success", async () => {
+    answerSucceeded();
+    const { result, onPaid } = renderCard();
+
+    await result.current.retry(UNPAID);
+
+    expect(onPaid).toHaveBeenCalledOnce();
     expect(getStoredTopup()).toBeNull();
+  });
+
+  it("keeps the entry of a success answered with the dialog already open", async () => {
+    const isDialogOpenRef = { current: false };
+    answerSucceeded(() => {
+      isDialogOpenRef.current = true;
+    });
+    const { result, onPaid } = renderCard(isDialogOpenRef);
+
+    await result.current.retry(UNPAID);
+
+    expect(onPaid).not.toHaveBeenCalled();
+    expect(getStoredTopup()).toEqual(ENTRY);
+  });
+
+  it("shows no success already taken elsewhere", async () => {
+    answerSucceeded(() => localStorage.removeItem("topup_intent_id"));
+    const { result, onPaid, onPay } = renderCard();
+
+    await result.current.retry(UNPAID);
+
+    expect(onPaid).not.toHaveBeenCalled();
+    expect(onPay).not.toHaveBeenCalled();
   });
 
   it.each(["timeout", "unreachable"] as const)(

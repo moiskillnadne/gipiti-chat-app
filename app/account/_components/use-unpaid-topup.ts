@@ -7,12 +7,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { checkStatusWithDeadline } from "./check-status-with-deadline";
 import type {
   RecoveredTopup,
   UnconfirmedTopup,
 } from "./run-topup-recovery-check";
-import { checkStatusOnce, type PollResult } from "./top-up-poll-outcome";
-import { clearStoredTopupOf, isTopupToRemind } from "./top-up-recovery";
+import type { PollResult } from "./top-up-poll-outcome";
+import { claimStoredTopup, isTopupToRemind } from "./top-up-recovery";
 
 export type TopupRetryOutcome =
   /** Credited already: show that instead of a way to pay. */
@@ -33,8 +34,7 @@ export const resolveTopupRetry = async ({
 }): Promise<TopupRetryOutcome> => {
   const result = await checkStatus(unpaid.intentId);
   if (result.kind === "succeeded") {
-    clearStoredTopupOf(unpaid.intentId);
-
+    // The entry is kept until the success is shown.
     return {
       kind: "paid",
       recovered: {
@@ -111,7 +111,7 @@ export const useUnpaidTopup = ({
     const removal = removalRef.current;
     const outcome = await resolveTopupRetry({
       unpaid,
-      checkStatus: (id) => checkStatusOnce(id, "account"),
+      checkStatus: (id) => checkStatusWithDeadline(id, "account"),
       now: () => new Date(),
     });
     isCheckingRef.current = false;
@@ -121,6 +121,11 @@ export const useUnpaidTopup = ({
       return;
     }
     if (outcome.kind === "paid") {
+      // Shown or replaced elsewhere meanwhile.
+      if (!claimStoredTopup(unpaid.intentId)) {
+        withdraw();
+        return;
+      }
       remove();
       onPaid(outcome.recovered);
       return;

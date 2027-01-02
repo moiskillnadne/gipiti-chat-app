@@ -23,8 +23,9 @@ type TopUpButtonProps = {
 };
 
 /**
- * Entry point for one-time top-ups; a top-up needs no subscription. Above the
- * button stands the reminder of a payment left unconfirmed.
+ * Entry point for one-time top-ups; a top-up needs no subscription. Under the
+ * button stands the reminder of a payment left unconfirmed: it arrives late, so
+ * it must not move the button.
  */
 export function TopUpButton({
   minAmountMajor,
@@ -92,6 +93,20 @@ export function TopUpButton({
 
   return (
     <>
+      <button
+        // Without it the icon's title is read as part of a custom label.
+        aria-label={label}
+        className={className}
+        onClick={() => {
+          card.remove();
+          openDialog(null);
+        }}
+        ref={buttonRef}
+        type="button"
+      >
+        <PlusIcon />
+        {label}
+      </button>
       {/* Mounted before the card, so that its arrival is announced. */}
       <div
         aria-live="polite"
@@ -107,20 +122,6 @@ export function TopUpButton({
           />
         )}
       </div>
-      <button
-        // Without it the icon's title is read as part of a custom label.
-        aria-label={label}
-        className={className}
-        onClick={() => {
-          card.remove();
-          openDialog(null);
-        }}
-        ref={buttonRef}
-        type="button"
-      >
-        <PlusIcon />
-        {label}
-      </button>
       <TopUpDialog
         hasAlternativePaymentMethods={hasAlternativePaymentMethods}
         hasFirstPaymentBonus={hasFirstPaymentBonus}

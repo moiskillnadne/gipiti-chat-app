@@ -4,12 +4,12 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { PAYMENT_POLL_INTERVAL_MS } from "@/client/shared/api/payment-intent";
 import type { CheckoutSource } from "@/core/analytics/events";
 import { clientLog } from "@/lib/client-logger";
+import { checkStatusWithDeadline } from "./check-status-with-deadline";
 import {
   type RecoveredTopup,
   runTopupRecoveryCheck,
   type UnconfirmedTopup,
 } from "./run-topup-recovery-check";
-import { checkStatusOnce } from "./top-up-poll-outcome";
 
 /** On mount the payment is asked about this many times, about 10 s in total. */
 export const MOUNT_CHECK_ATTEMPTS = 5;
@@ -94,7 +94,7 @@ export const useTopupRecovery = ({
         signal: controller.signal,
         isDialogOpen: () => isDialogOpenRef.current,
         checkStatus: (intentId, signal) =>
-          checkStatusOnce(intentId, source, signal),
+          checkStatusWithDeadline(intentId, source, signal),
         wait: waitForPoll,
         now: () => new Date(),
         onRecovered: (recovered) => onRecoveredRef.current(recovered),

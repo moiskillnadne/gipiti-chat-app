@@ -89,13 +89,33 @@ describe("createTopupWidgetMute", () => {
     expect(isTopupMuted(INTENT_ID)).toBe(false);
   });
 
-  it("mutes nothing on a decline, nor on the completion after it", () => {
+  it("mutes a decline, also once the widget is closed", () => {
     const mute = createTopupWidgetMute(INTENT_ID);
 
     mute.onFail("Insufficient funds");
     mute.onComplete(false);
 
+    expect(isTopupMuted(INTENT_ID)).toBe(true);
+  });
+
+  it("lifts the mute of a decline when the page is left much later", () => {
+    createTopupWidgetMute(INTENT_ID).onFail("Insufficient funds");
+    vi.advanceTimersByTime(PROVISIONAL_MUTE_WINDOW_MS * 30);
+
+    hidePage();
+
     expect(isTopupMuted(INTENT_ID)).toBe(false);
+  });
+
+  it("stops watching a decline a moment after the widget is closed", () => {
+    const mute = createTopupWidgetMute(INTENT_ID);
+    mute.onFail("Insufficient funds");
+
+    mute.onComplete(false);
+    vi.advanceTimersByTime(PROVISIONAL_MUTE_WINDOW_MS);
+    hidePage();
+
+    expect(isTopupMuted(INTENT_ID)).toBe(true);
   });
 
   it.each(["onSuccess", "onComplete"] as const)(

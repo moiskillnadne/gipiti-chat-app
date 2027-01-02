@@ -138,6 +138,20 @@ export const clearStoredTopupOf = (intentId: string): void => {
   }
 };
 
+/**
+ * Takes the stored payment to report its success: clears the entry and answers
+ * true only if it still is `intentId`'s, so that one success is shown once.
+ * Call it in the same synchronous step that shows the success.
+ */
+export const claimStoredTopup = (intentId: string): boolean => {
+  if (readItem(INTENT_ID_KEY) !== intentId) {
+    return false;
+  }
+  removeAll();
+
+  return true;
+};
+
 const writeQuiet = (key: string, intentId: string): void => {
   if (readItem(INTENT_ID_KEY) !== intentId) {
     return;

@@ -299,4 +299,16 @@ describe("runTopupRecoveryCheck", () => {
     expect(onNothingToRemind).toHaveBeenCalledOnce();
     expect(getStoredTopup()).toEqual(newer);
   });
+
+  it("reports no success once the entry was taken elsewhere", async () => {
+    const { checkStatus, onRecovered, run } = setup([]);
+    checkStatus.mockImplementationOnce(() => {
+      localStorage.removeItem("topup_intent_id");
+      return Promise.resolve(SUCCEEDED);
+    });
+
+    await run();
+
+    expect(onRecovered).not.toHaveBeenCalled();
+  });
 });

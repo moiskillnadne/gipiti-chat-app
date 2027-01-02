@@ -1,7 +1,7 @@
 import type { PollResult } from "./top-up-poll-outcome";
 import {
+  claimStoredTopup,
   clearStoredTopup,
-  clearStoredTopupOf,
   decideTopupRecovery,
   getStoredTopup,
   isTopupToRemind,
@@ -43,9 +43,9 @@ export type TopupRecoveryCheckDeps = {
  * was discarded, muted or replaced. A server that was never reached reports
  * neither. While the dialog is open it follows its own payment: nothing is
  * checked, and an answer that arrives after it opened is dropped with the entry
- * kept (the next check, when the dialog closes, picks it up). The entry is
- * cleared in the same synchronous step that reports the success, so a payment
- * is recovered at most once.
+ * kept (the next check, when the dialog closes, picks it up). A success is
+ * reported only while the entry is still that payment, and clears it in the same
+ * synchronous step, so a payment is recovered at most once.
  */
 export const runTopupRecoveryCheck = async ({
   attempts,
@@ -88,7 +88,11 @@ export const runTopupRecoveryCheck = async ({
       return;
     }
     if (result.kind === "succeeded") {
-      clearStoredTopupOf(entry.intentId);
+      // Shown or replaced elsewhere meanwhile: nothing to report.
+      if (!claimStoredTopup(entry.intentId)) {
+        onNothingToRemind?.();
+        return;
+      }
       onRecovered({
         amountMajor: entry.amountMajor,
         balanceTotalMinor: result.balanceTotalMinor,
