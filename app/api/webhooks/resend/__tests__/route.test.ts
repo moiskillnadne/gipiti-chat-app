@@ -1,13 +1,19 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { emailClientState, verifyMock, receivingGetMock, forwardEmailMock } =
-  vi.hoisted(() => ({
-    emailClientState: { webhookSecret: undefined as string | undefined },
-    verifyMock: vi.fn(),
-    receivingGetMock: vi.fn(),
-    forwardEmailMock: vi.fn(),
-  }));
+const {
+  emailClientState,
+  verifyMock,
+  receivingGetMock,
+  forwardEmailMock,
+  deliveryEventMock,
+} = vi.hoisted(() => ({
+  emailClientState: { webhookSecret: undefined as string | undefined },
+  verifyMock: vi.fn(),
+  receivingGetMock: vi.fn(),
+  forwardEmailMock: vi.fn(),
+  deliveryEventMock: vi.fn(),
+}));
 
 vi.mock("@/server/integrations/resend/client", () => ({
   emailConfig: { from: "noreply@mail.example.test" },
@@ -18,6 +24,9 @@ vi.mock("@/server/integrations/resend/client", () => ({
   get resendWebhookSecret() {
     return emailClientState.webhookSecret;
   },
+}));
+vi.mock("@/server/modules/lifecycle-emails/handle-delivery-event", () => ({
+  handleDeliveryEvent: deliveryEventMock,
 }));
 vi.mock("@/server/modules/email/forward-email", () => ({
   forwardEmail: forwardEmailMock,
@@ -68,6 +77,7 @@ describe("POST /api/webhooks/resend", () => {
       error: null,
     });
     forwardEmailMock.mockReset().mockResolvedValue({ success: true });
+    deliveryEventMock.mockReset().mockResolvedValue(undefined);
   });
 
   it("rejects every request when the webhook secret is not configured", async () => {
@@ -132,6 +142,27 @@ describe("POST /api/webhooks/resend", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ received: true });
     expect(receivingGetMock).not.toHaveBeenCalled();
+    expect(forwardEmailMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["is written", undefined, 200],
+    ["fails to be written", new Error("write failed"), 500],
+  ])("answers a delivery event that %s", async (_case, failure, status) => {
+    // Arrange
+    verifyMock.mockReturnValue({ type: "email.complained", data: {} });
+    if (failure) {
+      deliveryEventMock.mockRejectedValue(failure);
+    }
+
+    // Act
+    const response = await POST(webhookRequest(SVIX_HEADERS));
+
+    // Assert
+    expect(response.status).toBe(status);
+    expect(deliveryEventMock).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "email.complained" })
+    );
     expect(forwardEmailMock).not.toHaveBeenCalled();
   });
 });
