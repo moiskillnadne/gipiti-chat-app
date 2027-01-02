@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { postRequestBodySchema } from "@/app/(chat)/api/chat/schema";
+import { partSchema } from "@/app/(chat)/api/chat/schema";
 import {
   CHAT_ATTACHMENT_MEDIA_TYPES,
   toConfigDto,
@@ -56,8 +56,7 @@ describe("toConfigDto", () => {
   });
 
   it("lists the media types the turn's file part accepts, all of them", () => {
-    const filePart =
-      postRequestBodySchema.shape.message.shape.parts.element.options[1];
+    const filePart = partSchema.options[1];
 
     expect([...CHAT_ATTACHMENT_MEDIA_TYPES].sort()).toEqual(
       [...filePart.shape.mediaType.options].sort()

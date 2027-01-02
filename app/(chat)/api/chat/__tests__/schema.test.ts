@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { chatModelIds } from "@/lib/ai/models";
-import { postRequestBodySchema } from "../schema";
+import { MAX_MESSAGE_PARTS, postRequestBodySchema } from "../schema";
 
 const CHAT_ID = "3f0b2c1e-6f0a-4d53-9f0e-1c2d3e4f5a6b";
 const MESSAGE_ID = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
@@ -62,5 +62,40 @@ describe("postRequestBodySchema file part url", () => {
     const result = postRequestBodySchema.safeParse(bodyWithFileUrl(url));
 
     expect(result.success).toBe(false);
+  });
+});
+
+const bodyWithParts = (parts: unknown[]): unknown => ({
+  id: CHAT_ID,
+  message: { id: MESSAGE_ID, role: "user", parts },
+  selectedChatModel: chatModelIds[0],
+});
+
+describe("postRequestBodySchema parts length", () => {
+  it("accepts a message with as many parts as the limit", () => {
+    const parts = Array.from({ length: MAX_MESSAGE_PARTS }, () => ({
+      type: "text",
+      text: "a",
+    }));
+
+    const result = postRequestBodySchema.safeParse(bodyWithParts(parts));
+
+    expect(result.data?.message.parts).toHaveLength(MAX_MESSAGE_PARTS);
+  });
+
+  it("refuses a longer list without reading its elements", () => {
+    const parts = Array.from({ length: MAX_MESSAGE_PARTS + 1 }, () => 0);
+
+    const result = postRequestBodySchema.safeParse(bodyWithParts(parts));
+
+    expect(result.error?.issues).toMatchObject([
+      { code: "too_big", path: ["message", "parts"] },
+    ]);
+  });
+
+  it("still names the bad element of a list within the limit", () => {
+    const result = postRequestBodySchema.safeParse(bodyWithParts([0]));
+
+    expect(result.error?.issues[0].path).toEqual(["message", "parts", 0]);
   });
 });

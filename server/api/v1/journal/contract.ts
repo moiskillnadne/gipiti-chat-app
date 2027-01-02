@@ -4,11 +4,20 @@ import { z } from "zod/v4";
 import { callerAccess } from "@/server/api/_kit/caller-access";
 import { forbiddenError } from "@/server/api/_kit/common-errors";
 
+const MAX_EVENTS = 20;
+
+// A longer list is refused without its elements being read.
+const eventListSchema = z.preprocess(
+  (events) =>
+    Array.isArray(events) && events.length > MAX_EVENTS ? null : events,
+  z.array(z.record(z.string(), z.unknown())).max(MAX_EVENTS)
+);
+
 // The events are checked one by one against the catalogue by the module, so
 // that one bad event (an old tab, a newer client) never refuses the batch.
 const journalInputSchema = z.object({
   sentAt: z.number().describe("The client's clock, in epoch milliseconds."),
-  events: z.array(z.record(z.string(), z.unknown())).max(20),
+  events: eventListSchema,
 });
 
 export const journalContract = {
