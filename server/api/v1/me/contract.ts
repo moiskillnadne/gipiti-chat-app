@@ -8,6 +8,7 @@ import { meBillingContract } from "@/server/api/v1/me/billing/contract";
 import { meDeletionContract } from "@/server/api/v1/me/deletion/contract";
 import { meFavoritePromptsContract } from "@/server/api/v1/me/favorite-prompts/contract";
 import { meIntegrationsContract } from "@/server/api/v1/me/integrations/contract";
+import { mePaywallContract } from "@/server/api/v1/me/paywall/contract";
 import { meQuizzesContract } from "@/server/api/v1/me/quizzes/contract";
 import { meReferralContract } from "@/server/api/v1/me/referral/contract";
 import { meSignInMethodsContract } from "@/server/api/v1/me/sign-in-methods/contract";
@@ -32,6 +33,7 @@ export const meContract = {
   apiKeys: meApiKeysContract,
   integrations: meIntegrationsContract,
   referral: meReferralContract,
+  paywall: mePaywallContract,
   signInMethods: meSignInMethodsContract,
   deletion: meDeletionContract,
 };
