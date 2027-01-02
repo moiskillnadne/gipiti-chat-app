@@ -43,7 +43,17 @@ const filePartSchema = z.object({
   }),
 });
 
-const partSchema = z.union([textPartSchema, filePartSchema]);
+export const partSchema = z.union([textPartSchema, filePartSchema]);
+
+/** Far above what anyone attaches to one message. */
+export const MAX_MESSAGE_PARTS = 500;
+
+// The length is checked first, so that a longer list is refused without its
+// elements being read.
+const partsSchema = z
+  .array(z.unknown())
+  .max(MAX_MESSAGE_PARTS)
+  .pipe(z.array(partSchema));
 
 const chatModelIdSchema = z.enum(chatModelIds as [string, ...string[]]);
 
@@ -83,7 +93,7 @@ export const postRequestBodySchema = z.object({
   message: z.object({
     id: z.string().uuid(),
     role: z.enum(["user"]),
-    parts: z.array(partSchema),
+    parts: partsSchema,
   }),
   selectedChatModel: chatModelIdSchema,
   thinkingSetting: thinkingSettingSchema.optional(),

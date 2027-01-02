@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createHandler } from "@/server/api/_kit/create-handler";
+import { journalContract } from "@/server/api/v1/journal/contract";
 import { v1Router } from "@/server/api/v1/router";
 import {
   checkJournalBrowserRateLimit,
@@ -313,5 +314,16 @@ describe("POST /journal", () => {
     );
 
     expect(response.status).toBe(403);
+  });
+});
+
+describe("journal input schema", () => {
+  it("refuses a longer list without reading its elements", async () => {
+    const schema = journalContract.write["~orpc"].inputSchema;
+    const events = Array.from({ length: 21 }, () => 0);
+
+    const result = await schema?.["~standard"].validate({ sentAt: 1, events });
+
+    expect(result?.issues).toHaveLength(1);
   });
 });
