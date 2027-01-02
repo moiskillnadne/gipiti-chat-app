@@ -339,7 +339,7 @@ export const subscriptionDiscountSchema = z.object({
   totalCharges: z.number().int().min(1),
   chargeDates: discountChargeDates.meta({
     description:
-      "When each charge that is left is due, the next one first. For a cancelled subscription they count from `currentPeriodEnd`, where a resume starts.",
+      "When each charge that is left is due, the next one first. For a cancelled subscription they count from `currentPeriodEnd`, where a resume starts. While `state` is `past_due` or a renewal is late, the first date may have passed; do not present a past date as the next charge.",
   }),
   fullPriceDate: isoDate.meta({
     description: "The first charge at the full price again. ISO 8601, UTC.",

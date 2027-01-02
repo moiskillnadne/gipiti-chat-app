@@ -188,27 +188,43 @@ describe("the retention discount of /me/subscription", () => {
     expect(second.body.outcome).toBe("accepted");
   });
 
-  it("counts the dates of a cancelled subscription from the period end", async () => {
-    const { headers, userId, row } = await arrange();
-    await take(headers);
-    await db
-      .update(subscriptionDiscount)
-      .set({ usedCharges: 1 })
-      .where(eq(subscriptionDiscount.userId, userId));
-    await db
-      .update(userSubscription)
-      .set({ cancelAtPeriodEnd: true })
-      .where(eq(userSubscription.id, row.id));
+  it.each([
+    [1, 2],
+    [2, 1],
+  ])(
+    "counts the dates of a cancelled subscription from the period end (%i used)",
+    async (usedCharges, chargesLeft) => {
+      const { headers, userId, row } = await arrange();
+      await take(headers);
+      await db
+        .update(subscriptionDiscount)
+        .set({ usedCharges })
+        .where(eq(subscriptionDiscount.userId, userId));
+      // Summer months: no clock change of a local run between them.
+      const periodEnd = new Date("2031-06-15T09:30:00.000Z");
+      await db
+        .update(userSubscription)
+        .set({
+          cancelAtPeriodEnd: true,
+          currentPeriodEnd: periodEnd,
+          // Not the period end, so the two cannot be mistaken for each other.
+          nextBillingDate: new Date("2031-04-01T09:30:00.000Z"),
+        })
+        .where(eq(userSubscription.id, row.id));
 
-    const subscription = await readSubscription(headers);
+      const { discount, nextPayment } = await readSubscription(headers);
+      const dates = ["2031-06-15T09:30:00.000Z", "2031-07-15T09:30:00.000Z"];
 
-    expect(subscription.nextPayment).toBeNull();
-    expect(subscription.discount?.chargesLeft).toBe(2);
-    expect(subscription.discount?.chargeDates).toHaveLength(2);
-    expect(subscription.discount?.chargeDates[0]).toBe(
-      row.currentPeriodEnd.toISOString()
-    );
-  });
+      expect(nextPayment).toBeNull();
+      expect(discount?.chargesLeft).toBe(chargesLeft);
+      expect(discount?.chargeDates).toEqual(dates.slice(0, chargesLeft));
+      expect(discount?.fullPriceDate).toBe(
+        chargesLeft === 2
+          ? "2031-08-15T09:30:00.000Z"
+          : "2031-07-15T09:30:00.000Z"
+      );
+    }
+  );
 
   it("shows nothing once no discounted charge is left", async () => {
     const { headers, userId } = await arrange();

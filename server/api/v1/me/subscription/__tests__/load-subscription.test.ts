@@ -89,6 +89,7 @@ describe("loadSubscription", () => {
 
   it("shows a discount already taken whatever the flag says", async () => {
     vi.mocked(readRetentionDiscountFlag).mockResolvedValue(false);
+    vi.mocked(getDiscountOffer).mockResolvedValue(null);
     vi.mocked(getSubscriptionSummary).mockResolvedValue({
       ...SUMMARY,
       nextPayment: { date: FIRST_CHARGE, amountMinor: null },
@@ -116,7 +117,22 @@ describe("loadSubscription", () => {
     });
     expect(subscription?.nextPayment?.amount).toBeNull();
     expect(subscription?.discountOffer).toBeNull();
-    expect(getDiscountOffer).not.toHaveBeenCalled();
+  });
+
+  it("gives no offer with the flag off", async () => {
+    vi.mocked(readRetentionDiscountFlag).mockResolvedValue(false);
+
+    const subscription = await loadSubscription(USER_ID);
+
+    expect(subscription?.discountOffer).toBeNull();
+  });
+
+  it("does not ask for the flag when there is nothing to offer", async () => {
+    vi.mocked(getDiscountOffer).mockResolvedValue(null);
+
+    await loadSubscription(USER_ID);
+
+    expect(readRetentionDiscountFlag).not.toHaveBeenCalled();
   });
 
   it("answers without an offer when it cannot be read", async () => {

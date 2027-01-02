@@ -11,10 +11,12 @@ import { withTimeout } from "@/server/with-timeout";
 /** The flag and the offer together: cancelling never waits longer for them. */
 export const DISCOUNT_OFFER_TIMEOUT_MS = 1500;
 
-const findOffer = async (userId: string): Promise<DiscountOffer | null> =>
-  (await readRetentionDiscountFlag(userId))
-    ? await getDiscountOffer(userId)
-    : null;
+/** The flag is asked last: an account with no offer never waits for it. */
+const findOffer = async (userId: string): Promise<DiscountOffer | null> => {
+  const offer = await getDiscountOffer(userId);
+
+  return offer && (await readRetentionDiscountFlag(userId)) ? offer : null;
+};
 
 /** An offer that cannot be read is no offer, never a failed page. */
 const readOffer = async (userId: string): Promise<DiscountOffer | null> => {

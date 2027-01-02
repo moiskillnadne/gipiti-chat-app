@@ -13240,7 +13240,7 @@
                                 {
                                   "properties": {
                                     "chargeDates": {
-                                      "description": "When each charge that is left is due, the next one first. For a cancelled subscription they count from `currentPeriodEnd`, where a resume starts.",
+                                      "description": "When each charge that is left is due, the next one first. For a cancelled subscription they count from `currentPeriodEnd`, where a resume starts. While `state` is `past_due` or a renewal is late, the first date may have passed; do not present a past date as the next charge.",
                                       "items": {
                                         "description": "ISO 8601, UTC.",
                                         "type": "string"
@@ -13619,7 +13619,7 @@
                                 {
                                   "properties": {
                                     "chargeDates": {
-                                      "description": "When each charge that is left is due, the next one first. For a cancelled subscription they count from `currentPeriodEnd`, where a resume starts.",
+                                      "description": "When each charge that is left is due, the next one first. For a cancelled subscription they count from `currentPeriodEnd`, where a resume starts. While `state` is `past_due` or a renewal is late, the first date may have passed; do not present a past date as the next charge.",
                                       "items": {
                                         "description": "ISO 8601, UTC.",
                                         "type": "string"
@@ -16355,7 +16355,7 @@
                                 {
                                   "properties": {
                                     "chargeDates": {
-                                      "description": "When each charge that is left is due, the next one first. For a cancelled subscription they count from `currentPeriodEnd`, where a resume starts.",
+                                      "description": "When each charge that is left is due, the next one first. For a cancelled subscription they count from `currentPeriodEnd`, where a resume starts. While `state` is `past_due` or a renewal is late, the first date may have passed; do not present a past date as the next charge.",
                                       "items": {
                                         "description": "ISO 8601, UTC.",
                                         "type": "string"
