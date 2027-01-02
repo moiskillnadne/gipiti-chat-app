@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { expect, type Page, test } from "@playwright/test";
 import { encryptOverrides } from "flags";
-import { quizResponse } from "@/server/db/schema";
+import { paymentIntent, quizResponse } from "@/server/db/schema";
 import {
   PLAN_CODE_PREFIX,
   removeAccount,
@@ -40,6 +40,31 @@ const seedQuizAnswers = async (userId: string): Promise<void> => {
   });
 };
 
+/** A top-up of 500 ₽ the server knows about and nobody has credited. */
+const seedPendingTopup = async (
+  userId: string
+): Promise<{ intentId: string; expiresAt: string }> => {
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+  const intentId = await withDatabase(async (db) => {
+    const [intent] = await db
+      .insert(paymentIntent)
+      .values({
+        sessionId: randomUUID(),
+        userId,
+        kind: "topup",
+        currencyCode: "RUB",
+        amount: 50_000,
+        status: "pending",
+        expiresAt,
+      })
+      .returning({ id: paymentIntent.id });
+
+    return intent.id;
+  });
+
+  return { intentId, expiresAt: expiresAt.toISOString() };
+};
+
 const openAccount = async (page: Page, email: string): Promise<void> => {
   await signIn(page, email);
   await enableFlags(page);
@@ -70,6 +95,62 @@ test.describe("Account home", () => {
 
   test.afterEach(async () => {
     await removeAccount(email, planCode);
+  });
+
+  test("an unconfirmed top-up is said, can be repeated and hidden", async ({
+    page,
+  }) => {
+    // Two page loads, each with about 10 s of status checks.
+    test.slow();
+    const { userId } = await seedAccount({
+      email,
+      subscriptionPoolMinor: 0,
+      topupPoolMinor: 5000,
+    });
+    const { intentId, expiresAt } = await seedPendingTopup(userId);
+    await signIn(page, email);
+    await page.evaluate(
+      (entry) => {
+        localStorage.setItem("topup_intent_id", entry.intentId);
+        localStorage.setItem("topup_intent_expires_at", entry.expiresAt);
+        localStorage.setItem("topup_intent_amount", "500");
+      },
+      { intentId, expiresAt }
+    );
+    let checks = 0;
+    page.on("response", (response) => {
+      if (response.url().includes(intentId)) {
+        checks += 1;
+      }
+    });
+    await page.goto("/account");
+
+    const card = page.getByRole("heading", {
+      name: "Оплата 500 ₽ пока не подтверждена",
+    });
+    await expect(card).toBeVisible({ timeout: 40_000 });
+
+    await page.getByRole("button", { name: "Повторить" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(
+      dialog.getByRole("button", { name: "Перейти к оплате · 500 ₽" })
+    ).toBeVisible();
+    await expect(card).toHaveCount(0);
+
+    await page.keyboard.press("Escape");
+    await expect(topUpButtons(page)).toBeFocused();
+    // Closing asks about the payment again, and the card returns.
+    await expect(card).toBeVisible();
+
+    await page.getByRole("button", { name: "Скрыть" }).click();
+    await expect(card).toHaveCount(0);
+    await expect(topUpButtons(page)).toBeFocused();
+
+    checks = 0;
+    await page.reload();
+    // All the checks of a load, after which the card would have shown.
+    await expect.poll(() => checks, { timeout: 40_000 }).toBe(5);
+    await expect(card).toHaveCount(0);
   });
 
   test("a subscriber sees both pools, the sections and one top-up button", async ({

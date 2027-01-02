@@ -40,6 +40,7 @@ vi.mock("@/lib/client-logger", () => ({
 
 const INTENT_ID = "7f0c1b9e-3d1a-4c55-9a52-0d6f3b1c2e44";
 const STORED_KEY = "topup_intent_id";
+const QUIET_KEY = "topup_intent_quiet";
 
 type Callbacks = Parameters<typeof openPaymentWidget>[0]["callbacks"] & object;
 
@@ -95,10 +96,17 @@ describe("useTopupFlow", () => {
       removeItem: (key: string) => entries.delete(key),
     };
     vi.stubGlobal("localStorage", storage);
-    vi.stubGlobal("window", {
-      localStorage: storage,
-      sessionStorage: storage,
-    });
+    vi.stubGlobal(
+      "window",
+      Object.assign(new EventTarget(), {
+        localStorage: storage,
+        sessionStorage: storage,
+      })
+    );
+    vi.stubGlobal(
+      "document",
+      Object.assign(new EventTarget(), { visibilityState: "visible" })
+    );
     vi.mocked(startPaymentIntent).mockResolvedValue({
       id: INTENT_ID,
       expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
@@ -245,4 +253,25 @@ describe("useTopupFlow", () => {
       expect(result.current.stage.name).toBe("processing");
     }
   );
+
+  it("mutes the reminder on a success, also for an abandoned flow", async () => {
+    const { result } = renderFlow();
+    await result.current.submit();
+    expect(entries.get(QUIET_KEY)).toBeUndefined();
+
+    result.current.reset();
+    reportSuccess();
+
+    expect(entries.get(QUIET_KEY)).toBe(INTENT_ID);
+  });
+
+  it("mutes a cancelled widget only provisionally", async () => {
+    const { result } = renderFlow();
+    await result.current.submit();
+
+    cancelWidget();
+
+    expect(entries.get(QUIET_KEY)).toBeUndefined();
+    expect(entries.get(`${QUIET_KEY}_provisional`)).toBe(INTENT_ID);
+  });
 });

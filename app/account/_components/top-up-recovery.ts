@@ -12,6 +12,10 @@ import { isIntentId } from "@/app/(auth)/manage-subscription/utils/payment-utils
 const INTENT_ID_KEY = "topup_intent_id";
 const EXPIRES_AT_KEY = "topup_intent_expires_at";
 const AMOUNT_KEY = "topup_intent_amount";
+/** The intent the account no longer reminds about, for good. */
+const QUIET_KEY = "topup_intent_quiet";
+/** The same, until the page turns out to have been left (a bank app). */
+const PROVISIONAL_QUIET_KEY = "topup_intent_quiet_provisional";
 
 /**
  * An intent expires 30 minutes after it is made, and the `pay` notification
@@ -94,6 +98,8 @@ const removeAll = (): void => {
     localStorage.removeItem(INTENT_ID_KEY);
     localStorage.removeItem(EXPIRES_AT_KEY);
     localStorage.removeItem(AMOUNT_KEY);
+    localStorage.removeItem(QUIET_KEY);
+    localStorage.removeItem(PROVISIONAL_QUIET_KEY);
   } catch {
     // Nothing to clean when storage is unavailable.
   }
@@ -102,6 +108,8 @@ const removeAll = (): void => {
 /** Keep the payment so a reload or a new tab can find it. */
 export const storeTopup = (entry: StoredTopup): void => {
   try {
+    localStorage.removeItem(QUIET_KEY);
+    localStorage.removeItem(PROVISIONAL_QUIET_KEY);
     localStorage.setItem(INTENT_ID_KEY, entry.intentId);
     localStorage.setItem(EXPIRES_AT_KEY, entry.expiresAt);
     localStorage.setItem(AMOUNT_KEY, String(entry.amountMajor));
@@ -128,4 +136,67 @@ export const clearStoredTopupOf = (intentId: string): void => {
   if (readItem(INTENT_ID_KEY) === intentId) {
     removeAll();
   }
+};
+
+/**
+ * Takes the stored payment to report its success: clears the entry and answers
+ * true only if it still is `intentId`'s, so that one success is shown once.
+ * Call it in the same synchronous step that shows the success.
+ */
+export const claimStoredTopup = (intentId: string): boolean => {
+  if (readItem(INTENT_ID_KEY) !== intentId) {
+    return false;
+  }
+  removeAll();
+
+  return true;
+};
+
+const writeQuiet = (key: string, intentId: string): void => {
+  if (readItem(INTENT_ID_KEY) !== intentId) {
+    return;
+  }
+  try {
+    localStorage.setItem(key, intentId);
+  } catch {
+    // Storage that cannot be written keeps nothing to remind about for long.
+  }
+};
+
+/**
+ * Stop reminding about `intentId` for good, if it is the stored payment. Only
+ * the reminder: the payment is still followed until it is credited.
+ */
+export const muteStoredTopupOf = (intentId: string): void =>
+  writeQuiet(QUIET_KEY, intentId);
+
+/** The same, but `liftProvisionalMuteOf` may take it back. */
+export const muteStoredTopupProvisionallyOf = (intentId: string): void =>
+  writeQuiet(PROVISIONAL_QUIET_KEY, intentId);
+
+/** Takes back a provisional mute; a permanent one stays. */
+export const liftProvisionalMuteOf = (intentId: string): void => {
+  if (readItem(PROVISIONAL_QUIET_KEY) !== intentId) {
+    return;
+  }
+  try {
+    localStorage.removeItem(PROVISIONAL_QUIET_KEY);
+  } catch {
+    // Storage that cannot be written holds no mute we could have set.
+  }
+};
+
+export const isTopupMuted = (intentId: string): boolean =>
+  readItem(QUIET_KEY) === intentId ||
+  readItem(PROVISIONAL_QUIET_KEY) === intentId;
+
+/** `intentId` is still the stored payment, within its grace and not muted. */
+export const isTopupToRemind = (intentId: string, now: Date): boolean => {
+  const decision = decideTopupRecovery({ stored: getStoredTopup(), now });
+
+  return (
+    decision.action === "follow" &&
+    decision.entry.intentId === intentId &&
+    !isTopupMuted(intentId)
+  );
 };
