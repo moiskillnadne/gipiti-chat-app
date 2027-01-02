@@ -1,7 +1,8 @@
 /**
  * Writing what a subscription charge means for the discount. Both run inside
  * the charge's transaction, under `lockSubscriptionOfUser`, so a charge is
- * counted with the pool it filled and only once.
+ * counted with the pool it filled and only once. A write that finds the row
+ * changed throws, which rolls the charge back for its next delivery.
  */
 import { and, eq } from "drizzle-orm";
 import type { DatabaseExecutor } from "@/server/db/connection";
@@ -22,23 +23,38 @@ const writeCounter = async (
   { status, usedCharges }: Pick<SubscriptionDiscount, "status" | "usedCharges">,
   executor: DatabaseExecutor
 ): Promise<void> => {
-  await executor
+  const written = await executor
     .update(subscriptionDiscount)
     .set({ status, usedCharges, updatedAt: new Date() })
     .where(
       and(
         eq(subscriptionDiscount.id, discount.id),
-        eq(subscriptionDiscount.status, discount.status)
+        eq(subscriptionDiscount.status, discount.status),
+        eq(subscriptionDiscount.usedCharges, discount.usedCharges)
       )
-    );
+    )
+    .returning({ id: subscriptionDiscount.id });
+
+  if (written.length === 0) {
+    throw new Error(`Discount ${discount.id} changed while a charge counted`);
+  }
 };
+
+const isLiveRow = (row: UserSubscription): boolean =>
+  row.status !== "cancelled" && row.status !== "expired";
 
 const count = async (
   discount: SubscriptionDiscount,
+  row: UserSubscription,
   executor: DatabaseExecutor
 ): Promise<{ isBeyond: boolean }> => {
-  const { isBeyond, ...counter } = countCharge(discount);
-  if (!isBeyond) {
+  const { isBeyond, ...counter } = countCharge(discount, {
+    isLive: isLiveRow(row),
+  });
+  if (
+    counter.status !== discount.status ||
+    counter.usedCharges !== discount.usedCharges
+  ) {
     await writeCounter(discount, counter, executor);
   }
 
@@ -47,15 +63,12 @@ const count = async (
 
 /** One charge at the discounted price of this subscription. */
 export const countDiscountCharge = async (
-  userSubscriptionId: string,
+  row: UserSubscription,
   executor: DatabaseExecutor
 ): Promise<{ isBeyond: boolean }> => {
-  const discount = await findDiscountOfSubscription(
-    userSubscriptionId,
-    executor
-  );
+  const discount = await findDiscountOfSubscription(row.id, executor);
 
-  return discount ? await count(discount, executor) : { isBeyond: false };
+  return discount ? await count(discount, row, executor) : { isBeyond: false };
 };
 
 export type PoolReset = Pick<
@@ -112,13 +125,11 @@ export const correctDiscountCharge = async (
 
   let isBeyond = false;
   if (isDiscounted) {
-    ({ isBeyond } = await count(discount, executor));
+    ({ isBeyond } = await count(discount, row, executor));
   } else if (!isBeyondDiscount) {
     await writeCounter(
       discount,
-      uncountCharge(discount, {
-        isLive: row.status !== "cancelled" && row.status !== "expired",
-      }),
+      uncountCharge(discount, { isLive: isLiveRow(row) }),
       executor
     );
   }

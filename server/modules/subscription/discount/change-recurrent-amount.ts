@@ -14,9 +14,10 @@ import {
 import type { CloudPaymentsReceipt } from "@/server/integrations/cloudpayments/cloudpayments-types";
 import { scheduleOpsAlert } from "@/server/modules/alerts/send-ops-alert";
 import { getMinorUnits } from "@/server/modules/billing/currencies";
-import { lockSubscriptionOfUser } from "@/server/modules/subscription/queries/lock-subscription-of-user";
 import { stopProviderCharges } from "@/server/modules/subscription/stop-provider-charges";
 import { getUserById } from "@/server/modules/users/queries/get-by-id";
+
+import { underUserLock } from "./under-user-lock";
 
 const LOG_PREFIX = "[Subscription:Discount]";
 
@@ -25,8 +26,10 @@ export type ChangeAmountResult =
   | "applied"
   /** The provider said no to the update. */
   | "refused"
-  /** No longer ours or no longer charging: nothing was changed, or it was stopped. */
+  /** No longer ours or no longer charging: nothing was sent. */
   | "not_live"
+  /** An update was sent and the row stopped wanting the recurrent meanwhile. */
+  | "cancelled_meanwhile"
   /** Nobody knows what the recurrent charges. */
   | "unknown";
 
@@ -65,8 +68,7 @@ const readRowUnderLock = async (
   userId: string,
   userSubscriptionId: string
 ): Promise<UserSubscription | undefined> =>
-  await db.transaction(async (tx) => {
-    await lockSubscriptionOfUser({ userId }, tx);
+  await underUserLock(userId, async (tx) => {
     const [row] = await tx
       .select()
       .from(userSubscription)
@@ -218,7 +220,7 @@ export const changeRecurrentAmount = async (
   const after = await readRowUnderLock(userId, userSubscriptionId);
   if (!isWanted(after, externalSubscriptionId)) {
     await stopRevivedRecurrent(input);
-    return "not_live";
+    return "cancelled_meanwhile";
   }
 
   return result;

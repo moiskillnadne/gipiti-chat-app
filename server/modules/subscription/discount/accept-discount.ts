@@ -1,16 +1,19 @@
-import { and, eq } from "drizzle-orm";
-import { db } from "@/server/db/connection";
+import { eq } from "drizzle-orm";
 import {
   type SubscriptionDiscount,
   subscriptionDiscount,
 } from "@/server/db/schema";
 import { getActiveStatusSubscription } from "@/server/modules/billing/subscriptions";
-import { lockSubscriptionOfUser } from "@/server/modules/subscription/queries/lock-subscription-of-user";
 
 import { changeRecurrentAmount } from "./change-recurrent-amount";
 import { DISCOUNT_TOTAL_CHARGES } from "./discount-rules";
 import { findDiscountOfUser } from "./find-discount";
 import { readDiscountTerms } from "./read-discount-terms";
+import { underUserLock } from "./under-user-lock";
+import {
+  activatePendingDiscount,
+  deletePendingDiscount,
+} from "./write-discount";
 
 export type AcceptDiscountOutcome =
   /** The recurrent charges the lower price. */
@@ -37,9 +40,7 @@ const claimDiscount = async (
   userId: string,
   now: Date
 ): Promise<Attempt | "already_accepted" | "not_eligible"> =>
-  await db.transaction(async (tx) => {
-    await lockSubscriptionOfUser({ userId }, tx);
-
+  await underUserLock(userId, async (tx) => {
     const existing = await findDiscountOfUser(userId, tx);
     if (existing?.status === "active") {
       const live = await getActiveStatusSubscription(userId, tx);
@@ -92,18 +93,7 @@ const claimDiscount = async (
 const activate = async (
   discount: SubscriptionDiscount
 ): Promise<AcceptDiscountOutcome> => {
-  const activated = await db
-    .update(subscriptionDiscount)
-    .set({ status: "active", updatedAt: new Date() })
-    .where(
-      and(
-        eq(subscriptionDiscount.id, discount.id),
-        eq(subscriptionDiscount.status, "pending")
-      )
-    )
-    .returning({ id: subscriptionDiscount.id });
-
-  if (activated.length > 0) {
+  if (await activatePendingDiscount(discount.userId, discount.id)) {
     return "accepted";
   }
 
@@ -120,29 +110,20 @@ const activate = async (
 };
 
 /**
- * Take back a refused attempt, only when this call made the row and nobody
- * tried since: an earlier attempt that got no answer may have been applied.
+ * Take an attempt back, only when this call made the row and nobody tried
+ * since: an earlier attempt that got no answer may have been applied.
  */
-const withdraw = async ({
-  discount,
-  isInserted,
-}: Attempt): Promise<AcceptDiscountOutcome> => {
+const withdraw = async <Answer extends AcceptDiscountOutcome>(
+  { discount, isInserted }: Attempt,
+  answer: Answer
+): Promise<Answer | "unknown"> => {
   if (!isInserted) {
     return "unknown";
   }
 
-  const deleted = await db
-    .delete(subscriptionDiscount)
-    .where(
-      and(
-        eq(subscriptionDiscount.id, discount.id),
-        eq(subscriptionDiscount.status, "pending"),
-        eq(subscriptionDiscount.updatedAt, discount.updatedAt)
-      )
-    )
-    .returning({ id: subscriptionDiscount.id });
+  const isDeleted = await deletePendingDiscount(discount);
 
-  return deleted.length > 0 ? "declined" : "unknown";
+  return isDeleted ? answer : "unknown";
 };
 
 /**
@@ -165,9 +146,15 @@ export const acceptDiscount = async (
     amountMinor: attempt.discount.discountedPriceMinor,
   });
 
-  if (result === "applied") {
-    return await activate(attempt.discount);
+  switch (result) {
+    case "applied":
+      return await activate(attempt.discount);
+    case "refused":
+      return await withdraw(attempt, "declined");
+    // Nothing was sent, so nothing can have changed.
+    case "not_live":
+      return await withdraw(attempt, "not_eligible");
+    default:
+      return "unknown";
   }
-
-  return result === "refused" ? await withdraw(attempt) : "unknown";
 };

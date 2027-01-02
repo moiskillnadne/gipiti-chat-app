@@ -31,12 +31,18 @@ export type CountedCharge = {
   isBeyond: boolean;
 };
 
-/** The counter after one more charge at the discounted price. */
-export const countCharge = ({
-  status,
-  usedCharges,
-  totalCharges,
-}: DiscountCounter): CountedCharge => {
+/**
+ * The counter after one more charge at the discounted price. A finished
+ * discount on a live subscription that is charged it again is not counted:
+ * the price has to be brought back once more.
+ */
+export const countCharge = (
+  { status, usedCharges, totalCharges }: DiscountCounter,
+  { isLive }: { isLive: boolean }
+): CountedCharge => {
+  if (status === "finished" && isLive) {
+    return { status: "restoring", usedCharges, isBeyond: true };
+  }
   if (usedCharges >= totalCharges) {
     return { status, usedCharges, isBeyond: true };
   }
@@ -53,8 +59,9 @@ export const countCharge = ({
 
 /**
  * The counter after a charge counted as discounted turned out to be a full one.
- * On a live subscription the promised charge comes back: `finished` becomes
- * `pending`, because the provider charges the catalog price again by then.
+ * On a live subscription the promised charge comes back: `restoring` and
+ * `finished` become `pending`, because the provider may charge the catalog
+ * price again by then.
  */
 export const uncountCharge = (
   { status, usedCharges }: DiscountCounter,
@@ -62,15 +69,10 @@ export const uncountCharge = (
 ): Pick<CountedCharge, "status" | "usedCharges"> => {
   const used = Math.max(0, usedCharges - 1);
 
-  if (!isLive) {
-    return { status, usedCharges: used };
-  }
-  if (status === "restoring") {
-    return { status: "active", usedCharges: used };
-  }
+  const isPriceReturned = status === "restoring" || status === "finished";
 
   return {
-    status: status === "finished" ? "pending" : status,
+    status: isLive && isPriceReturned ? "pending" : status,
     usedCharges: used,
   };
 };

@@ -347,7 +347,7 @@ const applyToSubscription = async (
   }
   const { isBeyond } =
     isDiscounted && row
-      ? await countDiscountCharge(row.id, executor)
+      ? await countDiscountCharge(row, executor)
       : { isBeyond: false };
 
   await creditPool(charge, { isBeyondDiscount: isBeyond }, executor);

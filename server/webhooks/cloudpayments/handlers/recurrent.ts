@@ -217,7 +217,7 @@ const applyRenewal = async (
   const isDiscounted = discount?.discountedPriceMinor === lastPaymentMinor;
   const { isBeyond } =
     discount && isDiscounted
-      ? await countDiscountCharge(row.id, executor)
+      ? await countDiscountCharge(row, executor)
       : { isBeyond: false };
 
   await resetSubscriptionPool(
