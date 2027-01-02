@@ -11,6 +11,7 @@ import {
   userSubscription,
 } from "@/server/db/schema";
 import {
+  NEXT_BILLING_DATE,
   PLAN_CODE_PREFIX,
   removeAccount,
   SECOND_CURRENCY_CODE,
@@ -476,12 +477,6 @@ test.describe("Account subscription", () => {
     const take = (page: Page) =>
       page.getByRole("button", { name: "Взять скидку" });
 
-    const answerDiscount = (page: Page, outcome: string) =>
-      page.route(
-        (url) => url.pathname === DISCOUNT_PATH,
-        (route) => route.fulfill({ json: { outcome, subscription: null } })
-      );
-
     /** A subscriber with a recurrent, which is what gives the right. */
     const seedWithRecurrent = async (): Promise<string> => {
       const userId = await seedPaid();
@@ -565,12 +560,27 @@ test.describe("Account subscription", () => {
       });
     }
 
-    test("a refusal says that nothing has changed", async ({
+    test("a refusal names the next charge as the server knows it", async ({
       page,
       baseURL,
     }) => {
       await seedWithRecurrent();
-      await answerDiscount(page, "declined");
+      await page.route(
+        (url) => url.pathname === DISCOUNT_PATH,
+        (route) =>
+          route.fulfill({
+            json: {
+              outcome: "declined",
+              subscription: {
+                discount: null,
+                nextPayment: {
+                  date: NEXT_BILLING_DATE.toISOString(),
+                  amount: { amountMinor: 99_000, currencyCode: "RUB" },
+                },
+              },
+            },
+          })
+      );
       await openOffer(page, baseURL);
 
       await take(page).click();
@@ -581,6 +591,31 @@ test.describe("Account subscription", () => {
       );
       await dialog.getByRole("button", { name: "Понятно" }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
+    });
+
+    test("cancelled in another tab, the refusal promises no charge", async ({
+      page,
+      baseURL,
+    }) => {
+      const userId = await seedWithRecurrent();
+      await openOffer(page, baseURL);
+      await expect(take(page)).toBeVisible();
+      await patchSubscription(userId, {
+        cancelAtPeriodEnd: true,
+        cancelledAt: new Date(),
+      });
+
+      await take(page).click();
+
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText(
+        "Закройте окно: страница покажет, что с подпиской сейчас."
+      );
+      await expect(dialog).not.toContainText("спишется");
+      await dialog.getByRole("button", { name: "Понятно" }).click();
+      await expect(
+        page.getByRole("heading", { name: "Доступ до 15 марта", exact: true })
+      ).toBeVisible();
     });
 
     test("with no answer the request can be repeated", async ({
@@ -643,11 +678,14 @@ test.describe("Account subscription", () => {
       await expect(
         dialog.getByRole("button", { name: "Отменить подписку" })
       ).toBeDisabled();
+      await expect(
+        dialog.getByRole("button", { name: "Закрыть" })
+      ).toBeDisabled();
       await page.keyboard.press("Escape");
       await expect(dialog).toContainText("Включаем скидку…");
 
       release();
-      await expect(dialog).toContainText("Ничего не изменилось");
+      await expect(dialog).toContainText("Не удалось включить скидку.");
     });
 
     test("cancelling from the window goes on to the survey", async ({

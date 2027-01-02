@@ -1,4 +1,5 @@
 import type { CancelOffer } from "@/app/account/subscription/_components/manage-types";
+import type { SubscriptionDto } from "@/client/shared/api/types";
 import type { TranslateFn } from "@/lib/i18n/translate";
 import {
   type DiscountDto,
@@ -70,8 +71,27 @@ export const buildAcceptedLines = (
   ];
 };
 
-export const buildRefusedText = (offer: CancelOffer, t: TranslateFn): string =>
-  t("refused", {
-    date: formatDay(offer.chargeDates[0]),
-    full: amountsOf(offer).full,
-  });
+/**
+ * After a refusal: the next charge as the server knows it now, not as the page
+ * was rendered. With none ahead, no date and no amount are claimed.
+ */
+export const buildRefusedText = ({
+  subscription,
+  minorUnits,
+  now,
+  t,
+}: {
+  subscription: SubscriptionDto | null;
+  minorUnits: number;
+  now: Date;
+  t: TranslateFn;
+}): string => {
+  const next = subscription?.nextPayment;
+
+  return next?.amount && new Date(next.date) > now
+    ? t("refused", {
+        date: formatDay(next.date),
+        full: formatPlanPrice(next.amount, minorUnits),
+      })
+    : t("refusedStale");
+};

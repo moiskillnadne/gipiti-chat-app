@@ -12,7 +12,8 @@ export type AcceptResult =
       isNew: boolean;
       discount: SubscriptionDto["discount"];
     }
-  | { kind: "refused" }
+  /** `subscription` is as the server saw it just now; null when not told. */
+  | { kind: "refused"; subscription: SubscriptionDto | null }
   /** Whether the discount is on is not known; asking again is safe. */
   | { kind: "no_answer" };
 
@@ -31,8 +32,10 @@ export const toAcceptResult = ({
     };
   }
 
-  return outcome === "not_eligible" || outcome === "declined"
-    ? { kind: "refused" }
+  const isRefused = outcome === "not_eligible" || outcome === "declined";
+  // A discount still pending may yet be applied: nothing can be said of it.
+  return isRefused && subscription?.discount?.status !== "pending"
+    ? { kind: "refused", subscription }
     : { kind: "no_answer" };
 };
 
@@ -45,7 +48,7 @@ export const toFailedResult = (
   wasUnanswered: boolean
 ): AcceptResult =>
   !wasUnanswered && isApiError(error) && error.status < 500
-    ? { kind: "refused" }
+    ? { kind: "refused", subscription: null }
     : { kind: "no_answer" };
 
 export const requestDiscount = async (

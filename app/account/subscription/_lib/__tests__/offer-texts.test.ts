@@ -5,6 +5,7 @@ import {
   buildOfferCard,
   buildRefusedText,
 } from "@/app/account/subscription/_lib/offer-texts";
+import type { SubscriptionDto } from "@/client/shared/api/types";
 import { createTranslator } from "@/lib/i18n/format";
 import messages from "@/messages/ru.json" with { type: "json" };
 
@@ -67,9 +68,45 @@ describe("the texts of the offer window", () => {
     expect(lines).toHaveLength(3);
   });
 
-  it("says that nothing has changed after a refusal", () => {
-    expect(plain(buildRefusedText(offer, t))).toBe(
-      "Не удалось включить скидку. Ничего не изменилось: 15 января спишется 999 ₽."
+  const refusedWith = (nextPayment: SubscriptionDto["nextPayment"]) =>
+    plain(
+      buildRefusedText({
+        subscription: { nextPayment } as SubscriptionDto,
+        minorUnits: 2,
+        now: new Date("2027-01-01T00:00:00.000Z"),
+        t,
+      })
     );
+  const STALE =
+    "Не удалось включить скидку. Закройте окно: страница покажет, что с подпиской сейчас.";
+
+  it("names the next charge the server knows after a refusal", () => {
+    expect(
+      refusedWith({ date: "2027-02-15T09:00:00.000Z", amount: rub(99_900) })
+    ).toBe(
+      "Не удалось включить скидку. Ничего не изменилось: 15 февраля спишется 999 ₽."
+    );
+  });
+
+  it.each([
+    ["a cancelled subscription", null],
+    ["a failed charge", { date: "2027-01-15T09:00:00.000Z", amount: null }],
+    [
+      "a date that has passed",
+      { date: "2026-12-15T09:00:00.000Z", amount: rub(99_900) },
+    ],
+  ])("claims no charge for %s", (_case, nextPayment) => {
+    expect(refusedWith(nextPayment)).toBe(STALE);
+  });
+
+  it("claims no charge when nothing is known", () => {
+    expect(
+      buildRefusedText({
+        subscription: null,
+        minorUnits: 2,
+        now: new Date(),
+        t,
+      })
+    ).toBe(STALE);
   });
 });

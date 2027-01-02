@@ -55,11 +55,20 @@ export function RetentionDialog({
     stage.name === "accepted" ||
     stage.name === "refused" ||
     stage.name === "no_answer";
+  const stageNews = stage.name === "choice" ? "" : title;
+  const announcement = flow.isSlow ? t("slow") : stageNews;
   let lines: string[] = [];
   if (stage.name === "accepted") {
     lines = buildAcceptedLines(offer, stage.discount, t);
   } else if (stage.name === "refused") {
-    lines = [buildRefusedText(offer, t)];
+    lines = [
+      buildRefusedText({
+        subscription: stage.subscription,
+        minorUnits: offer.minorUnits,
+        now: new Date(),
+        t,
+      }),
+    ];
   } else if (stage.name === "no_answer") {
     lines = [t("noAnswer")];
   }
@@ -82,8 +91,9 @@ export function RetentionDialog({
       title={title}
     >
       <div className="flex flex-col gap-3">
+        {/* Always in the page, so that what comes into it is announced. */}
         <span aria-live="polite" className="sr-only">
-          {stage.name === "choice" ? "" : title}
+          {announcement}
         </span>
         {stage.name === "choice" && (
           <RetentionChoice
@@ -100,10 +110,7 @@ export function RetentionDialog({
             {line}
           </p>
         ))}
-        {/* Stays in the page so that the line is announced when it comes. */}
-        <p aria-live="polite" className="text-ink-3 text-sm empty:hidden">
-          {flow.isSlow ? t("slow") : ""}
-        </p>
+        {flow.isSlow && <p className="text-ink-3 text-sm">{t("slow")}</p>}
         {stage.name === "survey" && (
           <CancelSurveyStage
             hasHeading={false}

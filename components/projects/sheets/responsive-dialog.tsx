@@ -66,6 +66,7 @@ export function ResponsiveDialog({
           <SheetHeader
             buttonLabel={t("close")}
             isDeeper={false}
+            isDisabled={isLocked}
             onButtonClick={onClose}
             title={title}
           />

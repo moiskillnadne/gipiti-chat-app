@@ -83,7 +83,7 @@ sinks. Call sites never name a tool.
 | `memory_switched` | `scope`, `isEnabled` | the same hook, after the switch was saved |
 | `answer_steps_opened` | `isWorking` (opened while the model still works, or after), never the texts or addresses | `useStepsWindow` (`components/answer-steps/use-steps-window.ts`), once per opening of the window «Ход ответа» (`chat.answerSteps`) |
 | `retention_offer_shown` | none | the window that cancels a subscription (`app/account/subscription/`), once per opening with the discount offer in it |
-| `retention_offer_accepted` | none | the same window, only when `POST /me/subscription/discount` answered `accepted` |
+| `retention_offer_accepted` | none | the same window, when `POST /me/subscription/discount` answered `accepted`, or `already_accepted` to a repeat after an attempt with no answer |
 | `subscription_cancelled` | `hadOffer` (the window offered the discount) | the same window, after every successful cancel |
 | `paywall_shown` | `surface` (`quota_dialog` / `spend_banner`), `threshold?`, `offer?` (`email_bonus`: the dialog offers the bonus for confirming the email) | `onQuotaExceeded` in `components/chat.tsx`; `hooks/use-spend-banner.ts` (through `trackOnce`, key epoch + threshold) |
 | `paywall_cta_clicked` | `surface`, `cta?` (`top_up` / `confirm_email`, sent by the quota dialog) | the quota dialog buttons in `components/quota-dialog.tsx` (before the navigation or the sending of the code); the link in `components/composer/balance-spend-banner.tsx` |

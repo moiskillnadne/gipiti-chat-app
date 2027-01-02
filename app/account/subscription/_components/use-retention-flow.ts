@@ -6,6 +6,7 @@ import {
 } from "@/app/account/subscription/_lib/cancel-requests";
 import type { DiscountDto } from "@/app/account/subscription/_lib/discount-texts";
 import { track } from "@/client/shared/analytics/analytics";
+import type { SubscriptionDto } from "@/client/shared/api/types";
 import type { CancelOutcome } from "@/server/modules/subscription/cancel-subscription";
 import { useRefreshAfterSuccess } from "./use-refresh-after-success";
 
@@ -19,7 +20,7 @@ export type RetentionStage =
       hasCancelError: boolean;
     }
   | { name: "accepted"; discount: DiscountDto | null }
-  | { name: "refused" }
+  | { name: "refused"; subscription: SubscriptionDto | null }
   | { name: "no_answer"; isRetrying: boolean }
   | { name: "survey"; isSubmitting: boolean }
   | { name: "done" };
@@ -66,7 +67,8 @@ export const useRetentionFlow = () => {
     markSucceeded();
 
     if (result.kind === "accepted") {
-      if (result.isNew) {
+      // After a lost answer, `already_accepted` is this window's own accept.
+      if (result.isNew || wasUnanswered) {
         track("retention_offer_accepted", {});
       }
       setStage({ name: "accepted", discount: result.discount });
@@ -74,7 +76,7 @@ export const useRetentionFlow = () => {
     }
     setStage(
       result.kind === "refused"
-        ? { name: "refused" }
+        ? { name: "refused", subscription: result.subscription }
         : { name: "no_answer", isRetrying: false }
     );
   };
