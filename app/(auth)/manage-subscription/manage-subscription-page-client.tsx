@@ -74,6 +74,9 @@ function ManageSubscriptionContent({
   const { state, subscribe, recheck, reset } = usePayment({
     source: "purchase_page",
     successRedirectUrl: "/account",
+    // Failures stay on screen in the overlay.
+    hasFailureToasts: false,
+    isCancelDeclined: false,
   });
 
   const periodKeys = offer ? getOfferPeriodTextKeys(offer) : null;
@@ -204,7 +207,13 @@ function ManageSubscriptionContent({
         error={state.error}
         hasRechecked={state.hasRechecked}
         isChecking={state.isChecking}
-        isOpen={state.isLoading || state.phase === "unconfirmed"}
+        isCreateFailed={state.phase === "create_failed"}
+        isOpen={
+          state.isLoading ||
+          state.phase === "unconfirmed" ||
+          state.phase === "declined" ||
+          state.phase === "create_failed"
+        }
         onClose={reset}
         onRecheck={recheck}
         onRetry={reset}

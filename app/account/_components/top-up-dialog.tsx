@@ -67,6 +67,8 @@ export function TopUpDialog({
     hasAlternativePaymentMethods,
     hasFirstPaymentBonus,
     recoveredTopup,
+    // A widget the user only closed is not a declined payment.
+    isCancelDeclined: false,
     // Re-render the server page so the balance behind the dialog is current.
     onBalanceChanged: () => router.refresh(),
   });

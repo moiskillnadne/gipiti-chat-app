@@ -18,6 +18,8 @@ type PaymentLoadingOverlayProps = {
   isOpen: boolean;
   status: PaymentViewStatus | null;
   error?: string | null;
+  /** No payment was started: the error must not say that one failed. */
+  isCreateFailed?: boolean;
   onRetry?: () => void;
 } & UnconfirmedActions;
 
@@ -97,6 +99,7 @@ export function PaymentLoadingOverlay({
   isOpen,
   status,
   error,
+  isCreateFailed = false,
   onRetry,
   ...unconfirmedActions
 }: PaymentLoadingOverlayProps) {
@@ -110,7 +113,9 @@ export function PaymentLoadingOverlay({
     return <PaymentUnconfirmed {...unconfirmedActions} />;
   }
 
-  const messageKey = statusMessageKeys[status];
+  const messageKey = isCreateFailed
+    ? "createFailed"
+    : statusMessageKeys[status];
   const isLoading =
     status === "pending" ||
     status === "processing" ||
@@ -126,7 +131,7 @@ export function PaymentLoadingOverlay({
       className="fade-in fixed inset-0 z-50 flex animate-in items-center justify-center bg-black/50 backdrop-blur-sm duration-200"
       role="dialog"
     >
-      <div className="zoom-in-95 flex animate-in flex-col items-center gap-6 rounded-lg border bg-background p-8 shadow-lg duration-200">
+      <div className="zoom-in-95 mx-4 flex max-h-[calc(100dvh-2rem)] max-w-sm animate-in flex-col items-center gap-6 overflow-y-auto rounded-lg border bg-background p-8 shadow-lg duration-200">
         {/* Icon based on status */}
         {isLoading && <Loader size={26} />}
         {isSuccess && (
@@ -153,7 +158,7 @@ export function PaymentLoadingOverlay({
             <div className="mt-2 flex items-start gap-2 rounded-md bg-destructive/10 p-3">
               <AlertCircle
                 aria-hidden="true"
-                className="size-4 text-destructive"
+                className="size-4 shrink-0 text-destructive"
               />
               <p className="text-danger-ink text-sm">{error}</p>
             </div>
@@ -161,7 +166,12 @@ export function PaymentLoadingOverlay({
 
           {/* Show retry button for errors */}
           {isError && onRetry && (
-            <Button className="mt-4" onClick={onRetry} variant="outline">
+            <Button
+              className="mt-4"
+              onClick={onRetry}
+              size="lg"
+              variant="outline"
+            >
               {t("retryPayment")}
             </Button>
           )}
