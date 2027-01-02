@@ -6,6 +6,7 @@ import {
   DEVELOPERS_PATH,
   IS_DEVELOPERS_SECTION_ENABLED,
 } from "@/lib/marketing/developers-config";
+import { appPageLink } from "@/lib/marketing/landing-nav-links";
 import { landingV2Footer } from "@/lib/marketing/landing-v2-content";
 import {
   taskLandingLinks,
@@ -26,6 +27,7 @@ const toServiceLinks = (
         { label: landingV2Footer.docs, href: DEVELOPERS_DOCS_PATH },
       ]
     : []),
+  { label: landingV2Footer.app, href: appPageLink.href },
 ];
 
 const LinkColumn = ({

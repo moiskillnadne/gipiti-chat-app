@@ -31,6 +31,15 @@ export const landingNavLinks: readonly LandingNavLink[] = buildLandingNavLinks(
   IS_DEVELOPERS_SECTION_ENABLED
 );
 
+/**
+ * The Android app's page. The footers of both versions of the public site link
+ * to it, and no menu or header does.
+ */
+export const appPageLink: LandingNavLink = {
+  label: "Приложение",
+  href: "/app",
+};
+
 /** The footer's "Продукт" column. */
 export const buildFooterProductLinks = (
   isDevelopersSectionEnabled: boolean
@@ -41,6 +50,7 @@ export const buildFooterProductLinks = (
     ? [{ label: "API для разработчиков", href: DEVELOPERS_PATH }]
     : []),
   { label: "Тарифы", href: "/#pricing" },
+  appPageLink,
 ];
 
 export const footerProductLinks: readonly LandingNavLink[] =

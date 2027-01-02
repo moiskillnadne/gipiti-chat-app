@@ -13,5 +13,8 @@ export const runWithTimeout = async <Result>(
       sql.raw(`SET LOCAL statement_timeout = ${SEARCH_STATEMENT_TIMEOUT_MS}`)
     );
 
+    // A query of stop words alone makes Postgres send a notice with each run.
+    await tx.execute(sql`SET LOCAL client_min_messages = warning`);
+
     return await read(tx);
   });

@@ -24,6 +24,10 @@ import type {
   FoundChat,
 } from "@/server/modules/chat-search/types";
 
+/** Around a short stem: a word that begins with it, plus at most 3 letters. */
+const WORD_START = String.raw`\m`;
+const SHORT_ENDING = String.raw`[[:alpha:]]{0,3}\M`;
+
 type FoundRow = {
   id: string;
   title: string;
@@ -80,12 +84,15 @@ const latestChats = async (
 /**
  * Chats that hold words of the query in the title, in the text of a message or
  * in the name of an attached file. A word is matched as a piece of the text, for
- * codes and numbers, or as a Russian (or English) word form. A chat with at
- * least half as many of the words as the best one is kept.
+ * codes and numbers, or as a Russian (or English) word form; «ё» and «е» are
+ * one letter. Chats that hold a code of the query as written come first; of the
+ * others, those with at least half as many of the words as the best one stay.
  *
  * `strpos` on a text lowered once is far cheaper than `to_tsvector`, so the
  * vector is built only for a text that holds the stem of a word and not the
- * word itself.
+ * word itself. A stem of up to three letters sits in far too many texts for
+ * that («год», «кот»): its word forms are words that begin with it and are at
+ * most three letters longer, and no vector is built.
  */
 const matchingChats = async (
   target: ChatSearchTarget,
@@ -94,24 +101,28 @@ const matchingChats = async (
 ): Promise<FoundChat[]> => {
   const words = sql.join(
     terms.map(
-      ({ word, piece }, index) =>
-        sql`(${index}::int, ${word}::text, ${piece}::text)`
+      ({ word, piece, isCode }, index) =>
+        sql`(${index}::int, ${word}::text, ${piece}::text, ${isCode}::boolean)`
     ),
     sql`, `
   );
 
   const rows = await tx.execute<FoundRow>(sql`
     WITH words AS (
-      SELECT word.ordinal, word.term, word.piece,
+      SELECT word.ordinal, word.term, word.piece, word.is_code,
         plainto_tsquery('russian', word.term) AS query,
         (tsvector_to_array(to_tsvector('russian', word.term)))[1] AS lexeme
-      FROM (VALUES ${words}) AS word(ordinal, term, piece)
+      FROM (VALUES ${words}) AS word(ordinal, term, piece, is_code)
     ),
     searched AS (
       -- Words like "the" or "что" are skipped, unless there is nothing else.
       SELECT words.*,
         -- A stem may differ from its word in the last letter.
-        left(words.lexeme, greatest(3, length(words.lexeme) - 1)) AS stem
+        left(words.lexeme, greatest(3, length(words.lexeme) - 1)) AS stem,
+        -- Only letters, so nothing in it means anything to the regex.
+        CASE WHEN words.lexeme ~ '^[[:alpha:]]{1,3}$'
+          THEN ${WORD_START}::text || words.lexeme || ${SHORT_ENDING}::text
+        END AS short_form
       FROM words
       WHERE words.lexeme IS NOT NULL
         OR NOT EXISTS (SELECT 1 FROM words AS other WHERE other.lexeme IS NOT NULL)
@@ -138,6 +149,8 @@ const matchingChats = async (
     hits AS (
       SELECT indexed.chat_id, indexed.message_id, indexed.position, indexed.at,
         indexed.is_title, searched.ordinal,
+        searched.is_code AND strpos(indexed.lowered, searched.piece) > 0
+          AS is_code_hit,
         CASE WHEN NOT indexed.is_title THEN substr(
           indexed.body,
           greatest(1, coalesce(
@@ -153,35 +166,53 @@ const matchingChats = async (
         SELECT lowered.*,
           CASE WHEN EXISTS (
             SELECT 1 FROM searched
-            WHERE strpos(lowered.lowered, searched.stem) > 0
+            WHERE searched.short_form IS NULL
+              AND strpos(lowered.lowered, searched.stem) > 0
               AND coalesce(strpos(lowered.lowered, searched.piece), 0) = 0
-          ) THEN to_tsvector('russian', left(lowered.body, ${MAX_INDEXED_CHARS}::int))
+          ) THEN to_tsvector(
+            'russian',
+            translate(left(lowered.body, ${MAX_INDEXED_CHARS}::int), 'ёЁ', 'еЕ')
+          )
           END AS vector
-        FROM (SELECT pieces.*, lower(pieces.body) AS lowered FROM pieces OFFSET 0) AS lowered
+        FROM (
+          -- The same length as the body, so a position found here holds there.
+          SELECT pieces.*, translate(lower(pieces.body), 'ё', 'е') AS lowered
+          FROM pieces
+          OFFSET 0
+        ) AS lowered
         OFFSET 0
       ) AS indexed
       JOIN searched ON strpos(indexed.lowered, searched.piece) > 0
-        OR indexed.vector @@ searched.query
+        OR CASE WHEN searched.short_form IS NULL
+          THEN indexed.vector @@ searched.query
+          ELSE strpos(indexed.lowered, searched.stem) > 0
+            AND indexed.lowered ~ searched.short_form
+        END
     ),
     counted AS (
       SELECT chat_id, count(DISTINCT ordinal) AS matched,
+        count(DISTINCT ordinal) FILTER (WHERE is_code_hit) AS codes,
         bool_or(is_title) AS is_in_title
       FROM hits
       GROUP BY chat_id
     ),
     ranked AS (
-      SELECT counted.chat_id, counted.matched, counted.is_in_title,
+      SELECT counted.chat_id, counted.codes, counted.matched,
+        counted.is_in_title,
         ${lastMessageAtOf(sql`counted.chat_id`)} AS last_at
       FROM counted
-      WHERE counted.matched * 2 >= (SELECT max(matched) FROM counted)
-      ORDER BY matched DESC, is_in_title DESC, last_at DESC NULLS LAST, chat_id
+      WHERE counted.codes > 0
+        OR counted.matched * 2 >= (SELECT max(matched) FROM counted)
+      ORDER BY codes DESC, matched DESC, is_in_title DESC,
+        last_at DESC NULLS LAST, chat_id
       LIMIT ${MAX_FOUND_CHATS}
     ),
     best_pieces AS (
       SELECT hits.chat_id, min(hits.snippet) AS snippet,
         row_number() OVER (
           PARTITION BY hits.chat_id
-          ORDER BY count(DISTINCT hits.ordinal) DESC, hits.at DESC, hits.position
+          ORDER BY bool_or(hits.is_code_hit) DESC,
+            count(DISTINCT hits.ordinal) DESC, hits.at DESC, hits.position
         ) AS place
       FROM hits
       JOIN ranked ON ranked.chat_id = hits.chat_id
@@ -198,7 +229,7 @@ const matchingChats = async (
       ) AS snippets
     FROM ranked
     JOIN readable ON readable.id = ranked.chat_id
-    ORDER BY ranked.matched DESC, ranked.is_in_title DESC,
+    ORDER BY ranked.codes DESC, ranked.matched DESC, ranked.is_in_title DESC,
       ranked.last_at DESC NULLS LAST, ranked.chat_id`);
 
   return rows.map(toFoundChat);

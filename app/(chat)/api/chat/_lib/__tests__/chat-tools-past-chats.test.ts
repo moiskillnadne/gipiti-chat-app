@@ -1,3 +1,4 @@
+import { asSchema, type Tool } from "ai";
 import { describe, expect, it, vi } from "vitest";
 
 import { buildChatTools } from "@/app/(chat)/api/chat/_lib/chat-tools";
@@ -79,9 +80,29 @@ const historyWith = (output: object): ChatMessage[] =>
 const CHAT_SEARCH = { isEnabledBySetting: true, projectId: null };
 
 describe("the chat tools and the search of past chats", () => {
-  it("changes nothing with the flag off", () => {
-    expect(Object.keys(buildTools())).not.toContain("searchChats");
-    expect(Object.keys(buildTools())).not.toContain("readChat");
+  it("changes nothing else in the tool set the model is sent", async () => {
+    const describeTools = async (tools: ReturnType<typeof buildTools>) =>
+      await Promise.all(
+        Object.entries(tools).map(async ([name, tool]) => ({
+          name,
+          description: (tool as Tool).description,
+          inputSchema: await asSchema((tool as Tool).inputSchema).jsonSchema,
+        }))
+      );
+    const everything = {
+      canAskQuestions: true,
+      fileProjectId: "project-1",
+    };
+
+    const off = await describeTools(buildTools(everything));
+    const on = await describeTools(
+      buildTools({ ...everything, chatSearch: CHAT_SEARCH })
+    );
+
+    expect(off).toEqual(
+      on.filter(({ name }) => name !== "searchChats" && name !== "readChat")
+    );
+    expect(on).toHaveLength(off.length + 2);
   });
 
   it.each([true, false])(

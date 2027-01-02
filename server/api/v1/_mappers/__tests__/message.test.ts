@@ -480,3 +480,18 @@ describe("a search and a read of past chats", () => {
     ]);
   });
 });
+
+describe("an input of a past chat step that the tool refused", () => {
+  it.each([1.5, Number.MAX_VALUE, "2", null, {}])(
+    "leaves out the page %j, so the message stays valid",
+    (page) => {
+      const parts = toParts([
+        tool("readChat", { chatId: "chat-2", page }, undefined, "output-error"),
+        tool("searchChats", { query: 7 }, undefined, "output-error"),
+      ]);
+
+      expect(parts.map(({ input }) => input)).toEqual([{}, {}]);
+      expect(messageSchema.shape.parts.parse(parts)).toEqual(parts);
+    }
+  );
+});
