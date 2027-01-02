@@ -46,8 +46,7 @@ export const touchActivity = (
   now: number
 ): { memory: PaywallMemory; isNewVisit: boolean } => {
   const isNewVisit =
-    memory.lastActivityAt === 0 ||
-    now - memory.lastActivityAt > VISIT_PAUSE_MS;
+    memory.lastActivityAt === 0 || now - memory.lastActivityAt > VISIT_PAUSE_MS;
 
   return {
     isNewVisit,

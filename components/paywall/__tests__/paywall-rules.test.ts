@@ -15,7 +15,9 @@ import {
 
 const NOW = 1_800_000_000_000;
 
-const visitMemory = (overrides: Partial<PaywallMemory> = {}): PaywallMemory => ({
+const visitMemory = (
+  overrides: Partial<PaywallMemory> = {}
+): PaywallMemory => ({
   ...EMPTY_PAYWALL_MEMORY,
   epoch: "credit-1",
   visitStartedAt: NOW - 1000,

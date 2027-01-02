@@ -48,7 +48,10 @@ describe("the memory of the windows", () => {
 
   it("does not trust a storage it could not write to", () => {
     const storage = createStorage();
-    storage.setItem("gipiti:paywall:first", JSON.stringify(EMPTY_PAYWALL_MEMORY));
+    storage.setItem(
+      "gipiti:paywall:first",
+      JSON.stringify(EMPTY_PAYWALL_MEMORY)
+    );
     const store = createPaywallMemoryStore(() => ({
       getItem: storage.getItem,
       setItem: blocked,
