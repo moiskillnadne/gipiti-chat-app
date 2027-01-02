@@ -91,7 +91,7 @@ change lives elsewhere (a screen, a route, a hook).
 | Message rendering, `?query=`, security headers | `components/elements/CLAUDE.md` |
 | Question cards (`askUser`) | `components/questions/CLAUDE.md` |
 | Client state, composer, project choice | `contexts/CLAUDE.md`, `components/composer/CLAUDE.md` |
-| Account area | `app/account/CLAUDE.md`, `server/modules/email-preferences/CLAUDE.md` |
+| Account area | `app/account/CLAUDE.md` |
 | Uploads, files | `server/modules/uploads/CLAUDE.md` |
 | Projects | `server/modules/projects/CLAUDE.md`, `components/projects/CLAUDE.md` |
 | Search across past chats | `server/modules/chat-search/CLAUDE.md` |
