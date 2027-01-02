@@ -21,34 +21,48 @@ describe("discountedPriceMinor", () => {
 });
 
 describe("countCharge", () => {
+  const live = { isLive: true };
+
   it("turns a pending discount active with its first charge", () => {
     expect(
-      countCharge({ status: "pending", usedCharges: 0, totalCharges: 3 })
+      countCharge({ status: "pending", usedCharges: 0, totalCharges: 3 }, live)
     ).toEqual({ status: "active", usedCharges: 1, isBeyond: false });
   });
 
   it("turns the third charge into restoring", () => {
     expect(
-      countCharge({ status: "active", usedCharges: 2, totalCharges: 3 })
+      countCharge({ status: "active", usedCharges: 2, totalCharges: 3 }, live)
     ).toEqual({ status: "restoring", usedCharges: 3, isBeyond: false });
   });
 
   it("does not count a fourth charge", () => {
     expect(
-      countCharge({ status: "restoring", usedCharges: 3, totalCharges: 3 })
+      countCharge(
+        { status: "restoring", usedCharges: 3, totalCharges: 3 },
+        live
+      )
     ).toEqual({ status: "restoring", usedCharges: 3, isBeyond: true });
   });
 
-  it("leaves a finished discount finished", () => {
+  it("reopens the return of the price on a live finished discount", () => {
     expect(
-      countCharge({ status: "finished", usedCharges: 1, totalCharges: 3 })
+      countCharge({ status: "finished", usedCharges: 3, totalCharges: 3 }, live)
+    ).toEqual({ status: "restoring", usedCharges: 3, isBeyond: true });
+  });
+
+  it("leaves a finished discount of a closed subscription finished", () => {
+    expect(
+      countCharge(
+        { status: "finished", usedCharges: 1, totalCharges: 3 },
+        { isLive: false }
+      )
     ).toEqual({ status: "finished", usedCharges: 2, isBeyond: false });
   });
 });
 
 describe("uncountCharge", () => {
   it.each([
-    ["restoring", "active"],
+    ["restoring", "pending"],
     ["finished", "pending"],
     ["active", "active"],
     ["pending", "pending"],

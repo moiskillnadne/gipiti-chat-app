@@ -12,6 +12,7 @@ import {
 import { db } from "@/server/db/connection";
 import {
   paymentIntent,
+  subscriptionDiscount,
   subscriptionPrice,
   user,
   userSubscription,
@@ -60,6 +61,15 @@ const arrangeDiscounted = async (): Promise<Subscriber> => {
   await acceptDiscount(subscriber.userId);
   return subscriber;
 };
+
+/** The alerts written for a payment problem. */
+const alertsOf = (problem: string): unknown[] =>
+  vi
+    .mocked(console.error)
+    .mock.calls.filter(
+      ([label, fields]) =>
+        label === "[ops-alert]" && fields?.problem === problem
+    );
 
 const readCounter = async (userId: string) => {
   const { status, usedCharges } = await readDiscount(userId);
@@ -241,7 +251,7 @@ describe("charges of a discounted subscription", () => {
     // Assert
     expect(before).toEqual({ status: "restoring", usedCharges: 3 });
     expect(await readCounter(userId)).toEqual({
-      status: "active",
+      status: "pending",
       usedCharges: 2,
     });
     const resets = await resetsOf(userId);
@@ -284,8 +294,66 @@ describe("charges of a discounted subscription", () => {
       const resets = await resetsOf(subscriber.userId);
       expect(resets).toHaveLength(4);
       expect(resets[3].metadata?.isBeyondDiscount).toBe(true);
+      expect(alertsOf("extra_discounted_charge")).toHaveLength(1);
     }
   );
+
+  it.each(["pending", "finished"] as const)(
+    "takes the discounted price while the discount is %s",
+    async (status) => {
+      // Arrange
+      const subscriber = await arrangeDiscounted();
+      const { userId, externalId } = subscriber;
+      await db
+        .update(subscriptionDiscount)
+        .set({ status, usedCharges: status === "finished" ? 3 : 0 })
+        .where(eq(subscriptionDiscount.userId, userId));
+      const charge = chargeOf(DISCOUNTED, 3);
+
+      // Act
+      const checked = await deliver("check", {
+        ...payPayload({
+          userId,
+          plan,
+          externalId,
+          transactionId: charge.transactionId,
+        }),
+        Amount: DISCOUNTED,
+      });
+      const paid = await pay(subscriber, plan, charge);
+
+      // Assert
+      expect([checked, paid]).toEqual([0, 0]);
+      expect((await readBalance(userId)).subscriptionAmount).toBe(FULL_MINOR);
+      expect(await readCounter(userId)).toEqual(
+        status === "finished"
+          ? { status: "restoring", usedCharges: 3 }
+          : { status: "active", usedCharges: 1 }
+      );
+      expect(alertsOf("extra_discounted_charge")).toHaveLength(
+        status === "finished" ? 1 : 0
+      );
+    }
+  );
+
+  it("answers a repeated pay after the row moved to another recurrent", async () => {
+    // Arrange
+    const subscriber = await arrangeDiscounted();
+    const charge = chargeOf(DISCOUNTED, 3);
+    await pay(subscriber, plan, charge);
+    await db
+      .update(userSubscription)
+      .set({ externalSubscriptionId: "sc_resumed" })
+      .where(eq(userSubscription.id, subscriber.row.id));
+
+    // Act
+    const code = await pay(subscriber, plan, charge);
+
+    // Assert
+    expect(code).toBe(0);
+    expect(await resetsOf(subscriber.userId)).toHaveLength(1);
+    expect((await readDiscount(subscriber.userId)).usedCharges).toBe(1);
+  });
 
   it("takes a discounted price only from the recurrent of the discount", async () => {
     // Arrange

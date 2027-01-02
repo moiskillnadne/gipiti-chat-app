@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 
+import { buildReceipt } from "@/lib/payments/cloudpayments-widget";
 import { db } from "@/server/db/connection";
 import {
   subscriptionDiscount,
@@ -19,6 +20,7 @@ import {
 import { acceptDiscount } from "@/server/modules/subscription/discount/accept-discount";
 import { getDiscountOffer } from "@/server/modules/subscription/discount/get-discount-offer";
 import { getSubscriptionDiscount } from "@/server/modules/subscription/discount/get-subscription-discount";
+import { getUserById } from "@/server/modules/users/queries/get-by-id";
 import {
   closeDatabaseConnection,
   resetMoneyTables,
@@ -31,11 +33,13 @@ import {
 
 import {
   arrangeSubscriber,
+  chargeOf,
   DISCOUNTED,
   DISCOUNTED_MINOR,
   type FakeProvider,
   FULL,
   FULL_MINOR,
+  pay,
   readDiscount,
   startProvider,
 } from "./discount-scenarios";
@@ -45,6 +49,9 @@ let provider: FakeProvider;
 
 const amountAt = (externalId: string): number | undefined =>
   provider.recurrents.get(externalId)?.Amount;
+
+const emailOf = async (userId: string): Promise<string> =>
+  (await getUserById(userId))?.email ?? "";
 
 const cancelLocally = (rowId: string) =>
   db
@@ -105,16 +112,16 @@ describe("accepting the retention discount", () => {
     expect(outcome).toBe("accepted");
     expect(amountAt(externalId)).toBe(DISCOUNTED);
     expect(provider.updates).toEqual([
-      expect.objectContaining({
+      {
         Id: externalId,
         Amount: DISCOUNTED,
-        CustomerReceipt: expect.objectContaining({
-          amounts: expect.objectContaining({ electronic: DISCOUNTED }),
-        }),
-      }),
+        CustomerReceipt: buildReceipt(
+          plan.code,
+          DISCOUNTED,
+          await emailOf(userId)
+        ),
+      },
     ]);
-    expect(provider.updates[0]).not.toHaveProperty("StartDate");
-    expect(provider.updates[0]).not.toHaveProperty("Interval");
     expect(await getSubscriptionDiscount(row.id)).toMatchObject({
       status: "active",
       chargesLeft: 3,
@@ -195,9 +202,51 @@ describe("accepting the retention discount", () => {
     const outcome = await acceptDiscount(userId);
 
     // Assert
-    expect(outcome).toBe("unknown");
+    expect(outcome).toBe("not_eligible");
+    expect(await readDiscount(userId)).toBeUndefined();
     expect(provider.updates).toHaveLength(0);
     expect(ended?.Status).toBe("Cancelled");
+  });
+
+  it("makes one discount of two accepts at once", async () => {
+    // Arrange
+    const { userId, externalId } = await arrangeSubscriber(provider, plan);
+
+    // Act
+    const outcomes = await Promise.all([
+      acceptDiscount(userId),
+      acceptDiscount(userId),
+    ]);
+
+    // Assert
+    expect(outcomes).toContain("accepted");
+    expect(
+      outcomes.every((outcome) =>
+        ["accepted", "already_accepted"].includes(outcome)
+      )
+    ).toBe(true);
+    expect((await readDiscount(userId)).status).toBe("active");
+    expect(amountAt(externalId)).toBe(DISCOUNTED);
+  });
+
+  it("counts a charge that arrives while the accept is on its way", async () => {
+    // Arrange
+    const subscriber = await arrangeSubscriber(provider, plan);
+    const charge = chargeOf(DISCOUNTED, 3);
+    const codes: number[] = [];
+    provider.onUpdate = async () => {
+      codes.push(await pay(subscriber, plan, charge));
+    };
+
+    // Act
+    const outcome = await acceptDiscount(subscriber.userId);
+
+    // Assert
+    expect([outcome, codes]).toEqual(["accepted", [0]]);
+    expect(await readDiscount(subscriber.userId)).toMatchObject({
+      status: "active",
+      usedCharges: 1,
+    });
   });
 
   it.each(["ok", "timeout"] as const)(
@@ -216,6 +265,7 @@ describe("accepting the retention discount", () => {
 
       // Assert
       expect(outcome).toBe("unknown");
+      expect((await readDiscount(userId)).status).toBe("pending");
       expect(provider.cancelled).toEqual([externalId]);
       expect(provider.recurrents.get(externalId)?.Status).toBe("Cancelled");
     }
