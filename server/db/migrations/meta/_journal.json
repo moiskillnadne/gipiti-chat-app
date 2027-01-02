@@ -561,6 +561,13 @@
       "when": 1798455137000,
       "tag": "0079_chat_search_setting",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1798455197000,
+      "tag": "0080_subscription_discount",
+      "breakpoints": true
     }
   ]
 }

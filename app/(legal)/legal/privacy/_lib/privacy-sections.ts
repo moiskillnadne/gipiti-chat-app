@@ -52,8 +52,8 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     id: "purpose",
     blocks: [
       ...paragraphs("intro"),
-      list(...numbered("p", 8)),
-      ...paragraphs("memoryNote"),
+      list(...numbered("p", 9)),
+      ...paragraphs("memoryNote", "chatSearchNote"),
     ],
   },
   {
@@ -65,7 +65,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     blocks: [
       ...paragraphs("p1"),
       list("t1", "t2", "t4", "t5", "t6", "t7", "t8", "t9", "t3"),
-      ...paragraphs("models", "p2", "referral"),
+      ...paragraphs("models", "chatSearch", "p2", "referral"),
     ],
   },
   {
@@ -73,7 +73,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     blocks: [
       ...paragraphs("p1", "intro"),
       list(...numbered("d", 4)),
-      ...paragraphs("p2", "p3", "p4", "p5", "p6", "p7"),
+      ...paragraphs("p2", "p3", "p4", "p8", "p5", "p6", "p7"),
       { type: "subheading", key: "googleTitle" },
       ...paragraphs("g1", "g2"),
     ],
@@ -83,7 +83,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     blocks: [
       ...paragraphs("intro"),
       list(...numbered("r", 5)),
-      ...paragraphs("memory", "contact"),
+      ...paragraphs("memory", "chatSearch", "contact"),
     ],
   },
   {
@@ -111,6 +111,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
       "p8",
       "p9",
       "p3",
+      "p12",
       "p4",
       "p5",
       "p10",

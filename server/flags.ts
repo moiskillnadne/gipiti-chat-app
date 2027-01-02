@@ -249,6 +249,20 @@ export const isClaudeThoughtTitlesEnabled = flag<boolean, UserEntities>({
   adapter: vercelAdapter(),
 });
 
+// The window in the chat that offers a subscription or a top-up with its price.
+export const isPaywallEnabled = flag<boolean, UserEntities>({
+  key: "isPaywallEnabled",
+  description: "Shows the payment window with prices in the chat",
+  // Fail closed: allowlist the owner first, then roll out.
+  defaultValue: false,
+  options: [
+    { value: false, label: "Off" },
+    { value: true, label: "On" },
+  ],
+  identify: identifyUser,
+  adapter: vercelAdapter(),
+});
+
 // The page of the Android app (`/app`), its downloads and the links to them.
 export const isAppPageEnabled = flag<boolean, UserEntities>({
   key: "isAppPageEnabled",

@@ -67,6 +67,9 @@ export type SubscriptionDto = NonNullable<
 /** The top-up bounds of the signed-in user (null for a currency that cannot top up). */
 export type TopupBoundsDto = ApiOutputs["me"]["get"]["topup"];
 
+/** Whether the account may see the payment window, and with what facts. */
+export type PaywallDto = ApiOutputs["me"]["paywall"]["get"];
+
 /** The caller's invite link, its totals and who came through it. */
 export type ReferralSummaryDto = ApiOutputs["me"]["referral"]["get"];
 

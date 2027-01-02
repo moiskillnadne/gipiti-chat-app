@@ -14,6 +14,12 @@ export const balanceSchema = z.object({
   total: moneySchema,
 });
 
+/** The smallest and the largest one-time top-up; `/me/paywall` answers it too. */
+export const topupBoundsSchema = z.object({
+  min: moneySchema,
+  max: moneySchema,
+});
+
 /** The signed-in user, read from the database on every call. */
 export const meSchema = z.object({
   id: z.string(),
@@ -27,7 +33,7 @@ export const meSchema = z.object({
   balance: balanceSchema
     .nullable()
     .meta({ description: "Null until the account has a balance row." }),
-  topup: z.object({ min: moneySchema, max: moneySchema }).nullable().meta({
+  topup: topupBoundsSchema.nullable().meta({
     description:
       "The smallest and the largest one-time top-up this user may make, in the currency the payment widget charges. The amount must be a whole number of major units (750 RUB is accepted, 750.50 is refused). Null when the balance is in another currency, where a top-up is refused. A top-up is offered when this is not null, with or without a subscription. A tester's minimum is lower.",
   }),
