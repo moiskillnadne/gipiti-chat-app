@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createHandler } from "@/server/api/_kit/create-handler";
 import { encodeCursor } from "@/server/api/_kit/pagination";
+import { projectsContract } from "@/server/api/v1/projects/contract";
 import { v1Router } from "@/server/api/v1/router";
 import { getCookieSessionUserId } from "@/server/modules/auth/cookie-session";
 import { resolveBearerSession } from "@/server/modules/auth/sessions";
@@ -440,6 +441,26 @@ describe("POST /projects", () => {
     // Assert
     expect(response.status).toBe(201);
   });
+});
+
+describe("project input schema", () => {
+  it.each([
+    ["create", projectsContract.create, { name: "a" }],
+    ["update", projectsContract.update, { projectId: PROJECT_ID }],
+  ])(
+    "refuses a longer context list on %s without reading its entries",
+    async (_name, procedure, input) => {
+      const schema = procedure["~orpc"].inputSchema;
+      const contextEntries = Array.from({ length: 21 }, () => 0);
+
+      const result = await schema?.["~standard"].validate({
+        ...input,
+        contextEntries,
+      });
+
+      expect(result?.issues).toHaveLength(1);
+    }
+  );
 });
 
 describe("GET /projects/{projectId}", () => {

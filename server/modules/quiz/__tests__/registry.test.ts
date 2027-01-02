@@ -22,3 +22,33 @@ describe("getQuizDefinition", () => {
     }
   );
 });
+
+describe("the onboarding answers", () => {
+  const answers = {
+    sphere: "it",
+    purpose: ["work", "study", "personal", "explore"],
+    create: ["text", "image", "code", "video"],
+    models: ["gpt", "claude", "gemini", "grok"],
+    level: 3,
+    contacts: "@name",
+  };
+  const schema = getQuizDefinition(ONBOARDING_QUIZ_KEY)?.schema;
+
+  it("takes every option of every list", () => {
+    expect(schema?.safeParse(answers).success).toBe(true);
+  });
+
+  it.each(["purpose", "create", "models"])(
+    "refuses more values of %s than it has options",
+    (question) => {
+      // Act
+      const result = schema?.safeParse({
+        ...answers,
+        [question]: Array.from({ length: 6 }, () => 0),
+      });
+
+      // Assert: one issue, so the values were not read
+      expect(result?.error?.issues).toHaveLength(1);
+    }
+  );
+});

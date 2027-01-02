@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ChatSDKError } from "@/lib/errors";
+import { boundedList } from "@/lib/validation/bounded-list";
 import { handleRouteError } from "@/server/http/handle-route-error";
 import { recordLegacyHit } from "@/server/http/legacy-hit";
 import { auth } from "@/server/modules/auth/next-auth";
@@ -10,11 +11,15 @@ import { updateProject } from "@/server/modules/projects/queries/update-project"
 
 const SWATCH_VALUES = ["sw1", "sw2", "sw3", "sw4", "sw5", "sw6"] as const;
 
+const contextEntriesSchema = boundedList(z.string().min(1).max(8000), {
+  maxLength: 20,
+});
+
 const createSchema = z.object({
   name: z.string().min(1).max(128),
   description: z.string().max(280).nullable().optional(),
   swatch: z.enum(SWATCH_VALUES).nullable().optional(),
-  contextEntries: z.array(z.string().min(1).max(8000)).max(20).optional(),
+  contextEntries: contextEntriesSchema.optional(),
   isDefault: z.boolean().optional(),
 });
 
@@ -23,7 +28,7 @@ const updateSchema = z.object({
   name: z.string().min(1).max(128).optional(),
   description: z.string().max(280).nullable().optional(),
   swatch: z.enum(SWATCH_VALUES).nullable().optional(),
-  contextEntries: z.array(z.string().min(1).max(8000)).max(20).optional(),
+  contextEntries: contextEntriesSchema.optional(),
   isDefault: z.boolean().optional(),
   pinned: z.boolean().optional(),
 });
