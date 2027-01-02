@@ -250,24 +250,92 @@ describe("the search across past chats against a real database", () => {
     expect(ranked[0].lastMessageAt).toBe("2026-04-01T10:00:00.000Z");
   });
 
-  it("puts the chat with an exact code ahead of many with common words", async () => {
-    const userId = await seedTestUser();
-    const exact = await addChat(userId, { said: "счёт INV-88421 оплачен" });
-    for (let index = 0; index < 8; index += 1) {
-      await addChat(userId, {
-        said: "какой номер и когда оплата заказа",
-        at: "2026-05-01T10:00:00.000Z",
-      });
+  const seedMany = async (
+    userId: string,
+    said: string,
+    count = 8
+  ): Promise<void> => {
+    for (let index = 0; index < count; index += 1) {
+      await addChat(userId, { said, at: "2026-05-01T10:00:00.000Z" });
     }
+  };
 
-    const found = await searchPastChats(
-      target(userId),
-      "номер заказа INV-88421"
-    );
+  it.each(["INV-88421", "номер INV-88421", "номер заказа INV-88421"])(
+    "puts the chat with a rare code first for %j",
+    async (query) => {
+      const userId = await seedTestUser();
+      const exact = await addChat(userId, { said: "счёт INV-88421 оплачен" });
+      await seedMany(userId, "какой номер и когда оплата заказа");
 
-    expect(found).toHaveLength(8);
-    expect(found[0].id).toBe(exact);
-    expect(found[0].snippets).toEqual(["счёт INV-88421 оплачен"]);
+      const found = await searchPastChats(target(userId), query);
+
+      expect(found[0].id).toBe(exact);
+      expect(found[0].snippets).toEqual(["счёт INV-88421 оплачен"]);
+    }
+  );
+
+  it.each([
+    [
+      "договор аренды квартиры 2026",
+      "составь договор аренды квартиры на год",
+      "погода в марте 2026",
+    ],
+    [
+      "бюджет свадьбы 500",
+      "посчитай бюджет свадьбы",
+      "рецепт, 500 граммов муки",
+    ],
+  ])("does not let a number win for %j", async (query, wanted, other) => {
+    const userId = await seedTestUser();
+    const right = await addChat(userId, { said: wanted });
+    await seedMany(userId, other);
+
+    expect(await foundIds(target(userId), query)).toEqual([right]);
+  });
+
+  it.each([
+    ["ии", "стратегия развития ИИ", "и это, и то или другое"],
+    ["идея", "есть идея подарка", "поезд идёт долго"],
+    ["ai", "новости про AI", "Nike Air и airport"],
+    ["c++", "учу C++ по вечерам", "car, c и C#"],
+    ["сео", "настроить СЕО сайта", "се ля ви"],
+    ["котов", "корм котам", "который час и котировки"],
+    ["отдел it", "отдел IT", "что это такое"],
+  ])("finds %j only where the word is", async (query, wanted, other) => {
+    const userId = await seedTestUser();
+    const right = await addChat(userId, { said: wanted });
+    await seedMany(userId, other, 3);
+
+    const found = await searchPastChats(target(userId), query);
+
+    expect(found.map(({ id }) => id)).toEqual([right]);
+    expect(found[0].snippets).toEqual([wanted]);
+  });
+
+  it("ranks by the rarity of the words and drops chats far below", async () => {
+    const userId = await seedTestUser();
+    const both = await addChat(userId, { said: "смета на крышу из сланца" });
+    const rare = await addChat(userId, { said: "сланец, цена сланца" });
+    await seedMany(userId, "общая смета", 6);
+
+    const found = await searchPastChats(target(userId), "смета сланца");
+
+    expect(found.map(({ id }) => id)).toEqual([both, rare]);
+  });
+
+  it("shows the form that was found and the rarest word of a text", async () => {
+    const userId = await seedTestUser();
+    const filler = "слово ".repeat(100);
+    await addChat(userId, {
+      said: `который час ${filler} дали корм котам`,
+    });
+    await seedMany(userId, "купить слово", 3);
+
+    const [byForm] = await searchPastChats(target(userId), "котов");
+    const [byRarity] = await searchPastChats(target(userId), "слово котов");
+
+    expect(byForm.snippets[0]).toContain("котам");
+    expect(byRarity.snippets[0]).toContain("котам");
   });
 
   it.each([
@@ -287,14 +355,6 @@ describe("the search across past chats against a real database", () => {
 
     expect(found.map(({ id }) => id)).toEqual([chatId]);
     expect(found[0].snippets).toEqual([said]);
-  });
-
-  it("matches the forms of a short word as words, not as pieces", async () => {
-    const userId = await seedTestUser();
-    const forms = await addChat(userId, { said: "купили корм котам" });
-    await addChat(userId, { said: "который час и котировки" });
-
-    expect(await foundIds(target(userId), "котов")).toEqual([forms]);
   });
 
   it("takes a page number too large for the database", async () => {

@@ -19,6 +19,3 @@ export const SNIPPET_LEAD_CHARS = 100;
 export const CHAT_PAGE_CHARS = 8000;
 
 export const SEARCH_STATEMENT_TIMEOUT_MS = 3000;
-
-/** `to_tsvector` fails on a very long text; words after this are not stemmed. */
-export const MAX_INDEXED_CHARS = 200_000;

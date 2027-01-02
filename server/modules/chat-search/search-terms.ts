@@ -5,34 +5,64 @@ import {
 
 export type SearchTerm = {
   word: string;
-  /**
-   * Looked for literally inside the lower-cased text; null for a word too
-   * short to be looked for inside others.
-   */
-  piece: string | null;
-  /** A code or a number: a chat that holds it as written comes first. */
-  isCode: boolean;
+  /** In every text `pattern` matches: a cheap test before the regex. */
+  needle: string;
+  /** A Postgres regex of the word as written, over the lower-cased text. */
+  pattern: string;
+  /** Letters only, so the stemmer can tell other forms of it. */
+  isLetters: boolean;
 };
 
-const EDGE_PUNCTUATION_PATTERN = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
+const EDGE_PUNCTUATION_PATTERN = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}+#]+$/gu;
 const SPACES_PATTERN = /\s+/;
-const MIN_SUBSTRING_CHARS = 3;
-const DIGIT_PATTERN = /\d/;
-const LONG_WORD_PATTERN = /^\p{L}{6,}$/u;
+const LETTERS_PATTERN = /^\p{L}+$/u;
+/** ASCII punctuation only: a backslash before a letter is a regex error. */
+const REGEX_SYMBOL_PATTERN = /[!-/:-@[-`{-~]/g;
+const MIN_PART_OF_CODE_CHARS = 4;
+const MIN_LONG_WORD_CHARS = 7;
 const ENDING_CHARS = 2;
+const NOT_AFTER_WORD = "(?<![[:alnum:]])";
+const NOT_BEFORE_WORD = "(?![[:alnum:]+#])";
+
+const escapeRegex = (text: string): string =>
+  text.replace(REGEX_SYMBOL_PATTERN, "\\$&");
 
 /**
- * A long word is looked for without its ending: the Russian stemmer gives some
- * forms of one word different stems («ресторане» and «ресторан»). A code or a
- * number is looked for whole.
+ * How a word is found as written:
+ * - a code or a number of four characters or more, also inside a longer one;
+ * - a long word without its ending, at the start of a word, because the Russian
+ *   stemmer gives some forms of one word different stems («ресторане» and
+ *   «ресторан»);
+ * - everything else as a whole word: «ии» is not «и», «ai» is not «air».
  */
-const toPiece = (word: string): string =>
-  LONG_WORD_PATTERN.test(word) ? word.slice(0, -ENDING_CHARS) : word;
+const toSearchTerm = (word: string): SearchTerm => {
+  const isLetters = LETTERS_PATTERN.test(word);
+  if (!isLetters && word.length >= MIN_PART_OF_CODE_CHARS) {
+    return { word, needle: word, pattern: escapeRegex(word), isLetters };
+  }
+  if (isLetters && word.length >= MIN_LONG_WORD_CHARS) {
+    const start = word.slice(0, -ENDING_CHARS);
+
+    return {
+      word,
+      needle: start,
+      pattern: `${NOT_AFTER_WORD}${start}`,
+      isLetters,
+    };
+  }
+
+  return {
+    word,
+    needle: word,
+    pattern: `${NOT_AFTER_WORD}${escapeRegex(word)}${NOT_BEFORE_WORD}`,
+    isLetters,
+  };
+};
 
 /**
  * The words of a query, lower-cased, with «ё» as «е» (the texts are folded the
  * same way). A word keeps its inner punctuation, so a code or a number stays
- * whole; a query of punctuation alone is one word as it is.
+ * whole, and a trailing «+» or «#» (C++, C#); a query of punctuation alone is one word as it is.
  */
 export const toSearchTerms = (query: string): SearchTerm[] => {
   const text = query
@@ -55,16 +85,5 @@ export const toSearchTerms = (query: string): SearchTerm[] => {
   const unique = [...new Set(words)].slice(0, MAX_SEARCH_TERMS);
   const terms = unique.length > 0 ? unique : [text];
 
-  return terms.map((word) => {
-    const piece =
-      word.length >= MIN_SUBSTRING_CHARS || terms.length === 1
-        ? toPiece(word)
-        : null;
-
-    return {
-      word,
-      piece,
-      isCode: piece !== null && DIGIT_PATTERN.test(word),
-    };
-  });
+  return terms.map(toSearchTerm);
 };
