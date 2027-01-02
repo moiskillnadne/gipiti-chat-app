@@ -1,7 +1,8 @@
+import { addDays, addMonths, addWeeks, addYears } from "date-fns";
 import { eq } from "drizzle-orm";
+import type { BillingPeriod } from "@/lib/subscription/subscription-tiers";
 import { db } from "@/server/db/connection";
 import { subscription } from "@/server/db/schema";
-import { calculateNextBillingDate } from "@/server/modules/subscription/billing-periods";
 
 import { DISCOUNT_TOTAL_CHARGES } from "./discount-rules";
 import { findDiscountOfUser } from "./find-discount";
@@ -16,6 +17,71 @@ export type DiscountOffer = {
   chargeDates: Date[];
   /** The first charge at the full price again. */
   fullPriceDate: Date;
+};
+
+type DiscountSchedule = Pick<DiscountOffer, "chargeDates" | "fullPriceDate">;
+
+/** date-fns ends a short month on its last day: 31 January, then 28 February. */
+const ADD_PERIODS: Record<BillingPeriod, (date: Date, count: number) => Date> =
+  {
+    daily: addDays,
+    weekly: addWeeks,
+    monthly: addMonths,
+    annual: addYears,
+  };
+
+/**
+ * The dates of `chargeCount` discounted charges from `firstCharge`, and of the
+ * charge at the full price after them. Each is counted from the first date, so
+ * a short month does not shift the later ones.
+ */
+export const buildDiscountSchedule = ({
+  firstCharge,
+  billingPeriod,
+  billingPeriodCount,
+  chargeCount,
+}: {
+  firstCharge: Date;
+  billingPeriod: BillingPeriod;
+  billingPeriodCount: number;
+  chargeCount: number;
+}): DiscountSchedule => {
+  const dateAfter = (periods: number): Date =>
+    ADD_PERIODS[billingPeriod](firstCharge, billingPeriodCount * periods);
+
+  return {
+    chargeDates: Array.from({ length: chargeCount }, (_, index) =>
+      dateAfter(index)
+    ),
+    fullPriceDate: dateAfter(chargeCount),
+  };
+};
+
+/** The schedule by the plan's billing period. */
+export const readDiscountSchedule = async ({
+  planId,
+  firstCharge,
+  chargeCount,
+}: {
+  planId: string;
+  firstCharge: Date;
+  chargeCount: number;
+}): Promise<DiscountSchedule | null> => {
+  const [plan] = await db
+    .select()
+    .from(subscription)
+    .where(eq(subscription.id, planId))
+    .limit(1);
+  if (!plan) {
+    return null;
+  }
+
+  return buildDiscountSchedule({
+    firstCharge,
+    billingPeriod: plan.billingPeriod,
+    billingPeriodCount: plan.billingPeriodCount,
+    chargeCount,
+  });
 };
 
 /** The discount a cancelling user may be offered, or null. */
@@ -33,33 +99,20 @@ export const getDiscountOffer = async (
     return null;
   }
 
-  const [plan] = await db
-    .select()
-    .from(subscription)
-    .where(eq(subscription.id, terms.row.subscriptionId))
-    .limit(1);
-  if (!plan) {
+  const schedule = await readDiscountSchedule({
+    planId: terms.row.subscriptionId,
+    firstCharge,
+    chargeCount: DISCOUNT_TOTAL_CHARGES,
+  });
+  if (!schedule) {
     return null;
   }
-
-  // Counted from the first date, so a short month does not shift the later ones.
-  const dateAfter = (periods: number): Date =>
-    periods === 0
-      ? firstCharge
-      : calculateNextBillingDate(
-          firstCharge,
-          plan.billingPeriod,
-          plan.billingPeriodCount * periods
-        );
 
   return {
     currencyCode: terms.row.currencyCode,
     discountedPriceMinor: terms.discountedPriceMinor,
     fullPriceMinor: terms.fullPriceMinor,
     totalCharges: DISCOUNT_TOTAL_CHARGES,
-    chargeDates: Array.from({ length: DISCOUNT_TOTAL_CHARGES }, (_, index) =>
-      dateAfter(index)
-    ),
-    fullPriceDate: dateAfter(DISCOUNT_TOTAL_CHARGES),
+    ...schedule,
   };
 };
