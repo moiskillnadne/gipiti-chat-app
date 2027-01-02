@@ -1,11 +1,41 @@
 import { reactHooks as base } from "@/app/(auth)/_components/external/__tests__/hook-harness";
 
+const mountedEffects = new Set<() => void>();
+
+/**
+ * Cleans up every mounted effect and sets it up again, state kept: what React
+ * does in development after a hydration, and on Fast Refresh.
+ */
+export const runEffectsAgain = (): void => {
+  for (const runAgain of mountedEffects) {
+    runAgain();
+  }
+};
+
 /**
  * The hook harness of the sign-in specs, plus what the payment hooks need:
  * `useCallback` that honours its dependencies and `useReducer`.
  */
 export const reactHooks = {
   ...base,
+  useEffect: (
+    effect: () => (() => void) | undefined,
+    deps?: readonly unknown[]
+  ): void => {
+    base.useEffect(() => {
+      let cleanup = effect();
+      const runAgain = (): void => {
+        cleanup?.();
+        cleanup = effect();
+      };
+      mountedEffects.add(runAgain);
+
+      return () => {
+        mountedEffects.delete(runAgain);
+        cleanup?.();
+      };
+    }, deps);
+  },
   useCallback: <Callback>(
     callback: Callback,
     deps: readonly unknown[]

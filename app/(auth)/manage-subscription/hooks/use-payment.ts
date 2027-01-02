@@ -126,14 +126,21 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
   const isCompletingRef = useRef(false);
   const isCreatingRef = useRef(false);
   const isRecoveringRef = useRef(false);
-  // Grows when the screen is closed or left: what was started before it shows
-  // nothing and opens no widget.
+  // Grows when the screen is closed or starts over: what was started before it
+  // shows nothing and opens no widget.
   const generationRef = useRef(0);
   const followedIntentRef = useRef<string | null>(null);
   /** The intent the widget reported as paid. */
   const paidIntentRef = useRef<string | null>(null);
-  // Aborts the polling when the page is left
+  // Aborted when the page is left. React may also run the effect below again on
+  // a screen that stays (a click replayed during hydration in development, Fast
+  // Refresh), so this says "gone" only until the next setup, and it never
+  // changes the generation.
   const unmountControllerRef = useRef<AbortController | null>(null);
+  const isLeft = useCallback(
+    (): boolean => unmountControllerRef.current?.signal.aborted === true,
+    []
+  );
 
   /** Stops a running follow or recheck; a success being finished runs on. */
   const stopFollowing = useCallback(() => {
@@ -158,9 +165,9 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
 
     return () => {
       controller.abort();
-      abandon();
+      stopFollowing();
     };
-  }, [abandon]);
+  }, [stopFollowing]);
 
   const failPayment = useCallback(
     (message: string, type: "PAYMENT_FAILED" | "CREATE_FAILED") => {
@@ -208,11 +215,11 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
         return;
       }
       // Someone who has left the page is not pulled away from where they are.
-      if (!unmountControllerRef.current?.signal.aborted) {
+      if (!isLeft()) {
         router.replace(successRedirectUrl);
       }
     },
-    [source, hasToasts, t, updateSession, router]
+    [source, hasToasts, t, updateSession, router, isLeft]
   );
 
   /**
@@ -461,7 +468,10 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
       abandon();
       isCreatingRef.current = true;
       const generation = generationRef.current;
-      const isAbandoned = (): boolean => generationRef.current !== generation;
+      const isReplaced = (): boolean => generationRef.current !== generation;
+      // Read only after an `await` or in a widget callback, when a remounted
+      // screen has set itself up again.
+      const isAbandoned = (): boolean => isReplaced() || isLeft();
 
       trackCheckoutStarted("subscription", source, { planCode });
       try {
@@ -573,7 +583,7 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
         }
         failPayment(tErrors(message.key, message.values), "CREATE_FAILED");
       } finally {
-        if (!isAbandoned()) {
+        if (!isReplaced()) {
           isCreatingRef.current = false;
         }
       }
@@ -587,6 +597,7 @@ export function usePayment(options: UsePaymentOptions): UsePaymentReturn {
       failPayment,
       abandon,
       stopFollowing,
+      isLeft,
     ]
   );
 

@@ -52,10 +52,12 @@ export function TopupUnconfirmed({
         <output className={styles.resultText}>{t("stillPending")}</output>
       )}
       <div className={styles.resultActions}>
+        {/* Not `disabled`: that would drop the focus to the body mid-check. */}
         <button
+          aria-busy={isChecking}
+          aria-disabled={isChecking}
           className={`${dash.btn} ${dash.btnOutline} ${styles.resultActionPrimary}`}
-          disabled={isChecking}
-          onClick={onRecheck}
+          onClick={isChecking ? undefined : onRecheck}
           type="button"
         >
           {isChecking ? t("checking") : t("recheck")}

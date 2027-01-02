@@ -151,6 +151,9 @@ export const useTopupFlow = ({
   // Tells a submit still waiting for the create call from one the user
   // abandoned (closed the screen, reset): the latter must not open the widget.
   const flowGuardRef = useRef(createFlowGuard());
+  // True from the effect cleanup to the next setup. React may run both on a
+  // screen that stays (Fast Refresh), so leaving is not a cancelled flow.
+  const isLeftRef = useRef(false);
   /** The token of the submit whose intent is being made. */
   const pendingSubmitRef = useRef<number | null>(null);
 
@@ -170,7 +173,14 @@ export const useTopupFlow = ({
   }, [stopPolling]);
 
   // A screen that is gone opens no widget and follows no payment.
-  useEffect(() => abandonFlow, [abandonFlow]);
+  useEffect(() => {
+    isLeftRef.current = false;
+
+    return () => {
+      isLeftRef.current = true;
+      stopPolling();
+    };
+  }, [stopPolling]);
 
   // A payment finished in a widget the screen no longer follows is credited
   // by the webhook alone: read the balance again whenever the screen opens.
@@ -294,16 +304,16 @@ export const useTopupFlow = ({
         createIdempotencyKey()
       );
 
-      // Closed or reset while the intent was being made: nothing is opened.
-      // The intent expires by itself.
-      if (!flowGuardRef.current.isCurrent(flowToken)) {
+      // Closed, reset or left while the intent was being made: nothing is
+      // opened. The intent expires by itself.
+      if (isLeftRef.current || !flowGuardRef.current.isCurrent(flowToken)) {
         return;
       }
 
       resolvedRef.current = false;
       flowIntentIdRef.current = intent.id;
       const isCurrentFlow = (): boolean =>
-        flowIntentIdRef.current === intent.id;
+        !isLeftRef.current && flowIntentIdRef.current === intent.id;
 
       // What this widget has reported: closing it undoes neither.
       let isPaid = false;
@@ -390,7 +400,7 @@ export const useTopupFlow = ({
         amountMajor,
       });
     } catch (error) {
-      if (!flowGuardRef.current.isCurrent(flowToken)) {
+      if (isLeftRef.current || !flowGuardRef.current.isCurrent(flowToken)) {
         return;
       }
       clientLog.error("[TopUp] Could not start a top-up payment", {

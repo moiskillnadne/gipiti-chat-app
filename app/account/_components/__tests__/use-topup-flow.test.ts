@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/app/(auth)/_components/external/__tests__/hook-harness";
+import { runEffectsAgain } from "@/app/(auth)/manage-subscription/hooks/__tests__/react-hooks";
 import { track } from "@/client/shared/analytics/analytics";
 import { WIDGET_CANCELLED_REASON } from "@/client/shared/analytics/track-payment";
 import {
@@ -209,5 +210,26 @@ describe("useTopupFlow", () => {
 
     reportSuccess();
     expect(result.current.stage.name).toBe("processing");
+  });
+
+  it("opens the widget for a screen whose effects ran again meanwhile", async () => {
+    const { result } = renderFlow();
+
+    const submitting = result.current.submit();
+    runEffectsAgain();
+    await submitting;
+
+    expect(openPaymentWidget).toHaveBeenCalledTimes(1);
+    expect(result.current.stage.name).toBe("processing");
+  });
+
+  it("opens no widget once the screen is gone", async () => {
+    const { result, unmount } = renderFlow();
+
+    const submitting = result.current.submit();
+    unmount();
+    await submitting;
+
+    expect(openPaymentWidget).not.toHaveBeenCalled();
   });
 });

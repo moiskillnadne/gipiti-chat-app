@@ -13,6 +13,7 @@ import type {
 import { toast } from "@/components/toast";
 import { openPaymentWidget } from "@/lib/payments/open-payment-widget";
 import { type UsePaymentOptions, usePayment } from "../use-payment";
+import { runEffectsAgain } from "./react-hooks";
 
 const { replace, update } = vi.hoisted(() => ({
   replace: vi.fn(),
@@ -616,5 +617,39 @@ describe("usePayment", () => {
 
     expect(result.current.state.phase).toBe("idle");
     expect(entries.get(STORED_KEY)).toBe(INTENT_ID);
+  });
+
+  it("tells a refused create to a screen whose effects ran again meanwhile", async () => {
+    vi.mocked(startPaymentIntent).mockRejectedValue(new Error("refused"));
+    const { result } = renderHook(() => usePayment(redirecting));
+
+    const submitting = result.current.subscribe("basic_monthly");
+    runEffectsAgain();
+    await submitting;
+
+    expect(result.current.state.phase).toBe("create_failed");
+    expect(toast).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the widget for a screen whose effects ran again meanwhile", async () => {
+    const { result } = renderHook(() => usePayment(redirecting));
+
+    const submitting = result.current.subscribe("basic_monthly");
+    runEffectsAgain();
+    await submitting;
+
+    expect(openPaymentWidget).toHaveBeenCalledTimes(1);
+    expect(result.current.state.phase).toBe("waiting");
+  });
+
+  it("opens no widget and says nothing once the page is left", async () => {
+    const { result, unmount } = renderHook(() => usePayment(redirecting));
+
+    const submitting = result.current.subscribe("basic_monthly");
+    unmount();
+    await submitting;
+
+    expect(openPaymentWidget).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
   });
 });

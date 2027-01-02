@@ -341,3 +341,11 @@
     animation: none;
   }
 }
+
+/* A busy button that keeps its focus: looks like `.btn:disabled`. */
+.resultActions .resultActionPrimary[aria-disabled="true"],
+.resultActions .resultActionPrimary[aria-disabled="true"]:hover {
+  border-color: var(--rule-strong);
+  cursor: not-allowed;
+  opacity: 0.55;
+}

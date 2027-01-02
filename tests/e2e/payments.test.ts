@@ -510,6 +510,10 @@ test.describe("Payments on /api/v1/payment-intents", () => {
 
     await dialog.getByRole("button", { name: RECHECK_BUTTON_NAME }).click();
     await expect(dialog.getByText(STILL_PENDING_TEXT)).toBeVisible();
+    // The check leaves the keyboard where it was.
+    await expect(
+      dialog.getByRole("button", { name: RECHECK_BUTTON_NAME })
+    ).toBeFocused();
 
     await dialog.getByRole("button", { name: "Закрыть" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);

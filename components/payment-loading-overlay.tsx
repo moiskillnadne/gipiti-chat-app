@@ -76,7 +76,14 @@ function PaymentUnconfirmed({
           <output className="text-sm">{t("stillPending")}</output>
         )}
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-          <Button disabled={isChecking} onClick={onRecheck} variant="outline">
+          {/* Not `disabled`: that would drop the focus to the body mid-check. */}
+          <Button
+            aria-busy={isChecking}
+            aria-disabled={isChecking}
+            className="aria-disabled:pointer-events-none aria-disabled:opacity-40"
+            onClick={isChecking ? undefined : onRecheck}
+            variant="outline"
+          >
             {isChecking ? t("checking") : t("recheck")}
           </Button>
           <Button onClick={onClose}>{t("close")}</Button>
