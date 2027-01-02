@@ -7,6 +7,7 @@ import { readPages } from "@/server/integrations/web-search/read-pages";
 import { searchWeb } from "@/server/integrations/web-search/search-web";
 
 // Every module behind `buildChatTools` that opens a database or a provider.
+vi.mock("server-only", () => ({}));
 vi.mock("@/server/modules/billing/can-get-email-bonus", () => ({
   canGetEmailBonus: vi.fn(async () => false),
 }));

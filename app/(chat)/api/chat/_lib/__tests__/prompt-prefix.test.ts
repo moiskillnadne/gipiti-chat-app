@@ -37,6 +37,25 @@ vi.mock("@/server/modules/memory/queries/answer-memories", () => ({
   listAnswerFacts: (userId: string, memoryIds: string[]) =>
     memoryStore.listFacts(userId, memoryIds),
 }));
+vi.mock("@/server/modules/chat-search/search-past-chats", () => ({
+  searchPastChats: vi.fn(async () => [
+    { id: "chat-2", title: "Old", lastMessageAt: null, snippets: ["text"] },
+  ]),
+}));
+vi.mock("@/server/modules/chat-search/read-past-chat", () => ({
+  readPastChat: vi.fn(async () => ({
+    status: "ok",
+    page: {
+      chatId: "chat-2",
+      title: "Old",
+      lastMessageAt: "2026-04-01T10:00:00.000Z",
+      page: 1,
+      pageCount: 1,
+      text: "[User, 2026-04-01]\nсмета",
+    },
+  })),
+}));
+vi.mock("@/server/db/connection", () => ({ db: {} }));
 const listActionsOfUser = vi.hoisted(() => vi.fn());
 vi.mock("@/server/modules/integrations/queries/actions", () => ({
   listActionsOfUser,
@@ -119,6 +138,19 @@ const buildTools = (fileProjectId?: string, canAskQuestions?: boolean) =>
       webSearchEnabled: true,
       fileProjectId,
       canAskQuestions,
+    },
+    []
+  ) ?? {};
+
+const buildSearchTools = () =>
+  buildChatTools(
+    {
+      model: MODEL_ID,
+      chatId: CHAT_ID,
+      userId: "user-1",
+      imageUsageAccumulator: createImageUsageAccumulator(),
+      webSearchEnabled: true,
+      chatSearch: { isEnabledBySetting: true, projectId: null },
     },
     []
   ) ?? {};
@@ -517,6 +549,93 @@ describe("prompt prefix of a chat with a web search", () => {
       JSON.parse(JSON.stringify(replay.slice(0, liveStep.length)))
     ).toEqual(JSON.parse(JSON.stringify(liveStep)));
   });
+});
+
+describe("prompt prefix of a chat with a search of past chats", () => {
+  const usage = { inputTokens: { total: 1 }, outputTokens: { total: 1 } };
+  const done = {
+    content: [{ type: "text", text: "Готово" }],
+    finishReason: { unified: "stop", raw: "stop" },
+    usage,
+    warnings: [],
+  } as never;
+  const callOf = (toolName: string, input: object) =>
+    ({
+      content: [
+        {
+          type: "tool-call",
+          toolCallId: "call-1",
+          toolName,
+          input: JSON.stringify(input),
+        },
+      ],
+      finishReason: { unified: "tool-calls", raw: "tool-calls" },
+      usage,
+      warnings: [],
+    }) as never;
+
+  const runTurn = async (uiMessages: ChatMessage[], answers: never[]) => {
+    let step = 0;
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => answers[step++],
+    });
+    const request = await buildFirstRequest(uiMessages);
+    const result = await generateText({
+      model,
+      system: request.system,
+      messages: request.messages,
+      tools: buildSearchTools(),
+      stopWhen: stepCountIs(answers.length),
+    });
+    return {
+      prompts: model.doGenerateCalls.map((entry) => entry.prompt),
+      toolOutputs: result.steps.flatMap((s) =>
+        s.toolResults.map((toolResult) => toolResult.output)
+      ),
+    };
+  };
+
+  it.each([
+    ["search", "searchChats", { query: "old" }],
+    ["read", "readChat", { chatId: "chat-2" }],
+  ])(
+    "replays a stored %s as the live step sent it",
+    async (_name, toolName, input) => {
+      // Arrange: turn 1 calls the tool, then answers.
+      const turnOne = await runTurn(
+        [userMessage("u1", "Помнишь?")],
+        [callOf(toolName, input), done]
+      );
+      const stored = {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          { type: "step-start" },
+          {
+            type: `tool-${toolName}`,
+            toolCallId: "call-1",
+            state: "output-available",
+            input,
+            output: JSON.parse(JSON.stringify(turnOne.toolOutputs[0])),
+          },
+          { type: "step-start" },
+          { type: "text", text: "Готово" },
+        ],
+      } as unknown as ChatMessage;
+
+      // Act
+      const turnTwo = await runTurn(
+        [userMessage("u1", "Помнишь?"), stored, userMessage("u2", "Ещё")],
+        [done]
+      );
+
+      // Assert
+      const liveStep = turnOne.prompts[1];
+      expect(JSON.stringify(turnTwo.prompts[0].slice(0, liveStep.length))).toBe(
+        JSON.stringify(liveStep)
+      );
+    }
+  );
 });
 
 describe("prompt prefix of a chat with an answered confirmation card", () => {

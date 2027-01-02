@@ -17,6 +17,8 @@ export const KNOWN_MEMORY_FACT_ORIGINS = ["chat", "user"] as const;
 export const KNOWN_MEMORY_BAD_REQUEST_REASONS = [
   "invalid_text",
   "unexpected_query",
+  "unexpected_project",
+  "chat_search_unavailable",
 ] as const;
 
 /** `data.reason` of a 404 from `PATCH /memory/facts/{factId}`. */
@@ -88,6 +90,10 @@ export type MemoryFactDto = z.infer<typeof memoryFactSchema>;
 
 export const memorySchema = z.object({
   isEnabled: z.boolean(),
+  isChatSearchEnabled: z.boolean().optional().meta({
+    description:
+      "Whether the model may search and read past chats: one setting of the account, the same with `projectId`. Absent when the account has no such search; show no switch then.",
+  }),
   items: z.array(memoryFactSchema),
   limit: z.number().int().meta({
     description: "How many facts one memory may hold.",
@@ -111,7 +117,19 @@ export const getMemoryInputSchema = memoryQuerySchema;
 
 export const updateMemoryInputSchema = z.object({
   query: memoryQuerySchema.optional(),
-  body: z.object({ isEnabled: z.boolean() }),
+  body: z
+    .object({
+      isEnabled: z.boolean().optional(),
+      isChatSearchEnabled: z.boolean().optional().meta({
+        description:
+          "The account's search of past chats. Without `projectId` only: 400 `unexpected_project` otherwise, and `chat_search_unavailable` when the account has no such search.",
+      }),
+    })
+    .refine(
+      ({ isEnabled, isChatSearchEnabled }) =>
+        isEnabled !== undefined || isChatSearchEnabled !== undefined,
+      "Send `isEnabled`, `isChatSearchEnabled` or both."
+    ),
 });
 
 /** Strict: a misspelt `projectId` must not put a fact in the account memory. */

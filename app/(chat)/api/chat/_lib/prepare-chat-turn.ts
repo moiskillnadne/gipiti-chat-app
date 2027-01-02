@@ -19,6 +19,7 @@ import { isInterruptedMessage } from "@/lib/messages/interrupted";
 import type { ChatMessage } from "@/lib/types";
 import { generateUUID } from "@/lib/utils";
 import { readChatQuestionsFlag } from "@/server/http/read-chat-questions-flag";
+import { readChatSearchAccess } from "@/server/http/read-chat-search-flag";
 import { readClaudeThoughtTitlesFlag } from "@/server/http/read-claude-thought-titles-flag";
 import { readEnabledIntegrations } from "@/server/http/read-enabled-integrations";
 import { scheduleMessageMemoryPass } from "@/server/http/schedule-memory-pass";
@@ -332,6 +333,12 @@ export async function prepareChatTurn(
       : undefined;
 
   // Read while the turn's own writes run; never rejects.
+  const chatSearchAccess =
+    !toolsDisabled && resolveChatMode(model) === "text"
+      ? readChatSearchAccess(userId)
+      : undefined;
+
+  // Read while the turn's own writes run; never rejects.
   const thoughtTitlesFlag = hasClaudeThoughtTitles(model)
     ? readClaudeThoughtTitlesFlag(userId)
     : undefined;
@@ -452,14 +459,28 @@ export async function prepareChatTurn(
     });
   }
 
-  const [files, memory, integrations, canAskQuestions, isThoughtTitlesEnabled] =
-    await Promise.all([
-      projectFiles,
-      turnMemory,
-      turnIntegrations,
-      questionsFlag,
-      thoughtTitlesFlag,
-    ]);
+  const [
+    files,
+    memory,
+    integrations,
+    canAskQuestions,
+    isThoughtTitlesEnabled,
+    searchAccess,
+  ] = await Promise.all([
+    projectFiles,
+    turnMemory,
+    turnIntegrations,
+    questionsFlag,
+    thoughtTitlesFlag,
+    chatSearchAccess,
+  ]);
+  // The chat's own project, never one picked for this turn alone.
+  const chatSearch = searchAccess && {
+    ...searchAccess,
+    projectId: existingChat
+      ? existingChat.projectId
+      : (newChatProjectId ?? null),
+  };
   const projectContext: ProjectContextInput | null = turnProject
     ? {
         name: turnProject.name,
@@ -510,6 +531,7 @@ export async function prepareChatTurn(
     fileProjectId,
     integrations,
     canAskQuestions,
+    chatSearch,
     isThoughtTitlesEnabled,
     imageUsageAccumulator,
     turnBudget,

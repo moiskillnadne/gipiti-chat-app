@@ -81,6 +81,45 @@ const searchView: ToolView = {
   output: ({ results }) => ({ results: readResults(results) }),
 };
 
+const readScope = (value: unknown): string | undefined =>
+  value === "account" || value === "project" ? value : undefined;
+
+// Of past chats the app gets ids, titles and dates: never a snippet or a text.
+const chatSearchView: ToolView = {
+  input: ({ query }) => compact({ query: readName(query) }),
+  output: ({ chats }) => ({
+    chats: readList(chats).flatMap((item) => {
+      const { id, title, lastMessageAt } = toRecord(item);
+      const chatId = readText(id);
+
+      return chatId
+        ? [
+            compact({
+              id: chatId,
+              title: readName(title),
+              lastMessageAt: readString(lastMessageAt),
+            }),
+          ]
+        : [];
+    }),
+  }),
+};
+
+const chatReadView: ToolView = {
+  // A refused input is stored as the model sent it; the schema takes integers.
+  input: ({ page }) =>
+    compact({
+      page: Number.isSafeInteger(page) ? (page as number) : undefined,
+    }),
+  output: ({ chatId, title, lastMessageAt, isDeleted }) =>
+    compact({
+      chatId: readString(chatId),
+      title: readName(title),
+      lastMessageAt: readString(lastMessageAt),
+      isDeleted: readBoolean(isDeleted),
+    }),
+};
+
 const serviceView: ToolView = {
   input: ({ service, tool }) =>
     compact({ service: readName(service), tool: readName(tool) }),
@@ -120,6 +159,8 @@ const TOOL_VIEWS: Record<string, ToolView> = {
         formatted: readString(formatted),
       }),
   },
+  "tool-searchChats": chatSearchView,
+  "tool-readChat": chatReadView,
   "tool-findIntegrationTools": serviceView,
   "tool-callIntegrationTool": serviceView,
   "tool-generateImage": fileView("imageUrl"),
@@ -131,7 +172,7 @@ const TOOL_VIEWS: Record<string, ToolView> = {
   "tool-generatePptx": fileView("pptxUrl"),
 };
 
-const buildOutput = (
+const buildResult = (
   view: ToolView,
   output: Fields,
   actionStates: ActionStates
@@ -146,6 +187,21 @@ const buildOutput = (
     return { error: FAILED, refusalReason: "balance" };
   }
   return output.error ? { error: FAILED } : view.output(output, actionStates);
+};
+
+/** A search or a read of past chats says its scope, also when it did not run. */
+const buildOutput = (
+  view: ToolView,
+  output: Fields,
+  actionStates: ActionStates
+): ToolOutputDto => {
+  const result = buildResult(view, output, actionStates);
+  const scope =
+    view === chatSearchView || view === chatReadView
+      ? readScope(output.scope)
+      : undefined;
+
+  return scope ? { scope, ...result } : result;
 };
 
 /**

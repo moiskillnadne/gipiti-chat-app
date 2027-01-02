@@ -85,6 +85,9 @@ const {
 vi.mock("@/server/http/read-claude-thought-titles-flag", () => ({
   readClaudeThoughtTitlesFlag: async () => false,
 }));
+vi.mock("@/server/http/read-chat-search-flag", () => ({
+  readChatSearchAccess: vi.fn(),
+}));
 vi.mock("@/server/http/read-chat-questions-flag", () => ({
   readChatQuestionsFlag: async () => false,
 }));

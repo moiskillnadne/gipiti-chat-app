@@ -94,6 +94,7 @@ change lives elsewhere (a screen, a route, a hook).
 | Account area | `app/account/CLAUDE.md` |
 | Uploads, files | `server/modules/uploads/CLAUDE.md` |
 | Projects | `server/modules/projects/CLAUDE.md`, `components/projects/CLAUDE.md` |
+| Search across past chats | `server/modules/chat-search/CLAUDE.md` |
 | Voice dictation (server) | `server/modules/voice/CLAUDE.md` |
 | Memory | `server/modules/memory/CLAUDE.md`, `components/memory/CLAUDE.md` |
 | Integrations (all services) | `server/modules/integrations/CLAUDE.md` |

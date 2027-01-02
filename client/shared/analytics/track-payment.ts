@@ -1,5 +1,8 @@
 import type { PaymentIntentStatusDto } from "@/client/shared/api/types";
-import type { AnalyticsEventProps } from "@/core/analytics/events";
+import type {
+  AnalyticsEventProps,
+  CheckoutSource,
+} from "@/core/analytics/events";
 import { track } from "./analytics";
 import { trackOnce } from "./track-once";
 
@@ -35,6 +38,30 @@ export const getPollFailureCode = (
     ? intentFailureCode
     : outcomeName;
 
+/** The user pressed pay: `planCode` for a subscription, `amountMinor` for a top-up. */
+export const trackCheckoutStarted = (
+  kind: CheckoutKind,
+  source: CheckoutSource,
+  details: { planCode?: string; amountMinor?: number }
+): void => {
+  runSafely(() => track("checkout_started", { kind, source, ...details }));
+};
+
+export const trackCheckoutWidgetOpened = (
+  kind: CheckoutKind,
+  source: CheckoutSource
+): void => {
+  runSafely(() => track("checkout_widget_opened", { kind, source }));
+};
+
+/** The widget was closed without a payment. */
+export const trackCheckoutAbandoned = (
+  kind: CheckoutKind,
+  source: CheckoutSource
+): void => {
+  runSafely(() => track("checkout_abandoned", { kind, source }));
+};
+
 /**
  * The browser saw the payment succeed. Once per intent and browser (a bank app
  * may return into a new tab while the first one rechecks); the exact money
@@ -42,13 +69,20 @@ export const getPollFailureCode = (
  */
 export const trackPaymentSucceeded = (
   kind: CheckoutKind,
-  status: Pick<PaymentIntentStatusDto, "id" | "amount">
+  status: Pick<PaymentIntentStatusDto, "id" | "amount">,
+  source: CheckoutSource
 ): void => {
   runSafely(() => {
     const { amountMinor, currencyCode } = status.amount;
     trackOnce(
       `payment_succeeded:${status.id}`,
-      () => track("payment_succeeded", { kind, amountMinor, currencyCode }),
+      () =>
+        track("payment_succeeded", {
+          kind,
+          source,
+          amountMinor,
+          currencyCode,
+        }),
       { scope: "browser" }
     );
   });
@@ -58,11 +92,13 @@ export const trackPaymentSucceeded = (
 export const trackPollFailure = (
   kind: CheckoutKind,
   intentFailureCode: string | null,
-  outcomeName: string
+  outcomeName: string,
+  source: CheckoutSource
 ): void => {
   runSafely(() =>
     track("payment_failed", {
       kind,
+      source,
       stage: "poll",
       failureCode: getPollFailureCode(intentFailureCode, outcomeName),
     })
@@ -75,12 +111,13 @@ export const trackPollFailure = (
  */
 export const trackPaymentUnconfirmed = (
   kind: CheckoutKind,
-  intentId: string
+  intentId: string,
+  source: CheckoutSource
 ): void => {
   runSafely(() =>
     trackOnce(
       `payment_unconfirmed:${intentId}`,
-      () => track("payment_unconfirmed", { kind }),
+      () => track("payment_unconfirmed", { kind, source }),
       { scope: "browser" }
     )
   );
@@ -93,13 +130,14 @@ export const trackPaymentUnconfirmed = (
  */
 export const trackWidgetFailure = (
   kind: CheckoutKind,
-  reason: unknown
+  reason: unknown,
+  source: CheckoutSource
 ): void => {
   runSafely(() => {
     if (reason === WIDGET_CANCELLED_REASON) {
-      track("checkout_abandoned", { kind });
+      track("checkout_abandoned", { kind, source });
       return;
     }
-    track("payment_failed", { kind, stage: "widget" });
+    track("payment_failed", { kind, source, stage: "widget" });
   });
 };

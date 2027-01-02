@@ -18,17 +18,20 @@ import { generatePdf } from "@/lib/ai/tools/generate-pdf";
 import { generatePptx } from "@/lib/ai/tools/generate-pptx";
 import { generateTxt } from "@/lib/ai/tools/generate-txt";
 import { integrationTools } from "@/lib/ai/tools/integration-tools";
+import { readChat } from "@/lib/ai/tools/read-chat";
 import { readProjectFile } from "@/lib/ai/tools/read-project-file";
+import { searchChats } from "@/lib/ai/tools/search-chats";
 import { webSearch } from "@/lib/ai/tools/web-search";
 import { withSafeToolErrors } from "@/lib/ai/tools/with-safe-tool-errors";
-import { hasIntegrationData } from "@/lib/messages/integration-data";
+import { hasPrivateToolData } from "@/lib/messages/integration-data";
 import type { ChatTurnContext } from "./context";
 
 /**
  * The tool set of a text turn, or undefined for a model without function
  * calling. The set and its order must not change inside a chat: tools are the
  * first block of the provider's cached prompt prefix. Connecting the first or
- * the last service does change it, once.
+ * the last service does change it, once, and so does the flag of the search
+ * across past chats (the user's own switch does not).
  */
 export function buildChatTools(
   ctx: Pick<
@@ -42,7 +45,10 @@ export function buildChatTools(
     | "fileProjectId"
   > &
     Partial<
-      Pick<ChatTurnContext, "integrations" | "uiMessages" | "canAskQuestions">
+      Pick<
+        ChatTurnContext,
+        "integrations" | "uiMessages" | "canAskQuestions" | "chatSearch"
+      >
     >,
   chatImages: ChatImage[],
   latestTemplate?: TemplateFile
@@ -52,12 +58,23 @@ export function buildChatTools(
   }
   const integrations = ctx.integrations ?? [];
   const messages = ctx.uiMessages ?? [];
-  // Also after the last service is disconnected: what it returned is still in
-  // the chat. Every other turn runs the tools exactly as they are.
+  // Also after the last service is disconnected, or the search switched off:
+  // what they returned is still in the chat. Every other turn runs the tools
+  // exactly as they are.
   const urlGuard =
-    integrations.length > 0 || hasIntegrationData(messages)
+    integrations.length > 0 || ctx.chatSearch || hasPrivateToolData(messages)
       ? createOutboundUrlGuard(messages)
       : undefined;
+  const chatSearchInput = ctx.chatSearch
+    ? {
+        userId: ctx.userId,
+        chatId: ctx.chatId,
+        projectId: ctx.chatSearch.projectId,
+        isEnabled: ctx.chatSearch.isEnabledBySetting,
+        gate: ctx.turnBudget,
+        onPrivateData: urlGuard?.markPrivate,
+      }
+    : undefined;
 
   // The web tools are typed for a session and read its user id only.
   const toolSession = { user: { id: ctx.userId } } as Session;
@@ -111,6 +128,13 @@ export function buildChatTools(
       }),
       // Behind a flag; without it the set is the same as before the tool.
       ...(ctx.canAskQuestions ? { askUser } : {}),
+      // Behind a flag too; in the set also when the user switched it off.
+      ...(chatSearchInput
+        ? {
+            searchChats: searchChats(chatSearchInput),
+            readChat: readChat(chatSearchInput),
+          }
+        : {}),
       // After the common tools, and only in chats of a project.
       ...(ctx.fileProjectId
         ? {

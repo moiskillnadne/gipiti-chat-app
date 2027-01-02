@@ -12,7 +12,9 @@ import type { generatePdfTool } from "./ai/tools/generate-pdf";
 import type { generatePptxTool } from "./ai/tools/generate-pptx";
 import type { generateTxtTool } from "./ai/tools/generate-txt";
 import type { IntegrationToolSet } from "./ai/tools/integration-tools";
+import type { readChat } from "./ai/tools/read-chat";
 import type { readProjectFile } from "./ai/tools/read-project-file";
+import type { searchChats } from "./ai/tools/search-chats";
 import type { webSearch } from "./ai/tools/web-search";
 import type { AppUsage } from "./usage";
 
@@ -35,6 +37,8 @@ type calculatorTool = InferUITool<typeof calculator>;
 type webSearchTool = InferUITool<ReturnType<typeof webSearch>>;
 type extractUrlTool = InferUITool<ReturnType<typeof extractUrl>>;
 type readProjectFileTool = InferUITool<ReturnType<typeof readProjectFile>>;
+type searchChatsTool = InferUITool<ReturnType<typeof searchChats>>;
+type readChatTool = InferUITool<ReturnType<typeof readChat>>;
 type generateImageToolType = InferUITool<ReturnType<typeof generateImageTool>>;
 type generatePdfToolType = InferUITool<ReturnType<typeof generatePdfTool>>;
 type generateDocxToolType = InferUITool<ReturnType<typeof generateDocxTool>>;
@@ -66,6 +70,8 @@ export type ChatTools = {
   findIntegrationTools: findIntegrationToolsTool;
   callIntegrationTool: callIntegrationToolTool;
   askUser: askUserTool;
+  searchChats: searchChatsTool;
+  readChat: readChatTool;
 };
 
 /**

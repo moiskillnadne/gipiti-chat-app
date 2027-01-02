@@ -38,6 +38,19 @@ type FollowPaymentInput = {
   pause?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
 };
 
+/**
+ * A payment the widget reported as paid can neither "expire" nor "fail": the
+ * money may be taken and a late notification still settles it, so it is only
+ * unconfirmed. Saying it failed would invite paying twice.
+ */
+export const readOutcomeAfterWidget = (
+  outcome: FollowOutcome,
+  isPaidInWidget: boolean
+): FollowOutcome =>
+  isPaidInWidget && (outcome.kind === "expired" || outcome.kind === "failed")
+    ? { kind: "timed_out" }
+    : outcome;
+
 /** Waits, and wakes up early when the signal aborts. */
 export const abortablePause = (
   milliseconds: number,

@@ -5,6 +5,7 @@ import {
   abortablePause,
   type FollowedStatus,
   followPayment,
+  readOutcomeAfterWidget,
 } from "@/app/(auth)/manage-subscription/utils/follow-payment";
 
 const START = new Date("2030-01-01T12:00:00.000Z").getTime();
@@ -324,5 +325,29 @@ describe("abortablePause", () => {
     await expect(
       abortablePause(1_000_000, controller.signal)
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("readOutcomeAfterWidget", () => {
+  it("reads an expiry after a reported payment as unconfirmed", () => {
+    expect(readOutcomeAfterWidget({ kind: "expired" }, true)).toEqual({
+      kind: "timed_out",
+    });
+  });
+
+  it("reads a failure after a reported payment as unconfirmed", () => {
+    const failed = { kind: "failed", failureCode: "declined" } as const;
+
+    expect(readOutcomeAfterWidget(failed, true)).toEqual({ kind: "timed_out" });
+    expect(readOutcomeAfterWidget(failed, false)).toEqual(failed);
+  });
+
+  it("leaves every other outcome as it is", () => {
+    expect(readOutcomeAfterWidget({ kind: "expired" }, false)).toEqual({
+      kind: "expired",
+    });
+    expect(readOutcomeAfterWidget({ kind: "succeeded" }, true)).toEqual({
+      kind: "succeeded",
+    });
   });
 });
